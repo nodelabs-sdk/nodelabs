@@ -1,6 +1,8 @@
 # License threshold on governance — implementation plan
 
-*Status: revision 5, 2026-11-23. Stages 0 to 5 are implemented, uncommitted and unreviewed. The stage 0 mechanism held. Section 2 lists what is decided; section 9 lists what is not.*
+*Status: revision 6, 2026-11-23. Stages 0 to 5 are implemented and committed on `feature/license-governance-threshold`, with one round of code review applied. Not pushed, not merged. Section 2 lists what is decided; section 9 lists what is not.*
+
+Revision 6: the vote-erasing problem in the EVM gov precompile (LG-8) was confirmed on a local testnet and fixed. Fixes from code review are in: every upgrade handler now sets the voting params and runs the guard, and the tally no longer validates the voting params.
 
 Revision 5 records the state of the implementation: the forced rejection in 5.2 passed its tests, the license tally reads votes in its own walk (5.1), and two questions came out of the build (LG-8, LG-9).
 
@@ -143,7 +145,7 @@ Eligible weight has to count every holder, so it cannot be computed cheaply at t
 |---|---|
 | Voting configuration | The counted type ids, their weights and the cap, given to the keeper at construction as an option. A keeper built without it keeps no total and runs no license check, so other chains are unaffected. |
 | New state | One stored number, the capped total. A holder's units come from the two per-type counts the module already stores, so no per-holder state is added. |
-| Maintenance | Every write to a holder's counts already goes through `AddActiveLicense` and `removeActiveLicense` (`x/license/keeper/keeper.go:351` and `:363`). Each computes the holder's capped units before and after and adjusts the total by the difference. One extra read per write. |
+| Maintenance | Every write to a holder's counts goes through one pair of functions in `x/license/keeper/keeper.go`. They compute the holder's capped units before and after and adjust the total by the difference, once per holder and type in a batch. Measured cost: about 4,500 gas for a single issued license below the cap, and about 45 per license in a batch of 100. |
 | Rebuild | A function that recomputes the total from the stored counts. Used by the migration and whenever the configuration changes in an upgrade. |
 | Migration | Store version 2 → 3, backfilling the total. |
 | Invariant | `CheckInvariants` also checks the stored total against a recomputation. |
@@ -297,8 +299,10 @@ It ships as its own chain upgrade. The check is live from the block the upgrade 
 The upgrade handler, in order:
 
 1. runs the module migrations, which backfills the capped total in `x/license`;
-2. copies gov's quorum, threshold and expedited threshold into the voting params (LG-2);
+2. copies gov's quorum, threshold and expedited threshold into the voting params, if none are stored yet (LG-2);
 3. runs the startup guard.
+
+Steps 2 and 3 are one helper, and every upgrade handler in the app ends with it, not only this one. The license check is switched on by the binary's voting configuration, so any handler that runs the migrations activates it and must leave the params set and the guard passed. Once voting params are stored, a later upgrade does not overwrite them. A handler that changes the fixed values must rebuild the capped total before the helper runs.
 
 **Startup guard.** Because of the strict zero rule, a chain can start in a state where no proposal can ever pass. The guard refuses that state. It applies only when the keeper was built with a voting configuration. It requires:
 
@@ -319,7 +323,8 @@ It runs in the module's genesis init and in the upgrade handler. A failed guard 
 | Anyone with an `issue` grant on a counted type can create voting weight, up to the type's max supply (5,000,000 units on TSC against about 1,044,000 active today). | Managed outside this plan, per review. |
 | The cap is per address. A holder whose licenses sit on several addresses is capped on each separately. | Accepted. |
 | The forced rejection is unproven. | Closed. It passed a 3,000-trial differential test against stock gov and tests through gov's EndBlocker. |
-| A transaction may be able to erase a proposal's votes through the EVM gov precompile. | LG-8. |
+| A transaction could erase a proposal's votes through the EVM gov precompile. | Closed in this app (LG-8). TSC's app needs the same wrapper. |
+| The app's default genesis no longer starts. A genesis must seed both counted types and either an owner or a counted license, or the startup guard stops the chain at its first block. `validate-genesis` does not catch it. | Accepted. It is the strict zero rule applied at start-up. |
 | `x/license` now carries code copied from `x/gov`, which can drift from the SDK on an upgrade. | Kept in one package. The differential test must be re-run on every SDK bump. |
 | `x/license` depends on the gov keeper type and a staking keeper. Chains that use the module without this check carry the code. | It is inert unless the voting configuration is passed in. |
 | A change to the fixed values without a rebuild corrupts the total. | LG-3. |
@@ -337,7 +342,7 @@ It runs in the module's genesis init and in the upgrade handler. A failed guard 
 | LG-5 | Are proposals in voting at the upgrade height tallied under the new rules? | Yes, consistent with all or nothing. |
 | LG-6 | What is the tally package called? | `x/license/govtally`. |
 | LG-7 | Does `x/license`'s dependency-injection path need the voting configuration? | Not for `nodelabsd`, which wires by hand. |
-| LG-8 | The EVM gov precompile's `getTallyResult` runs gov's tally on the transaction's own context, and the tally deletes the proposal's votes. Read in cosmos/evm v0.6.4 and SDK v0.53.8; not exercised on a chain. If it behaves as read, any account can erase the votes on a proposal in its voting period by calling it in a transaction. This exists without this work, but under the strict rule it would let anyone block every proposal. How is it closed? | Confirm it with a test first. Then stop the precompile reaching the tally from a transaction, in this app's precompile registration or upstream. Should be settled before release. |
+| LG-8 | *Closed in revision 6.* The EVM gov precompile's `getTallyResult` ran gov's tally on the transaction's own context, and the tally deletes the proposal's votes. Confirmed on a local testnet: one transaction from an ordinary account erased every vote on a proposal, which was then rejected. The problem is in stock cosmos/evm v0.6.4 and exists without this work. | Fixed in `app/gov_precompile.go`: the app wraps the stock gov precompile so its query methods run on a branch that is reverted. Any other chain using these modules needs the same wrapper in its own app. Worth reporting upstream. |
 | LG-9 | If gov's live quorum is zero, copying it into the voting params fails validation and the upgrade halts. Is that acceptable? | Yes. A zero license quorum is not allowed, so the upgrade should fail loudly and the stake quorum be raised first. |
 
 Closed in earlier revisions: the type ids (`tsc.node.trust` as the full node, `tsc.node.nano`); where the values sit (types, weights and cap in each chain's app; quorum and thresholds as params); whether expedited proposals have their own license threshold (yes); whether this is a separate module (no).
