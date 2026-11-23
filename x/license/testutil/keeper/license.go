@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"cosmossdk.io/collections"
+	corestore "cosmossdk.io/core/store"
 	"cosmossdk.io/log"
 	"cosmossdk.io/math"
 	"cosmossdk.io/store"
@@ -34,11 +35,16 @@ type LicenseFixture struct {
 	Ctx           sdk.Context
 	Owner         string
 	Authority     string
+
+	// StoreService and Cdc build further keepers over the same state, as a
+	// binary with a different keeper configuration would see it.
+	StoreService corestore.KVStoreService
+	Cdc          codec.BinaryCodec
 }
 
 // NewLicenseFixture returns a license keeper for testing with a fresh owner
-// address already set in params.
-func NewLicenseFixture(t testing.TB) *LicenseFixture {
+// address already set in params. opts are passed to keeper.NewKeeper.
+func NewLicenseFixture(t testing.TB, opts ...keeper.Option) *LicenseFixture {
 	t.Helper()
 
 	licenseStoreKey := storetypes.NewKVStoreKey(types.StoreKey)
@@ -57,12 +63,14 @@ func NewLicenseFixture(t testing.TB) *LicenseFixture {
 
 	ak := NewFakeAccountKeeper()
 
+	storeService := runtime.NewKVStoreService(licenseStoreKey)
 	k := keeper.NewKeeper(
 		cdc,
-		runtime.NewKVStoreService(licenseStoreKey),
+		storeService,
 		log.NewNopLogger(),
 		authority,
 		ak,
+		opts...,
 	)
 
 	ctx := sdk.NewContext(stateStore, tmproto.Header{}, false, log.NewNopLogger())
@@ -81,7 +89,15 @@ func NewLicenseFixture(t testing.TB) *LicenseFixture {
 		Ctx:           ctx,
 		Owner:         owner,
 		Authority:     authority,
+		StoreService:  storeService,
+		Cdc:           cdc,
 	}
+}
+
+// KeeperWith returns another keeper over the fixture's store, built with
+// opts. It stands in for a different binary reading the same chain state.
+func (f *LicenseFixture) KeeperWith(opts ...keeper.Option) keeper.Keeper {
+	return keeper.NewKeeper(f.Cdc, f.StoreService, log.NewNopLogger(), f.Authority, f.AccountKeeper, opts...)
 }
 
 // Grant writes a (grantee, action, licenseType) grant directly into the grant

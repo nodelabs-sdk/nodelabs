@@ -1,0 +1,101 @@
+syntax = "proto3";
+package license.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/license/types";
+
+// VotingParams are the license tally's thresholds on governance proposals.
+// They are stored apart from Params and changed only by MsgUpdateVotingParams,
+// so a change to one set can never touch the other: Params is replaced whole
+// and an empty owner is valid, so folding these into it would let a threshold
+// proposal that left the owner blank remove the module owner.
+//
+// Which license types count, their weights and the per-holder cap are not
+// params: they are fixed in the chain's app.
+message VotingParams {
+  // quorum is the fraction of all eligible license weight that must vote.
+  // Greater than zero and at most 1.
+  string quorum = 1 [(cosmos_proto.scalar) = "cosmos.Dec"];
+  // threshold is the fraction of non-abstaining license weight that must
+  // vote yes on a regular proposal, compared strictly as gov does. Greater
+  // than zero and at most 1.
+  string threshold = 2 [(cosmos_proto.scalar) = "cosmos.Dec"];
+  // expedited_threshold replaces threshold for an expedited proposal. It
+  // must be greater than threshold.
+  string expedited_threshold = 3 [(cosmos_proto.scalar) = "cosmos.Dec"];
+}
+
+// LicenseTallyOutcome is the result of the license check on a proposal. The
+// failures are listed in the order they are checked; the first one that
+// applies is recorded.
+enum LicenseTallyOutcome {
+  // LICENSE_TALLY_OUTCOME_UNSPECIFIED is never recorded.
+  LICENSE_TALLY_OUTCOME_UNSPECIFIED = 0;
+  // LICENSE_TALLY_OUTCOME_PASSED means the license check passed.
+  LICENSE_TALLY_OUTCOME_PASSED = 1;
+  // LICENSE_TALLY_OUTCOME_NO_ELIGIBLE_LICENSES means no counted license
+  // carried any weight, so nothing can pass.
+  LICENSE_TALLY_OUTCOME_NO_ELIGIBLE_LICENSES = 2;
+  // LICENSE_TALLY_OUTCOME_QUORUM_NOT_MET means voted weight over eligible
+  // weight was below the quorum.
+  LICENSE_TALLY_OUTCOME_QUORUM_NOT_MET = 3;
+  // LICENSE_TALLY_OUTCOME_ALL_ABSTAINED means every voting license holder
+  // abstained.
+  LICENSE_TALLY_OUTCOME_ALL_ABSTAINED = 4;
+  // LICENSE_TALLY_OUTCOME_THRESHOLD_NOT_MET means yes weight over
+  // non-abstaining weight was not above the threshold that applied.
+  LICENSE_TALLY_OUTCOME_THRESHOLD_NOT_MET = 5;
+}
+
+// LicenseTally is the license side of a governance tally: the weight of
+// license holders who voted on a proposal, and how the license check came
+// out. Gov's own tally result stays the true stake tally; this is shown
+// beside it.
+message LicenseTally {
+  uint64 proposal_id = 1;
+  // yes, abstain, no and no_with_veto are capped license units by option.
+  // A weighted vote splits a voter's units in its proportions, so these can
+  // be fractional.
+  string yes = 2 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  string abstain = 3 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  string no = 4 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  string no_with_veto = 5 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // voted_weight is the capped units of every holder who voted.
+  uint64 voted_weight = 6;
+  // eligible_weight is the capped units of every holder, voted or not.
+  uint64 eligible_weight = 7;
+  // quorum and threshold are the voting params applied; threshold is the
+  // expedited threshold when expedited is set.
+  string quorum = 8 [(cosmos_proto.scalar) = "cosmos.Dec"];
+  string threshold = 9 [(cosmos_proto.scalar) = "cosmos.Dec"];
+  bool expedited = 10;
+  LicenseTallyOutcome outcome = 11;
+  // stake_passed is whether gov's stake tally passed on its own. Unset on a
+  // live tally, which is computed during the voting period without one.
+  bool stake_passed = 12;
+  // height is the block height the tally was taken at.
+  int64 height = 13;
+}

@@ -13,6 +13,7 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&MsgRevokeLicenses{}, "nodelabs/x/license/MsgRevokeLicenses", nil)
 	cdc.RegisterConcrete(&MsgUpdateLicenseType{}, "nodelabs/x/license/MsgUpdateLicenseType", nil)
 	cdc.RegisterConcrete(&MsgUpdateParams{}, "nodelabs/x/license/MsgUpdateParams", nil)
+	cdc.RegisterConcrete(&MsgUpdateVotingParams{}, "nodelabs/x/license/MsgUpdateVotingParams", nil)
 	cdc.RegisterConcrete(&MsgTransferOwnership{}, "nodelabs/x/license/MsgTransferOwnership", nil)
 	cdc.RegisterConcrete(&MsgGrantAccess{}, "nodelabs/x/license/MsgGrantAccess", nil)
 	cdc.RegisterConcrete(&MsgRevokeAccess{}, "nodelabs/x/license/MsgRevokeAccess", nil)
@@ -25,6 +26,7 @@ func RegisterInterfaces(registry cdctypes.InterfaceRegistry) {
 		&MsgRevokeLicenses{},
 		&MsgUpdateLicenseType{},
 		&MsgUpdateParams{},
+		&MsgUpdateVotingParams{},
 		&MsgTransferOwnership{},
 		&MsgGrantAccess{},
 		&MsgRevokeAccess{},

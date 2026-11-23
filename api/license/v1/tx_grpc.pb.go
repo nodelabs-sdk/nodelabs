@@ -19,14 +19,15 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	Msg_CreateLicenseType_FullMethodName = "/license.v1.Msg/CreateLicenseType"
-	Msg_IssueLicenses_FullMethodName     = "/license.v1.Msg/IssueLicenses"
-	Msg_RevokeLicenses_FullMethodName    = "/license.v1.Msg/RevokeLicenses"
-	Msg_UpdateLicenseType_FullMethodName = "/license.v1.Msg/UpdateLicenseType"
-	Msg_UpdateParams_FullMethodName      = "/license.v1.Msg/UpdateParams"
-	Msg_TransferOwnership_FullMethodName = "/license.v1.Msg/TransferOwnership"
-	Msg_GrantAccess_FullMethodName       = "/license.v1.Msg/GrantAccess"
-	Msg_RevokeAccess_FullMethodName      = "/license.v1.Msg/RevokeAccess"
+	Msg_CreateLicenseType_FullMethodName  = "/license.v1.Msg/CreateLicenseType"
+	Msg_IssueLicenses_FullMethodName      = "/license.v1.Msg/IssueLicenses"
+	Msg_RevokeLicenses_FullMethodName     = "/license.v1.Msg/RevokeLicenses"
+	Msg_UpdateLicenseType_FullMethodName  = "/license.v1.Msg/UpdateLicenseType"
+	Msg_UpdateParams_FullMethodName       = "/license.v1.Msg/UpdateParams"
+	Msg_UpdateVotingParams_FullMethodName = "/license.v1.Msg/UpdateVotingParams"
+	Msg_TransferOwnership_FullMethodName  = "/license.v1.Msg/TransferOwnership"
+	Msg_GrantAccess_FullMethodName        = "/license.v1.Msg/GrantAccess"
+	Msg_RevokeAccess_FullMethodName       = "/license.v1.Msg/RevokeAccess"
 )
 
 // MsgClient is the client API for Msg service.
@@ -49,6 +50,11 @@ type MsgClient interface {
 	// first established outside genesis, and how a lost or compromised owner key
 	// is recovered without its cooperation.
 	UpdateParams(ctx context.Context, in *MsgUpdateParams, opts ...grpc.CallOption) (*MsgUpdateParamsResponse, error)
+	// UpdateVotingParams replaces the license tally's quorum, threshold and
+	// expedited threshold. Signer must be the module authority (governance);
+	// the module owner cannot change them. It never touches Params, and
+	// UpdateParams never touches these.
+	UpdateVotingParams(ctx context.Context, in *MsgUpdateVotingParams, opts ...grpc.CallOption) (*MsgUpdateVotingParamsResponse, error)
 	// TransferOwnership hands the module to a new owner. Signer must be the
 	// current owner. It writes only the owner parameter, leaving every other
 	// parameter untouched.
@@ -116,6 +122,15 @@ func (c *msgClient) UpdateParams(ctx context.Context, in *MsgUpdateParams, opts 
 	return out, nil
 }
 
+func (c *msgClient) UpdateVotingParams(ctx context.Context, in *MsgUpdateVotingParams, opts ...grpc.CallOption) (*MsgUpdateVotingParamsResponse, error) {
+	out := new(MsgUpdateVotingParamsResponse)
+	err := c.cc.Invoke(ctx, Msg_UpdateVotingParams_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *msgClient) TransferOwnership(ctx context.Context, in *MsgTransferOwnership, opts ...grpc.CallOption) (*MsgTransferOwnershipResponse, error) {
 	out := new(MsgTransferOwnershipResponse)
 	err := c.cc.Invoke(ctx, Msg_TransferOwnership_FullMethodName, in, out, opts...)
@@ -163,6 +178,11 @@ type MsgServer interface {
 	// first established outside genesis, and how a lost or compromised owner key
 	// is recovered without its cooperation.
 	UpdateParams(context.Context, *MsgUpdateParams) (*MsgUpdateParamsResponse, error)
+	// UpdateVotingParams replaces the license tally's quorum, threshold and
+	// expedited threshold. Signer must be the module authority (governance);
+	// the module owner cannot change them. It never touches Params, and
+	// UpdateParams never touches these.
+	UpdateVotingParams(context.Context, *MsgUpdateVotingParams) (*MsgUpdateVotingParamsResponse, error)
 	// TransferOwnership hands the module to a new owner. Signer must be the
 	// current owner. It writes only the owner parameter, leaving every other
 	// parameter untouched.
@@ -196,6 +216,9 @@ func (UnimplementedMsgServer) UpdateLicenseType(context.Context, *MsgUpdateLicen
 }
 func (UnimplementedMsgServer) UpdateParams(context.Context, *MsgUpdateParams) (*MsgUpdateParamsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateParams not implemented")
+}
+func (UnimplementedMsgServer) UpdateVotingParams(context.Context, *MsgUpdateVotingParams) (*MsgUpdateVotingParamsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateVotingParams not implemented")
 }
 func (UnimplementedMsgServer) TransferOwnership(context.Context, *MsgTransferOwnership) (*MsgTransferOwnershipResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TransferOwnership not implemented")
@@ -309,6 +332,24 @@ func _Msg_UpdateParams_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_UpdateVotingParams_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgUpdateVotingParams)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).UpdateVotingParams(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_UpdateVotingParams_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).UpdateVotingParams(ctx, req.(*MsgUpdateVotingParams))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Msg_TransferOwnership_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(MsgTransferOwnership)
 	if err := dec(in); err != nil {
@@ -389,6 +430,10 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateParams",
 			Handler:    _Msg_UpdateParams_Handler,
+		},
+		{
+			MethodName: "UpdateVotingParams",
+			Handler:    _Msg_UpdateVotingParams_Handler,
 		},
 		{
 			MethodName: "TransferOwnership",

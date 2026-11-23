@@ -20,6 +20,8 @@ const _ = grpc.SupportPackageIsVersion7
 
 const (
 	Query_Params_FullMethodName                  = "/license.v1.Query/Params"
+	Query_VotingParams_FullMethodName            = "/license.v1.Query/VotingParams"
+	Query_LicenseTally_FullMethodName            = "/license.v1.Query/LicenseTally"
 	Query_Actions_FullMethodName                 = "/license.v1.Query/Actions"
 	Query_Grants_FullMethodName                  = "/license.v1.Query/Grants"
 	Query_GrantsByGrantee_FullMethodName         = "/license.v1.Query/GrantsByGrantee"
@@ -40,6 +42,12 @@ const (
 type QueryClient interface {
 	// Params queries the module parameters, including the module owner.
 	Params(ctx context.Context, in *QueryParamsRequest, opts ...grpc.CallOption) (*QueryParamsResponse, error)
+	// VotingParams queries the license tally's quorum and thresholds.
+	VotingParams(ctx context.Context, in *QueryVotingParamsRequest, opts ...grpc.CallOption) (*QueryVotingParamsResponse, error)
+	// LicenseTally queries the license tally of a governance proposal. During
+	// the voting period it is computed live from the votes cast so far, without
+	// changing them; once the proposal has been tallied it is the stored record.
+	LicenseTally(ctx context.Context, in *QueryLicenseTallyRequest, opts ...grpc.CallOption) (*QueryLicenseTallyResponse, error)
 	// Actions queries the action vocabulary this module recognises. It is
 	// compiled into the binary rather than stored, so the answer is the same for
 	// every node running this version.
@@ -85,6 +93,24 @@ func NewQueryClient(cc grpc.ClientConnInterface) QueryClient {
 func (c *queryClient) Params(ctx context.Context, in *QueryParamsRequest, opts ...grpc.CallOption) (*QueryParamsResponse, error) {
 	out := new(QueryParamsResponse)
 	err := c.cc.Invoke(ctx, Query_Params_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) VotingParams(ctx context.Context, in *QueryVotingParamsRequest, opts ...grpc.CallOption) (*QueryVotingParamsResponse, error) {
+	out := new(QueryVotingParamsResponse)
+	err := c.cc.Invoke(ctx, Query_VotingParams_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) LicenseTally(ctx context.Context, in *QueryLicenseTallyRequest, opts ...grpc.CallOption) (*QueryLicenseTallyResponse, error) {
+	out := new(QueryLicenseTallyResponse)
+	err := c.cc.Invoke(ctx, Query_LicenseTally_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -205,6 +231,12 @@ func (c *queryClient) LicensesByHolderAndType(ctx context.Context, in *QueryLice
 type QueryServer interface {
 	// Params queries the module parameters, including the module owner.
 	Params(context.Context, *QueryParamsRequest) (*QueryParamsResponse, error)
+	// VotingParams queries the license tally's quorum and thresholds.
+	VotingParams(context.Context, *QueryVotingParamsRequest) (*QueryVotingParamsResponse, error)
+	// LicenseTally queries the license tally of a governance proposal. During
+	// the voting period it is computed live from the votes cast so far, without
+	// changing them; once the proposal has been tallied it is the stored record.
+	LicenseTally(context.Context, *QueryLicenseTallyRequest) (*QueryLicenseTallyResponse, error)
 	// Actions queries the action vocabulary this module recognises. It is
 	// compiled into the binary rather than stored, so the answer is the same for
 	// every node running this version.
@@ -246,6 +278,12 @@ type UnimplementedQueryServer struct {
 
 func (UnimplementedQueryServer) Params(context.Context, *QueryParamsRequest) (*QueryParamsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Params not implemented")
+}
+func (UnimplementedQueryServer) VotingParams(context.Context, *QueryVotingParamsRequest) (*QueryVotingParamsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VotingParams not implemented")
+}
+func (UnimplementedQueryServer) LicenseTally(context.Context, *QueryLicenseTallyRequest) (*QueryLicenseTallyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method LicenseTally not implemented")
 }
 func (UnimplementedQueryServer) Actions(context.Context, *QueryActionsRequest) (*QueryActionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Actions not implemented")
@@ -310,6 +348,42 @@ func _Query_Params_Handler(srv interface{}, ctx context.Context, dec func(interf
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(QueryServer).Params(ctx, req.(*QueryParamsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_VotingParams_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVotingParamsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).VotingParams(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_VotingParams_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).VotingParams(ctx, req.(*QueryVotingParamsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_LicenseTally_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryLicenseTallyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).LicenseTally(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_LicenseTally_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).LicenseTally(ctx, req.(*QueryLicenseTallyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -540,6 +614,14 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Params",
 			Handler:    _Query_Params_Handler,
+		},
+		{
+			MethodName: "VotingParams",
+			Handler:    _Query_VotingParams_Handler,
+		},
+		{
+			MethodName: "LicenseTally",
+			Handler:    _Query_LicenseTally_Handler,
 		},
 		{
 			MethodName: "Actions",

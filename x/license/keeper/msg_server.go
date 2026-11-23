@@ -351,6 +351,37 @@ func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams
 	return &types.MsgUpdateParamsResponse{}, nil
 }
 
+// UpdateVotingParams replaces the license tally's quorum and thresholds. Only
+// the authority (governance) can sign: the module owner manages licenses, not
+// the bar a proposal must clear. It writes VotingParams alone, so it cannot
+// change the owner, and UpdateParams cannot change these.
+//
+// A proposal carrying this message is itself tallied under the values in
+// force when it is tallied, so lowering them needs license approval at the
+// current ones.
+func (ms msgServer) UpdateVotingParams(ctx context.Context, msg *types.MsgUpdateVotingParams) (*types.MsgUpdateVotingParamsResponse, error) {
+	if ms.k.authority != msg.Authority {
+		return nil, errorsmod.Wrapf(govtypes.ErrInvalidSigner, "invalid authority; expected %s, got %s", ms.k.authority, msg.Authority)
+	}
+
+	if err := msg.Params.Validate(); err != nil {
+		return nil, err
+	}
+
+	if err := ms.k.VotingParams.Set(ctx, msg.Params); err != nil {
+		return nil, err
+	}
+
+	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(
+		types.EventTypeUpdateVotingParams,
+		sdk.NewAttribute("quorum", msg.Params.Quorum),
+		sdk.NewAttribute("threshold", msg.Params.Threshold),
+		sdk.NewAttribute("expedited_threshold", msg.Params.ExpeditedThreshold),
+	))
+
+	return &types.MsgUpdateVotingParamsResponse{}, nil
+}
+
 // TransferOwnership hands the module to a new owner. The current owner signs.
 //
 // This is the one path by which a non-authority signer writes a parameter, so

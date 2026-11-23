@@ -18,7 +18,42 @@ func DefaultGenesis() *GenesisState {
 		NextLicenseId: FirstLicenseID,
 		Params:        DefaultParams(),
 		Grants:        []accesstypes.Grant{},
+		VotingParams:  ptr(DefaultVotingParams()),
+		TallyRecords:  []LicenseTally{},
 	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// validateVotingGenesis checks the voting params, when present, and the tally
+// records: one per proposal, each with a decided outcome. Whether voting
+// params are required depends on the app's voting configuration, which
+// stateless validation cannot see; the keeper's startup guard enforces it.
+func (gs GenesisState) validateVotingGenesis() error {
+	if gs.VotingParams != nil {
+		if err := gs.VotingParams.Validate(); err != nil {
+			return err
+		}
+	}
+	seen := make(map[uint64]bool, len(gs.TallyRecords))
+	for _, r := range gs.TallyRecords {
+		if r.ProposalId == 0 {
+			return fmt.Errorf("license tally record with proposal id 0")
+		}
+		if seen[r.ProposalId] {
+			return fmt.Errorf("duplicate license tally record for proposal %d", r.ProposalId)
+		}
+		seen[r.ProposalId] = true
+		if r.Outcome == LicenseTallyOutcome_LICENSE_TALLY_OUTCOME_UNSPECIFIED {
+			return fmt.Errorf("license tally record for proposal %d has no outcome", r.ProposalId)
+		}
+		for name, d := range map[string]math.LegacyDec{"yes": r.Yes, "abstain": r.Abstain, "no": r.No, "no_with_veto": r.NoWithVeto} {
+			if d.IsNil() || d.IsNegative() {
+				return fmt.Errorf("license tally record for proposal %d: invalid %s weight", r.ProposalId, name)
+			}
+		}
+	}
+	return nil
 }
 
 func (gs GenesisState) Validate() error {
@@ -140,7 +175,8 @@ func (gs GenesisState) Validate() error {
 		}
 	}
 
-	return nil
+	// Pass 6: license-weighted governance.
+	return gs.validateVotingGenesis()
 }
 
 // validateGrantScope checks a genesis grant against the module's action rules:

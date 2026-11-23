@@ -18,4 +18,8 @@ var (
 	ErrEmptyLicenseIDs     = errors.Register(ModuleName, 1118, "license ids cannot be empty")
 	ErrDuplicateLicenseID  = errors.Register(ModuleName, 1119, "duplicate license id")
 	ErrLicenseNotActive    = errors.Register(ModuleName, 1120, "license is not active")
+
+	// ErrVotingConfigMismatch reports that the capped voting total was built
+	// under a different voting configuration than the running binary's.
+	ErrVotingConfigMismatch = errors.Register(ModuleName, 1121, "voting configuration does not match the stored capped total")
 )

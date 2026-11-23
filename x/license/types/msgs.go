@@ -40,12 +40,20 @@ var (
 	_ sdk.Msg = &MsgRevokeLicenses{}
 	_ sdk.Msg = &MsgUpdateLicenseType{}
 	_ sdk.Msg = &MsgUpdateParams{}
+	_ sdk.Msg = &MsgUpdateVotingParams{}
 	_ sdk.Msg = &MsgTransferOwnership{}
 	_ sdk.Msg = &MsgGrantAccess{}
 	_ sdk.Msg = &MsgRevokeAccess{}
 )
 
 func (msg *MsgUpdateParams) ValidateBasic() error {
+	if err := accesstypes.ValidateCanonicalAddress("authority", msg.Authority); err != nil {
+		return ErrInvalidSigner.Wrap(err.Error())
+	}
+	return msg.Params.Validate()
+}
+
+func (msg *MsgUpdateVotingParams) ValidateBasic() error {
 	if err := accesstypes.ValidateCanonicalAddress("authority", msg.Authority); err != nil {
 		return ErrInvalidSigner.Wrap(err.Error())
 	}

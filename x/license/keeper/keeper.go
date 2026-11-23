@@ -60,10 +60,54 @@ type Keeper struct {
 	// Grants holds the module's access grants, keyed (grantee, action, scope).
 	Grants accesskeeper.Grants
 
+	// CappedVotingTotal is the sum over every holder of their capped voting
+	// units (see types.VotingConfig.CappedUnits): the eligible weight of the
+	// license tally on governance proposals. It is maintained by every write
+	// to ActiveLicenseCounts and is only kept when the keeper has a voting
+	// configuration.
+	CappedVotingTotal collections.Item[uint64]
+
+	// VotingConfigFingerprint is the fingerprint of the voting configuration
+	// CappedVotingTotal was built under. A binary whose configuration differs
+	// is caught by the invariants, the startup guard and the upgrade handler
+	// instead of maintaining a total that no longer means anything.
+	VotingConfigFingerprint collections.Item[[]byte]
+
+	// VotingParams are the license tally's quorum and thresholds. They are a
+	// separate item from Params, changed only by MsgUpdateVotingParams.
+	VotingParams collections.Item[types.VotingParams]
+
+	// LicenseTallies holds the license tally of each tallied governance
+	// proposal, written by the gov tally function. A converted expedited
+	// proposal is tallied twice; the second tally replaces the first.
+	LicenseTallies collections.Map[uint64, types.LicenseTally]
+
 	// accountKeeper creates holder accounts on issuance.
 	accountKeeper types.AccountKeeper
 
 	authority string
+
+	// voting is the governance voting configuration, fixed in code by the
+	// app. Nil means license-weighted governance is off for this chain: no
+	// capped total is kept and the module behaves as it did before it existed.
+	voting *types.VotingConfig
+}
+
+// Option configures optional keeper behaviour at construction.
+type Option func(*Keeper)
+
+// WithVotingConfig turns on license-weighted governance with the given
+// configuration. The keeper then maintains the capped voting total. An
+// invalid configuration panics: it is a programming error in the app, found
+// at start-up.
+func WithVotingConfig(cfg types.VotingConfig) Option {
+	if err := cfg.Validate(); err != nil {
+		panic(err)
+	}
+	cfg.CountedTypes = append([]types.CountedType(nil), cfg.CountedTypes...)
+	return func(k *Keeper) {
+		k.voting = &cfg
+	}
 }
 
 func NewKeeper(
@@ -72,6 +116,7 @@ func NewKeeper(
 	logger log.Logger,
 	authority string,
 	accountKeeper types.AccountKeeper,
+	opts ...Option,
 ) Keeper {
 	logger = logger.With(log.ModuleKey, "x/"+types.ModuleName)
 
@@ -104,9 +149,18 @@ func NewKeeper(
 				return licenseTypes.Has(ctx, scope)
 			})),
 
+		CappedVotingTotal:       collections.NewItem(sb, types.CappedVotingTotalPrefix, "capped_voting_total", collections.Uint64Value),
+		VotingConfigFingerprint: collections.NewItem(sb, types.VotingConfigFingerprintPrefix, "voting_config_fingerprint", collections.BytesValue),
+		VotingParams:            collections.NewItem(sb, types.VotingParamsPrefix, "voting_params", codec.CollValue[types.VotingParams](cdc)),
+		LicenseTallies:          collections.NewMap(sb, types.LicenseTallyRecordsPrefix, "license_tallies", collections.Uint64Key, codec.CollValue[types.LicenseTally](cdc)),
+
 		accountKeeper: accountKeeper,
 
 		authority: authority,
+	}
+
+	for _, opt := range opts {
+		opt(&k)
 	}
 
 	schema, err := sb.Build()
@@ -258,7 +312,37 @@ func (k *Keeper) InitGenesis(ctx context.Context, data *types.GenesisState) erro
 		}
 	}
 
-	return nil
+	if data.VotingParams != nil {
+		if err := k.VotingParams.Set(ctx, *data.VotingParams); err != nil {
+			return err
+		}
+	}
+	for _, r := range data.TallyRecords {
+		if err := k.LicenseTallies.Set(ctx, r.ProposalId, r); err != nil {
+			return err
+		}
+	}
+
+	// The capped voting total is not exported: AddActiveLicense derived it
+	// above, as it derived the per-holder counts. Recording it and the
+	// configuration's fingerprint marks it as built under this binary's
+	// configuration.
+	if k.voting != nil {
+		total, err := k.GetCappedVotingTotal(ctx)
+		if err != nil {
+			return err
+		}
+		if err := k.CappedVotingTotal.Set(ctx, total); err != nil {
+			return err
+		}
+		if err := k.VotingConfigFingerprint.Set(ctx, k.voting.Fingerprint()); err != nil {
+			return err
+		}
+	}
+
+	// A chain with license-weighted governance must not start in a state
+	// where no proposal can ever pass.
+	return k.CheckGovernanceStartup(ctx)
 }
 
 // ExportGenesis exports the module's state to a genesis state.
@@ -299,12 +383,29 @@ func (k *Keeper) ExportGenesis(ctx context.Context) *types.GenesisState {
 		panic(err)
 	}
 
+	var votingParams *types.VotingParams
+	if vp, err := k.VotingParams.Get(ctx); err == nil {
+		votingParams = &vp
+	} else if !errors.Is(err, collections.ErrNotFound) {
+		panic(err)
+	}
+
+	tallies := []types.LicenseTally{}
+	if err := k.LicenseTallies.Walk(ctx, nil, func(_ uint64, t types.LicenseTally) (bool, error) {
+		tallies = append(tallies, t)
+		return false, nil
+	}); err != nil {
+		panic(err)
+	}
+
 	return &types.GenesisState{
 		LicenseTypes:  licenseTypes,
 		Licenses:      licenses,
 		NextLicenseId: nextID,
 		Params:        params,
 		Grants:        grants,
+		VotingParams:  votingParams,
+		TallyRecords:  tallies,
 	}
 }
 
@@ -356,7 +457,10 @@ func (k Keeper) AddActiveLicense(ctx context.Context, holder, typeID string, id 
 	if err != nil {
 		return err
 	}
-	return k.ActiveLicenseCounts.Set(ctx, collections.Join(holder, typeID), n+1)
+	if err := k.ActiveLicenseCounts.Set(ctx, collections.Join(holder, typeID), n+1); err != nil {
+		return err
+	}
+	return k.adjustCappedVotingTotal(ctx, holder, typeID, n, n+1)
 }
 
 // removeActiveLicense is the inverse of AddActiveLicense.
@@ -373,9 +477,18 @@ func (k Keeper) removeActiveLicense(ctx context.Context, holder, typeID string, 
 		return err
 	}
 	if n <= 1 {
-		return k.ActiveLicenseCounts.Remove(ctx, collections.Join(holder, typeID))
+		if err := k.ActiveLicenseCounts.Remove(ctx, collections.Join(holder, typeID)); err != nil {
+			return err
+		}
+	} else if err := k.ActiveLicenseCounts.Set(ctx, collections.Join(holder, typeID), n-1); err != nil {
+		return err
 	}
-	return k.ActiveLicenseCounts.Set(ctx, collections.Join(holder, typeID), n-1)
+	if n == 0 {
+		// An index entry without a count is drift the invariants report;
+		// there is no unit change to apply for it.
+		return nil
+	}
+	return k.adjustCappedVotingTotal(ctx, holder, typeID, n, n-1)
 }
 
 func (k Keeper) getActiveLicenseCount(ctx context.Context, holder, typeID string) (uint64, error) {

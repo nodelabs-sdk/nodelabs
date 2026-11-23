@@ -76,6 +76,19 @@ var (
 	// GrantsPrefix holds the module's access grants, keyed
 	// (grantee, action, scope).
 	GrantsPrefix = collections.NewPrefix(5)
+	// CappedVotingTotalPrefix holds the sum of every holder's capped voting
+	// units under the keeper's voting configuration: the eligible weight of
+	// the license tally on governance proposals.
+	CappedVotingTotalPrefix = collections.NewPrefix(6)
+	// VotingConfigFingerprintPrefix holds the fingerprint of the voting
+	// configuration the capped total was built under.
+	VotingConfigFingerprintPrefix = collections.NewPrefix(7)
+	// VotingParamsPrefix holds the license tally's quorum and thresholds,
+	// apart from ParamsPrefix so neither update message can touch the other.
+	VotingParamsPrefix = collections.NewPrefix(8)
+	// LicenseTallyRecordsPrefix holds one stored license tally per tallied
+	// governance proposal, keyed by proposal id.
+	LicenseTallyRecordsPrefix = collections.NewPrefix(9)
 
 	// Index prefixes
 	ActiveLicensesByHolderPrefix = collections.NewPrefix(10)

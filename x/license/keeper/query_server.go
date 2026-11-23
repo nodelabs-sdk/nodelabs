@@ -2,6 +2,13 @@ package keeper
 
 import (
 	"context"
+	"errors"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	govkeeper "github.com/cosmos/cosmos-sdk/x/gov/keeper"
+	govv1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
 
 	"cosmossdk.io/collections"
 
@@ -15,10 +22,66 @@ var _ types.QueryServer = Querier{}
 
 type Querier struct {
 	Keeper
+
+	// gov is the gov keeper, read for the live license tally of a proposal in
+	// its voting period. It is nil when the module was registered without one;
+	// LicenseTally then serves stored records only.
+	gov *govkeeper.Keeper
 }
 
 func NewQuerier(keeper Keeper) Querier {
 	return Querier{Keeper: keeper}
+}
+
+// WithGovKeeper returns the querier with read access to gov's proposals and
+// votes, for the live license tally.
+func (q Querier) WithGovKeeper(gk *govkeeper.Keeper) Querier {
+	q.gov = gk
+	return q
+}
+
+// VotingParams returns the license tally's quorum and thresholds.
+func (q Querier) VotingParams(ctx context.Context, _ *types.QueryVotingParamsRequest) (*types.QueryVotingParamsResponse, error) {
+	vp, err := q.Keeper.GetVotingParams(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryVotingParamsResponse{Params: vp}, nil
+}
+
+// LicenseTally returns a proposal's license tally. While the proposal is in
+// its voting period it is computed from the votes cast so far, which are only
+// read: gov's own TallyResult query deletes nothing either, but only because
+// queries discard their writes, and this path must not depend on that. After
+// the proposal is tallied it is the record the tally stored. A converted
+// expedited proposal is back in its voting period, so it gets a live tally.
+func (q Querier) LicenseTally(ctx context.Context, req *types.QueryLicenseTallyRequest) (*types.QueryLicenseTallyResponse, error) {
+	if req == nil || req.ProposalId == 0 {
+		return nil, status.Error(codes.InvalidArgument, "proposal id can not be 0")
+	}
+	if q.gov != nil {
+		proposal, err := q.gov.Proposals.Get(ctx, req.ProposalId)
+		switch {
+		case errors.Is(err, collections.ErrNotFound):
+			// Fall through to stored records: gov may have pruned it.
+		case err != nil:
+			return nil, status.Error(codes.Internal, err.Error())
+		case proposal.Status == govv1.StatusVotingPeriod:
+			tally, err := q.Keeper.ComputeLicenseTally(ctx, q.gov.Votes, proposal)
+			if err != nil {
+				return nil, status.Error(codes.Internal, err.Error())
+			}
+			return &types.QueryLicenseTallyResponse{Tally: tally, Live: true}, nil
+		}
+	}
+	tally, err := q.Keeper.LicenseTallies.Get(ctx, req.ProposalId)
+	if errors.Is(err, collections.ErrNotFound) {
+		return nil, status.Errorf(codes.NotFound, "no license tally for proposal %d", req.ProposalId)
+	}
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+	return &types.QueryLicenseTallyResponse{Tally: tally}, nil
 }
 
 // Params returns the module parameters. An unset owner comes back empty rather

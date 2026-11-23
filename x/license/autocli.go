@@ -16,6 +16,20 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					Short:     "Query the module parameters, including the module owner",
 				},
 				{
+					RpcMethod: "VotingParams",
+					Use:       "voting-params",
+					Short:     "Query the license tally's quorum and thresholds on governance proposals",
+				},
+				{
+					RpcMethod: "LicenseTally",
+					Use:       "license-tally [proposal-id]",
+					Short:     "Query the license tally of a governance proposal",
+					Long:      "Query the license tally of a governance proposal. During the voting period it is computed live from the votes cast so far (live: true); once the proposal is tallied it is the stored record. Gov's own tally shows only the stake side.",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
+						{ProtoField: "proposal_id"},
+					},
+				},
+				{
 					RpcMethod: "Actions",
 					Use:       "actions",
 					Short:     "Query the action vocabulary this module recognises",
@@ -165,6 +179,11 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{
 					// Governance-gated; submitted via gov proposal, not the CLI.
 					RpcMethod: "UpdateParams",
+					Skip:      true,
+				},
+				{
+					// Governance-gated; submitted via gov proposal, not the CLI.
+					RpcMethod: "UpdateVotingParams",
 					Skip:      true,
 				},
 				{

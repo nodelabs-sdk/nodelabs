@@ -19,13 +19,14 @@ import (
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/module"
+	govkeeper "github.com/cosmos/cosmos-sdk/x/gov/keeper"
 
 	"github.com/nodelabs-sdk/nodelabs/x/license/client/cli"
 	"github.com/nodelabs-sdk/nodelabs/x/license/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/license/types"
 )
 
-const ConsensusVersion = 2
+const ConsensusVersion = 3
 
 var (
 	_ module.AppModuleBasic   = AppModuleBasic{}
@@ -42,13 +43,31 @@ type AppModuleBasic struct {
 type AppModule struct {
 	AppModuleBasic
 	keeper keeper.Keeper
+
+	// govKeeper gives the LicenseTally query read access to gov's proposals
+	// and votes, for the live tally of a proposal in its voting period.
+	govKeeper *govkeeper.Keeper
 }
 
-func NewAppModule(cdc codec.Codec, keeper keeper.Keeper) *AppModule {
-	return &AppModule{
+// ModuleOption configures optional AppModule behaviour.
+type ModuleOption func(*AppModule)
+
+// WithGovKeeper gives the module's query service read access to the gov
+// keeper. The app registers the module after building the gov keeper, so it
+// is passed here rather than set on the value-type license keeper later.
+func WithGovKeeper(gk *govkeeper.Keeper) ModuleOption {
+	return func(am *AppModule) { am.govKeeper = gk }
+}
+
+func NewAppModule(cdc codec.Codec, keeper keeper.Keeper, opts ...ModuleOption) *AppModule {
+	am := &AppModule{
 		AppModuleBasic: AppModuleBasic{cdc: cdc},
 		keeper:         keeper,
 	}
+	for _, opt := range opts {
+		opt(am)
+	}
+	return am
 }
 
 func (a AppModuleBasic) Name() string {
@@ -112,11 +131,14 @@ func (a AppModule) QuerierRoute() string {
 
 func (a AppModule) RegisterServices(cfg module.Configurator) {
 	types.RegisterMsgServer(cfg.MsgServer(), keeper.NewMsgServerImpl(a.keeper))
-	types.RegisterQueryServer(cfg.QueryServer(), keeper.NewQuerier(a.keeper))
+	types.RegisterQueryServer(cfg.QueryServer(), keeper.NewQuerier(a.keeper).WithGovKeeper(a.govKeeper))
 
 	m := keeper.NewMigrator(a.keeper)
 	if err := cfg.RegisterMigration(types.ModuleName, 1, m.Migrate1to2); err != nil {
 		panic(fmt.Sprintf("failed to register %s migration 1->2: %v", types.ModuleName, err))
+	}
+	if err := cfg.RegisterMigration(types.ModuleName, 2, m.Migrate2to3); err != nil {
+		panic(fmt.Sprintf("failed to register %s migration 2->3: %v", types.ModuleName, err))
 	}
 }
 

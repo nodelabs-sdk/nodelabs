@@ -5,6 +5,7 @@ import "access/v1/access.proto";
 import "gogoproto/gogo.proto";
 import "license/v1/license.proto";
 import "license/v1/license_type.proto";
+import "license/v1/voting.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/license/types";
 
@@ -24,4 +25,11 @@ message GenesisState {
   // a license type in license_types above; because both live in this document,
   // that reference is checked during stateless validation.
   repeated access.v1.Grant grants = 5 [(gogoproto.nullable) = false];
+  // voting_params are the license tally's quorum and thresholds. They are
+  // required when the chain's app gives the module a voting configuration;
+  // a chain without one may leave them unset.
+  VotingParams voting_params = 6;
+  // tally_records are the stored license tallies of proposals already
+  // tallied, one per proposal.
+  repeated LicenseTally tally_records = 7 [(gogoproto.nullable) = false];
 }

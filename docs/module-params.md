@@ -23,6 +23,26 @@ until governance sets it, and while empty no grant can be made, so the module fa
 Owning the module confers the right to *delegate* actions, not the actions themselves: the
 owner must grant itself `type.create` like anyone else.
 
+### `x/license` voting params
+
+- Proto: [`proto/license/v1/voting.proto`](../proto/license/v1/voting.proto) (`message VotingParams`)
+- Defaults & validation: [`x/license/types/voting_params.go`](../x/license/types/voting_params.go)
+
+The license tally's bar on every governance proposal (see the `x/license` README). Stored
+apart from `Params` and changed only by `MsgUpdateVotingParams` (governance authority), so a
+threshold change can never touch the owner and an owner change can never touch these. Read
+through the `VotingParams` gRPC query.
+
+| # | Field | Type | Default | Validation |
+|---|-------|------|---------|------------|
+| 1 | `quorum` | `string` (decimal) | `0.334` | > 0 and ≤ 1 |
+| 2 | `threshold` | `string` (decimal) | `0.5` | > 0 and ≤ 1 |
+| 3 | `expedited_threshold` | `string` (decimal) | `0.667` | > 0 and ≤ 1, and > `threshold` |
+
+The defaults are gov's own; an existing chain's upgrade copies gov's live values instead.
+Which license types count, their weights and the per-holder cap are not params: they are
+fixed in the app (`app/license_voting.go`).
+
 ---
 
 ## `x/network`

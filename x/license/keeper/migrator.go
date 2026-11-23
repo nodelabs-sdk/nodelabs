@@ -19,3 +19,11 @@ func NewMigrator(k Keeper) Migrator {
 func (m Migrator) Migrate1to2(ctx sdk.Context) error {
 	return m.keeper.RebuildActiveLicenseCounts(ctx)
 }
+
+// Migrate2to3 backfills CappedVotingTotal and its configuration fingerprint
+// from ActiveLicenseCounts. The total was introduced in v3 as the eligible
+// weight of the license tally on governance proposals. A keeper without a
+// voting configuration stores neither.
+func (m Migrator) Migrate2to3(ctx sdk.Context) error {
+	return m.keeper.RebuildCappedVotingTotal(ctx)
+}

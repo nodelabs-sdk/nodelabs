@@ -114,6 +114,193 @@ func (m *QueryParamsResponse) GetParams() Params {
 	return Params{}
 }
 
+// QueryVotingParamsRequest is the request type for the Query/VotingParams RPC
+// method.
+type QueryVotingParamsRequest struct {
+}
+
+func (m *QueryVotingParamsRequest) Reset()         { *m = QueryVotingParamsRequest{} }
+func (m *QueryVotingParamsRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryVotingParamsRequest) ProtoMessage()    {}
+func (*QueryVotingParamsRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_123a6d691ebc3102, []int{2}
+}
+func (m *QueryVotingParamsRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryVotingParamsRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryVotingParamsRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryVotingParamsRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryVotingParamsRequest.Merge(m, src)
+}
+func (m *QueryVotingParamsRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryVotingParamsRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryVotingParamsRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryVotingParamsRequest proto.InternalMessageInfo
+
+// QueryVotingParamsResponse is the response type for the Query/VotingParams
+// RPC method.
+type QueryVotingParamsResponse struct {
+	Params VotingParams `protobuf:"bytes,1,opt,name=params,proto3" json:"params"`
+}
+
+func (m *QueryVotingParamsResponse) Reset()         { *m = QueryVotingParamsResponse{} }
+func (m *QueryVotingParamsResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryVotingParamsResponse) ProtoMessage()    {}
+func (*QueryVotingParamsResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_123a6d691ebc3102, []int{3}
+}
+func (m *QueryVotingParamsResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryVotingParamsResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryVotingParamsResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryVotingParamsResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryVotingParamsResponse.Merge(m, src)
+}
+func (m *QueryVotingParamsResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryVotingParamsResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryVotingParamsResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryVotingParamsResponse proto.InternalMessageInfo
+
+func (m *QueryVotingParamsResponse) GetParams() VotingParams {
+	if m != nil {
+		return m.Params
+	}
+	return VotingParams{}
+}
+
+// QueryLicenseTallyRequest is the request type for the Query/LicenseTally RPC
+// method.
+type QueryLicenseTallyRequest struct {
+	ProposalId uint64 `protobuf:"varint,1,opt,name=proposal_id,json=proposalId,proto3" json:"proposal_id,omitempty"`
+}
+
+func (m *QueryLicenseTallyRequest) Reset()         { *m = QueryLicenseTallyRequest{} }
+func (m *QueryLicenseTallyRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryLicenseTallyRequest) ProtoMessage()    {}
+func (*QueryLicenseTallyRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_123a6d691ebc3102, []int{4}
+}
+func (m *QueryLicenseTallyRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryLicenseTallyRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryLicenseTallyRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryLicenseTallyRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryLicenseTallyRequest.Merge(m, src)
+}
+func (m *QueryLicenseTallyRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryLicenseTallyRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryLicenseTallyRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryLicenseTallyRequest proto.InternalMessageInfo
+
+func (m *QueryLicenseTallyRequest) GetProposalId() uint64 {
+	if m != nil {
+		return m.ProposalId
+	}
+	return 0
+}
+
+// QueryLicenseTallyResponse is the response type for the Query/LicenseTally
+// RPC method.
+type QueryLicenseTallyResponse struct {
+	Tally LicenseTally `protobuf:"bytes,1,opt,name=tally,proto3" json:"tally"`
+	// live is true when the tally was computed from the current votes because
+	// the proposal is still in its voting period, and false when it is the
+	// record stored when the proposal was tallied.
+	Live bool `protobuf:"varint,2,opt,name=live,proto3" json:"live,omitempty"`
+}
+
+func (m *QueryLicenseTallyResponse) Reset()         { *m = QueryLicenseTallyResponse{} }
+func (m *QueryLicenseTallyResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryLicenseTallyResponse) ProtoMessage()    {}
+func (*QueryLicenseTallyResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_123a6d691ebc3102, []int{5}
+}
+func (m *QueryLicenseTallyResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryLicenseTallyResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryLicenseTallyResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryLicenseTallyResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryLicenseTallyResponse.Merge(m, src)
+}
+func (m *QueryLicenseTallyResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryLicenseTallyResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryLicenseTallyResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryLicenseTallyResponse proto.InternalMessageInfo
+
+func (m *QueryLicenseTallyResponse) GetTally() LicenseTally {
+	if m != nil {
+		return m.Tally
+	}
+	return LicenseTally{}
+}
+
+func (m *QueryLicenseTallyResponse) GetLive() bool {
+	if m != nil {
+		return m.Live
+	}
+	return false
+}
+
 // QueryActionsRequest is the request type for the Query/Actions RPC method.
 type QueryActionsRequest struct {
 }
@@ -122,7 +309,7 @@ func (m *QueryActionsRequest) Reset()         { *m = QueryActionsRequest{} }
 func (m *QueryActionsRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryActionsRequest) ProtoMessage()    {}
 func (*QueryActionsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{2}
+	return fileDescriptor_123a6d691ebc3102, []int{6}
 }
 func (m *QueryActionsRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -166,7 +353,7 @@ func (m *QueryActionsResponse) Reset()         { *m = QueryActionsResponse{} }
 func (m *QueryActionsResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryActionsResponse) ProtoMessage()    {}
 func (*QueryActionsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{3}
+	return fileDescriptor_123a6d691ebc3102, []int{7}
 }
 func (m *QueryActionsResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -218,7 +405,7 @@ func (m *QueryGrantsRequest) Reset()         { *m = QueryGrantsRequest{} }
 func (m *QueryGrantsRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryGrantsRequest) ProtoMessage()    {}
 func (*QueryGrantsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{4}
+	return fileDescriptor_123a6d691ebc3102, []int{8}
 }
 func (m *QueryGrantsRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -264,7 +451,7 @@ func (m *QueryGrantsResponse) Reset()         { *m = QueryGrantsResponse{} }
 func (m *QueryGrantsResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryGrantsResponse) ProtoMessage()    {}
 func (*QueryGrantsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{5}
+	return fileDescriptor_123a6d691ebc3102, []int{9}
 }
 func (m *QueryGrantsResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -317,7 +504,7 @@ func (m *QueryGrantsByGranteeRequest) Reset()         { *m = QueryGrantsByGrante
 func (m *QueryGrantsByGranteeRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryGrantsByGranteeRequest) ProtoMessage()    {}
 func (*QueryGrantsByGranteeRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{6}
+	return fileDescriptor_123a6d691ebc3102, []int{10}
 }
 func (m *QueryGrantsByGranteeRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -370,7 +557,7 @@ func (m *QueryGrantsByGranteeResponse) Reset()         { *m = QueryGrantsByGrant
 func (m *QueryGrantsByGranteeResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryGrantsByGranteeResponse) ProtoMessage()    {}
 func (*QueryGrantsByGranteeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{7}
+	return fileDescriptor_123a6d691ebc3102, []int{11}
 }
 func (m *QueryGrantsByGranteeResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -427,7 +614,7 @@ func (m *QueryGrantsByScopeRequest) Reset()         { *m = QueryGrantsByScopeReq
 func (m *QueryGrantsByScopeRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryGrantsByScopeRequest) ProtoMessage()    {}
 func (*QueryGrantsByScopeRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{8}
+	return fileDescriptor_123a6d691ebc3102, []int{12}
 }
 func (m *QueryGrantsByScopeRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -487,7 +674,7 @@ func (m *QueryGrantsByScopeResponse) Reset()         { *m = QueryGrantsByScopeRe
 func (m *QueryGrantsByScopeResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryGrantsByScopeResponse) ProtoMessage()    {}
 func (*QueryGrantsByScopeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{9}
+	return fileDescriptor_123a6d691ebc3102, []int{13}
 }
 func (m *QueryGrantsByScopeResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -542,7 +729,7 @@ func (m *QueryCanRequest) Reset()         { *m = QueryCanRequest{} }
 func (m *QueryCanRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryCanRequest) ProtoMessage()    {}
 func (*QueryCanRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{10}
+	return fileDescriptor_123a6d691ebc3102, []int{14}
 }
 func (m *QueryCanRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -601,7 +788,7 @@ func (m *QueryCanResponse) Reset()         { *m = QueryCanResponse{} }
 func (m *QueryCanResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryCanResponse) ProtoMessage()    {}
 func (*QueryCanResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{11}
+	return fileDescriptor_123a6d691ebc3102, []int{15}
 }
 func (m *QueryCanResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -646,7 +833,7 @@ func (m *QueryLicenseTypeRequest) Reset()         { *m = QueryLicenseTypeRequest
 func (m *QueryLicenseTypeRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryLicenseTypeRequest) ProtoMessage()    {}
 func (*QueryLicenseTypeRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{12}
+	return fileDescriptor_123a6d691ebc3102, []int{16}
 }
 func (m *QueryLicenseTypeRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -691,7 +878,7 @@ func (m *QueryLicenseTypeResponse) Reset()         { *m = QueryLicenseTypeRespon
 func (m *QueryLicenseTypeResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryLicenseTypeResponse) ProtoMessage()    {}
 func (*QueryLicenseTypeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{13}
+	return fileDescriptor_123a6d691ebc3102, []int{17}
 }
 func (m *QueryLicenseTypeResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -736,7 +923,7 @@ func (m *QueryLicenseTypesRequest) Reset()         { *m = QueryLicenseTypesReque
 func (m *QueryLicenseTypesRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryLicenseTypesRequest) ProtoMessage()    {}
 func (*QueryLicenseTypesRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{14}
+	return fileDescriptor_123a6d691ebc3102, []int{18}
 }
 func (m *QueryLicenseTypesRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -782,7 +969,7 @@ func (m *QueryLicenseTypesResponse) Reset()         { *m = QueryLicenseTypesResp
 func (m *QueryLicenseTypesResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryLicenseTypesResponse) ProtoMessage()    {}
 func (*QueryLicenseTypesResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{15}
+	return fileDescriptor_123a6d691ebc3102, []int{19}
 }
 func (m *QueryLicenseTypesResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -835,7 +1022,7 @@ func (m *QueryLicenseRequest) Reset()         { *m = QueryLicenseRequest{} }
 func (m *QueryLicenseRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryLicenseRequest) ProtoMessage()    {}
 func (*QueryLicenseRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{16}
+	return fileDescriptor_123a6d691ebc3102, []int{20}
 }
 func (m *QueryLicenseRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -880,7 +1067,7 @@ func (m *QueryLicenseResponse) Reset()         { *m = QueryLicenseResponse{} }
 func (m *QueryLicenseResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryLicenseResponse) ProtoMessage()    {}
 func (*QueryLicenseResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{17}
+	return fileDescriptor_123a6d691ebc3102, []int{21}
 }
 func (m *QueryLicenseResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -925,7 +1112,7 @@ func (m *QueryLicensesRequest) Reset()         { *m = QueryLicensesRequest{} }
 func (m *QueryLicensesRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryLicensesRequest) ProtoMessage()    {}
 func (*QueryLicensesRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{18}
+	return fileDescriptor_123a6d691ebc3102, []int{22}
 }
 func (m *QueryLicensesRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -971,7 +1158,7 @@ func (m *QueryLicensesResponse) Reset()         { *m = QueryLicensesResponse{} }
 func (m *QueryLicensesResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryLicensesResponse) ProtoMessage()    {}
 func (*QueryLicensesResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{19}
+	return fileDescriptor_123a6d691ebc3102, []int{23}
 }
 func (m *QueryLicensesResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1024,7 +1211,7 @@ func (m *QueryLicensesByTypeRequest) Reset()         { *m = QueryLicensesByTypeR
 func (m *QueryLicensesByTypeRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryLicensesByTypeRequest) ProtoMessage()    {}
 func (*QueryLicensesByTypeRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{20}
+	return fileDescriptor_123a6d691ebc3102, []int{24}
 }
 func (m *QueryLicensesByTypeRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1077,7 +1264,7 @@ func (m *QueryLicensesByTypeResponse) Reset()         { *m = QueryLicensesByType
 func (m *QueryLicensesByTypeResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryLicensesByTypeResponse) ProtoMessage()    {}
 func (*QueryLicensesByTypeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{21}
+	return fileDescriptor_123a6d691ebc3102, []int{25}
 }
 func (m *QueryLicensesByTypeResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1130,7 +1317,7 @@ func (m *QueryLicensesByHolderRequest) Reset()         { *m = QueryLicensesByHol
 func (m *QueryLicensesByHolderRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryLicensesByHolderRequest) ProtoMessage()    {}
 func (*QueryLicensesByHolderRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{22}
+	return fileDescriptor_123a6d691ebc3102, []int{26}
 }
 func (m *QueryLicensesByHolderRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1183,7 +1370,7 @@ func (m *QueryLicensesByHolderResponse) Reset()         { *m = QueryLicensesByHo
 func (m *QueryLicensesByHolderResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryLicensesByHolderResponse) ProtoMessage()    {}
 func (*QueryLicensesByHolderResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{23}
+	return fileDescriptor_123a6d691ebc3102, []int{27}
 }
 func (m *QueryLicensesByHolderResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1237,7 +1424,7 @@ func (m *QueryLicensesByHolderAndTypeRequest) Reset()         { *m = QueryLicens
 func (m *QueryLicensesByHolderAndTypeRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryLicensesByHolderAndTypeRequest) ProtoMessage()    {}
 func (*QueryLicensesByHolderAndTypeRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{24}
+	return fileDescriptor_123a6d691ebc3102, []int{28}
 }
 func (m *QueryLicensesByHolderAndTypeRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1297,7 +1484,7 @@ func (m *QueryLicensesByHolderAndTypeResponse) Reset()         { *m = QueryLicen
 func (m *QueryLicensesByHolderAndTypeResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryLicensesByHolderAndTypeResponse) ProtoMessage()    {}
 func (*QueryLicensesByHolderAndTypeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_123a6d691ebc3102, []int{25}
+	return fileDescriptor_123a6d691ebc3102, []int{29}
 }
 func (m *QueryLicensesByHolderAndTypeResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1343,6 +1530,10 @@ func (m *QueryLicensesByHolderAndTypeResponse) GetPagination() *query.PageRespon
 func init() {
 	proto.RegisterType((*QueryParamsRequest)(nil), "license.v1.QueryParamsRequest")
 	proto.RegisterType((*QueryParamsResponse)(nil), "license.v1.QueryParamsResponse")
+	proto.RegisterType((*QueryVotingParamsRequest)(nil), "license.v1.QueryVotingParamsRequest")
+	proto.RegisterType((*QueryVotingParamsResponse)(nil), "license.v1.QueryVotingParamsResponse")
+	proto.RegisterType((*QueryLicenseTallyRequest)(nil), "license.v1.QueryLicenseTallyRequest")
+	proto.RegisterType((*QueryLicenseTallyResponse)(nil), "license.v1.QueryLicenseTallyResponse")
 	proto.RegisterType((*QueryActionsRequest)(nil), "license.v1.QueryActionsRequest")
 	proto.RegisterType((*QueryActionsResponse)(nil), "license.v1.QueryActionsResponse")
 	proto.RegisterType((*QueryGrantsRequest)(nil), "license.v1.QueryGrantsRequest")
@@ -1372,83 +1563,93 @@ func init() {
 func init() { proto.RegisterFile("license/v1/query.proto", fileDescriptor_123a6d691ebc3102) }
 
 var fileDescriptor_123a6d691ebc3102 = []byte{
-	// 1208 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xcc, 0x58, 0xcf, 0x4f, 0x1b, 0x47,
-	0x14, 0x66, 0x4c, 0x62, 0xc3, 0x03, 0x12, 0xf4, 0x42, 0xc0, 0x2c, 0xc4, 0xc0, 0xf2, 0x9b, 0x94,
-	0x5d, 0x4c, 0x1a, 0x55, 0x3d, 0xb5, 0x38, 0x52, 0xe9, 0x8f, 0x1c, 0x52, 0xa7, 0xa7, 0xaa, 0x2a,
-	0x5a, 0xdb, 0x2b, 0xc7, 0x02, 0x76, 0x1d, 0xef, 0x82, 0x8a, 0x2c, 0x5f, 0xaa, 0xf6, 0x5a, 0x25,
-	0xaa, 0x2a, 0xda, 0x43, 0xdb, 0x5b, 0xd5, 0x3f, 0xa0, 0x87, 0x5e, 0x7a, 0xcf, 0x31, 0x6a, 0x2f,
-	0x3d, 0x55, 0x15, 0xf4, 0x0f, 0xa9, 0x76, 0xe6, 0x8d, 0x77, 0xd7, 0xeb, 0x5d, 0x27, 0xc4, 0x52,
-	0x38, 0xe1, 0x99, 0x79, 0xfb, 0xbe, 0xef, 0x7d, 0xf3, 0x66, 0xe6, 0x13, 0x30, 0x79, 0x50, 0x2b,
-	0x9b, 0x96, 0x63, 0xea, 0xc7, 0x79, 0xfd, 0xf1, 0x91, 0xd9, 0x38, 0xd1, 0xea, 0x0d, 0xdb, 0xb5,
-	0x11, 0x68, 0x5e, 0x3b, 0xce, 0x2b, 0x93, 0x46, 0xb9, 0x6c, 0x3a, 0x8e, 0x17, 0x22, 0x7e, 0x89,
-	0x18, 0x65, 0xa3, 0x6c, 0x3b, 0x87, 0xb6, 0xa3, 0x97, 0x0c, 0xc7, 0x14, 0x1f, 0xeb, 0xc7, 0xf9,
-	0x92, 0xe9, 0x1a, 0x79, 0xbd, 0x6e, 0x54, 0x6b, 0x96, 0xe1, 0xd6, 0x6c, 0x8b, 0x62, 0xa7, 0x45,
-	0xec, 0x1e, 0x1f, 0xe9, 0x62, 0x40, 0x4b, 0x13, 0x55, 0xbb, 0x6a, 0x8b, 0x79, 0xef, 0x17, 0xcd,
-	0xce, 0x56, 0x6d, 0xbb, 0x7a, 0x60, 0xea, 0x46, 0xbd, 0xa6, 0x1b, 0x96, 0x65, 0xbb, 0x3c, 0x9b,
-	0xfc, 0x26, 0x1b, 0xa0, 0x2d, 0x99, 0x8a, 0x95, 0x5b, 0xd1, 0x95, 0x3d, 0xf7, 0xa4, 0x4e, 0xcb,
-	0xea, 0x04, 0xe0, 0xc7, 0x1e, 0xd3, 0x07, 0x46, 0xc3, 0x38, 0x74, 0x8a, 0xe6, 0xe3, 0x23, 0xd3,
-	0x71, 0xd5, 0x5d, 0xb8, 0x11, 0x9a, 0x75, 0xea, 0xb6, 0xe5, 0x98, 0xb8, 0x05, 0xe9, 0x3a, 0x9f,
-	0xc9, 0xb2, 0x79, 0xb6, 0x36, 0xb2, 0x8d, 0x9a, 0xaf, 0x8a, 0x26, 0x62, 0x0b, 0x57, 0x9e, 0xfd,
-	0x33, 0x37, 0x50, 0xa4, 0x38, 0xf5, 0x26, 0x25, 0xda, 0x29, 0x73, 0xb6, 0x32, 0xff, 0x7d, 0x98,
-	0x08, 0x4f, 0x13, 0x40, 0x16, 0x32, 0x86, 0x98, 0xca, 0xb2, 0xf9, 0xc1, 0xb5, 0xe1, 0xa2, 0x1c,
-	0xa2, 0x02, 0x43, 0x47, 0x96, 0x53, 0xb6, 0xeb, 0x66, 0x25, 0x9b, 0xe2, 0x4b, 0xed, 0xb1, 0xfa,
-	0x19, 0xd5, 0xb0, 0xdb, 0x30, 0x2c, 0x57, 0x62, 0xe0, 0x7b, 0x00, 0xbe, 0xea, 0x44, 0x78, 0x45,
-	0x23, 0xa5, 0xbd, 0x2d, 0xd2, 0xc4, 0xfe, 0xd2, 0x16, 0x69, 0x0f, 0x8c, 0xaa, 0x49, 0xdf, 0x16,
-	0x03, 0x5f, 0xaa, 0xdf, 0x30, 0xaa, 0x41, 0xa6, 0x27, 0xae, 0x1a, 0xa4, 0xab, 0x7c, 0x86, 0x53,
-	0x1d, 0xd9, 0x1e, 0xd7, 0xa8, 0x19, 0x8e, 0xf3, 0x1a, 0x0f, 0x95, 0x52, 0x88, 0x28, 0xdc, 0x0d,
-	0xf1, 0x49, 0x71, 0x3e, 0xab, 0x3d, 0xf9, 0x08, 0xb0, 0x10, 0xa1, 0x1f, 0x18, 0xcc, 0x04, 0x08,
-	0x15, 0xc4, 0x5f, 0x53, 0x92, 0xc7, 0x6d, 0xc8, 0x54, 0xc5, 0x0c, 0xaf, 0x7a, 0xb8, 0x90, 0xfd,
-	0xf3, 0xb7, 0xcd, 0x09, 0x02, 0xda, 0xa9, 0x54, 0x1a, 0xa6, 0xe3, 0x3c, 0x74, 0x1b, 0x35, 0xab,
-	0x5a, 0x94, 0x81, 0x1d, 0x62, 0xa5, 0x2e, 0x2c, 0xd6, 0x29, 0x83, 0xd9, 0xee, 0xdc, 0x5e, 0xb7,
-	0x6a, 0x4f, 0x19, 0x4c, 0x87, 0x98, 0x3d, 0xf4, 0x9a, 0x47, 0x6a, 0x36, 0x01, 0x57, 0x79, 0x33,
-	0x09, 0xc5, 0x8a, 0x62, 0x80, 0x93, 0x90, 0x16, 0xfd, 0xc7, 0x81, 0x87, 0x8b, 0x34, 0xea, 0x50,
-	0x6b, 0xf0, 0xc2, 0x6a, 0x7d, 0xc7, 0x40, 0xe9, 0xc6, 0xe9, 0x75, 0x6b, 0xe5, 0xc0, 0x75, 0x4e,
-	0xeb, 0x9e, 0x61, 0xbd, 0x4a, 0x53, 0xc5, 0xc9, 0xd7, 0x16, 0x7b, 0x30, 0x20, 0xb6, 0xba, 0x04,
-	0xe3, 0x3e, 0x28, 0x29, 0x30, 0x0e, 0x83, 0x65, 0x43, 0x1c, 0xde, 0xa1, 0xa2, 0xf7, 0x53, 0x5d,
-	0x87, 0x29, 0x1e, 0x75, 0x5f, 0x5c, 0x3c, 0x9f, 0x9c, 0xf8, 0x7b, 0x78, 0x0d, 0x52, 0xb5, 0x0a,
-	0x6d, 0x60, 0xaa, 0xe6, 0x5d, 0x0b, 0xd9, 0x68, 0x28, 0x25, 0x7e, 0x17, 0x46, 0x83, 0x97, 0x21,
-	0x5d, 0x0f, 0x53, 0xc1, 0xfb, 0x2c, 0xf0, 0x19, 0xe9, 0x3c, 0x72, 0xe0, 0x4f, 0xa9, 0xa5, 0x68,
-	0xf6, 0xbe, 0x5f, 0x3d, 0xbf, 0xca, 0x9e, 0x0d, 0x83, 0x50, 0x0d, 0x05, 0x18, 0x0b, 0xd6, 0x20,
-	0xbb, 0xa4, 0x47, 0x11, 0xa3, 0x81, 0x22, 0xfa, 0xd8, 0x32, 0xcb, 0x74, 0x49, 0x12, 0x60, 0x74,
-	0x4f, 0xae, 0xf0, 0x3d, 0xf9, 0x88, 0x2e, 0xfe, 0x76, 0x18, 0xd5, 0x72, 0x07, 0x32, 0xc4, 0x8b,
-	0xe4, 0xba, 0xd1, 0xa5, 0x0a, 0xaa, 0x40, 0x46, 0xaa, 0x9f, 0x87, 0x93, 0xf5, 0x5d, 0xfe, 0x53,
-	0x06, 0x37, 0x3b, 0x00, 0x88, 0xee, 0x5d, 0x18, 0x22, 0x12, 0x52, 0xf5, 0x04, 0xbe, 0xed, 0xd0,
-	0xfe, 0xa9, 0xdd, 0xa2, 0x7b, 0x43, 0x12, 0x2b, 0x9c, 0x04, 0x0f, 0xc2, 0x14, 0x64, 0xbc, 0x86,
-	0xd8, 0x6b, 0x9f, 0x86, 0xb4, 0x37, 0xfc, 0xa0, 0xd2, 0xb7, 0x5b, 0xfe, 0x47, 0xf9, 0x02, 0x75,
-	0xe2, 0x5f, 0x12, 0x79, 0xbe, 0x97, 0xaf, 0x90, 0xcf, 0xef, 0x7d, 0xfb, 0xa0, 0x62, 0x36, 0xa4,
-	0x42, 0x5b, 0x90, 0x7e, 0xc4, 0x27, 0x7a, 0x5e, 0x66, 0x14, 0xd7, 0x37, 0xe9, 0x7e, 0x66, 0x70,
-	0x2b, 0x86, 0xda, 0x25, 0x11, 0xef, 0x77, 0x06, 0x8b, 0x5d, 0x19, 0xee, 0x58, 0x95, 0x60, 0x97,
-	0xbd, 0xbc, 0x86, 0x81, 0xbe, 0x4c, 0x25, 0xf4, 0xe5, 0xc5, 0xdf, 0xd3, 0x5f, 0x18, 0x2c, 0x25,
-	0x53, 0xbf, 0x1c, 0x1a, 0x6f, 0x9f, 0x8d, 0xc1, 0x55, 0x4e, 0x14, 0xf7, 0x21, 0x2d, 0x8c, 0x33,
-	0xe6, 0x82, 0x0c, 0xa2, 0x9e, 0x5c, 0x99, 0x8b, 0x5d, 0x17, 0x00, 0xea, 0xfc, 0x97, 0x7f, 0xfd,
-	0xf7, 0x6d, 0x4a, 0xc1, 0xac, 0x6e, 0xd9, 0x15, 0xf3, 0xc0, 0x28, 0x39, 0xd2, 0xf0, 0xeb, 0xc2,
-	0x8d, 0xa3, 0x0d, 0x19, 0x72, 0xdc, 0x18, 0xcd, 0x16, 0xb6, 0xe8, 0xca, 0x7c, 0x7c, 0x00, 0xe1,
-	0x2d, 0x70, 0xbc, 0x19, 0x9c, 0x8e, 0xe2, 0x49, 0xd7, 0xbe, 0x0f, 0x69, 0x61, 0x6d, 0xba, 0x54,
-	0x17, 0x72, 0xeb, 0x5d, 0xaa, 0x0b, 0xdb, 0xed, 0xa4, 0xea, 0xc8, 0xfe, 0x3c, 0x61, 0x70, 0xbd,
-	0xc3, 0x76, 0xe2, 0x6a, 0x4c, 0xda, 0x4e, 0xd3, 0xac, 0xac, 0xf5, 0x0e, 0x24, 0x22, 0x1b, 0x9c,
-	0xc8, 0x12, 0xaa, 0x71, 0x44, 0xf4, 0x26, 0x19, 0xa0, 0x16, 0x3e, 0x65, 0x30, 0x16, 0xf2, 0x76,
-	0xb8, 0x1c, 0x8b, 0x13, 0xf4, 0xa3, 0xca, 0x4a, 0xaf, 0x30, 0x22, 0x93, 0xe7, 0x64, 0x6e, 0xe3,
-	0x7a, 0x1c, 0x99, 0xbd, 0xd2, 0xc9, 0x1e, 0xf7, 0x57, 0x7a, 0x93, 0xff, 0x69, 0x61, 0x03, 0x06,
-	0xef, 0x19, 0x16, 0xce, 0x44, 0x10, 0x7c, 0xb7, 0xa7, 0xcc, 0x76, 0x5f, 0x24, 0xd0, 0x2d, 0x0e,
-	0xba, 0x81, 0x6b, 0x51, 0xd0, 0xb2, 0x61, 0xf9, 0xe5, 0xeb, 0x4d, 0xd1, 0x07, 0x2d, 0xfc, 0x9a,
-	0xc1, 0x48, 0xc0, 0x8a, 0xe0, 0x62, 0x24, 0x7f, 0xd4, 0xcf, 0x29, 0x4b, 0xc9, 0x41, 0x44, 0xe6,
-	0x36, 0x27, 0xb3, 0x8c, 0x8b, 0x51, 0x32, 0x41, 0x77, 0xa4, 0x37, 0x6b, 0x95, 0x16, 0x7e, 0xc5,
-	0x60, 0x34, 0xe8, 0xa5, 0x30, 0x11, 0xa3, 0xdd, 0x9c, 0xcb, 0x3d, 0xa2, 0x88, 0xca, 0x2a, 0xa7,
-	0xb2, 0x80, 0x73, 0xc9, 0x54, 0x1c, 0x74, 0x21, 0x43, 0x09, 0xba, 0x9c, 0xc3, 0xb0, 0x83, 0xea,
-	0x72, 0x0e, 0x3b, 0xbc, 0x93, 0xba, 0xc2, 0x61, 0xe7, 0x31, 0x17, 0x0b, 0x2b, 0x8a, 0x77, 0x60,
-	0x48, 0xde, 0x8b, 0x18, 0x9b, 0xb5, 0x5d, 0xf3, 0x42, 0x42, 0x04, 0x01, 0xab, 0x1c, 0x78, 0x16,
-	0x95, 0x58, 0x60, 0x07, 0x4f, 0x19, 0x5c, 0x0b, 0xbb, 0x04, 0x5c, 0x89, 0xcd, 0x1c, 0xb2, 0x31,
-	0xca, 0x6a, 0xcf, 0x38, 0xe2, 0xf1, 0x26, 0xe7, 0xa1, 0xe1, 0x1b, 0xf1, 0x3c, 0xbc, 0x63, 0x20,
-	0xda, 0x80, 0x5e, 0xa0, 0x16, 0xfe, 0xc4, 0x60, 0xbc, 0xf3, 0x9d, 0xc0, 0xb5, 0x04, 0xcc, 0x90,
-	0x85, 0x50, 0xd6, 0x5f, 0x20, 0x92, 0xf8, 0xdd, 0xe5, 0xfc, 0x74, 0xdc, 0x4c, 0xe6, 0x27, 0x5e,
-	0x49, 0xbd, 0x29, 0xfe, 0xb6, 0xf0, 0x0f, 0x06, 0x53, 0x31, 0x0f, 0x19, 0xea, 0x3d, 0xd1, 0xc3,
-	0xaf, 0xb5, 0xb2, 0xf5, 0xe2, 0x1f, 0x10, 0xeb, 0x77, 0x38, 0xeb, 0xb7, 0xf1, 0xad, 0x97, 0x62,
-	0xed, 0x0b, 0x5c, 0xf8, 0xf0, 0xd9, 0x59, 0x8e, 0x3d, 0x3f, 0xcb, 0xb1, 0x7f, 0xcf, 0x72, 0xec,
-	0xc9, 0x79, 0x6e, 0xe0, 0xf9, 0x79, 0x6e, 0xe0, 0xef, 0xf3, 0xdc, 0xc0, 0xa7, 0x5b, 0xd5, 0x9a,
-	0xfb, 0xe8, 0xa8, 0xa4, 0x95, 0xed, 0xc3, 0x76, 0xf2, 0x4d, 0xa7, 0xb2, 0xef, 0x23, 0x7d, 0xd1,
-	0xc6, 0xe2, 0x27, 0xa6, 0x94, 0xe6, 0xff, 0xad, 0xba, 0xf3, 0x7f, 0x00, 0x00, 0x00, 0xff, 0xff,
-	0xdb, 0x59, 0x33, 0x47, 0x9f, 0x13, 0x00, 0x00,
+	// 1371 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xcc, 0x58, 0xcf, 0x6f, 0x1b, 0xc5,
+	0x17, 0xcf, 0x38, 0xa9, 0x9d, 0xbc, 0xa4, 0x4d, 0x34, 0x4d, 0x13, 0x67, 0x93, 0x3a, 0xce, 0xe6,
+	0x97, 0x93, 0x7e, 0xb3, 0x1b, 0xa7, 0xed, 0x17, 0x21, 0x0e, 0x10, 0x57, 0x22, 0x14, 0x7a, 0x28,
+	0x0e, 0xe2, 0x80, 0x10, 0xd6, 0xda, 0x5e, 0xb9, 0x56, 0x9c, 0x5d, 0xd7, 0xbb, 0xb1, 0xb0, 0x22,
+	0x5f, 0x50, 0xb9, 0xa2, 0x16, 0x84, 0x02, 0x07, 0xe0, 0x86, 0xf8, 0x03, 0x38, 0x70, 0xe1, 0xde,
+	0x63, 0x05, 0x17, 0x4e, 0x08, 0x25, 0xfc, 0x1d, 0x08, 0xed, 0xcc, 0x1b, 0x7b, 0x7f, 0xda, 0x69,
+	0xb0, 0xd4, 0x9c, 0xe2, 0x9d, 0x79, 0x33, 0x9f, 0xcf, 0xfb, 0xcc, 0x9b, 0x37, 0xef, 0x05, 0x66,
+	0x6a, 0xd5, 0x92, 0x6e, 0x58, 0xba, 0xda, 0xcc, 0xaa, 0x8f, 0x8f, 0xf4, 0x46, 0x4b, 0xa9, 0x37,
+	0x4c, 0xdb, 0xa4, 0x80, 0xe3, 0x4a, 0x33, 0x2b, 0xcd, 0x68, 0xa5, 0x92, 0x6e, 0x59, 0x8e, 0x09,
+	0xff, 0xc5, 0x6d, 0xa4, 0xcd, 0x92, 0x69, 0x1d, 0x9a, 0x96, 0x5a, 0xd4, 0x2c, 0x9d, 0x2f, 0x56,
+	0x9b, 0xd9, 0xa2, 0x6e, 0x6b, 0x59, 0xb5, 0xae, 0x55, 0xaa, 0x86, 0x66, 0x57, 0x4d, 0x03, 0x6d,
+	0xe7, 0xb8, 0x6d, 0x81, 0x7d, 0xa9, 0xfc, 0x03, 0xa7, 0xa6, 0x2b, 0x66, 0xc5, 0xe4, 0xe3, 0xce,
+	0x2f, 0x1c, 0x5d, 0xa8, 0x98, 0x66, 0xa5, 0xa6, 0xab, 0x5a, 0xbd, 0xaa, 0x6a, 0x86, 0x61, 0xda,
+	0x6c, 0x37, 0xb1, 0x26, 0xe9, 0xa2, 0x2d, 0x98, 0xf2, 0x99, 0x9b, 0xc1, 0x99, 0x82, 0xdd, 0xaa,
+	0x8b, 0xe9, 0x59, 0xd7, 0x74, 0xd3, 0xb4, 0xab, 0x46, 0x85, 0x4f, 0xc8, 0xd3, 0x40, 0xdf, 0x77,
+	0x5c, 0x78, 0xa8, 0x35, 0xb4, 0x43, 0x2b, 0xaf, 0x3f, 0x3e, 0xd2, 0x2d, 0x5b, 0xde, 0x83, 0xeb,
+	0x9e, 0x51, 0xab, 0x6e, 0x1a, 0x96, 0x4e, 0xb7, 0x21, 0x5e, 0x67, 0x23, 0x49, 0x92, 0x26, 0x99,
+	0xf1, 0x1d, 0xaa, 0x74, 0xe5, 0x52, 0xb8, 0x6d, 0x6e, 0xe4, 0xf9, 0x9f, 0x8b, 0x43, 0x79, 0xb4,
+	0x93, 0x25, 0x48, 0xb2, 0x8d, 0x3e, 0x64, 0x98, 0x5e, 0x90, 0x7d, 0x98, 0x0b, 0x99, 0x43, 0xa8,
+	0xff, 0xfb, 0xa0, 0x92, 0x6e, 0x28, 0xf7, 0x0a, 0x1f, 0xe0, 0x1b, 0x08, 0xf8, 0x80, 0x5b, 0x7f,
+	0xa0, 0xd5, 0x6a, 0x2d, 0x04, 0xa4, 0x8b, 0x30, 0x5e, 0x6f, 0x98, 0x75, 0xd3, 0xd2, 0x6a, 0x85,
+	0x6a, 0x99, 0x6d, 0x3c, 0x92, 0x07, 0x31, 0x74, 0xbf, 0x2c, 0xeb, 0xc8, 0xc8, 0xbb, 0x18, 0x19,
+	0xdd, 0x81, 0x2b, 0xb6, 0x33, 0x10, 0x46, 0xc8, 0xbd, 0x00, 0x09, 0x71, 0x63, 0x4a, 0x61, 0xa4,
+	0x56, 0x6d, 0xea, 0xc9, 0x58, 0x9a, 0x64, 0x46, 0xf3, 0xec, 0xb7, 0x7c, 0x03, 0xd5, 0xdd, 0x2d,
+	0xb1, 0xb3, 0x15, 0x7a, 0x3c, 0x80, 0x69, 0xef, 0x30, 0x02, 0x27, 0x21, 0xa1, 0xf1, 0xa1, 0x24,
+	0x49, 0x0f, 0x67, 0xc6, 0xf2, 0xe2, 0x93, 0x4a, 0x30, 0x7a, 0x64, 0x58, 0x25, 0xb3, 0xae, 0x97,
+	0x93, 0x31, 0x36, 0xd5, 0xf9, 0x96, 0x3f, 0xc6, 0x83, 0xdd, 0x6b, 0x68, 0x86, 0x2d, 0x30, 0xe8,
+	0xdb, 0x00, 0xdd, 0x18, 0x45, 0x4f, 0xd6, 0x14, 0x8c, 0x4b, 0x27, 0xa0, 0x15, 0x7e, 0x1b, 0x30,
+	0xa0, 0x95, 0x87, 0x5a, 0x45, 0xc7, 0xb5, 0x79, 0xd7, 0x4a, 0xf9, 0x0b, 0x82, 0x3e, 0x88, 0xed,
+	0x91, 0xab, 0x02, 0xf1, 0x0a, 0x1b, 0x61, 0x54, 0xc7, 0x77, 0xa6, 0x14, 0xbc, 0x3a, 0xcd, 0xac,
+	0xc2, 0x4c, 0xc5, 0x71, 0x71, 0x2b, 0xba, 0xe7, 0xe1, 0x13, 0x63, 0x7c, 0xd6, 0xfb, 0xf2, 0xe1,
+	0x60, 0x1e, 0x42, 0xdf, 0x12, 0x98, 0x77, 0x11, 0xca, 0xf1, 0xbf, 0xba, 0x20, 0x4f, 0x77, 0x20,
+	0x51, 0xe1, 0x23, 0xcc, 0xeb, 0xb1, 0x5c, 0xf2, 0xb7, 0x9f, 0xb7, 0xa6, 0x11, 0x68, 0xb7, 0x5c,
+	0x6e, 0xe8, 0x96, 0xb5, 0x6f, 0x37, 0xaa, 0x46, 0x25, 0x2f, 0x0c, 0x7d, 0x62, 0xc5, 0x2e, 0x2c,
+	0xd6, 0x09, 0x81, 0x85, 0x70, 0x6e, 0xaf, 0x5a, 0xb5, 0x67, 0x04, 0x23, 0x5e, 0x30, 0xdb, 0x77,
+	0x82, 0x47, 0x68, 0x36, 0x0d, 0x57, 0x58, 0x30, 0x71, 0xc5, 0xf2, 0xfc, 0x83, 0xce, 0x40, 0x9c,
+	0xc7, 0x1f, 0x03, 0x1e, 0xcb, 0xe3, 0x97, 0x4f, 0xad, 0xe1, 0x0b, 0xab, 0xf5, 0x35, 0x01, 0x29,
+	0x8c, 0xd3, 0xab, 0xd6, 0xca, 0x82, 0x49, 0x46, 0xeb, 0x9e, 0x66, 0xfc, 0x97, 0xa0, 0x8a, 0x92,
+	0xaf, 0x23, 0xf6, 0xb0, 0x4b, 0x6c, 0x79, 0x05, 0xa6, 0xba, 0xa0, 0xa8, 0xc0, 0x14, 0x0c, 0x97,
+	0x34, 0x7e, 0x79, 0x47, 0xf3, 0xce, 0x4f, 0x79, 0x03, 0x66, 0x3d, 0x79, 0xab, 0xd5, 0x3d, 0xc3,
+	0x6b, 0x10, 0xc3, 0x54, 0x37, 0x96, 0x8f, 0x55, 0x9d, 0xb4, 0x90, 0x0c, 0x9a, 0xe2, 0xc6, 0x6f,
+	0xc1, 0x84, 0xfb, 0xe9, 0xc0, 0xf4, 0x30, 0x1b, 0x96, 0xe8, 0x5a, 0x75, 0x1d, 0x75, 0x1e, 0xaf,
+	0x75, 0x87, 0xe4, 0x62, 0x70, 0xf7, 0x81, 0xa7, 0x9e, 0x9f, 0x88, 0x2f, 0x4b, 0x73, 0x10, 0xf4,
+	0x21, 0x07, 0x57, 0xdd, 0x3e, 0x88, 0x28, 0xe9, 0xe3, 0xc4, 0x84, 0xcb, 0x89, 0x01, 0x86, 0xcc,
+	0x2a, 0x26, 0x49, 0x04, 0x0c, 0x9e, 0xc9, 0x08, 0x3b, 0x93, 0xf7, 0x30, 0xf1, 0x77, 0xcc, 0xd0,
+	0x97, 0xdb, 0x90, 0x40, 0x5e, 0x28, 0xd7, 0xf5, 0x10, 0x2f, 0xd0, 0x03, 0x61, 0x29, 0x7f, 0xe2,
+	0xdd, 0x6c, 0xe0, 0xf2, 0x9f, 0x10, 0xb8, 0xe1, 0x03, 0x40, 0xba, 0x77, 0x61, 0x14, 0x49, 0x08,
+	0xd5, 0x7b, 0xf0, 0xed, 0x98, 0x0e, 0x4e, 0xed, 0x36, 0xe6, 0x0d, 0x41, 0x2c, 0xd7, 0x72, 0x5f,
+	0x84, 0x59, 0x48, 0x38, 0x01, 0x51, 0xe8, 0xdc, 0x86, 0xb8, 0xf3, 0x79, 0xbf, 0x3c, 0xb0, 0x2c,
+	0xff, 0x9d, 0x78, 0x81, 0xfc, 0xf8, 0x97, 0x44, 0x9e, 0x6f, 0xc4, 0x2b, 0xd4, 0xe5, 0xf7, 0x8e,
+	0x59, 0x2b, 0xeb, 0x0d, 0xa1, 0xd0, 0x36, 0xc4, 0x1f, 0xb1, 0x81, 0xbe, 0xc9, 0x0c, 0xed, 0x06,
+	0x26, 0xdd, 0x0f, 0x04, 0x6e, 0x46, 0x50, 0xbb, 0x24, 0xe2, 0xfd, 0x42, 0x60, 0x39, 0x94, 0xe1,
+	0xae, 0x51, 0x76, 0x47, 0xd9, 0xcb, 0x6b, 0xe8, 0x8a, 0xcb, 0x58, 0x8f, 0xb8, 0xbc, 0xf8, 0x7b,
+	0xfa, 0x23, 0x81, 0x95, 0xde, 0xd4, 0x2f, 0x87, 0xc6, 0x3b, 0xff, 0x4c, 0xc2, 0x15, 0x46, 0x94,
+	0x1e, 0x40, 0x9c, 0x17, 0xf7, 0x34, 0xe5, 0x66, 0x10, 0x6c, 0x54, 0xa4, 0xc5, 0xc8, 0x79, 0x0e,
+	0x20, 0xa7, 0x3f, 0xfb, 0xfd, 0xef, 0xaf, 0x62, 0x12, 0x4d, 0xaa, 0x86, 0x59, 0xd6, 0x6b, 0x5a,
+	0xd1, 0x12, 0xed, 0x91, 0xca, 0x3b, 0x06, 0xfa, 0x84, 0xc0, 0x84, 0xbb, 0xa1, 0xa0, 0x2b, 0x81,
+	0x3d, 0x43, 0xba, 0x17, 0x69, 0xb5, 0x8f, 0x15, 0xe2, 0xaf, 0x33, 0xfc, 0x25, 0xba, 0x18, 0xc4,
+	0xe7, 0x7d, 0x58, 0x01, 0x69, 0x7c, 0x49, 0x60, 0xc2, 0xdd, 0x46, 0x84, 0xd0, 0x08, 0xe9, 0x69,
+	0x42, 0x68, 0x84, 0x35, 0x2f, 0xf2, 0x5d, 0x46, 0x43, 0xa5, 0x5b, 0x41, 0x1a, 0x9d, 0xe7, 0xd2,
+	0x59, 0xa0, 0x1e, 0xbb, 0x3a, 0xa4, 0x36, 0x35, 0x21, 0x81, 0xdd, 0x08, 0x0d, 0x2a, 0xed, 0x6d,
+	0x5f, 0xa4, 0x74, 0xb4, 0x01, 0x92, 0x58, 0x62, 0x24, 0xe6, 0xe9, 0x5c, 0x90, 0x84, 0xe8, 0x68,
+	0x0e, 0x20, 0xce, 0xcb, 0xbe, 0x90, 0x93, 0xf7, 0x74, 0x32, 0x21, 0x27, 0xef, 0x6d, 0x45, 0x7a,
+	0x9d, 0x3c, 0x96, 0x86, 0x4f, 0x09, 0x4c, 0xfa, 0x4a, 0x72, 0xba, 0x1e, 0xb1, 0xad, 0xbf, 0xa1,
+	0x90, 0x32, 0xfd, 0x0d, 0x91, 0xc8, 0x26, 0x23, 0xb2, 0x42, 0xe5, 0x28, 0x22, 0xea, 0x31, 0x16,
+	0x87, 0x6d, 0xfa, 0x8c, 0xc0, 0x55, 0x4f, 0xdd, 0x4b, 0x57, 0x23, 0x71, 0xdc, 0xb5, 0xba, 0xb4,
+	0xd6, 0xcf, 0x0c, 0xc9, 0x64, 0x19, 0x99, 0x5b, 0x74, 0x23, 0x8a, 0x4c, 0xa1, 0xd8, 0x2a, 0xb0,
+	0xda, 0x53, 0x3d, 0x66, 0x7f, 0xda, 0xb4, 0x01, 0xc3, 0xf7, 0x34, 0x83, 0xce, 0x07, 0x10, 0xba,
+	0x95, 0xb0, 0xb4, 0x10, 0x3e, 0x89, 0xa0, 0xdb, 0x0c, 0x74, 0x93, 0x66, 0x82, 0xa0, 0x25, 0xcd,
+	0xe8, 0xba, 0xaf, 0x1e, 0xf3, 0x38, 0x68, 0xd3, 0xcf, 0x09, 0x8c, 0xbb, 0xca, 0x34, 0xba, 0x1c,
+	0x19, 0xe6, 0xdd, 0xe4, 0x2b, 0xad, 0xf4, 0x36, 0x42, 0x32, 0xb7, 0x18, 0x99, 0x55, 0xba, 0xdc,
+	0xe3, 0x2a, 0xb4, 0x1c, 0xf7, 0x9d, 0x0b, 0xf0, 0xc4, 0x75, 0x2b, 0x59, 0x6d, 0xd8, 0x13, 0xc3,
+	0xea, 0x7f, 0x2b, 0xdd, 0xc5, 0x6a, 0xaf, 0xe4, 0xe0, 0x29, 0x62, 0xa9, 0x0d, 0x09, 0xdc, 0x20,
+	0xe4, 0x1e, 0x7a, 0xab, 0xcb, 0x90, 0x7b, 0xe8, 0xab, 0x2b, 0xe5, 0x35, 0x06, 0x9b, 0xa6, 0xa9,
+	0x48, 0x58, 0xee, 0xbc, 0x05, 0xa3, 0xe2, 0xcd, 0xa0, 0x91, 0xbb, 0x76, 0x7c, 0x5e, 0xea, 0x61,
+	0x81, 0xc0, 0x32, 0x03, 0x5e, 0xa0, 0x52, 0x24, 0xb0, 0x45, 0x4f, 0x08, 0x5c, 0xf3, 0x56, 0x50,
+	0x74, 0x2d, 0x72, 0x67, 0x4f, 0x89, 0x27, 0xad, 0xf7, 0xb5, 0x43, 0x1e, 0x77, 0x18, 0x0f, 0x85,
+	0xfe, 0x2f, 0x9a, 0x87, 0x73, 0x0d, 0x78, 0x18, 0xe0, 0xeb, 0xdc, 0xa6, 0xdf, 0x13, 0x98, 0xf2,
+	0xbf, 0xa1, 0x34, 0xd3, 0x03, 0xd3, 0x53, 0x5e, 0x49, 0x1b, 0xe7, 0xb0, 0x3c, 0x77, 0xb6, 0x66,
+	0xfc, 0x78, 0x05, 0xa1, 0x1e, 0xf3, 0xbf, 0x6d, 0xfa, 0x2b, 0x81, 0xd9, 0x88, 0x47, 0x9e, 0xaa,
+	0x7d, 0xd1, 0xbd, 0x95, 0x8c, 0xb4, 0x7d, 0xfe, 0x05, 0xc8, 0xfa, 0x4d, 0xc6, 0xfa, 0x75, 0xfa,
+	0xda, 0x4b, 0xb1, 0xee, 0x0a, 0x9c, 0x7b, 0xf7, 0xf9, 0x69, 0x8a, 0xbc, 0x38, 0x4d, 0x91, 0xbf,
+	0x4e, 0x53, 0xe4, 0xe9, 0x59, 0x6a, 0xe8, 0xc5, 0x59, 0x6a, 0xe8, 0x8f, 0xb3, 0xd4, 0xd0, 0x47,
+	0xdb, 0x95, 0xaa, 0xfd, 0xe8, 0xa8, 0xa8, 0x94, 0xcc, 0xc3, 0xce, 0xe6, 0x5b, 0x56, 0xf9, 0xa0,
+	0x8b, 0xf4, 0x69, 0x07, 0x8b, 0xdd, 0x98, 0x62, 0x9c, 0xfd, 0x7b, 0xf3, 0xf6, 0xbf, 0x01, 0x00,
+	0x00, 0xff, 0xff, 0x7e, 0xa0, 0x4b, 0x4f, 0xe9, 0x15, 0x00, 0x00,
 }
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -1465,6 +1666,12 @@ const _ = grpc.SupportPackageIsVersion4
 type QueryClient interface {
 	// Params queries the module parameters, including the module owner.
 	Params(ctx context.Context, in *QueryParamsRequest, opts ...grpc.CallOption) (*QueryParamsResponse, error)
+	// VotingParams queries the license tally's quorum and thresholds.
+	VotingParams(ctx context.Context, in *QueryVotingParamsRequest, opts ...grpc.CallOption) (*QueryVotingParamsResponse, error)
+	// LicenseTally queries the license tally of a governance proposal. During
+	// the voting period it is computed live from the votes cast so far, without
+	// changing them; once the proposal has been tallied it is the stored record.
+	LicenseTally(ctx context.Context, in *QueryLicenseTallyRequest, opts ...grpc.CallOption) (*QueryLicenseTallyResponse, error)
 	// Actions queries the action vocabulary this module recognises. It is
 	// compiled into the binary rather than stored, so the answer is the same for
 	// every node running this version.
@@ -1510,6 +1717,24 @@ func NewQueryClient(cc grpc1.ClientConn) QueryClient {
 func (c *queryClient) Params(ctx context.Context, in *QueryParamsRequest, opts ...grpc.CallOption) (*QueryParamsResponse, error) {
 	out := new(QueryParamsResponse)
 	err := c.cc.Invoke(ctx, "/license.v1.Query/Params", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) VotingParams(ctx context.Context, in *QueryVotingParamsRequest, opts ...grpc.CallOption) (*QueryVotingParamsResponse, error) {
+	out := new(QueryVotingParamsResponse)
+	err := c.cc.Invoke(ctx, "/license.v1.Query/VotingParams", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) LicenseTally(ctx context.Context, in *QueryLicenseTallyRequest, opts ...grpc.CallOption) (*QueryLicenseTallyResponse, error) {
+	out := new(QueryLicenseTallyResponse)
+	err := c.cc.Invoke(ctx, "/license.v1.Query/LicenseTally", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1628,6 +1853,12 @@ func (c *queryClient) LicensesByHolderAndType(ctx context.Context, in *QueryLice
 type QueryServer interface {
 	// Params queries the module parameters, including the module owner.
 	Params(context.Context, *QueryParamsRequest) (*QueryParamsResponse, error)
+	// VotingParams queries the license tally's quorum and thresholds.
+	VotingParams(context.Context, *QueryVotingParamsRequest) (*QueryVotingParamsResponse, error)
+	// LicenseTally queries the license tally of a governance proposal. During
+	// the voting period it is computed live from the votes cast so far, without
+	// changing them; once the proposal has been tallied it is the stored record.
+	LicenseTally(context.Context, *QueryLicenseTallyRequest) (*QueryLicenseTallyResponse, error)
 	// Actions queries the action vocabulary this module recognises. It is
 	// compiled into the binary rather than stored, so the answer is the same for
 	// every node running this version.
@@ -1668,6 +1899,12 @@ type UnimplementedQueryServer struct {
 
 func (*UnimplementedQueryServer) Params(ctx context.Context, req *QueryParamsRequest) (*QueryParamsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Params not implemented")
+}
+func (*UnimplementedQueryServer) VotingParams(ctx context.Context, req *QueryVotingParamsRequest) (*QueryVotingParamsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VotingParams not implemented")
+}
+func (*UnimplementedQueryServer) LicenseTally(ctx context.Context, req *QueryLicenseTallyRequest) (*QueryLicenseTallyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method LicenseTally not implemented")
 }
 func (*UnimplementedQueryServer) Actions(ctx context.Context, req *QueryActionsRequest) (*QueryActionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Actions not implemented")
@@ -1724,6 +1961,42 @@ func _Query_Params_Handler(srv interface{}, ctx context.Context, dec func(interf
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(QueryServer).Params(ctx, req.(*QueryParamsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_VotingParams_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVotingParamsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).VotingParams(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/license.v1.Query/VotingParams",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).VotingParams(ctx, req.(*QueryVotingParamsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_LicenseTally_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryLicenseTallyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).LicenseTally(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/license.v1.Query/LicenseTally",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).LicenseTally(ctx, req.(*QueryLicenseTallyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1953,6 +2226,14 @@ var _Query_serviceDesc = grpc.ServiceDesc{
 			Handler:    _Query_Params_Handler,
 		},
 		{
+			MethodName: "VotingParams",
+			Handler:    _Query_VotingParams_Handler,
+		},
+		{
+			MethodName: "LicenseTally",
+			Handler:    _Query_LicenseTally_Handler,
+		},
+		{
 			MethodName: "Actions",
 			Handler:    _Query_Actions_Handler,
 		},
@@ -2050,6 +2331,133 @@ func (m *QueryParamsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = l
 	{
 		size, err := m.Params.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryVotingParamsRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryVotingParamsRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryVotingParamsRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryVotingParamsResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryVotingParamsResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryVotingParamsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.Params.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryLicenseTallyRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryLicenseTallyRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryLicenseTallyRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.ProposalId != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.ProposalId))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryLicenseTallyResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryLicenseTallyResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryLicenseTallyResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Live {
+		i--
+		if m.Live {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x10
+	}
+	{
+		size, err := m.Tally.MarshalToSizedBuffer(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -3078,6 +3486,52 @@ func (m *QueryParamsResponse) Size() (n int) {
 	return n
 }
 
+func (m *QueryVotingParamsRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	return n
+}
+
+func (m *QueryVotingParamsResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.Params.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	return n
+}
+
+func (m *QueryLicenseTallyRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.ProposalId != 0 {
+		n += 1 + sovQuery(uint64(m.ProposalId))
+	}
+	return n
+}
+
+func (m *QueryLicenseTallyResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.Tally.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	if m.Live {
+		n += 2
+	}
+	return n
+}
+
 func (m *QueryActionsRequest) Size() (n int) {
 	if m == nil {
 		return 0
@@ -3590,6 +4044,311 @@ func (m *QueryParamsResponse) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryVotingParamsRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryVotingParamsRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryVotingParamsRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryVotingParamsResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryVotingParamsResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryVotingParamsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Params", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Params.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryLicenseTallyRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryLicenseTallyRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryLicenseTallyRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ProposalId", wireType)
+			}
+			m.ProposalId = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.ProposalId |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryLicenseTallyResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryLicenseTallyResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryLicenseTallyResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Tally", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Tally.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Live", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.Live = bool(v != 0)
 		default:
 			iNdEx = preIndex
 			skippy, err := skipQuery(dAtA[iNdEx:])

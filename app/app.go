@@ -131,6 +131,7 @@ import (
 	appconfig "github.com/nodelabs-sdk/nodelabs/config"
 	"github.com/nodelabs-sdk/nodelabs/docs"
 	license "github.com/nodelabs-sdk/nodelabs/x/license"
+	"github.com/nodelabs-sdk/nodelabs/x/license/govtally"
 	licensekeeper "github.com/nodelabs-sdk/nodelabs/x/license/keeper"
 	licenseprecompile "github.com/nodelabs-sdk/nodelabs/x/license/precompile"
 	licensetypes "github.com/nodelabs-sdk/nodelabs/x/license/types"
@@ -398,16 +399,6 @@ func NewApp(
 		authAddr,
 	)
 
-	govConfig := govtypes.DefaultConfig()
-	govKeeper := govkeeper.NewKeeper(
-		appCodec, runtime.NewKVStoreService(keys[govtypes.StoreKey]), app.AccountKeeper, app.BankKeeper,
-		app.StakingKeeper, app.DistrKeeper, app.MsgServiceRouter(), govConfig, authAddr,
-	)
-
-	app.GovKeeper = *govKeeper.SetHooks(
-		govtypes.NewMultiGovHooks(),
-	)
-
 	// create evidence keeper with router
 	evidenceKeeper := evidencekeeper.NewKeeper(
 		appCodec,
@@ -435,15 +426,17 @@ func NewApp(
 	)
 
 	// LicenseKeeper is constructed before the EVM keeper so that the licenses
-	// precompile can be registered alongside the upstream static precompiles.
-	// The module owner is a parameter and its access grants live in the
-	// module's own store.
+	// precompile can be registered alongside the upstream static precompiles,
+	// and before the gov keeper, whose tally function reads it. The module
+	// owner is a parameter and its access grants live in the module's own
+	// store. The voting configuration turns on license-weighted governance.
 	app.LicenseKeeper = licensekeeper.NewKeeper(
 		appCodec,
 		runtime.NewKVStoreService(keys[licensetypes.StoreKey]),
 		logger,
 		authAddr,
 		app.AccountKeeper,
+		licensekeeper.WithVotingConfig(LicenseVotingConfig()),
 	)
 
 	// NetworkKeeper consumes the license keeper: activation limits count a
@@ -457,6 +450,25 @@ func NewApp(
 		app.LicenseKeeper,
 		app.AccountKeeper,
 		app.BankKeeper,
+	)
+
+	// The gov keeper is built after the license keeper, which its tally
+	// function reads, and before the EVM static precompiles, which take it.
+	// Every proposal must pass the license check as well as the stock stake
+	// tally; the hook writes the license reason onto a rejected proposal.
+	// The hook holds the keeper NewKeeper returned; app.GovKeeper is a copy
+	// whose collections share the same store.
+	govConfig := govtypes.DefaultConfig()
+	govKeeper := govkeeper.NewKeeper(
+		appCodec, runtime.NewKVStoreService(keys[govtypes.StoreKey]), app.AccountKeeper, app.BankKeeper,
+		app.StakingKeeper, app.DistrKeeper, app.MsgServiceRouter(), govConfig, authAddr,
+		govkeeper.WithCustomCalculateVoteResultsAndVotingPowerFn(
+			govtally.NewTallyFn(app.LicenseKeeper, app.StakingKeeper, app.AccountKeeper.AddressCodec()),
+		),
+	)
+
+	app.GovKeeper = *govKeeper.SetHooks(
+		govtypes.NewMultiGovHooks(govtally.NewHooks(app.LicenseKeeper, govKeeper)),
 	)
 
 	// Set up EVM keeper
@@ -590,7 +602,9 @@ func NewApp(
 		erc20.NewAppModule(app.Erc20Keeper, app.AccountKeeper),
 		precisebank.NewAppModule(app.PreciseBankKeeper, app.BankKeeper, app.AccountKeeper),
 		// Custom modules
-		license.NewAppModule(appCodec, app.LicenseKeeper),
+		// The license module's LicenseTally query reads gov's votes for the
+		// live tally of a proposal in its voting period.
+		license.NewAppModule(appCodec, app.LicenseKeeper, license.WithGovKeeper(&app.GovKeeper)),
 		network.NewAppModule(appCodec, app.NetworkKeeper),
 	)
 

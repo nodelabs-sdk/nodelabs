@@ -155,29 +155,44 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
   jq '.app_state["license"]["params"]["owner"]="'"$LICENSES_OWNER"'"' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
   jq '.app_state["network"]["params"]["owner"]="'"$LICENSES_OWNER"'"' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
-  # Seed the nodelabs.node license type. max_supply="0" means unlimited.
+  # Seed the license types. nodelabs.node has max_supply="0" (unlimited).
+  #
+  # nodelabs.node.trust (full node, 20 units) and nodelabs.node.nano (nano
+  # node, 1 unit) are the types that carry governance weight (app/license_voting.go):
+  # every proposal must pass a license tally as well as the stake tally. The
+  # chain refuses to start unless both exist with a finite max supply, so a
+  # proposal can always eventually pass. The validator is seeded one trust
+  # license so local proposals can pass the license check without first
+  # issuing one; it votes with 20 of 20 eligible units.
+  #
   # License types listed in genesis are written directly and need no
   # type.create grant: that grant gates the MsgCreateLicenseType handler, which
   # genesis import does not go through.
-  jq '.app_state["license"]["license_types"]=[{
-    "id": "nodelabs.node",
-    "transferrable": false,
-    "max_supply": "0",
-    "issued_count": "0",
-    "active_count": "0",
-    "revoked_count": "0"
-  }]' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  VAL_ADDR=$($BINARY keys show "$VAL_KEY" -a --keyring-backend "$KEYRING" --home "$CHAINDIR")
+  jq '.app_state["license"]["license_types"]=[
+    { "id": "nodelabs.node",       "transferrable": false, "max_supply": "0",      "issued_count": "0", "active_count": "0", "revoked_count": "0" },
+    { "id": "nodelabs.node.trust", "transferrable": false, "max_supply": "240000", "issued_count": "1", "active_count": "1", "revoked_count": "0" },
+    { "id": "nodelabs.node.nano",  "transferrable": false, "max_supply": "200000", "issued_count": "0", "active_count": "0", "revoked_count": "0" }
+  ]' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  jq '.app_state["license"]["licenses"]=[
+    { "id": "1", "type": "nodelabs.node.trust", "holder": "'"$VAL_ADDR"'", "start_date": "2026-01-01", "end_date": "", "status": "LICENSE_STATUS_ACTIVE" }
+  ]' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  jq '.app_state["license"]["next_license_id"]="2"' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
-  # Grant the owner issue+revoke over nodelabs.node so the testnet can mint and
-  # revoke licenses from genesis without an extra grant-access tx. The scoped
-  # grants reference the license type seeded above; both live in this module's
-  # genesis, so that reference is checked during validation.
+  # Grant the owner issue+revoke over every seeded type so the testnet can mint
+  # and revoke licenses from genesis without an extra grant-access tx. The
+  # scoped grants reference the license types seeded above; both live in this
+  # module's genesis, so that reference is checked during validation.
   #
   # type.create is granted module-wide (empty scope) so new license types can be
   # created once the chain is running.
   jq '.app_state["license"]["grants"]=[
     { "grantee": "'"$LICENSES_OWNER"'", "action": "issue",       "scope": "nodelabs.node" },
     { "grantee": "'"$LICENSES_OWNER"'", "action": "revoke",      "scope": "nodelabs.node" },
+    { "grantee": "'"$LICENSES_OWNER"'", "action": "issue",       "scope": "nodelabs.node.trust" },
+    { "grantee": "'"$LICENSES_OWNER"'", "action": "revoke",      "scope": "nodelabs.node.trust" },
+    { "grantee": "'"$LICENSES_OWNER"'", "action": "issue",       "scope": "nodelabs.node.nano" },
+    { "grantee": "'"$LICENSES_OWNER"'", "action": "revoke",      "scope": "nodelabs.node.nano" },
     { "grantee": "'"$LICENSES_OWNER"'", "action": "type.create", "scope": "" }
   ]' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 

@@ -59,6 +59,35 @@ app.ModuleManager = module.NewManager(
 )
 ```
 
+   For license-weighted governance (below), build the keeper with
+   `licensekeeper.WithVotingConfig(...)`, build the gov keeper after it with
+   the tally function and hook from `x/license/govtally`, and register the
+   module with `license.WithGovKeeper(&app.GovKeeper)` so the license tally
+   query can read gov's votes:
+
+```go
+app.LicenseKeeper = licensekeeper.NewKeeper(
+    appCodec, runtime.NewKVStoreService(keys[licensetypes.StoreKey]), logger, authAddr, app.AccountKeeper,
+    licensekeeper.WithVotingConfig(licensetypes.VotingConfig{
+        CountedTypes: []licensetypes.CountedType{{ID: "nodelabs.node.trust", Weight: 20}, {ID: "nodelabs.node.nano", Weight: 1}},
+        Cap:          4000,
+    }),
+)
+govKeeper := govkeeper.NewKeeper(
+    appCodec, runtime.NewKVStoreService(keys[govtypes.StoreKey]), app.AccountKeeper, app.BankKeeper,
+    app.StakingKeeper, app.DistrKeeper, app.MsgServiceRouter(), govConfig, authAddr,
+    govkeeper.WithCustomCalculateVoteResultsAndVotingPowerFn(
+        govtally.NewTallyFn(app.LicenseKeeper, app.StakingKeeper, app.AccountKeeper.AddressCodec()),
+    ),
+)
+app.GovKeeper = *govKeeper.SetHooks(govtypes.NewMultiGovHooks(govtally.NewHooks(app.LicenseKeeper, govKeeper)))
+// ...
+license.NewAppModule(appCodec, app.LicenseKeeper, license.WithGovKeeper(&app.GovKeeper))
+```
+
+   A keeper built without a voting configuration keeps no capped total, runs
+   no startup guard, and behaves exactly as before.
+
 4. Add to genesis ordering. Grants live in this module's own genesis and are
    imported after its license types, so no cross-module ordering constraint
    applies:
@@ -200,6 +229,70 @@ Query the vocabulary, including which actions are unscoped, with:
 nodelabsd query license actions
 ```
 
+### License-weighted governance
+
+When the app builds the keeper with a voting configuration, every governance
+proposal needs the approval of license holders as well as stakers. There is
+no switch and no exemption by proposal type. The design and its rationale are
+in `docs/gov-license-threshold-plan.md`.
+
+**Weights.** The voting configuration, fixed in the app's code, names the
+counted license types, the units each active license of a type carries, and a
+per-holder cap. On `nodelabsd` a `nodelabs.node.trust` (full node) license is
+20 units, a `nodelabs.node.nano` license 1 unit, and a holder votes with at
+most 4,000 units (200 full-node equivalents) across both. "Active" means not
+revoked. Weights are read when the proposal is tallied, not when the vote is
+cast. Only holders who vote themselves count: a validator's vote carries its
+delegators' stake, not their licenses. A weighted vote splits the holder's
+units in its proportions.
+
+**The license check.** Checked in order; the first failure is the outcome:
+
+| # | Condition | Outcome if it fails |
+|---|---|---|
+| 1 | Eligible weight (every holder's capped units) is above zero | `NO_ELIGIBLE_LICENSES` |
+| 2 | Voted weight ÷ eligible weight is at least `quorum` | `QUORUM_NOT_MET` |
+| 3 | Voted weight minus abstain weight is above zero | `ALL_ABSTAINED` |
+| 4 | Yes ÷ (voted − abstain) is above `threshold` (`expedited_threshold` for an expedited proposal) | `THRESHOLD_NOT_MET` |
+
+No-with-veto counts as no; there is no license veto. With no counted licenses
+at all, nothing passes.
+
+**Combined outcome.** If the stake tally fails, the result is exactly what
+stock gov does, including burning deposits on veto or failed quorum. If stake
+passes and licenses fail, the proposal is rejected and deposits are refunded.
+A failed expedited proposal converts to regular and is tallied again, as in
+stock gov. Gov's own tally numbers (`final_tally_result`, the `TallyResult`
+query, the EVM gov precompile) always show the true stake tally; the license
+tally is shown separately by the `license-tally` query, the `license_tally`
+event, and, on a license rejection, the proposal's `failed_reason`, for
+example `license quorum not met: 200 of 800 eligible units voted, 268 required`.
+
+**How it plugs into gov.** `x/license/govtally` provides the tally function
+passed to gov with `WithCustomCalculateVoteResultsAndVotingPowerFn` and a gov
+hook. The function runs a verbatim copy of gov's stake tally
+(`govtally/stake_tally.go`, copied from SDK v0.53.8); when stake passes and
+licenses fail it returns the true results with a raised total voting power, so
+gov's own threshold check rejects the proposal without either burn path
+firing. The copy must be diffed against `x/gov/keeper/tally.go` and the
+differential tests in `govtally` re-run on every SDK bump.
+
+**Voting params.** `quorum`, `threshold` and `expedited_threshold` are
+stored separately from `Params` and changed only by `MsgUpdateVotingParams`.
+Each must be above zero and at most 1, and the expedited threshold above the
+threshold. A proposal changing them is itself tallied at the values in force.
+
+**Capped total.** Eligible weight is the stored `CappedVotingTotal`, kept up to
+date by every issue and revoke. A fingerprint of the voting configuration is
+stored beside it; changing the counted types, weights or cap needs an upgrade
+that runs `RebuildCappedVotingTotal`, or the startup guard and invariants fail.
+
+**Startup guard.** With a voting configuration, genesis import and the
+upgrade handler refuse a state in which no proposal could ever pass: both
+counted types must exist with a finite max supply, there must be an active
+counted license or a module owner who can issue one, the voting params must
+be valid, and the capped total must match the configuration.
+
 ## Messages
 
 ### MsgCreateLicenseType
@@ -249,6 +342,13 @@ holding only a license can sign a gasless transaction (e.g. the gasless msgs in
 [`x/network`](../network/README.md)) without a prior funding transfer. Paid
 transactions, including authorizing an activation key, still need funds.
 
+### MsgUpdateVotingParams
+
+Replaces the license tally's `quorum`, `threshold` and `expedited_threshold`.
+Signed by the module authority (governance) only, so it is submitted as a gov
+proposal; the module owner cannot change them. It never touches `Params`, and
+`MsgUpdateParams` never touches these.
+
 ### MsgRevokeLicenses
 Revoke active licenses for a holder, most recently issued first. Sets status to `revoked` and records the current block date as `revoked_date`; the issued `end_date` is left unchanged. Signer must hold the `revoke` grant.
 
@@ -275,6 +375,8 @@ All queries are available via gRPC, REST, and CLI (auto-generated via autocli).
 | `GrantsByGrantee` | Grants held by an address (paginated) | `nodelabsd q license grants-by-grantee nodelabs1...` |
 | `GrantsByScope` | Grants applying to a license type (paginated) | `nodelabsd q license grants-by-scope node.license --action issue` |
 | `Can` | Whether a grantee holds an (action, scope) grant | `nodelabsd q license can nodelabs1... issue node.license` |
+| `VotingParams` | The license tally's quorum and thresholds | `nodelabsd q license voting-params` |
+| `LicenseTally` | A proposal's license tally: live during voting (`live: true`), the stored record after | `nodelabsd q license license-tally 1` |
 
 `GrantsByScope` is a filtered walk — scope is the last key component — so
 prefer `GrantsByGrantee` or `Can` on hot paths.
@@ -297,6 +399,8 @@ GET /nodelabs/license/grants
 GET /nodelabs/license/grants/{grantee}
 GET /nodelabs/license/grants_by_scope/{scope}
 GET /nodelabs/license/can/{grantee}/{action}
+GET /nodelabs/license/voting_params
+GET /nodelabs/license/license_tally/{proposal_id}
 ```
 
 ## EVM precompile
@@ -389,10 +493,22 @@ Example genesis configuration:
     "grants": [
       { "grantee": "nodelabs1adminaddress...", "action": "type.create", "scope": "" },
       { "grantee": "nodelabs1adminaddress...", "action": "issue", "scope": "node.license" }
-    ]
+    ],
+    "voting_params": {
+      "quorum": "0.334000000000000000",
+      "threshold": "0.500000000000000000",
+      "expedited_threshold": "0.667000000000000000"
+    },
+    "tally_records": []
   }
 }
 ```
+
+`voting_params` defaults to gov's own default quorum and thresholds; a chain
+without a voting configuration may leave it unset. `tally_records` are the
+stored license tallies of proposals already tallied. The capped voting total
+is not exported: like the per-holder counts it is derived on import. With a
+voting configuration, import ends with the startup guard.
 
 Grants and the license types they scope to are in one document, so stateless
 validation checks the reference: a grant naming a license type that is not
@@ -416,6 +532,8 @@ All state-changing operations emit events:
 | `revoke_licenses` | `license_type_id`, `holder`, `count` |
 | `transfer_ownership` | `module`, `owner` (the new owner) |
 | `grant_access` | `module`, `grantee`, `actions` (comma-joined), `scopes` (per-action scope lists, comma-joined within an entry and semicolon-joined between entries) |
+| `license_tally` | `proposal_id`, `outcome`, `stake_passed`, `voted_weight`, `eligible_weight`, `yes`, `abstain`, `no`, `no_with_veto` (in the block a proposal is tallied) |
+| `update_voting_params` | `quorum`, `threshold`, `expedited_threshold` |
 | `revoke_access` | `module`, `grantee`, `actions` (comma-joined), `scopes` (comma-joined, positionally paired with `actions`) |
 
 ## State Storage
@@ -432,6 +550,10 @@ The module uses the `cosmossdk.io/collections` framework for type-safe state man
 | `ActiveLicenseCounts` | `(string, string)` (holder, type ID) | `uint64` (entries under that `ActiveLicensesByHolder` prefix; rebuilt on genesis import) |
 | `Params` | (item) | `Params` (module owner) |
 | `Grants` | `(string, string, string)` (grantee, action, scope) | (keyset, no value) |
+| `CappedVotingTotal` | (item) | `uint64` (sum of every holder's capped units; only with a voting configuration) |
+| `VotingConfigFingerprint` | (item) | `bytes` (fingerprint of the configuration the total was built under) |
+| `VotingParams` | (item) | `VotingParams` (license quorum and thresholds) |
+| `LicenseTallies` | `uint64` (proposal ID) | `LicenseTally` |
 
 The grant key order makes a check a point-read and a grantee's holdings a
 prefix walk. The action vocabulary is **not** state: it is compiled into the
@@ -439,9 +561,12 @@ binary and served by the `actions` query.
 
 ## Module Versioning
 
-The module uses Cosmos SDK's consensus versioning. The current version is `2`;
-the 1→2 migration backfills `ActiveLicenseCounts` from `ActiveLicensesByHolder`.
-`CheckInvariants` (currently `CheckActiveLicenseCounts`) verifies the two agree.
+The module uses Cosmos SDK's consensus versioning. The current version is `3`.
+The 1→2 migration backfills `ActiveLicenseCounts` from `ActiveLicensesByHolder`;
+the 2→3 migration backfills `CappedVotingTotal` and its fingerprint (a keeper
+without a voting configuration stores neither). `CheckInvariants` verifies the
+counts against the index and the capped total against a recomputation and the
+configuration's fingerprint.
 To add a state migration:
 
 1. Bump `ConsensusVersion` in `module.go`
@@ -459,4 +584,6 @@ go test ./x/license/...
 
 Tests cover all message handlers, query handlers, genesis validation, and the
 EVM precompile (ABI conformance, transaction and query methods, type
-conversion).
+conversion). `govtally` tests run a real gov keeper: a randomized differential
+test of the copied stake tally against stock gov, the forced rejection through
+gov's EndBlocker, every row of the license check, and the governance scenarios.

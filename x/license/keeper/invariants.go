@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -15,7 +16,36 @@ import (
 // Like x/network's checks, these are plain error-returning methods rather
 // than sdk.Invariant: that machinery is deprecated along with x/crisis.
 func (k Keeper) CheckInvariants(ctx context.Context) error {
-	return k.CheckActiveLicenseCounts(ctx)
+	return errors.Join(
+		k.CheckActiveLicenseCounts(ctx),
+		k.CheckCappedVotingTotal(ctx),
+	)
+}
+
+// CheckCappedVotingTotal verifies the stored capped voting total equals a
+// recomputation from ActiveLicenseCounts, and that it was built under the
+// keeper's voting configuration. The total is the eligible weight of every
+// governance tally, so drift here moves the license quorum. Without a voting
+// configuration there is no total to check.
+func (k Keeper) CheckCappedVotingTotal(ctx context.Context) error {
+	if k.voting == nil {
+		return nil
+	}
+	if err := k.CheckVotingConfigFingerprint(ctx); err != nil {
+		return fmt.Errorf("capped voting total: %w", err)
+	}
+	want, err := k.computeCappedVotingTotal(ctx)
+	if err != nil {
+		return fmt.Errorf("capped voting total: recomputing: %w", err)
+	}
+	got, err := k.GetCappedVotingTotal(ctx)
+	if err != nil {
+		return fmt.Errorf("capped voting total: reading: %w", err)
+	}
+	if got != want {
+		return fmt.Errorf("capped voting total: stored %d, recomputed %d", got, want)
+	}
+	return nil
 }
 
 // CheckActiveLicenseCounts verifies every ActiveLicenseCounts entry equals the

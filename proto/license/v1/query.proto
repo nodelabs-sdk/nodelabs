@@ -8,6 +8,7 @@ import "gogoproto/gogo.proto";
 import "google/api/annotations.proto";
 import "license/v1/license.proto";
 import "license/v1/license_type.proto";
+import "license/v1/voting.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/license/types";
 
@@ -16,6 +17,18 @@ service Query {
   // Params queries the module parameters, including the module owner.
   rpc Params(QueryParamsRequest) returns (QueryParamsResponse) {
     option (google.api.http).get = "/nodelabs/license/params";
+  }
+
+  // VotingParams queries the license tally's quorum and thresholds.
+  rpc VotingParams(QueryVotingParamsRequest) returns (QueryVotingParamsResponse) {
+    option (google.api.http).get = "/nodelabs/license/voting_params";
+  }
+
+  // LicenseTally queries the license tally of a governance proposal. During
+  // the voting period it is computed live from the votes cast so far, without
+  // changing them; once the proposal has been tallied it is the stored record.
+  rpc LicenseTally(QueryLicenseTallyRequest) returns (QueryLicenseTallyResponse) {
+    option (google.api.http).get = "/nodelabs/license/license_tally/{proposal_id}";
   }
 
   // Actions queries the action vocabulary this module recognises. It is
@@ -93,6 +106,32 @@ message QueryParamsRequest {}
 // QueryParamsResponse is the response type for the Query/Params RPC method.
 message QueryParamsResponse {
   Params params = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryVotingParamsRequest is the request type for the Query/VotingParams RPC
+// method.
+message QueryVotingParamsRequest {}
+
+// QueryVotingParamsResponse is the response type for the Query/VotingParams
+// RPC method.
+message QueryVotingParamsResponse {
+  VotingParams params = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryLicenseTallyRequest is the request type for the Query/LicenseTally RPC
+// method.
+message QueryLicenseTallyRequest {
+  uint64 proposal_id = 1;
+}
+
+// QueryLicenseTallyResponse is the response type for the Query/LicenseTally
+// RPC method.
+message QueryLicenseTallyResponse {
+  LicenseTally tally = 1 [(gogoproto.nullable) = false];
+  // live is true when the tally was computed from the current votes because
+  // the proposal is still in its voting period, and false when it is the
+  // record stored when the proposal was tallied.
+  bool live = 2;
 }
 
 // QueryActionsRequest is the request type for the Query/Actions RPC method.
