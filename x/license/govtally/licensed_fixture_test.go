@@ -145,12 +145,6 @@ func (f *licensedFixture) revokeAll(t *testing.T, holder sdk.AccAddress, typeID 
 	delete(f.ids, holder.String()+typeID)
 }
 
-func (f *licensedFixture) setVotingParams(t *testing.T, p licensetypes.VotingParams) {
-	t.Helper()
-	_, err := f.lms.UpdateVotingParams(f.ctx, &licensetypes.MsgUpdateVotingParams{Authority: govAuthority, Params: p})
-	require.NoError(t, err)
-}
-
 // submit creates a proposal with msgs, funds and deposits its minimum
 // deposit, and returns its id with the deposit and depositor.
 func (f *licensedFixture) submit(t *testing.T, expedited bool, msgs ...sdk.Msg) (uint64, sdk.Coins, sdk.AccAddress) {
@@ -235,10 +229,9 @@ func newStakeSet() stakeSet {
 	}
 }
 
-func yes() v1.WeightedVoteOptions     { return v1.NewNonSplitVoteOption(v1.OptionYes) }
-func no() v1.WeightedVoteOptions      { return v1.NewNonSplitVoteOption(v1.OptionNo) }
-func abstain() v1.WeightedVoteOptions { return v1.NewNonSplitVoteOption(v1.OptionAbstain) }
-func veto() v1.WeightedVoteOptions    { return v1.NewNonSplitVoteOption(v1.OptionNoWithVeto) }
+func yes() v1.WeightedVoteOptions  { return v1.NewNonSplitVoteOption(v1.OptionYes) }
+func no() v1.WeightedVoteOptions   { return v1.NewNonSplitVoteOption(v1.OptionNo) }
+func veto() v1.WeightedVoteOptions { return v1.NewNonSplitVoteOption(v1.OptionNoWithVeto) }
 
 func holderAddr(name string) sdk.AccAddress {
 	b := make([]byte, 20)

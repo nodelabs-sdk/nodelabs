@@ -50,38 +50,63 @@ type ParsedVotingParams struct {
 	Quorum, Threshold, ExpeditedThreshold math.LegacyDec
 }
 
-// Parse decodes and validates the params. Validation runs on genesis import
-// and on every update, so stored params always parse.
-func (p VotingParams) Parse() (ParsedVotingParams, error) {
-	parse := func(name, s string, floor math.LegacyDec) (math.LegacyDec, error) {
-		d, err := math.LegacyNewDecFromStr(s)
+// Decode decodes the three decimals and nothing else: no floors, range or
+// ordering. It is what the gov tally reads params with. Validation belongs on
+// the write paths (MsgUpdateVotingParams, genesis, the startup guard); applied
+// inside gov's EndBlocker it would halt the chain whenever a later binary
+// tightened the rules for values already stored, so the tally decodes stored
+// params as they are. Only an undecodable string fails here.
+func (p VotingParams) Decode() (ParsedVotingParams, error) {
+	var out ParsedVotingParams
+	for _, f := range []struct {
+		name string
+		s    string
+		dst  *math.LegacyDec
+	}{
+		{"quorum", p.Quorum, &out.Quorum},
+		{"threshold", p.Threshold, &out.Threshold},
+		{"expedited_threshold", p.ExpeditedThreshold, &out.ExpeditedThreshold},
+	} {
+		d, err := math.LegacyNewDecFromStr(f.s)
 		if err != nil {
-			return math.LegacyDec{}, fmt.Errorf("voting params: invalid %s %q: %w", name, s, err)
+			return ParsedVotingParams{}, fmt.Errorf("voting params: invalid %s %q: %w", f.name, f.s, err)
 		}
-		if !d.GT(floor) {
-			return math.LegacyDec{}, fmt.Errorf("voting params: %s %s must be greater than %s", name, d, floor)
-		}
-		if d.GT(math.LegacyOneDec()) {
-			return math.LegacyDec{}, fmt.Errorf("voting params: %s %s must be at most 1", name, d)
-		}
-		return d, nil
+		*f.dst = d
 	}
-	q, err := parse("quorum", p.Quorum, votingParamFloors.Quorum)
+	return out, nil
+}
+
+// Parse decodes and validates the params: each value above its floor (see
+// votingParamFloors) and at most 1, and the expedited threshold above the
+// threshold. It runs on genesis import, on every update and in the startup
+// guard; the tally uses Decode.
+func (p VotingParams) Parse() (ParsedVotingParams, error) {
+	d, err := p.Decode()
 	if err != nil {
 		return ParsedVotingParams{}, err
 	}
-	t, err := parse("threshold", p.Threshold, votingParamFloors.Threshold)
-	if err != nil {
+	check := func(name string, v, floor math.LegacyDec) error {
+		if !v.GT(floor) {
+			return fmt.Errorf("voting params: %s %s must be greater than %s", name, v, floor)
+		}
+		if v.GT(math.LegacyOneDec()) {
+			return fmt.Errorf("voting params: %s %s must be at most 1", name, v)
+		}
+		return nil
+	}
+	if err := check("quorum", d.Quorum, votingParamFloors.Quorum); err != nil {
 		return ParsedVotingParams{}, err
 	}
-	et, err := parse("expedited_threshold", p.ExpeditedThreshold, votingParamFloors.ExpeditedThreshold)
-	if err != nil {
+	if err := check("threshold", d.Threshold, votingParamFloors.Threshold); err != nil {
 		return ParsedVotingParams{}, err
 	}
-	if !et.GT(t) {
-		return ParsedVotingParams{}, fmt.Errorf("voting params: expedited_threshold %s must be greater than threshold %s", et, t)
+	if err := check("expedited_threshold", d.ExpeditedThreshold, votingParamFloors.ExpeditedThreshold); err != nil {
+		return ParsedVotingParams{}, err
 	}
-	return ParsedVotingParams{Quorum: q, Threshold: t, ExpeditedThreshold: et}, nil
+	if !d.ExpeditedThreshold.GT(d.Threshold) {
+		return ParsedVotingParams{}, fmt.Errorf("voting params: expedited_threshold %s must be greater than threshold %s", d.ExpeditedThreshold, d.Threshold)
+	}
+	return d, nil
 }
 
 // Validate checks each value is greater than zero and at most 1, and that the

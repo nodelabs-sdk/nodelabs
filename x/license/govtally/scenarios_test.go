@@ -17,6 +17,10 @@ import (
 	licensetypes "github.com/nodelabs-sdk/nodelabs/x/license/types"
 )
 
+// stockRejectedReason is the failed_reason gov writes on every rejection
+// (x/gov/abci.go, SDK v0.53.8).
+const stockRejectedReason = "proposal did not get enough votes to pass"
+
 var (
 	holderA = holderAddr("license-holder-a")
 	holderB = holderAddr("license-holder-b")

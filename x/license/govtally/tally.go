@@ -72,15 +72,6 @@ func NewTallyFn(lk licensekeeper.Keeper, sk StakingKeeper, accCodec address.Code
 		if !stake.passes || licenseTally.Passed() {
 			return total, results, nil
 		}
-
-		params, err := k.Params.Get(ctx)
-		if err != nil {
-			return math.LegacyDec{}, nil, err
-		}
-		threshold, err := govThreshold(params, proposal)
-		if err != nil {
-			return math.LegacyDec{}, nil, err
-		}
-		return forcedRejectionTotal(results, threshold), results, nil
+		return forcedRejectionTotal(results, stake.threshold), results, nil
 	}
 }

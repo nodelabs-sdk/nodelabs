@@ -188,6 +188,7 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 		}
 		ms.k.createAccountIfNotExists(ctx, holderAddr)
 
+		entryIDs := make([]uint64, 0, entry.Count)
 		for j := uint64(0); j < entry.Count; j++ {
 			id, err := ms.k.nextLicenseID(ctx)
 			if err != nil {
@@ -211,12 +212,15 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 			if err := ms.k.LicensesByType.Set(ctx, collections.Join(entry.LicenseTypeId, id)); err != nil {
 				return nil, err
 			}
-			if err := ms.k.AddActiveLicense(ctx, entry.Holder, entry.LicenseTypeId, id); err != nil {
-				return nil, err
-			}
 
-			ids = append(ids, id)
+			entryIDs = append(entryIDs, id)
 		}
+		// The holder's count and the capped voting total move once per
+		// entry rather than once per license.
+		if err := ms.k.AddActiveLicenses(ctx, entry.Holder, entry.LicenseTypeId, entryIDs); err != nil {
+			return nil, err
+		}
+		ids = append(ids, entryIDs...)
 
 		lt.IssuedCount = lt.IssuedCount.Add(countInt)
 		lt.ActiveCount = lt.ActiveCount.Add(countInt)
@@ -285,6 +289,11 @@ func (ms msgServer) RevokeLicenses(ctx context.Context, msg *types.MsgRevokeLice
 
 	revokedDate := sdkCtx.BlockTime().Format("2006-01-02")
 	revokedIDs := make([]uint64, 0, len(licenses))
+	// Index removals are grouped by holder, in order of first appearance so
+	// the writes are deterministic, so each holder's count and the capped
+	// voting total move once per holder rather than once per license.
+	var holders []string
+	idsByHolder := make(map[string][]uint64)
 
 	for _, license := range licenses {
 		// end_date is overwritten with the revocation date: it records when
@@ -296,11 +305,17 @@ func (ms msgServer) RevokeLicenses(ctx context.Context, msg *types.MsgRevokeLice
 		if err := ms.k.Licenses.Set(ctx, license.Id, license); err != nil {
 			return nil, err
 		}
-		if err := ms.k.removeActiveLicense(ctx, license.Holder, license.Type, license.Id); err != nil {
-			return nil, err
+		if _, ok := idsByHolder[license.Holder]; !ok {
+			holders = append(holders, license.Holder)
 		}
+		idsByHolder[license.Holder] = append(idsByHolder[license.Holder], license.Id)
 
 		revokedIDs = append(revokedIDs, license.Id)
+	}
+	for _, holder := range holders {
+		if err := ms.k.removeActiveLicenses(ctx, holder, msg.LicenseTypeId, idsByHolder[holder]); err != nil {
+			return nil, err
+		}
 	}
 
 	lt, err := ms.k.LicenseTypes.Get(ctx, msg.LicenseTypeId)

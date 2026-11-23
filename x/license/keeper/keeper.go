@@ -447,48 +447,84 @@ func (k Keeper) CountActiveLicenses(ctx context.Context, holder string, licenseT
 }
 
 // AddActiveLicense inserts a license into ActiveLicensesByHolder and bumps the
-// holder's denormalized count. Every insert into the index must go through
-// here so the two never diverge.
+// holder's denormalized count. It is AddActiveLicenses for one license.
 func (k Keeper) AddActiveLicense(ctx context.Context, holder, typeID string, id uint64) error {
-	if err := k.ActiveLicensesByHolder.Set(ctx, collections.Join3(holder, typeID, id)); err != nil {
-		return err
+	return k.AddActiveLicenses(ctx, holder, typeID, []uint64{id})
+}
+
+// AddActiveLicenses inserts licenses of one (holder, type) into
+// ActiveLicensesByHolder, then bumps the holder's denormalized count and the
+// capped voting total once for the whole batch. It and removeActiveLicenses
+// are the only writers of ActiveLicensesByHolder and ActiveLicenseCounts
+// outside RebuildActiveLicenseCounts, so the index, the counts and the capped
+// total never diverge. Every insert into the index must go through here.
+func (k Keeper) AddActiveLicenses(ctx context.Context, holder, typeID string, ids []uint64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	for _, id := range ids {
+		if err := k.ActiveLicensesByHolder.Set(ctx, collections.Join3(holder, typeID, id)); err != nil {
+			return err
+		}
 	}
 	n, err := k.getActiveLicenseCount(ctx, holder, typeID)
 	if err != nil {
 		return err
 	}
-	if err := k.ActiveLicenseCounts.Set(ctx, collections.Join(holder, typeID), n+1); err != nil {
+	added := uint64(len(ids))
+	if err := k.ActiveLicenseCounts.Set(ctx, collections.Join(holder, typeID), n+added); err != nil {
 		return err
 	}
-	return k.adjustCappedVotingTotal(ctx, holder, typeID, n, n+1)
+	return k.adjustCappedVotingTotal(ctx, holder, typeID, n, n+added)
 }
 
 // removeActiveLicense is the inverse of AddActiveLicense.
 func (k Keeper) removeActiveLicense(ctx context.Context, holder, typeID string, id uint64) error {
-	has, err := k.ActiveLicensesByHolder.Has(ctx, collections.Join3(holder, typeID, id))
-	if err != nil || !has {
-		return err
+	return k.removeActiveLicenses(ctx, holder, typeID, []uint64{id})
+}
+
+// removeActiveLicenses is the inverse of AddActiveLicenses: ids not in the
+// index are skipped, and the count and capped total move once for the batch.
+func (k Keeper) removeActiveLicenses(ctx context.Context, holder, typeID string, ids []uint64) error {
+	var removed uint64
+	for _, id := range ids {
+		key := collections.Join3(holder, typeID, id)
+		has, err := k.ActiveLicensesByHolder.Has(ctx, key)
+		if err != nil {
+			return err
+		}
+		if !has {
+			continue
+		}
+		if err := k.ActiveLicensesByHolder.Remove(ctx, key); err != nil {
+			return err
+		}
+		removed++
 	}
-	if err := k.ActiveLicensesByHolder.Remove(ctx, collections.Join3(holder, typeID, id)); err != nil {
-		return err
+	if removed == 0 {
+		return nil
 	}
 	n, err := k.getActiveLicenseCount(ctx, holder, typeID)
 	if err != nil {
 		return err
 	}
-	if n <= 1 {
+	var next uint64
+	if n > removed {
+		next = n - removed
+	}
+	if next == 0 {
 		if err := k.ActiveLicenseCounts.Remove(ctx, collections.Join(holder, typeID)); err != nil {
 			return err
 		}
-	} else if err := k.ActiveLicenseCounts.Set(ctx, collections.Join(holder, typeID), n-1); err != nil {
+	} else if err := k.ActiveLicenseCounts.Set(ctx, collections.Join(holder, typeID), next); err != nil {
 		return err
 	}
 	if n == 0 {
-		// An index entry without a count is drift the invariants report;
-		// there is no unit change to apply for it.
+		// Index entries without a count are drift the invariants report;
+		// there is no unit change to apply for them.
 		return nil
 	}
-	return k.adjustCappedVotingTotal(ctx, holder, typeID, n, n-1)
+	return k.adjustCappedVotingTotal(ctx, holder, typeID, n, next)
 }
 
 func (k Keeper) getActiveLicenseCount(ctx context.Context, holder, typeID string) (uint64, error) {
@@ -501,7 +537,10 @@ func (k Keeper) getActiveLicenseCount(ctx context.Context, holder, typeID string
 
 // RebuildActiveLicenseCounts recomputes ActiveLicenseCounts from the
 // ActiveLicensesByHolder index, discarding whatever was stored. Used by the
-// store migration that introduced the counts.
+// store migration that introduced the counts. The capped voting total is
+// derived from the counts, so with a voting configuration it is rebuilt too:
+// rewriting the counts without it would leave the total describing counts
+// that no longer exist.
 func (k Keeper) RebuildActiveLicenseCounts(ctx context.Context) error {
 	if err := k.ActiveLicenseCounts.Clear(ctx, nil); err != nil {
 		return err
@@ -524,6 +563,9 @@ func (k Keeper) RebuildActiveLicenseCounts(ctx context.Context) error {
 		if err := k.ActiveLicenseCounts.Set(ctx, collections.Join(ht.holder, ht.typeID), counts[ht]); err != nil {
 			return err
 		}
+	}
+	if k.voting != nil {
+		return k.RebuildCappedVotingTotal(ctx)
 	}
 	return nil
 }

@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"cosmossdk.io/collections"
 	"cosmossdk.io/log"
@@ -241,12 +243,31 @@ func TestNoVotingConfigIsStockTally(t *testing.T) {
 	}
 }
 
+func TestFmtUnits(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"0", "0"},
+		{"999", "999"},
+		{"1000", "1,000"},
+		{"1234567", "1,234,567"},
+		{"1000.25", "1,000.25"},
+		{"2.333333", "2.333"},
+		{"100.0004", "100"},
+		{"12.9999", "13"},
+		{"999.9995", "1,000"},
+		{"0.0005", "0.001"},
+		{"0.0004", "0"},
+		{"1.5", "1.5"},
+		{"1.050", "1.05"},
+		{"80040.000000000000000001", "80,040"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.in, func(t *testing.T) {
+			require.Equal(t, tc.want, fmtUnits(math.LegacyMustNewDecFromStr(tc.in)))
+		})
+	}
+}
+
 func TestLicenseFailureReasonFormatting(t *testing.T) {
-	require.Equal(t, "1,234,567", fmtUnits(math.LegacyNewDec(1234567)))
-	require.Equal(t, "999", fmtUnits(math.LegacyNewDec(999)))
-	require.Equal(t, "0", fmtUnits(math.LegacyZeroDec()))
-	require.Equal(t, "1,000.25", fmtUnits(math.LegacyMustNewDecFromStr("1000.25")))
-	require.Equal(t, "2.333", fmtUnits(math.LegacyMustNewDecFromStr("2.333333")))
 
 	tally := licensetypes.LicenseTally{
 		Outcome: licensetypes.OutcomeQuorumNotMet, VotedWeight: 120000, EligibleWeight: 1000000,
@@ -259,4 +280,52 @@ func TestLicenseFailureReasonFormatting(t *testing.T) {
 	tally.Outcome = licensetypes.OutcomeThresholdNotMet
 	tally.Expedited, tally.Threshold, tally.Yes = true, "0.667", math.LegacyNewDec(70000)
 	require.Equal(t, "expedited license threshold not met: 70,000 of 120,000 non-abstaining units voted yes, more than 80,040 required", LicenseFailureReason(tally))
+}
+
+// TestTallyRunsOnParamsTheCurrentRulesReject: stored voting params that the
+// running binary's validation rejects (as after a later binary raises the
+// LG-1 floors above them) do not halt gov's EndBlocker; the tally decodes and
+// applies them as stored. The startup guard, which runs at upgrades and
+// genesis, still reports them. The floors themselves cannot be raised from
+// outside x/license/types, so stored values below the current floors (a zero
+// quorum, an expedited threshold below the threshold) stand in for that case;
+// types.TestRaisedFloorsDoNotBreakDecode raises the floors directly.
+func TestTallyRunsOnParamsTheCurrentRulesReject(t *testing.T) {
+	s := newStakeSet()
+	f := newLicensedFixture(t, s.sk)
+	f.issue(t, holderA, trustType, 10)
+	f.issue(t, holderB, trustType, 30)
+	stale := licensetypes.VotingParams{Quorum: "0", Threshold: "0.5", ExpeditedThreshold: "0.4"}
+	require.Error(t, stale.Validate())
+	require.NoError(t, f.lk.VotingParams.Set(f.ctx, stale))
+
+	id, _, _ := f.submit(t, false)
+	f.vote(t, id, s.validator, yes())
+	f.vote(t, id, holderA, yes())
+	p := f.endVoting(t, id) // fails the test if gov's EndBlocker returns an error
+
+	require.Equal(t, v1.StatusPassed, p.Status, "200 of 800 units is enough at a stored quorum of 0")
+	r := f.record(t, id)
+	require.Equal(t, licensetypes.OutcomePassed, r.Outcome)
+	require.Equal(t, "0.000000000000000000", r.Quorum)
+	require.ErrorContains(t, f.lk.CheckGovernanceStartup(f.ctx), "voting params")
+}
+
+// TestLiveLicenseTallyWithoutVotingConfig: on a chain whose license keeper has
+// no voting configuration the live query refuses rather than report an
+// outcome for a check the chain never applies.
+func TestLiveLicenseTallyWithoutVotingConfig(t *testing.T) {
+	s := newStakeSet()
+	f := newLicensedFixture(t, s.sk)
+	id, _, _ := f.submit(t, false)
+	f.vote(t, id, s.validator, yes())
+
+	licKey := storetypes.NewKVStoreKey("license-unconfigured")
+	encCfg := moduletestutil.MakeTestEncodingConfig()
+	licensetypes.RegisterInterfaces(encCfg.InterfaceRegistry)
+	plain := licensekeeper.NewKeeper(encCfg.Codec, runtime.NewKVStoreService(licKey), log.NewNopLogger(), govAuthority, licensetestutil.NewFakeAccountKeeper())
+
+	_, err := licensekeeper.NewQuerier(plain).WithGovKeeper(f.keeper).LicenseTally(f.ctx, &licensetypes.QueryLicenseTallyRequest{ProposalId: id})
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	require.ErrorContains(t, err, "license voting is not configured on this chain")
 }

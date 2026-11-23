@@ -281,17 +281,26 @@ differential tests in `govtally` re-run on every SDK bump.
 stored separately from `Params` and changed only by `MsgUpdateVotingParams`.
 Each must be above zero and at most 1, and the expedited threshold above the
 threshold. A proposal changing them is itself tallied at the values in force.
+These checks apply when the params are written (the message, genesis, the
+startup guard). The tally only decodes the stored values, so a later binary
+that tightens the checks cannot halt gov's EndBlocker over values already
+stored; the guard at the next upgrade reports them instead.
 
 **Capped total.** Eligible weight is the stored `CappedVotingTotal`, kept up to
-date by every issue and revoke. A fingerprint of the voting configuration is
+date by every issue and revoke (once per holder and type in a batch) and
+rebuilt whenever `ActiveLicenseCounts` is rebuilt. A fingerprint of the voting configuration is
 stored beside it; changing the counted types, weights or cap needs an upgrade
 that runs `RebuildCappedVotingTotal`, or the startup guard and invariants fail.
 
-**Startup guard.** With a voting configuration, genesis import and the
+**Startup guard.** With a voting configuration, genesis import and every
 upgrade handler refuse a state in which no proposal could ever pass: both
 counted types must exist with a finite max supply, there must be an active
 counted license or a module owner who can issue one, the voting params must
-be valid, and the capped total must match the configuration.
+be valid, and the capped total must match the configuration. In `nodelabsd`
+every handler ends with `finishLicenseGovernance` (`app/upgrades.go`), which
+first copies gov's live quorum and thresholds into the voting params if none
+are stored, then runs the guard; a handler that changes the voting
+configuration must call `RebuildCappedVotingTotal` before it.
 
 ## Messages
 
@@ -376,7 +385,7 @@ All queries are available via gRPC, REST, and CLI (auto-generated via autocli).
 | `GrantsByScope` | Grants applying to a license type (paginated) | `nodelabsd q license grants-by-scope node.license --action issue` |
 | `Can` | Whether a grantee holds an (action, scope) grant | `nodelabsd q license can nodelabs1... issue node.license` |
 | `VotingParams` | The license tally's quorum and thresholds | `nodelabsd q license voting-params` |
-| `LicenseTally` | A proposal's license tally: live during voting (`live: true`), the stored record after | `nodelabsd q license license-tally 1` |
+| `LicenseTally` | A proposal's license tally: live during voting (`live: true`), the stored record after. On a chain without a voting configuration the live tally is refused with `FailedPrecondition` | `nodelabsd q license license-tally 1` |
 
 `GrantsByScope` is a filtered walk — scope is the last key component — so
 prefer `GrantsByGrantee` or `Can` on hot paths.
@@ -572,7 +581,8 @@ To add a state migration:
 1. Bump `ConsensusVersion` in `module.go`
 2. Create `keeper/migrator.go` with the migration function
 3. Register the migration in `RegisterServices`
-4. Add an upgrade handler in the app that calls `RunMigrations`
+4. Add an upgrade handler in the app that calls `RunMigrations` and, in
+   `nodelabsd`, ends with `finishLicenseGovernance`
 
 See the [Cosmos SDK migration docs](https://docs.cosmos.network/main/build/building-modules/upgrade) for details.
 

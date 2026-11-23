@@ -70,10 +70,12 @@ func (k Keeper) GetCappedVotingTotal(ctx context.Context) (uint64, error) {
 
 // adjustCappedVotingTotal applies the change in holder's capped units caused
 // by their count of typeID moving from oldCount to newCount. It is called by
-// AddActiveLicense and removeActiveLicense after the count is written, which
-// are the only writers of ActiveLicenseCounts, so the total cannot drift from
+// AddActiveLicenses and removeActiveLicenses after the count is written, once
+// per (holder, type) batch. Those two are the incremental writers of
+// ActiveLicenseCounts; the only other writer, RebuildActiveLicenseCounts,
+// rebuilds the total from scratch afterwards, so the total cannot drift from
 // the counts. Only the other counted types' counts are read: one extra read
-// per write with two counted types.
+// per batch with two counted types.
 func (k Keeper) adjustCappedVotingTotal(ctx context.Context, holder, typeID string, oldCount, newCount uint64) error {
 	if k.voting == nil || !k.voting.Counts(typeID) {
 		return nil

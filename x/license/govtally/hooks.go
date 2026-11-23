@@ -18,10 +18,6 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/license/types"
 )
 
-// stockRejectedReason is the failed_reason gov writes on every rejection
-// (x/gov/abci.go, SDK v0.53.8).
-const stockRejectedReason = "proposal did not get enough votes to pass"
-
 // Hooks explains a license rejection on the proposal itself. Gov writes the
 // same failed_reason on every rejection and its tally shows only stake, so a
 // proposal rejected by licenses alone would otherwise show a passing stake
@@ -113,10 +109,14 @@ func LicenseFailureReason(t types.LicenseTally) string {
 
 func decOf(u uint64) math.LegacyDec { return math.LegacyNewDecFromInt(math.NewIntFromUint64(u)) }
 
-// fmtUnits formats units with thousands separators, and up to three decimals
-// when a weighted vote made them fractional.
+// fmtUnits formats non-negative units with thousands separators, rounded half
+// up to three decimals, with trailing zeros and a bare decimal point dropped:
+// 100.0004 prints as "100" and 12.9999 as "13".
 func fmtUnits(d math.LegacyDec) string {
-	whole := d.TruncateInt().String()
+	thousandths := d.Add(math.LegacyNewDecWithPrec(5, 4)).MulInt64(1000).TruncateInt()
+	whole := thousandths.QuoRaw(1000).String()
+	frac := thousandths.ModRaw(1000).Int64()
+
 	var b strings.Builder
 	for i, c := range whole {
 		if i > 0 && (len(whole)-i)%3 == 0 {
@@ -124,13 +124,8 @@ func fmtUnits(d math.LegacyDec) string {
 		}
 		b.WriteRune(c)
 	}
-	frac := d.Sub(d.TruncateDec())
-	if frac.IsZero() {
-		return b.String()
+	if frac != 0 {
+		b.WriteString(strings.TrimRight(fmt.Sprintf(".%03d", frac), "0"))
 	}
-	s := strings.TrimRight(frac.String(), "0") // "0.25"
-	if len(s) > 5 {
-		s = s[:5]
-	}
-	return b.String() + strings.TrimPrefix(s, "0")
+	return b.String()
 }

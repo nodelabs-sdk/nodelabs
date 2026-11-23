@@ -31,6 +31,12 @@ func (k Keeper) GetVotingParams(ctx context.Context) (types.VotingParams, error)
 	return p, err
 }
 
+// HasVotingParams reports whether voting params are stored. GetVotingParams
+// cannot tell: it reads unset params as the defaults.
+func (k Keeper) HasVotingParams(ctx context.Context) (bool, error) {
+	return k.VotingParams.Has(ctx)
+}
+
 // TallyLicenseVotes reads a proposal's votes and returns the capped license
 // units behind them by option, and the units of everyone who voted. It does
 // not change the votes, so it serves both the tally function, which runs
@@ -86,9 +92,11 @@ func (k Keeper) ComputeLicenseTally(ctx context.Context, votes GovVotes, proposa
 	if err != nil {
 		return types.LicenseTally{}, err
 	}
-	// Stored params are validated on every write, so this only fails on a
-	// corrupted store.
-	params, err := vp.Parse()
+	// Decode only: validation (floors, range, ordering) is for the write
+	// paths. A later binary that tightens it must not halt gov's EndBlocker
+	// over values already stored; the startup guard reports them instead.
+	// Only a string that is not a decimal at all fails here.
+	params, err := vp.Decode()
 	if err != nil {
 		return types.LicenseTally{}, err
 	}

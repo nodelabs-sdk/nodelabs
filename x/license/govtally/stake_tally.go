@@ -135,6 +135,10 @@ func stakeTally(
 type stakeOutcome struct {
 	passes       bool
 	burnDeposits bool
+	// threshold is the gov threshold Tally compared against (regular or
+	// expedited). It is set whenever the checks reach the threshold
+	// comparison, which they always do when passes is true.
+	threshold math.LegacyDec
 }
 
 // stakeChecks repeats the pass/burn decision of Keeper.Tally, copied from
@@ -143,7 +147,8 @@ type stakeOutcome struct {
 // tally function has to know whether gov will pass the proposal before it can
 // decide whether to force a rejection, so the decision is recomputed here on
 // the same inputs gov will use. Kept verbatim apart from returning a
-// stakeOutcome instead of Tally's four values.
+// stakeOutcome instead of Tally's four values, which also carries the
+// threshold applied so the caller need not derive it again.
 func stakeChecks(
 	ctx context.Context,
 	k govkeeper.Keeper,
@@ -160,7 +165,7 @@ func stakeChecks(
 	}
 
 	if totalBonded.IsZero() {
-		return stakeOutcome{false, false}, nil
+		return stakeOutcome{passes: false, burnDeposits: false}, nil
 	}
 
 	params, err := k.Params.Get(ctx)
@@ -172,18 +177,18 @@ func stakeChecks(
 	percentVoting := totalVotingPower.Quo(math.LegacyNewDecFromInt(totalBonded))
 	quorum, _ := math.LegacyNewDecFromStr(params.Quorum)
 	if percentVoting.LT(quorum) {
-		return stakeOutcome{false, params.BurnVoteQuorum}, nil
+		return stakeOutcome{passes: false, burnDeposits: params.BurnVoteQuorum}, nil
 	}
 
 	// If no one votes (everyone abstains), proposal fails
 	if totalVotingPower.Sub(results[v1.OptionAbstain]).Equal(math.LegacyZeroDec()) {
-		return stakeOutcome{false, false}, nil
+		return stakeOutcome{passes: false, burnDeposits: false}, nil
 	}
 
 	// If more than 1/3 of voters veto, proposal fails
 	vetoThreshold, _ := math.LegacyNewDecFromStr(params.VetoThreshold)
 	if results[v1.OptionNoWithVeto].Quo(totalVotingPower).GT(vetoThreshold) {
-		return stakeOutcome{false, params.BurnVoteVeto}, nil
+		return stakeOutcome{passes: false, burnDeposits: params.BurnVoteVeto}, nil
 	}
 
 	// If more than 1/2 of non-abstaining voters vote Yes, proposal passes
@@ -198,11 +203,11 @@ func stakeChecks(
 	threshold, _ := math.LegacyNewDecFromStr(thresholdStr)
 
 	if results[v1.OptionYes].Quo(totalVotingPower.Sub(results[v1.OptionAbstain])).GT(threshold) {
-		return stakeOutcome{true, false}, nil
+		return stakeOutcome{passes: true, burnDeposits: false, threshold: threshold}, nil
 	}
 
 	// If more than 1/2 of non-abstaining voters vote No, proposal fails
-	return stakeOutcome{false, false}, nil
+	return stakeOutcome{passes: false, burnDeposits: false, threshold: threshold}, nil
 }
 
 // forcedRejectionTotal is the total voting power returned in place of the
@@ -220,13 +225,4 @@ func stakeChecks(
 // threshold is positive.
 func forcedRejectionTotal(results map[v1.VoteOption]math.LegacyDec, threshold math.LegacyDec) math.LegacyDec {
 	return results[v1.OptionAbstain].Add(results[v1.OptionYes].Quo(threshold)).Add(math.LegacyOneDec())
-}
-
-// govThreshold returns the gov threshold Keeper.Tally applies to proposal.
-func govThreshold(params v1.Params, proposal v1.Proposal) (math.LegacyDec, error) {
-	s := params.GetThreshold()
-	if proposal.Expedited {
-		s = params.GetExpeditedThreshold()
-	}
-	return math.LegacyNewDecFromStr(s)
 }

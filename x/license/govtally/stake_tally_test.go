@@ -235,15 +235,7 @@ func prototypeTallyFn(sk StakingKeeper, licenseFails func() bool, lastStake *sta
 		if !out.passes || !licenseFails() {
 			return total, results, nil
 		}
-		params, err := k.Params.Get(ctx)
-		if err != nil {
-			return total, results, err
-		}
-		threshold, err := govThreshold(params, proposal)
-		if err != nil {
-			return total, results, err
-		}
-		return forcedRejectionTotal(results, threshold), results, nil
+		return forcedRejectionTotal(results, out.threshold), results, nil
 	}
 }
 
@@ -277,7 +269,8 @@ func TestStage0CopiedStakeTallyMatchesStock(t *testing.T) {
 		require.Equal(t, passA, passB, "trial %d: passes", trial)
 		require.Equal(t, burnA, burnB, "trial %d: burn", trial)
 		require.Equal(t, resA, resB, "trial %d: tally results", trial)
-		require.Equal(t, stakeOutcome{passA, burnA}, predicted, "trial %d: copied stake checks disagree with gov", trial)
+		require.Equal(t, passA, predicted.passes, "trial %d: copied stake checks disagree with gov on passes", trial)
+		require.Equal(t, burnA, predicted.burnDeposits, "trial %d: copied stake checks disagree with gov on burn", trial)
 		require.Zero(t, stock.voteCount(t), "trial %d: stock left votes", trial)
 		require.Zero(t, custom.voteCount(t), "trial %d: copy left votes", trial)
 

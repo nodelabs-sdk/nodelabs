@@ -7,6 +7,9 @@ import (
 	upgradetypes "cosmossdk.io/x/upgrade/types"
 	"github.com/cosmos/cosmos-sdk/types/module"
 
+	govv1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
+
+	licensekeeper "github.com/nodelabs-sdk/nodelabs/x/license/keeper"
 	licensetypes "github.com/nodelabs-sdk/nodelabs/x/license/types"
 )
 
@@ -42,6 +45,18 @@ const upgradeMaxGaslessGas = 700_000
 // TODO: rename to the release's upgrade name before proposing it.
 const UpgradeNameLicenseGovernance = "v3-license-governance"
 
+// RegisterUpgradeHandlers registers the chain's upgrade handlers.
+//
+// Every handler must end with app.finishLicenseGovernance(ctx) after
+// RunMigrations. The license check is switched on by the binary's voting
+// configuration, not by any one upgrade: whichever handler first runs on a
+// binary with that configuration must store the voting params, and every
+// handler must re-run the startup guard, which includes the check that the
+// capped voting total was built under this binary's configuration (LG-3).
+// A handler that changes the voting configuration (counted types, weights or
+// cap in app/license_voting.go) must call
+// app.LicenseKeeper.RebuildCappedVotingTotal before finishLicenseGovernance,
+// or the guard fails and the chain halts at the upgrade height.
 func (app NodelabsApp) RegisterUpgradeHandlers() {
 	app.UpgradeKeeper.SetUpgradeHandler(
 		UpgradeNameDenormalizedCounts,
@@ -51,6 +66,11 @@ func (app NodelabsApp) RegisterUpgradeHandlers() {
 				return nil, err
 			}
 			if err := app.raiseMaxGaslessGas(ctx, upgradeMaxGaslessGas); err != nil {
+				return nil, err
+			}
+			// On a chain still at x/license v1 the migrations above include
+			// 2->3, which turns the license check on.
+			if err := app.finishLicenseGovernance(ctx); err != nil {
 				return nil, err
 			}
 			return vm, nil
@@ -64,13 +84,7 @@ func (app NodelabsApp) RegisterUpgradeHandlers() {
 			if err != nil {
 				return nil, err
 			}
-			if err := app.copyGovVotingParams(ctx); err != nil {
-				return nil, err
-			}
-			// A failed guard halts the chain at the upgrade height, which is
-			// the standard failure for a handler: it is far better than a
-			// chain on which no proposal can ever pass again.
-			if err := app.LicenseKeeper.CheckGovernanceStartup(ctx); err != nil {
+			if err := app.finishLicenseGovernance(ctx); err != nil {
 				return nil, err
 			}
 			return vm, nil
@@ -78,28 +92,49 @@ func (app NodelabsApp) RegisterUpgradeHandlers() {
 	)
 }
 
-// copyGovVotingParams sets the license tally's voting params to gov's live
-// quorum, threshold and expedited threshold (LG-2), so the license check
-// starts at the same values as the stake check whatever governance has set
-// them to. After the upgrade the two sets are independent.
+// finishLicenseGovernance is the step every upgrade handler ends with; see
+// RegisterUpgradeHandlers.
+func (app NodelabsApp) finishLicenseGovernance(ctx context.Context) error {
+	return finishLicenseGovernance(ctx, app.LicenseKeeper, app.GovKeeper.Params.Get)
+}
+
+// finishLicenseGovernance stores the voting params if the keeper has a voting
+// configuration and none are stored, copying gov's live quorum, threshold and
+// expedited threshold (LG-2) so the license check starts at the stake check's
+// values whatever governance has set them to; after that the two sets are
+// independent and stored params are never overwritten. It then runs the
+// startup guard. A failed guard halts the chain at the upgrade height, which
+// is the standard failure for a handler and far better than a chain on which
+// no proposal can ever pass again.
 //
 // Gov allows a quorum of zero; the license quorum may not be zero. If gov's
 // live values fail the license validation the upgrade fails rather than
 // inventing a value.
-func (app NodelabsApp) copyGovVotingParams(ctx context.Context) error {
-	gp, err := app.GovKeeper.Params.Get(ctx)
-	if err != nil {
-		return fmt.Errorf("read gov params: %w", err)
+func finishLicenseGovernance(ctx context.Context, lk licensekeeper.Keeper, govParams func(context.Context) (govv1.Params, error)) error {
+	if _, ok := lk.VotingConfig(); ok {
+		stored, err := lk.HasVotingParams(ctx)
+		if err != nil {
+			return err
+		}
+		if !stored {
+			gp, err := govParams(ctx)
+			if err != nil {
+				return fmt.Errorf("read gov params: %w", err)
+			}
+			vp := licensetypes.VotingParams{
+				Quorum:             gp.Quorum,
+				Threshold:          gp.Threshold,
+				ExpeditedThreshold: gp.ExpeditedThreshold,
+			}
+			if err := vp.Validate(); err != nil {
+				return fmt.Errorf("gov's live quorum and thresholds cannot be used as license voting params: %w", err)
+			}
+			if err := lk.VotingParams.Set(ctx, vp); err != nil {
+				return err
+			}
+		}
 	}
-	vp := licensetypes.VotingParams{
-		Quorum:             gp.Quorum,
-		Threshold:          gp.Threshold,
-		ExpeditedThreshold: gp.ExpeditedThreshold,
-	}
-	if err := vp.Validate(); err != nil {
-		return fmt.Errorf("gov's live quorum and thresholds cannot be used as license voting params: %w", err)
-	}
-	return app.LicenseKeeper.VotingParams.Set(ctx, vp)
+	return lk.CheckGovernanceStartup(ctx)
 }
 
 // raiseMaxGaslessGas sets the network module's max_gasless_gas to at least

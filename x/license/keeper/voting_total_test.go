@@ -467,9 +467,59 @@ func TestCappedVotingTotalIssueGas(t *testing.T) {
 		require.Less(t, added[name], int64(10_000), name)
 	}
 
-	// Per-license cost in a batch stays flat as holdings grow.
-	ctx := on.Ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())
-	issue(t, ctx, msOn, on.Owner, below, trustType, 100)
-	perLicense := ctx.GasMeter().GasConsumed() / 100
-	t.Logf("batch of 100 counted licenses: %d gas per license with config", perLicense)
+	// A batch of 100 counted licenses to one holder, issued and then revoked,
+	// with and without the configuration: the added gas per license.
+	batch := func(f *keepertest.LicenseFixture, ms types.MsgServer) (issueGas, revokeGas uint64) {
+		ctx := f.Ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())
+		ids := issue(t, ctx, ms, f.Owner, below, trustType, 100)
+		issueGas = ctx.GasMeter().GasConsumed()
+		ctx = f.Ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())
+		revoke(t, ctx, ms, f.Owner, trustType, ids)
+		return issueGas, ctx.GasMeter().GasConsumed()
+	}
+	issueOff, revokeOff := batch(off, msOff)
+	issueOn, revokeOn := batch(on, msOn)
+	addedIssue := (int64(issueOn) - int64(issueOff)) / 100
+	addedRevoke := (int64(revokeOn) - int64(revokeOff)) / 100
+	t.Logf("batch of 100: issue %d -> %d gas (added %d per license); revoke %d -> %d gas (added %d per license)",
+		issueOff, issueOn, addedIssue, revokeOff, revokeOn, addedRevoke)
+	require.NoError(t, on.Keeper.CheckInvariants(on.Ctx))
+}
+
+// TestRebuildActiveLicenseCountsKeepsCappedTotal: RebuildActiveLicenseCounts
+// rewrites the counts the capped total is derived from, so with a voting
+// configuration it must leave the total consistent with them.
+func TestRebuildActiveLicenseCountsKeepsCappedTotal(t *testing.T) {
+	f := newVotingFixture(t)
+	ms := setupTypes(t, f, trustType, nanoType)
+	a, b := sample.AccAddress(), sample.AccAddress()
+	issue(t, f.Ctx, ms, f.Owner, a, trustType, 250) // capped at 4,000
+	issue(t, f.Ctx, ms, f.Owner, b, nanoType, 30)
+	want, _ := oracleTotal(t, f)
+	require.Equal(t, uint64(4030), want)
+
+	// Counts and total both wrong, as on a store the migration repairs.
+	require.NoError(t, f.Keeper.ActiveLicenseCounts.Clear(f.Ctx, nil))
+	require.NoError(t, f.Keeper.CappedVotingTotal.Set(f.Ctx, 7))
+	require.Error(t, f.Keeper.CheckInvariants(f.Ctx))
+
+	require.NoError(t, f.Keeper.RebuildActiveLicenseCounts(f.Ctx))
+	got, err := f.Keeper.GetCappedVotingTotal(f.Ctx)
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+
+	// Through the 1->2 migration as well.
+	require.NoError(t, f.Keeper.ActiveLicenseCounts.Clear(f.Ctx, nil))
+	require.NoError(t, keeper.NewMigrator(f.Keeper).Migrate1to2(f.Ctx))
+	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+
+	// Without a voting configuration it still writes no total.
+	plain := keepertest.NewLicenseFixture(t)
+	ms2 := setupTypes(t, plain, trustType)
+	issue(t, plain.Ctx, ms2, plain.Owner, a, trustType, 3)
+	require.NoError(t, plain.Keeper.RebuildActiveLicenseCounts(plain.Ctx))
+	has, err := plain.Keeper.CappedVotingTotal.Has(plain.Ctx)
+	require.NoError(t, err)
+	require.False(t, has)
 }

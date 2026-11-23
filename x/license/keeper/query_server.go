@@ -67,6 +67,12 @@ func (q Querier) LicenseTally(ctx context.Context, req *types.QueryLicenseTallyR
 		case err != nil:
 			return nil, status.Error(codes.Internal, err.Error())
 		case proposal.Status == govv1.StatusVotingPeriod:
+			// Without a voting configuration the chain applies no license
+			// check; a computed tally would report NO_ELIGIBLE_LICENSES for
+			// a proposal that check can never fail.
+			if _, ok := q.Keeper.VotingConfig(); !ok {
+				return nil, status.Error(codes.FailedPrecondition, "license voting is not configured on this chain")
+			}
 			tally, err := q.Keeper.ComputeLicenseTally(ctx, q.gov.Votes, proposal)
 			if err != nil {
 				return nil, status.Error(codes.Internal, err.Error())
