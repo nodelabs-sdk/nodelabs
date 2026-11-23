@@ -23,6 +23,7 @@ import (
 	evmencoding "github.com/cosmos/evm/encoding"
 	evmaddress "github.com/cosmos/evm/encoding/address"
 	evmmempool "github.com/cosmos/evm/mempool"
+	govprecompile "github.com/cosmos/evm/precompiles/gov"
 	precompiletypes "github.com/cosmos/evm/precompiles/types"
 	srvflags "github.com/cosmos/evm/server/flags"
 	"github.com/cosmos/evm/utils"
@@ -486,6 +487,16 @@ func NewApp(
 		app.SlashingKeeper,
 		appCodec,
 	)
+	// The stock gov precompile commits whatever its query methods write when
+	// called from a transaction, and its getTallyResult runs gov's Tally,
+	// which deletes the proposal's votes. Its queries run on a discarded
+	// branch instead; see readOnlyQueryGovPrecompile.
+	govPrecompileAddr := common.HexToAddress(evmtypes.GovPrecompileAddress)
+	stockGovPrecompile, ok := staticPrecompiles[govPrecompileAddr].(*govprecompile.Precompile)
+	if !ok {
+		panic(fmt.Sprintf("gov precompile at %s is %T, not the stock cosmos/evm gov precompile", govPrecompileAddr, staticPrecompiles[govPrecompileAddr]))
+	}
+	staticPrecompiles[govPrecompileAddr] = readOnlyQueryGovPrecompile{stockGovPrecompile}
 	licensePrecompile := licenseprecompile.NewPrecompile(
 		app.LicenseKeeper,
 		evmAddrCodec,
