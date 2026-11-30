@@ -1,0 +1,180 @@
+package merkle
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"fmt"
+	"math/big"
+	"sort"
+)
+
+// Leaf types and format version (DV2.R253). Types 3 and above are reserved.
+const (
+	LeafTypeReward  uint8 = 1
+	LeafTypeSummary uint8 = 2
+	FormatVersion   uint8 = 1
+)
+
+// Leaf sizes in bytes: 9 and 11 fields of 32 bytes.
+const (
+	RewardLeafFields  = 9
+	SummaryLeafFields = 11
+	RewardLeafSize    = RewardLeafFields * WordSize  // 288
+	SummaryLeafSize   = SummaryLeafFields * WordSize // 352
+)
+
+// RewardLeaf holds the fields of a reward leaf (DV2.R249, Specification
+// §13.3). The leaf type and version are not fields: Encode always writes
+// leaf type 1, format version 1, so a reward leaf can never be built with the
+// summary leaf's type (S-17 case C).
+type RewardLeaf struct {
+	// ChainIDHash is SHA-256 of the UTF-8 chain ID.
+	ChainIDHash Word
+	// DistributionTypeID is SHA-256 of the UTF-8 distribution type ID.
+	DistributionTypeID Word
+	// Day is the Unix day number of the distribution's date.
+	Day uint64
+	// Index is the leaf's position in the rewards subtree. Verification uses
+	// it as the proof position.
+	Index uint64
+	// Recipient is the recipient's raw address bytes, left-padded.
+	Recipient Word
+	// RewardTypeID is SHA-256 of the UTF-8 reward type ID.
+	RewardTypeID Word
+	// Amount is the reward in base units. It must be non-negative and below
+	// 2^256.
+	Amount *big.Int
+	// MetadataHash is MetadataHash of the reward type's metadata values in
+	// registered order, or ZeroWord when there are none.
+	MetadataHash Word
+}
+
+// Encode returns the 288 leaf bytes.
+func (l RewardLeaf) Encode() ([]byte, error) {
+	amount, err := Uint256Word(l.Amount)
+	if err != nil {
+		return nil, fmt.Errorf("reward leaf amount: %w", err)
+	}
+	words := [RewardLeafFields]Word{
+		LeafTypeWord(LeafTypeReward, FormatVersion),
+		l.ChainIDHash,
+		l.DistributionTypeID,
+		Uint64Word(l.Day),
+		Uint64Word(l.Index),
+		l.Recipient,
+		l.RewardTypeID,
+		amount,
+		l.MetadataHash,
+	}
+	return concatWords(words[:]), nil
+}
+
+// SummaryLeaf holds the fields of the main summary leaf (DV2.R250,
+// Specification §13.4). Encode always writes leaf type 2, format version 1.
+type SummaryLeaf struct {
+	// ChainIDHash is SHA-256 of the UTF-8 chain ID.
+	ChainIDHash Word
+	// DistributionTypeID is SHA-256 of the UTF-8 distribution type ID.
+	DistributionTypeID Word
+	// Day is the Unix day number of the distribution's date.
+	Day uint64
+	// RewardCount is R, the number of reward leaves.
+	RewardCount uint64
+	// ExtraLeafCount is the number of summary-subtree leaves after the main
+	// summary. The summary subtree has 1 + ExtraLeafCount leaves.
+	ExtraLeafCount uint64
+	// TotalAmount is the sum of every reward leaf's amount, in base units.
+	TotalAmount *big.Int
+	// RewardTypeTotalsHash is RewardTypeTotalsHash of the summary's totals
+	// per reward type.
+	RewardTypeTotalsHash Word
+	// AlgorithmVersion is the algorithm version the tree was calculated with.
+	AlgorithmVersion uint64
+	// SnapshotHeight is the height the tree was calculated at.
+	SnapshotHeight uint64
+	// InputHash is the input-dataset hash.
+	InputHash Word
+}
+
+// Encode returns the 352 leaf bytes.
+func (l SummaryLeaf) Encode() ([]byte, error) {
+	total, err := Uint256Word(l.TotalAmount)
+	if err != nil {
+		return nil, fmt.Errorf("summary leaf total amount: %w", err)
+	}
+	words := [SummaryLeafFields]Word{
+		LeafTypeWord(LeafTypeSummary, FormatVersion),
+		l.ChainIDHash,
+		l.DistributionTypeID,
+		Uint64Word(l.Day),
+		Uint64Word(l.RewardCount),
+		Uint64Word(l.ExtraLeafCount),
+		total,
+		l.RewardTypeTotalsHash,
+		Uint64Word(l.AlgorithmVersion),
+		Uint64Word(l.SnapshotHeight),
+		l.InputHash,
+	}
+	return concatWords(words[:]), nil
+}
+
+// MetadataHash returns SHA-256 of the metadata values, each already encoded
+// as a 32-byte field, concatenated in the reward type's registered order; or
+// ZeroWord when there are no values (DV2.R249 field 9).
+func MetadataHash(values []Word) Word {
+	if len(values) == 0 {
+		return ZeroWord
+	}
+	return sha256.Sum256(concatWords(values))
+}
+
+// RewardTypeTotal is one entry of a summary's reward-type totals.
+type RewardTypeTotal struct {
+	// RewardTypeID is SHA-256 of the UTF-8 reward type ID.
+	RewardTypeID Word
+	// Amount is the total for that reward type, in base units.
+	Amount *big.Int
+}
+
+// RewardTypeTotalsHash returns the summary leaf's eighth field: SHA-256 over
+// the (reward type ID ‖ uint256 amount) pairs, or ZeroWord when there are
+// none (DV2.R250, D-220).
+//
+// Sort rule (plan section 4.1, a working decision until the SDK team agrees):
+// the pairs are sorted by the 32-byte reward type ID, compared as unsigned
+// bytes, most significant byte first, in strictly ascending order. The input
+// may be in any order; the same set of totals always gives the same hash. A
+// reward type listed twice is rejected with ErrDuplicateRewardType. The input
+// slice is not modified.
+func RewardTypeTotalsHash(totals []RewardTypeTotal) (Word, error) {
+	if len(totals) == 0 {
+		return ZeroWord, nil
+	}
+	sorted := make([]RewardTypeTotal, len(totals))
+	copy(sorted, totals)
+	sort.Slice(sorted, func(i, j int) bool {
+		return bytes.Compare(sorted[i].RewardTypeID[:], sorted[j].RewardTypeID[:]) < 0
+	})
+
+	buf := make([]byte, 0, len(sorted)*2*WordSize)
+	for i, t := range sorted {
+		if i > 0 && sorted[i-1].RewardTypeID == t.RewardTypeID {
+			return ZeroWord, fmt.Errorf("%w: %s", ErrDuplicateRewardType, t.RewardTypeID)
+		}
+		amount, err := Uint256Word(t.Amount)
+		if err != nil {
+			return ZeroWord, fmt.Errorf("reward type %s total: %w", t.RewardTypeID, err)
+		}
+		buf = append(buf, t.RewardTypeID[:]...)
+		buf = append(buf, amount[:]...)
+	}
+	return sha256.Sum256(buf), nil
+}
+
+func concatWords(words []Word) []byte {
+	out := make([]byte, 0, len(words)*WordSize)
+	for _, w := range words {
+		out = append(out, w[:]...)
+	}
+	return out
+}

@@ -1,0 +1,150 @@
+syntax = "proto3";
+package distro.v2;
+
+import "access/v1/access.proto";
+import "amino/amino.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+import "distro/v2/params.proto";
+import "gogoproto/gogo.proto";
+import "google/api/annotations.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// Msg is the distro module's Msg service. Stage 1 carries settings,
+// ownership, access and emission settings; later stages add their messages.
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // UpdateParams replaces the complete params after validation. Signer must
+  // be the module authority (DV2.R10).
+  rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/update_params"
+      body: "*"
+    };
+  }
+
+  // TransferOwnership replaces only the owner. Signer must be the current
+  // owner (DV2.R5).
+  rpc TransferOwnership(MsgTransferOwnership) returns (MsgTransferOwnershipResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/transfer_ownership"
+      body: "*"
+    };
+  }
+
+  // GrantAccess merges (action, scope) pairs into a grantee's grants. Signer
+  // must be the owner; rejected while no owner is set (DV2.R2, DV2.R3).
+  rpc GrantAccess(MsgGrantAccess) returns (MsgGrantAccessResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/grant_access"
+      body: "*"
+    };
+  }
+
+  // RevokeAccess removes (action, scope) pairs, ignoring pairs not held.
+  // Signer must be the owner (DV2.R4).
+  rpc RevokeAccess(MsgRevokeAccess) returns (MsgRevokeAccessResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/revoke_access"
+      body: "*"
+    };
+  }
+
+  // UpdateEmissionSettings replaces supply_cap and emitted_before. Signer
+  // must be the module authority (DV2.R44).
+  rpc UpdateEmissionSettings(MsgUpdateEmissionSettings) returns (MsgUpdateEmissionSettingsResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/update_emission_settings"
+      body: "*"
+    };
+  }
+}
+
+// MsgUpdateParams is the Msg/UpdateParams request type.
+message MsgUpdateParams {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgUpdateParams";
+
+  // authority is the module authority (governance by default).
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // params is the complete parameter set.
+  Params params = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// MsgUpdateParamsResponse is the Msg/UpdateParams response type.
+message MsgUpdateParamsResponse {}
+
+// MsgTransferOwnership is the Msg/TransferOwnership request type.
+message MsgTransferOwnership {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "nodelabs/x/distro/MsgTransferOwnership";
+
+  // owner is the current owner.
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // new_owner is the address to hand the module to.
+  string new_owner = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// MsgTransferOwnershipResponse is the Msg/TransferOwnership response type.
+message MsgTransferOwnershipResponse {}
+
+// MsgGrantAccess is the Msg/GrantAccess request type.
+message MsgGrantAccess {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "nodelabs/x/distro/MsgGrantAccess";
+
+  // owner is the current owner.
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // grantee is the address receiving the grants.
+  string grantee = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // grants are the actions with their scopes. Scoped actions name one or more
+  // registered distribution types; operator.cap.* and wallet.* take none.
+  repeated access.v1.ActionScopes grants = 3 [(gogoproto.nullable) = false];
+}
+
+// MsgGrantAccessResponse is the Msg/GrantAccess response type.
+message MsgGrantAccessResponse {}
+
+// MsgRevokeAccess is the Msg/RevokeAccess request type.
+message MsgRevokeAccess {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "nodelabs/x/distro/MsgRevokeAccess";
+
+  // owner is the current owner.
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // grantee is the address to remove grants from.
+  string grantee = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // actions are the (action, scope) pairs to remove.
+  repeated access.v1.ActionScope actions = 3 [(gogoproto.nullable) = false];
+}
+
+// MsgRevokeAccessResponse is the Msg/RevokeAccess response type.
+message MsgRevokeAccessResponse {}
+
+// MsgUpdateEmissionSettings is the Msg/UpdateEmissionSettings request type.
+// base_decimals is not changed by it (O-49).
+message MsgUpdateEmissionSettings {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgUpdateEmissionSettings";
+
+  // authority is the module authority.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // supply_cap is the new cap; unset removes it.
+  string supply_cap = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = true
+  ];
+  // emitted_before is the new amount emitted outside the module.
+  string emitted_before = 3 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// MsgUpdateEmissionSettingsResponse is the Msg/UpdateEmissionSettings response type.
+message MsgUpdateEmissionSettingsResponse {}

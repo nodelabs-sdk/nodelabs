@@ -1,0 +1,145 @@
+syntax = "proto3";
+package distro.v2;
+
+import "access/v1/access.proto";
+import "cosmos/base/query/v1beta1/pagination.proto";
+import "cosmos_proto/cosmos.proto";
+import "distro/v2/params.proto";
+import "gogoproto/gogo.proto";
+import "google/api/annotations.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// Query is the distro module's query service. Stage 1 carries params, access
+// and emission settings; later stages add theirs.
+service Query {
+  // Params queries the module parameters, including the owner.
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/params";
+  }
+
+  // Actions queries the action vocabulary, compiled into the binary.
+  rpc Actions(QueryActionsRequest) returns (QueryActionsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/actions";
+  }
+
+  // Grants queries every access grant.
+  rpc Grants(QueryGrantsRequest) returns (QueryGrantsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/grants";
+  }
+
+  // GrantsByGrantee queries the grants held by an address.
+  rpc GrantsByGrantee(QueryGrantsByGranteeRequest) returns (QueryGrantsByGranteeResponse) {
+    option (google.api.http).get = "/nodelabs/distro/grants/{grantee}";
+  }
+
+  // GrantsByScope queries the grants that apply to a distribution type, or
+  // the module-wide grants with the empty scope.
+  rpc GrantsByScope(QueryGrantsByScopeRequest) returns (QueryGrantsByScopeResponse) {
+    option (google.api.http).get = "/nodelabs/distro/grants_by_scope/{scope}";
+  }
+
+  // Can reports whether a grantee holds an (action, scope) grant.
+  rpc Can(QueryCanRequest) returns (QueryCanResponse) {
+    option (google.api.http).get = "/nodelabs/distro/can/{grantee}/{action}";
+  }
+
+  // EmissionSettings queries the emission settings.
+  rpc EmissionSettings(QueryEmissionSettingsRequest) returns (QueryEmissionSettingsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/emission_settings";
+  }
+}
+
+// QueryParamsRequest is the request type for Query/Params.
+message QueryParamsRequest {}
+
+// QueryParamsResponse is the response type for Query/Params.
+message QueryParamsResponse {
+  // params are the current parameters.
+  Params params = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryActionsRequest is the request type for Query/Actions.
+message QueryActionsRequest {}
+
+// QueryActionsResponse is the response type for Query/Actions.
+message QueryActionsResponse {
+  // actions is the full vocabulary, in ascending order.
+  repeated string actions = 1;
+  // unscoped is the subset granted module-wide, with an empty scope. Every
+  // other action names a distribution type.
+  repeated string unscoped = 2;
+}
+
+// QueryGrantsRequest is the request type for Query/Grants.
+message QueryGrantsRequest {
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 1;
+}
+
+// QueryGrantsResponse is the response type for Query/Grants.
+message QueryGrantsResponse {
+  // grants are the grants.
+  repeated access.v1.Grant grants = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryGrantsByGranteeRequest is the request type for Query/GrantsByGrantee.
+message QueryGrantsByGranteeRequest {
+  // grantee is the address.
+  string grantee = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 2;
+}
+
+// QueryGrantsByGranteeResponse is the response type for Query/GrantsByGrantee.
+message QueryGrantsByGranteeResponse {
+  // grants are the grants.
+  repeated access.v1.Grant grants = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryGrantsByScopeRequest is the request type for Query/GrantsByScope.
+message QueryGrantsByScopeRequest {
+  // scope is the distribution type id; empty selects module-wide grants.
+  string scope = 1;
+  // action optionally narrows the result to one action.
+  string action = 2;
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 3;
+}
+
+// QueryGrantsByScopeResponse is the response type for Query/GrantsByScope.
+message QueryGrantsByScopeResponse {
+  // grants are the grants.
+  repeated access.v1.Grant grants = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryCanRequest is the request type for Query/Can.
+message QueryCanRequest {
+  // grantee is the address.
+  string grantee = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // action is the action.
+  string action = 2;
+  // scope is the distribution type id, empty for a module-wide action.
+  string scope = 3;
+}
+
+// QueryCanResponse is the response type for Query/Can.
+message QueryCanResponse {
+  // can is whether the grant is held.
+  bool can = 1;
+}
+
+// QueryEmissionSettingsRequest is the request type for Query/EmissionSettings.
+message QueryEmissionSettingsRequest {}
+
+// QueryEmissionSettingsResponse is the response type for Query/EmissionSettings.
+message QueryEmissionSettingsResponse {
+  // emission_settings are the current emission settings.
+  EmissionSettings emission_settings = 1 [(gogoproto.nullable) = false];
+}

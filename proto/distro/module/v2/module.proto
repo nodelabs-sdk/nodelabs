@@ -1,0 +1,17 @@
+syntax = "proto3";
+package distro.module.v2;
+
+import "cosmos/app/v1alpha1/module.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/api/distro/module";
+
+// Module is the config object for the distro module.
+message Module {
+  option (cosmos.app.v1alpha1.module) = {
+    go_import: "github.com/nodelabs-sdk/nodelabs/x/distro"
+  };
+
+  // authority defines the custom module authority. If not set, defaults to
+  // the governance module. Dependency injection honours this value.
+  string authority = 1;
+}

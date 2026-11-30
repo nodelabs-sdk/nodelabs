@@ -1,0 +1,203 @@
+syntax = "proto3";
+package distro.v2;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// BaseSchedule is the base amount of a limit rule (Specification §12.1):
+// base(d) = trunc_p(cycle_amount × decay_numeratorⁿ / (cycle_days ×
+// decay_denominatorⁿ)), n = ⌊(d − origin_day) / cycle_days⌋.
+message BaseSchedule {
+  // origin_day is the Unix day the cycle count starts (n = 0).
+  uint32 origin_day = 1;
+  // cycle_amount is the amount emitted over the first cycle, in base units.
+  string cycle_amount = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // cycle_days is the length of a cycle in days, at least 1.
+  uint32 cycle_days = 3;
+  // decay_numerator is the numerator of the factor applied each cycle.
+  uint64 decay_numerator = 4;
+  // decay_denominator is the denominator; 0 < numerator <= denominator.
+  uint64 decay_denominator = 5;
+}
+
+// RewardTypeLimit caps the sum of some reward types' summary totals at
+// trunc_p(allocation × share) (DV2.R38).
+message RewardTypeLimit {
+  // id names the limit, e.g. "standard".
+  string id = 1;
+  // share is the fraction of the allocation, in (0, 1].
+  string share = 2 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // reward_types are the reward types of this distribution type it caps.
+  repeated string reward_types = 3;
+}
+
+// LimitRule is one limit rule of a distribution type. The rule for day d is
+// the type's last rule with from_day <= d (DV2.R36).
+message LimitRule {
+  // from_day is the first Unix day the rule applies to.
+  uint32 from_day = 1;
+  // base is the base schedule.
+  BaseSchedule base = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // shares are applied in order to the base amount, truncating after each.
+  repeated string shares = 3 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false
+  ];
+  // reward_type_limits are optional limits within the allocation.
+  repeated RewardTypeLimit reward_type_limits = 4 [(gogoproto.nullable) = false];
+}
+
+// DistributionType is a registered distribution type (DV2.F2).
+message DistributionType {
+  // id matches [a-z0-9_]{1,32}.
+  string id = 1;
+  // description is free text.
+  string description = 2;
+  // start_day is the first Unix day a distribution of this type is created for.
+  uint32 start_day = 3;
+  // limit_rules are the type's limit rules, in increasing from_day order.
+  repeated LimitRule limit_rules = 4 [(gogoproto.nullable) = false];
+  // enabled is whether new distributions of the type are created.
+  bool enabled = 5;
+  // registered_at is the block time of registration.
+  google.protobuf.Timestamp registered_at = 6 [
+    (gogoproto.stdtime) = true,
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// TypeState is the mutable state of a distribution type (DV2.R25).
+message TypeState {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // paused is the type pause flag (MsgPauseDistributionType).
+  bool paused = 2;
+  // paused_at is when the type was paused.
+  google.protobuf.Timestamp paused_at = 3 [
+    (gogoproto.stdtime) = true,
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // pause_reason is the reason given with the pause.
+  string pause_reason = 4;
+  // resume_not_before is set by a type resume with a delay.
+  google.protobuf.Timestamp resume_not_before = 5 [
+    (gogoproto.stdtime) = true,
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // stale_count is the number of stale distributions of the type.
+  uint64 stale_count = 6;
+}
+
+// MetadataFieldKind is the kind of a reward type's metadata field
+// (Specification §13.5).
+enum MetadataFieldKind {
+  // METADATA_FIELD_KIND_UNSPECIFIED is never valid.
+  METADATA_FIELD_KIND_UNSPECIFIED = 0;
+  // METADATA_FIELD_KIND_DATE is YYYY-MM-DD, encoded as days since 1970-01-01.
+  METADATA_FIELD_KIND_DATE = 1;
+  // METADATA_FIELD_KIND_UINT is a decimal string, encoded as uint256.
+  METADATA_FIELD_KIND_UINT = 2;
+  // METADATA_FIELD_KIND_ADDRESS is bech32, encoded as left-padded bytes.
+  METADATA_FIELD_KIND_ADDRESS = 3;
+  // METADATA_FIELD_KIND_BYTES32 is hex, encoded as 32 bytes.
+  METADATA_FIELD_KIND_BYTES32 = 4;
+}
+
+// MetadataField is one metadata field of a reward type.
+message MetadataField {
+  // name is unique within the reward type.
+  string name = 1;
+  // kind is the field's kind.
+  MetadataFieldKind kind = 2;
+}
+
+// ClaimRuleKind is the fixed set of claim rules (DV2.R27, DV2.R28).
+enum ClaimRuleKind {
+  // CLAIM_RULE_KIND_UNSPECIFIED is never valid.
+  CLAIM_RULE_KIND_UNSPECIFIED = 0;
+  // CLAIM_RULE_KIND_NONE is always claimable.
+  CLAIM_RULE_KIND_NONE = 1;
+  // CLAIM_RULE_KIND_LICENSE_HOLD is claimable once x/license reports the hold
+  // (recipient, license_type, date_field value) released.
+  CLAIM_RULE_KIND_LICENSE_HOLD = 2;
+}
+
+// ClaimRule is a reward type's claim rule.
+message ClaimRule {
+  // kind is the rule.
+  ClaimRuleKind kind = 1;
+  // license_type is the LICENSE_HOLD rule's license type.
+  string license_type = 2;
+  // date_field is the LICENSE_HOLD rule's metadata field of kind date.
+  string date_field = 3;
+}
+
+// RewardType is a registered reward type (DV2.F3).
+message RewardType {
+  // id matches [a-z0-9._]{1,64}.
+  string id = 1;
+  // distribution_type is the one distribution type it belongs to.
+  string distribution_type = 2;
+  // description is free text.
+  string description = 3;
+  // metadata_fields are the ordered metadata fields; never changed.
+  repeated MetadataField metadata_fields = 4 [(gogoproto.nullable) = false];
+  // claim_rule is the claim rule.
+  ClaimRule claim_rule = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // enabled is whether the reward type is enabled.
+  bool enabled = 6;
+  // registered_at is the block time of registration.
+  google.protobuf.Timestamp registered_at = 7 [
+    (gogoproto.stdtime) = true,
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// AlgorithmVersion is a registered algorithm version (DV2.F4). Version N is
+// active from its activation_day until the next version's. It has no status
+// (D-192).
+message AlgorithmVersion {
+  // version is greater than every earlier version.
+  uint32 version = 1;
+  // change_description describes the change.
+  string change_description = 2;
+  // change_uri points to the change.
+  string change_uri = 3;
+  // change_hash is the hash of the change document.
+  bytes change_hash = 4;
+  // release_hash is the hash of the release it refers to.
+  bytes release_hash = 5;
+  // test_vector_roots are the roots of the version's golden test vectors.
+  repeated bytes test_vector_roots = 6;
+  // precision is p, the decimals amounts are truncated to, 0-18.
+  uint32 precision = 7;
+  // activation_day is the first Unix day the version applies to.
+  uint32 activation_day = 8;
+  // registered_height is the height it was registered at.
+  int64 registered_height = 9;
+  // registered_time is the block time it was registered at.
+  google.protobuf.Timestamp registered_time = 10 [
+    (gogoproto.stdtime) = true,
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}

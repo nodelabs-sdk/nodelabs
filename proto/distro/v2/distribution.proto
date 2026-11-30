@@ -1,0 +1,292 @@
+syntax = "proto3";
+package distro.v2;
+
+import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// DistributionStatus is a distribution's status (Specification §3.1).
+enum DistributionStatus {
+  // DISTRIBUTION_STATUS_UNSPECIFIED is never valid in state.
+  DISTRIBUTION_STATUS_UNSPECIFIED = 0;
+  // DISTRIBUTION_STATUS_WAITING is used only in lockstep (D-210), which is
+  // deferred; kept so lockstep can be added without a breaking change.
+  DISTRIBUTION_STATUS_WAITING = 1;
+  // DISTRIBUTION_STATUS_VOTING accepts votes; tallied on schedule.
+  DISTRIBUTION_STATUS_VOTING = 2;
+  // DISTRIBUTION_STATUS_APPROVED has a root; the challenge window runs.
+  DISTRIBUTION_STATUS_APPROVED = 3;
+  // DISTRIBUTION_STATUS_FINALIZED is open for claims. Final.
+  DISTRIBUTION_STATUS_FINALIZED = 4;
+  // DISTRIBUTION_STATUS_CLOSED has every leaf paid. Final.
+  DISTRIBUTION_STATUS_CLOSED = 5;
+}
+
+// GroupThreshold is one voter group's copied enablement and threshold.
+message GroupThreshold {
+  // enabled is whether the group must be met.
+  bool enabled = 1;
+  // threshold is the decimal threshold in (0.5, 1].
+  string threshold = 2 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// Thresholds is the copy of the enabled voter groups and thresholds taken at
+// creation and at reset (D-207). The trusted set itself is read live (D-198).
+message Thresholds {
+  // license is the license group.
+  GroupThreshold license = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // validator is the validator group.
+  GroupThreshold validator = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // trusted is the trusted validator group.
+  GroupThreshold trusted = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // stakeholder is the stakeholder group (F-25).
+  GroupThreshold stakeholder = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// EligibleTotals are each group's eligible total at the latest tally
+// (DV2.R120).
+message EligibleTotals {
+  // license_units is the license group's eligible total, after caps.
+  string license_units = 1 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // validator_power is the total current bonded power.
+  string validator_power = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // trusted is the trusted set size (O-48).
+  uint64 trusted = 3;
+  // stake is the stakeholder group's eligible total (F-25).
+  string stake = 4 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// RewardTypeAmount is a summary's total for one reward type.
+message RewardTypeAmount {
+  // reward_type is the reward type ID.
+  string reward_type = 1;
+  // amount is in base units.
+  string amount = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// Summary is the main summary's values (DV2.R82, Specification §2.4).
+message Summary {
+  // reward_count is R.
+  uint64 reward_count = 1;
+  // extra_leaf_count is the summary subtree's leaves after the main summary.
+  uint64 extra_leaf_count = 2;
+  // total_amount is the sum of every reward leaf, in base units.
+  string total_amount = 3 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // reward_type_totals are the totals per reward type.
+  repeated RewardTypeAmount reward_type_totals = 4 [(gogoproto.nullable) = false];
+  // algorithm_version is the version the tree was calculated with.
+  uint32 algorithm_version = 5;
+  // snapshot_height is the height the tree was calculated at.
+  int64 snapshot_height = 6;
+  // input_hash is the input-dataset hash (32 bytes).
+  bytes input_hash = 7;
+}
+
+// RewardTypeLimitAmount is a reward-type limit as computed for one
+// distribution at creation (Specification §2.4: "plus any reward-type
+// limits").
+message RewardTypeLimitAmount {
+  // id is the limit's id from the limit rule.
+  string id = 1;
+  // amount is trunc_p(allocation × share).
+  string amount = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // reward_types are the reward types it caps.
+  repeated string reward_types = 3;
+}
+
+// Distribution is one distribution type for one date (DV2.R68). Key
+// (distribution_type, day). There is no candidate_root (D-234).
+message Distribution {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // day is the Unix day number.
+  uint32 day = 2;
+  // status is the lifecycle status.
+  DistributionStatus status = 3;
+  // paused is the distribution pause flag.
+  bool paused = 4;
+  // paused_at is when it was paused.
+  google.protobuf.Timestamp paused_at = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // pause_reason is the reason given with the pause.
+  string pause_reason = 6;
+  // resume_not_before is set by a resume with a delay.
+  google.protobuf.Timestamp resume_not_before = 7 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // stale blocks tallies and finalization until reset.
+  bool stale = 8;
+  // stale_cause_challenge_id is the upheld challenge that made it stale.
+  uint64 stale_cause_challenge_id = 9;
+  // round is the current voting round, from 1.
+  uint32 round = 10;
+  // opened_height is when voting opened.
+  int64 opened_height = 11;
+  // opened_time is when voting opened.
+  google.protobuf.Timestamp opened_time = 12 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // approve_after is the next tally time while voting.
+  google.protobuf.Timestamp approve_after = 13 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // thresholds is the copy taken at creation and reset.
+  Thresholds thresholds = 14 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // eligible is the latest tally's eligible totals.
+  EligibleTotals eligible = 15 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // approved_height is when it was approved.
+  int64 approved_height = 16;
+  // approved_time is when it was approved.
+  google.protobuf.Timestamp approved_time = 17 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // root is the approved root.
+  bytes root = 18;
+  // summary_root is the approved summary subtree root.
+  bytes summary_root = 19;
+  // rewards_root is the approved rewards subtree root.
+  bytes rewards_root = 20;
+  // summary is the approved summary.
+  Summary summary = 21 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // allocation is the maximum, fixed at creation for the distribution's life.
+  string allocation = 22 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // reward_type_limits are the reward-type limits computed at creation.
+  repeated RewardTypeLimitAmount reward_type_limits = 23 [(gogoproto.nullable) = false];
+  // challenge_ends_at is the end of the challenge window.
+  google.protobuf.Timestamp challenge_ends_at = 24 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // min_challenge_end is a minimum window end set while voting.
+  google.protobuf.Timestamp min_challenge_end = 25 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // open_challenge_count is challenges OPEN or UNDER_REVIEW.
+  uint32 open_challenge_count = 26;
+  // finalized_height is set once at finalization, never cleared.
+  int64 finalized_height = 27;
+  // finalized_time is set once at finalization.
+  google.protobuf.Timestamp finalized_time = 28 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // closed_height is when the last leaf was paid.
+  int64 closed_height = 29;
+  // closed_time is when the last leaf was paid.
+  google.protobuf.Timestamp closed_time = 30 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // claims_paid is the count of claimed leaves.
+  uint64 claims_paid = 31;
+  // amount_paid is the sum of claimed leaves.
+  string amount_paid = 32 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// DistributionRound is one round's outcome, written at approval and at reset
+// and never pruned (DV2.R217). Key (distribution_type, day, round).
+message DistributionRound {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // day is the Unix day number.
+  uint32 day = 2;
+  // round is the round.
+  uint32 round = 3;
+  // approved_root is the root approved in the round, if any.
+  bytes approved_root = 4;
+  // approved_height is when the round approved.
+  int64 approved_height = 5;
+  // approved_time is when the round approved.
+  google.protobuf.Timestamp approved_time = 6 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // eligible is the eligible totals at approval.
+  EligibleTotals eligible = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // trusted_set is the trusted set at approval.
+  repeated string trusted_set = 8 [(cosmos_proto.scalar) = "cosmos.ValidatorAddressString"];
+  // trusted_voted are the members who voted for the approved root.
+  repeated string trusted_voted = 9 [(cosmos_proto.scalar) = "cosmos.ValidatorAddressString"];
+  // audit_hash is the tally's audit hash (Proposed, O-36).
+  bytes audit_hash = 10;
+  // reset_height is when the round ended in a reset.
+  int64 reset_height = 11;
+  // reset_time is when the round ended in a reset.
+  google.protobuf.Timestamp reset_time = 12 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // reset_by is the reset's signer.
+  string reset_by = 13 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // reset_reason is the reset's reason.
+  string reset_reason = 14;
+  // stale_cause_challenge_ids are the upheld challenges behind the reset.
+  repeated uint64 stale_cause_challenge_ids = 15;
+}
+
+// Snapshot is a date's snapshot record: the last block before the midnight
+// that ends the date (DV2.R47). Only day, date, height and time (D-230,
+// D-234). Key day.
+message Snapshot {
+  // day is the Unix day number.
+  uint32 day = 1;
+  // date is the day as YYYY-MM-DD.
+  string date = 2;
+  // snapshot_height is the last block's height.
+  int64 snapshot_height = 3;
+  // snapshot_time is the last block's time.
+  google.protobuf.Timestamp snapshot_time = 4 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // Fields 5-10 are reserved for the optional update (D-235, plan section
+  // 4.5): license_weights and max_license_units_per_holder copies,
+  // license_units_total, validator_power_total, the bonded validator count
+  // and the stake total.
+  reserved 5 to 10;
+}
+
+// LastBlock is the previous block's height and time, written every block.
+message LastBlock {
+  // height is the block height.
+  int64 height = 1;
+  // time is the block time.
+  google.protobuf.Timestamp time = 2 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// ModuleTotals are the module-wide running totals.
+message ModuleTotals {
+  // minted_total is every reward minted by claims, in base units.
+  string minted_total = 1 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // escrowed_bonds are the bonds held for unresolved challenges.
+  repeated cosmos.base.v1beta1.Coin escrowed_bonds = 2 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+}
