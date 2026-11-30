@@ -1,0 +1,130 @@
+syntax = "proto3";
+package distro.v2;
+
+import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// ChallengeSubject is what a challenge disputes (DV2.R144).
+enum ChallengeSubject {
+  // CHALLENGE_SUBJECT_UNSPECIFIED is never valid.
+  CHALLENGE_SUBJECT_UNSPECIFIED = 0;
+  // CHALLENGE_SUBJECT_ROOT disputes the root.
+  CHALLENGE_SUBJECT_ROOT = 1;
+  // CHALLENGE_SUBJECT_SNAPSHOT_HEIGHT disputes the snapshot height.
+  CHALLENGE_SUBJECT_SNAPSHOT_HEIGHT = 2;
+  // CHALLENGE_SUBJECT_INPUT_DATA disputes the input data.
+  CHALLENGE_SUBJECT_INPUT_DATA = 3;
+  // CHALLENGE_SUBJECT_PARAMETERS disputes the parameters.
+  CHALLENGE_SUBJECT_PARAMETERS = 4;
+  // CHALLENGE_SUBJECT_OTHER is anything else.
+  CHALLENGE_SUBJECT_OTHER = 5;
+}
+
+// ChallengeStatus is a challenge's status (Specification §3.3).
+enum ChallengeStatus {
+  // CHALLENGE_STATUS_UNSPECIFIED is never valid in state.
+  CHALLENGE_STATUS_UNSPECIFIED = 0;
+  // CHALLENGE_STATUS_OPEN accepts evidence and support.
+  CHALLENGE_STATUS_OPEN = 1;
+  // CHALLENGE_STATUS_UNDER_REVIEW is frozen for a ruling.
+  CHALLENGE_STATUS_UNDER_REVIEW = 2;
+  // CHALLENGE_STATUS_UPHELD was upheld.
+  CHALLENGE_STATUS_UPHELD = 3;
+  // CHALLENGE_STATUS_DISMISSED was dismissed.
+  CHALLENGE_STATUS_DISMISSED = 4;
+  // CHALLENGE_STATUS_CLOSED was closed without a judgement.
+  CHALLENGE_STATUS_CLOSED = 5;
+}
+
+// EvidenceEntry is one evidence entry; entry 0 is from filing (D-229).
+message EvidenceEntry {
+  // summary is plain text, at most max_evidence_summary_bytes.
+  string summary = 1;
+  // evidence_uri is optional and ipfs:// only.
+  string evidence_uri = 2;
+  // height is when the entry was added.
+  int64 height = 3;
+  // time is when the entry was added.
+  google.protobuf.Timestamp time = 4 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// Challenge is a bonded dispute of a distribution (DV2.F12). Key challenge_id.
+message Challenge {
+  // challenge_id is from ChallengeSeq.
+  uint64 challenge_id = 1;
+  // distribution_type is the type's id.
+  string distribution_type = 2;
+  // day is the Unix day number.
+  uint32 day = 3;
+  // round is the distribution's round at filing.
+  uint32 round = 4;
+  // challenger is the filer.
+  string challenger = 5 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // subject is what is disputed.
+  ChallengeSubject subject = 6;
+  // disputed_root is optional.
+  bytes disputed_root = 7;
+  // alternative_root is optional.
+  bytes alternative_root = 8;
+  // tree_uri is optional and not restricted to IPFS.
+  string tree_uri = 9;
+  // evidence are every entry, kept for the record.
+  repeated EvidenceEntry evidence = 10 [(gogoproto.nullable) = false];
+  // bond is the bond posted.
+  cosmos.base.v1beta1.Coin bond = 11 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // status is the challenge's status.
+  ChallengeStatus status = 12;
+  // filed_height is when it was filed.
+  int64 filed_height = 13;
+  // filed_time is when it was filed.
+  google.protobuf.Timestamp filed_time = 14 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // reviewed_height is when it moved to review.
+  int64 reviewed_height = 15;
+  // reviewed_time is when it moved to review.
+  google.protobuf.Timestamp reviewed_time = 16 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // resolved_height is when it was ruled on.
+  int64 resolved_height = 17;
+  // resolved_time is when it was ruled on.
+  google.protobuf.Timestamp resolved_time = 18 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // resolved_by is the ruling's signer.
+  string resolved_by = 19;
+  // ruling_reason is the ruling's reason.
+  string ruling_reason = 20;
+  // slash_fraction is the fraction of the bond slashed.
+  string slash_fraction = 21 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // supporters is the number of supporters.
+  uint64 supporters = 22;
+  // license_units is the support total of license weight.
+  string license_units = 23 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // validator_power is the support total of validator power.
+  string validator_power = 24 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // stake is the support total of stake (F-25).
+  string stake = 25 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// ChallengeSupport is one supporter's support, with the current weights
+// recorded when it was processed (DV2.R151). Key (challenge_id, supporter).
+message ChallengeSupport {
+  // challenge_id is the challenge.
+  uint64 challenge_id = 1;
+  // supporter is the supporting account.
+  string supporter = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // license_units is the supporter's license weight after caps.
+  string license_units = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // validator_power is the supporter's validator power.
+  string validator_power = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // stake is the supporter's stake (F-25).
+  string stake = 5 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // height is when the support was recorded.
+  int64 height = 6;
+  // time is when the support was recorded.
+  google.protobuf.Timestamp time = 7 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // 10-12 reserved for the optional update's snapshot-height weights
+  // (D-235, plan section 4.5).
+  reserved 10 to 12;
+}

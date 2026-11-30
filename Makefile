@@ -7,7 +7,7 @@ BUILDDIR ?= $(CURDIR)/build
 # Every Go module in the repository, dependencies first. The go tool stops at
 # module boundaries, so ./... from the root covers only app and cmd; anything
 # meant to cover the whole repository loops over this list.
-MODULES := api access feeexempt x/license x/license/precompile x/network .
+MODULES := api access feeexempt x/license x/license/precompile x/network x/distro .
 
 # Build tags
 build_tags = netgo

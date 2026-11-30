@@ -1,0 +1,2152 @@
+{
+  "format": "distro-v2-merkle-vectors",
+  "version": 1,
+  "notes": [
+    "Golden vectors for the Distro V2 tree and leaf format (DV2.F22). Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
+    "Hex is lowercase with no 0x prefix. Integers that may exceed 64 bits are decimal strings.",
+    "chain_id, distribution_type and reward_type are UTF-8 strings; the leaf field is SHA-256 of the string (D-213).",
+    "Reward-type totals are hashed as SHA-256 over (reward type ID || uint256 amount) pairs sorted by the 32-byte reward type ID as unsigned bytes, strictly ascending; input order does not matter and a duplicated reward type is an error (plan section 4.1, a working decision until the SDK team agrees).",
+    "Trees follow RFC 6962 as CometBFT crypto/merkle builds them: leaf = SHA-256(0x00||leaf), inner = SHA-256(0x01||left||right), split at the largest power of two below n, empty tree = SHA-256(\"\"). Aunts are listed from the leaf's sibling up to the root's child.",
+    "Root = SHA-256(0x02 || summaryRoot || rewardsRoot).",
+    "Proof verification takes the position from the reward leaf's index field and the tree size from the stored reward count, never from the proof."
+  ],
+  "field_encodings": [
+    {
+      "name": "uint256 zero",
+      "kind": "uint256",
+      "input": "0",
+      "expected": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "uint256 one",
+      "kind": "uint256",
+      "input": "1",
+      "expected": "0000000000000000000000000000000000000000000000000000000000000001"
+    },
+    {
+      "name": "uint256 unix day 20176",
+      "kind": "uint256",
+      "input": "20176",
+      "expected": "0000000000000000000000000000000000000000000000000000000000004ed0"
+    },
+    {
+      "name": "uint256 max uint64",
+      "kind": "uint256",
+      "input": "18446744073709551615",
+      "expected": "000000000000000000000000000000000000000000000000ffffffffffffffff"
+    },
+    {
+      "name": "uint256 2^64",
+      "kind": "uint256",
+      "input": "18446744073709551616",
+      "expected": "0000000000000000000000000000000000000000000000010000000000000000"
+    },
+    {
+      "name": "uint256 7186.85831622 TSC in 18-decimal base units",
+      "kind": "uint256",
+      "input": "7186858316220000000000",
+      "expected": "00000000000000000000000000000000000000000000018599b1d8feab165800"
+    },
+    {
+      "name": "uint256 max",
+      "kind": "uint256",
+      "input": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+      "expected": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    {
+      "name": "uint256 2^256 is rejected",
+      "kind": "uint256",
+      "input": "115792089237316195423570985008687907853269984665640564039457584007913129639936",
+      "error": "out_of_range"
+    },
+    {
+      "name": "uint256 negative is rejected",
+      "kind": "uint256",
+      "input": "-1",
+      "error": "out_of_range"
+    },
+    {
+      "name": "leaf type reward v1",
+      "kind": "leaf_type",
+      "input": "1:1",
+      "expected": "0000000000000000000000000000000000000000000000000000000000000101"
+    },
+    {
+      "name": "leaf type summary v1",
+      "kind": "leaf_type",
+      "input": "2:1",
+      "expected": "0000000000000000000000000000000000000000000000000000000000000201"
+    },
+    {
+      "name": "address 20 bytes",
+      "kind": "address",
+      "input": "896eb5b75315f4cd320074892c746cddebb32b95",
+      "expected": "000000000000000000000000896eb5b75315f4cd320074892c746cddebb32b95"
+    },
+    {
+      "name": "address 32 bytes",
+      "kind": "address",
+      "input": "cd8deedbd3477ada203dfccd0f3bafb30b930777d822676ed6ac056c7839ccd8",
+      "expected": "cd8deedbd3477ada203dfccd0f3bafb30b930777d822676ed6ac056c7839ccd8"
+    },
+    {
+      "name": "address empty is rejected",
+      "kind": "address",
+      "input": "",
+      "error": "invalid_address"
+    },
+    {
+      "name": "address 33 bytes is rejected",
+      "kind": "address",
+      "input": "cd8deedbd3477ada203dfccd0f3bafb30b930777d822676ed6ac056c7839ccd8ff",
+      "error": "invalid_address"
+    },
+    {
+      "name": "bytes32",
+      "kind": "bytes32",
+      "input": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+      "expected": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
+    },
+    {
+      "name": "bytes32 of 31 bytes is rejected",
+      "kind": "bytes32",
+      "input": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4",
+      "error": "invalid_bytes32"
+    },
+    {
+      "name": "chain id hash",
+      "kind": "string_id",
+      "input": "example-chain-1",
+      "expected": "12edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5"
+    },
+    {
+      "name": "distribution type id network",
+      "kind": "string_id",
+      "input": "network",
+      "expected": "3009be769fb8f956e8413ee9f3e0836e34968bc40457d0a10c549d2edcf00cc1"
+    },
+    {
+      "name": "distribution type id staking",
+      "kind": "string_id",
+      "input": "staking",
+      "expected": "d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e03"
+    },
+    {
+      "name": "reward type id network.node.nano",
+      "kind": "string_id",
+      "input": "network.node.nano",
+      "expected": "7d141d8c0d4ac231159d270b922aaa9febd567b72bbd051d16d7b29a860c7f0e"
+    },
+    {
+      "name": "date 1970-01-01",
+      "kind": "date",
+      "input": "1970-01-01",
+      "expected": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "date 2025-03-29 (unix day 20176)",
+      "kind": "date",
+      "input": "2025-03-29",
+      "expected": "0000000000000000000000000000000000000000000000000000000000004ed0"
+    },
+    {
+      "name": "date 2025-11-14",
+      "kind": "date",
+      "input": "2025-11-14",
+      "expected": "0000000000000000000000000000000000000000000000000000000000004fb6"
+    }
+  ],
+  "metadata_hashes": [
+    {
+      "name": "no metadata gives zeros",
+      "values": [],
+      "expected": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "one date field (network.node.nano issued 2025-03-29)",
+      "values": [
+        "0000000000000000000000000000000000000000000000000000000000004ed0"
+      ],
+      "expected": "215179dbf239239f3277e607eab0fe2d586027222dc2ea968ebba2d7c2258b23"
+    },
+    {
+      "name": "two fields",
+      "values": [
+        "0000000000000000000000000000000000000000000000000000000000004ed0",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ],
+      "expected": "107c2fac294d0dda33394987b954c2b50fbf47348c7ea65ed50312d922591f67"
+    }
+  ],
+  "reward_leaves": [
+    {
+      "name": "network trust, 20-byte recipient, no metadata",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 0,
+        "recipient": "5b6b9b1a5e858216bd94dd864f7ca5008a98a1fc",
+        "reward_type": "network.node.trust",
+        "amount": "12345678900000000000",
+        "metadata": []
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000010112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd53009be769fb8f956e8413ee9f3e0836e34968bc40457d0a10c549d2edcf00cc10000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000000000000000000000000000000005b6b9b1a5e858216bd94dd864f7ca5008a98a1fc61e2c9d03c5eefea8c93a6967b3cd3ab9d3f819ad2d8c38c5f8f44c0e470a022000000000000000000000000000000000000000000000000ab54a98ca18908000000000000000000000000000000000000000000000000000000000000000000",
+      "expected_leaf_hash": "1903fb836782c1961025c194f617377995722d47876eeb32cd322fd1d59cf98f"
+    },
+    {
+      "name": "network nano with issued date metadata",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 7,
+        "recipient": "59ecb5eab6ec6b79170efc3e4b540ff6f0ff3f6f",
+        "reward_type": "network.node.nano",
+        "amount": "617284500000000000",
+        "metadata": [
+          "0000000000000000000000000000000000000000000000000000000000004ed0"
+        ]
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000010112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd53009be769fb8f956e8413ee9f3e0836e34968bc40457d0a10c549d2edcf00cc10000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000700000000000000000000000059ecb5eab6ec6b79170efc3e4b540ff6f0ff3f6f7d141d8c0d4ac231159d270b922aaa9febd567b72bbd051d16d7b29a860c7f0e000000000000000000000000000000000000000000000000089108fb73dac800215179dbf239239f3277e607eab0fe2d586027222dc2ea968ebba2d7c2258b23",
+      "expected_leaf_hash": "9b8b146c9fc228443fbcf28d21fc3cdd729ec356a2c9c704075e5d6a572619e1"
+    },
+    {
+      "name": "staking validator, 32-byte recipient",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "index": 2,
+        "recipient": "e79009ad8855bfcffb841c3eaee2fa8899ac62d8aac2bdca0bc9d818ffc51c59",
+        "reward_type": "staking.validator",
+        "amount": "1",
+        "metadata": []
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000010112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb60000000000000000000000000000000000000000000000000000000000000002e79009ad8855bfcffb841c3eaee2fa8899ac62d8aac2bdca0bc9d818ffc51c59d379c722e7a43cc23ca7aae7d1c6764a7d757a24b43fab9a45feefc1a0748a0f00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000",
+      "expected_leaf_hash": "04eee62a3cf46e1b21629a8b9242b68cdb7670e1fc531d9327d94413499bf284"
+    },
+    {
+      "name": "zero amount at a large index",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "index": 99999,
+        "recipient": "85c993fb0fe89d9ac39c7270ab71bf9270c31eaf",
+        "reward_type": "staking.delegator",
+        "amount": "0",
+        "metadata": []
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000010112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000001869f00000000000000000000000085c993fb0fe89d9ac39c7270ab71bf9270c31eafef028ec9d3f921d52aab7d47922d9c5f51444647bcec941aed5afcc36b4741fc00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "expected_leaf_hash": "932bd36ed488b491be639125053175bd1f082fcad459e9158f930d1f4a93a5a1"
+    }
+  ],
+  "reward_type_totals_hashes": [
+    {
+      "name": "no totals gives zeros",
+      "totals": [],
+      "expected": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "one total",
+      "totals": [
+        {
+          "reward_type": "staking.validator",
+          "amount": "300000000000000000000"
+        }
+      ],
+      "expected": "71ab4d13d9c074d0b2cfd594323369c566bd61896dd62c624ac2c5f3469926b2"
+    },
+    {
+      "name": "three totals in one order",
+      "totals": [
+        {
+          "reward_type": "staking.validator",
+          "amount": "300000000000000000000"
+        },
+        {
+          "reward_type": "staking.delegator",
+          "amount": "418685831620000000000"
+        },
+        {
+          "reward_type": "staking.extended.delegator",
+          "amount": "718685831620000000000"
+        }
+      ],
+      "expected": "55ca4d62b4af51ee8e1b57c1114d7bead6e7fc58b7e0f6284d8e536f00e40091"
+    },
+    {
+      "name": "same three totals reversed (same hash)",
+      "totals": [
+        {
+          "reward_type": "staking.extended.delegator",
+          "amount": "718685831620000000000"
+        },
+        {
+          "reward_type": "staking.delegator",
+          "amount": "418685831620000000000"
+        },
+        {
+          "reward_type": "staking.validator",
+          "amount": "300000000000000000000"
+        }
+      ],
+      "expected": "55ca4d62b4af51ee8e1b57c1114d7bead6e7fc58b7e0f6284d8e536f00e40091"
+    },
+    {
+      "name": "same three totals rotated (same hash)",
+      "totals": [
+        {
+          "reward_type": "staking.delegator",
+          "amount": "418685831620000000000"
+        },
+        {
+          "reward_type": "staking.extended.delegator",
+          "amount": "718685831620000000000"
+        },
+        {
+          "reward_type": "staking.validator",
+          "amount": "300000000000000000000"
+        }
+      ],
+      "expected": "55ca4d62b4af51ee8e1b57c1114d7bead6e7fc58b7e0f6284d8e536f00e40091"
+    },
+    {
+      "name": "duplicated reward type is rejected",
+      "totals": [
+        {
+          "reward_type": "staking.validator",
+          "amount": "300000000000000000000"
+        },
+        {
+          "reward_type": "staking.delegator",
+          "amount": "418685831620000000000"
+        },
+        {
+          "reward_type": "staking.validator",
+          "amount": "1"
+        }
+      ],
+      "error": "duplicate_reward_type"
+    }
+  ],
+  "summary_leaves": [
+    {
+      "name": "staking summary, totals in one order",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "reward_count": 1200,
+        "extra_leaf_count": 0,
+        "total_amount": "1437371663240000000000",
+        "reward_type_totals": [
+          {
+            "reward_type": "staking.validator",
+            "amount": "300000000000000000000"
+          },
+          {
+            "reward_type": "staking.delegator",
+            "amount": "418685831620000000000"
+          },
+          {
+            "reward_type": "staking.extended.delegator",
+            "amount": "718685831620000000000"
+          }
+        ],
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
+        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004deb89f8320099500055ca4d62b4af51ee8e1b57c1114d7bead6e7fc58b7e0f6284d8e536f00e40091000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+      "expected_leaf_hash": "915f3267316abd947d1c82982507f7d0540f54a9cabf089feffc4078f7b6136b"
+    },
+    {
+      "name": "staking summary, totals reversed (same leaf)",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "reward_count": 1200,
+        "extra_leaf_count": 0,
+        "total_amount": "1437371663240000000000",
+        "reward_type_totals": [
+          {
+            "reward_type": "staking.extended.delegator",
+            "amount": "718685831620000000000"
+          },
+          {
+            "reward_type": "staking.delegator",
+            "amount": "418685831620000000000"
+          },
+          {
+            "reward_type": "staking.validator",
+            "amount": "300000000000000000000"
+          }
+        ],
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
+        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004deb89f8320099500055ca4d62b4af51ee8e1b57c1114d7bead6e7fc58b7e0f6284d8e536f00e40091000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+      "expected_leaf_hash": "915f3267316abd947d1c82982507f7d0540f54a9cabf089feffc4078f7b6136b"
+    },
+    {
+      "name": "staking summary, totals rotated (same leaf)",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "reward_count": 1200,
+        "extra_leaf_count": 0,
+        "total_amount": "1437371663240000000000",
+        "reward_type_totals": [
+          {
+            "reward_type": "staking.delegator",
+            "amount": "418685831620000000000"
+          },
+          {
+            "reward_type": "staking.extended.delegator",
+            "amount": "718685831620000000000"
+          },
+          {
+            "reward_type": "staking.validator",
+            "amount": "300000000000000000000"
+          }
+        ],
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
+        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004deb89f8320099500055ca4d62b4af51ee8e1b57c1114d7bead6e7fc58b7e0f6284d8e536f00e40091000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+      "expected_leaf_hash": "915f3267316abd947d1c82982507f7d0540f54a9cabf089feffc4078f7b6136b"
+    },
+    {
+      "name": "staking summary, duplicated reward type is rejected",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "reward_count": 1200,
+        "extra_leaf_count": 0,
+        "total_amount": "1437371663240000000000",
+        "reward_type_totals": [
+          {
+            "reward_type": "staking.validator",
+            "amount": "300000000000000000000"
+          },
+          {
+            "reward_type": "staking.delegator",
+            "amount": "418685831620000000000"
+          },
+          {
+            "reward_type": "staking.validator",
+            "amount": "1"
+          }
+        ],
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
+        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
+      },
+      "error": "duplicate_reward_type"
+    },
+    {
+      "name": "empty tree summary",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "reward_count": 0,
+        "extra_leaf_count": 0,
+        "total_amount": "0",
+        "reward_type_totals": [],
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
+        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+      "expected_leaf_hash": "ff9c757232967d7a60d9c308ee130d5a177f817a7351e866cb34863fda2ebca9"
+    },
+    {
+      "name": "summary with two extra leaves",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "reward_count": 3,
+        "extra_leaf_count": 2,
+        "total_amount": "300000000000000000000",
+        "reward_type_totals": [
+          {
+            "reward_type": "staking.validator",
+            "amount": "300000000000000000000"
+          }
+        ],
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
+        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb60000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000001043561a882930000071ab4d13d9c074d0b2cfd594323369c566bd61896dd62c624ac2c5f3469926b2000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+      "expected_leaf_hash": "83168b8ee7a1a45d276ff29948dced6ec13bec9e558dfc455041e880735e9fe8"
+    }
+  ],
+  "joins": [
+    {
+      "name": "zeros and zeros",
+      "summary_root": "0000000000000000000000000000000000000000000000000000000000000000",
+      "rewards_root": "0000000000000000000000000000000000000000000000000000000000000000",
+      "expected": "977c6d24ff2b851777af4dce0615e547112c6c0128a37338b3a1db9d055fff09"
+    },
+    {
+      "name": "empty summary subtree and empty rewards subtree",
+      "summary_root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "rewards_root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "expected": "a76d9fd800d7f9789d21f6d71cfa4f251f184269dfa93c8d3a7accaca7c46ed4"
+    },
+    {
+      "name": "order matters: swapped",
+      "summary_root": "fe3d95e9abea92c28961d035bb7e781fa459d11b6e62edd73a5ef2d50cc0cec8",
+      "rewards_root": "e109791c8380d1c1462ea7540d71897b31444835f262d3b2d09eccb9f6be8c3e",
+      "expected": "271cd7978cbff42705a5f4c24bae89f405955cbd3a4da0c1067da73e36c90750"
+    },
+    {
+      "name": "order matters: original",
+      "summary_root": "e109791c8380d1c1462ea7540d71897b31444835f262d3b2d09eccb9f6be8c3e",
+      "rewards_root": "fe3d95e9abea92c28961d035bb7e781fa459d11b6e62edd73a5ef2d50cc0cec8",
+      "expected": "0a7b6315337bb08ba92400f45fb38d8150e16f3f265a9d315637da8bd61db46f"
+    }
+  ],
+  "trees": [
+    {
+      "name": "rewards subtree of 0 leaves",
+      "chain_id": "example-chain-1",
+      "distribution_type": "network",
+      "day": 20406,
+      "leaves": null,
+      "expected_root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "proofs": []
+    },
+    {
+      "name": "rewards subtree of 1 leaves",
+      "chain_id": "example-chain-1",
+      "distribution_type": "network",
+      "day": 20406,
+      "leaves": [
+        {
+          "recipient": "b025e90af73ae6e1319105cc1ec6cc1e7d1a34e2",
+          "reward_type": "network.node.trust",
+          "amount": "1000000000000000"
+        }
+      ],
+      "expected_root": "97943dcc8231345384d6f048794943ed260ec6eab0c1c0eb94113c9ee3927208",
+      "proofs": [
+        {
+          "index": 0,
+          "aunts": []
+        }
+      ]
+    },
+    {
+      "name": "rewards subtree of 2 leaves",
+      "chain_id": "example-chain-1",
+      "distribution_type": "network",
+      "day": 20406,
+      "leaves": [
+        {
+          "recipient": "ef6f03a7c99a2d260d87b1e4744df069ec4c4db0",
+          "reward_type": "network.node.trust",
+          "amount": "1000000000000000"
+        },
+        {
+          "recipient": "c15c259b6fed5edbf2421af2c702f2d4bf72f267",
+          "reward_type": "network.node.nano",
+          "amount": "2000000000000137"
+        }
+      ],
+      "expected_root": "d462e79e17d89e020e722006f268c1b95a423da060cfa809dcf123e7d2e39f5e",
+      "proofs": [
+        {
+          "index": 0,
+          "aunts": [
+            "f2bda3dee8f8016d1470eca18c18cf298a398d218602b95309ea9a92c1466a7c"
+          ]
+        },
+        {
+          "index": 1,
+          "aunts": [
+            "2e8e8f6a3985f6d36f4f4176721cddf2e21c95b403040bb881bc683832273deb"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rewards subtree of 3 leaves",
+      "chain_id": "example-chain-1",
+      "distribution_type": "network",
+      "day": 20406,
+      "leaves": [
+        {
+          "recipient": "2e51925407d4d5357ab4fe7751447d640d6f38f2",
+          "reward_type": "network.node.trust",
+          "amount": "1000000000000000"
+        },
+        {
+          "recipient": "e292940a25747b177343229d378ceedbb449b918",
+          "reward_type": "network.node.nano",
+          "amount": "2000000000000137"
+        },
+        {
+          "recipient": "dc8a0ec50293e9d7d572e5bd5745ac921dd6e73eae5c30eb434db4088325593a",
+          "reward_type": "network.node.trust",
+          "amount": "3000000000000274"
+        }
+      ],
+      "expected_root": "fe3d95e9abea92c28961d035bb7e781fa459d11b6e62edd73a5ef2d50cc0cec8",
+      "proofs": [
+        {
+          "index": 0,
+          "aunts": [
+            "b9b27fdd3ef32ad267ce5f13968eb6f30c0ca020f1a60067b6cb389e34acd488",
+            "828a4c3c3f6d35ac5a0e4916d1064150250533f9edfab90c7a0c94fdaa3e99e7"
+          ]
+        },
+        {
+          "index": 1,
+          "aunts": [
+            "59d0d1bced6eb97113cfd6f9ce52673c72992fe0130861294b9c7a21b94b689d",
+            "828a4c3c3f6d35ac5a0e4916d1064150250533f9edfab90c7a0c94fdaa3e99e7"
+          ]
+        },
+        {
+          "index": 2,
+          "aunts": [
+            "cbf8524fcd2c4da11c4ffe0c44f04efa2fbdbab81938a48f571ae54c76eac3b5"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rewards subtree of 4 leaves",
+      "chain_id": "example-chain-1",
+      "distribution_type": "network",
+      "day": 20406,
+      "leaves": [
+        {
+          "recipient": "4d050d0cf7fec5cc1f4cd814e367083fa9304396",
+          "reward_type": "network.node.trust",
+          "amount": "1000000000000000"
+        },
+        {
+          "recipient": "466e96586dd929c2ded42d78e2cf8acd72fc558b",
+          "reward_type": "network.node.nano",
+          "amount": "2000000000000137"
+        },
+        {
+          "recipient": "2f7157d0f7d7061cf3ee50b96eec47d9ebb660db7059a1243b8769e1eedd3217",
+          "reward_type": "network.node.trust",
+          "amount": "3000000000000274"
+        },
+        {
+          "recipient": "35d96fece849d85510315f29ce31f2fd3c0305fb",
+          "reward_type": "network.node.nano",
+          "amount": "4000000000000411"
+        }
+      ],
+      "expected_root": "f2d0a199f7abcb72a8545e629fcc4738a1ece3acc9de48e34f4795abe7c9070b",
+      "proofs": [
+        {
+          "index": 0,
+          "aunts": [
+            "893553e2f2a69e2b5977df76cc3370ebdd53482e2a37c539db5bf93e349feb2a",
+            "da052a827cfcf8422aae29ba2cc3e3d6cbc8a9de3cd26d8603a2edbe8d7a0b13"
+          ]
+        },
+        {
+          "index": 1,
+          "aunts": [
+            "4f54e4e6bc23e90f0499a350a32dbe9573dd1f4c58bb09d0ee40c80dc868e55a",
+            "da052a827cfcf8422aae29ba2cc3e3d6cbc8a9de3cd26d8603a2edbe8d7a0b13"
+          ]
+        },
+        {
+          "index": 2,
+          "aunts": [
+            "5506beee7a0c9a0e405e11269ee90b94c5e38154c1bd050acf73aa0f7cfc275b",
+            "90939eacd830d0ee695ed4e1409e057d41cf27eada806e9f615a665ff5bc0eb3"
+          ]
+        },
+        {
+          "index": 3,
+          "aunts": [
+            "5c0a5a4787a0b0562c8afed751807eadb5a82add6ede2e7a46fc1c5f9364c815",
+            "90939eacd830d0ee695ed4e1409e057d41cf27eada806e9f615a665ff5bc0eb3"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rewards subtree of 5 leaves",
+      "chain_id": "example-chain-1",
+      "distribution_type": "network",
+      "day": 20406,
+      "leaves": [
+        {
+          "recipient": "a2d39475e5aec7df18e4627493f6e1110ca8996b",
+          "reward_type": "network.node.trust",
+          "amount": "1000000000000000"
+        },
+        {
+          "recipient": "7336504015e7c320d5754e7cad4781c4ef44ebf7",
+          "reward_type": "network.node.nano",
+          "amount": "2000000000000137"
+        },
+        {
+          "recipient": "c9bbf02fb7c7160e6f4f266419ac0e442055d9648ca75b7076f6e13bd5b945b3",
+          "reward_type": "network.node.trust",
+          "amount": "3000000000000274"
+        },
+        {
+          "recipient": "d2aa3bb0b02b16eb852637d047f8d5ae7f181a37",
+          "reward_type": "network.node.nano",
+          "amount": "4000000000000411"
+        },
+        {
+          "recipient": "10ae70894ac34b6dd855f52495e6f0da341614a9",
+          "reward_type": "network.node.trust",
+          "amount": "5000000000000548"
+        }
+      ],
+      "expected_root": "e109791c8380d1c1462ea7540d71897b31444835f262d3b2d09eccb9f6be8c3e",
+      "proofs": [
+        {
+          "index": 0,
+          "aunts": [
+            "c92898d9e86cbc15b72f0bd98e84f222943f08d0169b55ae03098a388e493f1d",
+            "d56ad41c4d514e3936e2cd3cdbf2a5db6939bb218f9a0192a689d8277b3d1eb9",
+            "b66c9dd101b868797caa569b145b55b9c28233fc6fdefe11ff236876eb38c5a4"
+          ]
+        },
+        {
+          "index": 1,
+          "aunts": [
+            "db01da26e702e37599b421a1c6ca90f277e43fe4003d44e541e4408231e573df",
+            "d56ad41c4d514e3936e2cd3cdbf2a5db6939bb218f9a0192a689d8277b3d1eb9",
+            "b66c9dd101b868797caa569b145b55b9c28233fc6fdefe11ff236876eb38c5a4"
+          ]
+        },
+        {
+          "index": 2,
+          "aunts": [
+            "cfc8afc3a14cad44c47082f3ba16f5101f031b050f07d5c0a4ff13c903c2667c",
+            "59722c798e18cd57b9ca7484a08c02b8e82afd3e62bcac83f7f06b4c5b0dc5b0",
+            "b66c9dd101b868797caa569b145b55b9c28233fc6fdefe11ff236876eb38c5a4"
+          ]
+        },
+        {
+          "index": 3,
+          "aunts": [
+            "1033ddd3fa3c317ebf832411fcd1669f724caa0709edf24da99b237103a77db2",
+            "59722c798e18cd57b9ca7484a08c02b8e82afd3e62bcac83f7f06b4c5b0dc5b0",
+            "b66c9dd101b868797caa569b145b55b9c28233fc6fdefe11ff236876eb38c5a4"
+          ]
+        },
+        {
+          "index": 4,
+          "aunts": [
+            "306727295f55358dd1a7050d978278b94b977d7865ef9ca58bad8aa43795ce4f"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rewards subtree of 6 leaves",
+      "chain_id": "example-chain-1",
+      "distribution_type": "network",
+      "day": 20406,
+      "leaves": [
+        {
+          "recipient": "8cd8f79225eb28938f25962ec810680858f0aaaf",
+          "reward_type": "network.node.trust",
+          "amount": "1000000000000000"
+        },
+        {
+          "recipient": "49a419aea09e7c4c2ddfa9d9fc26fe043dd8b16c",
+          "reward_type": "network.node.nano",
+          "amount": "2000000000000137"
+        },
+        {
+          "recipient": "6ef9bc8b0285de73245f85c917413fe90ab9a917806d0ba9809f04019ae79437",
+          "reward_type": "network.node.trust",
+          "amount": "3000000000000274"
+        },
+        {
+          "recipient": "400c446bb6f1e9399211f4fd6090fe1ed3525bce",
+          "reward_type": "network.node.nano",
+          "amount": "4000000000000411"
+        },
+        {
+          "recipient": "68f3ab2c8398027896114485887eb0d005483c7c",
+          "reward_type": "network.node.trust",
+          "amount": "5000000000000548"
+        },
+        {
+          "recipient": "15f8a756fcf978a5387ed53cb3c1a4111f58703da242e4479b0ea197e6fa8f7b",
+          "reward_type": "network.node.nano",
+          "amount": "6000000000000685"
+        }
+      ],
+      "expected_root": "a33f9f8ba65ce8085db48d8f9c31e2704bbc35a5f4ed8550556427f8950ec161",
+      "proofs": [
+        {
+          "index": 0,
+          "aunts": [
+            "fd5dc0a6c4efe0a0820c844f9af57f22c6344f0fe936cd2581cdfb8e467e1a5d",
+            "b348337495caba3272cd011b2b156b3d8c0248fc73b13c355d87a45a9916b514",
+            "18bb2eb420d2e06a97a8a8ca9c688fd3bfa87ce7916b0badd015c7077649b27c"
+          ]
+        },
+        {
+          "index": 1,
+          "aunts": [
+            "ea3e191458823663baff110a665376f96b07cc55d9fa735a6acbcd735f45c769",
+            "b348337495caba3272cd011b2b156b3d8c0248fc73b13c355d87a45a9916b514",
+            "18bb2eb420d2e06a97a8a8ca9c688fd3bfa87ce7916b0badd015c7077649b27c"
+          ]
+        },
+        {
+          "index": 2,
+          "aunts": [
+            "fdf87ac774efac9c90bc830876b5c6ded11f8f558dc9b09a066e28789501ecae",
+            "621d580499cc3d9b1d475b1c68c0b627169070231ebe2f79a514816a514e50af",
+            "18bb2eb420d2e06a97a8a8ca9c688fd3bfa87ce7916b0badd015c7077649b27c"
+          ]
+        },
+        {
+          "index": 3,
+          "aunts": [
+            "212df6bc06f35a6e4315870a31a27e43e108d7659bb3f84f1a61b43a1caeca6b",
+            "621d580499cc3d9b1d475b1c68c0b627169070231ebe2f79a514816a514e50af",
+            "18bb2eb420d2e06a97a8a8ca9c688fd3bfa87ce7916b0badd015c7077649b27c"
+          ]
+        },
+        {
+          "index": 4,
+          "aunts": [
+            "d52438e25a151a995b67c1ca48c4ccf7070f67fbc20887d3183b0ff158b318f4",
+            "f8efce598885267b7f2697cd6af93d2ad3b2770a275d08d3b9916f6b41b298e8"
+          ]
+        },
+        {
+          "index": 5,
+          "aunts": [
+            "c4e9228d5c09fb9a5a90038a8fe976d44ff2429eb36732c443f7cceee1727551",
+            "f8efce598885267b7f2697cd6af93d2ad3b2770a275d08d3b9916f6b41b298e8"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rewards subtree of 7 leaves",
+      "chain_id": "example-chain-1",
+      "distribution_type": "network",
+      "day": 20406,
+      "leaves": [
+        {
+          "recipient": "ea2fef3db54e1100c7b5462da5c011c0ba118722",
+          "reward_type": "network.node.trust",
+          "amount": "1000000000000000"
+        },
+        {
+          "recipient": "d85c5bfeedf6b2de0e77ee13d4f84dd28b081331",
+          "reward_type": "network.node.nano",
+          "amount": "2000000000000137"
+        },
+        {
+          "recipient": "94e7ff29d88eb0c7ad10ff5a932d1b73860ba8843a2abeb749b0f9ade5596cae",
+          "reward_type": "network.node.trust",
+          "amount": "3000000000000274"
+        },
+        {
+          "recipient": "598c091015d152bed03e286bc33a9874b504d44c",
+          "reward_type": "network.node.nano",
+          "amount": "4000000000000411"
+        },
+        {
+          "recipient": "db6f3fdd7e6145789b4b0238b5e9a7de57a77287",
+          "reward_type": "network.node.trust",
+          "amount": "5000000000000548"
+        },
+        {
+          "recipient": "4dffff335e66818737c8fc9dc6e33c3708fdb65e306b6677b12c78a7ef6bfc65",
+          "reward_type": "network.node.nano",
+          "amount": "6000000000000685"
+        },
+        {
+          "recipient": "ce64af3f44c6e869e356f36f99d8f6eddd3000fa",
+          "reward_type": "network.node.trust",
+          "amount": "7000000000000822"
+        }
+      ],
+      "expected_root": "186f5c1de2b635e1fbdff8fdb802f1e9b98ea0352043f4bec493820c9e0997a4",
+      "proofs": [
+        {
+          "index": 0,
+          "aunts": [
+            "26215ac935459ee76af0c6bdb14394ae079280f4a6739baf8ad14843f8cef11a",
+            "5c3a2393cd620fe4db0aafd9f2a9908c8a0301888d860e011c7216a31e9b32d2",
+            "48e09480487a835eebc1bcf5bf9af24a01fb5f339166905381fa4bffb181d77b"
+          ]
+        },
+        {
+          "index": 1,
+          "aunts": [
+            "9deef32f6d1868dc4a5455e02fd7e5acd55b4991a8f5881e95886cb2ebc11be7",
+            "5c3a2393cd620fe4db0aafd9f2a9908c8a0301888d860e011c7216a31e9b32d2",
+            "48e09480487a835eebc1bcf5bf9af24a01fb5f339166905381fa4bffb181d77b"
+          ]
+        },
+        {
+          "index": 2,
+          "aunts": [
+            "f1b3c81524e0eb1328061c3e07bdc3b17e651c8f98a398518f2bb98317854486",
+            "4e5f0db93b2e851f53acc56763ed786e447b76e7b6ef7b751cef8e1d8d3bbda1",
+            "48e09480487a835eebc1bcf5bf9af24a01fb5f339166905381fa4bffb181d77b"
+          ]
+        },
+        {
+          "index": 3,
+          "aunts": [
+            "bb4b4a713a0ee69099b01244873f855952fb2f8c614bff0cbe020ded75f2feff",
+            "4e5f0db93b2e851f53acc56763ed786e447b76e7b6ef7b751cef8e1d8d3bbda1",
+            "48e09480487a835eebc1bcf5bf9af24a01fb5f339166905381fa4bffb181d77b"
+          ]
+        },
+        {
+          "index": 4,
+          "aunts": [
+            "8910fe2affb1603c62c619d31c7b12e8393095c5495f23e03ca25055d378060f",
+            "1bc482e2efe191436ecb3c97dee89738dbd9ac821f1748d57926072eccfc577d",
+            "3f56114a0a64db640e3fca4ee147b3b717805b4f5a3e7bfeb9c57c503d36248a"
+          ]
+        },
+        {
+          "index": 5,
+          "aunts": [
+            "3ae5f9f4fe112e51b9178b80038a17a671ccd2e4c6aa36395ce606971b4aa889",
+            "1bc482e2efe191436ecb3c97dee89738dbd9ac821f1748d57926072eccfc577d",
+            "3f56114a0a64db640e3fca4ee147b3b717805b4f5a3e7bfeb9c57c503d36248a"
+          ]
+        },
+        {
+          "index": 6,
+          "aunts": [
+            "11b64ec7b77457f23f985bafba4d8baed5a4a1257f0d6c3007992be1c232eb02",
+            "3f56114a0a64db640e3fca4ee147b3b717805b4f5a3e7bfeb9c57c503d36248a"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rewards subtree of 8 leaves",
+      "chain_id": "example-chain-1",
+      "distribution_type": "network",
+      "day": 20406,
+      "leaves": [
+        {
+          "recipient": "6d590c009df4493a57abee58aecc473850f811de",
+          "reward_type": "network.node.trust",
+          "amount": "1000000000000000"
+        },
+        {
+          "recipient": "81095d70185f82acaf12ffb5372510f8586f4bcc",
+          "reward_type": "network.node.nano",
+          "amount": "2000000000000137"
+        },
+        {
+          "recipient": "812b82671c167eb04cd0d11bd0517a3b88324a46dc3f34ffe55daf88000b43a7",
+          "reward_type": "network.node.trust",
+          "amount": "3000000000000274"
+        },
+        {
+          "recipient": "491656251cee081ffad022825516ec4de9b6bc3d",
+          "reward_type": "network.node.nano",
+          "amount": "4000000000000411"
+        },
+        {
+          "recipient": "750ec892d6ee5794b4922ca42b5876055ee75bdc",
+          "reward_type": "network.node.trust",
+          "amount": "5000000000000548"
+        },
+        {
+          "recipient": "dc70451f4810fc231000dd372c0ec01aad14f7f8eb52aa1f0015bdb9c5c77154",
+          "reward_type": "network.node.nano",
+          "amount": "6000000000000685"
+        },
+        {
+          "recipient": "212d35b6179d99bc4a076515b8d2e78f614334e7",
+          "reward_type": "network.node.trust",
+          "amount": "7000000000000822"
+        },
+        {
+          "recipient": "b5a84f77690d071f04dd41bfcbd1c556697ead93",
+          "reward_type": "network.node.nano",
+          "amount": "8000000000000959"
+        }
+      ],
+      "expected_root": "48c95ba82354377bf42ab830048725e962f902af336a4df816aaaf482c420190",
+      "proofs": [
+        {
+          "index": 0,
+          "aunts": [
+            "1ec711a6159c5538cd94ebbe5300f7db39fa0905fe08a701edef624743c7445d",
+            "9d6f51e27d59a70858654b05a7c97f381db25df05b4a7ed8e4faad255002d45d",
+            "b06c7fde3026dc61cbda129660eaf1c16ea896c2d2f4dfe65770ab2b0fab5fd3"
+          ]
+        },
+        {
+          "index": 1,
+          "aunts": [
+            "9b1a09fb6f55646bf111372a5386d19de78499351457e748ecc91162e7f3d626",
+            "9d6f51e27d59a70858654b05a7c97f381db25df05b4a7ed8e4faad255002d45d",
+            "b06c7fde3026dc61cbda129660eaf1c16ea896c2d2f4dfe65770ab2b0fab5fd3"
+          ]
+        },
+        {
+          "index": 2,
+          "aunts": [
+            "9e6c3d4c66fbe445e3e12f1b5f4dbdd8f9bff95ef6652d98f7914022f878771e",
+            "a9f243ec67a8a7a4fbd2a7327110c577ab568041d6e5d271326c2ae8401fb36c",
+            "b06c7fde3026dc61cbda129660eaf1c16ea896c2d2f4dfe65770ab2b0fab5fd3"
+          ]
+        },
+        {
+          "index": 3,
+          "aunts": [
+            "7eaad7290a9c83d35c7b2b01db99a9dccf33b45589bc671aede5e0c927854b0f",
+            "a9f243ec67a8a7a4fbd2a7327110c577ab568041d6e5d271326c2ae8401fb36c",
+            "b06c7fde3026dc61cbda129660eaf1c16ea896c2d2f4dfe65770ab2b0fab5fd3"
+          ]
+        },
+        {
+          "index": 4,
+          "aunts": [
+            "15d8549de2da7f16788a5ecacbd9c9bc1090a5eab8658b7e3ccf0b198d3d7ef0",
+            "e54d28ccb4933810e9c3f45910fa0ca7b9278dda5454bbc404c9125851440f22",
+            "7e77f731519653fc34e8ca86e81ad1cc7077bf3e58d4fba3c8339269b8d7443b"
+          ]
+        },
+        {
+          "index": 5,
+          "aunts": [
+            "ff2a514b8d20ce539636d63c03af982c938f6c46a920b4d5c0cd28cadeeac52b",
+            "e54d28ccb4933810e9c3f45910fa0ca7b9278dda5454bbc404c9125851440f22",
+            "7e77f731519653fc34e8ca86e81ad1cc7077bf3e58d4fba3c8339269b8d7443b"
+          ]
+        },
+        {
+          "index": 6,
+          "aunts": [
+            "6f4ca1750ca943b1667eed65ffcd44b280bf6cf0eaea09c416d3ed44a020f194",
+            "806a80d1464441596f2148686bd25d31bbf98c12cca94635b9fd1a2b15590c3a",
+            "7e77f731519653fc34e8ca86e81ad1cc7077bf3e58d4fba3c8339269b8d7443b"
+          ]
+        },
+        {
+          "index": 7,
+          "aunts": [
+            "9903e53db4012e109ee5b55cd7cecaa5105ad98a0bb629b68cfc52499ff7d691",
+            "806a80d1464441596f2148686bd25d31bbf98c12cca94635b9fd1a2b15590c3a",
+            "7e77f731519653fc34e8ca86e81ad1cc7077bf3e58d4fba3c8339269b8d7443b"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rewards subtree of 9 leaves",
+      "chain_id": "example-chain-1",
+      "distribution_type": "network",
+      "day": 20406,
+      "leaves": [
+        {
+          "recipient": "91581b0aa378449b6dc1bf2766c13918a822a582",
+          "reward_type": "network.node.trust",
+          "amount": "1000000000000000"
+        },
+        {
+          "recipient": "235719c4af8fed59d832dca6099cf08e154ee437",
+          "reward_type": "network.node.nano",
+          "amount": "2000000000000137"
+        },
+        {
+          "recipient": "012f67299d695e3db3a196e921e908e2f81e224cbcccd214537f1231e683e19d",
+          "reward_type": "network.node.trust",
+          "amount": "3000000000000274"
+        },
+        {
+          "recipient": "fa21ce62a23e0223620ffb669475e8fe65f12a52",
+          "reward_type": "network.node.nano",
+          "amount": "4000000000000411"
+        },
+        {
+          "recipient": "7e1a7f291df99f54cabb452f490c6ae3216fba35",
+          "reward_type": "network.node.trust",
+          "amount": "5000000000000548"
+        },
+        {
+          "recipient": "e28d78dc7dc5360b4a5d90ec0abd64c98a2e1ad62ba07457b3df10dd6cf02910",
+          "reward_type": "network.node.nano",
+          "amount": "6000000000000685"
+        },
+        {
+          "recipient": "6b20ee648664025b4be8c4310c598e710e7e5772",
+          "reward_type": "network.node.trust",
+          "amount": "7000000000000822"
+        },
+        {
+          "recipient": "6ca5c89f855ecaa6ccceb8992d602487d6b3abe7",
+          "reward_type": "network.node.nano",
+          "amount": "8000000000000959"
+        },
+        {
+          "recipient": "2314c696286873ab2ae84b69b2cfb4dcf7e9f0106d39e820d9960a877df345ae",
+          "reward_type": "network.node.trust",
+          "amount": "9000000000001096"
+        }
+      ],
+      "expected_root": "ea6f5802bb8529e5eafef8421df6132ef2c28a81603dd762c8e52aa47ce12325",
+      "proofs": [
+        {
+          "index": 0,
+          "aunts": [
+            "b5dcdaf1cd08b8541e80c3238ad1f9a99ad6894efe777f719f9a0aa051f6feb8",
+            "5a57c050306bed20a0bb7198f94f7a6129479489853018fc1f9461495aa71668",
+            "18d4f7710db278d541d0fce5dad80b7d6cadc65fc16082d9f990c5273f6d6266",
+            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+          ]
+        },
+        {
+          "index": 1,
+          "aunts": [
+            "255f46bb383ca570e12acf9069e3d3ba1a6c962f516534b368db3f5c50dcd952",
+            "5a57c050306bed20a0bb7198f94f7a6129479489853018fc1f9461495aa71668",
+            "18d4f7710db278d541d0fce5dad80b7d6cadc65fc16082d9f990c5273f6d6266",
+            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+          ]
+        },
+        {
+          "index": 2,
+          "aunts": [
+            "079ecef09da4309f54606f24d4564cbd33a12437d5a09fd53fe0e8f694ab0c47",
+            "725f78354a6b0a440fc00623dc179c8b7feb01b022c26cbf64606093460984f0",
+            "18d4f7710db278d541d0fce5dad80b7d6cadc65fc16082d9f990c5273f6d6266",
+            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+          ]
+        },
+        {
+          "index": 3,
+          "aunts": [
+            "e16cdbcfe2e95cf5e19991c85bba40eab301553db9b5541be4185fdc1770aefb",
+            "725f78354a6b0a440fc00623dc179c8b7feb01b022c26cbf64606093460984f0",
+            "18d4f7710db278d541d0fce5dad80b7d6cadc65fc16082d9f990c5273f6d6266",
+            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+          ]
+        },
+        {
+          "index": 4,
+          "aunts": [
+            "15fc7dce2a616d5614a421615aded5c2f8e76f44464d8369b22f1a822b6b14da",
+            "c772b14b82c6c8d42d92ec280ec3eac08ba4b822e32f98ccfbf589c6288c0943",
+            "ae5d42b75e3f377a1270da34fe50f2f37e30207797b3aaf13a5af89cc2312296",
+            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+          ]
+        },
+        {
+          "index": 5,
+          "aunts": [
+            "2c9c5cb3937d5f332f5646efbe4473c3f60669b6b5a99dfbe95c7c843e27647f",
+            "c772b14b82c6c8d42d92ec280ec3eac08ba4b822e32f98ccfbf589c6288c0943",
+            "ae5d42b75e3f377a1270da34fe50f2f37e30207797b3aaf13a5af89cc2312296",
+            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+          ]
+        },
+        {
+          "index": 6,
+          "aunts": [
+            "6e29ecd170c2e86d9e6ca3bdf7077ad46f7d3200830d816d343019d4f236b24e",
+            "4bf96cbf7ae916ef20292506755eb5b3db5f33c665b0328d73eb201748ccfd41",
+            "ae5d42b75e3f377a1270da34fe50f2f37e30207797b3aaf13a5af89cc2312296",
+            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+          ]
+        },
+        {
+          "index": 7,
+          "aunts": [
+            "b0240452d4778d3219ad670078627c93b6cc289618fa63e88dd887722377dfa1",
+            "4bf96cbf7ae916ef20292506755eb5b3db5f33c665b0328d73eb201748ccfd41",
+            "ae5d42b75e3f377a1270da34fe50f2f37e30207797b3aaf13a5af89cc2312296",
+            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+          ]
+        },
+        {
+          "index": 8,
+          "aunts": [
+            "9c00a8fff78f4d0c3f5c290683d72495c15ad2f4b7276e69d300630d388cc696"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rewards subtree of 13 leaves",
+      "chain_id": "example-chain-1",
+      "distribution_type": "network",
+      "day": 20406,
+      "leaves": [
+        {
+          "recipient": "26b60c371d882a019a3fff3cefbc7bbdc2362460",
+          "reward_type": "network.node.trust",
+          "amount": "1000000000000000"
+        },
+        {
+          "recipient": "fc2db945ac6bc52a499593d84dec2fc84ecd584a",
+          "reward_type": "network.node.nano",
+          "amount": "2000000000000137"
+        },
+        {
+          "recipient": "dcb3bcc06c1835bcfabce02632da236a5fb7bbd144c41e8bf6b39ef0af127b64",
+          "reward_type": "network.node.trust",
+          "amount": "3000000000000274"
+        },
+        {
+          "recipient": "b64d8ef21ac55d4d4f6eac3889eec00f8d4ec025",
+          "reward_type": "network.node.nano",
+          "amount": "4000000000000411"
+        },
+        {
+          "recipient": "dc4aa50e9b2b92d7c0c0ecb54d1ecfbe7cd4d555",
+          "reward_type": "network.node.trust",
+          "amount": "5000000000000548"
+        },
+        {
+          "recipient": "64982950a649f4acb56e43adb436786c9a75f13a7c754a288d124ffafd514a56",
+          "reward_type": "network.node.nano",
+          "amount": "6000000000000685"
+        },
+        {
+          "recipient": "9b9e5c530ffe15c0cc634903e449a32596699a60",
+          "reward_type": "network.node.trust",
+          "amount": "7000000000000822"
+        },
+        {
+          "recipient": "7c48b00d11290486b5e84be1617657b45b7d0a8f",
+          "reward_type": "network.node.nano",
+          "amount": "8000000000000959"
+        },
+        {
+          "recipient": "285a9856654184fecb6b9156e135255a2959bbd897fb3977a06b964aecc0b3e6",
+          "reward_type": "network.node.trust",
+          "amount": "9000000000001096"
+        },
+        {
+          "recipient": "0ed8861432276cdab1b5f03b48c24abce1a9ab38",
+          "reward_type": "network.node.nano",
+          "amount": "10000000000001233"
+        },
+        {
+          "recipient": "799f7fcb0fd4549976dfe05d9c37a92f6f10f79c",
+          "reward_type": "network.node.trust",
+          "amount": "11000000000001370"
+        },
+        {
+          "recipient": "c8578e7033d3a5c364944880509218d54d47efcc69b6eed28ac0c1650fa617ba",
+          "reward_type": "network.node.nano",
+          "amount": "12000000000001507"
+        },
+        {
+          "recipient": "5452281f715fb61c089291dd14c38f2e6238f15e",
+          "reward_type": "network.node.trust",
+          "amount": "13000000000001644"
+        }
+      ],
+      "expected_root": "697ff0ca8e3da9dc6296face36d7784ad638fd191f116ef094872e1b98a00afc",
+      "proofs": [
+        {
+          "index": 0,
+          "aunts": [
+            "e9633789639d4cf6a1b2fd3d6227d8e39f56173ec6bd3886a3c8f038672072d8",
+            "4940fe3b7b6befa92c59bae059cf02119bb857c58b4f5e737eb4c7734d28210c",
+            "fb435de3ff2d1a7ac32536b3166bfcd0c47ef745f04a2e8daf8dcd84b5983209",
+            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+          ]
+        },
+        {
+          "index": 1,
+          "aunts": [
+            "ab08175a7f00f52be17e7a0d69379d1bec4bceffe74b71106033d5f721423fb6",
+            "4940fe3b7b6befa92c59bae059cf02119bb857c58b4f5e737eb4c7734d28210c",
+            "fb435de3ff2d1a7ac32536b3166bfcd0c47ef745f04a2e8daf8dcd84b5983209",
+            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+          ]
+        },
+        {
+          "index": 2,
+          "aunts": [
+            "45fca1b6e47d2c0b2b0e21e022649d6a0248a7214d766be3411b0b77acc1be1b",
+            "a80ed2ea51842e30a1a030186b3a9687186346f7233d3047b4c6650b13560d66",
+            "fb435de3ff2d1a7ac32536b3166bfcd0c47ef745f04a2e8daf8dcd84b5983209",
+            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+          ]
+        },
+        {
+          "index": 3,
+          "aunts": [
+            "6a002e8d6c05a81bedfa5e64d8f9600ad442abe9308bba021db3dfba988e1dea",
+            "a80ed2ea51842e30a1a030186b3a9687186346f7233d3047b4c6650b13560d66",
+            "fb435de3ff2d1a7ac32536b3166bfcd0c47ef745f04a2e8daf8dcd84b5983209",
+            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+          ]
+        },
+        {
+          "index": 4,
+          "aunts": [
+            "fbaf7eb08bbe52cd1a1726a110cbcaab92407e2de6610718a2e38d413fcfcaa0",
+            "1a1db40db3f862f54ba374b0e630cd4e29731a7fbe9c0c11e63eacb6c6ea9055",
+            "55d60afa7bd968528eb504f65ff2b6219c10363d2e06b5feea497b122b6d0df4",
+            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+          ]
+        },
+        {
+          "index": 5,
+          "aunts": [
+            "0a343d41b90027508ef480413e6655c8163a196df01bdca6eafc5726fe2aa757",
+            "1a1db40db3f862f54ba374b0e630cd4e29731a7fbe9c0c11e63eacb6c6ea9055",
+            "55d60afa7bd968528eb504f65ff2b6219c10363d2e06b5feea497b122b6d0df4",
+            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+          ]
+        },
+        {
+          "index": 6,
+          "aunts": [
+            "2fc30edc0c9d0c85472cf827b6b49aeecc3ebcd3f296a0c04bebca54d475e03d",
+            "47c81040265ee37de76bccc9ffe8b80e8dcab65ae7288939a67215fee1de99df",
+            "55d60afa7bd968528eb504f65ff2b6219c10363d2e06b5feea497b122b6d0df4",
+            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+          ]
+        },
+        {
+          "index": 7,
+          "aunts": [
+            "bfbde5cf88f6627b8532aaf9fe1968a56c6019024dd47c7738a3bfea78d2ed00",
+            "47c81040265ee37de76bccc9ffe8b80e8dcab65ae7288939a67215fee1de99df",
+            "55d60afa7bd968528eb504f65ff2b6219c10363d2e06b5feea497b122b6d0df4",
+            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+          ]
+        },
+        {
+          "index": 8,
+          "aunts": [
+            "90b54714d08281525028987117f18c42489355bfb42595c2c689c28c4fcc6f44",
+            "5a619301241f51fd57701b3f3c23b5e27cf5f4a7d07c7775ca3135dd42f70c31",
+            "340eef0892720c897eb991461e74fd1180793d73d7f09decf841065eee920217",
+            "486e278f794e42397df3c0aea0447f4767c77dd8513466d447a09ceb5fc29c07"
+          ]
+        },
+        {
+          "index": 9,
+          "aunts": [
+            "5e7cc46c28860bcda713696e4677ca9ed72638e11e2c51f19f255a3304f1975c",
+            "5a619301241f51fd57701b3f3c23b5e27cf5f4a7d07c7775ca3135dd42f70c31",
+            "340eef0892720c897eb991461e74fd1180793d73d7f09decf841065eee920217",
+            "486e278f794e42397df3c0aea0447f4767c77dd8513466d447a09ceb5fc29c07"
+          ]
+        },
+        {
+          "index": 10,
+          "aunts": [
+            "ee6f8b9050226e44fa9900eb49acf238f833a25bbac5da638df97d0b876d549d",
+            "5b9366c2625108b1da9ab1b5c7e3ce7069b44bda084f3f7acbaa002bf0aa212a",
+            "340eef0892720c897eb991461e74fd1180793d73d7f09decf841065eee920217",
+            "486e278f794e42397df3c0aea0447f4767c77dd8513466d447a09ceb5fc29c07"
+          ]
+        },
+        {
+          "index": 11,
+          "aunts": [
+            "30d8ac68556d3c1d44034c579f94e8980b269fafbcbeb0969a2adec38f522312",
+            "5b9366c2625108b1da9ab1b5c7e3ce7069b44bda084f3f7acbaa002bf0aa212a",
+            "340eef0892720c897eb991461e74fd1180793d73d7f09decf841065eee920217",
+            "486e278f794e42397df3c0aea0447f4767c77dd8513466d447a09ceb5fc29c07"
+          ]
+        },
+        {
+          "index": 12,
+          "aunts": [
+            "476e3b46270d6c528b3b485166c74da216731aca3565e1ce2442ec8b95ac5ce6",
+            "486e278f794e42397df3c0aea0447f4767c77dd8513466d447a09ceb5fc29c07"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rewards subtree of 16 leaves",
+      "chain_id": "example-chain-1",
+      "distribution_type": "network",
+      "day": 20406,
+      "leaves": [
+        {
+          "recipient": "ddb4711b35cdd6cfc282abffee2a24590e7eec76",
+          "reward_type": "network.node.trust",
+          "amount": "1000000000000000"
+        },
+        {
+          "recipient": "2e82f21fc592806bfa7e78702ea0255d3e5fd713",
+          "reward_type": "network.node.nano",
+          "amount": "2000000000000137"
+        },
+        {
+          "recipient": "d3427d70bc65272d41f916dac2aada4202ad98ab1759cb65d61b51a0235c2fa9",
+          "reward_type": "network.node.trust",
+          "amount": "3000000000000274"
+        },
+        {
+          "recipient": "5c625ef2426f3746ff48aaf4978d0af2b1c89a74",
+          "reward_type": "network.node.nano",
+          "amount": "4000000000000411"
+        },
+        {
+          "recipient": "d5e1dd83f8efd7a136c675a533b2d0a2c70c6445",
+          "reward_type": "network.node.trust",
+          "amount": "5000000000000548"
+        },
+        {
+          "recipient": "d274b6a2b65b681969ef342c3c9dfafb355ee28c3f6e2ced35ba43af54624a29",
+          "reward_type": "network.node.nano",
+          "amount": "6000000000000685"
+        },
+        {
+          "recipient": "d892b034bfde0c0ed4826fd9ed5f62e269b6d53a",
+          "reward_type": "network.node.trust",
+          "amount": "7000000000000822"
+        },
+        {
+          "recipient": "23207612e8f73dade1364915b8eaf5767972fd3d",
+          "reward_type": "network.node.nano",
+          "amount": "8000000000000959"
+        },
+        {
+          "recipient": "26324e30af9e28c574ec6d9a4411ea25f3b86f5d44a157602129c937ee2dd9ba",
+          "reward_type": "network.node.trust",
+          "amount": "9000000000001096"
+        },
+        {
+          "recipient": "a1f40802b14542e45bdf76b137680e791ef6605c",
+          "reward_type": "network.node.nano",
+          "amount": "10000000000001233"
+        },
+        {
+          "recipient": "f411c4f67cc4d72c2113944daf795322b4cd176d",
+          "reward_type": "network.node.trust",
+          "amount": "11000000000001370"
+        },
+        {
+          "recipient": "36924561f2c626a53706161419df5a44d06a92bdae075ad80d7ef41956258bf8",
+          "reward_type": "network.node.nano",
+          "amount": "12000000000001507"
+        },
+        {
+          "recipient": "5fe97b6beeaf069bbd0a87d1372d7eb6992cee94",
+          "reward_type": "network.node.trust",
+          "amount": "13000000000001644"
+        },
+        {
+          "recipient": "7e6a5058f961da1214bb5590c8d348fff9e5b008",
+          "reward_type": "network.node.nano",
+          "amount": "14000000000001781"
+        },
+        {
+          "recipient": "d4852eb6b6ff56567451869084bb4c37122730453768923199d7362cad81a624",
+          "reward_type": "network.node.trust",
+          "amount": "15000000000001918"
+        },
+        {
+          "recipient": "8d505fdc27eaf6aeade521ee708035eb66156a6f",
+          "reward_type": "network.node.nano",
+          "amount": "16000000000002055"
+        }
+      ],
+      "expected_root": "9cefb0a5da6a2f013cb1708dfa6bd8afdda968d65be2e09ef6122e63b92dd26c",
+      "proofs": [
+        {
+          "index": 0,
+          "aunts": [
+            "f7039d9f7cd663a6db124f602885e061cb592c5ee66f9ff5e1363473bdbbaf7e",
+            "8d92fa2bdd75072f5196623d591995e80635864f877724963b113c3ac488a9ce",
+            "048b36a20689c71da634d81383861a5b14d1921d9afd6ada7bfdee7a31160931",
+            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+          ]
+        },
+        {
+          "index": 1,
+          "aunts": [
+            "024655261b952090d77a57aa42db48c3026fc434ab03e51a204d59915d365ce7",
+            "8d92fa2bdd75072f5196623d591995e80635864f877724963b113c3ac488a9ce",
+            "048b36a20689c71da634d81383861a5b14d1921d9afd6ada7bfdee7a31160931",
+            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+          ]
+        },
+        {
+          "index": 2,
+          "aunts": [
+            "8a3b0b6a58fae8b3e4ad3c4248fd6af9b2360a75b1aee29b7d0d27b2cc7a849b",
+            "b182656bd3f6175092bea42f7e34dc01c0f644cb9e3d193e60bc0172d29ba1e6",
+            "048b36a20689c71da634d81383861a5b14d1921d9afd6ada7bfdee7a31160931",
+            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+          ]
+        },
+        {
+          "index": 3,
+          "aunts": [
+            "b66563ba645ad54ffd78347e449a43ce3b30da994ce44833fa0716a182e83b85",
+            "b182656bd3f6175092bea42f7e34dc01c0f644cb9e3d193e60bc0172d29ba1e6",
+            "048b36a20689c71da634d81383861a5b14d1921d9afd6ada7bfdee7a31160931",
+            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+          ]
+        },
+        {
+          "index": 4,
+          "aunts": [
+            "4c6b7bfacaf898cabea74639222f68ae53adce796166fce2fa547bf2b1959a3a",
+            "650abf533cbf311b35c40583057d2020a4b13e91787572a543442a5763747ae6",
+            "2cac7292600d105775d702cb6c022766530a9619f0100b5cae38cb09ebe6e087",
+            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+          ]
+        },
+        {
+          "index": 5,
+          "aunts": [
+            "bf815bd87a70752275ecefe2a33bbb96e702eb46a8cf4055cf8ec6a5d0a326fe",
+            "650abf533cbf311b35c40583057d2020a4b13e91787572a543442a5763747ae6",
+            "2cac7292600d105775d702cb6c022766530a9619f0100b5cae38cb09ebe6e087",
+            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+          ]
+        },
+        {
+          "index": 6,
+          "aunts": [
+            "1252677933559625a89cd2d0da9ab21738478c1f61610c8c33b1f5e4782eea57",
+            "dec9a94ba2cf8df6f468073fe2cebe87e23eabc2a061f3b1760bd4cb43daa392",
+            "2cac7292600d105775d702cb6c022766530a9619f0100b5cae38cb09ebe6e087",
+            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+          ]
+        },
+        {
+          "index": 7,
+          "aunts": [
+            "833e8fe8423f41c912500048dececec15564e010702c3ef1529454239ac82408",
+            "dec9a94ba2cf8df6f468073fe2cebe87e23eabc2a061f3b1760bd4cb43daa392",
+            "2cac7292600d105775d702cb6c022766530a9619f0100b5cae38cb09ebe6e087",
+            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+          ]
+        },
+        {
+          "index": 8,
+          "aunts": [
+            "95700e5f359bcbf34548c6584afe6d787c26731fb1979f83835e63296904099a",
+            "95afb79b39615cb60e8efa8f94a133a64d4c96ef173ce3e708d10cb090fa8973",
+            "6195008caa31b0c80b4a2f0503771f88e7236bb188313052228b39c063463eb3",
+            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+          ]
+        },
+        {
+          "index": 9,
+          "aunts": [
+            "2d61c7d9e2efb99082863c6bb14034e29a90d03b4807d93d5c90577e2472b262",
+            "95afb79b39615cb60e8efa8f94a133a64d4c96ef173ce3e708d10cb090fa8973",
+            "6195008caa31b0c80b4a2f0503771f88e7236bb188313052228b39c063463eb3",
+            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+          ]
+        },
+        {
+          "index": 10,
+          "aunts": [
+            "ecf0d7a71bdaffce3e5ed737fd88031a0029c6cc82093b707ad2d5a5337fb025",
+            "bd67a037273605572778a0f8d1842d12258ba4c72d9d7ae44ef5acaa5a96fea9",
+            "6195008caa31b0c80b4a2f0503771f88e7236bb188313052228b39c063463eb3",
+            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+          ]
+        },
+        {
+          "index": 11,
+          "aunts": [
+            "a8621bfc545cc02b9937e4a1d64fe12116bcab1da686155f1d0126ba41231417",
+            "bd67a037273605572778a0f8d1842d12258ba4c72d9d7ae44ef5acaa5a96fea9",
+            "6195008caa31b0c80b4a2f0503771f88e7236bb188313052228b39c063463eb3",
+            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+          ]
+        },
+        {
+          "index": 12,
+          "aunts": [
+            "e1c07843787edbffc816a086a862f2779d0f6684be2fc25f953247e61f1bcb40",
+            "7d1d6f420483bab8081c4be38e916dd00d8f8e3d467ba9802411f7decb5cc1e3",
+            "c11ae027b91bd9a135cefae77a54456084014c7cca8ffb58d8a7a74d8267ee4d",
+            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+          ]
+        },
+        {
+          "index": 13,
+          "aunts": [
+            "954bbae9522e6be6b55717920c14e6dffa81888f7e49bb1477ed090b583a62fb",
+            "7d1d6f420483bab8081c4be38e916dd00d8f8e3d467ba9802411f7decb5cc1e3",
+            "c11ae027b91bd9a135cefae77a54456084014c7cca8ffb58d8a7a74d8267ee4d",
+            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+          ]
+        },
+        {
+          "index": 14,
+          "aunts": [
+            "5397b9f12474d4ccb9514a613a743f155ada9d4e2e934523683aaae56c512a77",
+            "494aa681c46b237428e7844549e07bf342abb56d391a5d52694567fba79c62f8",
+            "c11ae027b91bd9a135cefae77a54456084014c7cca8ffb58d8a7a74d8267ee4d",
+            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+          ]
+        },
+        {
+          "index": 15,
+          "aunts": [
+            "55e8b0df946dae26d7c3964baeab8ba4086c86ab70a79f67e658e166cbeead9f",
+            "494aa681c46b237428e7844549e07bf342abb56d391a5d52694567fba79c62f8",
+            "c11ae027b91bd9a135cefae77a54456084014c7cca8ffb58d8a7a74d8267ee4d",
+            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+          ]
+        }
+      ]
+    }
+  ],
+  "distributions": [
+    {
+      "name": "three rewards, summary alone in its subtree",
+      "summary": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "reward_count": 3,
+        "extra_leaf_count": 0,
+        "total_amount": "6000000000000411",
+        "reward_type_totals": [
+          {
+            "reward_type": "staking.validator",
+            "amount": "6000000000000411"
+          }
+        ],
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
+        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
+      },
+      "extra_leaves": [],
+      "reward_leaves": [
+        {
+          "chain_id": "example-chain-1",
+          "distribution_type": "staking",
+          "day": 20406,
+          "index": 0,
+          "recipient": "82625e597fe9d5f61af6c20802ad71db49e9655c",
+          "reward_type": "staking.validator",
+          "amount": "1000000000000000",
+          "metadata": []
+        },
+        {
+          "chain_id": "example-chain-1",
+          "distribution_type": "staking",
+          "day": 20406,
+          "index": 1,
+          "recipient": "63478a00601a0564dc9eb7dd4a076a418cbe0eec",
+          "reward_type": "staking.validator",
+          "amount": "2000000000000137",
+          "metadata": []
+        },
+        {
+          "chain_id": "example-chain-1",
+          "distribution_type": "staking",
+          "day": 20406,
+          "index": 2,
+          "recipient": "9035c5bce9e673cb15fb8e26089d80b4437a9d2bd4c5db1f0085ca7fa239ff35",
+          "reward_type": "staking.validator",
+          "amount": "3000000000000274",
+          "metadata": []
+        }
+      ],
+      "expected_summary_root": "9ac4003c26c733ef5a751416a55c1c4dcf62e19719079644c04f75257ebd1ac1",
+      "expected_rewards_root": "d9d90168887e69f508c420826d97875ac88eb123ee293216f46393c57de9e9b6",
+      "expected_root": "f39aea652f5741c184f146284b6d6982dfaf6147f5098a665397b55ba05daedc",
+      "summary_aunts": [],
+      "reward_proofs": [
+        {
+          "index": 0,
+          "aunts": [
+            "581faa62daa43443eb5991608a744178604f452c1b001ee89374a15f46b083ea",
+            "c9ffe418e39f379c8e14d54cd313df3bb5d4a1697ecb35bbd82d19e153690597"
+          ]
+        },
+        {
+          "index": 1,
+          "aunts": [
+            "c12a169ed60cc5c5acb3302e1eeae4b301c212b5e38cdd3ff699e401145227d5",
+            "c9ffe418e39f379c8e14d54cd313df3bb5d4a1697ecb35bbd82d19e153690597"
+          ]
+        },
+        {
+          "index": 2,
+          "aunts": [
+            "89e9b9e2c55ccc53e00bb3295ace008486d13c8677325f9b423cb440b9774fb6"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "three rewards, summary plus two extra leaves",
+      "summary": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "reward_count": 3,
+        "extra_leaf_count": 2,
+        "total_amount": "6000000000000411",
+        "reward_type_totals": [
+          {
+            "reward_type": "staking.validator",
+            "amount": "6000000000000411"
+          }
+        ],
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
+        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
+      },
+      "extra_leaves": [
+        "6578747261206c656166206f6e653a206170706c69636174696f6e2d646566696e6564206279746573",
+        "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "reward_leaves": [
+        {
+          "chain_id": "example-chain-1",
+          "distribution_type": "staking",
+          "day": 20406,
+          "index": 0,
+          "recipient": "82625e597fe9d5f61af6c20802ad71db49e9655c",
+          "reward_type": "staking.validator",
+          "amount": "1000000000000000",
+          "metadata": []
+        },
+        {
+          "chain_id": "example-chain-1",
+          "distribution_type": "staking",
+          "day": 20406,
+          "index": 1,
+          "recipient": "63478a00601a0564dc9eb7dd4a076a418cbe0eec",
+          "reward_type": "staking.validator",
+          "amount": "2000000000000137",
+          "metadata": []
+        },
+        {
+          "chain_id": "example-chain-1",
+          "distribution_type": "staking",
+          "day": 20406,
+          "index": 2,
+          "recipient": "9035c5bce9e673cb15fb8e26089d80b4437a9d2bd4c5db1f0085ca7fa239ff35",
+          "reward_type": "staking.validator",
+          "amount": "3000000000000274",
+          "metadata": []
+        }
+      ],
+      "expected_summary_root": "041a7409944c3a6b243ede8e90206e12e8192736e7302c18e2885ddfc3e93da1",
+      "expected_rewards_root": "d9d90168887e69f508c420826d97875ac88eb123ee293216f46393c57de9e9b6",
+      "expected_root": "5dd0996045a3cdf31365e8a0747fa8df607abce9284ac70f02d23ff3c2da81e7",
+      "summary_aunts": [
+        "4cd37c8b29c90aa47cfcf6f0ef129325f212e66e4dda2c6b06355f571beb1f5e",
+        "98ce42deef51d40269d542f5314bef2c7468d401ad5d85168bfab4c0108f75f7"
+      ],
+      "reward_proofs": [
+        {
+          "index": 0,
+          "aunts": [
+            "581faa62daa43443eb5991608a744178604f452c1b001ee89374a15f46b083ea",
+            "c9ffe418e39f379c8e14d54cd313df3bb5d4a1697ecb35bbd82d19e153690597"
+          ]
+        },
+        {
+          "index": 1,
+          "aunts": [
+            "c12a169ed60cc5c5acb3302e1eeae4b301c212b5e38cdd3ff699e401145227d5",
+            "c9ffe418e39f379c8e14d54cd313df3bb5d4a1697ecb35bbd82d19e153690597"
+          ]
+        },
+        {
+          "index": 2,
+          "aunts": [
+            "89e9b9e2c55ccc53e00bb3295ace008486d13c8677325f9b423cb440b9774fb6"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "empty tree: nothing to pay",
+      "summary": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "reward_count": 0,
+        "extra_leaf_count": 0,
+        "total_amount": "0",
+        "reward_type_totals": [],
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
+        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
+      },
+      "extra_leaves": [],
+      "reward_leaves": [],
+      "expected_summary_root": "ff9c757232967d7a60d9c308ee130d5a177f817a7351e866cb34863fda2ebca9",
+      "expected_rewards_root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "expected_root": "0b1c11d26b53debe54d5593eabd95c8e955562e559b6942490f7f785d033d8b4",
+      "summary_aunts": [],
+      "reward_proofs": []
+    }
+  ],
+  "forged_proofs": [
+    {
+      "name": "control: leaf 2 with its valid proof",
+      "scenario": "S-17",
+      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "reward_count": 5,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 2,
+        "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
+        "reward_type": "network.node.trust",
+        "amount": "3000000000000274",
+        "metadata": []
+      },
+      "aunts": [
+        "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
+        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
+        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+      ],
+      "expected": "accept"
+    },
+    {
+      "name": "control: leaf 4 with its valid proof",
+      "scenario": "S-17",
+      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "reward_count": 5,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 4,
+        "recipient": "d34eed36871ba542310b24dce2566efe5d96feaf",
+        "reward_type": "network.node.trust",
+        "amount": "5000000000000548",
+        "metadata": []
+      },
+      "aunts": [
+        "88eac8668bdb6c0ddd116fa801722fa84e15f2b6cc57ddf49e752b1b509a47d9"
+      ],
+      "expected": "accept"
+    },
+    {
+      "name": "A: inner node n23 passed off as a leaf, siblings [n01, h4], claimed at index 1",
+      "scenario": "S-17 A",
+      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "reward_count": 5,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 1,
+        "recipient": "b6ba26cf3074336e6db4b4424eedb52784a9b63c",
+        "reward_type": "network.node.nano",
+        "amount": "2000000000000137",
+        "metadata": []
+      },
+      "aunts": [
+        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
+        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+      ],
+      "expected": "reject"
+    },
+    {
+      "name": "A: inner node n23 passed off as a leaf, siblings [n01, h4], claimed at index 2",
+      "scenario": "S-17 A",
+      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "reward_count": 5,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 2,
+        "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
+        "reward_type": "network.node.trust",
+        "amount": "3000000000000274",
+        "metadata": []
+      },
+      "aunts": [
+        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
+        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+      ],
+      "expected": "reject"
+    },
+    {
+      "name": "B: leaf 0 of a 2-leaf tree [n0123, h4] with sibling [h4]; total is the stored 5",
+      "scenario": "S-17 B",
+      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "reward_count": 5,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 0,
+        "recipient": "07419cb496da77d9f2f77367382e9a090ff8d0e4",
+        "reward_type": "network.node.trust",
+        "amount": "1000000000000000",
+        "metadata": []
+      },
+      "aunts": [
+        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+      ],
+      "expected": "reject"
+    },
+    {
+      "name": "B: leaf 4 proof replayed with a smaller stored count",
+      "scenario": "S-17 B",
+      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "reward_count": 2,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 4,
+        "recipient": "d34eed36871ba542310b24dce2566efe5d96feaf",
+        "reward_type": "network.node.trust",
+        "amount": "5000000000000548",
+        "metadata": []
+      },
+      "aunts": [
+        "88eac8668bdb6c0ddd116fa801722fa84e15f2b6cc57ddf49e752b1b509a47d9"
+      ],
+      "expected": "reject"
+    },
+    {
+      "name": "C: summary leaf's values claimed as reward 0 with the summary leaf's aunts",
+      "scenario": "S-17 C",
+      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "reward_count": 5,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 0,
+        "recipient": "0000000000000000000000000000000000000000000000000000000000000005",
+        "reward_type": "network.node.trust",
+        "amount": "15000000000001370",
+        "metadata": []
+      },
+      "aunts": [
+        "0ba2217fd882701b3161c4630a10bd80c7473cf0bb630b2859ba00537896d9b2"
+      ],
+      "expected": "reject"
+    },
+    {
+      "name": "C: summary leaf's values claimed as reward 0 against the summary root",
+      "scenario": "S-17 C",
+      "rewards_root": "508925847084f940119f4cc26f8110febf64155530b26ea099dfce4ef9b95f91",
+      "reward_count": 2,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 0,
+        "recipient": "0000000000000000000000000000000000000000000000000000000000000005",
+        "reward_type": "network.node.trust",
+        "amount": "15000000000001370",
+        "metadata": []
+      },
+      "aunts": [
+        "0ba2217fd882701b3161c4630a10bd80c7473cf0bb630b2859ba00537896d9b2"
+      ],
+      "expected": "reject"
+    },
+    {
+      "name": "D: valid leaf 2 checked against the joined root",
+      "scenario": "S-17 D",
+      "rewards_root": "55dcfa65b872c63647031462727d717f8bb1dd15695f07be819f21b4be2536c5",
+      "reward_count": 5,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 2,
+        "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
+        "reward_type": "network.node.trust",
+        "amount": "3000000000000274",
+        "metadata": []
+      },
+      "aunts": [
+        "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
+        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
+        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+      ],
+      "expected": "reject"
+    },
+    {
+      "name": "D: valid leaf 2 with the summary root appended as a top-level aunt",
+      "scenario": "S-17 D",
+      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "reward_count": 5,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 2,
+        "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
+        "reward_type": "network.node.trust",
+        "amount": "3000000000000274",
+        "metadata": []
+      },
+      "aunts": [
+        "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
+        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
+        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340",
+        "508925847084f940119f4cc26f8110febf64155530b26ea099dfce4ef9b95f91"
+      ],
+      "expected": "reject"
+    },
+    {
+      "name": "D: valid leaf 2 with the summary root appended, against the joined root",
+      "scenario": "S-17 D",
+      "rewards_root": "55dcfa65b872c63647031462727d717f8bb1dd15695f07be819f21b4be2536c5",
+      "reward_count": 5,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 2,
+        "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
+        "reward_type": "network.node.trust",
+        "amount": "3000000000000274",
+        "metadata": []
+      },
+      "aunts": [
+        "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
+        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
+        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340",
+        "508925847084f940119f4cc26f8110febf64155530b26ea099dfce4ef9b95f91"
+      ],
+      "expected": "reject"
+    },
+    {
+      "name": "E: leaf 2's data replayed at position 3 with position 3's aunts",
+      "scenario": "S-17 E",
+      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "reward_count": 5,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 3,
+        "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
+        "reward_type": "network.node.trust",
+        "amount": "3000000000000274",
+        "metadata": []
+      },
+      "aunts": [
+        "83b184930e0b71a746615732bea5162169de5860eea36d436495c170fb2f3173",
+        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
+        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+      ],
+      "expected": "reject"
+    },
+    {
+      "name": "E: leaf 2's data, index 2, with position 3's aunts",
+      "scenario": "S-17 E",
+      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "reward_count": 5,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 2,
+        "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
+        "reward_type": "network.node.trust",
+        "amount": "3000000000000274",
+        "metadata": []
+      },
+      "aunts": [
+        "83b184930e0b71a746615732bea5162169de5860eea36d436495c170fb2f3173",
+        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
+        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+      ],
+      "expected": "reject"
+    },
+    {
+      "name": "index equal to the reward count",
+      "scenario": "DV2.R188",
+      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "reward_count": 5,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 5,
+        "recipient": "d34eed36871ba542310b24dce2566efe5d96feaf",
+        "reward_type": "network.node.trust",
+        "amount": "5000000000000548",
+        "metadata": []
+      },
+      "aunts": [
+        "88eac8668bdb6c0ddd116fa801722fa84e15f2b6cc57ddf49e752b1b509a47d9"
+      ],
+      "expected": "reject"
+    },
+    {
+      "name": "any claim against an empty rewards subtree",
+      "scenario": "DV2.R188",
+      "rewards_root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reward_count": 0,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 0,
+        "recipient": "07419cb496da77d9f2f77367382e9a090ff8d0e4",
+        "reward_type": "network.node.trust",
+        "amount": "1000000000000000",
+        "metadata": []
+      },
+      "aunts": [],
+      "expected": "reject"
+    },
+    {
+      "name": "amount changed by one base unit",
+      "scenario": "S-17",
+      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "reward_count": 5,
+      "leaf": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 2,
+        "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
+        "reward_type": "network.node.trust",
+        "amount": "3000000000000275",
+        "metadata": []
+      },
+      "aunts": [
+        "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
+        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
+        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+      ],
+      "expected": "reject"
+    }
+  ]
+}

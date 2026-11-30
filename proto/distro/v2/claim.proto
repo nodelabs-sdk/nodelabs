@@ -1,0 +1,54 @@
+syntax = "proto3";
+package distro.v2;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// ClaimBitmapChunk is 256 claim bits of a distribution: bit index mod 256 of
+// chunk index / 256 (DV2.R204). Key (distribution_type, day, chunk).
+message ClaimBitmapChunk {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // day is the Unix day number.
+  uint32 day = 2;
+  // chunk is index / 256.
+  uint64 chunk = 3;
+  // bits is the 32-byte word.
+  bytes bits = 4;
+}
+
+// WalletHold holds a wallet's claims in every distribution of every type
+// (DV2.F16). Key wallet.
+message WalletHold {
+  // wallet is the held wallet.
+  string wallet = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // reason is the reason given.
+  string reason = 2;
+  // set_by is the signer.
+  string set_by = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // set_height is when it was set.
+  int64 set_height = 4;
+  // set_time is when it was set.
+  google.protobuf.Timestamp set_time = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// WalletHoldHistoryEntry is a copy of a hold set or released. Key
+// (wallet, seq).
+message WalletHoldHistoryEntry {
+  // wallet is the held wallet.
+  string wallet = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // seq orders the wallet's entries.
+  uint64 seq = 2;
+  // hold is the hold as set.
+  WalletHold hold = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // released_by is the releaser, for a release entry.
+  string released_by = 4;
+  // released_at is when it was released.
+  google.protobuf.Timestamp released_at = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // release_reason is the release's reason.
+  string release_reason = 6;
+}
