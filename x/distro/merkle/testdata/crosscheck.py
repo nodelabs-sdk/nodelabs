@@ -49,7 +49,9 @@ def leaf_type_word(leaf_type, version):
 
 
 def address_word(raw):
-    if len(raw) == 0 or len(raw) > WORD:
+    # Exactly 20 or 32 bytes. Left-padding is not reversible, so accepting
+    # other lengths would let two different addresses share one word.
+    if len(raw) not in (20, WORD):
         raise Rejected("invalid_address")
     return b"\x00" * (WORD - len(raw)) + raw
 

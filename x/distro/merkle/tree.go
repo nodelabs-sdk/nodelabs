@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"math"
+	"math/bits"
 
 	cmtmerkle "github.com/cometbft/cometbft/crypto/merkle"
 )
@@ -12,15 +13,6 @@ import (
 // only there: leaves use 0x00 and inner nodes 0x01 (RFC 6962).
 const JoinPrefix byte = 0x02
 
-// SubtreeRoot returns the RFC 6962 root of the given leaf bytes, built by
-// CometBFT's crypto/merkle. An empty list gives SHA-256 of the empty string
-// (DV2.R246 AC1).
-func SubtreeRoot(leaves [][]byte) Word {
-	var w Word
-	copy(w[:], cmtmerkle.HashFromByteSlices(leaves))
-	return w
-}
-
 // LeafHash returns SHA-256(0x00 ‖ leaf), the hash a leaf contributes to its
 // subtree.
 func LeafHash(leaf []byte) Word {
@@ -28,86 +20,18 @@ func LeafHash(leaf []byte) Word {
 	h.Write([]byte{0x00})
 	h.Write(leaf)
 	var w Word
-	copy(w[:], h.Sum(nil))
-	return w
-}
-
-// InnerHash returns SHA-256(0x01 ‖ left ‖ right).
-func InnerHash(left, right Word) Word {
-	h := sha256.New()
-	h.Write([]byte{0x01})
-	h.Write(left[:])
-	h.Write(right[:])
-	var w Word
-	copy(w[:], h.Sum(nil))
+	h.Sum(w[:0])
 	return w
 }
 
 // Join returns SHA-256(0x02 ‖ summaryRoot ‖ rewardsRoot), a distribution's
 // root (DV2.R247).
 func Join(summaryRoot, rewardsRoot Word) Word {
-	h := sha256.New()
-	h.Write([]byte{JoinPrefix})
-	h.Write(summaryRoot[:])
-	h.Write(rewardsRoot[:])
-	var w Word
-	copy(w[:], h.Sum(nil))
-	return w
-}
-
-// SubtreeProofs returns the root of the given leaf bytes and, for each leaf,
-// its aunts: the sibling hashes from the leaf's level up to the root's child,
-// as CometBFT orders them. An empty list has no proofs.
-func SubtreeProofs(leaves [][]byte) (Word, [][]Word) {
-	rootBytes, proofs := cmtmerkle.ProofsFromByteSlices(leaves)
-	var root Word
-	copy(root[:], rootBytes)
-	out := make([][]Word, len(proofs))
-	for i, p := range proofs {
-		aunts := make([]Word, len(p.Aunts))
-		for j, a := range p.Aunts {
-			copy(aunts[j][:], a)
-		}
-		out[i] = aunts
-	}
-	return root, out
-}
-
-// RewardsTree encodes reward leaves and returns the rewards subtree root and
-// every leaf's aunts. Each leaf's Index must equal its position, as the
-// verifier requires.
-func RewardsTree(leaves []RewardLeaf) (Word, [][]Word, error) {
-	encoded := make([][]byte, len(leaves))
-	for i, l := range leaves {
-		if l.Index != uint64(i) {
-			return Word{}, nil, fmt.Errorf("%w: leaf at position %d has index %d", ErrIndexMismatch, i, l.Index)
-		}
-		b, err := l.Encode()
-		if err != nil {
-			return Word{}, nil, fmt.Errorf("reward leaf %d: %w", i, err)
-		}
-		encoded[i] = b
-	}
-	root, proofs := SubtreeProofs(encoded)
-	return root, proofs, nil
-}
-
-// SummaryTree builds the summary subtree: the main summary leaf at position 0,
-// then the extra leaves. len(extra) must equal summary.ExtraLeafCount. It
-// returns the summary root and the main summary leaf's aunts.
-func SummaryTree(summary SummaryLeaf, extra [][]byte) (Word, []Word, error) {
-	if uint64(len(extra)) != summary.ExtraLeafCount {
-		return Word{}, nil, fmt.Errorf("%w: %d extra leaves given, summary says %d", ErrValueOutOfRange, len(extra), summary.ExtraLeafCount)
-	}
-	main, err := summary.Encode()
-	if err != nil {
-		return Word{}, nil, err
-	}
-	leaves := make([][]byte, 0, 1+len(extra))
-	leaves = append(leaves, main)
-	leaves = append(leaves, extra...)
-	root, proofs := SubtreeProofs(leaves)
-	return root, proofs[0], nil
+	var buf [1 + 2*WordSize]byte
+	buf[0] = JoinPrefix
+	copy(buf[1:], summaryRoot[:])
+	copy(buf[1+WordSize:], rewardsRoot[:])
+	return sha256.Sum256(buf[:])
 }
 
 // VerifyRewardProof checks that leaf is in the rewards subtree whose root is
@@ -131,7 +55,14 @@ func VerifyRewardProof(rewardsRoot Word, rewardCount uint64, leaf RewardLeaf, au
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidProof, err)
 	}
-	return verify(rewardsRoot, leaf.Index, rewardCount, encoded, aunts)
+	root, err := rootFromProof(leaf.Index, rewardCount, encoded, aunts)
+	if err != nil {
+		return err
+	}
+	if root != rewardsRoot {
+		return fmt.Errorf("%w: the leaf and its aunts give root %s, not %s", ErrInvalidProof, root, rewardsRoot)
+	}
+	return nil
 }
 
 // ComputeSummaryRoot returns the summary-subtree root that the main summary
@@ -146,15 +77,7 @@ func ComputeSummaryRoot(summary SummaryLeaf, aunts []Word) (Word, error) {
 	if err != nil {
 		return Word{}, fmt.Errorf("%w: %v", ErrInvalidProof, err)
 	}
-	proof, err := newProof(0, summary.ExtraLeafCount+1, LeafHash(encoded), aunts)
-	if err != nil {
-		return Word{}, err
-	}
-	root, err := computeRoot(proof)
-	if err != nil {
-		return Word{}, err
-	}
-	return root, nil
+	return rootFromProof(0, summary.ExtraLeafCount+1, encoded, aunts)
 }
 
 // VerifyVoteRoot checks a vote's root (DV2.R102 steps 2 and 3): the summary
@@ -173,44 +96,73 @@ func VerifyVoteRoot(root, rewardsRoot Word, summary SummaryLeaf, aunts []Word) (
 	return summaryRoot, nil
 }
 
-func verify(root Word, index, total uint64, leaf []byte, aunts []Word) error {
-	proof, err := newProof(index, total, LeafHash(leaf), aunts)
-	if err != nil {
-		return err
-	}
-	if err := proof.Verify(root[:], leaf); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidProof, err)
-	}
-	return nil
-}
-
-func newProof(index, total uint64, leafHash Word, aunts []Word) (*cmtmerkle.Proof, error) {
+// rootFromProof returns the subtree root that leaf, at position index of a
+// subtree of total leaves, produces with the given aunts. It is the one place
+// proofs are evaluated: a claim compares the result with the stored rewards
+// root, a vote joins it with the rewards root.
+//
+// The number of aunts is checked here against the number (index, total)
+// requires, before CometBFT sees the proof, so a proof of the wrong length is
+// an error this package raises, not one that depends on how the library
+// reports it.
+func rootFromProof(index, total uint64, leaf []byte, aunts []Word) (Word, error) {
 	if total == 0 || total > math.MaxInt64 || index >= total {
-		return nil, fmt.Errorf("%w: index %d, total %d", ErrInvalidProof, index, total)
+		return Word{}, fmt.Errorf("%w: index %d, total %d", ErrInvalidProof, index, total)
 	}
+	if want := AuntCount(index, total); len(aunts) != want {
+		return Word{}, fmt.Errorf("%w: %d aunts given, position %d of %d needs %d", ErrInvalidProof, len(aunts), index, total, want)
+	}
+	leafHash := LeafHash(leaf)
 	p := &cmtmerkle.Proof{
 		Total:    int64(total),
 		Index:    int64(index),
-		LeafHash: leafHash.Bytes(),
+		LeafHash: leafHash[:],
 		Aunts:    make([][]byte, len(aunts)),
 	}
-	for i, a := range aunts {
-		p.Aunts[i] = a.Bytes()
+	for i := range aunts {
+		// A view of the caller's word, not a copy: the proof is only read.
+		p.Aunts[i] = aunts[i][:]
 	}
-	if err := p.ValidateBasic(); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidProof, err)
-	}
-	return p, nil
+	return computeRoot(p)
 }
 
-// computeRoot recomputes the root from a proof, turning CometBFT's panic on a
-// malformed proof into an error.
+// AuntCount returns the number of aunts a proof for position index of a
+// subtree of total leaves has: the depth of that leaf in the RFC 6962 tree,
+// which splits at the largest power of two below the leaf count. It is 0 for
+// a single-leaf tree and for an index outside the tree.
+func AuntCount(index, total uint64) int {
+	if index >= total {
+		return 0
+	}
+	n := 0
+	for total > 1 {
+		split := uint64(1) << (bits.Len64(total-1) - 1)
+		if index < split {
+			total = split
+		} else {
+			index -= split
+			total -= split
+		}
+		n++
+	}
+	return n
+}
+
+// computeRoot recomputes the root from a proof. CometBFT's ComputeRootHash
+// panics on a proof it cannot evaluate; rootFromProof has already ruled that
+// out, so the recover and the length check are a second line of defence
+// against a library whose behaviour changes: neither a panic nor an empty
+// result can pass as a root.
 func computeRoot(p *cmtmerkle.Proof) (root Word, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("%w: %v", ErrInvalidProof, r)
+			root, err = Word{}, fmt.Errorf("%w: %v", ErrInvalidProof, r)
 		}
 	}()
-	copy(root[:], p.ComputeRootHash())
+	b := p.ComputeRootHash()
+	if len(b) != WordSize {
+		return Word{}, fmt.Errorf("%w: computed root is %d bytes, want %d", ErrInvalidProof, len(b), WordSize)
+	}
+	copy(root[:], b)
 	return root, nil
 }

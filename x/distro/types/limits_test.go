@@ -1,6 +1,7 @@
 package types_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -216,4 +217,109 @@ func TestDates(t *testing.T) {
 		_, err := types.DayFromDate(bad)
 		require.ErrorIs(t, err, types.ErrInvalidDate, bad)
 	}
+}
+
+// The lists governance writes and the module reads unmetered are bounded.
+func TestListMaximums(t *testing.T) {
+	base := types.BaseSchedule{OriginDay: 100, CycleAmount: math.NewInt(1_000_000), CycleDays: 365, DecayNumerator: 1, DecayDenominator: 2}
+	rule := func(from uint32) types.LimitRule {
+		return types.LimitRule{FromDay: from, Shares: []math.LegacyDec{dec("0.5")}, Base: base}
+	}
+	shares := func(n int) types.LimitRule {
+		r := rule(100)
+		r.Shares = nil
+		for i := 0; i < n; i++ {
+			r.Shares = append(r.Shares, dec("1"))
+		}
+		return r
+	}
+	require.NoError(t, types.ValidateLimitRule(shares(types.MaxSharesPerRule)))
+	require.ErrorIs(t, types.ValidateLimitRule(shares(types.MaxSharesPerRule+1)), types.ErrInvalidLimitRule)
+
+	limits := func(n int) types.LimitRule {
+		r := rule(100)
+		for i := 0; i < n; i++ {
+			r.RewardTypeLimits = append(r.RewardTypeLimits, types.RewardTypeLimit{
+				Id: fmt.Sprintf("l%d", i), Share: dec("0.01"), RewardTypes: []string{fmt.Sprintf("rt.%d", i)},
+			})
+		}
+		return r
+	}
+	require.NoError(t, types.ValidateLimitRule(limits(types.MaxRewardTypeLimitsPerRule)))
+	require.ErrorIs(t, types.ValidateLimitRule(limits(types.MaxRewardTypeLimitsPerRule+1)), types.ErrInvalidLimitRule)
+
+	covered := func(n int) types.LimitRule {
+		r := rule(100)
+		l := types.RewardTypeLimit{Id: "all", Share: dec("0.5")}
+		for i := 0; i < n; i++ {
+			l.RewardTypes = append(l.RewardTypes, fmt.Sprintf("rt.%d", i))
+		}
+		r.RewardTypeLimits = []types.RewardTypeLimit{l}
+		return r
+	}
+	require.NoError(t, types.ValidateLimitRule(covered(types.MaxRewardTypesPerLimit)))
+	require.ErrorIs(t, types.ValidateLimitRule(covered(types.MaxRewardTypesPerLimit+1)), types.ErrInvalidLimitRule)
+
+	rules := func(n int) []types.LimitRule {
+		out := make([]types.LimitRule, n)
+		for i := range out {
+			out[i] = rule(100 + uint32(i))
+		}
+		return out
+	}
+	require.NoError(t, types.ValidateLimitRules(100, rules(types.MaxLimitRulesPerType)))
+	require.ErrorIs(t, types.ValidateLimitRules(100, rules(types.MaxLimitRulesPerType+1)), types.ErrInvalidLimitRule)
+}
+
+// With two groups of types over the limit, the cross-type error names the
+// same group every time.
+func TestCrossTypeErrorIsStable(t *testing.T) {
+	typ := func(id string, cycle int64) types.DistributionType {
+		return types.DistributionType{Id: id, StartDay: 100, Enabled: true, LimitRules: []types.LimitRule{{
+			FromDay: 100, Shares: []math.LegacyDec{dec("0.6")},
+			Base: types.BaseSchedule{OriginDay: 100, CycleAmount: math.NewInt(cycle), CycleDays: 365, DecayNumerator: 1, DecayDenominator: 2},
+		}}}
+	}
+	// a1+a2 share one base and sum to 1.2; b1+b2 share another and do too.
+	all := []types.DistributionType{typ("a1", 1000), typ("a2", 1000), typ("b1", 2000), typ("b2", 2000)}
+	first := types.CheckCrossTypeLimits(all)
+	require.ErrorIs(t, first, types.ErrInvalidLimitRule)
+	for i := 0; i < 50; i++ {
+		require.EqualError(t, types.CheckCrossTypeLimits(all), first.Error())
+	}
+}
+
+// A schedule or rule that would divide by zero is an error, not a panic, on
+// both entry points: BaseAmount on its own, and ComputeAllocation, which
+// validates the whole rule once.
+func TestInvalidScheduleIsAnErrorNotAPanic(t *testing.T) {
+	good := types.BaseSchedule{OriginDay: 100, CycleAmount: math.NewInt(1_000_000), CycleDays: 365, DecayNumerator: 1, DecayDenominator: 2}
+	_, err := types.BaseAmount(good, 100, 6, 6)
+	require.NoError(t, err)
+
+	for name, mutate := range map[string]func(*types.BaseSchedule){
+		"zero cycle days":        func(b *types.BaseSchedule) { b.CycleDays = 0 },
+		"zero decay denominator": func(b *types.BaseSchedule) { b.DecayDenominator = 0 },
+		"zero decay numerator":   func(b *types.BaseSchedule) { b.DecayNumerator = 0 },
+		"nil cycle amount":       func(b *types.BaseSchedule) { b.CycleAmount = math.Int{} },
+	} {
+		bad := good
+		mutate(&bad)
+		require.NotPanics(t, func() {
+			_, err := types.BaseAmount(bad, 100, 6, 6)
+			require.ErrorIs(t, err, types.ErrInvalidLimitRule, name)
+		}, name)
+		rules := []types.LimitRule{{FromDay: 100, Shares: []math.LegacyDec{dec("0.5")}, Base: bad}}
+		require.NotPanics(t, func() {
+			_, err := types.ComputeAllocation(rules, 100, 6, 6)
+			require.ErrorIs(t, err, types.ErrInvalidLimitRule, name)
+		}, name)
+	}
+
+	// A rule with a nil share is refused before it is multiplied.
+	rules := []types.LimitRule{{FromDay: 100, Shares: []math.LegacyDec{{}}, Base: good}}
+	require.NotPanics(t, func() {
+		_, err := types.ComputeAllocation(rules, 100, 6, 6)
+		require.ErrorIs(t, err, types.ErrInvalidLimitRule)
+	})
 }

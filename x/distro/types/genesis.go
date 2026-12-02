@@ -146,6 +146,15 @@ func (gs GenesisState) Validate() error {
 		}
 		stateIDs[s.DistributionType] = struct{}{}
 	}
+	// Every type has exactly one state record. Registering a type creates
+	// it (DV2.R20), and block processing reads it for every type without
+	// expecting it to be missing, so a type imported without one would stop
+	// the chain at its first block.
+	for _, t := range gs.DistributionTypes {
+		if _, ok := stateIDs[t.Id]; !ok {
+			return ErrInvalidDistributionType.Wrapf("distribution type %q has no type state", t.Id)
+		}
+	}
 
 	rewardOwner := map[string]string{}
 	for _, rt := range gs.RewardTypes {
@@ -199,18 +208,23 @@ func (gs GenesisState) Validate() error {
 		}
 	}
 
-	for name, n := range map[string]int{
-		"snapshots": len(gs.Snapshots), "distributions": len(gs.Distributions),
-		"distribution_rounds": len(gs.DistributionRounds), "votes": len(gs.Votes),
-		"root_summaries": len(gs.RootSummaries), "root_tallies": len(gs.RootTallies),
-		"vote_counters": len(gs.VoteCounters), "vote_limit_raises": len(gs.VoteLimitRaises),
-		"voting_agent_grants": len(gs.VotingAgentGrants), "challenges": len(gs.Challenges),
-		"challenge_supports": len(gs.ChallengeSupports), "power_caps": len(gs.PowerCaps),
-		"cap_history": len(gs.CapHistory), "wallet_holds": len(gs.WalletHolds),
-		"wallet_hold_history": len(gs.WalletHoldHistory), "claim_bitmaps": len(gs.ClaimBitmaps),
+	// A slice, not a map: when several lists are non-empty the error always
+	// names the first in this order.
+	for _, c := range []struct {
+		name string
+		n    int
+	}{
+		{"snapshots", len(gs.Snapshots)}, {"distributions", len(gs.Distributions)},
+		{"distribution_rounds", len(gs.DistributionRounds)}, {"votes", len(gs.Votes)},
+		{"root_summaries", len(gs.RootSummaries)}, {"root_tallies", len(gs.RootTallies)},
+		{"vote_counters", len(gs.VoteCounters)}, {"vote_limit_raises", len(gs.VoteLimitRaises)},
+		{"voting_agent_grants", len(gs.VotingAgentGrants)}, {"challenges", len(gs.Challenges)},
+		{"challenge_supports", len(gs.ChallengeSupports)}, {"power_caps", len(gs.PowerCaps)},
+		{"cap_history", len(gs.CapHistory)}, {"wallet_holds", len(gs.WalletHolds)},
+		{"wallet_hold_history", len(gs.WalletHoldHistory)}, {"claim_bitmaps", len(gs.ClaimBitmaps)},
 	} {
-		if n != 0 {
-			return fmt.Errorf("genesis %s: importing this collection is not supported until the stage that owns it", name)
+		if c.n != 0 {
+			return fmt.Errorf("genesis %s: importing this collection is not supported until the stage that owns it", c.name)
 		}
 	}
 	return nil

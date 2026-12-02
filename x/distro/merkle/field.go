@@ -46,19 +46,6 @@ func WordFromBytes(b []byte) (Word, error) {
 	return w, nil
 }
 
-// WordFromHex decodes a 64-character hex string (an optional 0x prefix is
-// allowed) into a word.
-func WordFromHex(s string) (Word, error) {
-	if len(s) >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X') {
-		s = s[2:]
-	}
-	b, err := hex.DecodeString(s)
-	if err != nil {
-		return Word{}, fmt.Errorf("%w: %v", ErrInvalidWord, err)
-	}
-	return WordFromBytes(b)
-}
-
 // Uint64Word encodes an unsigned integer as uint256, big-endian, left-padded
 // with zeros.
 func Uint64Word(v uint64) Word {
@@ -100,17 +87,27 @@ func LeafTypeWord(leafType, version uint8) Word {
 	return w
 }
 
-// AddressWord encodes raw address bytes left-padded to 32 bytes. Cosmos
-// account addresses are 20 or 32 bytes (DV2.R248 AC1); any length from 1 to 32
-// is accepted, because the byte length is the address module's business, not
-// the tree's. Decoding bech32 is the caller's job.
+// Address lengths a leaf accepts (DV2.R248 AC1, Specification §13.2).
+const (
+	AddressLength20 = 20
+	AddressLength32 = WordSize
+)
+
+// AddressWord encodes raw address bytes left-padded to 32 bytes. The address
+// must be exactly 20 or 32 bytes.
+//
+// Any other length is rejected because left-padding is not reversible: a
+// 19-byte address and the 20-byte address made of a zero byte followed by the
+// same 19 bytes pad to the same word. If both were accepted, a claim could
+// name the 19-byte address as recipient of the other's leaf, the proof would
+// verify, and the reward would be paid to the wrong address. With only these
+// two lengths, a collision needs a 32-byte address that starts with twelve
+// zero bytes, and 32-byte addresses are hashes. Decoding bech32 is the
+// caller's job.
 func AddressWord(addr []byte) (Word, error) {
 	var w Word
-	if len(addr) == 0 {
-		return w, fmt.Errorf("%w: empty address", ErrInvalidWord)
-	}
-	if len(addr) > WordSize {
-		return w, fmt.Errorf("%w: address of %d bytes exceeds %d", ErrInvalidWord, len(addr), WordSize)
+	if len(addr) != AddressLength20 && len(addr) != AddressLength32 {
+		return w, fmt.Errorf("%w: address of %d bytes, want %d or %d", ErrInvalidWord, len(addr), AddressLength20, AddressLength32)
 	}
 	copy(w[WordSize-len(addr):], addr)
 	return w, nil
@@ -142,7 +139,4 @@ var (
 	// ErrRootMismatch is returned when SHA-256(0x02 ‖ summaryRoot ‖
 	// rewardsRoot) is not the expected root.
 	ErrRootMismatch = errors.New("root mismatch")
-	// ErrIndexMismatch is returned when a tree is built from reward leaves
-	// whose index fields do not equal their positions.
-	ErrIndexMismatch = errors.New("reward leaf index does not match its position")
 )
