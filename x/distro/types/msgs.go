@@ -9,6 +9,7 @@ import (
 
 var (
 	_ sdk.Msg = &MsgUpdateParams{}
+	_ sdk.Msg = &MsgSetOwner{}
 	_ sdk.Msg = &MsgTransferOwnership{}
 	_ sdk.Msg = &MsgGrantAccess{}
 	_ sdk.Msg = &MsgRevokeAccess{}
@@ -30,12 +31,24 @@ func (m *MsgUpdateParams) ValidateBasic() error {
 	return m.Params.Validate()
 }
 
+// ValidateBasic checks the signer and, when one is given, the new owner. An
+// empty owner clears it.
+func (m *MsgSetOwner) ValidateBasic() error {
+	if err := signerErr("authority", m.Authority); err != nil {
+		return err
+	}
+	if m.Owner == "" {
+		return nil
+	}
+	return ValidateAddress("owner", m.Owner)
+}
+
 // ValidateBasic checks both addresses are canonical.
 func (m *MsgTransferOwnership) ValidateBasic() error {
 	if err := signerErr("owner", m.Owner); err != nil {
 		return err
 	}
-	return signerErr("new owner", m.NewOwner)
+	return ValidateAddress("new owner", m.NewOwner)
 }
 
 // ValidateBasic checks the addresses and the grant entries' shape.
@@ -43,10 +56,13 @@ func (m *MsgGrantAccess) ValidateBasic() error {
 	if err := signerErr("owner", m.Owner); err != nil {
 		return err
 	}
-	if err := signerErr("grantee", m.Grantee); err != nil {
+	if err := ValidateAddress("grantee", m.Grantee); err != nil {
 		return err
 	}
-	return accesstypes.ValidateGrantEntries(m.Grants)
+	if err := accesstypes.ValidateGrantEntries(m.Grants); err != nil {
+		return sdkerrors.ErrInvalidRequest.Wrap(err.Error())
+	}
+	return nil
 }
 
 // ValidateBasic checks the addresses and the pairs' shape.
@@ -54,10 +70,13 @@ func (m *MsgRevokeAccess) ValidateBasic() error {
 	if err := signerErr("owner", m.Owner); err != nil {
 		return err
 	}
-	if err := signerErr("grantee", m.Grantee); err != nil {
+	if err := ValidateAddress("grantee", m.Grantee); err != nil {
 		return err
 	}
-	return accesstypes.ValidateRevokePairs(m.Actions)
+	if err := accesstypes.ValidateRevokePairs(m.Actions); err != nil {
+		return sdkerrors.ErrInvalidRequest.Wrap(err.Error())
+	}
+	return nil
 }
 
 // ValidateBasic checks the signer and the settings on their own; the rule

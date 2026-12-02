@@ -243,10 +243,29 @@ func ValidateLimitRules(startDay uint32, rules []LimitRule) error {
 // here: reward types are registered after their distribution type (DV2.R26
 // AC3), so it cannot exist when the type's first rule is checked.
 func ValidateRewardTypeOwnership(distributionType string, rules []LimitRule, owner func(rewardType string) (string, bool)) error {
+	return validateRewardTypeOwnership(distributionType, rules, owner, false)
+}
+
+// ValidateRewardTypeOwnershipStrict is ValidateRewardTypeOwnership for a
+// complete registry, such as genesis: every reward type a limit names must
+// also be registered. With the whole registry present, an unregistered name
+// is a mistake, not a reward type still to come.
+func ValidateRewardTypeOwnershipStrict(distributionType string, rules []LimitRule, owner func(rewardType string) (string, bool)) error {
+	return validateRewardTypeOwnership(distributionType, rules, owner, true)
+}
+
+func validateRewardTypeOwnership(distributionType string, rules []LimitRule, owner func(rewardType string) (string, bool), requireRegistered bool) error {
 	for _, r := range rules {
 		for _, l := range r.RewardTypeLimits {
 			for _, rt := range l.RewardTypes {
-				if dt, ok := owner(rt); ok && dt != distributionType {
+				dt, ok := owner(rt)
+				if !ok {
+					if requireRegistered {
+						return ErrInvalidLimitRule.Wrapf("distribution type %q limits reward type %q, which is not registered", distributionType, rt)
+					}
+					continue
+				}
+				if dt != distributionType {
 					return ErrInvalidLimitRule.Wrapf("reward type %q belongs to distribution type %q, not %q", rt, dt, distributionType)
 				}
 			}

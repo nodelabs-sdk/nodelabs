@@ -71,9 +71,21 @@ func ValidateAlgorithmVersions(vs []AlgorithmVersion) error {
 	return nil
 }
 
-// DefaultGenesis is the default genesis state. Its params carry no
-// challenge_bond or reward_denom and its emission settings no base_decimals:
-// the design gives none (Plan §7), so a network must set them.
+// ValidatePrecisionFits rejects an algorithm version whose precision exceeds
+// base_decimals: every allocation for a day it covers would fail. No message
+// can change base_decimals, so this is checked wherever a version enters
+// state: genesis here, and registration by message.
+func ValidatePrecisionFits(v AlgorithmVersion, es EmissionSettings) error {
+	if v.Precision > es.BaseDecimals {
+		return ErrInvalidPrecision.Wrapf("version %d precision %d exceeds base_decimals %d", v.Version, v.Precision, es.BaseDecimals)
+	}
+	return nil
+}
+
+// DefaultGenesis is the default genesis state. It is valid and inert: its
+// params carry no challenge_bond or reward_denom and its emission settings no
+// base_decimals, because the design gives none (Plan §7). No distribution
+// type can exist until a network sets them, so nothing runs.
 func DefaultGenesis() *GenesisState {
 	return &GenesisState{
 		Params:           DefaultParams(),
@@ -100,6 +112,12 @@ func (gs GenesisState) Validate() error {
 	}
 	if err := gs.EmissionSettings.ValidateAgainst(gs.ModuleTotals.MintedTotal); err != nil {
 		return err
+	}
+
+	if len(gs.DistributionTypes) > 0 {
+		if err := gs.Params.RequireConfigured(); err != nil {
+			return err
+		}
 	}
 
 	typeIDs := map[string]struct{}{}
@@ -143,7 +161,9 @@ func (gs GenesisState) Validate() error {
 		rewardOwner[rt.Id] = rt.DistributionType
 	}
 	for _, t := range gs.DistributionTypes {
-		err := ValidateRewardTypeOwnership(t.Id, t.LimitRules, func(id string) (string, bool) {
+		// Strict: the whole reward-type registry is here, so a limit naming
+		// an unregistered reward type is an error.
+		err := ValidateRewardTypeOwnershipStrict(t.Id, t.LimitRules, func(id string) (string, bool) {
 			dt, ok := rewardOwner[id]
 			return dt, ok
 		})
@@ -153,6 +173,11 @@ func (gs GenesisState) Validate() error {
 	}
 	if err := ValidateAlgorithmVersions(gs.AlgorithmVersions); err != nil {
 		return err
+	}
+	for _, v := range gs.AlgorithmVersions {
+		if err := ValidatePrecisionFits(v, gs.EmissionSettings); err != nil {
+			return err
+		}
 	}
 
 	if err := accesstypes.ValidateGrants(gs.Grants); err != nil {

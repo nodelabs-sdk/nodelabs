@@ -1,8 +1,6 @@
 package distro
 
 import (
-	"os"
-
 	"github.com/cosmos/cosmos-sdk/codec"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
@@ -29,6 +27,7 @@ type ModuleInputs struct {
 	Config       *modulev2.Module
 	Cdc          codec.Codec
 	StoreService store.KVStoreService
+	Logger       log.Logger
 }
 
 // ModuleOutputs are the depinject outputs.
@@ -39,11 +38,12 @@ type ModuleOutputs struct {
 	Keeper keeper.Keeper
 }
 
-// ProvideModule builds the module, honouring a configured authority (the gap
-// in x/license, whose depinject hard-codes the governance address, is not
-// repeated here).
+// ProvideModule builds the module with the app's logger and the configured
+// authority. Two gaps in the sibling modules' depinject are not repeated
+// here: a logger of their own on stderr, which ignores the node's log
+// settings, and in x/license a hard-coded governance address.
 func ProvideModule(in ModuleInputs) ModuleOutputs {
-	k := keeper.NewKeeper(in.Cdc, in.StoreService, log.NewLogger(os.Stderr), Authority(in.Config))
+	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config))
 	return ModuleOutputs{Module: NewAppModule(in.Cdc, k), Keeper: k}
 }
 

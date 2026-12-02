@@ -187,6 +187,8 @@ func (m *TrustedValidatorGroup) GetValidators() []string {
 type Params struct {
 	// owner is the address allowed to grant and revoke this module's actions.
 	// Empty by default (D-225): nothing can be granted until a network sets it.
+	// Set in genesis, by MsgSetOwner (authority) or by MsgTransferOwnership
+	// (the current owner). MsgUpdateParams never changes it.
 	Owner string `protobuf:"bytes,1,opt,name=owner,proto3" json:"owner,omitempty"`
 	// voting_period_hours is the minimum voting time after a date ends.
 	VotingPeriodHours uint32 `protobuf:"varint,2,opt,name=voting_period_hours,json=votingPeriodHours,proto3" json:"voting_period_hours,omitempty"`
@@ -227,7 +229,9 @@ type Params struct {
 	VoteLimitPerRound uint32 `protobuf:"varint,17,opt,name=vote_limit_per_round,json=voteLimitPerRound,proto3" json:"vote_limit_per_round,omitempty"`
 	// vote_daily_backstop is gasless votes per node per UTC day.
 	VoteDailyBackstop uint32 `protobuf:"varint,18,opt,name=vote_daily_backstop,json=voteDailyBackstop,proto3" json:"vote_daily_backstop,omitempty"`
-	// challenge_bond is the fixed bond posted to file a challenge.
+	// challenge_bond is the fixed bond posted to file a challenge. It has no
+	// default. It may be left unset (an empty coin) only while no distribution
+	// type is registered; one cannot be registered until it is set.
 	ChallengeBond types.Coin `protobuf:"bytes,19,opt,name=challenge_bond,json=challengeBond,proto3" json:"challenge_bond"`
 	// max_open_challenges is the most OPEN or UNDER_REVIEW challenges per
 	// distribution.
@@ -243,7 +247,9 @@ type Params struct {
 	MaxEvidenceAdditions uint32 `protobuf:"varint,24,opt,name=max_evidence_additions,json=maxEvidenceAdditions,proto3" json:"max_evidence_additions,omitempty"`
 	// max_reason_bytes bounds every reason field.
 	MaxReasonBytes uint32 `protobuf:"varint,25,opt,name=max_reason_bytes,json=maxReasonBytes,proto3" json:"max_reason_bytes,omitempty"`
-	// reward_denom is the denom minted on claim.
+	// reward_denom is the denom minted on claim. It has no default. It may be
+	// left empty only while no distribution type is registered; one cannot be
+	// registered until it is set.
 	RewardDenom string `protobuf:"bytes,26,opt,name=reward_denom,json=rewardDenom,proto3" json:"reward_denom,omitempty"`
 	// self_claim_daily_quota is gasless self-claim messages per claimer per UTC
 	// day; 0 means no gasless self-claims.
@@ -513,7 +519,8 @@ func (m *Params) GetMaxPrunePerBlock() uint32 {
 // base_decimals is set in genesis or the deploying upgrade only (O-49);
 // supply_cap and emitted_before are changed by MsgUpdateEmissionSettings.
 type EmissionSettings struct {
-	// base_decimals is the number of decimals of the reward denom's base unit.
+	// base_decimals is the number of decimals of the reward denom's base unit,
+	// from 0 to 36. No algorithm version's precision may exceed it.
 	BaseDecimals uint32 `protobuf:"varint,1,opt,name=base_decimals,json=baseDecimals,proto3" json:"base_decimals,omitempty"`
 	// supply_cap, when set, bounds emitted_before + minted_total across every
 	// type, in base units. Unset means no cap.

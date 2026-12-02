@@ -20,6 +20,7 @@ const _ = grpc.SupportPackageIsVersion7
 
 const (
 	Msg_UpdateParams_FullMethodName           = "/distro.v2.Msg/UpdateParams"
+	Msg_SetOwner_FullMethodName               = "/distro.v2.Msg/SetOwner"
 	Msg_TransferOwnership_FullMethodName      = "/distro.v2.Msg/TransferOwnership"
 	Msg_GrantAccess_FullMethodName            = "/distro.v2.Msg/GrantAccess"
 	Msg_RevokeAccess_FullMethodName           = "/distro.v2.Msg/RevokeAccess"
@@ -30,9 +31,14 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type MsgClient interface {
-	// UpdateParams replaces the complete params after validation. Signer must
-	// be the module authority (DV2.R10).
+	// UpdateParams replaces every setting except the owner, after validation.
+	// Signer must be the module authority (DV2.R10). The owner is left as it
+	// is stored, whatever the message carries: see SetOwner.
 	UpdateParams(ctx context.Context, in *MsgUpdateParams, opts ...grpc.CallOption) (*MsgUpdateParamsResponse, error)
+	// SetOwner sets or clears the owner. Signer must be the module authority.
+	// It is how an owner is first set outside genesis, and how governance
+	// takes the module over (DV2.R8).
+	SetOwner(ctx context.Context, in *MsgSetOwner, opts ...grpc.CallOption) (*MsgSetOwnerResponse, error)
 	// TransferOwnership replaces only the owner. Signer must be the current
 	// owner (DV2.R5).
 	TransferOwnership(ctx context.Context, in *MsgTransferOwnership, opts ...grpc.CallOption) (*MsgTransferOwnershipResponse, error)
@@ -58,6 +64,15 @@ func NewMsgClient(cc grpc.ClientConnInterface) MsgClient {
 func (c *msgClient) UpdateParams(ctx context.Context, in *MsgUpdateParams, opts ...grpc.CallOption) (*MsgUpdateParamsResponse, error) {
 	out := new(MsgUpdateParamsResponse)
 	err := c.cc.Invoke(ctx, Msg_UpdateParams_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) SetOwner(ctx context.Context, in *MsgSetOwner, opts ...grpc.CallOption) (*MsgSetOwnerResponse, error) {
+	out := new(MsgSetOwnerResponse)
+	err := c.cc.Invoke(ctx, Msg_SetOwner_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -104,9 +119,14 @@ func (c *msgClient) UpdateEmissionSettings(ctx context.Context, in *MsgUpdateEmi
 // All implementations must embed UnimplementedMsgServer
 // for forward compatibility
 type MsgServer interface {
-	// UpdateParams replaces the complete params after validation. Signer must
-	// be the module authority (DV2.R10).
+	// UpdateParams replaces every setting except the owner, after validation.
+	// Signer must be the module authority (DV2.R10). The owner is left as it
+	// is stored, whatever the message carries: see SetOwner.
 	UpdateParams(context.Context, *MsgUpdateParams) (*MsgUpdateParamsResponse, error)
+	// SetOwner sets or clears the owner. Signer must be the module authority.
+	// It is how an owner is first set outside genesis, and how governance
+	// takes the module over (DV2.R8).
+	SetOwner(context.Context, *MsgSetOwner) (*MsgSetOwnerResponse, error)
 	// TransferOwnership replaces only the owner. Signer must be the current
 	// owner (DV2.R5).
 	TransferOwnership(context.Context, *MsgTransferOwnership) (*MsgTransferOwnershipResponse, error)
@@ -128,6 +148,9 @@ type UnimplementedMsgServer struct {
 
 func (UnimplementedMsgServer) UpdateParams(context.Context, *MsgUpdateParams) (*MsgUpdateParamsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateParams not implemented")
+}
+func (UnimplementedMsgServer) SetOwner(context.Context, *MsgSetOwner) (*MsgSetOwnerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetOwner not implemented")
 }
 func (UnimplementedMsgServer) TransferOwnership(context.Context, *MsgTransferOwnership) (*MsgTransferOwnershipResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TransferOwnership not implemented")
@@ -168,6 +191,24 @@ func _Msg_UpdateParams_Handler(srv interface{}, ctx context.Context, dec func(in
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(MsgServer).UpdateParams(ctx, req.(*MsgUpdateParams))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_SetOwner_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgSetOwner)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).SetOwner(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_SetOwner_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).SetOwner(ctx, req.(*MsgSetOwner))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -254,6 +295,10 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateParams",
 			Handler:    _Msg_UpdateParams_Handler,
+		},
+		{
+			MethodName: "SetOwner",
+			Handler:    _Msg_SetOwner_Handler,
 		},
 		{
 			MethodName: "TransferOwnership",

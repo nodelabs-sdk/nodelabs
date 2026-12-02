@@ -16,11 +16,22 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 service Msg {
   option (cosmos.msg.v1.service) = true;
 
-  // UpdateParams replaces the complete params after validation. Signer must
-  // be the module authority (DV2.R10).
+  // UpdateParams replaces every setting except the owner, after validation.
+  // Signer must be the module authority (DV2.R10). The owner is left as it
+  // is stored, whatever the message carries: see SetOwner.
   rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/update_params"
+      body: "*"
+    };
+  }
+
+  // SetOwner sets or clears the owner. Signer must be the module authority.
+  // It is how an owner is first set outside genesis, and how governance
+  // takes the module over (DV2.R8).
+  rpc SetOwner(MsgSetOwner) returns (MsgSetOwnerResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/set_owner"
       body: "*"
     };
   }
@@ -69,12 +80,28 @@ message MsgUpdateParams {
 
   // authority is the module authority (governance by default).
   string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // params is the complete parameter set.
+  // params is the complete parameter set. Its owner field is ignored: a
+  // settings change drafted before an ownership transfer must not undo the
+  // transfer when it executes. SetOwner changes the owner.
   Params params = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
 // MsgUpdateParamsResponse is the Msg/UpdateParams response type.
 message MsgUpdateParamsResponse {}
+
+// MsgSetOwner is the Msg/SetOwner request type.
+message MsgSetOwner {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgSetOwner";
+
+  // authority is the module authority (governance by default).
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // owner is the new owner, or empty to leave the module with no owner.
+  string owner = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// MsgSetOwnerResponse is the Msg/SetOwner response type.
+message MsgSetOwnerResponse {}
 
 // MsgTransferOwnership is the Msg/TransferOwnership request type.
 message MsgTransferOwnership {

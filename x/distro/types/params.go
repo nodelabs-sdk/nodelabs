@@ -55,9 +55,15 @@ var (
 	thresholdFloor          = math.LegacyMustNewDecFromStr("0.5")
 )
 
+// MaxBaseDecimals is the largest base_decimals. The design gives no range;
+// 36 is twice the 18 decimals of an EVM-style denom and keeps every power of
+// ten the arithmetic builds small.
+const MaxBaseDecimals = 36
+
 // DefaultParams returns the design's neutral defaults. challenge_bond and
-// reward_denom have no default (Plan §7: required), so DefaultParams does
-// not pass Validate until a network sets them.
+// reward_denom have no default (Plan §7), so they are left unset. Params in
+// that state are valid but the module is not Configured: no distribution type
+// can be registered, so nothing can run, until a network sets both.
 func DefaultParams() Params {
 	return Params{
 		Owner:                      "",
@@ -130,19 +136,54 @@ func (p Params) Validate() error {
 	if err := validateTrusted(p.TrustedValidatorGroup); err != nil {
 		return err
 	}
+	if !p.LicenseGroup.Enabled && !p.ValidatorGroup.Enabled && !p.TrustedValidatorGroup.Enabled {
+		return ErrInvalidParams.Wrap("at least one of license_group, validator_group and trusted_validator_group must be enabled")
+	}
 	if p.Lockstep {
 		return ErrInvalidParams.Wrap("lockstep is deferred and must be false")
 	}
-	if err := p.ChallengeBond.Validate(); err != nil || !p.ChallengeBond.IsPositive() {
-		return ErrInvalidParams.Wrapf("challenge_bond %q must be a positive coin", p.ChallengeBond.String())
+	if !p.challengeBondUnset() {
+		if err := p.ChallengeBond.Validate(); err != nil || !p.ChallengeBond.IsPositive() {
+			return ErrInvalidParams.Wrapf("challenge_bond %q must be a positive coin, or unset", p.ChallengeBond.String())
+		}
 	}
 	switch p.SlashedBondDestination {
 	case SlashedBondDestination_SLASHED_BOND_DESTINATION_BURN, SlashedBondDestination_SLASHED_BOND_DESTINATION_COMMUNITY_POOL:
 	default:
 		return ErrInvalidParams.Wrapf("slashed_bond_destination %s is not BURN or COMMUNITY_POOL", p.SlashedBondDestination)
 	}
-	if err := sdk.ValidateDenom(p.RewardDenom); err != nil {
-		return ErrInvalidParams.Wrapf("reward_denom: %v", err)
+	if p.RewardDenom != "" {
+		if err := sdk.ValidateDenom(p.RewardDenom); err != nil {
+			return ErrInvalidParams.Wrapf("reward_denom: %v", err)
+		}
+	}
+	return nil
+}
+
+// challengeBondUnset reports whether challenge_bond is the empty coin: no
+// denom and a nil or zero amount.
+func (p Params) challengeBondUnset() bool {
+	return p.ChallengeBond.Denom == "" && (p.ChallengeBond.Amount.IsNil() || p.ChallengeBond.Amount.IsZero())
+}
+
+// Configured reports whether the two settings with no default,
+// challenge_bond and reward_denom, are both set.
+func (p Params) Configured() bool {
+	return !p.challengeBondUnset() && p.RewardDenom != ""
+}
+
+// RequireConfigured returns ErrInvalidParams naming what is missing unless
+// the params are Configured. A distribution type can only exist while they
+// are: registering one calls this, genesis checks it when it carries any
+// type, and MsgUpdateParams cannot unset either setting once a type exists.
+func (p Params) RequireConfigured() error {
+	switch {
+	case p.challengeBondUnset() && p.RewardDenom == "":
+		return ErrInvalidParams.Wrap("challenge_bond and reward_denom must be set before a distribution type can exist")
+	case p.challengeBondUnset():
+		return ErrInvalidParams.Wrap("challenge_bond must be set before a distribution type can exist")
+	case p.RewardDenom == "":
+		return ErrInvalidParams.Wrap("reward_denom must be set before a distribution type can exist")
 	}
 	return nil
 }
@@ -199,7 +240,8 @@ func ThresholdsFromParams(p Params) Thresholds {
 }
 
 // DefaultEmissionSettings has no supply cap and nothing emitted before.
-// base_decimals has no default (O-49): a network sets it in genesis.
+// base_decimals has no default (O-49): a network sets it in genesis or the
+// deploying upgrade. Until it does, only precision 0 fits.
 func DefaultEmissionSettings() EmissionSettings {
 	return EmissionSettings{BaseDecimals: 0, SupplyCap: nil, EmittedBefore: math.ZeroInt()}
 }
@@ -207,6 +249,9 @@ func DefaultEmissionSettings() EmissionSettings {
 // Validate checks the emission settings on their own. The rule against
 // minted_total is checked by ValidateAgainst.
 func (e EmissionSettings) Validate() error {
+	if e.BaseDecimals > MaxBaseDecimals {
+		return ErrInvalidEmissionSettings.Wrapf("base_decimals %d outside 0-%d", e.BaseDecimals, MaxBaseDecimals)
+	}
 	if e.EmittedBefore.IsNil() || e.EmittedBefore.IsNegative() {
 		return ErrInvalidEmissionSettings.Wrap("emitted_before must be >= 0")
 	}

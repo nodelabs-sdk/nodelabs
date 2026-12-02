@@ -120,4 +120,8 @@ var (
 
 	// DV2.F21
 	ErrMemoNotAllowed = errors.Register(ModuleName, 1178, "memo not allowed")
+
+	// Added after the design's catalogue, which names no error for an
+	// address that is malformed or not in canonical form.
+	ErrInvalidAddress = errors.Register(ModuleName, 1179, "invalid address")
 )

@@ -41,7 +41,10 @@ type QueryClient interface {
 	// GrantsByGrantee queries the grants held by an address.
 	GrantsByGrantee(ctx context.Context, in *QueryGrantsByGranteeRequest, opts ...grpc.CallOption) (*QueryGrantsByGranteeResponse, error)
 	// GrantsByScope queries the grants that apply to a distribution type, or
-	// the module-wide grants with the empty scope.
+	// the module-wide grants with the empty scope. scope is a query parameter,
+	// not a path segment, so the empty scope can be requested over REST:
+	// /nodelabs/distro/grants_by_scope?scope=network, or with no scope
+	// parameter for the module-wide grants.
 	GrantsByScope(ctx context.Context, in *QueryGrantsByScopeRequest, opts ...grpc.CallOption) (*QueryGrantsByScopeResponse, error)
 	// Can reports whether a grantee holds an (action, scope) grant.
 	Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error)
@@ -133,7 +136,10 @@ type QueryServer interface {
 	// GrantsByGrantee queries the grants held by an address.
 	GrantsByGrantee(context.Context, *QueryGrantsByGranteeRequest) (*QueryGrantsByGranteeResponse, error)
 	// GrantsByScope queries the grants that apply to a distribution type, or
-	// the module-wide grants with the empty scope.
+	// the module-wide grants with the empty scope. scope is a query parameter,
+	// not a path segment, so the empty scope can be requested over REST:
+	// /nodelabs/distro/grants_by_scope?scope=network, or with no scope
+	// parameter for the module-wide grants.
 	GrantsByScope(context.Context, *QueryGrantsByScopeRequest) (*QueryGrantsByScopeResponse, error)
 	// Can reports whether a grantee holds an (action, scope) grant.
 	Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error)
