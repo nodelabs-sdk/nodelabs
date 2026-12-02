@@ -3,7 +3,6 @@ package distro
 import (
 	"github.com/cosmos/cosmos-sdk/codec"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
-	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 
 	"cosmossdk.io/core/appmodule"
 	"cosmossdk.io/core/store"
@@ -47,11 +46,13 @@ func ProvideModule(in ModuleInputs) ModuleOutputs {
 	return ModuleOutputs{Module: NewAppModule(in.Cdc, k), Keeper: k}
 }
 
-// Authority returns the configured authority, or the governance module
-// address when none is configured.
+// Authority returns the configured authority as an address, or "" when none
+// is configured. The default lives in one place, keeper.NewKeeper, which
+// turns "" into the governance module address; an app that builds the keeper
+// by hand gets the same default.
 func Authority(cfg *modulev2.Module) string {
-	if cfg != nil && cfg.Authority != "" {
-		return authtypes.NewModuleAddressOrBech32Address(cfg.Authority).String()
+	if cfg == nil || cfg.Authority == "" {
+		return ""
 	}
-	return authtypes.NewModuleAddress(govtypes.ModuleName).String()
+	return authtypes.NewModuleAddressOrBech32Address(cfg.Authority).String()
 }

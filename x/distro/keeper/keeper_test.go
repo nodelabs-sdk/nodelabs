@@ -6,11 +6,21 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	errorsmod "cosmossdk.io/errors"
-	"cosmossdk.io/math"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
+	errorsmod "cosmossdk.io/errors"
+	"cosmossdk.io/log"
+	"cosmossdk.io/math"
+	storetypes "cosmossdk.io/store/types"
+
+	"github.com/cosmos/cosmos-sdk/codec"
+	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
+	"github.com/cosmos/cosmos-sdk/runtime"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
+	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	modulev2 "github.com/nodelabs-sdk/nodelabs/api/distro/module/v2"
@@ -35,6 +45,15 @@ func distType(id string) types.DistributionType {
 	}}}
 }
 
+// withTypes sets the distribution types and the state record each must have.
+func withTypes(gs *types.GenesisState, ts ...types.DistributionType) {
+	gs.DistributionTypes = ts
+	gs.TypeStates = nil
+	for _, t := range ts {
+		gs.TypeStates = append(gs.TypeStates, types.TypeState{DistributionType: t.Id})
+	}
+}
+
 // setup returns a fixture with an owner set and the types network and staking
 // registered, as genesis would leave them.
 func setup(t *testing.T) (*keepertest.Fixture, types.MsgServer, string) {
@@ -43,7 +62,7 @@ func setup(t *testing.T) (*keepertest.Fixture, types.MsgServer, string) {
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.Params.Owner = owner
-	gs.DistributionTypes = []types.DistributionType{distType("network"), distType("staking")}
+	withTypes(gs, distType("network"), distType("staking"))
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	return f, keeper.NewMsgServerImpl(f.Keeper), owner
 }
@@ -303,11 +322,63 @@ func TestGenesisRoundTrip(t *testing.T) {
 	require.Error(t, bad.Validate())
 }
 
-func TestDepinjectHonoursAuthority(t *testing.T) {
+// A configured authority is used. With none configured the wiring passes ""
+// and the keeper, the one place the default lives, uses the governance module
+// account.
+func TestAuthorityDefault(t *testing.T) {
 	custom := sample.AccAddress()
 	require.Equal(t, custom, distro.Authority(&modulev2.Module{Authority: custom}))
-	require.NotEqual(t, custom, distro.Authority(&modulev2.Module{}))
-	require.Equal(t, distro.Authority(nil), distro.Authority(&modulev2.Module{}))
+	require.Equal(t, "", distro.Authority(&modulev2.Module{}))
+	require.Equal(t, "", distro.Authority(nil))
+
+	gov := authtypes.NewModuleAddress(govtypes.ModuleName).String()
+	f := keepertest.NewFixture(t)
+	require.Equal(t, f.Authority, f.Keeper.GetAuthority())
+	registry := codectypes.NewInterfaceRegistry()
+	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
+		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil))
+	require.Equal(t, gov, defaulted.GetAuthority())
+}
+
+// A nil request is an InvalidArgument error, not a crash.
+func TestQueriesRejectNilRequest(t *testing.T) {
+	f, _, _ := setup(t)
+	q := keeper.NewQuerier(f.Keeper)
+	_, err := q.Grants(f.Ctx, nil)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	_, err = q.GrantsByGrantee(f.Ctx, nil)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	_, err = q.GrantsByScope(f.Ctx, nil)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	_, err = q.Can(f.Ctx, nil)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	// The handlers that read nothing from the request accept nil.
+	_, err = q.Params(f.Ctx, nil)
+	require.NoError(t, err)
+	_, err = q.Actions(f.Ctx, nil)
+	require.NoError(t, err)
+	_, err = q.EmissionSettings(f.Ctx, nil)
+	require.NoError(t, err)
+}
+
+// The keeper's action vocabulary is its own copy: writing to the exported
+// lists after the keeper is built changes nothing it checks.
+func TestSpecDoesNotShareActionLists(t *testing.T) {
+	f, _, _ := setup(t)
+	original := types.ValidActions[0]
+	originalUnscoped := types.UnscopedActions[0]
+	defer func() {
+		types.ValidActions[0] = original
+		types.UnscopedActions[0] = originalUnscoped
+	}()
+	types.ValidActions[0] = "injected.action"
+	types.UnscopedActions[0] = "injected.unscoped"
+
+	spec := f.Keeper.Grants.Spec()
+	require.True(t, spec.HasAction(original))
+	require.False(t, spec.HasAction("injected.action"))
+	require.True(t, spec.IsUnscoped(originalUnscoped))
+	require.False(t, spec.IsUnscoped("injected.unscoped"))
 }
 
 // requireRegistered checks err is the registered error want and reaches a
@@ -466,7 +537,7 @@ func TestDefaultGenesisIsValidAndInert(t *testing.T) {
 	require.Empty(t, exported.DistributionTypes)
 
 	// A distribution type cannot come in while the module is unconfigured.
-	gs.DistributionTypes = []types.DistributionType{distType("network")}
+	withTypes(gs, distType("network"))
 	require.ErrorIs(t, gs.Validate(), types.ErrInvalidParams)
 	gs.Params = validParams()
 	require.NoError(t, gs.Validate())
@@ -506,7 +577,7 @@ func TestGenesisValidation(t *testing.T) {
 	rewardType := types.RewardType{Id: "network.node.trust", DistributionType: "network", Enabled: true,
 		ClaimRule: types.ClaimRule{Kind: types.ClaimRuleKind_CLAIM_RULE_KIND_NONE}}
 	gs = base()
-	gs.DistributionTypes = []types.DistributionType{limited}
+	withTypes(gs, limited)
 	require.ErrorIs(t, gs.Validate(), types.ErrInvalidLimitRule, "not registered")
 	gs.RewardTypes = []types.RewardType{rewardType}
 	require.NoError(t, gs.Validate())
@@ -561,4 +632,73 @@ func TestNextDueTimeRoundTrip(t *testing.T) {
 	again, err := g.Keeper.NextDueTime.Get(g.Ctx)
 	require.NoError(t, err)
 	require.True(t, due.Equal(again))
+}
+
+// Every distribution type has exactly one state record: block processing
+// reads it for every type and would stop the chain if it were missing.
+func TestGenesisRequiresTypeStatePerType(t *testing.T) {
+	gs := types.DefaultGenesis()
+	gs.Params = validParams()
+	withTypes(gs, distType("network"), distType("staking"))
+	require.NoError(t, gs.Validate())
+
+	missing := *gs
+	missing.TypeStates = gs.TypeStates[:1]
+	require.ErrorIs(t, missing.Validate(), types.ErrInvalidDistributionType)
+	require.ErrorContains(t, missing.Validate(), `"staking" has no type state`)
+
+	none := *gs
+	none.TypeStates = nil
+	require.ErrorIs(t, none.Validate(), types.ErrInvalidDistributionType)
+
+	twice := *gs
+	twice.TypeStates = append(append([]types.TypeState{}, gs.TypeStates...), gs.TypeStates[0])
+	require.Error(t, twice.Validate())
+
+	orphan := *gs
+	orphan.TypeStates = append(append([]types.TypeState{}, gs.TypeStates...), types.TypeState{DistributionType: "other"})
+	require.ErrorIs(t, orphan.Validate(), types.ErrUnknownDistributionType)
+
+	// The keeper refuses it too, and a valid one round-trips with its records.
+	f := keepertest.NewFixture(t)
+	require.Error(t, f.Keeper.InitGenesis(f.Ctx, &missing))
+	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
+	exported, err := f.Keeper.ExportGenesis(f.Ctx)
+	require.NoError(t, err)
+	require.Len(t, exported.TypeStates, 2)
+	require.NoError(t, exported.Validate())
+}
+
+// When several lifecycle lists are non-empty, the error names the same one
+// every time.
+func TestGenesisLifecycleErrorIsStable(t *testing.T) {
+	gs := types.DefaultGenesis()
+	gs.ClaimBitmaps = []types.ClaimBitmapChunk{{}}
+	gs.Votes = []types.Vote{{}}
+	gs.Snapshots = []types.Snapshot{{Day: 1}}
+	gs.WalletHolds = []types.WalletHold{{}}
+	for i := 0; i < 50; i++ {
+		require.ErrorContains(t, gs.Validate(), "genesis snapshots:")
+	}
+}
+
+// Every address in a message is checked the same way and fails with the same
+// registered error, signer or not.
+func TestMessageAddressesUseOneError(t *testing.T) {
+	good := sample.AccAddress()
+	for name, msg := range map[string]interface{ ValidateBasic() error }{
+		"update params authority":     &types.MsgUpdateParams{Authority: "nope", Params: validParams()},
+		"set owner authority":         &types.MsgSetOwner{Authority: "nope", Owner: good},
+		"set owner owner":             &types.MsgSetOwner{Authority: good, Owner: "nope"},
+		"transfer owner":              &types.MsgTransferOwnership{Owner: "nope", NewOwner: good},
+		"transfer new owner":          &types.MsgTransferOwnership{Owner: good, NewOwner: "nope"},
+		"grant owner":                 &types.MsgGrantAccess{Owner: "nope", Grantee: good},
+		"grant grantee":               &types.MsgGrantAccess{Owner: good, Grantee: "nope"},
+		"revoke owner":                &types.MsgRevokeAccess{Owner: "nope", Grantee: good},
+		"revoke grantee":              &types.MsgRevokeAccess{Owner: good, Grantee: "nope"},
+		"emission settings authority": &types.MsgUpdateEmissionSettings{Authority: "nope", EmittedBefore: math.ZeroInt()},
+	} {
+		requireRegistered(t, msg.ValidateBasic(), types.ErrInvalidAddress)
+		_ = name
+	}
 }

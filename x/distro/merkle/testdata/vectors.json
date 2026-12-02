@@ -102,6 +102,24 @@
       "error": "invalid_address"
     },
     {
+      "name": "address 19 bytes is rejected",
+      "kind": "address",
+      "input": "6eb5b75315f4cd320074892c746cddebb32b95",
+      "error": "invalid_address"
+    },
+    {
+      "name": "address 21 bytes is rejected",
+      "kind": "address",
+      "input": "896eb5b75315f4cd320074892c746cddebb32b95ff",
+      "error": "invalid_address"
+    },
+    {
+      "name": "address 31 bytes is rejected",
+      "kind": "address",
+      "input": "8deedbd3477ada203dfccd0f3bafb30b930777d822676ed6ac056c7839ccd8",
+      "error": "invalid_address"
+    },
+    {
       "name": "bytes32",
       "kind": "bytes32",
       "input": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",

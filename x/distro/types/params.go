@@ -212,6 +212,9 @@ func validateTrusted(g TrustedValidatorGroup) error {
 	if g.Enabled && len(g.Validators) == 0 {
 		return ErrInvalidParams.Wrap("trusted_validator_group is enabled with no validators")
 	}
+	if len(g.Validators) > MaxTrustedValidators {
+		return ErrInvalidParams.Wrapf("trusted_validator_group lists %d validators, more than %d", len(g.Validators), MaxTrustedValidators)
+	}
 	seen := make(map[string]struct{}, len(g.Validators))
 	for _, v := range g.Validators {
 		addr, err := sdk.ValAddressFromBech32(v)

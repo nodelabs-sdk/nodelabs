@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle/merkletest"
 )
 
 // TestNoKeeperOrSDKImports keeps the package pure (plan section 4.1): only the
@@ -70,16 +71,31 @@ func TestFieldEncoding(t *testing.T) {
 	require.Equal(t, byte(0xaa), w[12])
 	require.Equal(t, byte(0xbb), w[31])
 	require.True(t, merkle.Word(w).Bytes()[0] == 0)
-	_, err = merkle.AddressWord(nil)
-	require.ErrorIs(t, err, merkle.ErrInvalidWord)
-	_, err = merkle.AddressWord(make([]byte, 33))
-	require.ErrorIs(t, err, merkle.ErrInvalidWord)
+	a32 := make([]byte, 32)
+	a32[0], a32[31] = 0xcc, 0xdd
+	w, err = merkle.AddressWord(a32)
+	require.NoError(t, err)
+	require.Equal(t, a32, w.Bytes())
+	// Only 20 and 32 bytes. Left-padding is not reversible: a 19-byte
+	// address pads to the same word as the 20-byte address made of a zero
+	// byte and the same 19 bytes, so accepting both would let one stand in
+	// for the other in a claim.
+	for _, n := range []int{0, 1, 19, 21, 31, 33} {
+		_, err = merkle.AddressWord(make([]byte, n))
+		require.ErrorIs(t, err, merkle.ErrInvalidWord, "%d bytes", n)
+	}
+	zeroLed := make([]byte, 20)
+	copy(zeroLed[1:], []byte("nineteen-byte-suffix"))
+	_, err = merkle.AddressWord(zeroLed)
+	require.NoError(t, err)
+	_, err = merkle.AddressWord(zeroLed[1:])
+	require.ErrorIs(t, err, merkle.ErrInvalidWord, "the 19-byte address that would collide with it")
 
 	_, err = merkle.WordFromBytes(make([]byte, 31))
 	require.ErrorIs(t, err, merkle.ErrInvalidWord)
-	_, err = merkle.WordFromHex("0x" + strings.Repeat("ab", 32))
+	_, err = merkletest.WordFromHex("0x" + strings.Repeat("ab", 32))
 	require.NoError(t, err)
-	_, err = merkle.WordFromHex("zz")
+	_, err = merkletest.WordFromHex("zz")
 	require.ErrorIs(t, err, merkle.ErrInvalidWord)
 
 	require.Equal(t, merkle.Word(sha256.Sum256([]byte("network"))), merkle.HashBytes([]byte("network")))
@@ -173,17 +189,17 @@ func TestRewardTypeTotalsHashSortRule(t *testing.T) {
 }
 
 func TestEmptyTree(t *testing.T) {
-	require.Equal(t, merkle.Word(sha256.Sum256(nil)), merkle.SubtreeRoot(nil))
-	root, proofs, err := merkle.RewardsTree(nil)
+	require.Equal(t, merkle.Word(sha256.Sum256(nil)), merkletest.SubtreeRoot(nil))
+	root, proofs, err := merkletest.RewardsTree(nil)
 	require.NoError(t, err)
-	require.Equal(t, merkle.SubtreeRoot(nil), root)
+	require.Equal(t, merkletest.SubtreeRoot(nil), root)
 	require.Empty(t, proofs)
 	require.ErrorIs(t, merkle.VerifyRewardProof(root, 0, sampleReward(0), nil), merkle.ErrIndexOutOfRange)
 }
 
 func TestRewardsTreeRequiresIndexAtPosition(t *testing.T) {
-	_, _, err := merkle.RewardsTree([]merkle.RewardLeaf{sampleReward(0), sampleReward(2)})
-	require.ErrorIs(t, err, merkle.ErrIndexMismatch)
+	_, _, err := merkletest.RewardsTree([]merkle.RewardLeaf{sampleReward(0), sampleReward(2)})
+	require.ErrorIs(t, err, merkletest.ErrIndexMismatch)
 }
 
 // TestForgedProofs is scenario S-17 at the merkle level, built by hand from the
@@ -197,11 +213,11 @@ func TestForgedProofs(t *testing.T) {
 		require.NoError(t, err)
 		h[i] = merkle.LeafHash(b)
 	}
-	root, proofs, err := merkle.RewardsTree(leaves)
+	root, proofs, err := merkletest.RewardsTree(leaves)
 	require.NoError(t, err)
-	n01, n23 := merkle.InnerHash(h[0], h[1]), merkle.InnerHash(h[2], h[3])
-	n0123 := merkle.InnerHash(n01, n23)
-	require.Equal(t, merkle.InnerHash(n0123, h[4]), root)
+	n01, n23 := merkletest.InnerHash(h[0], h[1]), merkletest.InnerHash(h[2], h[3])
+	n0123 := merkletest.InnerHash(n01, n23)
+	require.Equal(t, merkletest.InnerHash(n0123, h[4]), root)
 
 	// Every valid proof verifies; leaves 0-3 take 3 aunts, leaf 4 takes 1.
 	for i, p := range proofs {
@@ -229,7 +245,7 @@ func TestForgedProofs(t *testing.T) {
 		ChainIDHash: leaves[0].ChainIDHash, DistributionTypeID: leaves[0].DistributionTypeID, Day: 20406,
 		RewardCount: 5, TotalAmount: big.NewInt(5010), InputHash: merkle.Word{1},
 	}
-	summaryRoot, summaryAunts, err := merkle.SummaryTree(summary, nil)
+	summaryRoot, summaryAunts, err := merkletest.SummaryTree(summary, nil)
 	require.NoError(t, err)
 	require.Empty(t, summaryAunts)
 	asReward := merkle.RewardLeaf{
@@ -259,7 +275,7 @@ func TestForgedProofs(t *testing.T) {
 
 func TestVoteRoot(t *testing.T) {
 	leaves := []merkle.RewardLeaf{sampleReward(0), sampleReward(1), sampleReward(2)}
-	rewardsRoot, _, err := merkle.RewardsTree(leaves)
+	rewardsRoot, _, err := merkletest.RewardsTree(leaves)
 	require.NoError(t, err)
 
 	summary := merkle.SummaryLeaf{
@@ -268,7 +284,7 @@ func TestVoteRoot(t *testing.T) {
 		SnapshotHeight: 100, InputHash: merkle.Word{9},
 	}
 	extra := [][]byte{[]byte("x"), []byte("y"), []byte("z")}
-	summaryRoot, aunts, err := merkle.SummaryTree(summary, extra)
+	summaryRoot, aunts, err := merkletest.SummaryTree(summary, extra)
 	require.NoError(t, err)
 	root := merkle.Join(summaryRoot, rewardsRoot)
 
@@ -299,6 +315,66 @@ func TestVoteRoot(t *testing.T) {
 	// Swapping the roots in the join is not the same root.
 	require.NotEqual(t, merkle.Join(rewardsRoot, summaryRoot), root)
 
-	_, _, err = merkle.SummaryTree(summary, extra[:2])
+	_, _, err = merkletest.SummaryTree(summary, extra[:2])
 	require.Error(t, err, "extra leaves must match extra_leaf_count")
+}
+
+// AuntCount must agree with the proofs CometBFT builds, for every position of
+// every tree size up to 70, which covers powers of two and both sides of
+// them.
+func TestAuntCountMatchesBuiltProofs(t *testing.T) {
+	require.Equal(t, 0, merkle.AuntCount(0, 1))
+	require.Equal(t, 0, merkle.AuntCount(5, 5), "outside the tree")
+	require.Equal(t, 0, merkle.AuntCount(0, 0))
+	for n := 1; n <= 70; n++ {
+		leaves := make([][]byte, n)
+		for i := range leaves {
+			leaves[i] = []byte{byte(i), byte(n)}
+		}
+		_, proofs := merkletest.SubtreeProofs(leaves)
+		for i, aunts := range proofs {
+			require.Equal(t, len(aunts), merkle.AuntCount(uint64(i), uint64(n)), "position %d of %d", i, n)
+		}
+	}
+}
+
+// A proof with too few or too many aunts is rejected by this package's own
+// length check, on the claim path and on the vote path, whatever the tree
+// library would have done with it.
+func TestWrongAuntCountIsRejected(t *testing.T) {
+	leaves := make([]merkle.RewardLeaf, 5)
+	for i := range leaves {
+		leaves[i] = merkle.RewardLeaf{Index: uint64(i), Amount: big.NewInt(int64(i + 1))}
+	}
+	rewardsRoot, proofs, err := merkletest.RewardsTree(leaves)
+	require.NoError(t, err)
+	for i, l := range leaves {
+		require.NoError(t, merkle.VerifyRewardProof(rewardsRoot, 5, l, proofs[i]))
+		require.ErrorIs(t, merkle.VerifyRewardProof(rewardsRoot, 5, l, proofs[i][:len(proofs[i])-1]), merkle.ErrInvalidProof, "one aunt short, leaf %d", i)
+		require.ErrorIs(t, merkle.VerifyRewardProof(rewardsRoot, 5, l, append(append([]merkle.Word{}, proofs[i]...), merkle.Word{1})), merkle.ErrInvalidProof, "one aunt extra, leaf %d", i)
+		require.ErrorIs(t, merkle.VerifyRewardProof(rewardsRoot, 5, l, nil), merkle.ErrInvalidProof, "no aunts, leaf %d", i)
+	}
+	// A single-leaf tree takes no aunts.
+	one := merkle.RewardLeaf{Index: 0, Amount: big.NewInt(9)}
+	oneRoot, oneProofs, err := merkletest.RewardsTree([]merkle.RewardLeaf{one})
+	require.NoError(t, err)
+	require.Empty(t, oneProofs[0])
+	require.NoError(t, merkle.VerifyRewardProof(oneRoot, 1, one, nil))
+	require.ErrorIs(t, merkle.VerifyRewardProof(oneRoot, 1, one, []merkle.Word{{1}}), merkle.ErrInvalidProof)
+
+	summary := merkle.SummaryLeaf{RewardCount: 5, ExtraLeafCount: 2, TotalAmount: big.NewInt(15)}
+	summaryRoot, aunts, err := merkletest.SummaryTree(summary, [][]byte{{1}, {2}})
+	require.NoError(t, err)
+	got, err := merkle.ComputeSummaryRoot(summary, aunts)
+	require.NoError(t, err)
+	require.Equal(t, summaryRoot, got)
+	_, err = merkle.ComputeSummaryRoot(summary, aunts[:len(aunts)-1])
+	require.ErrorIs(t, err, merkle.ErrInvalidProof)
+	_, err = merkle.ComputeSummaryRoot(summary, append(append([]merkle.Word{}, aunts...), merkle.Word{}))
+	require.ErrorIs(t, err, merkle.ErrInvalidProof)
+	// A vote cannot pass with a short proof by naming the root a zero
+	// summary root would give.
+	short := aunts[:len(aunts)-1]
+	_, err = merkle.VerifyVoteRoot(merkle.Join(merkle.ZeroWord, rewardsRoot), rewardsRoot, summary, short)
+	require.ErrorIs(t, err, merkle.ErrInvalidProof)
 }

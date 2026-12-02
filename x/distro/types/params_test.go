@@ -147,6 +147,23 @@ func TestTrustedValidators(t *testing.T) {
 	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams, "duplicate")
 	p.TrustedValidatorGroup.Validators = []string{sdk.AccAddress(make20(1)).String()}
 	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams, "account address, not valoper")
+
+	// The list is bounded, enabled or not.
+	many := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			b := make20(0)
+			b[18], b[19] = byte(i>>8), byte(i)
+			out[i] = sdk.ValAddress(b).String()
+		}
+		return out
+	}
+	p.TrustedValidatorGroup.Validators = many(types.MaxTrustedValidators)
+	require.NoError(t, p.Validate())
+	p.TrustedValidatorGroup.Validators = many(types.MaxTrustedValidators + 1)
+	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams)
+	p.TrustedValidatorGroup.Enabled = false
+	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams, "disabled but still over the maximum")
 }
 
 func TestOtherSettings(t *testing.T) {

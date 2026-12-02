@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle/merkletest"
 )
 
 // update regenerates testdata/vectors.json from the inputs below:
@@ -189,7 +190,7 @@ func idWord(s string) merkle.Word { return merkle.HashBytes([]byte(s)) }
 
 func mustHexWord(t testing.TB, s string) merkle.Word {
 	t.Helper()
-	w, err := merkle.WordFromHex(s)
+	w, err := merkletest.WordFromHex(s)
 	require.NoError(t, err)
 	return w
 }
@@ -405,6 +406,9 @@ func inputs() Vectors {
 			{Name: "address 32 bytes", Kind: "address", Input: recipient("addr32", 32)},
 			{Name: "address empty is rejected", Kind: "address", Input: ""},
 			{Name: "address 33 bytes is rejected", Kind: "address", Input: recipient("addr32", 32) + "ff"},
+			{Name: "address 19 bytes is rejected", Kind: "address", Input: recipient("addr20", 20)[2:]},
+			{Name: "address 21 bytes is rejected", Kind: "address", Input: recipient("addr20", 20) + "ff"},
+			{Name: "address 31 bytes is rejected", Kind: "address", Input: recipient("addr32", 32)[2:]},
 			{Name: "bytes32", Kind: "bytes32", Input: vInput},
 			{Name: "bytes32 of 31 bytes is rejected", Kind: "bytes32", Input: vInput[:62]},
 			{Name: "chain id hash", Kind: "string_id", Input: vChainID},
@@ -493,7 +497,7 @@ func forged(t testing.TB) []ForgedProofVector {
 	t.Helper()
 	tv := treeSpec("s17", 5)
 	leaves := treeLeaves(t, tv)
-	root, proofs, err := merkle.RewardsTree(leaves)
+	root, proofs, err := merkletest.RewardsTree(leaves)
 	require.NoError(t, err)
 
 	encoded := make([][]byte, 5)
@@ -503,10 +507,10 @@ func forged(t testing.TB) []ForgedProofVector {
 		require.NoError(t, err)
 		h[i] = merkle.LeafHash(encoded[i])
 	}
-	n01 := merkle.InnerHash(h[0], h[1])
-	n23 := merkle.InnerHash(h[2], h[3])
-	n0123 := merkle.InnerHash(n01, n23)
-	require.Equal(t, root, merkle.InnerHash(n0123, h[4]), "S-17 tree shape")
+	n01 := merkletest.InnerHash(h[0], h[1])
+	n23 := merkletest.InnerHash(h[2], h[3])
+	n0123 := merkletest.InnerHash(n01, n23)
+	require.Equal(t, root, merkletest.InnerHash(n0123, h[4]), "S-17 tree shape")
 	require.Equal(t, []merkle.Word{h[3], n01, h[4]}, proofs[2], "S-17: leaf 2 needs h3, n01, h4")
 	require.Equal(t, []merkle.Word{n0123}, proofs[4], "S-17: leaf 4 needs n0123")
 
@@ -517,7 +521,7 @@ func forged(t testing.TB) []ForgedProofVector {
 		SnapshotHeight: 9400000, InputHash: vInput,
 	})
 	require.NoError(t, err)
-	summaryRoot, summaryAunts, err := merkle.SummaryTree(sl, [][]byte{[]byte("extra")})
+	summaryRoot, summaryAunts, err := merkletest.SummaryTree(sl, [][]byte{[]byte("extra")})
 	require.NoError(t, err)
 	joined := merkle.Join(summaryRoot, root)
 
@@ -579,7 +583,7 @@ func forged(t testing.TB) []ForgedProofVector {
 			Scenario: "DV2.R188", RewardsRoot: rr, RewardCount: 5,
 			Leaf: withIndex(in(4), 5), Aunts: hexWords(proofs[4]), Expected: "reject"},
 		{Name: "any claim against an empty rewards subtree",
-			Scenario: "DV2.R188", RewardsRoot: merkle.SubtreeRoot(nil).Hex(), RewardCount: 0,
+			Scenario: "DV2.R188", RewardsRoot: merkletest.SubtreeRoot(nil).Hex(), RewardCount: 0,
 			Leaf: in(0), Aunts: []string{}, Expected: "reject"},
 		{Name: "amount changed by one base unit",
 			Scenario: "S-17", RewardsRoot: rr, RewardCount: 5,
@@ -629,7 +633,7 @@ func generate(t *testing.T) Vectors {
 		v.SummaryLeaves[i].ExpectedLeafHash = merkle.LeafHash(b).Hex()
 	}
 	for i := range v.Trees {
-		root, proofs, err := merkle.RewardsTree(treeLeaves(t, v.Trees[i]))
+		root, proofs, err := merkletest.RewardsTree(treeLeaves(t, v.Trees[i]))
 		require.NoError(t, err)
 		v.Trees[i].ExpectedRoot = root.Hex()
 		v.Trees[i].Proofs = make([]ProofVector, len(proofs))
@@ -649,7 +653,7 @@ func generate(t *testing.T) Vectors {
 		}
 	}
 	// Joins of the subtree roots above, plus two fixed inputs.
-	empty := merkle.SubtreeRoot(nil)
+	empty := merkletest.SubtreeRoot(nil)
 	v.Joins = []JoinVector{
 		{Name: "zeros and zeros", SummaryRoot: merkle.ZeroWord.Hex(), RewardsRoot: merkle.ZeroWord.Hex()},
 		{Name: "empty summary subtree and empty rewards subtree", SummaryRoot: empty.Hex(), RewardsRoot: empty.Hex()},
@@ -672,13 +676,13 @@ func buildDistribution(t testing.TB, d DistributionVector) (merkle.Word, []merkl
 		extra[i], err = hex.DecodeString(e)
 		require.NoError(t, err)
 	}
-	sRoot, sAunts, err := merkle.SummaryTree(sl, extra)
+	sRoot, sAunts, err := merkletest.SummaryTree(sl, extra)
 	require.NoError(t, err)
 	leaves := make([]merkle.RewardLeaf, len(d.RewardLeaves))
 	for i, l := range d.RewardLeaves {
 		leaves[i] = rewardLeaf(t, l)
 	}
-	rRoot, rProofs, err := merkle.RewardsTree(leaves)
+	rRoot, rProofs, err := merkletest.RewardsTree(leaves)
 	require.NoError(t, err)
 	return sRoot, sAunts, rRoot, rProofs
 }
@@ -791,7 +795,7 @@ func TestGoldenVectors(t *testing.T) {
 		sizes := map[int]bool{}
 		for _, tv := range v.Trees {
 			leaves := treeLeaves(t, tv)
-			root, proofs, err := merkle.RewardsTree(leaves)
+			root, proofs, err := merkletest.RewardsTree(leaves)
 			require.NoError(t, err)
 			require.Equal(t, tv.ExpectedRoot, root.Hex(), tv.Name)
 			require.Len(t, tv.Proofs, len(leaves), tv.Name)

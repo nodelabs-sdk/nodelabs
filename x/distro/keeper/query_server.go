@@ -3,11 +3,18 @@ package keeper
 import (
 	"context"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	accesskeeper "github.com/nodelabs-sdk/nodelabs/access/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
 var _ types.QueryServer = Querier{}
+
+// errEmptyRequest answers a nil request. gRPC never delivers one, but code in
+// the same process can call a handler directly.
+var errEmptyRequest = status.Error(codes.InvalidArgument, "empty request")
 
 // Querier serves the Query service.
 type Querier struct{ Keeper }
@@ -32,6 +39,9 @@ func (q Querier) Actions(_ context.Context, _ *types.QueryActionsRequest) (*type
 
 // Grants returns every grant.
 func (q Querier) Grants(ctx context.Context, req *types.QueryGrantsRequest) (*types.QueryGrantsResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
 	g, page, err := accesskeeper.PaginateAll(ctx, q.Keeper.Grants, req.Pagination)
 	if err != nil {
 		return nil, err
@@ -41,6 +51,9 @@ func (q Querier) Grants(ctx context.Context, req *types.QueryGrantsRequest) (*ty
 
 // GrantsByGrantee returns one address's grants.
 func (q Querier) GrantsByGrantee(ctx context.Context, req *types.QueryGrantsByGranteeRequest) (*types.QueryGrantsByGranteeResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
 	g, page, err := accesskeeper.PaginateByGrantee(ctx, q.Keeper.Grants, req.Grantee, req.Pagination)
 	if err != nil {
 		return nil, err
@@ -50,6 +63,9 @@ func (q Querier) GrantsByGrantee(ctx context.Context, req *types.QueryGrantsByGr
 
 // GrantsByScope returns the grants for one distribution type.
 func (q Querier) GrantsByScope(ctx context.Context, req *types.QueryGrantsByScopeRequest) (*types.QueryGrantsByScopeResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
 	g, page, err := accesskeeper.PaginateByScope(ctx, q.Keeper.Grants, req.Scope, req.Action, req.Pagination)
 	if err != nil {
 		return nil, err
@@ -59,6 +75,9 @@ func (q Querier) GrantsByScope(ctx context.Context, req *types.QueryGrantsByScop
 
 // Can reports whether a grant is held.
 func (q Querier) Can(ctx context.Context, req *types.QueryCanRequest) (*types.QueryCanResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
 	ok, err := q.HasAction(ctx, req.Grantee, req.Action, req.Scope)
 	if err != nil {
 		return nil, err

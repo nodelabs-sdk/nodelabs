@@ -54,11 +54,15 @@ var ValidActions = append(append([]string{}, ScopedActions...), UnscopedActions.
 
 // Spec returns the module's access configuration. scopeExists resolves a
 // distribution type id; the keeper supplies it.
+//
+// The spec gets its own copies of the action lists. The keeper holds the spec
+// for the life of the process, so sharing the exported slices would let any
+// code that writes to them change which actions exist.
 func Spec(scopeExists accesstypes.ScopeExistsFn) accesstypes.Spec {
 	return accesstypes.Spec{
-		Actions:     ValidActions,
+		Actions:     append([]string(nil), ValidActions...),
 		ScopeExists: scopeExists,
-		Unscoped:    UnscopedActions,
+		Unscoped:    append([]string(nil), UnscopedActions...),
 	}
 }
 
@@ -118,13 +122,11 @@ var (
 	// 80-89 are unassigned: kept free for daily quota counters if Q-5 adopts
 	// their own collections (stage 3).
 
-	// Reserved for the optional update "Snapshot-height voting weights"
-	// (D-235, plan section 4.5). Never used by the base design.
-	ReservedValidatorSnapshotsPrefix        = collections.NewPrefix(90)
-	ReservedDelegationChangesPrefix         = collections.NewPrefix(91)
-	ReservedDelegationChangesByHeightPrefix = collections.NewPrefix(92)
-	ReservedOpenSnapshotHeightsPrefix       = collections.NewPrefix(93)
-	ReservedCapApplicationsPrefix           = collections.NewPrefix(94)
+	// 90-94 are reserved for the optional update "Snapshot-height voting
+	// weights" (D-235, plan section 4.5), which adds five collections:
+	// validator snapshots (90), delegation changes (91), delegation changes
+	// by height (92), open snapshot heights (93) and cap applications (94).
+	// The base design never uses them. Do not assign these numbers.
 )
 
 // Short aliases for generated enum constants.

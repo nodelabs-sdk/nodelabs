@@ -16,16 +16,9 @@ var (
 	_ sdk.Msg = &MsgUpdateEmissionSettings{}
 )
 
-func signerErr(field, addr string) error {
-	if err := accesstypes.ValidateCanonicalAddress(field, addr); err != nil {
-		return sdkerrors.ErrInvalidAddress.Wrap(err.Error())
-	}
-	return nil
-}
-
 // ValidateBasic checks the signer and the params.
 func (m *MsgUpdateParams) ValidateBasic() error {
-	if err := signerErr("authority", m.Authority); err != nil {
+	if err := ValidateAddress("authority", m.Authority); err != nil {
 		return err
 	}
 	return m.Params.Validate()
@@ -34,7 +27,7 @@ func (m *MsgUpdateParams) ValidateBasic() error {
 // ValidateBasic checks the signer and, when one is given, the new owner. An
 // empty owner clears it.
 func (m *MsgSetOwner) ValidateBasic() error {
-	if err := signerErr("authority", m.Authority); err != nil {
+	if err := ValidateAddress("authority", m.Authority); err != nil {
 		return err
 	}
 	if m.Owner == "" {
@@ -45,7 +38,7 @@ func (m *MsgSetOwner) ValidateBasic() error {
 
 // ValidateBasic checks both addresses are canonical.
 func (m *MsgTransferOwnership) ValidateBasic() error {
-	if err := signerErr("owner", m.Owner); err != nil {
+	if err := ValidateAddress("owner", m.Owner); err != nil {
 		return err
 	}
 	return ValidateAddress("new owner", m.NewOwner)
@@ -53,7 +46,7 @@ func (m *MsgTransferOwnership) ValidateBasic() error {
 
 // ValidateBasic checks the addresses and the grant entries' shape.
 func (m *MsgGrantAccess) ValidateBasic() error {
-	if err := signerErr("owner", m.Owner); err != nil {
+	if err := ValidateAddress("owner", m.Owner); err != nil {
 		return err
 	}
 	if err := ValidateAddress("grantee", m.Grantee); err != nil {
@@ -67,7 +60,7 @@ func (m *MsgGrantAccess) ValidateBasic() error {
 
 // ValidateBasic checks the addresses and the pairs' shape.
 func (m *MsgRevokeAccess) ValidateBasic() error {
-	if err := signerErr("owner", m.Owner); err != nil {
+	if err := ValidateAddress("owner", m.Owner); err != nil {
 		return err
 	}
 	if err := ValidateAddress("grantee", m.Grantee); err != nil {
@@ -82,7 +75,7 @@ func (m *MsgRevokeAccess) ValidateBasic() error {
 // ValidateBasic checks the signer and the settings on their own; the rule
 // against minted_total is checked in the handler.
 func (m *MsgUpdateEmissionSettings) ValidateBasic() error {
-	if err := signerErr("authority", m.Authority); err != nil {
+	if err := ValidateAddress("authority", m.Authority); err != nil {
 		return err
 	}
 	return EmissionSettings{SupplyCap: m.SupplyCap, EmittedBefore: m.EmittedBefore}.Validate()

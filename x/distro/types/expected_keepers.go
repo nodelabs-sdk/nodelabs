@@ -58,6 +58,8 @@ type BankKeeper interface {
 	BurnCoins(ctx context.Context, moduleName string, amt sdk.Coins) error
 	SendCoinsFromModuleToAccount(ctx context.Context, senderModule string, recipient sdk.AccAddress, amt sdk.Coins) error
 	SendCoinsFromAccountToModule(ctx context.Context, sender sdk.AccAddress, recipientModule string, amt sdk.Coins) error
+	// GetAllBalances is for the check that the module account holds at
+	// least the escrowed bonds: genesis validation and the bond invariant.
 	GetAllBalances(ctx context.Context, addr sdk.AccAddress) sdk.Coins
 }
 

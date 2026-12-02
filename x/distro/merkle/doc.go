@@ -22,6 +22,9 @@
 //     fields, 352 bytes, leaf type 2. Format version 1. Types 3 and above are
 //     reserved.
 //
+// The package only verifies. Nothing in consensus builds a tree; the builders
+// that tests and tools need are in the merkletest subpackage.
+//
 // Verification never trusts the proof for its position or tree size. The
 // position of a reward leaf is the leaf's own index field and the size is the
 // count the caller stored at approval (S-17 cases B and E); the summary leaf

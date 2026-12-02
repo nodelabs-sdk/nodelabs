@@ -16,6 +16,25 @@ import (
 // (DV2.R36 AC1).
 const MaxCycles = 256
 
+// List maximums. Only governance writes these lists, but the module reads
+// them unmetered: a type's rules and shares every day when its allocation is
+// computed, and the trusted set at every tally. The design asks for every
+// list to be bounded (DV2.F21) without giving these numbers; they are set
+// well above any configuration the design describes.
+const (
+	// MaxLimitRulesPerType bounds a distribution type's limit rules. Rules
+	// accumulate: each change of limits adds one.
+	MaxLimitRulesPerType = 100
+	// MaxSharesPerRule bounds the shares applied in order to the base amount.
+	MaxSharesPerRule = 8
+	// MaxRewardTypeLimitsPerRule bounds a rule's reward-type limits.
+	MaxRewardTypeLimitsPerRule = 32
+	// MaxRewardTypesPerLimit bounds the reward types one limit covers.
+	MaxRewardTypesPerLimit = 32
+	// MaxTrustedValidators bounds trusted_validator_group.validators.
+	MaxTrustedValidators = 100
+)
+
 var decScale = new(big.Int).Exp(big.NewInt(10), big.NewInt(math.LegacyPrecision), nil)
 
 // TruncP returns trunc_p(x) = ⌊x / 10^(base_decimals − p)⌋ × 10^(base_decimals − p)
@@ -41,6 +60,12 @@ func BaseAmount(b BaseSchedule, day, baseDecimals, precision uint32) (math.Int, 
 	if err := validateBase(b); err != nil {
 		return math.Int{}, err
 	}
+	return baseAmount(b, day, baseDecimals, precision)
+}
+
+// baseAmount is BaseAmount for a schedule the caller has already validated.
+// An unvalidated schedule can divide by zero here.
+func baseAmount(b BaseSchedule, day, baseDecimals, precision uint32) (math.Int, error) {
 	if day < b.OriginDay {
 		return math.Int{}, ErrInvalidLimitRule.Wrapf("day %d is before origin_day %d", day, b.OriginDay)
 	}
@@ -98,10 +123,14 @@ func ComputeAllocation(rules []LimitRule, day, baseDecimals, precision uint32) (
 	if !ok {
 		return Allocation{}, ErrInvalidLimitRule.Wrapf("no limit rule applies to day %d", day)
 	}
+	// Validated here, once, even though stored rules were validated when
+	// they were written: this runs at the start of a block, where a nil share
+	// or a zero divisor would stop the chain instead of failing a
+	// transaction.
 	if err := ValidateLimitRule(rule); err != nil {
 		return Allocation{}, err
 	}
-	amount, err := BaseAmount(rule.Base, day, baseDecimals, precision)
+	amount, err := baseAmount(rule.Base, day, baseDecimals, precision)
 	if err != nil {
 		return Allocation{}, err
 	}
@@ -176,6 +205,12 @@ func ValidateLimitRule(r LimitRule) error {
 	if len(r.Shares) == 0 {
 		return ErrInvalidLimitRule.Wrap("a limit rule needs at least one share")
 	}
+	if len(r.Shares) > MaxSharesPerRule {
+		return ErrInvalidLimitRule.Wrapf("%d shares, more than %d", len(r.Shares), MaxSharesPerRule)
+	}
+	if len(r.RewardTypeLimits) > MaxRewardTypeLimitsPerRule {
+		return ErrInvalidLimitRule.Wrapf("%d reward-type limits, more than %d", len(r.RewardTypeLimits), MaxRewardTypeLimitsPerRule)
+	}
 	for i, s := range r.Shares {
 		if !validShare(s) {
 			return ErrInvalidLimitRule.Wrapf("share %d (%s) is outside (0, 1]", i, s)
@@ -199,6 +234,9 @@ func ValidateLimitRule(r LimitRule) error {
 		if len(l.RewardTypes) == 0 {
 			return ErrInvalidLimitRule.Wrapf("reward-type limit %q names no reward types", l.Id)
 		}
+		if len(l.RewardTypes) > MaxRewardTypesPerLimit {
+			return ErrInvalidLimitRule.Wrapf("reward-type limit %q names %d reward types, more than %d", l.Id, len(l.RewardTypes), MaxRewardTypesPerLimit)
+		}
 		for _, rt := range l.RewardTypes {
 			if err := ValidateRewardTypeID(rt); err != nil {
 				return ErrInvalidLimitRule.Wrapf("reward-type limit %q: %v", l.Id, err)
@@ -221,6 +259,9 @@ func ValidateLimitRule(r LimitRule) error {
 func ValidateLimitRules(startDay uint32, rules []LimitRule) error {
 	if len(rules) == 0 {
 		return ErrInvalidLimitRule.Wrap("a distribution type needs at least one limit rule")
+	}
+	if len(rules) > MaxLimitRulesPerType {
+		return ErrInvalidLimitRule.Wrapf("%d limit rules, more than %d", len(rules), MaxLimitRulesPerType)
 	}
 	if rules[0].FromDay > startDay {
 		return ErrInvalidLimitRule.Wrapf("first rule's from_day %d is after start_day %d", rules[0].FromDay, startDay)
@@ -318,8 +359,15 @@ func CheckCrossTypeLimits(types []DistributionType) error {
 			sums[key].Add(sums[key], prod)
 			members[key] = append(members[key], t.Id)
 		}
-		for key, s := range sums {
-			if s.Cmp(one) > 0 {
+		// Sorted, so when several groups are over the error always names the
+		// same one.
+		keys := make([]string, 0, len(sums))
+		for key := range sums {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			if s := sums[key]; s.Cmp(one) > 0 {
 				return ErrInvalidLimitRule.Wrapf("from day %d (%s), types %v sharing one base sum their shares to %s, over 1",
 					d, DateFromDay(d), members[key], s.FloatString(18))
 			}
