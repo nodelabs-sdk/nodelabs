@@ -2,6 +2,7 @@ package types_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -257,6 +258,12 @@ func TestListMaximums(t *testing.T) {
 		r.RewardTypeLimits = []types.RewardTypeLimit{l}
 		return r
 	}
+	longID := rule(100)
+	longID.RewardTypeLimits = []types.RewardTypeLimit{{Id: strings.Repeat("a", types.MaxNameBytes), Share: dec("0.5"), RewardTypes: []string{"rt.0"}}}
+	require.NoError(t, types.ValidateLimitRule(longID))
+	longID.RewardTypeLimits[0].Id += "a"
+	require.ErrorIs(t, types.ValidateLimitRule(longID), types.ErrInvalidLimitRule)
+
 	require.NoError(t, types.ValidateLimitRule(covered(types.MaxRewardTypesPerLimit)))
 	require.ErrorIs(t, types.ValidateLimitRule(covered(types.MaxRewardTypesPerLimit+1)), types.ErrInvalidLimitRule)
 

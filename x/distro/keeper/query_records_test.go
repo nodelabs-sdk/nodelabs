@@ -1,0 +1,150 @@
+package keeper_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+	"github.com/cosmos/cosmos-sdk/types/query"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// Every stage 2 query, on a chain that has recorded 2026-11-14 to 11-16
+// (DV2.R25, DV2.R30, DV2.R34, DV2.R45, DV2.R49, DV2.R69, DV2.R70).
+func TestRecordQueries(t *testing.T) {
+	f := lifecycle(t)
+	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
+	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
+	block(t, f, 12, at(t, "2026-11-16T00:00:01Z"))
+	block(t, f, 13, at(t, "2026-11-17T00:00:01Z"))
+	_, err := newMsgServer(f).RegisterRewardType(f.Ctx, &types.MsgRegisterRewardType{Authority: f.Authority,
+		Id: "network.node.trust", DistributionType: "network", ClaimRule: noneRule()})
+	require.NoError(t, err)
+	// One distribution moves on, as a later stage would move it.
+	moved := distributionOf(t, f, "network", "2026-11-14")
+	moved.Status = types.StatusApproved
+	require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, joinKey(moved), moved))
+	q := queryServer(f)
+
+	dt, err := q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "network"})
+	require.NoError(t, err)
+	require.Equal(t, "network", dt.Entry.DistributionType.Id)
+	require.Equal(t, "network", dt.Entry.State.DistributionType)
+	_, err = q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "other"})
+	requireRegistered(t, err, types.ErrUnknownDistributionType)
+	dts, err := q.DistributionTypes(f.Ctx, &types.QueryDistributionTypesRequest{Pagination: &query.PageRequest{Limit: 1}})
+	require.NoError(t, err)
+	require.Len(t, dts.Entries, 1)
+	require.Equal(t, "network", dts.Entries[0].DistributionType.Id)
+	require.NotEmpty(t, dts.Pagination.NextKey)
+
+	rt, err := q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Id: "network.node.trust"})
+	require.NoError(t, err)
+	require.Equal(t, "network", rt.RewardType.DistributionType)
+	_, err = q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Id: "x"})
+	requireRegistered(t, err, types.ErrRewardTypeNotFound)
+	rts, err := q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{DistributionType: "staking"})
+	require.NoError(t, err)
+	require.Empty(t, rts.RewardTypes)
+	rts, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{})
+	require.NoError(t, err)
+	require.Len(t, rts.RewardTypes, 1)
+
+	av, err := q.AlgorithmVersion(f.Ctx, &types.QueryAlgorithmVersionRequest{Version: 1})
+	require.NoError(t, err)
+	require.Equal(t, uint32(8), av.AlgorithmVersion.Precision)
+	_, err = q.AlgorithmVersion(f.Ctx, &types.QueryAlgorithmVersionRequest{Version: 2})
+	requireRegistered(t, err, types.ErrAlgorithmVersionNotFound)
+	avs, err := q.AlgorithmVersions(f.Ctx, &types.QueryAlgorithmVersionsRequest{})
+	require.NoError(t, err)
+	require.Len(t, avs.AlgorithmVersions, 1)
+	active, err := q.ActiveAlgorithmVersion(f.Ctx, &types.QueryActiveAlgorithmVersionRequest{Day: "2026-11-14"})
+	require.NoError(t, err)
+	require.Equal(t, uint32(1), active.AlgorithmVersion.Version)
+	_, err = q.ActiveAlgorithmVersion(f.Ctx, &types.QueryActiveAlgorithmVersionRequest{Day: "2026-09-30"})
+	requireRegistered(t, err, types.ErrAlgorithmVersionNotFound)
+	_, err = q.ActiveAlgorithmVersion(f.Ctx, &types.QueryActiveAlgorithmVersionRequest{Day: "nope"})
+	requireRegistered(t, err, types.ErrInvalidDate)
+
+	_, err = q.Allocation(f.Ctx, &types.QueryAllocationRequest{DistributionType: "network", Day: "2026-11-13"})
+	requireRegistered(t, err, types.ErrDistributionNotFound) // passed without one
+	_, err = q.Allocation(f.Ctx, &types.QueryAllocationRequest{DistributionType: "other", Day: "2026-11-20"})
+	requireRegistered(t, err, types.ErrUnknownDistributionType)
+
+	snap, err := q.Snapshot(f.Ctx, &types.QuerySnapshotRequest{Day: "2026-11-15"})
+	require.NoError(t, err)
+	require.Equal(t, int64(11), snap.Snapshot.SnapshotHeight)
+	_, err = q.Snapshot(f.Ctx, &types.QuerySnapshotRequest{Day: "2026-11-13"})
+	requireRegistered(t, err, sdkerrors.ErrNotFound)
+	snaps, err := q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{})
+	require.NoError(t, err)
+	require.Len(t, snaps.Snapshots, 3)
+	snaps, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDay: "2026-11-15", ToDay: "2026-11-15"})
+	require.NoError(t, err)
+	require.Len(t, snaps.Snapshots, 1)
+	require.Equal(t, "2026-11-15", snaps.Snapshots[0].Date)
+	_, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDay: "15/11/2026"})
+	requireRegistered(t, err, types.ErrInvalidDate)
+
+	d, err := q.Distribution(f.Ctx, &types.QueryDistributionRequest{DistributionType: "staking", Day: "2026-11-16"})
+	require.NoError(t, err)
+	require.Equal(t, types.StatusVoting, d.Distribution.Status)
+	_, err = q.Distribution(f.Ctx, &types.QueryDistributionRequest{DistributionType: "staking", Day: "2026-11-17"})
+	requireRegistered(t, err, types.ErrDistributionNotFound)
+
+	count := func(req *types.QueryDistributionsRequest) int {
+		res, err := q.Distributions(f.Ctx, req)
+		require.NoError(t, err)
+		return len(res.Distributions)
+	}
+	require.Equal(t, 6, count(&types.QueryDistributionsRequest{}))
+	require.Equal(t, 3, count(&types.QueryDistributionsRequest{DistributionType: "network"}))
+	require.Equal(t, 2, count(&types.QueryDistributionsRequest{DistributionType: "network", Status: types.StatusVoting}))
+	require.Equal(t, 1, count(&types.QueryDistributionsRequest{DistributionType: "network", Status: types.StatusApproved}))
+	require.Equal(t, 5, count(&types.QueryDistributionsRequest{Status: types.StatusVoting}))
+	require.Equal(t, 2, count(&types.QueryDistributionsRequest{FromDay: "2026-11-16"}))
+	require.Equal(t, 1, count(&types.QueryDistributionsRequest{DistributionType: "network", Status: types.StatusVoting, ToDay: "2026-11-15"}))
+
+	vd, err := q.VotingDistributions(f.Ctx, &types.QueryVotingDistributionsRequest{})
+	require.NoError(t, err)
+	require.Len(t, vd.Distributions, 5)
+	vd, err = q.VotingDistributions(f.Ctx, &types.QueryVotingDistributionsRequest{DistributionType: "network"})
+	require.NoError(t, err)
+	require.Len(t, vd.Distributions, 2)
+	require.Equal(t, "2026-11-15", types.DateFromDay(vd.Distributions[0].Distribution.Day))
+	require.Equal(t, int64(11), vd.Distributions[0].SnapshotHeight)
+	// Paged through the index, one at a time.
+	page, err := q.VotingDistributions(f.Ctx, &types.QueryVotingDistributionsRequest{DistributionType: "network",
+		Pagination: &query.PageRequest{Limit: 1}})
+	require.NoError(t, err)
+	require.Len(t, page.Distributions, 1)
+	page, err = q.VotingDistributions(f.Ctx, &types.QueryVotingDistributionsRequest{DistributionType: "network",
+		Pagination: &query.PageRequest{Limit: 1, Key: page.Pagination.NextKey}})
+	require.NoError(t, err)
+	require.Len(t, page.Distributions, 1)
+	require.Equal(t, "2026-11-16", types.DateFromDay(page.Distributions[0].Distribution.Day))
+	require.Empty(t, page.Pagination.NextKey)
+
+	// Every handler that reads its request refuses a nil one.
+	for name, call := range map[string]func() error{
+		"DistributionType":       func() error { _, err := q.DistributionType(f.Ctx, nil); return err },
+		"DistributionTypes":      func() error { _, err := q.DistributionTypes(f.Ctx, nil); return err },
+		"RewardType":             func() error { _, err := q.RewardType(f.Ctx, nil); return err },
+		"RewardTypes":            func() error { _, err := q.RewardTypes(f.Ctx, nil); return err },
+		"AlgorithmVersion":       func() error { _, err := q.AlgorithmVersion(f.Ctx, nil); return err },
+		"AlgorithmVersions":      func() error { _, err := q.AlgorithmVersions(f.Ctx, nil); return err },
+		"ActiveAlgorithmVersion": func() error { _, err := q.ActiveAlgorithmVersion(f.Ctx, nil); return err },
+		"Allocation":             func() error { _, err := q.Allocation(f.Ctx, nil); return err },
+		"Snapshot":               func() error { _, err := q.Snapshot(f.Ctx, nil); return err },
+		"Snapshots":              func() error { _, err := q.Snapshots(f.Ctx, nil); return err },
+		"Distribution":           func() error { _, err := q.Distribution(f.Ctx, nil); return err },
+		"Distributions":          func() error { _, err := q.Distributions(f.Ctx, nil); return err },
+		"VotingDistributions":    func() error { _, err := q.VotingDistributions(f.Ctx, nil); return err },
+	} {
+		require.Equal(t, codes.InvalidArgument, status.Code(call()), name)
+	}
+}

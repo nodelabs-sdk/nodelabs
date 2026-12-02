@@ -3,6 +3,14 @@
 # Single-node local testnet for nodelabsd.
 # Usage: ./scripts/testnet.sh [-y]
 #   -y   Overwrite existing chain data without prompt
+#
+# Environment:
+#   GENESIS_TIME  Optional RFC 3339 UTC time, e.g. 2026-12-01T23:59:50Z, for
+#                 the chain's genesis and so its first block. A time before
+#                 the last midnight makes the second block cross it, and the
+#                 distro module then records those days and creates their
+#                 distributions at once, as after a halt, instead of at the
+#                 next real midnight UTC.
 
 set -e
 
@@ -188,6 +196,53 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
     { "grantee": "'"$LICENSES_OWNER"'", "action": "wallet.create",   "scope": "" },
     { "grantee": "'"$LICENSES_OWNER"'", "action": "nodetype.create", "scope": "" }
   ]' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+
+  # Distro V2. Configured so each distribution type gets a distribution for
+  # every UTC day from the genesis day on, created in the first block after
+  # the day ends: the two settings with no default (challenge_bond,
+  # reward_denom), base_decimals, algorithm version 1 and two types on TSC's
+  # base schedule, network (0.80) and staking (0.20), each with its type
+  # state record. A type's start day must not be before the genesis day.
+  if [ -n "$GENESIS_TIME" ]; then
+    jq --arg t "$GENESIS_TIME" '.genesis_time=$t' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  fi
+  GENESIS_TIME_VALUE=$(jq -r '.genesis_time' "$GENESIS")
+  DISTRO_START_DAY=$(jq -r '.genesis_time | sub("\\.[0-9]+"; "") | fromdateiso8601 / 86400 | floor' "$GENESIS")
+  jq --arg owner "$LICENSES_OWNER" --arg denom "$DENOM" --arg time "$GENESIS_TIME_VALUE" --argjson start "$DISTRO_START_DAY" '
+    def tsc_type($id; $share): {
+      "id": $id,
+      "description": ("Local testnet " + $id + " rewards"),
+      "start_day": $start,
+      "limit_rules": [{
+        "from_day": $start,
+        "base": {
+          "origin_day": $start,
+          "cycle_amount": "10500000000000000000000000",
+          "cycle_days": 1461,
+          "decay_numerator": "1",
+          "decay_denominator": "2"
+        },
+        "shares": [$share],
+        "reward_type_limits": []
+      }],
+      "enabled": true,
+      "registered_at": $time
+    };
+    .app_state["distro"]["params"]["owner"] = $owner
+    | .app_state["distro"]["params"]["challenge_bond"] = {"denom": $denom, "amount": "1000000000000000000000"}
+    | .app_state["distro"]["params"]["reward_denom"] = $denom
+    | .app_state["distro"]["emission_settings"]["base_decimals"] = 18
+    | .app_state["distro"]["algorithm_versions"] = [{
+        "version": 1,
+        "change_description": "Local testnet algorithm",
+        "precision": 8,
+        "activation_day": $start,
+        "registered_height": "0",
+        "registered_time": $time
+      }]
+    | .app_state["distro"]["distribution_types"] = [tsc_type("network"; "0.800000000000000000"), tsc_type("staking"; "0.200000000000000000")]
+    | .app_state["distro"]["type_states"] = [{"distribution_type": "network"}, {"distribution_type": "staking"}]
+  ' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
   # Block gas limit
   jq '.consensus.params.block.max_gas="10000000"' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"

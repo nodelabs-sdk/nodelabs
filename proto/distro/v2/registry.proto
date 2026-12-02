@@ -72,7 +72,8 @@ message DistributionType {
   uint32 start_day = 3;
   // limit_rules are the type's limit rules, in increasing from_day order.
   repeated LimitRule limit_rules = 4 [(gogoproto.nullable) = false];
-  // enabled is whether new distributions of the type are created.
+  // enabled is whether new distributions of the type are created. A type is
+  // registered enabled; MsgDisableDistributionType turns it off for good.
   bool enabled = 5;
   // registered_at is the block time of registration.
   google.protobuf.Timestamp registered_at = 6 [

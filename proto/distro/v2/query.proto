@@ -3,15 +3,20 @@ package distro.v2;
 
 import "access/v1/access.proto";
 import "cosmos/base/query/v1beta1/pagination.proto";
+import "amino/amino.proto";
 import "cosmos_proto/cosmos.proto";
+import "distro/v2/distribution.proto";
 import "distro/v2/params.proto";
+import "distro/v2/registry.proto";
 import "gogoproto/gogo.proto";
 import "google/api/annotations.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
 // Query is the distro module's query service. Stage 1 carries params, access
-// and emission settings; later stages add theirs.
+// and emission settings; stage 2 adds the registries, snapshots,
+// distributions and allocations; later stages add theirs. Every day in a
+// request is a YYYY-MM-DD date (DV2.R59).
 service Query {
   // Params queries the module parameters, including the owner.
   rpc Params(QueryParamsRequest) returns (QueryParamsResponse) {
@@ -50,6 +55,79 @@ service Query {
   // EmissionSettings queries the emission settings.
   rpc EmissionSettings(QueryEmissionSettingsRequest) returns (QueryEmissionSettingsResponse) {
     option (google.api.http).get = "/nodelabs/distro/emission_settings";
+  }
+
+  // DistributionType queries one distribution type with its type state
+  // (DV2.R25).
+  rpc DistributionType(QueryDistributionTypeRequest) returns (QueryDistributionTypeResponse) {
+    option (google.api.http).get = "/nodelabs/distro/distribution_types/{id}";
+  }
+
+  // DistributionTypes queries every distribution type with its type state
+  // (DV2.R25).
+  rpc DistributionTypes(QueryDistributionTypesRequest) returns (QueryDistributionTypesResponse) {
+    option (google.api.http).get = "/nodelabs/distro/distribution_types";
+  }
+
+  // RewardType queries one reward type (DV2.R30).
+  rpc RewardType(QueryRewardTypeRequest) returns (QueryRewardTypeResponse) {
+    option (google.api.http).get = "/nodelabs/distro/reward_types/{id}";
+  }
+
+  // RewardTypes queries the reward types, optionally of one distribution
+  // type (DV2.R30).
+  rpc RewardTypes(QueryRewardTypesRequest) returns (QueryRewardTypesResponse) {
+    option (google.api.http).get = "/nodelabs/distro/reward_types";
+  }
+
+  // AlgorithmVersion queries one algorithm version (DV2.R34).
+  rpc AlgorithmVersion(QueryAlgorithmVersionRequest) returns (QueryAlgorithmVersionResponse) {
+    option (google.api.http).get = "/nodelabs/distro/algorithm_versions/{version}";
+  }
+
+  // AlgorithmVersions queries every algorithm version (DV2.R34).
+  rpc AlgorithmVersions(QueryAlgorithmVersionsRequest) returns (QueryAlgorithmVersionsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/algorithm_versions";
+  }
+
+  // ActiveAlgorithmVersion queries the version active for a day, with its
+  // precision (DV2.R34).
+  rpc ActiveAlgorithmVersion(QueryActiveAlgorithmVersionRequest) returns (QueryActiveAlgorithmVersionResponse) {
+    option (google.api.http).get = "/nodelabs/distro/active_algorithm_version/{day}";
+  }
+
+  // Allocation queries an existing distribution's stored allocation, or the
+  // allocation a future day would get under the current rules (DV2.R45).
+  rpc Allocation(QueryAllocationRequest) returns (QueryAllocationResponse) {
+    option (google.api.http).get = "/nodelabs/distro/allocation/{distribution_type}/{day}";
+  }
+
+  // Snapshot queries one day's snapshot record (DV2.R49).
+  rpc Snapshot(QuerySnapshotRequest) returns (QuerySnapshotResponse) {
+    option (google.api.http).get = "/nodelabs/distro/snapshots/{day}";
+  }
+
+  // Snapshots queries the snapshot records, optionally within a day range
+  // (DV2.R49).
+  rpc Snapshots(QuerySnapshotsRequest) returns (QuerySnapshotsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/snapshots";
+  }
+
+  // Distribution queries one distribution's full record (DV2.R69).
+  rpc Distribution(QueryDistributionRequest) returns (QueryDistributionResponse) {
+    option (google.api.http).get = "/nodelabs/distro/distributions/{distribution_type}/{day}";
+  }
+
+  // Distributions queries distributions, optionally by type, status and day
+  // range (DV2.R70).
+  rpc Distributions(QueryDistributionsRequest) returns (QueryDistributionsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/distributions";
+  }
+
+  // VotingDistributions queries every VOTING distribution, optionally of one
+  // type, with its snapshot height (DV2.R70).
+  rpc VotingDistributions(QueryVotingDistributionsRequest) returns (QueryVotingDistributionsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/voting_distributions";
   }
 }
 
@@ -145,4 +223,223 @@ message QueryEmissionSettingsRequest {}
 message QueryEmissionSettingsResponse {
   // emission_settings are the current emission settings.
   EmissionSettings emission_settings = 1 [(gogoproto.nullable) = false];
+}
+
+// DistributionTypeEntry is a distribution type with its type state.
+message DistributionTypeEntry {
+  // distribution_type is the registry record.
+  DistributionType distribution_type = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // state is the type state: pause flag, resume delay and stale count.
+  TypeState state = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// QueryDistributionTypeRequest is the request type for Query/DistributionType.
+message QueryDistributionTypeRequest {
+  // id is the distribution type.
+  string id = 1;
+}
+
+// QueryDistributionTypeResponse is the response type for Query/DistributionType.
+message QueryDistributionTypeResponse {
+  // entry is the type with its state.
+  DistributionTypeEntry entry = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryDistributionTypesRequest is the request type for Query/DistributionTypes.
+message QueryDistributionTypesRequest {
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 1;
+}
+
+// QueryDistributionTypesResponse is the response type for Query/DistributionTypes.
+message QueryDistributionTypesResponse {
+  // entries are the types with their states, in id order.
+  repeated DistributionTypeEntry entries = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryRewardTypeRequest is the request type for Query/RewardType.
+message QueryRewardTypeRequest {
+  // id is the reward type.
+  string id = 1;
+}
+
+// QueryRewardTypeResponse is the response type for Query/RewardType.
+message QueryRewardTypeResponse {
+  // reward_type is the record, with its metadata fields in registered order.
+  RewardType reward_type = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryRewardTypesRequest is the request type for Query/RewardTypes.
+message QueryRewardTypesRequest {
+  // distribution_type, when set, selects that type's reward types.
+  string distribution_type = 1;
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 2;
+}
+
+// QueryRewardTypesResponse is the response type for Query/RewardTypes.
+message QueryRewardTypesResponse {
+  // reward_types are the records, in id order.
+  repeated RewardType reward_types = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryAlgorithmVersionRequest is the request type for Query/AlgorithmVersion.
+message QueryAlgorithmVersionRequest {
+  // version is the version number.
+  uint32 version = 1;
+}
+
+// QueryAlgorithmVersionResponse is the response type for Query/AlgorithmVersion.
+message QueryAlgorithmVersionResponse {
+  // algorithm_version is the record.
+  AlgorithmVersion algorithm_version = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryAlgorithmVersionsRequest is the request type for Query/AlgorithmVersions.
+message QueryAlgorithmVersionsRequest {
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 1;
+}
+
+// QueryAlgorithmVersionsResponse is the response type for Query/AlgorithmVersions.
+message QueryAlgorithmVersionsResponse {
+  // algorithm_versions are the records, in version order.
+  repeated AlgorithmVersion algorithm_versions = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryActiveAlgorithmVersionRequest is the request type for Query/ActiveAlgorithmVersion.
+message QueryActiveAlgorithmVersionRequest {
+  // day is the date, YYYY-MM-DD.
+  string day = 1;
+}
+
+// QueryActiveAlgorithmVersionResponse is the response type for
+// Query/ActiveAlgorithmVersion: the version active for the day, whose
+// precision is the p used for it.
+message QueryActiveAlgorithmVersionResponse {
+  // algorithm_version is the active version's record.
+  AlgorithmVersion algorithm_version = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryAllocationRequest is the request type for Query/Allocation.
+message QueryAllocationRequest {
+  // distribution_type is the type.
+  string distribution_type = 1;
+  // day is the date, YYYY-MM-DD.
+  string day = 2;
+}
+
+// QueryAllocationResponse is the response type for Query/Allocation.
+message QueryAllocationResponse {
+  // allocation is the limit, in base units.
+  string allocation = 1 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // reward_type_limits are the reward-type limits within it.
+  repeated RewardTypeLimitAmount reward_type_limits = 2 [(gogoproto.nullable) = false];
+  // prospective is true when no distribution exists yet and the figures are
+  // what the day would get under the current rules and registry. They can
+  // still change before the day's distribution is created.
+  bool prospective = 3;
+}
+
+// QuerySnapshotRequest is the request type for Query/Snapshot.
+message QuerySnapshotRequest {
+  // day is the date, YYYY-MM-DD.
+  string day = 1;
+}
+
+// QuerySnapshotResponse is the response type for Query/Snapshot.
+message QuerySnapshotResponse {
+  // snapshot is the record.
+  Snapshot snapshot = 1 [(gogoproto.nullable) = false];
+}
+
+// QuerySnapshotsRequest is the request type for Query/Snapshots.
+message QuerySnapshotsRequest {
+  // from_day, when set, is the first date included, YYYY-MM-DD.
+  string from_day = 1;
+  // to_day, when set, is the last date included, YYYY-MM-DD.
+  string to_day = 2;
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 3;
+}
+
+// QuerySnapshotsResponse is the response type for Query/Snapshots.
+message QuerySnapshotsResponse {
+  // snapshots are the records, in day order.
+  repeated Snapshot snapshots = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryDistributionRequest is the request type for Query/Distribution.
+message QueryDistributionRequest {
+  // distribution_type is the type.
+  string distribution_type = 1;
+  // day is the date, YYYY-MM-DD.
+  string day = 2;
+}
+
+// QueryDistributionResponse is the response type for Query/Distribution.
+message QueryDistributionResponse {
+  // distribution is the full record.
+  Distribution distribution = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryDistributionsRequest is the request type for Query/Distributions.
+// Every filter is optional.
+message QueryDistributionsRequest {
+  // distribution_type, when set, selects one type.
+  string distribution_type = 1;
+  // status, when not UNSPECIFIED, selects one status.
+  DistributionStatus status = 2;
+  // from_day, when set, is the first date included, YYYY-MM-DD.
+  string from_day = 3;
+  // to_day, when set, is the last date included, YYYY-MM-DD.
+  string to_day = 4;
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 5;
+}
+
+// QueryDistributionsResponse is the response type for Query/Distributions.
+message QueryDistributionsResponse {
+  // distributions are the records, in (type, day) order.
+  repeated Distribution distributions = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// VotingDistribution is a VOTING distribution with its snapshot height.
+message VotingDistribution {
+  // distribution is the full record: round, approve_after, paused and stale
+  // among it.
+  Distribution distribution = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // snapshot_height is the recorded snapshot height of its day.
+  int64 snapshot_height = 2;
+}
+
+// QueryVotingDistributionsRequest is the request type for Query/VotingDistributions.
+message QueryVotingDistributionsRequest {
+  // distribution_type, when set, selects one type.
+  string distribution_type = 1;
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 2;
+}
+
+// QueryVotingDistributionsResponse is the response type for Query/VotingDistributions.
+message QueryVotingDistributionsResponse {
+  // distributions are the VOTING distributions, in (type, day) order.
+  repeated VotingDistribution distributions = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }

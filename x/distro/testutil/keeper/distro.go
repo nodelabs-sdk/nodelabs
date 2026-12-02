@@ -24,12 +24,14 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// Fixture is a distro keeper with a fresh authority. No owner is set.
+// Fixture is a distro keeper with a fresh authority. No owner is set. Store
+// is the multistore under Ctx, for tests that trace store access.
 type Fixture struct {
 	Keeper    keeper.Keeper
 	Ctx       sdk.Context
 	Authority string
 	Cdc       codec.Codec
+	Store     storetypes.CommitMultiStore
 }
 
 // NewFixture builds the fixture.
@@ -47,5 +49,5 @@ func NewFixture(t testing.TB) *Fixture {
 	authority := sample.AccAddress()
 	k := keeper.NewKeeper(cdc, runtime.NewKVStoreService(key), log.NewNopLogger(), authority)
 	ctx := sdk.NewContext(ms, tmproto.Header{}, false, log.NewNopLogger())
-	return &Fixture{Keeper: k, Ctx: ctx, Authority: authority, Cdc: cdc}
+	return &Fixture{Keeper: k, Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms}
 }

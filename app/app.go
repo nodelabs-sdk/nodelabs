@@ -132,6 +132,9 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/docs"
 	"github.com/nodelabs-sdk/nodelabs/feeexempt"
 	feeexemptante "github.com/nodelabs-sdk/nodelabs/feeexempt/ante"
+	distro "github.com/nodelabs-sdk/nodelabs/x/distro"
+	distrokeeper "github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
+	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 	license "github.com/nodelabs-sdk/nodelabs/x/license"
 	licensekeeper "github.com/nodelabs-sdk/nodelabs/x/license/keeper"
 	licenseprecompile "github.com/nodelabs-sdk/nodelabs/x/license/precompile"
@@ -214,6 +217,7 @@ type NodelabsApp struct {
 	// Custom module keepers
 	LicenseKeeper licensekeeper.Keeper
 	NetworkKeeper networkkeeper.Keeper
+	DistroKeeper  distrokeeper.Keeper
 
 	// FeeExemptGate decides which transactions are zero-fee. It is built
 	// once from this app's fee-exemption options and every module's
@@ -272,6 +276,7 @@ func NewApp(
 		// Custom module store keys
 		licensetypes.StoreKey,
 		networktypes.StoreKey,
+		distrotypes.StoreKey,
 	)
 
 	tkeys := storetypes.NewTransientStoreKeys(evmtypes.TransientKey, feemarkettypes.TransientKey)
@@ -307,7 +312,7 @@ func NewApp(
 	// add keepers
 	app.AccountKeeper = authkeeper.NewAccountKeeper(
 		appCodec, runtime.NewKVStoreService(keys[authtypes.StoreKey]),
-		authtypes.ProtoBaseAccount, evmconfig.GetMaccPerms(),
+		authtypes.ProtoBaseAccount, moduleAccountPermissions(),
 		evmaddress.NewEvmCodec(sdk.GetConfig().GetBech32AccountAddrPrefix()),
 		sdk.GetConfig().GetBech32AccountAddrPrefix(),
 		authAddr,
@@ -317,7 +322,7 @@ func NewApp(
 		appCodec,
 		runtime.NewKVStoreService(keys[banktypes.StoreKey]),
 		app.AccountKeeper,
-		evmconfig.BlockedAddresses(),
+		blockedAddresses(),
 		authAddr,
 		logger,
 	)
@@ -491,6 +496,16 @@ func NewApp(
 		panic(fmt.Sprintf("failed to build the fee-exemption gate: %s", err))
 	}
 
+	// The distro module reads no other keeper yet: voting, tallies,
+	// challenges and claims, which do, arrive in later stages. Its module
+	// account (Minter, Burner) is declared in moduleAccountPermissions.
+	app.DistroKeeper = distrokeeper.NewKeeper(
+		appCodec,
+		runtime.NewKVStoreService(keys[distrotypes.StoreKey]),
+		logger,
+		authAddr,
+	)
+
 	// Set up EVM keeper
 	tracer := cast.ToString(appOpts.Get(srvflags.EVMTracer))
 
@@ -624,6 +639,7 @@ func NewApp(
 		// Custom modules
 		license.NewAppModule(appCodec, app.LicenseKeeper),
 		network.NewAppModule(appCodec, app.NetworkKeeper),
+		distro.NewAppModule(appCodec, app.DistroKeeper),
 	)
 
 	app.BasicModuleManager = module.NewBasicManagerFromManager(
@@ -638,12 +654,13 @@ func NewApp(
 	app.BasicModuleManager.RegisterLegacyAminoCodec(legacyAmino)
 	app.BasicModuleManager.RegisterInterfaces(interfaceRegistry)
 
-	// NOTE: upgrade module is required to be prioritized
-	app.ModuleManager.SetOrderPreBlockers(
-		upgradetypes.ModuleName,
-		authtypes.ModuleName,
-		evmtypes.ModuleName,
-	)
+	// NOTE: upgrade module is required to be prioritized, and distro must
+	// come straight after it so its snapshots see the state the previous
+	// block left (DV2.R52). The app refuses to start otherwise (DV2.R281).
+	app.ModuleManager.SetOrderPreBlockers(preBlockerOrder...)
+	if err := distro.CheckPreBlockerOrder(app.ModuleManager.OrderPreBlockers); err != nil {
+		panic(err)
+	}
 
 	app.ModuleManager.SetOrderBeginBlockers(
 		minttypes.ModuleName,
@@ -687,6 +704,7 @@ func NewApp(
 		// keeper.
 		licensetypes.ModuleName,
 		networktypes.ModuleName,
+		distrotypes.ModuleName,
 		genutiltypes.ModuleName, evidencetypes.ModuleName, authz.ModuleName,
 		feegrant.ModuleName, upgradetypes.ModuleName, vestingtypes.ModuleName,
 	}
@@ -776,6 +794,33 @@ func checkFeeExemptHandlers(gate *feeexemptante.Gate, router *baseapp.MsgService
 		}
 	}
 	return nil
+}
+
+// preBlockerOrder is the PreBlocker order: x/upgrade, then distro
+// immediately after it (DV2.R52), then the rest.
+var preBlockerOrder = []string{
+	upgradetypes.ModuleName,
+	distrotypes.ModuleName,
+	authtypes.ModuleName,
+	evmtypes.ModuleName,
+}
+
+// moduleAccountPermissions are the module account permissions: Cosmos EVM's,
+// and the distro module's Minter (rewards are minted on claim) and Burner
+// (a slashed challenge bond may be burned) (DV2.R237).
+func moduleAccountPermissions() map[string][]string {
+	perms := evmconfig.GetMaccPerms()
+	perms[distrotypes.ModuleName] = []string{authtypes.Minter, authtypes.Burner}
+	return perms
+}
+
+// blockedAddresses are the addresses that cannot receive funds through the
+// bank module: Cosmos EVM's, which cover its module accounts and
+// precompiles, and the distro module account.
+func blockedAddresses() map[string]bool {
+	blocked := evmconfig.BlockedAddresses()
+	blocked[authtypes.NewModuleAddress(distrotypes.ModuleName).String()] = true
+	return blocked
 }
 
 func (app *NodelabsApp) setAnteHandler(txConfig client.TxConfig, maxGasWanted uint64) {

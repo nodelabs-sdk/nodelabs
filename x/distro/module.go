@@ -3,6 +3,7 @@ package distro
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/grpc-ecosystem/grpc-gateway/runtime"
 	"github.com/spf13/cobra"
@@ -10,6 +11,7 @@ import (
 	abci "github.com/cometbft/cometbft/abci/types"
 
 	"cosmossdk.io/client/v2/autocli"
+	"cosmossdk.io/core/appmodule"
 	errorsmod "cosmossdk.io/errors"
 
 	"github.com/cosmos/cosmos-sdk/client"
@@ -31,14 +33,15 @@ var (
 	_ module.AppModuleGenesis = AppModule{}
 	_ module.AppModule        = AppModule{}
 
+	_ appmodule.HasPreBlocker  = AppModule{}
 	_ autocli.HasAutoCLIConfig = AppModule{}
 )
 
 // AppModuleBasic is the module's basic part.
 type AppModuleBasic struct{ cdc codec.Codec }
 
-// AppModule is the distro module. Stage 1 has no PreBlocker and no
-// EndBlocker; block processing arrives in stage 2.
+// AppModule is the distro module. All of its block work runs in its
+// PreBlocker; it has no BeginBlocker and no EndBlocker (DV2.R58).
 type AppModule struct {
 	AppModuleBasic
 	keeper keeper.Keeper
@@ -111,6 +114,33 @@ func (am AppModule) ExportGenesis(ctx sdk.Context, cdc codec.JSONCodec) json.Raw
 func (am AppModule) RegisterServices(cfg module.Configurator) {
 	types.RegisterMsgServer(cfg.MsgServer(), keeper.NewMsgServerImpl(am.keeper))
 	types.RegisterQueryServer(cfg.QueryServer(), keeper.NewQuerier(am.keeper))
+}
+
+// PreBlock runs the start-of-block step. The app must register it
+// immediately after x/upgrade's: see CheckPreBlockerOrder.
+func (am AppModule) PreBlock(ctx context.Context) (appmodule.ResponsePreBlock, error) {
+	return sdk.ResponsePreBlock{}, am.keeper.PreBlocker(ctx)
+}
+
+// upgradeModuleName is x/upgrade's module name. It is written out rather
+// than imported so this module does not depend on x/upgrade for one string.
+const upgradeModuleName = "upgrade"
+
+// CheckPreBlockerOrder returns an error unless the PreBlocker order starts
+// with x/upgrade and then distro (DV2.R52, DV2.R281). Snapshots must see the
+// state the previous block left: only x/upgrade, whose upgrade handlers call
+// RecordDueSnapshots before migrating (DV2.R284), may run first. An app calls
+// it after SetOrderPreBlockers and refuses to start on an error (O-26).
+func CheckPreBlockerOrder(order []string) error {
+	if len(order) < 2 || order[0] != upgradeModuleName || order[1] != types.ModuleName {
+		return fmt.Errorf("the PreBlocker order must start with %q then %q, got %q", upgradeModuleName, types.ModuleName, order)
+	}
+	for _, name := range order[2:] {
+		if name == types.ModuleName {
+			return fmt.Errorf("%q is listed in the PreBlocker order more than once: %q", types.ModuleName, order)
+		}
+	}
+	return nil
 }
 
 // ConsensusVersion returns the state version.

@@ -45,14 +45,22 @@ func distType(id string) types.DistributionType {
 	}}}
 }
 
-// withTypes sets the distribution types and the state record each must have.
+// withTypes sets the distribution types and the state record each must have,
+// and, when there is none, an algorithm version covering their start days.
 func withTypes(gs *types.GenesisState, ts ...types.DistributionType) {
 	gs.DistributionTypes = ts
 	gs.TypeStates = nil
 	for _, t := range ts {
 		gs.TypeStates = append(gs.TypeStates, types.TypeState{DistributionType: t.Id})
 	}
+	if len(gs.AlgorithmVersions) == 0 {
+		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, ActivationDay: 20000}}
+	}
 }
+
+func newMsgServer(f *keepertest.Fixture) types.MsgServer { return keeper.NewMsgServerImpl(f.Keeper) }
+
+func queryServer(f *keepertest.Fixture) keeper.Querier { return keeper.NewQuerier(f.Keeper) }
 
 // setup returns a fixture with an owner set and the types network and staking
 // registered, as genesis would leave them.
@@ -313,7 +321,7 @@ func TestGenesisRoundTrip(t *testing.T) {
 	require.Equal(t, exported, again)
 
 	// A lifecycle collection this stage cannot import is refused, not dropped.
-	exported.Snapshots = []types.Snapshot{{Day: 1}}
+	exported.Votes = []types.Vote{{}}
 	require.Error(t, exported.Validate())
 	// A scoped grant naming a type absent from genesis is refused.
 	bad := types.DefaultGenesis()
@@ -568,28 +576,25 @@ func TestGenesisValidation(t *testing.T) {
 	gs.EmissionSettings.BaseDecimals = 0
 	require.ErrorIs(t, gs.Validate(), types.ErrInvalidPrecision, "base_decimals left at its default")
 
-	// A limit naming a reward type that is not registered is refused at
-	// genesis, where the whole registry is present.
+	// Genesis applies the rule the messages apply, no stricter: a limit may
+	// name a reward type that is not registered, because a running chain can
+	// be in that state and its export must validate. A reward type that
+	// belongs to another distribution type is still refused.
 	limited := distType("network")
 	limited.LimitRules[0].RewardTypeLimits = []types.RewardTypeLimit{{
 		Id: "trust", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"network.node.trust"},
 	}}
+	gs = base()
+	withTypes(gs, limited, distType("staking"))
+	require.NoError(t, gs.Validate(), "not registered yet")
 	rewardType := types.RewardType{Id: "network.node.trust", DistributionType: "network", Enabled: true,
 		ClaimRule: types.ClaimRule{Kind: types.ClaimRuleKind_CLAIM_RULE_KIND_NONE}}
-	gs = base()
-	withTypes(gs, limited)
-	require.ErrorIs(t, gs.Validate(), types.ErrInvalidLimitRule, "not registered")
 	gs.RewardTypes = []types.RewardType{rewardType}
-	require.NoError(t, gs.Validate())
-	typo := rewardType
-	typo.Id = "network.node.trst"
-	gs.RewardTypes = []types.RewardType{typo}
-	require.ErrorIs(t, gs.Validate(), types.ErrInvalidLimitRule, "a typo is not the registered type")
-
-	// The lenient check, for messages, still lets a reward type come later.
-	none := func(string) (string, bool) { return "", false }
-	require.NoError(t, types.ValidateRewardTypeOwnership("network", limited.LimitRules, none))
-	require.ErrorIs(t, types.ValidateRewardTypeOwnershipStrict("network", limited.LimitRules, none), types.ErrInvalidLimitRule)
+	require.NoError(t, gs.Validate(), "registered under the same type")
+	elsewhere := rewardType
+	elsewhere.DistributionType = "staking"
+	gs.RewardTypes = []types.RewardType{elsewhere}
+	require.ErrorIs(t, gs.Validate(), types.ErrInvalidLimitRule, "registered under another type")
 }
 
 // The module-wide grants are stored under the empty scope and can be listed
@@ -619,7 +624,10 @@ func TestGrantsByEmptyScope(t *testing.T) {
 // store and through genesis.
 func TestNextDueTimeRoundTrip(t *testing.T) {
 	f, _, _ := setup(t)
-	due := time.Date(2026, 11, 18, 0, 0, 2, 123456789, time.UTC)
+	due := time.Date(2026, 11, 17, 12, 34, 56, 123456789, time.UTC)
+	lastBlock := types.LastBlock{Height: 10, Time: time.Date(2026, 11, 17, 10, 0, 0, 0, time.UTC)}
+	require.NoError(t, f.Keeper.LastBlock.Set(f.Ctx, lastBlock))
+	require.NoError(t, f.Keeper.LastSnapshotDay.Set(f.Ctx, types.LastSnapshotDay{Day: uint32(types.DayOf(lastBlock.Time) - 1)}))
 	require.NoError(t, f.Keeper.NextDueTime.Set(f.Ctx, due))
 	got, err := f.Keeper.NextDueTime.Get(f.Ctx)
 	require.NoError(t, err)
@@ -675,10 +683,10 @@ func TestGenesisLifecycleErrorIsStable(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.ClaimBitmaps = []types.ClaimBitmapChunk{{}}
 	gs.Votes = []types.Vote{{}}
-	gs.Snapshots = []types.Snapshot{{Day: 1}}
+	gs.RootTallies = []types.RootTally{{}}
 	gs.WalletHolds = []types.WalletHold{{}}
 	for i := 0; i < 50; i++ {
-		require.ErrorContains(t, gs.Validate(), "genesis snapshots:")
+		require.ErrorContains(t, gs.Validate(), "genesis votes:")
 	}
 }
 
@@ -697,6 +705,13 @@ func TestMessageAddressesUseOneError(t *testing.T) {
 		"revoke owner":                &types.MsgRevokeAccess{Owner: "nope", Grantee: good},
 		"revoke grantee":              &types.MsgRevokeAccess{Owner: good, Grantee: "nope"},
 		"emission settings authority": &types.MsgUpdateEmissionSettings{Authority: "nope", EmittedBefore: math.ZeroInt()},
+		"register type authority":     &types.MsgRegisterDistributionType{Authority: "nope"},
+		"update type authority":       &types.MsgUpdateDistributionType{Authority: "nope"},
+		"disable type authority":      &types.MsgDisableDistributionType{Authority: "nope"},
+		"add limit rule authority":    &types.MsgAddLimitRule{Authority: "nope"},
+		"register reward authority":   &types.MsgRegisterRewardType{Authority: "nope"},
+		"update reward authority":     &types.MsgUpdateRewardType{Authority: "nope"},
+		"register version authority":  &types.MsgRegisterAlgorithmVersion{Authority: "nope"},
 	} {
 		requireRegistered(t, msg.ValidateBasic(), types.ErrInvalidAddress)
 		_ = name

@@ -20,11 +20,11 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// Keeper is the distro keeper. Stage 1 holds the settings, access, emission
-// settings, module totals, the registries and the block-processing
-// singletons. Later stages add the lifecycle collections under the prefixes
-// already reserved in types/keys.go, and the other modules' keepers declared
-// in types/expected_keepers.go.
+// Keeper is the distro keeper. It holds the settings, access, emission
+// settings, module totals, the registries, the block-processing singletons,
+// snapshots and distributions. Later stages add the other lifecycle
+// collections under the prefixes already reserved in types/keys.go, and the
+// other modules' keepers declared in types/expected_keepers.go.
 type Keeper struct {
 	cdc    codec.BinaryCodec
 	logger log.Logger
@@ -46,6 +46,11 @@ type Keeper struct {
 	TypeStates        collections.Map[string, types.TypeState]
 	RewardTypes       collections.Map[string, types.RewardType]
 	AlgorithmVersions collections.Map[uint32, types.AlgorithmVersion]
+
+	Snapshots collections.Map[uint32, types.Snapshot]
+	// Distributions is keyed by (type, day) and indexed by (type, status,
+	// day) (DV2.R71).
+	Distributions *collections.IndexedMap[collections.Pair[string, uint32], types.Distribution, DistributionIndexes]
 
 	authority string
 }
@@ -83,6 +88,11 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		TypeStates:        collections.NewMap(sb, types.TypeStatesPrefix, "type_states", collections.StringKey, codec.CollValue[types.TypeState](cdc)),
 		RewardTypes:       collections.NewMap(sb, types.RewardTypesPrefix, "reward_types", collections.StringKey, codec.CollValue[types.RewardType](cdc)),
 		AlgorithmVersions: collections.NewMap(sb, types.AlgorithmVersionsPrefix, "algorithm_versions", collections.Uint32Key, codec.CollValue[types.AlgorithmVersion](cdc)),
+
+		Snapshots: collections.NewMap(sb, types.SnapshotsPrefix, "snapshots", collections.Uint32Key, codec.CollValue[types.Snapshot](cdc)),
+		Distributions: collections.NewIndexedMap(sb, types.DistributionsPrefix, "distributions",
+			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key), codec.CollValue[types.Distribution](cdc),
+			newDistributionIndexes(sb)),
 
 		authority: authority,
 	}
@@ -186,4 +196,35 @@ func (k Keeper) requireOwner(ctx context.Context, signer string) error {
 		return types.ErrUnauthorized.Wrapf("signer %s is not the owner of module %q", signer, types.ModuleName)
 	}
 	return nil
+}
+
+// lastSnapshotDay returns LastSnapshotDay. Before the module's first block it
+// is unset, and the first block will set it to the day before its own
+// (DV2.R50); a block's day is never earlier than this block's, so the day
+// before this block's is returned then. Registrations compare against it, so
+// nothing can be registered for a day the first block will treat as past.
+func (k Keeper) lastSnapshotDay(ctx context.Context) (int64, error) {
+	d, err := k.LastSnapshotDay.Get(ctx)
+	if errors.Is(err, collections.ErrNotFound) {
+		return types.DayOf(sdk.UnwrapSDKContext(ctx).BlockTime()) - 1, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return int64(d.Day), nil
+}
+
+// activeAlgorithmVersion returns the version active for day: the one with
+// the latest activation_day at or before it (DV2.R32). Versions and
+// activation days increase together, so it is the first such version going
+// down from the newest. found is false when no version covers the day.
+func (k Keeper) activeAlgorithmVersion(ctx context.Context, day uint32) (v types.AlgorithmVersion, found bool, err error) {
+	err = k.AlgorithmVersions.Walk(ctx, new(collections.Range[uint32]).Descending(), func(_ uint32, av types.AlgorithmVersion) (bool, error) {
+		if av.ActivationDay <= day {
+			v, found = av, true
+			return true, nil
+		}
+		return false, nil
+	})
+	return v, found, err
 }

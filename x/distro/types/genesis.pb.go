@@ -76,9 +76,10 @@ func (m *LastSnapshotDay) GetDay() uint32 {
 }
 
 // GenesisState is the distro module's complete genesis state (DV2.R232).
-// Stage 1 imports and exports params, grants, emission settings, module
-// totals, the sequences, the block-processing singletons and the registries;
-// the lifecycle lists must be empty until the stage that owns them.
+// Params, grants, emission settings, module totals, the sequences, the
+// block-processing singletons, the registries, snapshots and VOTING
+// distributions are imported and exported; the other lifecycle lists must be
+// empty until the stage that owns them.
 type GenesisState struct {
 	// params are the module parameters, including the owner.
 	Params Params `protobuf:"bytes,1,opt,name=params,proto3" json:"params"`
