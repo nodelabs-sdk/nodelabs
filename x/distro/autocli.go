@@ -17,10 +17,11 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "Grants", Use: "grants", Short: "Query every access grant"},
 				{RpcMethod: "GrantsByGrantee", Use: "grants-by-grantee [grantee]", Short: "Query the grants held by an address",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "grantee"}}},
-				{RpcMethod: "GrantsByScope", Use: "grants-by-scope [scope]", Short: "Query the grants for a distribution type",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "scope"}}},
-				{RpcMethod: "Can", Use: "can [grantee] [action] [scope]", Short: "Check whether a grantee holds an (action, scope) grant",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "grantee"}, {ProtoField: "action"}, {ProtoField: "scope"}}},
+				{RpcMethod: "GrantsByScope", Use: "grants-by-scope", Short: "Query the grants for a distribution type (--scope), or the module-wide grants when --scope is omitted",
+					FlagOptions: map[string]*autocliv1.FlagOptions{"scope": {Usage: "distribution type; omit for the module-wide grants"}}},
+				{RpcMethod: "Can", Use: "can [grantee] [action]", Short: "Check whether a grantee holds an action, for a distribution type (--scope) or module-wide when --scope is omitted",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "grantee"}, {ProtoField: "action"}},
+					FlagOptions:    map[string]*autocliv1.FlagOptions{"scope": {Usage: "distribution type; omit for a module-wide action"}}},
 				{RpcMethod: "EmissionSettings", Use: "emission-settings", Short: "Query the emission settings"},
 			},
 		},
@@ -31,6 +32,7 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "TransferOwnership", Use: "transfer-ownership [new-owner]", Short: "Transfer module ownership",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "new_owner"}}},
 				{RpcMethod: "UpdateParams", Skip: true},           // governance only
+				{RpcMethod: "SetOwner", Skip: true},               // governance only
 				{RpcMethod: "UpdateEmissionSettings", Skip: true}, // governance only
 				{RpcMethod: "GrantAccess", Skip: true},            // custom command
 				{RpcMethod: "RevokeAccess", Skip: true},           // custom command

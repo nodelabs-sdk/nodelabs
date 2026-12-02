@@ -34,9 +34,12 @@ service Query {
   }
 
   // GrantsByScope queries the grants that apply to a distribution type, or
-  // the module-wide grants with the empty scope.
+  // the module-wide grants with the empty scope. scope is a query parameter,
+  // not a path segment, so the empty scope can be requested over REST:
+  // /nodelabs/distro/grants_by_scope?scope=network, or with no scope
+  // parameter for the module-wide grants.
   rpc GrantsByScope(QueryGrantsByScopeRequest) returns (QueryGrantsByScopeResponse) {
-    option (google.api.http).get = "/nodelabs/distro/grants_by_scope/{scope}";
+    option (google.api.http).get = "/nodelabs/distro/grants_by_scope";
   }
 
   // Can reports whether a grantee holds an (action, scope) grant.

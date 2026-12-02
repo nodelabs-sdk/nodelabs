@@ -29,8 +29,11 @@ func make20(b byte) []byte {
 
 func TestDefaultParams(t *testing.T) {
 	require.NoError(t, validParams().Validate())
-	// challenge_bond and reward_denom have no default (Plan §7).
-	require.ErrorIs(t, types.DefaultParams().Validate(), types.ErrInvalidParams)
+	// challenge_bond and reward_denom have no default (Plan §7). Left unset,
+	// the params are valid but the module is not configured.
+	require.NoError(t, types.DefaultParams().Validate())
+	require.False(t, types.DefaultParams().Configured())
+	require.True(t, validParams().Configured())
 	require.Equal(t, "", types.DefaultParams().Owner, "owner empty by default (D-225)")
 	require.Len(t, types.UintSettings, 20)
 }
@@ -151,12 +154,21 @@ func TestOtherSettings(t *testing.T) {
 		"owner not an address": func(p *types.Params) { p.Owner = "nope" },
 		"lockstep true":        func(p *types.Params) { p.Lockstep = true },
 		"challenge bond zero":  func(p *types.Params) { p.ChallengeBond = sdk.NewInt64Coin("stake", 0) },
-		"challenge bond unset": func(p *types.Params) { p.ChallengeBond = sdk.Coin{} },
+		"challenge bond amount without denom": func(p *types.Params) {
+			p.ChallengeBond = sdk.Coin{Amount: math.NewInt(5)}
+		},
+		"challenge bond bad denom": func(p *types.Params) {
+			p.ChallengeBond = sdk.Coin{Denom: "1x", Amount: math.NewInt(5)}
+		},
 		"slashed bond unspecified": func(p *types.Params) {
 			p.SlashedBondDestination = types.SlashedBondDestination_SLASHED_BOND_DESTINATION_UNSPECIFIED
 		},
-		"reward denom empty":   func(p *types.Params) { p.RewardDenom = "" },
 		"reward denom invalid": func(p *types.Params) { p.RewardDenom = "1x" },
+		"no voter group enabled": func(p *types.Params) {
+			p.LicenseGroup.Enabled = false
+			p.ValidatorGroup.Enabled = false
+			p.TrustedValidatorGroup.Enabled = false
+		},
 	}
 	for name, mutate := range cases {
 		p := validParams()
@@ -170,14 +182,71 @@ func TestOtherSettings(t *testing.T) {
 	require.NoError(t, p.Validate())
 }
 
+// TestUnsetRequiredSettings covers the two settings with no default: each may
+// be left unset, and RequireConfigured names what is missing.
+func TestUnsetRequiredSettings(t *testing.T) {
+	p := validParams()
+	require.NoError(t, p.RequireConfigured())
+
+	noBond := validParams()
+	noBond.ChallengeBond = sdk.Coin{}
+	require.NoError(t, noBond.Validate())
+	require.False(t, noBond.Configured())
+	require.ErrorIs(t, noBond.RequireConfigured(), types.ErrInvalidParams)
+	require.ErrorContains(t, noBond.RequireConfigured(), "challenge_bond must be set")
+
+	// A zero amount with no denom reads back from the store as the empty coin.
+	zeroBond := validParams()
+	zeroBond.ChallengeBond = sdk.Coin{Amount: math.ZeroInt()}
+	require.NoError(t, zeroBond.Validate())
+	require.False(t, zeroBond.Configured())
+
+	noDenom := validParams()
+	noDenom.RewardDenom = ""
+	require.NoError(t, noDenom.Validate())
+	require.False(t, noDenom.Configured())
+	require.ErrorContains(t, noDenom.RequireConfigured(), "reward_denom must be set")
+
+	require.ErrorContains(t, types.DefaultParams().RequireConfigured(), "challenge_bond and reward_denom must be set")
+}
+
+// TestAtLeastOneVoterGroup: any single enabled group is enough, none is not.
+func TestAtLeastOneVoterGroup(t *testing.T) {
+	off := func() types.Params {
+		p := validParams()
+		p.LicenseGroup.Enabled = false
+		p.ValidatorGroup.Enabled = false
+		p.TrustedValidatorGroup.Enabled = false
+		return p
+	}
+	require.ErrorIs(t, off().Validate(), types.ErrInvalidParams)
+
+	p := off()
+	p.LicenseGroup.Enabled = true
+	require.NoError(t, p.Validate(), "license only")
+
+	p = off()
+	p.ValidatorGroup.Enabled = true
+	require.NoError(t, p.Validate(), "validator only")
+
+	p = off()
+	p.TrustedValidatorGroup = types.TrustedValidatorGroup{Enabled: true, Threshold: dec("1"), Validators: []string{valoper(1)}}
+	require.NoError(t, p.Validate(), "trusted only")
+}
+
 func TestEmissionSettingRanges(t *testing.T) {
 	e := types.DefaultEmissionSettings()
 	require.NoError(t, e.Validate())
-	// base_decimals: the design gives no range; any value validates.
-	for _, bd := range []uint32{0, 6, 18, 255} {
+	// base_decimals: 0 to MaxBaseDecimals.
+	for _, bd := range []uint32{0, 6, 18, types.MaxBaseDecimals} {
 		e.BaseDecimals = bd
 		require.NoError(t, e.Validate())
 	}
+	for _, bd := range []uint32{types.MaxBaseDecimals + 1, 255, 4_000_000_000} {
+		e.BaseDecimals = bd
+		require.ErrorIs(t, e.Validate(), types.ErrInvalidEmissionSettings, "base_decimals %d", bd)
+	}
+	e.BaseDecimals = 18
 	e.EmittedBefore = math.NewInt(-1)
 	require.ErrorIs(t, e.Validate(), types.ErrInvalidEmissionSettings)
 	e.EmittedBefore = math.NewInt(100)

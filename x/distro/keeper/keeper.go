@@ -6,14 +6,17 @@ import (
 	"time"
 
 	"cosmossdk.io/collections"
+	collcodec "cosmossdk.io/collections/codec"
 	storetypes "cosmossdk.io/core/store"
 	"cosmossdk.io/log"
 
 	"github.com/cosmos/cosmos-sdk/codec"
+	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 
 	accesskeeper "github.com/nodelabs-sdk/nodelabs/access/keeper"
+	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -72,7 +75,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 
 		LastBlock:       collections.NewItem(sb, types.LastBlockPrefix, "last_block", codec.CollValue[types.LastBlock](cdc)),
 		LastSnapshotDay: collections.NewItem(sb, types.LastSnapshotDayPrefix, "last_snapshot_day", codec.CollValue[types.LastSnapshotDay](cdc)),
-		NextDueTime:     collections.NewItem(sb, types.NextDueTimePrefix, "next_due_time", timeValue{}),
+		NextDueTime:     collections.NewItem(sb, types.NextDueTimePrefix, "next_due_time", collcodec.KeyToValueCodec(sdk.TimeKey)),
 		GrantSeq:        collections.NewSequence(sb, types.GrantSeqPrefix, "grant_seq"),
 		ChallengeSeq:    collections.NewSequence(sb, types.ChallengeSeqPrefix, "challenge_seq"),
 
@@ -124,6 +127,16 @@ func (k Keeper) GetModuleTotals(ctx context.Context) (types.ModuleTotals, error)
 	return t, err
 }
 
+// HasDistributionTypes reports whether any distribution type is registered.
+func (k Keeper) HasDistributionTypes(ctx context.Context) (bool, error) {
+	it, err := k.DistributionTypes.Iterate(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer it.Close()
+	return it.Valid(), nil
+}
+
 // HasAction reports whether address holds action for scope: the distribution
 // type for a scoped action, empty for an unscoped one (DV2.R6). No account,
 // the owner and governance included, holds an action by default (DV2.R7).
@@ -141,6 +154,22 @@ func (k Keeper) RequireAction(ctx context.Context, address, action, scope string
 	if !ok {
 		return types.ErrUnauthorized.Wrapf("%s does not hold %q for scope %q", address, action, scope)
 	}
+	return nil
+}
+
+// setOwner writes the owner, leaving every other setting and every grant as
+// it is, and emits the ownership event. An empty owner clears it. It is the
+// only writer of the owner outside genesis.
+func (k Keeper) setOwner(ctx context.Context, owner string) error {
+	p, err := k.GetParams(ctx)
+	if err != nil {
+		return err
+	}
+	p.Owner = owner
+	if err := k.Params.Set(ctx, p); err != nil {
+		return err
+	}
+	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(accesstypes.TransferOwnershipEvent(types.ModuleName, owner))
 	return nil
 }
 

@@ -16,7 +16,7 @@ concurrency:
 
 env:
   # Keep in sync with MODULES in the Makefile.
-  MODULES: api access feeexempt x/license x/license/precompile x/network .
+  MODULES: api access feeexempt x/license x/license/precompile x/network x/distro .
 
 jobs:
   test:
