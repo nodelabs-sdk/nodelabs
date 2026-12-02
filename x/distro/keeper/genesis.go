@@ -9,11 +9,29 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// InitGenesis imports the stage 1 state after the full Validate. Distribution
-// types are written before grants, because scoped grants name them.
+// InitGenesis imports the state after the full Validate. Distribution types
+// are written before grants, because scoped grants name them.
+//
+// A genesis that has not run a block yet (no last_snapshot_day) is also
+// checked against the block time: the first block records nothing before the
+// day it runs in (DV2.R50), so a type starting earlier would never get its
+// start-day distribution. This is the rule MsgRegisterDistributionType applies
+// (DV2.R20 AC4); it needs the block time, which Validate does not have.
 func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := gs.Validate(); err != nil {
 		return err
+	}
+	if gs.LastSnapshotDay == nil {
+		last, err := k.lastSnapshotDay(ctx)
+		if err != nil {
+			return err
+		}
+		for _, t := range gs.DistributionTypes {
+			if int64(t.StartDay) <= last {
+				return types.ErrInvalidDistributionType.Wrapf("distribution type %q start day %s is not after %s, the last day before the first block",
+					t.Id, types.DateFromDay(t.StartDay), types.DateFromDay(uint32(max(last, 0))))
+			}
+		}
 	}
 	if err := k.Params.Set(ctx, gs.Params); err != nil {
 		return err
@@ -62,13 +80,23 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 			return err
 		}
 	}
+	for _, s := range gs.Snapshots {
+		if err := k.Snapshots.Set(ctx, s.Day, s); err != nil {
+			return err
+		}
+	}
+	for _, d := range gs.Distributions {
+		if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
+			return err
+		}
+	}
 	if err := k.GrantSeq.Set(ctx, gs.GrantSeq); err != nil {
 		return err
 	}
 	return k.ChallengeSeq.Set(ctx, gs.ChallengeSeq)
 }
 
-// ExportGenesis exports the stage 1 state.
+// ExportGenesis exports the state.
 func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) {
 	gs := types.DefaultGenesis()
 	var err error
@@ -111,6 +139,12 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	} else if !errors.Is(err, collections.ErrNotFound) {
 		return nil, err
 	}
+	if gs.Snapshots, err = values(ctx, k.Snapshots); err != nil {
+		return nil, err
+	}
+	if gs.Distributions, err = values(ctx, k.Distributions); err != nil {
+		return nil, err
+	}
 	if gs.GrantSeq, err = k.GrantSeq.Peek(ctx); err != nil {
 		return nil, err
 	}
@@ -120,7 +154,11 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	return gs, nil
 }
 
-func values[K comparable, V any](ctx context.Context, m collections.Map[K, V]) ([]V, error) {
+// values returns every value of a map in key order.
+func values[K, V any](ctx context.Context, m interface {
+	Walk(context.Context, collections.Ranger[K], func(K, V) (bool, error)) error
+},
+) ([]V, error) {
 	out := []V{}
 	err := m.Walk(ctx, nil, func(_ K, v V) (bool, error) {
 		out = append(out, v)

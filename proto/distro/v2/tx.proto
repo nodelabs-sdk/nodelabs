@@ -6,13 +6,15 @@ import "amino/amino.proto";
 import "cosmos/msg/v1/msg.proto";
 import "cosmos_proto/cosmos.proto";
 import "distro/v2/params.proto";
+import "distro/v2/registry.proto";
 import "gogoproto/gogo.proto";
 import "google/api/annotations.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
 // Msg is the distro module's Msg service. Stage 1 carries settings,
-// ownership, access and emission settings; later stages add their messages.
+// ownership, access and emission settings; stage 2 adds the registries;
+// later stages add their messages.
 service Msg {
   option (cosmos.msg.v1.service) = true;
 
@@ -68,6 +70,72 @@ service Msg {
   rpc UpdateEmissionSettings(MsgUpdateEmissionSettings) returns (MsgUpdateEmissionSettingsResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/update_emission_settings"
+      body: "*"
+    };
+  }
+
+  // RegisterDistributionType creates a distribution type and its type state
+  // record. Signer must be the module authority (DV2.R20).
+  rpc RegisterDistributionType(MsgRegisterDistributionType) returns (MsgRegisterDistributionTypeResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/register_distribution_type"
+      body: "*"
+    };
+  }
+
+  // UpdateDistributionType replaces a type's description. Signer must be the
+  // module authority (DV2.R23). It does not change whether the type is
+  // enabled: see DisableDistributionType.
+  rpc UpdateDistributionType(MsgUpdateDistributionType) returns (MsgUpdateDistributionTypeResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/update_distribution_type"
+      body: "*"
+    };
+  }
+
+  // DisableDistributionType retires a type: it gets no new distributions and
+  // its existing ones continue (DV2.R24). Signer must be the module
+  // authority. A disabled type cannot be enabled again.
+  rpc DisableDistributionType(MsgDisableDistributionType) returns (MsgDisableDistributionTypeResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/disable_distribution_type"
+      body: "*"
+    };
+  }
+
+  // AddLimitRule appends a limit rule to a type. Signer must be the module
+  // authority (DV2.R40).
+  rpc AddLimitRule(MsgAddLimitRule) returns (MsgAddLimitRuleResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/add_limit_rule"
+      body: "*"
+    };
+  }
+
+  // RegisterRewardType creates a reward type for one distribution type.
+  // Signer must be the module authority (DV2.R26).
+  rpc RegisterRewardType(MsgRegisterRewardType) returns (MsgRegisterRewardTypeResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/register_reward_type"
+      body: "*"
+    };
+  }
+
+  // UpdateRewardType replaces a reward type's description, claim rule and
+  // enabled flag; its metadata fields never change. Signer must be the module
+  // authority (DV2.R29).
+  rpc UpdateRewardType(MsgUpdateRewardType) returns (MsgUpdateRewardTypeResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/update_reward_type"
+      body: "*"
+    };
+  }
+
+  // RegisterAlgorithmVersion records an algorithm version. Signer must be the
+  // module authority (DV2.R31).
+  rpc RegisterAlgorithmVersion(MsgRegisterAlgorithmVersion) returns (MsgRegisterAlgorithmVersionResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/register_algorithm_version"
       body: "*"
     };
   }
@@ -175,3 +243,193 @@ message MsgUpdateEmissionSettings {
 
 // MsgUpdateEmissionSettingsResponse is the Msg/UpdateEmissionSettings response type.
 message MsgUpdateEmissionSettingsResponse {}
+
+// BaseScheduleInput is a BaseSchedule as a message carries it: origin_day is
+// a YYYY-MM-DD date (DV2.R59).
+message BaseScheduleInput {
+  // origin_day is the date the cycle count starts (n = 0), YYYY-MM-DD.
+  string origin_day = 1;
+  // cycle_amount is the amount emitted over the first cycle, in base units.
+  string cycle_amount = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // cycle_days is the length of a cycle in days, at least 1.
+  uint32 cycle_days = 3;
+  // decay_numerator is the numerator of the factor applied each cycle.
+  uint64 decay_numerator = 4;
+  // decay_denominator is the denominator; 0 < numerator <= denominator.
+  uint64 decay_denominator = 5;
+}
+
+// LimitRuleInput is a LimitRule as a message carries it: from_day is a
+// YYYY-MM-DD date (DV2.R59). The module stores it as a LimitRule.
+message LimitRuleInput {
+  // from_day is the first date the rule applies to, YYYY-MM-DD.
+  string from_day = 1;
+  // base is the base schedule.
+  BaseScheduleInput base = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // shares are applied in order to the base amount, truncating after each.
+  repeated string shares = 3 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false
+  ];
+  // reward_type_limits are optional limits within the allocation.
+  repeated RewardTypeLimit reward_type_limits = 4 [(gogoproto.nullable) = false];
+}
+
+// MsgRegisterDistributionType is the Msg/RegisterDistributionType request type.
+message MsgRegisterDistributionType {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgRegisterDistributionType";
+
+  // authority is the module authority.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // id matches [a-z0-9_]{1,32}.
+  string id = 2;
+  // description is free text.
+  string description = 3;
+  // start_day is the first date a distribution of the type is created for,
+  // YYYY-MM-DD. It must be after the last recorded snapshot day, and an
+  // algorithm version must cover it.
+  string start_day = 4;
+  // limit_rules are the type's limit rules, in increasing from_day order; the
+  // first applies from start_day or earlier.
+  repeated LimitRuleInput limit_rules = 5 [(gogoproto.nullable) = false];
+}
+
+// MsgRegisterDistributionTypeResponse is the Msg/RegisterDistributionType response type.
+message MsgRegisterDistributionTypeResponse {}
+
+// MsgUpdateDistributionType is the Msg/UpdateDistributionType request type.
+message MsgUpdateDistributionType {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgUpdateDistributionType";
+
+  // authority is the module authority.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // id is the type to update.
+  string id = 2;
+  // description replaces the description.
+  string description = 3;
+
+  // Field 4 was "enabled". A message that replaced the flag along with the
+  // description could disable a type by leaving the field out, and could
+  // re-enable one that was disabled while the message waited to execute.
+  reserved 4;
+  reserved "enabled";
+}
+
+// MsgUpdateDistributionTypeResponse is the Msg/UpdateDistributionType response type.
+message MsgUpdateDistributionTypeResponse {}
+
+// MsgDisableDistributionType is the Msg/DisableDistributionType request type.
+//
+// Disabling is one-way. A type that skipped days and then resumed would have
+// holes in its dates, and distributions are approved and finalized strictly
+// in date order, so the first one after a hole could never be approved. To
+// distribute again, register a new type.
+message MsgDisableDistributionType {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgDisableDistributionType";
+
+  // authority is the module authority.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // id is the type to disable.
+  string id = 2;
+}
+
+// MsgDisableDistributionTypeResponse is the Msg/DisableDistributionType response type.
+message MsgDisableDistributionTypeResponse {}
+
+// MsgAddLimitRule is the Msg/AddLimitRule request type.
+message MsgAddLimitRule {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgAddLimitRule";
+
+  // authority is the module authority.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // distribution_type is the type the rule is added to.
+  string distribution_type = 2;
+  // rule applies from its from_day, which must be after the last recorded
+  // snapshot day and after the type's latest rule.
+  LimitRuleInput rule = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// MsgAddLimitRuleResponse is the Msg/AddLimitRule response type.
+message MsgAddLimitRuleResponse {}
+
+// MsgRegisterRewardType is the Msg/RegisterRewardType request type.
+message MsgRegisterRewardType {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgRegisterRewardType";
+
+  // authority is the module authority.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // id matches [a-z0-9._]{1,64}.
+  string id = 2;
+  // distribution_type is the registered type it belongs to.
+  string distribution_type = 3;
+  // description is free text.
+  string description = 4;
+  // metadata_fields are the ordered metadata fields; never changed.
+  repeated MetadataField metadata_fields = 5 [(gogoproto.nullable) = false];
+  // claim_rule is the claim rule.
+  ClaimRule claim_rule = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// MsgRegisterRewardTypeResponse is the Msg/RegisterRewardType response type.
+message MsgRegisterRewardTypeResponse {}
+
+// MsgUpdateRewardType is the Msg/UpdateRewardType request type. It has no
+// metadata_fields: changing them means registering a new reward type.
+message MsgUpdateRewardType {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgUpdateRewardType";
+
+  // authority is the module authority.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // id is the reward type to update.
+  string id = 2;
+  // description replaces the description.
+  string description = 3;
+  // claim_rule replaces the claim rule.
+  ClaimRule claim_rule = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // enabled replaces the enabled flag.
+  bool enabled = 5;
+}
+
+// MsgUpdateRewardTypeResponse is the Msg/UpdateRewardType response type.
+message MsgUpdateRewardTypeResponse {}
+
+// MsgRegisterAlgorithmVersion is the Msg/RegisterAlgorithmVersion request type.
+message MsgRegisterAlgorithmVersion {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgRegisterAlgorithmVersion";
+
+  // authority is the module authority.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // version is greater than every registered version.
+  uint32 version = 2;
+  // change_description describes the change.
+  string change_description = 3;
+  // change_uri points to the change.
+  string change_uri = 4;
+  // change_hash is the hash of the change document.
+  bytes change_hash = 5;
+  // release_hash is the hash of the release it refers to.
+  bytes release_hash = 6;
+  // test_vector_roots are the roots of the version's golden test vectors.
+  repeated bytes test_vector_roots = 7;
+  // precision is p, 0-18 and at most base_decimals.
+  uint32 precision = 8;
+  // activation_day is the first date the version applies to, YYYY-MM-DD,
+  // after the last recorded snapshot day and the previous version's.
+  string activation_day = 9;
+}
+
+// MsgRegisterAlgorithmVersionResponse is the Msg/RegisterAlgorithmVersion response type.
+message MsgRegisterAlgorithmVersionResponse {}

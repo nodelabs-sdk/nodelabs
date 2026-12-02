@@ -37,8 +37,8 @@ func NewMsgServerImpl(k Keeper) types.MsgServer { return &msgServer{k: k} }
 // Once a distribution type exists, challenge_bond and reward_denom can be
 // changed but not unset.
 func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams) (*types.MsgUpdateParamsResponse, error) {
-	if msg.Authority != ms.k.authority {
-		return nil, types.ErrUnauthorized.Wrapf("expected authority %s, got %s", ms.k.authority, msg.Authority)
+	if err := ms.requireAuthority(msg.Authority); err != nil {
+		return nil, err
 	}
 	old, err := ms.k.GetParams(ctx)
 	if err != nil {
@@ -81,8 +81,8 @@ func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams
 // module over (DV2.R8): no cooperation from the current owner is needed.
 // Grants are unchanged.
 func (ms msgServer) SetOwner(ctx context.Context, msg *types.MsgSetOwner) (*types.MsgSetOwnerResponse, error) {
-	if msg.Authority != ms.k.authority {
-		return nil, types.ErrUnauthorized.Wrapf("expected authority %s, got %s", ms.k.authority, msg.Authority)
+	if err := ms.requireAuthority(msg.Authority); err != nil {
+		return nil, err
 	}
 	if msg.Owner != "" {
 		if err := types.ValidateAddress("owner", msg.Owner); err != nil {
@@ -161,8 +161,8 @@ func accessError(err error) error {
 
 // UpdateEmissionSettings replaces supply_cap and emitted_before (DV2.R44).
 func (ms msgServer) UpdateEmissionSettings(ctx context.Context, msg *types.MsgUpdateEmissionSettings) (*types.MsgUpdateEmissionSettingsResponse, error) {
-	if msg.Authority != ms.k.authority {
-		return nil, types.ErrUnauthorized.Wrapf("expected authority %s, got %s", ms.k.authority, msg.Authority)
+	if err := ms.requireAuthority(msg.Authority); err != nil {
+		return nil, err
 	}
 	es, err := ms.k.GetEmissionSettings(ctx)
 	if err != nil {

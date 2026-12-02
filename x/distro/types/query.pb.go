@@ -5,9 +5,11 @@ package types
 
 import (
 	context "context"
+	cosmossdk_io_math "cosmossdk.io/math"
 	fmt "fmt"
 	_ "github.com/cosmos/cosmos-proto"
 	query "github.com/cosmos/cosmos-sdk/types/query"
+	_ "github.com/cosmos/cosmos-sdk/types/tx/amino"
 	_ "github.com/cosmos/gogoproto/gogoproto"
 	grpc1 "github.com/cosmos/gogoproto/grpc"
 	proto "github.com/cosmos/gogoproto/proto"
@@ -731,6 +733,1473 @@ func (m *QueryEmissionSettingsResponse) GetEmissionSettings() EmissionSettings {
 	return EmissionSettings{}
 }
 
+// DistributionTypeEntry is a distribution type with its type state.
+type DistributionTypeEntry struct {
+	// distribution_type is the registry record.
+	DistributionType DistributionType `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type"`
+	// state is the type state: pause flag, resume delay and stale count.
+	State TypeState `protobuf:"bytes,2,opt,name=state,proto3" json:"state"`
+}
+
+func (m *DistributionTypeEntry) Reset()         { *m = DistributionTypeEntry{} }
+func (m *DistributionTypeEntry) String() string { return proto.CompactTextString(m) }
+func (*DistributionTypeEntry) ProtoMessage()    {}
+func (*DistributionTypeEntry) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{14}
+}
+func (m *DistributionTypeEntry) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *DistributionTypeEntry) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_DistributionTypeEntry.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *DistributionTypeEntry) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_DistributionTypeEntry.Merge(m, src)
+}
+func (m *DistributionTypeEntry) XXX_Size() int {
+	return m.Size()
+}
+func (m *DistributionTypeEntry) XXX_DiscardUnknown() {
+	xxx_messageInfo_DistributionTypeEntry.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_DistributionTypeEntry proto.InternalMessageInfo
+
+func (m *DistributionTypeEntry) GetDistributionType() DistributionType {
+	if m != nil {
+		return m.DistributionType
+	}
+	return DistributionType{}
+}
+
+func (m *DistributionTypeEntry) GetState() TypeState {
+	if m != nil {
+		return m.State
+	}
+	return TypeState{}
+}
+
+// QueryDistributionTypeRequest is the request type for Query/DistributionType.
+type QueryDistributionTypeRequest struct {
+	// id is the distribution type.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+}
+
+func (m *QueryDistributionTypeRequest) Reset()         { *m = QueryDistributionTypeRequest{} }
+func (m *QueryDistributionTypeRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryDistributionTypeRequest) ProtoMessage()    {}
+func (*QueryDistributionTypeRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{15}
+}
+func (m *QueryDistributionTypeRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryDistributionTypeRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryDistributionTypeRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryDistributionTypeRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryDistributionTypeRequest.Merge(m, src)
+}
+func (m *QueryDistributionTypeRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryDistributionTypeRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryDistributionTypeRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryDistributionTypeRequest proto.InternalMessageInfo
+
+func (m *QueryDistributionTypeRequest) GetId() string {
+	if m != nil {
+		return m.Id
+	}
+	return ""
+}
+
+// QueryDistributionTypeResponse is the response type for Query/DistributionType.
+type QueryDistributionTypeResponse struct {
+	// entry is the type with its state.
+	Entry DistributionTypeEntry `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry"`
+}
+
+func (m *QueryDistributionTypeResponse) Reset()         { *m = QueryDistributionTypeResponse{} }
+func (m *QueryDistributionTypeResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryDistributionTypeResponse) ProtoMessage()    {}
+func (*QueryDistributionTypeResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{16}
+}
+func (m *QueryDistributionTypeResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryDistributionTypeResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryDistributionTypeResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryDistributionTypeResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryDistributionTypeResponse.Merge(m, src)
+}
+func (m *QueryDistributionTypeResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryDistributionTypeResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryDistributionTypeResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryDistributionTypeResponse proto.InternalMessageInfo
+
+func (m *QueryDistributionTypeResponse) GetEntry() DistributionTypeEntry {
+	if m != nil {
+		return m.Entry
+	}
+	return DistributionTypeEntry{}
+}
+
+// QueryDistributionTypesRequest is the request type for Query/DistributionTypes.
+type QueryDistributionTypesRequest struct {
+	// pagination is the page request.
+	Pagination *query.PageRequest `protobuf:"bytes,1,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QueryDistributionTypesRequest) Reset()         { *m = QueryDistributionTypesRequest{} }
+func (m *QueryDistributionTypesRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryDistributionTypesRequest) ProtoMessage()    {}
+func (*QueryDistributionTypesRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{17}
+}
+func (m *QueryDistributionTypesRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryDistributionTypesRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryDistributionTypesRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryDistributionTypesRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryDistributionTypesRequest.Merge(m, src)
+}
+func (m *QueryDistributionTypesRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryDistributionTypesRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryDistributionTypesRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryDistributionTypesRequest proto.InternalMessageInfo
+
+func (m *QueryDistributionTypesRequest) GetPagination() *query.PageRequest {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
+// QueryDistributionTypesResponse is the response type for Query/DistributionTypes.
+type QueryDistributionTypesResponse struct {
+	// entries are the types with their states, in id order.
+	Entries []DistributionTypeEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries"`
+	// pagination is the page response.
+	Pagination *query.PageResponse `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QueryDistributionTypesResponse) Reset()         { *m = QueryDistributionTypesResponse{} }
+func (m *QueryDistributionTypesResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryDistributionTypesResponse) ProtoMessage()    {}
+func (*QueryDistributionTypesResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{18}
+}
+func (m *QueryDistributionTypesResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryDistributionTypesResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryDistributionTypesResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryDistributionTypesResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryDistributionTypesResponse.Merge(m, src)
+}
+func (m *QueryDistributionTypesResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryDistributionTypesResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryDistributionTypesResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryDistributionTypesResponse proto.InternalMessageInfo
+
+func (m *QueryDistributionTypesResponse) GetEntries() []DistributionTypeEntry {
+	if m != nil {
+		return m.Entries
+	}
+	return nil
+}
+
+func (m *QueryDistributionTypesResponse) GetPagination() *query.PageResponse {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
+// QueryRewardTypeRequest is the request type for Query/RewardType.
+type QueryRewardTypeRequest struct {
+	// id is the reward type.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+}
+
+func (m *QueryRewardTypeRequest) Reset()         { *m = QueryRewardTypeRequest{} }
+func (m *QueryRewardTypeRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryRewardTypeRequest) ProtoMessage()    {}
+func (*QueryRewardTypeRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{19}
+}
+func (m *QueryRewardTypeRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryRewardTypeRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryRewardTypeRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryRewardTypeRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryRewardTypeRequest.Merge(m, src)
+}
+func (m *QueryRewardTypeRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryRewardTypeRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryRewardTypeRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryRewardTypeRequest proto.InternalMessageInfo
+
+func (m *QueryRewardTypeRequest) GetId() string {
+	if m != nil {
+		return m.Id
+	}
+	return ""
+}
+
+// QueryRewardTypeResponse is the response type for Query/RewardType.
+type QueryRewardTypeResponse struct {
+	// reward_type is the record, with its metadata fields in registered order.
+	RewardType RewardType `protobuf:"bytes,1,opt,name=reward_type,json=rewardType,proto3" json:"reward_type"`
+}
+
+func (m *QueryRewardTypeResponse) Reset()         { *m = QueryRewardTypeResponse{} }
+func (m *QueryRewardTypeResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryRewardTypeResponse) ProtoMessage()    {}
+func (*QueryRewardTypeResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{20}
+}
+func (m *QueryRewardTypeResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryRewardTypeResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryRewardTypeResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryRewardTypeResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryRewardTypeResponse.Merge(m, src)
+}
+func (m *QueryRewardTypeResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryRewardTypeResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryRewardTypeResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryRewardTypeResponse proto.InternalMessageInfo
+
+func (m *QueryRewardTypeResponse) GetRewardType() RewardType {
+	if m != nil {
+		return m.RewardType
+	}
+	return RewardType{}
+}
+
+// QueryRewardTypesRequest is the request type for Query/RewardTypes.
+type QueryRewardTypesRequest struct {
+	// distribution_type, when set, selects that type's reward types.
+	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
+	// pagination is the page request.
+	Pagination *query.PageRequest `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QueryRewardTypesRequest) Reset()         { *m = QueryRewardTypesRequest{} }
+func (m *QueryRewardTypesRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryRewardTypesRequest) ProtoMessage()    {}
+func (*QueryRewardTypesRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{21}
+}
+func (m *QueryRewardTypesRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryRewardTypesRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryRewardTypesRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryRewardTypesRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryRewardTypesRequest.Merge(m, src)
+}
+func (m *QueryRewardTypesRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryRewardTypesRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryRewardTypesRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryRewardTypesRequest proto.InternalMessageInfo
+
+func (m *QueryRewardTypesRequest) GetDistributionType() string {
+	if m != nil {
+		return m.DistributionType
+	}
+	return ""
+}
+
+func (m *QueryRewardTypesRequest) GetPagination() *query.PageRequest {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
+// QueryRewardTypesResponse is the response type for Query/RewardTypes.
+type QueryRewardTypesResponse struct {
+	// reward_types are the records, in id order.
+	RewardTypes []RewardType `protobuf:"bytes,1,rep,name=reward_types,json=rewardTypes,proto3" json:"reward_types"`
+	// pagination is the page response.
+	Pagination *query.PageResponse `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QueryRewardTypesResponse) Reset()         { *m = QueryRewardTypesResponse{} }
+func (m *QueryRewardTypesResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryRewardTypesResponse) ProtoMessage()    {}
+func (*QueryRewardTypesResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{22}
+}
+func (m *QueryRewardTypesResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryRewardTypesResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryRewardTypesResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryRewardTypesResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryRewardTypesResponse.Merge(m, src)
+}
+func (m *QueryRewardTypesResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryRewardTypesResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryRewardTypesResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryRewardTypesResponse proto.InternalMessageInfo
+
+func (m *QueryRewardTypesResponse) GetRewardTypes() []RewardType {
+	if m != nil {
+		return m.RewardTypes
+	}
+	return nil
+}
+
+func (m *QueryRewardTypesResponse) GetPagination() *query.PageResponse {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
+// QueryAlgorithmVersionRequest is the request type for Query/AlgorithmVersion.
+type QueryAlgorithmVersionRequest struct {
+	// version is the version number.
+	Version uint32 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+}
+
+func (m *QueryAlgorithmVersionRequest) Reset()         { *m = QueryAlgorithmVersionRequest{} }
+func (m *QueryAlgorithmVersionRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryAlgorithmVersionRequest) ProtoMessage()    {}
+func (*QueryAlgorithmVersionRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{23}
+}
+func (m *QueryAlgorithmVersionRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryAlgorithmVersionRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryAlgorithmVersionRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryAlgorithmVersionRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryAlgorithmVersionRequest.Merge(m, src)
+}
+func (m *QueryAlgorithmVersionRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryAlgorithmVersionRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryAlgorithmVersionRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryAlgorithmVersionRequest proto.InternalMessageInfo
+
+func (m *QueryAlgorithmVersionRequest) GetVersion() uint32 {
+	if m != nil {
+		return m.Version
+	}
+	return 0
+}
+
+// QueryAlgorithmVersionResponse is the response type for Query/AlgorithmVersion.
+type QueryAlgorithmVersionResponse struct {
+	// algorithm_version is the record.
+	AlgorithmVersion AlgorithmVersion `protobuf:"bytes,1,opt,name=algorithm_version,json=algorithmVersion,proto3" json:"algorithm_version"`
+}
+
+func (m *QueryAlgorithmVersionResponse) Reset()         { *m = QueryAlgorithmVersionResponse{} }
+func (m *QueryAlgorithmVersionResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryAlgorithmVersionResponse) ProtoMessage()    {}
+func (*QueryAlgorithmVersionResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{24}
+}
+func (m *QueryAlgorithmVersionResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryAlgorithmVersionResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryAlgorithmVersionResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryAlgorithmVersionResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryAlgorithmVersionResponse.Merge(m, src)
+}
+func (m *QueryAlgorithmVersionResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryAlgorithmVersionResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryAlgorithmVersionResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryAlgorithmVersionResponse proto.InternalMessageInfo
+
+func (m *QueryAlgorithmVersionResponse) GetAlgorithmVersion() AlgorithmVersion {
+	if m != nil {
+		return m.AlgorithmVersion
+	}
+	return AlgorithmVersion{}
+}
+
+// QueryAlgorithmVersionsRequest is the request type for Query/AlgorithmVersions.
+type QueryAlgorithmVersionsRequest struct {
+	// pagination is the page request.
+	Pagination *query.PageRequest `protobuf:"bytes,1,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QueryAlgorithmVersionsRequest) Reset()         { *m = QueryAlgorithmVersionsRequest{} }
+func (m *QueryAlgorithmVersionsRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryAlgorithmVersionsRequest) ProtoMessage()    {}
+func (*QueryAlgorithmVersionsRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{25}
+}
+func (m *QueryAlgorithmVersionsRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryAlgorithmVersionsRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryAlgorithmVersionsRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryAlgorithmVersionsRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryAlgorithmVersionsRequest.Merge(m, src)
+}
+func (m *QueryAlgorithmVersionsRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryAlgorithmVersionsRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryAlgorithmVersionsRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryAlgorithmVersionsRequest proto.InternalMessageInfo
+
+func (m *QueryAlgorithmVersionsRequest) GetPagination() *query.PageRequest {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
+// QueryAlgorithmVersionsResponse is the response type for Query/AlgorithmVersions.
+type QueryAlgorithmVersionsResponse struct {
+	// algorithm_versions are the records, in version order.
+	AlgorithmVersions []AlgorithmVersion `protobuf:"bytes,1,rep,name=algorithm_versions,json=algorithmVersions,proto3" json:"algorithm_versions"`
+	// pagination is the page response.
+	Pagination *query.PageResponse `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QueryAlgorithmVersionsResponse) Reset()         { *m = QueryAlgorithmVersionsResponse{} }
+func (m *QueryAlgorithmVersionsResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryAlgorithmVersionsResponse) ProtoMessage()    {}
+func (*QueryAlgorithmVersionsResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{26}
+}
+func (m *QueryAlgorithmVersionsResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryAlgorithmVersionsResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryAlgorithmVersionsResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryAlgorithmVersionsResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryAlgorithmVersionsResponse.Merge(m, src)
+}
+func (m *QueryAlgorithmVersionsResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryAlgorithmVersionsResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryAlgorithmVersionsResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryAlgorithmVersionsResponse proto.InternalMessageInfo
+
+func (m *QueryAlgorithmVersionsResponse) GetAlgorithmVersions() []AlgorithmVersion {
+	if m != nil {
+		return m.AlgorithmVersions
+	}
+	return nil
+}
+
+func (m *QueryAlgorithmVersionsResponse) GetPagination() *query.PageResponse {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
+// QueryActiveAlgorithmVersionRequest is the request type for Query/ActiveAlgorithmVersion.
+type QueryActiveAlgorithmVersionRequest struct {
+	// day is the date, YYYY-MM-DD.
+	Day string `protobuf:"bytes,1,opt,name=day,proto3" json:"day,omitempty"`
+}
+
+func (m *QueryActiveAlgorithmVersionRequest) Reset()         { *m = QueryActiveAlgorithmVersionRequest{} }
+func (m *QueryActiveAlgorithmVersionRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryActiveAlgorithmVersionRequest) ProtoMessage()    {}
+func (*QueryActiveAlgorithmVersionRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{27}
+}
+func (m *QueryActiveAlgorithmVersionRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryActiveAlgorithmVersionRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryActiveAlgorithmVersionRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryActiveAlgorithmVersionRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryActiveAlgorithmVersionRequest.Merge(m, src)
+}
+func (m *QueryActiveAlgorithmVersionRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryActiveAlgorithmVersionRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryActiveAlgorithmVersionRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryActiveAlgorithmVersionRequest proto.InternalMessageInfo
+
+func (m *QueryActiveAlgorithmVersionRequest) GetDay() string {
+	if m != nil {
+		return m.Day
+	}
+	return ""
+}
+
+// QueryActiveAlgorithmVersionResponse is the response type for
+// Query/ActiveAlgorithmVersion: the version active for the day, whose
+// precision is the p used for it.
+type QueryActiveAlgorithmVersionResponse struct {
+	// algorithm_version is the active version's record.
+	AlgorithmVersion AlgorithmVersion `protobuf:"bytes,1,opt,name=algorithm_version,json=algorithmVersion,proto3" json:"algorithm_version"`
+}
+
+func (m *QueryActiveAlgorithmVersionResponse) Reset()         { *m = QueryActiveAlgorithmVersionResponse{} }
+func (m *QueryActiveAlgorithmVersionResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryActiveAlgorithmVersionResponse) ProtoMessage()    {}
+func (*QueryActiveAlgorithmVersionResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{28}
+}
+func (m *QueryActiveAlgorithmVersionResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryActiveAlgorithmVersionResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryActiveAlgorithmVersionResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryActiveAlgorithmVersionResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryActiveAlgorithmVersionResponse.Merge(m, src)
+}
+func (m *QueryActiveAlgorithmVersionResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryActiveAlgorithmVersionResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryActiveAlgorithmVersionResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryActiveAlgorithmVersionResponse proto.InternalMessageInfo
+
+func (m *QueryActiveAlgorithmVersionResponse) GetAlgorithmVersion() AlgorithmVersion {
+	if m != nil {
+		return m.AlgorithmVersion
+	}
+	return AlgorithmVersion{}
+}
+
+// QueryAllocationRequest is the request type for Query/Allocation.
+type QueryAllocationRequest struct {
+	// distribution_type is the type.
+	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
+	// day is the date, YYYY-MM-DD.
+	Day string `protobuf:"bytes,2,opt,name=day,proto3" json:"day,omitempty"`
+}
+
+func (m *QueryAllocationRequest) Reset()         { *m = QueryAllocationRequest{} }
+func (m *QueryAllocationRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryAllocationRequest) ProtoMessage()    {}
+func (*QueryAllocationRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{29}
+}
+func (m *QueryAllocationRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryAllocationRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryAllocationRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryAllocationRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryAllocationRequest.Merge(m, src)
+}
+func (m *QueryAllocationRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryAllocationRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryAllocationRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryAllocationRequest proto.InternalMessageInfo
+
+func (m *QueryAllocationRequest) GetDistributionType() string {
+	if m != nil {
+		return m.DistributionType
+	}
+	return ""
+}
+
+func (m *QueryAllocationRequest) GetDay() string {
+	if m != nil {
+		return m.Day
+	}
+	return ""
+}
+
+// QueryAllocationResponse is the response type for Query/Allocation.
+type QueryAllocationResponse struct {
+	// allocation is the limit, in base units.
+	Allocation cosmossdk_io_math.Int `protobuf:"bytes,1,opt,name=allocation,proto3,customtype=cosmossdk.io/math.Int" json:"allocation"`
+	// reward_type_limits are the reward-type limits within it.
+	RewardTypeLimits []RewardTypeLimitAmount `protobuf:"bytes,2,rep,name=reward_type_limits,json=rewardTypeLimits,proto3" json:"reward_type_limits"`
+	// prospective is true when no distribution exists yet and the figures are
+	// what the day would get under the current rules and registry. They can
+	// still change before the day's distribution is created.
+	Prospective bool `protobuf:"varint,3,opt,name=prospective,proto3" json:"prospective,omitempty"`
+}
+
+func (m *QueryAllocationResponse) Reset()         { *m = QueryAllocationResponse{} }
+func (m *QueryAllocationResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryAllocationResponse) ProtoMessage()    {}
+func (*QueryAllocationResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{30}
+}
+func (m *QueryAllocationResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryAllocationResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryAllocationResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryAllocationResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryAllocationResponse.Merge(m, src)
+}
+func (m *QueryAllocationResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryAllocationResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryAllocationResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryAllocationResponse proto.InternalMessageInfo
+
+func (m *QueryAllocationResponse) GetRewardTypeLimits() []RewardTypeLimitAmount {
+	if m != nil {
+		return m.RewardTypeLimits
+	}
+	return nil
+}
+
+func (m *QueryAllocationResponse) GetProspective() bool {
+	if m != nil {
+		return m.Prospective
+	}
+	return false
+}
+
+// QuerySnapshotRequest is the request type for Query/Snapshot.
+type QuerySnapshotRequest struct {
+	// day is the date, YYYY-MM-DD.
+	Day string `protobuf:"bytes,1,opt,name=day,proto3" json:"day,omitempty"`
+}
+
+func (m *QuerySnapshotRequest) Reset()         { *m = QuerySnapshotRequest{} }
+func (m *QuerySnapshotRequest) String() string { return proto.CompactTextString(m) }
+func (*QuerySnapshotRequest) ProtoMessage()    {}
+func (*QuerySnapshotRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{31}
+}
+func (m *QuerySnapshotRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QuerySnapshotRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QuerySnapshotRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QuerySnapshotRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QuerySnapshotRequest.Merge(m, src)
+}
+func (m *QuerySnapshotRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QuerySnapshotRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QuerySnapshotRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QuerySnapshotRequest proto.InternalMessageInfo
+
+func (m *QuerySnapshotRequest) GetDay() string {
+	if m != nil {
+		return m.Day
+	}
+	return ""
+}
+
+// QuerySnapshotResponse is the response type for Query/Snapshot.
+type QuerySnapshotResponse struct {
+	// snapshot is the record.
+	Snapshot Snapshot `protobuf:"bytes,1,opt,name=snapshot,proto3" json:"snapshot"`
+}
+
+func (m *QuerySnapshotResponse) Reset()         { *m = QuerySnapshotResponse{} }
+func (m *QuerySnapshotResponse) String() string { return proto.CompactTextString(m) }
+func (*QuerySnapshotResponse) ProtoMessage()    {}
+func (*QuerySnapshotResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{32}
+}
+func (m *QuerySnapshotResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QuerySnapshotResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QuerySnapshotResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QuerySnapshotResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QuerySnapshotResponse.Merge(m, src)
+}
+func (m *QuerySnapshotResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QuerySnapshotResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QuerySnapshotResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QuerySnapshotResponse proto.InternalMessageInfo
+
+func (m *QuerySnapshotResponse) GetSnapshot() Snapshot {
+	if m != nil {
+		return m.Snapshot
+	}
+	return Snapshot{}
+}
+
+// QuerySnapshotsRequest is the request type for Query/Snapshots.
+type QuerySnapshotsRequest struct {
+	// from_day, when set, is the first date included, YYYY-MM-DD.
+	FromDay string `protobuf:"bytes,1,opt,name=from_day,json=fromDay,proto3" json:"from_day,omitempty"`
+	// to_day, when set, is the last date included, YYYY-MM-DD.
+	ToDay string `protobuf:"bytes,2,opt,name=to_day,json=toDay,proto3" json:"to_day,omitempty"`
+	// pagination is the page request.
+	Pagination *query.PageRequest `protobuf:"bytes,3,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QuerySnapshotsRequest) Reset()         { *m = QuerySnapshotsRequest{} }
+func (m *QuerySnapshotsRequest) String() string { return proto.CompactTextString(m) }
+func (*QuerySnapshotsRequest) ProtoMessage()    {}
+func (*QuerySnapshotsRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{33}
+}
+func (m *QuerySnapshotsRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QuerySnapshotsRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QuerySnapshotsRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QuerySnapshotsRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QuerySnapshotsRequest.Merge(m, src)
+}
+func (m *QuerySnapshotsRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QuerySnapshotsRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QuerySnapshotsRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QuerySnapshotsRequest proto.InternalMessageInfo
+
+func (m *QuerySnapshotsRequest) GetFromDay() string {
+	if m != nil {
+		return m.FromDay
+	}
+	return ""
+}
+
+func (m *QuerySnapshotsRequest) GetToDay() string {
+	if m != nil {
+		return m.ToDay
+	}
+	return ""
+}
+
+func (m *QuerySnapshotsRequest) GetPagination() *query.PageRequest {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
+// QuerySnapshotsResponse is the response type for Query/Snapshots.
+type QuerySnapshotsResponse struct {
+	// snapshots are the records, in day order.
+	Snapshots []Snapshot `protobuf:"bytes,1,rep,name=snapshots,proto3" json:"snapshots"`
+	// pagination is the page response.
+	Pagination *query.PageResponse `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QuerySnapshotsResponse) Reset()         { *m = QuerySnapshotsResponse{} }
+func (m *QuerySnapshotsResponse) String() string { return proto.CompactTextString(m) }
+func (*QuerySnapshotsResponse) ProtoMessage()    {}
+func (*QuerySnapshotsResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{34}
+}
+func (m *QuerySnapshotsResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QuerySnapshotsResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QuerySnapshotsResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QuerySnapshotsResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QuerySnapshotsResponse.Merge(m, src)
+}
+func (m *QuerySnapshotsResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QuerySnapshotsResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QuerySnapshotsResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QuerySnapshotsResponse proto.InternalMessageInfo
+
+func (m *QuerySnapshotsResponse) GetSnapshots() []Snapshot {
+	if m != nil {
+		return m.Snapshots
+	}
+	return nil
+}
+
+func (m *QuerySnapshotsResponse) GetPagination() *query.PageResponse {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
+// QueryDistributionRequest is the request type for Query/Distribution.
+type QueryDistributionRequest struct {
+	// distribution_type is the type.
+	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
+	// day is the date, YYYY-MM-DD.
+	Day string `protobuf:"bytes,2,opt,name=day,proto3" json:"day,omitempty"`
+}
+
+func (m *QueryDistributionRequest) Reset()         { *m = QueryDistributionRequest{} }
+func (m *QueryDistributionRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryDistributionRequest) ProtoMessage()    {}
+func (*QueryDistributionRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{35}
+}
+func (m *QueryDistributionRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryDistributionRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryDistributionRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryDistributionRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryDistributionRequest.Merge(m, src)
+}
+func (m *QueryDistributionRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryDistributionRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryDistributionRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryDistributionRequest proto.InternalMessageInfo
+
+func (m *QueryDistributionRequest) GetDistributionType() string {
+	if m != nil {
+		return m.DistributionType
+	}
+	return ""
+}
+
+func (m *QueryDistributionRequest) GetDay() string {
+	if m != nil {
+		return m.Day
+	}
+	return ""
+}
+
+// QueryDistributionResponse is the response type for Query/Distribution.
+type QueryDistributionResponse struct {
+	// distribution is the full record.
+	Distribution Distribution `protobuf:"bytes,1,opt,name=distribution,proto3" json:"distribution"`
+}
+
+func (m *QueryDistributionResponse) Reset()         { *m = QueryDistributionResponse{} }
+func (m *QueryDistributionResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryDistributionResponse) ProtoMessage()    {}
+func (*QueryDistributionResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{36}
+}
+func (m *QueryDistributionResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryDistributionResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryDistributionResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryDistributionResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryDistributionResponse.Merge(m, src)
+}
+func (m *QueryDistributionResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryDistributionResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryDistributionResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryDistributionResponse proto.InternalMessageInfo
+
+func (m *QueryDistributionResponse) GetDistribution() Distribution {
+	if m != nil {
+		return m.Distribution
+	}
+	return Distribution{}
+}
+
+// QueryDistributionsRequest is the request type for Query/Distributions.
+// Every filter is optional.
+type QueryDistributionsRequest struct {
+	// distribution_type, when set, selects one type.
+	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
+	// status, when not UNSPECIFIED, selects one status.
+	Status DistributionStatus `protobuf:"varint,2,opt,name=status,proto3,enum=distro.v2.DistributionStatus" json:"status,omitempty"`
+	// from_day, when set, is the first date included, YYYY-MM-DD.
+	FromDay string `protobuf:"bytes,3,opt,name=from_day,json=fromDay,proto3" json:"from_day,omitempty"`
+	// to_day, when set, is the last date included, YYYY-MM-DD.
+	ToDay string `protobuf:"bytes,4,opt,name=to_day,json=toDay,proto3" json:"to_day,omitempty"`
+	// pagination is the page request.
+	Pagination *query.PageRequest `protobuf:"bytes,5,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QueryDistributionsRequest) Reset()         { *m = QueryDistributionsRequest{} }
+func (m *QueryDistributionsRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryDistributionsRequest) ProtoMessage()    {}
+func (*QueryDistributionsRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{37}
+}
+func (m *QueryDistributionsRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryDistributionsRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryDistributionsRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryDistributionsRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryDistributionsRequest.Merge(m, src)
+}
+func (m *QueryDistributionsRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryDistributionsRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryDistributionsRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryDistributionsRequest proto.InternalMessageInfo
+
+func (m *QueryDistributionsRequest) GetDistributionType() string {
+	if m != nil {
+		return m.DistributionType
+	}
+	return ""
+}
+
+func (m *QueryDistributionsRequest) GetStatus() DistributionStatus {
+	if m != nil {
+		return m.Status
+	}
+	return DistributionStatus_DISTRIBUTION_STATUS_UNSPECIFIED
+}
+
+func (m *QueryDistributionsRequest) GetFromDay() string {
+	if m != nil {
+		return m.FromDay
+	}
+	return ""
+}
+
+func (m *QueryDistributionsRequest) GetToDay() string {
+	if m != nil {
+		return m.ToDay
+	}
+	return ""
+}
+
+func (m *QueryDistributionsRequest) GetPagination() *query.PageRequest {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
+// QueryDistributionsResponse is the response type for Query/Distributions.
+type QueryDistributionsResponse struct {
+	// distributions are the records, in (type, day) order.
+	Distributions []Distribution `protobuf:"bytes,1,rep,name=distributions,proto3" json:"distributions"`
+	// pagination is the page response.
+	Pagination *query.PageResponse `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QueryDistributionsResponse) Reset()         { *m = QueryDistributionsResponse{} }
+func (m *QueryDistributionsResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryDistributionsResponse) ProtoMessage()    {}
+func (*QueryDistributionsResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{38}
+}
+func (m *QueryDistributionsResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryDistributionsResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryDistributionsResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryDistributionsResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryDistributionsResponse.Merge(m, src)
+}
+func (m *QueryDistributionsResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryDistributionsResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryDistributionsResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryDistributionsResponse proto.InternalMessageInfo
+
+func (m *QueryDistributionsResponse) GetDistributions() []Distribution {
+	if m != nil {
+		return m.Distributions
+	}
+	return nil
+}
+
+func (m *QueryDistributionsResponse) GetPagination() *query.PageResponse {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
+// VotingDistribution is a VOTING distribution with its snapshot height.
+type VotingDistribution struct {
+	// distribution is the full record: round, approve_after, paused and stale
+	// among it.
+	Distribution Distribution `protobuf:"bytes,1,opt,name=distribution,proto3" json:"distribution"`
+	// snapshot_height is the recorded snapshot height of its day.
+	SnapshotHeight int64 `protobuf:"varint,2,opt,name=snapshot_height,json=snapshotHeight,proto3" json:"snapshot_height,omitempty"`
+}
+
+func (m *VotingDistribution) Reset()         { *m = VotingDistribution{} }
+func (m *VotingDistribution) String() string { return proto.CompactTextString(m) }
+func (*VotingDistribution) ProtoMessage()    {}
+func (*VotingDistribution) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{39}
+}
+func (m *VotingDistribution) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *VotingDistribution) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_VotingDistribution.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *VotingDistribution) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_VotingDistribution.Merge(m, src)
+}
+func (m *VotingDistribution) XXX_Size() int {
+	return m.Size()
+}
+func (m *VotingDistribution) XXX_DiscardUnknown() {
+	xxx_messageInfo_VotingDistribution.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_VotingDistribution proto.InternalMessageInfo
+
+func (m *VotingDistribution) GetDistribution() Distribution {
+	if m != nil {
+		return m.Distribution
+	}
+	return Distribution{}
+}
+
+func (m *VotingDistribution) GetSnapshotHeight() int64 {
+	if m != nil {
+		return m.SnapshotHeight
+	}
+	return 0
+}
+
+// QueryVotingDistributionsRequest is the request type for Query/VotingDistributions.
+type QueryVotingDistributionsRequest struct {
+	// distribution_type, when set, selects one type.
+	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
+	// pagination is the page request.
+	Pagination *query.PageRequest `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QueryVotingDistributionsRequest) Reset()         { *m = QueryVotingDistributionsRequest{} }
+func (m *QueryVotingDistributionsRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryVotingDistributionsRequest) ProtoMessage()    {}
+func (*QueryVotingDistributionsRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{40}
+}
+func (m *QueryVotingDistributionsRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryVotingDistributionsRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryVotingDistributionsRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryVotingDistributionsRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryVotingDistributionsRequest.Merge(m, src)
+}
+func (m *QueryVotingDistributionsRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryVotingDistributionsRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryVotingDistributionsRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryVotingDistributionsRequest proto.InternalMessageInfo
+
+func (m *QueryVotingDistributionsRequest) GetDistributionType() string {
+	if m != nil {
+		return m.DistributionType
+	}
+	return ""
+}
+
+func (m *QueryVotingDistributionsRequest) GetPagination() *query.PageRequest {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
+// QueryVotingDistributionsResponse is the response type for Query/VotingDistributions.
+type QueryVotingDistributionsResponse struct {
+	// distributions are the VOTING distributions, in (type, day) order.
+	Distributions []VotingDistribution `protobuf:"bytes,1,rep,name=distributions,proto3" json:"distributions"`
+	// pagination is the page response.
+	Pagination *query.PageResponse `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QueryVotingDistributionsResponse) Reset()         { *m = QueryVotingDistributionsResponse{} }
+func (m *QueryVotingDistributionsResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryVotingDistributionsResponse) ProtoMessage()    {}
+func (*QueryVotingDistributionsResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{41}
+}
+func (m *QueryVotingDistributionsResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryVotingDistributionsResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryVotingDistributionsResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryVotingDistributionsResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryVotingDistributionsResponse.Merge(m, src)
+}
+func (m *QueryVotingDistributionsResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryVotingDistributionsResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryVotingDistributionsResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryVotingDistributionsResponse proto.InternalMessageInfo
+
+func (m *QueryVotingDistributionsResponse) GetDistributions() []VotingDistribution {
+	if m != nil {
+		return m.Distributions
+	}
+	return nil
+}
+
+func (m *QueryVotingDistributionsResponse) GetPagination() *query.PageResponse {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
 func init() {
 	proto.RegisterType((*QueryParamsRequest)(nil), "distro.v2.QueryParamsRequest")
 	proto.RegisterType((*QueryParamsResponse)(nil), "distro.v2.QueryParamsResponse")
@@ -746,64 +2215,160 @@ func init() {
 	proto.RegisterType((*QueryCanResponse)(nil), "distro.v2.QueryCanResponse")
 	proto.RegisterType((*QueryEmissionSettingsRequest)(nil), "distro.v2.QueryEmissionSettingsRequest")
 	proto.RegisterType((*QueryEmissionSettingsResponse)(nil), "distro.v2.QueryEmissionSettingsResponse")
+	proto.RegisterType((*DistributionTypeEntry)(nil), "distro.v2.DistributionTypeEntry")
+	proto.RegisterType((*QueryDistributionTypeRequest)(nil), "distro.v2.QueryDistributionTypeRequest")
+	proto.RegisterType((*QueryDistributionTypeResponse)(nil), "distro.v2.QueryDistributionTypeResponse")
+	proto.RegisterType((*QueryDistributionTypesRequest)(nil), "distro.v2.QueryDistributionTypesRequest")
+	proto.RegisterType((*QueryDistributionTypesResponse)(nil), "distro.v2.QueryDistributionTypesResponse")
+	proto.RegisterType((*QueryRewardTypeRequest)(nil), "distro.v2.QueryRewardTypeRequest")
+	proto.RegisterType((*QueryRewardTypeResponse)(nil), "distro.v2.QueryRewardTypeResponse")
+	proto.RegisterType((*QueryRewardTypesRequest)(nil), "distro.v2.QueryRewardTypesRequest")
+	proto.RegisterType((*QueryRewardTypesResponse)(nil), "distro.v2.QueryRewardTypesResponse")
+	proto.RegisterType((*QueryAlgorithmVersionRequest)(nil), "distro.v2.QueryAlgorithmVersionRequest")
+	proto.RegisterType((*QueryAlgorithmVersionResponse)(nil), "distro.v2.QueryAlgorithmVersionResponse")
+	proto.RegisterType((*QueryAlgorithmVersionsRequest)(nil), "distro.v2.QueryAlgorithmVersionsRequest")
+	proto.RegisterType((*QueryAlgorithmVersionsResponse)(nil), "distro.v2.QueryAlgorithmVersionsResponse")
+	proto.RegisterType((*QueryActiveAlgorithmVersionRequest)(nil), "distro.v2.QueryActiveAlgorithmVersionRequest")
+	proto.RegisterType((*QueryActiveAlgorithmVersionResponse)(nil), "distro.v2.QueryActiveAlgorithmVersionResponse")
+	proto.RegisterType((*QueryAllocationRequest)(nil), "distro.v2.QueryAllocationRequest")
+	proto.RegisterType((*QueryAllocationResponse)(nil), "distro.v2.QueryAllocationResponse")
+	proto.RegisterType((*QuerySnapshotRequest)(nil), "distro.v2.QuerySnapshotRequest")
+	proto.RegisterType((*QuerySnapshotResponse)(nil), "distro.v2.QuerySnapshotResponse")
+	proto.RegisterType((*QuerySnapshotsRequest)(nil), "distro.v2.QuerySnapshotsRequest")
+	proto.RegisterType((*QuerySnapshotsResponse)(nil), "distro.v2.QuerySnapshotsResponse")
+	proto.RegisterType((*QueryDistributionRequest)(nil), "distro.v2.QueryDistributionRequest")
+	proto.RegisterType((*QueryDistributionResponse)(nil), "distro.v2.QueryDistributionResponse")
+	proto.RegisterType((*QueryDistributionsRequest)(nil), "distro.v2.QueryDistributionsRequest")
+	proto.RegisterType((*QueryDistributionsResponse)(nil), "distro.v2.QueryDistributionsResponse")
+	proto.RegisterType((*VotingDistribution)(nil), "distro.v2.VotingDistribution")
+	proto.RegisterType((*QueryVotingDistributionsRequest)(nil), "distro.v2.QueryVotingDistributionsRequest")
+	proto.RegisterType((*QueryVotingDistributionsResponse)(nil), "distro.v2.QueryVotingDistributionsResponse")
 }
 
 func init() { proto.RegisterFile("distro/v2/query.proto", fileDescriptor_ea97912b2ed1b1f7) }
 
 var fileDescriptor_ea97912b2ed1b1f7 = []byte{
-	// 818 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xc4, 0x56, 0x41, 0x4f, 0xe3, 0x46,
-	0x14, 0x8e, 0x93, 0x12, 0xc8, 0xa0, 0x8a, 0x30, 0x0d, 0x34, 0x18, 0x30, 0xa9, 0x4b, 0x21, 0x20,
-	0xe1, 0x51, 0xd2, 0x5f, 0x40, 0x50, 0x41, 0x95, 0xaa, 0x8a, 0x9a, 0x5b, 0x55, 0x29, 0x9a, 0x38,
-	0x23, 0x63, 0x95, 0x78, 0x42, 0xc6, 0x89, 0x8a, 0x10, 0x97, 0x1e, 0x7a, 0x6b, 0x55, 0x54, 0x55,
-	0x55, 0xff, 0xc7, 0xfe, 0x08, 0x8e, 0x68, 0xf7, 0xb2, 0xa7, 0xd5, 0x0a, 0x56, 0xda, 0xbf, 0xb1,
-	0xca, 0xcc, 0x73, 0x12, 0xdb, 0xf1, 0x46, 0x62, 0x0f, 0x9c, 0xe2, 0x79, 0xf3, 0xe6, 0x7d, 0xdf,
-	0xfb, 0xe6, 0xcd, 0xa7, 0xa0, 0x95, 0xb6, 0x27, 0x82, 0x1e, 0x27, 0x83, 0x3a, 0xb9, 0xec, 0xb3,
-	0xde, 0x95, 0xd5, 0xed, 0xf1, 0x80, 0xe3, 0x82, 0x0a, 0x5b, 0x83, 0xba, 0xbe, 0x4a, 0x1d, 0x87,
-	0x09, 0x41, 0x06, 0x35, 0xa2, 0xbe, 0x54, 0x8a, 0xbe, 0xef, 0x70, 0xd1, 0xe1, 0x82, 0xb4, 0xa8,
-	0x60, 0xea, 0x2c, 0x19, 0xd4, 0x5a, 0x2c, 0xa0, 0x35, 0xd2, 0xa5, 0xae, 0xe7, 0xd3, 0xc0, 0xe3,
-	0x3e, 0xe4, 0xae, 0xa9, 0xdc, 0xa6, 0x5c, 0x11, 0xb5, 0x80, 0xad, 0xd5, 0x31, 0x81, 0x2e, 0xed,
-	0xd1, 0x4e, 0x18, 0x2f, 0xb9, 0xdc, 0xe5, 0x2a, 0x7f, 0xf8, 0x05, 0xd1, 0x0d, 0x97, 0x73, 0xf7,
-	0x82, 0x11, 0xda, 0xf5, 0x08, 0xf5, 0x7d, 0x1e, 0x48, 0x14, 0x38, 0x63, 0x96, 0x10, 0xfe, 0x69,
-	0x48, 0xe4, 0x54, 0x16, 0xb2, 0xd9, 0x65, 0x9f, 0x89, 0xc0, 0x3c, 0x46, 0x5f, 0x44, 0xa2, 0xa2,
-	0xcb, 0x7d, 0xc1, 0x30, 0x41, 0x79, 0x05, 0x58, 0xd6, 0x2a, 0x5a, 0x75, 0xb1, 0xbe, 0x6c, 0x8d,
-	0x7a, 0xb6, 0x54, 0x6a, 0xe3, 0xb3, 0xbb, 0x37, 0x5b, 0x19, 0x1b, 0xd2, 0xcc, 0x15, 0xa8, 0x73,
-	0xe8, 0x48, 0xcc, 0xb0, 0xfc, 0x0f, 0xa8, 0x14, 0x0d, 0x43, 0xfd, 0x32, 0x9a, 0xa7, 0x2a, 0x54,
-	0xd6, 0x2a, 0xb9, 0x6a, 0xc1, 0x0e, 0x97, 0x58, 0x47, 0x0b, 0x7d, 0x5f, 0x38, 0xbc, 0xcb, 0xda,
-	0xe5, 0xac, 0xdc, 0x1a, 0xad, 0xcd, 0x5f, 0xa0, 0x85, 0x93, 0x1e, 0xf5, 0x83, 0x10, 0x03, 0x1f,
-	0x23, 0x34, 0xd6, 0x14, 0xf8, 0xee, 0x58, 0xa0, 0xe3, 0xf0, 0x02, 0x2c, 0x75, 0x79, 0x70, 0x01,
-	0xd6, 0x29, 0x75, 0x19, 0x9c, 0xb5, 0x27, 0x4e, 0x9a, 0x7f, 0x69, 0xd0, 0x43, 0x58, 0x1e, 0xb8,
-	0x5a, 0x28, 0xef, 0xca, 0x88, 0xa4, 0xba, 0x58, 0x2f, 0x5a, 0x70, 0xd5, 0x83, 0x9a, 0x25, 0x53,
-	0x43, 0x29, 0x54, 0x16, 0x3e, 0x89, 0xf0, 0xc9, 0x4a, 0x3e, 0xbb, 0x33, 0xf9, 0x28, 0xb0, 0x08,
-	0xa1, 0xff, 0x35, 0xb4, 0x3e, 0x41, 0xa8, 0xa1, 0x7e, 0x59, 0x48, 0x1e, 0xd7, 0xd1, 0xbc, 0xab,
-	0x22, 0xb2, 0xeb, 0x42, 0xa3, 0xfc, 0xf2, 0xc5, 0x41, 0x09, 0x80, 0x0e, 0xdb, 0xed, 0x1e, 0x13,
-	0xe2, 0x2c, 0xe8, 0x79, 0xbe, 0x6b, 0x87, 0x89, 0x31, 0xb1, 0xb2, 0x4f, 0x16, 0xeb, 0x3f, 0x0d,
-	0x6d, 0x4c, 0xe7, 0xf6, 0xdc, 0xaa, 0xdd, 0x6a, 0x68, 0x2d, 0xc2, 0xec, 0x6c, 0x38, 0x3c, 0xa1,
-	0x66, 0x25, 0x34, 0x27, 0x87, 0x49, 0x29, 0x66, 0xab, 0x05, 0x5e, 0x45, 0x79, 0x35, 0x7f, 0x12,
-	0xb8, 0x60, 0xc3, 0x2a, 0xa6, 0x56, 0xee, 0xc9, 0x6a, 0xfd, 0xab, 0x21, 0x7d, 0x1a, 0xa7, 0xe7,
-	0xd6, 0x4a, 0xa0, 0x25, 0x49, 0xeb, 0x88, 0xfa, 0x9f, 0x32, 0x54, 0x69, 0xf2, 0x8d, 0xc4, 0xce,
-	0x4d, 0x88, 0x6d, 0x6e, 0xa3, 0xe2, 0x18, 0x14, 0x14, 0x28, 0xa2, 0x9c, 0x43, 0xd5, 0xe3, 0x5d,
-	0xb0, 0x87, 0x9f, 0xa6, 0x01, 0xf3, 0xf5, 0x5d, 0xc7, 0x13, 0xc2, 0xe3, 0xfe, 0x19, 0x0b, 0x02,
-	0xcf, 0x77, 0x47, 0xce, 0xc2, 0xd1, 0x66, 0xca, 0x3e, 0x94, 0xfc, 0x11, 0x2d, 0x33, 0xd8, 0x6b,
-	0x0a, 0xd8, 0x04, 0x77, 0x58, 0x9f, 0x70, 0xb3, 0xf8, 0x79, 0x90, 0xba, 0xc8, 0x62, 0xf1, 0xfa,
-	0xfb, 0x3c, 0x9a, 0x93, 0x88, 0xf8, 0x1c, 0xe5, 0x95, 0x07, 0xe2, 0xcd, 0x89, 0x42, 0x49, 0x73,
-	0xd5, 0x8d, 0xb4, 0x6d, 0x45, 0xd1, 0xdc, 0xfa, 0xfd, 0xd5, 0xbb, 0x7f, 0xb2, 0x6b, 0xf8, 0x4b,
-	0xe2, 0xf3, 0x36, 0xbb, 0xa0, 0x2d, 0x41, 0xc0, 0xf0, 0x95, 0xab, 0xe2, 0x0b, 0x34, 0x0f, 0xce,
-	0x89, 0x13, 0xb5, 0xa2, 0x4e, 0xab, 0x6f, 0xa5, 0xee, 0x03, 0x58, 0x45, 0x82, 0xe9, 0xb8, 0x9c,
-	0x00, 0x0b, 0xad, 0xf7, 0x1c, 0xe5, 0xd5, 0x7c, 0x26, 0xfb, 0x8a, 0x38, 0x6e, 0xb2, 0xaf, 0xa8,
-	0x63, 0x7e, 0xa4, 0x2f, 0x18, 0xe0, 0x3f, 0x35, 0xb4, 0x14, 0x33, 0x0e, 0xbc, 0x33, 0xbd, 0x68,
-	0xdc, 0xf5, 0xf4, 0xdd, 0x99, 0x79, 0xc0, 0x62, 0x4f, 0xb2, 0xf8, 0x1a, 0x7f, 0x95, 0xc2, 0x82,
-	0x5c, 0xc3, 0xfc, 0xde, 0xe0, 0x3f, 0x34, 0xf4, 0x79, 0xe4, 0x69, 0xe2, 0xed, 0x34, 0x94, 0x49,
-	0x37, 0xd1, 0xbf, 0x99, 0x91, 0x05, 0x4c, 0xaa, 0x92, 0x89, 0x89, 0x2b, 0x29, 0x4c, 0x9a, 0xad,
-	0xab, 0xa6, 0x32, 0x22, 0x8e, 0x72, 0x47, 0xd4, 0xc7, 0x7a, 0xbc, 0xee, 0xf8, 0x81, 0xea, 0xeb,
-	0x53, 0xf7, 0x00, 0x89, 0x48, 0xa4, 0x3d, 0xbc, 0x9b, 0x40, 0x72, 0xa8, 0x3f, 0x6e, 0x98, 0x5c,
-	0xab, 0x3b, 0xbf, 0xc1, 0xb7, 0x1a, 0x2a, 0xc6, 0x9f, 0x00, 0x4e, 0x48, 0x9c, 0xf2, 0x08, 0xf5,
-	0xea, 0xec, 0x44, 0x20, 0xb6, 0x2f, 0x89, 0x6d, 0x63, 0x33, 0x41, 0x2c, 0xf1, 0x48, 0x1b, 0xdf,
-	0xdf, 0x3d, 0x18, 0xda, 0xfd, 0x83, 0xa1, 0xbd, 0x7d, 0x30, 0xb4, 0xbf, 0x1f, 0x8d, 0xcc, 0xfd,
-	0xa3, 0x91, 0x79, 0xfd, 0x68, 0x64, 0x7e, 0x26, 0xae, 0x17, 0x9c, 0xf7, 0x5b, 0x96, 0xc3, 0x3b,
-	0xa3, 0x3a, 0x07, 0xa2, 0xfd, 0xeb, 0xb8, 0xe8, 0x6f, 0x61, 0xd9, 0xe0, 0xaa, 0xcb, 0x44, 0x2b,
-	0x2f, 0xff, 0xfb, 0x7c, 0xfb, 0x21, 0x00, 0x00, 0xff, 0xff, 0xec, 0xf3, 0x40, 0xa0, 0xca, 0x09,
-	0x00, 0x00,
+	// 1920 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xc4, 0x59, 0xdd, 0x6f, 0x1b, 0x59,
+	0x15, 0xcf, 0xc4, 0x1b, 0x27, 0x3e, 0x69, 0x5a, 0xe7, 0x36, 0x4e, 0x9d, 0x69, 0xeb, 0xb8, 0x93,
+	0xa4, 0x49, 0x53, 0xc5, 0xb3, 0x09, 0x0a, 0x5d, 0x21, 0x40, 0x9b, 0x74, 0xb7, 0x4b, 0xa4, 0xd5,
+	0xaa, 0x38, 0xab, 0x5d, 0x81, 0x00, 0x6b, 0x62, 0x0f, 0xf6, 0xa8, 0xf1, 0x8c, 0x3b, 0x33, 0x76,
+	0xb1, 0xa2, 0x08, 0x09, 0x01, 0x6f, 0x20, 0x0a, 0x2a, 0x15, 0x5f, 0x4f, 0x7d, 0x41, 0xf0, 0xd2,
+	0x87, 0x8a, 0x17, 0xfe, 0x81, 0x3e, 0xf0, 0x50, 0x95, 0x17, 0xc4, 0x43, 0x85, 0x1a, 0x24, 0xfe,
+	0x06, 0xde, 0xd0, 0xdc, 0x7b, 0xee, 0x7c, 0x5d, 0xcf, 0x38, 0x64, 0x5d, 0xf5, 0xa5, 0xf5, 0xdc,
+	0x7b, 0x3e, 0x7e, 0xe7, 0xe3, 0x9e, 0x7b, 0xcf, 0x09, 0x14, 0x1a, 0x86, 0xe3, 0xda, 0x96, 0xda,
+	0xdb, 0x52, 0xef, 0x77, 0x75, 0xbb, 0x5f, 0xe9, 0xd8, 0x96, 0x6b, 0x91, 0x1c, 0x5b, 0xae, 0xf4,
+	0xb6, 0xe4, 0x79, 0xad, 0x5e, 0xd7, 0x1d, 0x47, 0xed, 0x6d, 0xaa, 0xec, 0x17, 0x23, 0x91, 0xd7,
+	0xeb, 0x96, 0xd3, 0xb6, 0x1c, 0xf5, 0x40, 0x73, 0x74, 0xc6, 0xab, 0xf6, 0x36, 0x0f, 0x74, 0x57,
+	0xdb, 0x54, 0x3b, 0x5a, 0xd3, 0x30, 0x35, 0xd7, 0xb0, 0x4c, 0xa4, 0x9d, 0xd5, 0xda, 0x86, 0x69,
+	0xa9, 0xf4, 0x5f, 0x5c, 0x5a, 0x60, 0xec, 0x35, 0xfa, 0xa5, 0xb2, 0x0f, 0xdc, 0xba, 0x12, 0x60,
+	0xa2, 0xbf, 0x8c, 0x83, 0x6e, 0x48, 0xd6, 0x7c, 0xb0, 0xdb, 0xd1, 0x6c, 0xad, 0xcd, 0xb9, 0x8a,
+	0xc1, 0xba, 0xad, 0x37, 0xbd, 0xdf, 0x68, 0x8c, 0x3c, 0xd7, 0xb4, 0x9a, 0x16, 0xd3, 0xe3, 0xfd,
+	0xe2, 0x5a, 0x9a, 0x96, 0xd5, 0x3c, 0xd4, 0x55, 0xad, 0x63, 0xa8, 0x9a, 0x69, 0x5a, 0x2e, 0x05,
+	0x8c, 0xd2, 0x94, 0x39, 0x20, 0xdf, 0xf4, 0x6c, 0xba, 0x4b, 0x55, 0x54, 0xf5, 0xfb, 0x5d, 0xdd,
+	0x71, 0x95, 0x3b, 0x70, 0x31, 0xb2, 0xea, 0x74, 0x2c, 0xd3, 0xd1, 0x89, 0x0a, 0x59, 0x06, 0xa5,
+	0x28, 0x95, 0xa5, 0xb5, 0xe9, 0xad, 0xd9, 0x8a, 0xef, 0xbe, 0x0a, 0x23, 0xdd, 0x7d, 0xe7, 0xf9,
+	0xab, 0xc5, 0xb1, 0x2a, 0x92, 0x29, 0x05, 0x94, 0xb3, 0x53, 0xa7, 0x3a, 0xb9, 0xf8, 0x8f, 0x61,
+	0x2e, 0xba, 0x8c, 0xf2, 0x8b, 0x30, 0xa9, 0xb1, 0xa5, 0xa2, 0x54, 0xce, 0xac, 0xe5, 0xaa, 0xfc,
+	0x93, 0xc8, 0x30, 0xd5, 0x35, 0x9d, 0xba, 0xd5, 0xd1, 0x1b, 0xc5, 0x71, 0xba, 0xe5, 0x7f, 0x2b,
+	0xdf, 0x41, 0x13, 0x3e, 0xb2, 0x35, 0xd3, 0xe5, 0x3a, 0xc8, 0x1d, 0x80, 0x20, 0x3c, 0x88, 0xf7,
+	0x7a, 0x05, 0xfd, 0xef, 0xc5, 0xb2, 0xc2, 0xf2, 0x00, 0x63, 0x59, 0xb9, 0xab, 0x35, 0x75, 0xe4,
+	0xad, 0x86, 0x38, 0x95, 0x9f, 0x4b, 0x68, 0x03, 0x17, 0x8f, 0x58, 0x2b, 0x90, 0x6d, 0xd2, 0x15,
+	0x0a, 0x75, 0x7a, 0x2b, 0x5f, 0xc1, 0xac, 0xe9, 0x6d, 0x56, 0x28, 0x29, 0x77, 0x05, 0xa3, 0x22,
+	0x1f, 0x45, 0xf0, 0x8c, 0x53, 0x3c, 0xab, 0x43, 0xf1, 0x30, 0x65, 0x11, 0x40, 0xbf, 0x91, 0xe0,
+	0x72, 0x08, 0xd0, 0x2e, 0xfb, 0x5f, 0xe7, 0xe0, 0xc9, 0x16, 0x4c, 0x36, 0xd9, 0x0a, 0xb5, 0x3a,
+	0xb7, 0x5b, 0x7c, 0xf9, 0x6c, 0x63, 0x0e, 0x15, 0xed, 0x34, 0x1a, 0xb6, 0xee, 0x38, 0xfb, 0xae,
+	0x6d, 0x98, 0xcd, 0x2a, 0x27, 0x8c, 0x39, 0x6b, 0xfc, 0xcc, 0xce, 0x7a, 0x2c, 0xc1, 0x95, 0xc1,
+	0xd8, 0xde, 0xb6, 0xd7, 0x1e, 0x4a, 0xb0, 0x10, 0x41, 0xb6, 0xef, 0x25, 0x0f, 0xf7, 0xd9, 0x1c,
+	0x4c, 0xd0, 0x64, 0x62, 0x1e, 0xab, 0xb2, 0x0f, 0x32, 0x0f, 0x59, 0x96, 0x7f, 0x54, 0x71, 0xae,
+	0x8a, 0x5f, 0x31, 0x6f, 0x65, 0xce, 0xec, 0xad, 0x47, 0x12, 0xc8, 0x83, 0x30, 0xbd, 0x6d, 0x5f,
+	0x39, 0x70, 0x81, 0xc2, 0xba, 0xad, 0x99, 0x5f, 0x24, 0xa9, 0x92, 0xdc, 0xe7, 0x3b, 0x3b, 0x13,
+	0x72, 0xb6, 0xb2, 0x0c, 0xf9, 0x40, 0x29, 0x7a, 0x20, 0x0f, 0x99, 0xba, 0xc6, 0x0e, 0xef, 0x54,
+	0xd5, 0xfb, 0xa9, 0x94, 0x30, 0xbf, 0x3e, 0x6c, 0x1b, 0x8e, 0x63, 0x58, 0xe6, 0xbe, 0xee, 0xba,
+	0x86, 0xd9, 0xf4, 0x2b, 0x8b, 0x05, 0x57, 0x13, 0xf6, 0x51, 0xe4, 0x27, 0x30, 0xab, 0xe3, 0x5e,
+	0xcd, 0xc1, 0x4d, 0xac, 0x0e, 0x97, 0x43, 0xd5, 0x2c, 0xce, 0x8f, 0xae, 0xce, 0xeb, 0xb1, 0x75,
+	0xe5, 0x89, 0x04, 0x85, 0x0f, 0x42, 0xc5, 0xfb, 0xd3, 0x7e, 0x47, 0xff, 0xd0, 0x74, 0xed, 0x3e,
+	0xd9, 0x87, 0xd9, 0x70, 0x55, 0xaf, 0xb9, 0x7d, 0xcc, 0xaf, 0xa8, 0xa6, 0x38, 0xf3, 0x6e, 0xce,
+	0xd3, 0xf4, 0xc7, 0xff, 0x3c, 0x5d, 0x97, 0xaa, 0xf9, 0x46, 0x6c, 0x93, 0x6c, 0xc3, 0x84, 0xe3,
+	0x6a, 0xae, 0x8e, 0xe1, 0x9d, 0x0b, 0x09, 0xf2, 0xf6, 0xf7, 0xbd, 0xbd, 0xb0, 0x04, 0x46, 0xad,
+	0x54, 0xd0, 0x6d, 0x71, 0x65, 0x3c, 0xbc, 0xe7, 0x61, 0xdc, 0x68, 0x60, 0xf2, 0x8f, 0x1b, 0x0d,
+	0xe5, 0xbb, 0xe8, 0x46, 0x91, 0x1e, 0xdd, 0xf8, 0x55, 0x98, 0xd0, 0x3d, 0x2b, 0xd1, 0xa0, 0x72,
+	0x8a, 0x41, 0xd4, 0x1b, 0xe8, 0x3f, 0xc6, 0xa4, 0x34, 0x13, 0xc4, 0x8f, 0xbc, 0x78, 0xff, 0x59,
+	0x82, 0x52, 0x92, 0x26, 0xb4, 0xe4, 0x7d, 0x98, 0xf4, 0x40, 0x19, 0x3a, 0x3f, 0x66, 0xa7, 0xb5,
+	0x85, 0xb3, 0x8d, 0xee, 0xdc, 0xad, 0xc1, 0x3c, 0x05, 0x5b, 0xd5, 0x1f, 0x68, 0x76, 0x23, 0x2d,
+	0x3e, 0x9f, 0xc3, 0x25, 0x81, 0xd2, 0x8f, 0xcc, 0xb4, 0x4d, 0x57, 0xc3, 0x09, 0x57, 0x08, 0xd9,
+	0x14, 0xf0, 0xa0, 0x21, 0x60, 0xfb, 0x2b, 0xde, 0x6d, 0x17, 0x97, 0xec, 0x07, 0xe5, 0x66, 0x52,
+	0x42, 0xe7, 0x06, 0x24, 0xea, 0xa8, 0x6e, 0x94, 0x27, 0x12, 0x14, 0x45, 0x40, 0x68, 0xeb, 0xd7,
+	0xe1, 0x5c, 0xc8, 0x56, 0x1e, 0xc0, 0x54, 0x63, 0xa7, 0x03, 0x63, 0x47, 0x18, 0xb9, 0xf7, 0xf0,
+	0x7c, 0xed, 0x1c, 0x36, 0x2d, 0xdb, 0x70, 0x5b, 0xed, 0xcf, 0x74, 0xdb, 0x2b, 0x13, 0xdc, 0x75,
+	0x45, 0x98, 0xec, 0xb1, 0x15, 0xea, 0xb0, 0x99, 0x2a, 0xff, 0xf4, 0x0b, 0x96, 0xc8, 0x19, 0x14,
+	0x2c, 0x8d, 0xef, 0xd5, 0xc2, 0x42, 0xa2, 0x65, 0x24, 0xce, 0xcf, 0x0b, 0x96, 0x16, 0x5b, 0xf7,
+	0xcf, 0x5e, 0x9c, 0x61, 0xe4, 0x67, 0xef, 0xaf, 0xfc, 0xec, 0x0d, 0xd0, 0x84, 0xb6, 0xdd, 0x05,
+	0x22, 0xd8, 0xc6, 0xa3, 0x78, 0x0a, 0xe3, 0x66, 0xe3, 0xc6, 0x8d, 0x30, 0xa2, 0x5f, 0x06, 0xc5,
+	0x7f, 0xa2, 0xf6, 0xf4, 0xa4, 0xb8, 0xe6, 0x21, 0xd3, 0xd0, 0xfa, 0x78, 0x08, 0xbc, 0x9f, 0x4a,
+	0x17, 0x96, 0x52, 0xf9, 0xde, 0x50, 0x54, 0x3f, 0xc7, 0xd2, 0xb1, 0x73, 0x78, 0x68, 0xd5, 0xa9,
+	0x05, 0x67, 0x3a, 0xb5, 0x68, 0xcf, 0x78, 0x60, 0xcf, 0x09, 0x2f, 0x08, 0x61, 0xc9, 0x7e, 0xf8,
+	0x40, 0xf3, 0x57, 0xf1, 0x5d, 0xf0, 0xae, 0x07, 0xf0, 0x9f, 0xaf, 0x16, 0x0b, 0xcc, 0xe7, 0x4e,
+	0xe3, 0x5e, 0xc5, 0xb0, 0xd4, 0xb6, 0xe6, 0xb6, 0x2a, 0x7b, 0xa6, 0xfb, 0xf2, 0xd9, 0x06, 0x60,
+	0x30, 0xf6, 0x4c, 0x97, 0x5d, 0x51, 0x21, 0x19, 0xe4, 0x53, 0x20, 0xa1, 0x03, 0x5d, 0x3b, 0x34,
+	0xda, 0x86, 0xeb, 0xd0, 0x07, 0x7f, 0xb4, 0x2e, 0x07, 0xc7, 0xfa, 0x63, 0x8f, 0x64, 0xa7, 0x6d,
+	0x75, 0xfd, 0xe7, 0x50, 0xde, 0x8e, 0x6e, 0x3a, 0xa4, 0x0c, 0xd3, 0x1d, 0xdb, 0x72, 0x3a, 0x3a,
+	0x8d, 0x09, 0x7d, 0x76, 0x4c, 0x55, 0xc3, 0x4b, 0xca, 0x1a, 0x36, 0x24, 0xfb, 0xa6, 0xd6, 0x71,
+	0x5a, 0x96, 0x9b, 0x1c, 0xdf, 0x4f, 0xa0, 0x10, 0xa3, 0x44, 0x67, 0x6c, 0xc3, 0x94, 0x83, 0x6b,
+	0x18, 0xc8, 0x8b, 0x21, 0xc0, 0x9c, 0x1c, 0x31, 0xfa, 0xa4, 0xde, 0xbb, 0x34, 0x2a, 0xd0, 0x3f,
+	0x87, 0x0b, 0x30, 0xf5, 0x7d, 0xdb, 0x6a, 0xd7, 0x02, 0x00, 0x93, 0xde, 0xf7, 0x07, 0x5a, 0x9f,
+	0x14, 0x20, 0xeb, 0x5a, 0xb5, 0x20, 0x52, 0x13, 0xae, 0xe5, 0x2d, 0x8f, 0xea, 0x5d, 0xfa, 0x5b,
+	0x09, 0xb3, 0x29, 0x84, 0x09, 0xad, 0xbc, 0x05, 0x39, 0x0e, 0x9d, 0x1f, 0xd4, 0x14, 0x33, 0x03,
+	0xda, 0xd1, 0x1d, 0xcc, 0x6f, 0xe1, 0x7d, 0x10, 0xbe, 0x9a, 0x47, 0x94, 0xeb, 0xdf, 0xc3, 0x16,
+	0x21, 0x2a, 0x1a, 0x2d, 0xdf, 0x81, 0x73, 0x61, 0x11, 0x18, 0xe3, 0x4b, 0x09, 0x8f, 0x05, 0x74,
+	0x40, 0x84, 0x45, 0xf9, 0xaf, 0x34, 0x40, 0xc1, 0xd9, 0xae, 0xd7, 0x6d, 0xc8, 0x7a, 0x2f, 0xbb,
+	0xae, 0x43, 0xf1, 0x9f, 0xdf, 0xba, 0x9a, 0x80, 0x63, 0x9f, 0x12, 0x55, 0x91, 0x38, 0x92, 0x53,
+	0x99, 0xa4, 0x9c, 0x7a, 0x27, 0x39, 0xa7, 0x26, 0xce, 0x9c, 0x53, 0x7f, 0xe2, 0xbd, 0x4e, 0xcc,
+	0x76, 0xf4, 0xee, 0x6d, 0x98, 0x09, 0xdb, 0xc8, 0x73, 0x6b, 0x88, 0x7b, 0xa3, 0x3c, 0xa3, 0xcb,
+	0xb1, 0x9f, 0x48, 0x40, 0x3e, 0xb3, 0xbc, 0x07, 0x7e, 0x58, 0x29, 0xb9, 0xf3, 0xff, 0xa5, 0x40,
+	0xe8, 0x19, 0x1e, 0xe1, 0x23, 0xab, 0x70, 0x81, 0x1f, 0x8c, 0x5a, 0x4b, 0x37, 0x9a, 0x2d, 0x97,
+	0x82, 0xcd, 0x54, 0xcf, 0xf3, 0xe5, 0x6f, 0xd0, 0x55, 0xe5, 0xd7, 0x12, 0x2c, 0x52, 0xa7, 0x89,
+	0x60, 0xde, 0xee, 0xab, 0xec, 0x2f, 0x12, 0x94, 0x93, 0x81, 0x61, 0x4c, 0xf7, 0x06, 0xc7, 0x34,
+	0x9c, 0xaa, 0x22, 0xfb, 0x9b, 0x8d, 0xec, 0xd6, 0xdf, 0x0a, 0x30, 0x41, 0x81, 0x93, 0x16, 0x64,
+	0xd9, 0xc8, 0x8a, 0x84, 0x01, 0x89, 0xb3, 0x30, 0xb9, 0x94, 0xb4, 0xcd, 0xc4, 0x2b, 0x8b, 0x3f,
+	0xfa, 0xfb, 0xbf, 0x7f, 0x35, 0xbe, 0x40, 0x2e, 0xa9, 0xa6, 0xd5, 0xd0, 0x0f, 0xb5, 0x03, 0x47,
+	0xc5, 0x09, 0x1d, 0x1b, 0x82, 0x91, 0x43, 0x98, 0xc4, 0x41, 0x17, 0x11, 0x64, 0x45, 0x07, 0x63,
+	0xf2, 0x62, 0xe2, 0x3e, 0x2a, 0x2b, 0x53, 0x65, 0x32, 0x29, 0x0a, 0xca, 0xf8, 0xa4, 0xac, 0x05,
+	0x59, 0x36, 0x4e, 0x10, 0xed, 0x8a, 0x0c, 0xc8, 0x44, 0xbb, 0xa2, 0x03, 0xae, 0x14, 0xbb, 0x70,
+	0xde, 0xf0, 0x33, 0x09, 0x2e, 0xc4, 0xe6, 0x3c, 0xe4, 0xfa, 0x60, 0xa1, 0xf1, 0x21, 0x95, 0xbc,
+	0x3a, 0x94, 0x0e, 0x51, 0xdc, 0xa0, 0x28, 0x96, 0xc8, 0xb5, 0x04, 0x14, 0xea, 0x11, 0x8e, 0x1b,
+	0x8e, 0xc9, 0x4f, 0x25, 0x98, 0x89, 0x4c, 0x52, 0xc8, 0x72, 0x92, 0x96, 0xf0, 0xf0, 0x47, 0x5e,
+	0x19, 0x42, 0x85, 0x48, 0xd6, 0x28, 0x12, 0x85, 0x94, 0x13, 0x90, 0xd4, 0x0e, 0xfa, 0x35, 0x36,
+	0x37, 0xb2, 0x20, 0x73, 0x5b, 0x33, 0x89, 0x1c, 0x97, 0x1b, 0xcc, 0x53, 0xe4, 0xcb, 0x03, 0xf7,
+	0x50, 0x93, 0x4a, 0x35, 0xdd, 0x20, 0xab, 0x82, 0xa6, 0xba, 0x66, 0x06, 0x06, 0xab, 0x47, 0x2c,
+	0xe6, 0xc7, 0xe4, 0xa1, 0x04, 0xf9, 0xf8, 0xc4, 0x82, 0x08, 0x2e, 0x4e, 0x98, 0x99, 0xc8, 0x6b,
+	0xc3, 0x09, 0x11, 0xd8, 0x3a, 0x05, 0xb6, 0x4c, 0x14, 0x01, 0x98, 0x30, 0x53, 0x21, 0x8f, 0x25,
+	0xc8, 0xc7, 0xdb, 0x67, 0x11, 0x53, 0xc2, 0x40, 0x42, 0xc4, 0x94, 0x34, 0x89, 0x50, 0xde, 0xa5,
+	0x98, 0xd6, 0xc9, 0x9a, 0x80, 0x49, 0x28, 0x8b, 0x8e, 0x7a, 0x64, 0x34, 0x8e, 0xc9, 0x23, 0x09,
+	0x66, 0x85, 0x79, 0x00, 0x19, 0xaa, 0xd1, 0xf7, 0xd7, 0x8d, 0x53, 0x50, 0x22, 0xb8, 0x9b, 0x14,
+	0xdc, 0x0a, 0x59, 0x3a, 0x05, 0x38, 0xf2, 0x43, 0x80, 0xe0, 0x5d, 0x4b, 0xae, 0xc5, 0xb5, 0x08,
+	0x53, 0x01, 0x59, 0x49, 0x23, 0x19, 0x1a, 0xb2, 0x70, 0xe7, 0xcc, 0x1c, 0x73, 0x0c, 0xd3, 0xa1,
+	0x2e, 0x9b, 0xa4, 0x88, 0xf7, 0x7d, 0xb1, 0x94, 0x4a, 0x83, 0x18, 0x56, 0x28, 0x86, 0x45, 0x72,
+	0x35, 0x15, 0x03, 0xf9, 0xbd, 0x04, 0xf9, 0x78, 0xc3, 0x23, 0x66, 0x4c, 0x42, 0x2b, 0x26, 0x66,
+	0x4c, 0x52, 0xef, 0xa5, 0x6c, 0x53, 0x38, 0x2a, 0xd9, 0x10, 0x6b, 0xa8, 0xd0, 0x8c, 0xaa, 0x47,
+	0xf8, 0x8b, 0xa5, 0x8d, 0xd0, 0xca, 0x92, 0xa1, 0x6a, 0x93, 0xd3, 0x26, 0xb1, 0x2f, 0x4e, 0x49,
+	0x1b, 0x11, 0x21, 0x79, 0x2a, 0xc1, 0xfc, 0xe0, 0x6e, 0x93, 0x6c, 0x0c, 0xba, 0x4e, 0x12, 0xbb,
+	0x59, 0xb9, 0x72, 0x5a, 0x72, 0x84, 0x79, 0x8b, 0xc2, 0xdc, 0x24, 0xea, 0xc0, 0xcb, 0xa8, 0xa7,
+	0xd7, 0x04, 0xb4, 0xea, 0x51, 0x43, 0xeb, 0x1f, 0x93, 0x5f, 0x4a, 0x00, 0x41, 0x3f, 0x29, 0xa6,
+	0xba, 0xd0, 0xc5, 0x8a, 0xa9, 0x2e, 0xb6, 0xa3, 0xca, 0xd7, 0x28, 0x9c, 0x5b, 0x64, 0x7b, 0x80,
+	0xd7, 0x38, 0xb1, 0x7a, 0x24, 0x1c, 0xbc, 0x63, 0x04, 0xf5, 0x00, 0xa6, 0x78, 0xfb, 0x42, 0x84,
+	0x7b, 0x38, 0xd6, 0x18, 0xca, 0xe5, 0x64, 0x82, 0xa1, 0xd7, 0x85, 0xdf, 0x14, 0xa1, 0x62, 0x17,
+	0x72, 0x7e, 0xa3, 0x45, 0x12, 0x05, 0xfb, 0x79, 0x74, 0x2d, 0x85, 0x02, 0x75, 0x2b, 0x54, 0xf7,
+	0x15, 0x22, 0x27, 0xeb, 0x26, 0xbf, 0x93, 0xe0, 0x5c, 0xe4, 0x75, 0xbb, 0x94, 0x56, 0xd6, 0xb8,
+	0xf2, 0xe5, 0x74, 0x22, 0xd4, 0xff, 0x3e, 0xd5, 0xff, 0x15, 0xf2, 0x5e, 0x6a, 0xd9, 0x73, 0x52,
+	0x82, 0xf1, 0x63, 0x09, 0x66, 0x22, 0xaf, 0x4a, 0x92, 0xaa, 0xd9, 0x49, 0xbc, 0xcb, 0x07, 0x3e,
+	0x4d, 0x95, 0xeb, 0x14, 0x60, 0x99, 0x94, 0xd2, 0x01, 0x92, 0x3f, 0x48, 0x70, 0x71, 0xc0, 0x13,
+	0x97, 0xac, 0xc7, 0xd5, 0x24, 0x3f, 0xd0, 0xe5, 0x9b, 0xa7, 0xa2, 0x45, 0x60, 0x1b, 0x14, 0xd8,
+	0x2a, 0x59, 0x11, 0x80, 0xf5, 0x28, 0x57, 0x2d, 0x82, 0x6f, 0x77, 0xef, 0xf9, 0xeb, 0x92, 0xf4,
+	0xe2, 0x75, 0x49, 0xfa, 0xd7, 0xeb, 0x92, 0xf4, 0x8b, 0x93, 0xd2, 0xd8, 0x8b, 0x93, 0xd2, 0xd8,
+	0x3f, 0x4e, 0x4a, 0x63, 0xdf, 0x56, 0x9b, 0x86, 0xdb, 0xea, 0x1e, 0x54, 0xea, 0x56, 0xdb, 0x17,
+	0xb5, 0xe1, 0x34, 0xee, 0x05, 0x72, 0x7f, 0xc0, 0x25, 0xd3, 0xea, 0x7b, 0x90, 0xa5, 0x7f, 0x0f,
+	0xfe, 0xd2, 0xff, 0x02, 0x00, 0x00, 0xff, 0xff, 0xdf, 0xea, 0xa2, 0xfe, 0x29, 0x1f, 0x00, 0x00,
 }
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -836,6 +2401,40 @@ type QueryClient interface {
 	Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error)
 	// EmissionSettings queries the emission settings.
 	EmissionSettings(ctx context.Context, in *QueryEmissionSettingsRequest, opts ...grpc.CallOption) (*QueryEmissionSettingsResponse, error)
+	// DistributionType queries one distribution type with its type state
+	// (DV2.R25).
+	DistributionType(ctx context.Context, in *QueryDistributionTypeRequest, opts ...grpc.CallOption) (*QueryDistributionTypeResponse, error)
+	// DistributionTypes queries every distribution type with its type state
+	// (DV2.R25).
+	DistributionTypes(ctx context.Context, in *QueryDistributionTypesRequest, opts ...grpc.CallOption) (*QueryDistributionTypesResponse, error)
+	// RewardType queries one reward type (DV2.R30).
+	RewardType(ctx context.Context, in *QueryRewardTypeRequest, opts ...grpc.CallOption) (*QueryRewardTypeResponse, error)
+	// RewardTypes queries the reward types, optionally of one distribution
+	// type (DV2.R30).
+	RewardTypes(ctx context.Context, in *QueryRewardTypesRequest, opts ...grpc.CallOption) (*QueryRewardTypesResponse, error)
+	// AlgorithmVersion queries one algorithm version (DV2.R34).
+	AlgorithmVersion(ctx context.Context, in *QueryAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionResponse, error)
+	// AlgorithmVersions queries every algorithm version (DV2.R34).
+	AlgorithmVersions(ctx context.Context, in *QueryAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsResponse, error)
+	// ActiveAlgorithmVersion queries the version active for a day, with its
+	// precision (DV2.R34).
+	ActiveAlgorithmVersion(ctx context.Context, in *QueryActiveAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmVersionResponse, error)
+	// Allocation queries an existing distribution's stored allocation, or the
+	// allocation a future day would get under the current rules (DV2.R45).
+	Allocation(ctx context.Context, in *QueryAllocationRequest, opts ...grpc.CallOption) (*QueryAllocationResponse, error)
+	// Snapshot queries one day's snapshot record (DV2.R49).
+	Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error)
+	// Snapshots queries the snapshot records, optionally within a day range
+	// (DV2.R49).
+	Snapshots(ctx context.Context, in *QuerySnapshotsRequest, opts ...grpc.CallOption) (*QuerySnapshotsResponse, error)
+	// Distribution queries one distribution's full record (DV2.R69).
+	Distribution(ctx context.Context, in *QueryDistributionRequest, opts ...grpc.CallOption) (*QueryDistributionResponse, error)
+	// Distributions queries distributions, optionally by type, status and day
+	// range (DV2.R70).
+	Distributions(ctx context.Context, in *QueryDistributionsRequest, opts ...grpc.CallOption) (*QueryDistributionsResponse, error)
+	// VotingDistributions queries every VOTING distribution, optionally of one
+	// type, with its snapshot height (DV2.R70).
+	VotingDistributions(ctx context.Context, in *QueryVotingDistributionsRequest, opts ...grpc.CallOption) (*QueryVotingDistributionsResponse, error)
 }
 
 type queryClient struct {
@@ -909,6 +2508,123 @@ func (c *queryClient) EmissionSettings(ctx context.Context, in *QueryEmissionSet
 	return out, nil
 }
 
+func (c *queryClient) DistributionType(ctx context.Context, in *QueryDistributionTypeRequest, opts ...grpc.CallOption) (*QueryDistributionTypeResponse, error) {
+	out := new(QueryDistributionTypeResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/DistributionType", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) DistributionTypes(ctx context.Context, in *QueryDistributionTypesRequest, opts ...grpc.CallOption) (*QueryDistributionTypesResponse, error) {
+	out := new(QueryDistributionTypesResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/DistributionTypes", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) RewardType(ctx context.Context, in *QueryRewardTypeRequest, opts ...grpc.CallOption) (*QueryRewardTypeResponse, error) {
+	out := new(QueryRewardTypeResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/RewardType", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) RewardTypes(ctx context.Context, in *QueryRewardTypesRequest, opts ...grpc.CallOption) (*QueryRewardTypesResponse, error) {
+	out := new(QueryRewardTypesResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/RewardTypes", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) AlgorithmVersion(ctx context.Context, in *QueryAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionResponse, error) {
+	out := new(QueryAlgorithmVersionResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/AlgorithmVersion", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) AlgorithmVersions(ctx context.Context, in *QueryAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsResponse, error) {
+	out := new(QueryAlgorithmVersionsResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/AlgorithmVersions", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) ActiveAlgorithmVersion(ctx context.Context, in *QueryActiveAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmVersionResponse, error) {
+	out := new(QueryActiveAlgorithmVersionResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/ActiveAlgorithmVersion", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Allocation(ctx context.Context, in *QueryAllocationRequest, opts ...grpc.CallOption) (*QueryAllocationResponse, error) {
+	out := new(QueryAllocationResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/Allocation", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error) {
+	out := new(QuerySnapshotResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/Snapshot", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Snapshots(ctx context.Context, in *QuerySnapshotsRequest, opts ...grpc.CallOption) (*QuerySnapshotsResponse, error) {
+	out := new(QuerySnapshotsResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/Snapshots", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Distribution(ctx context.Context, in *QueryDistributionRequest, opts ...grpc.CallOption) (*QueryDistributionResponse, error) {
+	out := new(QueryDistributionResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/Distribution", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Distributions(ctx context.Context, in *QueryDistributionsRequest, opts ...grpc.CallOption) (*QueryDistributionsResponse, error) {
+	out := new(QueryDistributionsResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/Distributions", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) VotingDistributions(ctx context.Context, in *QueryVotingDistributionsRequest, opts ...grpc.CallOption) (*QueryVotingDistributionsResponse, error) {
+	out := new(QueryVotingDistributionsResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/VotingDistributions", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // QueryServer is the server API for Query service.
 type QueryServer interface {
 	// Params queries the module parameters, including the owner.
@@ -929,6 +2645,40 @@ type QueryServer interface {
 	Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error)
 	// EmissionSettings queries the emission settings.
 	EmissionSettings(context.Context, *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error)
+	// DistributionType queries one distribution type with its type state
+	// (DV2.R25).
+	DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error)
+	// DistributionTypes queries every distribution type with its type state
+	// (DV2.R25).
+	DistributionTypes(context.Context, *QueryDistributionTypesRequest) (*QueryDistributionTypesResponse, error)
+	// RewardType queries one reward type (DV2.R30).
+	RewardType(context.Context, *QueryRewardTypeRequest) (*QueryRewardTypeResponse, error)
+	// RewardTypes queries the reward types, optionally of one distribution
+	// type (DV2.R30).
+	RewardTypes(context.Context, *QueryRewardTypesRequest) (*QueryRewardTypesResponse, error)
+	// AlgorithmVersion queries one algorithm version (DV2.R34).
+	AlgorithmVersion(context.Context, *QueryAlgorithmVersionRequest) (*QueryAlgorithmVersionResponse, error)
+	// AlgorithmVersions queries every algorithm version (DV2.R34).
+	AlgorithmVersions(context.Context, *QueryAlgorithmVersionsRequest) (*QueryAlgorithmVersionsResponse, error)
+	// ActiveAlgorithmVersion queries the version active for a day, with its
+	// precision (DV2.R34).
+	ActiveAlgorithmVersion(context.Context, *QueryActiveAlgorithmVersionRequest) (*QueryActiveAlgorithmVersionResponse, error)
+	// Allocation queries an existing distribution's stored allocation, or the
+	// allocation a future day would get under the current rules (DV2.R45).
+	Allocation(context.Context, *QueryAllocationRequest) (*QueryAllocationResponse, error)
+	// Snapshot queries one day's snapshot record (DV2.R49).
+	Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error)
+	// Snapshots queries the snapshot records, optionally within a day range
+	// (DV2.R49).
+	Snapshots(context.Context, *QuerySnapshotsRequest) (*QuerySnapshotsResponse, error)
+	// Distribution queries one distribution's full record (DV2.R69).
+	Distribution(context.Context, *QueryDistributionRequest) (*QueryDistributionResponse, error)
+	// Distributions queries distributions, optionally by type, status and day
+	// range (DV2.R70).
+	Distributions(context.Context, *QueryDistributionsRequest) (*QueryDistributionsResponse, error)
+	// VotingDistributions queries every VOTING distribution, optionally of one
+	// type, with its snapshot height (DV2.R70).
+	VotingDistributions(context.Context, *QueryVotingDistributionsRequest) (*QueryVotingDistributionsResponse, error)
 }
 
 // UnimplementedQueryServer can be embedded to have forward compatible implementations.
@@ -955,6 +2705,45 @@ func (*UnimplementedQueryServer) Can(ctx context.Context, req *QueryCanRequest) 
 }
 func (*UnimplementedQueryServer) EmissionSettings(ctx context.Context, req *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method EmissionSettings not implemented")
+}
+func (*UnimplementedQueryServer) DistributionType(ctx context.Context, req *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DistributionType not implemented")
+}
+func (*UnimplementedQueryServer) DistributionTypes(ctx context.Context, req *QueryDistributionTypesRequest) (*QueryDistributionTypesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DistributionTypes not implemented")
+}
+func (*UnimplementedQueryServer) RewardType(ctx context.Context, req *QueryRewardTypeRequest) (*QueryRewardTypeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RewardType not implemented")
+}
+func (*UnimplementedQueryServer) RewardTypes(ctx context.Context, req *QueryRewardTypesRequest) (*QueryRewardTypesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RewardTypes not implemented")
+}
+func (*UnimplementedQueryServer) AlgorithmVersion(ctx context.Context, req *QueryAlgorithmVersionRequest) (*QueryAlgorithmVersionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AlgorithmVersion not implemented")
+}
+func (*UnimplementedQueryServer) AlgorithmVersions(ctx context.Context, req *QueryAlgorithmVersionsRequest) (*QueryAlgorithmVersionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AlgorithmVersions not implemented")
+}
+func (*UnimplementedQueryServer) ActiveAlgorithmVersion(ctx context.Context, req *QueryActiveAlgorithmVersionRequest) (*QueryActiveAlgorithmVersionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ActiveAlgorithmVersion not implemented")
+}
+func (*UnimplementedQueryServer) Allocation(ctx context.Context, req *QueryAllocationRequest) (*QueryAllocationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Allocation not implemented")
+}
+func (*UnimplementedQueryServer) Snapshot(ctx context.Context, req *QuerySnapshotRequest) (*QuerySnapshotResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Snapshot not implemented")
+}
+func (*UnimplementedQueryServer) Snapshots(ctx context.Context, req *QuerySnapshotsRequest) (*QuerySnapshotsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Snapshots not implemented")
+}
+func (*UnimplementedQueryServer) Distribution(ctx context.Context, req *QueryDistributionRequest) (*QueryDistributionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Distribution not implemented")
+}
+func (*UnimplementedQueryServer) Distributions(ctx context.Context, req *QueryDistributionsRequest) (*QueryDistributionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Distributions not implemented")
+}
+func (*UnimplementedQueryServer) VotingDistributions(ctx context.Context, req *QueryVotingDistributionsRequest) (*QueryVotingDistributionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VotingDistributions not implemented")
 }
 
 func RegisterQueryServer(s grpc1.Server, srv QueryServer) {
@@ -1087,6 +2876,240 @@ func _Query_EmissionSettings_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_DistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDistributionTypeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).DistributionType(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Query/DistributionType",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).DistributionType(ctx, req.(*QueryDistributionTypeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_DistributionTypes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDistributionTypesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).DistributionTypes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Query/DistributionTypes",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).DistributionTypes(ctx, req.(*QueryDistributionTypesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_RewardType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryRewardTypeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).RewardType(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Query/RewardType",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).RewardType(ctx, req.(*QueryRewardTypeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_RewardTypes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryRewardTypesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).RewardTypes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Query/RewardTypes",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).RewardTypes(ctx, req.(*QueryRewardTypesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_AlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAlgorithmVersionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).AlgorithmVersion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Query/AlgorithmVersion",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).AlgorithmVersion(ctx, req.(*QueryAlgorithmVersionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_AlgorithmVersions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAlgorithmVersionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).AlgorithmVersions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Query/AlgorithmVersions",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).AlgorithmVersions(ctx, req.(*QueryAlgorithmVersionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_ActiveAlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryActiveAlgorithmVersionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).ActiveAlgorithmVersion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Query/ActiveAlgorithmVersion",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).ActiveAlgorithmVersion(ctx, req.(*QueryActiveAlgorithmVersionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Allocation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAllocationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Allocation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Query/Allocation",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Allocation(ctx, req.(*QueryAllocationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Snapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QuerySnapshotRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Snapshot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Query/Snapshot",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Snapshot(ctx, req.(*QuerySnapshotRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Snapshots_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QuerySnapshotsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Snapshots(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Query/Snapshots",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Snapshots(ctx, req.(*QuerySnapshotsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Distribution_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDistributionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Distribution(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Query/Distribution",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Distribution(ctx, req.(*QueryDistributionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Distributions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDistributionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Distributions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Query/Distributions",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Distributions(ctx, req.(*QueryDistributionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_VotingDistributions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVotingDistributionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).VotingDistributions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Query/VotingDistributions",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).VotingDistributions(ctx, req.(*QueryVotingDistributionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 var _Query_serviceDesc = grpc.ServiceDesc{
 	ServiceName: "distro.v2.Query",
 	HandlerType: (*QueryServer)(nil),
@@ -1118,6 +3141,58 @@ var _Query_serviceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "EmissionSettings",
 			Handler:    _Query_EmissionSettings_Handler,
+		},
+		{
+			MethodName: "DistributionType",
+			Handler:    _Query_DistributionType_Handler,
+		},
+		{
+			MethodName: "DistributionTypes",
+			Handler:    _Query_DistributionTypes_Handler,
+		},
+		{
+			MethodName: "RewardType",
+			Handler:    _Query_RewardType_Handler,
+		},
+		{
+			MethodName: "RewardTypes",
+			Handler:    _Query_RewardTypes_Handler,
+		},
+		{
+			MethodName: "AlgorithmVersion",
+			Handler:    _Query_AlgorithmVersion_Handler,
+		},
+		{
+			MethodName: "AlgorithmVersions",
+			Handler:    _Query_AlgorithmVersions_Handler,
+		},
+		{
+			MethodName: "ActiveAlgorithmVersion",
+			Handler:    _Query_ActiveAlgorithmVersion_Handler,
+		},
+		{
+			MethodName: "Allocation",
+			Handler:    _Query_Allocation_Handler,
+		},
+		{
+			MethodName: "Snapshot",
+			Handler:    _Query_Snapshot_Handler,
+		},
+		{
+			MethodName: "Snapshots",
+			Handler:    _Query_Snapshots_Handler,
+		},
+		{
+			MethodName: "Distribution",
+			Handler:    _Query_Distribution_Handler,
+		},
+		{
+			MethodName: "Distributions",
+			Handler:    _Query_Distributions_Handler,
+		},
+		{
+			MethodName: "VotingDistributions",
+			Handler:    _Query_VotingDistributions_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -1650,6 +3725,1122 @@ func (m *QueryEmissionSettingsResponse) MarshalToSizedBuffer(dAtA []byte) (int, 
 	return len(dAtA) - i, nil
 }
 
+func (m *DistributionTypeEntry) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *DistributionTypeEntry) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *DistributionTypeEntry) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.State.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x12
+	{
+		size, err := m.DistributionType.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryDistributionTypeRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryDistributionTypeRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryDistributionTypeRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Id) > 0 {
+		i -= len(m.Id)
+		copy(dAtA[i:], m.Id)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.Id)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryDistributionTypeResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryDistributionTypeResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryDistributionTypeResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.Entry.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryDistributionTypesRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryDistributionTypesRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryDistributionTypesRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryDistributionTypesResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryDistributionTypesResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryDistributionTypesResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.Entries) > 0 {
+		for iNdEx := len(m.Entries) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Entries[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintQuery(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryRewardTypeRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryRewardTypeRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryRewardTypeRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Id) > 0 {
+		i -= len(m.Id)
+		copy(dAtA[i:], m.Id)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.Id)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryRewardTypeResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryRewardTypeResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryRewardTypeResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.RewardType.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryRewardTypesRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryRewardTypesRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryRewardTypesRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.DistributionType) > 0 {
+		i -= len(m.DistributionType)
+		copy(dAtA[i:], m.DistributionType)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.DistributionType)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryRewardTypesResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryRewardTypesResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryRewardTypesResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.RewardTypes) > 0 {
+		for iNdEx := len(m.RewardTypes) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.RewardTypes[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintQuery(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryAlgorithmVersionRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryAlgorithmVersionRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryAlgorithmVersionRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Version != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.Version))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryAlgorithmVersionResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryAlgorithmVersionResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryAlgorithmVersionResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.AlgorithmVersion.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryAlgorithmVersionsRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryAlgorithmVersionsRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryAlgorithmVersionsRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryAlgorithmVersionsResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryAlgorithmVersionsResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryAlgorithmVersionsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.AlgorithmVersions) > 0 {
+		for iNdEx := len(m.AlgorithmVersions) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.AlgorithmVersions[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintQuery(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryActiveAlgorithmVersionRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryActiveAlgorithmVersionRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryActiveAlgorithmVersionRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Day) > 0 {
+		i -= len(m.Day)
+		copy(dAtA[i:], m.Day)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.Day)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryActiveAlgorithmVersionResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryActiveAlgorithmVersionResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryActiveAlgorithmVersionResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.AlgorithmVersion.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryAllocationRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryAllocationRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryAllocationRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Day) > 0 {
+		i -= len(m.Day)
+		copy(dAtA[i:], m.Day)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.Day)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.DistributionType) > 0 {
+		i -= len(m.DistributionType)
+		copy(dAtA[i:], m.DistributionType)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.DistributionType)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryAllocationResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryAllocationResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryAllocationResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Prospective {
+		i--
+		if m.Prospective {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x18
+	}
+	if len(m.RewardTypeLimits) > 0 {
+		for iNdEx := len(m.RewardTypeLimits) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.RewardTypeLimits[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintQuery(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x12
+		}
+	}
+	{
+		size := m.Allocation.Size()
+		i -= size
+		if _, err := m.Allocation.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QuerySnapshotRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QuerySnapshotRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QuerySnapshotRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Day) > 0 {
+		i -= len(m.Day)
+		copy(dAtA[i:], m.Day)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.Day)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QuerySnapshotResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QuerySnapshotResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QuerySnapshotResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.Snapshot.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QuerySnapshotsRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QuerySnapshotsRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QuerySnapshotsRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x1a
+	}
+	if len(m.ToDay) > 0 {
+		i -= len(m.ToDay)
+		copy(dAtA[i:], m.ToDay)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.ToDay)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.FromDay) > 0 {
+		i -= len(m.FromDay)
+		copy(dAtA[i:], m.FromDay)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.FromDay)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QuerySnapshotsResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QuerySnapshotsResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QuerySnapshotsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.Snapshots) > 0 {
+		for iNdEx := len(m.Snapshots) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Snapshots[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintQuery(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryDistributionRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryDistributionRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryDistributionRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Day) > 0 {
+		i -= len(m.Day)
+		copy(dAtA[i:], m.Day)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.Day)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.DistributionType) > 0 {
+		i -= len(m.DistributionType)
+		copy(dAtA[i:], m.DistributionType)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.DistributionType)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryDistributionResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryDistributionResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryDistributionResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.Distribution.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryDistributionsRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryDistributionsRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryDistributionsRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x2a
+	}
+	if len(m.ToDay) > 0 {
+		i -= len(m.ToDay)
+		copy(dAtA[i:], m.ToDay)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.ToDay)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.FromDay) > 0 {
+		i -= len(m.FromDay)
+		copy(dAtA[i:], m.FromDay)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.FromDay)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if m.Status != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.Status))
+		i--
+		dAtA[i] = 0x10
+	}
+	if len(m.DistributionType) > 0 {
+		i -= len(m.DistributionType)
+		copy(dAtA[i:], m.DistributionType)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.DistributionType)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryDistributionsResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryDistributionsResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryDistributionsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.Distributions) > 0 {
+		for iNdEx := len(m.Distributions) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Distributions[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintQuery(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *VotingDistribution) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *VotingDistribution) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *VotingDistribution) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.SnapshotHeight != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.SnapshotHeight))
+		i--
+		dAtA[i] = 0x10
+	}
+	{
+		size, err := m.Distribution.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryVotingDistributionsRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryVotingDistributionsRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryVotingDistributionsRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.DistributionType) > 0 {
+		i -= len(m.DistributionType)
+		copy(dAtA[i:], m.DistributionType)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.DistributionType)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryVotingDistributionsResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryVotingDistributionsResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryVotingDistributionsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.Distributions) > 0 {
+		for iNdEx := len(m.Distributions) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Distributions[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintQuery(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
 func encodeVarintQuery(dAtA []byte, offset int, v uint64) int {
 	offset -= sovQuery(v)
 	base := offset
@@ -1869,6 +5060,440 @@ func (m *QueryEmissionSettingsResponse) Size() (n int) {
 	_ = l
 	l = m.EmissionSettings.Size()
 	n += 1 + l + sovQuery(uint64(l))
+	return n
+}
+
+func (m *DistributionTypeEntry) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.DistributionType.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	l = m.State.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	return n
+}
+
+func (m *QueryDistributionTypeRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Id)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryDistributionTypeResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.Entry.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	return n
+}
+
+func (m *QueryDistributionTypesRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryDistributionTypesResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Entries) > 0 {
+		for _, e := range m.Entries {
+			l = e.Size()
+			n += 1 + l + sovQuery(uint64(l))
+		}
+	}
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryRewardTypeRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Id)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryRewardTypeResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.RewardType.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	return n
+}
+
+func (m *QueryRewardTypesRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.DistributionType)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryRewardTypesResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.RewardTypes) > 0 {
+		for _, e := range m.RewardTypes {
+			l = e.Size()
+			n += 1 + l + sovQuery(uint64(l))
+		}
+	}
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryAlgorithmVersionRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Version != 0 {
+		n += 1 + sovQuery(uint64(m.Version))
+	}
+	return n
+}
+
+func (m *QueryAlgorithmVersionResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.AlgorithmVersion.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	return n
+}
+
+func (m *QueryAlgorithmVersionsRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryAlgorithmVersionsResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.AlgorithmVersions) > 0 {
+		for _, e := range m.AlgorithmVersions {
+			l = e.Size()
+			n += 1 + l + sovQuery(uint64(l))
+		}
+	}
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryActiveAlgorithmVersionRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Day)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryActiveAlgorithmVersionResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.AlgorithmVersion.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	return n
+}
+
+func (m *QueryAllocationRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.DistributionType)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	l = len(m.Day)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryAllocationResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.Allocation.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	if len(m.RewardTypeLimits) > 0 {
+		for _, e := range m.RewardTypeLimits {
+			l = e.Size()
+			n += 1 + l + sovQuery(uint64(l))
+		}
+	}
+	if m.Prospective {
+		n += 2
+	}
+	return n
+}
+
+func (m *QuerySnapshotRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Day)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QuerySnapshotResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.Snapshot.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	return n
+}
+
+func (m *QuerySnapshotsRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.FromDay)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	l = len(m.ToDay)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QuerySnapshotsResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Snapshots) > 0 {
+		for _, e := range m.Snapshots {
+			l = e.Size()
+			n += 1 + l + sovQuery(uint64(l))
+		}
+	}
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryDistributionRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.DistributionType)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	l = len(m.Day)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryDistributionResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.Distribution.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	return n
+}
+
+func (m *QueryDistributionsRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.DistributionType)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	if m.Status != 0 {
+		n += 1 + sovQuery(uint64(m.Status))
+	}
+	l = len(m.FromDay)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	l = len(m.ToDay)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryDistributionsResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Distributions) > 0 {
+		for _, e := range m.Distributions {
+			l = e.Size()
+			n += 1 + l + sovQuery(uint64(l))
+		}
+	}
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *VotingDistribution) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.Distribution.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	if m.SnapshotHeight != 0 {
+		n += 1 + sovQuery(uint64(m.SnapshotHeight))
+	}
+	return n
+}
+
+func (m *QueryVotingDistributionsRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.DistributionType)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryVotingDistributionsResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Distributions) > 0 {
+		for _, e := range m.Distributions {
+			l = e.Size()
+			n += 1 + l + sovQuery(uint64(l))
+		}
+	}
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
 	return n
 }
 
@@ -3214,6 +6839,2964 @@ func (m *QueryEmissionSettingsResponse) Unmarshal(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if err := m.EmissionSettings.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *DistributionTypeEntry) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: DistributionTypeEntry: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: DistributionTypeEntry: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field DistributionType", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.DistributionType.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field State", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.State.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryDistributionTypeRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryDistributionTypeRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryDistributionTypeRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Id = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryDistributionTypeResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryDistributionTypeResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryDistributionTypeResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Entry", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Entry.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryDistributionTypesRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryDistributionTypesRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryDistributionTypesRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageRequest{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryDistributionTypesResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryDistributionTypesResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryDistributionTypesResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Entries", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Entries = append(m.Entries, DistributionTypeEntry{})
+			if err := m.Entries[len(m.Entries)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageResponse{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryRewardTypeRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryRewardTypeRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryRewardTypeRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Id = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryRewardTypeResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryRewardTypeResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryRewardTypeResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field RewardType", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.RewardType.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryRewardTypesRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryRewardTypesRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryRewardTypesRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field DistributionType", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.DistributionType = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageRequest{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryRewardTypesResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryRewardTypesResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryRewardTypesResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field RewardTypes", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.RewardTypes = append(m.RewardTypes, RewardType{})
+			if err := m.RewardTypes[len(m.RewardTypes)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageResponse{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryAlgorithmVersionRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryAlgorithmVersionRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryAlgorithmVersionRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Version", wireType)
+			}
+			m.Version = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Version |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryAlgorithmVersionResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryAlgorithmVersionResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryAlgorithmVersionResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field AlgorithmVersion", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.AlgorithmVersion.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryAlgorithmVersionsRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryAlgorithmVersionsRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryAlgorithmVersionsRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageRequest{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryAlgorithmVersionsResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryAlgorithmVersionsResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryAlgorithmVersionsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field AlgorithmVersions", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.AlgorithmVersions = append(m.AlgorithmVersions, AlgorithmVersion{})
+			if err := m.AlgorithmVersions[len(m.AlgorithmVersions)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageResponse{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryActiveAlgorithmVersionRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryActiveAlgorithmVersionRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryActiveAlgorithmVersionRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Day", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Day = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryActiveAlgorithmVersionResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryActiveAlgorithmVersionResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryActiveAlgorithmVersionResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field AlgorithmVersion", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.AlgorithmVersion.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryAllocationRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryAllocationRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryAllocationRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field DistributionType", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.DistributionType = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Day", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Day = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryAllocationResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryAllocationResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryAllocationResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Allocation", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Allocation.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field RewardTypeLimits", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.RewardTypeLimits = append(m.RewardTypeLimits, RewardTypeLimitAmount{})
+			if err := m.RewardTypeLimits[len(m.RewardTypeLimits)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 3:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Prospective", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.Prospective = bool(v != 0)
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QuerySnapshotRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QuerySnapshotRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QuerySnapshotRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Day", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Day = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QuerySnapshotResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QuerySnapshotResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QuerySnapshotResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Snapshot", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Snapshot.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QuerySnapshotsRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QuerySnapshotsRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QuerySnapshotsRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field FromDay", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.FromDay = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ToDay", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ToDay = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageRequest{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QuerySnapshotsResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QuerySnapshotsResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QuerySnapshotsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Snapshots", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Snapshots = append(m.Snapshots, Snapshot{})
+			if err := m.Snapshots[len(m.Snapshots)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageResponse{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryDistributionRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryDistributionRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryDistributionRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field DistributionType", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.DistributionType = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Day", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Day = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryDistributionResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryDistributionResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryDistributionResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Distribution", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Distribution.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryDistributionsRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryDistributionsRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryDistributionsRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field DistributionType", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.DistributionType = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Status", wireType)
+			}
+			m.Status = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Status |= DistributionStatus(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field FromDay", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.FromDay = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ToDay", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ToDay = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 5:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageRequest{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryDistributionsResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryDistributionsResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryDistributionsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Distributions", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Distributions = append(m.Distributions, Distribution{})
+			if err := m.Distributions[len(m.Distributions)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageResponse{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *VotingDistribution) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: VotingDistribution: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: VotingDistribution: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Distribution", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Distribution.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field SnapshotHeight", wireType)
+			}
+			m.SnapshotHeight = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.SnapshotHeight |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryVotingDistributionsRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryVotingDistributionsRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryVotingDistributionsRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field DistributionType", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.DistributionType = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageRequest{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryVotingDistributionsResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryVotingDistributionsResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryVotingDistributionsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Distributions", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Distributions = append(m.Distributions, VotingDistribution{})
+			if err := m.Distributions[len(m.Distributions)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageResponse{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex

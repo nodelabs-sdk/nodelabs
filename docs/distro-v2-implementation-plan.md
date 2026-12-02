@@ -1,12 +1,12 @@
 # Distro V2 (`x/distro`) — implementation plan
 
-*Status: draft for review, revision 7, 2026-12-02. Nothing here is decided unless section 2 says so.*
+*Status: draft for review, revision 8, 2026-12-02. Nothing here is decided unless section 2 says so.*
 
 This is the build plan for the new `distro` module in this repository. It covers how the module is laid out here, the order it gets built in, what has to change in the other modules, and the questions that need an answer before each stage starts.
 
 It does not restate the design. The design lives in AppStudio (Blockchain Platform workspace, Node Labs SDK, feature F-3 *Distro Module (V2)*). The **Plan** and **Plan Requirements** documents are the source, and they supersede the older Specification reference, Needs and Scenarios documents where those differ. IDs such as `DV2.F9`, `DV2.R82`, `O-38`, `D-234` and `S-10` point into those documents.
 
-Revision 2 was checked against every design document (section 13 says how). The main changes from revision 1: the stages were reshaped because lifecycle state and app wiring are needed earlier than first planned; the suggestion to move the capped license total into distro was withdrawn; and the open-questions list roughly doubled. Revision 3 removes shadow voting on mainnet: rehearsal happens on a testnet instead. Revision 4 removes the phased rollout: a network switches over in one upgrade (section 10). Revision 5 confirms the repository and the rollout's failure mode, and drops the `x/license` changes that existed for reading licenses at a past height. Revision 6 settles the two `x/license` items that remain: the capped license total is taken from the code already written for it, and license holds are in the first release. It also records the six stage 1 answers; the sort order for reward-type totals (Q-1) is a working decision until the SDK team agrees. Revision 7 records stage 1 as built and the decisions that came out of its code review.
+Revision 2 was checked against every design document (section 13 says how). The main changes from revision 1: the stages were reshaped because lifecycle state and app wiring are needed earlier than first planned; the suggestion to move the capped license total into distro was withdrawn; and the open-questions list roughly doubled. Revision 3 removes shadow voting on mainnet: rehearsal happens on a testnet instead. Revision 4 removes the phased rollout: a network switches over in one upgrade (section 10). Revision 5 confirms the repository and the rollout's failure mode, and drops the `x/license` changes that existed for reading licenses at a past height. Revision 6 settles the two `x/license` items that remain: the capped license total is taken from the code already written for it, and license holds are in the first release. It also records the six stage 1 answers; the sort order for reward-type totals (Q-1) is a working decision until the SDK team agrees. Revision 7 records stage 1 as built and the decisions that came out of its code review. Revision 8 records stage 2 as built and the decisions from its audit.
 
 ## 1. Summary
 
@@ -35,8 +35,10 @@ Revision 2 was checked against every design document (section 13 says how). The 
 | **The module detects midnight itself, as the design has it. The SDK's `x/epochs` is not used.** | This review, 2026-11-23. Checked against `x/epochs` in SDK v0.53.8: it ignores a failed hook and moves on, advances one epoch per block after a halt, treats a block at exactly 00:00:00 as the old day, and runs in BeginBlock. It would replace only the midnight check, because tallies and finalization are not daily. |
 | **`MsgUpdateParams` never changes the owner.** Governance sets or clears it with a dedicated authority-signed `MsgSetOwner`; the owner hands it over with `MsgTransferOwnership`. The owner still lives in params. | Stage 1 code review, 2026-12-02. Departs from DV2.R8 and DV2.R10, where governance sets the owner through `MsgUpdateParams`. Reason: a full-replace params message drafted before an ownership transfer would undo the transfer when it executed, and one that omitted the field would clear the owner. The one-proposal takeover (DV2.R8) still works with `MsgSetOwner` first. `x/network` has the old behaviour today and `x/license` probably does; not changed here. |
 | **An unconfigured module is a valid, inert state.** `challenge_bond` and `reward_denom` have no default and may be left unset. No distribution type can exist until both are set, and neither can be unset once one exists. | Stage 1 code review, 2026-12-02. Departs from the design's settings table, which marks both "required". Reason: the default genesis must pass its own validation, or `init`, `genesis validate` and an upgrade that runs the module's default genesis all fail. |
-| Smaller rules from the stage 1 code review: `base_decimals` is 0 to 36 and no algorithm version's precision may exceed it; at least one of the license, validator and trusted groups must be enabled; genesis rejects a limit that names an unregistered reward type; an `ErrInvalidAddress` error is added to the catalogue (code 1179); the `GrantsByScope` REST route takes `scope` as a query parameter. | Stage 1 code review, 2026-12-02. The design gives no range for `base_decimals` and names no error for a bad address. |
+| Smaller rules from the stage 1 code review: `base_decimals` is 0 to 36 and no algorithm version's precision may exceed it; at least one of the license, validator and trusted groups must be enabled; genesis rejected a limit that names an unregistered reward type (reversed by the stage 2 audit, below); an `ErrInvalidAddress` error is added to the catalogue (code 1179); the `GrantsByScope` REST route takes `scope` as a query parameter. | Stage 1 code review, 2026-12-02. The design gives no range for `base_decimals` and names no error for a bad address. |
 | From the second stage 1 check (2026-12-02): a leaf accepts only 20- or 32-byte addresses, as the Specification says, because other lengths can pad to the same bytes as a different address; genesis requires one state record per distribution type; lists are bounded at 100 limit rules per type, 8 shares per rule, 32 reward-type limits per rule, 32 reward types per limit and 100 trusted validators; a proof's length is checked by the module before the tree library sees it. | The maximums are this plan's choice. The design asks for every list to be bounded (DV2.F21) without giving these numbers. |
+| **Disabling a distribution type is one-way and has its own message.** `MsgDisableDistributionType` retires a type: no new distributions, existing ones continue. Nothing enables a type again; to distribute again, register a new type. `MsgUpdateDistributionType` changes only the description. | Stage 2 audit, 2026-12-02. Departs from DV2.R23, where one message replaces the description and the enabled flag. Reasons: a type that skips days and resumes has holes in its dates, and a distribution is approved only after the previous day's, so the first after a hole could never be approved; and a message replacing both fields would disable a type when the flag was left out. |
+| **Genesis is as lenient as the messages about reward types in limits.** A limit may name a reward type that is not registered. A reward type registered under another distribution type is still refused. | Stage 2 audit, 2026-12-02. Reverses a stage 1 review rule. A reward type can only be registered after its distribution type, so a running chain can hold a limit naming an unregistered one, and its export has to pass genesis validation. The cost is that a misspelt reward type in a limit is not caught. |
 | Module name and store key are `distro`; it replaces an existing `distro` module in one upgrade, and nothing runs side by side | D-199, DV2.R18 |
 | Base design reads weights at the tally; `x/license` keeps a count per (holder, type) and a maintained capped total | D-234 |
 | Owner is empty by default and set by each network; governance can take over in one proposal | D-225, DV2.R1–R8 |
@@ -165,6 +167,8 @@ Carried over from the stage 1 review: registering a distribution type calls `Par
 | Design | DV2.F2, F3, F4, F5, F6, F7, and DV2.R130 from F11 |
 | Needs | Nothing from other modules. DV2.R21 is not built (section 2). |
 | Done when | A normal midnight records the previous block's height and time. A block timed exactly 00:00:00 belongs to the new day. A halt across two midnights creates both dates with one height, and each still gets the minimum voting time (S-2). An upgrade whose block is the first after midnight records the pre-migration state. The app fails to start with the PreBlocker in the wrong place. The local testnet creates distributions each day. |
+
+Status: built and audited on `feature/distro-v2` (2026-12-02). Not yet built from this stage's scope: nothing. Left for later stages by design: the tally, finalization and pruning steps of block processing, and their terms in `NextDueTime`.
 
 ### Stage 3 — Voting agents and voting
 
@@ -310,10 +314,10 @@ The design's scenarios S-1 to S-19 become integration tests. The module Plan lis
 
 | # | Question | Lean |
 |---|---|---|
-| O-26 | The startup check on PreBlocker order "if the SDK exposes the order" | Check in the app constructor, where the order is set. |
-| Q-3 | Pruning is skipped in blocks where nothing is due, because the idle-block shortcut jumps past it and `NextDueTime` has no pruning term. | Add "pruning backlog exists" to the due check. This gives up the "two reads, one write" cost only while a backlog remains. |
-| Q-4 | What happens when a distribution is created for a day no algorithm version covers? | Reject registration of a distribution type until a version covers its start day. |
-| — | DV2.R58 (no end-of-block work) and DV2.R71 (the status index) are "proposed, not yet decided" | Adopt both. |
+| O-26 | The startup check on PreBlocker order "if the SDK exposes the order" | **Adopted when stage 2 started, 2026-12-02.** Check in the app constructor, where the order is set. |
+| Q-3 | Pruning is skipped in blocks where nothing is due, because the idle-block shortcut jumps past it and `NextDueTime` has no pruning term. | **Adopted when stage 2 started, 2026-12-02.** Add "pruning backlog exists" to the due check. This gives up the "two reads, one write" cost only while a backlog remains. Pruning itself is stage 5; stage 2 leaves room for the term. |
+| Q-4 | What happens when a distribution is created for a day no algorithm version covers? | **Adopted when stage 2 started, 2026-12-02.** Reject registration of a distribution type until a version covers its start day. |
+| — | DV2.R58 (no end-of-block work) and DV2.R71 (the status index) are "proposed, not yet decided" | **Adopted when stage 2 started, 2026-12-02.** Both. |
 
 ### Blocking stage 3
 
@@ -359,6 +363,14 @@ The design's scenarios S-1 to S-19 become integration tests. The module Plan lis
 | Q-8 | Can a gasless self-claim of `max_claims_per_msg` items fit within `x/network`'s gasless gas and byte caps? | Measure in stage 6. If not, give gasless claims their own lower item limit. |
 | Q-9 | A leaf whose recipient the bank module refuses can never be paid, so its distribution never closes and its bitmap is never pruned. | Accept and document; claim services skip such leaves, as the Needs document proposes. |
 | — | Undecided in the requirements: the per-claimer daily quota counter (R195) | Adopt as written. |
+
+### Open from the stage 2 audit
+
+| # | Question | Lean |
+|---|---|---|
+| Q-16 | The app now has two upgrade handlers with placeholder names: the older license and network migration, and the one that adds distro. This binary cannot run the older one, because it mounts the distro store and the SDK refuses to load a chain without it unless the pending upgrade adds it. The governance branch adds a third handler and edits the older one. Which handlers does the release ship? | Decide when the placeholder names are replaced, across both branches: one handler per release that does everything pending. Until then both stay as they are. When the governance branch merges, its handler must also record due snapshots first. |
+| Q-17 | Query requests take `YYYY-MM-DD`, but responses return the stored records, which hold Unix day numbers. The design asks for dates in queries (DV2.R59). | No lean. Returning dates needs a response type per record, or a date stored beside each day as `Snapshot` already does. Settle in the proto review before a release fixes the query shapes. |
+| Q-18 | `MsgUpdateRewardType` replaces the description, claim rule and enabled flag together, so a message that leaves `enabled` out disables the reward type. | Split it the same way as the distribution type message, in stage 6 when reward types gain behaviour. |
 
 ### Blocking stage 7
 

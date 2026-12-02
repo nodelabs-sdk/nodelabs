@@ -19,12 +19,19 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	Msg_UpdateParams_FullMethodName           = "/distro.v2.Msg/UpdateParams"
-	Msg_SetOwner_FullMethodName               = "/distro.v2.Msg/SetOwner"
-	Msg_TransferOwnership_FullMethodName      = "/distro.v2.Msg/TransferOwnership"
-	Msg_GrantAccess_FullMethodName            = "/distro.v2.Msg/GrantAccess"
-	Msg_RevokeAccess_FullMethodName           = "/distro.v2.Msg/RevokeAccess"
-	Msg_UpdateEmissionSettings_FullMethodName = "/distro.v2.Msg/UpdateEmissionSettings"
+	Msg_UpdateParams_FullMethodName             = "/distro.v2.Msg/UpdateParams"
+	Msg_SetOwner_FullMethodName                 = "/distro.v2.Msg/SetOwner"
+	Msg_TransferOwnership_FullMethodName        = "/distro.v2.Msg/TransferOwnership"
+	Msg_GrantAccess_FullMethodName              = "/distro.v2.Msg/GrantAccess"
+	Msg_RevokeAccess_FullMethodName             = "/distro.v2.Msg/RevokeAccess"
+	Msg_UpdateEmissionSettings_FullMethodName   = "/distro.v2.Msg/UpdateEmissionSettings"
+	Msg_RegisterDistributionType_FullMethodName = "/distro.v2.Msg/RegisterDistributionType"
+	Msg_UpdateDistributionType_FullMethodName   = "/distro.v2.Msg/UpdateDistributionType"
+	Msg_DisableDistributionType_FullMethodName  = "/distro.v2.Msg/DisableDistributionType"
+	Msg_AddLimitRule_FullMethodName             = "/distro.v2.Msg/AddLimitRule"
+	Msg_RegisterRewardType_FullMethodName       = "/distro.v2.Msg/RegisterRewardType"
+	Msg_UpdateRewardType_FullMethodName         = "/distro.v2.Msg/UpdateRewardType"
+	Msg_RegisterAlgorithmVersion_FullMethodName = "/distro.v2.Msg/RegisterAlgorithmVersion"
 )
 
 // MsgClient is the client API for Msg service.
@@ -51,6 +58,30 @@ type MsgClient interface {
 	// UpdateEmissionSettings replaces supply_cap and emitted_before. Signer
 	// must be the module authority (DV2.R44).
 	UpdateEmissionSettings(ctx context.Context, in *MsgUpdateEmissionSettings, opts ...grpc.CallOption) (*MsgUpdateEmissionSettingsResponse, error)
+	// RegisterDistributionType creates a distribution type and its type state
+	// record. Signer must be the module authority (DV2.R20).
+	RegisterDistributionType(ctx context.Context, in *MsgRegisterDistributionType, opts ...grpc.CallOption) (*MsgRegisterDistributionTypeResponse, error)
+	// UpdateDistributionType replaces a type's description. Signer must be the
+	// module authority (DV2.R23). It does not change whether the type is
+	// enabled: see DisableDistributionType.
+	UpdateDistributionType(ctx context.Context, in *MsgUpdateDistributionType, opts ...grpc.CallOption) (*MsgUpdateDistributionTypeResponse, error)
+	// DisableDistributionType retires a type: it gets no new distributions and
+	// its existing ones continue (DV2.R24). Signer must be the module
+	// authority. A disabled type cannot be enabled again.
+	DisableDistributionType(ctx context.Context, in *MsgDisableDistributionType, opts ...grpc.CallOption) (*MsgDisableDistributionTypeResponse, error)
+	// AddLimitRule appends a limit rule to a type. Signer must be the module
+	// authority (DV2.R40).
+	AddLimitRule(ctx context.Context, in *MsgAddLimitRule, opts ...grpc.CallOption) (*MsgAddLimitRuleResponse, error)
+	// RegisterRewardType creates a reward type for one distribution type.
+	// Signer must be the module authority (DV2.R26).
+	RegisterRewardType(ctx context.Context, in *MsgRegisterRewardType, opts ...grpc.CallOption) (*MsgRegisterRewardTypeResponse, error)
+	// UpdateRewardType replaces a reward type's description, claim rule and
+	// enabled flag; its metadata fields never change. Signer must be the module
+	// authority (DV2.R29).
+	UpdateRewardType(ctx context.Context, in *MsgUpdateRewardType, opts ...grpc.CallOption) (*MsgUpdateRewardTypeResponse, error)
+	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
+	// module authority (DV2.R31).
+	RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error)
 }
 
 type msgClient struct {
@@ -115,6 +146,69 @@ func (c *msgClient) UpdateEmissionSettings(ctx context.Context, in *MsgUpdateEmi
 	return out, nil
 }
 
+func (c *msgClient) RegisterDistributionType(ctx context.Context, in *MsgRegisterDistributionType, opts ...grpc.CallOption) (*MsgRegisterDistributionTypeResponse, error) {
+	out := new(MsgRegisterDistributionTypeResponse)
+	err := c.cc.Invoke(ctx, Msg_RegisterDistributionType_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) UpdateDistributionType(ctx context.Context, in *MsgUpdateDistributionType, opts ...grpc.CallOption) (*MsgUpdateDistributionTypeResponse, error) {
+	out := new(MsgUpdateDistributionTypeResponse)
+	err := c.cc.Invoke(ctx, Msg_UpdateDistributionType_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) DisableDistributionType(ctx context.Context, in *MsgDisableDistributionType, opts ...grpc.CallOption) (*MsgDisableDistributionTypeResponse, error) {
+	out := new(MsgDisableDistributionTypeResponse)
+	err := c.cc.Invoke(ctx, Msg_DisableDistributionType_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) AddLimitRule(ctx context.Context, in *MsgAddLimitRule, opts ...grpc.CallOption) (*MsgAddLimitRuleResponse, error) {
+	out := new(MsgAddLimitRuleResponse)
+	err := c.cc.Invoke(ctx, Msg_AddLimitRule_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) RegisterRewardType(ctx context.Context, in *MsgRegisterRewardType, opts ...grpc.CallOption) (*MsgRegisterRewardTypeResponse, error) {
+	out := new(MsgRegisterRewardTypeResponse)
+	err := c.cc.Invoke(ctx, Msg_RegisterRewardType_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) UpdateRewardType(ctx context.Context, in *MsgUpdateRewardType, opts ...grpc.CallOption) (*MsgUpdateRewardTypeResponse, error) {
+	out := new(MsgUpdateRewardTypeResponse)
+	err := c.cc.Invoke(ctx, Msg_UpdateRewardType_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error) {
+	out := new(MsgRegisterAlgorithmVersionResponse)
+	err := c.cc.Invoke(ctx, Msg_RegisterAlgorithmVersion_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MsgServer is the server API for Msg service.
 // All implementations must embed UnimplementedMsgServer
 // for forward compatibility
@@ -139,6 +233,30 @@ type MsgServer interface {
 	// UpdateEmissionSettings replaces supply_cap and emitted_before. Signer
 	// must be the module authority (DV2.R44).
 	UpdateEmissionSettings(context.Context, *MsgUpdateEmissionSettings) (*MsgUpdateEmissionSettingsResponse, error)
+	// RegisterDistributionType creates a distribution type and its type state
+	// record. Signer must be the module authority (DV2.R20).
+	RegisterDistributionType(context.Context, *MsgRegisterDistributionType) (*MsgRegisterDistributionTypeResponse, error)
+	// UpdateDistributionType replaces a type's description. Signer must be the
+	// module authority (DV2.R23). It does not change whether the type is
+	// enabled: see DisableDistributionType.
+	UpdateDistributionType(context.Context, *MsgUpdateDistributionType) (*MsgUpdateDistributionTypeResponse, error)
+	// DisableDistributionType retires a type: it gets no new distributions and
+	// its existing ones continue (DV2.R24). Signer must be the module
+	// authority. A disabled type cannot be enabled again.
+	DisableDistributionType(context.Context, *MsgDisableDistributionType) (*MsgDisableDistributionTypeResponse, error)
+	// AddLimitRule appends a limit rule to a type. Signer must be the module
+	// authority (DV2.R40).
+	AddLimitRule(context.Context, *MsgAddLimitRule) (*MsgAddLimitRuleResponse, error)
+	// RegisterRewardType creates a reward type for one distribution type.
+	// Signer must be the module authority (DV2.R26).
+	RegisterRewardType(context.Context, *MsgRegisterRewardType) (*MsgRegisterRewardTypeResponse, error)
+	// UpdateRewardType replaces a reward type's description, claim rule and
+	// enabled flag; its metadata fields never change. Signer must be the module
+	// authority (DV2.R29).
+	UpdateRewardType(context.Context, *MsgUpdateRewardType) (*MsgUpdateRewardTypeResponse, error)
+	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
+	// module authority (DV2.R31).
+	RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error)
 	mustEmbedUnimplementedMsgServer()
 }
 
@@ -163,6 +281,27 @@ func (UnimplementedMsgServer) RevokeAccess(context.Context, *MsgRevokeAccess) (*
 }
 func (UnimplementedMsgServer) UpdateEmissionSettings(context.Context, *MsgUpdateEmissionSettings) (*MsgUpdateEmissionSettingsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateEmissionSettings not implemented")
+}
+func (UnimplementedMsgServer) RegisterDistributionType(context.Context, *MsgRegisterDistributionType) (*MsgRegisterDistributionTypeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RegisterDistributionType not implemented")
+}
+func (UnimplementedMsgServer) UpdateDistributionType(context.Context, *MsgUpdateDistributionType) (*MsgUpdateDistributionTypeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateDistributionType not implemented")
+}
+func (UnimplementedMsgServer) DisableDistributionType(context.Context, *MsgDisableDistributionType) (*MsgDisableDistributionTypeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DisableDistributionType not implemented")
+}
+func (UnimplementedMsgServer) AddLimitRule(context.Context, *MsgAddLimitRule) (*MsgAddLimitRuleResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddLimitRule not implemented")
+}
+func (UnimplementedMsgServer) RegisterRewardType(context.Context, *MsgRegisterRewardType) (*MsgRegisterRewardTypeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RegisterRewardType not implemented")
+}
+func (UnimplementedMsgServer) UpdateRewardType(context.Context, *MsgUpdateRewardType) (*MsgUpdateRewardTypeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateRewardType not implemented")
+}
+func (UnimplementedMsgServer) RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RegisterAlgorithmVersion not implemented")
 }
 func (UnimplementedMsgServer) mustEmbedUnimplementedMsgServer() {}
 
@@ -285,6 +424,132 @@ func _Msg_UpdateEmissionSettings_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_RegisterDistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgRegisterDistributionType)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).RegisterDistributionType(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_RegisterDistributionType_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).RegisterDistributionType(ctx, req.(*MsgRegisterDistributionType))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_UpdateDistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgUpdateDistributionType)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).UpdateDistributionType(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_UpdateDistributionType_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).UpdateDistributionType(ctx, req.(*MsgUpdateDistributionType))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_DisableDistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgDisableDistributionType)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).DisableDistributionType(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_DisableDistributionType_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).DisableDistributionType(ctx, req.(*MsgDisableDistributionType))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_AddLimitRule_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgAddLimitRule)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).AddLimitRule(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_AddLimitRule_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).AddLimitRule(ctx, req.(*MsgAddLimitRule))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_RegisterRewardType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgRegisterRewardType)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).RegisterRewardType(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_RegisterRewardType_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).RegisterRewardType(ctx, req.(*MsgRegisterRewardType))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_UpdateRewardType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgUpdateRewardType)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).UpdateRewardType(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_UpdateRewardType_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).UpdateRewardType(ctx, req.(*MsgUpdateRewardType))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_RegisterAlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgRegisterAlgorithmVersion)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).RegisterAlgorithmVersion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_RegisterAlgorithmVersion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).RegisterAlgorithmVersion(ctx, req.(*MsgRegisterAlgorithmVersion))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Msg_ServiceDesc is the grpc.ServiceDesc for Msg service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -315,6 +580,34 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateEmissionSettings",
 			Handler:    _Msg_UpdateEmissionSettings_Handler,
+		},
+		{
+			MethodName: "RegisterDistributionType",
+			Handler:    _Msg_RegisterDistributionType_Handler,
+		},
+		{
+			MethodName: "UpdateDistributionType",
+			Handler:    _Msg_UpdateDistributionType_Handler,
+		},
+		{
+			MethodName: "DisableDistributionType",
+			Handler:    _Msg_DisableDistributionType_Handler,
+		},
+		{
+			MethodName: "AddLimitRule",
+			Handler:    _Msg_AddLimitRule_Handler,
+		},
+		{
+			MethodName: "RegisterRewardType",
+			Handler:    _Msg_RegisterRewardType_Handler,
+		},
+		{
+			MethodName: "UpdateRewardType",
+			Handler:    _Msg_UpdateRewardType_Handler,
+		},
+		{
+			MethodName: "RegisterAlgorithmVersion",
+			Handler:    _Msg_RegisterAlgorithmVersion_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

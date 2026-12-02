@@ -19,13 +19,26 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	Query_Params_FullMethodName           = "/distro.v2.Query/Params"
-	Query_Actions_FullMethodName          = "/distro.v2.Query/Actions"
-	Query_Grants_FullMethodName           = "/distro.v2.Query/Grants"
-	Query_GrantsByGrantee_FullMethodName  = "/distro.v2.Query/GrantsByGrantee"
-	Query_GrantsByScope_FullMethodName    = "/distro.v2.Query/GrantsByScope"
-	Query_Can_FullMethodName              = "/distro.v2.Query/Can"
-	Query_EmissionSettings_FullMethodName = "/distro.v2.Query/EmissionSettings"
+	Query_Params_FullMethodName                 = "/distro.v2.Query/Params"
+	Query_Actions_FullMethodName                = "/distro.v2.Query/Actions"
+	Query_Grants_FullMethodName                 = "/distro.v2.Query/Grants"
+	Query_GrantsByGrantee_FullMethodName        = "/distro.v2.Query/GrantsByGrantee"
+	Query_GrantsByScope_FullMethodName          = "/distro.v2.Query/GrantsByScope"
+	Query_Can_FullMethodName                    = "/distro.v2.Query/Can"
+	Query_EmissionSettings_FullMethodName       = "/distro.v2.Query/EmissionSettings"
+	Query_DistributionType_FullMethodName       = "/distro.v2.Query/DistributionType"
+	Query_DistributionTypes_FullMethodName      = "/distro.v2.Query/DistributionTypes"
+	Query_RewardType_FullMethodName             = "/distro.v2.Query/RewardType"
+	Query_RewardTypes_FullMethodName            = "/distro.v2.Query/RewardTypes"
+	Query_AlgorithmVersion_FullMethodName       = "/distro.v2.Query/AlgorithmVersion"
+	Query_AlgorithmVersions_FullMethodName      = "/distro.v2.Query/AlgorithmVersions"
+	Query_ActiveAlgorithmVersion_FullMethodName = "/distro.v2.Query/ActiveAlgorithmVersion"
+	Query_Allocation_FullMethodName             = "/distro.v2.Query/Allocation"
+	Query_Snapshot_FullMethodName               = "/distro.v2.Query/Snapshot"
+	Query_Snapshots_FullMethodName              = "/distro.v2.Query/Snapshots"
+	Query_Distribution_FullMethodName           = "/distro.v2.Query/Distribution"
+	Query_Distributions_FullMethodName          = "/distro.v2.Query/Distributions"
+	Query_VotingDistributions_FullMethodName    = "/distro.v2.Query/VotingDistributions"
 )
 
 // QueryClient is the client API for Query service.
@@ -50,6 +63,40 @@ type QueryClient interface {
 	Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error)
 	// EmissionSettings queries the emission settings.
 	EmissionSettings(ctx context.Context, in *QueryEmissionSettingsRequest, opts ...grpc.CallOption) (*QueryEmissionSettingsResponse, error)
+	// DistributionType queries one distribution type with its type state
+	// (DV2.R25).
+	DistributionType(ctx context.Context, in *QueryDistributionTypeRequest, opts ...grpc.CallOption) (*QueryDistributionTypeResponse, error)
+	// DistributionTypes queries every distribution type with its type state
+	// (DV2.R25).
+	DistributionTypes(ctx context.Context, in *QueryDistributionTypesRequest, opts ...grpc.CallOption) (*QueryDistributionTypesResponse, error)
+	// RewardType queries one reward type (DV2.R30).
+	RewardType(ctx context.Context, in *QueryRewardTypeRequest, opts ...grpc.CallOption) (*QueryRewardTypeResponse, error)
+	// RewardTypes queries the reward types, optionally of one distribution
+	// type (DV2.R30).
+	RewardTypes(ctx context.Context, in *QueryRewardTypesRequest, opts ...grpc.CallOption) (*QueryRewardTypesResponse, error)
+	// AlgorithmVersion queries one algorithm version (DV2.R34).
+	AlgorithmVersion(ctx context.Context, in *QueryAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionResponse, error)
+	// AlgorithmVersions queries every algorithm version (DV2.R34).
+	AlgorithmVersions(ctx context.Context, in *QueryAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsResponse, error)
+	// ActiveAlgorithmVersion queries the version active for a day, with its
+	// precision (DV2.R34).
+	ActiveAlgorithmVersion(ctx context.Context, in *QueryActiveAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmVersionResponse, error)
+	// Allocation queries an existing distribution's stored allocation, or the
+	// allocation a future day would get under the current rules (DV2.R45).
+	Allocation(ctx context.Context, in *QueryAllocationRequest, opts ...grpc.CallOption) (*QueryAllocationResponse, error)
+	// Snapshot queries one day's snapshot record (DV2.R49).
+	Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error)
+	// Snapshots queries the snapshot records, optionally within a day range
+	// (DV2.R49).
+	Snapshots(ctx context.Context, in *QuerySnapshotsRequest, opts ...grpc.CallOption) (*QuerySnapshotsResponse, error)
+	// Distribution queries one distribution's full record (DV2.R69).
+	Distribution(ctx context.Context, in *QueryDistributionRequest, opts ...grpc.CallOption) (*QueryDistributionResponse, error)
+	// Distributions queries distributions, optionally by type, status and day
+	// range (DV2.R70).
+	Distributions(ctx context.Context, in *QueryDistributionsRequest, opts ...grpc.CallOption) (*QueryDistributionsResponse, error)
+	// VotingDistributions queries every VOTING distribution, optionally of one
+	// type, with its snapshot height (DV2.R70).
+	VotingDistributions(ctx context.Context, in *QueryVotingDistributionsRequest, opts ...grpc.CallOption) (*QueryVotingDistributionsResponse, error)
 }
 
 type queryClient struct {
@@ -123,6 +170,123 @@ func (c *queryClient) EmissionSettings(ctx context.Context, in *QueryEmissionSet
 	return out, nil
 }
 
+func (c *queryClient) DistributionType(ctx context.Context, in *QueryDistributionTypeRequest, opts ...grpc.CallOption) (*QueryDistributionTypeResponse, error) {
+	out := new(QueryDistributionTypeResponse)
+	err := c.cc.Invoke(ctx, Query_DistributionType_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) DistributionTypes(ctx context.Context, in *QueryDistributionTypesRequest, opts ...grpc.CallOption) (*QueryDistributionTypesResponse, error) {
+	out := new(QueryDistributionTypesResponse)
+	err := c.cc.Invoke(ctx, Query_DistributionTypes_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) RewardType(ctx context.Context, in *QueryRewardTypeRequest, opts ...grpc.CallOption) (*QueryRewardTypeResponse, error) {
+	out := new(QueryRewardTypeResponse)
+	err := c.cc.Invoke(ctx, Query_RewardType_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) RewardTypes(ctx context.Context, in *QueryRewardTypesRequest, opts ...grpc.CallOption) (*QueryRewardTypesResponse, error) {
+	out := new(QueryRewardTypesResponse)
+	err := c.cc.Invoke(ctx, Query_RewardTypes_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) AlgorithmVersion(ctx context.Context, in *QueryAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionResponse, error) {
+	out := new(QueryAlgorithmVersionResponse)
+	err := c.cc.Invoke(ctx, Query_AlgorithmVersion_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) AlgorithmVersions(ctx context.Context, in *QueryAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsResponse, error) {
+	out := new(QueryAlgorithmVersionsResponse)
+	err := c.cc.Invoke(ctx, Query_AlgorithmVersions_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) ActiveAlgorithmVersion(ctx context.Context, in *QueryActiveAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmVersionResponse, error) {
+	out := new(QueryActiveAlgorithmVersionResponse)
+	err := c.cc.Invoke(ctx, Query_ActiveAlgorithmVersion_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Allocation(ctx context.Context, in *QueryAllocationRequest, opts ...grpc.CallOption) (*QueryAllocationResponse, error) {
+	out := new(QueryAllocationResponse)
+	err := c.cc.Invoke(ctx, Query_Allocation_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error) {
+	out := new(QuerySnapshotResponse)
+	err := c.cc.Invoke(ctx, Query_Snapshot_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Snapshots(ctx context.Context, in *QuerySnapshotsRequest, opts ...grpc.CallOption) (*QuerySnapshotsResponse, error) {
+	out := new(QuerySnapshotsResponse)
+	err := c.cc.Invoke(ctx, Query_Snapshots_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Distribution(ctx context.Context, in *QueryDistributionRequest, opts ...grpc.CallOption) (*QueryDistributionResponse, error) {
+	out := new(QueryDistributionResponse)
+	err := c.cc.Invoke(ctx, Query_Distribution_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Distributions(ctx context.Context, in *QueryDistributionsRequest, opts ...grpc.CallOption) (*QueryDistributionsResponse, error) {
+	out := new(QueryDistributionsResponse)
+	err := c.cc.Invoke(ctx, Query_Distributions_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) VotingDistributions(ctx context.Context, in *QueryVotingDistributionsRequest, opts ...grpc.CallOption) (*QueryVotingDistributionsResponse, error) {
+	out := new(QueryVotingDistributionsResponse)
+	err := c.cc.Invoke(ctx, Query_VotingDistributions_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // QueryServer is the server API for Query service.
 // All implementations must embed UnimplementedQueryServer
 // for forward compatibility
@@ -145,6 +309,40 @@ type QueryServer interface {
 	Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error)
 	// EmissionSettings queries the emission settings.
 	EmissionSettings(context.Context, *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error)
+	// DistributionType queries one distribution type with its type state
+	// (DV2.R25).
+	DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error)
+	// DistributionTypes queries every distribution type with its type state
+	// (DV2.R25).
+	DistributionTypes(context.Context, *QueryDistributionTypesRequest) (*QueryDistributionTypesResponse, error)
+	// RewardType queries one reward type (DV2.R30).
+	RewardType(context.Context, *QueryRewardTypeRequest) (*QueryRewardTypeResponse, error)
+	// RewardTypes queries the reward types, optionally of one distribution
+	// type (DV2.R30).
+	RewardTypes(context.Context, *QueryRewardTypesRequest) (*QueryRewardTypesResponse, error)
+	// AlgorithmVersion queries one algorithm version (DV2.R34).
+	AlgorithmVersion(context.Context, *QueryAlgorithmVersionRequest) (*QueryAlgorithmVersionResponse, error)
+	// AlgorithmVersions queries every algorithm version (DV2.R34).
+	AlgorithmVersions(context.Context, *QueryAlgorithmVersionsRequest) (*QueryAlgorithmVersionsResponse, error)
+	// ActiveAlgorithmVersion queries the version active for a day, with its
+	// precision (DV2.R34).
+	ActiveAlgorithmVersion(context.Context, *QueryActiveAlgorithmVersionRequest) (*QueryActiveAlgorithmVersionResponse, error)
+	// Allocation queries an existing distribution's stored allocation, or the
+	// allocation a future day would get under the current rules (DV2.R45).
+	Allocation(context.Context, *QueryAllocationRequest) (*QueryAllocationResponse, error)
+	// Snapshot queries one day's snapshot record (DV2.R49).
+	Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error)
+	// Snapshots queries the snapshot records, optionally within a day range
+	// (DV2.R49).
+	Snapshots(context.Context, *QuerySnapshotsRequest) (*QuerySnapshotsResponse, error)
+	// Distribution queries one distribution's full record (DV2.R69).
+	Distribution(context.Context, *QueryDistributionRequest) (*QueryDistributionResponse, error)
+	// Distributions queries distributions, optionally by type, status and day
+	// range (DV2.R70).
+	Distributions(context.Context, *QueryDistributionsRequest) (*QueryDistributionsResponse, error)
+	// VotingDistributions queries every VOTING distribution, optionally of one
+	// type, with its snapshot height (DV2.R70).
+	VotingDistributions(context.Context, *QueryVotingDistributionsRequest) (*QueryVotingDistributionsResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }
 
@@ -172,6 +370,45 @@ func (UnimplementedQueryServer) Can(context.Context, *QueryCanRequest) (*QueryCa
 }
 func (UnimplementedQueryServer) EmissionSettings(context.Context, *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method EmissionSettings not implemented")
+}
+func (UnimplementedQueryServer) DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DistributionType not implemented")
+}
+func (UnimplementedQueryServer) DistributionTypes(context.Context, *QueryDistributionTypesRequest) (*QueryDistributionTypesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DistributionTypes not implemented")
+}
+func (UnimplementedQueryServer) RewardType(context.Context, *QueryRewardTypeRequest) (*QueryRewardTypeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RewardType not implemented")
+}
+func (UnimplementedQueryServer) RewardTypes(context.Context, *QueryRewardTypesRequest) (*QueryRewardTypesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RewardTypes not implemented")
+}
+func (UnimplementedQueryServer) AlgorithmVersion(context.Context, *QueryAlgorithmVersionRequest) (*QueryAlgorithmVersionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AlgorithmVersion not implemented")
+}
+func (UnimplementedQueryServer) AlgorithmVersions(context.Context, *QueryAlgorithmVersionsRequest) (*QueryAlgorithmVersionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AlgorithmVersions not implemented")
+}
+func (UnimplementedQueryServer) ActiveAlgorithmVersion(context.Context, *QueryActiveAlgorithmVersionRequest) (*QueryActiveAlgorithmVersionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ActiveAlgorithmVersion not implemented")
+}
+func (UnimplementedQueryServer) Allocation(context.Context, *QueryAllocationRequest) (*QueryAllocationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Allocation not implemented")
+}
+func (UnimplementedQueryServer) Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Snapshot not implemented")
+}
+func (UnimplementedQueryServer) Snapshots(context.Context, *QuerySnapshotsRequest) (*QuerySnapshotsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Snapshots not implemented")
+}
+func (UnimplementedQueryServer) Distribution(context.Context, *QueryDistributionRequest) (*QueryDistributionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Distribution not implemented")
+}
+func (UnimplementedQueryServer) Distributions(context.Context, *QueryDistributionsRequest) (*QueryDistributionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Distributions not implemented")
+}
+func (UnimplementedQueryServer) VotingDistributions(context.Context, *QueryVotingDistributionsRequest) (*QueryVotingDistributionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VotingDistributions not implemented")
 }
 func (UnimplementedQueryServer) mustEmbedUnimplementedQueryServer() {}
 
@@ -312,6 +549,240 @@ func _Query_EmissionSettings_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_DistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDistributionTypeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).DistributionType(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_DistributionType_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).DistributionType(ctx, req.(*QueryDistributionTypeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_DistributionTypes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDistributionTypesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).DistributionTypes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_DistributionTypes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).DistributionTypes(ctx, req.(*QueryDistributionTypesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_RewardType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryRewardTypeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).RewardType(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_RewardType_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).RewardType(ctx, req.(*QueryRewardTypeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_RewardTypes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryRewardTypesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).RewardTypes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_RewardTypes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).RewardTypes(ctx, req.(*QueryRewardTypesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_AlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAlgorithmVersionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).AlgorithmVersion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_AlgorithmVersion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).AlgorithmVersion(ctx, req.(*QueryAlgorithmVersionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_AlgorithmVersions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAlgorithmVersionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).AlgorithmVersions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_AlgorithmVersions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).AlgorithmVersions(ctx, req.(*QueryAlgorithmVersionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_ActiveAlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryActiveAlgorithmVersionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).ActiveAlgorithmVersion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_ActiveAlgorithmVersion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).ActiveAlgorithmVersion(ctx, req.(*QueryActiveAlgorithmVersionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Allocation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAllocationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Allocation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Allocation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Allocation(ctx, req.(*QueryAllocationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Snapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QuerySnapshotRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Snapshot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Snapshot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Snapshot(ctx, req.(*QuerySnapshotRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Snapshots_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QuerySnapshotsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Snapshots(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Snapshots_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Snapshots(ctx, req.(*QuerySnapshotsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Distribution_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDistributionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Distribution(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Distribution_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Distribution(ctx, req.(*QueryDistributionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Distributions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDistributionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Distributions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Distributions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Distributions(ctx, req.(*QueryDistributionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_VotingDistributions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVotingDistributionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).VotingDistributions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_VotingDistributions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).VotingDistributions(ctx, req.(*QueryVotingDistributionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Query_ServiceDesc is the grpc.ServiceDesc for Query service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -346,6 +817,58 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "EmissionSettings",
 			Handler:    _Query_EmissionSettings_Handler,
+		},
+		{
+			MethodName: "DistributionType",
+			Handler:    _Query_DistributionType_Handler,
+		},
+		{
+			MethodName: "DistributionTypes",
+			Handler:    _Query_DistributionTypes_Handler,
+		},
+		{
+			MethodName: "RewardType",
+			Handler:    _Query_RewardType_Handler,
+		},
+		{
+			MethodName: "RewardTypes",
+			Handler:    _Query_RewardTypes_Handler,
+		},
+		{
+			MethodName: "AlgorithmVersion",
+			Handler:    _Query_AlgorithmVersion_Handler,
+		},
+		{
+			MethodName: "AlgorithmVersions",
+			Handler:    _Query_AlgorithmVersions_Handler,
+		},
+		{
+			MethodName: "ActiveAlgorithmVersion",
+			Handler:    _Query_ActiveAlgorithmVersion_Handler,
+		},
+		{
+			MethodName: "Allocation",
+			Handler:    _Query_Allocation_Handler,
+		},
+		{
+			MethodName: "Snapshot",
+			Handler:    _Query_Snapshot_Handler,
+		},
+		{
+			MethodName: "Snapshots",
+			Handler:    _Query_Snapshots_Handler,
+		},
+		{
+			MethodName: "Distribution",
+			Handler:    _Query_Distribution_Handler,
+		},
+		{
+			MethodName: "Distributions",
+			Handler:    _Query_Distributions_Handler,
+		},
+		{
+			MethodName: "VotingDistributions",
+			Handler:    _Query_VotingDistributions_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
