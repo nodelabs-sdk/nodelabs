@@ -245,8 +245,8 @@ caps are checked with the requested counts aggregated per license type, before
 any license is issued, so a message that would breach a cap issues nothing.
 
 Issuance **creates the holder's account** if it does not exist, so a wallet
-holding only a license can sign a gasless transaction (e.g. the gasless msgs in
-[`x/network`](../network/README.md)) without a prior funding transfer. Paid
+holding only a license can sign a zero-fee transaction (e.g. the fee-exempt msgs
+in [`x/network`](../network/README.md)) without a prior funding transfer. Paid
 transactions, including authorizing an activation key, still need funds.
 
 ### MsgRevokeLicenses

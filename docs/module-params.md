@@ -1,10 +1,12 @@
 # Module Parameters
 
-Reference for the on-chain parameters of the `x/license` and `x/network` modules.
+Reference for the on-chain parameters of the `x/license`, `x/network` and `x/feeexempt`
+modules.
 
-Both parameter sets are updated through `MsgUpdateParams` (governance authority) and read
-through the `Params` gRPC query. Both default sets are deliberately chain-neutral — a
-consuming chain seeds its real values in genesis or an upgrade handler.
+Every parameter set is updated through `MsgUpdateParams` (governance authority) and read
+through the `Params` gRPC query. The `x/license` and `x/network` default sets are
+deliberately chain-neutral — a consuming chain seeds its real values in genesis or an
+upgrade handler.
 
 ---
 
@@ -39,9 +41,7 @@ owner must grant itself `type.create` like anyone else.
 | 5 | `recent_key_window` | `google.protobuf.Duration` (stdduration, non-nullable) | `24h` | must be > 0 |
 | 6 | `status_daily_limit` | `uint64` | `10` | must be > 0 |
 | 7 | `deauthorize_fee` | `repeated cosmos.base.v1beta1.Coin` (cast to `sdk.Coins`) | `sdk.NewCoins()` (empty — charge disabled) | must pass `Coins.Validate()` |
-| 8 | `max_gasless_gas` | `uint64` | `300_000` | must be > 0 |
-| 9 | `max_gasless_msgs` | `uint64` | `10` | must be > 0 |
-| 10 | `max_gasless_tx_bytes` | `uint64` | `50_000` | must be > 0 |
+| 8–10 | *(reserved)* | | | Removed in consensus version 3: `max_gasless_gas`, `max_gasless_msgs` and `max_gasless_tx_bytes` moved to [`x/feeexempt`](#xfeeexempt) |
 | 11 | `owner` | `string` (bech32 address) | `""` | Empty is valid and means "not yet set"; a non-empty value must be a valid bech32 address |
 
 ### Grouped by what they govern
@@ -72,17 +72,48 @@ owner must grant itself `type.create` like anyone else.
   that want it seed a denominated value. The default is empty because the module cannot name
   an arbitrary chain's denom.
 
-#### Gasless transaction envelope
-
-- **`max_gasless_gas`** — caps the declared gas wanted of a gasless transaction.
-- **`max_gasless_msgs`** — caps the number of messages in a gasless transaction.
-- **`max_gasless_tx_bytes`** — caps the encoded size of a gasless transaction.
-
 #### Access control
 
 - **`owner`** — same semantics as the license module's `owner`: the address allowed to grant
   and revoke access within the module, empty until governance sets it, failing closed while
   empty. The owner must grant itself `nodetype.create` like anyone else.
+
+---
+
+## `x/feeexempt`
+
+- Proto: [`proto/feeexempt/v1/params.proto`](../proto/feeexempt/v1/params.proto) (`message Params`)
+- Defaults & validation: [`x/feeexempt/types/params.go`](../x/feeexempt/types/params.go)
+
+These settings bound a zero-fee transaction: one whose messages are all fee-exempt and
+whose fee is exactly zero. The authority is configurable and defaults to governance; the
+module has no owner and no access grants.
+
+| # | Field | Type | Default | Validation |
+|---|-------|------|---------|------------|
+| 1 | `max_gas` | `uint64` | `700_000` | must be > 0 |
+| 2 | `max_msgs` | `uint64` | `10` | must be > 0 |
+| 3 | `max_tx_bytes` | `uint64` | `50_000` | must be > 0 |
+| 4 | `base_gas` | `uint64` | `80_000` | must be > 0 (may exceed `max_gas`) |
+| 5 | `base_tx_bytes` | `uint64` | `256` | must be > 0 (may exceed `max_tx_bytes`) |
+| 6 | `disabled_messages` | `repeated string` | empty | at most 64; sorted, no duplicates; each must be a fee-exempt message the binary knows |
+
+- **`max_gas`**, **`max_msgs`**, **`max_tx_bytes`** — cap a zero-fee transaction's declared
+  gas, message count and encoded size. A chain that upgrades from `x/network` version 2
+  keeps its stored values (this repository's handlers raise `max_gas` to at least 700,000).
+- **`base_gas`**, **`base_tx_bytes`** — what a zero-fee transaction costs before any
+  message runs. A transaction's gas limit is min(`max_gas`, `base_gas` + the gas
+  allowances of its messages), and its size limit is min(`max_tx_bytes`,
+  `base_tx_bytes` + their size allowances). The defaults are the measured cost with an
+  eth_secp256k1 signer (63,820 gas, 169 bytes) plus 25%, rounded up. A base may exceed
+  its cap, which then applies alone; requiring otherwise would make an upgrade that
+  imports a small cap fail.
+- **`disabled_messages`** — fee-exempt messages switched off by governance. A zero-fee
+  transaction holding one takes the ordinary fee path. The `Messages` query lists every
+  fee-exempt message with its allowances and this flag.
+
+See [`x/feeexempt/README.md`](../x/feeexempt/README.md) for the limits, the measurements
+and the off switch's caveats.
 
 ---
 

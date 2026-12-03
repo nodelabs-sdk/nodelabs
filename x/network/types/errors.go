@@ -19,7 +19,7 @@ var (
 	ErrRecentActivationLimit = errors.Register(ModuleName, 1113, "recent activation limit exceeded")
 	ErrInvalidNodeType       = errors.Register(ModuleName, 1114, "invalid node type")
 	ErrAccountExists         = errors.Register(ModuleName, 1115, "account already exists")
-	ErrQuotaExceeded         = errors.Register(ModuleName, 1116, "daily gasless quota exceeded")
+	ErrQuotaExceeded         = errors.Register(ModuleName, 1116, "daily fee-exempt quota exceeded")
 	ErrInvalidStatusPayload  = errors.Register(ModuleName, 1117, "invalid node status payload")
 	ErrInvalidAddress        = errors.Register(ModuleName, 1118, "invalid address")
 	ErrNodeTypeExists        = errors.Register(ModuleName, 1119, "node type already registered")

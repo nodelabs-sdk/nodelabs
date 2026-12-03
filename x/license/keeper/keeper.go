@@ -309,7 +309,7 @@ func (k *Keeper) ExportGenesis(ctx context.Context) *types.GenesisState {
 }
 
 // createAccountIfNotExists creates a BaseAccount for addr if none exists,
-// so license holders can sign gasless transactions without a prior funding
+// so license holders can sign zero-fee transactions without a prior funding
 // transfer. Pubkeys are set lazily by
 // the stock SetPubKeyDecorator on the account's first signed tx.
 func (k Keeper) createAccountIfNotExists(ctx context.Context, addr sdk.AccAddress) {

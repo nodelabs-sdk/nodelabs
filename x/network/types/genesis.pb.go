@@ -80,8 +80,9 @@ func (m *NodeStatusCounter) GetCounter() ActivityCounter {
 	return ActivityCounter{}
 }
 
-// GaslessCounter is one gasless-admission daily counter for genesis
-// import/export, keyed by counter kind, signer address, and scope.
+// GaslessCounter is one fee-exempt admission daily counter for genesis
+// import/export, keyed by counter kind, signer address, and scope. The message
+// and its genesis field keep the name "gasless", which genesis files carry.
 type GaslessCounter struct {
 	// kind is the admission counter kind ("authorize", "activate",
 	// "deactivate").
@@ -172,8 +173,8 @@ type GenesisState struct {
 	ActivationKeys []ActivationKey `protobuf:"bytes,3,rep,name=activation_keys,json=activationKeys,proto3" json:"activation_keys"`
 	// node_status_counters are the per-node daily status-update counters.
 	NodeStatusCounters []NodeStatusCounter `protobuf:"bytes,4,rep,name=node_status_counters,json=nodeStatusCounters,proto3" json:"node_status_counters"`
-	// gasless_counters are the ante-admission daily counters, exported so an
-	// export/import does not reset gasless quotas.
+	// gasless_counters are the fee-exempt ante-admission daily counters,
+	// exported so an export/import does not reset the daily quotas.
 	GaslessCounters []GaslessCounter `protobuf:"bytes,5,rep,name=gasless_counters,json=gaslessCounters,proto3" json:"gasless_counters"`
 	// node_types are the registered node types. Every node's type must name one
 	// of these; the license-type binding cannot be checked here, because that

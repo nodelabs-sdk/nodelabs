@@ -18,13 +18,12 @@ import (
 
 	ibckeeper "github.com/cosmos/ibc-go/v10/modules/core/keeper"
 
-	networkante "github.com/nodelabs-sdk/nodelabs/x/network/ante"
-	networkkeeper "github.com/nodelabs-sdk/nodelabs/x/network/keeper"
+	feeexemptante "github.com/nodelabs-sdk/nodelabs/x/feeexempt/ante"
 )
 
 // HandlerOptions defines the list of module keepers required to run the
 // nodelabs AnteHandler decorators: the stock Cosmos EVM set plus the
-// x/network gasless machinery.
+// fee-exemption gate.
 type HandlerOptions struct {
 	Cdc                    codec.BinaryCodec
 	AccountKeeper          authkeeper.AccountKeeper
@@ -41,14 +40,11 @@ type HandlerOptions struct {
 	DynamicFeeChecker bool
 	PendingTxListener evmante.PendingTxListener
 
-	// NetworkKeeper serves the gasless caps params and this module's
-	// admission checks.
-	NetworkKeeper networkkeeper.Keeper
-	// GaslessAllowlist is the set of msg type URLs admitted with zero fees.
-	GaslessAllowlist map[string]bool
-	// AdmissionRouter routes every allowlisted URL to the keeper that vets
-	// it; admission fails closed on unrouted msgs.
-	AdmissionRouter networkante.AdmissionRouter
+	// FeeExempt is the fee-exemption gate: it decides which transactions
+	// are zero-fee and provides the decorators and fee checker that treat
+	// them so. Every message it lists has an admission check by
+	// construction.
+	FeeExempt *feeexemptante.Gate
 }
 
 // Validate checks if the keepers are defined
@@ -71,13 +67,11 @@ func (options HandlerOptions) Validate() error {
 	if options.EvmKeeper == nil {
 		return errorsmod.Wrap(errortypes.ErrLogic, "evm keeper is required for AnteHandler")
 	}
-	if len(options.GaslessAllowlist) == 0 {
-		return errorsmod.Wrap(errortypes.ErrLogic, "gasless allowlist is required for AnteHandler")
+	if options.FeeExempt == nil {
+		return errorsmod.Wrap(errortypes.ErrLogic, "fee-exemption gate is required for AnteHandler")
 	}
-	for url := range options.GaslessAllowlist {
-		if _, ok := options.AdmissionRouter[url]; !ok {
-			return errorsmod.Wrapf(errortypes.ErrLogic, "allowlisted gasless msg %s has no admission route", url)
-		}
+	if len(options.FeeExempt.Messages()) == 0 {
+		return errorsmod.Wrap(errortypes.ErrLogic, "fee-exemption gate lists no messages")
 	}
 	return nil
 }

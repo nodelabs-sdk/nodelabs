@@ -130,12 +130,15 @@ import (
 	nodelabsante "github.com/nodelabs-sdk/nodelabs/app/ante"
 	appconfig "github.com/nodelabs-sdk/nodelabs/config"
 	"github.com/nodelabs-sdk/nodelabs/docs"
+	feeexempt "github.com/nodelabs-sdk/nodelabs/x/feeexempt"
+	feeexemptante "github.com/nodelabs-sdk/nodelabs/x/feeexempt/ante"
+	feeexemptkeeper "github.com/nodelabs-sdk/nodelabs/x/feeexempt/keeper"
+	feeexempttypes "github.com/nodelabs-sdk/nodelabs/x/feeexempt/types"
 	license "github.com/nodelabs-sdk/nodelabs/x/license"
 	licensekeeper "github.com/nodelabs-sdk/nodelabs/x/license/keeper"
 	licenseprecompile "github.com/nodelabs-sdk/nodelabs/x/license/precompile"
 	licensetypes "github.com/nodelabs-sdk/nodelabs/x/license/types"
 	network "github.com/nodelabs-sdk/nodelabs/x/network"
-	networkante "github.com/nodelabs-sdk/nodelabs/x/network/ante"
 	networkkeeper "github.com/nodelabs-sdk/nodelabs/x/network/keeper"
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
@@ -202,8 +205,14 @@ type NodelabsApp struct {
 	EVMMempool        *evmmempool.ExperimentalEVMMempool
 
 	// Custom module keepers
-	LicenseKeeper licensekeeper.Keeper
-	NetworkKeeper networkkeeper.Keeper
+	LicenseKeeper   licensekeeper.Keeper
+	NetworkKeeper   networkkeeper.Keeper
+	FeeExemptKeeper feeexemptkeeper.Keeper
+
+	// FeeExemptGate decides which transactions are zero-fee. It is built
+	// once from every module's fee-exempt registration, reads its settings
+	// from FeeExemptKeeper, and serves the ante handler.
+	FeeExemptGate *feeexemptante.Gate
 
 	// the module manager
 	ModuleManager      *module.Manager
@@ -257,6 +266,7 @@ func NewApp(
 		// Custom module store keys
 		licensetypes.StoreKey,
 		networktypes.StoreKey,
+		feeexempttypes.StoreKey,
 	)
 
 	tkeys := storetypes.NewTransientStoreKeys(evmtypes.TransientKey, feemarkettypes.TransientKey)
@@ -459,6 +469,30 @@ func NewApp(
 		app.BankKeeper,
 	)
 
+	// Fee exemption. Every module with fee-exempt msgs registers them here
+	// together with the keeper that admits them. The settings keeper gets
+	// the merged list (to validate disabled_messages and to answer the
+	// Messages query) and the gate reads its settings from that keeper; both
+	// come from the same registrations.
+	feeExemptRegistrations := []feeexemptante.Registration{
+		{Messages: networktypes.FeeExemptMessages(), Admission: app.NetworkKeeper},
+	}
+	feeExemptMessages, err := feeexemptante.MergeMessages(feeExemptRegistrations...)
+	if err != nil {
+		panic(fmt.Sprintf("invalid fee-exempt registrations: %s", err))
+	}
+	app.FeeExemptKeeper = feeexemptkeeper.NewKeeper(
+		appCodec,
+		runtime.NewKVStoreService(keys[feeexempttypes.StoreKey]),
+		logger,
+		authAddr,
+		feeExemptMessages,
+	)
+	app.FeeExemptGate, err = feeexemptante.NewGate(app.FeeExemptKeeper, feeExemptRegistrations...)
+	if err != nil {
+		panic(fmt.Sprintf("failed to build the fee-exemption gate: %s", err))
+	}
+
 	// Set up EVM keeper
 	tracer := cast.ToString(appOpts.Get(srvflags.EVMTracer))
 
@@ -592,6 +626,7 @@ func NewApp(
 		// Custom modules
 		license.NewAppModule(appCodec, app.LicenseKeeper),
 		network.NewAppModule(appCodec, app.NetworkKeeper),
+		feeexempt.NewAppModule(appCodec, app.FeeExemptKeeper),
 	)
 
 	app.BasicModuleManager = module.NewBasicManagerFromManager(
@@ -652,9 +687,10 @@ func NewApp(
 		ibctransfertypes.ModuleName,
 		// Custom modules. Each owns its access grants, so the only ordering
 		// constraint is that network follows license: it consumes the license
-		// keeper.
+		// keeper. feeexempt depends on no other module's state.
 		licensetypes.ModuleName,
 		networktypes.ModuleName,
+		feeexempttypes.ModuleName,
 		genutiltypes.ModuleName, evidencetypes.ModuleName, authz.ModuleName,
 		feegrant.ModuleName, upgradetypes.ModuleName, vestingtypes.ModuleName,
 	}
@@ -668,6 +704,7 @@ func NewApp(
 
 	// RegisterUpgradeHandlers is used for registering any on-chain upgrades.
 	app.RegisterUpgradeHandlers()
+	app.setUpgradeStoreLoader(homePath)
 
 	autocliv1.RegisterQueryServer(app.GRPCQueryRouter(), runtimeservices.NewAutoCLIQueryService(app.ModuleManager.Modules))
 
@@ -729,12 +766,19 @@ func NewApp(
 }
 
 func (app *NodelabsApp) setAnteHandler(txConfig client.TxConfig, maxGasWanted uint64) {
-	// The x/network gasless msgs ride the cosmos ante path with a zero fee,
-	// subject to hard resource caps and the module's admission checks.
-	gaslessAllowlist := networkante.NewAllowlist(networktypes.GaslessMessages())
-	admissionRouter := networkante.NewAdmissionRouter(app.NetworkKeeper, networktypes.GaslessMessages())
+	options := app.anteHandlerOptions(txConfig, maxGasWanted)
+	if err := options.Validate(); err != nil {
+		panic(err)
+	}
 
-	options := nodelabsante.HandlerOptions{
+	app.SetAnteHandler(nodelabsante.NewAnteHandler(options))
+}
+
+// anteHandlerOptions returns the ante handler's options. Fee-exempt msgs ride
+// the cosmos ante path with a zero fee, subject to the fee-exemption gate's
+// limits and their modules' admission checks.
+func (app *NodelabsApp) anteHandlerOptions(txConfig client.TxConfig, maxGasWanted uint64) nodelabsante.HandlerOptions {
+	return nodelabsante.HandlerOptions{
 		Cdc:                    app.appCodec,
 		AccountKeeper:          app.AccountKeeper,
 		BankKeeper:             app.BankKeeper,
@@ -749,15 +793,8 @@ func (app *NodelabsApp) setAnteHandler(txConfig client.TxConfig, maxGasWanted ui
 		DynamicFeeChecker:      true,
 		PendingTxListener:      app.onPendingTx,
 
-		NetworkKeeper:    app.NetworkKeeper,
-		GaslessAllowlist: gaslessAllowlist,
-		AdmissionRouter:  admissionRouter,
+		FeeExempt: app.FeeExemptGate,
 	}
-	if err := options.Validate(); err != nil {
-		panic(err)
-	}
-
-	app.SetAnteHandler(nodelabsante.NewAnteHandler(options))
 }
 
 func (app *NodelabsApp) onPendingTx(hash common.Hash) {

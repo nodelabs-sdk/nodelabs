@@ -16,8 +16,9 @@ message NodeStatusCounter {
   ActivityCounter counter = 2 [(gogoproto.nullable) = false];
 }
 
-// GaslessCounter is one gasless-admission daily counter for genesis
-// import/export, keyed by counter kind, signer address, and scope.
+// GaslessCounter is one fee-exempt admission daily counter for genesis
+// import/export, keyed by counter kind, signer address, and scope. The message
+// and its genesis field keep the name "gasless", which genesis files carry.
 message GaslessCounter {
   // kind is the admission counter kind ("authorize", "activate",
   // "deactivate").
@@ -47,8 +48,8 @@ message GenesisState {
   repeated ActivationKey activation_keys = 3 [(gogoproto.nullable) = false];
   // node_status_counters are the per-node daily status-update counters.
   repeated NodeStatusCounter node_status_counters = 4 [(gogoproto.nullable) = false];
-  // gasless_counters are the ante-admission daily counters, exported so an
-  // export/import does not reset gasless quotas.
+  // gasless_counters are the fee-exempt ante-admission daily counters,
+  // exported so an export/import does not reset the daily quotas.
   repeated GaslessCounter gasless_counters = 5 [(gogoproto.nullable) = false];
   // node_types are the registered node types. Every node's type must name one
   // of these; the license-type binding cannot be checked here, because that

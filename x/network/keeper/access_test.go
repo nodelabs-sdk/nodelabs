@@ -131,10 +131,11 @@ func TestTransferOwnershipRejectsInvalidNewOwner(t *testing.T) {
 // parameter. It must read the current set back and replace only Owner.
 //
 // This is the load-bearing version of that check: this module's parameters
-// govern activation limits and gasless admission, so a handoff that reset any
-// of them to a zero value would silently change chain policy — raising the
-// gasless caps to "unlimited" or dropping activation limits to zero — with no
-// governance proposal and no visible signal.
+// govern activation limits and fee-exempt admission, so a handoff that reset
+// any of them to a zero value would silently change chain policy — dropping
+// activation limits or the daily quotas to zero — with no governance proposal
+// and no visible signal. (The caps on a zero-fee transaction were part of
+// this set until consensus version 3 moved them to x/feeexempt.)
 //
 // The parameters below are deliberately set away from both their defaults and
 // their zero values, so a handler that wrote a fresh Params{} or a
@@ -150,9 +151,6 @@ func TestTransferOwnershipPreservesEveryOtherParam(t *testing.T) {
 		RecentKeyWindow:           36 * time.Hour,
 		StatusDailyLimit:          17,
 		DeauthorizeFee:            sdk.NewCoins(sdk.NewInt64Coin("atest", 4200)),
-		MaxGaslessGas:             123_456,
-		MaxGaslessMsgs:            7,
-		MaxGaslessTxBytes:         31_337,
 		Owner:                     f.Owner,
 	}
 	require.NoError(t, custom.Validate(), "the fixture params must themselves be valid")
@@ -182,9 +180,6 @@ func TestTransferOwnershipPreservesEveryOtherParam(t *testing.T) {
 	require.Equal(t, 36*time.Hour, got.RecentKeyWindow)
 	require.Equal(t, uint64(17), got.StatusDailyLimit)
 	require.Equal(t, sdk.NewCoins(sdk.NewInt64Coin("atest", 4200)), got.DeauthorizeFee)
-	require.Equal(t, uint64(123_456), got.MaxGaslessGas)
-	require.Equal(t, uint64(7), got.MaxGaslessMsgs)
-	require.Equal(t, uint64(31_337), got.MaxGaslessTxBytes)
 }
 
 func TestTransferOwnershipEmitsEvent(t *testing.T) {

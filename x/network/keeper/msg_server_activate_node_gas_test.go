@@ -19,7 +19,7 @@ func activationGas(t testing.TB, f *keepertest.NetworkFixture, ms types.MsgServe
 	t.Helper()
 	ctx = ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())
 	msg := &types.MsgActivateNode{ActivationAddress: key, Operator: operator, NodeAddress: sample.AccAddress(), NodeType: f.NodeType}
-	require.NoError(t, f.Keeper.CheckAndConsumeGaslessQuota(ctx, msg))
+	require.NoError(t, f.Keeper.AdmitFeeExempt(ctx, msg))
 	_, err := ms.ActivateNode(ctx, msg)
 	require.NoError(t, err)
 	return ctx.GasMeter().GasConsumed()
@@ -35,7 +35,7 @@ func requireFlat(t *testing.T, phase string, ref uint64, gas map[int]uint64) {
 
 // TestActivateNodeGasIndependentOfFleetSize guards against activation checks
 // that walk an operator's fleet or licenses. Such walks made each activation
-// cost ~490 more gas than the one before, crossing the 300k gasless cap at
+// cost ~490 more gas than the one before, crossing the old 300k zero-fee gas cap at
 // ~416 nodes. Admission plus handler must now cost the same at any fleet size,
 // on both the normal path and the replacement path.
 //

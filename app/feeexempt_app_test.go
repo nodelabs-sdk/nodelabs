@@ -1,0 +1,398 @@
+package app
+
+import (
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	abci "github.com/cometbft/cometbft/abci/types"
+	cmted25519 "github.com/cometbft/cometbft/crypto/ed25519"
+	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+	cmttypes "github.com/cometbft/cometbft/types"
+	dbm "github.com/cosmos/cosmos-db"
+
+	"cosmossdk.io/log"
+	"cosmossdk.io/math"
+
+	"cosmossdk.io/x/feegrant"
+	"github.com/cosmos/cosmos-sdk/baseapp"
+	"github.com/cosmos/cosmos-sdk/client"
+	clienttx "github.com/cosmos/cosmos-sdk/client/tx"
+	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
+	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
+	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+	"github.com/cosmos/cosmos-sdk/types/module"
+	"github.com/cosmos/cosmos-sdk/types/tx/signing"
+	authsigning "github.com/cosmos/cosmos-sdk/x/auth/signing"
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
+	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
+
+	appconfig "github.com/nodelabs-sdk/nodelabs/config"
+	feeexempttypes "github.com/nodelabs-sdk/nodelabs/x/feeexempt/types"
+	licensetest "github.com/nodelabs-sdk/nodelabs/x/license/testutil/keeper"
+	networkkeeper "github.com/nodelabs-sdk/nodelabs/x/network/keeper"
+	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
+)
+
+const testChainID = "nodelabs-test"
+
+// TestMain gives the tests the chain's bech32 prefix, as the binary sets it
+// in main, so encoded addresses and their costs are the chain's.
+func TestMain(m *testing.M) {
+	cfg := sdk.GetConfig()
+	appconfig.SetBech32Prefixes(cfg)
+	cfg.Seal()
+	os.Exit(m.Run())
+}
+
+// testAccount is a key the tests sign with.
+type testAccount struct {
+	priv cryptotypes.PrivKey
+	addr sdk.AccAddress
+}
+
+func newTestAccount() testAccount {
+	priv := secp256k1.GenPrivKey()
+	return testAccount{priv: priv, addr: sdk.AccAddress(priv.PubKey().Address())}
+}
+
+// appFixture is a whole app on an in-memory database, past genesis, with
+// one operator holding licenses of a registered node type and one authorized
+// activation key. Blocks are produced with FinalizeBlock and Commit, so a
+// delivered transaction runs the real ante chain.
+type appFixture struct {
+	app      *NodelabsApp
+	height   int64
+	time     time.Time
+	operator testAccount
+	key      testAccount
+	nodeType string
+}
+
+func newAppFixture(t *testing.T) *appFixture {
+	t.Helper()
+
+	app := NewApp(log.NewNopLogger(), dbm.NewMemDB(), nil, true,
+		simtestutil.AppOptionsMap{"home": t.TempDir()}, baseapp.SetChainID(testChainID))
+
+	valSet := cmttypes.NewValidatorSet([]*cmttypes.Validator{cmttypes.NewValidator(cmted25519.GenPrivKey().PubKey(), 1)})
+	valAcc := newTestAccount()
+	genAcc := authtypes.NewBaseAccount(valAcc.addr, valAcc.priv.PubKey(), 0, 0)
+	balance := banktypes.Balance{
+		Address: valAcc.addr.String(),
+		Coins:   sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, math.NewInt(100_000_000_000_000))),
+	}
+	genesis, err := simtestutil.GenesisStateWithValSet(app.AppCodec(), app.DefaultGenesis(), valSet, []authtypes.GenesisAccount{genAcc}, balance)
+	require.NoError(t, err)
+	// The EVM module needs metadata for its denom.
+	evmGenesis := NewEVMGenesisState()
+	var bankGenesis banktypes.GenesisState
+	app.AppCodec().MustUnmarshalJSON(genesis[banktypes.ModuleName], &bankGenesis)
+	bankGenesis.DenomMetadata = append(bankGenesis.DenomMetadata, banktypes.Metadata{
+		Description: "test EVM denom",
+		DenomUnits: []*banktypes.DenomUnit{
+			{Denom: evmGenesis.Params.EvmDenom, Exponent: 0},
+			{Denom: "atom", Exponent: 18},
+		},
+		Base:    evmGenesis.Params.EvmDenom,
+		Display: "atom",
+		Name:    "Atom",
+		Symbol:  "ATOM",
+	})
+	genesis[banktypes.ModuleName] = app.AppCodec().MustMarshalJSON(&bankGenesis)
+	stateBytes, err := json.Marshal(genesis)
+	require.NoError(t, err)
+
+	start := time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC)
+	_, err = app.InitChain(&abci.RequestInitChain{
+		ChainId:         testChainID,
+		Time:            start,
+		Validators:      []abci.ValidatorUpdate{},
+		ConsensusParams: simtestutil.DefaultConsensusParams,
+		AppStateBytes:   stateBytes,
+		InitialHeight:   1,
+	})
+	require.NoError(t, err)
+
+	f := &appFixture{app: app, height: 0, time: start, operator: newTestAccount(), key: newTestAccount(), nodeType: "nodelabs.trust"}
+	f.nextBlock(t)
+
+	// Seed the licensing and the key directly in committed state. The paid
+	// msgs that would normally do this are not what these tests are about.
+	ctx := f.uncachedCtx()
+	const licenseType = "nodelabs.node.trust"
+	licensetest.SeedActiveLicenses(t, app.LicenseKeeper, ctx, f.operator.addr.String(), licenseType, 10)
+	require.NoError(t, app.NetworkKeeper.NodeTypes.Set(ctx, f.nodeType, networktypes.NodeType{Id: f.nodeType, LicenseTypeId: licenseType}))
+	require.NoError(t, app.NetworkKeeper.NodeTypeByLicenseType.Set(ctx, licenseType, f.nodeType))
+	for _, acc := range []testAccount{f.operator, f.key} {
+		app.AccountKeeper.SetAccount(ctx, app.AccountKeeper.NewAccountWithAddress(ctx, acc.addr))
+	}
+	_, err = networkkeeper.NewMsgServerImpl(app.NetworkKeeper).AuthorizeActivationKey(ctx, &networktypes.MsgAuthorizeActivationKey{
+		Operator:          f.operator.addr.String(),
+		ActivationAddress: f.key.addr.String(),
+	})
+	require.NoError(t, err)
+	f.nextBlock(t)
+	return f
+}
+
+func (f *appFixture) header() cmtproto.Header {
+	return cmtproto.Header{ChainID: testChainID, Height: f.height, Time: f.time}
+}
+
+// uncachedCtx writes straight to the committed stores; the next Commit
+// persists the writes.
+func (f *appFixture) uncachedCtx() sdk.Context {
+	return f.app.NewUncachedContext(false, f.header())
+}
+
+// queryCtx reads the last committed state.
+func (f *appFixture) queryCtx() sdk.Context {
+	return f.app.NewContextLegacy(true, f.header())
+}
+
+// nextBlock produces a block holding txs and commits it.
+func (f *appFixture) nextBlock(t *testing.T, txs ...[]byte) []*abci.ExecTxResult {
+	t.Helper()
+	f.height++
+	f.time = f.time.Add(5 * time.Second)
+	res, err := f.app.FinalizeBlock(&abci.RequestFinalizeBlock{Height: f.height, Time: f.time, Txs: txs})
+	require.NoError(t, err)
+	_, err = f.app.Commit()
+	require.NoError(t, err)
+	return res.TxResults
+}
+
+// signTx builds and signs a transaction with signer's current account number
+// and sequence, a zero fee unless fee is given, and the declared gas.
+func (f *appFixture) signTx(t *testing.T, signer testAccount, gas uint64, fee sdk.Coins, msgs ...sdk.Msg) []byte {
+	t.Helper()
+	return f.signTxWith(t, signOpts{}, signer, gas, fee, msgs...)
+}
+
+// signOpts changes how signTxWith builds a transaction.
+type signOpts struct {
+	// chainID, when set, is signed over instead of the chain's, which makes
+	// the signature invalid.
+	chainID string
+	// build, when set, is applied to the builder before signing.
+	build func(client.TxBuilder)
+	// memo, timeoutHeight and granter are set on the transaction.
+	memo          string
+	timeoutHeight uint64
+	granter       sdk.AccAddress
+	// grant, with granter, first has granter grant the signer a basic fee
+	grant bool
+}
+
+func (f *appFixture) signTxWith(t *testing.T, o signOpts, signer testAccount, gas uint64, fee sdk.Coins, msgs ...sdk.Msg) []byte {
+	t.Helper()
+	txCfg := f.app.GetTxConfig()
+	acc := f.app.AccountKeeper.GetAccount(f.queryCtx(), signer.addr)
+	require.NotNil(t, acc, "account %s does not exist", signer.addr)
+
+	b := txCfg.NewTxBuilder()
+	require.NoError(t, b.SetMsgs(msgs...))
+	b.SetGasLimit(gas)
+	b.SetFeeAmount(fee)
+	b.SetMemo(o.memo)
+	b.SetTimeoutHeight(o.timeoutHeight)
+	if o.granter != nil {
+		b.SetFeeGranter(o.granter)
+		if o.grant {
+			require.NoError(t, f.app.FeeGrantKeeper.GrantAllowance(f.uncachedCtx(), o.granter, signer.addr, &feegrant.BasicAllowance{}))
+			f.nextBlock(t)
+		}
+	}
+	if o.build != nil {
+		o.build(b)
+	}
+	chainID := testChainID
+	if o.chainID != "" {
+		chainID = o.chainID
+	}
+	mode := signing.SignMode_SIGN_MODE_DIRECT
+	require.NoError(t, b.SetSignatures(signing.SignatureV2{
+		PubKey:   signer.priv.PubKey(),
+		Data:     &signing.SingleSignatureData{SignMode: mode},
+		Sequence: acc.GetSequence(),
+	}))
+	sig, err := clienttx.SignWithPrivKey(f.queryCtx(), mode, authsigning.SignerData{
+		ChainID:       chainID,
+		AccountNumber: acc.GetAccountNumber(),
+		Sequence:      acc.GetSequence(),
+		PubKey:        signer.priv.PubKey(),
+		Address:       signer.addr.String(),
+	}, b, signer.priv, txCfg, acc.GetSequence())
+	require.NoError(t, err)
+	require.NoError(t, b.SetSignatures(sig))
+	bz, err := txCfg.TxEncoder()(b.GetTx())
+	require.NoError(t, err)
+	return bz
+}
+
+// gasLimit is the gas limit the gate gives a zero-fee transaction carrying
+// msgs under the current settings: the most it may declare.
+func (f *appFixture) gasLimit(t *testing.T, msgs ...sdk.Msg) uint64 {
+	t.Helper()
+	params, err := f.app.FeeExemptKeeper.GetParams(f.queryCtx())
+	require.NoError(t, err)
+	return f.app.FeeExemptGate.LimitsFor(params, msgs).Gas
+}
+
+func (f *appFixture) activateMsg() (*networktypes.MsgActivateNode, testAccount) {
+	node := newTestAccount()
+	return &networktypes.MsgActivateNode{
+		ActivationAddress: f.key.addr.String(),
+		Operator:          f.operator.addr.String(),
+		NodeAddress:       node.addr.String(),
+		NodeType:          f.nodeType,
+	}, node
+}
+
+// TestFeeExemptApp runs the app-level fee-exemption tests on one chain.
+//
+// They share a chain because cosmos/evm sets process-wide EVM configuration
+// in its InitGenesis and refuses to set it twice outside builds tagged
+// "test", which make test does not use. The subtests run in order; the
+// upgrade test leaves the chain upgraded and so runs last.
+func TestFeeExemptApp(t *testing.T) {
+	f := newAppFixture(t)
+	steps := []struct {
+		name string
+		run  func(*testing.T, *appFixture)
+	}{
+		{"ZeroFeeNetworkMsgsThroughAnteChain", testZeroFeeNetworkMsgsThroughAnteChain},
+		{"OffSwitch", testOffSwitch},
+		{"WrappedMsgIsNotZeroFee", testWrappedMsgIsNotZeroFee},
+		{"EthereumTxPathRejectsFeeExemptMsg", testEthereumTxPathRejectsFeeExemptMsg},
+		{"ZeroFeePriorityIsZero", testZeroFeePriorityIsZero},
+		{"QuotaUsedWhenMsgFails", testQuotaUsedWhenMsgFails},
+		{"OverQuotaRejectedAtCheckTx", testOverQuotaRejectedAtCheckTx},
+		{"AdmissionAfterSignatureVerification", testAdmissionAfterSignatureVerification},
+		{"AnteOrder", testAnteOrder},
+		{"ZeroFeeTxFields", testZeroFeeTxFields},
+		{"MeasureNetworkMsgs", testMeasureNetworkMsgs},
+		{"TenActivationsFitDefaultCaps", testTenActivationsFitDefaultCaps},
+		{"OverlongAddressNeedsFee", testOverlongAddressNeedsFee},
+		{"UpgradeFeeExemptFailsWithoutCaps", testUpgradeFeeExemptFailsWithoutCaps},
+		{"UpgradeFeeExemptGasFloor", testUpgradeFeeExemptGasFloor},
+		{"UpgradeDenormalizedCountsCarriesCaps", upgradeCarriesCaps(UpgradeNameDenormalizedCounts, 300_000, 9, 40_000)},
+		{"UpgradeFeeExemptCarriesCaps", upgradeCarriesCaps(UpgradeNameFeeExempt, 900_000, 7, 31_337)},
+		{"GenesisExportImport", testFeeExemptGenesisExportImport},
+	}
+	for _, step := range steps {
+		if !t.Run(step.name, func(t *testing.T) { step.run(t, f) }) {
+			t.FailNow()
+		}
+	}
+}
+
+// testZeroFeeNetworkMsgsThroughAnteChain runs the three x/network fee-exempt
+// msgs as real zero-fee transactions through the app's ante chain: each is
+// admitted and executed, and a zero-fee transaction over a cap is rejected.
+func testZeroFeeNetworkMsgsThroughAnteChain(t *testing.T, f *appFixture) {
+
+	// Activation, signed by the activation key.
+	activate, node := f.activateMsg()
+	res := f.nextBlock(t, f.signTx(t, f.key, f.gasLimit(t, activate), nil, activate))
+	require.Len(t, res, 1)
+	require.Zero(t, res[0].Code, res[0].Log)
+	t.Logf("zero-fee activation: gas used %d", res[0].GasUsed)
+
+	n, found, err := f.app.NetworkKeeper.GetNode(f.queryCtx(), node.addr.String())
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, networktypes.NodeActive, n.Status)
+
+	// Status update, signed by the node.
+	status := &networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String(), Payload: networktypes.NodeStatusPayload{Os: "linux"}}
+	res = f.nextBlock(t, f.signTx(t, node, f.gasLimit(t, status), nil, status))
+	require.Zero(t, res[0].Code, res[0].Log)
+	t.Logf("zero-fee status update: gas used %d", res[0].GasUsed)
+
+	// Deactivation, signed by the operator.
+	deactivate := &networktypes.MsgDeactivateNode{Signer: f.operator.addr.String(), NodeAddress: node.addr.String()}
+	res = f.nextBlock(t, f.signTx(t, f.operator, f.gasLimit(t, deactivate), nil, deactivate))
+	require.Zero(t, res[0].Code, res[0].Log)
+	t.Logf("zero-fee deactivation: gas used %d", res[0].GasUsed)
+
+	n, _, err = f.app.NetworkKeeper.GetNode(f.queryCtx(), node.addr.String())
+	require.NoError(t, err)
+	require.Equal(t, networktypes.NodeDeactivated, n.Status)
+
+	caps, err := f.app.FeeExemptKeeper.GetParams(f.queryCtx())
+	require.NoError(t, err)
+
+	// Declared gas over the cap.
+	activate, _ = f.activateMsg()
+	res = f.nextBlock(t, f.signTx(t, f.key, caps.MaxGas+1, nil, activate))
+	require.Equal(t, sdkerrors.ErrInvalidGasLimit.ABCICode(), res[0].Code, res[0].Log)
+
+	// More messages than the cap allows.
+	msgs := make([]sdk.Msg, caps.MaxMsgs+1)
+	for i := range msgs {
+		msgs[i], _ = f.activateMsg()
+	}
+	res = f.nextBlock(t, f.signTx(t, f.key, caps.MaxGas, nil, msgs...))
+	require.Equal(t, sdkerrors.ErrTooManySignatures.ABCICode(), res[0].Code, res[0].Log)
+
+	// Encoded size over the cap: a status update whose payload is valid but
+	// larger than the cap.
+	activate, node = f.activateMsg()
+	res = f.nextBlock(t, f.signTx(t, f.key, f.gasLimit(t, activate), nil, activate))
+	require.Zero(t, res[0].Code, res[0].Log)
+	big := networktypes.NodeStatusPayload{}
+	for i := 0; i < networktypes.MaxStatusWorkloads; i++ {
+		big.Workloads = append(big.Workloads, strings.Repeat("w", networktypes.MaxStatusFieldLen))
+	}
+	bigMsg := &networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String(), Payload: big}
+	tooBig := f.signTx(t, node, f.gasLimit(t, bigMsg), nil, bigMsg)
+	require.Greater(t, uint64(len(tooBig)), caps.MaxTxBytes)
+	res = f.nextBlock(t, tooBig)
+	require.Equal(t, sdkerrors.ErrTxTooLarge.ABCICode(), res[0].Code, res[0].Log)
+
+	// None of the rejected transactions used the fee path: the activation
+	// key, operator and node still hold no coins and paid none.
+	for _, acc := range []testAccount{f.key, f.operator, node} {
+		require.True(t, f.app.BankKeeper.GetAllBalances(f.queryCtx(), acc.addr).IsZero())
+	}
+}
+
+// testFeeExemptGenesisExportImport: the app's export of the x/feeexempt and
+// x/network genesis, imported into emptied stores, exports identically.
+func testFeeExemptGenesisExportImport(t *testing.T, f *appFixture) {
+	modules := []string{feeexempttypes.ModuleName, networktypes.ModuleName}
+	exported, err := f.app.ModuleManager.ExportGenesisForModules(f.queryCtx(), f.app.AppCodec(), modules)
+	require.NoError(t, err)
+
+	ctx, _ := f.uncachedCtx().CacheContext()
+	for _, name := range modules {
+		st := ctx.KVStore(f.app.GetKey(name))
+		it := st.Iterator(nil, nil)
+		var keys [][]byte
+		for ; it.Valid(); it.Next() {
+			keys = append(keys, it.Key())
+		}
+		require.NoError(t, it.Close())
+		for _, k := range keys {
+			st.Delete(k)
+		}
+	}
+	for _, name := range modules {
+		mod, ok := f.app.ModuleManager.Modules[name].(module.HasABCIGenesis)
+		require.True(t, ok)
+		mod.InitGenesis(ctx, f.app.AppCodec(), exported[name])
+	}
+	reexported, err := f.app.ModuleManager.ExportGenesisForModules(ctx, f.app.AppCodec(), modules)
+	require.NoError(t, err)
+	for _, name := range modules {
+		require.JSONEq(t, string(exported[name]), string(reexported[name]), name)
+	}
+}

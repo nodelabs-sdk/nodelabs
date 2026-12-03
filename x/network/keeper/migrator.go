@@ -35,6 +35,22 @@ func (m Migrator) Migrate1to2(ctx sdk.Context) error {
 	return m.keeper.deletePrefix(ctx, types.LegacyRecentNodeActivityPrefix)
 }
 
+// Migrate2to3 rewrites the stored settings without fields 8 to 10, the caps
+// on a zero-fee transaction, which moved to the x/feeexempt settings. The
+// version 3 settings type no longer has those fields, so decoding and
+// re-encoding the record drops them; every other field is kept as stored.
+//
+// It does not carry the caps over: neither module imports the other. An
+// upgrade handler reads them with LegacyFeeExemptCaps before the migrations
+// run and writes them with the x/feeexempt keeper's ImportCaps after.
+func (m Migrator) Migrate2to3(ctx sdk.Context) error {
+	params, err := m.keeper.Params.Get(ctx)
+	if err != nil {
+		return err
+	}
+	return m.keeper.Params.Set(ctx, params)
+}
+
 // deletePrefix removes every key under prefix from the module store. Keys are
 // collected before deleting so the iterator is never invalidated by a write.
 func (k Keeper) deletePrefix(ctx context.Context, prefix []byte) error {

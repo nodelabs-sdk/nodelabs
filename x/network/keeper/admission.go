@@ -12,8 +12,8 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
 
-// CheckAndConsumeGaslessQuota is the ante-side admission check for this
-// module's gasless msgs: it verifies signer standing and rolls + increments
+// AdmitFeeExempt is the ante-side admission check for this module's
+// fee-exempt msgs: it verifies signer standing and rolls + increments
 // the relevant daily counter. Because it runs in the ante chain, its writes
 // are committed even when the msg handler later fails, and over-limit spam
 // is rejected at CheckTx. Handlers re-read these counters and never
@@ -33,7 +33,7 @@ import (
 //     of each UTC day the operator must still hold >= 1 active counted
 //     license (a revoked operator's fleet must not keep its free tx channel
 //     forever); counter per node, limit status_daily_limit per day.
-func (k Keeper) CheckAndConsumeGaslessQuota(ctx context.Context, m sdk.Msg) error {
+func (k Keeper) AdmitFeeExempt(ctx context.Context, m sdk.Msg) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	blockTime := sdkCtx.BlockTime()
 	height := sdkCtx.BlockHeight()
@@ -83,7 +83,7 @@ func (k Keeper) CheckAndConsumeGaslessQuota(ctx context.Context, m sdk.Msg) erro
 		if err := k.checkDeactivateSigner(ctx, node, msg.Signer); err != nil {
 			return err
 		}
-		return k.consumeGaslessCounter(ctx, types.GaslessKindDeactivate, msg.Signer, params.StatusDailyLimit, blockTime, height)
+		return k.consumeFeeExemptCounter(ctx, types.FeeExemptKindDeactivate, msg.Signer, params.StatusDailyLimit, blockTime, height)
 
 	case *types.MsgUpdateNodeStatus:
 		node, active, err := k.IsActiveNode(ctx, msg.NodeAddress)
@@ -119,7 +119,7 @@ func (k Keeper) CheckAndConsumeGaslessQuota(ctx context.Context, m sdk.Msg) erro
 		return k.NodeStatusCounters.Set(ctx, msg.NodeAddress, counter)
 
 	default:
-		return errorsmod.Wrapf(types.ErrUnauthorized, "%T is not a gasless msg of the network module", m)
+		return errorsmod.Wrapf(types.ErrUnauthorized, "%T is not a fee-exempt msg of the network module", m)
 	}
 }
 
@@ -135,8 +135,8 @@ func (k Keeper) CheckAndConsumeGaslessQuota(ctx context.Context, m sdk.Msg) erro
 // well-licensed type's generous allowance would exhaust the daily quota of a
 // sparsely-licensed one before a single node of it was activated.
 func (k Keeper) consumeActivateQuota(ctx context.Context, msg *types.MsgActivateNode, params types.Params, licenseCount uint64, blockTime time.Time, height int64) error {
-	key := collections.Join3(types.GaslessKindActivate, msg.ActivationAddress, msg.NodeType)
-	counter, err := k.GaslessCounters.Get(ctx, key)
+	key := collections.Join3(types.FeeExemptKindActivate, msg.ActivationAddress, msg.NodeType)
+	counter, err := k.FeeExemptCounters.Get(ctx, key)
 	if err != nil {
 		counter = types.ActivityCounter{}
 	}
@@ -146,7 +146,7 @@ func (k Keeper) consumeActivateQuota(ctx context.Context, msg *types.MsgActivate
 	if spamLimit := params.SpamLimitMultiplier * licenseCount; counter.DailyCount > spamLimit {
 		return errorsmod.Wrapf(types.ErrQuotaExceeded, "activation key %s exceeded %d %s activation attempts today", msg.ActivationAddress, spamLimit, msg.NodeType)
 	}
-	return k.GaslessCounters.Set(ctx, key, counter)
+	return k.FeeExemptCounters.Set(ctx, key, counter)
 }
 
 // checkDeactivateSigner mirrors the DeactivateNode handler's signer rule.
@@ -168,12 +168,13 @@ func (k Keeper) checkDeactivateSigner(ctx context.Context, node types.Node, sign
 	}
 }
 
-// consumeGaslessCounter rolls and increments one daily counter against a flat
-// limit. These kinds are measured against a param rather than a license-derived
-// ceiling, so they have nothing to scope by and take the empty scope.
-func (k Keeper) consumeGaslessCounter(ctx context.Context, kind, signer string, limit uint64, blockTime time.Time, height int64) error {
-	key := collections.Join3(kind, signer, types.GaslessScopeNone)
-	counter, err := k.GaslessCounters.Get(ctx, key)
+// consumeFeeExemptCounter rolls and increments one daily counter against a
+// flat limit. These kinds are measured against a param rather than a
+// license-derived ceiling, so they have nothing to scope by and take the empty
+// scope.
+func (k Keeper) consumeFeeExemptCounter(ctx context.Context, kind, signer string, limit uint64, blockTime time.Time, height int64) error {
+	key := collections.Join3(kind, signer, types.FeeExemptScopeNone)
+	counter, err := k.FeeExemptCounters.Get(ctx, key)
 	if err != nil {
 		counter = types.ActivityCounter{}
 	}
@@ -182,5 +183,5 @@ func (k Keeper) consumeGaslessCounter(ctx context.Context, kind, signer string, 
 	if counter.DailyCount > limit {
 		return errorsmod.Wrapf(types.ErrQuotaExceeded, "%s quota for %s exceeded (%d/day)", kind, signer, limit)
 	}
-	return k.GaslessCounters.Set(ctx, key, counter)
+	return k.FeeExemptCounters.Set(ctx, key, counter)
 }

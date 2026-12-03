@@ -1,20 +1,25 @@
 package types
 
-import "time"
+import (
+	"time"
+
+	"github.com/nodelabs-sdk/nodelabs/x/feeexempt/counter"
+)
 
 // secondsPerDay is the length of a UTC day bucket.
-const secondsPerDay = 24 * 60 * 60
+const secondsPerDay = counter.SecondsPerDay
 
 // DayEpoch returns the number of whole UTC days since the Unix epoch for t.
 // It is the day key used by the recent-activity windows and the daily
-// counters.
+// counters, and is x/feeexempt's counter.Day.
 func DayEpoch(t time.Time) uint64 {
-	return uint64(t.Unix() / secondsPerDay)
+	return counter.Day(t)
 }
 
-// SameDay reports whether a and b fall in the same UTC day bucket.
+// SameDay reports whether a and b fall in the same UTC day bucket. It is
+// x/feeexempt's counter.SameDay.
 func SameDay(a, b time.Time) bool {
-	return DayEpoch(a) == DayEpoch(b)
+	return counter.SameDay(a, b)
 }
 
 // LookbackStart returns midnight UTC of the day before blockTime: the start

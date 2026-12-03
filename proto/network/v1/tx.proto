@@ -12,8 +12,8 @@ import "network/v1/network.proto";
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/network/types";
 
 // Msg defines the Msg service. ActivateNode, DeactivateNode, and
-// UpdateNodeStatus are gasless: they are admitted with a
-// zero fee subject to the module's ante-handler admission checks and daily
+// UpdateNodeStatus are fee-exempt: they are admitted in a zero-fee
+// transaction subject to the module's ante-handler admission checks and daily
 // quotas.
 service Msg {
   option (cosmos.msg.v1.service) = true;
@@ -57,7 +57,7 @@ service Msg {
   }
 
   // ActivateNode activates a node under an operator, signed by an authorized
-  // activation key. Gasless.
+  // activation key. Fee-exempt.
   rpc ActivateNode(MsgActivateNode) returns (MsgActivateNodeResponse) {
     option (google.api.http) = {
       post: "/nodelabs/network/tx/activate_node"
@@ -66,7 +66,7 @@ service Msg {
   }
 
   // DeactivateNode deactivates a node. Signed by the operator, the node's
-  // original (still-active) activation key, or the node itself. Gasless.
+  // original (still-active) activation key, or the node itself. Fee-exempt.
   rpc DeactivateNode(MsgDeactivateNode) returns (MsgDeactivateNodeResponse) {
     option (google.api.http) = {
       post: "/nodelabs/network/tx/deactivate_node"
@@ -74,7 +74,7 @@ service Msg {
     };
   }
 
-  // UpdateNodeStatus records a node's periodic status heartbeat. Gasless,
+  // UpdateNodeStatus records a node's periodic status heartbeat. Fee-exempt,
   // limited to status_daily_limit per node per UTC day. The payload is
   // emitted as an event and not stored in state.
   rpc UpdateNodeStatus(MsgUpdateNodeStatus) returns (MsgUpdateNodeStatusResponse) {

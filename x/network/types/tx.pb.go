@@ -1369,12 +1369,12 @@ type MsgClient interface {
 	// handler additionally charges the deauthorize_fee param to the operator.
 	DeauthorizeActivationKey(ctx context.Context, in *MsgDeauthorizeActivationKey, opts ...grpc.CallOption) (*MsgDeauthorizeActivationKeyResponse, error)
 	// ActivateNode activates a node under an operator, signed by an authorized
-	// activation key. Gasless.
+	// activation key. Fee-exempt.
 	ActivateNode(ctx context.Context, in *MsgActivateNode, opts ...grpc.CallOption) (*MsgActivateNodeResponse, error)
 	// DeactivateNode deactivates a node. Signed by the operator, the node's
-	// original (still-active) activation key, or the node itself. Gasless.
+	// original (still-active) activation key, or the node itself. Fee-exempt.
 	DeactivateNode(ctx context.Context, in *MsgDeactivateNode, opts ...grpc.CallOption) (*MsgDeactivateNodeResponse, error)
-	// UpdateNodeStatus records a node's periodic status heartbeat. Gasless,
+	// UpdateNodeStatus records a node's periodic status heartbeat. Fee-exempt,
 	// limited to status_daily_limit per node per UTC day. The payload is
 	// emitted as an event and not stored in state.
 	UpdateNodeStatus(ctx context.Context, in *MsgUpdateNodeStatus, opts ...grpc.CallOption) (*MsgUpdateNodeStatusResponse, error)
@@ -1520,12 +1520,12 @@ type MsgServer interface {
 	// handler additionally charges the deauthorize_fee param to the operator.
 	DeauthorizeActivationKey(context.Context, *MsgDeauthorizeActivationKey) (*MsgDeauthorizeActivationKeyResponse, error)
 	// ActivateNode activates a node under an operator, signed by an authorized
-	// activation key. Gasless.
+	// activation key. Fee-exempt.
 	ActivateNode(context.Context, *MsgActivateNode) (*MsgActivateNodeResponse, error)
 	// DeactivateNode deactivates a node. Signed by the operator, the node's
-	// original (still-active) activation key, or the node itself. Gasless.
+	// original (still-active) activation key, or the node itself. Fee-exempt.
 	DeactivateNode(context.Context, *MsgDeactivateNode) (*MsgDeactivateNodeResponse, error)
-	// UpdateNodeStatus records a node's periodic status heartbeat. Gasless,
+	// UpdateNodeStatus records a node's periodic status heartbeat. Fee-exempt,
 	// limited to status_daily_limit per node per UTC day. The payload is
 	// emitted as an event and not stored in state.
 	UpdateNodeStatus(context.Context, *MsgUpdateNodeStatus) (*MsgUpdateNodeStatusResponse, error)

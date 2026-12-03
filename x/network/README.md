@@ -21,8 +21,8 @@ holds in the [`x/license`](../license/README.md) module, per node type.
 - **Entitlement is per node type.** A node type's activation limits come from
   the operator's active licenses of the license type that node type is bound
   to; licenses of any other type do not count
-- **Three messages are gasless**, admitted at zero fee subject to ante-handler
-  standing checks and rolling daily quotas
+- **Three messages are fee-exempt**, admitted in a zero-fee transaction subject
+  to ante-handler standing checks and rolling daily quotas
 - **Access grants** for the administrative messages live in this module: the
   owner is the `owner` parameter, and grants are module-wide. The grant
   machinery is the shared [`access`](../../access) library
@@ -90,7 +90,8 @@ genesisModuleOrder := []string{
 }
 ```
 
-5. Compose the gasless ante machinery (see [Gasless transactions](#gasless-transactions)).
+5. Register this module's fee-exempt messages with the fee-exemption gate (see
+   [Fee-exempt transactions](#fee-exempt-transactions)).
 
 ### Wiring via depinject
 
@@ -256,33 +257,26 @@ type is in hand:
 expired-but-unrevoked license still counts. License types meant for counting
 should be issued with an empty `end_date`.
 
-## Gasless transactions
+## Fee-exempt transactions
 
-`MsgActivateNode`, `MsgDeactivateNode`, and `MsgUpdateNodeStatus` are admitted
-at zero fee. `MsgAuthorizeActivationKey` is not: it always pays a fee, so the
-operator wallet must be funded first. A tx is gasless only if **every**
-msg in it is allowlisted **and** the declared fee is exactly zero, which
-prevents smuggling paid msgs into free txs and vice versa.
+`MsgActivateNode`, `MsgDeactivateNode`, and `MsgUpdateNodeStatus` are
+fee-exempt: they may be sent in a zero-fee transaction.
+`MsgAuthorizeActivationKey` is not: it always pays a fee, so the operator
+wallet must be funded first. A transaction is zero-fee only if **every** msg in
+it is fee-exempt **and** the declared fee is exactly zero, which prevents
+smuggling paid msgs into free transactions and vice versa.
 
-The `x/network/ante` package ships the pieces; the app composes them into its
-cosmos ante chain (the EVM mono-handler path is untouched — gasless msgs never
-arrive as Ethereum txs):
+The mechanism lives in [`x/feeexempt`](../feeexempt): its `ante` package builds
+the gate the app's cosmos ante chain uses, and its settings (the caps on a
+zero-fee transaction) are that module's. This module contributes its messages,
+with their gas and size allowances, and its admission check:
 
 ```go
-gaslessAllowlist := networkante.NewAllowlist(networktypes.GaslessMessages())
-admissionRouter := networkante.NewAdmissionRouter(app.NetworkKeeper, networktypes.GaslessMessages())
+feeexemptante.Registration{
+    Messages:  networktypes.FeeExemptMessages(),
+    Admission: app.NetworkKeeper, // Keeper.AdmitFeeExempt
+}
 ```
-
-| Piece | Role | Placement |
-|---|---|---|
-| `NewGaslessCapsDecorator` | Hard caps on declared gas, msg count, encoded size | Before `SetUpContextDecorator` — with the fee forced to zero, nothing else bounds declared gas |
-| `NewSkipForGaslessDecorator` | Runs the wrapped decorator only for paid txs | Wraps `MinGasPriceDecorator`, which would reject a zero fee |
-| `NewGaslessTxFeeChecker` | Clears gasless txs at zero fee and zero priority, delegates the rest | Wraps the dynamic fee checker passed to `NewDeductFeeDecorator` |
-| `NewGaslessAdmissionDecorator` | Per-msg standing checks + daily quota | After signature verification, so checks run against authenticated signers |
-
-`NewAllowlist` and `AdmissionRouter.Merge` both take multiple lists, so a
-consuming chain can add its own gasless msgs (e.g. attestation msgs) alongside
-these.
 
 Because admission runs in the ante chain, **its counter writes are committed
 even when the msg handler later fails** — failing txs still burn quota — and
@@ -305,6 +299,46 @@ against flat params and so have nothing to scope by.
 
 Deactivation is deliberately **not** license-gated: winding down a fleet must
 stay possible after revocation.
+
+### Allowances
+
+Each fee-exempt msg adds to a zero-fee transaction's limits (see
+[`x/feeexempt`](../feeexempt/README.md#limits-on-a-zero-fee-transaction) for the
+formula, the settings and the measurements):
+
+| Msg | Gas | Bytes | Derived from |
+|---|---|---|---|
+| `MsgActivateNode` | 94,000 | 384 | An activation with a 32-byte operator and node and a 64-byte node type id, by an operator registering itself or one whose fleet is over its activation limit |
+| `MsgDeactivateNode` | 45,000 | 256 | A deactivation of a 32-byte node, signed by its activation key |
+| `MsgUpdateNodeStatus` | 68,000 | 2,048 | Size a choice (FE-10); gas = 33,580 (an empty update of a 32-byte operator's node, its first transaction, on a day after its activation) + 10 per byte of the size allowance, plus headroom |
+
+The values are measured costs plus x/feeexempt's headroom rule, and the
+measured costs are recorded in `types/msgs.go` and in the app's measurement
+test. They are sized for addresses of up to 32 bytes (FE-5): real account
+addresses are 20 bytes, and 32 covers derived and module-style accounts. A msg
+that names a longer address (the SDK accepts up to 255 bytes) exceeds its
+allowance, is rejected as zero-fee, and must be sent with a fee. Node type ids
+have no length limit; a chain that registers one longer than 64 bytes has
+activations that do not fit the allowance and need a fee.
+
+### What a paid transaction skips
+
+A transaction that pays a fee does not go through admission. Its msgs reach
+the handlers, which repeat every admission check except two
+(`keeper/paid_path_test.go`):
+
+- **The daily quotas** (activation attempts per key and node type, deactivations
+  per signer, status updates per node). Paid msgs are neither counted nor
+  limited; this is deliberate for now (open question FE-3). The status handler
+  re-reads the node's counter but only rejects a count above
+  `status_daily_limit`, which admission never stores, so its check fires only
+  after governance lowers the limit during a day.
+- **The status update's daily license check.** Admission requires a node's
+  operator to still hold a license of the node's type on its first status
+  update of each UTC day; the handler does not. A node whose operator has lost
+  every license can still send status updates by paying a fee, and each keeps
+  the node counted in its operator's recent-activity window. This is reported,
+  not changed.
 
 ## Access
 
@@ -342,7 +376,7 @@ compromised key), and can be handed off directly by the current owner
 
 `MsgTransferOwnership` is the one message that lets a non-authority signer
 write a parameter. It reads the current parameter set back and replaces only
-`owner`, so a handoff can never reset an activation limit or a gasless cap.
+`owner`, so a handoff can never reset an activation limit or a daily quota.
 
 ## Messages
 
@@ -391,7 +425,7 @@ nodelabsd tx network deauthorize-activation-key nodelabs1key... --from operator
 ### MsgActivateNode
 Activate a node under an operator, signed by an authorized activation key. Runs
 the [activation-limit algorithm](#activation-limits) and creates an account for
-the node address. **Gasless.**
+the node address. **Fee-exempt.**
 
 ```bash
 nodelabsd tx network activate-node nodelabs1op... nodelabs1node... nodelabs.trust --from activation-key
@@ -401,7 +435,7 @@ nodelabsd tx network activate-node nodelabs1op... nodelabs1node... nodelabs.trus
 Deactivate a node, irreversibly. Valid signers are the operator, the node's
 original activation key *while that key is still active* (so deauthorizing a
 provider fully revokes its power over already-activated nodes), or the node
-itself. **Gasless.**
+itself. **Fee-exempt.**
 
 ```bash
 nodelabsd tx network deactivate-node nodelabs1node... --from operator
@@ -411,7 +445,7 @@ nodelabsd tx network deactivate-node nodelabs1node... --from operator
 Record a node's periodic status heartbeat. Signer is the node, which must be
 active. The payload is emitted as a `node_status` event and **not stored in
 state**; the chain treats every field as opaque, checking only sizes
-(512 bytes per field, 100 workload entries). **Gasless**, limited to
+(512 bytes per field, 100 workload entries). **Fee-exempt**, limited to
 `status_daily_limit` per node per UTC day.
 
 Not exposed via CLI — the nested payload doesn't map to positional args, and
@@ -478,16 +512,20 @@ GET /nodelabs/network/node_counts/{operator}
 | `max_activation_keys` | `5` | Maximum *active* activation keys per operator |
 | `recent_key_limit` | `10` | Maximum keys an operator may create within `recent_key_window` |
 | `recent_key_window` | `24h` | Sliding window for `recent_key_limit` |
-| `status_daily_limit` | `10` | Maximum `MsgUpdateNodeStatus` per node per UTC day; also the daily gasless deactivate quota |
+| `status_daily_limit` | `10` | Maximum `MsgUpdateNodeStatus` per node per UTC day; also the daily fee-exempt deactivate quota |
 | `deauthorize_fee` | *(empty)* | Charged by the `MsgDeauthorizeActivationKey` handler on top of gas. Empty disables the charge |
-| `max_gasless_gas` | `300000` | Cap on a gasless tx's declared gas |
-| `max_gasless_msgs` | `10` | Cap on messages in a gasless tx |
-| `max_gasless_tx_bytes` | `50000` | Cap on a gasless tx's encoded size |
 
 Defaults are chain-neutral: `deauthorize_fee` is empty because this module
 cannot name a chain's denom. Chains seed their real values in genesis or an
 upgrade handler. Activation still fails closed out of the box — that comes from
 the empty node type registry rather than a param.
+
+Fields 8 to 10 (`max_gasless_gas`, `max_gasless_msgs`, `max_gasless_tx_bytes`)
+were removed in consensus version 3; the caps on a zero-fee transaction are now
+the `x/feeexempt` settings. A genesis file that still sets them is rejected.
+The 2→3 migration drops them from the stored settings; an upgrade handler must
+read them first with `Keeper.LegacyFeeExemptCaps` and write them with the
+`x/feeexempt` keeper's `ImportCaps` after the migrations run.
 
 ## Genesis
 
@@ -502,9 +540,6 @@ the empty node type registry rather than a param.
       "recent_key_window": "86400s",
       "status_daily_limit": "10",
       "deauthorize_fee": [],
-      "max_gasless_gas": "300000",
-      "max_gasless_msgs": "10",
-      "max_gasless_tx_bytes": "50000",
       "owner": "nodelabs1owneraddress..."
     },
     "node_types": [
@@ -535,7 +570,8 @@ import**, so they can never disagree with the records they mirror. Windows are
 built relative to the genesis block time: nodes last active on that UTC day or
 the one before are counted.
 
-`gasless_counters` is exported so an export/import does not hand every signer a
+`gasless_counters` (the fee-exempt admission counters; the field keeps its
+original name) is exported so an export/import does not hand every signer a
 fresh day's quota.
 
 Validation enforces the invariants the msg handlers maintain unconditionally:
@@ -589,7 +625,7 @@ Derived structures, rebuilt on genesis import:
 | `OperatorActivationKeys` | `(string, string)` (operator, activation address) | (keyset; active and disabled) |
 | `OperatorNodeCounts` | `(string, string)` (operator, node type) | `OperatorNodeCounts{total, active}` |
 | `RecentNodeCounts` | `(string, string)` (operator, node type) | `RecentNodeWindow{epoch, today, yesterday}` |
-| `GaslessCounters` | `(string, string, string)` (kind, signer, scope) | `ActivityCounter` |
+| `FeeExemptCounters` | `(string, string, string)` (kind, signer, scope) | `ActivityCounter` |
 | `NodeTypeByLicenseType` | `string` (license type id) | `string` (node type id) |
 
 The node-type dimension on `OperatorNodeCounts` and `RecentNodeCounts` is
@@ -604,7 +640,7 @@ it; the prefix stays reserved.
 one-to-one — the map shape is what makes a second binding to the same license
 type impossible to represent.
 
-`GaslessCounters` kinds are `authorize`, `activate`, and `deactivate`;
+`FeeExemptCounters` kinds are `authorize`, `activate`, and `deactivate`;
 `MsgUpdateNodeStatus` uses the separate `NodeStatusCounters` store. Only the
 `activate` kind uses the scope component, which holds the node type; the others
 take the empty scope, so each kind has exactly one key form and a counter

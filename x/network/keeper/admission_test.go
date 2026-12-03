@@ -22,10 +22,12 @@ func TestAdmissionRejectsAuthorize(t *testing.T) {
 	f.IssueLicenses(t, operator, 1)
 	msg := &types.MsgAuthorizeActivationKey{Operator: operator, ActivationAddress: sample.AccAddress()}
 
-	require.NotContains(t, types.GaslessMessages(), sdk.MsgTypeURL(msg))
-	require.ErrorIs(t, f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, msg), types.ErrUnauthorized)
+	for _, listed := range types.FeeExemptMessages() {
+		require.NotEqual(t, sdk.MsgTypeURL(msg), listed.TypeURL)
+	}
+	require.ErrorIs(t, f.Keeper.AdmitFeeExempt(f.Ctx, msg), types.ErrUnauthorized)
 
-	has, err := f.Keeper.GaslessCounters.Has(f.Ctx, collections.Join3("authorize", operator, types.GaslessScopeNone))
+	has, err := f.Keeper.FeeExemptCounters.Has(f.Ctx, collections.Join3("authorize", operator, types.FeeExemptScopeNone))
 	require.NoError(t, err)
 	require.False(t, has)
 }
@@ -56,13 +58,13 @@ func TestAdmissionActivate(t *testing.T) {
 	key := authorizeKey(t, f, ms, f.Ctx, operator)
 
 	// Unknown key.
-	err := f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, &types.MsgActivateNode{
+	err := f.Keeper.AdmitFeeExempt(f.Ctx, &types.MsgActivateNode{
 		ActivationAddress: sample.AccAddress(), Operator: operator, NodeAddress: sample.AccAddress(), NodeType: f.NodeType,
 	})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
 
 	// Key bound to another operator.
-	err = f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, &types.MsgActivateNode{
+	err = f.Keeper.AdmitFeeExempt(f.Ctx, &types.MsgActivateNode{
 		ActivationAddress: key, Operator: sample.AccAddress(), NodeAddress: sample.AccAddress(), NodeType: f.NodeType,
 	})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
@@ -74,14 +76,14 @@ func TestAdmissionActivate(t *testing.T) {
 	spamLimit := params.SpamLimitMultiplier // 1 license
 
 	for i := uint64(0); i < spamLimit; i++ {
-		require.NoError(t, f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, msg))
+		require.NoError(t, f.Keeper.AdmitFeeExempt(f.Ctx, msg))
 	}
-	require.ErrorIs(t, f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, msg), types.ErrQuotaExceeded)
+	require.ErrorIs(t, f.Keeper.AdmitFeeExempt(f.Ctx, msg), types.ErrQuotaExceeded)
 
 	// Disabled keys lose standing immediately.
 	_, err = ms.DeauthorizeActivationKey(f.Ctx, &types.MsgDeauthorizeActivationKey{Operator: operator, ActivationAddress: key})
 	require.NoError(t, err)
-	require.ErrorIs(t, f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, msg), types.ErrUnauthorized)
+	require.ErrorIs(t, f.Keeper.AdmitFeeExempt(f.Ctx, msg), types.ErrUnauthorized)
 }
 
 // TestAdmissionActivateQuotaIsPerNodeType: the activate counter is scoped to
@@ -102,7 +104,7 @@ func TestAdmissionActivateQuotaIsPerNodeType(t *testing.T) {
 	key := authorizeKey(t, f, ms, f.Ctx, operator)
 
 	activate := func(nodeType string) error {
-		return f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, &types.MsgActivateNode{
+		return f.Keeper.AdmitFeeExempt(f.Ctx, &types.MsgActivateNode{
 			ActivationAddress: key, Operator: operator,
 			NodeAddress: sample.AccAddress(), NodeType: nodeType,
 		})
@@ -126,7 +128,7 @@ func TestAdmissionActivateQuotaIsPerNodeType(t *testing.T) {
 
 	// Both counters roll independently on the next UTC day.
 	nextDay := f.WithBlockTime(keepertest.NetworkFixtureBlockTime.Add(24 * time.Hour))
-	require.NoError(t, f.Keeper.CheckAndConsumeGaslessQuota(nextDay, &types.MsgActivateNode{
+	require.NoError(t, f.Keeper.AdmitFeeExempt(nextDay, &types.MsgActivateNode{
 		ActivationAddress: key, Operator: operator,
 		NodeAddress: sample.AccAddress(), NodeType: f.NanoNodeType,
 	}))
@@ -145,24 +147,24 @@ func TestAdmissionDeactivate(t *testing.T) {
 	f.RevokeLicenses(t, operator, 1)
 
 	// Unrelated signer.
-	err := f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, &types.MsgDeactivateNode{Signer: sample.AccAddress(), NodeAddress: node})
+	err := f.Keeper.AdmitFeeExempt(f.Ctx, &types.MsgDeactivateNode{Signer: sample.AccAddress(), NodeAddress: node})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
 
 	// Operator, node, and the original active key all have standing.
 	for _, signer := range []string{operator, node, key} {
-		require.NoError(t, f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, &types.MsgDeactivateNode{Signer: signer, NodeAddress: node}))
+		require.NoError(t, f.Keeper.AdmitFeeExempt(f.Ctx, &types.MsgDeactivateNode{Signer: signer, NodeAddress: node}))
 	}
 
 	// A deauthorized key loses standing.
 	_, err = ms.DeauthorizeActivationKey(f.Ctx, &types.MsgDeauthorizeActivationKey{Operator: operator, ActivationAddress: key})
 	require.NoError(t, err)
-	err = f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, &types.MsgDeactivateNode{Signer: key, NodeAddress: node})
+	err = f.Keeper.AdmitFeeExempt(f.Ctx, &types.MsgDeactivateNode{Signer: key, NodeAddress: node})
 	require.ErrorIs(t, err, types.ErrKeyDisabled)
 
 	// Deactivated nodes are rejected at admission.
 	_, err = ms.DeactivateNode(f.Ctx, &types.MsgDeactivateNode{Signer: operator, NodeAddress: node})
 	require.NoError(t, err)
-	err = f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, &types.MsgDeactivateNode{Signer: operator, NodeAddress: node})
+	err = f.Keeper.AdmitFeeExempt(f.Ctx, &types.MsgDeactivateNode{Signer: operator, NodeAddress: node})
 	require.ErrorIs(t, err, types.ErrNodeDeactivated)
 }
 
@@ -180,9 +182,9 @@ func TestAdmissionNodeStatus(t *testing.T) {
 	require.NoError(t, err)
 
 	for i := uint64(0); i < params.StatusDailyLimit; i++ {
-		require.NoError(t, f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, msg))
+		require.NoError(t, f.Keeper.AdmitFeeExempt(f.Ctx, msg))
 	}
-	require.ErrorIs(t, f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, msg), types.ErrQuotaExceeded)
+	require.ErrorIs(t, f.Keeper.AdmitFeeExempt(f.Ctx, msg), types.ErrQuotaExceeded)
 
 	// The stored counter sits exactly at the limit (the rejected attempt's
 	// increment is never persisted), so the handler's re-read — which only
@@ -199,17 +201,17 @@ func TestAdmissionNodeStatus(t *testing.T) {
 
 	// ...but the first tx of the next day is rejected: a revoked operator's
 	// fleet does not keep its free tx channel.
-	require.ErrorIs(t, f.Keeper.CheckAndConsumeGaslessQuota(nextDay, msg), types.ErrNoActiveLicenses)
+	require.ErrorIs(t, f.Keeper.AdmitFeeExempt(nextDay, msg), types.ErrNoActiveLicenses)
 
 	// Unknown node fails closed.
-	err = f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, &types.MsgUpdateNodeStatus{NodeAddress: sample.AccAddress()})
+	err = f.Keeper.AdmitFeeExempt(f.Ctx, &types.MsgUpdateNodeStatus{NodeAddress: sample.AccAddress()})
 	require.ErrorIs(t, err, types.ErrNodeNotFound)
 }
 
-// TestAdmissionUnroutedMsg: msgs outside the module's gasless set fail
+// TestAdmissionUnroutedMsg: msgs outside the module's fee-exempt set fail
 // closed.
 func TestAdmissionUnroutedMsg(t *testing.T) {
 	f, _ := setup(t)
-	err := f.Keeper.CheckAndConsumeGaslessQuota(f.Ctx, &types.MsgDeauthorizeActivationKey{})
+	err := f.Keeper.AdmitFeeExempt(f.Ctx, &types.MsgDeauthorizeActivationKey{})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
 }

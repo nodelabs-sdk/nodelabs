@@ -30,9 +30,6 @@ func DefaultParams() Params {
 		RecentKeyWindow:           24 * time.Hour,
 		StatusDailyLimit:          10,
 		DeauthorizeFee:            sdk.NewCoins(),
-		MaxGaslessGas:             300_000,
-		MaxGaslessMsgs:            10,
-		MaxGaslessTxBytes:         50_000,
 	}
 }
 
@@ -58,15 +55,6 @@ func (p Params) Validate() error {
 	}
 	if err := p.DeauthorizeFee.Validate(); err != nil {
 		return fmt.Errorf("invalid deauthorize_fee: %w", err)
-	}
-	if p.MaxGaslessGas == 0 {
-		return fmt.Errorf("max_gasless_gas must be positive")
-	}
-	if p.MaxGaslessMsgs == 0 {
-		return fmt.Errorf("max_gasless_msgs must be positive")
-	}
-	if p.MaxGaslessTxBytes == 0 {
-		return fmt.Errorf("max_gasless_tx_bytes must be positive")
 	}
 	// An empty owner is valid and means "not yet set"; a non-empty one must be
 	// a real address.
