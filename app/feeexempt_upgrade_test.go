@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -15,12 +17,48 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+	"github.com/cosmos/cosmos-sdk/types/module"
 
 	feeexempttypes "github.com/nodelabs-sdk/nodelabs/x/feeexempt/types"
 	network "github.com/nodelabs-sdk/nodelabs/x/network"
 	v2 "github.com/nodelabs-sdk/nodelabs/x/network/migrations/v2"
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
+
+// This app ships no upgrade handlers: nodelabsd is a test chain. The
+// migration that moves the caps on a zero-fee transaction out of x/network is
+// a library for chains with their own handler (x/feeexempt/README.md, the
+// upgrade guide). These tests run that library the way such a handler does,
+// with a handler defined here and registered on the test's app instance.
+
+// testUpgradeName is the upgrade the tests schedule. It is registered only on
+// the test's app instance.
+const testUpgradeName = "test-move-fee-exempt-caps"
+
+// feeExemptCapsHandler is the handler of the upgrade guide: read the caps
+// with the version 2 settings type, run the module migrations, write the caps
+// into x/feeexempt. A chain already at x/network version 3 has no caps left
+// to read, so the handler skips the copy there instead of failing (and so
+// halting the chain).
+func feeExemptCapsHandler(app *NodelabsApp) upgradetypes.UpgradeHandler {
+	return func(ctx context.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
+		if fromVM[networktypes.ModuleName] >= 3 {
+			return app.ModuleManager.RunMigrations(ctx, app.Configurator(), fromVM)
+		}
+		maxGas, maxMsgs, maxTxBytes, err := app.NetworkKeeper.LegacyFeeExemptCaps(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("read the fee-exempt caps from x/network: %w", err)
+		}
+		vm, err := app.ModuleManager.RunMigrations(ctx, app.Configurator(), fromVM)
+		if err != nil {
+			return nil, err
+		}
+		if err := app.FeeExemptKeeper.ImportCaps(ctx, maxGas, maxMsgs, maxTxBytes); err != nil {
+			return nil, fmt.Errorf("import the fee-exempt caps: %w", err)
+		}
+		return vm, nil
+	}
+}
 
 // rewindToV040Alpha2 rewrites the state behind ctx into the shape a chain on
 // v0.4.0-alpha.2 has: x/network at version 2 with the three caps stored in
@@ -47,68 +85,43 @@ func rewindToV040Alpha2(t *testing.T, f *appFixture, ctx sdk.Context, gas, msgs,
 	return kept
 }
 
-// testUpgradeFeeExemptFailsWithoutCaps: a chain whose x/network settings
-// hold no caps (here: already at version 3) makes the handler fail instead
-// of importing zeros.
-func testUpgradeFeeExemptFailsWithoutCaps(t *testing.T, f *appFixture) {
-	ctx, _ := f.uncachedCtx().CacheContext()
-	vm, err := f.app.UpgradeKeeper.GetModuleVersionMap(ctx)
-	require.NoError(t, err)
-	_, err = f.app.upgradeFeeExempt(ctx, upgradetypes.Plan{}, vm)
-	require.ErrorContains(t, err, "read the fee-exempt caps from x/network")
-}
-
-// testUpgradeFeeExemptGasFloor: this app's handler keeps the larger of the
-// stored gas cap and 700,000, as the v2 handler's cap raise did, and carries
-// the other two caps unchanged. It runs on a throwaway branch of the state.
-func testUpgradeFeeExemptGasFloor(t *testing.T, f *appFixture) {
-	ctx, _ := f.uncachedCtx().CacheContext()
-	rewindToV040Alpha2(t, f, ctx, 300_000, 10, 50_000)
-	fromVM, err := f.app.UpgradeKeeper.GetModuleVersionMap(ctx)
-	require.NoError(t, err)
-
-	_, err = f.app.upgradeFeeExempt(ctx, upgradetypes.Plan{}, fromVM)
-	require.NoError(t, err)
-	got, err := f.app.FeeExemptKeeper.GetParams(ctx)
-	require.NoError(t, err)
-	require.Equal(t, uint64(upgradeMinFeeExemptGas), got.MaxGas)
-	require.Equal(t, uint64(10), got.MaxMsgs)
-	require.Equal(t, uint64(50_000), got.MaxTxBytes)
-}
-
-// upgradeCarriesCaps returns a test that starts from committed state shaped
-// like v0.4.0-alpha.2 with non-default caps, schedules the named upgrade and
-// produces the upgrade block, so the handler runs in the PreBlocker as on a
-// live chain. It finds the same caps in x/feeexempt afterwards. The x/network
-// settings lose the three fields and keep everything else; reading the old
-// caps afterwards fails; zero-fee transactions work under the carried caps.
-//
-// It leaves the chain upgraded. Each name can run once per chain, and each
-// run starts by rewinding the state.
-func upgradeCarriesCaps(name string, gas, msgs, size uint64) func(*testing.T, *appFixture) {
-	return func(t *testing.T, f *appFixture) {
-		testUpgradeCarriesCaps(t, f, name, gas, msgs, size)
-	}
-}
-
-func testUpgradeCarriesCaps(t *testing.T, f *appFixture, name string, gas, msgs, size uint64) {
-	kept := rewindToV040Alpha2(t, f, f.uncachedCtx(), gas, msgs, size)
-	f.nextBlock(t)
-
+// runUpgrade schedules the named upgrade for the next block and produces
+// that block, so the handler runs in the PreBlocker as on a live chain.
+func (f *appFixture) runUpgrade(t *testing.T, name string) {
+	t.Helper()
 	// A binary that holds the handler refuses to run any block before the
 	// upgrade height while the plan is pending, so the plan is for the next
 	// block.
 	require.NoError(t, f.app.UpgradeKeeper.ScheduleUpgrade(f.uncachedCtx(), upgradetypes.Plan{Name: name, Height: f.height + 1}))
 	f.nextBlock(t)
-	ctx := f.queryCtx()
-	done, err := f.app.UpgradeKeeper.GetDoneHeight(ctx, name)
+	done, err := f.app.UpgradeKeeper.GetDoneHeight(f.queryCtx(), name)
 	require.NoError(t, err)
 	require.Equal(t, f.height, done)
+}
+
+// testMigrationCarriesCaps starts from committed state shaped like
+// v0.4.0-alpha.2 with non-default caps and runs an upgrade whose handler
+// takes the three steps of the upgrade guide (LegacyFeeExemptCaps, the
+// module migrations, ImportCaps). It finds the same caps in x/feeexempt
+// afterwards. The x/network settings lose the three fields and keep
+// everything else; reading the old caps afterwards fails; zero-fee
+// transactions work under the carried caps. A second upgrade on the migrated
+// chain skips the copy and leaves the caps alone.
+//
+// It leaves the chain upgraded.
+func testMigrationCarriesCaps(t *testing.T, f *appFixture) {
+	const gas, msgs, size = 900_000, 7, 31_337
+	f.app.UpgradeKeeper.SetUpgradeHandler(testUpgradeName, feeExemptCapsHandler(f.app))
+
+	kept := rewindToV040Alpha2(t, f, f.uncachedCtx(), gas, msgs, size)
+	f.nextBlock(t)
+	f.runUpgrade(t, testUpgradeName)
+	ctx := f.queryCtx()
 
 	got, err := f.app.FeeExemptKeeper.GetParams(ctx)
 	require.NoError(t, err)
 	want := feeexempttypes.DefaultParams()
-	want.MaxGas, want.MaxMsgs, want.MaxTxBytes = max(gas, upgradeMinFeeExemptGas), msgs, size
+	want.MaxGas, want.MaxMsgs, want.MaxTxBytes = gas, msgs, size
 	want.DisabledMessages = nil // an empty list is stored as none
 	require.Equal(t, want, got)
 
@@ -138,26 +151,21 @@ func testUpgradeCarriesCaps(t *testing.T, f *appFixture, name string, gas, msgs,
 	}
 	res = f.nextBlock(t, f.signTx(t, f.key, want.MaxGas, nil, over...))
 	require.Equal(t, sdkerrors.ErrTooManySignatures.ABCICode(), res[0].Code, res[0].Log)
-}
 
-func TestStoreUpgrades(t *testing.T) {
-	for _, name := range []string{UpgradeNameFeeExempt, UpgradeNameDenormalizedCounts} {
-		require.Equal(t, &storetypes.StoreUpgrades{Added: []string{feeexempttypes.StoreKey}}, storeUpgradesFor(name), name)
-	}
-	require.Nil(t, storeUpgradesFor(""))
-	require.Nil(t, storeUpgradesFor("some-other-upgrade"))
+	// The same handler run again, on a chain already at x/network version 3,
+	// skips the copy: the upgrade succeeds and the caps stay as they are.
+	const again = testUpgradeName + "-again"
+	f.app.UpgradeKeeper.SetUpgradeHandler(again, feeExemptCapsHandler(f.app))
+	f.runUpgrade(t, again)
+	got, err = f.app.FeeExemptKeeper.GetParams(f.queryCtx())
+	require.NoError(t, err)
+	require.Equal(t, want, got)
 }
 
 // TestFeeExemptStoreLoader: a database written without the feeexempt store
-// loads with it at the upgrade height through the store loader this app
-// installs, and the new store is usable and committed.
+// loads with it at the upgrade height through the store loader of the
+// upgrade guide, and the new store is usable and committed.
 func TestFeeExemptStoreLoader(t *testing.T) {
-	for _, name := range feeExemptUpgradeNames {
-		t.Run(name, func(t *testing.T) { testFeeExemptStoreLoader(t, name) })
-	}
-}
-
-func testFeeExemptStoreLoader(t *testing.T, name string) {
 	db := dbm.NewMemDB()
 	networkKey := storetypes.NewKVStoreKey(networktypes.StoreKey)
 	feeexemptKey := storetypes.NewKVStoreKey(feeexempttypes.StoreKey)
@@ -175,7 +183,7 @@ func testFeeExemptStoreLoader(t *testing.T, name string) {
 	upgraded := store.NewCommitMultiStore(db, log.NewNopLogger(), metrics.NewNoOpMetrics())
 	upgraded.MountStoreWithDB(networkKey, storetypes.StoreTypeIAVL, nil)
 	upgraded.MountStoreWithDB(feeexemptKey, storetypes.StoreTypeIAVL, nil)
-	loader := upgradetypes.UpgradeStoreLoader(3, storeUpgradesFor(name))
+	loader := upgradetypes.UpgradeStoreLoader(3, &storetypes.StoreUpgrades{Added: []string{feeexempttypes.StoreKey}})
 	require.NoError(t, loader(upgraded))
 	upgraded.GetCommitKVStore(feeexemptKey).Set([]byte("k"), []byte("v"))
 	id := upgraded.Commit()

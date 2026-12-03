@@ -10,6 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 	protov2 "google.golang.org/protobuf/proto"
 
+	errorsmod "cosmossdk.io/errors"
+	storetypes "cosmossdk.io/store/types"
+
 	"github.com/cosmos/cosmos-sdk/testutil/testdata"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	errortypes "github.com/cosmos/cosmos-sdk/types/errors"
@@ -361,15 +364,72 @@ func TestLimitsSaturate(t *testing.T) {
 }
 
 func TestCapsDecoratorSettingsFailure(t *testing.T) {
-	// A settings read failure rejects a zero-fee tx and leaves paid txs
-	// alone.
-	failing := newGate(t, fakeSettings{err: errors.New("settings unavailable")}, &recordingAdmission{})
+	// A settings read failure rejects a zero-fee tx with this module's
+	// registered error and leaves paid txs alone.
+	failing := newGate(t, fakeSettings{err: errors.New("store unavailable")}, &recordingAdmission{})
 	_, err := failing.CapsDecorator().AnteHandle(bareCtx(), fakeTx{msgs: []sdk.Msg{exemptMsg}}, false, passthrough)
-	require.ErrorContains(t, err, "settings unavailable")
+	require.ErrorIs(t, err, types.ErrSettingsUnavailable)
+	require.ErrorContains(t, err, "store unavailable")
+	codespace, code, _ := errorsmod.ABCIInfo(err, false)
+	require.Equal(t, types.ModuleName, codespace)
+	require.Equal(t, types.ErrSettingsUnavailable.ABCICode(), code)
 	_, err = failing.CapsDecorator().AnteHandle(bareCtx(), fakeTx{msgs: []sdk.Msg{paidMsg}}, false, passthrough)
 	require.NoError(t, err)
 	// Without settings IsZeroFee fails closed.
 	require.False(t, failing.IsZeroFee(bareCtx(), fakeTx{msgs: []sdk.Msg{exemptMsg}}))
+}
+
+// notFeeTx is a transaction without a fee: not an sdk.FeeTx.
+type notFeeTx struct{ fakeTx }
+
+func (notFeeTx) GetFee() {}
+
+// TestCapsRejectionGasMeter: on every rejection the caps decorator returns a
+// context whose gas meter has a limit of zero, as SetUpContextDecorator does
+// on its own early errors, so the result does not report the infinite gas
+// meter's limit as gas_wanted. Under simulation, and at height zero, the
+// meter is unmetered, as the SDK's SetGasMeter makes it.
+func TestCapsRejectionGasMeter(t *testing.T) {
+	ok := newGate(t, fakeSettings{params: defaultCaps}, &recordingAdmission{})
+	failing := newGate(t, fakeSettings{err: errors.New("store unavailable")}, &recordingAdmission{})
+	block := func() sdk.Context {
+		return bareCtx().WithBlockHeight(5).WithGasMeter(storetypes.NewInfiniteGasMeter())
+	}
+	tests := []struct {
+		name string
+		gate *feeexemptante.Gate
+		ctx  sdk.Context
+		tx   sdk.Tx
+		want error
+	}{
+		{"settings unavailable", failing, block(), fakeTx{msgs: msgsOf(1)}, types.ErrSettingsUnavailable},
+		{"too many msgs", ok, block(), fakeTx{msgs: msgsOf(int(defaultCaps.MaxMsgs) + 1)}, errortypes.ErrTooManySignatures},
+		{"gas over its limit", ok, block(), fakeTx{msgs: msgsOf(1), gas: 150_001}, errortypes.ErrInvalidGasLimit},
+		{"size over its limit", ok, block().WithTxBytes(make([]byte, 1_201)), fakeTx{msgs: msgsOf(1)}, errortypes.ErrTxTooLarge},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, err := tc.gate.CapsDecorator().AnteHandle(tc.ctx, tc.tx, false, passthrough)
+			require.ErrorIs(t, err, tc.want)
+			require.Equal(t, uint64(0), ctx.GasMeter().Limit())
+			require.Equal(t, uint64(0), ctx.GasMeter().GasConsumed())
+
+			ctx, err = tc.gate.CapsDecorator().AnteHandle(tc.ctx, tc.tx, true, passthrough)
+			require.ErrorIs(t, err, tc.want)
+			require.Equal(t, uint64(math.MaxUint64), ctx.GasMeter().Limit(), "simulation stays unmetered")
+		})
+	}
+
+	// A transaction that is not an sdk.FeeTx is never zero-fee, so it passes
+	// the caps decorator untouched (its own checks run later in the chain).
+	ctx, err := ok.CapsDecorator().AnteHandle(block(), notFeeTx{fakeTx{msgs: msgsOf(1)}}, false, passthrough)
+	require.NoError(t, err)
+	require.Equal(t, uint64(math.MaxUint64), ctx.GasMeter().Limit())
+
+	// An accepted transaction keeps the context's gas meter.
+	ctx, err = ok.CapsDecorator().AnteHandle(block(), fakeTx{msgs: msgsOf(1), gas: 150_000}, false, passthrough)
+	require.NoError(t, err)
+	require.Equal(t, uint64(math.MaxUint64), ctx.GasMeter().Limit())
 }
 
 func TestAdmissionDecorator(t *testing.T) {

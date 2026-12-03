@@ -17,6 +17,10 @@ func TestDefaultGenesisIsValid(t *testing.T) {
 	require.Equal(t, uint64(10), p.MaxMsgs)
 	require.Equal(t, uint64(50_000), p.MaxTxBytes)
 	require.Empty(t, p.DisabledMessages)
+	// The base amounts are the measured costs plus the headroom rule.
+	require.Equal(t, uint64(63_820), types.MeasuredBaseGas)
+	require.Equal(t, uint64(80_000), p.BaseGas)
+	require.Equal(t, uint64(256), p.BaseTxBytes)
 }
 
 // TestParamsRanges covers the range rule of every setting.

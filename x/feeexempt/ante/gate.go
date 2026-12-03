@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"sort"
 
 	errorsmod "cosmossdk.io/errors"
@@ -146,8 +147,10 @@ type decision struct {
 // Only the top-level messages are inspected, so a listed message wrapped in
 // an authz or group execution is not fee-exempt: the wrapper is not listed.
 //
-// If the settings cannot be read the answer is false, so the transaction
-// takes the ordinary fee path: the gate fails closed.
+// If the settings cannot be read the answer is false: the gate fails closed.
+// In an ante chain the caps decorator, which reads the settings first,
+// rejects such a transaction with ErrSettingsUnavailable, so it never reaches
+// the fee checks.
 func (g *Gate) IsZeroFee(ctx context.Context, tx sdk.Tx) bool {
 	return g.decide(ctx, tx).zeroFee
 }
@@ -163,18 +166,21 @@ func (g *Gate) decide(ctx context.Context, tx sdk.Tx) decision {
 	return g.compute(ctx, tx)
 }
 
-// sameTx reports whether a and b are the same transaction value. A
-// transaction type that cannot be compared never matches, so its answer is
-// always computed afresh.
+// sameTx reports whether a and b are the same transaction: pointers of the
+// same type to the same value. Comparing pointers cannot panic, unlike
+// comparing values, which panics when a value holds an uncomparable field
+// behind an interface. A transaction passed by value never matches, so its
+// answer is computed afresh at every use; the SDK's decoded transaction is a
+// pointer.
 func sameTx(a, b sdk.Tx) bool {
 	if a == nil || b == nil {
 		return false
 	}
 	ta, tb := reflect.TypeOf(a), reflect.TypeOf(b)
-	if ta != tb || !ta.Comparable() {
+	if ta != tb || ta.Kind() != reflect.Pointer {
 		return false
 	}
-	return a == b
+	return reflect.ValueOf(a).Pointer() == reflect.ValueOf(b).Pointer()
 }
 
 func (g *Gate) compute(ctx context.Context, tx sdk.Tx) decision {
@@ -209,11 +215,11 @@ func (g *Gate) compute(ctx context.Context, tx sdk.Tx) decision {
 	return d
 }
 
-// isDisabled reports whether url is in disabled, which validation keeps
-// sorted.
+// isDisabled reports whether url is in disabled. It scans the list, which
+// holds at most types.MaxDisabledMessages entries, so the answer does not
+// depend on the list being sorted.
 func isDisabled(disabled []string, url string) bool {
-	i := sort.SearchStrings(disabled, url)
-	return i < len(disabled) && disabled[i] == url
+	return slices.Contains(disabled, url)
 }
 
 // FeeChecker wraps a TxFeeChecker: zero-fee transactions clear with no fee
@@ -336,7 +342,7 @@ func (d capsDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, nex
 	if dec.paramErr != nil {
 		// Could the settings be read, the transaction might be zero-fee;
 		// it is not admitted as one without them.
-		return ctx, dec.paramErr
+		return rejected(ctx, simulate), errorsmod.Wrap(types.ErrSettingsUnavailable, dec.paramErr.Error())
 	}
 	ctx = ctx.WithValue(decisionKey{}, dec)
 	if !dec.zeroFee {
@@ -345,23 +351,33 @@ func (d capsDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, nex
 
 	feeTx, ok := tx.(sdk.FeeTx)
 	if !ok {
-		return ctx, errorsmod.Wrapf(errortypes.ErrInvalidType, "invalid transaction type %T, expected sdk.FeeTx", tx)
+		return rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrInvalidType, "invalid transaction type %T, expected sdk.FeeTx", tx)
 	}
 	msgs := tx.GetMsgs()
 	l := d.gate.LimitsFor(dec.params, msgs)
 	if uint64(len(msgs)) > l.MaxMsgs {
-		return ctx, errorsmod.Wrapf(errortypes.ErrTooManySignatures, "zero-fee tx carries %d msgs, the max_msgs cap is %d", len(msgs), l.MaxMsgs)
+		return rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrTooManySignatures, "zero-fee tx carries %d msgs, the max_msgs cap is %d", len(msgs), l.MaxMsgs)
 	}
 	if feeTx.GetGas() > l.Gas {
-		return ctx, errorsmod.Wrapf(errortypes.ErrInvalidGasLimit, "zero-fee tx declares %d gas, its limit is %d: %s", feeTx.GetGas(), l.Gas, l.gasReason(len(msgs)))
+		return rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrInvalidGasLimit, "zero-fee tx declares %d gas, its limit is %d: %s", feeTx.GetGas(), l.Gas, l.gasReason(len(msgs)))
 	}
 	// TxBytes can be empty under simulation; the size limit only applies to
 	// real transactions.
 	if size := uint64(len(ctx.TxBytes())); size > l.Bytes {
-		return ctx, errorsmod.Wrapf(errortypes.ErrTxTooLarge, "zero-fee tx is %d bytes, its limit is %d: %s", size, l.Bytes, l.bytesReason(len(msgs)))
+		return rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrTxTooLarge, "zero-fee tx is %d bytes, its limit is %d: %s", size, l.Bytes, l.bytesReason(len(msgs)))
 	}
 
 	return next(ctx, tx, simulate)
+}
+
+// rejected is the context the caps decorator returns with an error. It runs
+// before SetUpContextDecorator, so ctx still holds baseapp's infinite gas
+// meter, and baseapp reports the returned meter's limit as the result's
+// gas_wanted (-1 for the infinite meter). Like SetUpContextDecorator on its
+// own early errors, it sets a gas meter with a limit of zero (the SDK's
+// SetGasMeter: unmetered under simulation and at height zero).
+func rejected(ctx sdk.Context, simulate bool) sdk.Context {
+	return ante.SetGasMeter(simulate, ctx, 0)
 }
 
 // AdmissionDecorator returns the decorator that sends every message of a

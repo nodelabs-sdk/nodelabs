@@ -18,6 +18,10 @@ func DayEpoch(t time.Time) uint64 {
 
 // SameDay reports whether a and b fall in the same UTC day bucket. It is
 // x/feeexempt's counter.SameDay.
+//
+// Nothing in this repository calls it. It is kept because consuming chains'
+// modules do; new code should call x/feeexempt/counter (counter.SameDay or
+// counter.Current) instead.
 func SameDay(a, b time.Time) bool {
 	return counter.SameDay(a, b)
 }

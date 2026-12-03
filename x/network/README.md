@@ -525,7 +525,9 @@ were removed in consensus version 3; the caps on a zero-fee transaction are now
 the `x/feeexempt` settings. A genesis file that still sets them is rejected.
 The 2→3 migration drops them from the stored settings; an upgrade handler must
 read them first with `Keeper.LegacyFeeExemptCaps` and write them with the
-`x/feeexempt` keeper's `ImportCaps` after the migrations run.
+`x/feeexempt` keeper's `ImportCaps` after the migrations run. This repository's
+app ships no upgrade handler; the upgrade guide in `x/feeexempt/README.md`
+shows one.
 
 ## Genesis
 
@@ -709,9 +711,10 @@ The module in turn consumes narrow interfaces declared in
 
 ## Module Versioning
 
-The module uses Cosmos SDK's consensus versioning. The current version is `2`;
-the 1→2 migration replaces the `RecentNodeActivity` index with
-`RecentNodeCounts` windows built from the node records.
+The module uses Cosmos SDK's consensus versioning. The current version is `3`.
+The 1→2 migration replaces the `RecentNodeActivity` index with
+`RecentNodeCounts` windows built from the node records; the 2→3 migration
+drops the caps on a zero-fee transaction from the settings (see above).
 To add a state migration:
 
 1. Bump `ConsensusVersion` in `module.go`

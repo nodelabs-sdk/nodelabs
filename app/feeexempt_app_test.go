@@ -261,7 +261,7 @@ func (f *appFixture) activateMsg() (*networktypes.MsgActivateNode, testAccount) 
 // They share a chain because cosmos/evm sets process-wide EVM configuration
 // in its InitGenesis and refuses to set it twice outside builds tagged
 // "test", which make test does not use. The subtests run in order; the
-// upgrade test leaves the chain upgraded and so runs last.
+// migration test leaves the chain upgraded and so runs near the end.
 func TestFeeExemptApp(t *testing.T) {
 	f := newAppFixture(t)
 	steps := []struct {
@@ -278,13 +278,12 @@ func TestFeeExemptApp(t *testing.T) {
 		{"AdmissionAfterSignatureVerification", testAdmissionAfterSignatureVerification},
 		{"AnteOrder", testAnteOrder},
 		{"ZeroFeeTxFields", testZeroFeeTxFields},
+		{"CapsRejectionGasWanted", testCapsRejectionGasWanted},
+		{"SettingsReadBeforeGasMeter", testSettingsReadBeforeGasMeter},
 		{"MeasureNetworkMsgs", testMeasureNetworkMsgs},
 		{"TenActivationsFitDefaultCaps", testTenActivationsFitDefaultCaps},
 		{"OverlongAddressNeedsFee", testOverlongAddressNeedsFee},
-		{"UpgradeFeeExemptFailsWithoutCaps", testUpgradeFeeExemptFailsWithoutCaps},
-		{"UpgradeFeeExemptGasFloor", testUpgradeFeeExemptGasFloor},
-		{"UpgradeDenormalizedCountsCarriesCaps", upgradeCarriesCaps(UpgradeNameDenormalizedCounts, 300_000, 9, 40_000)},
-		{"UpgradeFeeExemptCarriesCaps", upgradeCarriesCaps(UpgradeNameFeeExempt, 900_000, 7, 31_337)},
+		{"MigrationCarriesCaps", testMigrationCarriesCaps},
 		{"GenesisExportImport", testFeeExemptGenesisExportImport},
 	}
 	for _, step := range steps {

@@ -100,11 +100,13 @@ module has no owner and no access grants.
 
 - **`max_gas`**, **`max_msgs`**, **`max_tx_bytes`** — cap a zero-fee transaction's declared
   gas, message count and encoded size. A chain that upgrades from `x/network` version 2
-  keeps its stored values (this repository's handlers raise `max_gas` to at least 700,000).
+  carries its stored values over in its own upgrade handler (see the upgrade guide in
+  `x/feeexempt/README.md`; this repository's app ships no handler).
 - **`base_gas`**, **`base_tx_bytes`** — what a zero-fee transaction costs before any
   message runs. A transaction's gas limit is min(`max_gas`, `base_gas` + the gas
   allowances of its messages), and its size limit is min(`max_tx_bytes`,
-  `base_tx_bytes` + their size allowances). The defaults are the measured cost with an
+  `base_tx_bytes` + their size allowances). The limits are on the whole transaction, so in a
+  transaction of several messages one message may use more than its own allowance. The defaults are the measured cost with an
   eth_secp256k1 signer (63,820 gas, 169 bytes) plus 25%, rounded up. A base may exceed
   its cap, which then applies alone; requiring otherwise would make an upgrade that
   imports a small cap fail.

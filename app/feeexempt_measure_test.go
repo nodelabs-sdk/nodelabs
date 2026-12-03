@@ -491,7 +491,12 @@ func testMeasureNetworkMsgs(t *testing.T, f *appFixture) {
 			kt.name, defaults.MaxGas, ten.gas, allowanceAddrLen, firstTen.gas, allowanceAddrLen, satTen.gas)
 	}
 
-	// The declared values are at least the measured costs.
+	// The recorded base costs are the measured ones, and the declared
+	// values are at least the measured costs.
+	require.Equal(t, feeexempttypes.MeasuredBaseGas, worst.base.gas, "feeexempttypes.MeasuredBaseGas")
+	require.Equal(t, feeexempttypes.MeasuredBaseTxBytes, worst.base.bytes, "feeexempttypes.MeasuredBaseTxBytes")
+	require.Equal(t, feeexempttypes.WithHeadroom(feeexempttypes.MeasuredBaseGas, feeexempttypes.GasUnit), defaults.BaseGas)
+	require.Equal(t, feeexempttypes.WithHeadroom(feeexempttypes.MeasuredBaseTxBytes, feeexempttypes.BytesUnit), defaults.BaseTxBytes)
 	require.GreaterOrEqual(t, defaults.BaseGas, worst.base.gas, "base_gas")
 	require.GreaterOrEqual(t, defaults.BaseTxBytes, worst.base.bytes, "base_tx_bytes")
 	for _, m := range []struct {

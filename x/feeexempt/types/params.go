@@ -19,9 +19,10 @@ const (
 // signer (the costlier of the two key types: its signature check costs
 // 21,000 gas against 1,000), no memo, and x/auth's default settings. The
 // app's measurement test (app/feeexempt_measure_test.go) records them and
-// fails if the defaults stop covering them.
+// fails if a measurement differs from them or the defaults stop covering
+// them.
 const (
-	MeasuredBaseGas     uint64 = 63_840
+	MeasuredBaseGas     uint64 = 63_820
 	MeasuredBaseTxBytes uint64 = 169
 )
 

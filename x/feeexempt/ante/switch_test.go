@@ -3,6 +3,7 @@ package ante_test
 import (
 	"context"
 	"fmt"
+	"sort"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -89,6 +90,26 @@ func TestOffSwitch(t *testing.T) {
 	require.True(t, g.IsZeroFee(bareCtx(), mixed))
 }
 
+// TestOffSwitchUnsortedList: the off switch finds a msg in a list that is
+// not sorted. Validation keeps the stored list sorted, but the gate does not
+// depend on it: a settings source that serves an unsorted list still has
+// every entry switched off.
+func TestOffSwitchUnsortedList(t *testing.T) {
+	p := defaultCaps
+	// Reverse order: "/testpb.TestMsg" sorts after "/cosmos.bank...".
+	p.DisabledMessages = []string{sdk.MsgTypeURL(exemptMsg), sdk.MsgTypeURL(otherExemptMsg)}
+	require.False(t, sort.StringsAreSorted(p.DisabledMessages), "the test needs an unsorted list")
+	g := twoMsgGate(t, fakeSettings{params: p}, &recordingAdmission{})
+	require.False(t, g.IsZeroFee(bareCtx(), fakeTx{msgs: []sdk.Msg{exemptMsg}}))
+	require.False(t, g.IsZeroFee(bareCtx(), fakeTx{msgs: []sdk.Msg{otherExemptMsg}}))
+
+	// Only the listed entries: a msg not in the list stays fee-exempt.
+	p.DisabledMessages = []string{"/zzz.v1.MsgOther", sdk.MsgTypeURL(exemptMsg)}
+	g = twoMsgGate(t, fakeSettings{params: p}, &recordingAdmission{})
+	require.False(t, g.IsZeroFee(bareCtx(), fakeTx{msgs: []sdk.Msg{exemptMsg}}))
+	require.True(t, g.IsZeroFee(bareCtx(), fakeTx{msgs: []sdk.Msg{otherExemptMsg}}))
+}
+
 // chain runs the gate's four uses in the app's order: caps, then the
 // fee-floor skip, then the fee checker, then admission.
 func chain(g *feeexemptante.Gate, onFeeCheck func(sdk.Context, sdk.Tx)) sdk.AnteHandler {
@@ -150,7 +171,7 @@ func TestSettingsReadOnce(t *testing.T) {
 	require.False(t, otherZeroFee, "the recorded answer belongs to tx only")
 	require.True(t, sameZeroFee)
 
-	// A value type that cannot be compared is decided at every use.
+	// A transaction passed by value is decided at every use.
 	settings.reads = 0
 	_, err = chain(g, nil)(bareCtx(), fakeTx{msgs: []sdk.Msg{exemptMsg}}, false)
 	require.NoError(t, err)
@@ -161,6 +182,30 @@ func TestSettingsReadOnce(t *testing.T) {
 	_, err = chain(g, nil)(bareCtx(), fakeTx{msgs: []sdk.Msg{paidMsg}}, false)
 	require.NoError(t, err)
 	require.Zero(t, settings.reads)
+}
+
+// valueTx is a transaction passed by value whose type is comparable but
+// whose value is not: it holds a fakeTx, which has a slice field, behind an
+// interface. Comparing two such values with == panics.
+type valueTx struct{ sdk.FeeTx }
+
+// TestSameTxByValueDoesNotPanic: the gate's check that a recorded answer
+// belongs to the transaction at hand does not panic for a transaction passed
+// by value that holds an uncomparable field. The answer is simply decided
+// afresh at every use.
+func TestSameTxByValueDoesNotPanic(t *testing.T) {
+	tx := valueTx{fakeTx{msgs: []sdk.Msg{exemptMsg}}}
+	require.Panics(t, func() { _ = sdk.Tx(tx) == sdk.Tx(tx) }, "the test needs a value that panics on ==")
+
+	settings := &countingSettings{params: defaultCaps}
+	adm := &recordingAdmission{}
+	g := twoMsgGate(t, settings, adm)
+	require.NotPanics(t, func() {
+		_, err := chain(g, nil)(bareCtx(), tx, false)
+		require.NoError(t, err)
+	})
+	require.Equal(t, 4, settings.reads, "decided afresh at every use")
+	require.Len(t, adm.seen, 1, "and still admitted as zero-fee")
 }
 
 // storeKeeper is a real settings keeper on an in-memory store, for gas and

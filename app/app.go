@@ -702,9 +702,9 @@ func NewApp(
 		panic(fmt.Sprintf("failed to register services in module manager: %s", err.Error()))
 	}
 
-	// RegisterUpgradeHandlers is used for registering any on-chain upgrades.
-	app.RegisterUpgradeHandlers()
-	app.setUpgradeStoreLoader(homePath)
+	// This app registers no upgrade handlers and installs no upgrade store
+	// loader: nodelabsd is a test chain. A chain built on these modules
+	// registers its own (see the upgrade guide in x/feeexempt/README.md).
 
 	autocliv1.RegisterQueryServer(app.GRPCQueryRouter(), runtimeservices.NewAutoCLIQueryService(app.ModuleManager.Modules))
 

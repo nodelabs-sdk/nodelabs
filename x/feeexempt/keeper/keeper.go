@@ -18,9 +18,7 @@ import (
 
 // Keeper stores the fee-exemption settings.
 type Keeper struct {
-	cdc          codec.BinaryCodec
-	logger       log.Logger
-	storeService corestore.KVStoreService
+	logger log.Logger
 
 	Schema collections.Schema
 	Params collections.Item[types.Params]
@@ -62,12 +60,10 @@ func NewKeeper(
 
 	sb := collections.NewSchemaBuilder(storeService)
 	k := Keeper{
-		cdc:          cdc,
-		logger:       logger.With(log.ModuleKey, "x/"+types.ModuleName),
-		storeService: storeService,
-		Params:       collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
-		authority:    authority,
-		messages:     sorted,
+		logger:    logger.With(log.ModuleKey, "x/"+types.ModuleName),
+		Params:    collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
+		authority: authority,
+		messages:  sorted,
 	}
 	schema, err := sb.Build()
 	if err != nil {

@@ -12,7 +12,6 @@ import (
 	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
 
-	"github.com/cosmos/cosmos-sdk/client"
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -153,16 +152,33 @@ func testWrappedMsgIsNotZeroFee(t *testing.T, f *appFixture) {
 // testEthereumTxPathRejectsFeeExemptMsg (plan 8): a transaction that claims
 // the Ethereum path (the ExtensionOptionsEthereumTx option) cannot carry a
 // fee-exempt msg: the EVM ante handler accepts only MsgEthereumTx.
+//
+// The transaction is shaped as the Ethereum path requires of its wrapper (no
+// signer infos, no signatures, no memo, one extension option), so it passes
+// that path's checks on the wrapper and is refused for its message type, in
+// a block and at CheckTx.
 func testEthereumTxPathRejectsFeeExemptMsg(t *testing.T, f *appFixture) {
 	activate, _ := f.activateMsg()
 	opt, err := codectypes.NewAnyWithValue(&evmtypes.ExtensionOptionsEthereumTx{})
 	require.NoError(t, err)
-	bz := f.signTxWith(t, signOpts{build: func(b client.TxBuilder) {
-		b.(authtx.ExtensionOptionsTxBuilder).SetExtensionOptions(opt)
-	}}, f.key, f.gasLimit(t, activate), nil, activate)
+	b := f.app.GetTxConfig().NewTxBuilder()
+	require.NoError(t, b.SetMsgs(activate))
+	b.SetGasLimit(f.gasLimit(t, activate))
+	b.(authtx.ExtensionOptionsTxBuilder).SetExtensionOptions(opt)
+	bz, err := f.app.GetTxConfig().TxEncoder()(b.GetTx())
+	require.NoError(t, err)
+
+	check := func(code uint32, codespace, log string) {
+		t.Helper()
+		require.Equal(t, sdkerrors.ErrUnknownRequest.ABCICode(), code, log)
+		require.Equal(t, sdkerrors.RootCodespace, codespace, log)
+		require.Contains(t, log, "invalid message type *types.MsgActivateNode, expected *types.MsgEthereumTx")
+	}
 	res := f.nextBlock(t, bz)
-	require.NotZero(t, res[0].Code, "a fee-exempt msg must not pass the Ethereum path")
-	t.Logf("Ethereum path rejects it: code %d codespace %s: %s", res[0].Code, res[0].Codespace, res[0].Log)
+	check(res[0].Code, res[0].Codespace, res[0].Log)
+	ct, err := f.app.CheckTx(&abci.RequestCheckTx{Tx: bz, Type: abci.CheckTxType_New})
+	require.NoError(t, err)
+	check(ct.Code, ct.Codespace, ct.Log)
 }
 
 // runAnte runs the app's ante handler on bz in a throwaway branch of the
@@ -279,6 +295,78 @@ func testAnteOrder(t *testing.T, f *appFixture) {
 	require.Less(t, caps, skip)
 	require.Less(t, caps, at("ante.DeductFeeDecorator"))
 	t.Logf("cosmos ante chain: %v", names)
+}
+
+// testCapsRejectionGasWanted (audit finding 2): a zero-fee transaction the
+// caps reject reports gas_wanted 0, not the -1 of baseapp's infinite gas
+// meter, in a block and at CheckTx, and it used no gas. An accepted one
+// reports the gas it declared.
+func testCapsRejectionGasWanted(t *testing.T, f *appFixture) {
+	activate, _ := f.activateMsg()
+	limit := f.gasLimit(t, activate)
+	res := f.nextBlock(t, f.signTx(t, f.key, limit, nil, activate))
+	require.Zero(t, res[0].Code, res[0].Log)
+	require.Equal(t, int64(limit), res[0].GasWanted)
+	require.Positive(t, res[0].GasUsed)
+
+	caps, err := f.app.FeeExemptKeeper.GetParams(f.queryCtx())
+	require.NoError(t, err)
+	tooMany := make([]sdk.Msg, caps.MaxMsgs+1)
+	for i := range tooMany {
+		tooMany[i], _ = f.activateMsg()
+	}
+	over, _ := f.activateMsg()
+	for _, tc := range []struct {
+		name string
+		bz   []byte
+		code uint32
+	}{
+		{"gas over its limit", f.signTx(t, f.key, f.gasLimit(t, over)+1, nil, over), sdkerrors.ErrInvalidGasLimit.ABCICode()},
+		{"too many msgs", f.signTx(t, f.key, caps.MaxGas, nil, tooMany...), sdkerrors.ErrTooManySignatures.ABCICode()},
+	} {
+		ct, err := f.app.CheckTx(&abci.RequestCheckTx{Tx: tc.bz, Type: abci.CheckTxType_New})
+		require.NoError(t, err)
+		require.Equal(t, tc.code, ct.Code, "%s: %s", tc.name, ct.Log)
+		require.Zero(t, ct.GasWanted, tc.name)
+		require.Zero(t, ct.GasUsed, tc.name)
+
+		res := f.nextBlock(t, tc.bz)
+		require.Equal(t, tc.code, res[0].Code, "%s: %s", tc.name, res[0].Log)
+		require.Zero(t, res[0].GasWanted, tc.name)
+		require.Zero(t, res[0].GasUsed, tc.name)
+	}
+}
+
+// testSettingsReadBeforeGasMeter (plan 5.5): the gate reads the settings once
+// per zero-fee transaction, in the caps decorator, before any gas meter is
+// handed out. So the same transaction uses the same gas through the app's
+// ante chain whether disabled_messages is empty or holds entries: a read
+// charged to the transaction would cost more with the longer list.
+func testSettingsReadBeforeGasMeter(t *testing.T, f *appFixture) {
+	node := f.newNode(t)
+	status := &networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String()}
+	bz := f.signTx(t, node, f.gasLimit(t, status), nil, status)
+	tx, err := f.app.GetTxConfig().TxDecoder()(bz)
+	require.NoError(t, err)
+	params, err := f.app.FeeExemptKeeper.GetParams(f.queryCtx())
+	require.NoError(t, err)
+
+	anteGas := func(disabled ...string) uint64 {
+		t.Helper()
+		ctx, _ := f.uncachedCtx().CacheContext()
+		p := params
+		p.DisabledMessages = disabled
+		require.NoError(t, f.app.FeeExemptKeeper.SetParams(ctx, p))
+		ctx = ctx.WithTxBytes(bz).WithIsCheckTx(true).WithConsensusParams(*simtestutil.DefaultConsensusParams)
+		newCtx, err := f.app.AnteHandler()(ctx, tx, false)
+		require.NoError(t, err)
+		return newCtx.GasMeter().GasConsumed()
+	}
+	none := anteGas()
+	some := anteGas(sdk.MsgTypeURL(&networktypes.MsgActivateNode{}), sdk.MsgTypeURL(&networktypes.MsgDeactivateNode{}))
+	require.Positive(t, none)
+	require.Equal(t, none, some, "the settings read is charged to no transaction")
+	t.Logf("zero-fee status update through the ante chain: %d gas with no disabled entries and with two", none)
 }
 
 // testZeroFeeTxFields records (FE-4) what current code allows on a zero-fee

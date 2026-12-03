@@ -15,9 +15,11 @@ const SecondsPerDay = 24 * 60 * 60
 // Day returns the number of whole UTC days since the Unix epoch at t: the
 // day bucket a counted action falls in.
 //
-// Times before the epoch, including the zero time.Time an unset counter
-// holds, produce a value no real block time does, so an unset counter never
-// shares a day with one.
+// Go's integer division truncates toward zero, so the 24 hours before the
+// epoch fall in day 0, the same bucket as 1970-01-01. Earlier times give a
+// negative quotient, which converts to a very large uint64. The zero
+// time.Time an unset counter holds is one of those, so it shares no day with
+// any block time from 1970 on.
 func Day(t time.Time) uint64 {
 	return uint64(t.Unix() / SecondsPerDay)
 }

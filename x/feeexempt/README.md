@@ -89,9 +89,16 @@ chain. Because the read happens before any gas meter is handed out, a zero-fee
 transaction's gas does not depend on the size of the settings. Without the
 recorded answer the three later uses would each read the settings: 1,054 gas a
 read with the default settings and 9,886 with 64 disabled entries, so 3,162 to
-29,658 gas per zero-fee transaction (measured; `ante/switch_test.go`, and
-3,162 gas more per transaction in the app's own test). A deciding read costs
-about 535 ns (2,228 ns with 64 entries) against 150 ns for the recorded answer.
+29,658 gas per zero-fee transaction (measured in `ante/switch_test.go`,
+`TestSettingsReadGas`). The app's test `SettingsReadBeforeGasMeter`
+(`app/feeexempt_audit_test.go`) shows that the same zero-fee transaction uses
+the same gas through the app's ante chain with no disabled entries and with
+some. A deciding read costs about 535 ns (2,228 ns with 64 entries) against
+150 ns for the recorded answer.
+
+If the settings cannot be read, a transaction that would otherwise be
+zero-fee is rejected by the caps decorator with `ErrSettingsUnavailable`
+(codespace `feeexempt`, code 1102). A paid transaction never reads them.
 
 This app's order is fixed by a test (`app/feeexempt_audit_test.go`,
 `AnteOrder`).
@@ -128,6 +135,12 @@ For a zero-fee transaction with messages m₁…mₙ:
 - declared gas ≤ min(`max_gas`, `base_gas` + Σ MaxGas(mᵢ))
 - encoded size ≤ min(`max_tx_bytes`, `base_tx_bytes` + Σ MaxBytes(mᵢ))
 
+The limits are on the transaction, not on each message: the allowances of all
+its messages are added up. In a transaction of several messages, one message
+may use more than its own allowance as long as the transaction stays within
+the total. For example, a status update beside nine others may take up to the
+size limit of the ten together, less what the other nine take.
+
 Sums saturate rather than wrap. The size check is skipped when the transaction
 bytes are empty (simulation). A rejection says what the limit was and how it
 was reached, for example:
@@ -137,7 +150,8 @@ zero-fee tx declares 174001 gas, its limit is 174000: base_gas 80000 + allowance
 ```
 
 A client should declare at most the limit; a fixed gas limit above a
-transaction's allowances is rejected.
+transaction's allowances is rejected. A transaction the caps reject reports
+`gas_wanted` 0 and uses no gas.
 
 ### What a client should declare
 
@@ -220,7 +234,9 @@ space one status update may take (FE-10): 2,048 bytes, more than five times
 the largest status update seen on a live chain (363 bytes). It admits about
 four of the seven payload fields at their 512-byte maximum and no workloads.
 A larger status update, up to the largest valid one (about 55,000 bytes),
-needs a fee.
+needs a fee when sent on its own. Sent with other fee-exempt messages in one
+transaction it may use what their allowances leave over, since the limit is
+on the transaction (see "Limits on a zero-fee transaction").
 
 Three limits of the derivation:
 
@@ -271,11 +287,19 @@ Recorded, not changed by this module (`app/feeexempt_audit_test.go`,
 A chain on `x/network` consensus version 2 (v0.4.0-alpha.2) holds the three
 caps in the `x/network` settings as `max_gasless_gas`, `max_gasless_msgs` and
 `max_gasless_tx_bytes` (fields 8 to 10). Version 3 removes them; they become
-`max_gas`, `max_msgs` and `max_tx_bytes` here. A chain with its own upgrade
-handler makes three calls, in this order:
+`max_gas`, `max_msgs` and `max_tx_bytes` here.
+
+This repository's app (`nodelabsd`, a test chain) ships no upgrade handler. A
+chain built on these modules writes its own, which makes three calls, in this
+order:
 
 ```go
-func handler(ctx context.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
+app.UpgradeKeeper.SetUpgradeHandler(upgradeName, func(ctx context.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
+    // Already at x/network version 3: the caps were moved before and none
+    // are left to read. Run the migrations only.
+    if fromVM[networktypes.ModuleName] >= 3 {
+        return app.ModuleManager.RunMigrations(ctx, app.Configurator(), fromVM)
+    }
     // 1. Read the caps with the version 2 settings type.
     gas, msgs, size, err := app.NetworkKeeper.LegacyFeeExemptCaps(ctx)
     if err != nil {
@@ -287,21 +311,40 @@ func handler(ctx context.Context, _ upgradetypes.Plan, fromVM module.VersionMap)
     if err != nil {
         return nil, err
     }
-    // 3. Write the caps. A chain may raise or lower them here (this
-    //    repository's app keeps max(gas, 700,000)).
+    // 3. Write the caps. A chain may raise or lower them here.
     if err := app.FeeExemptKeeper.ImportCaps(ctx, gas, msgs, size); err != nil {
         return nil, err
     }
     return vm, nil
+})
+```
+
+The store loader must add the `feeexempt` store when the node restarts at the
+upgrade height, before the app loads its latest version:
+
+```go
+plan, err := app.UpgradeKeeper.ReadUpgradeInfoFromDisk()
+if err != nil {
+    panic(err)
+}
+if plan.Name == upgradeName && !app.UpgradeKeeper.IsSkipHeight(plan.Height) {
+    app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(plan.Height,
+        &storetypes.StoreUpgrades{Added: []string{feeexempttypes.StoreKey}}))
 }
 ```
 
-and adds the store when the node restarts at the upgrade height:
+Run these steps once per chain. After the migration there are no caps left to
+read: `LegacyFeeExemptCaps` returns an error, and a handler that returns an
+error halts the chain at the upgrade height. So a handler that might run on a
+chain already at `x/network` version 3 (a second upgrade name with the same
+handler, or a chain that started on a binary with version 3) must skip the
+copy, as the first lines of the example do.
 
-```go
-app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(plan.Height,
-    &storetypes.StoreUpgrades{Added: []string{feeexempttypes.StoreKey}}))
-```
+The app's tests (`app/feeexempt_upgrade_test.go`) register this handler on
+the test's app, run it on state shaped like v0.4.0-alpha.2 with non-default
+caps and find them in `x/feeexempt` afterwards, run it again on the migrated
+chain, and load a database written without the `feeexempt` store through
+`UpgradeStoreLoader` with these store upgrades.
 
 What goes wrong if the order is wrong:
 
@@ -324,11 +367,6 @@ What goes wrong if the order is wrong:
 `ImportCaps` sets the three caps, keeps the other settings, and rejects a
 zero. A cap below `base_gas` or `base_tx_bytes` is accepted.
 
-This repository's app registers both `v2-denormalized-counts` and
-`v3-fee-exempt` (placeholder names) with these steps and the 700,000 gas floor,
-and adds the store for either, because run by this binary either one takes
-`x/network` to version 3.
-
 ## Release notes
 
 This repository has no changelog file, so the breaking changes of this module
@@ -344,10 +382,14 @@ are recorded here.
   `max_msgs` and `max_tx_bytes`. Genesis files that set the old fields are
   rejected. Existing chains need an upgrade (`x/network` consensus version 3);
   see the upgrade guide above.
-- **A zero-fee transaction is now limited per message.** Its gas and size
-  limits are `base` plus its messages' allowances, capped as before. A client
-  that declares a fixed gas limit above its messages' allowances (for example
-  300,000 for one status update, whose limit is 148,000) is rejected and must
-  declare at most the limit (see "What a client should declare"). A zero-fee
-  status update is limited to 2,304 bytes, and a message naming an address
-  longer than 32 bytes needs a fee.
+- **A zero-fee transaction's limits now depend on its messages.** Its gas and
+  size limits are `base` plus the sum of its messages' allowances, capped as
+  before. The limits are on the whole transaction, not on each message. A
+  client that declares a fixed gas limit above its messages' allowances (for
+  example 300,000 for one status update, whose limit is 148,000) is rejected
+  and must declare at most the limit (see "What a client should declare"). A
+  zero-fee transaction holding one status update is limited to 2,304 bytes;
+  in a transaction of several messages a status update may take more, as long
+  as the transaction stays within its total. A message naming an address
+  longer than 32 bytes exceeds its allowance and, sent on its own, needs a
+  fee.

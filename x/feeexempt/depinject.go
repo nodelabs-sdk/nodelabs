@@ -25,7 +25,11 @@ func init() {
 
 // Messages is the fee-exempt message list an app supplies to dependency
 // injection, for example with depinject.Supply. It must be the list the
-// app's gate serves (ante.MergeMessages of the same registrations).
+// app's gate serves (ante.MergeMessages of the same registrations). It is a
+// required input: an app that does not supply it fails at start-up with
+// depinject's error, instead of starting with an empty list that would
+// reject every disabled_messages entry and answer the Messages query with
+// nothing.
 type Messages struct {
 	List []types.Message
 }
@@ -38,7 +42,7 @@ type ModuleInputs struct {
 	Cdc          codec.Codec
 	StoreService store.KVStoreService
 	Logger       log.Logger
-	Messages     Messages `optional:"true"`
+	Messages     Messages
 }
 
 // ModuleOutputs are the dependency-injection outputs.
