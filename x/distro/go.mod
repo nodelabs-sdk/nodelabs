@@ -21,6 +21,7 @@ require (
 	github.com/grpc-ecosystem/grpc-gateway v1.16.0
 	github.com/nodelabs-sdk/nodelabs/access v0.4.0-alpha.2
 	github.com/nodelabs-sdk/nodelabs/api v0.4.0-alpha.2
+	github.com/nodelabs-sdk/nodelabs/feeexempt v0.4.0-alpha.2
 	github.com/spf13/cobra v1.10.1
 	github.com/stretchr/testify v1.11.1
 	google.golang.org/genproto/googleapis/api v0.0.0-20250707201910-8d1bb00bc6a7
@@ -170,6 +171,7 @@ require (
 replace (
 	github.com/nodelabs-sdk/nodelabs/access => ../../access
 	github.com/nodelabs-sdk/nodelabs/api => ../../api
+	github.com/nodelabs-sdk/nodelabs/feeexempt => ../../feeexempt
 )
 
 replace (

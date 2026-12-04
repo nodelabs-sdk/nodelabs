@@ -1,0 +1,105 @@
+// Package votetest builds votes whose roots and summary proofs are right,
+// for tests of the vote handler and the app.
+package votetest
+
+import (
+	"crypto/sha256"
+	"encoding/binary"
+	"fmt"
+
+	"cosmossdk.io/math"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle/merkletest"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// Word returns a deterministic 32-byte value for a label.
+func Word(label string) []byte {
+	h := sha256.Sum256([]byte(label))
+	return h[:]
+}
+
+// Total is a reward-type total.
+func Total(rewardType string, amount int64) types.RewardTypeAmount {
+	return types.RewardTypeAmount{RewardType: rewardType, Amount: math.NewInt(amount)}
+}
+
+// New returns an unsealed vote: the totals add up to the total, the snapshot
+// height is the one given, and the rewards root and input hash are derived
+// from label, so two labels give two roots. Seal it before sending.
+func New(agent, distributionType, date string, round, version uint32, snapshotHeight int64, label string, totals ...types.RewardTypeAmount) *types.MsgVote {
+	sum := math.ZeroInt()
+	for _, t := range totals {
+		sum = sum.Add(t.Amount)
+	}
+	return &types.MsgVote{
+		Agent: agent, DistributionType: distributionType, Day: date, Round: round, AlgorithmVersion: version,
+		RewardsRoot: Word("rewards/" + label),
+		Summary: types.VoteSummary{
+			RewardCount: uint64(len(totals)), TotalAmount: sum, RewardTypeTotals: totals,
+			SnapshotHeight: snapshotHeight, InputHash: Word("input/" + label),
+		},
+		Implementation: types.Implementation{Id: "nodelabs.distributor", Major: 1, Minor: 2, Patch: 3},
+	}
+}
+
+// Seal sets the vote's root and summary proof for chainID, with extra extra
+// leaves in the summary subtree. It returns the vote.
+func Seal(m *types.MsgVote, chainID string, extra int) *types.MsgVote {
+	m.Summary.ExtraLeafCount = uint64(extra)
+	leaf := summaryLeaf(m, chainID)
+	leaves := make([][]byte, extra)
+	for i := range leaves {
+		leaves[i] = Word(fmt.Sprintf("extra/%d", i))
+	}
+	summaryRoot, aunts, err := merkletest.SummaryTree(leaf, leaves)
+	if err != nil {
+		panic(err)
+	}
+	return finish(m, summaryRoot, aunts)
+}
+
+// SealLarge sets the vote's root and a summary proof for a summary subtree
+// of extraLeafCount + 1 leaves, without building the tree: the aunts are
+// made up and the root computed from them, which the handler cannot tell
+// apart from a real tree. It allows extra_leaf_count up to its maximum.
+func SealLarge(m *types.MsgVote, chainID string, extraLeafCount uint64) *types.MsgVote {
+	m.Summary.ExtraLeafCount = extraLeafCount
+	leaf := summaryLeaf(m, chainID)
+	aunts := make([]merkle.Word, merkle.AuntCount(0, extraLeafCount+1))
+	for i := range aunts {
+		var b [8]byte
+		binary.BigEndian.PutUint64(b[:], uint64(i))
+		aunts[i] = sha256.Sum256(append([]byte("aunt/"), b[:]...))
+	}
+	summaryRoot, err := merkle.ComputeSummaryRoot(leaf, aunts)
+	if err != nil {
+		panic(err)
+	}
+	return finish(m, summaryRoot, aunts)
+}
+
+func summaryLeaf(m *types.MsgVote, chainID string) merkle.SummaryLeaf {
+	day, err := types.DayFromDate(m.Day)
+	if err != nil {
+		panic(err)
+	}
+	leaf, err := m.SummaryLeaf(chainID, day)
+	if err != nil {
+		panic(err)
+	}
+	return leaf
+}
+
+func finish(m *types.MsgVote, summaryRoot merkle.Word, aunts []merkle.Word) *types.MsgVote {
+	var rewardsRoot merkle.Word
+	copy(rewardsRoot[:], m.RewardsRoot)
+	root := merkle.Join(summaryRoot, rewardsRoot)
+	m.Root = root.Bytes()
+	m.SummaryProof = make([][]byte, len(aunts))
+	for i, a := range aunts {
+		m.SummaryProof[i] = a.Bytes()
+	}
+	return m
+}

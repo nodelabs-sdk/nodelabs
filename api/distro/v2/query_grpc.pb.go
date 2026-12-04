@@ -39,6 +39,12 @@ const (
 	Query_Distribution_FullMethodName           = "/distro.v2.Query/Distribution"
 	Query_Distributions_FullMethodName          = "/distro.v2.Query/Distributions"
 	Query_VotingDistributions_FullMethodName    = "/distro.v2.Query/VotingDistributions"
+	Query_VotingAgent_FullMethodName            = "/distro.v2.Query/VotingAgent"
+	Query_VotingAgents_FullMethodName           = "/distro.v2.Query/VotingAgents"
+	Query_Vote_FullMethodName                   = "/distro.v2.Query/Vote"
+	Query_Votes_FullMethodName                  = "/distro.v2.Query/Votes"
+	Query_RootSummaries_FullMethodName          = "/distro.v2.Query/RootSummaries"
+	Query_VoteAllowance_FullMethodName          = "/distro.v2.Query/VoteAllowance"
 )
 
 // QueryClient is the client API for Query service.
@@ -97,6 +103,23 @@ type QueryClient interface {
 	// VotingDistributions queries every VOTING distribution, optionally of one
 	// type, with its snapshot height and whether it is paused.
 	VotingDistributions(ctx context.Context, in *QueryVotingDistributionsRequest, opts ...grpc.CallOption) (*QueryVotingDistributionsResponse, error)
+	// VotingAgent queries a node's ACTIVE voting-agent grant (D-16).
+	VotingAgent(ctx context.Context, in *QueryVotingAgentRequest, opts ...grpc.CallOption) (*QueryVotingAgentResponse, error)
+	// VotingAgents queries an operator's voting-agent grants, ACTIVE and
+	// DISABLED, in grant id order.
+	VotingAgents(ctx context.Context, in *QueryVotingAgentsRequest, opts ...grpc.CallOption) (*QueryVotingAgentsResponse, error)
+	// Vote queries an operator's vote on a distribution, and whether it still
+	// counts: a vote from an earlier round does not.
+	Vote(ctx context.Context, in *QueryVoteRequest, opts ...grpc.CallOption) (*QueryVoteResponse, error)
+	// Votes queries the full vote records of a distribution, optionally of one
+	// round, root or implementation id, for analysis off chain.
+	Votes(ctx context.Context, in *QueryVotesRequest, opts ...grpc.CallOption) (*QueryVotesResponse, error)
+	// RootSummaries queries the summaries of the roots voted for on a
+	// distribution in a round, by default its current round.
+	RootSummaries(ctx context.Context, in *QueryRootSummariesRequest, opts ...grpc.CallOption) (*QueryRootSummariesResponse, error)
+	// VoteAllowance queries how much of its zero-fee vote allowance an agent
+	// has used on a distribution in its current round, and the limit (D-20).
+	VoteAllowance(ctx context.Context, in *QueryVoteAllowanceRequest, opts ...grpc.CallOption) (*QueryVoteAllowanceResponse, error)
 }
 
 type queryClient struct {
@@ -287,6 +310,60 @@ func (c *queryClient) VotingDistributions(ctx context.Context, in *QueryVotingDi
 	return out, nil
 }
 
+func (c *queryClient) VotingAgent(ctx context.Context, in *QueryVotingAgentRequest, opts ...grpc.CallOption) (*QueryVotingAgentResponse, error) {
+	out := new(QueryVotingAgentResponse)
+	err := c.cc.Invoke(ctx, Query_VotingAgent_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) VotingAgents(ctx context.Context, in *QueryVotingAgentsRequest, opts ...grpc.CallOption) (*QueryVotingAgentsResponse, error) {
+	out := new(QueryVotingAgentsResponse)
+	err := c.cc.Invoke(ctx, Query_VotingAgents_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Vote(ctx context.Context, in *QueryVoteRequest, opts ...grpc.CallOption) (*QueryVoteResponse, error) {
+	out := new(QueryVoteResponse)
+	err := c.cc.Invoke(ctx, Query_Vote_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Votes(ctx context.Context, in *QueryVotesRequest, opts ...grpc.CallOption) (*QueryVotesResponse, error) {
+	out := new(QueryVotesResponse)
+	err := c.cc.Invoke(ctx, Query_Votes_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) RootSummaries(ctx context.Context, in *QueryRootSummariesRequest, opts ...grpc.CallOption) (*QueryRootSummariesResponse, error) {
+	out := new(QueryRootSummariesResponse)
+	err := c.cc.Invoke(ctx, Query_RootSummaries_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) VoteAllowance(ctx context.Context, in *QueryVoteAllowanceRequest, opts ...grpc.CallOption) (*QueryVoteAllowanceResponse, error) {
+	out := new(QueryVoteAllowanceResponse)
+	err := c.cc.Invoke(ctx, Query_VoteAllowance_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // QueryServer is the server API for Query service.
 // All implementations must embed UnimplementedQueryServer
 // for forward compatibility
@@ -343,6 +420,23 @@ type QueryServer interface {
 	// VotingDistributions queries every VOTING distribution, optionally of one
 	// type, with its snapshot height and whether it is paused.
 	VotingDistributions(context.Context, *QueryVotingDistributionsRequest) (*QueryVotingDistributionsResponse, error)
+	// VotingAgent queries a node's ACTIVE voting-agent grant (D-16).
+	VotingAgent(context.Context, *QueryVotingAgentRequest) (*QueryVotingAgentResponse, error)
+	// VotingAgents queries an operator's voting-agent grants, ACTIVE and
+	// DISABLED, in grant id order.
+	VotingAgents(context.Context, *QueryVotingAgentsRequest) (*QueryVotingAgentsResponse, error)
+	// Vote queries an operator's vote on a distribution, and whether it still
+	// counts: a vote from an earlier round does not.
+	Vote(context.Context, *QueryVoteRequest) (*QueryVoteResponse, error)
+	// Votes queries the full vote records of a distribution, optionally of one
+	// round, root or implementation id, for analysis off chain.
+	Votes(context.Context, *QueryVotesRequest) (*QueryVotesResponse, error)
+	// RootSummaries queries the summaries of the roots voted for on a
+	// distribution in a round, by default its current round.
+	RootSummaries(context.Context, *QueryRootSummariesRequest) (*QueryRootSummariesResponse, error)
+	// VoteAllowance queries how much of its zero-fee vote allowance an agent
+	// has used on a distribution in its current round, and the limit (D-20).
+	VoteAllowance(context.Context, *QueryVoteAllowanceRequest) (*QueryVoteAllowanceResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }
 
@@ -409,6 +503,24 @@ func (UnimplementedQueryServer) Distributions(context.Context, *QueryDistributio
 }
 func (UnimplementedQueryServer) VotingDistributions(context.Context, *QueryVotingDistributionsRequest) (*QueryVotingDistributionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method VotingDistributions not implemented")
+}
+func (UnimplementedQueryServer) VotingAgent(context.Context, *QueryVotingAgentRequest) (*QueryVotingAgentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VotingAgent not implemented")
+}
+func (UnimplementedQueryServer) VotingAgents(context.Context, *QueryVotingAgentsRequest) (*QueryVotingAgentsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VotingAgents not implemented")
+}
+func (UnimplementedQueryServer) Vote(context.Context, *QueryVoteRequest) (*QueryVoteResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Vote not implemented")
+}
+func (UnimplementedQueryServer) Votes(context.Context, *QueryVotesRequest) (*QueryVotesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Votes not implemented")
+}
+func (UnimplementedQueryServer) RootSummaries(context.Context, *QueryRootSummariesRequest) (*QueryRootSummariesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RootSummaries not implemented")
+}
+func (UnimplementedQueryServer) VoteAllowance(context.Context, *QueryVoteAllowanceRequest) (*QueryVoteAllowanceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VoteAllowance not implemented")
 }
 func (UnimplementedQueryServer) mustEmbedUnimplementedQueryServer() {}
 
@@ -783,6 +895,114 @@ func _Query_VotingDistributions_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_VotingAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVotingAgentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).VotingAgent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_VotingAgent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).VotingAgent(ctx, req.(*QueryVotingAgentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_VotingAgents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVotingAgentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).VotingAgents(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_VotingAgents_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).VotingAgents(ctx, req.(*QueryVotingAgentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Vote_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVoteRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Vote(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Vote_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Vote(ctx, req.(*QueryVoteRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Votes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVotesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Votes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Votes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Votes(ctx, req.(*QueryVotesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_RootSummaries_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryRootSummariesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).RootSummaries(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_RootSummaries_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).RootSummaries(ctx, req.(*QueryRootSummariesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_VoteAllowance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVoteAllowanceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).VoteAllowance(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_VoteAllowance_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).VoteAllowance(ctx, req.(*QueryVoteAllowanceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Query_ServiceDesc is the grpc.ServiceDesc for Query service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -869,6 +1089,30 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "VotingDistributions",
 			Handler:    _Query_VotingDistributions_Handler,
+		},
+		{
+			MethodName: "VotingAgent",
+			Handler:    _Query_VotingAgent_Handler,
+		},
+		{
+			MethodName: "VotingAgents",
+			Handler:    _Query_VotingAgents_Handler,
+		},
+		{
+			MethodName: "Vote",
+			Handler:    _Query_Vote_Handler,
+		},
+		{
+			MethodName: "Votes",
+			Handler:    _Query_Votes_Handler,
+		},
+		{
+			MethodName: "RootSummaries",
+			Handler:    _Query_RootSummaries_Handler,
+		},
+		{
+			MethodName: "VoteAllowance",
+			Handler:    _Query_VoteAllowance_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -35,7 +35,7 @@ func TestDefaultParams(t *testing.T) {
 	require.False(t, types.DefaultParams().Configured())
 	require.True(t, validParams().Configured())
 	require.Equal(t, "", types.DefaultParams().Owner, "owner empty by default")
-	require.Len(t, types.UintSettings, 20)
+	require.Len(t, types.UintSettings, 19)
 	require.Equal(t, uint32(12), types.DefaultParams().FinalizationCatchupHours)
 }
 
@@ -67,8 +67,8 @@ func setUint(p *types.Params, name string, v uint32) {
 		"tally_interval_minutes": &p.TallyIntervalMinutes,
 		"challenge_period_hours": &p.ChallengePeriodHours, "max_challenge_extend_hours": &p.MaxChallengeExtendHours,
 		"max_resume_delay_hours": &p.MaxResumeDelayHours, "max_voting_agents": &p.MaxVotingAgents,
-		"grant_daily_quota": &p.GrantDailyQuota, "vote_limit_per_round": &p.VoteLimitPerRound,
-		"max_open_challenges": &p.MaxOpenChallenges, "max_challenges_per_challenger": &p.MaxChallengesPerChallenger,
+		"vote_limit_per_round": &p.VoteLimitPerRound,
+		"max_open_challenges":  &p.MaxOpenChallenges, "max_challenges_per_challenger": &p.MaxChallengesPerChallenger,
 		"max_evidence_summary_bytes": &p.MaxEvidenceSummaryBytes, "max_evidence_additions": &p.MaxEvidenceAdditions,
 		"max_reason_bytes":   &p.MaxReasonBytes,
 		"max_claims_per_msg": &p.MaxClaimsPerMsg, "max_accounts_per_admin_msg": &p.MaxAccountsPerAdminMsg,

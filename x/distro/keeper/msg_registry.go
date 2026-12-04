@@ -187,7 +187,8 @@ func (k Keeper) checkRewardTypeOwnership(ctx context.Context, distributionType s
 }
 
 // RegisterRewardType creates a reward type, enabled, for one registered
-// distribution type (D-4).
+// distribution type (D-4), which may have at most
+// MaxRewardTypesPerDistributionType reward types.
 func (ms msgServer) RegisterRewardType(ctx context.Context, msg *types.MsgRegisterRewardType) (*types.MsgRegisterRewardTypeResponse, error) {
 	if err := ms.requireAuthority(msg.Authority); err != nil {
 		return nil, err
@@ -210,8 +211,15 @@ func (ms msgServer) RegisterRewardType(ctx context.Context, msg *types.MsgRegist
 	if !hasType {
 		return nil, types.ErrUnknownDistributionType.Wrapf("reward type %q names %q", rt.Id, rt.DistributionType)
 	}
+	n, err := ms.k.countRewardTypes(ctx, rt.DistributionType)
+	if err != nil {
+		return nil, err
+	}
+	if n >= types.MaxRewardTypesPerDistributionType {
+		return nil, types.ErrInvalidRewardType.Wrapf("distribution type %q has %d reward types, the most allowed", rt.DistributionType, n)
+	}
 	rt.RegisteredAt = sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
-	if err := ms.k.RewardTypes.Set(ctx, rt.Id, rt); err != nil {
+	if err := ms.k.setRewardType(ctx, rt); err != nil {
 		return nil, err
 	}
 	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeRewardTypeRegistered,
@@ -302,4 +310,24 @@ func (ms msgServer) RegisterAlgorithmVersion(ctx context.Context, msg *types.Msg
 		sdk.NewAttribute(types.AttributeKeyPrecision, strconv.FormatUint(uint64(v.Precision), 10)),
 		sdk.NewAttribute(types.AttributeKeyReleaseHash, hex.EncodeToString(v.ReleaseHash))))
 	return &types.MsgRegisterAlgorithmVersionResponse{}, nil
+}
+
+// setRewardType writes a new reward type and its index entry.
+func (k Keeper) setRewardType(ctx context.Context, rt types.RewardType) error {
+	if err := k.RewardTypes.Set(ctx, rt.Id, rt); err != nil {
+		return err
+	}
+	return k.RewardTypesByDistributionType.Set(ctx, collections.Join(rt.DistributionType, rt.Id))
+}
+
+// countRewardTypes returns the number of reward types registered for a
+// distribution type.
+func (k Keeper) countRewardTypes(ctx context.Context, distributionType string) (int, error) {
+	n := 0
+	err := k.RewardTypesByDistributionType.Walk(ctx, collections.NewPrefixedPairRange[string, string](distributionType),
+		func(collections.Pair[string, string]) (bool, error) {
+			n++
+			return false, nil
+		})
+	return n, err
 }

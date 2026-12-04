@@ -498,3 +498,29 @@ func TestDayConversion(t *testing.T) {
 	require.Equal(t, uint32(20176), day(t, "2025-03-29"))
 	require.Equal(t, "2025-03-29", types.DateFromDay(20176))
 }
+
+// A distribution type holds at most MaxRewardTypesPerDistributionType reward
+// types, by message and in genesis: a vote reads one index entry per total,
+// and its fee-exempt figures are measured at that many.
+func TestRewardTypesPerDistributionTypeBounded(t *testing.T) {
+	f := lifecycle(t)
+	ms := newMsgServer(f)
+	register := func(i int) error {
+		_, err := ms.RegisterRewardType(f.Ctx, &types.MsgRegisterRewardType{Authority: f.Authority,
+			Id: fmt.Sprintf("network.r%02d", i), DistributionType: "network", ClaimRule: noneRule()})
+		return err
+	}
+	for i := range types.MaxRewardTypesPerDistributionType {
+		require.NoError(t, register(i))
+	}
+	require.ErrorIs(t, register(types.MaxRewardTypesPerDistributionType), types.ErrInvalidRewardType)
+	_, err := ms.RegisterRewardType(f.Ctx, &types.MsgRegisterRewardType{Authority: f.Authority,
+		Id: "staking.one", DistributionType: "staking", ClaimRule: noneRule()})
+	require.NoError(t, err, "the bound is per distribution type")
+
+	gs, err := f.Keeper.ExportGenesis(f.Ctx)
+	require.NoError(t, err)
+	require.NoError(t, gs.Validate())
+	gs.RewardTypes = append(gs.RewardTypes, types.RewardType{Id: "network.extra", DistributionType: "network", Enabled: true, ClaimRule: noneRule()})
+	require.ErrorIs(t, gs.Validate(), types.ErrInvalidRewardType)
+}

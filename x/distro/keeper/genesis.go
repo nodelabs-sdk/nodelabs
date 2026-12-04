@@ -69,7 +69,7 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 		}
 	}
 	for _, rt := range gs.RewardTypes {
-		if err := k.RewardTypes.Set(ctx, rt.Id, rt); err != nil {
+		if err := k.setRewardType(ctx, rt); err != nil {
 			return err
 		}
 	}
@@ -106,6 +106,27 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	}
 	for _, d := range gs.Distributions {
 		if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
+			return err
+		}
+	}
+	// Voting agents, with their indexes, which are not exported.
+	for _, g := range gs.VotingAgentGrants {
+		if err := k.setGrant(ctx, g); err != nil {
+			return err
+		}
+	}
+	for _, v := range gs.Votes {
+		if err := k.Votes.Set(ctx, collections.Join3(v.DistributionType, v.Day, v.Operator), v); err != nil {
+			return err
+		}
+	}
+	for _, r := range gs.RootSummaries {
+		if err := k.RootSummaries.Set(ctx, collections.Join4(r.DistributionType, r.Day, r.Round, r.Root), r); err != nil {
+			return err
+		}
+	}
+	for _, c := range gs.VoteCounters {
+		if err := k.VoteCounters.Set(ctx, collections.Join4(c.DistributionType, c.Day, c.Round, c.Agent), c); err != nil {
 			return err
 		}
 	}
@@ -157,6 +178,18 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 		return nil, err
 	}
 	if gs.Distributions, err = values(ctx, k.Distributions); err != nil {
+		return nil, err
+	}
+	if gs.VotingAgentGrants, err = values(ctx, k.VotingAgentGrants); err != nil {
+		return nil, err
+	}
+	if gs.Votes, err = values(ctx, k.Votes); err != nil {
+		return nil, err
+	}
+	if gs.RootSummaries, err = values(ctx, k.RootSummaries); err != nil {
+		return nil, err
+	}
+	if gs.VoteCounters, err = values(ctx, k.VoteCounters); err != nil {
 		return nil, err
 	}
 	if gs.GrantSeq, err = k.GrantSeq.Peek(ctx); err != nil {

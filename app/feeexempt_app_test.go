@@ -35,6 +35,7 @@ import (
 
 	appconfig "github.com/nodelabs-sdk/nodelabs/config"
 	feeexemptante "github.com/nodelabs-sdk/nodelabs/feeexempt/ante"
+	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 	licensetest "github.com/nodelabs-sdk/nodelabs/x/license/testutil/keeper"
 	networkkeeper "github.com/nodelabs-sdk/nodelabs/x/network/keeper"
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
@@ -80,6 +81,13 @@ type appFixture struct {
 
 func newAppFixture(t *testing.T) *appFixture {
 	t.Helper()
+	return newAppFixtureWith(t, nil)
+}
+
+// newAppFixtureWith is newAppFixture with distroGenesis, when it is not nil,
+// as the distro module's genesis.
+func newAppFixtureWith(t *testing.T, distroGenesis *distrotypes.GenesisState) *appFixture {
+	t.Helper()
 
 	app := NewApp(log.NewNopLogger(), dbm.NewMemDB(), nil, true,
 		simtestutil.AppOptionsMap{"home": t.TempDir()}, baseapp.SetChainID(testChainID))
@@ -109,6 +117,9 @@ func newAppFixture(t *testing.T) *appFixture {
 		Symbol:  "ATOM",
 	})
 	genesis[banktypes.ModuleName] = app.AppCodec().MustMarshalJSON(&bankGenesis)
+	if distroGenesis != nil {
+		genesis[distrotypes.ModuleName] = app.AppCodec().MustMarshalJSON(distroGenesis)
+	}
 	stateBytes, err := json.Marshal(genesis)
 	require.NoError(t, err)
 
@@ -192,6 +203,9 @@ type signOpts struct {
 	granter       sdk.AccAddress
 	// grant, with granter, first has granter grant the signer a basic fee
 	grant bool
+	// seqOffset is added to the signer's sequence: a transaction meant to
+	// follow another not yet in a block.
+	seqOffset uint64
 }
 
 func (f *appFixture) signTxWith(t *testing.T, o signOpts, signer testAccount, gas uint64, fee sdk.Coins, msgs ...sdk.Msg) []byte {
@@ -224,15 +238,15 @@ func (f *appFixture) signTxWith(t *testing.T, o signOpts, signer testAccount, ga
 	require.NoError(t, b.SetSignatures(signing.SignatureV2{
 		PubKey:   signer.priv.PubKey(),
 		Data:     &signing.SingleSignatureData{SignMode: mode},
-		Sequence: acc.GetSequence(),
+		Sequence: acc.GetSequence() + o.seqOffset,
 	}))
 	sig, err := clienttx.SignWithPrivKey(f.queryCtx(), mode, authsigning.SignerData{
 		ChainID:       chainID,
 		AccountNumber: acc.GetAccountNumber(),
-		Sequence:      acc.GetSequence(),
+		Sequence:      acc.GetSequence() + o.seqOffset,
 		PubKey:        signer.priv.PubKey(),
 		Address:       signer.addr.String(),
-	}, b, signer.priv, txCfg, acc.GetSequence())
+	}, b, signer.priv, txCfg, acc.GetSequence()+o.seqOffset)
 	require.NoError(t, err)
 	require.NoError(t, b.SetSignatures(sig))
 	bz, err := txCfg.TxEncoder()(b.GetTx())

@@ -341,7 +341,7 @@ func TestAuthorityDefault(t *testing.T) {
 	require.Equal(t, f.Authority, f.Keeper.GetAuthority())
 	registry := codectypes.NewInterfaceRegistry()
 	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
-		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil), nil)
+		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil), nil, nil)
 	require.Equal(t, gov, defaulted.GetAuthority())
 }
 
@@ -690,11 +690,10 @@ func TestGenesisRequiresTypeStatePerType(t *testing.T) {
 func TestGenesisLifecycleErrorIsStable(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.ClaimBitmaps = []types.ClaimBitmapChunk{{}}
-	gs.Votes = []types.Vote{{}}
 	gs.RootTallies = []types.RootTally{{}}
 	gs.WalletHolds = []types.WalletHold{{}}
 	for i := 0; i < 50; i++ {
-		require.ErrorContains(t, gs.Validate(), "genesis votes:")
+		require.ErrorContains(t, gs.Validate(), "genesis root_tallies:")
 	}
 }
 

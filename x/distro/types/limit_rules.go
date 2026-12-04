@@ -61,6 +61,12 @@ const (
 	MaxRewardTypesPerLimit = 32
 	// MaxTrustedMembers bounds trusted_group.members.
 	MaxTrustedMembers = 100
+	// MaxRewardTypesPerDistributionType bounds the reward types registered
+	// for one distribution type, the reward types its reward-type limits name
+	// together, and the reward-type totals a vote may carry. A vote reads
+	// each of its reward types and the distribution's limits, so this bounds
+	// a vote's cost, which its fee-exempt figures must cover.
+	MaxRewardTypesPerDistributionType = 32
 	// MaxDistributionTypes bounds the distribution type registry. Each
 	// midnight creates one distribution per enabled type for every day it
 	// records, and every block walks every type, both unmetered.
@@ -116,7 +122,8 @@ func ValidShare(s math.LegacyDec) bool {
 // give for one type and date: at most MaxRewardTypeLimits, each with a
 // unique non-empty id and a share in (0, 1], naming 1 to
 // MaxRewardTypesPerLimit valid reward type ids, no reward type in two
-// limits, and shares summing to at most 1. Errors wrap ErrInvalidLimitRule.
+// limits, at most MaxRewardTypesPerDistributionType reward types named in
+// all, and shares summing to at most 1. Errors wrap ErrInvalidLimitRule.
 func ValidateRewardTypeLimits(limits []RewardTypeLimit) error {
 	if len(limits) > MaxRewardTypeLimits {
 		return ErrInvalidLimitRule.Wrapf("%d reward-type limits, more than %d", len(limits), MaxRewardTypeLimits)
@@ -161,7 +168,8 @@ func ValidateRewardTypeLimitAmounts(limits []RewardTypeLimitAmount, allocation m
 // limitNames is the id and name rules of a list of reward-type limits: each
 // id non-empty, at most MaxNameBytes and unique; each limit naming 1 to
 // MaxRewardTypesPerLimit valid reward type ids; no reward type named twice,
-// in one limit or in two.
+// in one limit or in two; and at most MaxRewardTypesPerDistributionType
+// named in all.
 type limitNames struct {
 	ids  map[string]struct{}
 	seen map[string]string
@@ -196,6 +204,9 @@ func (n limitNames) check(id string, rewardTypes []string) error {
 			return ErrInvalidLimitRule.Wrapf("reward type %q is in limits %q and %q", rt, other, id)
 		}
 		n.seen[rt] = id
+	}
+	if len(n.seen) > MaxRewardTypesPerDistributionType {
+		return ErrInvalidLimitRule.Wrapf("reward-type limits name %d reward types together, more than %d", len(n.seen), MaxRewardTypesPerDistributionType)
 	}
 	return nil
 }

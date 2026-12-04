@@ -1,9 +1,11 @@
 // Package cli holds the distro commands autocli cannot express: the access
-// commands, whose repeated grant entries do not map to positional args.
+// commands, whose repeated grant entries do not map to positional args, and
+// the vote, whose summary and proof are read from a JSON file.
 package cli
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/spf13/cobra"
 
@@ -25,7 +27,7 @@ func GetTxCmd() *cobra.Command {
 		SuggestionsMinimumDistance: 2,
 		RunE:                       client.ValidateCmd,
 	}
-	cmd.AddCommand(CmdGrantAccess(), CmdRevokeAccess())
+	cmd.AddCommand(CmdGrantAccess(), CmdRevokeAccess(), CmdVote())
 	return cmd
 }
 
@@ -77,6 +79,39 @@ func CmdRevokeAccess() *cobra.Command {
 			}
 			msg := &types.MsgRevokeAccess{Owner: clientCtx.GetFromAddress().String(), Grantee: args[0], Actions: pairs}
 			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
+		},
+	}
+	flags.AddTxFlagsToCmd(cmd)
+	return cmd
+}
+
+// CmdVote sends a vote: vote [json-file]. The file holds a MsgVote in its
+// JSON form (bytes in base64); the agent is the --from address, which
+// replaces any agent in the file. A vote with no fee is zero-fee when it is
+// the transaction's only message.
+func CmdVote() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "vote [json-file]",
+		Short: "Send a vote as a voting agent, read from a JSON MsgVote",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			clientCtx, err := client.GetClientTxContext(cmd)
+			if err != nil {
+				return err
+			}
+			bz, err := os.ReadFile(args[0])
+			if err != nil {
+				return err
+			}
+			var msg types.MsgVote
+			if err := clientCtx.Codec.UnmarshalJSON(bz, &msg); err != nil {
+				return fmt.Errorf("reading the vote from %s: %w", args[0], err)
+			}
+			msg.Agent = clientCtx.GetFromAddress().String()
+			if err := msg.ValidateBasic(); err != nil {
+				return err
+			}
+			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), &msg)
 		},
 	}
 	flags.AddTxFlagsToCmd(cmd)

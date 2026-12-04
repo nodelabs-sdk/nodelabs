@@ -21,6 +21,9 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&MsgRegisterRewardType{}, "nodelabs/x/distro/MsgRegisterRewardType", nil)
 	cdc.RegisterConcrete(&MsgUpdateRewardType{}, "nodelabs/x/distro/MsgUpdateRewardType", nil)
 	cdc.RegisterConcrete(&MsgRegisterAlgorithmVersion{}, "nodelabs/x/distro/MsgRegisterAlgorithmVersion", nil)
+	cdc.RegisterConcrete(&MsgAuthorizeVotingAgent{}, "nodelabs/x/distro/MsgAuthorizeVotingAgent", nil)
+	cdc.RegisterConcrete(&MsgRevokeVotingAgent{}, "nodelabs/x/distro/MsgRevokeVotingAgent", nil)
+	cdc.RegisterConcrete(&MsgVote{}, "nodelabs/x/distro/MsgVote", nil)
 }
 
 // RegisterInterfaces registers the messages and the Msg service.
@@ -37,6 +40,9 @@ func RegisterInterfaces(registry cdctypes.InterfaceRegistry) {
 		&MsgRegisterRewardType{},
 		&MsgUpdateRewardType{},
 		&MsgRegisterAlgorithmVersion{},
+		&MsgAuthorizeVotingAgent{},
+		&MsgRevokeVotingAgent{},
+		&MsgVote{},
 	)
 	msgservice.RegisterMsgServiceDesc(registry, &_Msg_serviceDesc)
 }
