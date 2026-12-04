@@ -15,11 +15,9 @@ var (
 	_ sdk.Msg = &MsgTransferOwnership{}
 	_ sdk.Msg = &MsgGrantAccess{}
 	_ sdk.Msg = &MsgRevokeAccess{}
-	_ sdk.Msg = &MsgUpdateEmissionSettings{}
 	_ sdk.Msg = &MsgRegisterDistributionType{}
 	_ sdk.Msg = &MsgUpdateDistributionType{}
 	_ sdk.Msg = &MsgDisableDistributionType{}
-	_ sdk.Msg = &MsgAddLimitRule{}
 	_ sdk.Msg = &MsgRegisterRewardType{}
 	_ sdk.Msg = &MsgUpdateRewardType{}
 	_ sdk.Msg = &MsgRegisterAlgorithmVersion{}
@@ -81,15 +79,6 @@ func (m *MsgRevokeAccess) ValidateBasic() error {
 	return nil
 }
 
-// ValidateBasic checks the signer and the settings on their own; the rule
-// against minted_total is checked in the handler.
-func (m *MsgUpdateEmissionSettings) ValidateBasic() error {
-	if err := ValidateAddress("authority", m.Authority); err != nil {
-		return err
-	}
-	return EmissionSettings{SupplyCap: m.SupplyCap, EmittedBefore: m.EmittedBefore}.Validate()
-}
-
 // DistributionType returns the record the message registers, enabled, with
 // its dates converted. A malformed date is ErrInvalidDate. registered_at is
 // left for the handler to set.
@@ -98,17 +87,12 @@ func (m *MsgRegisterDistributionType) DistributionType() (DistributionType, erro
 	if err != nil {
 		return DistributionType{}, errorsmod.Wrap(err, "start_day")
 	}
-	rules := make([]LimitRule, len(m.LimitRules))
-	for i, r := range m.LimitRules {
-		if rules[i], err = r.ToLimitRule(); err != nil {
-			return DistributionType{}, errorsmod.Wrapf(err, "limit rule %d", i)
-		}
-	}
-	return DistributionType{Id: m.Id, Description: m.Description, StartDay: start, LimitRules: rules, Enabled: true}, nil
+	return DistributionType{Id: m.Id, Description: m.Description, StartDay: start, Enabled: true}, nil
 }
 
-// ValidateBasic checks the signer and the type on its own: id, description,
-// dates and limit rules.
+// ValidateBasic checks the signer and the type on its own: id, description
+// and start date. Whether the network's limit rules cover the type is
+// checked in the handler.
 func (m *MsgRegisterDistributionType) ValidateBasic() error {
 	if err := ValidateAddress("authority", m.Authority); err != nil {
 		return err
@@ -140,21 +124,6 @@ func (m *MsgDisableDistributionType) ValidateBasic() error {
 		return err
 	}
 	return ValidateDistributionTypeID(m.Id)
-}
-
-// ValidateBasic checks the signer, the type id and the rule on its own.
-func (m *MsgAddLimitRule) ValidateBasic() error {
-	if err := ValidateAddress("authority", m.Authority); err != nil {
-		return err
-	}
-	if err := ValidateDistributionTypeID(m.DistributionType); err != nil {
-		return err
-	}
-	r, err := m.Rule.ToLimitRule()
-	if err != nil {
-		return err
-	}
-	return ValidateLimitRule(r)
 }
 
 // RewardType returns the record the message registers, enabled. registered_at

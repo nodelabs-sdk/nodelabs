@@ -3,10 +3,8 @@ package keeper
 import (
 	"context"
 	"errors"
-	"time"
 
 	"cosmossdk.io/collections"
-	collcodec "cosmossdk.io/collections/codec"
 	storetypes "cosmossdk.io/core/store"
 	"cosmossdk.io/log"
 
@@ -22,9 +20,10 @@ import (
 
 // Keeper is the distro keeper. It holds the settings, access, emission
 // settings, module totals, the registries, the block-processing singletons,
-// snapshots and distributions. Later stages add the other lifecycle
-// collections under the prefixes already reserved in types/keys.go, and the
-// other modules' keepers declared in types/expected_keepers.go.
+// snapshots and distributions, and the network's limit rules. Later stages
+// add the other lifecycle collections under the prefixes numbered in
+// types/keys.go, and the other modules' keepers declared in
+// types/expected_keepers.go.
 type Keeper struct {
 	cdc    codec.BinaryCodec
 	logger log.Logger
@@ -38,7 +37,6 @@ type Keeper struct {
 
 	LastBlock       collections.Item[types.LastBlock]
 	LastSnapshotDay collections.Item[types.LastSnapshotDay]
-	NextDueTime     collections.Item[time.Time]
 	GrantSeq        collections.Sequence
 	ChallengeSeq    collections.Sequence
 
@@ -48,16 +46,21 @@ type Keeper struct {
 	AlgorithmVersions collections.Map[uint32, types.AlgorithmVersion]
 
 	Snapshots collections.Map[uint32, types.Snapshot]
-	// Distributions is keyed by (type, day) and indexed by (type, status,
-	// day) (DV2.R71).
-	Distributions *collections.IndexedMap[collections.Pair[string, uint32], types.Distribution, DistributionIndexes]
+	// Distributions is keyed by (type, day). There is no secondary index:
+	// block processing walks each type's dates from the day after its last
+	// finalized date (D-125), and queries by status scan a type's dates.
+	Distributions collections.Map[collections.Pair[string, uint32], types.Distribution]
 
-	authority string
+	authority  string
+	limitRules types.LimitRules
 }
 
 // NewKeeper builds the keeper. An empty authority defaults to the governance
-// module account; depinject passes the configured one.
-func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string) Keeper {
+// module account; depinject passes the configured one. limitRules is the
+// network's emission limits (D-61, D-62). It may be nil only on a chain that
+// never registers a distribution type: registration, genesis with a type and
+// distribution creation all fail without it.
+func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string, limitRules types.LimitRules) Keeper {
 	if authority == "" {
 		authority = authtypes.NewModuleAddress(govtypes.ModuleName).String()
 	}
@@ -72,7 +75,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		Params:           collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
 		EmissionSettings: collections.NewItem(sb, types.EmissionSettingsPrefix, "emission_settings", codec.CollValue[types.EmissionSettings](cdc)),
 		ModuleTotals:     collections.NewItem(sb, types.ModuleTotalsPrefix, "module_totals", codec.CollValue[types.ModuleTotals](cdc)),
-		// Scoped actions name a registered distribution type (DV2.R3 AC2).
+		// Scoped actions name a registered distribution type.
 		Grants: accesskeeper.NewGrants(sb, types.GrantsPrefix, "grants", types.ModuleName,
 			types.Spec(func(ctx context.Context, scope string) (bool, error) {
 				return distTypes.Has(ctx, scope)
@@ -80,7 +83,6 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 
 		LastBlock:       collections.NewItem(sb, types.LastBlockPrefix, "last_block", codec.CollValue[types.LastBlock](cdc)),
 		LastSnapshotDay: collections.NewItem(sb, types.LastSnapshotDayPrefix, "last_snapshot_day", codec.CollValue[types.LastSnapshotDay](cdc)),
-		NextDueTime:     collections.NewItem(sb, types.NextDueTimePrefix, "next_due_time", collcodec.KeyToValueCodec(sdk.TimeKey)),
 		GrantSeq:        collections.NewSequence(sb, types.GrantSeqPrefix, "grant_seq"),
 		ChallengeSeq:    collections.NewSequence(sb, types.ChallengeSeqPrefix, "challenge_seq"),
 
@@ -90,11 +92,11 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		AlgorithmVersions: collections.NewMap(sb, types.AlgorithmVersionsPrefix, "algorithm_versions", collections.Uint32Key, codec.CollValue[types.AlgorithmVersion](cdc)),
 
 		Snapshots: collections.NewMap(sb, types.SnapshotsPrefix, "snapshots", collections.Uint32Key, codec.CollValue[types.Snapshot](cdc)),
-		Distributions: collections.NewIndexedMap(sb, types.DistributionsPrefix, "distributions",
-			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key), codec.CollValue[types.Distribution](cdc),
-			newDistributionIndexes(sb)),
+		Distributions: collections.NewMap(sb, types.DistributionsPrefix, "distributions",
+			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key), codec.CollValue[types.Distribution](cdc)),
 
-		authority: authority,
+		authority:  authority,
+		limitRules: limitRules,
 	}
 	schema, err := sb.Build()
 	if err != nil {
@@ -148,8 +150,8 @@ func (k Keeper) HasDistributionTypes(ctx context.Context) (bool, error) {
 }
 
 // HasAction reports whether address holds action for scope: the distribution
-// type for a scoped action, empty for an unscoped one (DV2.R6). No account,
-// the owner and governance included, holds an action by default (DV2.R7).
+// type for a scoped action, empty for an unscoped one. No account, the owner
+// and governance included, holds an action by default (D-39).
 func (k Keeper) HasAction(ctx context.Context, address, action, scope string) (bool, error) {
 	return k.Grants.HasGrant(ctx, address, action, scope)
 }
@@ -183,7 +185,7 @@ func (k Keeper) setOwner(ctx context.Context, owner string) error {
 	return nil
 }
 
-// requireOwner fails while no owner is set (DV2.R2) and for any other signer.
+// requireOwner fails while no owner is set and for any other signer.
 func (k Keeper) requireOwner(ctx context.Context, signer string) error {
 	p, err := k.GetParams(ctx)
 	if err != nil {
@@ -199,10 +201,11 @@ func (k Keeper) requireOwner(ctx context.Context, signer string) error {
 }
 
 // lastSnapshotDay returns LastSnapshotDay. Before the module's first block it
-// is unset, and the first block will set it to the day before its own
-// (DV2.R50); a block's day is never earlier than this block's, so the day
-// before this block's is returned then. Registrations compare against it, so
-// nothing can be registered for a day the first block will treat as past.
+// is unset; the first block will set it to the day before its own day, and
+// that block is no earlier than the current one, so the day before the
+// current block's day is returned then. Registrations compare against it,
+// so nothing can be registered for a day the first block will treat as
+// past.
 func (k Keeper) lastSnapshotDay(ctx context.Context) (int64, error) {
 	d, err := k.LastSnapshotDay.Get(ctx)
 	if errors.Is(err, collections.ErrNotFound) {
@@ -215,7 +218,7 @@ func (k Keeper) lastSnapshotDay(ctx context.Context) (int64, error) {
 }
 
 // activeAlgorithmVersion returns the version active for day: the one with
-// the latest activation_day at or before it (DV2.R32). Versions and
+// the latest activation_day at or before it (D-83). Versions and
 // activation days increase together, so it is the first such version going
 // down from the newest. found is false when no version covers the day.
 func (k Keeper) activeAlgorithmVersion(ctx context.Context, day uint32) (v types.AlgorithmVersion, found bool, err error) {

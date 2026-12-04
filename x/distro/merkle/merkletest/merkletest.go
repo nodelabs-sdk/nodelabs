@@ -24,7 +24,7 @@ var ErrIndexMismatch = errors.New("reward leaf index does not match its position
 
 // SubtreeRoot returns the RFC 6962 root of the given leaf bytes, built by
 // CometBFT's crypto/merkle. An empty list gives SHA-256 of the empty string
-// (DV2.R246 AC1).
+// (D-71).
 func SubtreeRoot(leaves [][]byte) merkle.Word {
 	var w merkle.Word
 	copy(w[:], cmtmerkle.HashFromByteSlices(leaves))

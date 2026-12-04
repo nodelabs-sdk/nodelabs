@@ -13,10 +13,10 @@ import "google/api/annotations.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
-// Query is the distro module's query service. Stage 1 carries params, access
-// and emission settings; stage 2 adds the registries, snapshots,
-// distributions and allocations; later stages add theirs. Every day in a
-// request is a YYYY-MM-DD date (DV2.R59).
+// Query is the distro module's query service: params, access, emission
+// settings, the registries, snapshots, distributions and allocations. Later
+// stages add theirs. Every day in a request is a YYYY-MM-DD date; records
+// in a response hold Unix day numbers (P-8).
 service Query {
   // Params queries the module parameters, including the owner.
   rpc Params(QueryParamsRequest) returns (QueryParamsResponse) {
@@ -57,75 +57,75 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/emission_settings";
   }
 
-  // DistributionType queries one distribution type with its type state
-  // (DV2.R25).
+  // DistributionType queries one distribution type with its type state: the
+  // pause and the last finalized date.
   rpc DistributionType(QueryDistributionTypeRequest) returns (QueryDistributionTypeResponse) {
     option (google.api.http).get = "/nodelabs/distro/distribution_types/{id}";
   }
 
-  // DistributionTypes queries every distribution type with its type state
-  // (DV2.R25).
+  // DistributionTypes queries every distribution type with its type state.
   rpc DistributionTypes(QueryDistributionTypesRequest) returns (QueryDistributionTypesResponse) {
     option (google.api.http).get = "/nodelabs/distro/distribution_types";
   }
 
-  // RewardType queries one reward type (DV2.R30).
+  // RewardType queries one reward type.
   rpc RewardType(QueryRewardTypeRequest) returns (QueryRewardTypeResponse) {
     option (google.api.http).get = "/nodelabs/distro/reward_types/{id}";
   }
 
   // RewardTypes queries the reward types, optionally of one distribution
-  // type (DV2.R30).
+  // type.
   rpc RewardTypes(QueryRewardTypesRequest) returns (QueryRewardTypesResponse) {
     option (google.api.http).get = "/nodelabs/distro/reward_types";
   }
 
-  // AlgorithmVersion queries one algorithm version (DV2.R34).
+  // AlgorithmVersion queries one algorithm version.
   rpc AlgorithmVersion(QueryAlgorithmVersionRequest) returns (QueryAlgorithmVersionResponse) {
     option (google.api.http).get = "/nodelabs/distro/algorithm_versions/{version}";
   }
 
-  // AlgorithmVersions queries every algorithm version (DV2.R34).
+  // AlgorithmVersions queries every algorithm version.
   rpc AlgorithmVersions(QueryAlgorithmVersionsRequest) returns (QueryAlgorithmVersionsResponse) {
     option (google.api.http).get = "/nodelabs/distro/algorithm_versions";
   }
 
   // ActiveAlgorithmVersion queries the version active for a day, with its
-  // precision (DV2.R34).
+  // precision (D-82).
   rpc ActiveAlgorithmVersion(QueryActiveAlgorithmVersionRequest) returns (QueryActiveAlgorithmVersionResponse) {
     option (google.api.http).get = "/nodelabs/distro/active_algorithm_version/{day}";
   }
 
-  // Allocation queries an existing distribution's stored allocation, or the
-  // allocation a future day would get under the current rules (DV2.R45).
+  // Allocation queries an existing distribution's stored allocation, or what
+  // a future day would get from the network's limit rules (D-63).
   rpc Allocation(QueryAllocationRequest) returns (QueryAllocationResponse) {
     option (google.api.http).get = "/nodelabs/distro/allocation/{distribution_type}/{day}";
   }
 
-  // Snapshot queries one day's snapshot record (DV2.R49).
+  // Snapshot queries one day's snapshot record (D-5).
   rpc Snapshot(QuerySnapshotRequest) returns (QuerySnapshotResponse) {
     option (google.api.http).get = "/nodelabs/distro/snapshots/{day}";
   }
 
-  // Snapshots queries the snapshot records, optionally within a day range
-  // (DV2.R49).
+  // Snapshots queries the snapshot records, optionally within a day range.
   rpc Snapshots(QuerySnapshotsRequest) returns (QuerySnapshotsResponse) {
     option (google.api.http).get = "/nodelabs/distro/snapshots";
   }
 
-  // Distribution queries one distribution's full record (DV2.R69).
+  // Distribution queries one distribution's full record, with whether it is
+  // paused, worked out from its type (D-127).
   rpc Distribution(QueryDistributionRequest) returns (QueryDistributionResponse) {
     option (google.api.http).get = "/nodelabs/distro/distributions/{distribution_type}/{day}";
   }
 
   // Distributions queries distributions, optionally by type, status and day
-  // range (DV2.R70).
+  // range. A status filter scans the dates; there is no status index
+  // (D-125).
   rpc Distributions(QueryDistributionsRequest) returns (QueryDistributionsResponse) {
     option (google.api.http).get = "/nodelabs/distro/distributions";
   }
 
   // VotingDistributions queries every VOTING distribution, optionally of one
-  // type, with its snapshot height (DV2.R70).
+  // type, with its snapshot height and whether it is paused.
   rpc VotingDistributions(QueryVotingDistributionsRequest) returns (QueryVotingDistributionsResponse) {
     option (google.api.http).get = "/nodelabs/distro/voting_distributions";
   }
@@ -229,7 +229,7 @@ message QueryEmissionSettingsResponse {
 message DistributionTypeEntry {
   // distribution_type is the registry record.
   DistributionType distribution_type = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // state is the type state: pause flag, resume delay and stale count.
+  // state is the type state: the last finalized date and the pause.
   TypeState state = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
@@ -347,8 +347,8 @@ message QueryAllocationResponse {
   // reward_type_limits are the reward-type limits within it.
   repeated RewardTypeLimitAmount reward_type_limits = 2 [(gogoproto.nullable) = false];
   // prospective is true when no distribution exists yet and the figures are
-  // what the day would get under the current rules and registry. They can
-  // still change before the day's distribution is created.
+  // what the day would get from the network's limit rules and the registry
+  // today. They can still change before the day's distribution is created.
   bool prospective = 3;
 }
 
@@ -394,6 +394,9 @@ message QueryDistributionRequest {
 message QueryDistributionResponse {
   // distribution is the full record.
   Distribution distribution = 1 [(gogoproto.nullable) = false];
+  // paused is whether the distribution is paused: its type is paused from a
+  // date on or before its day (D-127).
+  bool paused = 2;
 }
 
 // QueryDistributionsRequest is the request type for Query/Distributions.
@@ -421,11 +424,12 @@ message QueryDistributionsResponse {
 
 // VotingDistribution is a VOTING distribution with its snapshot height.
 message VotingDistribution {
-  // distribution is the full record: round, approve_after, paused and stale
-  // among it.
+  // distribution is the full record, with its round and approve_after.
   Distribution distribution = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // snapshot_height is the recorded snapshot height of its day.
   int64 snapshot_height = 2;
+  // paused is whether the distribution is paused (D-127).
+  bool paused = 3;
 }
 
 // QueryVotingDistributionsRequest is the request type for Query/VotingDistributions.

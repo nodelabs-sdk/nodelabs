@@ -2,7 +2,6 @@ package keeper_test
 
 import (
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -24,8 +23,10 @@ import (
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	modulev2 "github.com/nodelabs-sdk/nodelabs/api/distro/module/v2"
+	distrov2 "github.com/nodelabs-sdk/nodelabs/api/distro/v2"
 	"github.com/nodelabs-sdk/nodelabs/x/distro"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -38,11 +39,10 @@ func validParams() types.Params {
 	return p
 }
 
+// distType is a type starting on day 20500. The fixture's limit rules cover
+// every type unless a test says otherwise.
 func distType(id string) types.DistributionType {
-	return types.DistributionType{Id: id, StartDay: 20500, Enabled: true, LimitRules: []types.LimitRule{{
-		FromDay: 20500, Shares: []math.LegacyDec{math.LegacyMustNewDecFromStr("0.5")},
-		Base: types.BaseSchedule{OriginDay: 20500, CycleAmount: math.NewInt(1_000_000), CycleDays: 365, DecayNumerator: 1, DecayDenominator: 2},
-	}}}
+	return types.DistributionType{Id: id, StartDay: 20500, Enabled: true}
 }
 
 // withTypes sets the distribution types and the state record each must have,
@@ -51,7 +51,7 @@ func withTypes(gs *types.GenesisState, ts ...types.DistributionType) {
 	gs.DistributionTypes = ts
 	gs.TypeStates = nil
 	for _, t := range ts {
-		gs.TypeStates = append(gs.TypeStates, types.TypeState{DistributionType: t.Id})
+		gs.TypeStates = append(gs.TypeStates, types.TypeState{DistributionType: t.Id, LastFinalizedDay: t.StartDay - 1})
 	}
 	if len(gs.AlgorithmVersions) == 0 {
 		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, ActivationDay: 20000}}
@@ -75,7 +75,7 @@ func setup(t *testing.T) (*keepertest.Fixture, types.MsgServer, string) {
 	return f, keeper.NewMsgServerImpl(f.Keeper), owner
 }
 
-func TestNoOwnerRejectsEveryGrant(t *testing.T) { // DV2.R2
+func TestNoOwnerRejectsEveryGrant(t *testing.T) {
 	f := keepertest.NewFixture(t)
 	ms := keeper.NewMsgServerImpl(f.Keeper)
 	anyone := sample.AccAddress()
@@ -91,23 +91,24 @@ func TestGrantRevokeTransfer(t *testing.T) {
 	f, ms, owner := setup(t)
 	grantee := sample.AccAddress()
 
-	// Scoped grants list several distribution types (DV2.R3 AC1).
+	// Scoped grants list several distribution types.
 	_, err := ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee, Grants: []accesstypes.ActionScopes{
 		{Action: types.ActionDistributionPause, Scopes: []string{"network", "staking"}},
-		{Action: types.ActionOperatorCapSet},
+		{Action: types.ActionWalletRelease},
 	}})
 	require.NoError(t, err)
 	for _, s := range []string{"network", "staking"} {
 		require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionDistributionPause, s))
 	}
-	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionOperatorCapSet, ""))
+	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionWalletRelease, ""))
 
-	// Holding pause does not allow resume; cap.set does not allow cap.remove (DV2.R6 AC3).
+	// Holding pause does not allow resume; wallet.release does not allow
+	// wallet.hold.
 	require.ErrorIs(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionDistributionResume, "network"), types.ErrUnauthorized)
-	require.ErrorIs(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionOperatorCapRemove, ""), types.ErrUnauthorized)
+	require.ErrorIs(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionWalletHold, ""), types.ErrUnauthorized)
 
-	// An unregistered type as scope (DV2.R3 AC2), a scope on an unscoped
-	// action (AC3), and no scope on a scoped action are rejected.
+	// An unregistered type as scope, a scope on an unscoped
+	// action, and no scope on a scoped action are rejected.
 	// Each is a registered error, so clients get a real codespace and code.
 	for _, c := range []struct {
 		grants []accesstypes.ActionScopes
@@ -127,7 +128,7 @@ func TestGrantRevokeTransfer(t *testing.T) {
 	requireRegistered(t, err, types.ErrInvalidAddress)
 
 	// Revoke does not check pairs against the vocabulary: a pair that cannot
-	// be held is ignored like any other pair not held (DV2.R4 AC2). Its
+	// be held is ignored like any other pair not held. Its
 	// malformed requests are registered errors too.
 	_, err = ms.RevokeAccess(f.Ctx, &types.MsgRevokeAccess{Owner: owner, Grantee: grantee, Actions: []accesstypes.ActionScope{
 		{Action: "not.an.action"},
@@ -143,12 +144,12 @@ func TestGrantRevokeTransfer(t *testing.T) {
 	_, err = ms.RevokeAccess(f.Ctx, &types.MsgRevokeAccess{Owner: owner, Grantee: grantee})
 	requireRegistered(t, err, sdkerrors.ErrInvalidRequest)
 
-	// A non-owner cannot grant (DV2.R3 AC4).
+	// A non-owner cannot grant.
 	_, err = ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: grantee, Grantee: grantee,
 		Grants: []accesstypes.ActionScopes{{Action: types.ActionWalletHold}}})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
 
-	// Revoke removes listed pairs and ignores pairs not held (DV2.R4).
+	// Revoke removes listed pairs and ignores pairs not held.
 	_, err = ms.RevokeAccess(f.Ctx, &types.MsgRevokeAccess{Owner: owner, Grantee: grantee, Actions: []accesstypes.ActionScope{
 		{Action: types.ActionDistributionPause, Scope: "network"},
 		{Action: types.ActionWalletRelease, Scope: ""},
@@ -157,7 +158,7 @@ func TestGrantRevokeTransfer(t *testing.T) {
 	require.ErrorIs(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionDistributionPause, "network"), types.ErrUnauthorized)
 	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionDistributionPause, "staking"))
 
-	// Transfer replaces only the owner; grants stay (DV2.R5).
+	// Transfer replaces only the owner; grants stay.
 	before, err := f.Keeper.GetParams(f.Ctx)
 	require.NoError(t, err)
 	newOwner := sample.AccAddress()
@@ -174,7 +175,7 @@ func TestGrantRevokeTransfer(t *testing.T) {
 	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionDistributionPause, "staking"))
 }
 
-func TestOwnerAndGovernanceHoldNoAction(t *testing.T) { // DV2.R7
+func TestOwnerAndGovernanceHoldNoAction(t *testing.T) {
 	f, _, owner := setup(t)
 	for _, a := range types.ValidActions {
 		scope := "network"
@@ -189,7 +190,7 @@ func TestOwnerAndGovernanceHoldNoAction(t *testing.T) { // DV2.R7
 	require.Empty(t, grants)
 }
 
-func TestUpdateParams(t *testing.T) { // DV2.R10
+func TestUpdateParams(t *testing.T) {
 	f, ms, owner := setup(t)
 	p := validParams()
 	p.Owner = owner
@@ -197,19 +198,25 @@ func TestUpdateParams(t *testing.T) { // DV2.R10
 	p.VotingPeriodHours = 24
 
 	_, err := ms.UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: owner, Params: p})
-	require.ErrorIs(t, err, types.ErrUnauthorized, "AC1")
+	require.ErrorIs(t, err, types.ErrUnauthorized, "only the governance authority")
 
 	bad := p
 	bad.TallyIntervalMinutes = 1441
 	_, err = ms.UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: bad})
-	require.ErrorIs(t, err, types.ErrInvalidParams, "AC2")
+	require.ErrorIs(t, err, types.ErrInvalidParams, "out of range")
 	cur, _ := f.Keeper.GetParams(f.Ctx)
 	require.Equal(t, uint32(60), cur.TallyIntervalMinutes, "nothing changed")
 
 	stake := p
 	stake.StakeholderGroup = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.7")}
 	_, err = ms.UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: stake})
-	require.ErrorIs(t, err, types.ErrInvalidParams, "DV2.R14")
+	require.ErrorIs(t, err, types.ErrInvalidParams, "stakeholder group not yet allowed")
+
+	// The voter-group rule (D-121) through the message.
+	noGroup := p
+	noGroup.LicenseGroup.Enabled, noGroup.ValidatorGroup.Enabled = false, false
+	_, err = ms.UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: noGroup})
+	requireRegistered(t, err, types.ErrInvalidVoterGroups)
 
 	f.Ctx = f.Ctx.WithEventManager(sdk.NewEventManager())
 	_, err = ms.UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: p})
@@ -217,7 +224,7 @@ func TestUpdateParams(t *testing.T) { // DV2.R10
 	cur, _ = f.Keeper.GetParams(f.Ctx)
 	require.Equal(t, p, cur)
 
-	// AC3: EventParamsUpdated lists each changed setting with old and new values and the signer.
+	// EventParamsUpdated lists each changed setting with old and new values and the signer.
 	evs := f.Ctx.EventManager().Events()
 	require.Len(t, evs, 1)
 	require.Equal(t, types.EventTypeParamsUpdated, evs[0].Type)
@@ -231,8 +238,8 @@ func TestUpdateParams(t *testing.T) { // DV2.R10
 	require.Equal(t, []string{"30", "24"}, attrs["new_value"])
 }
 
-// DV2.R8: governance sets the owner (with MsgSetOwner), grants itself, then acts; if the last
-// message fails, everything is rolled back. Stage 1 has no permissioned
+// Governance sets the owner (with MsgSetOwner), grants itself, then acts; if the last
+// message fails, everything is rolled back. No handler is permissioned
 // handler yet, so the third step is RequireAction on a cached context that is
 // discarded, as the SDK discards a failed proposal's writes.
 func TestGovernanceTakeover(t *testing.T) {
@@ -251,31 +258,21 @@ func TestGovernanceTakeover(t *testing.T) {
 	require.NotEqual(t, gov, cur.Owner)
 }
 
-func TestUpdateEmissionSettings(t *testing.T) { // DV2.R44
-	f, ms, owner := setup(t)
-	totals, _ := f.Keeper.GetModuleTotals(f.Ctx)
-	totals.MintedTotal = math.NewInt(40)
-	require.NoError(t, f.Keeper.ModuleTotals.Set(f.Ctx, totals))
-
-	capv := math.NewInt(100)
-	_, err := ms.UpdateEmissionSettings(f.Ctx, &types.MsgUpdateEmissionSettings{Authority: owner, SupplyCap: &capv, EmittedBefore: math.NewInt(60)})
-	require.ErrorIs(t, err, types.ErrUnauthorized)
-
-	low := math.NewInt(99)
-	_, err = ms.UpdateEmissionSettings(f.Ctx, &types.MsgUpdateEmissionSettings{Authority: f.Authority, SupplyCap: &low, EmittedBefore: math.NewInt(60)})
-	require.ErrorIs(t, err, types.ErrInvalidEmissionSettings, "AC1")
-
-	f.Ctx = f.Ctx.WithEventManager(sdk.NewEventManager())
-	_, err = ms.UpdateEmissionSettings(f.Ctx, &types.MsgUpdateEmissionSettings{Authority: f.Authority, SupplyCap: &capv, EmittedBefore: math.NewInt(60)})
+// The emission settings are set at genesis only: no message changes them,
+// and the query returns what genesis set.
+func TestEmissionSettingsGenesisOnly(t *testing.T) {
+	for _, m := range distrov2.Msg_ServiceDesc.Methods {
+		require.NotContains(t, m.MethodName, "Emission")
+		require.NotContains(t, m.MethodName, "LimitRule")
+	}
+	f := keepertest.NewFixture(t)
+	gs := types.DefaultGenesis()
+	capv := math.NewInt(1_000_000)
+	gs.EmissionSettings = types.EmissionSettings{BaseDecimals: 6, SupplyCap: &capv, EmittedBefore: math.NewInt(60)}
+	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
+	resp, err := keeper.NewQuerier(f.Keeper).EmissionSettings(f.Ctx, &types.QueryEmissionSettingsRequest{})
 	require.NoError(t, err)
-	es, _ := f.Keeper.GetEmissionSettings(f.Ctx)
-	require.Equal(t, "100", es.SupplyCap.String())
-	require.Equal(t, types.EventTypeEmissionSettingsUpdated, f.Ctx.EventManager().Events()[0].Type)
-
-	q := keeper.NewQuerier(f.Keeper)
-	resp, err := q.EmissionSettings(f.Ctx, &types.QueryEmissionSettingsRequest{})
-	require.NoError(t, err)
-	require.Equal(t, "60", resp.EmissionSettings.EmittedBefore.String())
+	require.Equal(t, gs.EmissionSettings, resp.EmissionSettings)
 }
 
 func TestQueries(t *testing.T) {
@@ -288,8 +285,8 @@ func TestQueries(t *testing.T) {
 
 	a, err := q.Actions(f.Ctx, &types.QueryActionsRequest{})
 	require.NoError(t, err)
-	require.Len(t, a.Actions, 15)
-	require.Len(t, a.Unscoped, 4)
+	require.Len(t, a.Actions, 11)
+	require.Len(t, a.Unscoped, 2)
 
 	can, err := q.Can(f.Ctx, &types.QueryCanRequest{Grantee: grantee, Action: types.ActionChallengeUphold, Scope: "staking"})
 	require.NoError(t, err)
@@ -344,7 +341,7 @@ func TestAuthorityDefault(t *testing.T) {
 	require.Equal(t, f.Authority, f.Keeper.GetAuthority())
 	registry := codectypes.NewInterfaceRegistry()
 	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
-		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil))
+		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil), nil)
 	require.Equal(t, gov, defaulted.GetAuthority())
 }
 
@@ -576,25 +573,58 @@ func TestGenesisValidation(t *testing.T) {
 	gs.EmissionSettings.BaseDecimals = 0
 	require.ErrorIs(t, gs.Validate(), types.ErrInvalidPrecision, "base_decimals left at its default")
 
-	// Genesis applies the rule the messages apply, no stricter: a limit may
-	// name a reward type that is not registered, because a running chain can
-	// be in that state and its export must validate. A reward type that
-	// belongs to another distribution type is still refused.
-	limited := distType("network")
-	limited.LimitRules[0].RewardTypeLimits = []types.RewardTypeLimit{{
-		Id: "trust", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"network.node.trust"},
-	}}
-	gs = base()
-	withTypes(gs, limited, distType("staking"))
-	require.NoError(t, gs.Validate(), "not registered yet")
+}
+
+// InitGenesis needs the network's limit rules to cover every enabled type on
+// its start date, as registration does. Unlike registration it accepts a
+// reward-type limit naming a reward type, registered or not, of any
+// distribution type: a running chain can be in either state
+// (TestExportImportsWithLimitNamingAnotherTypesRewardType).
+func TestGenesisLimitRulesCoverage(t *testing.T) {
+	gs := func() *types.GenesisState {
+		gs := types.DefaultGenesis()
+		gs.Params = validParams()
+		withTypes(gs, distType("network"), distType("staking"))
+		return gs
+	}
+	f := keepertest.NewFixture(t)
+	f.Rules.Uncovered["staking"] = true
+	require.NoError(t, gs().Validate(), "Validate has no rules to ask")
+	require.ErrorIs(t, f.Keeper.InitGenesis(f.Ctx, gs()), types.ErrInvalidLimitRule, "staking is not covered")
+
+	disabled := gs()
+	disabled.DistributionTypes[1].Enabled = false
+	f = keepertest.NewFixture(t)
+	f.Rules.Uncovered["staking"] = true
+	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, disabled), "a disabled type creates nothing, so it need not be covered")
+
+	limited := func(f *keepertest.Fixture) {
+		r := keepertest.DefaultRule()
+		r.RewardTypeLimits = []types.RewardTypeLimit{{ID: "trust", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"network.node.trust"}}}
+		f.Rules.Types["network"] = []limits.Rule{r}
+	}
+	f = keepertest.NewFixture(t)
+	limited(f)
+	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs()), "named reward type not registered yet")
+
 	rewardType := types.RewardType{Id: "network.node.trust", DistributionType: "network", Enabled: true,
 		ClaimRule: types.ClaimRule{Kind: types.ClaimRuleKind_CLAIM_RULE_KIND_NONE}}
-	gs.RewardTypes = []types.RewardType{rewardType}
-	require.NoError(t, gs.Validate(), "registered under the same type")
-	elsewhere := rewardType
-	elsewhere.DistributionType = "staking"
-	gs.RewardTypes = []types.RewardType{elsewhere}
-	require.ErrorIs(t, gs.Validate(), types.ErrInvalidLimitRule, "registered under another type")
+	same := gs()
+	same.RewardTypes = []types.RewardType{rewardType}
+	f = keepertest.NewFixture(t)
+	limited(f)
+	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, same), "registered under the same type")
+
+	elsewhere := gs()
+	rewardType.DistributionType = "staking"
+	elsewhere.RewardTypes = []types.RewardType{rewardType}
+	f = keepertest.NewFixture(t)
+	limited(f)
+	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, elsewhere), "registered under another type")
+
+	// With no rules at all, a type cannot come in.
+	g := keepertest.NewFixtureWithRules(t, nil)
+	require.ErrorIs(t, g.Keeper.InitGenesis(g.Ctx, gs()), types.ErrInvalidLimitRule)
 }
 
 // The module-wide grants are stored under the empty scope and can be listed
@@ -604,7 +634,7 @@ func TestGrantsByEmptyScope(t *testing.T) {
 	grantee := sample.AccAddress()
 	_, err := ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee, Grants: []accesstypes.ActionScopes{
 		{Action: types.ActionWalletHold},
-		{Action: types.ActionOperatorCapSet},
+		{Action: types.ActionWalletRelease},
 		{Action: types.ActionDistributionPause, Scopes: []string{"network"}},
 	}})
 	require.NoError(t, err)
@@ -618,28 +648,6 @@ func TestGrantsByEmptyScope(t *testing.T) {
 	can, err := q.Can(f.Ctx, &types.QueryCanRequest{Grantee: grantee, Action: types.ActionWalletHold})
 	require.NoError(t, err)
 	require.True(t, can.Can)
-}
-
-// NextDueTime uses the SDK's time codec; the value round-trips through the
-// store and through genesis.
-func TestNextDueTimeRoundTrip(t *testing.T) {
-	f, _, _ := setup(t)
-	due := time.Date(2026, 11, 17, 12, 34, 56, 123456789, time.UTC)
-	lastBlock := types.LastBlock{Height: 10, Time: time.Date(2026, 11, 17, 10, 0, 0, 0, time.UTC)}
-	require.NoError(t, f.Keeper.LastBlock.Set(f.Ctx, lastBlock))
-	require.NoError(t, f.Keeper.LastSnapshotDay.Set(f.Ctx, types.LastSnapshotDay{Day: uint32(types.DayOf(lastBlock.Time) - 1)}))
-	require.NoError(t, f.Keeper.NextDueTime.Set(f.Ctx, due))
-	got, err := f.Keeper.NextDueTime.Get(f.Ctx)
-	require.NoError(t, err)
-	require.True(t, due.Equal(got))
-	exported, err := f.Keeper.ExportGenesis(f.Ctx)
-	require.NoError(t, err)
-	require.NotNil(t, exported.NextDueTime)
-	g := keepertest.NewFixture(t)
-	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, exported))
-	again, err := g.Keeper.NextDueTime.Get(g.Ctx)
-	require.NoError(t, err)
-	require.True(t, due.Equal(again))
 }
 
 // Every distribution type has exactly one state record: block processing
@@ -664,7 +672,7 @@ func TestGenesisRequiresTypeStatePerType(t *testing.T) {
 	require.Error(t, twice.Validate())
 
 	orphan := *gs
-	orphan.TypeStates = append(append([]types.TypeState{}, gs.TypeStates...), types.TypeState{DistributionType: "other"})
+	orphan.TypeStates = append(append([]types.TypeState{}, gs.TypeStates...), types.TypeState{DistributionType: "other", LastFinalizedDay: 20499})
 	require.ErrorIs(t, orphan.Validate(), types.ErrUnknownDistributionType)
 
 	// The keeper refuses it too, and a valid one round-trips with its records.
@@ -695,23 +703,21 @@ func TestGenesisLifecycleErrorIsStable(t *testing.T) {
 func TestMessageAddressesUseOneError(t *testing.T) {
 	good := sample.AccAddress()
 	for name, msg := range map[string]interface{ ValidateBasic() error }{
-		"update params authority":     &types.MsgUpdateParams{Authority: "nope", Params: validParams()},
-		"set owner authority":         &types.MsgSetOwner{Authority: "nope", Owner: good},
-		"set owner owner":             &types.MsgSetOwner{Authority: good, Owner: "nope"},
-		"transfer owner":              &types.MsgTransferOwnership{Owner: "nope", NewOwner: good},
-		"transfer new owner":          &types.MsgTransferOwnership{Owner: good, NewOwner: "nope"},
-		"grant owner":                 &types.MsgGrantAccess{Owner: "nope", Grantee: good},
-		"grant grantee":               &types.MsgGrantAccess{Owner: good, Grantee: "nope"},
-		"revoke owner":                &types.MsgRevokeAccess{Owner: "nope", Grantee: good},
-		"revoke grantee":              &types.MsgRevokeAccess{Owner: good, Grantee: "nope"},
-		"emission settings authority": &types.MsgUpdateEmissionSettings{Authority: "nope", EmittedBefore: math.ZeroInt()},
-		"register type authority":     &types.MsgRegisterDistributionType{Authority: "nope"},
-		"update type authority":       &types.MsgUpdateDistributionType{Authority: "nope"},
-		"disable type authority":      &types.MsgDisableDistributionType{Authority: "nope"},
-		"add limit rule authority":    &types.MsgAddLimitRule{Authority: "nope"},
-		"register reward authority":   &types.MsgRegisterRewardType{Authority: "nope"},
-		"update reward authority":     &types.MsgUpdateRewardType{Authority: "nope"},
-		"register version authority":  &types.MsgRegisterAlgorithmVersion{Authority: "nope"},
+		"update params authority":    &types.MsgUpdateParams{Authority: "nope", Params: validParams()},
+		"set owner authority":        &types.MsgSetOwner{Authority: "nope", Owner: good},
+		"set owner owner":            &types.MsgSetOwner{Authority: good, Owner: "nope"},
+		"transfer owner":             &types.MsgTransferOwnership{Owner: "nope", NewOwner: good},
+		"transfer new owner":         &types.MsgTransferOwnership{Owner: good, NewOwner: "nope"},
+		"grant owner":                &types.MsgGrantAccess{Owner: "nope", Grantee: good},
+		"grant grantee":              &types.MsgGrantAccess{Owner: good, Grantee: "nope"},
+		"revoke owner":               &types.MsgRevokeAccess{Owner: "nope", Grantee: good},
+		"revoke grantee":             &types.MsgRevokeAccess{Owner: good, Grantee: "nope"},
+		"register type authority":    &types.MsgRegisterDistributionType{Authority: "nope"},
+		"update type authority":      &types.MsgUpdateDistributionType{Authority: "nope"},
+		"disable type authority":     &types.MsgDisableDistributionType{Authority: "nope"},
+		"register reward authority":  &types.MsgRegisterRewardType{Authority: "nope"},
+		"update reward authority":    &types.MsgUpdateRewardType{Authority: "nope"},
+		"register version authority": &types.MsgRegisterAlgorithmVersion{Authority: "nope"},
 	} {
 		requireRegistered(t, msg.ValidateBasic(), types.ErrInvalidAddress)
 		_ = name

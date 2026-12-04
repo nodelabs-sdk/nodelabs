@@ -2041,7 +2041,7 @@ const (
 )
 
 // ClaimBitmapChunk is 256 claim bits of a distribution: bit index mod 256 of
-// chunk index / 256 (DV2.R204). Key (distribution_type, day, chunk).
+// chunk index / 256 (D-75). Key (distribution_type, day, chunk).
 type ClaimBitmapChunk struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -2106,7 +2106,7 @@ func (x *ClaimBitmapChunk) GetBits() []byte {
 }
 
 // WalletHold holds a wallet's claims in every distribution of every type
-// (DV2.F16). Key wallet.
+// (D-78). Key wallet.
 type WalletHold struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache

@@ -1,4 +1,4 @@
-// Package merkle is the tree and leaf format of Distro V2 (DV2.F22): the bytes
+// Package merkle is the tree and leaf format of Distro V2: the bytes
 // every vote and claim is checked against, which the module and the
 // Distributor App SDK must reproduce byte for byte.
 //
@@ -8,7 +8,7 @@
 // keeps one set of golden vectors (testdata/vectors.json) valid for this
 // package and for the SDK.
 //
-// Format, from the Specification reference §13 and DV2.R246–R253:
+// Format, from the Technical reference section 13 (D-71 to D-76):
 //
 //   - Hash: SHA-256. Each subtree is an RFC 6962 tree built by CometBFT's
 //     crypto/merkle: leaf = SHA-256(0x00 ‖ leaf), inner = SHA-256(0x01 ‖ left
@@ -27,6 +27,6 @@
 //
 // Verification never trusts the proof for its position or tree size. The
 // position of a reward leaf is the leaf's own index field and the size is the
-// count the caller stored at approval (S-17 cases B and E); the summary leaf
+// count the caller stored at approval (forged-proof cases B and E); the summary leaf
 // is always at position 0 of a subtree of 1 + extra_leaf_count leaves.
 package merkle

@@ -1,0 +1,188 @@
+package keeper_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"cosmossdk.io/math"
+
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// decimalsGenesis is a genesis with base_decimals stored, version 1 at
+// precision from 2026-10-01, and, when withType, the network type from
+// 2026-11-01.
+func decimalsGenesis(t *testing.T, stored, precision uint32, withType bool) *types.GenesisState {
+	gs := types.DefaultGenesis()
+	gs.Params = validParams()
+	gs.EmissionSettings.BaseDecimals = stored
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: precision, ActivationDay: day(t, "2026-10-01")}}
+	if withType {
+		withTypes(gs, tscType(t, "network"))
+	}
+	return gs
+}
+
+// The rules report the decimals they are written in, and the module refuses
+// them unless they equal the stored base_decimals: at genesis import, at
+// registration, and when it creates a distribution. Rules for 18 decimals on
+// a chain of 6 would store allocations 10^12 too large; rules for 6 on a
+// chain of 18 are caught by truncation only when a figure is not round; and
+// rules for 19 on a chain of 18 pass truncation always.
+func TestLimitRulesDecimalsMustMatch(t *testing.T) {
+	for _, c := range []struct{ rules, stored, precision uint32 }{
+		{rules: 18, stored: 6, precision: 4},
+		{rules: 6, stored: 18, precision: 4},
+		{rules: 19, stored: 18, precision: 8},
+	} {
+		want := mismatch(c.rules, c.stored)
+
+		// Genesis import with an enabled type.
+		f := keepertest.NewFixture(t)
+		f.Rules.BaseDecimals = c.rules
+		err := f.Keeper.InitGenesis(f.Ctx, decimalsGenesis(t, c.stored, c.precision, true))
+		require.ErrorIs(t, err, types.ErrInvalidLimitRule)
+		require.ErrorContains(t, err, want)
+
+		// Genesis import with only a disabled type, which asks the rules
+		// for no figures.
+		f = keepertest.NewFixture(t)
+		f.Rules.BaseDecimals = c.rules
+		gs := decimalsGenesis(t, c.stored, c.precision, true)
+		gs.DistributionTypes[0].Enabled = false
+		require.ErrorContains(t, f.Keeper.InitGenesis(f.Ctx, gs), want)
+
+		// Registration on a chain that imported no type.
+		f = keepertest.NewFixture(t)
+		f.Rules.BaseDecimals = c.rules
+		require.NoError(t, f.Keeper.InitGenesis(f.Ctx, decimalsGenesis(t, c.stored, c.precision, false)), "no type, so the rules are not asked")
+		f.Ctx = block(t, f, 1, at(t, "2026-11-14T10:00:00Z"))
+		_, err = newMsgServer(f).RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
+		requireRegistered(t, err, types.ErrInvalidLimitRule)
+		require.ErrorContains(t, err, want)
+
+		// Equal decimals are accepted both ways.
+		f = keepertest.NewFixture(t)
+		f.Rules.BaseDecimals = c.stored
+		require.NoError(t, f.Keeper.InitGenesis(f.Ctx, decimalsGenesis(t, c.stored, c.precision, true)))
+		f = keepertest.NewFixture(t)
+		f.Rules.BaseDecimals = c.stored
+		require.NoError(t, f.Keeper.InitGenesis(f.Ctx, decimalsGenesis(t, c.stored, c.precision, false)))
+		f.Ctx = block(t, f, 1, at(t, "2026-11-14T10:00:00Z"))
+		_, err = newMsgServer(f).RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
+		require.NoError(t, err)
+	}
+}
+
+// Rules changed under a running chain, by a software upgrade, to other
+// decimals: the next distribution's creation fails with the clear error,
+// which stops the chain at that block.
+func TestLimitRulesDecimalsChangedLater(t *testing.T) {
+	f := lifecycle(t)
+	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
+	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
+	require.Equal(t, 2, countDistributions(t, f))
+
+	f.Rules.BaseDecimals = 6
+	ctx := f.Ctx.WithBlockHeight(12).WithBlockTime(at(t, "2026-11-16T00:00:01Z"))
+	err := f.Keeper.BeginBlock(ctx)
+	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
+	require.ErrorContains(t, err, mismatch(6, 18))
+
+	// The Allocation query for a future day says the same.
+	_, err = queryServer(f).Allocation(f.Ctx, &types.QueryAllocationRequest{DistributionType: "network", Day: "2026-11-20"})
+	require.ErrorContains(t, err, mismatch(6, 18))
+}
+
+func mismatch(rules, stored uint32) string {
+	return fmt.Sprintf("the limit rules are written for %d base decimals but the module's base_decimals is %d", rules, stored)
+}
+
+// misbehavingRules is a LimitRules that gives 18 decimals, an allocation of
+// 1,000 tokens and no reward-type limits until bad is set, then the figures
+// bad returns.
+type misbehavingRules struct {
+	bad func() (math.Int, []types.RewardTypeLimit, error)
+}
+
+func (r *misbehavingRules) Decimals() uint32 { return 18 }
+
+func (r *misbehavingRules) Allocation(context.Context, string, uint32, uint32) (math.Int, error) {
+	if r.bad == nil {
+		return math.NewIntWithDecimal(1000, 18), nil
+	}
+	a, _, err := r.bad()
+	return a, err
+}
+
+func (r *misbehavingRules) RewardTypeLimits(context.Context, string, uint32) ([]types.RewardTypeLimit, error) {
+	if r.bad == nil {
+		return nil, nil
+	}
+	_, l, _ := r.bad()
+	return l, nil
+}
+
+// Whatever an app's rules return, registration refuses figures the module
+// cannot store, and creation fails with an error, not a panic.
+func TestMisbehavingLimitRules(t *testing.T) {
+	good := math.NewIntWithDecimal(1000, 18)
+	half := math.LegacyMustNewDecFromStr("0.5")
+	limit := func(id string, share math.LegacyDec, rts ...string) types.RewardTypeLimit {
+		return types.RewardTypeLimit{ID: id, Share: share, RewardTypes: rts}
+	}
+	for name, bad := range map[string]func() (math.Int, []types.RewardTypeLimit, error){
+		"negative allocation": func() (math.Int, []types.RewardTypeLimit, error) { return math.NewInt(-1), nil, nil },
+		"nil allocation":      func() (math.Int, []types.RewardTypeLimit, error) { return math.Int{}, nil, nil },
+		"untruncated allocation": func() (math.Int, []types.RewardTypeLimit, error) {
+			return good.AddRaw(1), nil, nil
+		},
+		"allocation error": func() (math.Int, []types.RewardTypeLimit, error) { return math.Int{}, nil, errors.New("no figure") },
+		"share over 1": func() (math.Int, []types.RewardTypeLimit, error) {
+			return good, []types.RewardTypeLimit{limit("a", math.LegacyMustNewDecFromStr("1.5"), "network.a")}, nil
+		},
+		"zero share": func() (math.Int, []types.RewardTypeLimit, error) {
+			return good, []types.RewardTypeLimit{limit("a", math.LegacyZeroDec(), "network.a")}, nil
+		},
+		"nil share": func() (math.Int, []types.RewardTypeLimit, error) {
+			return good, []types.RewardTypeLimit{limit("a", math.LegacyDec{}, "network.a")}, nil
+		},
+		"shares over 1": func() (math.Int, []types.RewardTypeLimit, error) {
+			return good, []types.RewardTypeLimit{limit("a", half, "network.a"), limit("b", math.LegacyMustNewDecFromStr("0.6"), "network.b")}, nil
+		},
+		"empty limit id": func() (math.Int, []types.RewardTypeLimit, error) {
+			return good, []types.RewardTypeLimit{limit("", half, "network.a")}, nil
+		},
+		"invalid reward type": func() (math.Int, []types.RewardTypeLimit, error) {
+			return good, []types.RewardTypeLimit{limit("a", half, "Not Valid")}, nil
+		},
+		"reward type in two limits": func() (math.Int, []types.RewardTypeLimit, error) {
+			return good, []types.RewardTypeLimit{limit("a", half, "network.a"), limit("b", half, "network.a")}, nil
+		},
+		"limit naming no reward type": func() (math.Int, []types.RewardTypeLimit, error) {
+			return good, []types.RewardTypeLimit{limit("a", half)}, nil
+		},
+	} {
+		// Registration refuses it.
+		rules := &misbehavingRules{bad: bad}
+		f := configuredWith(t, keepertest.NewFixtureWithRules(t, rules))
+		_, err := newMsgServer(f).RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
+		requireRegistered(t, err, types.ErrInvalidLimitRule)
+
+		// Registered while the rules were good, then changed: creation
+		// fails with an error.
+		rules = &misbehavingRules{}
+		f = configuredWith(t, keepertest.NewFixtureWithRules(t, rules))
+		_, err = newMsgServer(f).RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
+		require.NoError(t, err, name)
+		rules.bad = bad
+		ctx := f.Ctx.WithBlockHeight(101).WithBlockTime(at(t, "2026-11-15T00:00:01Z"))
+		require.NotPanics(t, func() { err = f.Keeper.BeginBlock(ctx) }, name)
+		require.ErrorIs(t, err, types.ErrInvalidLimitRule, name)
+	}
+}

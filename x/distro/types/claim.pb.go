@@ -30,7 +30,7 @@ var _ = time.Kitchen
 const _ = proto.GoGoProtoPackageIsVersion3 // please upgrade the proto package
 
 // ClaimBitmapChunk is 256 claim bits of a distribution: bit index mod 256 of
-// chunk index / 256 (DV2.R204). Key (distribution_type, day, chunk).
+// chunk index / 256 (D-75). Key (distribution_type, day, chunk).
 type ClaimBitmapChunk struct {
 	// distribution_type is the type's id.
 	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
@@ -104,7 +104,7 @@ func (m *ClaimBitmapChunk) GetBits() []byte {
 }
 
 // WalletHold holds a wallet's claims in every distribution of every type
-// (DV2.F16). Key wallet.
+// (D-78). Key wallet.
 type WalletHold struct {
 	// wallet is the held wallet.
 	Wallet string `protobuf:"bytes,1,opt,name=wallet,proto3" json:"wallet,omitempty"`

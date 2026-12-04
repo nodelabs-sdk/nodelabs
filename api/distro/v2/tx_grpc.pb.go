@@ -24,11 +24,9 @@ const (
 	Msg_TransferOwnership_FullMethodName        = "/distro.v2.Msg/TransferOwnership"
 	Msg_GrantAccess_FullMethodName              = "/distro.v2.Msg/GrantAccess"
 	Msg_RevokeAccess_FullMethodName             = "/distro.v2.Msg/RevokeAccess"
-	Msg_UpdateEmissionSettings_FullMethodName   = "/distro.v2.Msg/UpdateEmissionSettings"
 	Msg_RegisterDistributionType_FullMethodName = "/distro.v2.Msg/RegisterDistributionType"
 	Msg_UpdateDistributionType_FullMethodName   = "/distro.v2.Msg/UpdateDistributionType"
 	Msg_DisableDistributionType_FullMethodName  = "/distro.v2.Msg/DisableDistributionType"
-	Msg_AddLimitRule_FullMethodName             = "/distro.v2.Msg/AddLimitRule"
 	Msg_RegisterRewardType_FullMethodName       = "/distro.v2.Msg/RegisterRewardType"
 	Msg_UpdateRewardType_FullMethodName         = "/distro.v2.Msg/UpdateRewardType"
 	Msg_RegisterAlgorithmVersion_FullMethodName = "/distro.v2.Msg/RegisterAlgorithmVersion"
@@ -39,48 +37,43 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type MsgClient interface {
 	// UpdateParams replaces every setting except the owner, after validation.
-	// Signer must be the module authority (DV2.R10). The owner is left as it
-	// is stored, whatever the message carries: see SetOwner.
+	// Signer must be the module authority. The owner is left as it is stored,
+	// whatever the message carries: see SetOwner.
 	UpdateParams(ctx context.Context, in *MsgUpdateParams, opts ...grpc.CallOption) (*MsgUpdateParamsResponse, error)
 	// SetOwner sets or clears the owner. Signer must be the module authority.
 	// It is how an owner is first set outside genesis, and how governance
-	// takes the module over (DV2.R8).
+	// takes the module over (D-41, Q-47).
 	SetOwner(ctx context.Context, in *MsgSetOwner, opts ...grpc.CallOption) (*MsgSetOwnerResponse, error)
 	// TransferOwnership replaces only the owner. Signer must be the current
-	// owner (DV2.R5).
+	// owner.
 	TransferOwnership(ctx context.Context, in *MsgTransferOwnership, opts ...grpc.CallOption) (*MsgTransferOwnershipResponse, error)
 	// GrantAccess merges (action, scope) pairs into a grantee's grants. Signer
-	// must be the owner; rejected while no owner is set (DV2.R2, DV2.R3).
+	// must be the owner; rejected while no owner is set (D-39, D-41).
 	GrantAccess(ctx context.Context, in *MsgGrantAccess, opts ...grpc.CallOption) (*MsgGrantAccessResponse, error)
 	// RevokeAccess removes (action, scope) pairs, ignoring pairs not held.
-	// Signer must be the owner (DV2.R4).
+	// Signer must be the owner.
 	RevokeAccess(ctx context.Context, in *MsgRevokeAccess, opts ...grpc.CallOption) (*MsgRevokeAccessResponse, error)
-	// UpdateEmissionSettings replaces supply_cap and emitted_before. Signer
-	// must be the module authority (DV2.R44).
-	UpdateEmissionSettings(ctx context.Context, in *MsgUpdateEmissionSettings, opts ...grpc.CallOption) (*MsgUpdateEmissionSettingsResponse, error)
 	// RegisterDistributionType creates a distribution type and its type state
-	// record. Signer must be the module authority (DV2.R20).
+	// record. Signer must be the module authority. The network's limit rules
+	// must cover the type (D-61).
 	RegisterDistributionType(ctx context.Context, in *MsgRegisterDistributionType, opts ...grpc.CallOption) (*MsgRegisterDistributionTypeResponse, error)
 	// UpdateDistributionType replaces a type's description. Signer must be the
-	// module authority (DV2.R23). It does not change whether the type is
-	// enabled: see DisableDistributionType.
+	// module authority. It does not change whether the type is enabled: see
+	// DisableDistributionType.
 	UpdateDistributionType(ctx context.Context, in *MsgUpdateDistributionType, opts ...grpc.CallOption) (*MsgUpdateDistributionTypeResponse, error)
 	// DisableDistributionType retires a type: it gets no new distributions and
-	// its existing ones continue (DV2.R24). Signer must be the module
-	// authority. A disabled type cannot be enabled again.
+	// its existing ones continue. Signer must be the module authority. A
+	// disabled type cannot be enabled again.
 	DisableDistributionType(ctx context.Context, in *MsgDisableDistributionType, opts ...grpc.CallOption) (*MsgDisableDistributionTypeResponse, error)
-	// AddLimitRule appends a limit rule to a type. Signer must be the module
-	// authority (DV2.R40).
-	AddLimitRule(ctx context.Context, in *MsgAddLimitRule, opts ...grpc.CallOption) (*MsgAddLimitRuleResponse, error)
 	// RegisterRewardType creates a reward type for one distribution type.
-	// Signer must be the module authority (DV2.R26).
+	// Signer must be the module authority (D-4).
 	RegisterRewardType(ctx context.Context, in *MsgRegisterRewardType, opts ...grpc.CallOption) (*MsgRegisterRewardTypeResponse, error)
 	// UpdateRewardType replaces a reward type's description, claim rule and
 	// enabled flag; its metadata fields never change. Signer must be the module
-	// authority (DV2.R29).
+	// authority.
 	UpdateRewardType(ctx context.Context, in *MsgUpdateRewardType, opts ...grpc.CallOption) (*MsgUpdateRewardTypeResponse, error)
 	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
-	// module authority (DV2.R31).
+	// module authority (D-82, D-83).
 	RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error)
 }
 
@@ -137,15 +130,6 @@ func (c *msgClient) RevokeAccess(ctx context.Context, in *MsgRevokeAccess, opts 
 	return out, nil
 }
 
-func (c *msgClient) UpdateEmissionSettings(ctx context.Context, in *MsgUpdateEmissionSettings, opts ...grpc.CallOption) (*MsgUpdateEmissionSettingsResponse, error) {
-	out := new(MsgUpdateEmissionSettingsResponse)
-	err := c.cc.Invoke(ctx, Msg_UpdateEmissionSettings_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *msgClient) RegisterDistributionType(ctx context.Context, in *MsgRegisterDistributionType, opts ...grpc.CallOption) (*MsgRegisterDistributionTypeResponse, error) {
 	out := new(MsgRegisterDistributionTypeResponse)
 	err := c.cc.Invoke(ctx, Msg_RegisterDistributionType_FullMethodName, in, out, opts...)
@@ -167,15 +151,6 @@ func (c *msgClient) UpdateDistributionType(ctx context.Context, in *MsgUpdateDis
 func (c *msgClient) DisableDistributionType(ctx context.Context, in *MsgDisableDistributionType, opts ...grpc.CallOption) (*MsgDisableDistributionTypeResponse, error) {
 	out := new(MsgDisableDistributionTypeResponse)
 	err := c.cc.Invoke(ctx, Msg_DisableDistributionType_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *msgClient) AddLimitRule(ctx context.Context, in *MsgAddLimitRule, opts ...grpc.CallOption) (*MsgAddLimitRuleResponse, error) {
-	out := new(MsgAddLimitRuleResponse)
-	err := c.cc.Invoke(ctx, Msg_AddLimitRule_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -214,48 +189,43 @@ func (c *msgClient) RegisterAlgorithmVersion(ctx context.Context, in *MsgRegiste
 // for forward compatibility
 type MsgServer interface {
 	// UpdateParams replaces every setting except the owner, after validation.
-	// Signer must be the module authority (DV2.R10). The owner is left as it
-	// is stored, whatever the message carries: see SetOwner.
+	// Signer must be the module authority. The owner is left as it is stored,
+	// whatever the message carries: see SetOwner.
 	UpdateParams(context.Context, *MsgUpdateParams) (*MsgUpdateParamsResponse, error)
 	// SetOwner sets or clears the owner. Signer must be the module authority.
 	// It is how an owner is first set outside genesis, and how governance
-	// takes the module over (DV2.R8).
+	// takes the module over (D-41, Q-47).
 	SetOwner(context.Context, *MsgSetOwner) (*MsgSetOwnerResponse, error)
 	// TransferOwnership replaces only the owner. Signer must be the current
-	// owner (DV2.R5).
+	// owner.
 	TransferOwnership(context.Context, *MsgTransferOwnership) (*MsgTransferOwnershipResponse, error)
 	// GrantAccess merges (action, scope) pairs into a grantee's grants. Signer
-	// must be the owner; rejected while no owner is set (DV2.R2, DV2.R3).
+	// must be the owner; rejected while no owner is set (D-39, D-41).
 	GrantAccess(context.Context, *MsgGrantAccess) (*MsgGrantAccessResponse, error)
 	// RevokeAccess removes (action, scope) pairs, ignoring pairs not held.
-	// Signer must be the owner (DV2.R4).
+	// Signer must be the owner.
 	RevokeAccess(context.Context, *MsgRevokeAccess) (*MsgRevokeAccessResponse, error)
-	// UpdateEmissionSettings replaces supply_cap and emitted_before. Signer
-	// must be the module authority (DV2.R44).
-	UpdateEmissionSettings(context.Context, *MsgUpdateEmissionSettings) (*MsgUpdateEmissionSettingsResponse, error)
 	// RegisterDistributionType creates a distribution type and its type state
-	// record. Signer must be the module authority (DV2.R20).
+	// record. Signer must be the module authority. The network's limit rules
+	// must cover the type (D-61).
 	RegisterDistributionType(context.Context, *MsgRegisterDistributionType) (*MsgRegisterDistributionTypeResponse, error)
 	// UpdateDistributionType replaces a type's description. Signer must be the
-	// module authority (DV2.R23). It does not change whether the type is
-	// enabled: see DisableDistributionType.
+	// module authority. It does not change whether the type is enabled: see
+	// DisableDistributionType.
 	UpdateDistributionType(context.Context, *MsgUpdateDistributionType) (*MsgUpdateDistributionTypeResponse, error)
 	// DisableDistributionType retires a type: it gets no new distributions and
-	// its existing ones continue (DV2.R24). Signer must be the module
-	// authority. A disabled type cannot be enabled again.
+	// its existing ones continue. Signer must be the module authority. A
+	// disabled type cannot be enabled again.
 	DisableDistributionType(context.Context, *MsgDisableDistributionType) (*MsgDisableDistributionTypeResponse, error)
-	// AddLimitRule appends a limit rule to a type. Signer must be the module
-	// authority (DV2.R40).
-	AddLimitRule(context.Context, *MsgAddLimitRule) (*MsgAddLimitRuleResponse, error)
 	// RegisterRewardType creates a reward type for one distribution type.
-	// Signer must be the module authority (DV2.R26).
+	// Signer must be the module authority (D-4).
 	RegisterRewardType(context.Context, *MsgRegisterRewardType) (*MsgRegisterRewardTypeResponse, error)
 	// UpdateRewardType replaces a reward type's description, claim rule and
 	// enabled flag; its metadata fields never change. Signer must be the module
-	// authority (DV2.R29).
+	// authority.
 	UpdateRewardType(context.Context, *MsgUpdateRewardType) (*MsgUpdateRewardTypeResponse, error)
 	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
-	// module authority (DV2.R31).
+	// module authority (D-82, D-83).
 	RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error)
 	mustEmbedUnimplementedMsgServer()
 }
@@ -279,9 +249,6 @@ func (UnimplementedMsgServer) GrantAccess(context.Context, *MsgGrantAccess) (*Ms
 func (UnimplementedMsgServer) RevokeAccess(context.Context, *MsgRevokeAccess) (*MsgRevokeAccessResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RevokeAccess not implemented")
 }
-func (UnimplementedMsgServer) UpdateEmissionSettings(context.Context, *MsgUpdateEmissionSettings) (*MsgUpdateEmissionSettingsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method UpdateEmissionSettings not implemented")
-}
 func (UnimplementedMsgServer) RegisterDistributionType(context.Context, *MsgRegisterDistributionType) (*MsgRegisterDistributionTypeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RegisterDistributionType not implemented")
 }
@@ -290,9 +257,6 @@ func (UnimplementedMsgServer) UpdateDistributionType(context.Context, *MsgUpdate
 }
 func (UnimplementedMsgServer) DisableDistributionType(context.Context, *MsgDisableDistributionType) (*MsgDisableDistributionTypeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DisableDistributionType not implemented")
-}
-func (UnimplementedMsgServer) AddLimitRule(context.Context, *MsgAddLimitRule) (*MsgAddLimitRuleResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method AddLimitRule not implemented")
 }
 func (UnimplementedMsgServer) RegisterRewardType(context.Context, *MsgRegisterRewardType) (*MsgRegisterRewardTypeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RegisterRewardType not implemented")
@@ -406,24 +370,6 @@ func _Msg_RevokeAccess_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Msg_UpdateEmissionSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgUpdateEmissionSettings)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MsgServer).UpdateEmissionSettings(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Msg_UpdateEmissionSettings_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).UpdateEmissionSettings(ctx, req.(*MsgUpdateEmissionSettings))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _Msg_RegisterDistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(MsgRegisterDistributionType)
 	if err := dec(in); err != nil {
@@ -474,24 +420,6 @@ func _Msg_DisableDistributionType_Handler(srv interface{}, ctx context.Context, 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(MsgServer).DisableDistributionType(ctx, req.(*MsgDisableDistributionType))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Msg_AddLimitRule_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgAddLimitRule)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MsgServer).AddLimitRule(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Msg_AddLimitRule_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).AddLimitRule(ctx, req.(*MsgAddLimitRule))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -578,10 +506,6 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Msg_RevokeAccess_Handler,
 		},
 		{
-			MethodName: "UpdateEmissionSettings",
-			Handler:    _Msg_UpdateEmissionSettings_Handler,
-		},
-		{
 			MethodName: "RegisterDistributionType",
 			Handler:    _Msg_RegisterDistributionType_Handler,
 		},
@@ -592,10 +516,6 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DisableDistributionType",
 			Handler:    _Msg_DisableDistributionType_Handler,
-		},
-		{
-			MethodName: "AddLimitRule",
-			Handler:    _Msg_AddLimitRule_Handler,
 		},
 		{
 			MethodName: "RegisterRewardType",

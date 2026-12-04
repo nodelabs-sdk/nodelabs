@@ -8,9 +8,9 @@
 #   GENESIS_TIME  Optional RFC 3339 UTC time, e.g. 2026-12-01T23:59:50Z, for
 #                 the chain's genesis and so its first block. A time before
 #                 the last midnight makes the second block cross it, and the
-#                 distro module then records those days and creates their
-#                 distributions at once, as after a halt, instead of at the
-#                 next real midnight UTC.
+#                 distro module then records those days, creates their
+#                 distributions and opens them for voting at once, as after
+#                 a halt, instead of at the next real midnight UTC.
 
 set -e
 
@@ -199,32 +199,24 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
 
   # Distro V2. Configured so each distribution type gets a distribution for
   # every UTC day from the genesis day on, created in the first block after
-  # the day ends: the two settings with no default (challenge_bond,
-  # reward_denom), base_decimals, algorithm version 1 and two types on TSC's
-  # base schedule, network (0.80) and staking (0.20), each with its type
-  # state record. A type's start day must not be before the genesis day.
+  # the day ends and opened for voting in the same block: the two settings
+  # with no default (challenge_bond, reward_denom), base_decimals, algorithm
+  # version 1 and the two types this binary's limit rules cover
+  # (app/distro_limits.go), network and staking, each with its type state
+  # record. The emission limits are in the binary, not in genesis; a type's
+  # start day must not be before the genesis day or before the rules begin
+  # (2025-03-29), and base_decimals must be 18, the decimals the rules are
+  # written in: genesis import refuses any other value.
   if [ -n "$GENESIS_TIME" ]; then
     jq --arg t "$GENESIS_TIME" '.genesis_time=$t' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
   fi
   GENESIS_TIME_VALUE=$(jq -r '.genesis_time' "$GENESIS")
   DISTRO_START_DAY=$(jq -r '.genesis_time | sub("\\.[0-9]+"; "") | fromdateiso8601 / 86400 | floor' "$GENESIS")
   jq --arg owner "$LICENSES_OWNER" --arg denom "$DENOM" --arg time "$GENESIS_TIME_VALUE" --argjson start "$DISTRO_START_DAY" '
-    def tsc_type($id; $share): {
+    def distro_type($id): {
       "id": $id,
       "description": ("Local testnet " + $id + " rewards"),
       "start_day": $start,
-      "limit_rules": [{
-        "from_day": $start,
-        "base": {
-          "origin_day": $start,
-          "cycle_amount": "10500000000000000000000000",
-          "cycle_days": 1461,
-          "decay_numerator": "1",
-          "decay_denominator": "2"
-        },
-        "shares": [$share],
-        "reward_type_limits": []
-      }],
       "enabled": true,
       "registered_at": $time
     };
@@ -240,8 +232,11 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
         "registered_height": "0",
         "registered_time": $time
       }]
-    | .app_state["distro"]["distribution_types"] = [tsc_type("network"; "0.800000000000000000"), tsc_type("staking"; "0.200000000000000000")]
-    | .app_state["distro"]["type_states"] = [{"distribution_type": "network"}, {"distribution_type": "staking"}]
+    | .app_state["distro"]["distribution_types"] = [distro_type("network"), distro_type("staking")]
+    | .app_state["distro"]["type_states"] = [
+        {"distribution_type": "network", "last_finalized_day": ($start - 1)},
+        {"distribution_type": "staking", "last_finalized_day": ($start - 1)}
+      ]
   ' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
   # Block gas limit

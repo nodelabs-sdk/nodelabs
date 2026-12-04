@@ -3,7 +3,7 @@
 
 This is a second implementation of the Distro V2 tree and leaf format, written
 from the format's description only: RFC 6962 section 2.1 for the trees and
-proofs, and the Distro V2 Specification reference section 13 for the leaves.
+proofs, and the Distro V2 Technical reference section 13 for the leaves.
 It uses nothing but the Python standard library (hashlib), and no code from
 the nodelabs repository or from CometBFT, so a vector that both this script
 and x/distro/merkle accept was produced the same way by two implementations.
@@ -31,7 +31,7 @@ def sha256(*parts):
     return h.digest()
 
 
-# --- 32-byte field encoding (Specification 13.2) -----------------------------
+# --- 32-byte field encoding (Technical reference 13.2) -----------------------------
 
 class Rejected(Exception):
     """An input the format does not allow."""
@@ -89,7 +89,7 @@ def encode_field(kind, value):
     raise ValueError("unknown kind " + kind)
 
 
-# --- Leaves (Specification 13.3, 13.4) ----------------------------------------
+# --- Leaves (Technical reference 13.3, 13.4) ----------------------------------------
 
 LEAF_REWARD, LEAF_SUMMARY, FORMAT_VERSION = 1, 2, 1
 

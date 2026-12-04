@@ -8,21 +8,22 @@ import (
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 )
 
-// SettingRange is one uint32 setting's inclusive range (Plan §7).
+// SettingRange is one uint32 setting's inclusive range, from the Technical
+// reference's settings table.
 type SettingRange struct {
 	Name     string
 	Min, Max uint32
 	Get      func(p Params) uint32
 }
 
-// UintSettings lists every uint32 setting with a fixed range. Two settings
-// with ranges that depend on another setting are checked separately:
-// min_resume_window_hours (0 to max_challenge_extend_hours) and
-// vote_daily_backstop (>= vote_limit_per_round).
+// UintSettings lists every uint32 setting with a fixed range.
+// min_resume_window_hours, whose range depends on
+// max_challenge_extend_hours, is checked separately.
 var UintSettings = []SettingRange{
 	{"voting_period_hours", 1, 720, func(p Params) uint32 { return p.VotingPeriodHours }},
 	{"min_voting_margin_minutes", 0, 60, func(p Params) uint32 { return p.MinVotingMarginMinutes }},
 	{"catchup_interval_hours", 0, 168, func(p Params) uint32 { return p.CatchupIntervalHours }},
+	{"finalization_catchup_hours", 0, 168, func(p Params) uint32 { return p.FinalizationCatchupHours }},
 	{"tally_interval_minutes", 1, 1440, func(p Params) uint32 { return p.TallyIntervalMinutes }},
 	{"challenge_period_hours", 0, 720, func(p Params) uint32 { return p.ChallengePeriodHours }},
 	{"max_challenge_extend_hours", 0, 720, func(p Params) uint32 { return p.MaxChallengeExtendHours }},
@@ -34,15 +35,19 @@ var UintSettings = []SettingRange{
 	{"max_challenges_per_challenger", 1, 10, func(p Params) uint32 { return p.MaxChallengesPerChallenger }},
 	{"max_evidence_summary_bytes", 64, 4096, func(p Params) uint32 { return p.MaxEvidenceSummaryBytes }},
 	{"max_evidence_additions", 0, 10, func(p Params) uint32 { return p.MaxEvidenceAdditions }},
-	{"max_reason_bytes", 32, 4096, func(p Params) uint32 { return p.MaxReasonBytes }},
-	{"self_claim_daily_quota", 0, 100, func(p Params) uint32 { return p.SelfClaimDailyQuota }},
+	{"max_reason_bytes", 32, MaxReasonBytesCeiling, func(p Params) uint32 { return p.MaxReasonBytes }},
 	{"max_claims_per_msg", 1, 500, func(p Params) uint32 { return p.MaxClaimsPerMsg }},
 	{"max_accounts_per_admin_msg", 1, 1000, func(p Params) uint32 { return p.MaxAccountsPerAdminMsg }},
 	{"max_finalizations_per_block", 1, 1000, func(p Params) uint32 { return p.MaxFinalizationsPerBlock }},
 	{"max_prune_per_block", 0, 10000, func(p Params) uint32 { return p.MaxPrunePerBlock }},
 }
 
-// Default thresholds (Plan §7; O-8: each network sets its own).
+// MaxReasonBytesCeiling is the largest max_reason_bytes. A stored reason is
+// bounded by it, not by the current setting, which may have been lowered
+// since the reason was written.
+const MaxReasonBytesCeiling = 4096
+
+// Default thresholds. Each network sets its own.
 var (
 	// DefaultLicenseThreshold is 0.667.
 	DefaultLicenseThreshold = math.LegacyMustNewDecFromStr("0.667")
@@ -61,15 +66,16 @@ var (
 const MaxBaseDecimals = 36
 
 // DefaultParams returns the design's neutral defaults. challenge_bond and
-// reward_denom have no default (Plan §7), so they are left unset. Params in
-// that state are valid but the module is not Configured: no distribution type
-// can be registered, so nothing can run, until a network sets both.
+// reward_denom have no default, so they are left unset. Params in that state
+// are valid but the module is not Configured: no distribution type can be
+// registered, so nothing can run, until a network sets both.
 func DefaultParams() Params {
 	return Params{
 		Owner:                      "",
 		VotingPeriodHours:          72,
 		MinVotingMarginMinutes:     10,
 		CatchupIntervalHours:       12,
+		FinalizationCatchupHours:   12,
 		TallyIntervalMinutes:       60,
 		ChallengePeriodHours:       72,
 		MaxChallengeExtendHours:    168,
@@ -77,13 +83,12 @@ func DefaultParams() Params {
 		MinResumeWindowHours:       6,
 		LicenseGroup:               VoterGroup{Enabled: true, Threshold: DefaultLicenseThreshold},
 		ValidatorGroup:             VoterGroup{Enabled: true, Threshold: DefaultValidatorThreshold},
-		TrustedValidatorGroup:      TrustedValidatorGroup{Enabled: false, Threshold: DefaultTrustedThreshold},
+		TrustedGroup:               TrustedGroup{Enabled: false, Threshold: DefaultTrustedThreshold},
 		StakeholderGroup:           VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
 		Lockstep:                   false,
 		MaxVotingAgents:            3,
 		GrantDailyQuota:            10,
 		VoteLimitPerRound:          5,
-		VoteDailyBackstop:          100,
 		ChallengeBond:              sdk.Coin{},
 		MaxOpenChallenges:          10,
 		MaxChallengesPerChallenger: 1,
@@ -92,7 +97,6 @@ func DefaultParams() Params {
 		MaxEvidenceAdditions:       3,
 		MaxReasonBytes:             512,
 		RewardDenom:                "",
-		SelfClaimDailyQuota:        5,
 		MaxClaimsPerMsg:            50,
 		MaxAccountsPerAdminMsg:     100,
 		MaxFinalizationsPerBlock:   100,
@@ -100,8 +104,9 @@ func DefaultParams() Params {
 	}
 }
 
-// Validate checks every setting against its range. Errors wrap
-// ErrInvalidParams.
+// Validate checks every setting against its range and the voter-group rule.
+// The voter-group rule fails with ErrInvalidVoterGroups; every other error
+// wraps ErrInvalidParams.
 func (p Params) Validate() error {
 	if p.Owner != "" {
 		if err := accesstypes.ValidateCanonicalAddress("owner", p.Owner); err != nil {
@@ -117,9 +122,8 @@ func (p Params) Validate() error {
 		return ErrInvalidParams.Wrapf("min_resume_window_hours %d exceeds max_challenge_extend_hours %d",
 			p.MinResumeWindowHours, p.MaxChallengeExtendHours)
 	}
-	if p.VoteDailyBackstop < p.VoteLimitPerRound {
-		return ErrInvalidParams.Wrapf("vote_daily_backstop %d is below vote_limit_per_round %d",
-			p.VoteDailyBackstop, p.VoteLimitPerRound)
+	if err := ValidateVoterGroups(p); err != nil {
+		return err
 	}
 	if err := validateGroup("license_group", p.LicenseGroup.Enabled, p.LicenseGroup.Threshold); err != nil {
 		return err
@@ -131,13 +135,10 @@ func (p Params) Validate() error {
 		return err
 	}
 	if p.StakeholderGroup.Enabled {
-		return ErrInvalidParams.Wrap("stakeholder_group cannot be enabled before F-25 ships (DV2.R14)")
+		return ErrInvalidParams.Wrap("stakeholder_group cannot be enabled until its tally exists")
 	}
-	if err := validateTrusted(p.TrustedValidatorGroup); err != nil {
+	if err := validateTrusted(p.TrustedGroup); err != nil {
 		return err
-	}
-	if !p.LicenseGroup.Enabled && !p.ValidatorGroup.Enabled && !p.TrustedValidatorGroup.Enabled {
-		return ErrInvalidParams.Wrap("at least one of license_group, validator_group and trusted_validator_group must be enabled")
 	}
 	if p.Lockstep {
 		return ErrInvalidParams.Wrap("lockstep is deferred and must be false")
@@ -156,6 +157,39 @@ func (p Params) Validate() error {
 		if err := sdk.ValidateDenom(p.RewardDenom); err != nil {
 			return ErrInvalidParams.Wrapf("reward_denom: %v", err)
 		}
+	}
+	return nil
+}
+
+// ValidateVoterGroups is the voter-group rule (D-121): at least one of the
+// four groups is enabled, and at least one enabled group's threshold is above
+// 50%. Then at most one root can meet every enabled threshold. It is checked
+// before the per-group ranges, so it holds on its own.
+func ValidateVoterGroups(p Params) error {
+	groups := []struct {
+		enabled   bool
+		threshold math.LegacyDec
+	}{
+		{p.LicenseGroup.Enabled, p.LicenseGroup.Threshold},
+		{p.ValidatorGroup.Enabled, p.ValidatorGroup.Threshold},
+		{p.TrustedGroup.Enabled, p.TrustedGroup.Threshold},
+		{p.StakeholderGroup.Enabled, p.StakeholderGroup.Threshold},
+	}
+	anyEnabled, anyAboveHalf := false, false
+	for _, g := range groups {
+		if !g.enabled {
+			continue
+		}
+		anyEnabled = true
+		if !g.threshold.IsNil() && g.threshold.GT(thresholdFloor) {
+			anyAboveHalf = true
+		}
+	}
+	if !anyEnabled {
+		return ErrInvalidVoterGroups.Wrap("no voter group is enabled")
+	}
+	if !anyAboveHalf {
+		return ErrInvalidVoterGroups.Wrap("no enabled voter group has a threshold above 0.5")
 	}
 	return nil
 }
@@ -205,46 +239,32 @@ func validateGroup(name string, enabled bool, threshold math.LegacyDec) error {
 	return nil
 }
 
-func validateTrusted(g TrustedValidatorGroup) error {
-	if err := validateGroup("trusted_validator_group", g.Enabled, g.Threshold); err != nil {
+// validateTrusted checks the trusted group: its threshold, and members that
+// are unique canonical account addresses, at most MaxTrustedMembers. An
+// enabled group with no members is valid; it is never met (D-7).
+func validateTrusted(g TrustedGroup) error {
+	if err := validateGroup("trusted_group", g.Enabled, g.Threshold); err != nil {
 		return err
 	}
-	if g.Enabled && len(g.Validators) == 0 {
-		return ErrInvalidParams.Wrap("trusted_validator_group is enabled with no validators")
+	if len(g.Members) > MaxTrustedMembers {
+		return ErrInvalidParams.Wrapf("trusted_group lists %d members, more than %d", len(g.Members), MaxTrustedMembers)
 	}
-	if len(g.Validators) > MaxTrustedValidators {
-		return ErrInvalidParams.Wrapf("trusted_validator_group lists %d validators, more than %d", len(g.Validators), MaxTrustedValidators)
-	}
-	seen := make(map[string]struct{}, len(g.Validators))
-	for _, v := range g.Validators {
-		addr, err := sdk.ValAddressFromBech32(v)
-		if err != nil {
-			return ErrInvalidParams.Wrapf("trusted validator %q: %v", v, err)
+	seen := make(map[string]struct{}, len(g.Members))
+	for _, m := range g.Members {
+		if err := accesstypes.ValidateCanonicalAddress("trusted_group member", m); err != nil {
+			return ErrInvalidParams.Wrap(err.Error())
 		}
-		if addr.String() != v {
-			return ErrInvalidParams.Wrapf("trusted validator %q is not canonical", v)
+		if _, dup := seen[m]; dup {
+			return ErrInvalidParams.Wrapf("trusted_group member %q listed twice", m)
 		}
-		if _, dup := seen[v]; dup {
-			return ErrInvalidParams.Wrapf("trusted validator %q listed twice", v)
-		}
-		seen[v] = struct{}{}
+		seen[m] = struct{}{}
 	}
 	return nil
 }
 
-// ThresholdsFromParams is the copy taken at creation and reset (D-207).
-func ThresholdsFromParams(p Params) Thresholds {
-	return Thresholds{
-		License:     GroupThreshold{Enabled: p.LicenseGroup.Enabled, Threshold: p.LicenseGroup.Threshold},
-		Validator:   GroupThreshold{Enabled: p.ValidatorGroup.Enabled, Threshold: p.ValidatorGroup.Threshold},
-		Trusted:     GroupThreshold{Enabled: p.TrustedValidatorGroup.Enabled, Threshold: p.TrustedValidatorGroup.Threshold},
-		Stakeholder: GroupThreshold{Enabled: p.StakeholderGroup.Enabled, Threshold: p.StakeholderGroup.Threshold},
-	}
-}
-
 // DefaultEmissionSettings has no supply cap and nothing emitted before.
-// base_decimals has no default (O-49): a network sets it in genesis or the
-// deploying upgrade. Until it does, only precision 0 fits.
+// base_decimals has no default: a network sets it in genesis. Until it does,
+// only precision 0 fits.
 func DefaultEmissionSettings() EmissionSettings {
 	return EmissionSettings{BaseDecimals: 0, SupplyCap: nil, EmittedBefore: math.ZeroInt()}
 }
@@ -266,8 +286,8 @@ func (e EmissionSettings) Validate() error {
 	return nil
 }
 
-// ValidateAgainst checks supply_cap >= emitted_before + minted_total
-// (DV2.R44 AC1).
+// ValidateAgainst checks supply_cap >= emitted_before + minted_total, so the
+// cap never sits below what has already been emitted.
 func (e EmissionSettings) ValidateAgainst(mintedTotal math.Int) error {
 	if err := e.Validate(); err != nil {
 		return err

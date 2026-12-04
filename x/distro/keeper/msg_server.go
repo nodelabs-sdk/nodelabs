@@ -26,7 +26,7 @@ var _ types.MsgServer = msgServer{}
 func NewMsgServerImpl(k Keeper) types.MsgServer { return &msgServer{k: k} }
 
 // UpdateParams replaces every setting except the owner, after validation
-// (DV2.R10). Every check is repeated here, whatever ValidateBasic did.
+// (D-121 for the voter groups). Every check is repeated here, whatever ValidateBasic did.
 //
 // The owner is left as stored, whatever the message carries. A params message
 // is a full replacement drafted ahead of time: if it also wrote the owner, a
@@ -78,7 +78,7 @@ func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams
 
 // SetOwner sets or clears the owner. Signer must be the module authority. It
 // is how an owner is first set outside genesis and how governance takes the
-// module over (DV2.R8): no cooperation from the current owner is needed.
+// module over: no cooperation from the current owner is needed.
 // Grants are unchanged.
 func (ms msgServer) SetOwner(ctx context.Context, msg *types.MsgSetOwner) (*types.MsgSetOwnerResponse, error) {
 	if err := ms.requireAuthority(msg.Authority); err != nil {
@@ -95,7 +95,7 @@ func (ms msgServer) SetOwner(ctx context.Context, msg *types.MsgSetOwner) (*type
 	return &types.MsgSetOwnerResponse{}, nil
 }
 
-// TransferOwnership replaces only the owner (DV2.R5).
+// TransferOwnership replaces only the owner (D-39).
 func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransferOwnership) (*types.MsgTransferOwnershipResponse, error) {
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
@@ -109,8 +109,8 @@ func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransfe
 	return &types.MsgTransferOwnershipResponse{}, nil
 }
 
-// GrantAccess merges (action, scope) pairs (DV2.R3). Rejected while no owner
-// is set (DV2.R2).
+// GrantAccess merges (action, scope) pairs (D-39). Rejected while no owner
+// is set.
 func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) (*types.MsgGrantAccessResponse, error) {
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
@@ -127,7 +127,7 @@ func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) 
 	return &types.MsgGrantAccessResponse{}, nil
 }
 
-// RevokeAccess removes pairs, ignoring pairs not held (DV2.R4).
+// RevokeAccess removes pairs, ignoring pairs not held.
 func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess) (*types.MsgRevokeAccessResponse, error) {
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
@@ -159,42 +159,11 @@ func accessError(err error) error {
 	return err
 }
 
-// UpdateEmissionSettings replaces supply_cap and emitted_before (DV2.R44).
-func (ms msgServer) UpdateEmissionSettings(ctx context.Context, msg *types.MsgUpdateEmissionSettings) (*types.MsgUpdateEmissionSettingsResponse, error) {
-	if err := ms.requireAuthority(msg.Authority); err != nil {
-		return nil, err
-	}
-	es, err := ms.k.GetEmissionSettings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	totals, err := ms.k.GetModuleTotals(ctx)
-	if err != nil {
-		return nil, err
-	}
-	es.SupplyCap, es.EmittedBefore = msg.SupplyCap, msg.EmittedBefore
-	if err := es.ValidateAgainst(totals.MintedTotal); err != nil {
-		return nil, err
-	}
-	if err := ms.k.EmissionSettings.Set(ctx, es); err != nil {
-		return nil, err
-	}
-	capStr := ""
-	if es.SupplyCap != nil {
-		capStr = es.SupplyCap.String()
-	}
-	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeEmissionSettingsUpdated,
-		sdk.NewAttribute(types.AttributeKeySigner, msg.Authority),
-		sdk.NewAttribute(types.AttributeKeySupplyCap, capStr),
-		sdk.NewAttribute(types.AttributeKeyEmittedBefore, es.EmittedBefore.String())))
-	return &types.MsgUpdateEmissionSettingsResponse{}, nil
-}
-
 // ParamChange is one changed setting with its old and new JSON values.
 type ParamChange struct{ Name, Old, New string }
 
 // ParamChanges lists every top-level setting whose value differs, by proto
-// JSON field name, in name order (EventParamsUpdated, DV2.R10 AC3).
+// JSON field name, in name order, for EventParamsUpdated.
 func ParamChanges(old, updated types.Params) ([]ParamChange, error) {
 	a, err := paramsJSON(&old)
 	if err != nil {

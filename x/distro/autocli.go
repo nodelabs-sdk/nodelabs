@@ -42,7 +42,7 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "Distribution", Use: "distribution [distribution-type] [day]", Short: "Query a distribution's full record",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}}},
 				{RpcMethod: "Distributions", Use: "distributions", Short: "Query distributions, filtered by --distribution-type, --status, --from-day and --to-day when given"},
-				{RpcMethod: "VotingDistributions", Use: "voting-distributions", Short: "Query every VOTING distribution with its snapshot height, of one type with --distribution-type"},
+				{RpcMethod: "VotingDistributions", Use: "voting-distributions", Short: "Query every VOTING distribution with its snapshot height and whether it is paused, of one type with --distribution-type"},
 			},
 		},
 		Tx: &autocliv1.ServiceCommandDescriptor{
@@ -51,16 +51,14 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 			RpcCommandOptions: []*autocliv1.RpcCommandOptions{
 				{RpcMethod: "TransferOwnership", Use: "transfer-ownership [new-owner]", Short: "Transfer module ownership",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "new_owner"}}},
-				{RpcMethod: "UpdateParams", Skip: true},           // governance only
-				{RpcMethod: "SetOwner", Skip: true},               // governance only
-				{RpcMethod: "UpdateEmissionSettings", Skip: true}, // governance only
-				{RpcMethod: "GrantAccess", Skip: true},            // custom command
-				{RpcMethod: "RevokeAccess", Skip: true},           // custom command
+				{RpcMethod: "UpdateParams", Skip: true}, // governance only
+				{RpcMethod: "SetOwner", Skip: true},     // governance only
+				{RpcMethod: "GrantAccess", Skip: true},  // custom command
+				{RpcMethod: "RevokeAccess", Skip: true}, // custom command
 				// The registries are governance only.
 				{RpcMethod: "RegisterDistributionType", Skip: true},
 				{RpcMethod: "UpdateDistributionType", Skip: true},
 				{RpcMethod: "DisableDistributionType", Skip: true},
-				{RpcMethod: "AddLimitRule", Skip: true},
 				{RpcMethod: "RegisterRewardType", Skip: true},
 				{RpcMethod: "UpdateRewardType", Skip: true},
 				{RpcMethod: "RegisterAlgorithmVersion", Skip: true},

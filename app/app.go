@@ -498,12 +498,20 @@ func NewApp(
 
 	// The distro module reads no other keeper yet: voting, tallies,
 	// challenges and claims, which do, arrive in later stages. Its module
-	// account (Minter, Burner) is declared in moduleAccountPermissions.
+	// account (Minter, Burner) is declared in moduleAccountPermissions. It
+	// takes this app's emission limits, DistroLimitRules, validated here in
+	// full: the module asks the rules only for the dates it creates, so an
+	// invalid later rule would otherwise be found when its first date
+	// arrives, and stop the chain then.
+	if err := DistroLimitRules.Validate(); err != nil {
+		panic(fmt.Sprintf("invalid distro limit rules: %s", err))
+	}
 	app.DistroKeeper = distrokeeper.NewKeeper(
 		appCodec,
 		runtime.NewKVStoreService(keys[distrotypes.StoreKey]),
 		logger,
 		authAddr,
+		DistroLimitRules,
 	)
 
 	// Set up EVM keeper
@@ -654,27 +662,10 @@ func NewApp(
 	app.BasicModuleManager.RegisterLegacyAminoCodec(legacyAmino)
 	app.BasicModuleManager.RegisterInterfaces(interfaceRegistry)
 
-	// NOTE: upgrade module is required to be prioritized, and distro must
-	// come straight after it so its snapshots see the state the previous
-	// block left (DV2.R52). The app refuses to start otherwise (DV2.R281).
+	// NOTE: upgrade module is required to be prioritized.
 	app.ModuleManager.SetOrderPreBlockers(preBlockerOrder...)
-	if err := distro.CheckPreBlockerOrder(app.ModuleManager.OrderPreBlockers); err != nil {
-		panic(err)
-	}
 
-	app.ModuleManager.SetOrderBeginBlockers(
-		minttypes.ModuleName,
-		ibcexported.ModuleName, ibctransfertypes.ModuleName,
-		erc20types.ModuleName, feemarkettypes.ModuleName,
-		evmtypes.ModuleName,
-		distrtypes.ModuleName, slashingtypes.ModuleName,
-		evidencetypes.ModuleName, stakingtypes.ModuleName,
-		authtypes.ModuleName, banktypes.ModuleName, govtypes.ModuleName, genutiltypes.ModuleName,
-		authz.ModuleName, feegrant.ModuleName,
-		consensusparamtypes.ModuleName,
-		precisebanktypes.ModuleName,
-		vestingtypes.ModuleName,
-	)
+	app.ModuleManager.SetOrderBeginBlockers(beginBlockerOrder...)
 
 	app.ModuleManager.SetOrderEndBlockers(
 		govtypes.ModuleName, stakingtypes.ModuleName,
@@ -796,18 +787,33 @@ func checkFeeExemptHandlers(gate *feeexemptante.Gate, router *baseapp.MsgService
 	return nil
 }
 
-// preBlockerOrder is the PreBlocker order: x/upgrade, then distro
-// immediately after it (DV2.R52), then the rest.
+// preBlockerOrder is the PreBlocker order: x/upgrade first.
 var preBlockerOrder = []string{
 	upgradetypes.ModuleName,
-	distrotypes.ModuleName,
 	authtypes.ModuleName,
 	evmtypes.ModuleName,
 }
 
+// beginBlockerOrder is the BeginBlocker order. The distro module's
+// BeginBlock may run in any position (D-8); it is listed last.
+var beginBlockerOrder = []string{
+	minttypes.ModuleName,
+	ibcexported.ModuleName, ibctransfertypes.ModuleName,
+	erc20types.ModuleName, feemarkettypes.ModuleName,
+	evmtypes.ModuleName,
+	distrtypes.ModuleName, slashingtypes.ModuleName,
+	evidencetypes.ModuleName, stakingtypes.ModuleName,
+	authtypes.ModuleName, banktypes.ModuleName, govtypes.ModuleName, genutiltypes.ModuleName,
+	authz.ModuleName, feegrant.ModuleName,
+	consensusparamtypes.ModuleName,
+	precisebanktypes.ModuleName,
+	vestingtypes.ModuleName,
+	distrotypes.ModuleName,
+}
+
 // moduleAccountPermissions are the module account permissions: Cosmos EVM's,
 // and the distro module's Minter (rewards are minted on claim) and Burner
-// (a slashed challenge bond may be burned) (DV2.R237).
+// (a slashed challenge bond may be burned).
 func moduleAccountPermissions() map[string][]string {
 	perms := evmconfig.GetMaccPerms()
 	perms[distrotypes.ModuleName] = []string{authtypes.Minter, authtypes.Burner}

@@ -8,7 +8,7 @@ import (
 	"math/big"
 )
 
-// WordSize is the size in bytes of every leaf field (DV2.R248).
+// WordSize is the size in bytes of every leaf field (D-74).
 const WordSize = 32
 
 // Word is one 32-byte leaf field, a hash, or a tree root.
@@ -79,7 +79,7 @@ func Uint256Word(v *big.Int) (Word, error) {
 
 // LeafTypeWord encodes a leaf's type and format version as
 // uint256(leaf_type × 256 + format_version): byte 30 holds the type and byte
-// 31 the version (Specification §13.2).
+// 31 the version (Technical reference section 13.2).
 func LeafTypeWord(leafType, version uint8) Word {
 	var w Word
 	w[30] = leafType
@@ -87,7 +87,7 @@ func LeafTypeWord(leafType, version uint8) Word {
 	return w
 }
 
-// Address lengths a leaf accepts (DV2.R248 AC1, Specification §13.2).
+// Address lengths a leaf accepts (Technical reference section 13.2).
 const (
 	AddressLength20 = 20
 	AddressLength32 = WordSize
@@ -115,7 +115,7 @@ func AddressWord(addr []byte) (Word, error) {
 
 // HashBytes returns SHA-256 of b as a word. The chain ID hash and the
 // distribution and reward type IDs in a leaf are HashBytes of the UTF-8
-// string (DV2.R248, D-213); the caller converts the string to bytes.
+// string (D-74); the caller converts the string to bytes.
 func HashBytes(b []byte) Word {
 	return sha256.Sum256(b)
 }

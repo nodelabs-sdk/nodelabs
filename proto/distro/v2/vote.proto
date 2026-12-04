@@ -9,7 +9,7 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
-// Implementation identifies the app implementation behind a vote (DV2.R96).
+// Implementation identifies the app implementation behind a vote (Q-27).
 message Implementation {
   // id matches [a-z0-9._-]{1,64}.
   string id = 1;
@@ -21,8 +21,9 @@ message Implementation {
   uint32 patch = 4;
 }
 
-// Vote is an operator's current vote (DV2.R94). Key (distribution_type, day,
-// operator). No weight fields (D-234).
+// Vote is an operator's current vote (D-14, D-15). Key (distribution_type,
+// day, operator). It carries no weights: a tally reads them from current
+// state (D-6).
 message Vote {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -44,11 +45,10 @@ message Vote {
   int64 height = 9;
   // time is when the vote was recorded.
   google.protobuf.Timestamp time = 10 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // 11-13 reserved for the optional update's weights (D-235, plan 4.5).
-  reserved 11 to 13;
 }
 
-// RootSummary is a root's summary from its first vote in a round (DV2.R107).
+// RootSummary is a root's summary from its first vote in a round, so approval
+// can copy it without the summary being sent again.
 message RootSummary {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -66,7 +66,7 @@ message RootSummary {
   Summary summary = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
-// RootTally is a root's totals from the latest tally of a round (DV2.R121).
+// RootTally is a root's totals from the latest tally of a round (D-81).
 message RootTally {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -84,11 +84,11 @@ message RootTally {
   string validator_power = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // trusted is the number of trusted members voting for the root.
   uint64 trusted = 8;
-  // stake is the root's stake (F-25).
+  // stake is the root's stake (D-122).
   string stake = 9 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
-// VoteCounter counts an agent's votes per distribution and round (DV2.R86).
+// VoteCounter counts an agent's votes per distribution and round (D-20).
 message VoteCounter {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -103,7 +103,7 @@ message VoteCounter {
 }
 
 // VoteLimitRaise is a raised vote limit for one agent or, with an empty
-// agent, all agents (DV2.R99).
+// agent, all agents. Kept only if Q-26 keeps the raise.
 message VoteLimitRaise {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -129,7 +129,7 @@ enum GrantStatus {
   GRANT_STATUS_DISABLED = 2;
 }
 
-// VotingAgentGrant authorises an operator's node to vote (DV2.F8).
+// VotingAgentGrant authorises an operator's node to vote (D-16).
 message VotingAgentGrant {
   // grant_id is from GrantSeq.
   uint64 grant_id = 1;
@@ -147,42 +147,4 @@ message VotingAgentGrant {
   int64 revoked_height = 7;
   // revoked_time is when it was revoked.
   google.protobuf.Timestamp revoked_time = 8 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-}
-
-// PowerCap caps an operator's voting power for a range of days (DV2.F17).
-message PowerCap {
-  // operator is the capped operator.
-  string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // max_license_units, when set, caps license weight; 0 caps to zero.
-  string max_license_units = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = true];
-  // max_stake, when set, caps stake; no effect until F-25 (DV2.R214).
-  string max_stake = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = true];
-  // from_day is the first Unix day covered.
-  uint32 from_day = 4;
-  // to_day is the last Unix day covered; 0 means until removed.
-  uint32 to_day = 5;
-  // reason is the reason given.
-  string reason = 6;
-  // set_by is the signer.
-  string set_by = 7 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // set_height is when it was set.
-  int64 set_height = 8;
-  // set_time is when it was set.
-  google.protobuf.Timestamp set_time = 9 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-}
-
-// CapHistoryEntry is a copy of a cap set or removed. Key (operator, seq).
-message CapHistoryEntry {
-  // operator is the capped operator.
-  string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // seq orders the operator's entries.
-  uint64 seq = 2;
-  // cap is the cap as set.
-  PowerCap cap = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // removed_by is the remover, for a removal entry.
-  string removed_by = 4;
-  // removed_at is when it was removed.
-  google.protobuf.Timestamp removed_at = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // removal_reason is the removal's reason.
-  string removal_reason = 6;
 }

@@ -13,9 +13,10 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// The registry messages (DV2.F2-F5). Every one is signed by the module
-// authority, and every check its ValidateBasic makes is made again here
-// (DV2.R243).
+// The registry messages. Every one is signed by the module authority, and
+// every check its ValidateBasic makes is made again here, so a message run
+// without ValidateBasic (from a governance proposal) is held to the same
+// rules.
 
 func (ms msgServer) requireAuthority(signer string) error {
 	if signer != ms.k.authority {
@@ -25,10 +26,12 @@ func (ms msgServer) requireAuthority(signer string) error {
 }
 
 // RegisterDistributionType creates a type, enabled, and its type state
-// record (DV2.R20). Rejected while the module is not configured, for a start
-// day already recorded or not covered by an algorithm version (Q-4), and for
-// limit rules that are invalid alone or with the other types' (DV2.R41,
-// DV2.R42).
+// record, with last_finalized_day the day before its start day (D-3,
+// D-125). Rejected while the module is not configured, for a start day
+// already recorded or not covered by an algorithm version, when the
+// network's limit rules do not cover the type's start date or give invalid
+// figures for it, and when its reward-type limits name a reward type
+// registered for another distribution type.
 func (ms msgServer) RegisterDistributionType(ctx context.Context, msg *types.MsgRegisterDistributionType) (*types.MsgRegisterDistributionTypeResponse, error) {
 	if err := ms.requireAuthority(msg.Authority); err != nil {
 		return nil, err
@@ -67,7 +70,11 @@ func (ms msgServer) RegisterDistributionType(ctx context.Context, msg *types.Msg
 	} else if !found {
 		return nil, types.ErrAlgorithmVersionNotFound.Wrapf("no algorithm version covers start_day %s", types.DateFromDay(t.StartDay))
 	}
-	if err := ms.k.checkRewardTypeOwnership(ctx, t.Id, t.LimitRules); err != nil {
+	_, limitAmounts, err := ms.k.allocationFor(ctx, t.Id, t.StartDay)
+	if err != nil {
+		return nil, err
+	}
+	if err := ms.k.checkRewardTypeOwnership(ctx, t.Id, limitAmounts); err != nil {
 		return nil, err
 	}
 	all, err := values(ctx, ms.k.DistributionTypes)
@@ -77,15 +84,12 @@ func (ms msgServer) RegisterDistributionType(ctx context.Context, msg *types.Msg
 	if len(all) >= types.MaxDistributionTypes {
 		return nil, types.ErrInvalidDistributionType.Wrapf("%d distribution types are registered, the most allowed", len(all))
 	}
-	if err := types.CheckCrossTypeLimits(append(all, t)); err != nil {
-		return nil, err
-	}
 
 	t.RegisteredAt = sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
 	if err := ms.k.DistributionTypes.Set(ctx, t.Id, t); err != nil {
 		return nil, err
 	}
-	if err := ms.k.TypeStates.Set(ctx, t.Id, types.TypeState{DistributionType: t.Id}); err != nil {
+	if err := ms.k.TypeStates.Set(ctx, t.Id, types.TypeState{DistributionType: t.Id, LastFinalizedDay: t.StartDay - 1}); err != nil {
 		return nil, err
 	}
 	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTypeRegistered,
@@ -93,7 +97,7 @@ func (ms msgServer) RegisterDistributionType(ctx context.Context, msg *types.Msg
 	return &types.MsgRegisterDistributionTypeResponse{}, nil
 }
 
-// UpdateDistributionType replaces a type's description (DV2.R23). Whether the
+// UpdateDistributionType replaces a type's description. Whether the
 // type is enabled is not part of this message: see DisableDistributionType.
 func (ms msgServer) UpdateDistributionType(ctx context.Context, msg *types.MsgUpdateDistributionType) (*types.MsgUpdateDistributionTypeResponse, error) {
 	if err := ms.requireAuthority(msg.Authority); err != nil {
@@ -115,14 +119,12 @@ func (ms msgServer) UpdateDistributionType(ctx context.Context, msg *types.MsgUp
 }
 
 // DisableDistributionType retires a type: no new distributions of it are
-// created, and its existing ones continue (DV2.R24). Disabling an already
+// created, and its existing ones continue. Disabling an already
 // disabled type is rejected, so the message always changes something.
 //
-// It is one-way. A type that skipped days and then resumed would have holes
-// in its dates, and a distribution is approved only after the previous day's
-// is, so the first one after a hole could never be approved; a type disabled
-// before its start day ended would never get its first. There is no message
-// that enables a type.
+// It is one-way: there is no message that enables a type. A type that
+// skipped days and then resumed would have holes in its dates, which the
+// walk and the approval spacing do not expect.
 func (ms msgServer) DisableDistributionType(ctx context.Context, msg *types.MsgDisableDistributionType) (*types.MsgDisableDistributionTypeResponse, error) {
 	if err := ms.requireAuthority(msg.Authority); err != nil {
 		return nil, err
@@ -160,92 +162,32 @@ func emitTypeUpdated(ctx context.Context, t types.DistributionType) {
 		sdk.NewAttribute(types.AttributeKeyEnabled, strconv.FormatBool(t.Enabled))))
 }
 
-// AddLimitRule appends a rule to a type (DV2.R40). Its from_day must be
-// after the last recorded day, so no existing distribution's allocation can
-// change (DV2.R35 AC2), and after the type's latest rule.
-func (ms msgServer) AddLimitRule(ctx context.Context, msg *types.MsgAddLimitRule) (*types.MsgAddLimitRuleResponse, error) {
-	if err := ms.requireAuthority(msg.Authority); err != nil {
-		return nil, err
-	}
-	if err := msg.ValidateBasic(); err != nil {
-		return nil, err
-	}
-	rule, err := msg.Rule.ToLimitRule()
-	if err != nil {
-		return nil, err
-	}
-	t, err := ms.k.DistributionTypes.Get(ctx, msg.DistributionType)
-	if errors.Is(err, collections.ErrNotFound) {
-		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", msg.DistributionType)
-	}
-	if err != nil {
-		return nil, err
-	}
-	last, err := ms.k.lastSnapshotDay(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if int64(rule.FromDay) <= last {
-		return nil, types.ErrInvalidLimitRule.Wrapf("from_day %s is not after the last recorded day %s",
-			types.DateFromDay(rule.FromDay), types.DateFromDay(uint32(max(last, 0))))
-	}
-	if latest := t.LimitRules[len(t.LimitRules)-1].FromDay; rule.FromDay <= latest {
-		return nil, types.ErrInvalidLimitRule.Wrapf("from_day %s is not after the type's latest rule, from %s",
-			types.DateFromDay(rule.FromDay), types.DateFromDay(latest))
-	}
-	t.LimitRules = append(t.LimitRules, rule)
-	if err := types.ValidateDistributionType(t); err != nil {
-		return nil, err
-	}
-	if err := ms.k.checkRewardTypeOwnership(ctx, t.Id, []types.LimitRule{rule}); err != nil {
-		return nil, err
-	}
-	all, err := values(ctx, ms.k.DistributionTypes)
-	if err != nil {
-		return nil, err
-	}
-	for i := range all {
-		if all[i].Id == t.Id {
-			all[i] = t
-		}
-	}
-	if err := types.CheckCrossTypeLimits(all); err != nil {
-		return nil, err
-	}
-	if err := ms.k.DistributionTypes.Set(ctx, t.Id, t); err != nil {
-		return nil, err
-	}
-	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeLimitRuleAdded,
-		sdk.NewAttribute(types.AttributeKeyDistributionType, t.Id),
-		sdk.NewAttribute(types.AttributeKeyFromDay, types.DateFromDay(rule.FromDay))))
-	return &types.MsgAddLimitRuleResponse{}, nil
-}
-
-// checkRewardTypeOwnership rejects a limit naming a reward type registered
-// for another distribution type (DV2.R41). One not registered yet may be
-// named: reward types are registered after their type.
-func (k Keeper) checkRewardTypeOwnership(ctx context.Context, distributionType string, rules []types.LimitRule) error {
-	var storeErr error
-	err := types.ValidateRewardTypeOwnership(distributionType, rules, func(id string) (string, bool) {
-		rt, err := k.RewardTypes.Get(ctx, id)
-		if err != nil {
-			if !errors.Is(err, collections.ErrNotFound) {
-				storeErr = err
+// checkRewardTypeOwnership rejects a reward-type limit naming a reward type
+// registered for another distribution type. One not registered yet may be
+// named: reward types are registered after their type. Only registration
+// checks this; a reward type registered later may belong to any type, so
+// genesis import does not (see InitGenesis).
+func (k Keeper) checkRewardTypeOwnership(ctx context.Context, distributionType string, limitAmounts []types.RewardTypeLimitAmount) error {
+	for _, l := range limitAmounts {
+		for _, id := range l.RewardTypes {
+			rt, err := k.RewardTypes.Get(ctx, id)
+			switch {
+			case errors.Is(err, collections.ErrNotFound):
+				continue
+			case err != nil:
+				return err
 			}
-			return "", false
+			if rt.DistributionType != distributionType {
+				return types.ErrInvalidLimitRule.Wrapf("reward-type limit %q names reward type %q of distribution type %q",
+					l.Id, id, rt.DistributionType)
+			}
 		}
-		return rt.DistributionType, true
-	})
-	if storeErr != nil {
-		return storeErr
 	}
-	return err
+	return nil
 }
 
 // RegisterRewardType creates a reward type, enabled, for one registered
-// distribution type (DV2.R26). A limit of another distribution type that
-// already names the id would then cap a reward type it does not own, so that
-// is refused too.
+// distribution type (D-4).
 func (ms msgServer) RegisterRewardType(ctx context.Context, msg *types.MsgRegisterRewardType) (*types.MsgRegisterRewardTypeResponse, error) {
 	if err := ms.requireAuthority(msg.Authority); err != nil {
 		return nil, err
@@ -268,21 +210,6 @@ func (ms msgServer) RegisterRewardType(ctx context.Context, msg *types.MsgRegist
 	if !hasType {
 		return nil, types.ErrUnknownDistributionType.Wrapf("reward type %q names %q", rt.Id, rt.DistributionType)
 	}
-	all, err := values(ctx, ms.k.DistributionTypes)
-	if err != nil {
-		return nil, err
-	}
-	for _, t := range all {
-		if t.Id == rt.DistributionType {
-			continue
-		}
-		err := types.ValidateRewardTypeOwnership(t.Id, t.LimitRules, func(id string) (string, bool) {
-			return rt.DistributionType, id == rt.Id
-		})
-		if err != nil {
-			return nil, types.ErrInvalidRewardType.Wrapf("reward type %q is named in distribution type %q's limits", rt.Id, t.Id)
-		}
-	}
 	rt.RegisteredAt = sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
 	if err := ms.k.RewardTypes.Set(ctx, rt.Id, rt); err != nil {
 		return nil, err
@@ -293,7 +220,7 @@ func (ms msgServer) RegisterRewardType(ctx context.Context, msg *types.MsgRegist
 }
 
 // UpdateRewardType replaces a reward type's description, claim rule and
-// enabled flag, keeping its metadata fields (DV2.R29).
+// enabled flag, keeping its metadata fields.
 func (ms msgServer) UpdateRewardType(ctx context.Context, msg *types.MsgUpdateRewardType) (*types.MsgUpdateRewardTypeResponse, error) {
 	if err := ms.requireAuthority(msg.Authority); err != nil {
 		return nil, err
@@ -320,7 +247,7 @@ func (ms msgServer) UpdateRewardType(ctx context.Context, msg *types.MsgUpdateRe
 	return &types.MsgUpdateRewardTypeResponse{}, nil
 }
 
-// RegisterAlgorithmVersion records a version (DV2.R31): greater than every
+// RegisterAlgorithmVersion records a version (D-82, D-83): greater than every
 // registered version, activating after the last recorded day and after the
 // previous version, with a precision of 0-18 that base_decimals can hold.
 func (ms msgServer) RegisterAlgorithmVersion(ctx context.Context, msg *types.MsgRegisterAlgorithmVersion) (*types.MsgRegisterAlgorithmVersionResponse, error) {

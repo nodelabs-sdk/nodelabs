@@ -31,7 +31,7 @@ func GetTxCmd() *cobra.Command {
 
 // CmdGrantAccess grants actions: grant-access [grantee] [actions] [scopes].
 // [scopes] is a comma-delimited list of distribution type ids, or "-" for
-// the module-wide actions operator.cap.* and wallet.*.
+// the module-wide wallet.* actions.
 func CmdGrantAccess() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "grant-access [grantee] [actions] [scopes]",
