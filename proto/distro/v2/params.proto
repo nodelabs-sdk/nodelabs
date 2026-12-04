@@ -111,49 +111,47 @@ message Params {
   bool lockstep = 15;
 
   // max_voting_agents is the most ACTIVE voting-agent grants per operator
-  // (D-16).
+  // (D-16). Authorising and revoking a voting agent pay a fee, so there is
+  // no daily quota on them (Q-25).
   uint32 max_voting_agents = 16;
-  // grant_daily_quota is zero-fee grant messages per operator per UTC day,
-  // used only if grants are zero-fee (Q-25).
-  uint32 grant_daily_quota = 17;
   // vote_limit_per_round is votes per agent, per distribution and round
   // (D-20).
-  uint32 vote_limit_per_round = 18;
+  uint32 vote_limit_per_round = 17;
 
   // challenge_bond is the fixed bond posted to file a challenge (D-43). It
   // has no default. It may be left unset (an empty coin) only while no
   // distribution type is registered; one cannot be registered until it is
   // set.
-  cosmos.base.v1beta1.Coin challenge_bond = 19 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  cosmos.base.v1beta1.Coin challenge_bond = 18 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // max_open_challenges is the most OPEN or UNDER_REVIEW challenges per
   // distribution.
-  uint32 max_open_challenges = 20;
+  uint32 max_open_challenges = 19;
   // max_challenges_per_challenger is challenges per challenger per
   // distribution per round.
-  uint32 max_challenges_per_challenger = 21;
+  uint32 max_challenges_per_challenger = 20;
   // slashed_bond_destination is where slashed bonds go.
-  SlashedBondDestination slashed_bond_destination = 22;
+  SlashedBondDestination slashed_bond_destination = 21;
   // max_evidence_summary_bytes bounds an evidence summary (D-58).
-  uint32 max_evidence_summary_bytes = 23;
+  uint32 max_evidence_summary_bytes = 22;
   // max_evidence_additions bounds evidence entries added after filing
   // (D-59).
-  uint32 max_evidence_additions = 24;
+  uint32 max_evidence_additions = 23;
   // max_reason_bytes bounds every reason field.
-  uint32 max_reason_bytes = 25;
+  uint32 max_reason_bytes = 24;
 
   // reward_denom is the denom minted on claim. It has no default. It may be
   // left empty only while no distribution type is registered; one cannot be
   // registered until it is set.
-  string reward_denom = 26;
+  string reward_denom = 25;
   // max_claims_per_msg is the most items in one MsgClaim.
-  uint32 max_claims_per_msg = 27;
+  uint32 max_claims_per_msg = 26;
   // max_accounts_per_admin_msg is the most wallets in one wallet-hold or
   // release message.
-  uint32 max_accounts_per_admin_msg = 28;
+  uint32 max_accounts_per_admin_msg = 27;
   // max_finalizations_per_block is finalizations per type per block.
-  uint32 max_finalizations_per_block = 29;
+  uint32 max_finalizations_per_block = 28;
   // max_prune_per_block is records pruned per block; 0 disables pruning.
-  uint32 max_prune_per_block = 30;
+  uint32 max_prune_per_block = 29;
 }
 
 // EmissionSettings are the module-wide emission values a network sets at

@@ -20,18 +20,20 @@ func init() {
 	appmodule.Register(&modulev2.Module{}, appmodule.Provide(ProvideModule))
 }
 
-// ModuleInputs are the depinject inputs. No other keeper is needed yet.
-// LimitRules is the network's emission limits, which the app supplies
-// (D-61, D-62); without it no distribution type can be registered or
-// imported.
+// ModuleInputs are the depinject inputs. LimitRules is the network's
+// emission limits, which the app supplies (D-61, D-62); without it no
+// distribution type can be registered or imported. NetworkKeeper is
+// x/network's node registry, read by voting (D-16); without it voting-agent
+// grants and votes fail.
 type ModuleInputs struct {
 	depinject.In
 
-	Config       *modulev2.Module
-	Cdc          codec.Codec
-	StoreService store.KVStoreService
-	Logger       log.Logger
-	LimitRules   types.LimitRules `optional:"true"`
+	Config        *modulev2.Module
+	Cdc           codec.Codec
+	StoreService  store.KVStoreService
+	Logger        log.Logger
+	LimitRules    types.LimitRules    `optional:"true"`
+	NetworkKeeper types.NetworkKeeper `optional:"true"`
 }
 
 // ModuleOutputs are the depinject outputs.
@@ -43,11 +45,11 @@ type ModuleOutputs struct {
 }
 
 // ProvideModule builds the module with the app's logger, the configured
-// authority and the app's limit rules. Two gaps in the sibling modules' depinject are not repeated
+// authority, the app's limit rules and x/network's keeper. Two gaps in the sibling modules' depinject are not repeated
 // here: a logger of their own on stderr, which ignores the node's log
 // settings, and in x/license a hard-coded governance address.
 func ProvideModule(in ModuleInputs) ModuleOutputs {
-	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config), in.LimitRules)
+	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config), in.LimitRules, in.NetworkKeeper)
 	return ModuleOutputs{Module: NewAppModule(in.Cdc, k), Keeper: k}
 }
 

@@ -11,8 +11,8 @@ import (
 
 // The interfaces below are narrow and return plain values, so this module's
 // go.mod imports neither x/license nor x/network (plan section 5.3). An app
-// whose keepers do not match exactly wires a small adapter. They are declared
-// now; later stages take them in the keeper constructor.
+// whose keepers do not match exactly wires a small adapter. The keeper takes
+// NetworkKeeper from stage 3; later stages take the others.
 
 // LicenseKeeper is what distro reads from x/license. The license vote
 // weights and the per-holder cap are settings in x/license, which also keeps
@@ -44,9 +44,17 @@ type LicenseKeeper interface {
 }
 
 // NetworkKeeper is what distro reads from x/network: a node's operator and
-// whether it is active (D-16).
+// whether it is active (D-16, D-17). The keeper takes it from stage 3:
+// authorising a voting agent and every vote read it. Neither read depends on
+// how many licenses the operator holds, so a vote costs the same gas for
+// every operator.
 type NetworkKeeper interface {
+	// GetNodeOperator returns the operator a node was activated under, its
+	// node type and whether it is active. found is false for an address
+	// that was never activated.
 	GetNodeOperator(ctx context.Context, node sdk.AccAddress) (operator sdk.AccAddress, nodeType string, active bool, found bool, err error)
+	// IsActiveNodeOf reports whether node is active and was activated under
+	// operator.
 	IsActiveNodeOf(ctx context.Context, node, operator sdk.AccAddress) (bool, error)
 }
 

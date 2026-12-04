@@ -217,7 +217,10 @@ func testAdmissionAfterSignatureVerification(t *testing.T, f *appFixture) {
 // testAnteOrder (plan 8, ordering) fixes the order of the Cosmos ante chain:
 // the fee-exemption caps run before SetUpContextDecorator, MinGasPriceDecorator
 // is wrapped in the zero-fee skip, and admission runs after signature
-// verification and the sequence increment.
+// verification and the sequence increment. The distro memo decorator runs
+// after the SDK's memo check and before admission, where a refusal is
+// cheapest. (A refused vote uses no allowance wherever the decorator sits:
+// an ante failure discards every ante write.)
 func testAnteOrder(t *testing.T, f *appFixture) {
 	opts := f.app.anteHandlerOptions(f.app.GetTxConfig(), 0)
 	decs := nodelabsante.CosmosDecorators(f.queryCtx(), opts)
@@ -243,6 +246,9 @@ func testAnteOrder(t *testing.T, f *appFixture) {
 	require.Greater(t, admission, at("ante.IncrementSequenceDecorator"), names)
 	require.Less(t, caps, skip)
 	require.Less(t, caps, at("ante.DeductFeeDecorator"))
+	memo := at("ante.MemoDecorator")
+	require.Greater(t, memo, at("ante.ValidateMemoDecorator"), names)
+	require.Less(t, memo, admission, names)
 	t.Logf("cosmos ante chain: %v", names)
 }
 

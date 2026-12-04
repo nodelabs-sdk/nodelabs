@@ -30,6 +30,9 @@ const (
 	Msg_RegisterRewardType_FullMethodName       = "/distro.v2.Msg/RegisterRewardType"
 	Msg_UpdateRewardType_FullMethodName         = "/distro.v2.Msg/UpdateRewardType"
 	Msg_RegisterAlgorithmVersion_FullMethodName = "/distro.v2.Msg/RegisterAlgorithmVersion"
+	Msg_AuthorizeVotingAgent_FullMethodName     = "/distro.v2.Msg/AuthorizeVotingAgent"
+	Msg_RevokeVotingAgent_FullMethodName        = "/distro.v2.Msg/RevokeVotingAgent"
+	Msg_Vote_FullMethodName                     = "/distro.v2.Msg/Vote"
 )
 
 // MsgClient is the client API for Msg service.
@@ -75,6 +78,18 @@ type MsgClient interface {
 	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
 	// module authority (D-82, D-83).
 	RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error)
+	// AuthorizeVotingAgent authorises one of the operator's own active nodes to
+	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
+	// its own operator account. It pays a fee (Q-25).
+	AuthorizeVotingAgent(ctx context.Context, in *MsgAuthorizeVotingAgent, opts ...grpc.CallOption) (*MsgAuthorizeVotingAgentResponse, error)
+	// RevokeVotingAgent disables the operator's active grant for a node. Votes
+	// already cast stand. Signer is the operator. It pays a fee (Q-25).
+	RevokeVotingAgent(ctx context.Context, in *MsgRevokeVotingAgent, opts ...grpc.CallOption) (*MsgRevokeVotingAgentResponse, error)
+	// Vote records the operator's vote for a root, sent by one of its voting
+	// agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction
+	// may carry one vote, and its admission check counts the agent's
+	// allowance for the distribution and round (D-20).
+	Vote(ctx context.Context, in *MsgVote, opts ...grpc.CallOption) (*MsgVoteResponse, error)
 }
 
 type msgClient struct {
@@ -184,6 +199,33 @@ func (c *msgClient) RegisterAlgorithmVersion(ctx context.Context, in *MsgRegiste
 	return out, nil
 }
 
+func (c *msgClient) AuthorizeVotingAgent(ctx context.Context, in *MsgAuthorizeVotingAgent, opts ...grpc.CallOption) (*MsgAuthorizeVotingAgentResponse, error) {
+	out := new(MsgAuthorizeVotingAgentResponse)
+	err := c.cc.Invoke(ctx, Msg_AuthorizeVotingAgent_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) RevokeVotingAgent(ctx context.Context, in *MsgRevokeVotingAgent, opts ...grpc.CallOption) (*MsgRevokeVotingAgentResponse, error) {
+	out := new(MsgRevokeVotingAgentResponse)
+	err := c.cc.Invoke(ctx, Msg_RevokeVotingAgent_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) Vote(ctx context.Context, in *MsgVote, opts ...grpc.CallOption) (*MsgVoteResponse, error) {
+	out := new(MsgVoteResponse)
+	err := c.cc.Invoke(ctx, Msg_Vote_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MsgServer is the server API for Msg service.
 // All implementations must embed UnimplementedMsgServer
 // for forward compatibility
@@ -227,6 +269,18 @@ type MsgServer interface {
 	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
 	// module authority (D-82, D-83).
 	RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error)
+	// AuthorizeVotingAgent authorises one of the operator's own active nodes to
+	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
+	// its own operator account. It pays a fee (Q-25).
+	AuthorizeVotingAgent(context.Context, *MsgAuthorizeVotingAgent) (*MsgAuthorizeVotingAgentResponse, error)
+	// RevokeVotingAgent disables the operator's active grant for a node. Votes
+	// already cast stand. Signer is the operator. It pays a fee (Q-25).
+	RevokeVotingAgent(context.Context, *MsgRevokeVotingAgent) (*MsgRevokeVotingAgentResponse, error)
+	// Vote records the operator's vote for a root, sent by one of its voting
+	// agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction
+	// may carry one vote, and its admission check counts the agent's
+	// allowance for the distribution and round (D-20).
+	Vote(context.Context, *MsgVote) (*MsgVoteResponse, error)
 	mustEmbedUnimplementedMsgServer()
 }
 
@@ -266,6 +320,15 @@ func (UnimplementedMsgServer) UpdateRewardType(context.Context, *MsgUpdateReward
 }
 func (UnimplementedMsgServer) RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RegisterAlgorithmVersion not implemented")
+}
+func (UnimplementedMsgServer) AuthorizeVotingAgent(context.Context, *MsgAuthorizeVotingAgent) (*MsgAuthorizeVotingAgentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AuthorizeVotingAgent not implemented")
+}
+func (UnimplementedMsgServer) RevokeVotingAgent(context.Context, *MsgRevokeVotingAgent) (*MsgRevokeVotingAgentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeVotingAgent not implemented")
+}
+func (UnimplementedMsgServer) Vote(context.Context, *MsgVote) (*MsgVoteResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Vote not implemented")
 }
 func (UnimplementedMsgServer) mustEmbedUnimplementedMsgServer() {}
 
@@ -478,6 +541,60 @@ func _Msg_RegisterAlgorithmVersion_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_AuthorizeVotingAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgAuthorizeVotingAgent)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).AuthorizeVotingAgent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_AuthorizeVotingAgent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).AuthorizeVotingAgent(ctx, req.(*MsgAuthorizeVotingAgent))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_RevokeVotingAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgRevokeVotingAgent)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).RevokeVotingAgent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_RevokeVotingAgent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).RevokeVotingAgent(ctx, req.(*MsgRevokeVotingAgent))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_Vote_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgVote)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).Vote(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_Vote_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).Vote(ctx, req.(*MsgVote))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Msg_ServiceDesc is the grpc.ServiceDesc for Msg service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -528,6 +645,18 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RegisterAlgorithmVersion",
 			Handler:    _Msg_RegisterAlgorithmVersion_Handler,
+		},
+		{
+			MethodName: "AuthorizeVotingAgent",
+			Handler:    _Msg_AuthorizeVotingAgent_Handler,
+		},
+		{
+			MethodName: "RevokeVotingAgent",
+			Handler:    _Msg_RevokeVotingAgent_Handler,
+		},
+		{
+			MethodName: "Vote",
+			Handler:    _Msg_Vote_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

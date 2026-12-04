@@ -479,25 +479,9 @@ func NewApp(
 		app.BankKeeper,
 	)
 
-	// Fee exemption. Every module with fee-exempt msgs registers them here
-	// together with the keeper that admits them. The limits are code: the
-	// base figures and ceilings below and each module's list. Nothing is
-	// stored.
-	app.FeeExemptGate, err = feeexemptante.NewGate(
-		feeexemptante.Options{
-			BaseGas:     feeexempt.DefaultBaseGas,
-			BaseTxBytes: feeexempt.DefaultBaseTxBytes,
-			MaxGas:      FeeExemptMaxGas,
-			MaxTxBytes:  FeeExemptMaxTxBytes,
-		},
-		feeexemptante.Registration{Messages: networktypes.FeeExemptMessages(), Admission: app.NetworkKeeper},
-	)
-	if err != nil {
-		panic(fmt.Sprintf("failed to build the fee-exemption gate: %s", err))
-	}
-
-	// The distro module reads no other keeper yet: voting, tallies,
-	// challenges and claims, which do, arrive in later stages. Its module
+	// The distro module reads x/network's node registry for voting agents
+	// and votes, and is built before the fee-exemption gate, which takes it
+	// as the admission check of its zero-fee votes. Its module
 	// account (Minter, Burner) is declared in moduleAccountPermissions. It
 	// takes this app's emission limits, DistroLimitRules, validated here in
 	// full: the module asks the rules only for the dates it creates, so an
@@ -512,7 +496,26 @@ func NewApp(
 		logger,
 		authAddr,
 		DistroLimitRules,
+		app.NetworkKeeper,
 	)
+
+	// Fee exemption. Every module with fee-exempt msgs registers them here
+	// together with the keeper that admits them. The limits are code: the
+	// base figures and ceilings below and each module's list. Nothing is
+	// stored.
+	app.FeeExemptGate, err = feeexemptante.NewGate(
+		feeexemptante.Options{
+			BaseGas:     feeexempt.DefaultBaseGas,
+			BaseTxBytes: feeexempt.DefaultBaseTxBytes,
+			MaxGas:      FeeExemptMaxGas,
+			MaxTxBytes:  FeeExemptMaxTxBytes,
+		},
+		feeexemptante.Registration{Messages: networktypes.FeeExemptMessages(), Admission: app.NetworkKeeper},
+		feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(), Admission: app.DistroKeeper},
+	)
+	if err != nil {
+		panic(fmt.Sprintf("failed to build the fee-exemption gate: %s", err))
+	}
 
 	// Set up EVM keeper
 	tracer := cast.ToString(appOpts.Get(srvflags.EVMTracer))

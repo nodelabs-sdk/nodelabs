@@ -7,13 +7,14 @@ import "cosmos/msg/v1/msg.proto";
 import "cosmos_proto/cosmos.proto";
 import "distro/v2/params.proto";
 import "distro/v2/registry.proto";
+import "distro/v2/vote.proto";
 import "gogoproto/gogo.proto";
 import "google/api/annotations.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
-// Msg is the distro module's Msg service: settings, ownership, access and
-// the registries. Later stages add their messages.
+// Msg is the distro module's Msg service: settings, ownership, access, the
+// registries, voting agents and votes. Later stages add their messages.
 service Msg {
   option (cosmos.msg.v1.service) = true;
 
@@ -118,6 +119,36 @@ service Msg {
   rpc RegisterAlgorithmVersion(MsgRegisterAlgorithmVersion) returns (MsgRegisterAlgorithmVersionResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/register_algorithm_version"
+      body: "*"
+    };
+  }
+
+  // AuthorizeVotingAgent authorises one of the operator's own active nodes to
+  // vote for it (D-16, D-17). Signer is the operator; a validator signs with
+  // its own operator account. It pays a fee (Q-25).
+  rpc AuthorizeVotingAgent(MsgAuthorizeVotingAgent) returns (MsgAuthorizeVotingAgentResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/authorize_voting_agent"
+      body: "*"
+    };
+  }
+
+  // RevokeVotingAgent disables the operator's active grant for a node. Votes
+  // already cast stand. Signer is the operator. It pays a fee (Q-25).
+  rpc RevokeVotingAgent(MsgRevokeVotingAgent) returns (MsgRevokeVotingAgentResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/revoke_voting_agent"
+      body: "*"
+    };
+  }
+
+  // Vote records the operator's vote for a root, sent by one of its voting
+  // agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction
+  // may carry one vote, and its admission check counts the agent's
+  // allowance for the distribution and round (D-20).
+  rpc Vote(MsgVote) returns (MsgVoteResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/vote"
       body: "*"
     };
   }
@@ -327,3 +358,71 @@ message MsgRegisterAlgorithmVersion {
 
 // MsgRegisterAlgorithmVersionResponse is the Msg/RegisterAlgorithmVersion response type.
 message MsgRegisterAlgorithmVersionResponse {}
+
+// MsgAuthorizeVotingAgent is the Msg/AuthorizeVotingAgent request type.
+message MsgAuthorizeVotingAgent {
+  option (cosmos.msg.v1.signer) = "operator";
+  option (amino.name) = "nodelabs/x/distro/MsgAuthorizeVotingAgent";
+
+  // operator is the principal the agent votes for.
+  string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // node is a node active in x/network under operator, with no active grant.
+  string node = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// MsgAuthorizeVotingAgentResponse is the Msg/AuthorizeVotingAgent response type.
+message MsgAuthorizeVotingAgentResponse {
+  // grant_id is the new grant's id.
+  uint64 grant_id = 1;
+}
+
+// MsgRevokeVotingAgent is the Msg/RevokeVotingAgent request type.
+message MsgRevokeVotingAgent {
+  option (cosmos.msg.v1.signer) = "operator";
+  option (amino.name) = "nodelabs/x/distro/MsgRevokeVotingAgent";
+
+  // operator is the grant's operator.
+  string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // node is the node whose active grant is revoked.
+  string node = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// MsgRevokeVotingAgentResponse is the Msg/RevokeVotingAgent response type.
+message MsgRevokeVotingAgentResponse {}
+
+// MsgVote is the Msg/Vote request type (D-21). The summary, the algorithm
+// version, the chain ID, the distribution type and the day rebuild the main
+// summary leaf; with summary_proof it gives the summary root, and
+// SHA-256(0x02 || summary root || rewards_root) must equal root.
+message MsgVote {
+  option (cosmos.msg.v1.signer) = "agent";
+  option (amino.name) = "nodelabs/x/distro/MsgVote";
+
+  // agent is the voting node, with an ACTIVE grant; it signs with the node
+  // key.
+  string agent = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // distribution_type is the type's id.
+  string distribution_type = 2;
+  // day is the distribution's date, YYYY-MM-DD.
+  string day = 3;
+  // round is the distribution's current round.
+  uint32 round = 4;
+  // algorithm_version is the version active for the day (D-82).
+  uint32 algorithm_version = 5;
+  // root is the voted root, 32 bytes.
+  bytes root = 6;
+  // rewards_root is the rewards subtree root, 32 bytes.
+  bytes rewards_root = 7;
+  // summary is the main summary's values.
+  VoteSummary summary = 8 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // summary_proof is the main summary leaf's aunts, 32 bytes each, at
+  // position 0 of a summary subtree of 1 + extra_leaf_count leaves, from the
+  // leaf's level up.
+  repeated bytes summary_proof = 9;
+  // implementation is the app implementation and version that calculated
+  // the root (Q-27).
+  Implementation implementation = 10 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// MsgVoteResponse is the Msg/Vote response type.
+message MsgVoteResponse {}

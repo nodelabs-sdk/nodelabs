@@ -56,7 +56,9 @@ var (
 	ErrGrantNotFound          = errors.Register(ModuleName, 1129, "grant not found")
 	ErrNotGrantOwner          = errors.Register(ModuleName, 1130, "grant belongs to another operator")
 	ErrGrantAlreadyDisabled   = errors.Register(ModuleName, 1131, "grant already disabled")
-	ErrGrantQuotaExceeded     = errors.Register(ModuleName, 1132, "daily grant quota exceeded")
+	// ErrGrantQuotaExceeded is used only if grants become zero-fee (Q-25).
+	// They pay a fee in the first release.
+	ErrGrantQuotaExceeded = errors.Register(ModuleName, 1132, "daily grant quota exceeded")
 
 	// Votes (D-14 to D-21).
 	ErrWrongRound            = errors.Register(ModuleName, 1133, "wrong round")
@@ -117,4 +119,10 @@ var (
 	ErrWalletOnHold       = errors.Register(ModuleName, 1177, "wallet on hold")
 	ErrWalletHoldNotFound = errors.Register(ModuleName, 1178, "wallet hold not found")
 	ErrTooManyAccounts    = errors.Register(ModuleName, 1179, "too many accounts")
+
+	// ErrInvalidVote is added to the design's catalogue, which names no error
+	// for a vote whose fields are malformed: a root or hash that is not 32
+	// bytes, an amount outside 0 to 2^256 - 1, too many or repeated reward
+	// types, a negative snapshot height or too many extra leaves.
+	ErrInvalidVote = errors.Register(ModuleName, 1180, "invalid vote")
 )

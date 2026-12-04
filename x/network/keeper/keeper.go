@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"errors"
 
 	"github.com/cosmos/cosmos-sdk/codec"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -204,6 +205,37 @@ func (k Keeper) IsActiveNode(ctx context.Context, nodeAddr string) (types.Node, 
 		return types.Node{}, false, nil
 	}
 	return node, node.Status == types.NodeActive, nil
+}
+
+// GetNodeOperator returns the operator a node was activated under, its node
+// type, whether it is active, and whether it was ever activated. It reads
+// the node record only: nothing about the operator's licenses, so its cost
+// does not depend on what the operator holds. x/distro uses it to check a
+// voting-agent grant.
+func (k Keeper) GetNodeOperator(ctx context.Context, node sdk.AccAddress) (sdk.AccAddress, string, bool, bool, error) {
+	n, err := k.Nodes.Get(ctx, node.String())
+	if errors.Is(err, collections.ErrNotFound) {
+		return nil, "", false, false, nil
+	}
+	if err != nil {
+		return nil, "", false, false, err
+	}
+	operator, err := sdk.AccAddressFromBech32(n.Operator)
+	if err != nil {
+		return nil, "", false, false, err
+	}
+	return operator, n.Type, n.Status == types.NodeActive, true, nil
+}
+
+// IsActiveNodeOf reports whether node is active and was activated under
+// operator. Like GetNodeOperator it reads the node record only. x/distro
+// uses it to check a vote's agent.
+func (k Keeper) IsActiveNodeOf(ctx context.Context, node, operator sdk.AccAddress) (bool, error) {
+	got, _, active, found, err := k.GetNodeOperator(ctx, node)
+	if err != nil || !found {
+		return false, err
+	}
+	return active && got.Equals(operator), nil
 }
 
 // EnsureOperatorLicensed rejects operators that hold no active license of any

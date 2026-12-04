@@ -17,6 +17,7 @@ import (
 
 	"github.com/nodelabs-sdk/nodelabs/feeexempt"
 	feeexemptante "github.com/nodelabs-sdk/nodelabs/feeexempt/ante"
+	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 	licensetest "github.com/nodelabs-sdk/nodelabs/x/license/testutil/keeper"
 	networkkeeper "github.com/nodelabs-sdk/nodelabs/x/network/keeper"
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
@@ -267,6 +268,7 @@ func (f *appFixture) liftLimits(t *testing.T) func() {
 	lifted, err := feeexemptante.NewGate(
 		feeexemptante.Options{BaseGas: 100_000_000, BaseTxBytes: 10_000_000},
 		feeexemptante.Registration{Messages: networktypes.FeeExemptMessages(), Admission: f.app.NetworkKeeper},
+		feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(), Admission: f.app.DistroKeeper},
 	)
 	require.NoError(t, err)
 	*f.app.FeeExemptGate = *lifted

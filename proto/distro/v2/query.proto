@@ -8,14 +8,16 @@ import "cosmos_proto/cosmos.proto";
 import "distro/v2/distribution.proto";
 import "distro/v2/params.proto";
 import "distro/v2/registry.proto";
+import "distro/v2/vote.proto";
 import "gogoproto/gogo.proto";
 import "google/api/annotations.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
 // Query is the distro module's query service: params, access, emission
-// settings, the registries, snapshots, distributions and allocations. Later
-// stages add theirs. Every day in a request is a YYYY-MM-DD date; records
+// settings, the registries, snapshots, distributions, allocations, voting
+// agents, votes, root summaries and vote allowances. Later stages add
+// theirs. Every day in a request is a YYYY-MM-DD date; records
 // in a response hold Unix day numbers (P-8).
 service Query {
   // Params queries the module parameters, including the owner.
@@ -128,6 +130,41 @@ service Query {
   // type, with its snapshot height and whether it is paused.
   rpc VotingDistributions(QueryVotingDistributionsRequest) returns (QueryVotingDistributionsResponse) {
     option (google.api.http).get = "/nodelabs/distro/voting_distributions";
+  }
+
+  // VotingAgent queries a node's ACTIVE voting-agent grant (D-16).
+  rpc VotingAgent(QueryVotingAgentRequest) returns (QueryVotingAgentResponse) {
+    option (google.api.http).get = "/nodelabs/distro/voting_agents/{node}";
+  }
+
+  // VotingAgents queries an operator's voting-agent grants, ACTIVE and
+  // DISABLED, in grant id order.
+  rpc VotingAgents(QueryVotingAgentsRequest) returns (QueryVotingAgentsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/operators/{operator}/voting_agents";
+  }
+
+  // Vote queries an operator's vote on a distribution, and whether it still
+  // counts: a vote from an earlier round does not.
+  rpc Vote(QueryVoteRequest) returns (QueryVoteResponse) {
+    option (google.api.http).get = "/nodelabs/distro/votes/{distribution_type}/{day}/{operator}";
+  }
+
+  // Votes queries the full vote records of a distribution, optionally of one
+  // round, root or implementation id, for analysis off chain.
+  rpc Votes(QueryVotesRequest) returns (QueryVotesResponse) {
+    option (google.api.http).get = "/nodelabs/distro/votes/{distribution_type}/{day}";
+  }
+
+  // RootSummaries queries the summaries of the roots voted for on a
+  // distribution in a round, by default its current round.
+  rpc RootSummaries(QueryRootSummariesRequest) returns (QueryRootSummariesResponse) {
+    option (google.api.http).get = "/nodelabs/distro/root_summaries/{distribution_type}/{day}";
+  }
+
+  // VoteAllowance queries how much of its zero-fee vote allowance an agent
+  // has used on a distribution in its current round, and the limit (D-20).
+  rpc VoteAllowance(QueryVoteAllowanceRequest) returns (QueryVoteAllowanceResponse) {
+    option (google.api.http).get = "/nodelabs/distro/vote_allowance/{distribution_type}/{day}/{agent}";
   }
 }
 
@@ -446,4 +483,121 @@ message QueryVotingDistributionsResponse {
   repeated VotingDistribution distributions = 1 [(gogoproto.nullable) = false];
   // pagination is the page response.
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryVotingAgentRequest is the request type for Query/VotingAgent.
+message QueryVotingAgentRequest {
+  // node is the node address.
+  string node = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// QueryVotingAgentResponse is the response type for Query/VotingAgent.
+message QueryVotingAgentResponse {
+  // grant is the node's ACTIVE grant.
+  VotingAgentGrant grant = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryVotingAgentsRequest is the request type for Query/VotingAgents.
+message QueryVotingAgentsRequest {
+  // operator is the operator address.
+  string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 2;
+}
+
+// QueryVotingAgentsResponse is the response type for Query/VotingAgents.
+message QueryVotingAgentsResponse {
+  // grants are the operator's grants, in grant id order.
+  repeated VotingAgentGrant grants = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryVoteRequest is the request type for Query/Vote.
+message QueryVoteRequest {
+  // distribution_type is the type.
+  string distribution_type = 1;
+  // day is the date, YYYY-MM-DD.
+  string day = 2;
+  // operator is the operator address.
+  string operator = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// QueryVoteResponse is the response type for Query/Vote.
+message QueryVoteResponse {
+  // vote is the operator's latest vote.
+  Vote vote = 1 [(gogoproto.nullable) = false];
+  // current_round is the distribution's round.
+  uint32 current_round = 2;
+  // counts is whether the vote is from the current round. A vote from an
+  // earlier round no longer counts.
+  bool counts = 3;
+}
+
+// QueryVotesRequest is the request type for Query/Votes. Every filter is
+// optional.
+message QueryVotesRequest {
+  // distribution_type is the type.
+  string distribution_type = 1;
+  // day is the date, YYYY-MM-DD.
+  string day = 2;
+  // round, when not 0, selects votes cast in that round.
+  uint32 round = 3;
+  // root, when set, selects votes for that root.
+  bytes root = 4;
+  // implementation_id, when set, selects votes from that implementation.
+  string implementation_id = 5;
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 6;
+}
+
+// QueryVotesResponse is the response type for Query/Votes.
+message QueryVotesResponse {
+  // votes are the vote records, in operator address order.
+  repeated Vote votes = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryRootSummariesRequest is the request type for Query/RootSummaries.
+message QueryRootSummariesRequest {
+  // distribution_type is the type.
+  string distribution_type = 1;
+  // day is the date, YYYY-MM-DD.
+  string day = 2;
+  // round, when not 0, selects that round; 0 selects the current round.
+  uint32 round = 3;
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 4;
+}
+
+// QueryRootSummariesResponse is the response type for Query/RootSummaries.
+message QueryRootSummariesResponse {
+  // round is the round queried.
+  uint32 round = 1;
+  // root_summaries are the round's root summaries, in root order.
+  repeated RootSummary root_summaries = 2 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 3;
+}
+
+// QueryVoteAllowanceRequest is the request type for Query/VoteAllowance.
+message QueryVoteAllowanceRequest {
+  // distribution_type is the type.
+  string distribution_type = 1;
+  // day is the date, YYYY-MM-DD.
+  string day = 2;
+  // agent is the voting node.
+  string agent = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// QueryVoteAllowanceResponse is the response type for Query/VoteAllowance.
+message QueryVoteAllowanceResponse {
+  // round is the distribution's current round.
+  uint32 round = 1;
+  // used is the zero-fee votes the agent's admission let through in the
+  // round.
+  uint32 used = 2;
+  // limit is the allowance: vote_limit_per_round.
+  uint32 limit = 3;
 }

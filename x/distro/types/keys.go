@@ -79,6 +79,10 @@ var (
 	TypeStatesPrefix        = collections.NewPrefix(11)
 	RewardTypesPrefix       = collections.NewPrefix(12)
 	AlgorithmVersionsPrefix = collections.NewPrefix(13)
+	// RewardTypesByDistributionTypePrefix indexes reward types by their
+	// distribution type, so a vote checks each of its reward types with one
+	// small read and registration counts a type's reward types.
+	RewardTypesByDistributionTypePrefix = collections.NewPrefix(14)
 
 	// Snapshots and distributions. Distributions have no secondary index:
 	// due work is found by walking each type's dates (D-125).
@@ -98,6 +102,13 @@ var (
 	VotingAgentGrantsPrefix = collections.NewPrefix(40)
 	ActiveGrantByNodePrefix = collections.NewPrefix(41)
 	GrantsByOperatorPrefix  = collections.NewPrefix(42)
+	// ActiveGrantsByOperatorPrefix indexes (operator, grant id) for ACTIVE
+	// grants only, so counting an operator's agents is bounded by
+	// max_voting_agents however many grants it has had.
+	ActiveGrantsByOperatorPrefix = collections.NewPrefix(43)
+	// NodesGrantedByOperatorPrefix indexes (operator, node) for every grant,
+	// so a revoke tells "already disabled" from "no grant" with one read.
+	NodesGrantedByOperatorPrefix = collections.NewPrefix(44)
 
 	// Challenges.
 	ChallengesPrefix               = collections.NewPrefix(50)
@@ -113,6 +124,9 @@ var (
 
 // Short aliases for generated enum constants.
 const (
+	GrantActive   = GrantStatus_GRANT_STATUS_ACTIVE
+	GrantDisabled = GrantStatus_GRANT_STATUS_DISABLED
+
 	StatusWaiting   = DistributionStatus_DISTRIBUTION_STATUS_WAITING
 	StatusVoting    = DistributionStatus_DISTRIBUTION_STATUS_VOTING
 	StatusApproved  = DistributionStatus_DISTRIBUTION_STATUS_APPROVED

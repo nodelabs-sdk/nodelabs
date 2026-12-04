@@ -7,6 +7,7 @@ import (
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt"
 )
 
 var (
@@ -21,7 +22,68 @@ var (
 	_ sdk.Msg = &MsgRegisterRewardType{}
 	_ sdk.Msg = &MsgUpdateRewardType{}
 	_ sdk.Msg = &MsgRegisterAlgorithmVersion{}
+	_ sdk.Msg = &MsgAuthorizeVotingAgent{}
+	_ sdk.Msg = &MsgRevokeVotingAgent{}
+	_ sdk.Msg = &MsgVote{}
 )
+
+// The vote's fee-exempt figures (D-19, D-131): MaxGas and MaxBytes are the
+// costliest valid vote, measured in a real block by the app's measurement
+// test (app/distro_vote_measure_test.go, TestDistroVoteMeasure), plus the
+// headroom rule. The costliest vote carries the longest summary proof
+// (MaxSummaryProofAunts aunts) and the most reward-type totals
+// (MaxVoteRewardTypeTotals), each with a 64-byte reward type id and an amount
+// of (2^256 - 1) / 32, to a distribution whose stored limits and registry
+// records are at their largest. The figures are consensus rules: changing one takes a
+// coordinated chain upgrade (D-130).
+const (
+	// voteGas is the gas of the costliest vote transaction less the
+	// measured base gas (feeexempt.MeasuredBaseGas), from the app's
+	// TestDistroVoteMeasure.
+	voteGas uint64 = 388_224
+	// voteBytes is the size of the largest vote transaction less the
+	// measured base size (feeexempt.MeasuredBaseTxBytes), from the same
+	// test.
+	voteBytes uint64 = 6_221
+	// voteMaxPerTx is one vote per zero-fee transaction (D-131). A
+	// transaction that pays a fee may carry several (P-15).
+	voteMaxPerTx = 1
+)
+
+// MeasuredVoteGas and MeasuredVoteBytes are the measurements behind the
+// vote's figures, for the measurement test to compare with.
+const (
+	MeasuredVoteGas   = voteGas
+	MeasuredVoteBytes = voteBytes
+)
+
+// FeeExemptMessages returns this module's fee-exempt messages, for building
+// an app's fee-exemption gate together with Keeper.AdmitFeeExempt: MsgVote
+// only. Authorising and revoking a voting agent pay a fee (Q-25).
+func FeeExemptMessages() []feeexempt.Message {
+	return []feeexempt.Message{{
+		TypeURL:  sdk.MsgTypeURL(&MsgVote{}),
+		MaxGas:   feeexempt.WithHeadroom(voteGas, feeexempt.GasUnit),
+		MaxBytes: feeexempt.WithHeadroom(voteBytes, feeexempt.BytesUnit),
+		MaxPerTx: voteMaxPerTx,
+	}}
+}
+
+// ValidateBasic checks both addresses.
+func (m *MsgAuthorizeVotingAgent) ValidateBasic() error {
+	if err := ValidateAddress("operator", m.Operator); err != nil {
+		return err
+	}
+	return ValidateAddress("node", m.Node)
+}
+
+// ValidateBasic checks both addresses.
+func (m *MsgRevokeVotingAgent) ValidateBasic() error {
+	if err := ValidateAddress("operator", m.Operator); err != nil {
+		return err
+	}
+	return ValidateAddress("node", m.Node)
+}
 
 // ValidateBasic checks the signer and the params.
 func (m *MsgUpdateParams) ValidateBasic() error {

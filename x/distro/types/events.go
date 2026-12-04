@@ -26,6 +26,17 @@ const (
 	// EventTypeDistributionOpened is EventDistributionOpened, a block-level
 	// event: voting opened, with the new round and approve_after.
 	EventTypeDistributionOpened = "distribution_opened"
+	// EventTypeVote is EventVote: a vote is recorded, with the operator's
+	// previous root in the same distribution, if any.
+	EventTypeVote = "vote"
+	// EventTypeSnapshotHeightMismatch is EventSnapshotHeightMismatch: a
+	// recorded vote states a snapshot height other than the recorded one, so
+	// its root can never be approved (D-5).
+	EventTypeSnapshotHeightMismatch = "snapshot_height_mismatch"
+	// EventTypeVotingAgentAuthorized is EventVotingAgentAuthorized.
+	EventTypeVotingAgentAuthorized = "voting_agent_authorized"
+	// EventTypeVotingAgentRevoked is EventVotingAgentRevoked.
+	EventTypeVotingAgentRevoked = "voting_agent_revoked"
 
 	// AttributeKeySigner is the message signer.
 	AttributeKeySigner = "signer"
@@ -60,4 +71,25 @@ const (
 	AttributeKeyStatus       = "status"
 	AttributeKeyApproveAfter = "approve_after"
 	AttributeKeyAllocation   = "allocation"
+	// AttributeKeyOperator, AttributeKeyAgent and AttributeKeyNode are
+	// addresses: the principal a vote or grant is for, the node that sent a
+	// vote, and the node a grant names.
+	AttributeKeyOperator = "operator"
+	AttributeKeyAgent    = "agent"
+	AttributeKeyNode     = "node"
+	// AttributeKeyGrantID is a voting-agent grant's id.
+	AttributeKeyGrantID = "grant_id"
+	// AttributeKeyRoot and AttributeKeyPreviousRoot are roots in hex. The
+	// previous root is empty on an operator's first vote in a distribution.
+	AttributeKeyRoot         = "root"
+	AttributeKeyPreviousRoot = "previous_root"
+	// AttributeKeyAlgorithmVersion is the version a vote states.
+	AttributeKeyAlgorithmVersion = "algorithm_version"
+	// AttributeKeyImplementationID and AttributeKeyImplementationVersion are
+	// a vote's implementation: its id, and major.minor.patch.
+	AttributeKeyImplementationID      = "implementation_id"
+	AttributeKeyImplementationVersion = "implementation_version"
+	// AttributeKeyVoteSnapshotHeight is the snapshot height a vote states;
+	// AttributeKeySnapshotHeight is the recorded one.
+	AttributeKeyVoteSnapshotHeight = "vote_snapshot_height"
 )

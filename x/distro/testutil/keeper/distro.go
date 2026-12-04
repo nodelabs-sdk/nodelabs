@@ -29,7 +29,8 @@ import (
 
 // Fixture is a distro keeper with a fresh authority. No owner is set. Store
 // is the multistore under Ctx, for tests that trace store access. Rules is
-// the limit rules the keeper was given; a test may change them.
+// the limit rules the keeper was given; a test may change them. Network is
+// the node registry the keeper reads for voting.
 type Fixture struct {
 	Keeper    keeper.Keeper
 	Ctx       sdk.Context
@@ -37,6 +38,7 @@ type Fixture struct {
 	Cdc       codec.Codec
 	Store     storetypes.CommitMultiStore
 	Rules     *Rules
+	Network   *Network
 }
 
 // DefaultCycleAmount is the cycle amount of DefaultRule: 365,000 base units
@@ -111,7 +113,8 @@ func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
 	types.RegisterInterfaces(registry)
 	cdc := codec.NewProtoCodec(registry)
 	authority := sample.AccAddress()
-	k := keeper.NewKeeper(cdc, runtime.NewKVStoreService(key), log.NewNopLogger(), authority, rules)
+	network := NewNetwork()
+	k := keeper.NewKeeper(cdc, runtime.NewKVStoreService(key), log.NewNopLogger(), authority, rules, network)
 	ctx := sdk.NewContext(ms, tmproto.Header{}, false, log.NewNopLogger())
-	return &Fixture{Keeper: k, Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms}
+	return &Fixture{Keeper: k, Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms, Network: network}
 }

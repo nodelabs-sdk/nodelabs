@@ -203,7 +203,9 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
   # with no default (challenge_bond, reward_denom), base_decimals, algorithm
   # version 1 and the two types this binary's limit rules cover
   # (app/distro_limits.go), network and staking, each with its type state
-  # record. The emission limits are in the binary, not in genesis; a type's
+  # record, and reward types for each so votes can carry totals (the staking
+  # ones are those its reward-type limits name). The emission limits are in
+  # the binary, not in genesis; a type's
   # start day must not be before the genesis day or before the rules begin
   # (2025-03-29), and base_decimals must be 18, the decimals the rules are
   # written in: genesis import refuses any other value.
@@ -213,6 +215,14 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
   GENESIS_TIME_VALUE=$(jq -r '.genesis_time' "$GENESIS")
   DISTRO_START_DAY=$(jq -r '.genesis_time | sub("\\.[0-9]+"; "") | fromdateiso8601 / 86400 | floor' "$GENESIS")
   jq --arg owner "$LICENSES_OWNER" --arg denom "$DENOM" --arg time "$GENESIS_TIME_VALUE" --argjson start "$DISTRO_START_DAY" '
+    def reward_type($id; $type): {
+      "id": $id,
+      "distribution_type": $type,
+      "description": ("Local testnet " + $id + " rewards"),
+      "claim_rule": {"kind": "CLAIM_RULE_KIND_NONE"},
+      "enabled": true,
+      "registered_at": $time
+    };
     def distro_type($id): {
       "id": $id,
       "description": ("Local testnet " + $id + " rewards"),
@@ -233,6 +243,13 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
         "registered_time": $time
       }]
     | .app_state["distro"]["distribution_types"] = [distro_type("network"), distro_type("staking")]
+    | .app_state["distro"]["reward_types"] = [
+        reward_type("network.node.lite"; "network"),
+        reward_type("network.node.trust"; "network"),
+        reward_type("staking.delegator"; "staking"),
+        reward_type("staking.extended.delegator"; "staking"),
+        reward_type("staking.validator"; "staking")
+      ]
     | .app_state["distro"]["type_states"] = [
         {"distribution_type": "network", "last_finalized_day": ($start - 1)},
         {"distribution_type": "staking", "last_finalized_day": ($start - 1)}

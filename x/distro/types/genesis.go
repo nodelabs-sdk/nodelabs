@@ -24,9 +24,10 @@ func DefaultGenesis() *GenesisState {
 }
 
 // Validate checks the genesis state: params, grants, emission settings,
-// module totals, the registries, the block-processing singletons, snapshots
-// and distributions. Distributions are imported only while WAITING or VOTING,
-// the statuses this stage creates; the lifecycle collections are imported by
+// module totals, the registries, the block-processing singletons, snapshots,
+// distributions, voting-agent grants, votes, root summaries and vote
+// counters. Distributions are imported only while WAITING or VOTING, the
+// statuses created so far; the other lifecycle collections are imported by
 // the stage that owns them, and until then a non-empty list is rejected
 // rather than silently dropped. Whether the network's limit rules cover each
 // type is checked by InitGenesis, which has the rules.
@@ -105,6 +106,7 @@ func (gs GenesisState) Validate() error {
 	}
 
 	seenRewardTypes := map[string]struct{}{}
+	rewardTypesPerType := map[string]int{}
 	for _, rt := range gs.RewardTypes {
 		if err := ValidateRewardType(rt); err != nil {
 			return err
@@ -116,6 +118,9 @@ func (gs GenesisState) Validate() error {
 			return ErrRewardTypeExists.Wrapf("reward type %q listed twice", rt.Id)
 		}
 		seenRewardTypes[rt.Id] = struct{}{}
+		if rewardTypesPerType[rt.DistributionType]++; rewardTypesPerType[rt.DistributionType] > MaxRewardTypesPerDistributionType {
+			return ErrInvalidRewardType.Wrapf("distribution type %q has more than %d reward types", rt.DistributionType, MaxRewardTypesPerDistributionType)
+		}
 	}
 
 	if err := accesstypes.ValidateGrants(gs.Grants); err != nil {
@@ -147,6 +152,9 @@ func (gs GenesisState) Validate() error {
 	if err := gs.validateDistributions(typesByID, snapshots); err != nil {
 		return err
 	}
+	if err := gs.validateVoting(typesByID); err != nil {
+		return err
+	}
 
 	// A slice, not a map: when several lists are non-empty the error always
 	// names the first in this order.
@@ -154,10 +162,8 @@ func (gs GenesisState) Validate() error {
 		name string
 		n    int
 	}{
-		{"distribution_rounds", len(gs.DistributionRounds)}, {"votes", len(gs.Votes)},
-		{"root_summaries", len(gs.RootSummaries)}, {"root_tallies", len(gs.RootTallies)},
-		{"vote_counters", len(gs.VoteCounters)}, {"vote_limit_raises", len(gs.VoteLimitRaises)},
-		{"voting_agent_grants", len(gs.VotingAgentGrants)}, {"challenges", len(gs.Challenges)},
+		{"distribution_rounds", len(gs.DistributionRounds)}, {"root_tallies", len(gs.RootTallies)},
+		{"vote_limit_raises", len(gs.VoteLimitRaises)}, {"challenges", len(gs.Challenges)},
 		{"challenge_supports", len(gs.ChallengeSupports)}, {"wallet_holds", len(gs.WalletHolds)},
 		{"wallet_hold_history", len(gs.WalletHoldHistory)}, {"claim_bitmaps", len(gs.ClaimBitmaps)},
 	} {

@@ -20,10 +20,10 @@ import (
 
 // Keeper is the distro keeper. It holds the settings, access, emission
 // settings, module totals, the registries, the block-processing singletons,
-// snapshots and distributions, and the network's limit rules. Later stages
-// add the other lifecycle collections under the prefixes numbered in
-// types/keys.go, and the other modules' keepers declared in
-// types/expected_keepers.go.
+// snapshots and distributions, voting-agent grants and votes, the network's
+// limit rules and x/network's keeper. Later stages add the other lifecycle
+// collections under the prefixes numbered in types/keys.go, and the other
+// modules' keepers declared in types/expected_keepers.go.
 type Keeper struct {
 	cdc    codec.BinaryCodec
 	logger log.Logger
@@ -44,6 +44,9 @@ type Keeper struct {
 	TypeStates        collections.Map[string, types.TypeState]
 	RewardTypes       collections.Map[string, types.RewardType]
 	AlgorithmVersions collections.Map[uint32, types.AlgorithmVersion]
+	// RewardTypesByDistributionType indexes (distribution type, reward type)
+	// for every reward type. Reward types are never removed.
+	RewardTypesByDistributionType collections.KeySet[collections.Pair[string, string]]
 
 	Snapshots collections.Map[uint32, types.Snapshot]
 	// Distributions is keyed by (type, day). There is no secondary index:
@@ -51,16 +54,40 @@ type Keeper struct {
 	// finalized date (D-125), and queries by status scan a type's dates.
 	Distributions collections.Map[collections.Pair[string, uint32], types.Distribution]
 
-	authority  string
-	limitRules types.LimitRules
+	// Votes is keyed by (type, day, operator): one vote per operator per
+	// distribution, replaced by its next (D-14, D-15).
+	Votes collections.Map[collections.Triple[string, uint32, string], types.Vote]
+	// RootSummaries is keyed by (type, day, round, root).
+	RootSummaries collections.Map[collections.Quad[string, uint32, uint32, []byte], types.RootSummary]
+	// VoteCounters is keyed by (type, day, round, agent) (D-20).
+	VoteCounters collections.Map[collections.Quad[string, uint32, uint32, string], types.VoteCounter]
+
+	// VotingAgentGrants is keyed by grant id. Grants are never removed: a
+	// revoked one is kept as DISABLED (D-16).
+	VotingAgentGrants collections.Map[uint64, types.VotingAgentGrant]
+	// ActiveGrantByNode maps a node to its one ACTIVE grant.
+	ActiveGrantByNode collections.Map[string, uint64]
+	// GrantsByOperator indexes (operator, grant id) for every grant.
+	GrantsByOperator collections.KeySet[collections.Pair[string, uint64]]
+	// ActiveGrantsByOperator indexes (operator, grant id) for ACTIVE grants:
+	// at most max_voting_agents per operator.
+	ActiveGrantsByOperator collections.KeySet[collections.Pair[string, uint64]]
+	// NodesGrantedByOperator indexes (operator, node) for every grant.
+	NodesGrantedByOperator collections.KeySet[collections.Pair[string, string]]
+
+	authority     string
+	limitRules    types.LimitRules
+	networkKeeper types.NetworkKeeper
 }
 
 // NewKeeper builds the keeper. An empty authority defaults to the governance
 // module account; depinject passes the configured one. limitRules is the
 // network's emission limits (D-61, D-62). It may be nil only on a chain that
 // never registers a distribution type: registration, genesis with a type and
-// distribution creation all fail without it.
-func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string, limitRules types.LimitRules) Keeper {
+// distribution creation all fail without it. networkKeeper is x/network's
+// keeper. It may be nil only on a chain with no voting: authorising a voting
+// agent and voting fail without it.
+func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string, limitRules types.LimitRules, networkKeeper types.NetworkKeeper) Keeper {
 	if authority == "" {
 		authority = authtypes.NewModuleAddress(govtypes.ModuleName).String()
 	}
@@ -90,13 +117,32 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		TypeStates:        collections.NewMap(sb, types.TypeStatesPrefix, "type_states", collections.StringKey, codec.CollValue[types.TypeState](cdc)),
 		RewardTypes:       collections.NewMap(sb, types.RewardTypesPrefix, "reward_types", collections.StringKey, codec.CollValue[types.RewardType](cdc)),
 		AlgorithmVersions: collections.NewMap(sb, types.AlgorithmVersionsPrefix, "algorithm_versions", collections.Uint32Key, codec.CollValue[types.AlgorithmVersion](cdc)),
+		RewardTypesByDistributionType: collections.NewKeySet(sb, types.RewardTypesByDistributionTypePrefix, "reward_types_by_distribution_type",
+			collections.PairKeyCodec(collections.StringKey, collections.StringKey)),
 
 		Snapshots: collections.NewMap(sb, types.SnapshotsPrefix, "snapshots", collections.Uint32Key, codec.CollValue[types.Snapshot](cdc)),
 		Distributions: collections.NewMap(sb, types.DistributionsPrefix, "distributions",
 			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key), codec.CollValue[types.Distribution](cdc)),
 
-		authority:  authority,
-		limitRules: limitRules,
+		Votes: collections.NewMap(sb, types.VotesPrefix, "votes",
+			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.StringKey), codec.CollValue[types.Vote](cdc)),
+		RootSummaries: collections.NewMap(sb, types.RootSummariesPrefix, "root_summaries",
+			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.BytesKey), codec.CollValue[types.RootSummary](cdc)),
+		VoteCounters: collections.NewMap(sb, types.VoteCountersPrefix, "vote_counters",
+			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.StringKey), codec.CollValue[types.VoteCounter](cdc)),
+
+		VotingAgentGrants: collections.NewMap(sb, types.VotingAgentGrantsPrefix, "voting_agent_grants", collections.Uint64Key, codec.CollValue[types.VotingAgentGrant](cdc)),
+		ActiveGrantByNode: collections.NewMap(sb, types.ActiveGrantByNodePrefix, "active_grant_by_node", collections.StringKey, collections.Uint64Value),
+		GrantsByOperator: collections.NewKeySet(sb, types.GrantsByOperatorPrefix, "grants_by_operator",
+			collections.PairKeyCodec(collections.StringKey, collections.Uint64Key)),
+		ActiveGrantsByOperator: collections.NewKeySet(sb, types.ActiveGrantsByOperatorPrefix, "active_grants_by_operator",
+			collections.PairKeyCodec(collections.StringKey, collections.Uint64Key)),
+		NodesGrantedByOperator: collections.NewKeySet(sb, types.NodesGrantedByOperatorPrefix, "nodes_granted_by_operator",
+			collections.PairKeyCodec(collections.StringKey, collections.StringKey)),
+
+		authority:     authority,
+		limitRules:    limitRules,
+		networkKeeper: networkKeeper,
 	}
 	schema, err := sb.Build()
 	if err != nil {
@@ -230,4 +276,35 @@ func (k Keeper) activeAlgorithmVersion(ctx context.Context, day uint32) (v types
 		return false, nil
 	})
 	return v, found, err
+}
+
+// isActiveVersion reports whether version is the algorithm version active
+// for day (D-83): it activates on or before day, and the next version, if
+// any, activates after day. It reads at most two records, whatever the
+// number of versions, so a vote's cost does not grow with them.
+func (k Keeper) isActiveVersion(ctx context.Context, version, day uint32) (bool, error) {
+	v, err := k.AlgorithmVersions.Get(ctx, version)
+	if errors.Is(err, collections.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// A version not yet activated is refused without reading the next one.
+	if !types.VersionActivated(v, day) {
+		return false, nil
+	}
+	it, err := k.AlgorithmVersions.Iterate(ctx, new(collections.Range[uint32]).StartExclusive(version))
+	if err != nil {
+		return false, err
+	}
+	defer it.Close()
+	if !it.Valid() {
+		return types.VersionActiveFor(v, nil, day), nil
+	}
+	next, err := it.Value()
+	if err != nil {
+		return false, err
+	}
+	return types.VersionActiveFor(v, &next, day), nil
 }
