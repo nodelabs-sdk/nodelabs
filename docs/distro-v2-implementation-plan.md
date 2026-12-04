@@ -1,478 +1,427 @@
-# Distro V2 (`x/distro`) — implementation plan
+# Distro Module (`x/distro`) — implementation plan
 
-*Status: draft for review, revision 8, 2026-12-02. Nothing here is decided unless section 2 says so.*
+*Status: draft for review, revision 12, 2026-12-04. Revision 11 rewrote the plan against the current design. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Nothing here is decided unless section 3 says so.*
 
-This is the build plan for the new `distro` module in this repository. It covers how the module is laid out here, the order it gets built in, what has to change in the other modules, and the questions that need an answer before each stage starts.
+This is the build plan for the `distro` module in this repository: what is built, what has to change in it, the order the rest gets built in, what the other modules must provide, and the questions that need an answer before each stage.
 
-It does not restate the design. The design lives in AppStudio (Blockchain Platform workspace, Node Labs SDK, feature F-3 *Distro Module (V2)*). The **Plan** and **Plan Requirements** documents are the source, and they supersede the older Specification reference, Needs and Scenarios documents where those differ. IDs such as `DV2.F9`, `DV2.R82`, `O-38`, `D-234` and `S-10` point into those documents.
-
-Revision 2 was checked against every design document (section 13 says how). The main changes from revision 1: the stages were reshaped because lifecycle state and app wiring are needed earlier than first planned; the suggestion to move the capped license total into distro was withdrawn; and the open-questions list roughly doubled. Revision 3 removes shadow voting on mainnet: rehearsal happens on a testnet instead. Revision 4 removes the phased rollout: a network switches over in one upgrade (section 10). Revision 5 confirms the repository and the rollout's failure mode, and drops the `x/license` changes that existed for reading licenses at a past height. Revision 6 settles the two `x/license` items that remain: the capped license total is taken from the code already written for it, and license holds are in the first release. It also records the six stage 1 answers; the sort order for reward-type totals (Q-1) is a working decision until the SDK team agrees. Revision 7 records stage 1 as built and the decisions that came out of its code review. Revision 8 records stage 2 as built and the decisions from its audit.
+Revisions 1 to 10 were written against a design that has since been archived. This revision starts again from the design that replaced it. Stages 1 and 2 were built against the archived design; section 4 lists what changes in them.
 
 ## 1. Summary
 
-- Distro V2 is a new module, not a revision of TSC's `x/distro`. The two share only the module name and store key `distro`.
-- It is built here as `x/distro`, with its own `go.mod`, alongside `x/license` and `x/network`. A network adopts it in one chain upgrade, with no phases on mainnet; TSC's upgrade also removes its old module.
-- The first release is the base design: voting weights are read at a scheduled tally (D-234). Snapshot-height weights, the stakeholder group, delegates, late-vote filtering and liveness overrides are out.
-- The build is seven stages. The state model is defined in full in stage 1, and the module is wired into `nodelabsd` from stage 2, so every stage runs on a local testnet.
-- `x/network` needs two small read methods before stage 3. `x/license` needs two things: a stored capped license total before stage 4, copied from code already written for it, and license holds before stage 6. It gets no changes for past-height reads (section 2).
-- The design is an unapproved draft with about 40 open points that affect what gets built. Section 9 lists them by the stage they block.
+- The design is now three documents on the Distro Module feature in AppStudio, with the decisions and questions behind them (section 2). They are drafts for team review.
+- About two thirds of what is built carries over unchanged: the tree and leaf format with its test vectors, the emission arithmetic, the registries, snapshot recording, owner and grants, and the module scaffold.
+- The rest changes in one stage, called 2a here, before any new feature is built. The changes are concentrated in the distribution record, the type record, the settings and the block step.
+- Nothing is released and no chain holds this module's state. Stage 2a can therefore renumber proto fields and remove stores freely, with no migration.
+- After 2a the stages are as before: voting, the tally, challenges and pauses, claims, then genesis and release.
+- Fee exemption is on `main` as a shared package, `feeexempt`, with its limits written in code, and this branch is rebased onto it (section 6). Stage 3 publishes the vote message through it. Both ship in the same release (D-133).
+- Three points where this plan keeps an earlier review decision that the design documents do not yet reflect are listed in section 3. They need confirming with the design's authors.
 
-## 2. Decisions so far
+## 2. The design this plan follows
 
-| Decision | Source |
+The design is in AppStudio: Blockchain Platform workspace, product *Node Labs SDK*, feature F-33 *Distro Module*. This plan does not restate it.
+
+| Source | Used for |
 |---|---|
-| Proto package is **`distro.v2`** | This review, 2026-11-16. Avoids colliding with TSC's existing `distro.v1` types. Settles the package part of O-33. |
-| Planning stays in this document for now, not in AppStudio | This review, 2026-11-16. |
-| **No shadow voting on mainnet.** The on-chain process is rehearsed only on a testnet built to mirror mainnet. The `finalization_enabled` setting is dropped; a paused distribution type already stops tallies, finalization and claims. | This review, 2026-11-16. Departs from the design: DV2.R183 and the shadow-voting half of DV2.R236 are not built. The AppStudio documents still describe shadow voting until they are updated. |
-| **No phased rollout on mainnet.** A network switches over in one chain upgrade. Each type's `start_day` is the first full UTC day after the upgrade, set in the upgrade handler. There is no separate switch-date proposal, no notice period and no pre-mint. All testing is done on a testnet beforehand. | This review, 2026-11-19. The module's requirements are unchanged (`start_day` works as DV2.R22 and DV2.R236 describe it). It departs from TSC's rollout: the three phases, their exit criteria, the seven days' notice for the switch date and the pre-mint (T-D-50, T-D-55, the *Rollout* document). **Accepted consequence (confirmed 2026-11-23):** the old mechanism is gone after the upgrade, so if roots do not agree, payouts wait until the cause is fixed. Rewards keep accruing and are not lost (section 10). |
-| The module is built in this repository as `x/distro`, with its own `go.mod` | This review, 2026-11-23. |
-| **Voting weights are read from current state at the tally. No copy of weights is ever taken, and `x/license` gets no changes for reading licenses at a past height:** `issue_height`, `revoke_height`, `tracking_start_height`, `CountAt`, `TotalAt` and `LicensesActiveAt` are not built. | This review, 2026-11-23. The first half was already the base design (D-234). The second half departs from the design's needs on `x/license`; DV2.R21 (a type cannot start before license tracking began) is not built. The Distributor App reads licenses as of a day's height by querying a node at that height. The daily record of each day's last block height and time stays (confirmed 2026-11-23): it copies no state and only tells every app which block to calculate from. |
-| **The capped license total is copied from the code already written for it in `x/license`** (on the branch `feature/license-governance-threshold` as of 2026-11-23, not yet merged; written for license voting on governance). `x/license` keeps one stored total, maintained on every issue and revoke. The counted license types, their weights and the per-holder cap are fixed in each chain's app, not in distro's settings. Distro's work carries the same code in case it lands first (section 7). | This review, 2026-11-23. Answers O-38 and removes O-41. Departs from the design, where the weights and cap are governance settings in distro (D-173, D-174, D-224): changing them now takes a chain upgrade, and governance voting and distro share one set of values. TSC's values are the same in both (full 20, nano 1, cap 4,000 units is the design's 100, 5 and 20,000). |
-| **License holds are in the first release.** `x/license` gains a hold chosen at issue, an explicit release, and `HoldReleased`. | This review, 2026-11-23. As the design has it. |
-| **Lockstep is deferred.** The first release runs every distribution type independently. The `WAITING` status and the `lockstep` setting stay in the proto so it can be added without a breaking change; the setting must be false. | This review, 2026-11-23. Answers O-47. Lockstep remains an active design decision (D-54, D-210); DV2.R64 and DV2.R65 are not built yet. |
-| Stage 1 defaults: thresholds, group enablement and challenge bond are each network's to set, starting from the design's neutral defaults; the tally interval defaults to 60 minutes with a range of 1 to 1,440; `base_decimals` is set in genesis or the deploying upgrade only. There is no `mempool_recheck_enabled` setting. | This review, 2026-11-23. Answers O-8, O-35, O-49 and Q-2. |
-| **Reward-type totals are sorted by the 32-byte hash of the reward type**, compared as unsigned bytes, in strictly ascending order, when the totals hash in the summary leaf is built. A working decision: it holds for the build, and becomes final when the Distributor App SDK team agrees to the same rule. | This review, 2026-11-23. Answers Q-1 for now. The design says only "sorted by reward type ID" (DV2.R250, Specification 13.4), which does not say whether that means the type's name or the hash of the name that a leaf carries. Section 4.1 gives the rule and the reasons. |
-| **The module detects midnight itself, as the design has it. The SDK's `x/epochs` is not used.** | This review, 2026-11-23. Checked against `x/epochs` in SDK v0.53.8: it ignores a failed hook and moves on, advances one epoch per block after a halt, treats a block at exactly 00:00:00 as the old day, and runs in BeginBlock. It would replace only the midnight check, because tallies and finalization are not daily. |
-| **`MsgUpdateParams` never changes the owner.** Governance sets or clears it with a dedicated authority-signed `MsgSetOwner`; the owner hands it over with `MsgTransferOwnership`. The owner still lives in params. | Stage 1 code review, 2026-12-02. Departs from DV2.R8 and DV2.R10, where governance sets the owner through `MsgUpdateParams`. Reason: a full-replace params message drafted before an ownership transfer would undo the transfer when it executed, and one that omitted the field would clear the owner. The one-proposal takeover (DV2.R8) still works with `MsgSetOwner` first. `x/network` has the old behaviour today and `x/license` probably does; not changed here. |
-| **An unconfigured module is a valid, inert state.** `challenge_bond` and `reward_denom` have no default and may be left unset. No distribution type can exist until both are set, and neither can be unset once one exists. | Stage 1 code review, 2026-12-02. Departs from the design's settings table, which marks both "required". Reason: the default genesis must pass its own validation, or `init`, `genesis validate` and an upgrade that runs the module's default genesis all fail. |
-| Smaller rules from the stage 1 code review: `base_decimals` is 0 to 36 and no algorithm version's precision may exceed it; at least one of the license, validator and trusted groups must be enabled; genesis rejected a limit that names an unregistered reward type (reversed by the stage 2 audit, below); an `ErrInvalidAddress` error is added to the catalogue (code 1179); the `GrantsByScope` REST route takes `scope` as a query parameter. | Stage 1 code review, 2026-12-02. The design gives no range for `base_decimals` and names no error for a bad address. |
-| From the second stage 1 check (2026-12-02): a leaf accepts only 20- or 32-byte addresses, as the Specification says, because other lengths can pad to the same bytes as a different address; genesis requires one state record per distribution type; lists are bounded at 100 limit rules per type, 8 shares per rule, 32 reward-type limits per rule, 32 reward types per limit and 100 trusted validators; a proof's length is checked by the module before the tree library sees it. | The maximums are this plan's choice. The design asks for every list to be bounded (DV2.F21) without giving these numbers. |
-| **Disabling a distribution type is one-way and has its own message.** `MsgDisableDistributionType` retires a type: no new distributions, existing ones continue. Nothing enables a type again; to distribute again, register a new type. `MsgUpdateDistributionType` changes only the description. | Stage 2 audit, 2026-12-02. Departs from DV2.R23, where one message replaces the description and the enabled flag. Reasons: a type that skips days and resumes has holes in its dates, and a distribution is approved only after the previous day's, so the first after a hole could never be approved; and a message replacing both fields would disable a type when the flag was left out. |
-| **Genesis is as lenient as the messages about reward types in limits.** A limit may name a reward type that is not registered. A reward type registered under another distribution type is still refused. | Stage 2 audit, 2026-12-02. Reverses a stage 1 review rule. A reward type can only be registered after its distribution type, so a running chain can hold a limit naming an unregistered one, and its export has to pass genesis validation. The cost is that a misspelt reward type in a limit is not caught. |
-| Module name and store key are `distro`; it replaces an existing `distro` module in one upgrade, and nothing runs side by side | D-199, DV2.R18 |
-| Base design reads weights at the tally; `x/license` keeps a count per (holder, type) and a maintained capped total | D-234 |
-| Owner is empty by default and set by each network; governance can take over in one proposal | D-225, DV2.R1–R8 |
-| Block work runs in a PreBlocker placed immediately after `x/upgrade`'s, and the app refuses to start if the order is wrong | D-183, DV2.R52, DV2.R281 |
-| Semantic versions with a compatibility table against the Distributor App SDK; each network pins its versions | D-25 |
-| TSC is one adopter and an example, not the priority the shared module is planned around | D-159 |
+| *Distro Module — Plan* | How the module works and why, by area |
+| *Distro Module — Technical reference* | Exact state, messages, settings, block processing, events, errors, interfaces. Every name in it is a proposal until the design's Q-15 is settled |
+| *Distro Module — Scenarios* | Worked examples, which become the integration tests (section 8) |
+| Decisions D-1 to D-133 and questions Q-1 to Q-47 | The record behind the documents. All decisions are "accepted"; none has been confirmed by a person yet. D-128 to D-133 are the fee-exemption decisions (feature F-43), recorded on 2026-12-03; they answer Q-29 and Q-45. |
+| *Fee-Exemption — Plan* on feature F-43, and `feeexempt/README.md` in this repository | How a module publishes fee-exempt messages (section 3) |
 
-## 3. What it replaces
+In this document **D-n and Q-n always mean that product's decisions and questions.** This plan's own questions are **P-n** (section 9). References from earlier revisions (`DV2.R…`, `O-…`, `S-…`, and decision numbers from D-167 up) point into the archived design and are no longer used; 377 of them remain in code comments and are removed in stage 2a.
 
-| | TSC `x/distro` today | Distro V2 |
+Where the three documents differ from each other, the Technical reference says the Plan and the decision records win.
+
+## 3. Decisions
+
+### From reviews of this plan
+
+| Decision | Date | Against the current design |
 |---|---|---|
-| Who decides the amounts | An off-chain service | Licensed operators' apps, by voting on a Merkle root per distribution |
-| Minting | `MsgMint` from one minting address to one receiving address | Minted per leaf when a claim is made. Any account can send the claim; the reward always goes to the leaf's recipient. |
-| Limit | Halving schedule in calendar months, checked against total bank supply | Limit rules per distribution type, in exact days, checked against each distribution's allocation and an optional supply cap |
-| State | One `Params` item | Registries, snapshots, distributions, votes, tallies, challenges, power caps, wallet holds, claim bitmaps |
-| Permissions | One hard-coded minter; governance for params | Owner plus 15 separately granted actions from the `access` library |
-| Messages | 2 | 33, plus 3 proposed |
+| The module is built in this repository as `x/distro`, with its own `go.mod` | 2026-11-23 | Matches (D-1) |
+| Planning stays in this document, not in AppStudio | 2026-11-16 | — |
+| **Proto package is `distro.v2`** | 2026-11-16 | **Differs.** The Technical reference proposes `nodelabs.distro.v1`. All names are open (Q-15). The other modules here are `network.v1` and `license.v1`, with no `nodelabs.` prefix. |
+| **No shadow voting on mainnet, and no `finalization_enabled` setting.** Rehearsal happens on a testnet. A paused type already stops approval, finalization and claims. | 2026-11-16 | **Differs.** The design keeps `finalization_enabled` as its proposal for switching over (Q-7, open). |
+| **A network switches over in one upgrade.** Each type's first date is the first full UTC day after the upgrade. A pause in payouts while a fault is fixed is an accepted consequence. | 2026-11-19, confirmed 2026-11-23 | Compatible. The design leaves each network's switch-over to that network (Q-7, Q-24). |
+| **The license vote weights and the per-holder cap are settings in `x/license`, which also keeps the capped total.** Distro has no settings for them. A working decision until the design answers Q-6. | 2026-12-02 | **Differs.** This is option 2 of Q-6, the option that question recommends. The documents still list `license_weights` and `max_license_units_per_holder` as Distro settings, while taking the capped total from the License Module. |
+| The stakeholder voter group is in the first release, tallied the way governance tallies a proposal | 2026-12-02 | Matches (D-23, D-122, D-123) |
+| Voting weights are read from current state at each tally. `x/license` gets no changes for reading licenses at a past height. | 2026-11-23 | Matches (D-6). Whether the License Module records issue and revoke heights for the Distributor App is Q-36. |
+| License holds are in the first release | 2026-11-23 | Open in the design (Q-34, Q-37) |
+| Lockstep is deferred. The setting stays and must be false. | 2026-11-23 | Compatible. Open in the design (Q-4); its default is false. |
+| The module detects midnight itself. The SDK's `x/epochs` is not used. | 2026-11-23 | Matches (D-125) |
+| **One vote per transaction binds zero-fee transactions only.** A transaction that pays a fee may carry several votes. | 2026-12-04 | Compatible. The limit is the fee-exempt list's `MaxPerTx` (D-131), which the gate applies only to zero-fee transactions. |
+| **This repository's app ships no upgrade handlers.** `nodelabsd` is a test chain. What a chain's own handler needs is exported from the module (section 10). | 2026-12-03 | — |
+| **Governance sets the owner with its own message, `MsgSetOwner`.** `MsgUpdateParams` never changes the owner. | 2026-12-02 | Ahead of the design. It sets the owner through the full settings update and asks whether to add this message (Q-47, which recommends it). |
+| **An unconfigured module is valid and inert.** `challenge_bond` and `reward_denom` may be unset; no distribution type can exist until both are set. | 2026-12-02 | Differs in detail. The design marks both "required". The default genesis has to pass its own validation. |
+| **Disabling a distribution type is one-way and has its own message.** | 2026-12-02 | Differs in detail. The design's `MsgUpdateDistributionType` carries an `enabled` field. A type that skips dates and resumes could never approve the first date after the gap. |
+| Reward-type totals are sorted by the 32-byte hash of the reward type, as unsigned bytes, strictly ascending. A working decision. | 2026-11-23 | The design says "sorted by reward type ID" and encodes the ID as a hash. Still to agree with the Distributor App SDK team (P-1). |
+| Smaller rules kept from the code reviews: `base_decimals` is 0 to 36 and no algorithm version's precision may exceed it; a leaf accepts only 20- or 32-byte addresses; list bounds (100 trusted members, 32 reward types per limit); a proof's length is checked before the tree library sees it; an `ErrInvalidAddress` error. | 2026-12-02 | The design is silent or agrees (addresses are "20 or 32" bytes). |
 
-Nothing from the old module carries over as code.
+### From the fee-exemption work
 
-## 4. Module shape in this repository
+Fee exemption was built first, merged into `main` on 2026-12-04 (pull request #10) and recorded as D-128 to D-133. What this module has to follow:
 
-### 4.1 Layout
+| Rule | Decision |
+|---|---|
+| The mechanism is a shared package, `feeexempt`, not part of `x/network`. It is called fee-exempt; a transaction that uses it is zero-fee. "Gasless" is dropped from names and comments. | D-128, D-129 |
+| Nothing about it is stored. A module publishes its fee-exempt messages as a list in code, and the chain's app passes that list and the module's admission check to one gate. There are no fee-exemption settings, no governance message and no off switch. | D-130, D-132 |
+| Each list entry gives the message type, `MaxGas`, `MaxBytes` and `MaxPerTx`. `MaxGas` and `MaxBytes` are a measurement of the costliest valid message plus 25% headroom, and a test fails if the message comes to cost more. | D-131 |
+| A zero-fee transaction's gas limit is the chain's base figure plus the sum of its messages' `MaxGas`, under the chain's ceiling. One that declares more gas is rejected, so a client has to declare gas at or under its limit. Each message is also held to its own `MaxBytes`, measured as sent, and each type to its `MaxPerTx`. | D-131 |
+| The figures are consensus rules. Changing one after release takes a coordinated chain upgrade. | D-130 |
+| Admission runs only for zero-fee transactions, after signature verification, and what it writes is kept even when the message later fails. | Unchanged from before |
+| Fee exemption ships in the same release as this module. | D-133 |
+
+### Taken from the current design, replacing earlier decisions of this plan
+
+| Now | Was | Decision |
+|---|---|---|
+| Scheduled work runs in `BeginBlock`, in any position. No startup check of block order. Upgrade handlers call nothing first. | A PreBlocker placed directly after `x/upgrade`'s, a startup check, and a call in every upgrade handler | D-8 |
+| Due work is found by walking each type's dates from its last finalized date | A stored next-due time and a status index | D-125 |
+| Emission limits are supplied by each network's code | Limit rules stored per type and changed by governance | D-61, D-62, D-63 |
+| Approvals and finalizations each have their own catch-up spacing | One spacing | D-13 |
+| Votes are limited per agent per distribution and round. No daily limit. | A daily backstop as well | D-20 |
+| The trusted group is a set of operators (accounts) | Trusted validators | D-25 |
+| No operator power caps | Power caps with history | D-124 |
+| Thresholds and enabled groups are read at each tally | Copied onto each distribution when it is created | D-120 |
+| Stale is a status | A flag | D-116 |
+| A pause covers a type from an effective date onward, recorded once on the type | Separate pauses on a distribution and on a type | D-127 |
+| A new distribution is created waiting at round 0 and opens in a separate step | Created voting at round 1 | D-117, D-118, D-119 |
+| A ruling must give a reason. Memos are rejected on Distro transactions other than claims. | Memo rules that depended on whether the transaction paid a fee | D-126 |
+
+## 4. What changes in the code already built
+
+Stages 1 and 2 are on `feature/distro-v2`: about 4,800 lines of hand-written Go, 3,900 lines of tests and 2,000 lines of proto.
+
+**Carried over unchanged**
+
+| Part | Why it stands |
+|---|---|
+| `merkle` package, its test vectors and the cross-check script | The tree and leaf format is the same: SHA-256 in the RFC 6962 layout, a 288-byte reward leaf, a 352-byte summary leaf, the `0x02` join (D-71 to D-76) |
+| Emission arithmetic: base amount from a halving schedule, shares, truncation to a version's precision | The same rules. It moves from stored rules to a helper a network's code calls (below). TSC's figures still reproduce exactly. |
+| Reward types and algorithm versions, with their messages and queries | Unchanged (D-82, D-83) |
+| Snapshot recording, the no-backfill first block, a halt across midnight | Unchanged (D-5) |
+| Owner, grants, `MsgSetOwner`, `MsgTransferOwnership` | Unchanged (D-39 to D-41) |
+| Module scaffold, dependency injection, CLI, date and address helpers, test utilities | Unchanged |
+
+**Changed in stage 2a**
+
+| Part | Built | Changes to |
+|---|---|---|
+| Block step | `PreBlocker`, an app startup check on its position, and a `RecordDueSnapshots` method that a chain's upgrade handler must call first | `BeginBlock`. The startup check and the method are removed. |
+| Upgrade handler | The app registered a handler that added the module | Already removed, in the rebase onto `main` (section 6): `main` has no `app/upgrades.go`. The two app tests that used it register a handler of their own. The local testnet starts the module from genesis. |
+| Names | "Gasless" in one error name and in settings comments | "Fee-exempt" and "zero-fee" (D-129) |
+| Finding due work | `NextDueTime` store and a (type, status, date) index | Both removed. Each type keeps `last_finalized_day`, and the block step walks from the day after it. Queries that list by status scan a type's dates instead of the index. |
+| Distribution status | `WAITING`, `VOTING`, `APPROVED`, `FINALIZED`, `CLOSED`, with a `stale` flag | `STALE` becomes a status. The flag goes. The distribution lists the upheld challenges that made it stale. |
+| Creating a distribution | Created `VOTING` at round 1 with its earliest approval time | Created `WAITING` at round 0. Opening is its own step in the walk: round plus one, `VOTING`, earliest approval time set from three terms. A new date opens in the block that creates it unless an earlier date of its type is stale. |
+| Pause fields | `paused`, `paused_at`, `pause_reason`, `resume_not_before` on the distribution and on the type | Nothing on the distribution. The type holds `paused`, `paused_from_day`, and who, when and why. No stored resume time. |
+| Type record | `stale_count` | Removed. `last_finalized_day` added. |
+| Thresholds and eligible totals | Copied onto the distribution at creation | Removed from the distribution. A record of each tally is added in stage 4. |
+| Limit rules | Stored on the distribution type, added with `MsgAddLimitRule`, checked across types at registration | A `LimitRules` interface the chain app supplies when it builds the module. `MsgAddLimitRule` and the stored rules are removed. Registering a type checks that the network's rules cover it. The arithmetic becomes a helper package, and `nodelabsd` supplies an example for the local testnet. |
+| Emission settings | A stored record (`base_decimals`, `supply_cap`, `emitted_before`) with a governance message | The governance message is removed: a limit must not change by a vote (D-61). What remains stored waits on Q-7 and Q-21 (P-2). |
+| Power caps | `PowerCaps` and `CapHistory` stores and types | Removed |
+| Settings | `catchup_interval_hours`, `vote_daily_backstop`, `self_claim_daily_quota`, a trusted *validator* group | `finalization_catchup_hours` added. `vote_daily_backstop` removed. `self_claim_daily_quota` removed until Q-33 is answered. The trusted group holds account addresses. |
+| Voter-group rule | At least one of the license, validator and trusted groups is enabled | At least one group is enabled, and at least one enabled group's threshold is above 50% (D-121). Enabling the stakeholder group stays rejected until its tally exists (stage 4). |
+| Reserved fields | Field numbers and store prefixes held for a snapshot-weights update | Removed. The current design has no such update. |
+| Comments | 377 references to archived requirement IDs | Replaced with the decision they follow, or with a plain description |
+
+Because nothing is deployed, the proto messages touched here are renumbered cleanly, with no reserved gaps.
+
+## 5. Module shape
+
+### 5.1 Layout
 
 ```
 proto/distro/v2/          params, registry, distribution, vote, challenge, claim, genesis, query, tx
 proto/distro/module/v2/   depinject module config
-api/distro/               generated pulsar code (existing api module)
 x/distro/
   go.mod                  own module, like x/license and x/network
   module.go  depinject.go  autocli.go
-  keeper/                 one file group per stage (see section 6)
+  keeper/                 one file group per stage
   types/                  keys, errors, events, params, codec, expected_keepers
   merkle/                 leaf encoding, tree join, proof checks; no keeper or store imports
-  ante/                   transaction-level decorators and the gasless admission adapter
+  limits/                 schedule arithmetic for a network's LimitRules (new in 2a)
+  ante/                   the memo decorator (stage 3)
   testutil/               mock keepers, golden-vector loader, state builders
 ```
 
-**Sort order for the reward-type totals hash** (working decision, section 2). The summary leaf's eighth field is SHA-256 over (reward type ID ‖ amount) pairs, or all zeros when there are none. The pairs are sorted by the 32-byte reward type ID, which is the hash of the type's name, compared as unsigned bytes, most significant byte first. The order must be strictly ascending, so a type listed twice is invalid. A vote may list its totals in any order; the module hashes each name, sorts, and rejects duplicates. The reasons:
+### 5.2 Naming
 
-- The sort key is the same bytes that go into the hash, so the order can be checked without knowing the names.
-- The `merkle` package stays free of strings, which keeps one set of golden vectors valid for it and for the SDK.
-- Byte comparison gives the same result in every language. String sorting does not once names go beyond lowercase ASCII.
-- One valid encoding per set of totals, with no duplicates.
-- An on-chain verifier can check it with one comparison per pair.
+| Item | Value |
+|---|---|
+| Proto package | `distro.v2` (section 3) |
+| Go import path | `github.com/nodelabs-sdk/nodelabs/x/distro` |
+| REST prefix | `/nodelabs/distro/...` |
+| Amino names | `nodelabs/x/distro/Msg...` |
+| Signer fields | `authority`, `owner`, `signer`, or the sender's own field (`agent`, `operator`, `challenger`, `supporter`, `claimer`), as the Technical reference proposes |
 
-One thing to confirm before golden vectors are cut: that the SDK team adopts the same rule. That the ID inside a leaf is SHA-256 of the UTF-8 registry ID string was re-checked against the Specification on 2026-11-23 (section 13, decision D-213).
+Message, field, error and event names follow the Technical reference's proposals, and are confirmed in the proto review at the start of the stage that introduces them (Q-15).
 
-Notes on two packages:
+### 5.3 What it reads from other keepers
 
-- **`merkle`** uses CometBFT's `crypto/merkle` for subtrees and proofs, as the design requires, and takes 32-byte words. Decoding typed metadata (bech32 addresses, dates) belongs in the keeper. The same golden vectors run against it and against the Distributor App SDK (DV2.R252).
-- **`ante`** needs transaction-level decorators, not only the per-message admission hook that `x/network` offers. "One `MsgVote` per transaction" (DV2.R83) and the memo rules (DV2.R239) cannot be checked one message at a time. The memo decorator has to know whether the transaction is gasless: a paid claim may carry a memo, a gasless self-claim may not.
-
-### 4.2 Naming
-
-| Item | Value | Note |
-|---|---|---|
-| Proto package | `distro.v2` | Type URLs become `/distro.v2.MsgVote` and so on. |
-| Module config proto | `distro.module.v2` | TSC's old API package registers `distro.module.v1.Module`. |
-| Go import path | `github.com/nodelabs-sdk/nodelabs/x/distro` | The "v2" is in the proto package only. If the module's own tag ever reaches v2.x, Go requires a `/v2` path suffix; tags start at v0.x like the other modules. |
-| REST prefix | `/nodelabs/distro/...` | Matches the other modules. TSC's old routes were `/tsc/distro/v1/...`. |
-| Amino names | `nodelabs/x/distro/Msg...` | Matches `x/network`. |
-| Events | snake_case attribute events without the `Event` prefix | DV2.R224 |
-| Signer fields | `authority`, `owner`, `signer`, or the sender's own field (`agent`, `operator`, `challenger`, `supporter`, `claimer`) | DV2.R19 |
-
-Many message, error, event, query and field names are still marked Proposed in the design (19 of the 30 events in the catalogue, for example). They are confirmed in the proto review at the start of the stage that introduces them.
-
-### 4.3 Dependencies on other keepers
-
-`x/distro` declares narrow interfaces in `types/expected_keepers.go` that return plain values, so its `go.mod` does not have to import `x/license` or `x/network`.
+`x/distro` declares narrow interfaces that return plain values, so its `go.mod` imports neither `x/license` nor `x/network`.
 
 | Keeper | Used for |
 |---|---|
-| License | A holder's capped weight in units (`CappedUnits`); the capped total over all holders (`GetCappedVotingTotal`); whether a weight configuration exists; per-type active count; `HasLicenseType`; `HoldReleased` |
+| License | A holder's capped weight; the capped total over all holders; `HasLicenseType`; `HoldReleased` |
 | Network | `GetNodeOperator` (operator, node type, active, found) and `IsActiveNodeOf(node, operator)` |
-| Staking | A validator's current bonded power; total bonded power |
-| Bank | Mint on claim; escrow, return and burn challenge bonds |
-| Distribution | Community pool, when slashed bonds go there |
-| Account | Module account with Minter and Burner; account and validator address codecs |
+| Staking | A validator's current bonded power and the total. For the stakeholder group: a voter's delegations, each bonded validator's tokens and shares, and total bonded tokens |
+| Bank | Mint on claim; hold, return and burn challenge bonds |
+| Distribution | The community pool, when slashed bonds go there |
+| Account | The module account with mint and burn permission; address codecs |
+| The chain app | `LimitRules`: each distribution's maximum, and optional limits on groups of reward types |
 
-### 4.4 Block processing
+### 5.4 The block step
 
-One PreBlocker, in the order DV2.R60 gives: record due snapshots and create distributions; open waiting distributions (lockstep only); tallies and approval per type; finalization per type; pruning; recompute `NextDueTime`; write `LastBlock`. The lockstep step is not built in the first release (section 2).
+One `BeginBlock`, in the order the Technical reference gives:
 
-Whether the module has no end-of-block work at all is still marked "proposed, not yet decided" (DV2.R58). The plan assumes it.
+1. If midnight has passed since the previous block, record each ended date's snapshot and create its distributions, waiting.
+2. For each type, walk its dates from the day after `last_finalized_day`: finalize the first if it is approved and due; tally the first unapproved one if it is voting and due; open any that are waiting; stop at the first stale date.
+3. Prune, in a bounded batch.
+4. Write the previous-block record.
 
-### 4.5 Reserved for the optional update
+Stage 2a builds steps 1 and 4 and the opening part of step 2. Tallies arrive in stage 4, finalization and pruning in stage 5.
 
-The snapshot-weights update (D-235) is out of the first release, and nothing needs building for it now. To add it later without a breaking change, the first-release proto reserves:
+### 5.5 Sort order for the reward-type totals hash
 
-- a field number for `weight_mode` on the shared voter-group settings message, whose zero value means "read at the tally";
-- field numbers on `Snapshot`, `Vote` and `ChallengeSupports` for the weights that update stores;
-- store prefixes for the five collections it adds.
-
-`stake` in the tally totals and `max_stake` on power caps are already in the first-release design and stay.
-
-## 5. Rules that apply to every stage
-
-1. **State is defined once, in stage 1.** Every record gets all its fields and flags up front, including ones whose behaviour arrives later. This matters because the design's features lean on each other: creating a distribution sets `approve_after` from the scheduling rules and may mark it stale; the tally must respect pause, stale and resume flags that only a later stage can set.
-2. **Each rule is tested when it is written, on hand-built state.** A stage does not wait for a later stage to make a situation reachable. End-to-end scenarios are added in the stage that first makes them runnable (section 8).
-3. **App wiring grows with each stage**, starting in stage 2. Each stage ends with the module running on the local testnet.
-4. **Invariants and errors land with the feature that owns the state.** Stage 7 completes genesis validation and audits the catalogues; it does not write them from scratch.
-5. **Do not repeat known gaps in the existing modules.** Dependency injection must honour a configured authority (`x/license` hard-codes the governance address), every error is registered, and every validity check runs in the handler as well as at admission (DV2.R243).
-6. **Each stage starts with a proto review** that confirms the Proposed names it introduces and answers that stage's open questions.
+A working decision (section 3, P-1). The summary leaf's eighth field is SHA-256 over (reward type ID ‖ amount) pairs, or all zeros when there are none. The pairs are sorted by the 32-byte reward type ID, which is the hash of the type's name, compared as unsigned bytes. The order must be strictly ascending, so a type listed twice is invalid. A vote may list its totals in any order; the module hashes each name, sorts, and rejects duplicates. The sort key is the same bytes that go into the hash, so the order can be checked without knowing the names, and byte comparison gives the same result in every language.
 
 ## 6. Build stages
 
+Rules that apply to every stage:
+
+1. Each rule is tested when it is written, on hand-built state. End-to-end scenarios are added in the stage that first makes them runnable (section 8).
+2. Each stage ends with the module running on the local testnet.
+3. Invariants and errors land with the feature that owns the state.
+4. Every validity check runs in the handler as well as at admission, so a transaction that pays a fee cannot skip one.
+5. Each stage starts with a proto review that confirms the names it introduces and answers that stage's open questions.
+
 ### Stage 1 — State model and foundations
 
-| | |
-|---|---|
-| Scope | Module scaffold, proto generation, `Makefile` module list. The complete proto state model with reserved fields. Params: all 34 settings with ranges and validation (the design's 38, less `finalization_enabled`, `mempool_recheck_enabled`, the license weights and the per-holder cap). Owner and grants through the `access` library, with the 15 actions (11 scoped to a distribution type, 4 unscoped). Emission arithmetic as pure functions: base amount, shares, truncation, cross-type check. The `merkle` package. Error registration. |
-| Design | DV2.F1, F22, the arithmetic of F5, the state of every feature |
-| Needs | `HasLicenseType` (exists). Validator address codec, for validating the trusted set. |
-| Done when | Golden vectors pass for reward leaves, summary leaves, the join and proofs at several tree sizes, including an empty tree. The summary-leaf vectors include totals given out of order, which must produce the same hash, and a duplicated reward type, which must be rejected. Forged proofs built from an inner node or a summary leaf are rejected at the `merkle` level (S-17, cases D and E). Allocation figures reproduce exactly for two example networks; TSC's are one (7,186.85831622 daily; 5,749.48665297 and 1,437.37166324; 718.68583162 each). Every setting has a range test. |
-
-Status: built, reviewed and pushed on `feature/distro-v2` (2026-12-02).
+Built, reviewed and pushed (2026-12-02), against the archived design.
 
 ### Stage 2 — Days, registries, lifecycle and first wiring
 
-Carried over from the stage 1 review: registering a distribution type calls `Params.RequireConfigured`; registering an algorithm version calls `ValidatePrecisionFits`; the testnet genesis sets `challenge_bond`, `reward_denom` and `base_decimals`.
+Built, audited and pushed (2026-12-02), against the archived design.
+
+### Before stage 2a — rebase onto fee exemption
+
+Done on 2026-12-04. Fee exemption was merged into `main`, and `feature/distro-v2` was rebased onto it. The rebase rewrote the branch's five commits, so the pushed branch is replaced by a force-push.
+
+What the rebase changed in this branch's code:
+
+- The module lists in the `Makefile` and the CI workflow, `go.mod` and `app/app.go` carry both `feeexempt` and `x/distro`.
+- `app/upgrades.go` is gone, because `main` deleted it. The app no longer registers the handler that added this module, the store loader, or the wrapper that called `RecordDueSnapshots` before a handler.
+- Two app tests that used those now register a handler in the test: one that calls `RecordDueSnapshots` first, as a chain's own handler must until stage 2a removes the need, and one that runs the module migrations.
+
+Nothing else in `x/distro` changed. The module does not use fee exemption yet.
+
+### Stage 2a — Alignment with the current design
 
 | | |
 |---|---|
-| Scope | PreBlocker and step ordering. `LastBlock`, `LastSnapshotDay`, `NextDueTime` with all its terms. The first-block rule (no backfill). Snapshot records. `RecordDueSnapshots`. The registries, which all check `LastSnapshotDay`: distribution types with limit rules, reward types with claim rules, algorithm versions, emission settings. Distribution creation with copied thresholds, allocation, `approve_after` (DV2.R130) and the stale flag (DV2.R62). `IsFinalized`. The (type, status, day) index. Queries for all of these. First wiring into `nodelabsd`: store key, module account with Minter and Burner, PreBlocker order with the startup check, and a `RecordDueSnapshots` call in `app/upgrades.go`. |
-| Design | DV2.F2, F3, F4, F5, F6, F7, and DV2.R130 from F11 |
-| Needs | Nothing from other modules. DV2.R21 is not built (section 2). |
-| Done when | A normal midnight records the previous block's height and time. A block timed exactly 00:00:00 belongs to the new day. A halt across two midnights creates both dates with one height, and each still gets the minimum voting time (S-2). An upgrade whose block is the first after midnight records the pre-migration state. The app fails to start with the PreBlocker in the wrong place. The local testnet creates distributions each day. |
-
-Status: built and audited on `feature/distro-v2` (2026-12-02). Not yet built from this stage's scope: nothing. Left for later stages by design: the tally, finalization and pruning steps of block processing, and their terms in `NextDueTime`.
+| Scope | Everything in the "Changed in stage 2a" table of section 4. No new feature. |
+| Needs | Nothing from other modules. An answer, or a working decision, on what stays in the stored emission settings (P-2). |
+| Done when | A new date is created waiting at round 0 and opens in the same block at round 1. A date created while an earlier one is stale stays waiting. The halt-across-midnight scenario passes with both dates opening after the restart, each with a full voting period. An upgrade block that is the first after midnight records the snapshot with no call from the handler. The app starts with the module's `BeginBlock` in any position. TSC's allocation figures reproduce through a `LimitRules` implementation. Settings with no enabled group, or with no enabled threshold above 50%, are rejected. No comment cites an archived requirement. Export then import gives identical state. |
 
 ### Stage 3 — Voting agents and voting
 
 | | |
 |---|---|
-| Scope | Authorise and revoke voting agents. `MsgVote` with summary and proof checks against the registries, the active algorithm version, the allocation and reward-type limits. Vote records, root summaries, per-round vote counters, daily quota counters, limit raises. Votes for an empty tree. Votes with a different snapshot height are recorded and flagged. Gasless admission for vote, authorise and revoke. The transaction-level decorators. Distro messages added to the app's gasless allowlist and router. |
-| Design | DV2.F8, F9, and from F21: DV2.R239, R241, R243–R245 |
-| Needs | `x/network`: `GetNodeOperator` and `IsActiveNodeOf`. |
-| Done when | A vote costs the same gas for an operator with 1 license and with 10,000. A duplicate vote is rejected in `CheckTx` and is a successful no-op in a block, using no allowance. A vote that passes admission and then fails still uses allowance; duplicate, too-late and old-round votes use none. A paid vote that fails a validity check gets the same error as a gasless one. Two votes in one transaction are rejected. Too-late and wrong-round rejections pass on hand-built state. A validator's account can only authorise nodes activated under it (S-13, grant half). A new operator can vote on several open dates (S-4). |
+| Scope | Authorise and revoke voting agents, up to a limit per operator. `MsgVote`: the grant, node and round checks; the summary leaf and proof; totals against the allocation and reward-type limits; the active algorithm version. Vote records, root summaries and the allowance per agent per distribution and round. A vote that states a different snapshot height is recorded and flagged. `MsgVote` published in the module's `FeeExemptMessages()` list, with `MaxGas` and `MaxBytes` measured at the largest valid vote and `MaxPerTx` of 1, and the keeper's `AdmitFeeExempt` as its admission check. The app adds that registration to its gate. The memo check. |
+| Needs | `x/network`: `GetNodeOperator` and `IsActiveNodeOf`. The `feeexempt` package, which is on `main`. |
+| Done when | A vote costs the same gas for an operator with 1 license and with 10,000. A duplicate vote is rejected before the mempool and is a no-op in a block, using no allowance. A vote that passes admission and then fails still uses allowance. A paid vote that fails a validity check gets the same error as a zero-fee one. Two votes in one zero-fee transaction are rejected by the gate, and two votes in one paid transaction are accepted. A test fails if the largest valid vote costs more gas or bytes than its figures. A vote fits under this app's ceilings of 700,000 gas and 50,000 bytes. A vote for a waiting or stale distribution, or naming the wrong round, is rejected. A validator's account can only authorise nodes activated under it. A memo on a vote transaction is rejected. The scenarios "Several dates voting at once" and "Changing a vote, duplicates and the vote allowance" pass, except their reset steps. |
 
-After this stage the module accepts votes on a testnet. The shared Plan's proposed first release asks for the module to be "at least enough to accept votes", so this is the earliest point an alpha tag would be useful to the Distributor App team (section 9, Q-10).
+What fee exemption settles for this stage:
+
+- **One vote per transaction** is the list entry's `MaxPerTx` of 1. It needs no check of this module's own. It does not bind a transaction that pays a fee, which may carry several votes (P-15, answered).
+- **The vote allowance** is per agent, per distribution and round (D-20), so it is counted in this module's own state. The shared daily counter helper is not used.
+- **The vote's figures have to be right at release.** They are consensus rules, and a vote is the largest message so far: its proof and reward-type totals vary in size. The measurement takes the longest proof and the most totals a vote may carry.
+- **Whoever sends votes must declare gas at or under the limit:** the chain's base figure plus the vote's `MaxGas`. That is a requirement on the Distributor App and the Node Software, to pass on to their teams with the test vectors.
+
+After this stage the module accepts votes on a testnet, which is the earliest point an alpha tag is useful to the Distributor App team (P-9).
 
 ### Before stage 4 — tally cost spike
 
-The decision log already estimates a current-state tally at 0.35–1.4 billion gas-equivalent per block at 50,000–100,000 operators, repeated hourly while a date is unapproved (D-171's rejected alternative; that estimate was for stake, not licenses). Benchmark the license and validator reads at 10,000 and 50,000 voters before designing stage 4. If it is too slow, the tally has to be bounded or spread across blocks (O-40), which changes the stage.
+The tally runs at the start of a block with no gas limit, and repeats every interval while a date is unapproved (Q-2). Benchmark the license, validator and stakeholder reads at 10,000 and 50,000 voters before designing stage 4. The stakeholder group adds one read for each delegation a voter holds. If it is too slow, the tally has to be bounded or spread across blocks, which changes the stage.
 
-### Stage 4 — Tally, approval and power caps
-
-Carried over from the stage 1 review: a tally whose distribution has no enabled voter group never approves, as a second check behind settings validation.
+### Stage 4 — The tally and approval
 
 | | |
 |---|---|
-| Scope | Voter groups: licenses, validators, trusted validators. The tally walk, eligible totals, exact decimal threshold comparison. A root whose snapshot height differs from the recorded one is tallied but cannot be approved. Scheduling: date order per type, catch-up spacing, retry interval, and respect for pause, stale and resume flags. Power caps, including a capped operator who did not vote. Approval, including the challenge window end. `RootTallies`, `DistributionRounds`, the tally and approval events, the "tally due at time t" query. |
-| Design | DV2.F10, F11, F17 |
-| Needs | The capped license total in `x/license` (section 7). Staking power reads (O-46). Test fixtures need validators that are licensed operators with an active node and a voting agent, because every bonded validator counts in the validator total. |
-| Done when | One group short of its threshold leaves the distribution voting and the tally retries on schedule (S-7). A power cap lowers both the root total and the eligible total, for voters and non-voters (S-8). A backlog clears one date per catch-up interval (S-3). A vote after approval is rejected as too late (S-5). A root with the wrong snapshot height is not approved even when it meets every threshold. Held licenses count toward voting weight. The benchmark is recorded. |
+| Scope | The four voter groups read from current state. The stakeholder tally: a voter's own delegations to bonded validators count for its root and are deducted from those validators; each validator that voted carries what remains. Eligible totals. Exact decimal comparison with each enabled threshold. A group with no eligible weight is never met. A root whose snapshot height differs from the record never qualifies. No approval while the voter-group settings are invalid. The tally part of the walk: date order, approval spacing, the retry interval, and no tally while the date is paused. Approval and the challenge window's end. Root tallies, the tally record, the round record, and the tally and approval events. The rule that rejects enabling the stakeholder group is removed. |
+| Needs | In `x/license`: the capped total with its two settings (section 7). Staking reads (Q-19). Test fixtures need validators that are licensed operators with an active node and a voting agent, because every bonded validator counts in the validator total. |
+| Done when | These scenarios pass: "One voter group meets its threshold, another doesn't"; "A backlog clears at the catch-up pace", for approvals; "A late vote is rejected"; "Weights change while a date is voting"; "Stakeholders vote their own stake"; "A validator's voting account needs a license". A change to a threshold or an enabled group applies at the next tally of a date already voting. The benchmark is recorded. |
 
-### Stage 5 — Challenges, pausing, reset, finalization and pruning
+### Stage 5 — Challenges, pausing, staleness, reset, finalization and pruning
 
 | | |
 |---|---|
-| Scope | File, add evidence, support, review, uphold, dismiss, close, extend. Bond escrow and slashing. The minimum remaining window after a dismissal, close or resume. Pause and resume for a distribution or a type. Staleness from an upheld challenge, and reset to a new round. Finalization in date order with spacing, the per-block limit and the over-allocation block. A distribution with no leaves closes when it is finalized. Pruning of old-round and finalized vote records, in bounded batches. |
-| Design | DV2.F12, F13, F14, F18 |
-| Needs | The stage 4 weight reads: supporting a challenge records the supporter's current license weight and validator power. Bank and distribution keepers. |
-| Done when | An upheld challenge marks that date and every later unfinalized date stale; reset, a new round of votes and finalization then proceed in order (S-10). A dismissal or close always leaves at least the minimum window (DV2.R164–R165; S-9's main path predates this rule and is rewritten). Pause blocks tallies and finalization; resume with a delay holds them further (S-12). A paused type neither finalizes nor pays. An empty-tree date is voted, approved, finalized and closed. |
+| Scope | File, add evidence, support, review, uphold, dismiss, close, extend. Bond escrow and slashing. The minimum window left after a dismissal, close or resume. Pause from an effective date, moving it earlier, and resume in full or to a later date, with a delay that is applied and not stored. Staleness from an upheld challenge, covering the date and every later voting or approved date of the type. Reset to waiting. Finalization in date order with its own spacing, the per-block limit and the over-allocation block. A date with nothing to pay closes when it is finalized. Pruning in bounded batches. |
+| Needs | The stage 4 weight reads, because supporting a challenge records the supporter's current weights. Bank and distribution keepers. |
+| Done when | These scenarios pass: "A challenge is filed, then dismissed"; "An upheld challenge makes Nov 1–11 stale"; "Stale dates reset out of order"; "Pausing and resuming", parts (a), (b) and (d). A ruling with an empty reason is rejected. |
 
 ### Stage 6 — Claims and wallet holds
 
 | | |
 |---|---|
-| Scope | `MsgClaim` with per-item checks, the 256-bit claim bitmap, mint on claim, close when the last leaf is paid. Gasless self-claims with a daily quota. The license-hold check at claim time. Wallet holds and release, with history. Supply cap check. Claim bitmap pruning. `MsgClaim` added to the gasless lists. |
-| Design | DV2.F15, F16 |
-| Needs | `x/license` license holds and `HoldReleased`; everything except the held-leaf case can be built before they exist. Recipient accounts must exist before a gasless self-claim (O-32). |
-| Done when | A double claim is rejected by the bitmap (S-16). A multi-leaf claim with one bad item pays nothing. A claim and a reset in the same block resolve correctly, and a reset is refused once any claim is paid (S-11). A leaf under a license hold is rejected before release and paid after (S-15). A wallet on hold keeps its distribution finalized, not closed. A resume delay does not block claims. Forged claims using chain-built leaf fields are rejected (S-17, cases A to C). A normal day runs end to end on the testnet (S-1). |
+| Scope | `MsgClaim` with its per-item checks, the 256-bit claim bitmap, mint on claim, close when the last leaf is paid. Claims rejected on a paused finalized date. The license-hold claim rule. Wallet holds and release, with history. |
+| Needs | `x/license` license holds and `HoldReleased`; everything except the held-leaf case can be built before they exist. |
+| Done when | These scenarios pass: "A normal day, end to end"; "Claims and a reset in the same block"; "Pausing and resuming", part (c); "A held reward, before and after the hold is released"; "A double claim is rejected"; "A forged proof using an inner node is rejected". A claim with one bad item pays nothing. A wallet on hold keeps its distribution finalized, not closed. |
 
 ### Stage 7 — Genesis, catalogues, documentation and release
 
 | | |
 |---|---|
-| Scope | Complete genesis export, import and validation, including the collections the Specification's list omits. Invariant registration and the genesis check that every invariant holds. Audit of the event, query and error catalogues. Past-height queries. A keeper entry point for upgrade migrations that correct a wrong snapshot record (S-18). The `access` library additions, if decided. README with the consumer guide (DV2.R228). The compatibility table. Release tooling warning for upgrades near midnight UTC (DV2.R285). Release tags. The testnet rehearsal (section 10). |
-| Design | DV2.F19, F20, rest of F21 |
-| Needs | All earlier stages. |
-| Done when | Export then import gives identical state. Each of the 14 invariants has a test that breaks it. The full scenario suite passes, including license inflation and recovery (S-19). The local testnet runs several days unattended. The rehearsal checklist in section 10 has been run on a testnet. |
+| Scope | Complete genesis export, import and validation. Every invariant registered, and the genesis check that each holds. Audit of the event, query and error catalogues against the Technical reference. The round-history query. A keeper entry point for an upgrade that corrects a wrong snapshot record (P-10). The README with the guide for wallets and indexers. Release tags. The testnet rehearsal (section 10). |
+| Done when | Export then import gives identical state. Each invariant has a test that breaks it. The scenarios "A wrong snapshot height, fixed by an upgrade" and "A license inflation attack, and recovery" pass. The local testnet runs several days unattended. |
 
 ## 7. Changes needed in other modules
 
-Checked against `v0.4.0-alpha.2`. The design documents were written against v0.2.0, where `access` was not yet its own Go module, so their dependency notes need re-reading against the current code. "Stage" is the first distro stage that cannot finish without the item.
+"Stage" is the first distro stage that cannot finish without the item.
 
 | Module | Item | Today | Stage |
 |---|---|---|---|
-| `x/license` | Stored count per (holder, type) | **Exists** (`ActiveLicenseCounts`, `CountActiveLicenses`) | — |
-| `x/license` | Per-type `active_count`, `HasLicenseType` | **Exists** | — |
-| `x/license` | Holder accounts created on issuance | **Exists**; partly answers O-32 | — |
-| `x/license` | Maintained capped total across all holders | Missing in `v0.4.0-alpha.2`. Written on the branch `feature/license-governance-threshold`, not yet merged. Copied from there (see below). | 4 |
-| `x/license` | `tracking_start_height` and `TrackingStartHeight` | **Dropped** (section 2) | — |
-| `x/license` | License holds chosen at issue, explicit release, `HoldReleased`. Held licenses must keep counting in the stored counts and the capped total. | Missing. In the first release (section 2). A hold never touches the stored counts, so held licenses keep counting in the capped total without extra work. | 6 |
-| `x/license` | `issue_height`, `revoke_height`, `CountAt`, `TotalAt`, `LicensesActiveAt` | **Dropped** (section 2). Never used by distro. The Distributor App queries a node at the day's height instead, so its operators need nodes that keep that height: a few days back normally, longer during a backlog or after a reset. | — |
-| `x/license` | License IDs and holders in issue and revoke events | Missing; proposed | Not blocking |
-| `x/network` | `last_status_time` | **Exists** | — |
-| `x/network` | Gasless router that accepts another module's messages | **Exists** (`AdmissionRouter.Merge`) | — |
+| `x/license` | A count per holder and license type; `HasLicenseType`; holder accounts created at issuance | Exists | — |
+| `x/license` | Settings for each license type's vote weight and for the per-holder cap, changed by governance | Missing. A working decision (section 3, Q-6). | 4 |
+| `x/license` | The capped total over all holders, adjusted on every issue and revoke and rebuilt when a weight or the cap changes | Missing | 4 |
+| `x/license` | License holds chosen at issue, an explicit release, `HoldReleased` | Missing (Q-37) | 6 |
+| `x/license` | License IDs and holders in issue and revoke events | Missing | Not blocking |
 | `x/network` | `GetNodeOperator` and `IsActiveNodeOf` | `GetNode` and `IsActiveNode` exist; these are thin additions | 3 |
-| `x/network` | Gasless caps large enough for a claim | `max_gasless_gas` 300,000 by default, `max_gasless_tx_bytes` 50,000. A 50-item gasless claim with proofs may exceed both; unmeasured. | 6 |
-| `x/network` | Node-key signature on `MsgActivateNode` | Missing | Not a code dependency, but voting agents are only trustworthy once it exists. Required before any network enables voting. |
-| `x/network` | Activation keeps requiring an active license | **Exists**; must not regress (DV2.R268) | — |
-| `x/network` | `NodesActiveOn(date)` query | Missing | Not used by distro. Needed by the Distributor App. |
-| `access` | `ClearAll`, `RevokeAllFrom`, a grant limit per module; optional renounce | Missing; open (O-30) | 7 at the earliest |
+| `x/network` | Activation keeps requiring an active license, so a validator's voting account is licensed | Exists; must not regress (D-17) | — |
+| `feeexempt` | The shared package for zero-fee messages: the list entry type, the gate and the admission interface | On `main` since 2026-12-04 | 3 |
+| The app | The module's registration added to the `NewGate` call. The start-up check that every listed message has a handler already exists. | One line to add | 3 |
+| `access` | Clearing a replaced owner's grants | Open (Q-8) | 7 at the earliest |
 
-The Node Labs SDK Plan proposes shipping the `x/license` and `x/network` changes in one release and Distro V2 in the next, and leaves "whether they ship together" to the team. With the height changes dropped, little is left on the `x/license` side, and what remains fits either answer.
-
-**The capped total: what is copied**
-
-The code is in `x/license/keeper/voting_total.go` and `x/license/types/voting_config.go`, with hooks in `keeper.go`, `invariants.go`, `migrator.go` and `keys.go`. It was read on 2026-11-23 before it was committed to `feature/license-governance-threshold`, and that branch is not merged, so it may still change; the copy is taken when distro's `x/license` work starts, not before. If the branch has merged by then, nothing is copied and distro reads what is there.
-
-| Copied | Not copied (governance only) |
-|---|---|
-| `VotingConfig`: counted types with a weight each, and a per-holder cap; given to the keeper by the app through `WithVotingConfig` | `VotingParams` (quorum and thresholds) and its update message |
-| `CappedVotingTotal`, one stored number, adjusted in `AddActiveLicense` and `removeActiveLicense`, the only writers of the per-holder counts | `LicenseTallies`, the per-proposal tally records |
-| `CappedUnits(holder)` and `GetCappedVotingTotal`, the two reads distro's tally needs | The `govtally` package and the gov keeper wiring |
-| The stored fingerprint of the configuration, and the check that fails when the binary's configuration differs from the one the total was built under | The check that governance can start (`CheckGovernanceStartup`) |
-| `RebuildCappedVotingTotal`, the migration that backfills it, and the invariant that recomputes it | |
-
-What this changes in distro:
-
-- No `license_weights` or per-holder cap setting, and no message to change them. Changing either takes a chain upgrade that runs the rebuild.
-- A vote's cost is unchanged: a voter's weight is one read per counted type.
-- The license group's eligible total is one read. Power caps are still subtracted by distro, as the design has it.
-- The names say "voting" and the comments say "governance". They are accurate enough for distro's use and are left alone, so both pieces of work stay identical.
-
-Either piece of work may land first. Both would add the same store prefixes (6 and 7), the same error code (1121), consensus version 3 and the same 2-to-3 migration, so two independent copies conflict on merge. Q-15 covers how to avoid that. License holds need store prefixes of their own, clear of 6 to 9, which the governance work uses.
+**The capped total: what `x/license` needs.** One stored number: the sum over all holders of each holder's capped weight. It is adjusted wherever the per-holder counts are written. When a weight or the cap changes it is recomputed from the stored counts, in the block that executes the change, which walks every holder (P-5). Distro reads a holder's capped weight and the total, one read each. An invariant recomputes the total and compares it with the stored one.
 
 ## 8. Scenario tests
 
-The design's scenarios S-1 to S-19 become integration tests. The module Plan lists six that still describe the superseded snapshot design. The check for this revision found more: ten need substantive rewriting and five need light edits.
+The design's scenarios become integration tests, named as the Scenarios document names them.
 
-| # | Tests | First runnable | Rewrite |
-|---|---|---|---|
-| S-1 | A normal day, end to end | Stage 6 | Yes |
-| S-2 | Halt across midnight | Stage 2 | Minor |
-| S-3 | Backlog clears at the catch-up pace | Stage 4; finalizations at 5 | Yes |
-| S-4 | Several distributions voting at once | Stage 3 | Partly |
-| S-5 | Late vote rejected | Stage 4 | Yes; the filtering half is out of scope (O-34) |
-| S-6 | Changing a vote, duplicates, the per-round limit | Stage 3; old-round case at 5 | Light |
-| S-7 | One group meets its threshold, another does not | Stage 4 | Yes |
-| S-8 | Power cap | Stage 4 | Yes |
-| S-9 | Challenge filed, then dismissed | Stage 5 | Yes, for the minimum-window rule (D-228) |
-| S-10 | Upheld challenge, stale dates, reset | Stage 5 | Light |
-| S-11 | Claims and resets in the same block | Stage 6 | No |
-| S-12 | Pause and resume with a delay | Stage 5; claim case at 6 | Light |
-| S-13 | A validator's voting account needs a license | Stage 3 and 4 | Yes |
-| S-14 | License revoked and re-issued the same day | `x/license` track; hold part at 6 | Yes |
-| S-15 | Leaf under a license hold, before and after release | Stage 6 | No |
-| S-16 | Double claim rejected | Stage 6 | No |
-| S-17 | Forged proofs | Stage 1 for the tree; stage 6 for claims | No |
-| S-18 | Wrong snapshot height fixed by an upgrade | Stage 7 | Timing only |
-| S-19 | License inflation attack and recovery | Stage 7 | Yes; revocation is now the recovery |
+| Scenario | First runnable |
+|---|---|
+| A normal day, end to end | Stage 6 |
+| The chain halts across midnight | Stage 2a |
+| A backlog clears at the catch-up pace | Stage 4; finalizations at 5 |
+| Several dates voting at once | Stage 3 |
+| A late vote is rejected | Stage 4 |
+| Changing a vote, duplicates and the vote allowance | Stage 3; the reset steps at 5 |
+| One voter group meets its threshold, another doesn't | Stage 4 |
+| A validator's voting account needs a license | Stage 3 for the grant; stage 4 for the tally |
+| Weights change while a date is voting | Stage 4 |
+| Stakeholders vote their own stake | Stage 4 |
+| A challenge is filed, then dismissed | Stage 5 |
+| An upheld challenge makes Nov 1–11 stale | Stage 5 |
+| Stale dates reset out of order | Stage 5 |
+| Claims and a reset in the same block | Stage 6 |
+| Pausing and resuming | Stage 5; the claims part at 6 |
+| A license revoked and re-issued on the same day | Stage 4 for vote weight. Reward validity is the Distributor App's. |
+| A held reward, before and after the hold is released | Stage 6 |
+| A double claim is rejected | Stage 6 |
+| A forged proof using an inner node is rejected | Built in stage 1 for the tree; stage 6 for claims |
+| A wrong snapshot height, fixed by an upgrade | Stage 7 |
+| A license inflation attack, and recovery | Stage 7 |
 
 ## 9. Open questions
 
-"Lean" is a suggestion for discussion. Items with an O-number are the design's own; Q-numbers are new in this plan.
+### The design's questions, by the stage they block
 
-### Blocking stage 1
+"Lean" is what this plan builds unless the design answers otherwise.
+
+| Stage | Question | Lean |
+|---|---|---|
+| 2a | Q-31: how much of a network's emission is fixed in code | The limits come from code now (D-61). Distribution types and reward types stay registered by governance, as the Technical reference has it "for now". |
+| 2a | Q-21: how base precision is set | Set in genesis or the deploying upgrade only, as built |
+| 2a | Q-7: what the module provides for switching over | A first date per type and an amount minted before, as built. No `finalization_enabled` (section 3). |
+| 2a | Q-15: proposed names | Follow the Technical reference, except the proto package (section 3) |
+| 2a | Q-4: lockstep | Deferred; the setting must be false |
+| 3 | Q-1: late votes | No filtering in the first release, as proposed |
+| 3 | Q-9: do quotas bind transactions that pay a fee | Zero-fee only. Quota is counted at admission, which paid transactions skip. |
+| 3 | Q-25: are voting-agent grants zero-fee | They pay a fee, like authorising an activation key in `x/network`. `grant_daily_quota` is not built. |
+| 3 | Q-26: raising one distribution's vote allowance | Not built until answered |
+| 3 | Q-27: recording the app's implementation and version on a vote | Record it. The field is already in the vote. |
+| 3 | Q-29, Q-45: where fee exemption lives, and its timing | **Answered** by D-128 to D-133: a shared package with limits in code, on `main`, shipping with this module |
+| 4 | Q-2: keeping the tally within one block | Decide from the spike |
+| 4 | Q-3: license-weight changes for dates already voting | They apply at the next tally. One stored total leaves no other choice. |
+| 4 | Q-6: how the License Module keeps the capped total | Option 2 (section 3) |
+| 4 | Q-12, Q-20: what a tally records; storing the trusted set's size | Record eligible totals, the groups and thresholds in force, and the trusted set's size |
+| 4 | Q-13: the tally interval | 60 minutes, range 1 to 1,440, as built |
+| 4 | Q-16: a root that has lost every vote | Rewrite the current round's set at each tally; keep earlier rounds |
+| 4 | Q-19: which staking value is current bonded power | The power stored at the last validator-set update |
+| 5 | Q-18: several open challenges per challenger | One per challenger per distribution and round, with the index keyed so the setting can rise |
+| 5 | Q-46: what to keep after a reset | Keep everything in the first release |
+| 5 | Q-47: a governance message that sets only the owner | Built (`MsgSetOwner`) |
+| 6 | Q-33, Q-10: zero-fee self-claims, and recipients with no account | Claims pay a fee in the first release |
+| 6 | Q-34, Q-37: claim rules and license holds | The fixed set of two rules; license holds in `x/license` (section 3) |
+| 6 | Q-5, Q-35: fraudulent licenses in past rewards; replacing a held wallet | Not built; wallet holds are the tool |
+| 7 | Q-17: which errors | Audit against the Technical reference's catalogue |
+
+### This plan's own questions
 
 | # | Question | Lean |
 |---|---|---|
-| O-8 | Default thresholds, group enablement and challenge bond | **Decided 2026-11-23.** Each network sets its own; stage 1 uses the neutral defaults the design's settings table gives. |
-| O-35 | Default and range of `tally_interval_minutes` | **Decided 2026-11-23.** 60, range 1–1440. |
-| O-47 | Does lockstep ship in the first release? Lockstep is an active decision (D-54, D-210); leaving it out is a deferral to record. | **Decided 2026-11-23: deferred.** The `WAITING` status and the `lockstep` setting stay in the proto. The setting must be false in the first release; setting it to true is rejected. |
-| O-49 | `base_decimals` has no message | **Decided 2026-11-23.** Set in genesis or the deploying upgrade only. |
-| Q-1 | The reward-type totals hash sorts pairs "by reward type ID", but the ID in a leaf is a hash of the string. Sort by string or by hash? | **Working decision 2026-11-23: sort by the 32-byte hash**, as unsigned bytes in strictly ascending order (section 2 and section 4.1). Still to agree with the SDK team before golden vectors are cut. |
-| Q-2 | Should `mempool_recheck_enabled` exist as a setting when the feature is out? | **Decided 2026-11-23: left out.** The feature has no current design (O-34), so there is no fixed shape to reserve. Adding a setting later is not a breaking change. |
-
-### Blocking stage 2
-
-| # | Question | Lean |
-|---|---|---|
-| O-26 | The startup check on PreBlocker order "if the SDK exposes the order" | **Adopted when stage 2 started, 2026-12-02.** Check in the app constructor, where the order is set. |
-| Q-3 | Pruning is skipped in blocks where nothing is due, because the idle-block shortcut jumps past it and `NextDueTime` has no pruning term. | **Adopted when stage 2 started, 2026-12-02.** Add "pruning backlog exists" to the due check. This gives up the "two reads, one write" cost only while a backlog remains. Pruning itself is stage 5; stage 2 leaves room for the term. |
-| Q-4 | What happens when a distribution is created for a day no algorithm version covers? | **Adopted when stage 2 started, 2026-12-02.** Reject registration of a distribution type until a version covers its start day. |
-| — | DV2.R58 (no end-of-block work) and DV2.R71 (the status index) are "proposed, not yet decided" | **Adopted when stage 2 started, 2026-12-02.** Both. |
-
-### Blocking stage 3
-
-| # | Question | Lean |
-|---|---|---|
-| O-31 | Do vote and grant quotas bind paid transactions? | Gasless only, as DV2.R245 states for now. |
-| O-34 | Late-vote filtering under scheduled tallies | Out of the first release, as proposed. |
-| O-43 | Three rejections have no named error: an over-long `reason`, an empty ruling reason, extending a waiting distribution. The first is needed in stage 3. | Name them in the stage 3 and stage 5 proto reviews. |
-| Q-5 | Daily quota counters (votes per node, grants per operator, self-claims per claimer) have no store, genesis entry or pruning rule in the design. | Own collections keyed by UTC day, pruned with the other records, exported in genesis. |
-| Q-6 | Do the memo and one-vote rules apply to messages nested in authz or group executions? | Yes; the decorators should unwrap nested messages. Needs confirming. |
-| — | Undecided in the requirements: votes survive agent revocation (R79); the whole vote-limit raise message and how limits combine (R99, R100); rejecting a vote over a reward-type limit (R106); storing each root's summary at its first vote (R107) | Adopt as written. |
-
-### Blocking stage 4
-
-| # | Question | Lean |
-|---|---|---|
-| Q-14 | The capped total exists only on a chain whose app gives `x/license` a weight configuration. What does distro do on a chain without one? | The license voter group cannot be enabled there, and the app refuses to start if distro has it enabled with no configuration. |
-| Q-15 | The same capped-total code is planned in two pieces of work, and either may land first (section 7). How is a double landing avoided? | Land it once, as its own small change that both build on. If that is not possible, the second to land must match the first exactly: store prefixes, fingerprint format, error code and migration. |
-| O-38 | How does `x/license` learn distro's weights and per-holder cap? | **Answered by the section 2 decision.** None of the design's three options: the weights and cap are fixed in each chain's app and given to `x/license` at start-up. Distro has no settings for them and only reads the results. |
-| O-40 | Does a tally need a bound, or to be spread across blocks? | Decide from the spike. |
-| O-46 | Which staking value is "current bonded power"? | The power stored at the last validator-set update (`GetLastValidatorPower`, `GetLastTotalPower`), as proposed. |
-| O-45 | A group with zero eligible weight, or one that simply does not vote, blocks approval, and disabling the group does not reach open distributions. | No lean. Needs a recovery path. |
-| O-39 | At each tally, are roots that lost every vote deleted from `RootTallies`? The proposal to delete sits against "kept permanently" (DV2.R218). | Replace the current round's set at each tally; keep earlier rounds. |
-| O-36, O-37 | Audit hash encoding; writing tally weights onto vote records | Hash chain as proposed, stored at approval only. Skip per-vote weights. If they are added later, do not reuse the field numbers reserved in section 4.5. |
-| O-41 | A governance change to weights or the per-holder cap reaches every unapproved distribution at its next tally. Intended? | **No longer applies.** Governance cannot change them; only a chain upgrade can, and it rebuilds the total. An upgrade that does so still reaches every unapproved distribution. |
-| O-48 | Store the trusted set size in `eligible`? | Yes. |
-
-**On hooks.** Revision 1 suggested `x/license` emit issue and revoke hooks so distro could keep the capped total itself. That is withdrawn as a lean. D-234 places the capped total in `x/license`, so adopting hooks means amending that decision, not answering O-38. Hooks were also rejected twice under the earlier snapshot design (D-129, D-180), for avoiding new state and coupling between modules. Neither rejection weighed a tally-time total, so the option is not ruled out on merit, but it is a design change to raise deliberately, not an implementation choice.
-
-### Blocking stage 5
-
-| # | Question | Lean |
-|---|---|---|
-| O-44 | `max_challenges_per_challenger` allows 1–10, but the index holds one challenge per challenger. Both limits are governance settings by decision (D-109). | Index by challenge ID as well, so the setting works as decided. |
-| Q-7 | `EventFinalizationBlocked` is emitted "once", which needs a stored marker the distribution record does not have. | Add a flag to the record. |
-| — | Undecided in the requirements: ruling straight from open (R159); the per-block finalization limit (R182) | Adopt as written. |
-
-### Blocking stage 6
-
-| # | Question | Lean |
-|---|---|---|
-| O-32 | Accounts for recipients who never held tokens | License holders already get an account at issuance. Remaining cases: delegators and validators, who have accounts by definition. Confirm no recipient class is left over. |
-| Q-8 | Can a gasless self-claim of `max_claims_per_msg` items fit within `x/network`'s gasless gas and byte caps? | Measure in stage 6. If not, give gasless claims their own lower item limit. |
-| Q-9 | A leaf whose recipient the bank module refuses can never be paid, so its distribution never closes and its bitmap is never pruned. | Accept and document; claim services skip such leaves, as the Needs document proposes. |
-| — | Undecided in the requirements: the per-claimer daily quota counter (R195) | Adopt as written. |
-
-### Open from the stage 2 audit
-
-| # | Question | Lean |
-|---|---|---|
-| Q-16 | The app now has two upgrade handlers with placeholder names: the older license and network migration, and the one that adds distro. This binary cannot run the older one, because it mounts the distro store and the SDK refuses to load a chain without it unless the pending upgrade adds it. The governance branch adds a third handler and edits the older one. Which handlers does the release ship? | Decide when the placeholder names are replaced, across both branches: one handler per release that does everything pending. Until then both stay as they are. When the governance branch merges, its handler must also record due snapshots first. |
-| Q-17 | Query requests take `YYYY-MM-DD`, but responses return the stored records, which hold Unix day numbers. The design asks for dates in queries (DV2.R59). | No lean. Returning dates needs a response type per record, or a date stored beside each day as `Snapshot` already does. Settle in the proto review before a release fixes the query shapes. |
-| Q-18 | `MsgUpdateRewardType` replaces the description, claim rule and enabled flag together, so a message that leaves `enabled` out disables the reward type. | Split it the same way as the distribution type message, in stage 6 when reward types gain behaviour. |
-
-### Blocking stage 7
-
-| # | Question | Lean |
-|---|---|---|
-| O-30 | Grant clearing in the `access` library. Renounce is optional; clear-all and revoke-all are simply undecided. | Build after the core. |
-| O-17 | Switch-over, per network. With one upgrade and no phases (section 2), what remains is small: how the old mechanism's payment for the upgrade day is minted, and the exact figure for `emitted_before` (section 10). | The network's decision; nothing left for the module to add. |
-| Q-10 | Cut an alpha tag after stage 3, so the Distributor App can vote against a testnet? | Yes, if the SDK team wants it. |
-| Q-11 | How does an upgrade migration correct a wrong snapshot record (S-18) or a wrong stored allocation? The design says it "is for the upgrade to define". | Export keeper methods that delete and re-record one day's snapshot and distributions. |
-| — | Undecided in the requirements: past-height queries (R230); the genesis contents and validation list (R232, R233) | Adopt as written, with the additions in stage 7's scope. |
+| P-1 | Does the Distributor App SDK team adopt the sort rule for reward-type totals (section 5.5)? | Confirm before test vectors are shared |
+| P-2 | With limits in code, what stays in the stored emission settings? `base_decimals` waits on Q-21, and `supply_cap` and `emitted_before` on Q-7. | Keep the three values, set at genesis or by an upgrade only, and remove the governance message |
+| P-3 | Should a distribution store its reward-type limit amounts beside its allocation? The Technical reference stores only the allocation and asks the network's code for the limits. | Store both when the distribution is created, so an upgrade that changes the rules cannot change the limits of a date already voting. The same reason the allocation is stored (D-63). |
+| P-4 | The Technical reference says stake converts to tokens "by truncating per delegation", and the Plan says the rounding "follows governance". Governance does not truncate: it keeps exact decimals through the tally. | Follow the Technical reference, so stored stake totals are whole numbers. Raise the mismatch with the design's authors. |
+| P-5 | Rebuilding the capped total walks every holder in one block with no gas limit. Is that acceptable at 10,000 to 50,000 holders? | Benchmark with the tally spike |
+| P-6 | What does distro do on a chain where `x/license` has no vote weights set? | The license group has no eligible weight and blocks approval like any empty group (D-7). The network's genesis or deploying upgrade must set the weights before it enables the group. |
+| P-7 | Do the memo rule and the one-vote rule apply to messages nested in authz or group executions? | Yes for the memo rule. A nested vote is never zero-fee, because the gate looks only at top-level messages, so the one-vote rule only needs the top level. |
+| P-8 | Query requests take `YYYY-MM-DD`, but responses return stored records, which hold day numbers. | Settle in the stage 2a proto review |
+| P-9 | Cut an alpha tag after stage 3, so the Distributor App can vote against a testnet? | Yes, if the SDK team wants it |
+| P-10 | How does an upgrade correct a wrong snapshot record? The Scenarios document has the upgrade's migration do it. | Export a keeper method that rewrites one date's snapshot record, for stale dates only |
+| P-11 | `MsgUpdateRewardType` replaces the description, claim rule and enabled flag together, so a message that omits `enabled` disables the reward type. | Split it as the distribution type message was split, in stage 6 |
+| P-12 | Which upgrade handlers does the app ship? | **Answered 2026-12-03: none** (section 3). The fee-exemption work removed the app's two, and the rebase onto `main` removed the one that added this module. |
+| P-13 | `EventFinalizationBlocked` is emitted "once", which needs a stored marker. | Add a flag to the distribution in stage 5 |
+| P-14 | A leaf whose recipient the bank module refuses can never be paid, so its distribution never closes. | Accept and document |
+| P-15 | Does "one vote per transaction" also bind a transaction that pays a fee? | **Answered 2026-12-04: no.** The limit applies to zero-fee transactions only, through the list entry's `MaxPerTx`. A paid transaction may carry several votes, and no check of this module's own is built. |
 
 ## 10. Deploying on a chain, and replacing TSC's module
 
-The shared module carries no TSC-specific code (D-199).
+**For any chain.** The app adds the module's `BeginBlock` in any position, adds the memo check to its transaction checks, adds the module's fee-exempt list and admission check to its `feeexempt` gate, and supplies its `LimitRules`.
 
-**Standing rules for any chain**
+**The deploying upgrade.** Some settings have no usable default, so a default genesis is not a working configuration. The handler calls a keeper entry point that takes a full genesis state, then sets the version map entry itself. On a chain with an older `distro` module the handler first clears every key under the old store, and initialisation refuses to run if the store holds any key. The module's first block sets the last snapshot day and backfills nothing.
 
-- Every upgrade handler calls `RecordDueSnapshots` before running migrations (DV2.R284). This applies to every later upgrade on every chain, including this repository's `app/upgrades.go`, not only the upgrade that deploys the module.
-- The app wires the PreBlocker directly after `x/upgrade`'s and adds the distro decorators to its ante chain.
-
-**The deploying upgrade**
-
-The Specification suggests dropping `distro` from the version map so the module's genesis runs. Some settings have no default (`challenge_bond` and `reward_denom`, for example), so a default genesis is not a working configuration. This plan therefore proposes a different mechanism: a keeper entry point that takes a full genesis state, called by the handler, which then sets the version map entry itself. This is a deviation from the design's example and needs agreeing.
-
-On a chain with an old `distro` module, the handler's order is: clear every key under the old store; initialise Distro V2; set the version map. The module's first block then sets `LastSnapshotDay` and backfills nothing. A suggestion beyond the design: initialisation refuses to run if the store holds any key, so leftover state fails loudly.
-
-**Switching over from an existing reward mechanism**
-
-A network switches over in one chain upgrade (section 2). There are no phases on mainnet: no shadow voting, no separate switch-date proposal and no period where two systems are deployed. Call the UTC day the upgrade lands on U.
+**Switching over.** A network switches in one upgrade (section 3). Call the UTC day the upgrade lands on U.
 
 | | |
 |---|---|
 | Dates up to and including U | Paid by the old mechanism. Its last mint happens before the upgrade block. |
-| Dates from U+1 | Paid only by Distro V2. Each type's `start_day` is U+1, set in the genesis state the upgrade handler passes in. No earlier distribution is ever created, so each date is paid by exactly one system. |
-| `emitted_before` | Set once, in the same genesis state: everything minted before the upgrade. There is no pre-mint and no leftover to account for. |
-| First payouts | When enough voters have authorised voting agents for a root to be approved, plus the voting and challenge periods. At TSC's settings (24 and 48 hours) that is about 3 days after U+1 ends at the earliest. |
+| Dates from U+1 | Paid only by this module. Each type's first date is U+1, so each date is paid by exactly one system. |
+| Amount minted before | Set once, in the genesis state the handler passes in |
+| First payouts | Once enough voters have authorised voting agents for a root to be approved, plus the voting period and the challenge window |
 
-`start_day` is U+1 and not U because U+1 is the first day that runs entirely under the new modules. The module could take U itself, since U's snapshot is recorded after the upgrade. But activity evidence for the hours of U before the upgrade may be incomplete, for example where the same upgrade introduces a field the Distributor App reads.
+If roots do not agree after the upgrade, or a fault is found, the affected type is paused or simply stays unapproved. Dates keep being created, rewards accrue, and they are paid once the cause is fixed. The old mechanism is gone, so there is no fallback without another upgrade.
 
-**Voting agents.** An operator can only authorise a voting agent once the module exists, so there is always a gap between the upgrade and the first approvable root. Nothing covers that gap and nothing needs to. The U+1 distribution opens when U+1 ends and cannot be tallied until the voting period has passed, so at TSC's settings operators have about two days after the upgrade before the first tally. If they are not ready, tallies retry on schedule, there is no deadline, and claims never expire. The first payouts are late.
+**Rehearsal.** Everything a phased rollout would prove is proved on a testnet that mirrors mainnet: a full day through to claims; an upheld challenge, reset and second round; a pause and a resume with a delay; a halt across midnight; the deploying upgrade against mainnet-shaped state; several apps calculating from mainnet-shaped data; operators authorising voting agents starting from none. A testnet does not show whether mainnet's real voters are set up. Grants cannot exist before the upgrade, and a shortfall delays the first payouts without losing them.
 
-**If something goes wrong after the upgrade.** The old mechanism is removed in the same upgrade, so there is nothing to fall back to without another upgrade. If roots do not agree, or a fault is found, the affected distribution type is paused or simply stays unapproved. Distributions keep being created each day, rewards accrue, and they are paid once the cause is fixed. This is the cost of a single step, and it is why the testnet rehearsal below has to run against mainnet-shaped state. The consequence is accepted (section 2).
-
-What is left for the network to decide (O-17):
-
-- **The old mechanism's payment for day U.** Day U ends after the old module is gone, so its amount has to be minted before the upgrade block, or by the upgrade handler. It is at most one day's allocation, known exactly from the schedule. For TSC, check that the old module's schedule check allows it on day U.
-- **The figure for `emitted_before`.** For TSC, whose cap is checked against total supply, this is the denom's total supply at the upgrade block after that last mint. Confirm how tokens burned since genesis should count.
-
-**Rehearsal on a testnet**
-
-Everything the phases were meant to prove is proved on a testnet that mirrors mainnet, where finalization and claims can run too.
-
-| Rehearse | Covers |
-|---|---|
-| A full day: snapshot, votes, approval, challenge window, finalization, claims, close | The normal path, including the claim path mainnet shadow voting could never exercise |
-| An upheld challenge, the reset, and a second round of votes | Recovery from a wrong root |
-| A pause and a resume with a delay | The emergency brake |
-| A chain halt across midnight | Missed dates |
-| The deploying upgrade itself, run against mainnet-shaped state | Clearing the old store, initialisation, `start_day`, `emitted_before` |
-| Several apps calculating roots from mainnet-shaped data, compared with what the old mechanism paid for the same dates | Whether real data produces agreeing roots |
-| Operators authorising voting agents after the upgrade, starting from none | The gap before the first approvable root |
-
-One thing a testnet does not show: **whether mainnet's real voters are set up.** Grants cannot exist before the upgrade, so readiness beforehand is a matter of operators having the Distributor App installed and having done the same steps on the testnet. After the upgrade, grants are on chain, and a network can watch for validators holding comfortably more than the validator threshold, and every trusted validator, to have an active grant on a licensed node. A shortfall delays the first payouts and loses nothing.
-
-Running the Distributor App read-only against mainnet before the upgrade (the design's "calculate-only") is still possible, because it needs nothing from this module. It is an optional extra check for the network, not a rollout phase.
-
-This repository's part is the local testnet script: from stage 2 it starts a chain with the distro module configured, and by stage 4 its genesis includes license types, licensed validators, active nodes and voting agents. Building a testnet from a network's own mainnet state is that network's work. One known obstacle for TSC: its `x/lockup` module currently loses every lock on genesis export and import (logged there as T-3), so a testnet built from a mainnet export has no locks until that is fixed.
-
-With the package at `distro.v2`, TSC can keep the old `distro.v1` message types registered purely for decoding historical transactions. That is TSC's choice and does not mean running the modules side by side.
+**TSC.** The shared module carries no TSC-specific code. TSC's schedule is the Technical reference's worked example and is this repository's test case for the arithmetic. With the package at `distro.v2`, TSC can keep its old `distro.v1` message types registered for decoding historical transactions.
 
 ## 11. Risks
 
-- **Tally cost.** See the spike before stage 4. The existing estimate suggests this is a real constraint, not a formality.
-- **Design still in draft.** Every requirement is unapproved; 14 carry "proposed, not yet decided" notes beyond the numbered open items, and 5 of the 14 invariants are still Proposed. Building ahead of approval risks rework, most of all in stages 4 and 5.
-- **Stale source documents.** The Specification, Needs, Scenarios and Glossary predate D-234 and D-225 in places. Acceptance criteria in the requirements forbid some things the Specification still describes (`candidate_root`, `CapApplications`, per-version totals). When they differ, the Plan Requirements win.
-- **Byte-level drift from the SDK.** Mitigated by shared golden vectors from stage 1, run in both CIs. The sort rule for reward-type totals (section 4.1) is a working decision on this side only until the SDK team agrees to it.
-- **Weight can move after roots are visible.** An accepted trade-off of the tally design (redelegation is instant; licenses issued late still count). Stated so nobody treats it as a bug in review.
-- **Adoption requirement.** Every bonded validator counts in the validator total, so validators without a licensed voting agent count against every root. Mainnet readiness is not rehearsed on mainnet, and grants can only be made after the upgrade, so a shortfall delays the first payouts without losing them (section 10).
-- **No fallback to the old mechanism.** The single upgrade removes it. A fault found on mainnet pauses payouts until it is fixed, where the phased rollout would have left the old service paying. The testnet rehearsal against mainnet-shaped state is what keeps this risk small.
-- **The capped total lands twice.** The same `x/license` code is planned in two pieces of work (section 7, Q-15). If they diverge before either lands, the stored total or its fingerprint could differ between them.
-- **Scope.** 33 messages, 34 settings, 14 invariants, 253 requirements for the module and 33 more placed on other modules.
+- **Tally cost.** A real constraint, not a formality (Q-2). The stakeholder group makes it larger.
+- **The design is a draft.** No decision has been confirmed by a person, and most of the 42 questions are open. Stage 2a follows decisions that could still change. Stages 4 and 5 carry the most risk of rework.
+- **Three points where this plan and the design documents disagree** (section 3): where the license weights live, shadow voting, and the proto package name. Each changes protos or settings, so they are cheapest to settle before stage 2a's proto review.
+- **Byte-level drift from the Distributor App SDK.** Mitigated by shared test vectors. The sort rule is agreed on this side only (P-1).
+- **Weight can move after roots are visible.** An accepted trade-off of the design. Stated so nobody treats it as a bug in review.
+- **Adoption.** Every bonded validator counts in the validator total, so validators without a licensed voting agent count against every root.
+- **No fallback to the old mechanism** after a network's upgrade (section 10).
+- **Rebuilding the capped total** in one block is unmeasured (P-5).
+- **The vote's gas and size figures are fixed in code.** If they are set too low, valid votes cannot be sent with no fee until a coordinated upgrade. If the largest vote does not fit under a chain's ceilings, the chain has to raise them in the same upgrade.
 
 ## 12. Not in this plan
 
-- Shadow voting on mainnet, and the `finalization_enabled` setting (section 2)
-- A phased rollout on mainnet: a separate switch-date proposal, a notice period, a pre-mint (section 2)
-- License heights and past-height license queries in `x/license` (section 2)
-- Snapshot-height voting weights (D-235), beyond the reservations in section 4.5
-- F-25 stakeholder group, F-26 mempool re-check, F-27 proposal filter, F-28 delegates, F-29 liveness overrides
-- Lockstep (deferred, section 2)
-- Limit hooks; challenges checkable on chain; excluding fraudulent licenses from rewards
-- The Distributor App SDK, the Node Software and the claim UI
+- Shadow voting on mainnet and a phased rollout (section 3)
+- Lockstep (deferred)
+- Operator power caps (D-124)
+- Challenges with evidence the chain can check (Q-22) and governance overrides for stuck challenges (Q-23), both deferred in the design
+- A vote for stake holders without a voting agent
+- Zero-fee grants and zero-fee self-claims, until Q-25 and Q-33 are answered
+- The Distributor App SDK, the Node Software and the claim screen
 - TSC's upgrade handler and upgrade date, beyond section 10
 
-## 13. Sources and how they were checked
+## 13. Sources
 
-Read directly by the author: the F-3 Plan; the Scope and roadmap; the License Module and Network Module needs documents; the Node Labs SDK Plan and Current state; Plan Requirements for DV2.F1–F6 and F20–F23; all six documents on the TSC Distributor App product; the current TSC `x/distro` source; the relevant keepers, protos and app wiring in this repository at `v0.4.0-alpha.2`.
+Read in full on 2026-12-03: the three Distro Module documents (Plan, Technical reference, Scenarios), all 102 decisions and all 42 questions of the Node Labs SDK product, and the fee-exemption plan on feature F-43. For revision 12, on 2026-12-04: decisions D-128 to D-133, the rewritten F-43 plan, and `docs/fee-exemption-implementation-plan.md` (revision 11) and `feeexempt/README.md` on `main`. The stakeholder tally was checked against the SDK's governance tally at the pinned version, v0.53.8. The built code was compared with the Technical reference's state, settings and block-processing sections; section 4 is the result.
 
-Read in full by four delegated reviewers, each asked to find contradictions and omissions in revision 1, with their key citations then checked against the source text: the Specification reference; the Needs document; the Scenarios; the shared Decision log, Plan, Glossary, Architecture and Overview; Plan Requirements for DV2.F7–F19 including acceptance criteria; sections 1, 2, 3 and 5 of the snapshot-weights update.
-
-Not read: sections 4 and 6 of the snapshot-weights update (its own requirements); the Node Software documents; the Requirements authoring guide.
-
-All twenty documents in the workspace were downloaded again on 2026-11-23. None had changed since 2026-11-03, so they are the versions this plan was written against. The F-3 Plan (*Distro V2 module — Plan*) was re-read in full that day against revision 6 of this plan. Nothing in it conflicts with this plan beyond the departures section 2 already records.
-
-Two reviewer findings are estimates, not facts, and are marked as such above: the gasless claim exceeding `x/network`'s caps (Q-8), and the order of operations in the deploying upgrade (section 10).
+Not read for this revision: the Distributor App product's documents, and the License Module, Network Module and Module Access features, which have no documents yet.
