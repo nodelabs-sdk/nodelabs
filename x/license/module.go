@@ -25,7 +25,7 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/license/types"
 )
 
-const ConsensusVersion = 2
+const ConsensusVersion = 3
 
 var (
 	_ module.AppModuleBasic   = AppModuleBasic{}
@@ -117,6 +117,9 @@ func (a AppModule) RegisterServices(cfg module.Configurator) {
 	m := keeper.NewMigrator(a.keeper)
 	if err := cfg.RegisterMigration(types.ModuleName, 1, m.Migrate1to2); err != nil {
 		panic(fmt.Sprintf("failed to register %s migration 1->2: %v", types.ModuleName, err))
+	}
+	if err := cfg.RegisterMigration(types.ModuleName, 2, m.Migrate2to3); err != nil {
+		panic(fmt.Sprintf("failed to register %s migration 2->3: %v", types.ModuleName, err))
 	}
 }
 

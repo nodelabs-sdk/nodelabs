@@ -5,6 +5,7 @@ import "access/v1/access.proto";
 import "gogoproto/gogo.proto";
 import "license/v1/license.proto";
 import "license/v1/license_type.proto";
+import "license/v1/vote.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/license/types";
 
@@ -24,4 +25,9 @@ message GenesisState {
   // a license type in license_types above; because both live in this document,
   // that reference is checked during stateless validation.
   repeated access.v1.Grant grants = 5 [(gogoproto.nullable) = false];
+  // vote_settings are the license vote weights and the per-holder cap. Every
+  // weighted license type must be declared in license_types above. Each
+  // holder's vote weight and the capped total are derived from these and the
+  // active licenses, so they are rebuilt on import rather than exported.
+  VoteSettings vote_settings = 6 [(gogoproto.nullable) = false];
 }

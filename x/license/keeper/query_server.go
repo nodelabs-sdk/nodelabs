@@ -5,6 +5,8 @@ import (
 
 	"cosmossdk.io/collections"
 
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
 
 	accesskeeper "github.com/nodelabs-sdk/nodelabs/access/keeper"
@@ -76,8 +78,11 @@ func (q Querier) Can(ctx context.Context, req *types.QueryCanRequest) (*types.Qu
 }
 
 func (q Querier) LicenseType(ctx context.Context, req *types.QueryLicenseTypeRequest) (*types.QueryLicenseTypeResponse, error) {
-	lt, err := q.Keeper.LicenseTypes.Get(ctx, req.Id)
+	lt, found, err := q.Keeper.GetLicenseType(ctx, req.Id)
 	if err != nil {
+		return nil, err
+	}
+	if !found {
 		return nil, types.ErrLicenseTypeNotFound.Wrapf("license type %s not found", req.Id)
 	}
 	return &types.QueryLicenseTypeResponse{LicenseType: lt}, nil
@@ -96,8 +101,11 @@ func (q Querier) LicenseTypes(ctx context.Context, req *types.QueryLicenseTypesR
 }
 
 func (q Querier) License(ctx context.Context, req *types.QueryLicenseRequest) (*types.QueryLicenseResponse, error) {
-	l, err := q.Keeper.Licenses.Get(ctx, req.Id)
+	l, found, err := q.Keeper.GetLicense(ctx, req.Id)
 	if err != nil {
+		return nil, err
+	}
+	if !found {
 		return nil, types.ErrLicenseNotFound.Wrapf("license %d not found", req.Id)
 	}
 	return &types.QueryLicenseResponse{License: l}, nil
@@ -153,11 +161,15 @@ func (q Querier) LicensesByType(ctx context.Context, req *types.QueryLicensesByT
 // LicensesByHolder returns the holder's active licenses. Revoked licenses are
 // not indexed by holder; they remain reachable via License / LicensesByType.
 func (q Querier) LicensesByHolder(ctx context.Context, req *types.QueryLicensesByHolderRequest) (*types.QueryLicensesByHolderResponse, error) {
+	holder, err := canonicalHolder(req.Holder)
+	if err != nil {
+		return nil, err
+	}
 	licenses, pageResp, err := query.CollectionPaginate(ctx, q.Keeper.ActiveLicensesByHolder, req.Pagination,
 		func(key collections.Triple[string, string, uint64], _ collections.NoValue) (types.License, error) {
 			return q.Keeper.Licenses.Get(ctx, key.K3())
 		},
-		withTriplePrefix[string, string, uint64](req.Holder),
+		withTriplePrefix[string, string, uint64](holder),
 	)
 	if err != nil {
 		return nil, err
@@ -169,14 +181,75 @@ func (q Querier) LicensesByHolder(ctx context.Context, req *types.QueryLicensesB
 // Revoked licenses are not indexed by holder; they remain reachable via
 // License / LicensesByType.
 func (q Querier) LicensesByHolderAndType(ctx context.Context, req *types.QueryLicensesByHolderAndTypeRequest) (*types.QueryLicensesByHolderAndTypeResponse, error) {
+	holder, err := canonicalHolder(req.Holder)
+	if err != nil {
+		return nil, err
+	}
 	licenses, pageResp, err := query.CollectionPaginate(ctx, q.Keeper.ActiveLicensesByHolder, req.Pagination,
 		func(key collections.Triple[string, string, uint64], _ collections.NoValue) (types.License, error) {
 			return q.Keeper.Licenses.Get(ctx, key.K3())
 		},
-		withTripleSuperPrefix[string, string, uint64](req.Holder, req.TypeId),
+		withTripleSuperPrefix[string, string, uint64](holder, req.TypeId),
 	)
 	if err != nil {
 		return nil, err
 	}
 	return &types.QueryLicensesByHolderAndTypeResponse{Licenses: licenses, Pagination: pageResp}, nil
+}
+
+// VoteSettings returns the license vote weights and the per-holder cap. Unset
+// settings come back as no weights and no cap.
+func (q Querier) VoteSettings(ctx context.Context, _ *types.QueryVoteSettingsRequest) (*types.QueryVoteSettingsResponse, error) {
+	s, err := q.Keeper.GetVoteSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryVoteSettingsResponse{VoteSettings: s}, nil
+}
+
+// HolderVoteWeight returns one holder's vote weight before and after the cap.
+// A holder with no weighted licenses has zero for both.
+func (q Querier) HolderVoteWeight(ctx context.Context, req *types.QueryHolderVoteWeightRequest) (*types.QueryHolderVoteWeightResponse, error) {
+	if req == nil {
+		return nil, types.ErrEmptyHolder
+	}
+	holder, err := canonicalHolder(req.Holder)
+	if err != nil {
+		return nil, err
+	}
+	w, err := q.Keeper.GetHolderVoteWeight(ctx, holder)
+	if err != nil {
+		return nil, err
+	}
+	s, err := q.Keeper.GetVoteSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryHolderVoteWeightResponse{Weight: w, CappedWeight: s.Capped(w)}, nil
+}
+
+// TotalCappedVoteWeight returns the sum over all holders of their capped vote
+// weight.
+func (q Querier) TotalCappedVoteWeight(ctx context.Context, _ *types.QueryTotalCappedVoteWeightRequest) (*types.QueryTotalCappedVoteWeightResponse, error) {
+	t, err := q.Keeper.GetTotalCappedVoteWeight(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryTotalCappedVoteWeightResponse{Total: t}, nil
+}
+
+// canonicalHolder returns the canonical (lower-case) form of a holder address
+// given to a holder query. Holder state is keyed by the canonical string, and
+// every write path requires it, so a query given an upper-case alias reads
+// the same account instead of an empty key. An address that does not decode
+// is rejected.
+func canonicalHolder(holder string) (string, error) {
+	if holder == "" {
+		return "", types.ErrEmptyHolder
+	}
+	addr, err := sdk.AccAddressFromBech32(holder)
+	if err != nil {
+		return "", sdkerrors.ErrInvalidAddress.Wrapf("holder %q: %s", holder, err)
+	}
+	return addr.String(), nil
 }
