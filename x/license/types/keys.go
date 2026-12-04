@@ -76,9 +76,18 @@ var (
 	// GrantsPrefix holds the module's access grants, keyed
 	// (grantee, action, scope).
 	GrantsPrefix = collections.NewPrefix(5)
+	// VoteSettingsPrefix holds the license vote weights and the per-holder
+	// cap, kept apart from Params so changing them never touches the owner.
+	VoteSettingsPrefix = collections.NewPrefix(6)
 
 	// Index prefixes
 	ActiveLicensesByHolderPrefix = collections.NewPrefix(10)
 	LicensesByTypePrefix         = collections.NewPrefix(11)
 	ActiveLicenseCountsPrefix    = collections.NewPrefix(12)
+	// HolderVoteWeightsPrefix holds each holder's vote weight before the cap,
+	// derived from ActiveLicenseCounts and the vote settings.
+	HolderVoteWeightsPrefix = collections.NewPrefix(13)
+	// TotalCappedVoteWeightPrefix holds the sum over holders of their capped
+	// vote weight, derived alongside HolderVoteWeights.
+	TotalCappedVoteWeightPrefix = collections.NewPrefix(14)
 )

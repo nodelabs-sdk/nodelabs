@@ -42,8 +42,13 @@ type Keeper struct {
 	LicensesByType collections.KeySet[collections.Pair[string, uint64]]
 
 	// ActiveLicensesByHolder indexes (holder, license_type_id, license_id) for
-	// active licenses only: entries are added on issue, moved on transfer, and
-	// removed on revoke. Revoked licenses remain in Licenses.
+	// active licenses only: entries are added on issue and removed on revoke.
+	// A license's holder never changes (the module has no transfer), so no
+	// entry is ever moved. Revoked licenses remain in Licenses.
+	//
+	// Any future transfer path must move the license between holders through
+	// removeActiveLicense and addActiveLicense, so both holders' counts and
+	// vote weights, and the capped total, move with it.
 	ActiveLicensesByHolder collections.KeySet[collections.Triple[string, string, uint64]]
 
 	// ActiveLicenseCounts is the denormalized size of each
@@ -52,6 +57,21 @@ type Keeper struct {
 	// network module's activation checks cost the same however many licenses
 	// an operator holds. Zero counts are removed.
 	ActiveLicenseCounts collections.Map[collections.Pair[string, string], uint64]
+
+	// VoteSettings holds the license vote weights and the per-holder cap. An
+	// unset item reads as DefaultVoteSettings: no weights, no cap.
+	VoteSettings collections.Item[types.VoteSettings]
+
+	// HolderVoteWeights is each holder's vote weight before the cap: the sum
+	// over license types of the holder's ActiveLicenseCounts entry times that
+	// type's weight. Maintained alongside every write to ActiveLicenseCounts
+	// and rebuilt when the vote settings change. Zero weights are removed.
+	HolderVoteWeights collections.Map[string, uint64]
+
+	// TotalCappedVoteWeight is the sum over HolderVoteWeights of each weight
+	// capped at the per-holder cap. Adjusted with HolderVoteWeights; unset
+	// reads as zero.
+	TotalCappedVoteWeight collections.Item[uint64]
 
 	// Params holds the module parameters, including the module owner — the
 	// address allowed to grant and revoke access within this module.
@@ -98,6 +118,10 @@ func NewKeeper(
 		ActiveLicensesByHolder: collections.NewKeySet(sb, types.ActiveLicensesByHolderPrefix, "active_licenses_by_holder", collections.TripleKeyCodec(collections.StringKey, collections.StringKey, collections.Uint64Key)),
 		ActiveLicenseCounts:    collections.NewMap(sb, types.ActiveLicenseCountsPrefix, "active_license_counts", collections.PairKeyCodec(collections.StringKey, collections.StringKey), collections.Uint64Value),
 
+		VoteSettings:          collections.NewItem(sb, types.VoteSettingsPrefix, "vote_settings", codec.CollValue[types.VoteSettings](cdc)),
+		HolderVoteWeights:     collections.NewMap(sb, types.HolderVoteWeightsPrefix, "holder_vote_weights", collections.StringKey, collections.Uint64Value),
+		TotalCappedVoteWeight: collections.NewItem(sb, types.TotalCappedVoteWeightPrefix, "total_capped_vote_weight", collections.Uint64Value),
+
 		Params: collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
 		Grants: accesskeeper.NewGrants(sb, types.GrantsPrefix, "grants", types.ModuleName,
 			types.Spec(func(ctx context.Context, scope string) (bool, error) {
@@ -127,11 +151,17 @@ func (k Keeper) GetAuthority() string {
 	return k.authority
 }
 
-// GetLicenseType returns a license type by id and whether it was found.
+// GetLicenseType returns a license type by id and whether it was found. Only
+// a missing record is reported as not found; any other store or decoding
+// failure is returned as an error, so a read failure is never mistaken for a
+// missing license type.
 func (k Keeper) GetLicenseType(ctx context.Context, id string) (types.LicenseType, bool, error) {
 	lt, err := k.LicenseTypes.Get(ctx, id)
-	if err != nil {
+	if errors.Is(err, collections.ErrNotFound) {
 		return types.LicenseType{}, false, nil
+	}
+	if err != nil {
+		return types.LicenseType{}, false, err
 	}
 	return lt, true, nil
 }
@@ -140,7 +170,7 @@ func (k Keeper) GetLicenseType(ctx context.Context, id string) (types.LicenseTyp
 // surface consuming modules gate on when they only need to know a license type
 // is real, without depending on the record's shape.
 //
-// Unlike GetLicenseType, a store failure is returned as an error rather than
+// As with GetLicenseType, a store failure is returned as an error rather than
 // flattened into "not found": callers turn not-found into a validation error,
 // and a read failure must not be reported as a missing license type.
 func (k Keeper) HasLicenseType(ctx context.Context, id string) (bool, error) {
@@ -153,10 +183,14 @@ func (k Keeper) HasLicenseType(ctx context.Context, id string) (bool, error) {
 
 // GetLicense returns a license by id and whether it was found. Ids are unique
 // chain-wide, so no license type is needed; the type is on the returned value.
+// As with GetLicenseType, only a missing record is reported as not found.
 func (k Keeper) GetLicense(ctx context.Context, id uint64) (types.License, bool, error) {
 	l, err := k.Licenses.Get(ctx, id)
-	if err != nil {
+	if errors.Is(err, collections.ErrNotFound) {
 		return types.License{}, false, nil
+	}
+	if err != nil {
+		return types.License{}, false, err
 	}
 	return l, true, nil
 }
@@ -251,14 +285,23 @@ func (k *Keeper) InitGenesis(ctx context.Context, data *types.GenesisState) erro
 			return err
 		}
 		// The holder index tracks active licenses only.
+		// No vote settings yet (they are written below), so no weight is
+		// added here; the rebuild below derives it.
 		if license.Status == types.StatusActive {
-			if err := k.AddActiveLicense(ctx, license.Holder, license.Type, license.Id); err != nil {
+			if err := k.addActiveLicense(ctx, types.DefaultVoteSettings(), license.Holder, license.Type, license.Id); err != nil {
 				return err
 			}
 		}
 	}
 
-	return nil
+	// The vote settings are written after the licenses, so the loop above
+	// adds no weight, and every holder's weight and the capped total are then
+	// derived in one rebuild — as the per-holder counts are, they are not part
+	// of the genesis document.
+	if err := k.VoteSettings.Set(ctx, data.VoteSettings); err != nil {
+		return err
+	}
+	return k.RebuildVoteWeights(ctx)
 }
 
 // ExportGenesis exports the module's state to a genesis state.
@@ -299,12 +342,18 @@ func (k *Keeper) ExportGenesis(ctx context.Context) *types.GenesisState {
 		panic(err)
 	}
 
+	voteSettings, err := k.GetVoteSettings(ctx)
+	if err != nil {
+		panic(err)
+	}
+
 	return &types.GenesisState{
 		LicenseTypes:  licenseTypes,
 		Licenses:      licenses,
 		NextLicenseId: nextID,
 		Params:        params,
 		Grants:        grants,
+		VoteSettings:  voteSettings,
 	}
 }
 
@@ -346,9 +395,23 @@ func (k Keeper) CountActiveLicenses(ctx context.Context, holder string, licenseT
 }
 
 // AddActiveLicense inserts a license into ActiveLicensesByHolder and bumps the
-// holder's denormalized count. Every insert into the index must go through
-// here so the two never diverge.
+// holder's denormalized count, vote weight and the capped total. Every insert
+// into the index must go through here or addActiveLicense so they never
+// diverge. It reads the vote settings itself; a caller adding many licenses
+// reads them once and uses addActiveLicense.
 func (k Keeper) AddActiveLicense(ctx context.Context, holder, typeID string, id uint64) error {
+	s, err := k.GetVoteSettings(ctx)
+	if err != nil {
+		return err
+	}
+	return k.addActiveLicense(ctx, s, holder, typeID, id)
+}
+
+// addActiveLicense is AddActiveLicense with the vote settings supplied by the
+// caller, who must have read them in the same transaction. Issue and revoke
+// never change the settings, so a message reads them once for all of its
+// licenses.
+func (k Keeper) addActiveLicense(ctx context.Context, s types.VoteSettings, holder, typeID string, id uint64) error {
 	if err := k.ActiveLicensesByHolder.Set(ctx, collections.Join3(holder, typeID, id)); err != nil {
 		return err
 	}
@@ -356,11 +419,15 @@ func (k Keeper) AddActiveLicense(ctx context.Context, holder, typeID string, id 
 	if err != nil {
 		return err
 	}
-	return k.ActiveLicenseCounts.Set(ctx, collections.Join(holder, typeID), n+1)
+	if err := k.ActiveLicenseCounts.Set(ctx, collections.Join(holder, typeID), n+1); err != nil {
+		return err
+	}
+	return k.adjustHolderVoteWeight(ctx, s, holder, typeID, true)
 }
 
-// removeActiveLicense is the inverse of AddActiveLicense.
-func (k Keeper) removeActiveLicense(ctx context.Context, holder, typeID string, id uint64) error {
+// removeActiveLicense is the inverse of addActiveLicense, with the vote
+// settings likewise supplied by the caller.
+func (k Keeper) removeActiveLicense(ctx context.Context, s types.VoteSettings, holder, typeID string, id uint64) error {
 	has, err := k.ActiveLicensesByHolder.Has(ctx, collections.Join3(holder, typeID, id))
 	if err != nil || !has {
 		return err
@@ -373,9 +440,14 @@ func (k Keeper) removeActiveLicense(ctx context.Context, holder, typeID string, 
 		return err
 	}
 	if n <= 1 {
-		return k.ActiveLicenseCounts.Remove(ctx, collections.Join(holder, typeID))
+		err = k.ActiveLicenseCounts.Remove(ctx, collections.Join(holder, typeID))
+	} else {
+		err = k.ActiveLicenseCounts.Set(ctx, collections.Join(holder, typeID), n-1)
 	}
-	return k.ActiveLicenseCounts.Set(ctx, collections.Join(holder, typeID), n-1)
+	if err != nil {
+		return err
+	}
+	return k.adjustHolderVoteWeight(ctx, s, holder, typeID, false)
 }
 
 func (k Keeper) getActiveLicenseCount(ctx context.Context, holder, typeID string) (uint64, error) {
@@ -388,7 +460,9 @@ func (k Keeper) getActiveLicenseCount(ctx context.Context, holder, typeID string
 
 // RebuildActiveLicenseCounts recomputes ActiveLicenseCounts from the
 // ActiveLicensesByHolder index, discarding whatever was stored. Used by the
-// store migration that introduced the counts.
+// store migration that introduced the counts, which predates vote weights, so
+// it leaves HolderVoteWeights alone; call RebuildVoteWeights after it if
+// weights may be set.
 func (k Keeper) RebuildActiveLicenseCounts(ctx context.Context) error {
 	if err := k.ActiveLicenseCounts.Clear(ctx, nil); err != nil {
 		return err
