@@ -2,9 +2,10 @@
 
 Reference for the on-chain parameters of the `x/license` and `x/network` modules.
 
-Both parameter sets are updated through `MsgUpdateParams` (governance authority) and read
-through the `Params` gRPC query. Both default sets are deliberately chain-neutral — a
-consuming chain seeds its real values in genesis or an upgrade handler.
+Every parameter set is updated through `MsgUpdateParams` (governance authority) and read
+through the `Params` gRPC query. The `x/license` and `x/network` default sets are
+deliberately chain-neutral — a consuming chain seeds its real values in genesis or an
+upgrade handler.
 
 ---
 
@@ -39,9 +40,7 @@ owner must grant itself `type.create` like anyone else.
 | 5 | `recent_key_window` | `google.protobuf.Duration` (stdduration, non-nullable) | `24h` | must be > 0 |
 | 6 | `status_daily_limit` | `uint64` | `10` | must be > 0 |
 | 7 | `deauthorize_fee` | `repeated cosmos.base.v1beta1.Coin` (cast to `sdk.Coins`) | `sdk.NewCoins()` (empty — charge disabled) | must pass `Coins.Validate()` |
-| 8 | `max_gasless_gas` | `uint64` | `300_000` | must be > 0 |
-| 9 | `max_gasless_msgs` | `uint64` | `10` | must be > 0 |
-| 10 | `max_gasless_tx_bytes` | `uint64` | `50_000` | must be > 0 |
+| 8–10 | *(reserved)* | | | Removed in consensus version 3: `max_gasless_gas`, `max_gasless_msgs` and `max_gasless_tx_bytes`. The limits on a zero-fee transaction are now code, not parameters (see [Fee exemption](#fee-exemption-no-parameters)) |
 | 11 | `owner` | `string` (bech32 address) | `""` | Empty is valid and means "not yet set"; a non-empty value must be a valid bech32 address |
 
 ### Grouped by what they govern
@@ -72,17 +71,32 @@ owner must grant itself `type.create` like anyone else.
   that want it seed a denominated value. The default is empty because the module cannot name
   an arbitrary chain's denom.
 
-#### Gasless transaction envelope
-
-- **`max_gasless_gas`** — caps the declared gas wanted of a gasless transaction.
-- **`max_gasless_msgs`** — caps the number of messages in a gasless transaction.
-- **`max_gasless_tx_bytes`** — caps the encoded size of a gasless transaction.
-
 #### Access control
 
 - **`owner`** — same semantics as the license module's `owner`: the address allowed to grant
   and revoke access within the module, empty until governance sets it, failing closed while
   empty. The owner must grant itself `nodetype.create` like anyone else.
+
+---
+
+## Fee exemption: no parameters
+
+Nothing about fee exemption is stored on chain, so it has no parameters, no governance
+message and no query. The limits on a zero-fee transaction are code:
+
+- each module publishes its fee-exempt messages with four figures (`TypeURL`, `MaxGas`,
+  `MaxBytes`, `MaxPerTx`); `x/network`'s are listed in
+  [`x/network/README.md`](../x/network/README.md#figures);
+- the app passes the base figures and optional ceilings when it builds the gate
+  (`feeexemptante.Options`). This repository's app passes `BaseGas` 80,000 and
+  `BaseTxBytes` 256 (`feeexempt.DefaultBaseGas`, `feeexempt.DefaultBaseTxBytes`), and
+  ceilings of 700,000 gas and 50,000 bytes (`app.FeeExemptMaxGas`,
+  `app.FeeExemptMaxTxBytes`).
+
+The limits are consensus rules: they decide a transaction's result code and `gas_wanted`, which
+are hashed into the block's results, so changing any figure needs a coordinated chain upgrade at a
+set height. See
+[`feeexempt/README.md`](../feeexempt/README.md) for the four limits and the measurements.
 
 ---
 

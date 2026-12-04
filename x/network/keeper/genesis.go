@@ -97,7 +97,7 @@ func (k *Keeper) InitGenesis(ctx context.Context, data *types.GenesisState) erro
 	}
 
 	for _, gc := range data.GaslessCounters {
-		if err := k.GaslessCounters.Set(ctx, collections.Join3(gc.Kind, gc.Signer, gc.Scope), gc.Counter); err != nil {
+		if err := k.FeeExemptCounters.Set(ctx, collections.Join3(gc.Kind, gc.Signer, gc.Scope), gc.Counter); err != nil {
 			return err
 		}
 	}
@@ -145,9 +145,10 @@ func (k *Keeper) ExportGenesis(ctx context.Context) *types.GenesisState {
 		panic(err)
 	}
 
-	var gaslessCounters []types.GaslessCounter
-	if err := k.GaslessCounters.Walk(ctx, nil, func(key collections.Triple[string, string, string], counter types.ActivityCounter) (bool, error) {
-		gaslessCounters = append(gaslessCounters, types.GaslessCounter{Kind: key.K1(), Signer: key.K2(), Scope: key.K3(), Counter: counter})
+	// The genesis field and its record type keep their stored spelling.
+	var feeExemptCounters []types.GaslessCounter
+	if err := k.FeeExemptCounters.Walk(ctx, nil, func(key collections.Triple[string, string, string], counter types.ActivityCounter) (bool, error) {
+		feeExemptCounters = append(feeExemptCounters, types.GaslessCounter{Kind: key.K1(), Signer: key.K2(), Scope: key.K3(), Counter: counter})
 		return false, nil
 	}); err != nil {
 		panic(err)
@@ -164,7 +165,7 @@ func (k *Keeper) ExportGenesis(ctx context.Context) *types.GenesisState {
 		Nodes:              nodes,
 		ActivationKeys:     keys,
 		NodeStatusCounters: statusCounters,
-		GaslessCounters:    gaslessCounters,
+		GaslessCounters:    feeExemptCounters,
 		Grants:             grants,
 	}
 }

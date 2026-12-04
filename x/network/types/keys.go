@@ -37,9 +37,9 @@ const (
 // ValidActions is the module's full action vocabulary.
 var ValidActions = []string{ActionWalletCreate, ActionNodeTypeCreate}
 
-// Bounds on MsgUpdateNodeStatus payloads. The gasless byte cap already bounds
-// the allowlisted path; these give the paid path the same ceiling and a clean
-// error instead of an oversized event.
+// Bounds on MsgUpdateNodeStatus payloads. The zero-fee size cap already
+// bounds the fee-exempt path; these give the paid path the same ceiling and a
+// clean error instead of an oversized event.
 const (
 	MaxStatusFieldLen  = 512
 	MaxStatusWorkloads = 100
@@ -63,7 +63,7 @@ var (
 	OperatorNodesPrefix          = collections.NewPrefix(10)
 	OperatorActivationKeysPrefix = collections.NewPrefix(11)
 	OperatorNodeCountsPrefix     = collections.NewPrefix(12)
-	GaslessCountersPrefix        = collections.NewPrefix(14)
+	FeeExemptCountersPrefix      = collections.NewPrefix(14)
 	NodeTypeByLicenseTypePrefix  = collections.NewPrefix(15)
 	RecentNodeCountsPrefix       = collections.NewPrefix(16)
 
@@ -74,23 +74,24 @@ var (
 	LegacyRecentNodeActivityPrefix = collections.NewPrefix(13)
 )
 
-// Gasless admission counter kinds, the first key of the GaslessCounters map.
-// NodeStatusCounters is its own store because the plan's state schema names
-// it; the remaining gasless msgs share one keyed map.
+// Fee-exempt admission counter kinds, the first key of the FeeExemptCounters
+// map. NodeStatusCounters is its own store because the plan's state schema
+// names it; the remaining fee-exempt msgs share one keyed map. The kinds are
+// stored key components and keep their spelling.
 //
 // A chain that ran before MsgAuthorizeActivationKey became a paid msg may still
 // hold counters of kind "authorize". Nothing reads them and they are harmless.
 const (
-	GaslessKindActivate   = "activate"
-	GaslessKindDeactivate = "deactivate"
+	FeeExemptKindActivate   = "activate"
+	FeeExemptKindDeactivate = "deactivate"
 )
 
-// GaslessScopeNone is the third GaslessCounters key component for the kinds
+// FeeExemptScopeNone is the third FeeExemptCounters key component for the kinds
 // that are not scoped. Only the activate kind scopes — it carries the node
 // type, because its ceiling comes from the licenses backing that node type.
 // The kinds measured against a flat param have nothing to scope by, and using
 // one key form per kind keeps a counter lookup a point-read.
-const GaslessScopeNone = ""
+const FeeExemptScopeNone = ""
 
 // Short returns the lowercase boundary form of a node status ("active",
 // "deactivated"), or the raw enum name for unknown values.

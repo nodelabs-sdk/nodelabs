@@ -9,6 +9,7 @@ import (
 	"cosmossdk.io/collections"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/feeexempt/counter"
 	"github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
 
@@ -204,11 +205,10 @@ func (k Keeper) countOperatorKeys(ctx context.Context, operator string, window t
 }
 
 // rollCounter advances a daily counter to blockTime: the count resets when
-// the stored latest_time falls in a different UTC day.
+// the stored latest_time falls in a different UTC day. The rule is
+// feeexempt's counter helper; this applies it to the stored record.
 func rollCounter(c types.ActivityCounter, blockTime time.Time, height int64) types.ActivityCounter {
-	if !types.SameDay(c.LatestTime, blockTime) {
-		c.DailyCount = 0
-	}
+	c.DailyCount = counter.Current(c.DailyCount, c.LatestTime, blockTime)
 	c.LatestTime = blockTime
 	c.LatestHeight = height
 	return c

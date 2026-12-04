@@ -130,12 +130,13 @@ import (
 	nodelabsante "github.com/nodelabs-sdk/nodelabs/app/ante"
 	appconfig "github.com/nodelabs-sdk/nodelabs/config"
 	"github.com/nodelabs-sdk/nodelabs/docs"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt"
+	feeexemptante "github.com/nodelabs-sdk/nodelabs/feeexempt/ante"
 	license "github.com/nodelabs-sdk/nodelabs/x/license"
 	licensekeeper "github.com/nodelabs-sdk/nodelabs/x/license/keeper"
 	licenseprecompile "github.com/nodelabs-sdk/nodelabs/x/license/precompile"
 	licensetypes "github.com/nodelabs-sdk/nodelabs/x/license/types"
 	network "github.com/nodelabs-sdk/nodelabs/x/network"
-	networkante "github.com/nodelabs-sdk/nodelabs/x/network/ante"
 	networkkeeper "github.com/nodelabs-sdk/nodelabs/x/network/keeper"
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
@@ -148,6 +149,15 @@ func init() {
 }
 
 const appName = "nodelabsd"
+
+// FeeExemptMaxGas and FeeExemptMaxTxBytes are this app's ceilings on the
+// declared gas and the encoded size of any zero-fee transaction, the values
+// TSC's chain runs with. Below them a zero-fee transaction's limits come from
+// its messages' figures and the base figures (see feeexempt/README.md).
+const (
+	FeeExemptMaxGas     uint64 = 700_000
+	FeeExemptMaxTxBytes uint64 = 50_000
+)
 
 // defaultNodeHome default home directories for the application daemon
 var defaultNodeHome string
@@ -204,6 +214,11 @@ type NodelabsApp struct {
 	// Custom module keepers
 	LicenseKeeper licensekeeper.Keeper
 	NetworkKeeper networkkeeper.Keeper
+
+	// FeeExemptGate decides which transactions are zero-fee. It is built
+	// once from this app's fee-exemption options and every module's
+	// fee-exempt registration, and serves the ante handler.
+	FeeExemptGate *feeexemptante.Gate
 
 	// the module manager
 	ModuleManager      *module.Manager
@@ -459,6 +474,23 @@ func NewApp(
 		app.BankKeeper,
 	)
 
+	// Fee exemption. Every module with fee-exempt msgs registers them here
+	// together with the keeper that admits them. The limits are code: the
+	// base figures and ceilings below and each module's list. Nothing is
+	// stored.
+	app.FeeExemptGate, err = feeexemptante.NewGate(
+		feeexemptante.Options{
+			BaseGas:     feeexempt.DefaultBaseGas,
+			BaseTxBytes: feeexempt.DefaultBaseTxBytes,
+			MaxGas:      FeeExemptMaxGas,
+			MaxTxBytes:  FeeExemptMaxTxBytes,
+		},
+		feeexemptante.Registration{Messages: networktypes.FeeExemptMessages(), Admission: app.NetworkKeeper},
+	)
+	if err != nil {
+		panic(fmt.Sprintf("failed to build the fee-exemption gate: %s", err))
+	}
+
 	// Set up EVM keeper
 	tracer := cast.ToString(appOpts.Get(srvflags.EVMTracer))
 
@@ -665,9 +697,14 @@ func NewApp(
 	if err = app.ModuleManager.RegisterServices(app.configurator); err != nil {
 		panic(fmt.Sprintf("failed to register services in module manager: %s", err.Error()))
 	}
+	if err = checkFeeExemptHandlers(app.FeeExemptGate, app.MsgServiceRouter()); err != nil {
+		panic(err)
+	}
 
-	// RegisterUpgradeHandlers is used for registering any on-chain upgrades.
-	app.RegisterUpgradeHandlers()
+	// This app registers no upgrade handlers and installs no upgrade store
+	// loader: nodelabsd is a test chain. A chain built on these modules
+	// registers its own; this release's upgrade needs only the module
+	// migrations (see the upgrade guide in feeexempt/README.md).
 
 	autocliv1.RegisterQueryServer(app.GRPCQueryRouter(), runtimeservices.NewAutoCLIQueryService(app.ModuleManager.Modules))
 
@@ -728,13 +765,33 @@ func NewApp(
 	return app
 }
 
-func (app *NodelabsApp) setAnteHandler(txConfig client.TxConfig, maxGasWanted uint64) {
-	// The x/network gasless msgs ride the cosmos ante path with a zero fee,
-	// subject to hard resource caps and the module's admission checks.
-	gaslessAllowlist := networkante.NewAllowlist(networktypes.GaslessMessages())
-	admissionRouter := networkante.NewAdmissionRouter(app.NetworkKeeper, networktypes.GaslessMessages())
+// checkFeeExemptHandlers fails if a message the fee-exemption gate lists has
+// no message handler: a zero-fee transaction carrying it would pass the gate
+// and fail in delivery, so a listed type URL with a typo or of a module the
+// app does not run is caught at start-up instead.
+func checkFeeExemptHandlers(gate *feeexemptante.Gate, router *baseapp.MsgServiceRouter) error {
+	for _, m := range gate.Messages() {
+		if router.HandlerByTypeURL(m.TypeURL) == nil {
+			return fmt.Errorf("fee-exempt message %s has no message handler", m.TypeURL)
+		}
+	}
+	return nil
+}
 
-	options := nodelabsante.HandlerOptions{
+func (app *NodelabsApp) setAnteHandler(txConfig client.TxConfig, maxGasWanted uint64) {
+	options := app.anteHandlerOptions(txConfig, maxGasWanted)
+	if err := options.Validate(); err != nil {
+		panic(err)
+	}
+
+	app.SetAnteHandler(nodelabsante.NewAnteHandler(options))
+}
+
+// anteHandlerOptions returns the ante handler's options. Fee-exempt msgs ride
+// the cosmos ante path with a zero fee, subject to the fee-exemption gate's
+// limits and their modules' admission checks.
+func (app *NodelabsApp) anteHandlerOptions(txConfig client.TxConfig, maxGasWanted uint64) nodelabsante.HandlerOptions {
+	return nodelabsante.HandlerOptions{
 		Cdc:                    app.appCodec,
 		AccountKeeper:          app.AccountKeeper,
 		BankKeeper:             app.BankKeeper,
@@ -749,15 +806,8 @@ func (app *NodelabsApp) setAnteHandler(txConfig client.TxConfig, maxGasWanted ui
 		DynamicFeeChecker:      true,
 		PendingTxListener:      app.onPendingTx,
 
-		NetworkKeeper:    app.NetworkKeeper,
-		GaslessAllowlist: gaslessAllowlist,
-		AdmissionRouter:  admissionRouter,
+		FeeExempt: app.FeeExemptGate,
 	}
-	if err := options.Validate(); err != nil {
-		panic(err)
-	}
-
-	app.SetAnteHandler(nodelabsante.NewAnteHandler(options))
 }
 
 func (app *NodelabsApp) onPendingTx(hash common.Hash) {

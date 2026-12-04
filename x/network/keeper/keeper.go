@@ -73,7 +73,7 @@ type Keeper struct {
 	// for the same reason OperatorNodeCounts is.
 	RecentNodeCounts collections.Map[collections.Pair[string, string], types.RecentNodeWindow]
 
-	// GaslessCounters holds the remaining ante-admission daily counters,
+	// FeeExemptCounters holds the remaining ante-admission daily counters,
 	// keyed (kind, signer, scope): authorize per operator, activate per
 	// activation key, deactivate per signer.
 	//
@@ -84,7 +84,10 @@ type Keeper struct {
 	// pooling attempts across types would let a well-licensed type's activity
 	// exhaust a sparsely-licensed one's daily quota. The other kinds are
 	// measured against flat params, so they have nothing to scope by.
-	GaslessCounters collections.Map[collections.Triple[string, string, string], types.ActivityCounter]
+	//
+	// The collection keeps its stored name, "gasless_counters", which the
+	// genesis field shares.
+	FeeExemptCounters collections.Map[collections.Triple[string, string, string], types.ActivityCounter]
 
 	// NodeTypeByLicenseType maps a license type id to the single node type bound to
 	// it. The binding is one-to-one in both directions — a node type names
@@ -137,7 +140,7 @@ func NewKeeper(
 		OperatorActivationKeys: collections.NewKeySet(sb, types.OperatorActivationKeysPrefix, "operator_activation_keys", collections.PairKeyCodec(collections.StringKey, collections.StringKey)),
 		OperatorNodeCounts:     collections.NewMap(sb, types.OperatorNodeCountsPrefix, "operator_node_counts", collections.PairKeyCodec(collections.StringKey, collections.StringKey), codec.CollValue[types.OperatorNodeCounts](cdc)),
 		RecentNodeCounts:       collections.NewMap(sb, types.RecentNodeCountsPrefix, "recent_node_counts", collections.PairKeyCodec(collections.StringKey, collections.StringKey), codec.CollValue[types.RecentNodeWindow](cdc)),
-		GaslessCounters:        collections.NewMap(sb, types.GaslessCountersPrefix, "gasless_counters", collections.TripleKeyCodec(collections.StringKey, collections.StringKey, collections.StringKey), codec.CollValue[types.ActivityCounter](cdc)),
+		FeeExemptCounters:      collections.NewMap(sb, types.FeeExemptCountersPrefix, "gasless_counters", collections.TripleKeyCodec(collections.StringKey, collections.StringKey, collections.StringKey), codec.CollValue[types.ActivityCounter](cdc)),
 		NodeTypeByLicenseType:  collections.NewMap(sb, types.NodeTypeByLicenseTypePrefix, "node_type_by_license_type", collections.StringKey, collections.StringValue),
 
 		Grants: accesskeeper.NewGrants(sb, types.GrantsPrefix, "grants", types.ModuleName, types.Spec()),

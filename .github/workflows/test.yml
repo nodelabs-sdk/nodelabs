@@ -16,7 +16,7 @@ concurrency:
 
 env:
   # Keep in sync with MODULES in the Makefile.
-  MODULES: api access x/license x/license/precompile x/network .
+  MODULES: api access feeexempt x/license x/license/precompile x/network .
 
 jobs:
   test:
@@ -34,7 +34,7 @@ jobs:
         cache: true
         cache-dependency-path: '**/go.sum'
 
-    # The repository is several Go modules (api, access, x/license, x/license/precompile, x/network
+    # The repository is several Go modules (api, access, feeexempt, x/license, x/license/precompile, x/network
     # and the root app). The go tool stops at module boundaries, so each step
     # visits every module rather than relying on ./... from the root.
     - name: Download dependencies
@@ -54,7 +54,7 @@ jobs:
       run: |
         # Scoped to hand-written packages; api/ is generated and formatted by
         # the protoc plugins.
-        unformatted=$(gofmt -l app cmd access x)
+        unformatted=$(gofmt -l app cmd access feeexempt x)
         if [ -n "$unformatted" ]; then
           echo "::error::These files need gofmt:"
           echo "$unformatted"

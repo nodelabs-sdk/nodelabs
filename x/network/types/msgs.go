@@ -4,6 +4,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt"
 )
 
 var (
@@ -20,17 +21,79 @@ var (
 	_ sdk.Msg = &MsgRevokeAccess{}
 )
 
-// GaslessMessages returns the msg type URLs this module admits with a zero
-// fee, for composing an app's gasless allowlist. Consuming chains append
-// their own module's gasless msgs (e.g. attestation msgs).
+// Measured costs behind this module's fee-exempt allowances, recorded by
+// the app's measurement test (app/feeexempt_measure_test.go) in a real block
+// with the chain's bech32 prefix, for the costlier of the two key types, as
+// what each msg adds to a transaction beyond the transaction's own cost, in
+// the stored state that makes the msg cost most (see the test).
+// The allowances are these plus feeexempt's headroom rule
+// (feeexempt.WithHeadroom); the measurement test fails if a msg comes
+// to cost more than its allowance.
+//
+// The allowances are sized for 32-byte addresses (FE-5, decided
+// 2026-12-03): real account addresses are 20 bytes and 32 covers derived and
+// module-style accounts. The SDK accepts addresses up to 255 bytes; a msg
+// that names a longer address than 32 bytes exceeds its allowance, is
+// rejected as zero-fee, and must be sent with a fee.
+const (
+	// activateNodeGas and activateNodeBytes are for an activation with a
+	// 32-byte operator and node and a 64-byte node type id, by an operator
+	// whose fleet is over its activation limit (an extra read) or who is
+	// activating for the first time (it is registered). x/network sets no
+	// limit on a node type id, so a chain that registers a longer one has
+	// costlier activations than this covers (FE-7).
+	activateNodeGas   = 74_947
+	activateNodeBytes = 290
+	// deactivateNodeGas and deactivateNodeBytes are for a deactivation of a
+	// 32-byte node, signed by its activation key (the signer path with an
+	// extra read).
+	deactivateNodeGas   = 35_612
+	deactivateNodeBytes = 156
+	// updateNodeStatusGas is an empty status update of a node of a 32-byte
+	// operator and 64-byte node type: the node's first transaction, sent on
+	// a day after its activation (key set, license check and recent-window
+	// move). Beyond it a status update's gas is the charge per byte of the
+	// transaction, so its gas allowance is derived from its size allowance.
+	updateNodeStatusGas = 33_580
+	// UpdateNodeStatusMaxBytes is the status update's size allowance (FE-10,
+	// decided 2026-12-03): more than five times the largest status update
+	// seen on a live chain (363 bytes). It is a choice about how much free
+	// block space one status update may take, not a measurement, so it gets
+	// no headroom. The largest valid status update is about 55,000 bytes;
+	// one over this allowance pays a fee.
+	UpdateNodeStatusMaxBytes = 2_048
+	// txSizeCostPerByte is x/auth's default tx_size_cost_per_byte, which the
+	// status update's gas allowance is derived with.
+	txSizeCostPerByte = 10
+
+	// The most messages of each type one zero-fee transaction may carry
+	// (FE-11, decided 2026-12-03). Activations and deactivations keep the ten
+	// messages a zero-fee transaction could carry before; a node sends its
+	// status updates one at a time.
+	activateNodeMaxPerTx     = 10
+	deactivateNodeMaxPerTx   = 10
+	updateNodeStatusMaxPerTx = 1
+)
+
+// FeeExemptMessages returns the msgs this module admits in a zero-fee
+// transaction, with their allowances, for building an app's fee-exemption
+// gate. Each is vetted by Keeper.AdmitFeeExempt. Consuming chains register
+// their own modules' fee-exempt msgs (e.g. attestation msgs) beside these.
 //
 // MsgAuthorizeActivationKey is deliberately absent: authorizing a key always
 // pays a fee.
-func GaslessMessages() []string {
-	return []string{
-		sdk.MsgTypeURL(&MsgActivateNode{}),
-		sdk.MsgTypeURL(&MsgDeactivateNode{}),
-		sdk.MsgTypeURL(&MsgUpdateNodeStatus{}),
+func FeeExemptMessages() []feeexempt.Message {
+	gas := func(measured uint64) uint64 { return feeexempt.WithHeadroom(measured, feeexempt.GasUnit) }
+	size := func(measured uint64) uint64 { return feeexempt.WithHeadroom(measured, feeexempt.BytesUnit) }
+	return []feeexempt.Message{
+		{TypeURL: sdk.MsgTypeURL(&MsgActivateNode{}), MaxGas: gas(activateNodeGas), MaxBytes: size(activateNodeBytes), MaxPerTx: activateNodeMaxPerTx},
+		{TypeURL: sdk.MsgTypeURL(&MsgDeactivateNode{}), MaxGas: gas(deactivateNodeGas), MaxBytes: size(deactivateNodeBytes), MaxPerTx: deactivateNodeMaxPerTx},
+		{
+			TypeURL:  sdk.MsgTypeURL(&MsgUpdateNodeStatus{}),
+			MaxGas:   gas(updateNodeStatusGas + txSizeCostPerByte*UpdateNodeStatusMaxBytes),
+			MaxBytes: UpdateNodeStatusMaxBytes,
+			MaxPerTx: updateNodeStatusMaxPerTx,
+		},
 	}
 }
 
@@ -46,7 +109,7 @@ func (msg *MsgCreateOperatorAccount) ValidateBasic() error {
 	return ValidateCanonicalAddress("wallet", msg.Wallet)
 }
 
-// MsgCreateNodeType is deliberately absent from GaslessMessages: registering a
+// MsgCreateNodeType is deliberately absent from FeeExemptMessages: registering a
 // node type is an administrative action by a granted address, not node
 // software running unattended, so it pays gas like any other tx.
 func (msg *MsgCreateNodeType) ValidateBasic() error {

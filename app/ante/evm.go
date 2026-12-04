@@ -8,8 +8,8 @@ import (
 )
 
 // newMonoEVMAnteHandler creates the sdk.AnteHandler implementation for the
-// EVM transactions. The gasless machinery does not apply here: gasless msgs
-// never arrive as Ethereum txs.
+// EVM transactions. The fee-exemption gate does not apply here: fee-exempt
+// msgs never arrive as Ethereum txs.
 func newMonoEVMAnteHandler(ctx sdk.Context, options HandlerOptions) sdk.AnteHandler {
 	evmParams := options.EvmKeeper.GetParams(ctx)
 	feemarketParams := options.FeeMarketKeeper.GetParams(ctx)

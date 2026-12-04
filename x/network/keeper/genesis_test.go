@@ -40,15 +40,15 @@ func TestGenesisRoundTrip(t *testing.T) {
 	_, err = ms.UpdateNodeStatus(later, &types.MsgUpdateNodeStatus{NodeAddress: nodeA})
 	require.NoError(t, err)
 
-	// Burn gasless quota so the export carries counters of both key forms: the
+	// Burn fee-exempt quota so the export carries counters of both key forms: the
 	// activate kind is scoped to its node type, the rest take the empty scope.
 	// A scope dropped in transit would silently hand a key a fresh activation
 	// allowance on every export/import.
-	require.NoError(t, f.Keeper.CheckAndConsumeGaslessQuota(later, &types.MsgActivateNode{
+	require.NoError(t, f.Keeper.AdmitFeeExempt(later, &types.MsgActivateNode{
 		ActivationAddress: key, Operator: operator,
 		NodeAddress: sample.AccAddress(), NodeType: f.NodeType,
 	}))
-	require.NoError(t, f.Keeper.CheckAndConsumeGaslessQuota(later, &types.MsgDeactivateNode{
+	require.NoError(t, f.Keeper.AdmitFeeExempt(later, &types.MsgDeactivateNode{
 		Signer: operator, NodeAddress: nodeA,
 	}))
 
@@ -83,17 +83,17 @@ func TestGenesisRoundTrip(t *testing.T) {
 	// The activate counter lands under its node-type scope rather than pooled,
 	// and the unscoped kinds keep the empty scope. The re-export comparison
 	// above would catch a lost scope; this pins which key form each kind uses.
-	activateCounter, err := g.Keeper.GaslessCounters.Get(g.Ctx,
-		collections.Join3(types.GaslessKindActivate, key, g.NodeType))
+	activateCounter, err := g.Keeper.FeeExemptCounters.Get(g.Ctx,
+		collections.Join3(types.FeeExemptKindActivate, key, g.NodeType))
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), activateCounter.DailyCount)
 
-	_, err = g.Keeper.GaslessCounters.Get(g.Ctx,
-		collections.Join3(types.GaslessKindActivate, key, types.GaslessScopeNone))
+	_, err = g.Keeper.FeeExemptCounters.Get(g.Ctx,
+		collections.Join3(types.FeeExemptKindActivate, key, types.FeeExemptScopeNone))
 	require.ErrorIs(t, err, collections.ErrNotFound, "activate counters must not be pooled under the empty scope")
 
-	deactivateCounter, err := g.Keeper.GaslessCounters.Get(g.Ctx,
-		collections.Join3(types.GaslessKindDeactivate, operator, types.GaslessScopeNone))
+	deactivateCounter, err := g.Keeper.FeeExemptCounters.Get(g.Ctx,
+		collections.Join3(types.FeeExemptKindDeactivate, operator, types.FeeExemptScopeNone))
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), deactivateCounter.DailyCount)
 

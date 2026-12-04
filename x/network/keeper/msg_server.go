@@ -12,6 +12,7 @@ import (
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt/counter"
 	"github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
 
@@ -255,8 +256,10 @@ func (ms msgServer) UpdateNodeStatus(ctx context.Context, msg *types.MsgUpdateNo
 	if err != nil {
 		return nil, err
 	}
-	counter, err := ms.k.NodeStatusCounters.Get(ctx, msg.NodeAddress)
-	if err == nil && types.SameDay(counter.LatestTime, sdkCtx.BlockTime()) && counter.DailyCount > params.StatusDailyLimit {
+	// Admission already counted this update; the handler only re-reads the
+	// counter, as it applies at this block's time.
+	statusCounter, err := ms.k.NodeStatusCounters.Get(ctx, msg.NodeAddress)
+	if err == nil && counter.Current(statusCounter.DailyCount, statusCounter.LatestTime, sdkCtx.BlockTime()) > params.StatusDailyLimit {
 		return nil, errorsmod.Wrapf(types.ErrQuotaExceeded, "node %s exceeded %d status updates today", msg.NodeAddress, params.StatusDailyLimit)
 	}
 
@@ -312,7 +315,7 @@ func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams
 //
 // This is the one path by which a non-authority signer writes a parameter, so
 // it reads the current set back and replaces only Owner. The rest of this
-// module's parameter set governs activation limits and gasless admission; a
+// module's parameter set governs activation limits and fee-exempt admission; a
 // handoff that reset any of them to zero would silently change chain policy.
 func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransferOwnership) (*types.MsgTransferOwnershipResponse, error) {
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
