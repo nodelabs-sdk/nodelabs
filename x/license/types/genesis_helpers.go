@@ -6,8 +6,6 @@ import (
 
 	"cosmossdk.io/math"
 
-	sdk "github.com/cosmos/cosmos-sdk/types"
-
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 )
 
@@ -18,6 +16,7 @@ func DefaultGenesis() *GenesisState {
 		NextLicenseId: FirstLicenseID,
 		Params:        DefaultParams(),
 		Grants:        []accesstypes.Grant{},
+		VoteSettings:  DefaultVoteSettings(),
 	}
 }
 
@@ -65,8 +64,11 @@ func (gs GenesisState) Validate() error {
 			return fmt.Errorf("license (type=%s, id=%d) references unknown license type", l.Type, l.Id)
 		}
 
-		if _, err := sdk.AccAddressFromBech32(l.Holder); err != nil {
-			return fmt.Errorf("license (type=%s, id=%d) has invalid holder address %q: %w", l.Type, l.Id, l.Holder, err)
+		// Canonical, not merely decodable: holders are keyed by the address
+		// string, so an alias would split one account into two holders, each
+		// with its own count, vote weight and cap.
+		if err := accesstypes.ValidateCanonicalAddress("holder", l.Holder); err != nil {
+			return fmt.Errorf("license (type=%s, id=%d): %w", l.Type, l.Id, err)
 		}
 
 		switch l.Status {
@@ -137,6 +139,16 @@ func (gs GenesisState) Validate() error {
 	for i, g := range gs.Grants {
 		if err := validateGrantScope(g, typeIDs); err != nil {
 			return fmt.Errorf("grant %d: %w", i, err)
+		}
+	}
+
+	// Pass 6: vote settings. Weighted license types must be declared above.
+	if err := gs.VoteSettings.Validate(); err != nil {
+		return fmt.Errorf("vote settings: %w", err)
+	}
+	for i, w := range gs.VoteSettings.Weights {
+		if _, exists := typeIDs[w.LicenseTypeId]; !exists {
+			return fmt.Errorf("vote settings: weight %d: %w", i, ErrLicenseTypeNotFound.Wrapf("license type %s is not declared in genesis", w.LicenseTypeId))
 		}
 	}
 

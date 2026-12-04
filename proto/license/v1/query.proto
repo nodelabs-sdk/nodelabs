@@ -8,6 +8,7 @@ import "gogoproto/gogo.proto";
 import "google/api/annotations.proto";
 import "license/v1/license.proto";
 import "license/v1/license_type.proto";
+import "license/v1/vote.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/license/types";
 
@@ -85,6 +86,55 @@ service Query {
   rpc LicensesByHolderAndType(QueryLicensesByHolderAndTypeRequest) returns (QueryLicensesByHolderAndTypeResponse) {
     option (google.api.http).get = "/nodelabs/license/licenses_by_holder/{holder}/{type_id}";
   }
+
+  // VoteSettings queries the license vote weights and the per-holder cap.
+  rpc VoteSettings(QueryVoteSettingsRequest) returns (QueryVoteSettingsResponse) {
+    option (google.api.http).get = "/nodelabs/license/vote_settings";
+  }
+
+  // HolderVoteWeight queries one holder's vote weight, before and after the
+  // per-holder cap.
+  rpc HolderVoteWeight(QueryHolderVoteWeightRequest) returns (QueryHolderVoteWeightResponse) {
+    option (google.api.http).get = "/nodelabs/license/holder_vote_weight/{holder}";
+  }
+
+  // TotalCappedVoteWeight queries the sum over all holders of their capped
+  // vote weight.
+  rpc TotalCappedVoteWeight(QueryTotalCappedVoteWeightRequest) returns (QueryTotalCappedVoteWeightResponse) {
+    option (google.api.http).get = "/nodelabs/license/total_capped_vote_weight";
+  }
+}
+
+// QueryVoteSettingsRequest is the request type for the Query/VoteSettings RPC method.
+message QueryVoteSettingsRequest {}
+
+// QueryVoteSettingsResponse is the response type for the Query/VoteSettings RPC method.
+message QueryVoteSettingsResponse {
+  VoteSettings vote_settings = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryHolderVoteWeightRequest is the request type for the Query/HolderVoteWeight RPC method.
+message QueryHolderVoteWeightRequest {
+  string holder = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// QueryHolderVoteWeightResponse is the response type for the Query/HolderVoteWeight RPC method.
+message QueryHolderVoteWeightResponse {
+  // weight is the sum over license types of the holder's active count times
+  // that type's weight, before the cap.
+  uint64 weight = 1;
+  // capped_weight is weight, or max_weight_per_holder if that is set and
+  // lower.
+  uint64 capped_weight = 2;
+}
+
+// QueryTotalCappedVoteWeightRequest is the request type for the Query/TotalCappedVoteWeight RPC method.
+message QueryTotalCappedVoteWeightRequest {}
+
+// QueryTotalCappedVoteWeightResponse is the response type for the Query/TotalCappedVoteWeight RPC method.
+message QueryTotalCappedVoteWeightResponse {
+  // total is the sum over all holders of their capped vote weight.
+  uint64 total = 1;
 }
 
 // QueryParamsRequest is the request type for the Query/Params RPC method.

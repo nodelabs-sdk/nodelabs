@@ -1,21 +1,25 @@
 # Licenses Module
 
-The `x/license` module provides on-chain license management for Cosmos SDK chains. It allows a module owner to define license types and delegated addresses to issue and revoke licenses.
+The `x/license` module provides on-chain license management for Cosmos SDK chains. A module owner delegates the rights to define license types and to issue and revoke licenses; the addresses it grants them to exercise them.
 
 ## Overview
 
+- **Vote weights** give each license type a weight and each holder a capped share of a chain-wide total, for consumers such as `x/distro`
 - **License Types** define templates (e.g. `node.license`, `validator.license`) with optional max supply and a declarative transferrability flag
 - **Licenses** are individual instances issued to holders with start/end dates and active/revoked status
 - **Ownership and access grants** live in this module: the owner is the `owner` parameter, and per-type `issue`/`revoke` grants plus a module-wide `type.create` grant are stored alongside the licenses themselves. The owner grants these rights rather than holding them implicitly. The grant machinery is the shared [`access`](../../access) library
-- **An EVM precompile** exposes the same transactions and queries to Solidity contracts, routed through the same handlers
+- **An EVM precompile** exposes the license-type and license transactions and queries to Solidity contracts, routed through the same handlers (not ownership, grants or vote weights)
 - **Downstream consumers** read licenses through a narrow keeper surface — [`x/network`](../network/README.md) derives its per-node-type activation limits from a holder's active license count
 
 ## Installation
 
 ### As a dependency in another Cosmos SDK chain
 
+The module is its own Go module (and the EVM precompile another):
+
 ```bash
-go get github.com/nodelabs-sdk/nodelabs
+go get github.com/nodelabs-sdk/nodelabs/x/license
+go get github.com/nodelabs-sdk/nodelabs/x/license/precompile
 ```
 
 ### Wiring into app.go (manual)
@@ -135,14 +139,14 @@ Each license is an instance of a license type:
 |-------|-------------|
 | `id` | Auto-incremented uint64, unique chain-wide across all license types |
 | `type` | The license type ID this belongs to |
-| `holder` | Bech32 address of the current holder |
+| `holder` | Bech32 address of the holder, in canonical (lower-case) form. Issue and genesis import reject any other spelling: holder state is keyed by the address string, so an alias would split one account into two holders, each with its own count, vote weight and cap |
 | `start_date` | Start date in `YYYY-MM-DD` format |
-| `end_date` | End date in `YYYY-MM-DD` format (empty = no expiry); keeps its issued value, revocation never modifies it |
+| `end_date` | End date in `YYYY-MM-DD` format (empty = no expiry). Revocation overwrites it with the block date of the revocation |
 | `status` | `LicenseStatus` enum: `active` or `revoked` |
-| `revoked_date` | Block date of revocation in `YYYY-MM-DD` format; empty unless revoked |
 
-Licenses are stored under their `id` alone and never deleted; revocation flips
-`status` and stamps `revoked_date`, leaving the issued `end_date` intact.
+Licenses are stored under their `id` alone and never deleted; revocation sets
+`status` to `revoked` and overwrites `end_date` with the revocation date, so
+the issued expiry is not kept.
 Because ids are unique chain-wide, **a bare id is a complete handle** — the
 single-license query takes only an id, and the type comes off the stored
 record.
@@ -154,7 +158,7 @@ Two secondary indexes support the listing queries:
   or removed.
 - `(holder, type, id)` tracks **active** licenses only — written on issue,
   removed on revoke. A license's holder never changes, so no entry is ever
-  moved. This powers the holder queries and the revoke-most-recent-first walk.
+  moved. This powers the holder queries.
   Alongside it, a per-(holder, type) count of the same entries is kept in step,
   so counting a holder's active licenses is one read.
 
@@ -163,6 +167,51 @@ state (exported in genesis as `next_license_id`), independent of the
 `issued_count` stats counter on the license type. Ids start at 1, so `0` is
 never a valid license id. Ids are never reused: revoking frees a `max_supply`
 slot but not an id, so a reissued license always gets a fresh number.
+
+### Vote weights
+
+Each license type can carry a **vote weight**, and each holder a capped share
+of the total. These are what `x/distro` reads as the license group's voting
+weight. The settings are kept apart from `Params`, so changing them never
+touches the owner:
+
+| Setting | Description |
+|---------|-------------|
+| `weights` | `{license_type_id, weight}` entries. A weight is a whole number from 1 to `MaxLicenseVoteWeight` (1,000,000). A type with no entry weighs 0. Each type appears once and must exist |
+| `max_weight_per_holder` | The per-holder cap, in the same units. `0` = no cap |
+
+From them the module keeps two derived figures:
+
+- **A holder's weight**, stored per holder: the sum over license types of the
+  holder's active count times that type's weight, before the cap. The capped
+  weight is that figure, or `max_weight_per_holder` if it is set and lower.
+- **The capped total**, one stored number: the sum over every holder of their
+  capped weight.
+
+Both are adjusted wherever the per-holder counts are written, so on every
+issue and revoke, the EVM precompile's included (it goes through the same msg
+server). A license of weight `w` moves its holder's weight by `w`, and the
+total by the change in the holder's capped weight: a holder at the cap gains
+nothing from another license and loses nothing until its weight drops below
+the cap. A zero weight is removed rather than stored.
+
+When governance replaces the settings (`MsgUpdateVoteSettings`), every
+holder's weight and the total are recomputed from the stored counts in the
+same transaction. This walks every (holder, license type) count; see the
+benchmark below.
+
+The rebuild is meant to run from governance, where proposal execution is not
+metered. If a chain sets the module's authority to an account that signs
+ordinary transactions, the rebuild is metered like any other transaction: at
+around 50,000 holders it costs on the order of 200 million gas, which a block
+gas limit will likely refuse. With no
+weights set, every holder's weight and the total are zero.
+
+All figures are `uint64`. A holder's weight is at most its active licenses
+times 1,000,000, and the total at most every active license times 1,000,000,
+so nothing can overflow below about 1.8 * 10^13 active licenses chain-wide.
+The arithmetic is checked anyway: an overflow fails the transaction with
+`ErrVoteWeightOutOfRange` rather than wrapping.
 
 ### Actions
 
@@ -250,11 +299,49 @@ in [`x/network`](../network/README.md)) without a prior funding transfer. Paid
 transactions, including authorizing an activation key, still need funds.
 
 ### MsgRevokeLicenses
-Revoke active licenses for a holder, most recently issued first. Sets status to `revoked` and records the current block date as `revoked_date`; the issued `end_date` is left unchanged. Signer must hold the `revoke` grant.
+Revoke licenses of one license type by id. Each id must be an active license
+of that type, and an id may appear only once; at most `MaxRevokeBatchSize`
+(100) ids per message. Every id is checked before any is revoked, so a message
+with one bad id revokes nothing. Each license's status becomes `revoked` and
+its `end_date` is overwritten with the current block date. The licenses may
+belong to different holders. Signer must hold the `revoke` grant for the
+license type.
 
 ```bash
-nodelabsd tx license revoke-licenses node.license nodelabs1abc... 2 --from admin
+# ids are comma-delimited
+nodelabsd tx license revoke-licenses node.license 12,13,27 --from admin
 ```
+
+### MsgUpdateVoteSettings
+Replace the license vote weights and the per-holder cap, in full.
+
+> **Warning:** the message replaces everything. A license type it leaves out
+> drops to weight 0, and a message that leaves `max_weight_per_holder` out (or
+> sets it to 0) **removes the cap**. To change one weight, resend every weight
+> and the cap.
+ Signer must be the module authority (governance), so it
+is submitted in a governance proposal, not from the CLI. Every holder's vote
+weight and the capped total are recomputed before the message returns. The
+module owner is not touched.
+
+```json
+{
+  "@type": "/license.v1.MsgUpdateVoteSettings",
+  "authority": "nodelabs1govmoduleaddress...",
+  "vote_settings": {
+    "weights": [
+      { "license_type_id": "node.license", "weight": "1" },
+      { "license_type_id": "validator.license", "weight": "5" }
+    ],
+    "max_weight_per_holder": "20"
+  }
+}
+```
+
+Rejected with `govtypes.ErrInvalidSigner` from any other signer (the owner
+included), `ErrLicenseTypeNotFound` for a type that does not exist, and
+`ErrInvalidVoteSettings` for a weight of 0 or above 1,000,000, an empty type
+id, or a type listed twice.
 
 ## Queries
 
@@ -275,6 +362,14 @@ All queries are available via gRPC, REST, and CLI (auto-generated via autocli).
 | `GrantsByGrantee` | Grants held by an address (paginated) | `nodelabsd q license grants-by-grantee nodelabs1...` |
 | `GrantsByScope` | Grants applying to a license type (paginated) | `nodelabsd q license grants-by-scope node.license --action issue` |
 | `Can` | Whether a grantee holds an (action, scope) grant | `nodelabsd q license can nodelabs1... issue node.license` |
+| `VoteSettings` | The license vote weights and the per-holder cap | `nodelabsd q license vote-settings` |
+| `HolderVoteWeight` | A holder's vote weight before (`weight`) and after (`capped_weight`) the cap | `nodelabsd q license holder-vote-weight nodelabs1...` |
+| `TotalCappedVoteWeight` | The sum over all holders of their capped weight | `nodelabsd q license total-capped-vote-weight` |
+
+The holder queries (`LicensesByHolder`, `LicensesByHolderAndType`,
+`HolderVoteWeight`) accept any spelling of a valid address and read it in its
+canonical form; an address that does not decode is rejected. The grant queries
+take the grantee as given.
 
 `GrantsByScope` is a filtered walk — scope is the last key component — so
 prefer `GrantsByGrantee` or `Can` on hot paths.
@@ -297,6 +392,9 @@ GET /nodelabs/license/grants
 GET /nodelabs/license/grants/{grantee}
 GET /nodelabs/license/grants_by_scope/{scope}
 GET /nodelabs/license/can/{grantee}/{action}
+GET /nodelabs/license/vote_settings
+GET /nodelabs/license/holder_vote_weight/{holder}
+GET /nodelabs/license/total_capped_vote_weight
 ```
 
 ## EVM precompile
@@ -335,12 +433,18 @@ licensePrecompile := licenseprecompile.NewPrecompile(
 
 Calls route through the same msg and query servers as the Cosmos path, so every
 authorization rule above applies unchanged — the EVM caller address is
-converted to bech32 and becomes the message signer. Ownership and access
-grants are **not** exposed through this precompile; manage them with the
-this module's own messages.
+converted to bech32 and becomes the message signer — and issuing or revoking
+through the precompile moves vote weights exactly as the Cosmos path does.
+Ownership, access grants and vote weights are **not** exposed through this
+precompile; manage and query them with this module's own messages and queries.
 
-Solidity events mirror the module's: `LicenseTypeCreated`, `LicenseTypeUpdated`,
-`LicenseIssued`, `LicenseRevoked`.
+The precompile emits its own Solidity events alongside the module's events:
+`LicenseTypeCreated(id, transferrable, maxSupply)`,
+`LicenseTypeUpdated(id, transferrable)`,
+`LicenseIssued(issuer, holder, licenseTypeId, count)` (one per entry) and
+`LicenseRevoked(revoker, licenseTypeId, licenseIds)`. The Solidity events
+carry neither the issued ids nor the revoked licenses' holders; the module's
+events do.
 
 ## Consumed keeper surface
 
@@ -358,6 +462,18 @@ found, err := k.HasLicenseType(ctx, "node.license")
 
 // The full record; the grant store's scope validator only needs existence.
 lt, found, err := k.GetLicenseType(ctx, "node.license")
+
+// Vote weights, as x/distro reads them. With no weights set both are zero.
+// holder is the canonical bech32 string, as for CountActiveLicenses.
+// A holder's capped weight: two reads, the holder's weight and then the
+// settings for the cap (the second is skipped for a holder with no weight).
+capped, err := k.GetHolderCappedVoteWeight(ctx, holder)
+// The capped total over all holders: one read.
+total, err := k.GetTotalCappedVoteWeight(ctx)
+
+// Also available: the weight before the cap (one read) and the settings.
+weight, err := k.GetHolderVoteWeight(ctx, holder)
+settings, err := k.GetVoteSettings(ctx)
 ```
 
 "Active" means "not revoked": this module never enforces `end_date`, so an
@@ -389,10 +505,19 @@ Example genesis configuration:
     "grants": [
       { "grantee": "nodelabs1adminaddress...", "action": "type.create", "scope": "" },
       { "grantee": "nodelabs1adminaddress...", "action": "issue", "scope": "node.license" }
-    ]
+    ],
+    "vote_settings": {
+      "weights": [{ "license_type_id": "node.license", "weight": "1" }],
+      "max_weight_per_holder": "0"
+    }
   }
 }
 ```
+
+`vote_settings` are validated like `MsgUpdateVoteSettings`, against the
+license types declared in the same document. Each holder's vote weight and the
+capped total are not exported: they are rebuilt on import from the active
+licenses and the settings, as the per-holder counts are.
 
 Grants and the license types they scope to are in one document, so stateless
 validation checks the reference: a grant naming a license type that is not
@@ -406,17 +531,25 @@ chain is running.
 
 ## Events
 
-All state-changing operations emit events:
+Every state-changing message except `MsgUpdateParams` emits an event:
 
 | Event | Attributes |
 |-------|------------|
 | `create_license_type` | `license_type_id` |
 | `update_license_type` | `license_type_id` |
-| `issue_licenses` | `license_type_id`, `holder`, `count` (one event per entry) |
-| `revoke_licenses` | `license_type_id`, `holder`, `count` |
+| `issue_licenses` | `license_type_id`, `holder`, `count`, `first_license_id`, `last_license_id` (one event per entry) |
+| `revoke_licenses` | `license_type_id`, `count`, then for each revoked license `license_id` followed by its `holder` |
+| `update_vote_settings` | `max_weight_per_holder`, `total_capped_vote_weight` (after the rebuild) |
 | `transfer_ownership` | `module`, `owner` (the new owner) |
 | `grant_access` | `module`, `grantee`, `actions` (comma-joined), `scopes` (per-action scope lists, comma-joined within an entry and semicolon-joined between entries) |
 | `revoke_access` | `module`, `grantee`, `actions` (comma-joined), `scopes` (comma-joined, positionally paired with `actions`) |
+
+The ids one issue entry is given are consecutive, so `first_license_id` and
+`last_license_id` name every one of them and the event stays the same size
+however large `count` is. A revoke names each license, but carries at most
+`MaxRevokeBatchSize` (100), which bounds its size. The licenses in one revoke
+may belong to different holders, so each `license_id` is followed by its own
+`holder`.
 
 ## State Storage
 
@@ -430,6 +563,9 @@ The module uses the `cosmossdk.io/collections` framework for type-safe state man
 | `LicensesByType` | `(string, uint64)` (type ID, license ID) | (keyset, no value; active and revoked) |
 | `ActiveLicensesByHolder` | `(string, string, uint64)` (holder, type ID, license ID) | (keyset, no value; active licenses only) |
 | `ActiveLicenseCounts` | `(string, string)` (holder, type ID) | `uint64` (entries under that `ActiveLicensesByHolder` prefix; rebuilt on genesis import) |
+| `HolderVoteWeights` | `string` (holder) | `uint64` (weight before the cap; zero weights are removed; derived, rebuilt on genesis import) |
+| `TotalCappedVoteWeight` | (item) | `uint64` (sum over holders of their capped weight; derived) |
+| `VoteSettings` | (item) | `VoteSettings` (weights and per-holder cap) |
 | `Params` | (item) | `Params` (module owner) |
 | `Grants` | `(string, string, string)` (grantee, action, scope) | (keyset, no value) |
 
@@ -439,24 +575,62 @@ binary and served by the `actions` query.
 
 ## Module Versioning
 
-The module uses Cosmos SDK's consensus versioning. The current version is `2`;
-the 1→2 migration backfills `ActiveLicenseCounts` from `ActiveLicensesByHolder`.
-`CheckInvariants` (currently `CheckActiveLicenseCounts`) verifies the two agree.
+The module uses Cosmos SDK's consensus versioning. The current version is `3`.
+The 1→2 migration backfills `ActiveLicenseCounts` from `ActiveLicensesByHolder`.
+The 2→3 migration introduces the vote settings: a version 2 store has none, so
+no license carries weight and there is nothing to compute — it sets the capped
+total to zero and leaves every existing record as it is.
+
+`CheckInvariants` runs `CheckActiveLicenseCounts` (the counts agree with
+`ActiveLicensesByHolder`) and `CheckVoteWeights` (every stored holder weight
+and the capped total agree with a recomputation from the counts and the
+settings).
+
 To add a state migration:
 
 1. Bump `ConsensusVersion` in `module.go`
-2. Create `keeper/migrator.go` with the migration function
+2. Add the migration function to `keeper/migrator.go`
 3. Register the migration in `RegisterServices`
-4. Add an upgrade handler in the app that calls `RunMigrations`
+4. In the chain that runs the module, add an upgrade handler that calls
+   `RunMigrations` (this repository's app ships none)
 
 See the [Cosmos SDK migration docs](https://docs.cosmos.network/main/build/building-modules/upgrade) for details.
 
 ## Testing
 
+`x/license` and `x/license/precompile` are separate Go modules, so run their
+tests from each directory:
+
 ```bash
-go test ./x/license/...
+(cd x/license && go test ./...)
+(cd x/license/precompile && go test ./...)
 ```
 
-Tests cover all message handlers, query handlers, genesis validation, and the
-EVM precompile (ABI conformance, transaction and query methods, type
-conversion).
+Tests cover all message handlers, query handlers, genesis validation, the vote
+weights (including a randomized comparison against a recomputation from the
+license records), the invariants, the migrations, and the EVM precompile (ABI
+conformance, transaction and query methods, type conversion).
+
+`keeper/vote_weight_bench_test.go` benchmarks the vote-weight rebuild and an
+issue with weights and a cap in force:
+
+```bash
+(cd x/license && go test ./keeper -run XXX -bench 'VoteWeights|IssueOneLicense' -benchtime=5x)
+```
+
+On an Apple M3 Pro, with three weighted license types per holder (IAVL store
+in memory; gas on an infinite meter):
+
+| Case | Time | Gas | Store operations |
+|------|------|-----|------------------|
+| Rebuild, 10,000 holders | ~30 ms | ~43-45 M | 30,000-40,000 iterator steps, 10,002 writes |
+| Rebuild, 50,000 holders | ~200 ms | ~213-223 M | 150,000-200,000 iterator steps, 50,002 writes |
+| Issue one license, no weights | ~39 µs | 26,586 | 6 reads, 6 writes |
+| Issue one license, weights, no cap | ~61 µs | 34,755 | 8 reads, 8 writes |
+| Issue 100 licenses in one entry, no weights | ~0.8 ms | 1,952,211 | 204 reads, 501 writes |
+| Issue 100 licenses in one entry, weights, no cap (worst case) | ~1.6 ms | 2,760,201 | 404 reads, 701 writes |
+| Issue 100 licenses in one entry, weights, cap 12 (the holder reaches the cap at the third license, so the other 97 skip the total's write) | ~1.4 ms | 2,440,398 | 307 reads, 604 writes |
+
+The vote settings are read once per issue or revoke message, not once per
+license.
+

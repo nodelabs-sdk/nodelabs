@@ -107,6 +107,24 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 						{ProtoField: "type_id"},
 					},
 				},
+				{
+					RpcMethod: "VoteSettings",
+					Use:       "vote-settings",
+					Short:     "Query the license vote weights and the per-holder cap",
+				},
+				{
+					RpcMethod: "HolderVoteWeight",
+					Use:       "holder-vote-weight [holder]",
+					Short:     "Query a holder's vote weight before and after the per-holder cap",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
+						{ProtoField: "holder"},
+					},
+				},
+				{
+					RpcMethod: "TotalCappedVoteWeight",
+					Use:       "total-capped-vote-weight",
+					Short:     "Query the sum over all holders of their capped vote weight",
+				},
 			},
 		},
 		Tx: &autocliv1.ServiceCommandDescriptor{
@@ -139,13 +157,10 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					},
 				},
 				{
+					// Handled by the custom CmdRevokeLicenses command, which
+					// takes the ids comma-delimited.
 					RpcMethod: "RevokeLicenses",
-					Use:       "revoke-licenses [license-type-id] [license-ids...]",
-					Short:     "Revoke the licenses with the given ids",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
-						{ProtoField: "license_type_id"},
-						{ProtoField: "license_ids", Varargs: true},
-					},
+					Skip:      true,
 				},
 				{
 					RpcMethod: "TransferOwnership",
@@ -165,6 +180,11 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{
 					// Governance-gated; submitted via gov proposal, not the CLI.
 					RpcMethod: "UpdateParams",
+					Skip:      true,
+				},
+				{
+					// Governance-gated; submitted via gov proposal, not the CLI.
+					RpcMethod: "UpdateVoteSettings",
 					Skip:      true,
 				},
 				{
