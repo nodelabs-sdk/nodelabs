@@ -36,7 +36,9 @@ type HandlerOptions struct {
 	SignModeHandler        *txsigning.HandlerMap
 	SigGasConsumer         func(meter storetypes.GasMeter, sig signing.SignatureV2, params authtypes.Params) error
 	MaxTxGasWanted         uint64
-	// use dynamic fee checker or the cosmos-sdk default one for native transactions
+	// DynamicFeeChecker must be true: the Cosmos ante chain uses the dynamic
+	// fee checker as the fee-exemption gate's delegate for paid
+	// transactions, and has no other. Validate rejects false.
 	DynamicFeeChecker bool
 	PendingTxListener evmante.PendingTxListener
 
@@ -72,6 +74,9 @@ func (options HandlerOptions) Validate() error {
 	}
 	if len(options.FeeExempt.Messages()) == 0 {
 		return errorsmod.Wrap(errortypes.ErrLogic, "fee-exemption gate lists no messages")
+	}
+	if !options.DynamicFeeChecker {
+		return errorsmod.Wrap(errortypes.ErrLogic, "dynamic fee checker is required for AnteHandler: the fee-exemption gate delegates paid transactions to it")
 	}
 	return nil
 }

@@ -697,6 +697,9 @@ func NewApp(
 	if err = app.ModuleManager.RegisterServices(app.configurator); err != nil {
 		panic(fmt.Sprintf("failed to register services in module manager: %s", err.Error()))
 	}
+	if err = checkFeeExemptHandlers(app.FeeExemptGate, app.MsgServiceRouter()); err != nil {
+		panic(err)
+	}
 
 	// This app registers no upgrade handlers and installs no upgrade store
 	// loader: nodelabsd is a test chain. A chain built on these modules
@@ -760,6 +763,19 @@ func NewApp(
 	}
 
 	return app
+}
+
+// checkFeeExemptHandlers fails if a message the fee-exemption gate lists has
+// no message handler: a zero-fee transaction carrying it would pass the gate
+// and fail in delivery, so a listed type URL with a typo or of a module the
+// app does not run is caught at start-up instead.
+func checkFeeExemptHandlers(gate *feeexemptante.Gate, router *baseapp.MsgServiceRouter) error {
+	for _, m := range gate.Messages() {
+		if router.HandlerByTypeURL(m.TypeURL) == nil {
+			return fmt.Errorf("fee-exempt message %s has no message handler", m.TypeURL)
+		}
+	}
+	return nil
 }
 
 func (app *NodelabsApp) setAnteHandler(txConfig client.TxConfig, maxGasWanted uint64) {

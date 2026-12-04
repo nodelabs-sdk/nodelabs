@@ -1,6 +1,9 @@
 package feeexempt
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Message is one fee-exempt message type, as a module publishes it.
 //
@@ -21,11 +24,14 @@ type Message struct {
 	MaxPerTx uint64
 }
 
-// Validate checks that the message names a type and carries all three
-// figures.
+// Validate checks that the message names a type, with a type URL that
+// starts with "/" as sdk.MsgTypeURL gives it, and carries all three figures.
 func (m Message) Validate() error {
 	if m.TypeURL == "" {
 		return fmt.Errorf("fee-exempt message has an empty type URL")
+	}
+	if !strings.HasPrefix(m.TypeURL, "/") {
+		return fmt.Errorf("fee-exempt message type URL %q must start with \"/\"", m.TypeURL)
 	}
 	if m.MaxGas == 0 {
 		return fmt.Errorf("fee-exempt message %s: max gas must be positive", m.TypeURL)

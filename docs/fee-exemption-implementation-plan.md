@@ -1,6 +1,6 @@
 # Fee exemption — implementation plan
 
-*Status: revision 10, 2026-12-04. Revision 10 records the four build stages as built (section 8) and the corrections building made (listed there). Revision 9, 2026-12-03: revision 8 replaced the design; revision 9 records three answers given the same day (FE-11, FE-12, FE-13). Revisions 1 to 7 planned and built a settings module, `x/feeexempt`, with its own store. That module is removed. The limits on a zero-fee transaction are now written in code and checked by a shared package that each chain wires into its ante chain. Section 2 lists what is decided, section 4 what changes in the code already on the branch, and section 9 what is still open.*
+*Status: revision 11, 2026-12-04. Revision 11 records the second audit and its fixes (section 12) and corrects sections 2, 3.2, 3.3, 3.6 and 9 to match. Revision 10, the same day, records the four build stages as built (section 8) and the corrections building made (listed there). Revision 9, 2026-12-03: revision 8 replaced the design; revision 9 records three answers given the same day (FE-11, FE-12, FE-13). Revisions 1 to 7 planned and built a settings module, `x/feeexempt`, with its own store. That module is removed. The limits on a zero-fee transaction are now written in code and checked by a shared package that each chain wires into its ante chain. Section 2 lists what is decided, section 4 what changes in the code already on the branch, and section 10 what is still open.*
 
 The design document is the *Plan* on feature F-43, *Fee-Exemption (Gasless Transactions)*, in the Node Labs SDK product in AppStudio. Its draft was updated on 2026-12-03 to describe this design.
 
@@ -9,7 +9,7 @@ The design document is the *Plan* on feature F-43, *Fee-Exemption (Gasless Trans
 - A transaction made only of listed messages may pay no fee. Gas is still metered and limited. Each message must pass its own module's admission check, which also counts it against a daily quota.
 - Each module publishes its fee-exempt messages as a list in code. Every entry gives the message type, the gas it may add to a transaction, its largest size, and how many of that type one transaction may carry.
 - A shared package, `feeexempt`, turns those lists into the ante-chain pieces that apply the limits. A chain builds it once, passing each module's list and admission check and four numbers of its own.
-- Nothing about fee exemption is stored on chain. There is no settings module, no governance message and no genesis section. Changing a limit takes a release of the binary.
+- Nothing about fee exemption is stored on chain. There is no settings module, no governance message and no genesis section. The limits are consensus rules, so changing one needs a coordinated chain upgrade at a set height.
 - `x/network` gives up its three cap settings and the `x/network/ante` package. That changes its genesis format and needs a chain upgrade, but the upgrade adds no store and copies no values.
 - The work stays on the branch `feature/fee-exemption` and in draft pull request #10.
 
@@ -23,8 +23,8 @@ The design document is the *Plan* on feature F-43, *Fee-Exemption (Gasless Trans
 | Size and quantity are checked per message type. The whole transaction's size is limited as well. | Review, 2026-12-03 |
 | The cost of the transaction itself is one base figure for gas and one for size, passed by the chain when it builds the gate. It is not folded into each message's figure. | Review, 2026-12-03 |
 | A chain may pass a ceiling on the gas and on the size of any zero-fee transaction. It is optional. | Review, 2026-12-03 |
-| The shared off switch is dropped. A module that wants to switch one of its messages off without a release checks a setting of its own in its admission check. | Review, 2026-12-03 |
-| Limits are code. Changing one takes a binary upgrade, and they cannot be queried on chain. | Review, 2026-12-03 |
+| The shared off switch is dropped. A module that wants to switch one of its messages off without a chain upgrade checks a setting of its own in its admission check. | Review, 2026-12-03 |
+| Limits are code, and they cannot be queried on chain. They are consensus rules: they decide a transaction's result code and `gas_wanted`, which are hashed into the block's results, so changing any figure (a module's list, the chain's `Options`, the default base figures) needs a coordinated chain upgrade at a set height, not a rolling release. | Review, 2026-12-03; wording corrected by the second audit, 2026-12-04 |
 | A zero-fee transaction that declares more gas than its limit is rejected. The node software must declare gas under the new limits before a chain upgrades (section 7). | Review, 2026-12-03 (FE-8), unchanged |
 | The figures for activation and deactivation are sized for 32-byte addresses. A status update may be 2,048 bytes. | Review, 2026-12-03 (FE-5, FE-10), unchanged |
 | The name is **fee-exempt** for the mechanism and its messages, and **zero-fee** for a transaction that uses it. | Review, 2026-12-03, unchanged |
@@ -35,6 +35,8 @@ The design document is the *Plan* on feature F-43, *Fee-Exemption (Gasless Trans
 | The package moves from `x/feeexempt` to `feeexempt` at the top of the repository, beside `access`. It is no longer a chain module, and `x/` holds chain modules. | Review, 2026-12-03 (FE-13) |
 | A zero-fee transaction may carry one status update. Activations and deactivations stay at ten each. | Review, 2026-12-03 (FE-11) |
 | `x/network` gets no off switch of its own in this work. | Review, 2026-12-03 (FE-12) |
+| A message's size is checked by its bytes as sent as well as by its re-encoding. | Second audit, 2026-12-04 |
+| Simulation keeps deciding zero-fee by the fee. A paid send of a fee-exempt message simulates with a non-zero fee or sets its gas by hand; this is documented, not changed. | Second audit, 2026-12-04 |
 
 Earlier decisions this revision replaces:
 
@@ -99,7 +101,7 @@ gate, err := feeexemptante.NewGate(
 )
 ```
 
-`NewGate` fails, and the app does not start, if a base figure is zero, a message is listed twice, a message has an empty type or a zero figure, or a registration has no admission check. Every listed message therefore has an admission check by construction.
+`NewGate` fails, and the app does not start, if a base figure is zero, a message is listed twice, a message's type URL is empty or does not start with `/`, a message has a zero figure, a registration has no admission check, or a ceiling leaves room for no transaction (below the base figure plus the smallest listed figure). Every listed message therefore has an admission check by construction. The app also refuses to start if a listed type URL has no message handler.
 
 The base figures depend on the chain's key type and `x/auth` settings, so the chain passes them. The package exports the values measured on this repository's app as `DefaultBaseGas` (80,000) and `DefaultBaseTxBytes` (256).
 
@@ -123,7 +125,7 @@ For a zero-fee transaction with messages m₁…mₙ:
 | Limit | Rule |
 |---|---|
 | Quantity | For each message type, the number of messages of that type is at most its `MaxPerTx` |
-| Message size | Each message's encoded size is at most its type's `MaxBytes` |
+| Message size | Each message's encoded size, both as sent and as re-encoded, is at most its type's `MaxBytes` |
 | Transaction gas | Declared gas is at most `BaseGas + Σ MaxGas(mᵢ)`, and at most `Options.MaxGas` if set |
 | Transaction size | Encoded size is at most `BaseTxBytes + Σ MaxBytes(mᵢ)`, and at most `Options.MaxTxBytes` if set |
 
@@ -131,11 +133,11 @@ For a zero-fee transaction with messages m₁…mₙ:
 - **Size is not pooled.** The message size check stops one message taking the space of the others. Under the previous design one status update in a ten-message transaction could take most of 20,000 bytes.
 - **The transaction size check stays** because it measures the bytes as sent. It covers the memo and signatures, which no message check sees.
 - **There is no limit on the total number of messages.** The quantities bound it, and the gas ceiling bounds it further.
-- The transaction size check is skipped when the transaction bytes are empty, as today under simulation.
+- The transaction size check applies whenever the transaction bytes are present, which in this SDK includes simulation. A simulated transaction usually lacks its real signature, so one just under the limit in simulation can be over it once signed.
 
 An error from any of these says which limit was exceeded and what the limit is, so a client can see the figure it must stay under.
 
-As built: the message size is `ante.MsgSize`, the length of the message's own protobuf encoding as the binary re-encodes the decoded message (gogoproto's `Size`), without the `Any` that wraps it in the transaction body; the transaction size check is on the raw bytes as sent. Quantity and message size are checked message by message in the transaction's order. A quantity rejection uses the SDK's `ErrTooManySignatures` (code 14), as `main`'s `max_gasless_msgs` cap did; message and transaction size use `ErrTxTooLarge` (21); gas uses `ErrInvalidGasLimit` (41).
+As built (revision 11): a message is measured two ways, and the larger must be within its type's `MaxBytes`. One is its bytes as sent: the value of its `Any` in the transaction bytes, read from `ctx.TxBytes()`; this counts bytes the decoder drops or shortens (an unknown non-critical field, a varint written longer than it needs). The other is `ante.MsgSize`, the decoded message as the binary re-encodes it (gogoproto's `Size`). Neither counts the `Any` wrapper. The SDK's decoder re-encodes each message when it unpacks it, so the decoded transaction (including `GetProtoTx()`) does not hold the bytes as sent. A zero-fee transaction whose bytes are missing, cannot be read, or do not hold the same messages in the same order as the decoded transaction is rejected with `ErrTxDecode` (code 2). The transaction size check is on the raw bytes as sent. Quantity and message size are checked message by message in the transaction's order. A quantity rejection uses the SDK's `ErrTooManySignatures` (code 14), as `main`'s `max_gasless_msgs` cap did; message and transaction size use `ErrTxTooLarge` (21); gas uses `ErrInvalidGasLimit` (41).
 
 ### 3.4 `x/network`'s list
 
@@ -181,7 +183,7 @@ What this shows:
 
 ### 3.6 Switching a message off
 
-The shared package has no switch. A module that wants one adds a setting of its own and checks it in `AdmitFeeExempt`. A zero-fee transaction carrying the switched-off message is then rejected at admission, and the same message sent with a fee still works. `x/network` does not add one in this work (decided, FE-12).
+The shared package has no switch. A module that wants one adds a setting of its own and checks it in `AdmitFeeExempt`. A zero-fee transaction carrying the switched-off message is then rejected at admission, and the same message sent with a fee still works when broadcast; in simulation only if it is simulated with a non-zero fee, since with fee zero it is simulated as a zero-fee transaction. `x/network` does not add one in this work (decided, FE-12).
 
 ### 3.7 The counter helper
 
@@ -301,10 +303,10 @@ Corrections building made to this plan:
 | Skipping the fee | A transaction mixing a listed and an unlisted message is not zero-fee. A listed message inside an authz or group execution is not zero-fee. A zero-fee transaction with no messages is not zero-fee. A fee-exempt message cannot arrive as an Ethereum transaction. |
 | Denial of service | The caps reject before a gas meter is handed out. A rejection reports `gas_wanted` 0. Zero-fee transactions get priority zero. Quota is used when the message later fails. An over-quota message is rejected at `CheckTx`. |
 | The four limits | Boundary tests for quantity, message size, transaction gas and transaction size, with and without ceilings. Sums that would overflow saturate. |
-| Wiring | `NewGate` refuses a zero base figure, a duplicate message, a zero figure in an entry and a registration with no admission check. |
+| Wiring | `NewGate` refuses a zero base figure, a duplicate message, a type URL without a leading `/`, a zero figure in an entry, a registration with no admission check and a ceiling no transaction fits. The app refuses a listed type URL with no message handler, and ante options without the dynamic fee checker. |
 | Checks that run only at admission | For each `x/network` admission check, a test that the handler makes the same check, so a paid transaction cannot skip it. |
 | Ordering | An app-level test fixes the order: caps before `SetUpContextDecorator`, the fee-floor skip, admission after signature verification. |
-| Measurements | Every figure in a module's list is at least its measured cost. The base figures equal the measurement plus headroom. |
+| Measurements | Every figure in a module's list is at least its measured cost. The base figures equal the measurement plus headroom. Every measured message is within its `MaxBytes` by its bytes as sent. |
 
 Breaking changes for the release notes:
 
@@ -345,7 +347,30 @@ The branch was audited on 2026-12-03 and its ten findings were fixed in commit `
 
 The audit's open note, that the settings message could switch a message back on, no longer applies: there is no settings message.
 
-## 12. Not in this plan
+## 12. The second audit
+
+A second read-only audit of the reworked code (commit `ccf06a6`) ran on 2026-12-04. It covered the `feeexempt` package, the gate's wiring in the app's ante chain, `x/network`'s list and the app's tests, with reproduction tests against the real app. It found no way to get a fee waived wrongly, or to get a zero-fee transaction past its quantity, gas or transaction-size limits. Its eight findings and what was done:
+
+| # | Finding | Done |
+|---|---|---|
+| 1 | Simulating a to-be-paid transaction with fee zero takes the zero-fee path (its limits and admission) | Documented, not changed: a paid send simulates with a non-zero fee or sets its gas by hand. An app test pins the behaviour. |
+| 2 | The message size limit did not see bytes the decoder drops: a 2,118-byte activation passed a 384-byte limit | Each message is also measured by its bytes as sent, read from the transaction bytes; a zero-fee transaction whose messages cannot be read that way is rejected. Tests at CheckTx and in a block. |
+| 3 | Documents said changing a limit "takes a release"; the limits are consensus rules | Reworded: a coordinated chain upgrade at a height. |
+| 4 | `DynamicFeeChecker: false` passed `Validate` and then panicked on every Cosmos transaction | `Validate` rejects it. |
+| 5 | Tests that could not fail for what their names said (ante order by an unchanged counter, an "accounts hold no coins" assertion on accounts never funded, the base figures asserted four ways) | Rewritten: the ordering test fails if admission runs before signature verification; the coin assertion is made where coinless accounts have sent zero-fee transactions; one base-figure assertion. |
+| 6 | Comments said the transaction size check is skipped under simulation; it is not | Reworded: it applies whenever the transaction bytes are present, simulation included. |
+| 7 | `NewGate` accepted settings that cannot work | Rejects a ceiling no transaction fits and a type URL without a leading `/`; `WithHeadroom(x, 0)` is safe; the app checks every listed type URL has a handler at start-up. |
+| 8 | Leftovers: an unused context parameter, two copies of one function, a map duplicating another | Removed or merged. |
+
+Decisions taken: document the simulation behaviour rather than change it; measure each message's bytes as sent as well as its re-encoding.
+
+Not covered: no local chain was run by the audit, and no multi-signer or multisig zero-fee transactions were tried.
+
+After the fixes, a local chain run with `scripts/testnet.sh` (2026-12-04) showed: a zero-fee activation and a zero-fee status update from coinless keys succeed; an activation padded with an unknown field 1024 to 431 bytes as sent (385 bytes in a second try), in a transaction within its 640-byte limit, is rejected at `CheckTx` with code 21, and the same padded to exactly 384 bytes is accepted; a 2,049-byte status update simulated with fee 0 is rejected and simulated with a fee of one unit returns an estimate (115,366 gas), with which it is then delivered paid.
+
+Found while fixing: the decoded transaction does not hold the bytes as sent (the SDK's decoder re-encodes each message as it unpacks it), so they are read from the transaction bytes rather than from `GetProtoTx()`. Padding outside a message's value (an unknown field in its `Any` wrapper or in the body) is still not attributed to any message; like the memo and the signatures it is bounded only by the transaction size limit.
+
+## 13. Not in this plan
 
 - The Distro Module registering its messages. That happens on its own branch after the rebase. Its "one vote per transaction" rule can be stated as a quantity of 1.
 - Fee-exempt voting-agent grants and self-claims, and accounts that do not exist yet. Open in the design.

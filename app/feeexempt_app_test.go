@@ -276,6 +276,11 @@ func TestFeeExemptApp(t *testing.T) {
 		{"OverQuotaRejectedAtCheckTx", testOverQuotaRejectedAtCheckTx},
 		{"AdmissionAfterSignatureVerification", testAdmissionAfterSignatureVerification},
 		{"AnteOrder", testAnteOrder},
+		{"DynamicFeeCheckerRequired", testDynamicFeeCheckerRequired},
+		{"FeeExemptHandlersChecked", testFeeExemptHandlersChecked},
+		{"PaddedMsgRejected", testPaddedMsgRejected},
+		{"MsgSizeAsSentBoundary", testMsgSizeAsSentBoundary},
+		{"SimulateZeroFeeTakesZeroFeePath", testSimulateZeroFeeTakesZeroFeePath},
 		{"ZeroFeeTxFields", testZeroFeeTxFields},
 		{"CapsRejectionGasWanted", testCapsRejectionGasWanted},
 		{"MeasureNetworkMsgs", testMeasureNetworkMsgs},
@@ -295,6 +300,15 @@ func TestFeeExemptApp(t *testing.T) {
 // msgs as real zero-fee transactions through the app's ante chain: each is
 // admitted and executed, and a zero-fee transaction over a limit is rejected.
 func testZeroFeeNetworkMsgsThroughAnteChain(t *testing.T, f *appFixture) {
+	// coinless fails if any of accs holds coins. No step before this one
+	// funds an account.
+	coinless := func(accs ...testAccount) {
+		t.Helper()
+		for _, acc := range accs {
+			require.True(t, f.app.BankKeeper.GetAllBalances(f.queryCtx(), acc.addr).IsZero(), "%s holds coins", acc.addr)
+		}
+	}
+	coinless(f.key, f.operator)
 
 	// Activation, signed by the activation key.
 	activate, node := f.activateMsg()
@@ -323,6 +337,11 @@ func testZeroFeeNetworkMsgsThroughAnteChain(t *testing.T, f *appFixture) {
 	n, _, err = f.app.NetworkKeeper.GetNode(f.queryCtx(), node.addr.String())
 	require.NoError(t, err)
 	require.Equal(t, networktypes.NodeDeactivated, n.Status)
+
+	// The activation key, the node and the operator held no coins, and each
+	// sent a zero-fee transaction that succeeded: no fee was needed or
+	// taken.
+	coinless(f.key, node, f.operator)
 
 	// Declared gas one over the transaction's limit.
 	activate, _ = f.activateMsg()
@@ -387,12 +406,6 @@ func testZeroFeeNetworkMsgsThroughAnteChain(t *testing.T, f *appFixture) {
 	res = f.nextBlock(t, tooBig)
 	require.Equal(t, sdkerrors.ErrTxTooLarge.ABCICode(), res[0].Code, res[0].Log)
 	require.Contains(t, res[0].Log, "max bytes of the type is 2048")
-
-	// None of the rejected transactions used the fee path: the activation
-	// key, operator and node still hold no coins and paid none.
-	for _, acc := range []testAccount{f.key, f.operator, node} {
-		require.True(t, f.app.BankKeeper.GetAllBalances(f.queryCtx(), acc.addr).IsZero())
-	}
 }
 
 // testNetworkGenesisExportImport: the app's export of the x/network genesis,

@@ -93,7 +93,9 @@ message and no query. The limits on a zero-fee transaction are code:
   ceilings of 700,000 gas and 50,000 bytes (`app.FeeExemptMaxGas`,
   `app.FeeExemptMaxTxBytes`).
 
-Changing a limit takes a release of the binary. See
+The limits are consensus rules: they decide a transaction's result code and `gas_wanted`, which
+are hashed into the block's results, so changing any figure needs a coordinated chain upgrade at a
+set height. See
 [`feeexempt/README.md`](../feeexempt/README.md) for the four limits and the measurements.
 
 ---

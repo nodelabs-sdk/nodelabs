@@ -19,6 +19,7 @@ func TestDefaultBaseFigures(t *testing.T) {
 func TestMessageValidate(t *testing.T) {
 	require.NoError(t, feeexempt.Message{TypeURL: "/a", MaxGas: 1, MaxBytes: 1, MaxPerTx: 1}.Validate())
 	require.ErrorContains(t, feeexempt.Message{MaxGas: 1, MaxBytes: 1, MaxPerTx: 1}.Validate(), "empty type URL")
+	require.ErrorContains(t, feeexempt.Message{TypeURL: "network.v1.MsgActivateNode", MaxGas: 1, MaxBytes: 1, MaxPerTx: 1}.Validate(), `must start with "/"`)
 	require.ErrorContains(t, feeexempt.Message{TypeURL: "/a", MaxBytes: 1, MaxPerTx: 1}.Validate(), "max gas must be positive")
 	require.ErrorContains(t, feeexempt.Message{TypeURL: "/a", MaxGas: 1, MaxPerTx: 1}.Validate(), "max bytes must be positive")
 	require.ErrorContains(t, feeexempt.Message{TypeURL: "/a", MaxGas: 1, MaxBytes: 1}.Validate(), "max per tx must be positive")
@@ -29,4 +30,7 @@ func TestWithHeadroom(t *testing.T) {
 	require.Equal(t, uint64(81_000), feeexempt.WithHeadroom(64_001, feeexempt.GasUnit))
 	require.Equal(t, uint64(256), feeexempt.WithHeadroom(169, feeexempt.BytesUnit)) // 212 -> 256
 	require.Equal(t, uint64(0), feeexempt.WithHeadroom(0, feeexempt.GasUnit))
+	// A unit of zero rounds to no multiple: 169 + 43 (25%, rounded up).
+	require.Equal(t, uint64(212), feeexempt.WithHeadroom(169, 0))
+	require.Equal(t, uint64(0), feeexempt.WithHeadroom(0, 0))
 }

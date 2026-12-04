@@ -9,8 +9,13 @@ This is a plain Go module (`github.com/nodelabs-sdk/nodelabs/feeexempt`), not a
 chain module. It stores nothing: it has no keeper, no store, no genesis, no
 governance message and no query. The limits on a zero-fee transaction are code:
 each module publishes a list of its fee-exempt messages, and the chain passes a
-few figures of its own when it builds the gate. Changing a limit takes a release
-of the binary.
+few figures of its own when it builds the gate.
+
+**The limits are consensus rules.** They decide a transaction's result code and
+its `gas_wanted`, which go into the block's results hash, so nodes running
+different figures disagree on a block. Changing any figure (a module's list,
+the chain's `Options`, or the default base figures) therefore needs a
+coordinated chain upgrade at a set height, never a rolling release.
 
 | Package | Holds |
 |---|---|
@@ -71,10 +76,19 @@ if err != nil {
 ```
 
 `NewGate` fails if `BaseGas` or `BaseTxBytes` is zero, if a message is listed
-twice (within one registration or across two), if a message has an empty type
-URL or a zero `MaxGas`, `MaxBytes` or `MaxPerTx`, or if a registration lists no
-messages or has no admission check. Every listed message therefore has an
-admission check by construction.
+twice (within one registration or across two), if a message's type URL is empty
+or does not start with `/`, if a message has a zero `MaxGas`, `MaxBytes` or
+`MaxPerTx`, if a registration lists no messages or has no admission check, or if
+a ceiling leaves room for no transaction at all: a non-zero `MaxGas` below
+`BaseGas` plus the smallest listed `MaxGas`, or a non-zero `MaxTxBytes` below
+`BaseTxBytes` plus the smallest listed `MaxBytes`. Every listed message
+therefore has an admission check by construction.
+
+`NewGate` cannot see the app's message router, so a listed type URL with no
+message handler (a typo, or a module the app does not run) is the app's to
+catch: this repository's app checks every listed type URL against its router
+once module services are registered and refuses to start if one has no
+handler (`checkFeeExemptHandlers` in `app/app.go`).
 
 The base figures are what a transaction costs before any message runs. They
 depend on the chain's key type, its `x/auth` settings and the shape of its
@@ -102,7 +116,7 @@ For a zero-fee transaction with messages m₁…mₙ, the caps decorator enforce
 | Limit | Rule | Error |
 |---|---|---|
 | Quantity | For each message type, the number of messages of that type is at most its `MaxPerTx` | `ErrTooManySignatures` (code 14) |
-| Message size | Each message's size is at most its type's `MaxBytes` | `ErrTxTooLarge` (code 21) |
+| Message size | Each message is at most its type's `MaxBytes`, both as sent and as re-encoded | `ErrTxTooLarge` (code 21) |
 | Transaction gas | Declared gas is at most `BaseGas + Σ MaxGas(mᵢ)`, and at most `Options.MaxGas` if set | `ErrInvalidGasLimit` (code 41) |
 | Transaction size | Transaction bytes are at most `BaseTxBytes + Σ MaxBytes(mᵢ)`, and at most `Options.MaxTxBytes` if set | `ErrTxTooLarge` (code 21) |
 
@@ -111,15 +125,31 @@ For a zero-fee transaction with messages m₁…mₙ, the caps decorator enforce
   less.
 - **Size is not pooled.** The message size check stops one message taking the
   space of the others.
-- **What "message size" measures.** `ante.MsgSize`: the length of the
-  message's own protobuf encoding as the binary re-encodes the decoded message
-  (gogoproto's `Size`). It does not count the `Any` that wraps the message in
-  the transaction body (the type URL and the field tags and lengths), and a field the decoder
-  dropped is not counted.
+- **What "message size" measures.** Two sizes of the message's own protobuf
+  encoding, and the larger must be within `MaxBytes`:
+  - its bytes as sent: the value of the message's `Any` in the transaction
+    bytes, read from those bytes. This counts what the decoder drops or
+    shortens, such as an unknown non-critical field (number 1024 or above,
+    which the SDK's decoder accepts) or a varint written longer than it needs.
+    The SDK's decoder re-encodes each message when it unpacks it, so the
+    decoded transaction does not hold these bytes;
+  - its re-encoded size, `ante.MsgSize`: the decoded message as this binary
+    encodes it (gogoproto's `Size`).
+
+  Neither counts the `Any` that wraps the message (the type URL and the field
+  tags and lengths). For a message a client encodes in the usual way the two
+  are equal.
+- **The messages must be readable as sent.** A zero-fee transaction whose
+  transaction bytes are missing, cannot be read, or do not hold the same
+  messages in the same order as the decoded transaction is rejected with
+  `ErrTxDecode` (code 2).
 - **The transaction size check is on the raw bytes as sent.** It covers the
-  memo, the signatures and the wrapping, which no message check sees. It is
-  skipped when the transaction bytes are empty, as under simulation; the other
-  three checks are not.
+  memo, the signatures, the wrapping and anything else the transaction
+  carries (an unknown field in the body or in a message's `Any` wrapper),
+  which no message check sees. It applies whenever the transaction bytes are
+  present, which in this SDK is every mode, simulation included. A simulated
+  transaction usually carries no real signature, so one just under the size
+  limit in simulation can be over it once signed.
 - **There is no limit on the total number of messages.** The quantities bound
   it, and the gas ceiling bounds it further.
 - Quantity and message size are checked message by message in the
@@ -155,7 +185,18 @@ figures and ceilings. A client sending a zero-fee transaction must:
 
 Declaring a fixed gas figure, as clients did when the limit was one cap for
 every transaction, is rejected for any transaction whose figures add up to
-less. With this repository's app (`BaseGas` 80,000, `BaseTxBytes` 256,
+less.
+
+**Simulating a paid transaction.** Whether a transaction is zero-fee is
+decided by its fee, in simulation as in a block. Clients usually estimate gas
+by simulating with a fee of zero, so a transaction made only of fee-exempt
+messages that the sender means to pay for is simulated as a zero-fee one: it
+gets the zero-fee limits and the admission check, and is rejected in
+simulation if it is over a limit (a status update larger than 2,048 bytes, for
+example) or over its quota, although it would succeed paid. A paid send of a
+fee-exempt message must therefore simulate with a non-zero fee (one unit of
+the fee denom is enough) or set its gas by hand. A zero-fee simulation also
+leaves the signature out or empty, so leave room under the size limit for it. With this repository's app (`BaseGas` 80,000, `BaseTxBytes` 256,
 ceilings 700,000 gas and 50,000 bytes), a transaction of `x/network`
 messages has these limits:
 
@@ -229,8 +270,11 @@ case *types.MsgDoThing:
 
 A zero-fee transaction carrying the switched-off message is then rejected at
 admission (and so at `CheckTx`), and the same message sent with a fee still
-works, since a paid transaction skips admission. `x/network` has no such
-switch.
+works, since a paid transaction skips admission. That holds for broadcast; in
+simulation it holds only if the paid transaction is simulated with a non-zero
+fee (see [Simulating a paid transaction](#what-a-client-should-declare)),
+since simulated with fee zero it is a zero-fee transaction and is rejected at
+admission. `x/network` has no such switch.
 
 ## The headroom rule
 
@@ -263,8 +307,10 @@ address. Each message is measured in the stored state that makes it cost most
 | Status update, empty, less the tx's own cost, worst | 33,580 gas, 89 B | 33,550 gas, 89 B |
 | Largest status update whose message is within 2,048 bytes: node's first tx, a later day / after an update the day before | 96,459 / 83,053 gas; 2,245 / 2,247 B | 117,361 / 103,691 gas; 2,256 / 2,258 B |
 
-Every measured message is within its type's `MaxBytes` on its own; the test
-asserts it.
+Every measured message is within its type's `MaxBytes` on its own, by its
+bytes as sent, which for these messages equal their re-encoding; the test
+asserts both. The largest measured messages as sent: activation 253 of 384
+bytes, deactivation 118 of 256, status update 2,048 of 2,048.
 
 Ten typical activations from an eth_secp256k1 key under this app's options:
 declared 700,000 (the ceiling), used 654,193. Ten activations naming
@@ -374,8 +420,9 @@ are recorded here.
   `AdmitFeeExempt`.
 - **`x/network` settings no longer have `max_gasless_gas`, `max_gasless_msgs`
   or `max_gasless_tx_bytes`.** Genesis files that set them are rejected.
-  Governance can no longer change these limits: they are code, and changing
-  one takes a release. Existing chains need an upgrade (`x/network` consensus
+  Governance can no longer change these limits: they are code and consensus
+  rules, and changing one needs a coordinated chain upgrade at a set height.
+  Existing chains need an upgrade (`x/network` consensus
   version 3); see the upgrade guide.
 - **A zero-fee transaction's limits depend on its messages.** Its gas and size
   limits are the base figures plus the sum of its messages' figures, under the
@@ -390,3 +437,10 @@ are recorded here.
   `AdmitFeeExempt`.
 - **There is no off switch, query or settings module for fee exemption.** A
   module that needs a switch checks its own setting in its admission check.
+- **A message's size is checked as sent as well as re-encoded.** A zero-fee
+  message padded with fields the decoder drops is rejected, and a zero-fee
+  transaction whose messages cannot be read from its bytes is rejected with
+  `ErrTxDecode`.
+- **A paid send of a fee-exempt message must simulate with a non-zero fee**
+  (or set its gas by hand); simulated with fee zero it gets the zero-fee
+  limits.

@@ -109,18 +109,21 @@ func newMeasureOperator(t *testing.T, f *appFixture, kt keyType, operator sdk.Ac
 }
 
 // deliver signs and delivers msgs from signer with a generous declared gas
-// and returns what the transaction used. It must succeed. It records the
-// largest message size (feeexemptante.MsgSize) seen of each type in
-// msgSizes, when that is set.
+// and returns what the transaction used. It must succeed. When msgSizes is
+// set, it records the largest message of each type by its bytes as sent
+// (the value of its Any in the transaction bytes), and requires those to be
+// what the binary re-encodes (feeexemptante.MsgSize): the message size limit
+// checks both.
 func (f *appFixture) deliver(t *testing.T, signer testAccount, msgs ...sdk.Msg) cost {
 	t.Helper()
+	bz := f.signTx(t, signer, 5_000_000, nil, msgs...)
 	if f.msgSizes != nil {
-		for _, msg := range msgs {
-			url := sdk.MsgTypeURL(msg)
-			f.msgSizes[url] = max(f.msgSizes[url], feeexemptante.MsgSize(msg))
+		for i, value := range msgValuesAsSent(t, bz) {
+			url := sdk.MsgTypeURL(msgs[i])
+			require.Equal(t, feeexemptante.MsgSize(msgs[i]), uint64(len(value)), "%s as sent and re-encoded", url)
+			f.msgSizes[url] = max(f.msgSizes[url], uint64(len(value)))
 		}
 	}
-	bz := f.signTx(t, signer, 5_000_000, nil, msgs...)
 	res := f.nextBlock(t, bz)
 	require.Zero(t, res[0].Code, res[0].Log)
 	return cost{gas: uint64(res[0].GasUsed), bytes: uint64(len(bz))}
@@ -332,7 +335,7 @@ type measured struct {
 //
 // It asserts that every declared value is at least the measured cost, that
 // every measured transaction fits the limit its figures give, and that every
-// measured message is within its type's MaxBytes (feeexemptante.MsgSize), so
+// measured message, by its bytes as sent, is within its type's MaxBytes, so
 // a change that makes a msg costlier fails here instead of silently breaking
 // zero-fee transactions.
 //
@@ -519,16 +522,13 @@ func testMeasureNetworkMsgs(t *testing.T, f *appFixture) {
 			kt.name, opts.MaxGas, ten.gas, allowanceAddrLen, firstTen.gas, allowanceAddrLen, satTen.gas)
 	}
 
-	// The recorded base costs are the measured ones, and the declared
-	// values are at least the measured costs.
+	// The recorded base costs are the measured ones, and the app's base
+	// figures are the measurement plus headroom.
 	require.Equal(t, feeexempt.MeasuredBaseGas, worst.base.gas, "feeexempt.MeasuredBaseGas")
 	require.Equal(t, feeexempt.MeasuredBaseTxBytes, worst.base.bytes, "feeexempt.MeasuredBaseTxBytes")
-	require.Equal(t, feeexempt.WithHeadroom(feeexempt.MeasuredBaseGas, feeexempt.GasUnit), opts.BaseGas)
-	require.Equal(t, feeexempt.WithHeadroom(feeexempt.MeasuredBaseTxBytes, feeexempt.BytesUnit), opts.BaseTxBytes)
-	require.Equal(t, feeexempt.DefaultBaseGas, opts.BaseGas)
-	require.Equal(t, feeexempt.DefaultBaseTxBytes, opts.BaseTxBytes)
-	require.GreaterOrEqual(t, opts.BaseGas, worst.base.gas, "base gas")
-	require.GreaterOrEqual(t, opts.BaseTxBytes, worst.base.bytes, "base tx bytes")
+	require.Equal(t, feeexempt.WithHeadroom(worst.base.gas, feeexempt.GasUnit), opts.BaseGas, "base gas")
+	require.Equal(t, feeexempt.WithHeadroom(worst.base.bytes, feeexempt.BytesUnit), opts.BaseTxBytes, "base tx bytes")
+	// The declared values are at least the measured costs.
 	for _, m := range []struct {
 		msg sdk.Msg
 		c   cost
@@ -544,8 +544,8 @@ func testMeasureNetworkMsgs(t *testing.T, f *appFixture) {
 	require.GreaterOrEqual(t, statusAllowance.MaxGas, worst.statusFilled.gas, "%s MaxGas", statusAllowance.TypeURL)
 
 	// Every measured message, at its largest form, is within its type's
-	// MaxBytes on its own (the message size limit), not only within the
-	// transaction's sum.
+	// MaxBytes on its own (the message size limit), by its bytes as sent,
+	// not only within the transaction's sum.
 	for _, msg := range []sdk.Msg{activateMsg, deactivateMsg, statusMsg} {
 		a := allowanceOf(t, msg)
 		size, ok := f.msgSizes[a.TypeURL]

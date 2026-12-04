@@ -1,12 +1,14 @@
 package app
 
 import (
+	"bytes"
 	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protowire"
 
 	abci "github.com/cometbft/cometbft/abci/types"
 
@@ -17,12 +19,15 @@ import (
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
 	authtx "github.com/cosmos/cosmos-sdk/x/auth/tx"
 	"github.com/cosmos/cosmos-sdk/x/authz"
 	minttypes "github.com/cosmos/cosmos-sdk/x/mint/types"
 	evmtypes "github.com/cosmos/evm/x/vm/types"
 
 	nodelabsante "github.com/nodelabs-sdk/nodelabs/app/ante"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt"
+	feeexemptante "github.com/nodelabs-sdk/nodelabs/feeexempt/ante"
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
 
@@ -175,17 +180,38 @@ func testOverQuotaRejectedAtCheckTx(t *testing.T, f *appFixture) {
 	require.Equal(t, networktypes.ModuleName, check.Codespace)
 }
 
-// testAdmissionAfterSignatureVerification (plan 8, ordering): a zero-fee
-// transaction with a bad signature is rejected before admission, so it uses
-// no quota.
+// testAdmissionAfterSignatureVerification (plan 8, ordering): admission sees
+// only transactions whose signatures verified. A deactivated node's status
+// update fails admission ("node deactivated"); badly signed, the same update
+// must fail signature verification instead, which it can only do if
+// signature verification runs first. (A counter left unchanged would prove
+// nothing: any failed ante step discards everything the ante chain wrote.)
 func testAdmissionAfterSignatureVerification(t *testing.T, f *appFixture) {
 	node := f.newNode(t)
+	deactivate := &networktypes.MsgDeactivateNode{Signer: f.operator.addr.String(), NodeAddress: node.addr.String()}
+	res := f.nextBlock(t, f.signTx(t, f.operator, f.gasLimit(t, deactivate), nil, deactivate))
+	require.Zero(t, res[0].Code, res[0].Log)
+
 	status := &networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String()}
-	before := f.statusCount(t, node)
-	bz := f.signTxWith(t, signOpts{chainID: "some-other-chain"}, node, f.gasLimit(t, status), nil, status)
-	res := f.nextBlock(t, bz)
-	require.Equal(t, sdkerrors.ErrUnauthorized.ABCICode(), res[0].Code, res[0].Log)
-	require.Equal(t, before, f.statusCount(t, node))
+	good := f.signTx(t, node, f.gasLimit(t, status), nil, status)
+	ct, err := f.app.CheckTx(&abci.RequestCheckTx{Tx: good, Type: abci.CheckTxType_New})
+	require.NoError(t, err)
+	require.Equal(t, networktypes.ErrNodeDeactivated.ABCICode(), ct.Code, ct.Log)
+	require.Equal(t, networktypes.ModuleName, ct.Codespace, ct.Log)
+
+	bad := f.signTxWith(t, signOpts{chainID: "some-other-chain"}, node, f.gasLimit(t, status), nil, status)
+	check := func(code uint32, codespace, log string) {
+		t.Helper()
+		require.Equal(t, sdkerrors.ErrUnauthorized.ABCICode(), code, log)
+		require.Equal(t, sdkerrors.RootCodespace, codespace, log)
+		require.Contains(t, log, "signature verification failed")
+		require.NotContains(t, log, "deactivated")
+	}
+	ct, err = f.app.CheckTx(&abci.RequestCheckTx{Tx: bad, Type: abci.CheckTxType_New})
+	require.NoError(t, err)
+	check(ct.Code, ct.Codespace, ct.Log)
+	res = f.nextBlock(t, bad)
+	check(res[0].Code, res[0].Codespace, res[0].Log)
 }
 
 // testAnteOrder (plan 8, ordering) fixes the order of the Cosmos ante chain:
@@ -288,4 +314,193 @@ func testZeroFeeTxFields(t *testing.T, f *appFixture) {
 
 	res = send(signOpts{granter: f.operator.addr, grant: true})
 	require.Zero(t, res.Code, res.Log)
+}
+
+// testDynamicFeeCheckerRequired (second audit, finding 4): the ante handler's
+// options are rejected without the dynamic fee checker, which the
+// fee-exemption gate delegates paid transactions to. Accepting them would
+// panic on every Cosmos transaction.
+func testDynamicFeeCheckerRequired(t *testing.T, f *appFixture) {
+	opts := f.app.anteHandlerOptions(f.app.GetTxConfig(), 0)
+	require.NoError(t, opts.Validate())
+	opts.DynamicFeeChecker = false
+	require.ErrorIs(t, opts.Validate(), sdkerrors.ErrLogic)
+	require.ErrorContains(t, opts.Validate(), "dynamic fee checker is required")
+}
+
+// testFeeExemptHandlersChecked (second audit, finding 7): the start-up check
+// passes for the app's gate and fails for a gate listing a type URL that has
+// no message handler. NewApp panics with its error.
+func testFeeExemptHandlersChecked(t *testing.T, f *appFixture) {
+	router := f.app.MsgServiceRouter()
+	require.NoError(t, checkFeeExemptHandlers(f.app.FeeExemptGate, router))
+
+	msgs := append(networktypes.FeeExemptMessages(), feeexempt.Message{TypeURL: "/network.v1.MsgNoSuchMsg", MaxGas: 1_000, MaxBytes: 64, MaxPerTx: 1})
+	g, err := feeexemptante.NewGate(f.app.FeeExemptGate.Options(), feeexemptante.Registration{Messages: msgs, Admission: f.app.NetworkKeeper})
+	require.NoError(t, err)
+	require.EqualError(t, checkFeeExemptHandlers(g, router), "fee-exempt message /network.v1.MsgNoSuchMsg has no message handler")
+}
+
+// msgValuesAsSent returns the value of each message's Any in the
+// transaction bytes bz: the message's bytes as sent. It uses the generated
+// decoders, which keep an Any's value as it was encoded (the SDK's
+// transaction decoder re-encodes it).
+func msgValuesAsSent(t *testing.T, bz []byte) [][]byte {
+	t.Helper()
+	var raw txtypes.TxRaw
+	require.NoError(t, raw.Unmarshal(bz))
+	var body txtypes.TxBody
+	require.NoError(t, body.Unmarshal(raw.BodyBytes))
+	values := make([][]byte, len(body.Messages))
+	for i, m := range body.Messages {
+		values[i] = m.Value
+	}
+	return values
+}
+
+// rawSign signs body and auth info bytes exactly as given (SIGN_MODE_DIRECT,
+// as signTx signs) and encodes the transaction.
+func (f *appFixture) rawSign(t *testing.T, signer testAccount, bodyBz, authInfoBz []byte) []byte {
+	t.Helper()
+	acc := f.app.AccountKeeper.GetAccount(f.queryCtx(), signer.addr)
+	require.NotNil(t, acc)
+	doc := &txtypes.SignDoc{BodyBytes: bodyBz, AuthInfoBytes: authInfoBz, ChainId: testChainID, AccountNumber: acc.GetAccountNumber()}
+	signBytes, err := doc.Marshal()
+	require.NoError(t, err)
+	sig, err := signer.priv.Sign(signBytes)
+	require.NoError(t, err)
+	bz, err := (&txtypes.TxRaw{BodyBytes: bodyBz, AuthInfoBytes: authInfoBz, Signatures: [][]byte{sig}}).Marshal()
+	require.NoError(t, err)
+	return bz
+}
+
+// padMsg re-signs the transaction bz with message i padded, as sent, to n
+// bytes by an unknown non-critical field (number 1024). The SDK's decoder
+// accepts such a field and drops it, so the decoded message is unchanged.
+func (f *appFixture) padMsg(t *testing.T, signer testAccount, bz []byte, i, n int) []byte {
+	t.Helper()
+	var raw txtypes.TxRaw
+	require.NoError(t, raw.Unmarshal(bz))
+	var body txtypes.TxBody
+	require.NoError(t, body.Unmarshal(raw.BodyBytes))
+	value := body.Messages[i].Value
+	for k := 0; ; k++ {
+		pad := protowire.AppendTag(nil, 1024, protowire.BytesType)
+		pad = protowire.AppendBytes(pad, bytes.Repeat([]byte{'x'}, k))
+		if len(value)+len(pad) == n {
+			body.Messages[i].Value = append(append([]byte(nil), value...), pad...)
+			break
+		}
+		require.Less(t, len(value)+len(pad), n, "cannot pad msg %d to %d bytes", i, n)
+	}
+	bodyBz, err := body.Marshal()
+	require.NoError(t, err)
+	return f.rawSign(t, signer, bodyBz, raw.AuthInfoBytes)
+}
+
+// testPaddedMsgRejected (second audit, finding 2): the audit's padded
+// activation. The first of ten activations is padded, as sent, with an
+// unknown field that fills the transaction to its size limit. Decoded, the
+// message is its honest size; as sent it is far over its type's 384 bytes.
+// It is rejected at CheckTx and in a block, and the node is not activated.
+func testPaddedMsgRejected(t *testing.T, f *appFixture) {
+	kt := keyTypes[0]
+	op := newMeasureOperator(t, f, kt, kt.gen(t).addr, f.nodeType, "nodelabs.node.trust")
+	msgs, nodes := op.activations(10, func() sdk.AccAddress { return kt.gen(t).addr })
+	l := f.app.FeeExemptGate.LimitsFor(msgs)
+	honest := f.signTx(t, op.key, l.Gas, nil, msgs...)
+	first := len(msgValuesAsSent(t, honest)[0])
+	// Grow the first message by what the transaction has spare, less a few
+	// bytes for the longer length prefixes.
+	padded := f.padMsg(t, op.key, honest, 0, first+int(l.Bytes)-len(honest)-8)
+	require.LessOrEqual(t, uint64(len(padded)), l.Bytes, "the padded tx is within its size limit")
+	sent := uint64(len(msgValuesAsSent(t, padded)[0]))
+	a := allowanceOf(t, msgs[0])
+	require.Greater(t, sent, a.MaxBytes)
+
+	tx, err := f.app.GetTxConfig().TxDecoder()(padded)
+	require.NoError(t, err)
+	require.LessOrEqual(t, feeexemptante.MsgSize(tx.GetMsgs()[0]), a.MaxBytes, "decoded, the message is within its size")
+
+	want := fmt.Sprintf("zero-fee tx msg 0 (%s) is %d bytes: max bytes of the type is %d", a.TypeURL, sent, a.MaxBytes)
+	ct, err := f.app.CheckTx(&abci.RequestCheckTx{Tx: padded, Type: abci.CheckTxType_New})
+	require.NoError(t, err)
+	require.Equal(t, sdkerrors.ErrTxTooLarge.ABCICode(), ct.Code, ct.Log)
+	require.Contains(t, ct.Log, want)
+	res := f.nextBlock(t, padded)
+	require.Equal(t, sdkerrors.ErrTxTooLarge.ABCICode(), res[0].Code, res[0].Log)
+	require.Contains(t, res[0].Log, want)
+	require.Zero(t, res[0].GasUsed)
+	_, found, err := f.app.NetworkKeeper.GetNode(f.queryCtx(), nodes[0])
+	require.NoError(t, err)
+	require.False(t, found)
+	t.Logf("padded activation: %d B as sent, %d B decoded, tx %d B of its %d B limit: %s", sent, feeexemptante.MsgSize(tx.GetMsgs()[0]), len(padded), l.Bytes, res[0].Log)
+}
+
+// testMsgSizeAsSentBoundary (second audit, finding 2): a status update
+// whose message is exactly 2,048 bytes as sent is accepted, and one of 2,049
+// bytes as sent is rejected, although both decode to the same small message.
+func testMsgSizeAsSentBoundary(t *testing.T, f *appFixture) {
+	node := f.newNode(t)
+	status := &networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String(), Payload: networktypes.NodeStatusPayload{Os: "linux"}}
+	a := allowanceOf(t, status)
+	require.Equal(t, uint64(networktypes.UpdateNodeStatusMaxBytes), a.MaxBytes)
+	l := f.app.FeeExemptGate.LimitsFor([]sdk.Msg{status})
+	honest := f.signTx(t, node, l.Gas, nil, status)
+	require.Less(t, feeexemptante.MsgSize(status), uint64(100))
+
+	over := f.padMsg(t, node, honest, 0, int(a.MaxBytes)+1)
+	require.Equal(t, int(a.MaxBytes)+1, len(msgValuesAsSent(t, over)[0]))
+	require.LessOrEqual(t, uint64(len(over)), l.Bytes)
+	res := f.nextBlock(t, over)
+	require.Equal(t, sdkerrors.ErrTxTooLarge.ABCICode(), res[0].Code, res[0].Log)
+	require.Contains(t, res[0].Log, "is 2049 bytes: max bytes of the type is 2048")
+
+	at := f.padMsg(t, node, honest, 0, int(a.MaxBytes))
+	require.Equal(t, int(a.MaxBytes), len(msgValuesAsSent(t, at)[0]))
+	res = f.nextBlock(t, at)
+	require.Zero(t, res[0].Code, res[0].Log)
+	t.Logf("status update of 2,048 B as sent: tx %d B of its %d B limit, used %d of %d gas", len(at), l.Bytes, res[0].GasUsed, l.Gas)
+}
+
+// statusOfSize returns a status update from node whose message is exactly n
+// bytes (MsgSize), n between about 1,600 and 2,100: three payload fields at
+// their maximum and a fourth that makes up the rest.
+func statusOfSize(t *testing.T, node testAccount, n uint64) *networktypes.MsgUpdateNodeStatus {
+	t.Helper()
+	msg := &networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String()}
+	msg.Payload.Device = strings.Repeat("d", networktypes.MaxStatusFieldLen)
+	msg.Payload.Os = strings.Repeat("o", networktypes.MaxStatusFieldLen)
+	msg.Payload.Hostname = strings.Repeat("h", networktypes.MaxStatusFieldLen)
+	for k := 0; feeexemptante.MsgSize(msg) < n; k++ {
+		msg.Payload.NodeInfo = strings.Repeat("n", k)
+	}
+	require.Equal(t, n, feeexemptante.MsgSize(msg))
+	return msg
+}
+
+// testSimulateZeroFeeTakesZeroFeePath (second audit, finding 1) pins how
+// simulation treats a transaction of listed messages: with fee 0 it is a
+// zero-fee transaction and gets the zero-fee limits and admission, so a
+// status update over its type's size is rejected; the same transaction
+// simulated with a fee of one unit of the fee denom is a paid one and
+// returns a gas estimate, which then carries the paid transaction.
+func testSimulateZeroFeeTakesZeroFeePath(t *testing.T, f *appFixture) {
+	node := f.newNode(t)
+	f.fund(t, node.addr)
+	big := statusOfSize(t, node, networktypes.UpdateNodeStatusMaxBytes+1)
+
+	_, _, err := f.app.Simulate(f.signTx(t, node, 0, nil, big))
+	require.ErrorIs(t, err, sdkerrors.ErrTxTooLarge)
+	require.ErrorContains(t, err, "zero-fee tx msg 0 (/network.v1.MsgUpdateNodeStatus) is 2049 bytes: max bytes of the type is 2048")
+
+	one := sdk.NewCoins(sdk.NewInt64Coin(evmDenom(), 1))
+	gi, _, err := f.app.Simulate(f.signTx(t, node, 0, one, big))
+	require.NoError(t, err)
+	require.Positive(t, gi.GasUsed)
+
+	gas := gi.GasUsed * 13 / 10
+	res := f.nextBlock(t, f.signTx(t, node, gas, f.paidFee(gas), big))
+	require.Zero(t, res[0].Code, res[0].Log)
+	t.Logf("simulated with a one-unit fee: estimate %d gas; paid with %d declared, used %d", gi.GasUsed, gas, res[0].GasUsed)
 }

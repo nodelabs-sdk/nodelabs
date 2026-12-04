@@ -315,11 +315,13 @@ the four limits they feed and the measurements):
 | `MsgUpdateNodeStatus` | 68,000 | 2,048 | 1 | Size a choice (FE-10); gas = 33,580 (an empty update of a 32-byte operator's node, its first transaction, on a day after its activation) + 10 per byte of the size figure, plus headroom |
 
 `MaxGas` is what one such msg adds to a zero-fee transaction's gas limit.
-`MaxBytes` is the largest one such msg may be (its own protobuf encoding) and
+`MaxBytes` is the largest one such msg may be (its own protobuf encoding, both
+as sent and as the binary re-encodes it) and
 what it adds to the transaction's size limit. `MaxPerTx` is how many of the type
 one zero-fee transaction may carry: ten activations or ten deactivations, but
 one status update (FE-11). The limits cannot be queried on chain; they are
-stated here and in each release.
+stated here and in each release. They are consensus rules: changing a figure
+needs a coordinated chain upgrade at a set height.
 
 The gas and size values are measured costs plus the `feeexempt` headroom rule,
 and the measured costs are recorded in `types/msgs.go` and in the app's
