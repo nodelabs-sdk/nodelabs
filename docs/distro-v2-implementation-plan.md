@@ -1,6 +1,6 @@
 # Distro Module (`x/distro`) — implementation plan
 
-*Status: draft for review, revision 14, 2026-12-04. Revision 11 rewrote the plan against the current design. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Nothing here is decided unless section 3 says so.*
+*Status: draft for review, revision 17, 2026-12-04. Revision 11 rewrote the plan against the current design. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Nothing here is decided unless section 3 says so.*
 
 This is the build plan for the `distro` module in this repository: what is built, what has to change in it, the order the rest gets built in, what the other modules must provide, and the questions that need an answer before each stage.
 
@@ -270,6 +270,39 @@ What fee exemption settles for this stage:
 
 After this stage the module accepts votes on a testnet, which is the earliest point an alpha tag is useful to the Distributor App team (P-9).
 
+Built and audited on 2026-12-04; the audit's findings are fixed (listed after these points). As built:
+
+- **Voting agents.** `MsgAuthorizeVotingAgent` and `MsgRevokeVotingAgent` pay a fee. A node can be authorised only by the operator it is activated under, while it is active. A revoked node can be authorised again as a new grant. `grant_daily_quota` is removed.
+- **A vote's checks** run in the Technical reference's order, and the message's own checks and the state checks run both at admission and in the handler. A vote for the root the operator already backs in this round is a duplicate whichever of its agents sent it.
+- **Bounds on a vote,** which the published figures depend on: at most 32 reward-type totals, a summary proof of at most 32 hashes, amounts up to 2^256 − 1, and at most 32 reward types per distribution type.
+- **The vote's figures.** Measured at the largest valid vote: 388,224 gas and 6,221 bytes over the transaction's base. Published with headroom: `MaxGas` 486,000 and `MaxBytes` 7,808. A one-vote zero-fee transaction may therefore declare up to 566,000 gas and be up to 8,064 bytes, under this app's ceilings of 700,000 and 50,000. A typical vote uses 92,000 to 114,000 gas.
+- **The figures must be measured again** in any later stage that makes the records a vote reads larger: the distribution record (stage 5 adds to it) and the algorithm-version record, which a vote reads twice.
+- **A vote that states another snapshot height** is recorded and emits an event. Nothing is stored to mark it.
+- **The memo check** also looks inside authz, group and governance-proposal messages, up to 8 levels deep. A governance proposal that carries a Distro message therefore cannot have a transaction memo (P-18).
+- **Genesis and the invariants accept votes only on a voting distribution in its current round.** Stages 4 and 5 relax this when approval and resets exist.
+- **The scenario "Several dates voting at once"** needs an approved date, which only a tally produces. Its test writes that record directly until stage 4.
+- **On the local testnet** an unfunded voting agent sent a zero-fee vote, a duplicate was refused before the mempool, a vote with a memo was refused, and a changed vote was accepted.
+
+What the audit found and what changed (a read-only audit of the whole stage, 2026-12-04). It found no way for an unfunded account to make the chain store anything, no way round the allowance, and no valid vote that costs more than the published figures.
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | The memo check's exemption for claims named a message type that will never exist, so a claim with a memo would have been refused in stage 6. | The exemption is built from the module's real proto package, with a test. |
+| 2 | Authorising an agent cost more with every grant the operator had ever had: 1.6 million gas after 1,000. | An index of each operator's active grants, and one of the nodes it has granted. The cost is the same after 200 earlier grants as after none. |
+| 3 | About 16 rules had no test that failed when they were removed. | A test for each of the vote's own checks, each genesis case asserts its own message, and a test for the memo check's depth limit. |
+| 4 | The vote query said "distribution not found" when the operator had not voted. | It returns its own not-found message. |
+| 5 | Genesis accepted states the messages cannot produce. | A stored vote needs a grant from its operator to its agent, made no later than the vote and not revoked before it. Times are compared and heights are not, because of restarts at a lower height. |
+| 6 | Two consensus rules each existed in two copies. | One function each, called by the vote handler and by genesis validation. A vote's gas did not change. |
+| 7 | A comment said the memo check's position protects the allowance. | Corrected: a failed transaction's writes are discarded whatever the order. |
+
+Known limits, left as they are:
+
+- **Rotating agents multiplies the allowance.** The allowance is per agent (D-20), so an operator with many active nodes can rotate grants and use a full allowance for each, at two paid transactions per rotation.
+- **Some failing zero-fee votes cost nothing.** A transaction check cannot see an earlier transaction in the same block, so an agent can queue votes that then fail in the block without using allowance: about ten per distribution and round at the default limit, each at most 8,064 bytes. Any funded account can do the same with ordinary transactions.
+- **Group executions.** On a chain with the group module, executing a stored proposal names only its id, so the memo check cannot see a Distro message inside. This app has no group module.
+
+For the Distributor App and Node Software teams: declare at most 566,000 gas with a zero fee and one vote per transaction; send no memo; a resent identical root is refused and uses no allowance; a vote that fails in a block still uses allowance.
+
 ### Before stage 4 — tally cost spike
 
 The tally runs at the start of a block with no gas limit, and repeats every interval while a date is unapproved (Q-2). Benchmark the license, validator and stakeholder reads at 10,000 and 50,000 voters before designing stage 4. The stakeholder group adds one read for each delegation a voter holds. If it is too slow, the tally has to be bounded or spread across blocks, which changes the stage.
@@ -347,6 +380,17 @@ This work is on its own branch, `feature/distro-v2-license`, cut from `feature/d
 
 Done when: issuing and revoking move a holder's weight and the total by exactly the license's weight, with and without a cap in force; a holder at the cap gains no weight from another license and loses none until it drops below the cap; changing a weight or the cap gives the same stored figures as a rebuild from nothing; the invariant fails on a tampered total; export then import gives identical figures; the benchmark's numbers are recorded here.
 
+As built (2026-12-04). Audited, the findings fixed, and merged into `feature/distro-v2` the same day:
+
+- **Names.** Settings `VoteSettings{weights, max_weight_per_holder}`, changed by `MsgUpdateVoteSettings`. Keeper reads `GetHolderCappedVoteWeight(holder)` and `GetTotalCappedVoteWeight()`, which are what distro's `LicenseKeeper` takes in stage 4, and `GetHolderVoteWeight(holder)` for the figure before the cap. Queries `VoteSettings`, `HolderVoteWeight` and `TotalCappedVoteWeight`.
+- **Numbers.** All whole numbers. A weight is 1 to 1,000,000; the cap is any whole number. Arithmetic is checked, and an overflow fails the transaction.
+- **Events.** An issue event carries the first and last license ID of its run, which are consecutive, so its size does not grow with the count. A revoke event carries each license ID followed by its holder, at most 100. A settings change emits the cap and the new capped total.
+- **Holders are canonical.** A license holder must be in canonical address form, in the issue handler and in genesis, so one account cannot be counted as two holders with two caps (audit finding). Holder queries convert their input.
+- **The settings message replaces everything.** Leaving the cap out removes it, and a type left out drops to weight 0.
+- **Upgrade.** Consensus version 2 to 3. The migration rebuilds, which with no weights set reads nothing and stores a total of zero.
+- **Cost of a rebuild (P-5),** measured in memory with three weighted license types per holder: 10,000 holders about 30 ms; 50,000 holders about 200 ms and 50,002 writes. It runs only when governance changes the settings, and at genesis. A proposal's execution is not metered; an authority that signs ordinary transactions would pay about 213 million gas at 50,000 holders, which a block would likely refuse.
+- **Cost on an issue.** The settings are read once per message. With weights in force and the holder under the cap, each license adds two reads and two writes, about 8,000 gas. A holder already over the cap skips the total's write.
+
 **Part L2: license holds.** Not started. A hold keeps a license's rewards from being claimed until the hold is released. Distro's claim rule asks `x/license` whether the hold for (recipient, license type, hold date) is released, and at what height (stage 6). The design leaves three points open (Q-37), listed as P-17.
 
 
@@ -420,7 +464,7 @@ The design's scenarios become integration tests, named as the Scenarios document
 | P-2 | With limits in code, what stays in the stored emission settings? `base_decimals` waits on Q-21, and `supply_cap` and `emitted_before` on Q-7. | Keep the three values, set at genesis or by an upgrade only, and remove the governance message |
 | P-3 | Should a distribution store its reward-type limit amounts beside its allocation? The Technical reference stores only the allocation and asks the network's code for the limits. | Store both when the distribution is created, so an upgrade that changes the rules cannot change the limits of a date already voting. The same reason the allocation is stored (D-63). |
 | P-4 | The Technical reference says stake converts to tokens "by truncating per delegation", and the Plan says the rounding "follows governance". Governance does not truncate: it keeps exact decimals through the tally. | Follow the Technical reference, so stored stake totals are whole numbers. Raise the mismatch with the design's authors. |
-| P-5 | Rebuilding the capped total walks every holder in one block with no gas limit. Is that acceptable at 10,000 to 50,000 holders? | Benchmark with the tally spike |
+| P-5 | Rebuilding the capped total walks every holder in one block with no gas limit. Is that acceptable at 10,000 to 50,000 holders? | **Measured 2026-12-04** (section 7.1): about 30 ms at 10,000 holders and 200 ms at 50,000, in memory. Lean: acceptable, since it runs only on a governance change. A disk-backed measurement goes with the tally spike. |
 | P-6 | What does distro do on a chain where `x/license` has no vote weights set? | The license group has no eligible weight and blocks approval like any empty group (D-7). The network's genesis or deploying upgrade must set the weights before it enables the group. |
 | P-7 | Do the memo rule and the one-vote rule apply to messages nested in authz or group executions? | Yes for the memo rule. A nested vote is never zero-fee, because the gate looks only at top-level messages, so the one-vote rule only needs the top level. |
 | P-8 | Query requests take `YYYY-MM-DD`, but responses return stored records, which hold day numbers. | Settle in the stage 2a proto review |
@@ -433,6 +477,7 @@ The design's scenarios become integration tests, named as the Scenarios document
 | P-15 | Does "one vote per transaction" also bind a transaction that pays a fee? | **Answered 2026-12-04: no.** The limit applies to zero-fee transactions only, through the list entry's `MaxPerTx`. A paid transaction may carry several votes, and no check of this module's own is built. |
 | P-16 | Are the license vote weights and cap changed through the License Module's existing settings message, which also carries the owner, or through a message of their own? | A message of their own, so a weight change can never replace the owner and the rebuild has one trigger. The same reasoning as `MsgSetOwner` in distro (section 3). |
 | P-17 | License holds (Q-37): does the issuer choose a hold when issuing, or is every license of a type held? Does a hold end only when released, or expire? Who can release one? | The issuer chooses at issue. A hold ends only when released. Releasing is an action the module's owner grants, like issuing and revoking. Not built until confirmed. |
+| P-18 | The memo check looks inside governance proposals as well as authz and group executions, so a proposal carrying a Distro message cannot have a transaction memo. Wanted? | Keep it. A proposal has its own metadata field, and one rule for every wrapper is simpler than an exception. |
 
 ## 10. Deploying on a chain, and replacing TSC's module
 
@@ -464,7 +509,7 @@ If roots do not agree after the upgrade, or a fault is found, the affected type 
 - **Weight can move after roots are visible.** An accepted trade-off of the design. Stated so nobody treats it as a bug in review.
 - **Adoption.** Every bonded validator counts in the validator total, so validators without a licensed voting agent count against every root.
 - **No fallback to the old mechanism** after a network's upgrade (section 10).
-- **Rebuilding the capped total** in one block is unmeasured (P-5).
+- **Rebuilding the capped total** in one block is measured in memory only: about 200 ms at 50,000 holders (P-5, section 7.1). A disk-backed measurement goes with the tally spike.
 - **The vote's gas and size figures are fixed in code.** If they are set too low, valid votes cannot be sent with no fee until a coordinated upgrade. If the largest vote does not fit under a chain's ceilings, the chain has to raise them in the same upgrade.
 
 ## 12. Not in this plan
