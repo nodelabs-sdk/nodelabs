@@ -11,7 +11,7 @@ The design document is the *Plan* on feature F-43, *Fee-Exemption (Gasless Trans
 - A shared package, `feeexempt`, turns those lists into the ante-chain pieces that apply the limits. A chain builds it once, passing each module's list and admission check and four numbers of its own.
 - Nothing about fee exemption is stored on chain. There is no settings module, no governance message and no genesis section. The limits are consensus rules, so changing one needs a coordinated chain upgrade at a set height.
 - `x/network` gives up its three cap settings and the `x/network/ante` package. That changes its genesis format and needs a chain upgrade, but the upgrade adds no store and copies no values.
-- The work stays on the branch `feature/fee-exemption` and in draft pull request #10.
+- The work was built on the branch `feature/fee-exemption` and merged into `main` through pull request #10 on 2026-12-04. It is released with the Distro Module's release.
 
 ## 2. Decisions
 
@@ -30,7 +30,7 @@ The design document is the *Plan* on feature F-43, *Fee-Exemption (Gasless Trans
 | The name is **fee-exempt** for the mechanism and its messages, and **zero-fee** for a transaction that uses it. | Review, 2026-12-03, unchanged |
 | The old import path `x/network/ante` is removed outright. No compatibility aliases. | Review, 2026-12-03, unchanged |
 | This repository's app ships no upgrade handlers; `nodelabsd` is a test chain. | Review, 2026-12-03, unchanged |
-| The Distro Module's branch is rebased onto this one before it registers its messages. Nothing from either branch goes to `main` until told. | Review, 2026-12-03, unchanged |
+| This work is merged into `main` through pull request #10 and is released with the Distro Module's release. The Distro Module's branch is rebased onto it before it registers its messages. | Review, 2026-12-04 |
 | Names stored on chain or in genesis files keep their spelling: the `gasless_counters` genesis field, the `GaslessCounter` and `ActivityCounter` proto messages, store prefix 14 and the counter kinds. | Working decision, 2026-12-03, unchanged |
 | The package moves from `x/feeexempt` to `feeexempt` at the top of the repository, beside `access`. It is no longer a chain module, and `x/` holds chain modules. | Review, 2026-12-03 (FE-13) |
 | A zero-fee transaction may carry one status update. Activations and deactivations stay at ten each. | Review, 2026-12-03 (FE-11) |
