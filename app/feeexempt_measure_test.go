@@ -15,7 +15,8 @@ import (
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/evm/crypto/ethsecp256k1"
 
-	feeexempttypes "github.com/nodelabs-sdk/nodelabs/x/feeexempt/types"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt"
+	feeexemptante "github.com/nodelabs-sdk/nodelabs/feeexempt/ante"
 	licensetest "github.com/nodelabs-sdk/nodelabs/x/license/testutil/keeper"
 	networkkeeper "github.com/nodelabs-sdk/nodelabs/x/network/keeper"
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
@@ -108,9 +109,17 @@ func newMeasureOperator(t *testing.T, f *appFixture, kt keyType, operator sdk.Ac
 }
 
 // deliver signs and delivers msgs from signer with a generous declared gas
-// and returns what the transaction used. It must succeed.
+// and returns what the transaction used. It must succeed. It records the
+// largest message size (feeexemptante.MsgSize) seen of each type in
+// msgSizes, when that is set.
 func (f *appFixture) deliver(t *testing.T, signer testAccount, msgs ...sdk.Msg) cost {
 	t.Helper()
+	if f.msgSizes != nil {
+		for _, msg := range msgs {
+			url := sdk.MsgTypeURL(msg)
+			f.msgSizes[url] = max(f.msgSizes[url], feeexemptante.MsgSize(msg))
+		}
+	}
 	bz := f.signTx(t, signer, 5_000_000, nil, msgs...)
 	res := f.nextBlock(t, bz)
 	require.Zero(t, res[0].Code, res[0].Log)
@@ -196,12 +205,16 @@ func (m measureOperator) saturate(t *testing.T, f *appFixture) func() {
 }
 
 // statusPayloadOfSize returns the largest payload (filling the fields in
-// order, then workloads) whose status update transaction from signer stays
-// within size bytes, and that transaction's size.
-func (f *appFixture) statusPayloadOfSize(t *testing.T, signer testAccount, node string, size uint64) (networktypes.NodeStatusPayload, uint64) {
+// order, then workloads) whose status update message stays within msgSize
+// bytes and whose transaction from signer stays within txSize bytes, and that
+// transaction's size.
+func (f *appFixture) statusPayloadOfSize(t *testing.T, signer testAccount, node string, msgSize, txSize uint64) (networktypes.NodeStatusPayload, uint64) {
 	var p networktypes.NodeStatusPayload
 	encoded := func() uint64 {
 		return uint64(len(f.signTx(t, signer, 5_000_000, nil, &networktypes.MsgUpdateNodeStatus{NodeAddress: node, Payload: p})))
+	}
+	fits := func() bool {
+		return feeexemptante.MsgSize(&networktypes.MsgUpdateNodeStatus{NodeAddress: node, Payload: p}) <= msgSize && encoded() <= txSize
 	}
 	// grow sets the longest value that keeps the transaction within size
 	// and reports whether it reached the field maximum. Encoded length grows
@@ -211,7 +224,7 @@ func (f *appFixture) statusPayloadOfSize(t *testing.T, signer testAccount, node 
 		for lo < hi {
 			mid := (lo + hi + 1) / 2
 			set(mid)
-			if encoded() <= size {
+			if fits() {
 				lo = mid
 			} else {
 				hi = mid - 1
@@ -240,8 +253,25 @@ func (f *appFixture) statusPayloadOfSize(t *testing.T, signer testAccount, node 
 	return p, encoded()
 }
 
+// liftLimits swaps the app's fee-exemption gate, in place, for one with the
+// same registrations and base figures so large that no measured transaction
+// reaches its gas or size limit, so a measurement can declare generous gas.
+// The ante handler holds the gate by pointer, so it sees the swap. The
+// returned function puts the app's own gate back.
+func (f *appFixture) liftLimits(t *testing.T) func() {
+	t.Helper()
+	saved := *f.app.FeeExemptGate
+	lifted, err := feeexemptante.NewGate(
+		feeexemptante.Options{BaseGas: 100_000_000, BaseTxBytes: 10_000_000},
+		feeexemptante.Registration{Messages: networktypes.FeeExemptMessages(), Admission: f.app.NetworkKeeper},
+	)
+	require.NoError(t, err)
+	*f.app.FeeExemptGate = *lifted
+	return func() { *f.app.FeeExemptGate = saved }
+}
+
 // allowanceOf returns x/network's declared allowance for msg.
-func allowanceOf(t *testing.T, msg sdk.Msg) feeexempttypes.Message {
+func allowanceOf(t *testing.T, msg sdk.Msg) feeexempt.Message {
 	t.Helper()
 	for _, m := range networktypes.FeeExemptMessages() {
 		if m.TypeURL == sdk.MsgTypeURL(msg) {
@@ -249,7 +279,7 @@ func allowanceOf(t *testing.T, msg sdk.Msg) feeexempttypes.Message {
 		}
 	}
 	t.Fatalf("%s is not fee-exempt", sdk.MsgTypeURL(msg))
-	return feeexempttypes.Message{}
+	return feeexempt.Message{}
 }
 
 func countFields(p networktypes.NodeStatusPayload) int {
@@ -270,13 +300,13 @@ type measured struct {
 	n    uint64
 }
 
-// testMeasureNetworkMsgs is the recorded measurement behind the allowances
-// of the three x/network fee-exempt msgs and the two base settings. It
+// testMeasureNetworkMsgs is the recorded measurement behind the figures of
+// the three x/network fee-exempt msgs and the two base figures. It
 // measures each msg at the form the allowances are sized for
 // (allowanceAddrLen-byte addresses, a longNodeTypeLen-byte node type id),
 // with the chain's bech32 prefix, for both key types a signer may use, in
 // the stored state that makes it cost most, and logs the figures and the
-// values the headroom rule (feeexempttypes.WithHeadroom) gives for them.
+// values the headroom rule (feeexempt.WithHeadroom) gives for them.
 //
 // The states, per msg:
 //   - Activation: the operator's first activation (it also registers the
@@ -293,33 +323,31 @@ type measured struct {
 //     activation day; on a later day as its first transaction ever (key
 //     set, license check, recent-window move); and on a later day after an
 //     update the day before (the counter rolls over, the record carries a
-//     status time). The empty update and the largest that fits
-//     base_tx_bytes plus the size allowance.
+//     status time). The empty update and the largest whose message fits
+//     the size figure (MaxBytes) and whose transaction fits the base tx
+//     bytes plus the size figure.
 //
 // Block times carry nanoseconds of 999,999,999, the widest timestamp
 // encoding.
 //
-// It asserts that every declared value is at least the measured cost, and
-// that every measured transaction fits the limit its allowances give, so a
-// change that makes a msg costlier fails here instead of silently breaking
+// It asserts that every declared value is at least the measured cost, that
+// every measured transaction fits the limit its figures give, and that every
+// measured message is within its type's MaxBytes (feeexemptante.MsgSize), so
+// a change that makes a msg costlier fails here instead of silently breaking
 // zero-fee transactions.
 //
-// The caps are lifted for the measurement and restored afterwards.
+// The gas and size limits are lifted for the measurement (liftLimits) and
+// restored afterwards.
 func testMeasureNetworkMsgs(t *testing.T, f *appFixture) {
 	require.Equal(t, "nodelabs", sdk.GetConfig().GetBech32AccountAddrPrefix())
 
+	opts := f.app.FeeExemptGate.Options()
+	defer f.liftLimits(t)()
+	f.msgSizes = map[string]uint64{}
+	defer func() { f.msgSizes = nil }()
+
 	f.time = f.time.Truncate(time.Second).Add(999_999_999 * time.Nanosecond)
 	ctx := f.uncachedCtx()
-	saved, err := f.app.FeeExemptKeeper.GetParams(ctx)
-	require.NoError(t, err)
-	lifted := saved
-	lifted.MaxGas, lifted.MaxTxBytes = 100_000_000, 10_000_000
-	lifted.BaseGas, lifted.BaseTxBytes = 100_000_000, 10_000_000
-	require.NoError(t, f.app.FeeExemptKeeper.SetParams(ctx, lifted))
-	defer func() {
-		require.NoError(t, f.app.FeeExemptKeeper.SetParams(f.uncachedCtx(), saved))
-		f.nextBlock(t)
-	}()
 
 	// A node type with the longest id the allowance covers, on its own
 	// license type.
@@ -333,9 +361,8 @@ func testMeasureNetworkMsgs(t *testing.T, f *appFixture) {
 	activateMsg := &networktypes.MsgActivateNode{}
 	deactivateMsg := &networktypes.MsgDeactivateNode{}
 	statusMsg := &networktypes.MsgUpdateNodeStatus{}
-	defaults := feeexempttypes.DefaultParams()
 	statusAllowance := allowanceOf(t, statusMsg)
-	statusLimit := defaults.BaseTxBytes + statusAllowance.MaxBytes
+	statusLimit := opts.BaseTxBytes + statusAllowance.MaxBytes
 
 	var worst struct{ base, activate, deactivate, status, statusFilled cost }
 	for _, kt := range keyTypes {
@@ -421,10 +448,11 @@ func testMeasureNetworkMsgs(t *testing.T, f *appFixture) {
 			return f.deliver(t, n, &networktypes.MsgUpdateNodeStatus{NodeAddress: n.addr.String()})
 		}
 		filled := func(n testAccount) cost {
-			p, size := f.statusPayloadOfSize(t, n, n.addr.String(), statusLimit)
+			p, size := f.statusPayloadOfSize(t, n, n.addr.String(), statusAllowance.MaxBytes, statusLimit)
 			c := f.deliver(t, n, &networktypes.MsgUpdateNodeStatus{NodeAddress: n.addr.String(), Payload: p})
 			require.Equal(t, size, c.bytes)
-			t.Logf("%s largest status update within %d B: %d of 7 fields, %d workloads", kt.name, statusLimit, countFields(p), len(p.Workloads))
+			t.Logf("%s largest status update within %d B a message and %d B a tx: message %d B, tx %d B, %d of 7 fields, %d workloads",
+				kt.name, statusAllowance.MaxBytes, statusLimit, feeexemptante.MsgSize(&networktypes.MsgUpdateNodeStatus{NodeAddress: n.addr.String(), Payload: p}), size, countFields(p), len(p.Workloads))
 			// What the size allowance admits with no fee: the first four
 			// payload fields, about four of the seven at their 512-byte
 			// maximum, and no workloads.
@@ -451,7 +479,7 @@ func testMeasureNetworkMsgs(t *testing.T, f *appFixture) {
 		}
 		t.Logf("%s status update (%d-byte operator): empty on the activation day %d gas %d B; empty, first tx ever on a later day %d gas %d B; empty, first of a later day after one the day before %d gas %d B; less the tx's own cost %d gas %d B",
 			kt.name, allowanceAddrLen, sameDay.gas, sameDay.bytes, firstEver.gas, firstEver.bytes, rolled.gas, rolled.bytes, status.gas, status.bytes)
-		t.Logf("%s largest status update within base_tx_bytes + size allowance = %d B: first tx ever on a later day %d gas %d B; after one the day before %d gas %d B; less the tx's own cost %d gas",
+		t.Logf("%s largest status update within base tx bytes + size figure = %d B: first tx ever on a later day %d gas %d B; after one the day before %d gas %d B; less the tx's own cost %d gas",
 			kt.name, statusLimit, firstEverFilled.gas, firstEverFilled.bytes, rolledFilled.gas, rolledFilled.bytes, statusFilled.gas)
 
 		worst.base.atLeast(base)
@@ -478,27 +506,29 @@ func testMeasureNetworkMsgs(t *testing.T, f *appFixture) {
 			{"largest status update, counter rolled over", rolledFilled, statusMsg, 1},
 		} {
 			a := allowanceOf(t, m.msg)
-			gasLimit, bytesLimit := defaults.BaseGas+m.n*a.MaxGas, defaults.BaseTxBytes+m.n*a.MaxBytes
+			gasLimit, bytesLimit := opts.BaseGas+m.n*a.MaxGas, opts.BaseTxBytes+m.n*a.MaxBytes
 			require.LessOrEqual(t, m.c.gas, gasLimit, "%s %s gas", kt.name, m.name)
 			require.LessOrEqual(t, m.c.bytes, bytesLimit, "%s %s bytes", kt.name, m.name)
 			t.Logf("%s %s: %d of %d gas (%.0f%% spare), %d of %d B", kt.name, m.name, m.c.gas, gasLimit,
 				100*float64(gasLimit-m.c.gas)/float64(m.c.gas), m.c.bytes, bytesLimit)
 		}
-		// Ten typical activations fit the default caps.
-		require.LessOrEqual(t, ten.gas, defaults.MaxGas, "%s: ten activations must fit the default max_gas", kt.name)
-		require.LessOrEqual(t, ten.bytes, defaults.MaxTxBytes, "%s: ten activations must fit the default max_tx_bytes", kt.name)
-		t.Logf("%s ten activations against max_gas %d: typical %d, %d-byte addresses %d, %d-byte addresses with a large fleet %d",
-			kt.name, defaults.MaxGas, ten.gas, allowanceAddrLen, firstTen.gas, allowanceAddrLen, satTen.gas)
+		// Ten typical activations fit the app's ceilings.
+		require.LessOrEqual(t, ten.gas, opts.MaxGas, "%s: ten activations must fit the gas ceiling", kt.name)
+		require.LessOrEqual(t, ten.bytes, opts.MaxTxBytes, "%s: ten activations must fit the size ceiling", kt.name)
+		t.Logf("%s ten activations against the gas ceiling %d: typical %d, %d-byte addresses %d, %d-byte addresses with a large fleet %d",
+			kt.name, opts.MaxGas, ten.gas, allowanceAddrLen, firstTen.gas, allowanceAddrLen, satTen.gas)
 	}
 
 	// The recorded base costs are the measured ones, and the declared
 	// values are at least the measured costs.
-	require.Equal(t, feeexempttypes.MeasuredBaseGas, worst.base.gas, "feeexempttypes.MeasuredBaseGas")
-	require.Equal(t, feeexempttypes.MeasuredBaseTxBytes, worst.base.bytes, "feeexempttypes.MeasuredBaseTxBytes")
-	require.Equal(t, feeexempttypes.WithHeadroom(feeexempttypes.MeasuredBaseGas, feeexempttypes.GasUnit), defaults.BaseGas)
-	require.Equal(t, feeexempttypes.WithHeadroom(feeexempttypes.MeasuredBaseTxBytes, feeexempttypes.BytesUnit), defaults.BaseTxBytes)
-	require.GreaterOrEqual(t, defaults.BaseGas, worst.base.gas, "base_gas")
-	require.GreaterOrEqual(t, defaults.BaseTxBytes, worst.base.bytes, "base_tx_bytes")
+	require.Equal(t, feeexempt.MeasuredBaseGas, worst.base.gas, "feeexempt.MeasuredBaseGas")
+	require.Equal(t, feeexempt.MeasuredBaseTxBytes, worst.base.bytes, "feeexempt.MeasuredBaseTxBytes")
+	require.Equal(t, feeexempt.WithHeadroom(feeexempt.MeasuredBaseGas, feeexempt.GasUnit), opts.BaseGas)
+	require.Equal(t, feeexempt.WithHeadroom(feeexempt.MeasuredBaseTxBytes, feeexempt.BytesUnit), opts.BaseTxBytes)
+	require.Equal(t, feeexempt.DefaultBaseGas, opts.BaseGas)
+	require.Equal(t, feeexempt.DefaultBaseTxBytes, opts.BaseTxBytes)
+	require.GreaterOrEqual(t, opts.BaseGas, worst.base.gas, "base gas")
+	require.GreaterOrEqual(t, opts.BaseTxBytes, worst.base.bytes, "base tx bytes")
 	for _, m := range []struct {
 		msg sdk.Msg
 		c   cost
@@ -513,8 +543,19 @@ func testMeasureNetworkMsgs(t *testing.T, f *appFixture) {
 	require.GreaterOrEqual(t, statusAllowance.MaxGas, worst.status.gas+10*statusAllowance.MaxBytes, "%s MaxGas", statusAllowance.TypeURL)
 	require.GreaterOrEqual(t, statusAllowance.MaxGas, worst.statusFilled.gas, "%s MaxGas", statusAllowance.TypeURL)
 
+	// Every measured message, at its largest form, is within its type's
+	// MaxBytes on its own (the message size limit), not only within the
+	// transaction's sum.
+	for _, msg := range []sdk.Msg{activateMsg, deactivateMsg, statusMsg} {
+		a := allowanceOf(t, msg)
+		size, ok := f.msgSizes[a.TypeURL]
+		require.True(t, ok, "%s was not measured", a.TypeURL)
+		require.LessOrEqual(t, size, a.MaxBytes, "%s message size", a.TypeURL)
+		t.Logf("%s largest measured message: %d of %d B", a.TypeURL, size, a.MaxBytes)
+	}
+
 	h := func(c cost) (uint64, uint64) {
-		return feeexempttypes.WithHeadroom(c.gas, feeexempttypes.GasUnit), feeexempttypes.WithHeadroom(c.bytes, feeexempttypes.BytesUnit)
+		return feeexempt.WithHeadroom(c.gas, feeexempt.GasUnit), feeexempt.WithHeadroom(c.bytes, feeexempt.BytesUnit)
 	}
 	bg, bb := h(worst.base)
 	ag, ab := h(worst.activate)
@@ -523,25 +564,18 @@ func testMeasureNetworkMsgs(t *testing.T, f *appFixture) {
 		worst.base, worst.activate, worst.deactivate, worst.status, worst.statusFilled)
 	t.Logf("headroom rule gives: base %d gas %d B; activate %d gas %d B; deactivate %d gas %d B; status gas from the empty update %d + 10 x %d B = %d",
 		bg, bb, ag, ab, dg, db, worst.status.gas, statusAllowance.MaxBytes,
-		feeexempttypes.WithHeadroom(worst.status.gas+10*statusAllowance.MaxBytes, feeexempttypes.GasUnit))
+		feeexempt.WithHeadroom(worst.status.gas+10*statusAllowance.MaxBytes, feeexempt.GasUnit))
 }
 
-// testTenActivationsFitDefaultCaps: under the default settings, ten typical
+// testTenActivationsFitCeiling: under the app's options, ten typical
 // activations from an eth_secp256k1 key (the costlier one) go through in one
-// zero-fee transaction declaring the gate's limit, and an eleventh msg is
-// over max_msgs.
-func testTenActivationsFitDefaultCaps(t *testing.T, f *appFixture) {
-	p, err := f.app.FeeExemptKeeper.GetParams(f.queryCtx())
-	require.NoError(t, err)
-	def := feeexempttypes.DefaultParams()
-	require.Equal(t, def.MaxGas, p.MaxGas)
-	require.Equal(t, def.BaseGas, p.BaseGas)
-
+// zero-fee transaction declaring the gate's limit, which is the gas ceiling.
+func testTenActivationsFitCeiling(t *testing.T, f *appFixture) {
 	kt := keyTypes[1]
 	op := newMeasureOperator(t, f, kt, kt.gen(t).addr, f.nodeType, "nodelabs.node.trust")
 	msgs, _ := op.activations(10, func() sdk.AccAddress { return kt.gen(t).addr })
 	limit := f.gasLimit(t, msgs...)
-	require.Equal(t, def.MaxGas, limit, "ten activations are limited by the max_gas cap")
+	require.Equal(t, FeeExemptMaxGas, limit, "ten activations are limited by the gas ceiling")
 	res := f.nextBlock(t, f.signTx(t, op.key, limit, nil, msgs...))
 	require.Zero(t, res[0].Code, res[0].Log)
 	t.Logf("ten activations: declared %d, used %d gas", limit, res[0].GasUsed)
@@ -558,13 +592,11 @@ func testOverlongAddressNeedsFee(t *testing.T, f *appFixture) {
 	msgs, nodes := op.activations(1, func() sdk.AccAddress { return sizedAddress(t, address.MaxAddrLen) })
 	deactivate := &networktypes.MsgDeactivateNode{Signer: op.key.addr.String(), NodeAddress: nodes[0]}
 
-	params, err := f.app.FeeExemptKeeper.GetParams(f.queryCtx())
-	require.NoError(t, err)
 	for _, step := range []struct {
 		name string
 		msgs []sdk.Msg
 	}{{"activation", msgs}, {"deactivation", []sdk.Msg{deactivate}}} {
-		l := f.app.FeeExemptGate.LimitsFor(params, step.msgs)
+		l := f.app.FeeExemptGate.LimitsFor(step.msgs)
 
 		// Zero fee, declaring the limit: over the size limit.
 		bz := f.signTx(t, op.key, l.Gas, nil, step.msgs...)

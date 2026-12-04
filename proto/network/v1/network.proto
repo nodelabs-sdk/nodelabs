@@ -171,8 +171,8 @@ message Params {
     (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
   ];
   // Fields 8 to 10 held the caps on a zero-fee transaction (declared gas,
-  // message count and encoded size). They moved to the x/feeexempt settings
-  // in consensus version 3; see x/network/migrations/v2.
+  // message count and encoded size). Consensus version 3 removed them: the
+  // limits on a zero-fee transaction are code (the feeexempt package).
   reserved 8, 9, 10;
   reserved "max_gasless_gas", "max_gasless_msgs", "max_gasless_tx_bytes";
   // owner is the address allowed to grant and revoke access within this

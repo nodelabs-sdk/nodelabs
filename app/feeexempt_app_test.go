@@ -34,7 +34,7 @@ import (
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 
 	appconfig "github.com/nodelabs-sdk/nodelabs/config"
-	feeexempttypes "github.com/nodelabs-sdk/nodelabs/x/feeexempt/types"
+	feeexemptante "github.com/nodelabs-sdk/nodelabs/feeexempt/ante"
 	licensetest "github.com/nodelabs-sdk/nodelabs/x/license/testutil/keeper"
 	networkkeeper "github.com/nodelabs-sdk/nodelabs/x/network/keeper"
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
@@ -73,6 +73,9 @@ type appFixture struct {
 	operator testAccount
 	key      testAccount
 	nodeType string
+	// msgSizes, when set, records the largest message size of each type
+	// that deliver sends (the measurement test).
+	msgSizes map[string]uint64
 }
 
 func newAppFixture(t *testing.T) *appFixture {
@@ -238,12 +241,10 @@ func (f *appFixture) signTxWith(t *testing.T, o signOpts, signer testAccount, ga
 }
 
 // gasLimit is the gas limit the gate gives a zero-fee transaction carrying
-// msgs under the current settings: the most it may declare.
+// msgs: the most it may declare.
 func (f *appFixture) gasLimit(t *testing.T, msgs ...sdk.Msg) uint64 {
 	t.Helper()
-	params, err := f.app.FeeExemptKeeper.GetParams(f.queryCtx())
-	require.NoError(t, err)
-	return f.app.FeeExemptGate.LimitsFor(params, msgs).Gas
+	return f.app.FeeExemptGate.LimitsFor(msgs).Gas
 }
 
 func (f *appFixture) activateMsg() (*networktypes.MsgActivateNode, testAccount) {
@@ -260,8 +261,7 @@ func (f *appFixture) activateMsg() (*networktypes.MsgActivateNode, testAccount) 
 //
 // They share a chain because cosmos/evm sets process-wide EVM configuration
 // in its InitGenesis and refuses to set it twice outside builds tagged
-// "test", which make test does not use. The subtests run in order; the
-// migration test leaves the chain upgraded and so runs near the end.
+// "test", which make test does not use. The subtests run in order.
 func TestFeeExemptApp(t *testing.T) {
 	f := newAppFixture(t)
 	steps := []struct {
@@ -269,7 +269,6 @@ func TestFeeExemptApp(t *testing.T) {
 		run  func(*testing.T, *appFixture)
 	}{
 		{"ZeroFeeNetworkMsgsThroughAnteChain", testZeroFeeNetworkMsgsThroughAnteChain},
-		{"OffSwitch", testOffSwitch},
 		{"WrappedMsgIsNotZeroFee", testWrappedMsgIsNotZeroFee},
 		{"EthereumTxPathRejectsFeeExemptMsg", testEthereumTxPathRejectsFeeExemptMsg},
 		{"ZeroFeePriorityIsZero", testZeroFeePriorityIsZero},
@@ -279,12 +278,11 @@ func TestFeeExemptApp(t *testing.T) {
 		{"AnteOrder", testAnteOrder},
 		{"ZeroFeeTxFields", testZeroFeeTxFields},
 		{"CapsRejectionGasWanted", testCapsRejectionGasWanted},
-		{"SettingsReadBeforeGasMeter", testSettingsReadBeforeGasMeter},
 		{"MeasureNetworkMsgs", testMeasureNetworkMsgs},
-		{"TenActivationsFitDefaultCaps", testTenActivationsFitDefaultCaps},
+		{"TenActivationsFitCeiling", testTenActivationsFitCeiling},
 		{"OverlongAddressNeedsFee", testOverlongAddressNeedsFee},
-		{"MigrationCarriesCaps", testMigrationCarriesCaps},
-		{"GenesisExportImport", testFeeExemptGenesisExportImport},
+		{"MigrationFromV040Alpha2", testMigrationFromV040Alpha2},
+		{"GenesisExportImport", testNetworkGenesisExportImport},
 	}
 	for _, step := range steps {
 		if !t.Run(step.name, func(t *testing.T) { step.run(t, f) }) {
@@ -295,7 +293,7 @@ func TestFeeExemptApp(t *testing.T) {
 
 // testZeroFeeNetworkMsgsThroughAnteChain runs the three x/network fee-exempt
 // msgs as real zero-fee transactions through the app's ante chain: each is
-// admitted and executed, and a zero-fee transaction over a cap is rejected.
+// admitted and executed, and a zero-fee transaction over a limit is rejected.
 func testZeroFeeNetworkMsgsThroughAnteChain(t *testing.T, f *appFixture) {
 
 	// Activation, signed by the activation key.
@@ -326,24 +324,56 @@ func testZeroFeeNetworkMsgsThroughAnteChain(t *testing.T, f *appFixture) {
 	require.NoError(t, err)
 	require.Equal(t, networktypes.NodeDeactivated, n.Status)
 
-	caps, err := f.app.FeeExemptKeeper.GetParams(f.queryCtx())
-	require.NoError(t, err)
-
-	// Declared gas over the cap.
+	// Declared gas one over the transaction's limit.
 	activate, _ = f.activateMsg()
-	res = f.nextBlock(t, f.signTx(t, f.key, caps.MaxGas+1, nil, activate))
+	res = f.nextBlock(t, f.signTx(t, f.key, f.gasLimit(t, activate)+1, nil, activate))
 	require.Equal(t, sdkerrors.ErrInvalidGasLimit.ABCICode(), res[0].Code, res[0].Log)
 
-	// More messages than the cap allows.
-	msgs := make([]sdk.Msg, caps.MaxMsgs+1)
-	for i := range msgs {
-		msgs[i], _ = f.activateMsg()
+	// Eleven activations: one more than the type's quantity.
+	eleven := make([]sdk.Msg, 11)
+	for i := range eleven {
+		eleven[i], _ = f.activateMsg()
 	}
-	res = f.nextBlock(t, f.signTx(t, f.key, caps.MaxGas, nil, msgs...))
+	res = f.nextBlock(t, f.signTx(t, f.key, FeeExemptMaxGas, nil, eleven...))
 	require.Equal(t, sdkerrors.ErrTooManySignatures.ABCICode(), res[0].Code, res[0].Log)
+	require.Contains(t, res[0].Log, "more than 10 /network.v1.MsgActivateNode msgs")
 
-	// Encoded size over the cap: a status update whose payload is valid but
-	// larger than the cap.
+	// Two status updates in one transaction: a status update's quantity is
+	// one.
+	activate, node = f.activateMsg()
+	res = f.nextBlock(t, f.signTx(t, f.key, f.gasLimit(t, activate), nil, activate))
+	require.Zero(t, res[0].Code, res[0].Log)
+	two := []sdk.Msg{
+		&networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String()},
+		&networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String(), Payload: networktypes.NodeStatusPayload{Os: "linux"}},
+	}
+	res = f.nextBlock(t, f.signTx(t, node, f.gasLimit(t, two...), nil, two...))
+	require.Equal(t, sdkerrors.ErrTooManySignatures.ABCICode(), res[0].Code, res[0].Log)
+	require.Contains(t, res[0].Log, "more than 1 /network.v1.MsgUpdateNodeStatus msgs")
+	// One alone goes through.
+	res = f.nextBlock(t, f.signTx(t, node, f.gasLimit(t, two[0]), nil, two[0]))
+	require.Zero(t, res[0].Code, res[0].Log)
+
+	// One message over its type's size in a transaction under its size
+	// limit: a status update of 2,049 bytes is rejected although its
+	// transaction is under 2,304.
+	oversized := &networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String()}
+	oversized.Payload.Device = strings.Repeat("d", networktypes.MaxStatusFieldLen)
+	oversized.Payload.Os = strings.Repeat("o", networktypes.MaxStatusFieldLen)
+	oversized.Payload.Hostname = strings.Repeat("h", networktypes.MaxStatusFieldLen)
+	for n := 0; feeexemptante.MsgSize(oversized) < networktypes.UpdateNodeStatusMaxBytes+1; n++ {
+		oversized.Payload.NodeInfo = strings.Repeat("n", n)
+	}
+	require.Equal(t, uint64(networktypes.UpdateNodeStatusMaxBytes+1), feeexemptante.MsgSize(oversized))
+	bz := f.signTx(t, node, f.gasLimit(t, oversized), nil, oversized)
+	require.Less(t, uint64(len(bz)), f.app.FeeExemptGate.LimitsFor([]sdk.Msg{oversized}).Bytes)
+	res = f.nextBlock(t, bz)
+	require.Equal(t, sdkerrors.ErrTxTooLarge.ABCICode(), res[0].Code, res[0].Log)
+	require.Contains(t, res[0].Log, "is 2049 bytes: max bytes of the type is 2048")
+
+	// Encoded size over the ceiling: a status update whose payload is valid
+	// but larger than the ceiling. Its message is over its type's size as
+	// well, which is checked first.
 	activate, node = f.activateMsg()
 	res = f.nextBlock(t, f.signTx(t, f.key, f.gasLimit(t, activate), nil, activate))
 	require.Zero(t, res[0].Code, res[0].Log)
@@ -353,9 +383,10 @@ func testZeroFeeNetworkMsgsThroughAnteChain(t *testing.T, f *appFixture) {
 	}
 	bigMsg := &networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String(), Payload: big}
 	tooBig := f.signTx(t, node, f.gasLimit(t, bigMsg), nil, bigMsg)
-	require.Greater(t, uint64(len(tooBig)), caps.MaxTxBytes)
+	require.Greater(t, uint64(len(tooBig)), FeeExemptMaxTxBytes)
 	res = f.nextBlock(t, tooBig)
 	require.Equal(t, sdkerrors.ErrTxTooLarge.ABCICode(), res[0].Code, res[0].Log)
+	require.Contains(t, res[0].Log, "max bytes of the type is 2048")
 
 	// None of the rejected transactions used the fee path: the activation
 	// key, operator and node still hold no coins and paid none.
@@ -364,10 +395,11 @@ func testZeroFeeNetworkMsgsThroughAnteChain(t *testing.T, f *appFixture) {
 	}
 }
 
-// testFeeExemptGenesisExportImport: the app's export of the x/feeexempt and
-// x/network genesis, imported into emptied stores, exports identically.
-func testFeeExemptGenesisExportImport(t *testing.T, f *appFixture) {
-	modules := []string{feeexempttypes.ModuleName, networktypes.ModuleName}
+// testNetworkGenesisExportImport: the app's export of the x/network genesis,
+// fee-exempt counters included, imported into emptied stores, exports
+// identically.
+func testNetworkGenesisExportImport(t *testing.T, f *appFixture) {
+	modules := []string{networktypes.ModuleName}
 	exported, err := f.app.ModuleManager.ExportGenesisForModules(f.queryCtx(), f.app.AppCodec(), modules)
 	require.NoError(t, err)
 

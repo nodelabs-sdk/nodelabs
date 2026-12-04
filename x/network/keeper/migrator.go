@@ -36,13 +36,12 @@ func (m Migrator) Migrate1to2(ctx sdk.Context) error {
 }
 
 // Migrate2to3 rewrites the stored settings without fields 8 to 10, the caps
-// on a zero-fee transaction, which moved to the x/feeexempt settings. The
-// version 3 settings type no longer has those fields, so decoding and
-// re-encoding the record drops them; every other field is kept as stored.
-//
-// It does not carry the caps over: neither module imports the other. An
-// upgrade handler reads them with LegacyFeeExemptCaps before the migrations
-// run and writes them with the x/feeexempt keeper's ImportCaps after.
+// on a zero-fee transaction that version 2 held (max_gasless_gas,
+// max_gasless_msgs and max_gasless_tx_bytes). The version 3 settings type no
+// longer has those fields, so decoding and re-encoding the record drops them;
+// every other field is kept as stored. Nothing is carried over: the limits on
+// a zero-fee transaction are now code, built into the app's fee-exemption
+// gate.
 func (m Migrator) Migrate2to3(ctx sdk.Context) error {
 	params, err := m.keeper.Params.Get(ctx)
 	if err != nil {

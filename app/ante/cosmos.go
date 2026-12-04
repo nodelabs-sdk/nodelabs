@@ -14,8 +14,9 @@ import (
 // newCosmosAnteHandler creates the default ante handler for Cosmos
 // transactions, composed with the fee-exemption gate:
 //
-//   - hard resource caps reject oversized zero-fee txs before
-//     SetUpContextDecorator hands out a gas meter;
+//   - the caps decorator rejects a zero-fee tx over any of its four limits
+//     (quantity per message type, message size, declared gas, tx size)
+//     before SetUpContextDecorator hands out a gas meter;
 //   - MinGasPriceDecorator is skipped for zero-fee txs;
 //   - the TxFeeChecker clears zero-fee txs at zero fee and delegates paid
 //     txs to the dynamic fee checker;

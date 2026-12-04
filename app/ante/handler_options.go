@@ -18,7 +18,7 @@ import (
 
 	ibckeeper "github.com/cosmos/ibc-go/v10/modules/core/keeper"
 
-	feeexemptante "github.com/nodelabs-sdk/nodelabs/x/feeexempt/ante"
+	feeexemptante "github.com/nodelabs-sdk/nodelabs/feeexempt/ante"
 )
 
 // HandlerOptions defines the list of module keepers required to run the

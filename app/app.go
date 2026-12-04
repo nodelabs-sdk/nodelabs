@@ -130,10 +130,8 @@ import (
 	nodelabsante "github.com/nodelabs-sdk/nodelabs/app/ante"
 	appconfig "github.com/nodelabs-sdk/nodelabs/config"
 	"github.com/nodelabs-sdk/nodelabs/docs"
-	feeexempt "github.com/nodelabs-sdk/nodelabs/x/feeexempt"
-	feeexemptante "github.com/nodelabs-sdk/nodelabs/x/feeexempt/ante"
-	feeexemptkeeper "github.com/nodelabs-sdk/nodelabs/x/feeexempt/keeper"
-	feeexempttypes "github.com/nodelabs-sdk/nodelabs/x/feeexempt/types"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt"
+	feeexemptante "github.com/nodelabs-sdk/nodelabs/feeexempt/ante"
 	license "github.com/nodelabs-sdk/nodelabs/x/license"
 	licensekeeper "github.com/nodelabs-sdk/nodelabs/x/license/keeper"
 	licenseprecompile "github.com/nodelabs-sdk/nodelabs/x/license/precompile"
@@ -151,6 +149,15 @@ func init() {
 }
 
 const appName = "nodelabsd"
+
+// FeeExemptMaxGas and FeeExemptMaxTxBytes are this app's ceilings on the
+// declared gas and the encoded size of any zero-fee transaction, the values
+// TSC's chain runs with. Below them a zero-fee transaction's limits come from
+// its messages' figures and the base figures (see feeexempt/README.md).
+const (
+	FeeExemptMaxGas     uint64 = 700_000
+	FeeExemptMaxTxBytes uint64 = 50_000
+)
 
 // defaultNodeHome default home directories for the application daemon
 var defaultNodeHome string
@@ -205,13 +212,12 @@ type NodelabsApp struct {
 	EVMMempool        *evmmempool.ExperimentalEVMMempool
 
 	// Custom module keepers
-	LicenseKeeper   licensekeeper.Keeper
-	NetworkKeeper   networkkeeper.Keeper
-	FeeExemptKeeper feeexemptkeeper.Keeper
+	LicenseKeeper licensekeeper.Keeper
+	NetworkKeeper networkkeeper.Keeper
 
 	// FeeExemptGate decides which transactions are zero-fee. It is built
-	// once from every module's fee-exempt registration, reads its settings
-	// from FeeExemptKeeper, and serves the ante handler.
+	// once from this app's fee-exemption options and every module's
+	// fee-exempt registration, and serves the ante handler.
 	FeeExemptGate *feeexemptante.Gate
 
 	// the module manager
@@ -266,7 +272,6 @@ func NewApp(
 		// Custom module store keys
 		licensetypes.StoreKey,
 		networktypes.StoreKey,
-		feeexempttypes.StoreKey,
 	)
 
 	tkeys := storetypes.NewTransientStoreKeys(evmtypes.TransientKey, feemarkettypes.TransientKey)
@@ -470,25 +475,18 @@ func NewApp(
 	)
 
 	// Fee exemption. Every module with fee-exempt msgs registers them here
-	// together with the keeper that admits them. The settings keeper gets
-	// the merged list (to validate disabled_messages and to answer the
-	// Messages query) and the gate reads its settings from that keeper; both
-	// come from the same registrations.
-	feeExemptRegistrations := []feeexemptante.Registration{
-		{Messages: networktypes.FeeExemptMessages(), Admission: app.NetworkKeeper},
-	}
-	feeExemptMessages, err := feeexemptante.MergeMessages(feeExemptRegistrations...)
-	if err != nil {
-		panic(fmt.Sprintf("invalid fee-exempt registrations: %s", err))
-	}
-	app.FeeExemptKeeper = feeexemptkeeper.NewKeeper(
-		appCodec,
-		runtime.NewKVStoreService(keys[feeexempttypes.StoreKey]),
-		logger,
-		authAddr,
-		feeExemptMessages,
+	// together with the keeper that admits them. The limits are code: the
+	// base figures and ceilings below and each module's list. Nothing is
+	// stored.
+	app.FeeExemptGate, err = feeexemptante.NewGate(
+		feeexemptante.Options{
+			BaseGas:     feeexempt.DefaultBaseGas,
+			BaseTxBytes: feeexempt.DefaultBaseTxBytes,
+			MaxGas:      FeeExemptMaxGas,
+			MaxTxBytes:  FeeExemptMaxTxBytes,
+		},
+		feeexemptante.Registration{Messages: networktypes.FeeExemptMessages(), Admission: app.NetworkKeeper},
 	)
-	app.FeeExemptGate, err = feeexemptante.NewGate(app.FeeExemptKeeper, feeExemptRegistrations...)
 	if err != nil {
 		panic(fmt.Sprintf("failed to build the fee-exemption gate: %s", err))
 	}
@@ -626,7 +624,6 @@ func NewApp(
 		// Custom modules
 		license.NewAppModule(appCodec, app.LicenseKeeper),
 		network.NewAppModule(appCodec, app.NetworkKeeper),
-		feeexempt.NewAppModule(appCodec, app.FeeExemptKeeper),
 	)
 
 	app.BasicModuleManager = module.NewBasicManagerFromManager(
@@ -687,10 +684,9 @@ func NewApp(
 		ibctransfertypes.ModuleName,
 		// Custom modules. Each owns its access grants, so the only ordering
 		// constraint is that network follows license: it consumes the license
-		// keeper. feeexempt depends on no other module's state.
+		// keeper.
 		licensetypes.ModuleName,
 		networktypes.ModuleName,
-		feeexempttypes.ModuleName,
 		genutiltypes.ModuleName, evidencetypes.ModuleName, authz.ModuleName,
 		feegrant.ModuleName, upgradetypes.ModuleName, vestingtypes.ModuleName,
 	}
@@ -704,7 +700,8 @@ func NewApp(
 
 	// This app registers no upgrade handlers and installs no upgrade store
 	// loader: nodelabsd is a test chain. A chain built on these modules
-	// registers its own (see the upgrade guide in x/feeexempt/README.md).
+	// registers its own; this release's upgrade needs only the module
+	// migrations (see the upgrade guide in feeexempt/README.md).
 
 	autocliv1.RegisterQueryServer(app.GRPCQueryRouter(), runtimeservices.NewAutoCLIQueryService(app.ModuleManager.Modules))
 

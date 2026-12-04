@@ -12,7 +12,7 @@ import (
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
-	"github.com/nodelabs-sdk/nodelabs/x/feeexempt/counter"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt/counter"
 	"github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
 

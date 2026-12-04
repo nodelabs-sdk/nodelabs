@@ -22,7 +22,8 @@ holds in the [`x/license`](../license/README.md) module, per node type.
   the operator's active licenses of the license type that node type is bound
   to; licenses of any other type do not count
 - **Three messages are fee-exempt**, admitted in a zero-fee transaction subject
-  to ante-handler standing checks and rolling daily quotas
+  to their published limits, ante-handler standing checks and rolling daily
+  quotas
 - **Access grants** for the administrative messages live in this module: the
   owner is the `owner` parameter, and grants are module-wide. The grant
   machinery is the shared [`access`](../../access) library
@@ -266,10 +267,11 @@ wallet must be funded first. A transaction is zero-fee only if **every** msg in
 it is fee-exempt **and** the declared fee is exactly zero, which prevents
 smuggling paid msgs into free transactions and vice versa.
 
-The mechanism lives in [`x/feeexempt`](../feeexempt): its `ante` package builds
-the gate the app's cosmos ante chain uses, and its settings (the caps on a
-zero-fee transaction) are that module's. This module contributes its messages,
-with their gas and size allowances, and its admission check:
+The mechanism lives in the [`feeexempt`](../../feeexempt) package: its `ante`
+package builds the gate the app's cosmos ante chain uses from options the app
+passes. Nothing about fee exemption is stored on chain. This module contributes
+its list of fee-exempt messages, with their gas, size and quantity figures, and
+its admission check:
 
 ```go
 feeexemptante.Registration{
@@ -300,26 +302,37 @@ against flat params and so have nothing to scope by.
 Deactivation is deliberately **not** license-gated: winding down a fleet must
 stay possible after revocation.
 
-### Allowances
+### Figures
 
-Each fee-exempt msg adds to a zero-fee transaction's limits (see
-[`x/feeexempt`](../feeexempt/README.md#limits-on-a-zero-fee-transaction) for the
-formula, the settings and the measurements):
+Each fee-exempt msg type has four figures (`types.FeeExemptMessages()`; see
+[`feeexempt`](../../feeexempt/README.md#limits-on-a-zero-fee-transaction) for
+the four limits they feed and the measurements):
 
-| Msg | Gas | Bytes | Derived from |
-|---|---|---|---|
-| `MsgActivateNode` | 94,000 | 384 | An activation with a 32-byte operator and node and a 64-byte node type id, by an operator registering itself or one whose fleet is over its activation limit |
-| `MsgDeactivateNode` | 45,000 | 256 | A deactivation of a 32-byte node, signed by its activation key |
-| `MsgUpdateNodeStatus` | 68,000 | 2,048 | Size a choice (FE-10); gas = 33,580 (an empty update of a 32-byte operator's node, its first transaction, on a day after its activation) + 10 per byte of the size allowance, plus headroom |
+| Msg | `MaxGas` | `MaxBytes` | `MaxPerTx` | Derived from |
+|---|---|---|---|---|
+| `MsgActivateNode` | 94,000 | 384 | 10 | An activation with a 32-byte operator and node and a 64-byte node type id, by an operator registering itself or one whose fleet is over its activation limit |
+| `MsgDeactivateNode` | 45,000 | 256 | 10 | A deactivation of a 32-byte node, signed by its activation key |
+| `MsgUpdateNodeStatus` | 68,000 | 2,048 | 1 | Size a choice (FE-10); gas = 33,580 (an empty update of a 32-byte operator's node, its first transaction, on a day after its activation) + 10 per byte of the size figure, plus headroom |
 
-The values are measured costs plus x/feeexempt's headroom rule, and the
-measured costs are recorded in `types/msgs.go` and in the app's measurement
-test. They are sized for addresses of up to 32 bytes (FE-5): real account
-addresses are 20 bytes, and 32 covers derived and module-style accounts. A msg
-that names a longer address (the SDK accepts up to 255 bytes) exceeds its
-allowance, is rejected as zero-fee, and must be sent with a fee. Node type ids
-have no length limit; a chain that registers one longer than 64 bytes has
-activations that do not fit the allowance and need a fee.
+`MaxGas` is what one such msg adds to a zero-fee transaction's gas limit.
+`MaxBytes` is the largest one such msg may be (its own protobuf encoding) and
+what it adds to the transaction's size limit. `MaxPerTx` is how many of the type
+one zero-fee transaction may carry: ten activations or ten deactivations, but
+one status update (FE-11). The limits cannot be queried on chain; they are
+stated here and in each release.
+
+The gas and size values are measured costs plus the `feeexempt` headroom rule,
+and the measured costs are recorded in `types/msgs.go` and in the app's
+measurement test. They are sized for addresses of up to 32 bytes (FE-5): real
+account addresses are 20 bytes, and 32 covers derived and module-style
+accounts. A msg that names a longer address (the SDK accepts up to 255 bytes)
+exceeds its figures, is rejected as zero-fee, and must be sent with a fee. Node
+type ids have no length limit; a chain that registers one longer than 64 bytes
+has activations that do not fit the figures and need a fee.
+
+This module has no off switch for its fee-exempt messages. A module that wants
+one checks a setting of its own in its admission check (see the `feeexempt`
+README).
 
 ### What a paid transaction skips
 
@@ -446,7 +459,9 @@ Record a node's periodic status heartbeat. Signer is the node, which must be
 active. The payload is emitted as a `node_status` event and **not stored in
 state**; the chain treats every field as opaque, checking only sizes
 (512 bytes per field, 100 workload entries). **Fee-exempt**, limited to
-`status_daily_limit` per node per UTC day.
+`status_daily_limit` per node per UTC day and to one per zero-fee transaction;
+a zero-fee status update's message may be at most 2,048 bytes, and a larger
+one needs a fee.
 
 Not exposed via CLI — the nested payload doesn't map to positional args, and
 node software submits it programmatically.
@@ -521,13 +536,13 @@ upgrade handler. Activation still fails closed out of the box — that comes fro
 the empty node type registry rather than a param.
 
 Fields 8 to 10 (`max_gasless_gas`, `max_gasless_msgs`, `max_gasless_tx_bytes`)
-were removed in consensus version 3; the caps on a zero-fee transaction are now
-the `x/feeexempt` settings. A genesis file that still sets them is rejected.
-The 2→3 migration drops them from the stored settings; an upgrade handler must
-read them first with `Keeper.LegacyFeeExemptCaps` and write them with the
-`x/feeexempt` keeper's `ImportCaps` after the migrations run. This repository's
-app ships no upgrade handler; the upgrade guide in `x/feeexempt/README.md`
-shows one.
+were removed in consensus version 3; the limits on a zero-fee transaction are
+now code (this module's figures and the options the app passes to the
+fee-exemption gate). The field numbers and names are reserved. A genesis file
+that still sets them is rejected. The 2→3 migration drops them from the stored
+settings and copies them nowhere. This repository's app ships no upgrade
+handler; the upgrade guide in `feeexempt/README.md` describes the standard one
+a chain needs.
 
 ## Genesis
 

@@ -26,7 +26,7 @@ require (
 	github.com/gorilla/mux v1.8.1
 	github.com/grpc-ecosystem/grpc-gateway v1.16.0
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.27.1
-	github.com/nodelabs-sdk/nodelabs/x/feeexempt v0.4.0-alpha.2
+	github.com/nodelabs-sdk/nodelabs/feeexempt v0.4.0-alpha.2
 	github.com/nodelabs-sdk/nodelabs/x/license v0.4.0-alpha.2
 	github.com/nodelabs-sdk/nodelabs/x/license/precompile v0.4.0-alpha.2
 	github.com/nodelabs-sdk/nodelabs/x/network v0.4.0-alpha.2
@@ -283,7 +283,7 @@ require (
 replace (
 	github.com/nodelabs-sdk/nodelabs/access => ./access
 	github.com/nodelabs-sdk/nodelabs/api => ./api
-	github.com/nodelabs-sdk/nodelabs/x/feeexempt => ./x/feeexempt
+	github.com/nodelabs-sdk/nodelabs/feeexempt => ./feeexempt
 	github.com/nodelabs-sdk/nodelabs/x/license => ./x/license
 	github.com/nodelabs-sdk/nodelabs/x/license/precompile => ./x/license/precompile
 	github.com/nodelabs-sdk/nodelabs/x/network => ./x/network

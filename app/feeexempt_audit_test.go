@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -16,17 +17,12 @@ import (
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
-	"github.com/cosmos/cosmos-sdk/types/module"
 	authtx "github.com/cosmos/cosmos-sdk/x/auth/tx"
-	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	"github.com/cosmos/cosmos-sdk/x/authz"
-	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 	minttypes "github.com/cosmos/cosmos-sdk/x/mint/types"
 	evmtypes "github.com/cosmos/evm/x/vm/types"
 
 	nodelabsante "github.com/nodelabs-sdk/nodelabs/app/ante"
-	feeexemptkeeper "github.com/nodelabs-sdk/nodelabs/x/feeexempt/keeper"
-	feeexempttypes "github.com/nodelabs-sdk/nodelabs/x/feeexempt/types"
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
 
@@ -66,78 +62,6 @@ func (f *appFixture) statusCount(t *testing.T, node testAccount) uint64 {
 		return 0
 	}
 	return c.DailyCount
-}
-
-func (f *appFixture) setDisabled(t *testing.T, disabled ...string) {
-	t.Helper()
-	p, err := f.app.FeeExemptKeeper.GetParams(f.queryCtx())
-	require.NoError(t, err)
-	p.DisabledMessages = disabled
-	_, err = feeexemptkeeper.NewMsgServerImpl(f.app.FeeExemptKeeper).UpdateParams(f.uncachedCtx(), &feeexempttypes.MsgUpdateParams{
-		Authority: authtypes.NewModuleAddress(govtypes.ModuleName).String(),
-		Params:    p,
-	})
-	require.NoError(t, err)
-	f.nextBlock(t)
-}
-
-// testOffSwitch (plan 5.5, stage 5): a zero-fee transaction holding a
-// switched-off msg is rejected by the fee checks and uses no quota; the same
-// msg with a fee succeeds; switching it back on restores it. MsgUpdateParams
-// rejects an unknown, duplicate or unsorted entry.
-func testOffSwitch(t *testing.T, f *appFixture) {
-	statusURL := sdk.MsgTypeURL(&networktypes.MsgUpdateNodeStatus{})
-	node := f.newNode(t)
-	f.fund(t, node.addr)
-	status := &networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String()}
-
-	f.setDisabled(t, statusURL)
-	before := f.statusCount(t, node)
-	res := f.nextBlock(t, f.signTx(t, node, f.gasLimit(t, status), nil, status))
-	require.Equal(t, sdkerrors.ErrInsufficientFee.ABCICode(), res[0].Code, res[0].Log)
-	require.Equal(t, before, f.statusCount(t, node), "a rejected switched-off msg uses no quota")
-
-	// The Messages query reports it.
-	q, err := feeexemptkeeper.NewQuerier(f.app.FeeExemptKeeper).Messages(f.queryCtx(), &feeexempttypes.QueryMessagesRequest{})
-	require.NoError(t, err)
-	for _, m := range q.Messages {
-		require.Equal(t, m.TypeUrl == statusURL, m.Disabled, m.TypeUrl)
-	}
-
-	// With a fee it goes through. A paid msg skips admission (FE-3), so it
-	// uses no quota either.
-	res = f.nextBlock(t, f.signTx(t, node, 200_000, f.paidFee(200_000), status))
-	require.Zero(t, res[0].Code, res[0].Log)
-	require.Equal(t, before, f.statusCount(t, node))
-
-	// Switched back on, zero-fee works again and is counted.
-	f.setDisabled(t)
-	res = f.nextBlock(t, f.signTx(t, node, f.gasLimit(t, status), nil, status))
-	require.Zero(t, res[0].Code, res[0].Log)
-	require.Equal(t, before+1, f.statusCount(t, node))
-
-	// Bad entries are rejected.
-	ms := feeexemptkeeper.NewMsgServerImpl(f.app.FeeExemptKeeper)
-	activateURL := sdk.MsgTypeURL(&networktypes.MsgActivateNode{})
-	for _, bad := range [][]string{
-		{"/network.v1.MsgNoSuchThing"},
-		{statusURL, statusURL},
-		{statusURL, activateURL}, // "/network.v1.MsgUpdateNodeStatus" > "/network.v1.MsgActivateNode"
-	} {
-		p, err := f.app.FeeExemptKeeper.GetParams(f.queryCtx())
-		require.NoError(t, err)
-		p.DisabledMessages = bad
-		_, err = ms.UpdateParams(f.uncachedCtx(), &feeexempttypes.MsgUpdateParams{Authority: authtypes.NewModuleAddress(govtypes.ModuleName).String(), Params: p})
-		require.ErrorIs(t, err, feeexempttypes.ErrInvalidParams, "%v", bad)
-	}
-	// And by genesis validation, through the module manager (what
-	// "nodelabsd genesis validate-genesis" uses).
-	basic, ok := f.app.BasicModuleManager[feeexempttypes.ModuleName].(module.HasGenesisBasics)
-	require.True(t, ok)
-	for _, bad := range []string{`["/network.v1.MsgNoSuchThing"]`, `["` + statusURL + `","` + statusURL + `"]`, `["` + statusURL + `","` + activateURL + `"]`} {
-		doc := []byte(`{"params":{"max_gas":"700000","max_msgs":"10","max_tx_bytes":"50000","base_gas":"80000","base_tx_bytes":"256","disabled_messages":` + bad + `}}`)
-		require.Error(t, basic.ValidateGenesis(f.app.AppCodec(), f.app.GetTxConfig(), doc), bad)
-	}
 }
 
 // testWrappedMsgIsNotZeroFee (plan 8): a fee-exempt msg inside an authz
@@ -265,9 +189,8 @@ func testAdmissionAfterSignatureVerification(t *testing.T, f *appFixture) {
 }
 
 // testAnteOrder (plan 8, ordering) fixes the order of the Cosmos ante chain:
-// the fee-exemption caps run before SetUpContextDecorator (and first of the
-// gate's decorators, since they record its answer), MinGasPriceDecorator is
-// wrapped in the zero-fee skip, and admission runs after signature
+// the fee-exemption caps run before SetUpContextDecorator, MinGasPriceDecorator
+// is wrapped in the zero-fee skip, and admission runs after signature
 // verification and the sequence increment.
 func testAnteOrder(t *testing.T, f *appFixture) {
 	opts := f.app.anteHandlerOptions(f.app.GetTxConfig(), 0)
@@ -309,20 +232,20 @@ func testCapsRejectionGasWanted(t *testing.T, f *appFixture) {
 	require.Equal(t, int64(limit), res[0].GasWanted)
 	require.Positive(t, res[0].GasUsed)
 
-	caps, err := f.app.FeeExemptKeeper.GetParams(f.queryCtx())
-	require.NoError(t, err)
-	tooMany := make([]sdk.Msg, caps.MaxMsgs+1)
-	for i := range tooMany {
-		tooMany[i], _ = f.activateMsg()
-	}
 	over, _ := f.activateMsg()
+	node := f.newNode(t)
+	statusA := &networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String()}
+	statusB := &networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String(), Payload: networktypes.NodeStatusPayload{Os: "linux"}}
+	full := strings.Repeat("x", networktypes.MaxStatusFieldLen)
+	oversized := &networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String(), Payload: networktypes.NodeStatusPayload{Device: full, Os: full, Hostname: full, NodeInfo: full}}
 	for _, tc := range []struct {
 		name string
 		bz   []byte
 		code uint32
 	}{
 		{"gas over its limit", f.signTx(t, f.key, f.gasLimit(t, over)+1, nil, over), sdkerrors.ErrInvalidGasLimit.ABCICode()},
-		{"too many msgs", f.signTx(t, f.key, caps.MaxGas, nil, tooMany...), sdkerrors.ErrTooManySignatures.ABCICode()},
+		{"two status updates", f.signTx(t, node, f.gasLimit(t, statusA, statusB), nil, statusA, statusB), sdkerrors.ErrTooManySignatures.ABCICode()},
+		{"msg over its size", f.signTx(t, node, f.gasLimit(t, oversized), nil, oversized), sdkerrors.ErrTxTooLarge.ABCICode()},
 	} {
 		ct, err := f.app.CheckTx(&abci.RequestCheckTx{Tx: tc.bz, Type: abci.CheckTxType_New})
 		require.NoError(t, err)
@@ -335,38 +258,6 @@ func testCapsRejectionGasWanted(t *testing.T, f *appFixture) {
 		require.Zero(t, res[0].GasWanted, tc.name)
 		require.Zero(t, res[0].GasUsed, tc.name)
 	}
-}
-
-// testSettingsReadBeforeGasMeter (plan 5.5): the gate reads the settings once
-// per zero-fee transaction, in the caps decorator, before any gas meter is
-// handed out. So the same transaction uses the same gas through the app's
-// ante chain whether disabled_messages is empty or holds entries: a read
-// charged to the transaction would cost more with the longer list.
-func testSettingsReadBeforeGasMeter(t *testing.T, f *appFixture) {
-	node := f.newNode(t)
-	status := &networktypes.MsgUpdateNodeStatus{NodeAddress: node.addr.String()}
-	bz := f.signTx(t, node, f.gasLimit(t, status), nil, status)
-	tx, err := f.app.GetTxConfig().TxDecoder()(bz)
-	require.NoError(t, err)
-	params, err := f.app.FeeExemptKeeper.GetParams(f.queryCtx())
-	require.NoError(t, err)
-
-	anteGas := func(disabled ...string) uint64 {
-		t.Helper()
-		ctx, _ := f.uncachedCtx().CacheContext()
-		p := params
-		p.DisabledMessages = disabled
-		require.NoError(t, f.app.FeeExemptKeeper.SetParams(ctx, p))
-		ctx = ctx.WithTxBytes(bz).WithIsCheckTx(true).WithConsensusParams(*simtestutil.DefaultConsensusParams)
-		newCtx, err := f.app.AnteHandler()(ctx, tx, false)
-		require.NoError(t, err)
-		return newCtx.GasMeter().GasConsumed()
-	}
-	none := anteGas()
-	some := anteGas(sdk.MsgTypeURL(&networktypes.MsgActivateNode{}), sdk.MsgTypeURL(&networktypes.MsgDeactivateNode{}))
-	require.Positive(t, none)
-	require.Equal(t, none, some, "the settings read is charged to no transaction")
-	t.Logf("zero-fee status update through the ante chain: %d gas with no disabled entries and with two", none)
 }
 
 // testZeroFeeTxFields records (FE-4) what current code allows on a zero-fee

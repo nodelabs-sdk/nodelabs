@@ -4,7 +4,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
-	feeexempttypes "github.com/nodelabs-sdk/nodelabs/x/feeexempt/types"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt"
 )
 
 var (
@@ -26,8 +26,8 @@ var (
 // with the chain's bech32 prefix, for the costlier of the two key types, as
 // what each msg adds to a transaction beyond the transaction's own cost, in
 // the stored state that makes the msg cost most (see the test).
-// The allowances are these plus x/feeexempt's headroom rule
-// (feeexempttypes.WithHeadroom); the measurement test fails if a msg comes
+// The allowances are these plus feeexempt's headroom rule
+// (feeexempt.WithHeadroom); the measurement test fails if a msg comes
 // to cost more than its allowance.
 //
 // The allowances are sized for 32-byte addresses (FE-5, decided
@@ -65,6 +65,14 @@ const (
 	// txSizeCostPerByte is x/auth's default tx_size_cost_per_byte, which the
 	// status update's gas allowance is derived with.
 	txSizeCostPerByte = 10
+
+	// The most messages of each type one zero-fee transaction may carry
+	// (FE-11, decided 2026-12-03). Activations and deactivations keep the ten
+	// messages a zero-fee transaction could carry before; a node sends its
+	// status updates one at a time.
+	activateNodeMaxPerTx     = 10
+	deactivateNodeMaxPerTx   = 10
+	updateNodeStatusMaxPerTx = 1
 )
 
 // FeeExemptMessages returns the msgs this module admits in a zero-fee
@@ -74,16 +82,17 @@ const (
 //
 // MsgAuthorizeActivationKey is deliberately absent: authorizing a key always
 // pays a fee.
-func FeeExemptMessages() []feeexempttypes.Message {
-	gas := func(measured uint64) uint64 { return feeexempttypes.WithHeadroom(measured, feeexempttypes.GasUnit) }
-	size := func(measured uint64) uint64 { return feeexempttypes.WithHeadroom(measured, feeexempttypes.BytesUnit) }
-	return []feeexempttypes.Message{
-		{TypeURL: sdk.MsgTypeURL(&MsgActivateNode{}), MaxGas: gas(activateNodeGas), MaxBytes: size(activateNodeBytes)},
-		{TypeURL: sdk.MsgTypeURL(&MsgDeactivateNode{}), MaxGas: gas(deactivateNodeGas), MaxBytes: size(deactivateNodeBytes)},
+func FeeExemptMessages() []feeexempt.Message {
+	gas := func(measured uint64) uint64 { return feeexempt.WithHeadroom(measured, feeexempt.GasUnit) }
+	size := func(measured uint64) uint64 { return feeexempt.WithHeadroom(measured, feeexempt.BytesUnit) }
+	return []feeexempt.Message{
+		{TypeURL: sdk.MsgTypeURL(&MsgActivateNode{}), MaxGas: gas(activateNodeGas), MaxBytes: size(activateNodeBytes), MaxPerTx: activateNodeMaxPerTx},
+		{TypeURL: sdk.MsgTypeURL(&MsgDeactivateNode{}), MaxGas: gas(deactivateNodeGas), MaxBytes: size(deactivateNodeBytes), MaxPerTx: deactivateNodeMaxPerTx},
 		{
 			TypeURL:  sdk.MsgTypeURL(&MsgUpdateNodeStatus{}),
 			MaxGas:   gas(updateNodeStatusGas + txSizeCostPerByte*UpdateNodeStatusMaxBytes),
 			MaxBytes: UpdateNodeStatusMaxBytes,
+			MaxPerTx: updateNodeStatusMaxPerTx,
 		},
 	}
 }

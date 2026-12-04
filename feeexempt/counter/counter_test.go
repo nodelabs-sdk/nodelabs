@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/nodelabs-sdk/nodelabs/x/feeexempt/counter"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt/counter"
 )
 
 func TestDay(t *testing.T) {

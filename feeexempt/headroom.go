@@ -1,4 +1,4 @@
-package types
+package feeexempt
 
 // The headroom rule. Every allowance and base amount is set from a
 // measurement the same way: the measured cost plus HeadroomPercent, rounded

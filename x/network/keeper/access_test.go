@@ -135,7 +135,7 @@ func TestTransferOwnershipRejectsInvalidNewOwner(t *testing.T) {
 // any of them to a zero value would silently change chain policy — dropping
 // activation limits or the daily quotas to zero — with no governance proposal
 // and no visible signal. (The caps on a zero-fee transaction were part of
-// this set until consensus version 3 moved them to x/feeexempt.)
+// this set until consensus version 3 removed them; the limits are now code.)
 //
 // The parameters below are deliberately set away from both their defaults and
 // their zero values, so a handler that wrote a fresh Params{} or a

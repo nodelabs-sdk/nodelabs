@@ -12,9 +12,10 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
 
-// TestGenesisRejectsRemovedCaps: since consensus version 3 the caps on a
-// zero-fee transaction are x/feeexempt settings. A genesis file that still
-// sets one of them on x/network is rejected rather than silently dropped.
+// TestGenesisRejectsRemovedCaps: consensus version 3 removed the caps on a
+// zero-fee transaction from the x/network settings; the limits are now code.
+// A genesis file that still sets one of them is rejected rather than
+// silently dropped.
 func TestGenesisRejectsRemovedCaps(t *testing.T) {
 	registry := codectypes.NewInterfaceRegistry()
 	types.RegisterInterfaces(registry)
