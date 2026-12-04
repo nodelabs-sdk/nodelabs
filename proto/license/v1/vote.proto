@@ -1,0 +1,32 @@
+syntax = "proto3";
+package license.v1;
+
+import "amino/amino.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/license/types";
+
+// LicenseTypeVoteWeight is the vote weight of one license type: what each
+// active license of that type adds to its holder's vote weight.
+message LicenseTypeVoteWeight {
+  // license_type_id names an existing license type.
+  string license_type_id = 1;
+  // weight is a whole number from 1 to MaxLicenseVoteWeight (1,000,000). A
+  // license type with no entry weighs 0.
+  uint64 weight = 2;
+}
+
+// VoteSettings are the license vote weights and the per-holder cap. They are
+// kept apart from Params so that changing them never touches the module owner,
+// and are replaced as a whole by governance through MsgUpdateVoteSettings.
+message VoteSettings {
+  // weights lists the license types that carry vote weight. Each type appears
+  // at most once and must exist.
+  repeated LicenseTypeVoteWeight weights = 1 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // max_weight_per_holder caps a holder's vote weight, in the same units as
+  // the weights. 0 means no cap.
+  uint64 max_weight_per_holder = 2;
+}
