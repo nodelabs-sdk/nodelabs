@@ -1,6 +1,6 @@
 # Distro Module (`x/distro`) — implementation plan
 
-*Status: draft for review, revision 12, 2026-12-04. Revision 11 rewrote the plan against the current design. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Nothing here is decided unless section 3 says so.*
+*Status: draft for review, revision 14, 2026-12-04. Revision 11 rewrote the plan against the current design. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Nothing here is decided unless section 3 says so.*
 
 This is the build plan for the `distro` module in this repository: what is built, what has to change in it, the order the rest gets built in, what the other modules must provide, and the questions that need an answer before each stage.
 
@@ -223,6 +223,36 @@ Nothing else in `x/distro` changed. The module does not use fee exemption yet.
 | Needs | Nothing from other modules. An answer, or a working decision, on what stays in the stored emission settings (P-2). |
 | Done when | A new date is created waiting at round 0 and opens in the same block at round 1. A date created while an earlier one is stale stays waiting. The halt-across-midnight scenario passes with both dates opening after the restart, each with a full voting period. An upgrade block that is the first after midnight records the snapshot with no call from the handler. The app starts with the module's `BeginBlock` in any position. TSC's allocation figures reproduce through a `LimitRules` implementation. Settings with no enabled group, or with no enabled threshold above 50%, are rejected. No comment cites an archived requirement. Export then import gives identical state. |
 
+Built and audited on 2026-12-04; the audit's findings are fixed (listed after these points). What was settled while building, beyond the table in section 4:
+
+- **Working decisions used.** P-2: the three emission values stay stored and are set at genesis only. P-3: a distribution stores its reward-type limit amounts beside its allocation.
+- **Limit rules are asked once per distribution,** when it is created. Registering a type, and importing genesis, ask for the type's start date, so a type the rules do not cover cannot enter state. An error from the rules on a later date stops the chain at that block, so a network's rules must cover every date of a type they cover at all. The interface says so.
+- **A type's first date is day 1 or later,** so `last_finalized_day` (first date minus one) cannot underflow.
+- **The walk includes disabled types,** whose existing dates carry on, and it goes past a paused date, so a paused date still opens. Until finalization exists (stage 5) the walk reads every date of a type in each block.
+- **Queries report `paused`** on a distribution, worked out from its type, because the distribution itself no longer holds it.
+- **The voter-group rule is checked before each group's own ranges,** so its error is the one returned when both fail.
+- **Registering a reward type does not check it against the limit rules.** The check runs the other way, when a distribution type is registered: every reward type a limit names must belong to that distribution type or be unregistered. Genesis import does not repeat it (audit finding 2).
+- **Genesis accepts only what this stage can produce:** a waiting date at round 0 with nothing set from opening, or a voting date at round 1, with every field of a later stage unset, and each type's dates in an unbroken run from its first date.
+- `grant_daily_quota` is still in the settings. Stage 3 removes it unless Q-25 is answered the other way.
+- The app's chain tests each run in a child process, because cosmos/evm allows one chain start per process.
+
+What the audit found and what changed (a read-only audit of the whole stage, 2026-12-04):
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | Nothing compared the decimals the app's limit rules are written for with the stored `base_decimals`. A mismatch could size every allocation wrongly, or stop the chain at a later midnight. | `LimitRules` gains `Decimals()`. The module requires it to equal `base_decimals` at genesis import, when a type is registered and each time a distribution is created. |
+| 2 | A reward type registered under one distribution type while another type's limit names it gave an export that would not import. | Genesis import no longer runs the ownership check. A limit that names another type's reward type never applies. |
+| 3 | Genesis accepted a type with missing dates, which the block step never creates and never fills. | Genesis requires an unbroken run from the type's first date, reaching the last recorded day when the type is enabled. Pruning (stage 5) will move the lower bound. A pause reason is bounded by a fixed 4,096 bytes, not by the current setting. |
+| 4 | After a restart from an export at a lower height, the next export failed validation, because stored heights were compared with the last block's height. | Heights only need to be 1 or more, and need not rise from one day's snapshot to the next. The time checks stay. After a height reset, stored heights refer to the earlier chain. |
+| 5 | An invalid rule for a later date was found only when that date arrived. | The app validates its limit rules when it is built and refuses to start on an error. |
+| 6 | Some tests passed for the wrong reason, and some rules had no test. | Each genesis-validation case asserts its own message. Tests added for misbehaving limit rules, both catch-up cases and a round trip with pause fields and sequences set. Each new or repaired test was seen to fail with its rule broken. |
+| 7 | Genesis did not refuse every later-stage field. | It does now, and stored limits get the same id and name checks as limits from the rules. |
+| 8 | The test that bans archived citations also banned D-130 to D-166. | It bans D-167 and up, and also reads the app's distro files. |
+| 9 | Stale or false comments. | Corrected. |
+| 10 | List queries read more than they need. | Left for stage 5, which changes those queries. |
+
+Noted and left: genesis accepts a waiting date ahead of a voting date of the same type with no stale date between them. The next block opens it.
+
 ### Stage 3 — Voting agents and voting
 
 | | |
@@ -282,10 +312,10 @@ The tally runs at the start of a block with no gas limit, and repeats every inte
 | Module | Item | Today | Stage |
 |---|---|---|---|
 | `x/license` | A count per holder and license type; `HasLicenseType`; holder accounts created at issuance | Exists | — |
-| `x/license` | Settings for each license type's vote weight and for the per-holder cap, changed by governance | Missing. A working decision (section 3, Q-6). | 4 |
-| `x/license` | The capped total over all holders, adjusted on every issue and revoke and rebuilt when a weight or the cap changes | Missing | 4 |
-| `x/license` | License holds chosen at issue, an explicit release, `HoldReleased` | Missing (Q-37) | 6 |
-| `x/license` | License IDs and holders in issue and revoke events | Missing | Not blocking |
+| `x/license` | Settings for each license type's vote weight and for the per-holder cap, changed by governance | Missing. A working decision (section 3, Q-6). Part L1 below. | 4 |
+| `x/license` | The capped total over all holders, adjusted on every issue and revoke and rebuilt when a weight or the cap changes | Missing. Part L1 below. | 4 |
+| `x/license` | License holds chosen at issue, an explicit release, `HoldReleased` | Missing (Q-37). Part L2 below; waits on P-17. | 6 |
+| `x/license` | License IDs and holders in issue and revoke events | Missing. Part L1 below. | Not blocking |
 | `x/network` | `GetNodeOperator` and `IsActiveNodeOf` | `GetNode` and `IsActiveNode` exist; these are thin additions | 3 |
 | `x/network` | Activation keeps requiring an active license, so a validator's voting account is licensed | Exists; must not regress (D-17) | — |
 | `feeexempt` | The shared package for zero-fee messages: the list entry type, the gate and the admission interface | On `main` since 2026-12-04 | 3 |
@@ -293,6 +323,32 @@ The tally runs at the start of a block with no gas limit, and repeats every inte
 | `access` | Clearing a replaced owner's grants | Open (Q-8) | 7 at the earliest |
 
 **The capped total: what `x/license` needs.** One stored number: the sum over all holders of each holder's capped weight. It is adjusted wherever the per-holder counts are written. When a weight or the cap changes it is recomputed from the stored counts, in the block that executes the change, which walks every holder (P-5). Distro reads a holder's capped weight and the total, one read each. An invariant recomputes the total and compares it with the stored one.
+
+### 7.1 The License Module work
+
+This work is on its own branch, `feature/distro-v2-license`, cut from `feature/distro-v2` and merged back into it. It is part of the same feature and is never merged into `main` on its own. No distro stage before stage 4 needs it, so it is built alongside stages 2a and 3.
+
+**Part L1: vote weights, the capped total and events.** Built now.
+
+| | |
+|---|---|
+| Vote settings | A vote weight for each license type (a whole number, 1 or more; a type with no entry weighs 0) and a per-holder cap in the same units (0 means no cap) (D-26, D-27). Stored in `x/license`, separate from the module's `owner` setting. |
+| Changing them | One message signed by governance replaces both the weights and the cap (P-16). It does not touch the owner. Every type it names must exist. |
+| A holder's weight | Stored per holder: the sum over license types of the holder's active count times that type's weight, before the cap. It is adjusted wherever the per-holder counts are written, so on every issue and revoke. The capped weight is that figure, or the cap if it is lower. |
+| The capped total | One stored number: the sum of every holder's capped weight. Adjusted with the holder's weight. |
+| Rebuild | When the settings change, both are recomputed from the stored counts in the block that executes the change. This walks every holder with no gas limit (P-5), so it is benchmarked at 10,000 and 50,000 holders as part of this work. |
+| What distro reads | A holder's capped weight, and the capped total: one read each. With no weights set both are zero, and the license group has no eligible weight (P-6). |
+| Genesis | The settings are exported and imported. The per-holder weights and the total are rebuilt on import, as the per-holder counts already are. |
+| Invariant | Recompute every holder's weight and the total from the counts and compare with what is stored. |
+| Queries | The vote settings, one holder's weight before and after the cap, and the capped total. |
+| Events | Issue and revoke events carry the license IDs and the holder, so the Distributor App can follow licenses from events. |
+| Upgrade | The module's consensus version rises by one. An existing chain has no weights, so the migration has nothing to compute. |
+| Not in L1 | The EVM precompile gets no new methods. License counts at past heights are not recorded (Q-36). |
+
+Done when: issuing and revoking move a holder's weight and the total by exactly the license's weight, with and without a cap in force; a holder at the cap gains no weight from another license and loses none until it drops below the cap; changing a weight or the cap gives the same stored figures as a rebuild from nothing; the invariant fails on a tampered total; export then import gives identical figures; the benchmark's numbers are recorded here.
+
+**Part L2: license holds.** Not started. A hold keeps a license's rewards from being claimed until the hold is released. Distro's claim rule asks `x/license` whether the hold for (recipient, license type, hold date) is released, and at what height (stage 6). The design leaves three points open (Q-37), listed as P-17.
+
 
 ## 8. Scenario tests
 
@@ -375,6 +431,8 @@ The design's scenarios become integration tests, named as the Scenarios document
 | P-13 | `EventFinalizationBlocked` is emitted "once", which needs a stored marker. | Add a flag to the distribution in stage 5 |
 | P-14 | A leaf whose recipient the bank module refuses can never be paid, so its distribution never closes. | Accept and document |
 | P-15 | Does "one vote per transaction" also bind a transaction that pays a fee? | **Answered 2026-12-04: no.** The limit applies to zero-fee transactions only, through the list entry's `MaxPerTx`. A paid transaction may carry several votes, and no check of this module's own is built. |
+| P-16 | Are the license vote weights and cap changed through the License Module's existing settings message, which also carries the owner, or through a message of their own? | A message of their own, so a weight change can never replace the owner and the rebuild has one trigger. The same reasoning as `MsgSetOwner` in distro (section 3). |
+| P-17 | License holds (Q-37): does the issuer choose a hold when issuing, or is every license of a type held? Does a hold end only when released, or expire? Who can release one? | The issuer chooses at issue. A hold ends only when released. Releasing is an action the module's owner grants, like issuing and revoking. Not built until confirmed. |
 
 ## 10. Deploying on a chain, and replacing TSC's module
 
