@@ -17,2027 +17,10 @@ import (
 )
 
 var (
-	md_BaseSchedule                   protoreflect.MessageDescriptor
-	fd_BaseSchedule_origin_day        protoreflect.FieldDescriptor
-	fd_BaseSchedule_cycle_amount      protoreflect.FieldDescriptor
-	fd_BaseSchedule_cycle_days        protoreflect.FieldDescriptor
-	fd_BaseSchedule_decay_numerator   protoreflect.FieldDescriptor
-	fd_BaseSchedule_decay_denominator protoreflect.FieldDescriptor
-)
-
-func init() {
-	file_distro_v2_registry_proto_init()
-	md_BaseSchedule = File_distro_v2_registry_proto.Messages().ByName("BaseSchedule")
-	fd_BaseSchedule_origin_day = md_BaseSchedule.Fields().ByName("origin_day")
-	fd_BaseSchedule_cycle_amount = md_BaseSchedule.Fields().ByName("cycle_amount")
-	fd_BaseSchedule_cycle_days = md_BaseSchedule.Fields().ByName("cycle_days")
-	fd_BaseSchedule_decay_numerator = md_BaseSchedule.Fields().ByName("decay_numerator")
-	fd_BaseSchedule_decay_denominator = md_BaseSchedule.Fields().ByName("decay_denominator")
-}
-
-var _ protoreflect.Message = (*fastReflection_BaseSchedule)(nil)
-
-type fastReflection_BaseSchedule BaseSchedule
-
-func (x *BaseSchedule) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_BaseSchedule)(x)
-}
-
-func (x *BaseSchedule) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_registry_proto_msgTypes[0]
-	if protoimpl.UnsafeEnabled && x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-var _fastReflection_BaseSchedule_messageType fastReflection_BaseSchedule_messageType
-var _ protoreflect.MessageType = fastReflection_BaseSchedule_messageType{}
-
-type fastReflection_BaseSchedule_messageType struct{}
-
-func (x fastReflection_BaseSchedule_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_BaseSchedule)(nil)
-}
-func (x fastReflection_BaseSchedule_messageType) New() protoreflect.Message {
-	return new(fastReflection_BaseSchedule)
-}
-func (x fastReflection_BaseSchedule_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_BaseSchedule
-}
-
-// Descriptor returns message descriptor, which contains only the protobuf
-// type information for the message.
-func (x *fastReflection_BaseSchedule) Descriptor() protoreflect.MessageDescriptor {
-	return md_BaseSchedule
-}
-
-// Type returns the message type, which encapsulates both Go and protobuf
-// type information. If the Go type information is not needed,
-// it is recommended that the message descriptor be used instead.
-func (x *fastReflection_BaseSchedule) Type() protoreflect.MessageType {
-	return _fastReflection_BaseSchedule_messageType
-}
-
-// New returns a newly allocated and mutable empty message.
-func (x *fastReflection_BaseSchedule) New() protoreflect.Message {
-	return new(fastReflection_BaseSchedule)
-}
-
-// Interface unwraps the message reflection interface and
-// returns the underlying ProtoMessage interface.
-func (x *fastReflection_BaseSchedule) Interface() protoreflect.ProtoMessage {
-	return (*BaseSchedule)(x)
-}
-
-// Range iterates over every populated field in an undefined order,
-// calling f for each field descriptor and value encountered.
-// Range returns immediately if f returns false.
-// While iterating, mutating operations may only be performed
-// on the current field descriptor.
-func (x *fastReflection_BaseSchedule) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
-	if x.OriginDay != uint32(0) {
-		value := protoreflect.ValueOfUint32(x.OriginDay)
-		if !f(fd_BaseSchedule_origin_day, value) {
-			return
-		}
-	}
-	if x.CycleAmount != "" {
-		value := protoreflect.ValueOfString(x.CycleAmount)
-		if !f(fd_BaseSchedule_cycle_amount, value) {
-			return
-		}
-	}
-	if x.CycleDays != uint32(0) {
-		value := protoreflect.ValueOfUint32(x.CycleDays)
-		if !f(fd_BaseSchedule_cycle_days, value) {
-			return
-		}
-	}
-	if x.DecayNumerator != uint64(0) {
-		value := protoreflect.ValueOfUint64(x.DecayNumerator)
-		if !f(fd_BaseSchedule_decay_numerator, value) {
-			return
-		}
-	}
-	if x.DecayDenominator != uint64(0) {
-		value := protoreflect.ValueOfUint64(x.DecayDenominator)
-		if !f(fd_BaseSchedule_decay_denominator, value) {
-			return
-		}
-	}
-}
-
-// Has reports whether a field is populated.
-//
-// Some fields have the property of nullability where it is possible to
-// distinguish between the default value of a field and whether the field
-// was explicitly populated with the default value. Singular message fields,
-// member fields of a oneof, and proto2 scalar fields are nullable. Such
-// fields are populated only if explicitly set.
-//
-// In other cases (aside from the nullable cases above),
-// a proto3 scalar field is populated if it contains a non-zero value, and
-// a repeated field is populated if it is non-empty.
-func (x *fastReflection_BaseSchedule) Has(fd protoreflect.FieldDescriptor) bool {
-	switch fd.FullName() {
-	case "distro.v2.BaseSchedule.origin_day":
-		return x.OriginDay != uint32(0)
-	case "distro.v2.BaseSchedule.cycle_amount":
-		return x.CycleAmount != ""
-	case "distro.v2.BaseSchedule.cycle_days":
-		return x.CycleDays != uint32(0)
-	case "distro.v2.BaseSchedule.decay_numerator":
-		return x.DecayNumerator != uint64(0)
-	case "distro.v2.BaseSchedule.decay_denominator":
-		return x.DecayDenominator != uint64(0)
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.BaseSchedule"))
-		}
-		panic(fmt.Errorf("message distro.v2.BaseSchedule does not contain field %s", fd.FullName()))
-	}
-}
-
-// Clear clears the field such that a subsequent Has call reports false.
-//
-// Clearing an extension field clears both the extension type and value
-// associated with the given field number.
-//
-// Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_BaseSchedule) Clear(fd protoreflect.FieldDescriptor) {
-	switch fd.FullName() {
-	case "distro.v2.BaseSchedule.origin_day":
-		x.OriginDay = uint32(0)
-	case "distro.v2.BaseSchedule.cycle_amount":
-		x.CycleAmount = ""
-	case "distro.v2.BaseSchedule.cycle_days":
-		x.CycleDays = uint32(0)
-	case "distro.v2.BaseSchedule.decay_numerator":
-		x.DecayNumerator = uint64(0)
-	case "distro.v2.BaseSchedule.decay_denominator":
-		x.DecayDenominator = uint64(0)
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.BaseSchedule"))
-		}
-		panic(fmt.Errorf("message distro.v2.BaseSchedule does not contain field %s", fd.FullName()))
-	}
-}
-
-// Get retrieves the value for a field.
-//
-// For unpopulated scalars, it returns the default value, where
-// the default value of a bytes scalar is guaranteed to be a copy.
-// For unpopulated composite types, it returns an empty, read-only view
-// of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_BaseSchedule) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
-	switch descriptor.FullName() {
-	case "distro.v2.BaseSchedule.origin_day":
-		value := x.OriginDay
-		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.BaseSchedule.cycle_amount":
-		value := x.CycleAmount
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.BaseSchedule.cycle_days":
-		value := x.CycleDays
-		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.BaseSchedule.decay_numerator":
-		value := x.DecayNumerator
-		return protoreflect.ValueOfUint64(value)
-	case "distro.v2.BaseSchedule.decay_denominator":
-		value := x.DecayDenominator
-		return protoreflect.ValueOfUint64(value)
-	default:
-		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.BaseSchedule"))
-		}
-		panic(fmt.Errorf("message distro.v2.BaseSchedule does not contain field %s", descriptor.FullName()))
-	}
-}
-
-// Set stores the value for a field.
-//
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType.
-// When setting a composite type, it is unspecified whether the stored value
-// aliases the source's memory in any way. If the composite value is an
-// empty, read-only value, then it panics.
-//
-// Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_BaseSchedule) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
-	switch fd.FullName() {
-	case "distro.v2.BaseSchedule.origin_day":
-		x.OriginDay = uint32(value.Uint())
-	case "distro.v2.BaseSchedule.cycle_amount":
-		x.CycleAmount = value.Interface().(string)
-	case "distro.v2.BaseSchedule.cycle_days":
-		x.CycleDays = uint32(value.Uint())
-	case "distro.v2.BaseSchedule.decay_numerator":
-		x.DecayNumerator = value.Uint()
-	case "distro.v2.BaseSchedule.decay_denominator":
-		x.DecayDenominator = value.Uint()
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.BaseSchedule"))
-		}
-		panic(fmt.Errorf("message distro.v2.BaseSchedule does not contain field %s", fd.FullName()))
-	}
-}
-
-// Mutable returns a mutable reference to a composite type.
-//
-// If the field is unpopulated, it may allocate a composite value.
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType
-// if not already stored.
-// It panics if the field does not contain a composite type.
-//
-// Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_BaseSchedule) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.BaseSchedule.origin_day":
-		panic(fmt.Errorf("field origin_day of message distro.v2.BaseSchedule is not mutable"))
-	case "distro.v2.BaseSchedule.cycle_amount":
-		panic(fmt.Errorf("field cycle_amount of message distro.v2.BaseSchedule is not mutable"))
-	case "distro.v2.BaseSchedule.cycle_days":
-		panic(fmt.Errorf("field cycle_days of message distro.v2.BaseSchedule is not mutable"))
-	case "distro.v2.BaseSchedule.decay_numerator":
-		panic(fmt.Errorf("field decay_numerator of message distro.v2.BaseSchedule is not mutable"))
-	case "distro.v2.BaseSchedule.decay_denominator":
-		panic(fmt.Errorf("field decay_denominator of message distro.v2.BaseSchedule is not mutable"))
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.BaseSchedule"))
-		}
-		panic(fmt.Errorf("message distro.v2.BaseSchedule does not contain field %s", fd.FullName()))
-	}
-}
-
-// NewField returns a new value that is assignable to the field
-// for the given descriptor. For scalars, this returns the default value.
-// For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_BaseSchedule) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.BaseSchedule.origin_day":
-		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.BaseSchedule.cycle_amount":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.BaseSchedule.cycle_days":
-		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.BaseSchedule.decay_numerator":
-		return protoreflect.ValueOfUint64(uint64(0))
-	case "distro.v2.BaseSchedule.decay_denominator":
-		return protoreflect.ValueOfUint64(uint64(0))
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.BaseSchedule"))
-		}
-		panic(fmt.Errorf("message distro.v2.BaseSchedule does not contain field %s", fd.FullName()))
-	}
-}
-
-// WhichOneof reports which field within the oneof is populated,
-// returning nil if none are populated.
-// It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_BaseSchedule) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
-	switch d.FullName() {
-	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.BaseSchedule", d.FullName()))
-	}
-	panic("unreachable")
-}
-
-// GetUnknown retrieves the entire list of unknown fields.
-// The caller may only mutate the contents of the RawFields
-// if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_BaseSchedule) GetUnknown() protoreflect.RawFields {
-	return x.unknownFields
-}
-
-// SetUnknown stores an entire list of unknown fields.
-// The raw fields must be syntactically valid according to the wire format.
-// An implementation may panic if this is not the case.
-// Once stored, the caller must not mutate the content of the RawFields.
-// An empty RawFields may be passed to clear the fields.
-//
-// SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_BaseSchedule) SetUnknown(fields protoreflect.RawFields) {
-	x.unknownFields = fields
-}
-
-// IsValid reports whether the message is valid.
-//
-// An invalid message is an empty, read-only value.
-//
-// An invalid message often corresponds to a nil pointer of the concrete
-// message type, but the details are implementation dependent.
-// Validity is not part of the protobuf data model, and may not
-// be preserved in marshaling or other operations.
-func (x *fastReflection_BaseSchedule) IsValid() bool {
-	return x != nil
-}
-
-// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
-// This method may return nil.
-//
-// The returned methods type is identical to
-// "google.golang.org/protobuf/runtime/protoiface".Methods.
-// Consult the protoiface package documentation for details.
-func (x *fastReflection_BaseSchedule) ProtoMethods() *protoiface.Methods {
-	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*BaseSchedule)
-		if x == nil {
-			return protoiface.SizeOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Size:              0,
-			}
-		}
-		options := runtime.SizeInputToOptions(input)
-		_ = options
-		var n int
-		var l int
-		_ = l
-		if x.OriginDay != 0 {
-			n += 1 + runtime.Sov(uint64(x.OriginDay))
-		}
-		l = len(x.CycleAmount)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if x.CycleDays != 0 {
-			n += 1 + runtime.Sov(uint64(x.CycleDays))
-		}
-		if x.DecayNumerator != 0 {
-			n += 1 + runtime.Sov(uint64(x.DecayNumerator))
-		}
-		if x.DecayDenominator != 0 {
-			n += 1 + runtime.Sov(uint64(x.DecayDenominator))
-		}
-		if x.unknownFields != nil {
-			n += len(x.unknownFields)
-		}
-		return protoiface.SizeOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Size:              n,
-		}
-	}
-
-	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*BaseSchedule)
-		if x == nil {
-			return protoiface.MarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Buf:               input.Buf,
-			}, nil
-		}
-		options := runtime.MarshalInputToOptions(input)
-		_ = options
-		size := options.Size(x)
-		dAtA := make([]byte, size)
-		i := len(dAtA)
-		_ = i
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			i -= len(x.unknownFields)
-			copy(dAtA[i:], x.unknownFields)
-		}
-		if x.DecayDenominator != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.DecayDenominator))
-			i--
-			dAtA[i] = 0x28
-		}
-		if x.DecayNumerator != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.DecayNumerator))
-			i--
-			dAtA[i] = 0x20
-		}
-		if x.CycleDays != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.CycleDays))
-			i--
-			dAtA[i] = 0x18
-		}
-		if len(x.CycleAmount) > 0 {
-			i -= len(x.CycleAmount)
-			copy(dAtA[i:], x.CycleAmount)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.CycleAmount)))
-			i--
-			dAtA[i] = 0x12
-		}
-		if x.OriginDay != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.OriginDay))
-			i--
-			dAtA[i] = 0x8
-		}
-		if input.Buf != nil {
-			input.Buf = append(input.Buf, dAtA...)
-		} else {
-			input.Buf = dAtA
-		}
-		return protoiface.MarshalOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Buf:               input.Buf,
-		}, nil
-	}
-	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*BaseSchedule)
-		if x == nil {
-			return protoiface.UnmarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Flags:             input.Flags,
-			}, nil
-		}
-		options := runtime.UnmarshalInputToOptions(input)
-		_ = options
-		dAtA := input.Buf
-		l := len(dAtA)
-		iNdEx := 0
-		for iNdEx < l {
-			preIndex := iNdEx
-			var wire uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				wire |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			fieldNum := int32(wire >> 3)
-			wireType := int(wire & 0x7)
-			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: BaseSchedule: wiretype end group for non-group")
-			}
-			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: BaseSchedule: illegal tag %d (wire type %d)", fieldNum, wire)
-			}
-			switch fieldNum {
-			case 1:
-				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field OriginDay", wireType)
-				}
-				x.OriginDay = 0
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					x.OriginDay |= uint32(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-			case 2:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field CycleAmount", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.CycleAmount = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 3:
-				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field CycleDays", wireType)
-				}
-				x.CycleDays = 0
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					x.CycleDays |= uint32(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-			case 4:
-				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field DecayNumerator", wireType)
-				}
-				x.DecayNumerator = 0
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					x.DecayNumerator |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-			case 5:
-				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field DecayDenominator", wireType)
-				}
-				x.DecayDenominator = 0
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					x.DecayDenominator |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-			default:
-				iNdEx = preIndex
-				skippy, err := runtime.Skip(dAtA[iNdEx:])
-				if err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				if (skippy < 0) || (iNdEx+skippy) < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if (iNdEx + skippy) > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if !options.DiscardUnknown {
-					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-				}
-				iNdEx += skippy
-			}
-		}
-
-		if iNdEx > l {
-			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-		}
-		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
-	}
-	return &protoiface.Methods{
-		NoUnkeyedLiterals: struct{}{},
-		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
-		Size:              size,
-		Marshal:           marshal,
-		Unmarshal:         unmarshal,
-		Merge:             nil,
-		CheckInitialized:  nil,
-	}
-}
-
-var _ protoreflect.List = (*_RewardTypeLimit_3_list)(nil)
-
-type _RewardTypeLimit_3_list struct {
-	list *[]string
-}
-
-func (x *_RewardTypeLimit_3_list) Len() int {
-	if x.list == nil {
-		return 0
-	}
-	return len(*x.list)
-}
-
-func (x *_RewardTypeLimit_3_list) Get(i int) protoreflect.Value {
-	return protoreflect.ValueOfString((*x.list)[i])
-}
-
-func (x *_RewardTypeLimit_3_list) Set(i int, value protoreflect.Value) {
-	valueUnwrapped := value.String()
-	concreteValue := valueUnwrapped
-	(*x.list)[i] = concreteValue
-}
-
-func (x *_RewardTypeLimit_3_list) Append(value protoreflect.Value) {
-	valueUnwrapped := value.String()
-	concreteValue := valueUnwrapped
-	*x.list = append(*x.list, concreteValue)
-}
-
-func (x *_RewardTypeLimit_3_list) AppendMutable() protoreflect.Value {
-	panic(fmt.Errorf("AppendMutable can not be called on message RewardTypeLimit at list field RewardTypes as it is not of Message kind"))
-}
-
-func (x *_RewardTypeLimit_3_list) Truncate(n int) {
-	*x.list = (*x.list)[:n]
-}
-
-func (x *_RewardTypeLimit_3_list) NewElement() protoreflect.Value {
-	v := ""
-	return protoreflect.ValueOfString(v)
-}
-
-func (x *_RewardTypeLimit_3_list) IsValid() bool {
-	return x.list != nil
-}
-
-var (
-	md_RewardTypeLimit              protoreflect.MessageDescriptor
-	fd_RewardTypeLimit_id           protoreflect.FieldDescriptor
-	fd_RewardTypeLimit_share        protoreflect.FieldDescriptor
-	fd_RewardTypeLimit_reward_types protoreflect.FieldDescriptor
-)
-
-func init() {
-	file_distro_v2_registry_proto_init()
-	md_RewardTypeLimit = File_distro_v2_registry_proto.Messages().ByName("RewardTypeLimit")
-	fd_RewardTypeLimit_id = md_RewardTypeLimit.Fields().ByName("id")
-	fd_RewardTypeLimit_share = md_RewardTypeLimit.Fields().ByName("share")
-	fd_RewardTypeLimit_reward_types = md_RewardTypeLimit.Fields().ByName("reward_types")
-}
-
-var _ protoreflect.Message = (*fastReflection_RewardTypeLimit)(nil)
-
-type fastReflection_RewardTypeLimit RewardTypeLimit
-
-func (x *RewardTypeLimit) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_RewardTypeLimit)(x)
-}
-
-func (x *RewardTypeLimit) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_registry_proto_msgTypes[1]
-	if protoimpl.UnsafeEnabled && x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-var _fastReflection_RewardTypeLimit_messageType fastReflection_RewardTypeLimit_messageType
-var _ protoreflect.MessageType = fastReflection_RewardTypeLimit_messageType{}
-
-type fastReflection_RewardTypeLimit_messageType struct{}
-
-func (x fastReflection_RewardTypeLimit_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_RewardTypeLimit)(nil)
-}
-func (x fastReflection_RewardTypeLimit_messageType) New() protoreflect.Message {
-	return new(fastReflection_RewardTypeLimit)
-}
-func (x fastReflection_RewardTypeLimit_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_RewardTypeLimit
-}
-
-// Descriptor returns message descriptor, which contains only the protobuf
-// type information for the message.
-func (x *fastReflection_RewardTypeLimit) Descriptor() protoreflect.MessageDescriptor {
-	return md_RewardTypeLimit
-}
-
-// Type returns the message type, which encapsulates both Go and protobuf
-// type information. If the Go type information is not needed,
-// it is recommended that the message descriptor be used instead.
-func (x *fastReflection_RewardTypeLimit) Type() protoreflect.MessageType {
-	return _fastReflection_RewardTypeLimit_messageType
-}
-
-// New returns a newly allocated and mutable empty message.
-func (x *fastReflection_RewardTypeLimit) New() protoreflect.Message {
-	return new(fastReflection_RewardTypeLimit)
-}
-
-// Interface unwraps the message reflection interface and
-// returns the underlying ProtoMessage interface.
-func (x *fastReflection_RewardTypeLimit) Interface() protoreflect.ProtoMessage {
-	return (*RewardTypeLimit)(x)
-}
-
-// Range iterates over every populated field in an undefined order,
-// calling f for each field descriptor and value encountered.
-// Range returns immediately if f returns false.
-// While iterating, mutating operations may only be performed
-// on the current field descriptor.
-func (x *fastReflection_RewardTypeLimit) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
-	if x.Id != "" {
-		value := protoreflect.ValueOfString(x.Id)
-		if !f(fd_RewardTypeLimit_id, value) {
-			return
-		}
-	}
-	if x.Share != "" {
-		value := protoreflect.ValueOfString(x.Share)
-		if !f(fd_RewardTypeLimit_share, value) {
-			return
-		}
-	}
-	if len(x.RewardTypes) != 0 {
-		value := protoreflect.ValueOfList(&_RewardTypeLimit_3_list{list: &x.RewardTypes})
-		if !f(fd_RewardTypeLimit_reward_types, value) {
-			return
-		}
-	}
-}
-
-// Has reports whether a field is populated.
-//
-// Some fields have the property of nullability where it is possible to
-// distinguish between the default value of a field and whether the field
-// was explicitly populated with the default value. Singular message fields,
-// member fields of a oneof, and proto2 scalar fields are nullable. Such
-// fields are populated only if explicitly set.
-//
-// In other cases (aside from the nullable cases above),
-// a proto3 scalar field is populated if it contains a non-zero value, and
-// a repeated field is populated if it is non-empty.
-func (x *fastReflection_RewardTypeLimit) Has(fd protoreflect.FieldDescriptor) bool {
-	switch fd.FullName() {
-	case "distro.v2.RewardTypeLimit.id":
-		return x.Id != ""
-	case "distro.v2.RewardTypeLimit.share":
-		return x.Share != ""
-	case "distro.v2.RewardTypeLimit.reward_types":
-		return len(x.RewardTypes) != 0
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.RewardTypeLimit"))
-		}
-		panic(fmt.Errorf("message distro.v2.RewardTypeLimit does not contain field %s", fd.FullName()))
-	}
-}
-
-// Clear clears the field such that a subsequent Has call reports false.
-//
-// Clearing an extension field clears both the extension type and value
-// associated with the given field number.
-//
-// Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_RewardTypeLimit) Clear(fd protoreflect.FieldDescriptor) {
-	switch fd.FullName() {
-	case "distro.v2.RewardTypeLimit.id":
-		x.Id = ""
-	case "distro.v2.RewardTypeLimit.share":
-		x.Share = ""
-	case "distro.v2.RewardTypeLimit.reward_types":
-		x.RewardTypes = nil
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.RewardTypeLimit"))
-		}
-		panic(fmt.Errorf("message distro.v2.RewardTypeLimit does not contain field %s", fd.FullName()))
-	}
-}
-
-// Get retrieves the value for a field.
-//
-// For unpopulated scalars, it returns the default value, where
-// the default value of a bytes scalar is guaranteed to be a copy.
-// For unpopulated composite types, it returns an empty, read-only view
-// of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_RewardTypeLimit) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
-	switch descriptor.FullName() {
-	case "distro.v2.RewardTypeLimit.id":
-		value := x.Id
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.RewardTypeLimit.share":
-		value := x.Share
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.RewardTypeLimit.reward_types":
-		if len(x.RewardTypes) == 0 {
-			return protoreflect.ValueOfList(&_RewardTypeLimit_3_list{})
-		}
-		listValue := &_RewardTypeLimit_3_list{list: &x.RewardTypes}
-		return protoreflect.ValueOfList(listValue)
-	default:
-		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.RewardTypeLimit"))
-		}
-		panic(fmt.Errorf("message distro.v2.RewardTypeLimit does not contain field %s", descriptor.FullName()))
-	}
-}
-
-// Set stores the value for a field.
-//
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType.
-// When setting a composite type, it is unspecified whether the stored value
-// aliases the source's memory in any way. If the composite value is an
-// empty, read-only value, then it panics.
-//
-// Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_RewardTypeLimit) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
-	switch fd.FullName() {
-	case "distro.v2.RewardTypeLimit.id":
-		x.Id = value.Interface().(string)
-	case "distro.v2.RewardTypeLimit.share":
-		x.Share = value.Interface().(string)
-	case "distro.v2.RewardTypeLimit.reward_types":
-		lv := value.List()
-		clv := lv.(*_RewardTypeLimit_3_list)
-		x.RewardTypes = *clv.list
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.RewardTypeLimit"))
-		}
-		panic(fmt.Errorf("message distro.v2.RewardTypeLimit does not contain field %s", fd.FullName()))
-	}
-}
-
-// Mutable returns a mutable reference to a composite type.
-//
-// If the field is unpopulated, it may allocate a composite value.
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType
-// if not already stored.
-// It panics if the field does not contain a composite type.
-//
-// Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_RewardTypeLimit) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.RewardTypeLimit.reward_types":
-		if x.RewardTypes == nil {
-			x.RewardTypes = []string{}
-		}
-		value := &_RewardTypeLimit_3_list{list: &x.RewardTypes}
-		return protoreflect.ValueOfList(value)
-	case "distro.v2.RewardTypeLimit.id":
-		panic(fmt.Errorf("field id of message distro.v2.RewardTypeLimit is not mutable"))
-	case "distro.v2.RewardTypeLimit.share":
-		panic(fmt.Errorf("field share of message distro.v2.RewardTypeLimit is not mutable"))
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.RewardTypeLimit"))
-		}
-		panic(fmt.Errorf("message distro.v2.RewardTypeLimit does not contain field %s", fd.FullName()))
-	}
-}
-
-// NewField returns a new value that is assignable to the field
-// for the given descriptor. For scalars, this returns the default value.
-// For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_RewardTypeLimit) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.RewardTypeLimit.id":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.RewardTypeLimit.share":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.RewardTypeLimit.reward_types":
-		list := []string{}
-		return protoreflect.ValueOfList(&_RewardTypeLimit_3_list{list: &list})
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.RewardTypeLimit"))
-		}
-		panic(fmt.Errorf("message distro.v2.RewardTypeLimit does not contain field %s", fd.FullName()))
-	}
-}
-
-// WhichOneof reports which field within the oneof is populated,
-// returning nil if none are populated.
-// It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_RewardTypeLimit) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
-	switch d.FullName() {
-	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.RewardTypeLimit", d.FullName()))
-	}
-	panic("unreachable")
-}
-
-// GetUnknown retrieves the entire list of unknown fields.
-// The caller may only mutate the contents of the RawFields
-// if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_RewardTypeLimit) GetUnknown() protoreflect.RawFields {
-	return x.unknownFields
-}
-
-// SetUnknown stores an entire list of unknown fields.
-// The raw fields must be syntactically valid according to the wire format.
-// An implementation may panic if this is not the case.
-// Once stored, the caller must not mutate the content of the RawFields.
-// An empty RawFields may be passed to clear the fields.
-//
-// SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_RewardTypeLimit) SetUnknown(fields protoreflect.RawFields) {
-	x.unknownFields = fields
-}
-
-// IsValid reports whether the message is valid.
-//
-// An invalid message is an empty, read-only value.
-//
-// An invalid message often corresponds to a nil pointer of the concrete
-// message type, but the details are implementation dependent.
-// Validity is not part of the protobuf data model, and may not
-// be preserved in marshaling or other operations.
-func (x *fastReflection_RewardTypeLimit) IsValid() bool {
-	return x != nil
-}
-
-// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
-// This method may return nil.
-//
-// The returned methods type is identical to
-// "google.golang.org/protobuf/runtime/protoiface".Methods.
-// Consult the protoiface package documentation for details.
-func (x *fastReflection_RewardTypeLimit) ProtoMethods() *protoiface.Methods {
-	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*RewardTypeLimit)
-		if x == nil {
-			return protoiface.SizeOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Size:              0,
-			}
-		}
-		options := runtime.SizeInputToOptions(input)
-		_ = options
-		var n int
-		var l int
-		_ = l
-		l = len(x.Id)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.Share)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if len(x.RewardTypes) > 0 {
-			for _, s := range x.RewardTypes {
-				l = len(s)
-				n += 1 + l + runtime.Sov(uint64(l))
-			}
-		}
-		if x.unknownFields != nil {
-			n += len(x.unknownFields)
-		}
-		return protoiface.SizeOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Size:              n,
-		}
-	}
-
-	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*RewardTypeLimit)
-		if x == nil {
-			return protoiface.MarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Buf:               input.Buf,
-			}, nil
-		}
-		options := runtime.MarshalInputToOptions(input)
-		_ = options
-		size := options.Size(x)
-		dAtA := make([]byte, size)
-		i := len(dAtA)
-		_ = i
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			i -= len(x.unknownFields)
-			copy(dAtA[i:], x.unknownFields)
-		}
-		if len(x.RewardTypes) > 0 {
-			for iNdEx := len(x.RewardTypes) - 1; iNdEx >= 0; iNdEx-- {
-				i -= len(x.RewardTypes[iNdEx])
-				copy(dAtA[i:], x.RewardTypes[iNdEx])
-				i = runtime.EncodeVarint(dAtA, i, uint64(len(x.RewardTypes[iNdEx])))
-				i--
-				dAtA[i] = 0x1a
-			}
-		}
-		if len(x.Share) > 0 {
-			i -= len(x.Share)
-			copy(dAtA[i:], x.Share)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Share)))
-			i--
-			dAtA[i] = 0x12
-		}
-		if len(x.Id) > 0 {
-			i -= len(x.Id)
-			copy(dAtA[i:], x.Id)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Id)))
-			i--
-			dAtA[i] = 0xa
-		}
-		if input.Buf != nil {
-			input.Buf = append(input.Buf, dAtA...)
-		} else {
-			input.Buf = dAtA
-		}
-		return protoiface.MarshalOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Buf:               input.Buf,
-		}, nil
-	}
-	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*RewardTypeLimit)
-		if x == nil {
-			return protoiface.UnmarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Flags:             input.Flags,
-			}, nil
-		}
-		options := runtime.UnmarshalInputToOptions(input)
-		_ = options
-		dAtA := input.Buf
-		l := len(dAtA)
-		iNdEx := 0
-		for iNdEx < l {
-			preIndex := iNdEx
-			var wire uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				wire |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			fieldNum := int32(wire >> 3)
-			wireType := int(wire & 0x7)
-			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: RewardTypeLimit: wiretype end group for non-group")
-			}
-			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: RewardTypeLimit: illegal tag %d (wire type %d)", fieldNum, wire)
-			}
-			switch fieldNum {
-			case 1:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Id = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 2:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Share", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Share = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 3:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field RewardTypes", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.RewardTypes = append(x.RewardTypes, string(dAtA[iNdEx:postIndex]))
-				iNdEx = postIndex
-			default:
-				iNdEx = preIndex
-				skippy, err := runtime.Skip(dAtA[iNdEx:])
-				if err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				if (skippy < 0) || (iNdEx+skippy) < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if (iNdEx + skippy) > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if !options.DiscardUnknown {
-					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-				}
-				iNdEx += skippy
-			}
-		}
-
-		if iNdEx > l {
-			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-		}
-		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
-	}
-	return &protoiface.Methods{
-		NoUnkeyedLiterals: struct{}{},
-		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
-		Size:              size,
-		Marshal:           marshal,
-		Unmarshal:         unmarshal,
-		Merge:             nil,
-		CheckInitialized:  nil,
-	}
-}
-
-var _ protoreflect.List = (*_LimitRule_3_list)(nil)
-
-type _LimitRule_3_list struct {
-	list *[]string
-}
-
-func (x *_LimitRule_3_list) Len() int {
-	if x.list == nil {
-		return 0
-	}
-	return len(*x.list)
-}
-
-func (x *_LimitRule_3_list) Get(i int) protoreflect.Value {
-	return protoreflect.ValueOfString((*x.list)[i])
-}
-
-func (x *_LimitRule_3_list) Set(i int, value protoreflect.Value) {
-	valueUnwrapped := value.String()
-	concreteValue := valueUnwrapped
-	(*x.list)[i] = concreteValue
-}
-
-func (x *_LimitRule_3_list) Append(value protoreflect.Value) {
-	valueUnwrapped := value.String()
-	concreteValue := valueUnwrapped
-	*x.list = append(*x.list, concreteValue)
-}
-
-func (x *_LimitRule_3_list) AppendMutable() protoreflect.Value {
-	panic(fmt.Errorf("AppendMutable can not be called on message LimitRule at list field Shares as it is not of Message kind"))
-}
-
-func (x *_LimitRule_3_list) Truncate(n int) {
-	*x.list = (*x.list)[:n]
-}
-
-func (x *_LimitRule_3_list) NewElement() protoreflect.Value {
-	v := ""
-	return protoreflect.ValueOfString(v)
-}
-
-func (x *_LimitRule_3_list) IsValid() bool {
-	return x.list != nil
-}
-
-var _ protoreflect.List = (*_LimitRule_4_list)(nil)
-
-type _LimitRule_4_list struct {
-	list *[]*RewardTypeLimit
-}
-
-func (x *_LimitRule_4_list) Len() int {
-	if x.list == nil {
-		return 0
-	}
-	return len(*x.list)
-}
-
-func (x *_LimitRule_4_list) Get(i int) protoreflect.Value {
-	return protoreflect.ValueOfMessage((*x.list)[i].ProtoReflect())
-}
-
-func (x *_LimitRule_4_list) Set(i int, value protoreflect.Value) {
-	valueUnwrapped := value.Message()
-	concreteValue := valueUnwrapped.Interface().(*RewardTypeLimit)
-	(*x.list)[i] = concreteValue
-}
-
-func (x *_LimitRule_4_list) Append(value protoreflect.Value) {
-	valueUnwrapped := value.Message()
-	concreteValue := valueUnwrapped.Interface().(*RewardTypeLimit)
-	*x.list = append(*x.list, concreteValue)
-}
-
-func (x *_LimitRule_4_list) AppendMutable() protoreflect.Value {
-	v := new(RewardTypeLimit)
-	*x.list = append(*x.list, v)
-	return protoreflect.ValueOfMessage(v.ProtoReflect())
-}
-
-func (x *_LimitRule_4_list) Truncate(n int) {
-	for i := n; i < len(*x.list); i++ {
-		(*x.list)[i] = nil
-	}
-	*x.list = (*x.list)[:n]
-}
-
-func (x *_LimitRule_4_list) NewElement() protoreflect.Value {
-	v := new(RewardTypeLimit)
-	return protoreflect.ValueOfMessage(v.ProtoReflect())
-}
-
-func (x *_LimitRule_4_list) IsValid() bool {
-	return x.list != nil
-}
-
-var (
-	md_LimitRule                    protoreflect.MessageDescriptor
-	fd_LimitRule_from_day           protoreflect.FieldDescriptor
-	fd_LimitRule_base               protoreflect.FieldDescriptor
-	fd_LimitRule_shares             protoreflect.FieldDescriptor
-	fd_LimitRule_reward_type_limits protoreflect.FieldDescriptor
-)
-
-func init() {
-	file_distro_v2_registry_proto_init()
-	md_LimitRule = File_distro_v2_registry_proto.Messages().ByName("LimitRule")
-	fd_LimitRule_from_day = md_LimitRule.Fields().ByName("from_day")
-	fd_LimitRule_base = md_LimitRule.Fields().ByName("base")
-	fd_LimitRule_shares = md_LimitRule.Fields().ByName("shares")
-	fd_LimitRule_reward_type_limits = md_LimitRule.Fields().ByName("reward_type_limits")
-}
-
-var _ protoreflect.Message = (*fastReflection_LimitRule)(nil)
-
-type fastReflection_LimitRule LimitRule
-
-func (x *LimitRule) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_LimitRule)(x)
-}
-
-func (x *LimitRule) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_registry_proto_msgTypes[2]
-	if protoimpl.UnsafeEnabled && x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-var _fastReflection_LimitRule_messageType fastReflection_LimitRule_messageType
-var _ protoreflect.MessageType = fastReflection_LimitRule_messageType{}
-
-type fastReflection_LimitRule_messageType struct{}
-
-func (x fastReflection_LimitRule_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_LimitRule)(nil)
-}
-func (x fastReflection_LimitRule_messageType) New() protoreflect.Message {
-	return new(fastReflection_LimitRule)
-}
-func (x fastReflection_LimitRule_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_LimitRule
-}
-
-// Descriptor returns message descriptor, which contains only the protobuf
-// type information for the message.
-func (x *fastReflection_LimitRule) Descriptor() protoreflect.MessageDescriptor {
-	return md_LimitRule
-}
-
-// Type returns the message type, which encapsulates both Go and protobuf
-// type information. If the Go type information is not needed,
-// it is recommended that the message descriptor be used instead.
-func (x *fastReflection_LimitRule) Type() protoreflect.MessageType {
-	return _fastReflection_LimitRule_messageType
-}
-
-// New returns a newly allocated and mutable empty message.
-func (x *fastReflection_LimitRule) New() protoreflect.Message {
-	return new(fastReflection_LimitRule)
-}
-
-// Interface unwraps the message reflection interface and
-// returns the underlying ProtoMessage interface.
-func (x *fastReflection_LimitRule) Interface() protoreflect.ProtoMessage {
-	return (*LimitRule)(x)
-}
-
-// Range iterates over every populated field in an undefined order,
-// calling f for each field descriptor and value encountered.
-// Range returns immediately if f returns false.
-// While iterating, mutating operations may only be performed
-// on the current field descriptor.
-func (x *fastReflection_LimitRule) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
-	if x.FromDay != uint32(0) {
-		value := protoreflect.ValueOfUint32(x.FromDay)
-		if !f(fd_LimitRule_from_day, value) {
-			return
-		}
-	}
-	if x.Base != nil {
-		value := protoreflect.ValueOfMessage(x.Base.ProtoReflect())
-		if !f(fd_LimitRule_base, value) {
-			return
-		}
-	}
-	if len(x.Shares) != 0 {
-		value := protoreflect.ValueOfList(&_LimitRule_3_list{list: &x.Shares})
-		if !f(fd_LimitRule_shares, value) {
-			return
-		}
-	}
-	if len(x.RewardTypeLimits) != 0 {
-		value := protoreflect.ValueOfList(&_LimitRule_4_list{list: &x.RewardTypeLimits})
-		if !f(fd_LimitRule_reward_type_limits, value) {
-			return
-		}
-	}
-}
-
-// Has reports whether a field is populated.
-//
-// Some fields have the property of nullability where it is possible to
-// distinguish between the default value of a field and whether the field
-// was explicitly populated with the default value. Singular message fields,
-// member fields of a oneof, and proto2 scalar fields are nullable. Such
-// fields are populated only if explicitly set.
-//
-// In other cases (aside from the nullable cases above),
-// a proto3 scalar field is populated if it contains a non-zero value, and
-// a repeated field is populated if it is non-empty.
-func (x *fastReflection_LimitRule) Has(fd protoreflect.FieldDescriptor) bool {
-	switch fd.FullName() {
-	case "distro.v2.LimitRule.from_day":
-		return x.FromDay != uint32(0)
-	case "distro.v2.LimitRule.base":
-		return x.Base != nil
-	case "distro.v2.LimitRule.shares":
-		return len(x.Shares) != 0
-	case "distro.v2.LimitRule.reward_type_limits":
-		return len(x.RewardTypeLimits) != 0
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LimitRule"))
-		}
-		panic(fmt.Errorf("message distro.v2.LimitRule does not contain field %s", fd.FullName()))
-	}
-}
-
-// Clear clears the field such that a subsequent Has call reports false.
-//
-// Clearing an extension field clears both the extension type and value
-// associated with the given field number.
-//
-// Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_LimitRule) Clear(fd protoreflect.FieldDescriptor) {
-	switch fd.FullName() {
-	case "distro.v2.LimitRule.from_day":
-		x.FromDay = uint32(0)
-	case "distro.v2.LimitRule.base":
-		x.Base = nil
-	case "distro.v2.LimitRule.shares":
-		x.Shares = nil
-	case "distro.v2.LimitRule.reward_type_limits":
-		x.RewardTypeLimits = nil
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LimitRule"))
-		}
-		panic(fmt.Errorf("message distro.v2.LimitRule does not contain field %s", fd.FullName()))
-	}
-}
-
-// Get retrieves the value for a field.
-//
-// For unpopulated scalars, it returns the default value, where
-// the default value of a bytes scalar is guaranteed to be a copy.
-// For unpopulated composite types, it returns an empty, read-only view
-// of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_LimitRule) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
-	switch descriptor.FullName() {
-	case "distro.v2.LimitRule.from_day":
-		value := x.FromDay
-		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.LimitRule.base":
-		value := x.Base
-		return protoreflect.ValueOfMessage(value.ProtoReflect())
-	case "distro.v2.LimitRule.shares":
-		if len(x.Shares) == 0 {
-			return protoreflect.ValueOfList(&_LimitRule_3_list{})
-		}
-		listValue := &_LimitRule_3_list{list: &x.Shares}
-		return protoreflect.ValueOfList(listValue)
-	case "distro.v2.LimitRule.reward_type_limits":
-		if len(x.RewardTypeLimits) == 0 {
-			return protoreflect.ValueOfList(&_LimitRule_4_list{})
-		}
-		listValue := &_LimitRule_4_list{list: &x.RewardTypeLimits}
-		return protoreflect.ValueOfList(listValue)
-	default:
-		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LimitRule"))
-		}
-		panic(fmt.Errorf("message distro.v2.LimitRule does not contain field %s", descriptor.FullName()))
-	}
-}
-
-// Set stores the value for a field.
-//
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType.
-// When setting a composite type, it is unspecified whether the stored value
-// aliases the source's memory in any way. If the composite value is an
-// empty, read-only value, then it panics.
-//
-// Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_LimitRule) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
-	switch fd.FullName() {
-	case "distro.v2.LimitRule.from_day":
-		x.FromDay = uint32(value.Uint())
-	case "distro.v2.LimitRule.base":
-		x.Base = value.Message().Interface().(*BaseSchedule)
-	case "distro.v2.LimitRule.shares":
-		lv := value.List()
-		clv := lv.(*_LimitRule_3_list)
-		x.Shares = *clv.list
-	case "distro.v2.LimitRule.reward_type_limits":
-		lv := value.List()
-		clv := lv.(*_LimitRule_4_list)
-		x.RewardTypeLimits = *clv.list
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LimitRule"))
-		}
-		panic(fmt.Errorf("message distro.v2.LimitRule does not contain field %s", fd.FullName()))
-	}
-}
-
-// Mutable returns a mutable reference to a composite type.
-//
-// If the field is unpopulated, it may allocate a composite value.
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType
-// if not already stored.
-// It panics if the field does not contain a composite type.
-//
-// Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_LimitRule) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.LimitRule.base":
-		if x.Base == nil {
-			x.Base = new(BaseSchedule)
-		}
-		return protoreflect.ValueOfMessage(x.Base.ProtoReflect())
-	case "distro.v2.LimitRule.shares":
-		if x.Shares == nil {
-			x.Shares = []string{}
-		}
-		value := &_LimitRule_3_list{list: &x.Shares}
-		return protoreflect.ValueOfList(value)
-	case "distro.v2.LimitRule.reward_type_limits":
-		if x.RewardTypeLimits == nil {
-			x.RewardTypeLimits = []*RewardTypeLimit{}
-		}
-		value := &_LimitRule_4_list{list: &x.RewardTypeLimits}
-		return protoreflect.ValueOfList(value)
-	case "distro.v2.LimitRule.from_day":
-		panic(fmt.Errorf("field from_day of message distro.v2.LimitRule is not mutable"))
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LimitRule"))
-		}
-		panic(fmt.Errorf("message distro.v2.LimitRule does not contain field %s", fd.FullName()))
-	}
-}
-
-// NewField returns a new value that is assignable to the field
-// for the given descriptor. For scalars, this returns the default value.
-// For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_LimitRule) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.LimitRule.from_day":
-		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.LimitRule.base":
-		m := new(BaseSchedule)
-		return protoreflect.ValueOfMessage(m.ProtoReflect())
-	case "distro.v2.LimitRule.shares":
-		list := []string{}
-		return protoreflect.ValueOfList(&_LimitRule_3_list{list: &list})
-	case "distro.v2.LimitRule.reward_type_limits":
-		list := []*RewardTypeLimit{}
-		return protoreflect.ValueOfList(&_LimitRule_4_list{list: &list})
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LimitRule"))
-		}
-		panic(fmt.Errorf("message distro.v2.LimitRule does not contain field %s", fd.FullName()))
-	}
-}
-
-// WhichOneof reports which field within the oneof is populated,
-// returning nil if none are populated.
-// It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_LimitRule) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
-	switch d.FullName() {
-	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.LimitRule", d.FullName()))
-	}
-	panic("unreachable")
-}
-
-// GetUnknown retrieves the entire list of unknown fields.
-// The caller may only mutate the contents of the RawFields
-// if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_LimitRule) GetUnknown() protoreflect.RawFields {
-	return x.unknownFields
-}
-
-// SetUnknown stores an entire list of unknown fields.
-// The raw fields must be syntactically valid according to the wire format.
-// An implementation may panic if this is not the case.
-// Once stored, the caller must not mutate the content of the RawFields.
-// An empty RawFields may be passed to clear the fields.
-//
-// SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_LimitRule) SetUnknown(fields protoreflect.RawFields) {
-	x.unknownFields = fields
-}
-
-// IsValid reports whether the message is valid.
-//
-// An invalid message is an empty, read-only value.
-//
-// An invalid message often corresponds to a nil pointer of the concrete
-// message type, but the details are implementation dependent.
-// Validity is not part of the protobuf data model, and may not
-// be preserved in marshaling or other operations.
-func (x *fastReflection_LimitRule) IsValid() bool {
-	return x != nil
-}
-
-// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
-// This method may return nil.
-//
-// The returned methods type is identical to
-// "google.golang.org/protobuf/runtime/protoiface".Methods.
-// Consult the protoiface package documentation for details.
-func (x *fastReflection_LimitRule) ProtoMethods() *protoiface.Methods {
-	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*LimitRule)
-		if x == nil {
-			return protoiface.SizeOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Size:              0,
-			}
-		}
-		options := runtime.SizeInputToOptions(input)
-		_ = options
-		var n int
-		var l int
-		_ = l
-		if x.FromDay != 0 {
-			n += 1 + runtime.Sov(uint64(x.FromDay))
-		}
-		if x.Base != nil {
-			l = options.Size(x.Base)
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if len(x.Shares) > 0 {
-			for _, s := range x.Shares {
-				l = len(s)
-				n += 1 + l + runtime.Sov(uint64(l))
-			}
-		}
-		if len(x.RewardTypeLimits) > 0 {
-			for _, e := range x.RewardTypeLimits {
-				l = options.Size(e)
-				n += 1 + l + runtime.Sov(uint64(l))
-			}
-		}
-		if x.unknownFields != nil {
-			n += len(x.unknownFields)
-		}
-		return protoiface.SizeOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Size:              n,
-		}
-	}
-
-	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*LimitRule)
-		if x == nil {
-			return protoiface.MarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Buf:               input.Buf,
-			}, nil
-		}
-		options := runtime.MarshalInputToOptions(input)
-		_ = options
-		size := options.Size(x)
-		dAtA := make([]byte, size)
-		i := len(dAtA)
-		_ = i
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			i -= len(x.unknownFields)
-			copy(dAtA[i:], x.unknownFields)
-		}
-		if len(x.RewardTypeLimits) > 0 {
-			for iNdEx := len(x.RewardTypeLimits) - 1; iNdEx >= 0; iNdEx-- {
-				encoded, err := options.Marshal(x.RewardTypeLimits[iNdEx])
-				if err != nil {
-					return protoiface.MarshalOutput{
-						NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-						Buf:               input.Buf,
-					}, err
-				}
-				i -= len(encoded)
-				copy(dAtA[i:], encoded)
-				i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
-				i--
-				dAtA[i] = 0x22
-			}
-		}
-		if len(x.Shares) > 0 {
-			for iNdEx := len(x.Shares) - 1; iNdEx >= 0; iNdEx-- {
-				i -= len(x.Shares[iNdEx])
-				copy(dAtA[i:], x.Shares[iNdEx])
-				i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Shares[iNdEx])))
-				i--
-				dAtA[i] = 0x1a
-			}
-		}
-		if x.Base != nil {
-			encoded, err := options.Marshal(x.Base)
-			if err != nil {
-				return protoiface.MarshalOutput{
-					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-					Buf:               input.Buf,
-				}, err
-			}
-			i -= len(encoded)
-			copy(dAtA[i:], encoded)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
-			i--
-			dAtA[i] = 0x12
-		}
-		if x.FromDay != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.FromDay))
-			i--
-			dAtA[i] = 0x8
-		}
-		if input.Buf != nil {
-			input.Buf = append(input.Buf, dAtA...)
-		} else {
-			input.Buf = dAtA
-		}
-		return protoiface.MarshalOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Buf:               input.Buf,
-		}, nil
-	}
-	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*LimitRule)
-		if x == nil {
-			return protoiface.UnmarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Flags:             input.Flags,
-			}, nil
-		}
-		options := runtime.UnmarshalInputToOptions(input)
-		_ = options
-		dAtA := input.Buf
-		l := len(dAtA)
-		iNdEx := 0
-		for iNdEx < l {
-			preIndex := iNdEx
-			var wire uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				wire |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			fieldNum := int32(wire >> 3)
-			wireType := int(wire & 0x7)
-			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: LimitRule: wiretype end group for non-group")
-			}
-			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: LimitRule: illegal tag %d (wire type %d)", fieldNum, wire)
-			}
-			switch fieldNum {
-			case 1:
-				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field FromDay", wireType)
-				}
-				x.FromDay = 0
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					x.FromDay |= uint32(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-			case 2:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Base", wireType)
-				}
-				var msglen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					msglen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if msglen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + msglen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if x.Base == nil {
-					x.Base = &BaseSchedule{}
-				}
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.Base); err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				iNdEx = postIndex
-			case 3:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Shares", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Shares = append(x.Shares, string(dAtA[iNdEx:postIndex]))
-				iNdEx = postIndex
-			case 4:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field RewardTypeLimits", wireType)
-				}
-				var msglen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					msglen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if msglen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + msglen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.RewardTypeLimits = append(x.RewardTypeLimits, &RewardTypeLimit{})
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.RewardTypeLimits[len(x.RewardTypeLimits)-1]); err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				iNdEx = postIndex
-			default:
-				iNdEx = preIndex
-				skippy, err := runtime.Skip(dAtA[iNdEx:])
-				if err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				if (skippy < 0) || (iNdEx+skippy) < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if (iNdEx + skippy) > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if !options.DiscardUnknown {
-					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-				}
-				iNdEx += skippy
-			}
-		}
-
-		if iNdEx > l {
-			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-		}
-		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
-	}
-	return &protoiface.Methods{
-		NoUnkeyedLiterals: struct{}{},
-		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
-		Size:              size,
-		Marshal:           marshal,
-		Unmarshal:         unmarshal,
-		Merge:             nil,
-		CheckInitialized:  nil,
-	}
-}
-
-var _ protoreflect.List = (*_DistributionType_4_list)(nil)
-
-type _DistributionType_4_list struct {
-	list *[]*LimitRule
-}
-
-func (x *_DistributionType_4_list) Len() int {
-	if x.list == nil {
-		return 0
-	}
-	return len(*x.list)
-}
-
-func (x *_DistributionType_4_list) Get(i int) protoreflect.Value {
-	return protoreflect.ValueOfMessage((*x.list)[i].ProtoReflect())
-}
-
-func (x *_DistributionType_4_list) Set(i int, value protoreflect.Value) {
-	valueUnwrapped := value.Message()
-	concreteValue := valueUnwrapped.Interface().(*LimitRule)
-	(*x.list)[i] = concreteValue
-}
-
-func (x *_DistributionType_4_list) Append(value protoreflect.Value) {
-	valueUnwrapped := value.Message()
-	concreteValue := valueUnwrapped.Interface().(*LimitRule)
-	*x.list = append(*x.list, concreteValue)
-}
-
-func (x *_DistributionType_4_list) AppendMutable() protoreflect.Value {
-	v := new(LimitRule)
-	*x.list = append(*x.list, v)
-	return protoreflect.ValueOfMessage(v.ProtoReflect())
-}
-
-func (x *_DistributionType_4_list) Truncate(n int) {
-	for i := n; i < len(*x.list); i++ {
-		(*x.list)[i] = nil
-	}
-	*x.list = (*x.list)[:n]
-}
-
-func (x *_DistributionType_4_list) NewElement() protoreflect.Value {
-	v := new(LimitRule)
-	return protoreflect.ValueOfMessage(v.ProtoReflect())
-}
-
-func (x *_DistributionType_4_list) IsValid() bool {
-	return x.list != nil
-}
-
-var (
 	md_DistributionType               protoreflect.MessageDescriptor
 	fd_DistributionType_id            protoreflect.FieldDescriptor
 	fd_DistributionType_description   protoreflect.FieldDescriptor
 	fd_DistributionType_start_day     protoreflect.FieldDescriptor
-	fd_DistributionType_limit_rules   protoreflect.FieldDescriptor
 	fd_DistributionType_enabled       protoreflect.FieldDescriptor
 	fd_DistributionType_registered_at protoreflect.FieldDescriptor
 )
@@ -2048,7 +31,6 @@ func init() {
 	fd_DistributionType_id = md_DistributionType.Fields().ByName("id")
 	fd_DistributionType_description = md_DistributionType.Fields().ByName("description")
 	fd_DistributionType_start_day = md_DistributionType.Fields().ByName("start_day")
-	fd_DistributionType_limit_rules = md_DistributionType.Fields().ByName("limit_rules")
 	fd_DistributionType_enabled = md_DistributionType.Fields().ByName("enabled")
 	fd_DistributionType_registered_at = md_DistributionType.Fields().ByName("registered_at")
 }
@@ -2062,7 +44,7 @@ func (x *DistributionType) ProtoReflect() protoreflect.Message {
 }
 
 func (x *DistributionType) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_registry_proto_msgTypes[3]
+	mi := &file_distro_v2_registry_proto_msgTypes[0]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2136,12 +118,6 @@ func (x *fastReflection_DistributionType) Range(f func(protoreflect.FieldDescrip
 			return
 		}
 	}
-	if len(x.LimitRules) != 0 {
-		value := protoreflect.ValueOfList(&_DistributionType_4_list{list: &x.LimitRules})
-		if !f(fd_DistributionType_limit_rules, value) {
-			return
-		}
-	}
 	if x.Enabled != false {
 		value := protoreflect.ValueOfBool(x.Enabled)
 		if !f(fd_DistributionType_enabled, value) {
@@ -2175,8 +151,6 @@ func (x *fastReflection_DistributionType) Has(fd protoreflect.FieldDescriptor) b
 		return x.Description != ""
 	case "distro.v2.DistributionType.start_day":
 		return x.StartDay != uint32(0)
-	case "distro.v2.DistributionType.limit_rules":
-		return len(x.LimitRules) != 0
 	case "distro.v2.DistributionType.enabled":
 		return x.Enabled != false
 	case "distro.v2.DistributionType.registered_at":
@@ -2203,8 +177,6 @@ func (x *fastReflection_DistributionType) Clear(fd protoreflect.FieldDescriptor)
 		x.Description = ""
 	case "distro.v2.DistributionType.start_day":
 		x.StartDay = uint32(0)
-	case "distro.v2.DistributionType.limit_rules":
-		x.LimitRules = nil
 	case "distro.v2.DistributionType.enabled":
 		x.Enabled = false
 	case "distro.v2.DistributionType.registered_at":
@@ -2234,12 +206,6 @@ func (x *fastReflection_DistributionType) Get(descriptor protoreflect.FieldDescr
 	case "distro.v2.DistributionType.start_day":
 		value := x.StartDay
 		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.DistributionType.limit_rules":
-		if len(x.LimitRules) == 0 {
-			return protoreflect.ValueOfList(&_DistributionType_4_list{})
-		}
-		listValue := &_DistributionType_4_list{list: &x.LimitRules}
-		return protoreflect.ValueOfList(listValue)
 	case "distro.v2.DistributionType.enabled":
 		value := x.Enabled
 		return protoreflect.ValueOfBool(value)
@@ -2272,10 +238,6 @@ func (x *fastReflection_DistributionType) Set(fd protoreflect.FieldDescriptor, v
 		x.Description = value.Interface().(string)
 	case "distro.v2.DistributionType.start_day":
 		x.StartDay = uint32(value.Uint())
-	case "distro.v2.DistributionType.limit_rules":
-		lv := value.List()
-		clv := lv.(*_DistributionType_4_list)
-		x.LimitRules = *clv.list
 	case "distro.v2.DistributionType.enabled":
 		x.Enabled = value.Bool()
 	case "distro.v2.DistributionType.registered_at":
@@ -2300,12 +262,6 @@ func (x *fastReflection_DistributionType) Set(fd protoreflect.FieldDescriptor, v
 // Mutable is a mutating operation and unsafe for concurrent use.
 func (x *fastReflection_DistributionType) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
-	case "distro.v2.DistributionType.limit_rules":
-		if x.LimitRules == nil {
-			x.LimitRules = []*LimitRule{}
-		}
-		value := &_DistributionType_4_list{list: &x.LimitRules}
-		return protoreflect.ValueOfList(value)
 	case "distro.v2.DistributionType.registered_at":
 		if x.RegisteredAt == nil {
 			x.RegisteredAt = new(timestamppb.Timestamp)
@@ -2338,9 +294,6 @@ func (x *fastReflection_DistributionType) NewField(fd protoreflect.FieldDescript
 		return protoreflect.ValueOfString("")
 	case "distro.v2.DistributionType.start_day":
 		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.DistributionType.limit_rules":
-		list := []*LimitRule{}
-		return protoreflect.ValueOfList(&_DistributionType_4_list{list: &list})
 	case "distro.v2.DistributionType.enabled":
 		return protoreflect.ValueOfBool(false)
 	case "distro.v2.DistributionType.registered_at":
@@ -2426,12 +379,6 @@ func (x *fastReflection_DistributionType) ProtoMethods() *protoiface.Methods {
 		if x.StartDay != 0 {
 			n += 1 + runtime.Sov(uint64(x.StartDay))
 		}
-		if len(x.LimitRules) > 0 {
-			for _, e := range x.LimitRules {
-				l = options.Size(e)
-				n += 1 + l + runtime.Sov(uint64(l))
-			}
-		}
 		if x.Enabled {
 			n += 2
 		}
@@ -2480,7 +427,7 @@ func (x *fastReflection_DistributionType) ProtoMethods() *protoiface.Methods {
 			copy(dAtA[i:], encoded)
 			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
 			i--
-			dAtA[i] = 0x32
+			dAtA[i] = 0x2a
 		}
 		if x.Enabled {
 			i--
@@ -2490,23 +437,7 @@ func (x *fastReflection_DistributionType) ProtoMethods() *protoiface.Methods {
 				dAtA[i] = 0
 			}
 			i--
-			dAtA[i] = 0x28
-		}
-		if len(x.LimitRules) > 0 {
-			for iNdEx := len(x.LimitRules) - 1; iNdEx >= 0; iNdEx-- {
-				encoded, err := options.Marshal(x.LimitRules[iNdEx])
-				if err != nil {
-					return protoiface.MarshalOutput{
-						NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-						Buf:               input.Buf,
-					}, err
-				}
-				i -= len(encoded)
-				copy(dAtA[i:], encoded)
-				i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
-				i--
-				dAtA[i] = 0x22
-			}
+			dAtA[i] = 0x20
 		}
 		if x.StartDay != 0 {
 			i = runtime.EncodeVarint(dAtA, i, uint64(x.StartDay))
@@ -2660,40 +591,6 @@ func (x *fastReflection_DistributionType) ProtoMethods() *protoiface.Methods {
 					}
 				}
 			case 4:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field LimitRules", wireType)
-				}
-				var msglen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					msglen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if msglen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + msglen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.LimitRules = append(x.LimitRules, &LimitRule{})
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.LimitRules[len(x.LimitRules)-1]); err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				iNdEx = postIndex
-			case 5:
 				if wireType != 0 {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Enabled", wireType)
 				}
@@ -2713,7 +610,7 @@ func (x *fastReflection_DistributionType) ProtoMethods() *protoiface.Methods {
 					}
 				}
 				x.Enabled = bool(v != 0)
-			case 6:
+			case 5:
 				if wireType != 2 {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field RegisteredAt", wireType)
 				}
@@ -2785,24 +682,26 @@ func (x *fastReflection_DistributionType) ProtoMethods() *protoiface.Methods {
 }
 
 var (
-	md_TypeState                   protoreflect.MessageDescriptor
-	fd_TypeState_distribution_type protoreflect.FieldDescriptor
-	fd_TypeState_paused            protoreflect.FieldDescriptor
-	fd_TypeState_paused_at         protoreflect.FieldDescriptor
-	fd_TypeState_pause_reason      protoreflect.FieldDescriptor
-	fd_TypeState_resume_not_before protoreflect.FieldDescriptor
-	fd_TypeState_stale_count       protoreflect.FieldDescriptor
+	md_TypeState                    protoreflect.MessageDescriptor
+	fd_TypeState_distribution_type  protoreflect.FieldDescriptor
+	fd_TypeState_last_finalized_day protoreflect.FieldDescriptor
+	fd_TypeState_paused             protoreflect.FieldDescriptor
+	fd_TypeState_paused_from_day    protoreflect.FieldDescriptor
+	fd_TypeState_paused_at          protoreflect.FieldDescriptor
+	fd_TypeState_paused_by          protoreflect.FieldDescriptor
+	fd_TypeState_pause_reason       protoreflect.FieldDescriptor
 )
 
 func init() {
 	file_distro_v2_registry_proto_init()
 	md_TypeState = File_distro_v2_registry_proto.Messages().ByName("TypeState")
 	fd_TypeState_distribution_type = md_TypeState.Fields().ByName("distribution_type")
+	fd_TypeState_last_finalized_day = md_TypeState.Fields().ByName("last_finalized_day")
 	fd_TypeState_paused = md_TypeState.Fields().ByName("paused")
+	fd_TypeState_paused_from_day = md_TypeState.Fields().ByName("paused_from_day")
 	fd_TypeState_paused_at = md_TypeState.Fields().ByName("paused_at")
+	fd_TypeState_paused_by = md_TypeState.Fields().ByName("paused_by")
 	fd_TypeState_pause_reason = md_TypeState.Fields().ByName("pause_reason")
-	fd_TypeState_resume_not_before = md_TypeState.Fields().ByName("resume_not_before")
-	fd_TypeState_stale_count = md_TypeState.Fields().ByName("stale_count")
 }
 
 var _ protoreflect.Message = (*fastReflection_TypeState)(nil)
@@ -2814,7 +713,7 @@ func (x *TypeState) ProtoReflect() protoreflect.Message {
 }
 
 func (x *TypeState) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_registry_proto_msgTypes[4]
+	mi := &file_distro_v2_registry_proto_msgTypes[1]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2876,9 +775,21 @@ func (x *fastReflection_TypeState) Range(f func(protoreflect.FieldDescriptor, pr
 			return
 		}
 	}
+	if x.LastFinalizedDay != uint32(0) {
+		value := protoreflect.ValueOfUint32(x.LastFinalizedDay)
+		if !f(fd_TypeState_last_finalized_day, value) {
+			return
+		}
+	}
 	if x.Paused != false {
 		value := protoreflect.ValueOfBool(x.Paused)
 		if !f(fd_TypeState_paused, value) {
+			return
+		}
+	}
+	if x.PausedFromDay != uint32(0) {
+		value := protoreflect.ValueOfUint32(x.PausedFromDay)
+		if !f(fd_TypeState_paused_from_day, value) {
 			return
 		}
 	}
@@ -2888,21 +799,15 @@ func (x *fastReflection_TypeState) Range(f func(protoreflect.FieldDescriptor, pr
 			return
 		}
 	}
+	if x.PausedBy != "" {
+		value := protoreflect.ValueOfString(x.PausedBy)
+		if !f(fd_TypeState_paused_by, value) {
+			return
+		}
+	}
 	if x.PauseReason != "" {
 		value := protoreflect.ValueOfString(x.PauseReason)
 		if !f(fd_TypeState_pause_reason, value) {
-			return
-		}
-	}
-	if x.ResumeNotBefore != nil {
-		value := protoreflect.ValueOfMessage(x.ResumeNotBefore.ProtoReflect())
-		if !f(fd_TypeState_resume_not_before, value) {
-			return
-		}
-	}
-	if x.StaleCount != uint64(0) {
-		value := protoreflect.ValueOfUint64(x.StaleCount)
-		if !f(fd_TypeState_stale_count, value) {
 			return
 		}
 	}
@@ -2923,16 +828,18 @@ func (x *fastReflection_TypeState) Has(fd protoreflect.FieldDescriptor) bool {
 	switch fd.FullName() {
 	case "distro.v2.TypeState.distribution_type":
 		return x.DistributionType != ""
+	case "distro.v2.TypeState.last_finalized_day":
+		return x.LastFinalizedDay != uint32(0)
 	case "distro.v2.TypeState.paused":
 		return x.Paused != false
+	case "distro.v2.TypeState.paused_from_day":
+		return x.PausedFromDay != uint32(0)
 	case "distro.v2.TypeState.paused_at":
 		return x.PausedAt != nil
+	case "distro.v2.TypeState.paused_by":
+		return x.PausedBy != ""
 	case "distro.v2.TypeState.pause_reason":
 		return x.PauseReason != ""
-	case "distro.v2.TypeState.resume_not_before":
-		return x.ResumeNotBefore != nil
-	case "distro.v2.TypeState.stale_count":
-		return x.StaleCount != uint64(0)
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.TypeState"))
@@ -2951,16 +858,18 @@ func (x *fastReflection_TypeState) Clear(fd protoreflect.FieldDescriptor) {
 	switch fd.FullName() {
 	case "distro.v2.TypeState.distribution_type":
 		x.DistributionType = ""
+	case "distro.v2.TypeState.last_finalized_day":
+		x.LastFinalizedDay = uint32(0)
 	case "distro.v2.TypeState.paused":
 		x.Paused = false
+	case "distro.v2.TypeState.paused_from_day":
+		x.PausedFromDay = uint32(0)
 	case "distro.v2.TypeState.paused_at":
 		x.PausedAt = nil
+	case "distro.v2.TypeState.paused_by":
+		x.PausedBy = ""
 	case "distro.v2.TypeState.pause_reason":
 		x.PauseReason = ""
-	case "distro.v2.TypeState.resume_not_before":
-		x.ResumeNotBefore = nil
-	case "distro.v2.TypeState.stale_count":
-		x.StaleCount = uint64(0)
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.TypeState"))
@@ -2980,21 +889,24 @@ func (x *fastReflection_TypeState) Get(descriptor protoreflect.FieldDescriptor) 
 	case "distro.v2.TypeState.distribution_type":
 		value := x.DistributionType
 		return protoreflect.ValueOfString(value)
+	case "distro.v2.TypeState.last_finalized_day":
+		value := x.LastFinalizedDay
+		return protoreflect.ValueOfUint32(value)
 	case "distro.v2.TypeState.paused":
 		value := x.Paused
 		return protoreflect.ValueOfBool(value)
+	case "distro.v2.TypeState.paused_from_day":
+		value := x.PausedFromDay
+		return protoreflect.ValueOfUint32(value)
 	case "distro.v2.TypeState.paused_at":
 		value := x.PausedAt
 		return protoreflect.ValueOfMessage(value.ProtoReflect())
+	case "distro.v2.TypeState.paused_by":
+		value := x.PausedBy
+		return protoreflect.ValueOfString(value)
 	case "distro.v2.TypeState.pause_reason":
 		value := x.PauseReason
 		return protoreflect.ValueOfString(value)
-	case "distro.v2.TypeState.resume_not_before":
-		value := x.ResumeNotBefore
-		return protoreflect.ValueOfMessage(value.ProtoReflect())
-	case "distro.v2.TypeState.stale_count":
-		value := x.StaleCount
-		return protoreflect.ValueOfUint64(value)
 	default:
 		if descriptor.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.TypeState"))
@@ -3017,16 +929,18 @@ func (x *fastReflection_TypeState) Set(fd protoreflect.FieldDescriptor, value pr
 	switch fd.FullName() {
 	case "distro.v2.TypeState.distribution_type":
 		x.DistributionType = value.Interface().(string)
+	case "distro.v2.TypeState.last_finalized_day":
+		x.LastFinalizedDay = uint32(value.Uint())
 	case "distro.v2.TypeState.paused":
 		x.Paused = value.Bool()
+	case "distro.v2.TypeState.paused_from_day":
+		x.PausedFromDay = uint32(value.Uint())
 	case "distro.v2.TypeState.paused_at":
 		x.PausedAt = value.Message().Interface().(*timestamppb.Timestamp)
+	case "distro.v2.TypeState.paused_by":
+		x.PausedBy = value.Interface().(string)
 	case "distro.v2.TypeState.pause_reason":
 		x.PauseReason = value.Interface().(string)
-	case "distro.v2.TypeState.resume_not_before":
-		x.ResumeNotBefore = value.Message().Interface().(*timestamppb.Timestamp)
-	case "distro.v2.TypeState.stale_count":
-		x.StaleCount = value.Uint()
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.TypeState"))
@@ -3052,19 +966,18 @@ func (x *fastReflection_TypeState) Mutable(fd protoreflect.FieldDescriptor) prot
 			x.PausedAt = new(timestamppb.Timestamp)
 		}
 		return protoreflect.ValueOfMessage(x.PausedAt.ProtoReflect())
-	case "distro.v2.TypeState.resume_not_before":
-		if x.ResumeNotBefore == nil {
-			x.ResumeNotBefore = new(timestamppb.Timestamp)
-		}
-		return protoreflect.ValueOfMessage(x.ResumeNotBefore.ProtoReflect())
 	case "distro.v2.TypeState.distribution_type":
 		panic(fmt.Errorf("field distribution_type of message distro.v2.TypeState is not mutable"))
+	case "distro.v2.TypeState.last_finalized_day":
+		panic(fmt.Errorf("field last_finalized_day of message distro.v2.TypeState is not mutable"))
 	case "distro.v2.TypeState.paused":
 		panic(fmt.Errorf("field paused of message distro.v2.TypeState is not mutable"))
+	case "distro.v2.TypeState.paused_from_day":
+		panic(fmt.Errorf("field paused_from_day of message distro.v2.TypeState is not mutable"))
+	case "distro.v2.TypeState.paused_by":
+		panic(fmt.Errorf("field paused_by of message distro.v2.TypeState is not mutable"))
 	case "distro.v2.TypeState.pause_reason":
 		panic(fmt.Errorf("field pause_reason of message distro.v2.TypeState is not mutable"))
-	case "distro.v2.TypeState.stale_count":
-		panic(fmt.Errorf("field stale_count of message distro.v2.TypeState is not mutable"))
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.TypeState"))
@@ -3080,18 +993,19 @@ func (x *fastReflection_TypeState) NewField(fd protoreflect.FieldDescriptor) pro
 	switch fd.FullName() {
 	case "distro.v2.TypeState.distribution_type":
 		return protoreflect.ValueOfString("")
+	case "distro.v2.TypeState.last_finalized_day":
+		return protoreflect.ValueOfUint32(uint32(0))
 	case "distro.v2.TypeState.paused":
 		return protoreflect.ValueOfBool(false)
+	case "distro.v2.TypeState.paused_from_day":
+		return protoreflect.ValueOfUint32(uint32(0))
 	case "distro.v2.TypeState.paused_at":
 		m := new(timestamppb.Timestamp)
 		return protoreflect.ValueOfMessage(m.ProtoReflect())
+	case "distro.v2.TypeState.paused_by":
+		return protoreflect.ValueOfString("")
 	case "distro.v2.TypeState.pause_reason":
 		return protoreflect.ValueOfString("")
-	case "distro.v2.TypeState.resume_not_before":
-		m := new(timestamppb.Timestamp)
-		return protoreflect.ValueOfMessage(m.ProtoReflect())
-	case "distro.v2.TypeState.stale_count":
-		return protoreflect.ValueOfUint64(uint64(0))
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.TypeState"))
@@ -3165,23 +1079,26 @@ func (x *fastReflection_TypeState) ProtoMethods() *protoiface.Methods {
 		if l > 0 {
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
+		if x.LastFinalizedDay != 0 {
+			n += 1 + runtime.Sov(uint64(x.LastFinalizedDay))
+		}
 		if x.Paused {
 			n += 2
+		}
+		if x.PausedFromDay != 0 {
+			n += 1 + runtime.Sov(uint64(x.PausedFromDay))
 		}
 		if x.PausedAt != nil {
 			l = options.Size(x.PausedAt)
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
-		l = len(x.PauseReason)
+		l = len(x.PausedBy)
 		if l > 0 {
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
-		if x.ResumeNotBefore != nil {
-			l = options.Size(x.ResumeNotBefore)
+		l = len(x.PauseReason)
+		if l > 0 {
 			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if x.StaleCount != 0 {
-			n += 1 + runtime.Sov(uint64(x.StaleCount))
 		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
@@ -3212,31 +1129,19 @@ func (x *fastReflection_TypeState) ProtoMethods() *protoiface.Methods {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
 		}
-		if x.StaleCount != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.StaleCount))
-			i--
-			dAtA[i] = 0x30
-		}
-		if x.ResumeNotBefore != nil {
-			encoded, err := options.Marshal(x.ResumeNotBefore)
-			if err != nil {
-				return protoiface.MarshalOutput{
-					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-					Buf:               input.Buf,
-				}, err
-			}
-			i -= len(encoded)
-			copy(dAtA[i:], encoded)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
-			i--
-			dAtA[i] = 0x2a
-		}
 		if len(x.PauseReason) > 0 {
 			i -= len(x.PauseReason)
 			copy(dAtA[i:], x.PauseReason)
 			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.PauseReason)))
 			i--
-			dAtA[i] = 0x22
+			dAtA[i] = 0x3a
+		}
+		if len(x.PausedBy) > 0 {
+			i -= len(x.PausedBy)
+			copy(dAtA[i:], x.PausedBy)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.PausedBy)))
+			i--
+			dAtA[i] = 0x32
 		}
 		if x.PausedAt != nil {
 			encoded, err := options.Marshal(x.PausedAt)
@@ -3250,7 +1155,12 @@ func (x *fastReflection_TypeState) ProtoMethods() *protoiface.Methods {
 			copy(dAtA[i:], encoded)
 			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
 			i--
-			dAtA[i] = 0x1a
+			dAtA[i] = 0x2a
+		}
+		if x.PausedFromDay != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.PausedFromDay))
+			i--
+			dAtA[i] = 0x20
 		}
 		if x.Paused {
 			i--
@@ -3259,6 +1169,11 @@ func (x *fastReflection_TypeState) ProtoMethods() *protoiface.Methods {
 			} else {
 				dAtA[i] = 0
 			}
+			i--
+			dAtA[i] = 0x18
+		}
+		if x.LastFinalizedDay != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.LastFinalizedDay))
 			i--
 			dAtA[i] = 0x10
 		}
@@ -3352,6 +1267,25 @@ func (x *fastReflection_TypeState) ProtoMethods() *protoiface.Methods {
 				iNdEx = postIndex
 			case 2:
 				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field LastFinalizedDay", wireType)
+				}
+				x.LastFinalizedDay = 0
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					x.LastFinalizedDay |= uint32(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+			case 3:
+				if wireType != 0 {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Paused", wireType)
 				}
 				var v int
@@ -3370,7 +1304,26 @@ func (x *fastReflection_TypeState) ProtoMethods() *protoiface.Methods {
 					}
 				}
 				x.Paused = bool(v != 0)
-			case 3:
+			case 4:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field PausedFromDay", wireType)
+				}
+				x.PausedFromDay = 0
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					x.PausedFromDay |= uint32(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+			case 5:
 				if wireType != 2 {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field PausedAt", wireType)
 				}
@@ -3406,7 +1359,39 @@ func (x *fastReflection_TypeState) ProtoMethods() *protoiface.Methods {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
 				iNdEx = postIndex
-			case 4:
+			case 6:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field PausedBy", wireType)
+				}
+				var stringLen uint64
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					stringLen |= uint64(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				intStringLen := int(stringLen)
+				if intStringLen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + intStringLen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.PausedBy = string(dAtA[iNdEx:postIndex])
+				iNdEx = postIndex
+			case 7:
 				if wireType != 2 {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field PauseReason", wireType)
 				}
@@ -3438,61 +1423,6 @@ func (x *fastReflection_TypeState) ProtoMethods() *protoiface.Methods {
 				}
 				x.PauseReason = string(dAtA[iNdEx:postIndex])
 				iNdEx = postIndex
-			case 5:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ResumeNotBefore", wireType)
-				}
-				var msglen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					msglen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if msglen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + msglen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if x.ResumeNotBefore == nil {
-					x.ResumeNotBefore = &timestamppb.Timestamp{}
-				}
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.ResumeNotBefore); err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				iNdEx = postIndex
-			case 6:
-				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field StaleCount", wireType)
-				}
-				x.StaleCount = 0
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					x.StaleCount |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
 			default:
 				iNdEx = preIndex
 				skippy, err := runtime.Skip(dAtA[iNdEx:])
@@ -3550,7 +1480,7 @@ func (x *MetadataField) ProtoReflect() protoreflect.Message {
 }
 
 func (x *MetadataField) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_registry_proto_msgTypes[5]
+	mi := &file_distro_v2_registry_proto_msgTypes[2]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4020,7 +1950,7 @@ func (x *ClaimRule) ProtoReflect() protoreflect.Message {
 }
 
 func (x *ClaimRule) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_registry_proto_msgTypes[6]
+	mi := &file_distro_v2_registry_proto_msgTypes[3]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4611,7 +2541,7 @@ func (x *RewardType) ProtoReflect() protoreflect.Message {
 }
 
 func (x *RewardType) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_registry_proto_msgTypes[7]
+	mi := &file_distro_v2_registry_proto_msgTypes[4]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5510,7 +3440,7 @@ func (x *AlgorithmVersion) ProtoReflect() protoreflect.Message {
 }
 
 func (x *AlgorithmVersion) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_registry_proto_msgTypes[8]
+	mi := &file_distro_v2_registry_proto_msgTypes[5]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6450,8 +4380,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// MetadataFieldKind is the kind of a reward type's metadata field
-// (Specification §13.5).
+// MetadataFieldKind is the kind of a reward type's metadata field.
 type MetadataFieldKind int32
 
 const (
@@ -6512,7 +4441,7 @@ func (MetadataFieldKind) EnumDescriptor() ([]byte, []int) {
 	return file_distro_v2_registry_proto_rawDescGZIP(), []int{0}
 }
 
-// ClaimRuleKind is the fixed set of claim rules (DV2.R27, DV2.R28).
+// ClaimRuleKind is the fixed set of claim rules (Q-34).
 type ClaimRuleKind int32
 
 const (
@@ -6566,203 +4495,8 @@ func (ClaimRuleKind) EnumDescriptor() ([]byte, []int) {
 	return file_distro_v2_registry_proto_rawDescGZIP(), []int{1}
 }
 
-// BaseSchedule is the base amount of a limit rule (Specification §12.1):
-// base(d) = trunc_p(cycle_amount × decay_numeratorⁿ / (cycle_days ×
-// decay_denominatorⁿ)), n = ⌊(d − origin_day) / cycle_days⌋.
-type BaseSchedule struct {
-	state         protoimpl.MessageState
-	sizeCache     protoimpl.SizeCache
-	unknownFields protoimpl.UnknownFields
-
-	// origin_day is the Unix day the cycle count starts (n = 0).
-	OriginDay uint32 `protobuf:"varint,1,opt,name=origin_day,json=originDay,proto3" json:"origin_day,omitempty"`
-	// cycle_amount is the amount emitted over the first cycle, in base units.
-	CycleAmount string `protobuf:"bytes,2,opt,name=cycle_amount,json=cycleAmount,proto3" json:"cycle_amount,omitempty"`
-	// cycle_days is the length of a cycle in days, at least 1.
-	CycleDays uint32 `protobuf:"varint,3,opt,name=cycle_days,json=cycleDays,proto3" json:"cycle_days,omitempty"`
-	// decay_numerator is the numerator of the factor applied each cycle.
-	DecayNumerator uint64 `protobuf:"varint,4,opt,name=decay_numerator,json=decayNumerator,proto3" json:"decay_numerator,omitempty"`
-	// decay_denominator is the denominator; 0 < numerator <= denominator.
-	DecayDenominator uint64 `protobuf:"varint,5,opt,name=decay_denominator,json=decayDenominator,proto3" json:"decay_denominator,omitempty"`
-}
-
-func (x *BaseSchedule) Reset() {
-	*x = BaseSchedule{}
-	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_registry_proto_msgTypes[0]
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		ms.StoreMessageInfo(mi)
-	}
-}
-
-func (x *BaseSchedule) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*BaseSchedule) ProtoMessage() {}
-
-// Deprecated: Use BaseSchedule.ProtoReflect.Descriptor instead.
-func (*BaseSchedule) Descriptor() ([]byte, []int) {
-	return file_distro_v2_registry_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *BaseSchedule) GetOriginDay() uint32 {
-	if x != nil {
-		return x.OriginDay
-	}
-	return 0
-}
-
-func (x *BaseSchedule) GetCycleAmount() string {
-	if x != nil {
-		return x.CycleAmount
-	}
-	return ""
-}
-
-func (x *BaseSchedule) GetCycleDays() uint32 {
-	if x != nil {
-		return x.CycleDays
-	}
-	return 0
-}
-
-func (x *BaseSchedule) GetDecayNumerator() uint64 {
-	if x != nil {
-		return x.DecayNumerator
-	}
-	return 0
-}
-
-func (x *BaseSchedule) GetDecayDenominator() uint64 {
-	if x != nil {
-		return x.DecayDenominator
-	}
-	return 0
-}
-
-// RewardTypeLimit caps the sum of some reward types' summary totals at
-// trunc_p(allocation × share) (DV2.R38).
-type RewardTypeLimit struct {
-	state         protoimpl.MessageState
-	sizeCache     protoimpl.SizeCache
-	unknownFields protoimpl.UnknownFields
-
-	// id names the limit, e.g. "standard".
-	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// share is the fraction of the allocation, in (0, 1].
-	Share string `protobuf:"bytes,2,opt,name=share,proto3" json:"share,omitempty"`
-	// reward_types are the reward types of this distribution type it caps.
-	RewardTypes []string `protobuf:"bytes,3,rep,name=reward_types,json=rewardTypes,proto3" json:"reward_types,omitempty"`
-}
-
-func (x *RewardTypeLimit) Reset() {
-	*x = RewardTypeLimit{}
-	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_registry_proto_msgTypes[1]
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		ms.StoreMessageInfo(mi)
-	}
-}
-
-func (x *RewardTypeLimit) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RewardTypeLimit) ProtoMessage() {}
-
-// Deprecated: Use RewardTypeLimit.ProtoReflect.Descriptor instead.
-func (*RewardTypeLimit) Descriptor() ([]byte, []int) {
-	return file_distro_v2_registry_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *RewardTypeLimit) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *RewardTypeLimit) GetShare() string {
-	if x != nil {
-		return x.Share
-	}
-	return ""
-}
-
-func (x *RewardTypeLimit) GetRewardTypes() []string {
-	if x != nil {
-		return x.RewardTypes
-	}
-	return nil
-}
-
-// LimitRule is one limit rule of a distribution type. The rule for day d is
-// the type's last rule with from_day <= d (DV2.R36).
-type LimitRule struct {
-	state         protoimpl.MessageState
-	sizeCache     protoimpl.SizeCache
-	unknownFields protoimpl.UnknownFields
-
-	// from_day is the first Unix day the rule applies to.
-	FromDay uint32 `protobuf:"varint,1,opt,name=from_day,json=fromDay,proto3" json:"from_day,omitempty"`
-	// base is the base schedule.
-	Base *BaseSchedule `protobuf:"bytes,2,opt,name=base,proto3" json:"base,omitempty"`
-	// shares are applied in order to the base amount, truncating after each.
-	Shares []string `protobuf:"bytes,3,rep,name=shares,proto3" json:"shares,omitempty"`
-	// reward_type_limits are optional limits within the allocation.
-	RewardTypeLimits []*RewardTypeLimit `protobuf:"bytes,4,rep,name=reward_type_limits,json=rewardTypeLimits,proto3" json:"reward_type_limits,omitempty"`
-}
-
-func (x *LimitRule) Reset() {
-	*x = LimitRule{}
-	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_registry_proto_msgTypes[2]
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		ms.StoreMessageInfo(mi)
-	}
-}
-
-func (x *LimitRule) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LimitRule) ProtoMessage() {}
-
-// Deprecated: Use LimitRule.ProtoReflect.Descriptor instead.
-func (*LimitRule) Descriptor() ([]byte, []int) {
-	return file_distro_v2_registry_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *LimitRule) GetFromDay() uint32 {
-	if x != nil {
-		return x.FromDay
-	}
-	return 0
-}
-
-func (x *LimitRule) GetBase() *BaseSchedule {
-	if x != nil {
-		return x.Base
-	}
-	return nil
-}
-
-func (x *LimitRule) GetShares() []string {
-	if x != nil {
-		return x.Shares
-	}
-	return nil
-}
-
-func (x *LimitRule) GetRewardTypeLimits() []*RewardTypeLimit {
-	if x != nil {
-		return x.RewardTypeLimits
-	}
-	return nil
-}
-
-// DistributionType is a registered distribution type (DV2.F2).
+// DistributionType is a registered distribution type (D-3). Its emission
+// limits are not stored: the network's code supplies them (D-61).
 type DistributionType struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -6774,18 +4508,17 @@ type DistributionType struct {
 	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
 	// start_day is the first Unix day a distribution of this type is created for.
 	StartDay uint32 `protobuf:"varint,3,opt,name=start_day,json=startDay,proto3" json:"start_day,omitempty"`
-	// limit_rules are the type's limit rules, in increasing from_day order.
-	LimitRules []*LimitRule `protobuf:"bytes,4,rep,name=limit_rules,json=limitRules,proto3" json:"limit_rules,omitempty"`
-	// enabled is whether new distributions of the type are created.
-	Enabled bool `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// enabled is whether new distributions of the type are created. A type is
+	// registered enabled; MsgDisableDistributionType turns it off for good.
+	Enabled bool `protobuf:"varint,4,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	// registered_at is the block time of registration.
-	RegisteredAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=registered_at,json=registeredAt,proto3" json:"registered_at,omitempty"`
+	RegisteredAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=registered_at,json=registeredAt,proto3" json:"registered_at,omitempty"`
 }
 
 func (x *DistributionType) Reset() {
 	*x = DistributionType{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_registry_proto_msgTypes[3]
+		mi := &file_distro_v2_registry_proto_msgTypes[0]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -6799,7 +4532,7 @@ func (*DistributionType) ProtoMessage() {}
 
 // Deprecated: Use DistributionType.ProtoReflect.Descriptor instead.
 func (*DistributionType) Descriptor() ([]byte, []int) {
-	return file_distro_v2_registry_proto_rawDescGZIP(), []int{3}
+	return file_distro_v2_registry_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *DistributionType) GetId() string {
@@ -6823,13 +4556,6 @@ func (x *DistributionType) GetStartDay() uint32 {
 	return 0
 }
 
-func (x *DistributionType) GetLimitRules() []*LimitRule {
-	if x != nil {
-		return x.LimitRules
-	}
-	return nil
-}
-
 func (x *DistributionType) GetEnabled() bool {
 	if x != nil {
 		return x.Enabled
@@ -6844,7 +4570,8 @@ func (x *DistributionType) GetRegisteredAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// TypeState is the mutable state of a distribution type (DV2.R25).
+// TypeState is the mutable state of a distribution type: where its walk
+// starts (D-125) and its pause (D-127). Key distribution_type.
 type TypeState struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -6852,22 +4579,28 @@ type TypeState struct {
 
 	// distribution_type is the type's id.
 	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
-	// paused is the type pause flag (MsgPauseDistributionType).
-	Paused bool `protobuf:"varint,2,opt,name=paused,proto3" json:"paused,omitempty"`
-	// paused_at is when the type was paused.
-	PausedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=paused_at,json=pausedAt,proto3" json:"paused_at,omitempty"`
+	// last_finalized_day is the type's last finalized date. It starts at
+	// start_day - 1 and moves forward by one at each finalization. The block
+	// step walks the type's dates from the day after it.
+	LastFinalizedDay uint32 `protobuf:"varint,2,opt,name=last_finalized_day,json=lastFinalizedDay,proto3" json:"last_finalized_day,omitempty"`
+	// paused is whether the type is paused from paused_from_day onward.
+	Paused bool `protobuf:"varint,3,opt,name=paused,proto3" json:"paused,omitempty"`
+	// paused_from_day is the pause's effective date; 0 covers the whole type.
+	// A distribution is paused when paused is set and its day is on or after
+	// this date. Meaningless while paused is false.
+	PausedFromDay uint32 `protobuf:"varint,4,opt,name=paused_from_day,json=pausedFromDay,proto3" json:"paused_from_day,omitempty"`
+	// paused_at is when the pause started or last moved earlier.
+	PausedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=paused_at,json=pausedAt,proto3" json:"paused_at,omitempty"`
+	// paused_by is the pause's signer.
+	PausedBy string `protobuf:"bytes,6,opt,name=paused_by,json=pausedBy,proto3" json:"paused_by,omitempty"`
 	// pause_reason is the reason given with the pause.
-	PauseReason string `protobuf:"bytes,4,opt,name=pause_reason,json=pauseReason,proto3" json:"pause_reason,omitempty"`
-	// resume_not_before is set by a type resume with a delay.
-	ResumeNotBefore *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=resume_not_before,json=resumeNotBefore,proto3" json:"resume_not_before,omitempty"`
-	// stale_count is the number of stale distributions of the type.
-	StaleCount uint64 `protobuf:"varint,6,opt,name=stale_count,json=staleCount,proto3" json:"stale_count,omitempty"`
+	PauseReason string `protobuf:"bytes,7,opt,name=pause_reason,json=pauseReason,proto3" json:"pause_reason,omitempty"`
 }
 
 func (x *TypeState) Reset() {
 	*x = TypeState{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_registry_proto_msgTypes[4]
+		mi := &file_distro_v2_registry_proto_msgTypes[1]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -6881,7 +4614,7 @@ func (*TypeState) ProtoMessage() {}
 
 // Deprecated: Use TypeState.ProtoReflect.Descriptor instead.
 func (*TypeState) Descriptor() ([]byte, []int) {
-	return file_distro_v2_registry_proto_rawDescGZIP(), []int{4}
+	return file_distro_v2_registry_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *TypeState) GetDistributionType() string {
@@ -6891,11 +4624,25 @@ func (x *TypeState) GetDistributionType() string {
 	return ""
 }
 
+func (x *TypeState) GetLastFinalizedDay() uint32 {
+	if x != nil {
+		return x.LastFinalizedDay
+	}
+	return 0
+}
+
 func (x *TypeState) GetPaused() bool {
 	if x != nil {
 		return x.Paused
 	}
 	return false
+}
+
+func (x *TypeState) GetPausedFromDay() uint32 {
+	if x != nil {
+		return x.PausedFromDay
+	}
+	return 0
 }
 
 func (x *TypeState) GetPausedAt() *timestamppb.Timestamp {
@@ -6905,25 +4652,18 @@ func (x *TypeState) GetPausedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *TypeState) GetPausedBy() string {
+	if x != nil {
+		return x.PausedBy
+	}
+	return ""
+}
+
 func (x *TypeState) GetPauseReason() string {
 	if x != nil {
 		return x.PauseReason
 	}
 	return ""
-}
-
-func (x *TypeState) GetResumeNotBefore() *timestamppb.Timestamp {
-	if x != nil {
-		return x.ResumeNotBefore
-	}
-	return nil
-}
-
-func (x *TypeState) GetStaleCount() uint64 {
-	if x != nil {
-		return x.StaleCount
-	}
-	return 0
 }
 
 // MetadataField is one metadata field of a reward type.
@@ -6941,7 +4681,7 @@ type MetadataField struct {
 func (x *MetadataField) Reset() {
 	*x = MetadataField{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_registry_proto_msgTypes[5]
+		mi := &file_distro_v2_registry_proto_msgTypes[2]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -6955,7 +4695,7 @@ func (*MetadataField) ProtoMessage() {}
 
 // Deprecated: Use MetadataField.ProtoReflect.Descriptor instead.
 func (*MetadataField) Descriptor() ([]byte, []int) {
-	return file_distro_v2_registry_proto_rawDescGZIP(), []int{5}
+	return file_distro_v2_registry_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *MetadataField) GetName() string {
@@ -6989,7 +4729,7 @@ type ClaimRule struct {
 func (x *ClaimRule) Reset() {
 	*x = ClaimRule{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_registry_proto_msgTypes[6]
+		mi := &file_distro_v2_registry_proto_msgTypes[3]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -7003,7 +4743,7 @@ func (*ClaimRule) ProtoMessage() {}
 
 // Deprecated: Use ClaimRule.ProtoReflect.Descriptor instead.
 func (*ClaimRule) Descriptor() ([]byte, []int) {
-	return file_distro_v2_registry_proto_rawDescGZIP(), []int{6}
+	return file_distro_v2_registry_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ClaimRule) GetKind() ClaimRuleKind {
@@ -7027,7 +4767,7 @@ func (x *ClaimRule) GetDateField() string {
 	return ""
 }
 
-// RewardType is a registered reward type (DV2.F3).
+// RewardType is a registered reward type (D-4).
 type RewardType struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -7052,7 +4792,7 @@ type RewardType struct {
 func (x *RewardType) Reset() {
 	*x = RewardType{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_registry_proto_msgTypes[7]
+		mi := &file_distro_v2_registry_proto_msgTypes[4]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -7066,7 +4806,7 @@ func (*RewardType) ProtoMessage() {}
 
 // Deprecated: Use RewardType.ProtoReflect.Descriptor instead.
 func (*RewardType) Descriptor() ([]byte, []int) {
-	return file_distro_v2_registry_proto_rawDescGZIP(), []int{7}
+	return file_distro_v2_registry_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *RewardType) GetId() string {
@@ -7118,9 +4858,9 @@ func (x *RewardType) GetRegisteredAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// AlgorithmVersion is a registered algorithm version (DV2.F4). Version N is
-// active from its activation_day until the next version's. It has no status
-// (D-192).
+// AlgorithmVersion is a registered algorithm version (D-82, D-83). Version N
+// is active from its activation_day until the next version's. It has no
+// status.
 type AlgorithmVersion struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -7151,7 +4891,7 @@ type AlgorithmVersion struct {
 func (x *AlgorithmVersion) Reset() {
 	*x = AlgorithmVersion{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_registry_proto_msgTypes[8]
+		mi := &file_distro_v2_registry_proto_msgTypes[5]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -7165,7 +4905,7 @@ func (*AlgorithmVersion) ProtoMessage() {}
 
 // Deprecated: Use AlgorithmVersion.ProtoReflect.Descriptor instead.
 func (*AlgorithmVersion) Descriptor() ([]byte, []int) {
-	return file_distro_v2_registry_proto_rawDescGZIP(), []int{8}
+	return file_distro_v2_registry_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AlgorithmVersion) GetVersion() uint32 {
@@ -7249,175 +4989,132 @@ var file_distro_v2_registry_proto_rawDesc = []byte{
 	0x6f, 0x74, 0x6f, 0x1a, 0x14, 0x67, 0x6f, 0x67, 0x6f, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x2f, 0x67,
 	0x6f, 0x67, 0x6f, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x1f, 0x67, 0x6f, 0x6f, 0x67, 0x6c,
 	0x65, 0x2f, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2f, 0x74, 0x69, 0x6d, 0x65, 0x73,
-	0x74, 0x61, 0x6d, 0x70, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0xf7, 0x01, 0x0a, 0x0c, 0x42,
-	0x61, 0x73, 0x65, 0x53, 0x63, 0x68, 0x65, 0x64, 0x75, 0x6c, 0x65, 0x12, 0x1d, 0x0a, 0x0a, 0x6f,
-	0x72, 0x69, 0x67, 0x69, 0x6e, 0x5f, 0x64, 0x61, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0d, 0x52,
-	0x09, 0x6f, 0x72, 0x69, 0x67, 0x69, 0x6e, 0x44, 0x61, 0x79, 0x12, 0x53, 0x0a, 0x0c, 0x63, 0x79,
-	0x63, 0x6c, 0x65, 0x5f, 0x61, 0x6d, 0x6f, 0x75, 0x6e, 0x74, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09,
-	0x42, 0x30, 0xc8, 0xde, 0x1f, 0x00, 0xda, 0xde, 0x1f, 0x15, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73,
-	0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x49, 0x6e, 0x74, 0xd2,
-	0xb4, 0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x49, 0x6e, 0x74, 0xa8, 0xe7, 0xb0,
-	0x2a, 0x01, 0x52, 0x0b, 0x63, 0x79, 0x63, 0x6c, 0x65, 0x41, 0x6d, 0x6f, 0x75, 0x6e, 0x74, 0x12,
-	0x1d, 0x0a, 0x0a, 0x63, 0x79, 0x63, 0x6c, 0x65, 0x5f, 0x64, 0x61, 0x79, 0x73, 0x18, 0x03, 0x20,
-	0x01, 0x28, 0x0d, 0x52, 0x09, 0x63, 0x79, 0x63, 0x6c, 0x65, 0x44, 0x61, 0x79, 0x73, 0x12, 0x27,
-	0x0a, 0x0f, 0x64, 0x65, 0x63, 0x61, 0x79, 0x5f, 0x6e, 0x75, 0x6d, 0x65, 0x72, 0x61, 0x74, 0x6f,
-	0x72, 0x18, 0x04, 0x20, 0x01, 0x28, 0x04, 0x52, 0x0e, 0x64, 0x65, 0x63, 0x61, 0x79, 0x4e, 0x75,
-	0x6d, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x12, 0x2b, 0x0a, 0x11, 0x64, 0x65, 0x63, 0x61, 0x79,
-	0x5f, 0x64, 0x65, 0x6e, 0x6f, 0x6d, 0x69, 0x6e, 0x61, 0x74, 0x6f, 0x72, 0x18, 0x05, 0x20, 0x01,
-	0x28, 0x04, 0x52, 0x10, 0x64, 0x65, 0x63, 0x61, 0x79, 0x44, 0x65, 0x6e, 0x6f, 0x6d, 0x69, 0x6e,
-	0x61, 0x74, 0x6f, 0x72, 0x22, 0x92, 0x01, 0x0a, 0x0f, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64, 0x54,
-	0x79, 0x70, 0x65, 0x4c, 0x69, 0x6d, 0x69, 0x74, 0x12, 0x0e, 0x0a, 0x02, 0x69, 0x64, 0x18, 0x01,
-	0x20, 0x01, 0x28, 0x09, 0x52, 0x02, 0x69, 0x64, 0x12, 0x4c, 0x0a, 0x05, 0x73, 0x68, 0x61, 0x72,
-	0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x42, 0x36, 0xc8, 0xde, 0x1f, 0x00, 0xda, 0xde, 0x1f,
-	0x1b, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x6d, 0x61,
-	0x74, 0x68, 0x2e, 0x4c, 0x65, 0x67, 0x61, 0x63, 0x79, 0x44, 0x65, 0x63, 0xd2, 0xb4, 0x2d, 0x0a,
-	0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x44, 0x65, 0x63, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52,
-	0x05, 0x73, 0x68, 0x61, 0x72, 0x65, 0x12, 0x21, 0x0a, 0x0c, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64,
-	0x5f, 0x74, 0x79, 0x70, 0x65, 0x73, 0x18, 0x03, 0x20, 0x03, 0x28, 0x09, 0x52, 0x0b, 0x72, 0x65,
-	0x77, 0x61, 0x72, 0x64, 0x54, 0x79, 0x70, 0x65, 0x73, 0x22, 0xf9, 0x01, 0x0a, 0x09, 0x4c, 0x69,
-	0x6d, 0x69, 0x74, 0x52, 0x75, 0x6c, 0x65, 0x12, 0x19, 0x0a, 0x08, 0x66, 0x72, 0x6f, 0x6d, 0x5f,
-	0x64, 0x61, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x07, 0x66, 0x72, 0x6f, 0x6d, 0x44,
-	0x61, 0x79, 0x12, 0x36, 0x0a, 0x04, 0x62, 0x61, 0x73, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0b,
-	0x32, 0x17, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x42, 0x61, 0x73,
-	0x65, 0x53, 0x63, 0x68, 0x65, 0x64, 0x75, 0x6c, 0x65, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8,
-	0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x04, 0x62, 0x61, 0x73, 0x65, 0x12, 0x49, 0x0a, 0x06, 0x73, 0x68,
-	0x61, 0x72, 0x65, 0x73, 0x18, 0x03, 0x20, 0x03, 0x28, 0x09, 0x42, 0x31, 0xc8, 0xde, 0x1f, 0x00,
-	0xda, 0xde, 0x1f, 0x1b, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f,
-	0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x4c, 0x65, 0x67, 0x61, 0x63, 0x79, 0x44, 0x65, 0x63, 0xd2,
-	0xb4, 0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x44, 0x65, 0x63, 0x52, 0x06, 0x73,
-	0x68, 0x61, 0x72, 0x65, 0x73, 0x12, 0x4e, 0x0a, 0x12, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64, 0x5f,
-	0x74, 0x79, 0x70, 0x65, 0x5f, 0x6c, 0x69, 0x6d, 0x69, 0x74, 0x73, 0x18, 0x04, 0x20, 0x03, 0x28,
-	0x0b, 0x32, 0x1a, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x52, 0x65,
-	0x77, 0x61, 0x72, 0x64, 0x54, 0x79, 0x70, 0x65, 0x4c, 0x69, 0x6d, 0x69, 0x74, 0x42, 0x04, 0xc8,
-	0xde, 0x1f, 0x00, 0x52, 0x10, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64, 0x54, 0x79, 0x70, 0x65, 0x4c,
-	0x69, 0x6d, 0x69, 0x74, 0x73, 0x22, 0x88, 0x02, 0x0a, 0x10, 0x44, 0x69, 0x73, 0x74, 0x72, 0x69,
-	0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x12, 0x0e, 0x0a, 0x02, 0x69, 0x64,
-	0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x02, 0x69, 0x64, 0x12, 0x20, 0x0a, 0x0b, 0x64, 0x65,
-	0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52,
-	0x0b, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x12, 0x1b, 0x0a, 0x09,
-	0x73, 0x74, 0x61, 0x72, 0x74, 0x5f, 0x64, 0x61, 0x79, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0d, 0x52,
-	0x08, 0x73, 0x74, 0x61, 0x72, 0x74, 0x44, 0x61, 0x79, 0x12, 0x3b, 0x0a, 0x0b, 0x6c, 0x69, 0x6d,
-	0x69, 0x74, 0x5f, 0x72, 0x75, 0x6c, 0x65, 0x73, 0x18, 0x04, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x14,
-	0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4c, 0x69, 0x6d, 0x69, 0x74,
-	0x52, 0x75, 0x6c, 0x65, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0a, 0x6c, 0x69, 0x6d, 0x69,
-	0x74, 0x52, 0x75, 0x6c, 0x65, 0x73, 0x12, 0x18, 0x0a, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65,
-	0x64, 0x18, 0x05, 0x20, 0x01, 0x28, 0x08, 0x52, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64,
-	0x12, 0x4e, 0x0a, 0x0d, 0x72, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x5f, 0x61,
-	0x74, 0x18, 0x06, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65,
-	0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74,
-	0x61, 0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0,
-	0x2a, 0x01, 0x52, 0x0c, 0x72, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x41, 0x74,
-	0x22, 0xb3, 0x02, 0x0a, 0x09, 0x54, 0x79, 0x70, 0x65, 0x53, 0x74, 0x61, 0x74, 0x65, 0x12, 0x2b,
-	0x0a, 0x11, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x74,
-	0x79, 0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x10, 0x64, 0x69, 0x73, 0x74, 0x72,
-	0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x12, 0x16, 0x0a, 0x06, 0x70,
-	0x61, 0x75, 0x73, 0x65, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x08, 0x52, 0x06, 0x70, 0x61, 0x75,
-	0x73, 0x65, 0x64, 0x12, 0x46, 0x0a, 0x09, 0x70, 0x61, 0x75, 0x73, 0x65, 0x64, 0x5f, 0x61, 0x74,
-	0x18, 0x03, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e,
-	0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61,
-	0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a,
-	0x01, 0x52, 0x08, 0x70, 0x61, 0x75, 0x73, 0x65, 0x64, 0x41, 0x74, 0x12, 0x21, 0x0a, 0x0c, 0x70,
-	0x61, 0x75, 0x73, 0x65, 0x5f, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x18, 0x04, 0x20, 0x01, 0x28,
-	0x09, 0x52, 0x0b, 0x70, 0x61, 0x75, 0x73, 0x65, 0x52, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x12, 0x55,
-	0x0a, 0x11, 0x72, 0x65, 0x73, 0x75, 0x6d, 0x65, 0x5f, 0x6e, 0x6f, 0x74, 0x5f, 0x62, 0x65, 0x66,
-	0x6f, 0x72, 0x65, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67,
-	0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65,
-	0x73, 0x74, 0x61, 0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8,
-	0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x0f, 0x72, 0x65, 0x73, 0x75, 0x6d, 0x65, 0x4e, 0x6f, 0x74, 0x42,
-	0x65, 0x66, 0x6f, 0x72, 0x65, 0x12, 0x1f, 0x0a, 0x0b, 0x73, 0x74, 0x61, 0x6c, 0x65, 0x5f, 0x63,
-	0x6f, 0x75, 0x6e, 0x74, 0x18, 0x06, 0x20, 0x01, 0x28, 0x04, 0x52, 0x0a, 0x73, 0x74, 0x61, 0x6c,
-	0x65, 0x43, 0x6f, 0x75, 0x6e, 0x74, 0x22, 0x55, 0x0a, 0x0d, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61,
-	0x74, 0x61, 0x46, 0x69, 0x65, 0x6c, 0x64, 0x12, 0x12, 0x0a, 0x04, 0x6e, 0x61, 0x6d, 0x65, 0x18,
-	0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x6e, 0x61, 0x6d, 0x65, 0x12, 0x30, 0x0a, 0x04, 0x6b,
-	0x69, 0x6e, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0e, 0x32, 0x1c, 0x2e, 0x64, 0x69, 0x73, 0x74,
-	0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0x46, 0x69,
-	0x65, 0x6c, 0x64, 0x4b, 0x69, 0x6e, 0x64, 0x52, 0x04, 0x6b, 0x69, 0x6e, 0x64, 0x22, 0x7b, 0x0a,
-	0x09, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c, 0x65, 0x12, 0x2c, 0x0a, 0x04, 0x6b, 0x69,
-	0x6e, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0e, 0x32, 0x18, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72,
-	0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c, 0x65, 0x4b, 0x69,
-	0x6e, 0x64, 0x52, 0x04, 0x6b, 0x69, 0x6e, 0x64, 0x12, 0x21, 0x0a, 0x0c, 0x6c, 0x69, 0x63, 0x65,
-	0x6e, 0x73, 0x65, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b,
-	0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x54, 0x79, 0x70, 0x65, 0x12, 0x1d, 0x0a, 0x0a, 0x64,
-	0x61, 0x74, 0x65, 0x5f, 0x66, 0x69, 0x65, 0x6c, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52,
-	0x09, 0x64, 0x61, 0x74, 0x65, 0x46, 0x69, 0x65, 0x6c, 0x64, 0x22, 0xde, 0x02, 0x0a, 0x0a, 0x52,
-	0x65, 0x77, 0x61, 0x72, 0x64, 0x54, 0x79, 0x70, 0x65, 0x12, 0x0e, 0x0a, 0x02, 0x69, 0x64, 0x18,
-	0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x02, 0x69, 0x64, 0x12, 0x2b, 0x0a, 0x11, 0x64, 0x69, 0x73,
-	0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x02,
-	0x20, 0x01, 0x28, 0x09, 0x52, 0x10, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69,
-	0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x12, 0x20, 0x0a, 0x0b, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69,
-	0x70, 0x74, 0x69, 0x6f, 0x6e, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x64, 0x65, 0x73,
-	0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x12, 0x47, 0x0a, 0x0f, 0x6d, 0x65, 0x74, 0x61,
-	0x64, 0x61, 0x74, 0x61, 0x5f, 0x66, 0x69, 0x65, 0x6c, 0x64, 0x73, 0x18, 0x04, 0x20, 0x03, 0x28,
-	0x0b, 0x32, 0x18, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x65,
-	0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0x46, 0x69, 0x65, 0x6c, 0x64, 0x42, 0x04, 0xc8, 0xde, 0x1f,
-	0x00, 0x52, 0x0e, 0x6d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0x46, 0x69, 0x65, 0x6c, 0x64,
-	0x73, 0x12, 0x3e, 0x0a, 0x0a, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x5f, 0x72, 0x75, 0x6c, 0x65, 0x18,
-	0x05, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x14, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76,
-	0x32, 0x2e, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c, 0x65, 0x42, 0x09, 0xc8, 0xde, 0x1f,
-	0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x09, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c,
-	0x65, 0x12, 0x18, 0x0a, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x18, 0x06, 0x20, 0x01,
-	0x28, 0x08, 0x52, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x12, 0x4e, 0x0a, 0x0d, 0x72,
-	0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x5f, 0x61, 0x74, 0x18, 0x07, 0x20, 0x01,
-	0x28, 0x0b, 0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74,
-	0x6f, 0x62, 0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70, 0x42, 0x0d,
-	0xc8, 0xde, 0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x0c, 0x72,
-	0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x41, 0x74, 0x22, 0xb0, 0x03, 0x0a, 0x10,
-	0x41, 0x6c, 0x67, 0x6f, 0x72, 0x69, 0x74, 0x68, 0x6d, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e,
-	0x12, 0x18, 0x0a, 0x07, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28,
-	0x0d, 0x52, 0x07, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x2d, 0x0a, 0x12, 0x63, 0x68,
-	0x61, 0x6e, 0x67, 0x65, 0x5f, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e,
-	0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x11, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x44, 0x65,
-	0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x12, 0x1d, 0x0a, 0x0a, 0x63, 0x68, 0x61,
-	0x6e, 0x67, 0x65, 0x5f, 0x75, 0x72, 0x69, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x09, 0x63,
-	0x68, 0x61, 0x6e, 0x67, 0x65, 0x55, 0x72, 0x69, 0x12, 0x1f, 0x0a, 0x0b, 0x63, 0x68, 0x61, 0x6e,
-	0x67, 0x65, 0x5f, 0x68, 0x61, 0x73, 0x68, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x0a, 0x63,
-	0x68, 0x61, 0x6e, 0x67, 0x65, 0x48, 0x61, 0x73, 0x68, 0x12, 0x21, 0x0a, 0x0c, 0x72, 0x65, 0x6c,
-	0x65, 0x61, 0x73, 0x65, 0x5f, 0x68, 0x61, 0x73, 0x68, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0c, 0x52,
-	0x0b, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x48, 0x61, 0x73, 0x68, 0x12, 0x2a, 0x0a, 0x11,
-	0x74, 0x65, 0x73, 0x74, 0x5f, 0x76, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x5f, 0x72, 0x6f, 0x6f, 0x74,
-	0x73, 0x18, 0x06, 0x20, 0x03, 0x28, 0x0c, 0x52, 0x0f, 0x74, 0x65, 0x73, 0x74, 0x56, 0x65, 0x63,
-	0x74, 0x6f, 0x72, 0x52, 0x6f, 0x6f, 0x74, 0x73, 0x12, 0x1c, 0x0a, 0x09, 0x70, 0x72, 0x65, 0x63,
-	0x69, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x07, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x09, 0x70, 0x72, 0x65,
-	0x63, 0x69, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x25, 0x0a, 0x0e, 0x61, 0x63, 0x74, 0x69, 0x76, 0x61,
-	0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x64, 0x61, 0x79, 0x18, 0x08, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x0d,
-	0x61, 0x63, 0x74, 0x69, 0x76, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x44, 0x61, 0x79, 0x12, 0x2b, 0x0a,
-	0x11, 0x72, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x5f, 0x68, 0x65, 0x69, 0x67,
-	0x68, 0x74, 0x18, 0x09, 0x20, 0x01, 0x28, 0x03, 0x52, 0x10, 0x72, 0x65, 0x67, 0x69, 0x73, 0x74,
-	0x65, 0x72, 0x65, 0x64, 0x48, 0x65, 0x69, 0x67, 0x68, 0x74, 0x12, 0x52, 0x0a, 0x0f, 0x72, 0x65,
-	0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x5f, 0x74, 0x69, 0x6d, 0x65, 0x18, 0x0a, 0x20,
-	0x01, 0x28, 0x0b, 0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f,
-	0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70, 0x42,
-	0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x0e,
-	0x72, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x54, 0x69, 0x6d, 0x65, 0x2a, 0xb6,
-	0x01, 0x0a, 0x11, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0x46, 0x69, 0x65, 0x6c, 0x64,
-	0x4b, 0x69, 0x6e, 0x64, 0x12, 0x23, 0x0a, 0x1f, 0x4d, 0x45, 0x54, 0x41, 0x44, 0x41, 0x54, 0x41,
-	0x5f, 0x46, 0x49, 0x45, 0x4c, 0x44, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x55, 0x4e, 0x53, 0x50,
-	0x45, 0x43, 0x49, 0x46, 0x49, 0x45, 0x44, 0x10, 0x00, 0x12, 0x1c, 0x0a, 0x18, 0x4d, 0x45, 0x54,
-	0x41, 0x44, 0x41, 0x54, 0x41, 0x5f, 0x46, 0x49, 0x45, 0x4c, 0x44, 0x5f, 0x4b, 0x49, 0x4e, 0x44,
-	0x5f, 0x44, 0x41, 0x54, 0x45, 0x10, 0x01, 0x12, 0x1c, 0x0a, 0x18, 0x4d, 0x45, 0x54, 0x41, 0x44,
-	0x41, 0x54, 0x41, 0x5f, 0x46, 0x49, 0x45, 0x4c, 0x44, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x55,
-	0x49, 0x4e, 0x54, 0x10, 0x02, 0x12, 0x1f, 0x0a, 0x1b, 0x4d, 0x45, 0x54, 0x41, 0x44, 0x41, 0x54,
-	0x41, 0x5f, 0x46, 0x49, 0x45, 0x4c, 0x44, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x41, 0x44, 0x44,
-	0x52, 0x45, 0x53, 0x53, 0x10, 0x03, 0x12, 0x1f, 0x0a, 0x1b, 0x4d, 0x45, 0x54, 0x41, 0x44, 0x41,
-	0x54, 0x41, 0x5f, 0x46, 0x49, 0x45, 0x4c, 0x44, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x42, 0x59,
-	0x54, 0x45, 0x53, 0x33, 0x32, 0x10, 0x04, 0x2a, 0x6c, 0x0a, 0x0d, 0x43, 0x6c, 0x61, 0x69, 0x6d,
-	0x52, 0x75, 0x6c, 0x65, 0x4b, 0x69, 0x6e, 0x64, 0x12, 0x1f, 0x0a, 0x1b, 0x43, 0x4c, 0x41, 0x49,
-	0x4d, 0x5f, 0x52, 0x55, 0x4c, 0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x55, 0x4e, 0x53, 0x50,
-	0x45, 0x43, 0x49, 0x46, 0x49, 0x45, 0x44, 0x10, 0x00, 0x12, 0x18, 0x0a, 0x14, 0x43, 0x4c, 0x41,
-	0x49, 0x4d, 0x5f, 0x52, 0x55, 0x4c, 0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x4e, 0x4f, 0x4e,
-	0x45, 0x10, 0x01, 0x12, 0x20, 0x0a, 0x1c, 0x43, 0x4c, 0x41, 0x49, 0x4d, 0x5f, 0x52, 0x55, 0x4c,
-	0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x4c, 0x49, 0x43, 0x45, 0x4e, 0x53, 0x45, 0x5f, 0x48,
-	0x4f, 0x4c, 0x44, 0x10, 0x02, 0x42, 0x9c, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69,
-	0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x42, 0x0d, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x72,
-	0x79, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x37, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62,
-	0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64,
-	0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x64,
-	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x3b, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x76,
-	0x32, 0xa2, 0x02, 0x03, 0x44, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f,
-	0x2e, 0x56, 0x32, 0xca, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0xe2,
-	0x02, 0x15, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0x5c, 0x47, 0x50, 0x42, 0x4d,
-	0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f,
-	0x3a, 0x3a, 0x56, 0x32, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x74, 0x61, 0x6d, 0x70, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0xcb, 0x01, 0x0a, 0x10, 0x44,
+	0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x12,
+	0x0e, 0x0a, 0x02, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x02, 0x69, 0x64, 0x12,
+	0x20, 0x0a, 0x0b, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x18, 0x02,
+	0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f,
+	0x6e, 0x12, 0x1b, 0x0a, 0x09, 0x73, 0x74, 0x61, 0x72, 0x74, 0x5f, 0x64, 0x61, 0x79, 0x18, 0x03,
+	0x20, 0x01, 0x28, 0x0d, 0x52, 0x08, 0x73, 0x74, 0x61, 0x72, 0x74, 0x44, 0x61, 0x79, 0x12, 0x18,
+	0x0a, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x18, 0x04, 0x20, 0x01, 0x28, 0x08, 0x52,
+	0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x12, 0x4e, 0x0a, 0x0d, 0x72, 0x65, 0x67, 0x69,
+	0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x5f, 0x61, 0x74, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0b, 0x32,
+	0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75,
+	0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde, 0x1f,
+	0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x0c, 0x72, 0x65, 0x67, 0x69,
+	0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x41, 0x74, 0x22, 0xc8, 0x02, 0x0a, 0x09, 0x54, 0x79, 0x70,
+	0x65, 0x53, 0x74, 0x61, 0x74, 0x65, 0x12, 0x2b, 0x0a, 0x11, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69,
+	0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28,
+	0x09, 0x52, 0x10, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54,
+	0x79, 0x70, 0x65, 0x12, 0x2c, 0x0a, 0x12, 0x6c, 0x61, 0x73, 0x74, 0x5f, 0x66, 0x69, 0x6e, 0x61,
+	0x6c, 0x69, 0x7a, 0x65, 0x64, 0x5f, 0x64, 0x61, 0x79, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0d, 0x52,
+	0x10, 0x6c, 0x61, 0x73, 0x74, 0x46, 0x69, 0x6e, 0x61, 0x6c, 0x69, 0x7a, 0x65, 0x64, 0x44, 0x61,
+	0x79, 0x12, 0x16, 0x0a, 0x06, 0x70, 0x61, 0x75, 0x73, 0x65, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28,
+	0x08, 0x52, 0x06, 0x70, 0x61, 0x75, 0x73, 0x65, 0x64, 0x12, 0x26, 0x0a, 0x0f, 0x70, 0x61, 0x75,
+	0x73, 0x65, 0x64, 0x5f, 0x66, 0x72, 0x6f, 0x6d, 0x5f, 0x64, 0x61, 0x79, 0x18, 0x04, 0x20, 0x01,
+	0x28, 0x0d, 0x52, 0x0d, 0x70, 0x61, 0x75, 0x73, 0x65, 0x64, 0x46, 0x72, 0x6f, 0x6d, 0x44, 0x61,
+	0x79, 0x12, 0x46, 0x0a, 0x09, 0x70, 0x61, 0x75, 0x73, 0x65, 0x64, 0x5f, 0x61, 0x74, 0x18, 0x05,
+	0x20, 0x01, 0x28, 0x0b, 0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72,
+	0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70,
+	0x42, 0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52,
+	0x08, 0x70, 0x61, 0x75, 0x73, 0x65, 0x64, 0x41, 0x74, 0x12, 0x35, 0x0a, 0x09, 0x70, 0x61, 0x75,
+	0x73, 0x65, 0x64, 0x5f, 0x62, 0x79, 0x18, 0x06, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4,
+	0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73,
+	0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x08, 0x70, 0x61, 0x75, 0x73, 0x65, 0x64, 0x42, 0x79,
+	0x12, 0x21, 0x0a, 0x0c, 0x70, 0x61, 0x75, 0x73, 0x65, 0x5f, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e,
+	0x18, 0x07, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x70, 0x61, 0x75, 0x73, 0x65, 0x52, 0x65, 0x61,
+	0x73, 0x6f, 0x6e, 0x22, 0x55, 0x0a, 0x0d, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0x46,
+	0x69, 0x65, 0x6c, 0x64, 0x12, 0x12, 0x0a, 0x04, 0x6e, 0x61, 0x6d, 0x65, 0x18, 0x01, 0x20, 0x01,
+	0x28, 0x09, 0x52, 0x04, 0x6e, 0x61, 0x6d, 0x65, 0x12, 0x30, 0x0a, 0x04, 0x6b, 0x69, 0x6e, 0x64,
+	0x18, 0x02, 0x20, 0x01, 0x28, 0x0e, 0x32, 0x1c, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
+	0x76, 0x32, 0x2e, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0x46, 0x69, 0x65, 0x6c, 0x64,
+	0x4b, 0x69, 0x6e, 0x64, 0x52, 0x04, 0x6b, 0x69, 0x6e, 0x64, 0x22, 0x7b, 0x0a, 0x09, 0x43, 0x6c,
+	0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c, 0x65, 0x12, 0x2c, 0x0a, 0x04, 0x6b, 0x69, 0x6e, 0x64, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x0e, 0x32, 0x18, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76,
+	0x32, 0x2e, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c, 0x65, 0x4b, 0x69, 0x6e, 0x64, 0x52,
+	0x04, 0x6b, 0x69, 0x6e, 0x64, 0x12, 0x21, 0x0a, 0x0c, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65,
+	0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x6c, 0x69, 0x63,
+	0x65, 0x6e, 0x73, 0x65, 0x54, 0x79, 0x70, 0x65, 0x12, 0x1d, 0x0a, 0x0a, 0x64, 0x61, 0x74, 0x65,
+	0x5f, 0x66, 0x69, 0x65, 0x6c, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x09, 0x64, 0x61,
+	0x74, 0x65, 0x46, 0x69, 0x65, 0x6c, 0x64, 0x22, 0xde, 0x02, 0x0a, 0x0a, 0x52, 0x65, 0x77, 0x61,
+	0x72, 0x64, 0x54, 0x79, 0x70, 0x65, 0x12, 0x0e, 0x0a, 0x02, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01,
+	0x28, 0x09, 0x52, 0x02, 0x69, 0x64, 0x12, 0x2b, 0x0a, 0x11, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69,
+	0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28,
+	0x09, 0x52, 0x10, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54,
+	0x79, 0x70, 0x65, 0x12, 0x20, 0x0a, 0x0b, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69,
+	0x6f, 0x6e, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69,
+	0x70, 0x74, 0x69, 0x6f, 0x6e, 0x12, 0x47, 0x0a, 0x0f, 0x6d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74,
+	0x61, 0x5f, 0x66, 0x69, 0x65, 0x6c, 0x64, 0x73, 0x18, 0x04, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x18,
+	0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x65, 0x74, 0x61, 0x64,
+	0x61, 0x74, 0x61, 0x46, 0x69, 0x65, 0x6c, 0x64, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0e,
+	0x6d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0x46, 0x69, 0x65, 0x6c, 0x64, 0x73, 0x12, 0x3e,
+	0x0a, 0x0a, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x5f, 0x72, 0x75, 0x6c, 0x65, 0x18, 0x05, 0x20, 0x01,
+	0x28, 0x0b, 0x32, 0x14, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x43,
+	0x6c, 0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c, 0x65, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7,
+	0xb0, 0x2a, 0x01, 0x52, 0x09, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c, 0x65, 0x12, 0x18,
+	0x0a, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x18, 0x06, 0x20, 0x01, 0x28, 0x08, 0x52,
+	0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x12, 0x4e, 0x0a, 0x0d, 0x72, 0x65, 0x67, 0x69,
+	0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x5f, 0x61, 0x74, 0x18, 0x07, 0x20, 0x01, 0x28, 0x0b, 0x32,
+	0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75,
+	0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde, 0x1f,
+	0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x0c, 0x72, 0x65, 0x67, 0x69,
+	0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x41, 0x74, 0x22, 0xb0, 0x03, 0x0a, 0x10, 0x41, 0x6c, 0x67,
+	0x6f, 0x72, 0x69, 0x74, 0x68, 0x6d, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x18, 0x0a,
+	0x07, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x07,
+	0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x2d, 0x0a, 0x12, 0x63, 0x68, 0x61, 0x6e, 0x67,
+	0x65, 0x5f, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x18, 0x02, 0x20,
+	0x01, 0x28, 0x09, 0x52, 0x11, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x44, 0x65, 0x73, 0x63, 0x72,
+	0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x12, 0x1d, 0x0a, 0x0a, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65,
+	0x5f, 0x75, 0x72, 0x69, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x09, 0x63, 0x68, 0x61, 0x6e,
+	0x67, 0x65, 0x55, 0x72, 0x69, 0x12, 0x1f, 0x0a, 0x0b, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x5f,
+	0x68, 0x61, 0x73, 0x68, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x0a, 0x63, 0x68, 0x61, 0x6e,
+	0x67, 0x65, 0x48, 0x61, 0x73, 0x68, 0x12, 0x21, 0x0a, 0x0c, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73,
+	0x65, 0x5f, 0x68, 0x61, 0x73, 0x68, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x0b, 0x72, 0x65,
+	0x6c, 0x65, 0x61, 0x73, 0x65, 0x48, 0x61, 0x73, 0x68, 0x12, 0x2a, 0x0a, 0x11, 0x74, 0x65, 0x73,
+	0x74, 0x5f, 0x76, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x5f, 0x72, 0x6f, 0x6f, 0x74, 0x73, 0x18, 0x06,
+	0x20, 0x03, 0x28, 0x0c, 0x52, 0x0f, 0x74, 0x65, 0x73, 0x74, 0x56, 0x65, 0x63, 0x74, 0x6f, 0x72,
+	0x52, 0x6f, 0x6f, 0x74, 0x73, 0x12, 0x1c, 0x0a, 0x09, 0x70, 0x72, 0x65, 0x63, 0x69, 0x73, 0x69,
+	0x6f, 0x6e, 0x18, 0x07, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x09, 0x70, 0x72, 0x65, 0x63, 0x69, 0x73,
+	0x69, 0x6f, 0x6e, 0x12, 0x25, 0x0a, 0x0e, 0x61, 0x63, 0x74, 0x69, 0x76, 0x61, 0x74, 0x69, 0x6f,
+	0x6e, 0x5f, 0x64, 0x61, 0x79, 0x18, 0x08, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x0d, 0x61, 0x63, 0x74,
+	0x69, 0x76, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x44, 0x61, 0x79, 0x12, 0x2b, 0x0a, 0x11, 0x72, 0x65,
+	0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x5f, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x18,
+	0x09, 0x20, 0x01, 0x28, 0x03, 0x52, 0x10, 0x72, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x65,
+	0x64, 0x48, 0x65, 0x69, 0x67, 0x68, 0x74, 0x12, 0x52, 0x0a, 0x0f, 0x72, 0x65, 0x67, 0x69, 0x73,
+	0x74, 0x65, 0x72, 0x65, 0x64, 0x5f, 0x74, 0x69, 0x6d, 0x65, 0x18, 0x0a, 0x20, 0x01, 0x28, 0x0b,
+	0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62,
+	0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde,
+	0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x0e, 0x72, 0x65, 0x67,
+	0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x54, 0x69, 0x6d, 0x65, 0x2a, 0xb6, 0x01, 0x0a, 0x11,
+	0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0x46, 0x69, 0x65, 0x6c, 0x64, 0x4b, 0x69, 0x6e,
+	0x64, 0x12, 0x23, 0x0a, 0x1f, 0x4d, 0x45, 0x54, 0x41, 0x44, 0x41, 0x54, 0x41, 0x5f, 0x46, 0x49,
+	0x45, 0x4c, 0x44, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x55, 0x4e, 0x53, 0x50, 0x45, 0x43, 0x49,
+	0x46, 0x49, 0x45, 0x44, 0x10, 0x00, 0x12, 0x1c, 0x0a, 0x18, 0x4d, 0x45, 0x54, 0x41, 0x44, 0x41,
+	0x54, 0x41, 0x5f, 0x46, 0x49, 0x45, 0x4c, 0x44, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x44, 0x41,
+	0x54, 0x45, 0x10, 0x01, 0x12, 0x1c, 0x0a, 0x18, 0x4d, 0x45, 0x54, 0x41, 0x44, 0x41, 0x54, 0x41,
+	0x5f, 0x46, 0x49, 0x45, 0x4c, 0x44, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x55, 0x49, 0x4e, 0x54,
+	0x10, 0x02, 0x12, 0x1f, 0x0a, 0x1b, 0x4d, 0x45, 0x54, 0x41, 0x44, 0x41, 0x54, 0x41, 0x5f, 0x46,
+	0x49, 0x45, 0x4c, 0x44, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x41, 0x44, 0x44, 0x52, 0x45, 0x53,
+	0x53, 0x10, 0x03, 0x12, 0x1f, 0x0a, 0x1b, 0x4d, 0x45, 0x54, 0x41, 0x44, 0x41, 0x54, 0x41, 0x5f,
+	0x46, 0x49, 0x45, 0x4c, 0x44, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x42, 0x59, 0x54, 0x45, 0x53,
+	0x33, 0x32, 0x10, 0x04, 0x2a, 0x6c, 0x0a, 0x0d, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c,
+	0x65, 0x4b, 0x69, 0x6e, 0x64, 0x12, 0x1f, 0x0a, 0x1b, 0x43, 0x4c, 0x41, 0x49, 0x4d, 0x5f, 0x52,
+	0x55, 0x4c, 0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x55, 0x4e, 0x53, 0x50, 0x45, 0x43, 0x49,
+	0x46, 0x49, 0x45, 0x44, 0x10, 0x00, 0x12, 0x18, 0x0a, 0x14, 0x43, 0x4c, 0x41, 0x49, 0x4d, 0x5f,
+	0x52, 0x55, 0x4c, 0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x4e, 0x4f, 0x4e, 0x45, 0x10, 0x01,
+	0x12, 0x20, 0x0a, 0x1c, 0x43, 0x4c, 0x41, 0x49, 0x4d, 0x5f, 0x52, 0x55, 0x4c, 0x45, 0x5f, 0x4b,
+	0x49, 0x4e, 0x44, 0x5f, 0x4c, 0x49, 0x43, 0x45, 0x4e, 0x53, 0x45, 0x5f, 0x48, 0x4f, 0x4c, 0x44,
+	0x10, 0x02, 0x42, 0x9c, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72,
+	0x6f, 0x2e, 0x76, 0x32, 0x42, 0x0d, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x72, 0x79, 0x50, 0x72,
+	0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x37, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f,
+	0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e,
+	0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x64, 0x69, 0x73, 0x74,
+	0x72, 0x6f, 0x2f, 0x76, 0x32, 0x3b, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02,
+	0x03, 0x44, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32,
+	0xca, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15, 0x44,
+	0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61,
+	0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56,
+	0x32, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -7433,39 +5130,32 @@ func file_distro_v2_registry_proto_rawDescGZIP() []byte {
 }
 
 var file_distro_v2_registry_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_distro_v2_registry_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_distro_v2_registry_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_distro_v2_registry_proto_goTypes = []interface{}{
 	(MetadataFieldKind)(0),        // 0: distro.v2.MetadataFieldKind
 	(ClaimRuleKind)(0),            // 1: distro.v2.ClaimRuleKind
-	(*BaseSchedule)(nil),          // 2: distro.v2.BaseSchedule
-	(*RewardTypeLimit)(nil),       // 3: distro.v2.RewardTypeLimit
-	(*LimitRule)(nil),             // 4: distro.v2.LimitRule
-	(*DistributionType)(nil),      // 5: distro.v2.DistributionType
-	(*TypeState)(nil),             // 6: distro.v2.TypeState
-	(*MetadataField)(nil),         // 7: distro.v2.MetadataField
-	(*ClaimRule)(nil),             // 8: distro.v2.ClaimRule
-	(*RewardType)(nil),            // 9: distro.v2.RewardType
-	(*AlgorithmVersion)(nil),      // 10: distro.v2.AlgorithmVersion
-	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
+	(*DistributionType)(nil),      // 2: distro.v2.DistributionType
+	(*TypeState)(nil),             // 3: distro.v2.TypeState
+	(*MetadataField)(nil),         // 4: distro.v2.MetadataField
+	(*ClaimRule)(nil),             // 5: distro.v2.ClaimRule
+	(*RewardType)(nil),            // 6: distro.v2.RewardType
+	(*AlgorithmVersion)(nil),      // 7: distro.v2.AlgorithmVersion
+	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
 }
 var file_distro_v2_registry_proto_depIdxs = []int32{
-	2,  // 0: distro.v2.LimitRule.base:type_name -> distro.v2.BaseSchedule
-	3,  // 1: distro.v2.LimitRule.reward_type_limits:type_name -> distro.v2.RewardTypeLimit
-	4,  // 2: distro.v2.DistributionType.limit_rules:type_name -> distro.v2.LimitRule
-	11, // 3: distro.v2.DistributionType.registered_at:type_name -> google.protobuf.Timestamp
-	11, // 4: distro.v2.TypeState.paused_at:type_name -> google.protobuf.Timestamp
-	11, // 5: distro.v2.TypeState.resume_not_before:type_name -> google.protobuf.Timestamp
-	0,  // 6: distro.v2.MetadataField.kind:type_name -> distro.v2.MetadataFieldKind
-	1,  // 7: distro.v2.ClaimRule.kind:type_name -> distro.v2.ClaimRuleKind
-	7,  // 8: distro.v2.RewardType.metadata_fields:type_name -> distro.v2.MetadataField
-	8,  // 9: distro.v2.RewardType.claim_rule:type_name -> distro.v2.ClaimRule
-	11, // 10: distro.v2.RewardType.registered_at:type_name -> google.protobuf.Timestamp
-	11, // 11: distro.v2.AlgorithmVersion.registered_time:type_name -> google.protobuf.Timestamp
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	8, // 0: distro.v2.DistributionType.registered_at:type_name -> google.protobuf.Timestamp
+	8, // 1: distro.v2.TypeState.paused_at:type_name -> google.protobuf.Timestamp
+	0, // 2: distro.v2.MetadataField.kind:type_name -> distro.v2.MetadataFieldKind
+	1, // 3: distro.v2.ClaimRule.kind:type_name -> distro.v2.ClaimRuleKind
+	4, // 4: distro.v2.RewardType.metadata_fields:type_name -> distro.v2.MetadataField
+	5, // 5: distro.v2.RewardType.claim_rule:type_name -> distro.v2.ClaimRule
+	8, // 6: distro.v2.RewardType.registered_at:type_name -> google.protobuf.Timestamp
+	8, // 7: distro.v2.AlgorithmVersion.registered_time:type_name -> google.protobuf.Timestamp
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_distro_v2_registry_proto_init() }
@@ -7475,42 +5165,6 @@ func file_distro_v2_registry_proto_init() {
 	}
 	if !protoimpl.UnsafeEnabled {
 		file_distro_v2_registry_proto_msgTypes[0].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*BaseSchedule); i {
-			case 0:
-				return &v.state
-			case 1:
-				return &v.sizeCache
-			case 2:
-				return &v.unknownFields
-			default:
-				return nil
-			}
-		}
-		file_distro_v2_registry_proto_msgTypes[1].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*RewardTypeLimit); i {
-			case 0:
-				return &v.state
-			case 1:
-				return &v.sizeCache
-			case 2:
-				return &v.unknownFields
-			default:
-				return nil
-			}
-		}
-		file_distro_v2_registry_proto_msgTypes[2].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*LimitRule); i {
-			case 0:
-				return &v.state
-			case 1:
-				return &v.sizeCache
-			case 2:
-				return &v.unknownFields
-			default:
-				return nil
-			}
-		}
-		file_distro_v2_registry_proto_msgTypes[3].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*DistributionType); i {
 			case 0:
 				return &v.state
@@ -7522,7 +5176,7 @@ func file_distro_v2_registry_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_registry_proto_msgTypes[4].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_registry_proto_msgTypes[1].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*TypeState); i {
 			case 0:
 				return &v.state
@@ -7534,7 +5188,7 @@ func file_distro_v2_registry_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_registry_proto_msgTypes[5].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_registry_proto_msgTypes[2].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*MetadataField); i {
 			case 0:
 				return &v.state
@@ -7546,7 +5200,7 @@ func file_distro_v2_registry_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_registry_proto_msgTypes[6].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_registry_proto_msgTypes[3].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*ClaimRule); i {
 			case 0:
 				return &v.state
@@ -7558,7 +5212,7 @@ func file_distro_v2_registry_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_registry_proto_msgTypes[7].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_registry_proto_msgTypes[4].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*RewardType); i {
 			case 0:
 				return &v.state
@@ -7570,7 +5224,7 @@ func file_distro_v2_registry_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_registry_proto_msgTypes[8].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_registry_proto_msgTypes[5].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*AlgorithmVersion); i {
 			case 0:
 				return &v.state
@@ -7589,7 +5243,7 @@ func file_distro_v2_registry_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_distro_v2_registry_proto_rawDesc,
 			NumEnums:      2,
-			NumMessages:   9,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

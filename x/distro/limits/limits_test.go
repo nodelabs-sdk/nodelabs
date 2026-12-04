@@ -1,0 +1,347 @@
+package limits_test
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"cosmossdk.io/math"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+func dec(s string) math.LegacyDec { return math.LegacyMustNewDecFromStr(s) }
+func amt(s string) math.Int {
+	v, ok := math.NewIntFromString(s)
+	if !ok {
+		panic(s)
+	}
+	return v
+}
+
+// TSC's schedule, the Technical reference's worked example: origin
+// 2025-03-29 (day 20,176), 10,500,000 TSC per 1,461-day cycle halving, 18
+// decimals, precision 8, an 80/20 split between network and staking, and
+// staking's Standard and Extended limits at 0.50 each.
+func tscBase() limits.Schedule {
+	return limits.Schedule{OriginDay: 20176, CycleAmount: amt("10500000000000000000000000"), CycleDays: 1461, DecayNumerator: 1, DecayDenominator: 2}
+}
+
+func tscRules() limits.Rules {
+	return limits.Rules{BaseDecimals: 18, Types: map[string][]limits.Rule{
+		"network": {{FromDay: 20176, Base: tscBase(), Shares: []math.LegacyDec{dec("0.80")}}},
+		"staking": {{FromDay: 20176, Base: tscBase(), Shares: []math.LegacyDec{dec("0.20")},
+			RewardTypeLimits: []types.RewardTypeLimit{
+				{ID: "standard", Share: dec("0.50"), RewardTypes: []string{"staking.validator", "staking.delegator"}},
+				{ID: "extended", Share: dec("0.50"), RewardTypes: []string{"staking.extended.delegator"}},
+			}}},
+	}}
+}
+
+// TSC's allocation figures reproduce exactly through a LimitRules
+// implementation, including the reward-type limits the module works out from
+// the shares it returns.
+func TestTSCAllocationsThroughLimitRules(t *testing.T) {
+	var lr types.LimitRules = tscRules()
+	require.NoError(t, tscRules().Validate(), "0.80 + 0.20 = 1 passes")
+	ctx := context.Background()
+
+	// Expected values computed independently (exact integers in Python):
+	// 7,186.85831622; 5,749.48665297; 1,437.37166324; 718.68583162.
+	cases := []struct {
+		day                                        uint32
+		base, network, staking, standard, extended string
+	}{
+		{20176, "7186858316220000000000", "5749486652970000000000", "1437371663240000000000", "718685831620000000000", "718685831620000000000"},
+		{21636, "7186858316220000000000", "5749486652970000000000", "1437371663240000000000", "718685831620000000000", "718685831620000000000"}, // last day of cycle 1
+		{21637, "3593429158110000000000", "2874743326480000000000", "718685831620000000000", "359342915810000000000", "359342915810000000000"},  // first halving
+		{23098, "1796714579050000000000", "1437371663240000000000", "359342915810000000000", "179671457900000000000", "179671457900000000000"},
+	}
+	for _, c := range cases {
+		b, err := limits.BaseAmount(tscBase(), c.day, 18, 8)
+		require.NoError(t, err)
+		require.Equal(t, c.base, b.String(), "base day %d", c.day)
+
+		n, err := lr.Allocation(ctx, "network", c.day, 8)
+		require.NoError(t, err)
+		require.Equal(t, c.network, n.String(), "network day %d", c.day)
+
+		s, err := lr.Allocation(ctx, "staking", c.day, 8)
+		require.NoError(t, err)
+		require.Equal(t, c.staking, s.String(), "staking day %d", c.day)
+
+		rtl, err := lr.RewardTypeLimits(ctx, "staking", c.day)
+		require.NoError(t, err)
+		require.Len(t, rtl, 2)
+		standard, err := limits.ApplyShare(s, rtl[0].Share, 18, 8)
+		require.NoError(t, err)
+		extended, err := limits.ApplyShare(s, rtl[1].Share, 18, 8)
+		require.NoError(t, err)
+		require.Equal(t, c.standard, standard.String())
+		require.Equal(t, c.extended, extended.String())
+
+		none, err := lr.RewardTypeLimits(ctx, "network", c.day)
+		require.NoError(t, err)
+		require.Empty(t, none)
+		// Every allocation is a multiple of 10^10 base units: truncated to 8
+		// of 18 decimals.
+		require.NoError(t, types.ValidateAllocation(n, 18, 8))
+		require.NoError(t, types.ValidateAllocation(s, 18, 8))
+	}
+
+	// A third type with 0.10 on the same schedule is rejected.
+	over := tscRules()
+	over.Types["extra"] = []limits.Rule{{FromDay: 20200, Base: tscBase(), Shares: []math.LegacyDec{dec("0.10")}}}
+	require.ErrorIs(t, over.Validate(), types.ErrInvalidLimitRule)
+
+	// A type the rules do not name, and a day before the first rule, are
+	// errors, so registration can refuse them.
+	_, err := lr.Allocation(ctx, "other", 20176, 8)
+	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
+	_, err = lr.Allocation(ctx, "network", 20175, 8)
+	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
+	_, err = lr.RewardTypeLimits(ctx, "other", 20176)
+	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
+}
+
+// Example network B, invented to exercise what TSC does not: 6 decimals,
+// precision 4, a 365-day cycle decaying by 3/4, a type with two shares
+// applied in order, a later rule changing one type's share, and a
+// reward-type limit.
+func bBase() limits.Schedule {
+	return limits.Schedule{OriginDay: 20454, CycleAmount: amt("3333333333333"), CycleDays: 365, DecayNumerator: 3, DecayDenominator: 4}
+}
+
+func bRules() limits.Rules {
+	return limits.Rules{BaseDecimals: 6, Types: map[string][]limits.Rule{
+		"operators": {
+			{FromDay: 20454, Base: bBase(), Shares: []math.LegacyDec{dec("0.6")}},
+			{FromDay: 21000, Base: bBase(), Shares: []math.LegacyDec{dec("0.55")}},
+		},
+		"validators": {
+			{FromDay: 20454, Base: bBase(), Shares: []math.LegacyDec{dec("0.25"), dec("0.8")},
+				RewardTypeLimits: []types.RewardTypeLimit{{ID: "commission", Share: dec("0.7"), RewardTypes: []string{"validators.commission"}}}},
+		},
+		"community": {
+			{FromDay: 20454, Base: bBase(), Shares: []math.LegacyDec{dec("0.15")}},
+		},
+	}}
+}
+
+func TestNetworkBAllocations(t *testing.T) {
+	rules := bRules()
+	require.NoError(t, rules.Validate())
+	ctx := context.Background()
+
+	cases := []struct {
+		day                                                uint32
+		base, operators, validators, commission, community string
+	}{
+		{20454, "9132420000", "5479452000", "1826484000", "1278538800", "1369863000"},
+		{20818, "9132420000", "5479452000", "1826484000", "1278538800", "1369863000"}, // last day of cycle 0
+		{20819, "6849315000", "4109589000", "1369862900", "958904000", "1027397200"},  // cycle 1, before the operators rule from day 21000
+		{21184, "5136986300", "2825342400", "1027397200", "719178000", "770547900"},   // cycle 2, operators at 0.55
+		{20454 + 365*256, "0", "0", "0", "0", "0"},                                    // n >= 256
+	}
+	for _, c := range cases {
+		b, err := limits.BaseAmount(bBase(), c.day, 6, 4)
+		require.NoError(t, err)
+		require.Equal(t, c.base, b.String(), "base day %d", c.day)
+		for id, want := range map[string]string{"operators": c.operators, "validators": c.validators, "community": c.community} {
+			a, err := rules.Allocation(ctx, id, c.day, 4)
+			require.NoError(t, err)
+			require.Equal(t, want, a.String(), "%s day %d", id, c.day)
+			if id == "validators" {
+				rtl, err := rules.RewardTypeLimits(ctx, id, c.day)
+				require.NoError(t, err)
+				commission, err := limits.ApplyShare(a, rtl[0].Share, 6, 4)
+				require.NoError(t, err)
+				require.Equal(t, c.commission, commission.String())
+			}
+		}
+	}
+
+	// Raising community to 0.25 makes 0.6 + 0.2 + 0.25 = 1.05: rejected.
+	over := bRules()
+	over.Types["community"][0].Shares = []math.LegacyDec{dec("0.25")}
+	require.ErrorIs(t, over.Validate(), types.ErrInvalidLimitRule)
+	// Only types on one schedule add up: a type with a different schedule is
+	// independent of the others.
+	other := bRules()
+	other.Types["community"][0].Base.CycleDays = 366
+	other.Types["community"][0].Shares = []math.LegacyDec{dec("1")}
+	require.NoError(t, other.Validate())
+	// The check covers later ranges too: a rule from day 21000 that pushes the
+	// sum over 1 is rejected even though the first range passes.
+	late := bRules()
+	late.Types["operators"][1].Shares = []math.LegacyDec{dec("0.7")}
+	require.ErrorIs(t, late.Validate(), types.ErrInvalidLimitRule)
+}
+
+func TestTruncP(t *testing.T) {
+	v, err := limits.TruncP(amt("123456789").BigInt(), 6, 4)
+	require.NoError(t, err)
+	require.Equal(t, "123456700", v.String())
+	v, err = limits.TruncP(amt("5").BigInt(), 0, 0)
+	require.NoError(t, err)
+	require.Equal(t, "5", v.String())
+	_, err = limits.TruncP(amt("5").BigInt(), 6, 8)
+	require.ErrorIs(t, err, types.ErrInvalidPrecision)
+}
+
+// One test per rule condition.
+func TestRuleValidation(t *testing.T) {
+	good := func() limits.Rule {
+		return limits.Rule{FromDay: 20500, Base: bBase(), Shares: []math.LegacyDec{dec("0.5")},
+			RewardTypeLimits: []types.RewardTypeLimit{
+				{ID: "a", Share: dec("0.6"), RewardTypes: []string{"x.a"}},
+				{ID: "b", Share: dec("0.4"), RewardTypes: []string{"x.b"}},
+			}}
+	}
+	require.NoError(t, limits.ValidateRule(good()))
+	bad := map[string]func(*limits.Rule){
+		"cycle_days < 1":          func(r *limits.Rule) { r.Base.CycleDays = 0 },
+		"decay numerator 0":       func(r *limits.Rule) { r.Base.DecayNumerator = 0 },
+		"numerator > denominator": func(r *limits.Rule) { r.Base.DecayNumerator = 5 },
+		"origin after from_day":   func(r *limits.Rule) { r.Base.OriginDay = 20501 },
+		"no shares":               func(r *limits.Rule) { r.Shares = nil },
+		"share 0":                 func(r *limits.Rule) { r.Shares = []math.LegacyDec{dec("0")} },
+		"share over 1":            func(r *limits.Rule) { r.Shares = []math.LegacyDec{dec("1.000000000000000001")} },
+		"limit shares over 1":     func(r *limits.Rule) { r.RewardTypeLimits[1].Share = dec("0.41") },
+		"overlapping reward types": func(r *limits.Rule) {
+			r.RewardTypeLimits[1].RewardTypes = []string{"x.b", "x.a"}
+		},
+		"limit share 0":   func(r *limits.Rule) { r.RewardTypeLimits[0].Share = dec("0") },
+		"limit id empty":  func(r *limits.Rule) { r.RewardTypeLimits[0].ID = "" },
+		"limit id twice":  func(r *limits.Rule) { r.RewardTypeLimits[1].ID = "a" },
+		"bad reward type": func(r *limits.Rule) { r.RewardTypeLimits[0].RewardTypes = []string{"X"} },
+		"no reward types": func(r *limits.Rule) { r.RewardTypeLimits[0].RewardTypes = nil },
+	}
+	for name, mutate := range bad {
+		r := good()
+		mutate(&r)
+		require.ErrorIs(t, limits.ValidateRule(r), types.ErrInvalidLimitRule, name)
+	}
+	// A share of exactly 1 is valid.
+	r := good()
+	r.Shares = []math.LegacyDec{dec("1")}
+	require.NoError(t, limits.ValidateRule(r))
+
+	// Type-level rules: at least one, increasing from_day.
+	require.ErrorIs(t, limits.ValidateRules(nil), types.ErrInvalidLimitRule)
+	require.ErrorIs(t, limits.ValidateRules([]limits.Rule{good(), good()}), types.ErrInvalidLimitRule)
+	require.NoError(t, limits.ValidateRules([]limits.Rule{good()}))
+}
+
+// The lists the module reads unmetered are bounded.
+func TestListMaximums(t *testing.T) {
+	base := limits.Schedule{OriginDay: 100, CycleAmount: math.NewInt(1_000_000), CycleDays: 365, DecayNumerator: 1, DecayDenominator: 2}
+	rule := func(from uint32) limits.Rule {
+		return limits.Rule{FromDay: from, Shares: []math.LegacyDec{dec("0.5")}, Base: base}
+	}
+	shares := func(n int) limits.Rule {
+		r := rule(100)
+		r.Shares = nil
+		for i := 0; i < n; i++ {
+			r.Shares = append(r.Shares, dec("1"))
+		}
+		return r
+	}
+	require.NoError(t, limits.ValidateRule(shares(limits.MaxSharesPerRule)))
+	require.ErrorIs(t, limits.ValidateRule(shares(limits.MaxSharesPerRule+1)), types.ErrInvalidLimitRule)
+
+	withLimits := func(n int) limits.Rule {
+		r := rule(100)
+		for i := 0; i < n; i++ {
+			r.RewardTypeLimits = append(r.RewardTypeLimits, types.RewardTypeLimit{
+				ID: fmt.Sprintf("l%d", i), Share: dec("0.01"), RewardTypes: []string{fmt.Sprintf("rt.%d", i)},
+			})
+		}
+		return r
+	}
+	require.NoError(t, limits.ValidateRule(withLimits(types.MaxRewardTypeLimits)))
+	require.ErrorIs(t, limits.ValidateRule(withLimits(types.MaxRewardTypeLimits+1)), types.ErrInvalidLimitRule)
+
+	covered := func(n int) limits.Rule {
+		r := rule(100)
+		l := types.RewardTypeLimit{ID: "all", Share: dec("0.5")}
+		for i := 0; i < n; i++ {
+			l.RewardTypes = append(l.RewardTypes, fmt.Sprintf("rt.%d", i))
+		}
+		r.RewardTypeLimits = []types.RewardTypeLimit{l}
+		return r
+	}
+	require.NoError(t, limits.ValidateRule(covered(types.MaxRewardTypesPerLimit)))
+	require.ErrorIs(t, limits.ValidateRule(covered(types.MaxRewardTypesPerLimit+1)), types.ErrInvalidLimitRule)
+
+	longID := rule(100)
+	longID.RewardTypeLimits = []types.RewardTypeLimit{{ID: strings.Repeat("a", types.MaxNameBytes), Share: dec("0.5"), RewardTypes: []string{"rt.0"}}}
+	require.NoError(t, limits.ValidateRule(longID))
+	longID.RewardTypeLimits[0].ID += "a"
+	require.ErrorIs(t, limits.ValidateRule(longID), types.ErrInvalidLimitRule)
+
+	many := func(n int) []limits.Rule {
+		out := make([]limits.Rule, n)
+		for i := range out {
+			out[i] = rule(100 + uint32(i))
+		}
+		return out
+	}
+	require.NoError(t, limits.ValidateRules(many(limits.MaxRulesPerType)))
+	require.ErrorIs(t, limits.ValidateRules(many(limits.MaxRulesPerType+1)), types.ErrInvalidLimitRule)
+}
+
+// With two groups of types over the limit, the error names the same group
+// every time.
+func TestCheckSharesErrorIsStable(t *testing.T) {
+	typ := func(cycle int64) []limits.Rule {
+		return []limits.Rule{{FromDay: 100, Shares: []math.LegacyDec{dec("0.6")},
+			Base: limits.Schedule{OriginDay: 100, CycleAmount: math.NewInt(cycle), CycleDays: 365, DecayNumerator: 1, DecayDenominator: 2}}}
+	}
+	// a1+a2 share one schedule and sum to 1.2; b1+b2 share another and do too.
+	all := map[string][]limits.Rule{"a1": typ(1000), "a2": typ(1000), "b1": typ(2000), "b2": typ(2000)}
+	first := limits.CheckShares(all)
+	require.ErrorIs(t, first, types.ErrInvalidLimitRule)
+	for i := 0; i < 50; i++ {
+		require.EqualError(t, limits.CheckShares(all), first.Error())
+	}
+}
+
+// A schedule or rule that would divide by zero is an error, not a panic, on
+// both entry points: BaseAmount on its own, and Allocation, which validates
+// the whole rule first.
+func TestInvalidScheduleIsAnErrorNotAPanic(t *testing.T) {
+	good := limits.Schedule{OriginDay: 100, CycleAmount: math.NewInt(1_000_000), CycleDays: 365, DecayNumerator: 1, DecayDenominator: 2}
+	_, err := limits.BaseAmount(good, 100, 6, 6)
+	require.NoError(t, err)
+
+	for name, mutate := range map[string]func(*limits.Schedule){
+		"zero cycle days":        func(b *limits.Schedule) { b.CycleDays = 0 },
+		"zero decay denominator": func(b *limits.Schedule) { b.DecayDenominator = 0 },
+		"zero decay numerator":   func(b *limits.Schedule) { b.DecayNumerator = 0 },
+		"nil cycle amount":       func(b *limits.Schedule) { b.CycleAmount = math.Int{} },
+	} {
+		bad := good
+		mutate(&bad)
+		require.NotPanics(t, func() {
+			_, err := limits.BaseAmount(bad, 100, 6, 6)
+			require.ErrorIs(t, err, types.ErrInvalidLimitRule, name)
+		}, name)
+		rule := limits.Rule{FromDay: 100, Shares: []math.LegacyDec{dec("0.5")}, Base: bad}
+		require.NotPanics(t, func() {
+			_, err := limits.Allocation(rule, 100, 6, 6)
+			require.ErrorIs(t, err, types.ErrInvalidLimitRule, name)
+		}, name)
+	}
+
+	// A rule with a nil share is refused before it is multiplied.
+	rule := limits.Rule{FromDay: 100, Shares: []math.LegacyDec{{}}, Base: good}
+	require.NotPanics(t, func() {
+		_, err := limits.Allocation(rule, 100, 6, 6)
+		require.ErrorIs(t, err, types.ErrInvalidLimitRule)
+	})
+}

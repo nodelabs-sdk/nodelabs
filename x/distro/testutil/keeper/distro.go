@@ -2,11 +2,13 @@
 package keeper
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"cosmossdk.io/log"
+	"cosmossdk.io/math"
 	"cosmossdk.io/store"
 	"cosmossdk.io/store/metrics"
 	storetypes "cosmossdk.io/store/types"
@@ -20,22 +22,84 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
 // Fixture is a distro keeper with a fresh authority. No owner is set. Store
-// is the multistore under Ctx, for tests that trace store access.
+// is the multistore under Ctx, for tests that trace store access. Rules is
+// the limit rules the keeper was given; a test may change them.
 type Fixture struct {
 	Keeper    keeper.Keeper
 	Ctx       sdk.Context
 	Authority string
 	Cdc       codec.Codec
 	Store     storetypes.CommitMultiStore
+	Rules     *Rules
 }
 
-// NewFixture builds the fixture.
+// DefaultCycleAmount is the cycle amount of DefaultRule: 365,000 base units
+// over a 365-day cycle, so 1,000 a day in the first cycle at any precision
+// of 0 base decimals.
+var DefaultCycleAmount = math.NewInt(365_000)
+
+// DefaultRule covers every day from 1970-01-02: 1,000 base units a day,
+// halving every 365 days from that origin, with one share of 1.
+func DefaultRule() limits.Rule {
+	return limits.Rule{
+		FromDay: 1,
+		Base: limits.Schedule{
+			OriginDay: 1, CycleAmount: DefaultCycleAmount, CycleDays: 365, DecayNumerator: 1, DecayDenominator: 2,
+		},
+		Shares: []math.LegacyDec{math.LegacyOneDec()},
+	}
+}
+
+// Rules is the fixture's limit rules. A type named in Types uses its rules;
+// every other type uses DefaultRule, unless it is in Uncovered, which no rule
+// covers. BaseDecimals is 0, the default emission setting.
+type Rules struct {
+	limits.Rules
+	Uncovered map[string]bool
+}
+
+var _ types.LimitRules = (*Rules)(nil)
+
+// NewRules returns rules that cover every type with DefaultRule.
+func NewRules() *Rules {
+	return &Rules{Rules: limits.Rules{Types: map[string][]limits.Rule{}}, Uncovered: map[string]bool{}}
+}
+
+func (r *Rules) forType(id string) limits.Rules {
+	if _, ok := r.Types[id]; ok || r.Uncovered[id] {
+		return r.Rules
+	}
+	return limits.Rules{BaseDecimals: r.BaseDecimals, Types: map[string][]limits.Rule{id: {DefaultRule()}}}
+}
+
+// Allocation implements types.LimitRules.
+func (r *Rules) Allocation(ctx context.Context, id string, day, precision uint32) (math.Int, error) {
+	return r.forType(id).Allocation(ctx, id, day, precision)
+}
+
+// RewardTypeLimits implements types.LimitRules.
+func (r *Rules) RewardTypeLimits(ctx context.Context, id string, day uint32) ([]types.RewardTypeLimit, error) {
+	return r.forType(id).RewardTypeLimits(ctx, id, day)
+}
+
+// NewFixture builds the fixture with rules that cover every type.
 func NewFixture(t testing.TB) *Fixture {
+	t.Helper()
+	rules := NewRules()
+	f := NewFixtureWithRules(t, rules)
+	f.Rules = rules
+	return f
+}
+
+// NewFixtureWithRules builds the fixture with the given limit rules, which
+// may be nil. Rules is left nil.
+func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
 	t.Helper()
 	key := storetypes.NewKVStoreKey(types.StoreKey)
 	db := dbm.NewMemDB()
@@ -47,7 +111,7 @@ func NewFixture(t testing.TB) *Fixture {
 	types.RegisterInterfaces(registry)
 	cdc := codec.NewProtoCodec(registry)
 	authority := sample.AccAddress()
-	k := keeper.NewKeeper(cdc, runtime.NewKVStoreService(key), log.NewNopLogger(), authority)
+	k := keeper.NewKeeper(cdc, runtime.NewKVStoreService(key), log.NewNopLogger(), authority, rules)
 	ctx := sdk.NewContext(ms, tmproto.Header{}, false, log.NewNopLogger())
 	return &Fixture{Keeper: k, Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms}
 }

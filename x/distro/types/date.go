@@ -5,10 +5,10 @@ import (
 	"time"
 )
 
-// SecondsPerDay is the length of every Unix day (no leap seconds, D-223).
+// SecondsPerDay is the length of every Unix day (Unix time has no leap seconds).
 const SecondsPerDay = 86400
 
-// DateLayout is the external date form (DV2.R59).
+// DateLayout is the external date form, YYYY-MM-DD.
 const DateLayout = "2006-01-02"
 
 // DayFromDate converts YYYY-MM-DD to a Unix day number (2025-03-29 ↔ 20,176).
@@ -35,7 +35,7 @@ func DateFromDay(day uint32) string {
 }
 
 // DayOf returns the Unix day a time falls in: a time of exactly 00:00:00
-// belongs to the new day (DV2.R46).
+// belongs to the new day.
 func DayOf(t time.Time) int64 {
 	u := t.Unix()
 	d := u / SecondsPerDay

@@ -12,14 +12,30 @@ import (
 // InitGenesis imports the state after the full Validate. Distribution types
 // are written before grants, because scoped grants name them.
 //
-// A genesis that has not run a block yet (no last_snapshot_day) is also
-// checked against the block time: the first block records nothing before the
-// day it runs in (DV2.R50), so a type starting earlier would never get its
-// start-day distribution. This is the rule MsgRegisterDistributionType applies
-// (DV2.R20 AC4); it needs the block time, which Validate does not have.
+// Three checks need more than Validate has. A genesis that has not run a
+// block yet (no last_snapshot_day) is checked against the block time: the
+// first block records nothing before the day it runs in, so a type starting
+// earlier would never get its start-day distribution. This is the rule
+// MsgRegisterDistributionType applies. When any distribution type exists,
+// the network's limit rules must be written for the genesis base_decimals.
+// And every enabled type must be covered by the rules on its start date, as
+// registration requires. The last two need the rules, which the keeper
+// holds.
+//
+// Registration also rejects a reward-type limit naming a reward type of
+// another distribution type. Import does not: a reward type registered
+// after its limit's type may belong to any type, so state the messages
+// allow can hold such a limit, and its export must import. A limit naming
+// another type's reward type never applies, since a distribution's summary
+// only has its own type's reward types.
 func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := gs.Validate(); err != nil {
 		return err
+	}
+	if len(gs.DistributionTypes) > 0 {
+		if err := k.checkRuleDecimals(gs.EmissionSettings.BaseDecimals); err != nil {
+			return err
+		}
 	}
 	if gs.LastSnapshotDay == nil {
 		last, err := k.lastSnapshotDay(ctx)
@@ -62,6 +78,14 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 			return err
 		}
 	}
+	for _, t := range gs.DistributionTypes {
+		if !t.Enabled {
+			continue
+		}
+		if _, _, err := k.allocationFor(ctx, t.Id, t.StartDay); err != nil {
+			return err
+		}
+	}
 	if err := k.Grants.Init(ctx, gs.Grants); err != nil {
 		return err
 	}
@@ -72,11 +96,6 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	}
 	if gs.LastSnapshotDay != nil {
 		if err := k.LastSnapshotDay.Set(ctx, *gs.LastSnapshotDay); err != nil {
-			return err
-		}
-	}
-	if gs.NextDueTime != nil {
-		if err := k.NextDueTime.Set(ctx, *gs.NextDueTime); err != nil {
 			return err
 		}
 	}
@@ -131,11 +150,6 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	}
 	if d, err := k.LastSnapshotDay.Get(ctx); err == nil {
 		gs.LastSnapshotDay = &d
-	} else if !errors.Is(err, collections.ErrNotFound) {
-		return nil, err
-	}
-	if t, err := k.NextDueTime.Get(ctx); err == nil {
-		gs.NextDueTime = &t
 	} else if !errors.Is(err, collections.ErrNotFound) {
 		return nil, err
 	}

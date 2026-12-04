@@ -1,20 +1,17 @@
 package types
 
 // Attribute events: type = the catalogue name in snake_case without the
-// Event prefix, snake_case attribute keys (DV2.R224, D-217). Days are
-// YYYY-MM-DD dates and times RFC 3339 in UTC (DV2.R59, DV2.R226). Access
-// events come from the access library.
+// Event prefix, with snake_case attribute keys. Days are YYYY-MM-DD dates
+// and times RFC 3339 in UTC. Every state change emits an event, whatever its
+// source (D-79); events from the start of a block have no transaction.
+// Access events come from the access library.
 const (
 	// EventTypeParamsUpdated is EventParamsUpdated.
 	EventTypeParamsUpdated = "params_updated"
-	// EventTypeEmissionSettingsUpdated is EventEmissionSettingsUpdated.
-	EventTypeEmissionSettingsUpdated = "emission_settings_updated"
 	// EventTypeDistributionTypeRegistered is EventDistributionTypeRegistered.
 	EventTypeDistributionTypeRegistered = "distribution_type_registered"
 	// EventTypeDistributionTypeUpdated is EventDistributionTypeUpdated.
 	EventTypeDistributionTypeUpdated = "distribution_type_updated"
-	// EventTypeLimitRuleAdded is EventLimitRuleAdded.
-	EventTypeLimitRuleAdded = "limit_rule_added"
 	// EventTypeRewardTypeRegistered is EventRewardTypeRegistered.
 	EventTypeRewardTypeRegistered = "reward_type_registered"
 	// EventTypeRewardTypeUpdated is EventRewardTypeUpdated.
@@ -24,8 +21,11 @@ const (
 	// EventTypeSnapshotRecorded is EventSnapshotRecorded, a block-level event.
 	EventTypeSnapshotRecorded = "snapshot_recorded"
 	// EventTypeDistributionCreated is EventDistributionCreated, a block-level
-	// event.
+	// event: a new distribution, WAITING at round 0, with its allocation.
 	EventTypeDistributionCreated = "distribution_created"
+	// EventTypeDistributionOpened is EventDistributionOpened, a block-level
+	// event: voting opened, with the new round and approve_after.
+	EventTypeDistributionOpened = "distribution_opened"
 
 	// AttributeKeySigner is the message signer.
 	AttributeKeySigner = "signer"
@@ -34,10 +34,6 @@ const (
 	AttributeKeySetting  = "setting"
 	AttributeKeyOldValue = "old_value"
 	AttributeKeyNewValue = "new_value"
-	// AttributeKeySupplyCap is the new supply cap, empty when none.
-	AttributeKeySupplyCap = "supply_cap"
-	// AttributeKeyEmittedBefore is the new emitted_before.
-	AttributeKeyEmittedBefore = "emitted_before"
 	// AttributeKeyID is a registry record's id.
 	AttributeKeyID = "id"
 	// AttributeKeyEnabled is whether a distribution type is enabled, on
@@ -45,8 +41,6 @@ const (
 	AttributeKeyEnabled = "enabled"
 	// AttributeKeyDistributionType is a distribution type's id.
 	AttributeKeyDistributionType = "distribution_type"
-	// AttributeKeyFromDay is a limit rule's first date.
-	AttributeKeyFromDay = "from_day"
 	// AttributeKeyVersion, AttributeKeyActivationDay, AttributeKeyPrecision
 	// and AttributeKeyReleaseHash (hex) describe an algorithm version.
 	AttributeKeyVersion       = "version"
@@ -59,12 +53,11 @@ const (
 	// snapshot's height and time.
 	AttributeKeySnapshotHeight = "snapshot_height"
 	AttributeKeySnapshotTime   = "snapshot_time"
-	// AttributeKeyRound, AttributeKeyStatus, AttributeKeyStale,
-	// AttributeKeyApproveAfter and AttributeKeyAllocation describe a
-	// distribution.
+	// AttributeKeyRound, AttributeKeyStatus, AttributeKeyApproveAfter and
+	// AttributeKeyAllocation describe a distribution. Every event about a
+	// distribution carries its type, day and round.
 	AttributeKeyRound        = "round"
 	AttributeKeyStatus       = "status"
-	AttributeKeyStale        = "stale"
 	AttributeKeyApproveAfter = "approve_after"
 	AttributeKeyAllocation   = "allocation"
 )

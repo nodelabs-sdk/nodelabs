@@ -9,7 +9,7 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
-// ChallengeSubject is what a challenge disputes (DV2.R144).
+// ChallengeSubject is what a challenge disputes (D-57).
 enum ChallengeSubject {
   // CHALLENGE_SUBJECT_UNSPECIFIED is never valid.
   CHALLENGE_SUBJECT_UNSPECIFIED = 0;
@@ -25,7 +25,8 @@ enum ChallengeSubject {
   CHALLENGE_SUBJECT_OTHER = 5;
 }
 
-// ChallengeStatus is a challenge's status (Specification §3.3).
+// ChallengeStatus is a challenge's status (D-53). A ruling cannot be
+// changed (D-56).
 enum ChallengeStatus {
   // CHALLENGE_STATUS_UNSPECIFIED is never valid in state.
   CHALLENGE_STATUS_UNSPECIFIED = 0;
@@ -41,7 +42,7 @@ enum ChallengeStatus {
   CHALLENGE_STATUS_CLOSED = 5;
 }
 
-// EvidenceEntry is one evidence entry; entry 0 is from filing (D-229).
+// EvidenceEntry is one evidence entry; entry 0 is from filing (D-58, D-59).
 message EvidenceEntry {
   // summary is plain text, at most max_evidence_summary_bytes.
   string summary = 1;
@@ -53,7 +54,8 @@ message EvidenceEntry {
   google.protobuf.Timestamp time = 4 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
-// Challenge is a bonded dispute of a distribution (DV2.F12). Key challenge_id.
+// Challenge is a bonded dispute of one distribution (D-42, D-43, D-46). Key
+// challenge_id.
 message Challenge {
   // challenge_id is from ChallengeSeq.
   uint64 challenge_id = 1;
@@ -103,12 +105,12 @@ message Challenge {
   string license_units = 23 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // validator_power is the support total of validator power.
   string validator_power = 24 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // stake is the support total of stake (F-25).
+  // stake is the support total of stake (D-122).
   string stake = 25 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
 // ChallengeSupport is one supporter's support, with the current weights
-// recorded when it was processed (DV2.R151). Key (challenge_id, supporter).
+// recorded when it was processed (D-29). Key (challenge_id, supporter).
 message ChallengeSupport {
   // challenge_id is the challenge.
   uint64 challenge_id = 1;
@@ -118,13 +120,10 @@ message ChallengeSupport {
   string license_units = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // validator_power is the supporter's validator power.
   string validator_power = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // stake is the supporter's stake (F-25).
+  // stake is the supporter's stake (D-122).
   string stake = 5 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // height is when the support was recorded.
   int64 height = 6;
   // time is when the support was recorded.
   google.protobuf.Timestamp time = 7 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // 10-12 reserved for the optional update's snapshot-height weights
-  // (D-235, plan section 4.5).
-  reserved 10 to 12;
 }

@@ -20,7 +20,7 @@ func validParams() types.Params {
 	return p
 }
 
-func valoper(b byte) string { return sdk.ValAddress(make20(b)).String() }
+func acc(b byte) string { return sdk.AccAddress(make20(b)).String() }
 func make20(b byte) []byte {
 	out := make([]byte, 20)
 	out[19] = b
@@ -29,13 +29,14 @@ func make20(b byte) []byte {
 
 func TestDefaultParams(t *testing.T) {
 	require.NoError(t, validParams().Validate())
-	// challenge_bond and reward_denom have no default (Plan §7). Left unset,
-	// the params are valid but the module is not configured.
+	// challenge_bond and reward_denom have no default. Left unset, the
+	// params are valid but the module is not configured.
 	require.NoError(t, types.DefaultParams().Validate())
 	require.False(t, types.DefaultParams().Configured())
 	require.True(t, validParams().Configured())
-	require.Equal(t, "", types.DefaultParams().Owner, "owner empty by default (D-225)")
+	require.Equal(t, "", types.DefaultParams().Owner, "owner empty by default")
 	require.Len(t, types.UintSettings, 20)
+	require.Equal(t, uint32(12), types.DefaultParams().FinalizationCatchupHours)
 }
 
 // TestUintSettingRanges covers each fixed-range setting at both bounds and
@@ -44,9 +45,8 @@ func TestUintSettingRanges(t *testing.T) {
 	for _, r := range types.UintSettings {
 		set := func(v uint32) types.Params {
 			p := validParams()
-			// Keep the two dependent rules satisfiable while testing the bounds.
+			// Keep the dependent rule satisfiable while testing the bounds.
 			p.MinResumeWindowHours = 0
-			p.VoteDailyBackstop = 1000
 			setUint(&p, r.Name, v)
 			require.Equal(t, v, r.Get(p), r.Name)
 			return p
@@ -63,13 +63,14 @@ func TestUintSettingRanges(t *testing.T) {
 func setUint(p *types.Params, name string, v uint32) {
 	m := map[string]*uint32{
 		"voting_period_hours": &p.VotingPeriodHours, "min_voting_margin_minutes": &p.MinVotingMarginMinutes,
-		"catchup_interval_hours": &p.CatchupIntervalHours, "tally_interval_minutes": &p.TallyIntervalMinutes,
+		"catchup_interval_hours": &p.CatchupIntervalHours, "finalization_catchup_hours": &p.FinalizationCatchupHours,
+		"tally_interval_minutes": &p.TallyIntervalMinutes,
 		"challenge_period_hours": &p.ChallengePeriodHours, "max_challenge_extend_hours": &p.MaxChallengeExtendHours,
 		"max_resume_delay_hours": &p.MaxResumeDelayHours, "max_voting_agents": &p.MaxVotingAgents,
 		"grant_daily_quota": &p.GrantDailyQuota, "vote_limit_per_round": &p.VoteLimitPerRound,
 		"max_open_challenges": &p.MaxOpenChallenges, "max_challenges_per_challenger": &p.MaxChallengesPerChallenger,
 		"max_evidence_summary_bytes": &p.MaxEvidenceSummaryBytes, "max_evidence_additions": &p.MaxEvidenceAdditions,
-		"max_reason_bytes": &p.MaxReasonBytes, "self_claim_daily_quota": &p.SelfClaimDailyQuota,
+		"max_reason_bytes":   &p.MaxReasonBytes,
 		"max_claims_per_msg": &p.MaxClaimsPerMsg, "max_accounts_per_admin_msg": &p.MaxAccountsPerAdminMsg,
 		"max_finalizations_per_block": &p.MaxFinalizationsPerBlock, "max_prune_per_block": &p.MaxPrunePerBlock,
 	}
@@ -89,15 +90,6 @@ func TestDependentRanges(t *testing.T) {
 	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams)
 	p.MinResumeWindowHours = 0
 	require.NoError(t, p.Validate())
-
-	// vote_daily_backstop >= vote_limit_per_round, no upper bound given.
-	p = validParams()
-	p.VoteDailyBackstop = p.VoteLimitPerRound
-	require.NoError(t, p.Validate())
-	p.VoteDailyBackstop = p.VoteLimitPerRound - 1
-	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams)
-	p.VoteDailyBackstop = 4_000_000_000
-	require.NoError(t, p.Validate())
 }
 
 func TestGroupThresholds(t *testing.T) {
@@ -114,7 +106,7 @@ func TestGroupThresholds(t *testing.T) {
 			case "validator":
 				p.ValidatorGroup = types.VoterGroup{Enabled: enabled, Threshold: d}
 			case "trusted":
-				p.TrustedValidatorGroup = types.TrustedValidatorGroup{Enabled: enabled, Threshold: d, Validators: []string{valoper(1)}}
+				p.TrustedGroup = types.TrustedGroup{Enabled: enabled, Threshold: d, Members: []string{acc(1)}}
 			case "stakeholder":
 				p.StakeholderGroup = types.VoterGroup{Enabled: enabled, Threshold: d}
 			}
@@ -131,22 +123,27 @@ func TestGroupThresholds(t *testing.T) {
 		require.ErrorIs(t, set(false, "0.4").Validate(), types.ErrInvalidParams, g+" disabled but out of range")
 		require.NoError(t, set(false, "").Validate(), g+" disabled, no threshold")
 	}
-	// The stakeholder group cannot be enabled (DV2.R14).
+	// The stakeholder group cannot be enabled until its tally exists.
 	p := validParams()
 	p.StakeholderGroup = types.VoterGroup{Enabled: true, Threshold: dec("0.7")}
 	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams)
 }
 
-func TestTrustedValidators(t *testing.T) {
+// TestTrustedMembers: the trusted group holds account addresses, unique and
+// canonical, at most MaxTrustedMembers. An enabled group with no members is
+// valid; it is never met (D-7).
+func TestTrustedMembers(t *testing.T) {
 	p := validParams()
-	p.TrustedValidatorGroup = types.TrustedValidatorGroup{Enabled: true, Threshold: dec("1"), Validators: nil}
-	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams, "enabled and empty")
-	p.TrustedValidatorGroup.Validators = []string{valoper(1), valoper(2)}
+	p.TrustedGroup = types.TrustedGroup{Enabled: true, Threshold: dec("1"), Members: nil}
+	require.NoError(t, p.Validate(), "enabled and empty")
+	p.TrustedGroup.Members = []string{acc(1), acc(2)}
 	require.NoError(t, p.Validate())
-	p.TrustedValidatorGroup.Validators = []string{valoper(1), valoper(1)}
+	p.TrustedGroup.Members = []string{acc(1), acc(1)}
 	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams, "duplicate")
-	p.TrustedValidatorGroup.Validators = []string{sdk.AccAddress(make20(1)).String()}
-	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams, "account address, not valoper")
+	p.TrustedGroup.Members = []string{sdk.ValAddress(make20(1)).String()}
+	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams, "validator operator address, not an account")
+	p.TrustedGroup.Members = []string{"nope"}
+	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams, "not an address")
 
 	// The list is bounded, enabled or not.
 	many := func(n int) []string {
@@ -154,15 +151,15 @@ func TestTrustedValidators(t *testing.T) {
 		for i := range out {
 			b := make20(0)
 			b[18], b[19] = byte(i>>8), byte(i)
-			out[i] = sdk.ValAddress(b).String()
+			out[i] = sdk.AccAddress(b).String()
 		}
 		return out
 	}
-	p.TrustedValidatorGroup.Validators = many(types.MaxTrustedValidators)
+	p.TrustedGroup.Members = many(types.MaxTrustedMembers)
 	require.NoError(t, p.Validate())
-	p.TrustedValidatorGroup.Validators = many(types.MaxTrustedValidators + 1)
+	p.TrustedGroup.Members = many(types.MaxTrustedMembers + 1)
 	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams)
-	p.TrustedValidatorGroup.Enabled = false
+	p.TrustedGroup.Enabled = false
 	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams, "disabled but still over the maximum")
 }
 
@@ -181,11 +178,6 @@ func TestOtherSettings(t *testing.T) {
 			p.SlashedBondDestination = types.SlashedBondDestination_SLASHED_BOND_DESTINATION_UNSPECIFIED
 		},
 		"reward denom invalid": func(p *types.Params) { p.RewardDenom = "1x" },
-		"no voter group enabled": func(p *types.Params) {
-			p.LicenseGroup.Enabled = false
-			p.ValidatorGroup.Enabled = false
-			p.TrustedValidatorGroup.Enabled = false
-		},
 	}
 	for name, mutate := range cases {
 		p := validParams()
@@ -227,28 +219,54 @@ func TestUnsetRequiredSettings(t *testing.T) {
 	require.ErrorContains(t, types.DefaultParams().RequireConfigured(), "challenge_bond and reward_denom must be set")
 }
 
-// TestAtLeastOneVoterGroup: any single enabled group is enough, none is not.
-func TestAtLeastOneVoterGroup(t *testing.T) {
+// TestVoterGroupRule is the voter-group rule (D-121): at least one group
+// enabled, and at least one enabled group's threshold above 0.5. It fails
+// with ErrInvalidVoterGroups, checked before the per-group ranges, so a
+// threshold of 0.5 or below on every enabled group is reported as the rule.
+func TestVoterGroupRule(t *testing.T) {
 	off := func() types.Params {
 		p := validParams()
 		p.LicenseGroup.Enabled = false
 		p.ValidatorGroup.Enabled = false
-		p.TrustedValidatorGroup.Enabled = false
+		p.TrustedGroup.Enabled = false
+		p.StakeholderGroup.Enabled = false
 		return p
 	}
-	require.ErrorIs(t, off().Validate(), types.ErrInvalidParams)
+	require.ErrorIs(t, off().Validate(), types.ErrInvalidVoterGroups, "no group enabled")
+	require.ErrorIs(t, types.ValidateVoterGroups(off()), types.ErrInvalidVoterGroups)
 
+	// Every enabled threshold at or below 0.5.
 	p := off()
+	p.LicenseGroup = types.VoterGroup{Enabled: true, Threshold: dec("0.5")}
+	require.ErrorIs(t, p.Validate(), types.ErrInvalidVoterGroups, "only enabled threshold is 0.5")
+	p.ValidatorGroup = types.VoterGroup{Enabled: true, Threshold: dec("0.4")}
+	require.ErrorIs(t, p.Validate(), types.ErrInvalidVoterGroups, "two enabled, neither above 0.5")
+	p = off()
+	p.LicenseGroup = types.VoterGroup{Enabled: true}
+	require.ErrorIs(t, p.Validate(), types.ErrInvalidVoterGroups, "enabled with no threshold")
+	// A disabled group's threshold does not count.
+	p = off()
+	p.LicenseGroup = types.VoterGroup{Enabled: true, Threshold: dec("0.5")}
+	p.ValidatorGroup = types.VoterGroup{Enabled: false, Threshold: dec("0.9")}
+	require.ErrorIs(t, p.Validate(), types.ErrInvalidVoterGroups, "the threshold above 0.5 is on a disabled group")
+
+	// Any single group enabled above 0.5 satisfies it.
+	p = off()
 	p.LicenseGroup.Enabled = true
 	require.NoError(t, p.Validate(), "license only")
-
 	p = off()
 	p.ValidatorGroup.Enabled = true
 	require.NoError(t, p.Validate(), "validator only")
-
 	p = off()
-	p.TrustedValidatorGroup = types.TrustedValidatorGroup{Enabled: true, Threshold: dec("1"), Validators: []string{valoper(1)}}
-	require.NoError(t, p.Validate(), "trusted only")
+	p.TrustedGroup = types.TrustedGroup{Enabled: true, Threshold: dec("1")}
+	require.NoError(t, p.Validate(), "trusted only, even with no members")
+
+	// One enabled group above 0.5 satisfies the rule; another enabled group
+	// out of range is then a range error, not a voter-group error.
+	p = validParams()
+	p.ValidatorGroup.Threshold = dec("0.5")
+	require.NoError(t, types.ValidateVoterGroups(p))
+	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams)
 }
 
 func TestEmissionSettingRanges(t *testing.T) {
@@ -277,9 +295,9 @@ func TestEmissionSettingRanges(t *testing.T) {
 }
 
 func TestActions(t *testing.T) {
-	require.Len(t, types.ValidActions, 15)
-	require.Len(t, types.ScopedActions, 11)
-	require.Len(t, types.UnscopedActions, 4)
+	require.Len(t, types.ValidActions, 11)
+	require.Len(t, types.ScopedActions, 9)
+	require.Len(t, types.UnscopedActions, 2)
 	spec := types.Spec(func(_ context.Context, _ string) (bool, error) { return true, nil })
 	require.NoError(t, spec.Validate())
 	require.True(t, spec.IsUnscoped(types.ActionWalletHold))

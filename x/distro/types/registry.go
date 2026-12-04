@@ -1,35 +1,35 @@
 package types
 
 import (
-	errorsmod "cosmossdk.io/errors"
-
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 )
 
-// MaxPrecision is the largest algorithm-version precision (DV2.R31 AC3).
+// MaxPrecision is the largest algorithm-version precision.
 const MaxPrecision = 18
 
 // Registry validation shared by the messages and genesis, so a record that
 // one path refuses can never enter through the other.
 
-// ValidateDistributionType checks a distribution type on its own: its id
-// (DV2.R20 AC2), its description and its limit rules (DV2.R20 AC5). Whether
-// the module is configured, whether an algorithm version covers start_day and
-// the cross-type check need the rest of the state.
+// ValidateDistributionType checks a distribution type on its own: its id and
+// its description. Whether the module is configured, whether an algorithm
+// version covers start_day and whether the network's limit rules cover the
+// type need the rest of the state.
 func ValidateDistributionType(t DistributionType) error {
 	if err := ValidateDistributionTypeID(t.Id); err != nil {
 		return err
 	}
+	// last_finalized_day starts at the day before start_day, so start_day
+	// is at least 1 (1970-01-02).
+	if t.StartDay == 0 {
+		return ErrInvalidDate.Wrapf("distribution type %q start_day must be after 1970-01-01", t.Id)
+	}
 	if len(t.Description) > MaxDescriptionBytes {
 		return ErrInvalidDistributionType.Wrapf("distribution type %q description is %d bytes, more than %d", t.Id, len(t.Description), MaxDescriptionBytes)
-	}
-	if err := ValidateLimitRules(t.StartDay, t.LimitRules); err != nil {
-		return errorsmod.Wrapf(err, "distribution type %q", t.Id)
 	}
 	return nil
 }
 
-// ValidateRewardType checks a reward type on its own (DV2.R26, DV2.R28).
+// ValidateRewardType checks a reward type on its own (D-4).
 func ValidateRewardType(rt RewardType) error {
 	if err := ValidateRewardTypeID(rt.Id); err != nil {
 		return err
@@ -87,7 +87,7 @@ func validateClaimRule(id string, r ClaimRule, kinds map[string]MetadataFieldKin
 }
 
 // ValidateAlgorithmVersion checks one version on its own: precision 0-18
-// (DV2.R31 AC3) and the bounded text and hash fields.
+// and the bounded text and hash fields.
 func ValidateAlgorithmVersion(v AlgorithmVersion) error {
 	if v.Precision > MaxPrecision {
 		return ErrInvalidPrecision.Wrapf("version %d precision %d outside 0-%d", v.Version, v.Precision, MaxPrecision)
@@ -113,7 +113,7 @@ func ValidateAlgorithmVersion(v AlgorithmVersion) error {
 }
 
 // ValidateAlgorithmVersions checks each version and that versions and
-// activation days strictly increase (DV2.R31).
+// activation days strictly increase (D-82, D-83).
 func ValidateAlgorithmVersions(vs []AlgorithmVersion) error {
 	for i, v := range vs {
 		if err := ValidateAlgorithmVersion(v); err != nil {
@@ -140,30 +140,4 @@ func ValidatePrecisionFits(v AlgorithmVersion, es EmissionSettings) error {
 		return ErrInvalidPrecision.Wrapf("version %d precision %d exceeds base_decimals %d", v.Version, v.Precision, es.BaseDecimals)
 	}
 	return nil
-}
-
-// ToLimitRule converts a rule as a message carries it, with YYYY-MM-DD dates,
-// to the stored form. A malformed date is ErrInvalidDate (DV2.R59 AC2). The
-// rule itself is not validated here.
-func (r LimitRuleInput) ToLimitRule() (LimitRule, error) {
-	from, err := DayFromDate(r.FromDay)
-	if err != nil {
-		return LimitRule{}, errorsmod.Wrap(err, "from_day")
-	}
-	origin, err := DayFromDate(r.Base.OriginDay)
-	if err != nil {
-		return LimitRule{}, errorsmod.Wrap(err, "origin_day")
-	}
-	return LimitRule{
-		FromDay: from,
-		Base: BaseSchedule{
-			OriginDay:        origin,
-			CycleAmount:      r.Base.CycleAmount,
-			CycleDays:        r.Base.CycleDays,
-			DecayNumerator:   r.Base.DecayNumerator,
-			DecayDenominator: r.Base.DecayDenominator,
-		},
-		Shares:           r.Shares,
-		RewardTypeLimits: r.RewardTypeLimits,
-	}, nil
 }

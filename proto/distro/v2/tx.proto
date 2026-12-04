@@ -12,15 +12,14 @@ import "google/api/annotations.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
-// Msg is the distro module's Msg service. Stage 1 carries settings,
-// ownership, access and emission settings; stage 2 adds the registries;
-// later stages add their messages.
+// Msg is the distro module's Msg service: settings, ownership, access and
+// the registries. Later stages add their messages.
 service Msg {
   option (cosmos.msg.v1.service) = true;
 
   // UpdateParams replaces every setting except the owner, after validation.
-  // Signer must be the module authority (DV2.R10). The owner is left as it
-  // is stored, whatever the message carries: see SetOwner.
+  // Signer must be the module authority. The owner is left as it is stored,
+  // whatever the message carries: see SetOwner.
   rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/update_params"
@@ -30,7 +29,7 @@ service Msg {
 
   // SetOwner sets or clears the owner. Signer must be the module authority.
   // It is how an owner is first set outside genesis, and how governance
-  // takes the module over (DV2.R8).
+  // takes the module over (D-41, Q-47).
   rpc SetOwner(MsgSetOwner) returns (MsgSetOwnerResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/set_owner"
@@ -39,7 +38,7 @@ service Msg {
   }
 
   // TransferOwnership replaces only the owner. Signer must be the current
-  // owner (DV2.R5).
+  // owner.
   rpc TransferOwnership(MsgTransferOwnership) returns (MsgTransferOwnershipResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/transfer_ownership"
@@ -48,7 +47,7 @@ service Msg {
   }
 
   // GrantAccess merges (action, scope) pairs into a grantee's grants. Signer
-  // must be the owner; rejected while no owner is set (DV2.R2, DV2.R3).
+  // must be the owner; rejected while no owner is set (D-39, D-41).
   rpc GrantAccess(MsgGrantAccess) returns (MsgGrantAccessResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/grant_access"
@@ -57,7 +56,7 @@ service Msg {
   }
 
   // RevokeAccess removes (action, scope) pairs, ignoring pairs not held.
-  // Signer must be the owner (DV2.R4).
+  // Signer must be the owner.
   rpc RevokeAccess(MsgRevokeAccess) returns (MsgRevokeAccessResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/revoke_access"
@@ -65,17 +64,9 @@ service Msg {
     };
   }
 
-  // UpdateEmissionSettings replaces supply_cap and emitted_before. Signer
-  // must be the module authority (DV2.R44).
-  rpc UpdateEmissionSettings(MsgUpdateEmissionSettings) returns (MsgUpdateEmissionSettingsResponse) {
-    option (google.api.http) = {
-      post: "/nodelabs/distro/tx/update_emission_settings"
-      body: "*"
-    };
-  }
-
   // RegisterDistributionType creates a distribution type and its type state
-  // record. Signer must be the module authority (DV2.R20).
+  // record. Signer must be the module authority. The network's limit rules
+  // must cover the type (D-61).
   rpc RegisterDistributionType(MsgRegisterDistributionType) returns (MsgRegisterDistributionTypeResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/register_distribution_type"
@@ -84,8 +75,8 @@ service Msg {
   }
 
   // UpdateDistributionType replaces a type's description. Signer must be the
-  // module authority (DV2.R23). It does not change whether the type is
-  // enabled: see DisableDistributionType.
+  // module authority. It does not change whether the type is enabled: see
+  // DisableDistributionType.
   rpc UpdateDistributionType(MsgUpdateDistributionType) returns (MsgUpdateDistributionTypeResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/update_distribution_type"
@@ -94,8 +85,8 @@ service Msg {
   }
 
   // DisableDistributionType retires a type: it gets no new distributions and
-  // its existing ones continue (DV2.R24). Signer must be the module
-  // authority. A disabled type cannot be enabled again.
+  // its existing ones continue. Signer must be the module authority. A
+  // disabled type cannot be enabled again.
   rpc DisableDistributionType(MsgDisableDistributionType) returns (MsgDisableDistributionTypeResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/disable_distribution_type"
@@ -103,17 +94,8 @@ service Msg {
     };
   }
 
-  // AddLimitRule appends a limit rule to a type. Signer must be the module
-  // authority (DV2.R40).
-  rpc AddLimitRule(MsgAddLimitRule) returns (MsgAddLimitRuleResponse) {
-    option (google.api.http) = {
-      post: "/nodelabs/distro/tx/add_limit_rule"
-      body: "*"
-    };
-  }
-
   // RegisterRewardType creates a reward type for one distribution type.
-  // Signer must be the module authority (DV2.R26).
+  // Signer must be the module authority (D-4).
   rpc RegisterRewardType(MsgRegisterRewardType) returns (MsgRegisterRewardTypeResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/register_reward_type"
@@ -123,7 +105,7 @@ service Msg {
 
   // UpdateRewardType replaces a reward type's description, claim rule and
   // enabled flag; its metadata fields never change. Signer must be the module
-  // authority (DV2.R29).
+  // authority.
   rpc UpdateRewardType(MsgUpdateRewardType) returns (MsgUpdateRewardTypeResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/update_reward_type"
@@ -132,7 +114,7 @@ service Msg {
   }
 
   // RegisterAlgorithmVersion records an algorithm version. Signer must be the
-  // module authority (DV2.R31).
+  // module authority (D-82, D-83).
   rpc RegisterAlgorithmVersion(MsgRegisterAlgorithmVersion) returns (MsgRegisterAlgorithmVersionResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/register_algorithm_version"
@@ -195,7 +177,7 @@ message MsgGrantAccess {
   // grantee is the address receiving the grants.
   string grantee = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // grants are the actions with their scopes. Scoped actions name one or more
-  // registered distribution types; operator.cap.* and wallet.* take none.
+  // registered distribution types; wallet.* take none.
   repeated access.v1.ActionScopes grants = 3 [(gogoproto.nullable) = false];
 }
 
@@ -218,69 +200,6 @@ message MsgRevokeAccess {
 // MsgRevokeAccessResponse is the Msg/RevokeAccess response type.
 message MsgRevokeAccessResponse {}
 
-// MsgUpdateEmissionSettings is the Msg/UpdateEmissionSettings request type.
-// base_decimals is not changed by it (O-49).
-message MsgUpdateEmissionSettings {
-  option (cosmos.msg.v1.signer) = "authority";
-  option (amino.name) = "nodelabs/x/distro/MsgUpdateEmissionSettings";
-
-  // authority is the module authority.
-  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // supply_cap is the new cap; unset removes it.
-  string supply_cap = 2 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = true
-  ];
-  // emitted_before is the new amount emitted outside the module.
-  string emitted_before = 3 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
-}
-
-// MsgUpdateEmissionSettingsResponse is the Msg/UpdateEmissionSettings response type.
-message MsgUpdateEmissionSettingsResponse {}
-
-// BaseScheduleInput is a BaseSchedule as a message carries it: origin_day is
-// a YYYY-MM-DD date (DV2.R59).
-message BaseScheduleInput {
-  // origin_day is the date the cycle count starts (n = 0), YYYY-MM-DD.
-  string origin_day = 1;
-  // cycle_amount is the amount emitted over the first cycle, in base units.
-  string cycle_amount = 2 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
-  // cycle_days is the length of a cycle in days, at least 1.
-  uint32 cycle_days = 3;
-  // decay_numerator is the numerator of the factor applied each cycle.
-  uint64 decay_numerator = 4;
-  // decay_denominator is the denominator; 0 < numerator <= denominator.
-  uint64 decay_denominator = 5;
-}
-
-// LimitRuleInput is a LimitRule as a message carries it: from_day is a
-// YYYY-MM-DD date (DV2.R59). The module stores it as a LimitRule.
-message LimitRuleInput {
-  // from_day is the first date the rule applies to, YYYY-MM-DD.
-  string from_day = 1;
-  // base is the base schedule.
-  BaseScheduleInput base = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // shares are applied in order to the base amount, truncating after each.
-  repeated string shares = 3 [
-    (cosmos_proto.scalar) = "cosmos.Dec",
-    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
-    (gogoproto.nullable) = false
-  ];
-  // reward_type_limits are optional limits within the allocation.
-  repeated RewardTypeLimit reward_type_limits = 4 [(gogoproto.nullable) = false];
-}
-
 // MsgRegisterDistributionType is the Msg/RegisterDistributionType request type.
 message MsgRegisterDistributionType {
   option (cosmos.msg.v1.signer) = "authority";
@@ -293,12 +212,10 @@ message MsgRegisterDistributionType {
   // description is free text.
   string description = 3;
   // start_day is the first date a distribution of the type is created for,
-  // YYYY-MM-DD. It must be after the last recorded snapshot day, and an
-  // algorithm version must cover it.
+  // YYYY-MM-DD. It must be after the last recorded snapshot day, an
+  // algorithm version must cover it, and the network's limit rules must
+  // cover the type from it.
   string start_day = 4;
-  // limit_rules are the type's limit rules, in increasing from_day order; the
-  // first applies from start_day or earlier.
-  repeated LimitRuleInput limit_rules = 5 [(gogoproto.nullable) = false];
 }
 
 // MsgRegisterDistributionTypeResponse is the Msg/RegisterDistributionType response type.
@@ -315,12 +232,6 @@ message MsgUpdateDistributionType {
   string id = 2;
   // description replaces the description.
   string description = 3;
-
-  // Field 4 was "enabled". A message that replaced the flag along with the
-  // description could disable a type by leaving the field out, and could
-  // re-enable one that was disabled while the message waited to execute.
-  reserved 4;
-  reserved "enabled";
 }
 
 // MsgUpdateDistributionTypeResponse is the Msg/UpdateDistributionType response type.
@@ -344,23 +255,6 @@ message MsgDisableDistributionType {
 
 // MsgDisableDistributionTypeResponse is the Msg/DisableDistributionType response type.
 message MsgDisableDistributionTypeResponse {}
-
-// MsgAddLimitRule is the Msg/AddLimitRule request type.
-message MsgAddLimitRule {
-  option (cosmos.msg.v1.signer) = "authority";
-  option (amino.name) = "nodelabs/x/distro/MsgAddLimitRule";
-
-  // authority is the module authority.
-  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // distribution_type is the type the rule is added to.
-  string distribution_type = 2;
-  // rule applies from its from_day, which must be after the last recorded
-  // snapshot day and after the type's latest rule.
-  LimitRuleInput rule = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-}
-
-// MsgAddLimitRuleResponse is the Msg/AddLimitRule response type.
-message MsgAddLimitRuleResponse {}
 
 // MsgRegisterRewardType is the Msg/RegisterRewardType request type.
 message MsgRegisterRewardType {

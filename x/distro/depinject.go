@@ -11,6 +11,7 @@ import (
 
 	modulev2 "github.com/nodelabs-sdk/nodelabs/api/distro/module/v2"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
 var _ appmodule.AppModule = AppModule{}
@@ -19,7 +20,10 @@ func init() {
 	appmodule.Register(&modulev2.Module{}, appmodule.Provide(ProvideModule))
 }
 
-// ModuleInputs are the depinject inputs. Stage 1 needs no other keeper.
+// ModuleInputs are the depinject inputs. No other keeper is needed yet.
+// LimitRules is the network's emission limits, which the app supplies
+// (D-61, D-62); without it no distribution type can be registered or
+// imported.
 type ModuleInputs struct {
 	depinject.In
 
@@ -27,6 +31,7 @@ type ModuleInputs struct {
 	Cdc          codec.Codec
 	StoreService store.KVStoreService
 	Logger       log.Logger
+	LimitRules   types.LimitRules `optional:"true"`
 }
 
 // ModuleOutputs are the depinject outputs.
@@ -37,12 +42,12 @@ type ModuleOutputs struct {
 	Keeper keeper.Keeper
 }
 
-// ProvideModule builds the module with the app's logger and the configured
-// authority. Two gaps in the sibling modules' depinject are not repeated
+// ProvideModule builds the module with the app's logger, the configured
+// authority and the app's limit rules. Two gaps in the sibling modules' depinject are not repeated
 // here: a logger of their own on stderr, which ignores the node's log
 // settings, and in x/license a hard-coded governance address.
 func ProvideModule(in ModuleInputs) ModuleOutputs {
-	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config))
+	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config), in.LimitRules)
 	return ModuleOutputs{Module: NewAppModule(in.Cdc, k), Keeper: k}
 }
 

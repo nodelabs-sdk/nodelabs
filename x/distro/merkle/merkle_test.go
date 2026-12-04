@@ -17,7 +17,7 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle/merkletest"
 )
 
-// TestNoKeeperOrSDKImports keeps the package pure (plan section 4.1): only the
+// TestNoKeeperOrSDKImports keeps the package pure (plan section 5.1): only the
 // standard library and CometBFT's crypto/merkle.
 func TestNoKeeperOrSDKImports(t *testing.T) {
 	files, err := filepath.Glob("*.go")
@@ -202,7 +202,7 @@ func TestRewardsTreeRequiresIndexAtPosition(t *testing.T) {
 	require.ErrorIs(t, err, merkletest.ErrIndexMismatch)
 }
 
-// TestForgedProofs is scenario S-17 at the merkle level, built by hand from the
+// TestForgedProofs is the forged-proof scenario at the merkle level, built by hand from the
 // tree the scenario draws (R = 5).
 func TestForgedProofs(t *testing.T) {
 	leaves := make([]merkle.RewardLeaf, 5)

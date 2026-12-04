@@ -8,7 +8,7 @@ import (
 	"sort"
 )
 
-// Leaf types and format version (DV2.R253). Types 3 and above are reserved.
+// Leaf types and format version (D-74). Types 3 and above are reserved.
 const (
 	LeafTypeReward  uint8 = 1
 	LeafTypeSummary uint8 = 2
@@ -23,10 +23,10 @@ const (
 	SummaryLeafSize   = SummaryLeafFields * WordSize // 352
 )
 
-// RewardLeaf holds the fields of a reward leaf (DV2.R249, Specification
-// §13.3). The leaf type and version are not fields: Encode always writes
+// RewardLeaf holds the fields of a reward leaf (D-74, D-75; Technical
+// reference section 13.3). The leaf type and version are not fields: Encode always writes
 // leaf type 1, format version 1, so a reward leaf can never be built with the
-// summary leaf's type (S-17 case C).
+// summary leaf's type (forged-proof case C).
 type RewardLeaf struct {
 	// ChainIDHash is SHA-256 of the UTF-8 chain ID.
 	ChainIDHash Word
@@ -69,8 +69,8 @@ func (l RewardLeaf) Encode() ([]byte, error) {
 	return concatWords(words[:]), nil
 }
 
-// SummaryLeaf holds the fields of the main summary leaf (DV2.R250,
-// Specification §13.4). Encode always writes leaf type 2, format version 1.
+// SummaryLeaf holds the fields of the main summary leaf (D-76; Technical
+// reference section 13.4). Encode always writes leaf type 2, format version 1.
 type SummaryLeaf struct {
 	// ChainIDHash is SHA-256 of the UTF-8 chain ID.
 	ChainIDHash Word
@@ -120,7 +120,7 @@ func (l SummaryLeaf) Encode() ([]byte, error) {
 
 // MetadataHash returns SHA-256 of the metadata values, each already encoded
 // as a 32-byte field, concatenated in the reward type's registered order; or
-// ZeroWord when there are no values (DV2.R249 field 9).
+// ZeroWord when there are no values (reward leaf field 9).
 func MetadataHash(values []Word) Word {
 	if len(values) == 0 {
 		return ZeroWord
@@ -138,9 +138,9 @@ type RewardTypeTotal struct {
 
 // RewardTypeTotalsHash returns the summary leaf's eighth field: SHA-256 over
 // the (reward type ID ‖ uint256 amount) pairs, or ZeroWord when there are
-// none (DV2.R250, D-220).
+// none (D-76).
 //
-// Sort rule (plan section 4.1, a working decision until the SDK team agrees):
+// Sort rule (plan section 5.5, a working decision until the SDK team agrees):
 // the pairs are sorted by the 32-byte reward type ID, compared as unsigned
 // bytes, most significant byte first, in strictly ascending order. The input
 // may be in any order; the same set of totals always gives the same hash. A

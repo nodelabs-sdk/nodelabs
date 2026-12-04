@@ -9,7 +9,6 @@ import "distro/v2/params.proto";
 import "distro/v2/registry.proto";
 import "distro/v2/vote.proto";
 import "gogoproto/gogo.proto";
-import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
@@ -20,9 +19,9 @@ message LastSnapshotDay {
   uint32 day = 1;
 }
 
-// GenesisState is the distro module's complete genesis state (DV2.R232).
-// Params, grants, emission settings, module totals, the sequences, the
-// block-processing singletons, the registries, snapshots and VOTING
+// GenesisState is the distro module's complete genesis state. Params,
+// grants, emission settings, module totals, the sequences, the
+// block-processing values, the registries, snapshots and WAITING or VOTING
 // distributions are imported and exported; the other lifecycle lists must be
 // empty until the stage that owns them.
 message GenesisState {
@@ -47,42 +46,36 @@ message GenesisState {
   LastBlock last_block = 9;
   // last_snapshot_day is unset until the module's first block.
   LastSnapshotDay last_snapshot_day = 10;
-  // next_due_time is when block work is next due, if known.
-  google.protobuf.Timestamp next_due_time = 11 [(gogoproto.stdtime) = true];
   // snapshots are the snapshot records.
-  repeated Snapshot snapshots = 12 [(gogoproto.nullable) = false];
+  repeated Snapshot snapshots = 11 [(gogoproto.nullable) = false];
   // distributions are every distribution.
-  repeated Distribution distributions = 13 [(gogoproto.nullable) = false];
+  repeated Distribution distributions = 12 [(gogoproto.nullable) = false];
   // distribution_rounds are every round record.
-  repeated DistributionRound distribution_rounds = 14 [(gogoproto.nullable) = false];
+  repeated DistributionRound distribution_rounds = 13 [(gogoproto.nullable) = false];
   // votes are the vote records.
-  repeated Vote votes = 15 [(gogoproto.nullable) = false];
+  repeated Vote votes = 14 [(gogoproto.nullable) = false];
   // root_summaries are the root summaries.
-  repeated RootSummary root_summaries = 16 [(gogoproto.nullable) = false];
+  repeated RootSummary root_summaries = 15 [(gogoproto.nullable) = false];
   // root_tallies are the root tallies.
-  repeated RootTally root_tallies = 17 [(gogoproto.nullable) = false];
+  repeated RootTally root_tallies = 16 [(gogoproto.nullable) = false];
   // vote_counters are the per-round vote counters.
-  repeated VoteCounter vote_counters = 18 [(gogoproto.nullable) = false];
+  repeated VoteCounter vote_counters = 17 [(gogoproto.nullable) = false];
   // vote_limit_raises are the vote-limit raises.
-  repeated VoteLimitRaise vote_limit_raises = 19 [(gogoproto.nullable) = false];
+  repeated VoteLimitRaise vote_limit_raises = 18 [(gogoproto.nullable) = false];
   // voting_agent_grants are every voting-agent grant.
-  repeated VotingAgentGrant voting_agent_grants = 20 [(gogoproto.nullable) = false];
+  repeated VotingAgentGrant voting_agent_grants = 19 [(gogoproto.nullable) = false];
   // grant_seq is the next grant id.
-  uint64 grant_seq = 21;
+  uint64 grant_seq = 20;
   // challenges are every challenge.
-  repeated Challenge challenges = 22 [(gogoproto.nullable) = false];
+  repeated Challenge challenges = 21 [(gogoproto.nullable) = false];
   // challenge_supports are every support record.
-  repeated ChallengeSupport challenge_supports = 23 [(gogoproto.nullable) = false];
+  repeated ChallengeSupport challenge_supports = 22 [(gogoproto.nullable) = false];
   // challenge_seq is the next challenge id.
-  uint64 challenge_seq = 24;
-  // power_caps are the current caps.
-  repeated PowerCap power_caps = 25 [(gogoproto.nullable) = false];
-  // cap_history is the cap history.
-  repeated CapHistoryEntry cap_history = 26 [(gogoproto.nullable) = false];
+  uint64 challenge_seq = 23;
   // wallet_holds are the current wallet holds.
-  repeated WalletHold wallet_holds = 27 [(gogoproto.nullable) = false];
+  repeated WalletHold wallet_holds = 24 [(gogoproto.nullable) = false];
   // wallet_hold_history is the wallet-hold history.
-  repeated WalletHoldHistoryEntry wallet_hold_history = 28 [(gogoproto.nullable) = false];
+  repeated WalletHoldHistoryEntry wallet_hold_history = 25 [(gogoproto.nullable) = false];
   // claim_bitmaps are the claim bitmaps.
-  repeated ClaimBitmapChunk claim_bitmaps = 29 [(gogoproto.nullable) = false];
+  repeated ClaimBitmapChunk claim_bitmaps = 26 [(gogoproto.nullable) = false];
 }

@@ -1,0 +1,61 @@
+package distro_test
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// archivedCitation matches requirement and question ids from the archived
+// specification (DV2.R…, O-, S-, I-, F-25, section marks) and the old
+// "gasless" name. Comments cite current decisions (D-1 to D-133) or describe
+// the rule in words; archived decision numbers start at D-167.
+var archivedCitation = regexp.MustCompile(`DV2\.|\b[OSI]-[0-9]+\b|\bD-(16[7-9]|1[7-9][0-9]|[2-9][0-9]{2})\b|\bF-25\b|§|[Ss]pecification|[Gg]asless`)
+
+// TestNoArchivedCitations fails if a source file of this module, one of its
+// protos, or one of the app's distro files cites an archived requirement.
+// The protos and the app's files are outside this module and are checked
+// when the module is tested inside the repository.
+func TestNoArchivedCitations(t *testing.T) {
+	roots := []string{"."}
+	for _, other := range []string{"../../proto/distro", "../../app/distro_limits.go", "../../app/distro_test.go"} {
+		if _, err := os.Stat(other); err == nil {
+			roots = append(roots, other)
+		}
+	}
+	var found []string
+	for _, root := range roots {
+		require.NoError(t, filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				return nil
+			}
+			ext := filepath.Ext(path)
+			if ext != ".go" && ext != ".proto" && ext != ".py" && ext != ".md" {
+				return nil
+			}
+			if strings.HasSuffix(path, "citations_test.go") {
+				return nil
+			}
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			for i, line := range strings.Split(string(b), "\n") {
+				if archivedCitation.MatchString(line) {
+					found = append(found, path+":"+strconv.Itoa(i+1)+": "+strings.TrimSpace(line))
+				}
+			}
+			return nil
+		}))
+	}
+	require.Empty(t, found, "archived citations:\n%s", strings.Join(found, "\n"))
+}

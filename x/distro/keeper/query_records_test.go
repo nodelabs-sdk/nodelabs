@@ -13,8 +13,8 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// Every stage 2 query, on a chain that has recorded 2026-11-14 to 11-16
-// (DV2.R25, DV2.R30, DV2.R34, DV2.R45, DV2.R49, DV2.R69, DV2.R70).
+// Every registry and record query, on a chain that has recorded 2026-11-14
+// to 11-16.
 func TestRecordQueries(t *testing.T) {
 	f := lifecycle(t)
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
@@ -27,7 +27,7 @@ func TestRecordQueries(t *testing.T) {
 	// One distribution moves on, as a later stage would move it.
 	moved := distributionOf(t, f, "network", "2026-11-14")
 	moved.Status = types.StatusApproved
-	require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, joinKey(moved), moved))
+	setDistribution(t, f, moved)
 	q := queryServer(f)
 
 	dt, err := q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "network"})
@@ -93,6 +93,7 @@ func TestRecordQueries(t *testing.T) {
 	d, err := q.Distribution(f.Ctx, &types.QueryDistributionRequest{DistributionType: "staking", Day: "2026-11-16"})
 	require.NoError(t, err)
 	require.Equal(t, types.StatusVoting, d.Distribution.Status)
+	require.False(t, d.Paused)
 	_, err = q.Distribution(f.Ctx, &types.QueryDistributionRequest{DistributionType: "staking", Day: "2026-11-17"})
 	requireRegistered(t, err, types.ErrDistributionNotFound)
 
@@ -117,7 +118,7 @@ func TestRecordQueries(t *testing.T) {
 	require.Len(t, vd.Distributions, 2)
 	require.Equal(t, "2026-11-15", types.DateFromDay(vd.Distributions[0].Distribution.Day))
 	require.Equal(t, int64(11), vd.Distributions[0].SnapshotHeight)
-	// Paged through the index, one at a time.
+	// Paged one at a time.
 	page, err := q.VotingDistributions(f.Ctx, &types.QueryVotingDistributionsRequest{DistributionType: "network",
 		Pagination: &query.PageRequest{Limit: 1}})
 	require.NoError(t, err)

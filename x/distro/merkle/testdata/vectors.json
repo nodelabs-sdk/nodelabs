@@ -2,10 +2,10 @@
   "format": "distro-v2-merkle-vectors",
   "version": 1,
   "notes": [
-    "Golden vectors for the Distro V2 tree and leaf format (DV2.F22). Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
+    "Golden vectors for the Distro V2 tree and leaf format (Technical reference section 13). Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
     "Hex is lowercase with no 0x prefix. Integers that may exceed 64 bits are decimal strings.",
-    "chain_id, distribution_type and reward_type are UTF-8 strings; the leaf field is SHA-256 of the string (D-213).",
-    "Reward-type totals are hashed as SHA-256 over (reward type ID || uint256 amount) pairs sorted by the 32-byte reward type ID as unsigned bytes, strictly ascending; input order does not matter and a duplicated reward type is an error (plan section 4.1, a working decision until the SDK team agrees).",
+    "chain_id, distribution_type and reward_type are UTF-8 strings; the leaf field is SHA-256 of the string (D-74).",
+    "Reward-type totals are hashed as SHA-256 over (reward type ID || uint256 amount) pairs sorted by the 32-byte reward type ID as unsigned bytes, strictly ascending; input order does not matter and a duplicated reward type is an error (plan section 5.5, a working decision until the SDK team agrees).",
     "Trees follow RFC 6962 as CometBFT crypto/merkle builds them: leaf = SHA-256(0x00||leaf), inner = SHA-256(0x01||left||right), split at the largest power of two below n, empty tree = SHA-256(\"\"). Aunts are listed from the leaf's sibling up to the root's child.",
     "Root = SHA-256(0x02 || summaryRoot || rewardsRoot).",
     "Proof verification takes the position from the reward leaf's index field and the tree size from the stored reward count, never from the proof."
@@ -1832,7 +1832,7 @@
   "forged_proofs": [
     {
       "name": "control: leaf 2 with its valid proof",
-      "scenario": "S-17",
+      "scenario": "forged proof",
       "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
       "reward_count": 5,
       "leaf": {
@@ -1854,7 +1854,7 @@
     },
     {
       "name": "control: leaf 4 with its valid proof",
-      "scenario": "S-17",
+      "scenario": "forged proof",
       "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
       "reward_count": 5,
       "leaf": {
@@ -1874,7 +1874,7 @@
     },
     {
       "name": "A: inner node n23 passed off as a leaf, siblings [n01, h4], claimed at index 1",
-      "scenario": "S-17 A",
+      "scenario": "forged proof A",
       "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
       "reward_count": 5,
       "leaf": {
@@ -1895,7 +1895,7 @@
     },
     {
       "name": "A: inner node n23 passed off as a leaf, siblings [n01, h4], claimed at index 2",
-      "scenario": "S-17 A",
+      "scenario": "forged proof A",
       "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
       "reward_count": 5,
       "leaf": {
@@ -1916,7 +1916,7 @@
     },
     {
       "name": "B: leaf 0 of a 2-leaf tree [n0123, h4] with sibling [h4]; total is the stored 5",
-      "scenario": "S-17 B",
+      "scenario": "forged proof B",
       "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
       "reward_count": 5,
       "leaf": {
@@ -1936,7 +1936,7 @@
     },
     {
       "name": "B: leaf 4 proof replayed with a smaller stored count",
-      "scenario": "S-17 B",
+      "scenario": "forged proof B",
       "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
       "reward_count": 2,
       "leaf": {
@@ -1956,7 +1956,7 @@
     },
     {
       "name": "C: summary leaf's values claimed as reward 0 with the summary leaf's aunts",
-      "scenario": "S-17 C",
+      "scenario": "forged proof C",
       "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
       "reward_count": 5,
       "leaf": {
@@ -1976,7 +1976,7 @@
     },
     {
       "name": "C: summary leaf's values claimed as reward 0 against the summary root",
-      "scenario": "S-17 C",
+      "scenario": "forged proof C",
       "rewards_root": "508925847084f940119f4cc26f8110febf64155530b26ea099dfce4ef9b95f91",
       "reward_count": 2,
       "leaf": {
@@ -1996,7 +1996,7 @@
     },
     {
       "name": "D: valid leaf 2 checked against the joined root",
-      "scenario": "S-17 D",
+      "scenario": "forged proof D",
       "rewards_root": "55dcfa65b872c63647031462727d717f8bb1dd15695f07be819f21b4be2536c5",
       "reward_count": 5,
       "leaf": {
@@ -2018,7 +2018,7 @@
     },
     {
       "name": "D: valid leaf 2 with the summary root appended as a top-level aunt",
-      "scenario": "S-17 D",
+      "scenario": "forged proof D",
       "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
       "reward_count": 5,
       "leaf": {
@@ -2041,7 +2041,7 @@
     },
     {
       "name": "D: valid leaf 2 with the summary root appended, against the joined root",
-      "scenario": "S-17 D",
+      "scenario": "forged proof D",
       "rewards_root": "55dcfa65b872c63647031462727d717f8bb1dd15695f07be819f21b4be2536c5",
       "reward_count": 5,
       "leaf": {
@@ -2064,7 +2064,7 @@
     },
     {
       "name": "E: leaf 2's data replayed at position 3 with position 3's aunts",
-      "scenario": "S-17 E",
+      "scenario": "forged proof E",
       "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
       "reward_count": 5,
       "leaf": {
@@ -2086,7 +2086,7 @@
     },
     {
       "name": "E: leaf 2's data, index 2, with position 3's aunts",
-      "scenario": "S-17 E",
+      "scenario": "forged proof E",
       "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
       "reward_count": 5,
       "leaf": {
@@ -2108,7 +2108,7 @@
     },
     {
       "name": "index equal to the reward count",
-      "scenario": "DV2.R188",
+      "scenario": "index range",
       "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
       "reward_count": 5,
       "leaf": {
@@ -2128,7 +2128,7 @@
     },
     {
       "name": "any claim against an empty rewards subtree",
-      "scenario": "DV2.R188",
+      "scenario": "index range",
       "rewards_root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reward_count": 0,
       "leaf": {
@@ -2146,7 +2146,7 @@
     },
     {
       "name": "amount changed by one base unit",
-      "scenario": "S-17",
+      "scenario": "forged proof",
       "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
       "reward_count": 5,
       "leaf": {

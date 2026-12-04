@@ -63,39 +63,39 @@ type QueryClient interface {
 	Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error)
 	// EmissionSettings queries the emission settings.
 	EmissionSettings(ctx context.Context, in *QueryEmissionSettingsRequest, opts ...grpc.CallOption) (*QueryEmissionSettingsResponse, error)
-	// DistributionType queries one distribution type with its type state
-	// (DV2.R25).
+	// DistributionType queries one distribution type with its type state: the
+	// pause and the last finalized date.
 	DistributionType(ctx context.Context, in *QueryDistributionTypeRequest, opts ...grpc.CallOption) (*QueryDistributionTypeResponse, error)
-	// DistributionTypes queries every distribution type with its type state
-	// (DV2.R25).
+	// DistributionTypes queries every distribution type with its type state.
 	DistributionTypes(ctx context.Context, in *QueryDistributionTypesRequest, opts ...grpc.CallOption) (*QueryDistributionTypesResponse, error)
-	// RewardType queries one reward type (DV2.R30).
+	// RewardType queries one reward type.
 	RewardType(ctx context.Context, in *QueryRewardTypeRequest, opts ...grpc.CallOption) (*QueryRewardTypeResponse, error)
 	// RewardTypes queries the reward types, optionally of one distribution
-	// type (DV2.R30).
+	// type.
 	RewardTypes(ctx context.Context, in *QueryRewardTypesRequest, opts ...grpc.CallOption) (*QueryRewardTypesResponse, error)
-	// AlgorithmVersion queries one algorithm version (DV2.R34).
+	// AlgorithmVersion queries one algorithm version.
 	AlgorithmVersion(ctx context.Context, in *QueryAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionResponse, error)
-	// AlgorithmVersions queries every algorithm version (DV2.R34).
+	// AlgorithmVersions queries every algorithm version.
 	AlgorithmVersions(ctx context.Context, in *QueryAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsResponse, error)
 	// ActiveAlgorithmVersion queries the version active for a day, with its
-	// precision (DV2.R34).
+	// precision (D-82).
 	ActiveAlgorithmVersion(ctx context.Context, in *QueryActiveAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmVersionResponse, error)
-	// Allocation queries an existing distribution's stored allocation, or the
-	// allocation a future day would get under the current rules (DV2.R45).
+	// Allocation queries an existing distribution's stored allocation, or what
+	// a future day would get from the network's limit rules (D-63).
 	Allocation(ctx context.Context, in *QueryAllocationRequest, opts ...grpc.CallOption) (*QueryAllocationResponse, error)
-	// Snapshot queries one day's snapshot record (DV2.R49).
+	// Snapshot queries one day's snapshot record (D-5).
 	Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error)
-	// Snapshots queries the snapshot records, optionally within a day range
-	// (DV2.R49).
+	// Snapshots queries the snapshot records, optionally within a day range.
 	Snapshots(ctx context.Context, in *QuerySnapshotsRequest, opts ...grpc.CallOption) (*QuerySnapshotsResponse, error)
-	// Distribution queries one distribution's full record (DV2.R69).
+	// Distribution queries one distribution's full record, with whether it is
+	// paused, worked out from its type (D-127).
 	Distribution(ctx context.Context, in *QueryDistributionRequest, opts ...grpc.CallOption) (*QueryDistributionResponse, error)
 	// Distributions queries distributions, optionally by type, status and day
-	// range (DV2.R70).
+	// range. A status filter scans the dates; there is no status index
+	// (D-125).
 	Distributions(ctx context.Context, in *QueryDistributionsRequest, opts ...grpc.CallOption) (*QueryDistributionsResponse, error)
 	// VotingDistributions queries every VOTING distribution, optionally of one
-	// type, with its snapshot height (DV2.R70).
+	// type, with its snapshot height and whether it is paused.
 	VotingDistributions(ctx context.Context, in *QueryVotingDistributionsRequest, opts ...grpc.CallOption) (*QueryVotingDistributionsResponse, error)
 }
 
@@ -309,39 +309,39 @@ type QueryServer interface {
 	Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error)
 	// EmissionSettings queries the emission settings.
 	EmissionSettings(context.Context, *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error)
-	// DistributionType queries one distribution type with its type state
-	// (DV2.R25).
+	// DistributionType queries one distribution type with its type state: the
+	// pause and the last finalized date.
 	DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error)
-	// DistributionTypes queries every distribution type with its type state
-	// (DV2.R25).
+	// DistributionTypes queries every distribution type with its type state.
 	DistributionTypes(context.Context, *QueryDistributionTypesRequest) (*QueryDistributionTypesResponse, error)
-	// RewardType queries one reward type (DV2.R30).
+	// RewardType queries one reward type.
 	RewardType(context.Context, *QueryRewardTypeRequest) (*QueryRewardTypeResponse, error)
 	// RewardTypes queries the reward types, optionally of one distribution
-	// type (DV2.R30).
+	// type.
 	RewardTypes(context.Context, *QueryRewardTypesRequest) (*QueryRewardTypesResponse, error)
-	// AlgorithmVersion queries one algorithm version (DV2.R34).
+	// AlgorithmVersion queries one algorithm version.
 	AlgorithmVersion(context.Context, *QueryAlgorithmVersionRequest) (*QueryAlgorithmVersionResponse, error)
-	// AlgorithmVersions queries every algorithm version (DV2.R34).
+	// AlgorithmVersions queries every algorithm version.
 	AlgorithmVersions(context.Context, *QueryAlgorithmVersionsRequest) (*QueryAlgorithmVersionsResponse, error)
 	// ActiveAlgorithmVersion queries the version active for a day, with its
-	// precision (DV2.R34).
+	// precision (D-82).
 	ActiveAlgorithmVersion(context.Context, *QueryActiveAlgorithmVersionRequest) (*QueryActiveAlgorithmVersionResponse, error)
-	// Allocation queries an existing distribution's stored allocation, or the
-	// allocation a future day would get under the current rules (DV2.R45).
+	// Allocation queries an existing distribution's stored allocation, or what
+	// a future day would get from the network's limit rules (D-63).
 	Allocation(context.Context, *QueryAllocationRequest) (*QueryAllocationResponse, error)
-	// Snapshot queries one day's snapshot record (DV2.R49).
+	// Snapshot queries one day's snapshot record (D-5).
 	Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error)
-	// Snapshots queries the snapshot records, optionally within a day range
-	// (DV2.R49).
+	// Snapshots queries the snapshot records, optionally within a day range.
 	Snapshots(context.Context, *QuerySnapshotsRequest) (*QuerySnapshotsResponse, error)
-	// Distribution queries one distribution's full record (DV2.R69).
+	// Distribution queries one distribution's full record, with whether it is
+	// paused, worked out from its type (D-127).
 	Distribution(context.Context, *QueryDistributionRequest) (*QueryDistributionResponse, error)
 	// Distributions queries distributions, optionally by type, status and day
-	// range (DV2.R70).
+	// range. A status filter scans the dates; there is no status index
+	// (D-125).
 	Distributions(context.Context, *QueryDistributionsRequest) (*QueryDistributionsResponse, error)
 	// VotingDistributions queries every VOTING distribution, optionally of one
-	// type, with its snapshot height (DV2.R70).
+	// type, with its snapshot height and whether it is paused.
 	VotingDistributions(context.Context, *QueryVotingDistributionsRequest) (*QueryVotingDistributionsResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }

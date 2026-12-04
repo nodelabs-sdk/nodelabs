@@ -14,31 +14,42 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
+	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// tscRule is TSC's limit rule as a message carries it, with one share.
-func tscRule(from, share string) types.LimitRuleInput {
-	return types.LimitRuleInput{
-		FromDay: from,
-		Base: types.BaseScheduleInput{OriginDay: "2025-03-29", CycleAmount: math.NewIntWithDecimal(10_500_000, 18),
+// tscRule is TSC's limit rule from 2025-03-29 (day 20,176) with one share:
+// 10,500,000 tokens of 18 decimals over each 1,461-day cycle, halving.
+func tscRule(share string) limits.Rule {
+	return limits.Rule{
+		FromDay: 20176,
+		Base: limits.Schedule{OriginDay: 20176, CycleAmount: math.NewIntWithDecimal(10_500_000, 18),
 			CycleDays: 1461, DecayNumerator: 1, DecayDenominator: 2},
 		Shares: []math.LegacyDec{math.LegacyMustNewDecFromStr(share)},
 	}
 }
 
-func registerMsg(f *keepertest.Fixture, id, start, share string) *types.MsgRegisterDistributionType {
-	return &types.MsgRegisterDistributionType{Authority: f.Authority, Id: id, Description: "d", StartDay: start,
-		LimitRules: []types.LimitRuleInput{tscRule(start, share)}}
+func registerMsg(f *keepertest.Fixture, id, start string) *types.MsgRegisterDistributionType {
+	return &types.MsgRegisterDistributionType{Authority: f.Authority, Id: id, Description: "d", StartDay: start}
 }
 
 // configured returns a fixture with params configured, base_decimals 18,
 // version 1 from 2026-11-01 and its first block run on 2026-11-14, so
-// LastSnapshotDay is 2026-11-13. No type is registered.
+// LastSnapshotDay is 2026-11-13. No type is registered. The limit rules give
+// network TSC's 0.8 share and staking its 0.2; any other type gets the
+// fixture's default rule.
 func configured(t *testing.T) *keepertest.Fixture {
-	f := keepertest.NewFixture(t)
+	return configuredWith(t, keepertest.NewFixture(t))
+}
+
+func configuredWith(t *testing.T, f *keepertest.Fixture) *keepertest.Fixture {
+	if f.Rules != nil {
+		f.Rules.BaseDecimals = 18
+		f.Rules.Types["network"] = []limits.Rule{tscRule("0.8")}
+		f.Rules.Types["staking"] = []limits.Rule{tscRule("0.2")}
+	}
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
@@ -48,11 +59,11 @@ func configured(t *testing.T) *keepertest.Fixture {
 	return f
 }
 
-func TestRegisterDistributionType(t *testing.T) { // DV2.R20
+func TestRegisterDistributionType(t *testing.T) {
 	f := configured(t)
 	ms := newMsgServer(f)
 	ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
-	_, err := ms.RegisterDistributionType(ctx, registerMsg(f, "network", "2026-11-14", "0.8"))
+	_, err := ms.RegisterDistributionType(ctx, registerMsg(f, "network", "2026-11-14"))
 	require.NoError(t, err)
 	got, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 	require.NoError(t, err)
@@ -62,69 +73,76 @@ func TestRegisterDistributionType(t *testing.T) { // DV2.R20
 	require.Equal(t, at(t, "2026-11-14T10:00:00Z"), got.RegisteredAt)
 	state, err := f.Keeper.TypeStates.Get(f.Ctx, "network")
 	require.NoError(t, err)
-	require.Equal(t, types.TypeState{DistributionType: "network"}, state)
+	require.Equal(t, types.TypeState{DistributionType: "network", LastFinalizedDay: day(t, "2026-11-14") - 1}, state)
 	ev := eventsOf(ctx, types.EventTypeDistributionTypeRegistered)
 	require.Len(t, ev, 1)
 	require.Equal(t, "network", attr(t, ev[0], types.AttributeKeyID))
 
-	// It gets its start day's distribution at the next midnight.
+	// It gets its start day's distribution at the next midnight, with the
+	// figures from the rules, and it opens in the same block.
 	block(t, f, 101, at(t, "2026-11-15T00:00:01Z"))
-	require.Equal(t, types.StatusVoting, distributionOf(t, f, "network", "2026-11-14").Status)
+	d := distributionOf(t, f, "network", "2026-11-14")
+	require.Equal(t, types.StatusVoting, d.Status)
+	require.True(t, d.Allocation.IsPositive())
 
-	// The TSC split passes the cross-type check; a third type on the same
-	// base does not (DV2.R42).
-	_, err = ms.RegisterDistributionType(f.Ctx, registerMsg(f, "staking", "2026-11-16", "0.2"))
-	require.NoError(t, err)
-	_, err = ms.RegisterDistributionType(f.Ctx, registerMsg(f, "extra", "2026-11-16", "0.1"))
+	// A type the network's rules do not cover is refused.
+	f.Rules.Uncovered["extra"] = true
+	_, err = ms.RegisterDistributionType(f.Ctx, registerMsg(f, "extra", "2026-11-16"))
 	requireRegistered(t, err, types.ErrInvalidLimitRule)
+	_, err = ms.RegisterDistributionType(f.Ctx, registerMsg(f, "staking", "2026-11-16"))
+	require.NoError(t, err)
 }
 
-func TestRegisterDistributionTypeRejections(t *testing.T) { // DV2.R20 AC2-AC5, Q-4
+func TestRegisterDistributionTypeRejections(t *testing.T) {
 	f := configured(t)
 	ms := newMsgServer(f)
-	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14", "0.8"))
+	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
 	require.NoError(t, err)
 
-	noRules := registerMsg(f, "a", "2026-11-14", "0.5")
-	noRules.LimitRules = nil
-	lateRule := registerMsg(f, "a", "2026-11-14", "0.5")
-	lateRule.LimitRules[0].FromDay = "2026-11-15"
-	badShare := registerMsg(f, "a", "2026-11-14", "0.5")
-	badShare.LimitRules[0].Shares = []math.LegacyDec{math.LegacyMustNewDecFromStr("1.5")}
-	badOrigin := registerMsg(f, "a", "2026-11-14", "0.5")
-	badOrigin.LimitRules[0].Base.OriginDay = "2025-3-29"
-	notAuthority := registerMsg(f, "a", "2026-11-14", "0.5")
+	f.Rules.Uncovered["uncovered"] = true
+	late := tscRule("0.1")
+	late.FromDay, late.Base.OriginDay = day(t, "2026-11-15"), day(t, "2026-11-15")
+	f.Rules.Types["late"] = []limits.Rule{late}
+	// Rules written for 17 base decimals give figures not truncated to
+	// precision 8 of the module's 18.
+	f.Rules.Types["untruncated"] = []limits.Rule{tscRule("0.1")}
+	notAuthority := registerMsg(f, "a", "2026-11-14")
 	notAuthority.Authority = sample.AccAddress()
-	longDescription := registerMsg(f, "a", "2026-11-14", "0.5")
+	longDescription := registerMsg(f, "a", "2026-11-14")
 	longDescription.Description = strings.Repeat("x", types.MaxDescriptionBytes+1)
 
 	for name, c := range map[string]struct {
 		msg  *types.MsgRegisterDistributionType
 		want *errorsmod.Error
 	}{
-		"bad id":                 {registerMsg(f, "Network", "2026-11-14", "0.1"), types.ErrInvalidDistributionType},
-		"existing id":            {registerMsg(f, "network", "2026-11-14", "0.1"), types.ErrDistributionTypeExists},
-		"start day recorded":     {registerMsg(f, "a", "2026-11-13", "0.1"), types.ErrInvalidDistributionType},
-		"no rule":                {noRules, types.ErrInvalidLimitRule},
-		"first rule after start": {lateRule, types.ErrInvalidLimitRule},
-		"invalid rule":           {badShare, types.ErrInvalidLimitRule},
-		"malformed start day":    {registerMsg(f, "a", "14-11-2026", "0.1"), types.ErrInvalidDate},
-		"malformed origin day":   {badOrigin, types.ErrInvalidDate},
+		"bad id":                 {registerMsg(f, "Network", "2026-11-14"), types.ErrInvalidDistributionType},
+		"existing id":            {registerMsg(f, "network", "2026-11-14"), types.ErrDistributionTypeExists},
+		"start day recorded":     {registerMsg(f, "a", "2026-11-13"), types.ErrInvalidDistributionType},
+		"not covered":            {registerMsg(f, "uncovered", "2026-11-14"), types.ErrInvalidLimitRule},
+		"first rule after start": {registerMsg(f, "late", "2026-11-14"), types.ErrInvalidLimitRule},
+		"malformed start day":    {registerMsg(f, "a", "14-11-2026"), types.ErrInvalidDate},
+		"start day 1970-01-01":   {registerMsg(f, "a", "1970-01-01"), types.ErrInvalidDate},
 		"not the authority":      {notAuthority, types.ErrUnauthorized},
 		"description too long":   {longDescription, types.ErrInvalidDistributionType},
 	} {
 		_, err := ms.RegisterDistributionType(f.Ctx, c.msg)
 		requireRegistered(t, err, c.want)
-		// ValidateBasic gives the same error where it can tell (DV2.R243).
+		// ValidateBasic gives the same error where it can tell.
 		if vbErr := c.msg.ValidateBasic(); vbErr != nil {
 			require.ErrorIs(t, vbErr, c.want, name)
 		}
 	}
 
-	// Q-4: rejected until an algorithm version covers the start day.
+	f.Rules.BaseDecimals = 17
+	_, err = ms.RegisterDistributionType(f.Ctx, registerMsg(f, "untruncated", "2026-11-14"))
+	requireRegistered(t, err, types.ErrInvalidLimitRule)
+	f.Rules.BaseDecimals = 18
+
+	// Rejected until an algorithm version covers the start day.
 	_, err = ms.RegisterAlgorithmVersion(f.Ctx, &types.MsgRegisterAlgorithmVersion{Authority: f.Authority, Version: 2, Precision: 8, ActivationDay: "2026-11-20"})
 	require.NoError(t, err)
 	g := keepertest.NewFixture(t)
+	g.Rules.BaseDecimals = 18
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
@@ -132,15 +150,20 @@ func TestRegisterDistributionTypeRejections(t *testing.T) { // DV2.R20 AC2-AC5, 
 	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, gs))
 	g.Ctx = block(t, g, 1, at(t, "2026-11-14T10:00:00Z"))
 	gms := newMsgServer(g)
-	_, err = gms.RegisterDistributionType(g.Ctx, registerMsg(g, "network", "2026-11-19", "0.8"))
+	_, err = gms.RegisterDistributionType(g.Ctx, registerMsg(g, "network", "2026-11-19"))
 	requireRegistered(t, err, types.ErrAlgorithmVersionNotFound)
-	_, err = gms.RegisterDistributionType(g.Ctx, registerMsg(g, "network", "2026-11-20", "0.8"))
+	_, err = gms.RegisterDistributionType(g.Ctx, registerMsg(g, "network", "2026-11-20"))
 	require.NoError(t, err)
 
 	// Rejected while the module is not configured.
 	h := keepertest.NewFixture(t)
-	_, err = newMsgServer(h).RegisterDistributionType(h.Ctx, registerMsg(h, "network", "2026-11-14", "0.8"))
+	_, err = newMsgServer(h).RegisterDistributionType(h.Ctx, registerMsg(h, "network", "2026-11-14"))
 	requireRegistered(t, err, types.ErrInvalidParams)
+
+	// Rejected when the app supplied no limit rules.
+	n := configuredWith(t, keepertest.NewFixtureWithRules(t, nil))
+	_, err = newMsgServer(n).RegisterDistributionType(n.Ctx, registerMsg(n, "network", "2026-11-14"))
+	requireRegistered(t, err, types.ErrInvalidLimitRule)
 }
 
 // The registry is bounded: one more type than the maximum is refused.
@@ -148,19 +171,17 @@ func TestDistributionTypeMaximum(t *testing.T) {
 	f := configured(t)
 	ms := newMsgServer(f)
 	for i := 0; i < types.MaxDistributionTypes; i++ {
-		msg := registerMsg(f, fmt.Sprintf("t%d", i), "2026-11-14", "0.01")
-		msg.LimitRules[0].Base.CycleDays = uint32(1000 + i) // a base of its own, so the cross-type check passes
-		_, err := ms.RegisterDistributionType(f.Ctx, msg)
+		_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, fmt.Sprintf("t%d", i), "2026-11-14"))
 		require.NoError(t, err)
 	}
-	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "one_more", "2026-11-14", "0.01"))
+	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "one_more", "2026-11-14"))
 	requireRegistered(t, err, types.ErrInvalidDistributionType)
 }
 
-func TestUpdateDistributionType(t *testing.T) { // DV2.R23
+func TestUpdateDistributionType(t *testing.T) {
 	f := configured(t)
 	ms := newMsgServer(f)
-	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14", "0.8"))
+	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
 	require.NoError(t, err)
 	ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
 	_, err = ms.UpdateDistributionType(ctx, &types.MsgUpdateDistributionType{Authority: f.Authority, Id: "network", Description: "new"})
@@ -180,12 +201,12 @@ func TestUpdateDistributionType(t *testing.T) { // DV2.R23
 	requireRegistered(t, err, types.ErrUnauthorized)
 }
 
-// Disabling a type is its own message and is one-way (DV2.R24): the type gets
+// Disabling a type is its own message and is one-way: the type gets
 // no new distributions, its existing ones stay, and nothing enables it again.
 func TestDisableDistributionTypeIsOneWay(t *testing.T) {
 	f := configured(t) // first block 2026-11-14
 	ms := newMsgServer(f)
-	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14", "0.8"))
+	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
 	require.NoError(t, err)
 	f.Ctx = block(t, f, 200, at(t, "2026-11-15T00:00:05Z")) // creates 2026-11-14
 
@@ -224,29 +245,32 @@ func TestDisableDistributionTypeIsOneWay(t *testing.T) {
 	require.Equal(t, []string{"2026-11-14"}, days)
 
 	// The same id cannot be registered again to get around it.
-	_, err = ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-20", "0.8"))
+	_, err = ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-20"))
 	requireRegistered(t, err, types.ErrDistributionTypeExists)
 	require.NoError(t, (&types.MsgDisableDistributionType{Authority: f.Authority, Id: "network"}).ValidateBasic())
 	require.Error(t, (&types.MsgDisableDistributionType{Authority: f.Authority, Id: "Not Valid"}).ValidateBasic())
 }
 
-// A state the messages allow must export to a genesis that validates. A type
-// may be registered with a limit naming a reward type that is registered
-// later, or never.
+// A state the messages allow must export to a genesis that imports. A type
+// may be registered with a reward-type limit naming a reward type that is
+// registered later, or never. Genesis import does not check which type the
+// named reward types belong to (TestExportImportsWithLimitNamingAnotherTypesRewardType).
 func TestExportValidatesWithUnregisteredRewardTypeInLimit(t *testing.T) {
 	f := configured(t)
 	ms := newMsgServer(f)
-	msg := registerMsg(f, "network", "2026-11-14", "0.8")
-	msg.LimitRules[0].RewardTypeLimits = []types.RewardTypeLimit{{
-		Id: "trust", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"network.node.trust"},
+	limited := tscRule("0.8")
+	limited.RewardTypeLimits = []types.RewardTypeLimit{{
+		ID: "trust", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"network.node.trust"},
 	}}
-	_, err := ms.RegisterDistributionType(f.Ctx, msg)
+	f.Rules.Types["network"] = []limits.Rule{limited}
+	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
 	require.NoError(t, err)
 
 	exported, err := f.Keeper.ExportGenesis(f.Ctx)
 	require.NoError(t, err)
 	require.NoError(t, exported.Validate())
 	g := keepertest.NewFixture(t)
+	g.Rules.BaseDecimals, g.Rules.Types = f.Rules.BaseDecimals, f.Rules.Types
 	g.Ctx = g.Ctx.WithBlockTime(f.Ctx.BlockTime())
 	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, exported))
 
@@ -259,55 +283,70 @@ func TestExportValidatesWithUnregisteredRewardTypeInLimit(t *testing.T) {
 	require.NoError(t, exported.Validate())
 }
 
-func TestAddLimitRule(t *testing.T) { // DV2.R40
+// A reward-type limit from the network's rules may not name a reward type
+// registered for another distribution type when its type is registered.
+func TestRegisterChecksRewardTypeOwnership(t *testing.T) {
 	f := configured(t)
 	ms := newMsgServer(f)
-	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14", "0.8"))
+	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "staking", "2026-11-14"))
 	require.NoError(t, err)
-	_, err = ms.RegisterDistributionType(f.Ctx, registerMsg(f, "staking", "2026-11-14", "0.2"))
-	require.NoError(t, err)
-
-	add := func(typ string, r types.LimitRuleInput) error {
-		_, err := ms.AddLimitRule(f.Ctx, &types.MsgAddLimitRule{Authority: f.Authority, DistributionType: typ, Rule: r})
-		return err
-	}
-	requireRegistered(t, add("other", tscRule("2026-12-01", "0.5")), types.ErrUnknownDistributionType)
-	requireRegistered(t, add("network", tscRule("2026-11-13", "0.5")), types.ErrInvalidLimitRule) // recorded day
-	requireRegistered(t, add("network", tscRule("2026-11-14", "0.5")), types.ErrInvalidLimitRule) // not after the latest rule
-	requireRegistered(t, add("network", tscRule("2026-12-01", "0.9")), types.ErrInvalidLimitRule) // 0.9 + 0.2 > 1
-	requireRegistered(t, add("network", tscRule("2026-12-1", "0.5")), types.ErrInvalidDate)
-	_, err = ms.AddLimitRule(f.Ctx, &types.MsgAddLimitRule{Authority: sample.AccAddress(), DistributionType: "network", Rule: tscRule("2026-12-01", "0.5")})
-	requireRegistered(t, err, types.ErrUnauthorized)
-
-	ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
-	_, err = ms.AddLimitRule(ctx, &types.MsgAddLimitRule{Authority: f.Authority, DistributionType: "network", Rule: tscRule("2026-12-01", "0.5")})
-	require.NoError(t, err)
-	ev := eventsOf(ctx, types.EventTypeLimitRuleAdded)
-	require.Len(t, ev, 1)
-	require.Equal(t, "network", attr(t, ev[0], types.AttributeKeyDistributionType))
-	require.Equal(t, "2026-12-01", attr(t, ev[0], types.AttributeKeyFromDay))
-	got, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
-	require.NoError(t, err)
-	require.Len(t, got.LimitRules, 2)
-
-	// A limit naming a reward type of another distribution type is refused
-	// (DV2.R41, last bullet).
 	_, err = ms.RegisterRewardType(f.Ctx, &types.MsgRegisterRewardType{Authority: f.Authority, Id: "staking.validator",
-		DistributionType: "staking", ClaimRule: types.ClaimRule{Kind: types.ClaimRuleKind_CLAIM_RULE_KIND_NONE}})
+		DistributionType: "staking", ClaimRule: noneRule()})
 	require.NoError(t, err)
-	limited := tscRule("2026-12-02", "0.5")
-	limited.RewardTypeLimits = []types.RewardTypeLimit{{Id: "x", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"staking.validator"}}}
-	requireRegistered(t, add("network", limited), types.ErrInvalidLimitRule)
+
+	limited := tscRule("0.8")
+	limited.RewardTypeLimits = []types.RewardTypeLimit{{ID: "x", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"staking.validator"}}}
+	f.Rules.Types["network"] = []limits.Rule{limited}
+	_, err = ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
+	requireRegistered(t, err, types.ErrInvalidLimitRule)
+
+	limited.RewardTypeLimits[0].RewardTypes = []string{"network.node"}
+	f.Rules.Types["network"] = []limits.Rule{limited}
+	_, err = ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
+	require.NoError(t, err)
+}
+
+// A reward type registered after a limit named it may belong to another
+// distribution type: registering a reward type does not ask the rules. The
+// limit then never applies, and the state exports to a genesis that imports,
+// so genesis import must not check ownership as registration does.
+func TestExportImportsWithLimitNamingAnotherTypesRewardType(t *testing.T) {
+	f := configured(t)
+	ms := newMsgServer(f)
+	limited := tscRule("0.2")
+	limited.RewardTypeLimits = []types.RewardTypeLimit{{
+		ID: "standard", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"staking.validator"},
+	}}
+	f.Rules.Types["staking"] = []limits.Rule{limited}
+	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "staking", "2026-11-14"))
+	require.NoError(t, err)
+	_, err = ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
+	require.NoError(t, err)
+	_, err = ms.RegisterRewardType(f.Ctx, &types.MsgRegisterRewardType{Authority: f.Authority, Id: "staking.validator",
+		DistributionType: "network", ClaimRule: noneRule()})
+	require.NoError(t, err)
+	f.Ctx = block(t, f, 101, at(t, "2026-11-15T00:00:01Z"))
+	require.Equal(t, []string{"staking.validator"}, distributionOf(t, f, "staking", "2026-11-14").RewardTypeLimits[0].RewardTypes)
+
+	exported, err := f.Keeper.ExportGenesis(f.Ctx)
+	require.NoError(t, err)
+	require.NoError(t, exported.Validate())
+	g := keepertest.NewFixture(t)
+	g.Rules.BaseDecimals, g.Rules.Types = f.Rules.BaseDecimals, f.Rules.Types
+	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, exported))
+	again, err := g.Keeper.ExportGenesis(g.Ctx)
+	require.NoError(t, err)
+	require.Equal(t, exported, again)
 }
 
 func noneRule() types.ClaimRule {
 	return types.ClaimRule{Kind: types.ClaimRuleKind_CLAIM_RULE_KIND_NONE}
 }
 
-func TestRegisterRewardType(t *testing.T) { // DV2.R26, DV2.R28
+func TestRegisterRewardType(t *testing.T) {
 	f := configured(t)
 	ms := newMsgServer(f)
-	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14", "0.8"))
+	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
 	require.NoError(t, err)
 
 	held := &types.MsgRegisterRewardType{Authority: f.Authority, Id: "network.node.nano", DistributionType: "network",
@@ -359,27 +398,16 @@ func TestRegisterRewardType(t *testing.T) { // DV2.R26, DV2.R28
 		_ = name
 	}
 
-	// A reward type another distribution type's limits already name would be
-	// capped by a type it does not belong to.
-	limited := registerMsg(f, "staking", "2026-11-14", "0.2")
-	limited.LimitRules[0].RewardTypeLimits = []types.RewardTypeLimit{{Id: "std", Share: math.LegacyMustNewDecFromStr("1"), RewardTypes: []string{"staking.validator"}}}
-	_, err = ms.RegisterDistributionType(f.Ctx, limited)
-	require.NoError(t, err)
-	_, err = ms.RegisterRewardType(f.Ctx, mk(func(m *types.MsgRegisterRewardType) { m.Id = "staking.validator" }))
-	requireRegistered(t, err, types.ErrInvalidRewardType)
-	_, err = ms.RegisterRewardType(f.Ctx, mk(func(m *types.MsgRegisterRewardType) { m.Id = "staking.validator"; m.DistributionType = "staking" }))
-	require.NoError(t, err)
-
 	// Exported state with both passes the strict genesis check.
 	exported, err := f.Keeper.ExportGenesis(f.Ctx)
 	require.NoError(t, err)
 	require.NoError(t, exported.Validate())
 }
 
-func TestUpdateRewardType(t *testing.T) { // DV2.R29
+func TestUpdateRewardType(t *testing.T) {
 	f := configured(t)
 	ms := newMsgServer(f)
-	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14", "0.8"))
+	_, err := ms.RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
 	require.NoError(t, err)
 	fields := []types.MetadataField{{Name: "issued", Kind: types.MetadataFieldKind_METADATA_FIELD_KIND_DATE}}
 	_, err = ms.RegisterRewardType(f.Ctx, &types.MsgRegisterRewardType{Authority: f.Authority, Id: "network.node.nano",
@@ -408,15 +436,22 @@ func TestUpdateRewardType(t *testing.T) { // DV2.R29
 	requireRegistered(t, err, types.ErrUnknownClaimRule)
 }
 
-func TestRegisterAlgorithmVersion(t *testing.T) { // DV2.R31
+func TestRegisterAlgorithmVersion(t *testing.T) {
 	f := configured(t)
 	ms := newMsgServer(f)
 	msg := func(v uint32, precision uint32, activation string) *types.MsgRegisterAlgorithmVersion {
 		return &types.MsgRegisterAlgorithmVersion{Authority: f.Authority, Version: v, Precision: precision, ActivationDay: activation,
 			ChangeDescription: "c", ChangeUri: "ipfs://x", ChangeHash: []byte{1}, ReleaseHash: []byte{0xab, 0xcd}, TestVectorRoots: [][]byte{{2}}}
 	}
+	// An activation day already recorded is refused. Version 1 activates on
+	// 2026-11-01, so only the recorded-day rule (last recorded 2026-11-13)
+	// can refuse 2026-11-13.
+	_, err := ms.RegisterAlgorithmVersion(f.Ctx, msg(2, 8, "2026-11-13"))
+	requireRegistered(t, err, types.ErrInvalidActivationDay)
+	require.ErrorContains(t, err, "activation_day 2026-11-13 is not after the last recorded day 2026-11-13")
+
 	ctx := f.Ctx.WithEventManager(sdk.NewEventManager()).WithBlockHeight(123)
-	_, err := ms.RegisterAlgorithmVersion(ctx, msg(2, 8, "2026-11-20"))
+	_, err = ms.RegisterAlgorithmVersion(ctx, msg(2, 8, "2026-11-20"))
 	require.NoError(t, err)
 	got, err := f.Keeper.AlgorithmVersions.Get(f.Ctx, 2)
 	require.NoError(t, err)
@@ -438,7 +473,6 @@ func TestRegisterAlgorithmVersion(t *testing.T) { // DV2.R31
 		want *errorsmod.Error
 	}{
 		"not greater":        {msg(2, 8, "2026-11-25"), types.ErrAlgorithmVersionExists},
-		"recorded day":       {msg(3, 8, "2026-11-13"), types.ErrInvalidActivationDay},
 		"not after previous": {msg(3, 8, "2026-11-20"), types.ErrInvalidActivationDay},
 		"precision over 18":  {msg(3, 19, "2026-11-25"), types.ErrInvalidPrecision},
 		"malformed date":     {msg(3, 8, "2026/11/25"), types.ErrInvalidDate},
@@ -453,13 +487,13 @@ func TestRegisterAlgorithmVersion(t *testing.T) { // DV2.R31
 		requireRegistered(t, err, c.want)
 		_ = name
 	}
-	// Precision above base_decimals is refused (stage 1 carry-over).
+	// Precision above base_decimals is refused.
 	g := keepertest.NewFixture(t)
 	_, err = newMsgServer(g).RegisterAlgorithmVersion(g.Ctx, &types.MsgRegisterAlgorithmVersion{Authority: g.Authority, Version: 1, Precision: 1, ActivationDay: "2026-11-25"})
 	requireRegistered(t, err, types.ErrInvalidPrecision)
 }
 
-// DV2.R59 AC1: 2025-03-29 is day 20,176, both ways.
+// 2025-03-29 is day 20,176, both ways.
 func TestDayConversion(t *testing.T) {
 	require.Equal(t, uint32(20176), day(t, "2025-03-29"))
 	require.Equal(t, "2025-03-29", types.DateFromDay(20176))

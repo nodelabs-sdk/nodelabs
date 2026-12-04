@@ -382,10 +382,10 @@ func inputs() Vectors {
 		Format:  "distro-v2-merkle-vectors",
 		Version: 1,
 		Notes: []string{
-			"Golden vectors for the Distro V2 tree and leaf format (DV2.F22). Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
+			"Golden vectors for the Distro V2 tree and leaf format (Technical reference section 13). Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
 			"Hex is lowercase with no 0x prefix. Integers that may exceed 64 bits are decimal strings.",
-			"chain_id, distribution_type and reward_type are UTF-8 strings; the leaf field is SHA-256 of the string (D-213).",
-			"Reward-type totals are hashed as SHA-256 over (reward type ID || uint256 amount) pairs sorted by the 32-byte reward type ID as unsigned bytes, strictly ascending; input order does not matter and a duplicated reward type is an error (plan section 4.1, a working decision until the SDK team agrees).",
+			"chain_id, distribution_type and reward_type are UTF-8 strings; the leaf field is SHA-256 of the string (D-74).",
+			"Reward-type totals are hashed as SHA-256 over (reward type ID || uint256 amount) pairs sorted by the 32-byte reward type ID as unsigned bytes, strictly ascending; input order does not matter and a duplicated reward type is an error (plan section 5.5, a working decision until the SDK team agrees).",
 			"Trees follow RFC 6962 as CometBFT crypto/merkle builds them: leaf = SHA-256(0x00||leaf), inner = SHA-256(0x01||left||right), split at the largest power of two below n, empty tree = SHA-256(\"\"). Aunts are listed from the leaf's sibling up to the root's child.",
 			"Root = SHA-256(0x02 || summaryRoot || rewardsRoot).",
 			"Proof verification takes the position from the reward leaf's index field and the tree size from the stored reward count, never from the proof.",
@@ -492,7 +492,8 @@ func inputs() Vectors {
 	return v
 }
 
-// forged builds the S-17 attempts against a five-leaf rewards subtree.
+// forged builds the forged-proof scenario's attempts ("A forged proof using
+// an inner node is rejected") against a five-leaf rewards subtree.
 func forged(t testing.TB) []ForgedProofVector {
 	t.Helper()
 	tv := treeSpec("s17", 5)
@@ -510,9 +511,9 @@ func forged(t testing.TB) []ForgedProofVector {
 	n01 := merkletest.InnerHash(h[0], h[1])
 	n23 := merkletest.InnerHash(h[2], h[3])
 	n0123 := merkletest.InnerHash(n01, n23)
-	require.Equal(t, root, merkletest.InnerHash(n0123, h[4]), "S-17 tree shape")
-	require.Equal(t, []merkle.Word{h[3], n01, h[4]}, proofs[2], "S-17: leaf 2 needs h3, n01, h4")
-	require.Equal(t, []merkle.Word{n0123}, proofs[4], "S-17: leaf 4 needs n0123")
+	require.Equal(t, root, merkletest.InnerHash(n0123, h[4]), "forged-proof tree shape")
+	require.Equal(t, []merkle.Word{h[3], n01, h[4]}, proofs[2], "forged proof: leaf 2 needs h3, n01, h4")
+	require.Equal(t, []merkle.Word{n0123}, proofs[4], "forged proof: leaf 4 needs n0123")
 
 	// A summary subtree and the joined root for case D.
 	sl, err := summaryLeaf(t, SummaryLeafInput{
@@ -542,51 +543,51 @@ func forged(t testing.TB) []ForgedProofVector {
 
 	rr := root.Hex()
 	return []ForgedProofVector{
-		{Name: "control: leaf 2 with its valid proof", Scenario: "S-17", RewardsRoot: rr, RewardCount: 5,
+		{Name: "control: leaf 2 with its valid proof", Scenario: "forged proof", RewardsRoot: rr, RewardCount: 5,
 			Leaf: in(2), Aunts: hexWords(proofs[2]), Expected: "accept"},
-		{Name: "control: leaf 4 with its valid proof", Scenario: "S-17", RewardsRoot: rr, RewardCount: 5,
+		{Name: "control: leaf 4 with its valid proof", Scenario: "forged proof", RewardsRoot: rr, RewardCount: 5,
 			Leaf: in(4), Aunts: hexWords(proofs[4]), Expected: "accept"},
 		{Name: "A: inner node n23 passed off as a leaf, siblings [n01, h4], claimed at index 1",
-			Scenario: "S-17 A", RewardsRoot: rr, RewardCount: 5,
+			Scenario: "forged proof A", RewardsRoot: rr, RewardCount: 5,
 			Leaf: in(1), Aunts: hexWords([]merkle.Word{n01, h[4]}), Expected: "reject"},
 		{Name: "A: inner node n23 passed off as a leaf, siblings [n01, h4], claimed at index 2",
-			Scenario: "S-17 A", RewardsRoot: rr, RewardCount: 5,
+			Scenario: "forged proof A", RewardsRoot: rr, RewardCount: 5,
 			Leaf: in(2), Aunts: hexWords([]merkle.Word{n01, h[4]}), Expected: "reject"},
 		{Name: "B: leaf 0 of a 2-leaf tree [n0123, h4] with sibling [h4]; total is the stored 5",
-			Scenario: "S-17 B", RewardsRoot: rr, RewardCount: 5,
+			Scenario: "forged proof B", RewardsRoot: rr, RewardCount: 5,
 			Leaf: in(0), Aunts: hexWords([]merkle.Word{h[4]}), Expected: "reject"},
 		{Name: "B: leaf 4 proof replayed with a smaller stored count",
-			Scenario: "S-17 B", RewardsRoot: rr, RewardCount: 2,
+			Scenario: "forged proof B", RewardsRoot: rr, RewardCount: 2,
 			Leaf: in(4), Aunts: hexWords(proofs[4]), Expected: "reject"},
 		{Name: "C: summary leaf's values claimed as reward 0 with the summary leaf's aunts",
-			Scenario: "S-17 C", RewardsRoot: rr, RewardCount: 5,
+			Scenario: "forged proof C", RewardsRoot: rr, RewardCount: 5,
 			Leaf: summaryAsReward, Aunts: hexWords(summaryAunts), Expected: "reject"},
 		{Name: "C: summary leaf's values claimed as reward 0 against the summary root",
-			Scenario: "S-17 C", RewardsRoot: summaryRoot.Hex(), RewardCount: 2,
+			Scenario: "forged proof C", RewardsRoot: summaryRoot.Hex(), RewardCount: 2,
 			Leaf: summaryAsReward, Aunts: hexWords(summaryAunts), Expected: "reject"},
 		{Name: "D: valid leaf 2 checked against the joined root",
-			Scenario: "S-17 D", RewardsRoot: joined.Hex(), RewardCount: 5,
+			Scenario: "forged proof D", RewardsRoot: joined.Hex(), RewardCount: 5,
 			Leaf: in(2), Aunts: hexWords(proofs[2]), Expected: "reject"},
 		{Name: "D: valid leaf 2 with the summary root appended as a top-level aunt",
-			Scenario: "S-17 D", RewardsRoot: rr, RewardCount: 5,
+			Scenario: "forged proof D", RewardsRoot: rr, RewardCount: 5,
 			Leaf: in(2), Aunts: hexWords(append(append([]merkle.Word{}, proofs[2]...), summaryRoot)), Expected: "reject"},
 		{Name: "D: valid leaf 2 with the summary root appended, against the joined root",
-			Scenario: "S-17 D", RewardsRoot: joined.Hex(), RewardCount: 5,
+			Scenario: "forged proof D", RewardsRoot: joined.Hex(), RewardCount: 5,
 			Leaf: in(2), Aunts: hexWords(append(append([]merkle.Word{}, proofs[2]...), summaryRoot)), Expected: "reject"},
 		{Name: "E: leaf 2's data replayed at position 3 with position 3's aunts",
-			Scenario: "S-17 E", RewardsRoot: rr, RewardCount: 5,
+			Scenario: "forged proof E", RewardsRoot: rr, RewardCount: 5,
 			Leaf: withIndex(in(2), 3), Aunts: hexWords(proofs[3]), Expected: "reject"},
 		{Name: "E: leaf 2's data, index 2, with position 3's aunts",
-			Scenario: "S-17 E", RewardsRoot: rr, RewardCount: 5,
+			Scenario: "forged proof E", RewardsRoot: rr, RewardCount: 5,
 			Leaf: in(2), Aunts: hexWords(proofs[3]), Expected: "reject"},
 		{Name: "index equal to the reward count",
-			Scenario: "DV2.R188", RewardsRoot: rr, RewardCount: 5,
+			Scenario: "index range", RewardsRoot: rr, RewardCount: 5,
 			Leaf: withIndex(in(4), 5), Aunts: hexWords(proofs[4]), Expected: "reject"},
 		{Name: "any claim against an empty rewards subtree",
-			Scenario: "DV2.R188", RewardsRoot: merkletest.SubtreeRoot(nil).Hex(), RewardCount: 0,
+			Scenario: "index range", RewardsRoot: merkletest.SubtreeRoot(nil).Hex(), RewardCount: 0,
 			Leaf: in(0), Aunts: []string{}, Expected: "reject"},
 		{Name: "amount changed by one base unit",
-			Scenario: "S-17", RewardsRoot: rr, RewardCount: 5,
+			Scenario: "forged proof", RewardsRoot: rr, RewardCount: 5,
 			Leaf:  func() RewardLeafInput { r := in(2); r.Amount = "3000000000000275"; return r }(),
 			Aunts: hexWords(proofs[2]), Expected: "reject"},
 	}
@@ -836,7 +837,7 @@ func TestGoldenVectors(t *testing.T) {
 		}
 	})
 
-	t.Run("forged proofs (S-17)", func(t *testing.T) {
+	t.Run("forged proofs", func(t *testing.T) {
 		seen := map[string]bool{}
 		for _, fv := range v.ForgedProofs {
 			err := merkle.VerifyRewardProof(mustHexWord(t, fv.RewardsRoot), fv.RewardCount, rewardLeaf(t, fv.Leaf), parseWords(t, fv.Aunts))
@@ -850,7 +851,7 @@ func TestGoldenVectors(t *testing.T) {
 			}
 			seen[fv.Scenario] = true
 		}
-		for _, s := range []string{"S-17 A", "S-17 B", "S-17 C", "S-17 D", "S-17 E"} {
+		for _, s := range []string{"forged proof A", "forged proof B", "forged proof C", "forged proof D", "forged proof E"} {
 			require.True(t, seen[s], "missing %s", s)
 		}
 	})
