@@ -19,9 +19,10 @@ coordinated chain upgrade at a set height, never a rolling release.
 
 | Package | Holds |
 |---|---|
-| `feeexempt` | `Message` (the four figures a module publishes for each message type) and its `Validate`; the headroom rule (`WithHeadroom`); the base figures measured on this repository's app (`DefaultBaseGas`, `DefaultBaseTxBytes`) |
-| `feeexempt/ante` | The gate: `NewGate`, `Options`, `Registration`, `Admission`, `Limits` and the ante-chain pieces |
+| `feeexempt` | `Message` (the four figures a module publishes for each message type) and its `Validate`; the headroom rule (`WithHeadroom`); the base figures measured on this repository's app (`DefaultBaseGas`, `DefaultBaseTxBytes`); `Admitted`, which tells a message handler whether the gate admitted its transaction as zero-fee |
+| `feeexempt/ante` | The gate: `NewGate`, `Options`, `Registration`, `Admission`, `Limits`, `IsFeeExempt` and the ante-chain pieces |
 | `feeexempt/counter` | The day-rollover rule of the daily counters that admission checks keep |
+| `feeexempt/internal/admitted` | The context key of the admitted mark. It is internal, so no other module can name the key and set the mark by accident |
 
 No package here imports another Node Labs SDK module.
 
@@ -48,11 +49,16 @@ A zero-fee transaction:
 3. has every message sent to its module's admission check, after signature
    verification. The check verifies the signer's standing and counts the
    message against a daily quota. Its writes are kept even if the message
-   handler then fails, and an over-quota message is rejected at `CheckTx`.
+   handler then fails, and a message already over quota is rejected at
+   `CheckTx` (but see [Counting a paid message](#counting-a-paid-message)).
+   When every message passes, the transaction is marked as admitted
+   (`feeexempt.Admitted`).
 
-A transaction that pays a fee skips admission altogether, so it is not counted
-against any quota (open question FE-3 in
-`docs/fee-exemption-implementation-plan.md`).
+A transaction that pays a fee skips admission altogether, so the gate does not
+count it against any quota (open question FE-3 in
+`docs/fee-exemption-implementation-plan.md`). A module that wants paid messages
+counted too counts them in its handler, using the admitted mark to tell them
+apart (see [Counting a paid message](#counting-a-paid-message)).
 
 ## Wiring
 
@@ -247,9 +253,76 @@ many of the type one free transaction may carry. A rule such as "one vote per
 transaction" is a quantity of 1.
 
 The admission check runs in the ante chain, so its writes are committed even
-when the handler fails. Handlers re-read the counters and never increment them
-again. Any check that only admission makes is skipped by a transaction that
-pays a fee, so a check that must always hold belongs in the handler too.
+when the handler fails. For a transaction the gate admitted, handlers re-read
+the counters and do not increment them again. Any check that only admission
+makes is skipped by a transaction that pays a fee, so a check that must always
+hold belongs in the handler too.
+
+### Counting a paid message
+
+A paid transaction skips admission, so the gate counts nothing for it. A module
+that wants the same quota to apply to paid messages counts them in the handler,
+on the same counter. `feeexempt.Admitted(ctx)` tells the handler which case it
+is in:
+
+```go
+func (s msgServer) DoThing(ctx context.Context, msg *types.MsgDoThing) (*types.MsgDoThingResponse, error) {
+    if !feeexempt.Admitted(ctx) {
+        // Paid: admission did not run. Make its checks and count the message
+        // here, on the counter AdmitFeeExempt uses.
+        if err := s.k.countDoThing(ctx, msg); err != nil {
+            return nil, err
+        }
+    }
+    // Zero-fee: AdmitFeeExempt has already counted it. Do not count it again.
+    ...
+}
+```
+
+- The mark is true only when the gate admitted the transaction as zero-fee:
+  the fee was zero, every message is listed, and every message passed its
+  admission check. It is false for a paid transaction, even one made only of
+  listed messages, and for a transaction that mixes listed and other messages.
+  A transaction the gate rejects never reaches a handler.
+- The mark is on the transaction's context, not on one message. It is true
+  for everything run in an admitted transaction's context: its top-level
+  messages, any message a handler itself dispatches (for example through
+  authz's `DispatchActions`), and any keeper called from them. Only the
+  top-level messages went through admission and were counted there. A
+  fee-exempt message's handler must therefore not execute other messages
+  whose handlers count: they would see the mark and count nothing.
+- It is not part of the transaction. It comes from the transaction and the
+  ante chain's result, so every node sees the same value.
+- It does not carry from one transaction to the next: each transaction starts
+  from a fresh context, and the gate clears the mark for any transaction it
+  does not admit, even if the context it is given carries one.
+- Its context key is in `feeexempt/internal/admitted`, and Go does not let a
+  package outside this module import an internal package. A key of another
+  package's own type is a different key. So no other module sets the mark by
+  accident. It is not a security boundary against code compiled into the
+  node: such code can build a gate of its own to get a marked context, or
+  copy a marked context's base context onto another.
+- `CheckTx` runs no message handlers, so a paid message counted in its handler
+  is counted when the block runs, not at `CheckTx`. An over-quota paid message
+  therefore reaches a block and fails there, paying its fee.
+- For the same reason the mempool check, and the state a proposer builds a
+  block from, never include counts made in handlers. A zero-fee transaction
+  can therefore pass `CheckTx` and then fail admission in the block, when
+  paid messages earlier in that block used up the quota. It pays nothing,
+  and such failures are bounded by the quota left at the start of the block.
+- `x/network` does not use the mark: its handlers count nothing.
+
+### Checking a message is fee-exempt
+
+`Gate.IsFeeExempt(typeURL)` reports whether a message type is in the gate's
+list. It reads no state. A module whose design depends on a message being
+fee-exempt can check it when the app starts and refuse to run if it is not:
+
+```go
+if !app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&types.MsgDoThing{})) {
+    panic("MsgDoThing must be fee-exempt")
+}
+```
 
 ### An off switch of a module's own
 

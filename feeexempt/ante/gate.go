@@ -25,15 +25,21 @@ import (
 	"github.com/cosmos/cosmos-sdk/x/auth/ante"
 
 	"github.com/nodelabs-sdk/nodelabs/feeexempt"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt/internal/admitted"
 )
 
 // Admission is implemented by a module keeper that vets its own fee-exempt
 // messages. The check verifies the signer's standing and rolls and
 // increments the relevant daily counter. It runs in the ante chain, so its
 // writes are committed even when the message handler later fails (a failing
-// transaction still uses quota), and an over-quota message is rejected at
-// CheckTx before it reaches a block. Handlers re-read the counters and never
-// increment them again.
+// transaction still uses quota). A message already over quota when CheckTx
+// runs is rejected there. CheckTx runs no message handlers, though, so if a
+// module also counts paid messages in its handler, paid messages earlier in
+// a block can use up the quota after CheckTx: the zero-fee transaction then
+// fails admission in the block, paying nothing. For a transaction the gate
+// admitted (feeexempt.Admitted), handlers re-read the counters and do not
+// increment them again. A paid transaction skips admission; a handler that
+// wants it counted counts it itself.
 type Admission interface {
 	AdmitFeeExempt(ctx context.Context, msg sdk.Msg) error
 }
@@ -183,12 +189,20 @@ func (g *Gate) IsZeroFee(tx sdk.Tx) bool {
 		return false
 	}
 	for _, msg := range msgs {
-		if _, ok := g.routes[sdk.MsgTypeURL(msg)]; !ok {
+		if !g.IsFeeExempt(sdk.MsgTypeURL(msg)) {
 			return false
 		}
 	}
 	feeTx, ok := tx.(sdk.FeeTx)
 	return ok && feeTx.GetFee().IsZero()
+}
+
+// IsFeeExempt reports whether typeURL is one of the gate's fee-exempt
+// message types. A module can use it when the app starts to refuse to run if
+// a message it expects to be fee-exempt is not. It reads no stored state.
+func (g *Gate) IsFeeExempt(typeURL string) bool {
+	_, ok := g.routes[typeURL]
+	return ok
 }
 
 // FeeChecker wraps a TxFeeChecker: zero-fee transactions clear with no fee
@@ -503,6 +517,13 @@ func rejected(ctx sdk.Context, simulate bool) sdk.Context {
 // AdmissionDecorator returns the decorator that sends every message of a
 // zero-fee transaction to its module's admission check. It runs after
 // signature verification, so the checks see authenticated signers.
+//
+// When every message passes, it marks the context it passes to next, so
+// that feeexempt.Admitted is true for the rest of the transaction, message
+// handlers included. For any other transaction, one that pays a fee, mixes
+// listed and other messages, or that it rejects, it clears the mark on the
+// context it passes to next or returns, even if the incoming context
+// carried one.
 func (g *Gate) AdmissionDecorator() sdk.AnteDecorator {
 	return admissionDecorator{gate: g}
 }
@@ -512,8 +533,13 @@ type admissionDecorator struct {
 }
 
 func (d admissionDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, next sdk.AnteHandler) (sdk.Context, error) {
+	// unmarked is ctx with the mark cleared. Everything but an admitted
+	// transaction goes on with it, so whether a transaction is marked never
+	// depends on the context the caller passed in, and an admission check
+	// never sees a mark left on that context.
+	unmarked := ctx.WithValue(admitted.Key(), false)
 	if !d.gate.IsZeroFee(tx) {
-		return next(ctx, tx, simulate)
+		return next(unmarked, tx, simulate)
 	}
 
 	for _, msg := range tx.GetMsgs() {
@@ -522,12 +548,16 @@ func (d admissionDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool
 		if !ok {
 			// Unreachable: IsZeroFee admits only routed messages. Kept so a
 			// future change to IsZeroFee fails closed rather than open.
-			return ctx, errorsmod.Wrapf(errortypes.ErrUnknownRequest, "no fee-exempt admission registered for %s", url)
+			return unmarked, errorsmod.Wrapf(errortypes.ErrUnknownRequest, "no fee-exempt admission registered for %s", url)
 		}
-		if err := r.admission.AdmitFeeExempt(ctx, msg); err != nil {
-			return ctx, err
+		if err := r.admission.AdmitFeeExempt(unmarked, msg); err != nil {
+			return unmarked, err
 		}
 	}
 
-	return next(ctx, tx, simulate)
+	// Every message passed its admission check: mark the transaction as
+	// admitted for the rest of the ante chain and the message handlers
+	// (feeexempt.Admitted). sdk.Context is a value, so the caller's ctx is
+	// not changed.
+	return next(unmarked.WithValue(admitted.Key(), true), tx, simulate)
 }
