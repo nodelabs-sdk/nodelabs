@@ -1,0 +1,90 @@
+syntax = "proto3";
+package distro.v2;
+
+import "amino/amino.proto";
+import "gogoproto/gogo.proto";
+import "google/protobuf/duration.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// Config is the coded configuration: values that change only through a
+// software upgrade. The network's app builds it from DefaultConfig(), sets
+// what has no default, and passes it to the keeper with its distribution
+// types and limit rules. The keeper validates it when the app is built and
+// panics on an invalid value. It is never stored, exported or imported; the
+// Config query returns it. Every length of time is a duration in whole
+// minutes.
+message Config {
+  // reward_denom is the coin rewards are minted in. Required: a valid
+  // denomination of at most 32 bytes (D-146).
+  string reward_denom = 1;
+  // approval is the voting-period tolerance and lockstep.
+  ApprovalConfig approval = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // extensions are the limits on challenge and resume extensions.
+  ExtensionsConfig extensions = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // limits are size and count limits on messages.
+  LimitsConfig limits = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // performance are limits on work per block.
+  PerformanceConfig performance = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// ApprovalConfig is the voting-period tolerance and lockstep.
+message ApprovalConfig {
+  // voting_period_tolerance is how much shorter than approval.voting_period
+  // voting may be, counted from opening, so a date opened just after
+  // midnight keeps a midnight-aligned approval time (D-12). 0 to 60 minutes.
+  google.protobuf.Duration voting_period_tolerance = 1
+      [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // lockstep would make no type open date D+1 before every type's date D is
+  // approved. Deferred (Q-4): it must be false.
+  bool lockstep = 2;
+}
+
+// ExtensionsConfig are the limits on challenge and resume extensions.
+message ExtensionsConfig {
+  // challenge bounds challenge-period extensions and ruling minimums.
+  ExtensionRange challenge = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // resume bounds resume extensions.
+  ExtensionRange resume = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// ExtensionRange is the least time always left and the most one extension
+// may set (D-50 to D-52).
+message ExtensionRange {
+  // min is the least time always left; 0 for none. At most max.
+  google.protobuf.Duration min = 1
+      [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // max is the most one extension may set. 0 to 90 days.
+  google.protobuf.Duration max = 2
+      [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// LimitsConfig are size and count limits on messages.
+message LimitsConfig {
+  // max_evidence_summary_bytes is the longest evidence summary (D-58).
+  uint32 max_evidence_summary_bytes = 1;
+  // max_evidence_additions is the most evidence entries added after filing
+  // (D-59, D-141).
+  uint32 max_evidence_additions = 2;
+  // max_reason_bytes is the longest ruling, pause, resume or reset reason.
+  uint32 max_reason_bytes = 3;
+  // max_text_bytes is the longest implementation id on a vote.
+  uint32 max_text_bytes = 4;
+  // max_uri_bytes is the longest evidence_uri.
+  uint32 max_uri_bytes = 5;
+  // max_proof_depth is the longest Merkle proof a claim may carry.
+  uint32 max_proof_depth = 6;
+  // max_claims_per_msg is the most claims in one MsgClaim.
+  uint32 max_claims_per_msg = 7;
+  // max_wallets_per_hold_msg is the most wallets in one MsgHoldWallets or
+  // MsgReleaseWallets.
+  uint32 max_wallets_per_hold_msg = 8;
+}
+
+// PerformanceConfig are limits on work per block.
+message PerformanceConfig {
+  // max_finalizations_per_block is finalizations per type in one block.
+  uint32 max_finalizations_per_block = 1;
+  // max_prune_per_block is records pruned in one block; 0 disables pruning.
+  uint32 max_prune_per_block = 2;
+}

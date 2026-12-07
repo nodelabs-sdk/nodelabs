@@ -23,9 +23,12 @@ func TestMeetsThreshold(t *testing.T) {
 	}{
 		{667, 1000, d("0.667"), true},
 		{666, 1000, d("0.667"), false},
-		{2, 3, types.DefaultValidatorThreshold, true},
-		{1_999_999, 3_000_000, types.DefaultValidatorThreshold, false},
-		{2_000_000, 3_000_000, types.DefaultValidatorThreshold, true},
+		{2, 3, d("0.666666666666666666"), true},
+		{1_999_999, 3_000_000, d("0.666666666666666666"), false},
+		{2_000_000, 3_000_000, d("0.666666666666666666"), true},
+		// The default, 0.667, is above two thirds.
+		{2, 3, types.DefaultValidatorThreshold, false},
+		{667, 1000, types.DefaultValidatorThreshold, true},
 		// 2/3 is not reached by a threshold one unit above its truncation.
 		{2, 3, d("0.666666666666666667"), false},
 		{5, 5, math.LegacyOneDec(), true},

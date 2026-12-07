@@ -28,16 +28,11 @@ import (
 // day, VOTING in round 1 from the first block of the next day.
 const voteDate = "2026-01-05"
 
-// votingGenesis is distroGenesis from voteDate with two network reward
-// types registered.
+// votingGenesis is distroGenesis from voteDate. The network type's reward
+// types, network.node.lite and network.node.trust, are the app's code
+// (DistroTypes).
 func votingGenesis(t *testing.T) *distrotypes.GenesisState {
-	gs := distroGenesis(dayOf(t, voteDate))
-	none := distrotypes.ClaimRule{Kind: distrotypes.ClaimRuleKind_CLAIM_RULE_KIND_NONE}
-	gs.RewardTypes = []distrotypes.RewardType{
-		{Id: "network.node.lite", DistributionType: "network", Enabled: true, ClaimRule: none},
-		{Id: "network.node.trust", DistributionType: "network", Enabled: true, ClaimRule: none},
-	}
-	return gs
+	return distroGenesis(dayOf(t, voteDate))
 }
 
 // newVotingAppFixture is the app fixture with votingGenesis, run to the first
@@ -402,7 +397,7 @@ func testMemoOnVoteRejected(t *testing.T, f *appFixture) {
 func testScenarioChangingAVote(t *testing.T, f *appFixture) {
 	p, err := f.app.DistroKeeper.Params.Get(f.queryCtx())
 	require.NoError(t, err)
-	require.Equal(t, uint32(5), p.VoteLimitPerRound)
+	require.Equal(t, uint32(5), p.Voting.Agents.MaxVotesPerRound)
 
 	acme := f.newVoter(t, keyTypes[0], 1)
 	n1 := acme

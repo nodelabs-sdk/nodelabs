@@ -14,10 +14,10 @@ import (
 )
 
 // Voting agents (D-16, D-17). An operator authorises its own active nodes
-// in x/network to vote for it, up to max_voting_agents ACTIVE grants. A
-// validator votes through nodes activated under its own operator account,
-// which x/network activates only for a licensed account, so a validator's
-// voting account needs a license. Both messages pay a fee (Q-25), so they
+// in x/network to vote for it, up to voting.agents.max_per_operator ACTIVE
+// grants. A validator votes through nodes activated under its own operator
+// account, which x/network activates only for a licensed account, so a
+// validator's voting account needs a license. Both messages pay a fee (Q-25), so they
 // have no admission check and no quota.
 
 // requireNetwork fails when the keeper was built without x/network's
@@ -33,8 +33,8 @@ func (k Keeper) requireNetwork() error {
 // active nodes. The node must be active in x/network under the operator
 // (ErrNodeNotActive, ErrNodeNotOwned), must have no ACTIVE grant
 // (ErrAgentAlreadyAuthorized), and the operator must have fewer than
-// max_voting_agents ACTIVE grants (ErrTooManyVotingAgents). A node can be
-// authorised again after a revoke, as a new grant.
+// voting.agents.max_per_operator ACTIVE grants (ErrTooManyVotingAgents). A
+// node can be authorised again after a revoke, as a new grant.
 func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuthorizeVotingAgent) (*types.MsgAuthorizeVotingAgentResponse, error) {
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
@@ -70,7 +70,7 @@ func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuth
 	if err != nil {
 		return nil, err
 	}
-	if n >= params.MaxVotingAgents {
+	if n >= params.Voting.Agents.MaxPerOperator {
 		return nil, types.ErrTooManyVotingAgents.Wrapf("operator %s has %d active voting agents, the most allowed", msg.Operator, n)
 	}
 
@@ -171,8 +171,8 @@ func (k Keeper) setGrant(ctx context.Context, g types.VotingAgentGrant) error {
 }
 
 // countActiveGrants returns the operator's ACTIVE grants, from their own
-// index: at most max_voting_agents entries, however many grants the
-// operator has had.
+// index: at most voting.agents.max_per_operator entries, however many
+// grants the operator has had.
 func (k Keeper) countActiveGrants(ctx context.Context, operator string) (uint32, error) {
 	var n uint32
 	err := k.ActiveGrantsByOperator.Walk(ctx, collections.NewPrefixedPairRange[string, uint64](operator),

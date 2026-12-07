@@ -40,6 +40,7 @@ func importInto(t *testing.T, vf *votingFixture, gs *types.GenesisState) *keeper
 	f := keepertest.NewFixture(t)
 	f.Rules.BaseDecimals = vf.Rules.BaseDecimals
 	f.Rules.Types = vf.Rules.Types
+	f.SetTypes(vf.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	return f
@@ -205,7 +206,7 @@ func TestGenesisVotingValidation(t *testing.T) {
 		"summary totals":       {func(gs *types.GenesisState) { gs.RootSummaries[0].Summary.TotalAmount = math.NewInt(1) }, "reward-type totals add up to 1000, the total is 1"},
 		"summary unknown type": {func(gs *types.GenesisState) {
 			gs.RootSummaries[0].Summary.RewardTypeTotals[0].RewardType = "staking.standard"
-		}, `reward type "staking.standard" is not registered for "network"`},
+		}, `reward type "staking.standard" is not one of "network"'s reward types for this date`},
 		"summary wrong version": {func(gs *types.GenesisState) { gs.RootSummaries[0].Summary.AlgorithmVersion = 2 },
 			"version 2 is not the one active for its day"},
 		"summary over the allocation": {func(gs *types.GenesisState) { network(gs).Allocation = math.NewInt(999) },
@@ -295,9 +296,6 @@ func TestVotingInvariants(t *testing.T) {
 		"grant sequence behind": {func(t *testing.T, vf *votingFixture, _, _ voter) {
 			require.NoError(t, vf.Keeper.GrantSeq.Set(vf.Ctx, 2))
 		}, "grant sequence"},
-		"reward type index entry missing": {func(t *testing.T, vf *votingFixture, _, _ voter) {
-			require.NoError(t, vf.Keeper.RewardTypesByDistributionType.Remove(vf.Ctx, collections.Join("network", "network.node.lite")))
-		}, "reward type index"},
 		"vote under another key": {func(t *testing.T, vf *votingFixture, a, b voter) {
 			v, err := vf.Keeper.Votes.Get(vf.Ctx, collections.Join3("network", day(t, voteDate), a.operator))
 			require.NoError(t, err)
@@ -322,4 +320,25 @@ func TestVotingInvariants(t *testing.T) {
 			require.ErrorContains(t, vf.Keeper.CheckInvariants(vf.Ctx), c.want)
 		})
 	}
+}
+
+// The voting-records invariant validates the exported state with the
+// network's coded types, as InitGenesis would. A reward type dropped from
+// code while root summaries still name it passes the plain validation,
+// which knows only that the id starts with its type's, and is reported.
+func TestVotingRecordsInvariantUsesCodedTypes(t *testing.T) {
+	vf, _, _, _ := votedFixture(t)
+	ts := append([]types.DistributionType(nil), vf.Types...)
+	network := ts[0]
+	require.Equal(t, "network.node.lite", network.RewardTypes[1].Id)
+	network.RewardTypes = network.RewardTypes[:1]
+	ts[0] = network
+	vf.SetTypes(ts...)
+
+	exported, err := vf.Keeper.ExportGenesis(vf.Ctx)
+	require.NoError(t, err)
+	require.NoError(t, exported.Validate(), "the plain validation misses it")
+	err = vf.Keeper.CheckInvariants(vf.Ctx)
+	require.ErrorIs(t, err, types.ErrUnknownRewardType)
+	require.ErrorContains(t, err, `reward type "network.node.lite" is not one of "network"'s reward types`)
 }

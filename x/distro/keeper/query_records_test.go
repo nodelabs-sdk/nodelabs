@@ -13,7 +13,7 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// Every registry and record query, on a chain that has recorded 2026-11-14
+// Every type, version and record query, on a chain that has recorded 2026-11-14
 // to 11-16.
 func TestRecordQueries(t *testing.T) {
 	f := lifecycle(t)
@@ -21,9 +21,6 @@ func TestRecordQueries(t *testing.T) {
 	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
 	block(t, f, 12, at(t, "2026-11-16T00:00:01Z"))
 	block(t, f, 13, at(t, "2026-11-17T00:00:01Z"))
-	_, err := newMsgServer(f).RegisterRewardType(f.Ctx, &types.MsgRegisterRewardType{Authority: f.Authority,
-		Id: "network.node.trust", DistributionType: "network", ClaimRule: noneRule()})
-	require.NoError(t, err)
 	// One distribution moves on, as a later stage would move it.
 	moved := distributionOf(t, f, "network", "2026-11-14")
 	moved.Status = types.StatusApproved
@@ -36,23 +33,29 @@ func TestRecordQueries(t *testing.T) {
 	require.Equal(t, "network", dt.Entry.State.DistributionType)
 	_, err = q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "other"})
 	requireRegistered(t, err, types.ErrUnknownDistributionType)
-	dts, err := q.DistributionTypes(f.Ctx, &types.QueryDistributionTypesRequest{Pagination: &query.PageRequest{Limit: 1}})
+	dts, err := q.DistributionTypes(f.Ctx, &types.QueryDistributionTypesRequest{})
 	require.NoError(t, err)
-	require.Len(t, dts.Entries, 1)
+	require.Len(t, dts.Entries, 2)
 	require.Equal(t, "network", dts.Entries[0].DistributionType.Id)
-	require.NotEmpty(t, dts.Pagination.NextKey)
+	require.Equal(t, "staking", dts.Entries[1].DistributionType.Id)
 
 	rt, err := q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Id: "network.node.trust"})
 	require.NoError(t, err)
-	require.Equal(t, "network", rt.RewardType.DistributionType)
+	require.Equal(t, "network", rt.DistributionType)
+	require.Equal(t, "network.node.trust", rt.RewardType.Id)
 	_, err = q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Id: "x"})
-	requireRegistered(t, err, types.ErrRewardTypeNotFound)
+	requireRegistered(t, err, types.ErrUnknownRewardType)
 	rts, err := q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{DistributionType: "staking"})
 	require.NoError(t, err)
-	require.Empty(t, rts.RewardTypes)
+	require.Len(t, rts.RewardTypes, 2)
 	rts, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{})
 	require.NoError(t, err)
-	require.Len(t, rts.RewardTypes, 1)
+	require.Len(t, rts.RewardTypes, 4)
+	for i := 1; i < len(rts.RewardTypes); i++ {
+		require.Less(t, rts.RewardTypes[i-1].Id, rts.RewardTypes[i].Id, "sorted")
+	}
+	_, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{DistributionType: "other"})
+	requireRegistered(t, err, types.ErrUnknownDistributionType)
 
 	av, err := q.AlgorithmVersion(f.Ctx, &types.QueryAlgorithmVersionRequest{Version: 1})
 	require.NoError(t, err)

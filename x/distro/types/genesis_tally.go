@@ -227,9 +227,6 @@ func validateRoundRecord(r DistributionRound, d Distribution, rec TallyRecord, t
 	if !RootMeetsGroups(r.ApprovedRootTally, r.Eligible, r.Groups) {
 		return fmt.Errorf("the approved root's tally does not meet every enabled group")
 	}
-	if len(r.TrustedSet) > MaxTrustedMembers {
-		return fmt.Errorf("trusted_set lists %d members, more than %d", len(r.TrustedSet), MaxTrustedMembers)
-	}
 	if uint64(len(r.TrustedSet)) != r.Eligible.Trusted {
 		return fmt.Errorf("trusted_set lists %d members, the eligible total is %d", len(r.TrustedSet), r.Eligible.Trusted)
 	}

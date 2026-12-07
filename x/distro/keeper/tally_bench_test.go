@@ -9,6 +9,7 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -35,9 +36,9 @@ func benchTallyFixture(b *testing.B, voters, delegations int, both bool) *voting
 	if err != nil {
 		b.Fatal(err)
 	}
-	p.StakeholderGroup = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
-	p.TrustedGroup = types.TrustedGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.6")}
-	p.VoteLimitPerRound = 1000
+	p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+	p.Voting.Groups.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.6")}
+	p.Voting.Agents.MaxVotesPerRound = 1000
 	// The first benchValidators voters are the bonded validators.
 	vs := make([]voter, voters)
 	vals := make([]sdk.AccAddress, 0, benchValidators)
@@ -63,7 +64,9 @@ func benchTallyFixture(b *testing.B, voters, delegations int, both bool) *voting
 			vf.Staking.Delegate(acc, vals[(i*delegations+j)%len(vals)], math.LegacyNewDec(int64(1000+j)))
 		}
 		if i < 100 {
-			p.TrustedGroup.Members = append(p.TrustedGroup.Members, v.operator)
+			if err := vf.Keeper.TrustedMembers.Set(vf.Ctx, v.operator); err != nil {
+				b.Fatal(err)
+			}
 		}
 		label := "A"
 		if i%10 == 9 {
@@ -84,12 +87,12 @@ func benchTallyFixture(b *testing.B, voters, delegations int, both bool) *voting
 		b.Fatal(err)
 	}
 	if !both {
-		s, err := vf.Keeper.TypeStates.Get(vf.Ctx, "staking")
+		s, err := vf.Keeper.DistributionTypeStates.Get(vf.Ctx, "staking")
 		if err != nil {
 			b.Fatal(err)
 		}
-		s.Paused, s.PausedFromDay = true, day(b, voteDate)
-		if err := vf.Keeper.TypeStates.Set(vf.Ctx, "staking", s); err != nil {
+		s.Pause = &types.DistributionTypePause{FromDay: day(b, voteDate), UpdatedHeight: 1, UpdatedTime: at(b, "2026-11-15T00:00:00Z"), UpdatedBy: sample.AccAddress()}
+		if err := vf.Keeper.DistributionTypeStates.Set(vf.Ctx, "staking", s); err != nil {
 			b.Fatal(err)
 		}
 	}

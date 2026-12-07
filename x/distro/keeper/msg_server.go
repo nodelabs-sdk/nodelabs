@@ -25,17 +25,16 @@ var _ types.MsgServer = msgServer{}
 // NewMsgServerImpl returns the Msg server.
 func NewMsgServerImpl(k Keeper) types.MsgServer { return &msgServer{k: k} }
 
-// UpdateParams replaces every setting except the owner, after validation
-// (D-121 for the voter groups). Every check is repeated here, whatever ValidateBasic did.
+// UpdateParams replaces every parameter except the owner, after validation
+// (D-121 for the voter groups: at least one group enabled, each enabled
+// group's threshold in range). Every check is repeated here, whatever
+// ValidateBasic did.
 //
 // The owner is left as stored, whatever the message carries. A params message
 // is a full replacement drafted ahead of time: if it also wrote the owner, a
 // settings change drafted before an ownership transfer would undo the
 // transfer when it executed, and one that left the field out would clear the
 // owner. SetOwner is how the authority changes the owner.
-//
-// Once a distribution type exists, challenge_bond and reward_denom can be
-// changed but not unset.
 func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams) (*types.MsgUpdateParamsResponse, error) {
 	if err := ms.requireAuthority(msg.Authority); err != nil {
 		return nil, err
@@ -49,15 +48,6 @@ func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams
 	if err := updated.Validate(); err != nil {
 		return nil, err
 	}
-	hasTypes, err := ms.k.HasDistributionTypes(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if hasTypes {
-		if err := updated.RequireConfigured(); err != nil {
-			return nil, err
-		}
-	}
 	changes, err := ParamChanges(old, updated)
 	if err != nil {
 		return nil, err
@@ -68,7 +58,7 @@ func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams
 	attrs := []sdk.Attribute{sdk.NewAttribute(types.AttributeKeySigner, msg.Authority)}
 	for _, c := range changes {
 		attrs = append(attrs,
-			sdk.NewAttribute(types.AttributeKeySetting, c.Name),
+			sdk.NewAttribute(types.AttributeKeyParameter, c.Name),
 			sdk.NewAttribute(types.AttributeKeyOldValue, c.Old),
 			sdk.NewAttribute(types.AttributeKeyNewValue, c.New))
 	}
@@ -159,11 +149,15 @@ func accessError(err error) error {
 	return err
 }
 
-// ParamChange is one changed setting with its old and new JSON values.
+// ParamChange is one changed parameter with its old and new JSON values.
 type ParamChange struct{ Name, Old, New string }
 
-// ParamChanges lists every top-level setting whose value differs, by proto
-// JSON field name, in name order, for EventParamsUpdated.
+// paramLeaves are the objects reported whole rather than field by field.
+var paramLeaves = map[string]bool{"challenges.bond": true}
+
+// ParamChanges lists every parameter whose value differs, by its full
+// proto JSON path (approval.voting_period, voting.groups.license.threshold),
+// in path order, for EventParamsUpdated.
 func ParamChanges(old, updated types.Params) ([]ParamChange, error) {
 	a, err := paramsJSON(&old)
 	if err != nil {
@@ -194,21 +188,39 @@ func ParamChanges(old, updated types.Params) ([]ParamChange, error) {
 	return out, nil
 }
 
+// paramsJSON returns each parameter's compact JSON value by its full path.
 func paramsJSON(p *types.Params) (map[string]json.RawMessage, error) {
 	bz, err := codec.ProtoMarshalJSON(p, nil)
 	if err != nil {
 		return nil, err
 	}
-	m := map[string]json.RawMessage{}
-	if err := json.Unmarshal(bz, &m); err != nil {
+	out := map[string]json.RawMessage{}
+	if err := flattenJSON("", bz, out); err != nil {
 		return nil, err
 	}
-	for k, v := range m {
-		var buf bytes.Buffer
-		if err := json.Compact(&buf, v); err != nil {
-			return nil, err
+	return out, nil
+}
+
+func flattenJSON(path string, v json.RawMessage, out map[string]json.RawMessage) error {
+	var obj map[string]json.RawMessage
+	if path == "" || !paramLeaves[path] {
+		if err := json.Unmarshal(v, &obj); err == nil {
+			for k, child := range obj {
+				name := k
+				if path != "" {
+					name = path + "." + k
+				}
+				if err := flattenJSON(name, child, out); err != nil {
+					return err
+				}
+			}
+			return nil
 		}
-		m[k] = buf.Bytes()
 	}
-	return m, nil
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, v); err != nil {
+		return err
+	}
+	out[path] = buf.Bytes()
+	return nil
 }

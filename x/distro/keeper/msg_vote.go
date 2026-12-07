@@ -83,9 +83,7 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 
 	t.dist, err = k.Distributions.Get(ctx, collections.Join(msg.DistributionType, day))
 	if errors.Is(err, collections.ErrNotFound) {
-		if has, err := k.DistributionTypes.Has(ctx, msg.DistributionType); err != nil {
-			return t, err
-		} else if !has {
+		if !k.defs.Has(msg.DistributionType) {
 			return t, types.ErrUnknownDistributionType.Wrapf("distribution type %q", msg.DistributionType)
 		}
 		return t, types.ErrDistributionNotFound.Wrapf("%s %s", msg.DistributionType, msg.Day)
@@ -141,8 +139,8 @@ func (k Keeper) standingVoteCounts(ctx context.Context, t voteTarget) (bool, err
 // the one active for the day (ErrWrongAlgorithmVersion); the summary leaf
 // and its proof give a summary root (ErrInvalidSummaryProof) whose join with
 // the rewards root is the root (ErrRootMismatch); the reward-type totals add
-// up to the total (ErrSummaryTotalsMismatch); every reward type is
-// registered for the distribution's type (ErrUnknownRewardType); and the
+// up to the total (ErrSummaryTotalsMismatch); every reward type is one of
+// the distribution type's in code, usable on the day (ErrUnknownRewardType); and the
 // total is within the allocation and each reward-type limit within its
 // amount (ErrAllocationExceeded).
 //
@@ -184,7 +182,7 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 
 	if err := types.CheckSummaryAmounts(msg.DistributionType, msg.Summary.TotalAmount, msg.Summary.RewardTypeTotals,
 		t.dist.Allocation, t.dist.RewardTypeLimits, func(rewardType string) (bool, error) {
-			return k.RewardTypesByDistributionType.Has(ctx, collections.Join(msg.DistributionType, rewardType))
+			return k.defs.RewardTypeUsable(msg.DistributionType, rewardType, t.day), nil
 		}); err != nil {
 		return nil, err
 	}

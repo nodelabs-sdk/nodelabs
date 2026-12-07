@@ -24,8 +24,9 @@ var archivedCitation = regexp.MustCompile(`DV2\.|\b[OSI]-[0-9]+\b|\bD-(16[7-9]|1
 // when the module is tested inside the repository.
 func TestNoArchivedCitations(t *testing.T) {
 	roots := []string{"."}
-	for _, other := range []string{"../../proto/distro", "../../app/distro_limits.go", "../../app/distro_test.go",
-		"../../app/distro_vote_test.go", "../../app/distro_vote_measure_test.go"} {
+	for _, other := range []string{"../../proto/distro", "../../app/distro_limits.go", "../../app/distro_types.go",
+		"../../app/distro_test.go", "../../app/distro_tally_test.go", "../../app/distro_vote_test.go",
+		"../../app/distro_vote_measure_test.go"} {
 		if _, err := os.Stat(other); err == nil {
 			roots = append(roots, other)
 		}

@@ -16,7 +16,7 @@ import (
 // every check a vote's handler makes on what it stores holds for them. A
 // vote on an APPROVED distribution was recorded before the block that
 // approved it, since votes are refused from that block on.
-func (gs GenesisState) validateVoting(typesByID map[string]DistributionType) error {
+func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, rewardType string, day uint32) bool) error {
 	if gs.LastBlock == nil && (len(gs.VotingAgentGrants) > 0 || len(gs.Votes) > 0 || len(gs.RootSummaries) > 0 || len(gs.VoteCounters) > 0) {
 		return fmt.Errorf("voting-agent grants, votes, root summaries and vote counters need last_block: only a transaction writes them")
 	}
@@ -24,7 +24,7 @@ func (gs GenesisState) validateVoting(typesByID map[string]DistributionType) err
 	if err != nil {
 		return err
 	}
-	dists := make(map[string]map[uint32]Distribution, len(typesByID))
+	dists := map[string]map[uint32]Distribution{}
 	for _, d := range gs.Distributions {
 		if dists[d.DistributionType] == nil {
 			dists[d.DistributionType] = map[uint32]Distribution{}
@@ -46,10 +46,6 @@ func (gs GenesisState) validateVoting(typesByID map[string]DistributionType) err
 		}
 		return d, nil
 	}
-	rewardTypes := make(map[string]string, len(gs.RewardTypes))
-	for _, rt := range gs.RewardTypes {
-		rewardTypes[rt.Id] = rt.DistributionType
-	}
 
 	type summaryKey struct {
 		typ        string
@@ -67,7 +63,7 @@ func (gs GenesisState) validateVoting(typesByID map[string]DistributionType) err
 		if err != nil {
 			return err
 		}
-		if err := gs.validateRootSummary(r, d, rewardTypes); err != nil {
+		if err := gs.validateRootSummary(r, d, rewardTypeOf); err != nil {
 			return fmt.Errorf("root summary %s %s root %X: %w", r.DistributionType, DateFromDay(r.Day), r.Root, err)
 		}
 	}
@@ -243,11 +239,12 @@ func votedWhileGranted(v Vote, grants []VotingAgentGrant) bool {
 
 // validateRootSummary checks a root summary as the vote that wrote it was
 // checked: 32-byte roots whose join is the root, a valid summary for the
-// version active for the day, totals that add up, reward types registered
-// for the distribution's type, and a total within the allocation and each
-// reward-type limit. The summary root cannot be rebuilt without the vote's
+// version active for the day, totals that add up, reward types of the
+// distribution's type usable on its date (with the definitions: defined for
+// it and not past their last date; without them, only named for it), and a
+// total within the allocation and each reward-type limit. The summary root cannot be rebuilt without the vote's
 // proof.
-func (gs GenesisState) validateRootSummary(r RootSummary, d Distribution, rewardTypes map[string]string) error {
+func (gs GenesisState) validateRootSummary(r RootSummary, d Distribution, rewardTypeOf func(distributionType, rewardType string, day uint32) bool) error {
 	if len(r.Root) != HashBytes || len(r.SummaryRoot) != HashBytes || len(r.RewardsRoot) != HashBytes {
 		return fmt.Errorf("root, summary_root and rewards_root must be %d bytes", HashBytes)
 	}
@@ -268,7 +265,7 @@ func (gs GenesisState) validateRootSummary(r RootSummary, d Distribution, reward
 		return ErrWrongAlgorithmVersion.Wrapf("version %d is not the one active for its day", s.AlgorithmVersion)
 	}
 	return CheckSummaryAmounts(r.DistributionType, s.TotalAmount, s.RewardTypeTotals, d.Allocation, d.RewardTypeLimits,
-		func(rewardType string) (bool, error) { return rewardTypes[rewardType] == r.DistributionType, nil })
+		func(rewardType string) (bool, error) { return rewardTypeOf(r.DistributionType, rewardType, r.Day), nil })
 }
 
 // activeVersionIn reports whether version is the one active for day among

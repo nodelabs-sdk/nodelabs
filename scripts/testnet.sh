@@ -5,20 +5,44 @@
 #   -y   Overwrite existing chain data without prompt
 #
 # Environment:
-#   GENESIS_TIME  Optional RFC 3339 UTC time, e.g. 2026-12-01T23:59:50Z, for
-#                 the chain's genesis and so its first block. A time before
-#                 the last midnight makes the second block cross it, and the
-#                 distro module then records those days, creates their
-#                 distributions and opens them for voting at once, as after
-#                 a halt, instead of at the next real midnight UTC.
-#   DISTRO_VOTING_PERIOD_HOURS, DISTRO_MIN_VOTING_MARGIN_MINUTES,
-#   DISTRO_TALLY_INTERVAL_MINUTES
-#                 Optional distro voting period (1-720, default 72), margin
-#                 (0-60, default 10) and tally interval (1-1440, default
-#                 60). With 1, 60 and 1 and a GENESIS_TIME days back, the
-#                 past days' distributions are tallied from their opening
-#                 and every minute after, so a date can be voted to
-#                 approval in minutes.
+#   GENESIS_TIME  Optional RFC 3339 UTC time ending in Z, e.g.
+#                 2026-12-07T23:59:50Z, for the chain's genesis and so its
+#                 first block. Unset, it is now. Its UTC date must not be
+#                 after the distro start date compiled into the binary: the
+#                 module records no day before its first block, so it
+#                 refuses types that start before that day. A date before
+#                 the start date is accepted, and the types then have no
+#                 distribution until it. A time before the last midnight
+#                 makes the second block cross it, and the distro module
+#                 then records those days, creates their distributions and
+#                 opens them for voting at once, as after a halt, instead of
+#                 at the next real midnight UTC.
+#   DISTRO_START_DATE
+#                 Optional YYYY-MM-DD, the first date of the distro types.
+#                 It is code (app.DistroStartDate), compiled into the binary
+#                 by `make install DISTRO_START_DATE=...`, so it must be the
+#                 binary's date: the script reads that from the genesis
+#                 `init` writes, and refuses any other.
+#
+#                 `make sh-testnet` reads the time once, builds and installs
+#                 the binary with its UTC date and passes both here, so the
+#                 types' first date is the genesis date whatever the day,
+#                 and a run near midnight cannot build for one date and make
+#                 its genesis on the next. It passes on GENESIS_TIME and
+#                 DISTRO_START_DATE when they are set.
+#   DISTRO_VOTING_PERIOD_HOURS, DISTRO_TALLY_INTERVAL_MINUTES
+#                 Optional distro voting period (params approval.
+#                 voting_period, 1-720 hours, default 72) and tally interval
+#                 (approval.tally_interval, 1-1440 minutes, default 60).
+#                 With 1 and 10 and a GENESIS_TIME days back (make
+#                 sh-testnet GENESIS_TIME=...), the past days'
+#                 distributions are tallied from their opening and every ten
+#                 minutes after, so a date can be voted to approval within
+#                 the hour. The voting-period tolerance, once the margin
+#                 DISTRO_MIN_VOTING_MARGIN_MINUTES set, is now config
+#                 compiled into the binary (approval.voting_period_tolerance,
+#                 default 10 minutes) and cannot be set here; the variable
+#                 is refused.
 #
 # Tallies (distro stage 4) count license weight and validator power. The
 # license weights are set here: each nodelabs.node license weighs 1. An
@@ -72,6 +96,20 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown flag: $1"; exit 1 ;;
   esac
 done
+
+# Checked before any chain data is removed.
+if [ -n "$DISTRO_START_DATE" ] && ! [[ "$DISTRO_START_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+  echo >&2 "DISTRO_START_DATE must be a date, YYYY-MM-DD; got '$DISTRO_START_DATE'."
+  exit 1
+fi
+if [ -n "$GENESIS_TIME" ] && ! [[ "$GENESIS_TIME" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$ ]]; then
+  echo >&2 "GENESIS_TIME must be an RFC 3339 time in UTC, e.g. 2026-12-07T23:59:50Z; got '$GENESIS_TIME'."
+  exit 1
+fi
+if [ -n "$DISTRO_MIN_VOTING_MARGIN_MINUTES" ]; then
+  echo >&2 "DISTRO_MIN_VOTING_MARGIN_MINUTES is no longer a parameter: the voting-period tolerance is config compiled into the binary."
+  exit 1
+fi
 
 # Prompt if data dir already exists and no flag was given
 if [[ -z "$overwrite" ]]; then
@@ -218,81 +256,59 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
     { "grantee": "'"$LICENSES_OWNER"'", "action": "nodetype.create", "scope": "" }
   ]' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
-  # Distro V2. Configured so each distribution type gets a distribution for
-  # every UTC day from the genesis day on, created in the first block after
-  # the day ends and opened for voting in the same block: the two settings
-  # with no default (challenge_bond, reward_denom), base_decimals, algorithm
-  # version 1 and the two types this binary's limit rules cover
-  # (app/distro_limits.go), network and staking, each with its type state
-  # record, and reward types for each so votes can carry totals (the staking
-  # ones are those its reward-type limits name). The emission limits are in
-  # the binary, not in genesis; a type's
-  # start day must not be before the genesis day or before the rules begin
-  # (2025-03-29), and base_decimals must be 18, the decimals the rules are
-  # written in: genesis import refuses any other value.
+  # Distro V2. The distribution types (network and staking, with their
+  # reward types), their start date and the reward denom are code in the
+  # binary (app/distro_types.go). `init` wrote the app's distro genesis:
+  # base_decimals 18, the decimals the limit rules (app/distro_limits.go)
+  # are written in, and algorithm version 1 in effect from the binary's
+  # start date, which is read from it here. This sets the owner and the
+  # challenge bond (unset by default) and checks the genesis time against
+  # the start date. Each type gets a distribution for every UTC day from the
+  # start date on, created in the first block after the day ends and opened
+  # for voting in the same block.
+  BINARY_START_DATE=$(jq -r '.app_state.distro.algorithm_versions[0].activation_day // empty | tonumber * 86400 | todate | .[0:10]' "$GENESIS")
+  if [ -z "$BINARY_START_DATE" ]; then
+    echo >&2 "The genesis $BINARY init wrote has no distro algorithm version, so its distro start date is unknown: build it from this repository (make install)."
+    exit 1
+  fi
+  if [ -n "$DISTRO_START_DATE" ] && [ "$DISTRO_START_DATE" != "$BINARY_START_DATE" ]; then
+    echo >&2 "DISTRO_START_DATE is $DISTRO_START_DATE, but $BINARY ($(command -v "$BINARY")) was built with distro start date $BINARY_START_DATE. Build it with: make install DISTRO_START_DATE=$DISTRO_START_DATE"
+    exit 1
+  fi
   if [ -n "$GENESIS_TIME" ]; then
     jq --arg t "$GENESIS_TIME" '.genesis_time=$t' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
   fi
   GENESIS_TIME_VALUE=$(jq -r '.genesis_time' "$GENESIS")
-  DISTRO_START_DAY=$(jq -r '.genesis_time | sub("\\.[0-9]+"; "") | fromdateiso8601 / 86400 | floor' "$GENESIS")
-  jq --arg owner "$LICENSES_OWNER" --arg denom "$DENOM" --arg time "$GENESIS_TIME_VALUE" --argjson start "$DISTRO_START_DAY" '
-    def reward_type($id; $type): {
-      "id": $id,
-      "distribution_type": $type,
-      "description": ("Local testnet " + $id + " rewards"),
-      "claim_rule": {"kind": "CLAIM_RULE_KIND_NONE"},
-      "enabled": true,
-      "registered_at": $time
-    };
-    def distro_type($id): {
-      "id": $id,
-      "description": ("Local testnet " + $id + " rewards"),
-      "start_day": $start,
-      "enabled": true,
-      "registered_at": $time
-    };
+  GENESIS_DATE="${GENESIS_TIME_VALUE%%T*}"
+  if [[ "$GENESIS_DATE" > "$BINARY_START_DATE" ]]; then
+    echo >&2 "Genesis time $GENESIS_TIME_VALUE is after $BINARY_START_DATE, the distro start date compiled into $BINARY. The distro module records no day before the chain's first block, so it refuses types that start before that day. Use a GENESIS_TIME on $BINARY_START_DATE or earlier, or build for the genesis date: make install DISTRO_START_DATE=$GENESIS_DATE (make sh-testnet does both)."
+    exit 1
+  fi
+  if [[ "$GENESIS_DATE" < "$BINARY_START_DATE" ]]; then
+    echo "Note: the distro types start on $BINARY_START_DATE, after the genesis date $GENESIS_DATE; they have no distribution before it."
+  fi
+  echo "Distro start date $BINARY_START_DATE, genesis time $GENESIS_TIME_VALUE."
+  jq --arg owner "$LICENSES_OWNER" --arg denom "$DENOM" '
     .app_state["distro"]["params"]["owner"] = $owner
-    | .app_state["distro"]["params"]["challenge_bond"] = {"denom": $denom, "amount": "1000000000000000000000"}
-    | .app_state["distro"]["params"]["reward_denom"] = $denom
-    | .app_state["distro"]["emission_settings"]["base_decimals"] = 18
-    | .app_state["distro"]["algorithm_versions"] = [{
-        "version": 1,
-        "change_description": "Local testnet algorithm",
-        "precision": 8,
-        "activation_day": $start,
-        "registered_height": "0",
-        "registered_time": $time
-      }]
-    | .app_state["distro"]["distribution_types"] = [distro_type("network"), distro_type("staking")]
-    | .app_state["distro"]["reward_types"] = [
-        reward_type("network.node.lite"; "network"),
-        reward_type("network.node.trust"; "network"),
-        reward_type("staking.delegator"; "staking"),
-        reward_type("staking.extended.delegator"; "staking"),
-        reward_type("staking.validator"; "staking")
-      ]
-    | .app_state["distro"]["type_states"] = [
-        {"distribution_type": "network", "last_finalized_day": ($start - 1)},
-        {"distribution_type": "staking", "last_finalized_day": ($start - 1)}
-      ]
+    | .app_state["distro"]["params"]["challenges"]["bond"] = {"denom": $denom, "amount": "1000000000000000000000"}
   ' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
   if [ -n "$DISTRO_VOTING_PERIOD_HOURS" ]; then
-    jq --argjson h "$DISTRO_VOTING_PERIOD_HOURS" '.app_state["distro"]["params"]["voting_period_hours"]=$h' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+    jq --arg d "$((DISTRO_VOTING_PERIOD_HOURS * 3600))s" '.app_state["distro"]["params"]["approval"]["voting_period"]=$d' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
   fi
   if [ -n "$DISTRO_TALLY_INTERVAL_MINUTES" ]; then
-    jq --argjson m "$DISTRO_TALLY_INTERVAL_MINUTES" '.app_state["distro"]["params"]["tally_interval_minutes"]=$m' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
-  fi
-  if [ -n "$DISTRO_MIN_VOTING_MARGIN_MINUTES" ]; then
-    jq --argjson m "$DISTRO_MIN_VOTING_MARGIN_MINUTES" '.app_state["distro"]["params"]["min_voting_margin_minutes"]=$m' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+    jq --arg d "$((DISTRO_TALLY_INTERVAL_MINUTES * 60))s" '.app_state["distro"]["params"]["approval"]["tally_interval"]=$d' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
   fi
 
   # Block gas limit
   jq '.consensus.params.block.max_gas="10000000"' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
-  # Shorten gov voting periods for testing
-  sed -i.bak 's/"max_deposit_period": "172800s"/"max_deposit_period": "30s"/g' "$GENESIS"
-  sed -i.bak 's/"voting_period": "172800s"/"voting_period": "30s"/g' "$GENESIS"
-  sed -i.bak 's/"expedited_voting_period": "86400s"/"expedited_voting_period": "15s"/g' "$GENESIS"
+  # Shorten gov voting periods for testing. Set on gov's params alone: a
+  # text replacement over the whole genesis would also change any other
+  # module's period that happens to have the same value, such as distro's
+  # approval.voting_period.
+  jq '.app_state.gov.params.max_deposit_period = "30s"
+    | .app_state.gov.params.voting_period = "30s"
+    | .app_state.gov.params.expedited_voting_period = "15s"' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
   # ---------- Fund accounts ----------
   echo "==> Funding genesis accounts..."

@@ -8,73 +8,46 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
-// DistributionType is a registered distribution type (D-3). Its emission
-// limits are not stored: the network's code supplies them (D-61).
+// DistributionType is a distribution type as a network defines it in its
+// code (D-136, D-137). The app passes its types to the keeper when it is
+// built; they are never stored, and change only in a software upgrade. Its
+// emission limits are the network's limit rules (D-61).
 message DistributionType {
-  // id matches [a-z0-9_]{1,32}.
+  // id matches [a-z0-9_]{1,32}, for example "network".
   string id = 1;
   // description is free text.
   string description = 2;
-  // start_day is the first Unix day a distribution of this type is created for.
+  // start_day is the type's first date, as a Unix day number, 1 or later.
+  // It cannot change once the type has distributions.
   uint32 start_day = 3;
-  // enabled is whether new distributions of the type are created. A type is
-  // registered enabled; MsgDisableDistributionType turns it off for good.
-  bool enabled = 4;
-  // registered_at is the block time of registration.
-  google.protobuf.Timestamp registered_at = 5 [
-    (gogoproto.stdtime) = true,
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
+  // end_day, when not 0, is the type's last date: no distribution is created
+  // after it, and its existing dates carry on. At least start_day.
+  uint32 end_day = 4;
+  // reward_types are the type's reward types, at most 32.
+  repeated RewardType reward_types = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
-// TypeState is the mutable state of a distribution type: where its walk
-// starts (D-125) and its pause (D-127). Key distribution_type.
-message TypeState {
-  // distribution_type is the type's id.
-  string distribution_type = 1;
-  // last_finalized_day is the type's last finalized date. It starts at
-  // start_day - 1 and moves forward by one at each finalization. The block
-  // step walks the type's dates from the day after it.
-  uint32 last_finalized_day = 2;
-  // paused is whether the type is paused from paused_from_day onward.
-  bool paused = 3;
-  // paused_from_day is the pause's effective date; 0 covers the whole type.
-  // A distribution is paused when paused is set and its day is on or after
-  // this date. Meaningless while paused is false.
-  uint32 paused_from_day = 4;
-  // paused_at is when the pause started or last moved earlier.
-  google.protobuf.Timestamp paused_at = 5 [
-    (gogoproto.stdtime) = true,
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
-  // paused_by is the pause's signer.
-  string paused_by = 6 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // pause_reason is the reason given with the pause.
-  string pause_reason = 7;
+// AttributeKind is the kind of a reward type's attribute field (Tree format,
+// Attribute kinds).
+enum AttributeKind {
+  // ATTRIBUTE_KIND_UNSPECIFIED is never valid.
+  ATTRIBUTE_KIND_UNSPECIFIED = 0;
+  // ATTRIBUTE_KIND_DATE is YYYY-MM-DD, encoded as days since 1970-01-01.
+  ATTRIBUTE_KIND_DATE = 1;
+  // ATTRIBUTE_KIND_UINT is a decimal string, encoded as uint256.
+  ATTRIBUTE_KIND_UINT = 2;
+  // ATTRIBUTE_KIND_ADDRESS is bech32, encoded as left-padded bytes.
+  ATTRIBUTE_KIND_ADDRESS = 3;
+  // ATTRIBUTE_KIND_BYTES32 is hex, encoded as 32 bytes.
+  ATTRIBUTE_KIND_BYTES32 = 4;
 }
 
-// MetadataFieldKind is the kind of a reward type's metadata field.
-enum MetadataFieldKind {
-  // METADATA_FIELD_KIND_UNSPECIFIED is never valid.
-  METADATA_FIELD_KIND_UNSPECIFIED = 0;
-  // METADATA_FIELD_KIND_DATE is YYYY-MM-DD, encoded as days since 1970-01-01.
-  METADATA_FIELD_KIND_DATE = 1;
-  // METADATA_FIELD_KIND_UINT is a decimal string, encoded as uint256.
-  METADATA_FIELD_KIND_UINT = 2;
-  // METADATA_FIELD_KIND_ADDRESS is bech32, encoded as left-padded bytes.
-  METADATA_FIELD_KIND_ADDRESS = 3;
-  // METADATA_FIELD_KIND_BYTES32 is hex, encoded as 32 bytes.
-  METADATA_FIELD_KIND_BYTES32 = 4;
-}
-
-// MetadataField is one metadata field of a reward type.
-message MetadataField {
+// AttributeField is one attribute field of a reward type.
+message AttributeField {
   // name is unique within the reward type.
   string name = 1;
   // kind is the field's kind.
-  MetadataFieldKind kind = 2;
+  AttributeKind kind = 2;
 }
 
 // ClaimRuleKind is the fixed set of claim rules (Q-34).
@@ -94,30 +67,57 @@ message ClaimRule {
   ClaimRuleKind kind = 1;
   // license_type is the LICENSE_HOLD rule's license type.
   string license_type = 2;
-  // date_field is the LICENSE_HOLD rule's metadata field of kind date.
+  // date_field is the LICENSE_HOLD rule's attribute field of kind date.
   string date_field = 3;
 }
 
-// RewardType is a registered reward type (D-4).
+// RewardType is a reward type as a network defines it in its code, within
+// its distribution type (D-4, D-137).
 message RewardType {
-  // id matches [a-z0-9._]{1,64}.
+  // id starts with its distribution type's id and a dot, and matches
+  // [a-z0-9._]{1,64}, for example "network.node.lite".
   string id = 1;
-  // distribution_type is the one distribution type it belongs to.
-  string distribution_type = 2;
   // description is free text.
-  string description = 3;
-  // metadata_fields are the ordered metadata fields; never changed.
-  repeated MetadataField metadata_fields = 4 [(gogoproto.nullable) = false];
+  string description = 2;
+  // attribute_fields are the ordered attribute fields of its leaves.
+  repeated AttributeField attribute_fields = 3 [(gogoproto.nullable) = false];
   // claim_rule is the claim rule.
-  ClaimRule claim_rule = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // enabled is whether the reward type is enabled.
-  bool enabled = 6;
-  // registered_at is the block time of registration.
-  google.protobuf.Timestamp registered_at = 7 [
+  ClaimRule claim_rule = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // end_day, when not 0, is the last date whose trees may include it.
+  uint32 end_day = 5;
+}
+
+// DistributionTypeState is what changes about a distribution type while the
+// chain runs: where its walk starts (D-125) and its pause (D-127). Key
+// distribution_type. It is written when the module first sees the type.
+message DistributionTypeState {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // last_finalized_day is the type's last finalized date. It starts at
+  // start_day - 1 and is set to each date as it is finalized. The block
+  // step walks the type's dates from the day after it.
+  uint32 last_finalized_day = 2;
+  // pause is the type's current pause, unset when the type is not paused.
+  DistributionTypePause pause = 3;
+}
+
+// DistributionTypePause is a type's pause. A distribution is paused when its
+// type's pause is set and its day is on or after from_day.
+message DistributionTypePause {
+  // from_day is the first date paused; 0 is every date.
+  uint32 from_day = 1;
+  // updated_height is the block that set the pause or last moved its date.
+  int64 updated_height = 2;
+  // updated_time is when.
+  google.protobuf.Timestamp updated_time = 3 [
     (gogoproto.stdtime) = true,
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];
+  // updated_by is who.
+  string updated_by = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // reason is the reason given for that change, if any.
+  string reason = 5;
 }
 
 // AlgorithmVersion is a registered algorithm version (D-82, D-83). Version N

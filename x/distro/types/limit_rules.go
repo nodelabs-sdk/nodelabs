@@ -16,18 +16,18 @@ import (
 // The module asks for a distribution's figures once, when it creates the
 // distribution, and stores them on it (D-63), so a later software upgrade
 // that changes the rules never changes the figures of a date already
-// created. Registering a distribution type asks for its start date's
-// figures, so a type the rules do not cover cannot be registered.
+// created. The start-up checks ask for each type's start date's figures, so
+// the node refuses to start while the rules do not cover a type.
 //
 // The methods run at the start of a block with no gas limit, and an error
 // from any of them stops the chain there: an implementation must be cheap,
 // read no mutable state that could make it fail, and cover every date of
-// every type it was asked about at registration.
+// every type the network defines.
 type LimitRules interface {
 	// Decimals returns the number of decimals of the base unit the rules'
 	// amounts are written in. The module requires it to equal its emission
-	// setting base_decimals at genesis import, at registration and each time
-	// it creates a distribution, because an amount written for other
+	// setting base_decimals at genesis import, at the start-up checks and
+	// each time it creates a distribution, because an amount written for other
 	// decimals is a different amount of tokens.
 	Decimals() uint32
 	// Allocation returns the maximum for one distribution type on one date,
@@ -59,21 +59,19 @@ const (
 	MaxRewardTypeLimits = 32
 	// MaxRewardTypesPerLimit bounds the reward types one limit covers.
 	MaxRewardTypesPerLimit = 32
-	// MaxTrustedMembers bounds trusted_group.members.
-	MaxTrustedMembers = 100
-	// MaxRewardTypesPerDistributionType bounds the reward types registered
+	// MaxRewardTypesPerDistributionType bounds the reward types defined
 	// for one distribution type, the reward types its reward-type limits name
 	// together, and the reward-type totals a vote may carry. A vote reads
 	// each of its reward types and the distribution's limits, so this bounds
 	// a vote's cost, which its fee-exempt figures must cover.
 	MaxRewardTypesPerDistributionType = 32
-	// MaxDistributionTypes bounds the distribution type registry. Each
-	// midnight creates one distribution per enabled type for every day it
+	// MaxDistributionTypes bounds the distribution types a network defines.
+	// Each midnight creates one distribution per type for every day it
 	// records, and every block walks every type, both unmetered.
 	MaxDistributionTypes = 32
 )
 
-// Registry text and list maximums. The design gives no numbers; these are
+// Type-definition and algorithm-version text and list maximums. The design gives no numbers; these are
 // this plan's choice.
 const (
 	// MaxDescriptionBytes bounds a distribution type's or reward type's
@@ -85,9 +83,9 @@ const (
 	MaxHashBytes = 64
 	// MaxTestVectorRoots bounds an algorithm version's test_vector_roots.
 	MaxTestVectorRoots = 64
-	// MaxMetadataFields bounds a reward type's metadata fields.
-	MaxMetadataFields = 16
-	// MaxNameBytes bounds a metadata field name, a claim rule's
+	// MaxAttributeFields bounds a reward type's attribute fields.
+	MaxAttributeFields = 16
+	// MaxNameBytes bounds an attribute field name, a claim rule's
 	// license_type and a reward-type limit's id.
 	MaxNameBytes = 64
 )
@@ -97,18 +95,20 @@ var (
 	distributionTypeIDPattern = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 )
 
-// ValidateDistributionTypeID checks [a-z0-9_]{1,32}.
+// ValidateDistributionTypeID checks [a-z0-9_]{1,32}. A malformed id names no
+// type: ErrUnknownDistributionType.
 func ValidateDistributionTypeID(id string) error {
 	if !distributionTypeIDPattern.MatchString(id) {
-		return ErrInvalidDistributionType.Wrapf("id %q does not match [a-z0-9_]{1,32}", id)
+		return ErrUnknownDistributionType.Wrapf("id %q does not match [a-z0-9_]{1,32}", id)
 	}
 	return nil
 }
 
-// ValidateRewardTypeID checks [a-z0-9._]{1,64}.
+// ValidateRewardTypeID checks [a-z0-9._]{1,64}. A malformed id names no
+// reward type: ErrUnknownRewardType.
 func ValidateRewardTypeID(id string) error {
 	if !rewardTypeIDPattern.MatchString(id) {
-		return ErrInvalidRewardType.Wrapf("id %q does not match [a-z0-9._]{1,64}", id)
+		return ErrUnknownRewardType.Wrapf("id %q does not match [a-z0-9._]{1,64}", id)
 	}
 	return nil
 }

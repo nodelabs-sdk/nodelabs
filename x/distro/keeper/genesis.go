@@ -9,48 +9,33 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// InitGenesis imports the state after the full Validate. Distribution types
-// are written before grants, because scoped grants name them.
-//
-// Three checks need more than Validate has. A genesis that has not run a
-// block yet (no last_snapshot_day) is checked against the block time: the
-// first block records nothing before the day it runs in, so a type starting
-// earlier would never get its start-day distribution. This is the rule
-// MsgRegisterDistributionType applies. When any distribution type exists,
-// the network's limit rules must be written for the genesis base_decimals.
-// And every enabled type must be covered by the rules on its start date, as
-// registration requires. The last two need the rules, which the keeper
-// holds.
-//
-// Registration also rejects a reward-type limit naming a reward type of
-// another distribution type. Import does not: a reward type registered
-// after its limit's type may belong to any type, so state the messages
-// allow can hold such a limit, and its export must import. A limit naming
-// another type's reward type never applies, since a distribution's summary
-// only has its own type's reward types.
+// InitGenesis imports the state after validating it against the network's
+// coded types (ValidateWithTypes), then runs the start-up checks
+// (runStartupChecks) and creates the state record of every defined type the
+// genesis has none for (addTypeStates). A genesis that has not run a block yet (no
+// last_snapshot_day) is checked against the block time: the first block
+// records nothing before the day it runs in, so a type starting earlier
+// would never get its start-day distribution.
 func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
-	if err := gs.Validate(); err != nil {
+	if err := gs.ValidateWithTypes(k.defs); err != nil {
 		return err
-	}
-	if len(gs.DistributionTypes) > 0 {
-		if err := k.checkRuleDecimals(gs.EmissionSettings.BaseDecimals); err != nil {
-			return err
-		}
 	}
 	if gs.LastSnapshotDay == nil {
 		last, err := k.lastSnapshotDay(ctx)
 		if err != nil {
 			return err
 		}
-		for _, t := range gs.DistributionTypes {
-			if int64(t.StartDay) <= last {
-				return types.ErrInvalidDistributionType.Wrapf("distribution type %q start day %s is not after %s, the last day before the first block",
-					t.Id, types.DateFromDay(t.StartDay), types.DateFromDay(uint32(max(last, 0))))
-			}
+		if err := types.CheckStartDaysAfter(k.defs, last); err != nil {
+			return err
 		}
 	}
 	if err := k.Params.Set(ctx, gs.Params); err != nil {
 		return err
+	}
+	for _, m := range gs.TrustedMembers {
+		if err := k.TrustedMembers.Set(ctx, m); err != nil {
+			return err
+		}
 	}
 	if err := k.EmissionSettings.Set(ctx, gs.EmissionSettings); err != nil {
 		return err
@@ -58,31 +43,13 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := k.ModuleTotals.Set(ctx, gs.ModuleTotals); err != nil {
 		return err
 	}
-	for _, t := range gs.DistributionTypes {
-		if err := k.DistributionTypes.Set(ctx, t.Id, t); err != nil {
-			return err
-		}
-	}
 	for _, s := range gs.TypeStates {
-		if err := k.TypeStates.Set(ctx, s.DistributionType, s); err != nil {
-			return err
-		}
-	}
-	for _, rt := range gs.RewardTypes {
-		if err := k.setRewardType(ctx, rt); err != nil {
+		if err := k.DistributionTypeStates.Set(ctx, s.DistributionType, s); err != nil {
 			return err
 		}
 	}
 	for _, v := range gs.AlgorithmVersions {
 		if err := k.AlgorithmVersions.Set(ctx, v.Version, v); err != nil {
-			return err
-		}
-	}
-	for _, t := range gs.DistributionTypes {
-		if !t.Enabled {
-			continue
-		}
-		if _, _, err := k.allocationFor(ctx, t.Id, t.StartDay); err != nil {
 			return err
 		}
 	}
@@ -148,7 +115,13 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := k.GrantSeq.Set(ctx, gs.GrantSeq); err != nil {
 		return err
 	}
-	return k.ChallengeSeq.Set(ctx, gs.ChallengeSeq)
+	if err := k.ChallengeSeq.Set(ctx, gs.ChallengeSeq); err != nil {
+		return err
+	}
+	if err := k.runStartupChecks(ctx); err != nil {
+		return err
+	}
+	return k.addTypeStates(ctx)
 }
 
 // ExportGenesis exports the state.
@@ -167,13 +140,13 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	if gs.Grants, err = k.Grants.Export(ctx); err != nil {
 		return nil, err
 	}
-	if gs.DistributionTypes, err = values(ctx, k.DistributionTypes); err != nil {
+	if gs.TrustedMembers, err = k.trustedMembers(ctx); err != nil {
 		return nil, err
 	}
-	if gs.TypeStates, err = values(ctx, k.TypeStates); err != nil {
-		return nil, err
+	if gs.TrustedMembers == nil {
+		gs.TrustedMembers = []string{}
 	}
-	if gs.RewardTypes, err = values(ctx, k.RewardTypes); err != nil {
+	if gs.TypeStates, err = values(ctx, k.DistributionTypeStates); err != nil {
 		return nil, err
 	}
 	if gs.AlgorithmVersions, err = values(ctx, k.AlgorithmVersions); err != nil {

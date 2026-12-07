@@ -16,6 +16,7 @@ import (
 
 	"github.com/nodelabs-sdk/nodelabs/feeexempt"
 	distrokeeper "github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 	licensetest "github.com/nodelabs-sdk/nodelabs/x/license/testutil/keeper"
@@ -40,7 +41,9 @@ import (
 //   - the active algorithm version and the next one, which the version check
 //     reads, at their largest (descriptions, URI, hashes and 64 test vector
 //     roots at their maximums);
-//   - params with 100 trusted members and long denoms;
+//   - params with a long challenge bond denom (the trusted members have
+//     their own store and the reward denom is config, so neither is in
+//     params any more);
 //   - an operator with a 32-byte address and a node of a 64-character node
 //     type, so the grant, the node record and the vote record are at their
 //     largest;
@@ -56,7 +59,42 @@ const maxUint32 = math.MaxUint32
 // maxVoteType is the 32-character distribution type the measurement votes on.
 var maxVoteType = strings.Repeat("t", 32)
 
-func maxRewardTypeID(i int) string { return fmt.Sprintf("r%02d%s", i, strings.Repeat("x", 61)) }
+// maxRewardTypeID is the 64-character id of the measured type's reward type
+// i: the type's id, a dot and 31 characters.
+func maxRewardTypeID(i int) string {
+	return fmt.Sprintf("%s.r%02d%s", maxVoteType, i, strings.Repeat("x", 28))
+}
+
+// useMaxVoteType adds maxVoteType to the app's types in code, from
+// voteDate, with MaxRewardTypesPerDistributionType reward types, and gives
+// it the network type's limit rules, for the apps the test builds after it.
+func useMaxVoteType(t *testing.T) {
+	t.Helper()
+	prevTypes, prevRules := distroTypes, DistroLimitRules.Types[maxVoteType]
+	t.Cleanup(func() {
+		distroTypes = prevTypes
+		if prevRules == nil {
+			delete(DistroLimitRules.Types, maxVoteType)
+		} else {
+			DistroLimitRules.Types[maxVoteType] = prevRules
+		}
+	})
+	// A rule of its own schedule, so the shares of the app's schedule are
+	// unchanged.
+	own := DistroLimitRules.Types["network"][0]
+	own.Base.CycleAmount = own.Base.CycleAmount.AddRaw(1)
+	DistroLimitRules.Types[maxVoteType] = []limits.Rule{own}
+	distroTypes = func() []distrotypes.DistributionType {
+		start, err := distrotypes.DayFromDate(DistroStartDate)
+		require.NoError(t, err)
+		mt := distrotypes.DistributionType{Id: maxVoteType, StartDay: start}
+		for i := range distrotypes.MaxRewardTypesPerDistributionType {
+			mt.RewardTypes = append(mt.RewardTypes, distrotypes.RewardType{Id: maxRewardTypeID(i),
+				ClaimRule: distrotypes.ClaimRule{Kind: distrotypes.ClaimRuleKind_CLAIM_RULE_KIND_NONE}})
+		}
+		return append(prevTypes(), mt)
+	}
+}
 
 // maxAmount is (2^256 - 1) / 32: 32 of them add up to less than 2^256.
 func maxAmount() sdkmath.Int {
@@ -91,9 +129,6 @@ func setMaxVoteState(t *testing.T, f *appFixture) {
 	d.RewardTypeLimits = nil
 	for i := range distrotypes.MaxRewardTypesPerDistributionType {
 		id := maxRewardTypeID(i)
-		require.NoError(t, k.RewardTypes.Set(ctx, id, distrotypes.RewardType{Id: id, DistributionType: maxVoteType, Enabled: true,
-			ClaimRule: distrotypes.ClaimRule{Kind: distrotypes.ClaimRuleKind_CLAIM_RULE_KIND_NONE}}))
-		require.NoError(t, k.RewardTypesByDistributionType.Set(ctx, collections.Join(maxVoteType, id)))
 		d.RewardTypeLimits = append(d.RewardTypeLimits, distrotypes.RewardTypeLimitAmount{
 			Id: fmt.Sprintf("l%02d%s", i, strings.Repeat("y", distrotypes.MaxNameBytes-3)), Amount: maxAmount(), RewardTypes: []string{id}})
 	}
@@ -105,12 +140,7 @@ func setMaxVoteState(t *testing.T, f *appFixture) {
 	p, err := k.Params.Get(ctx)
 	require.NoError(t, err)
 	p.Owner = sizedAddress(t, allowanceAddrLen).String()
-	p.TrustedGroup.Members = nil
-	for range distrotypes.MaxTrustedMembers {
-		p.TrustedGroup.Members = append(p.TrustedGroup.Members, sizedAddress(t, allowanceAddrLen).String())
-	}
-	p.RewardDenom = strings.Repeat("a", 128)
-	p.ChallengeBond = sdk.NewCoin(strings.Repeat("b", 128), maxAmount())
+	p.Challenges.Bond = sdk.NewCoin(strings.Repeat("b", 128), maxAmount())
 	require.NoError(t, k.Params.Set(ctx, p))
 	f.nextBlock(t)
 }
@@ -148,6 +178,7 @@ func TestDistroVoteMeasure(t *testing.T) {
 	if !inOwnProcess(t) {
 		return
 	}
+	useMaxVoteType(t)
 	f := newVotingAppFixture(t)
 	setMaxVoteState(t, f)
 	opts := f.app.FeeExemptGate.Options()

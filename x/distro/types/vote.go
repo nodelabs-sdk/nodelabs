@@ -53,7 +53,8 @@ func validUint256(a math.Int) bool {
 // totals with valid and distinct reward type ids, a snapshot height of 0 or
 // more, a 32-byte input hash, and at most MaxExtraLeafCount extra leaves.
 // Errors wrap ErrInvalidVote. Whether the totals add up, and whether each
-// reward type is registered, are the handler's checks.
+// reward type is one of the distribution type's in code, are the handler's
+// checks.
 func ValidateVoteSummary(s VoteSummary) error {
 	if !validUint256(s.TotalAmount) {
 		return ErrInvalidVote.Wrap("total_amount must be from 0 to 2^256 - 1")
@@ -214,11 +215,11 @@ func VersionActiveFor(v AlgorithmVersion, next *AlgorithmVersion, day uint32) bo
 // CheckSummaryAmounts checks a summary's amounts against its distribution,
 // the one rule for the vote handler and for genesis validation: the
 // reward-type totals add up to the total (ErrSummaryTotalsMismatch); every
-// reward type is registered for the distribution type, as registered says
+// reward type is one the distribution type can use, as usable says
 // (ErrUnknownRewardType); the total is within the allocation and the totals
 // each reward-type limit names are within its amount (ErrAllocationExceeded).
 func CheckSummaryAmounts(distributionType string, total math.Int, totals []RewardTypeAmount,
-	allocation math.Int, limits []RewardTypeLimitAmount, registered func(rewardType string) (bool, error),
+	allocation math.Int, limits []RewardTypeLimitAmount, usable func(rewardType string) (bool, error),
 ) error {
 	if sum := SumTotals(totals); sum.Cmp(total.BigInt()) != 0 {
 		return ErrSummaryTotalsMismatch.Wrapf("reward-type totals add up to %s, the total is %s", sum, total)
@@ -226,12 +227,12 @@ func CheckSummaryAmounts(distributionType string, total math.Int, totals []Rewar
 	byType := make(map[string]*RewardTypeAmount, len(totals))
 	for i := range totals {
 		t := &totals[i]
-		ok, err := registered(t.RewardType)
+		ok, err := usable(t.RewardType)
 		if err != nil {
 			return err
 		}
 		if !ok {
-			return ErrUnknownRewardType.Wrapf("reward type %q is not registered for %q", t.RewardType, distributionType)
+			return ErrUnknownRewardType.Wrapf("reward type %q is not one of %q's reward types for this date", t.RewardType, distributionType)
 		}
 		byType[t.RewardType] = t
 	}

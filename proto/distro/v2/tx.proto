@@ -6,19 +6,20 @@ import "amino/amino.proto";
 import "cosmos/msg/v1/msg.proto";
 import "cosmos_proto/cosmos.proto";
 import "distro/v2/params.proto";
-import "distro/v2/registry.proto";
 import "distro/v2/vote.proto";
 import "gogoproto/gogo.proto";
 import "google/api/annotations.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
-// Msg is the distro module's Msg service: settings, ownership, access, the
-// registries, voting agents and votes. Later stages add their messages.
+// Msg is the distro module's Msg service: parameters, ownership, access,
+// trusted members, algorithm versions, voting agents and votes. Distribution
+// types and reward types have no messages: each network defines them in its
+// code (D-137). Later stages add their messages.
 service Msg {
   option (cosmos.msg.v1.service) = true;
 
-  // UpdateParams replaces every setting except the owner, after validation.
+  // UpdateParams replaces every parameter except the owner, after validation.
   // Signer must be the module authority. The owner is left as it is stored,
   // whatever the message carries: see SetOwner.
   rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse) {
@@ -65,51 +66,22 @@ service Msg {
     };
   }
 
-  // RegisterDistributionType creates a distribution type and its type state
-  // record. Signer must be the module authority. The network's limit rules
-  // must cover the type (D-61).
-  rpc RegisterDistributionType(MsgRegisterDistributionType) returns (MsgRegisterDistributionTypeResponse) {
+  // AddTrustedMembers adds accounts to the trusted group (D-25). Signer must
+  // be the module authority. Adding one that already is a member fails, and
+  // there is no upper limit. Applies at the next tally.
+  rpc AddTrustedMembers(MsgAddTrustedMembers) returns (MsgAddTrustedMembersResponse) {
     option (google.api.http) = {
-      post: "/nodelabs/distro/tx/register_distribution_type"
+      post: "/nodelabs/distro/tx/add_trusted_members"
       body: "*"
     };
   }
 
-  // UpdateDistributionType replaces a type's description. Signer must be the
-  // module authority. It does not change whether the type is enabled: see
-  // DisableDistributionType.
-  rpc UpdateDistributionType(MsgUpdateDistributionType) returns (MsgUpdateDistributionTypeResponse) {
+  // RemoveTrustedMembers removes accounts from the trusted group (D-25).
+  // Signer must be the module authority. Removing one that is not a member
+  // fails. Applies at the next tally.
+  rpc RemoveTrustedMembers(MsgRemoveTrustedMembers) returns (MsgRemoveTrustedMembersResponse) {
     option (google.api.http) = {
-      post: "/nodelabs/distro/tx/update_distribution_type"
-      body: "*"
-    };
-  }
-
-  // DisableDistributionType retires a type: it gets no new distributions and
-  // its existing ones continue. Signer must be the module authority. A
-  // disabled type cannot be enabled again.
-  rpc DisableDistributionType(MsgDisableDistributionType) returns (MsgDisableDistributionTypeResponse) {
-    option (google.api.http) = {
-      post: "/nodelabs/distro/tx/disable_distribution_type"
-      body: "*"
-    };
-  }
-
-  // RegisterRewardType creates a reward type for one distribution type.
-  // Signer must be the module authority (D-4).
-  rpc RegisterRewardType(MsgRegisterRewardType) returns (MsgRegisterRewardTypeResponse) {
-    option (google.api.http) = {
-      post: "/nodelabs/distro/tx/register_reward_type"
-      body: "*"
-    };
-  }
-
-  // UpdateRewardType replaces a reward type's description, claim rule and
-  // enabled flag; its metadata fields never change. Signer must be the module
-  // authority.
-  rpc UpdateRewardType(MsgUpdateRewardType) returns (MsgUpdateRewardTypeResponse) {
-    option (google.api.http) = {
-      post: "/nodelabs/distro/tx/update_reward_type"
+      post: "/nodelabs/distro/tx/remove_trusted_members"
       body: "*"
     };
   }
@@ -210,7 +182,7 @@ message MsgGrantAccess {
   // grantee is the address receiving the grants.
   string grantee = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // grants are the actions with their scopes. Scoped actions name one or more
-  // registered distribution types; wallet.* take none.
+  // distribution types defined in code; wallet.* take none.
   repeated access.v1.ActionScopes grants = 3 [(gogoproto.nullable) = false];
 }
 
@@ -233,104 +205,35 @@ message MsgRevokeAccess {
 // MsgRevokeAccessResponse is the Msg/RevokeAccess response type.
 message MsgRevokeAccessResponse {}
 
-// MsgRegisterDistributionType is the Msg/RegisterDistributionType request type.
-message MsgRegisterDistributionType {
+// MsgAddTrustedMembers is the Msg/AddTrustedMembers request type.
+message MsgAddTrustedMembers {
   option (cosmos.msg.v1.signer) = "authority";
-  option (amino.name) = "nodelabs/x/distro/MsgRegisterDistributionType";
+  option (amino.name) = "nodelabs/x/distro/MsgAddTrustedMembers";
 
-  // authority is the module authority.
+  // authority is the module authority (governance by default).
   string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // id matches [a-z0-9_]{1,32}.
-  string id = 2;
-  // description is free text.
-  string description = 3;
-  // start_day is the first date a distribution of the type is created for,
-  // YYYY-MM-DD. It must be after the last recorded snapshot day, an
-  // algorithm version must cover it, and the network's limit rules must
-  // cover the type from it.
-  string start_day = 4;
+  // members are the accounts to add: at least one, canonical, none repeated
+  // and none already a member.
+  repeated string members = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
 }
 
-// MsgRegisterDistributionTypeResponse is the Msg/RegisterDistributionType response type.
-message MsgRegisterDistributionTypeResponse {}
+// MsgAddTrustedMembersResponse is the Msg/AddTrustedMembers response type.
+message MsgAddTrustedMembersResponse {}
 
-// MsgUpdateDistributionType is the Msg/UpdateDistributionType request type.
-message MsgUpdateDistributionType {
+// MsgRemoveTrustedMembers is the Msg/RemoveTrustedMembers request type.
+message MsgRemoveTrustedMembers {
   option (cosmos.msg.v1.signer) = "authority";
-  option (amino.name) = "nodelabs/x/distro/MsgUpdateDistributionType";
+  option (amino.name) = "nodelabs/x/distro/MsgRemoveTrustedMembers";
 
-  // authority is the module authority.
+  // authority is the module authority (governance by default).
   string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // id is the type to update.
-  string id = 2;
-  // description replaces the description.
-  string description = 3;
+  // members are the accounts to remove: at least one, canonical, none
+  // repeated and each a member.
+  repeated string members = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
 }
 
-// MsgUpdateDistributionTypeResponse is the Msg/UpdateDistributionType response type.
-message MsgUpdateDistributionTypeResponse {}
-
-// MsgDisableDistributionType is the Msg/DisableDistributionType request type.
-//
-// Disabling is one-way. A type that skipped days and then resumed would have
-// holes in its dates, and distributions are approved and finalized strictly
-// in date order, so the first one after a hole could never be approved. To
-// distribute again, register a new type.
-message MsgDisableDistributionType {
-  option (cosmos.msg.v1.signer) = "authority";
-  option (amino.name) = "nodelabs/x/distro/MsgDisableDistributionType";
-
-  // authority is the module authority.
-  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // id is the type to disable.
-  string id = 2;
-}
-
-// MsgDisableDistributionTypeResponse is the Msg/DisableDistributionType response type.
-message MsgDisableDistributionTypeResponse {}
-
-// MsgRegisterRewardType is the Msg/RegisterRewardType request type.
-message MsgRegisterRewardType {
-  option (cosmos.msg.v1.signer) = "authority";
-  option (amino.name) = "nodelabs/x/distro/MsgRegisterRewardType";
-
-  // authority is the module authority.
-  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // id matches [a-z0-9._]{1,64}.
-  string id = 2;
-  // distribution_type is the registered type it belongs to.
-  string distribution_type = 3;
-  // description is free text.
-  string description = 4;
-  // metadata_fields are the ordered metadata fields; never changed.
-  repeated MetadataField metadata_fields = 5 [(gogoproto.nullable) = false];
-  // claim_rule is the claim rule.
-  ClaimRule claim_rule = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-}
-
-// MsgRegisterRewardTypeResponse is the Msg/RegisterRewardType response type.
-message MsgRegisterRewardTypeResponse {}
-
-// MsgUpdateRewardType is the Msg/UpdateRewardType request type. It has no
-// metadata_fields: changing them means registering a new reward type.
-message MsgUpdateRewardType {
-  option (cosmos.msg.v1.signer) = "authority";
-  option (amino.name) = "nodelabs/x/distro/MsgUpdateRewardType";
-
-  // authority is the module authority.
-  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // id is the reward type to update.
-  string id = 2;
-  // description replaces the description.
-  string description = 3;
-  // claim_rule replaces the claim rule.
-  ClaimRule claim_rule = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // enabled replaces the enabled flag.
-  bool enabled = 5;
-}
-
-// MsgUpdateRewardTypeResponse is the Msg/UpdateRewardType response type.
-message MsgUpdateRewardTypeResponse {}
+// MsgRemoveTrustedMembersResponse is the Msg/RemoveTrustedMembers response type.
+message MsgRemoveTrustedMembersResponse {}
 
 // MsgRegisterAlgorithmVersion is the Msg/RegisterAlgorithmVersion request type.
 message MsgRegisterAlgorithmVersion {

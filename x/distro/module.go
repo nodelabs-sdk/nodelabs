@@ -55,19 +55,36 @@ func NewAppModule(cdc codec.Codec, k keeper.Keeper) *AppModule {
 // Name returns "distro".
 func (AppModuleBasic) Name() string { return types.ModuleName }
 
-// DefaultGenesis returns the default genesis. It is not a working
-// configuration: challenge_bond and reward_denom have no default.
+// DefaultGenesis returns the default genesis. A network whose code defines
+// types sets its emission settings and an algorithm version in its own
+// default genesis.
 func (AppModuleBasic) DefaultGenesis(cdc codec.JSONCodec) json.RawMessage {
 	return cdc.MustMarshalJSON(types.DefaultGenesis())
 }
 
-// ValidateGenesis validates a genesis state.
+// ValidateGenesis validates a genesis state on its own, without the
+// network's type definitions (types.GenesisState.Validate). AppModule
+// overrides it with the definitions.
 func (AppModuleBasic) ValidateGenesis(cdc codec.JSONCodec, _ client.TxEncodingConfig, bz json.RawMessage) error {
 	var gs types.GenesisState
 	if err := cdc.UnmarshalJSON(bz, &gs); err != nil {
 		return err
 	}
 	if err := gs.Validate(); err != nil {
+		return errorsmod.Wrap(err, "genesis validation")
+	}
+	return nil
+}
+
+// ValidateGenesis validates a genesis state against the network's coded
+// types (types.GenesisState.ValidateWithTypes): what InitGenesis checks
+// before it writes anything.
+func (am AppModule) ValidateGenesis(cdc codec.JSONCodec, _ client.TxEncodingConfig, bz json.RawMessage) error {
+	var gs types.GenesisState
+	if err := cdc.UnmarshalJSON(bz, &gs); err != nil {
+		return err
+	}
+	if err := gs.ValidateWithTypes(am.keeper.TypeDefinitions()); err != nil {
 		return errorsmod.Wrap(err, "genesis validation")
 	}
 	return nil

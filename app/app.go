@@ -483,9 +483,11 @@ func NewApp(
 	// and votes, and is built before the fee-exemption gate, which takes it
 	// as the admission check of its zero-fee votes. Its module
 	// account (Minter, Burner) is declared in moduleAccountPermissions. It
-	// takes this app's emission limits, DistroLimitRules, validated here in
-	// full: the module asks the rules only for the dates it creates, so an
-	// invalid later rule would otherwise be found when its first date
+	// takes this app's coded config and distribution types (DistroConfig,
+	// DistroTypes), which NewKeeper checks, refusing to build the app if
+	// either is invalid, and its emission limits, DistroLimitRules, validated
+	// here in full: the module asks the rules only for the dates it creates,
+	// so an invalid later rule would otherwise be found when its first date
 	// arrives, and stop the chain then.
 	if err := DistroLimitRules.Validate(); err != nil {
 		panic(fmt.Sprintf("invalid distro limit rules: %s", err))
@@ -495,6 +497,8 @@ func NewApp(
 		runtime.NewKVStoreService(keys[distrotypes.StoreKey]),
 		logger,
 		authAddr,
+		DistroConfig(),
+		distroTypes(),
 		DistroLimitRules,
 		app.NetworkKeeper,
 		app.LicenseKeeper,
@@ -622,6 +626,7 @@ func NewApp(
 	transferModule := transfer.NewAppModule(app.TransferKeeper)
 
 	// Module Manager
+	distroModule := distro.NewAppModule(appCodec, app.DistroKeeper)
 	app.ModuleManager = module.NewManager(
 		genutil.NewAppModule(
 			app.AccountKeeper, app.StakingKeeper,
@@ -652,7 +657,7 @@ func NewApp(
 		// Custom modules
 		license.NewAppModule(appCodec, app.LicenseKeeper),
 		network.NewAppModule(appCodec, app.NetworkKeeper),
-		distro.NewAppModule(appCodec, app.DistroKeeper),
+		distroModule,
 	)
 
 	app.BasicModuleManager = module.NewBasicManagerFromManager(
@@ -662,6 +667,9 @@ func NewApp(
 			stakingtypes.ModuleName:     staking.AppModuleBasic{},
 			govtypes.ModuleName:         gov.NewAppModuleBasic(nil),
 			ibctransfertypes.ModuleName: transfer.AppModuleBasic{},
+			// This app's distro genesis, so `init` writes one the app
+			// accepts.
+			distrotypes.ModuleName: distroModuleBasic{distroModule},
 		},
 	)
 	app.BasicModuleManager.RegisterLegacyAminoCodec(legacyAmino)

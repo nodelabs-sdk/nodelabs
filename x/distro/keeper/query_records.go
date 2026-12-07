@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"errors"
+	"sort"
 
 	"cosmossdk.io/collections"
 
@@ -12,17 +13,14 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// DistributionType returns a type with its type state.
+// DistributionType returns a type defined in code with its state record.
 func (q Querier) DistributionType(ctx context.Context, req *types.QueryDistributionTypeRequest) (*types.QueryDistributionTypeResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	t, err := q.Keeper.DistributionTypes.Get(ctx, req.Id)
-	if errors.Is(err, collections.ErrNotFound) {
+	t, ok := q.defs.Get(req.Id)
+	if !ok {
 		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.Id)
-	}
-	if err != nil {
-		return nil, err
 	}
 	entry, err := q.typeEntry(ctx, t)
 	if err != nil {
@@ -31,61 +29,73 @@ func (q Querier) DistributionType(ctx context.Context, req *types.QueryDistribut
 	return &types.QueryDistributionTypeResponse{Entry: entry}, nil
 }
 
-// DistributionTypes returns every type with its type state.
+// DistributionTypes returns every type defined in code, in id order, with
+// its state record.
 func (q Querier) DistributionTypes(ctx context.Context, req *types.QueryDistributionTypesRequest) (*types.QueryDistributionTypesResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	entries, page, err := query.CollectionPaginate(ctx, q.Keeper.DistributionTypes, req.Pagination,
-		func(_ string, t types.DistributionType) (types.DistributionTypeEntry, error) {
-			return q.typeEntry(ctx, t)
-		})
-	if err != nil {
-		return nil, err
+	list := q.defs.List()
+	entries := make([]types.DistributionTypeEntry, 0, len(list))
+	for _, t := range list {
+		e, err := q.typeEntry(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, e)
 	}
-	return &types.QueryDistributionTypesResponse{Entries: entries, Pagination: page}, nil
+	return &types.QueryDistributionTypesResponse{Entries: entries}, nil
 }
 
+// typeEntry pairs a definition with its state record, unset until the
+// module has seen the type.
 func (q Querier) typeEntry(ctx context.Context, t types.DistributionType) (types.DistributionTypeEntry, error) {
-	s, err := q.TypeStates.Get(ctx, t.Id)
+	s, err := q.DistributionTypeStates.Get(ctx, t.Id)
+	if errors.Is(err, collections.ErrNotFound) {
+		return types.DistributionTypeEntry{DistributionType: t}, nil
+	}
 	if err != nil {
 		return types.DistributionTypeEntry{}, err
 	}
-	return types.DistributionTypeEntry{DistributionType: t, State: s}, nil
+	return types.DistributionTypeEntry{DistributionType: t, State: &s}, nil
 }
 
-// RewardType returns a reward type.
-func (q Querier) RewardType(ctx context.Context, req *types.QueryRewardTypeRequest) (*types.QueryRewardTypeResponse, error) {
+// RewardType returns a reward type defined in code, with the distribution
+// type it belongs to.
+func (q Querier) RewardType(_ context.Context, req *types.QueryRewardTypeRequest) (*types.QueryRewardTypeResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	rt, err := q.Keeper.RewardTypes.Get(ctx, req.Id)
-	if errors.Is(err, collections.ErrNotFound) {
-		return nil, types.ErrRewardTypeNotFound.Wrapf("reward type %q", req.Id)
+	rt, typeID, ok := q.defs.RewardType(req.Id)
+	if !ok {
+		return nil, types.ErrUnknownRewardType.Wrapf("reward type %q", req.Id)
 	}
-	if err != nil {
-		return nil, err
-	}
-	return &types.QueryRewardTypeResponse{RewardType: rt}, nil
+	return &types.QueryRewardTypeResponse{DistributionType: typeID, RewardType: rt}, nil
 }
 
-// RewardTypes returns the reward types, optionally of one distribution type.
-func (q Querier) RewardTypes(ctx context.Context, req *types.QueryRewardTypesRequest) (*types.QueryRewardTypesResponse, error) {
+// RewardTypes returns the reward types defined in code, in id order,
+// optionally of one distribution type.
+func (q Querier) RewardTypes(_ context.Context, req *types.QueryRewardTypesRequest) (*types.QueryRewardTypesResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	var filter func(string, types.RewardType) (bool, error)
+	var out []types.RewardType
 	if req.DistributionType != "" {
-		filter = func(_ string, rt types.RewardType) (bool, error) {
-			return rt.DistributionType == req.DistributionType, nil
+		t, ok := q.defs.Get(req.DistributionType)
+		if !ok {
+			return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.DistributionType)
+		}
+		out = t.RewardTypes
+	} else {
+		for _, t := range q.defs.List() {
+			out = append(out, t.RewardTypes...)
 		}
 	}
-	rts, page, err := query.CollectionFilteredPaginate(ctx, q.Keeper.RewardTypes, req.Pagination, filter,
-		func(_ string, rt types.RewardType) (types.RewardType, error) { return rt, nil })
-	if err != nil {
-		return nil, err
+	sort.Slice(out, func(i, j int) bool { return out[i].Id < out[j].Id })
+	if out == nil {
+		out = []types.RewardType{}
 	}
-	return &types.QueryRewardTypesResponse{RewardTypes: rts, Pagination: page}, nil
+	return &types.QueryRewardTypesResponse{RewardTypes: out}, nil
 }
 
 // AlgorithmVersion returns a version.
@@ -137,10 +147,9 @@ func (q Querier) ActiveAlgorithmVersion(ctx context.Context, req *types.QueryAct
 }
 
 // Allocation returns an existing distribution's stored allocation, or what a
-// future day would get from the network's limit rules and the registry
-// today. A day that has passed without a distribution, one before the type's
-// start day, and any future day of a disabled type never get one:
-// ErrDistributionNotFound.
+// future day would get from the network's limit rules today. A day that has
+// passed without a distribution, one before the type's first date and one
+// after its last date never get one: ErrDistributionNotFound.
 func (q Querier) Allocation(ctx context.Context, req *types.QueryAllocationRequest) (*types.QueryAllocationResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -149,12 +158,9 @@ func (q Querier) Allocation(ctx context.Context, req *types.QueryAllocationReque
 	if err != nil {
 		return nil, err
 	}
-	t, err := q.Keeper.DistributionTypes.Get(ctx, req.DistributionType)
-	if errors.Is(err, collections.ErrNotFound) {
+	t, ok := q.defs.Get(req.DistributionType)
+	if !ok {
 		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.DistributionType)
-	}
-	if err != nil {
-		return nil, err
 	}
 	d, err := q.Keeper.Distributions.Get(ctx, collections.Join(t.Id, day))
 	if err == nil {
@@ -167,7 +173,7 @@ func (q Querier) Allocation(ctx context.Context, req *types.QueryAllocationReque
 	if err != nil {
 		return nil, err
 	}
-	if int64(day) <= last || day < t.StartDay || !t.Enabled {
+	if int64(day) <= last || !types.CreatesDistributionFor(t, day) {
 		return nil, types.ErrDistributionNotFound.Wrapf("%s has no distribution for %s and will not get one", t.Id, req.Day)
 	}
 	alloc, limitAmounts, err := q.allocationFor(ctx, t.Id, day)
@@ -307,7 +313,7 @@ func paginateDistributions[T any](ctx context.Context, q Querier, distributionTy
 
 // isPaused reports whether a distribution's date is paused under its type.
 func (q Querier) isPaused(ctx context.Context, d types.Distribution) (bool, error) {
-	s, err := q.TypeStates.Get(ctx, d.DistributionType)
+	s, err := q.DistributionTypeStates.Get(ctx, d.DistributionType)
 	if err != nil {
 		return false, err
 	}

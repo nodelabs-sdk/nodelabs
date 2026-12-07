@@ -61,65 +61,76 @@ func Spec(scopeExists accesstypes.ScopeExistsFn) accesstypes.Spec {
 	}
 }
 
-// Store prefixes. Every collection the module will hold is numbered here so
-// later stages never renumber. Never reuse a number.
+// Store prefixes. Each collection the Technical reference lists has the
+// prefix of its place in the reference's list, starting at 1. Prefix 0 is
+// never used: the module this replaces on TSC kept its parameters there, so
+// an entry left behind by mistake is never read as new state. A collection
+// a later stage adds takes the number reserved for it here. Collections the
+// reference does not list are numbered after its list: the emission
+// settings, which this plan keeps (P-2), and the records that stages 4a
+// part 2 and part 3 remove or reshape. Never reuse a number once released.
 var (
-	// Singletons.
-	ParamsPrefix           = collections.NewPrefix(1)
-	EmissionSettingsPrefix = collections.NewPrefix(2)
-	ModuleTotalsPrefix     = collections.NewPrefix(3)
-	GrantsPrefix           = collections.NewPrefix(4)
-	LastBlockPrefix        = collections.NewPrefix(5)
-	LastSnapshotDayPrefix  = collections.NewPrefix(6)
-	GrantSeqPrefix         = collections.NewPrefix(7)
-	ChallengeSeqPrefix     = collections.NewPrefix(8)
+	// Module-wide values (Technical reference 2.1).
+	ParamsPrefix         = collections.NewPrefix(1)
+	GrantsPrefix         = collections.NewPrefix(2)
+	TrustedMembersPrefix = collections.NewPrefix(3)
+	ChallengeSeqPrefix   = collections.NewPrefix(4)
 
-	// Registries.
-	DistributionTypesPrefix = collections.NewPrefix(10)
-	TypeStatesPrefix        = collections.NewPrefix(11)
-	RewardTypesPrefix       = collections.NewPrefix(12)
-	AlgorithmVersionsPrefix = collections.NewPrefix(13)
-	// RewardTypesByDistributionTypePrefix indexes reward types by their
-	// distribution type, so a vote checks each of its reward types with one
-	// small read and registration counts a type's reward types.
-	RewardTypesByDistributionTypePrefix = collections.NewPrefix(14)
+	// Registries (2.2). Distribution types and reward types are in code.
+	DistributionTypeStatesPrefix = collections.NewPrefix(5)
+	AlgorithmVersionsPrefix      = collections.NewPrefix(6)
 
-	// Snapshots and distributions. Distributions have no secondary index:
-	// due work is found by walking each type's dates (D-125).
-	SnapshotsPrefix          = collections.NewPrefix(20)
-	DistributionsPrefix      = collections.NewPrefix(21)
-	DistributionRoundsPrefix = collections.NewPrefix(22)
+	// Snapshots and distributions (2.3, 2.4). Distributions have no
+	// secondary index: due work is found by walking each type's dates
+	// (D-125).
+	SnapshotsPrefix          = collections.NewPrefix(7)
+	DistributionsPrefix      = collections.NewPrefix(8)
+	DistributionRoundsPrefix = collections.NewPrefix(9)
 
-	// Votes and tallies.
-	VotesPrefix           = collections.NewPrefix(30)
-	RootSummariesPrefix   = collections.NewPrefix(31)
-	RootTalliesPrefix     = collections.NewPrefix(32)
-	TallyRecordsPrefix    = collections.NewPrefix(33)
-	VoteCountersPrefix    = collections.NewPrefix(34)
-	VoteLimitRaisesPrefix = collections.NewPrefix(35)
+	// Votes and tallies (2.5). RootSummariesPrefix is the reference's
+	// VotedRoots, renamed in stage 4a part 2.
+	VotesPrefix         = collections.NewPrefix(10)
+	RootSummariesPrefix = collections.NewPrefix(11)
+	RootTalliesPrefix   = collections.NewPrefix(12)
+	TallyRecordsPrefix  = collections.NewPrefix(13)
+	VoteCountersPrefix  = collections.NewPrefix(14)
 
-	// Voting agents.
-	VotingAgentGrantsPrefix = collections.NewPrefix(40)
-	ActiveGrantByNodePrefix = collections.NewPrefix(41)
-	GrantsByOperatorPrefix  = collections.NewPrefix(42)
+	// Voting agents (2.6), in the reference's shape: used from stage 4a
+	// part 3, which replaces the grant records numbered after the list.
+	VotingAgentsPrefix        = collections.NewPrefix(15)
+	AgentsByOperatorPrefix    = collections.NewPrefix(16)
+	GrantChangeCountersPrefix = collections.NewPrefix(17)
+
+	// Challenges (2.7): used from stage 5.
+	ChallengesPrefix               = collections.NewPrefix(18)
+	ChallengesByDistributionPrefix = collections.NewPrefix(19)
+	ChallengeSupportsPrefix        = collections.NewPrefix(20)
+
+	// Claims and wallet holds (2.8): used from stage 6.
+	ClaimChunksPrefix = collections.NewPrefix(21)
+	WalletHoldsPrefix = collections.NewPrefix(22)
+
+	// Not in the reference's list. EmissionSettingsPrefix stays (P-2).
+	EmissionSettingsPrefix = collections.NewPrefix(23)
+	// ModuleTotalsPrefix holds the running totals the later stages use.
+	ModuleTotalsPrefix = collections.NewPrefix(24)
+	// LastBlockPrefix and LastSnapshotDayPrefix are the midnight detection
+	// that stage 4a part 2 replaces.
+	LastBlockPrefix       = collections.NewPrefix(25)
+	LastSnapshotDayPrefix = collections.NewPrefix(26)
+	// The voting-agent grant records and their indexes, which stage 4a
+	// part 3 replaces with VotingAgents and AgentsByOperator.
+	GrantSeqPrefix          = collections.NewPrefix(27)
+	VotingAgentGrantsPrefix = collections.NewPrefix(28)
+	ActiveGrantByNodePrefix = collections.NewPrefix(29)
+	GrantsByOperatorPrefix  = collections.NewPrefix(30)
 	// ActiveGrantsByOperatorPrefix indexes (operator, grant id) for ACTIVE
 	// grants only, so counting an operator's agents is bounded by
-	// max_voting_agents however many grants it has had.
-	ActiveGrantsByOperatorPrefix = collections.NewPrefix(43)
+	// voting.agents.max_per_operator however many grants it has had.
+	ActiveGrantsByOperatorPrefix = collections.NewPrefix(31)
 	// NodesGrantedByOperatorPrefix indexes (operator, node) for every grant,
 	// so a revoke tells "already disabled" from "no grant" with one read.
-	NodesGrantedByOperatorPrefix = collections.NewPrefix(44)
-
-	// Challenges.
-	ChallengesPrefix               = collections.NewPrefix(50)
-	ChallengesByDistributionPrefix = collections.NewPrefix(51)
-	ChallengesByChallengerPrefix   = collections.NewPrefix(52)
-	ChallengeSupportsPrefix        = collections.NewPrefix(53)
-
-	// Claims and wallet holds.
-	ClaimBitmapsPrefix      = collections.NewPrefix(60)
-	WalletHoldsPrefix       = collections.NewPrefix(61)
-	WalletHoldHistoryPrefix = collections.NewPrefix(62)
+	NodesGrantedByOperatorPrefix = collections.NewPrefix(32)
 )
 
 // Short aliases for generated enum constants.

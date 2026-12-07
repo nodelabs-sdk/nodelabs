@@ -24,11 +24,8 @@ const (
 	Msg_TransferOwnership_FullMethodName        = "/distro.v2.Msg/TransferOwnership"
 	Msg_GrantAccess_FullMethodName              = "/distro.v2.Msg/GrantAccess"
 	Msg_RevokeAccess_FullMethodName             = "/distro.v2.Msg/RevokeAccess"
-	Msg_RegisterDistributionType_FullMethodName = "/distro.v2.Msg/RegisterDistributionType"
-	Msg_UpdateDistributionType_FullMethodName   = "/distro.v2.Msg/UpdateDistributionType"
-	Msg_DisableDistributionType_FullMethodName  = "/distro.v2.Msg/DisableDistributionType"
-	Msg_RegisterRewardType_FullMethodName       = "/distro.v2.Msg/RegisterRewardType"
-	Msg_UpdateRewardType_FullMethodName         = "/distro.v2.Msg/UpdateRewardType"
+	Msg_AddTrustedMembers_FullMethodName        = "/distro.v2.Msg/AddTrustedMembers"
+	Msg_RemoveTrustedMembers_FullMethodName     = "/distro.v2.Msg/RemoveTrustedMembers"
 	Msg_RegisterAlgorithmVersion_FullMethodName = "/distro.v2.Msg/RegisterAlgorithmVersion"
 	Msg_AuthorizeVotingAgent_FullMethodName     = "/distro.v2.Msg/AuthorizeVotingAgent"
 	Msg_RevokeVotingAgent_FullMethodName        = "/distro.v2.Msg/RevokeVotingAgent"
@@ -39,7 +36,7 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type MsgClient interface {
-	// UpdateParams replaces every setting except the owner, after validation.
+	// UpdateParams replaces every parameter except the owner, after validation.
 	// Signer must be the module authority. The owner is left as it is stored,
 	// whatever the message carries: see SetOwner.
 	UpdateParams(ctx context.Context, in *MsgUpdateParams, opts ...grpc.CallOption) (*MsgUpdateParamsResponse, error)
@@ -56,25 +53,14 @@ type MsgClient interface {
 	// RevokeAccess removes (action, scope) pairs, ignoring pairs not held.
 	// Signer must be the owner.
 	RevokeAccess(ctx context.Context, in *MsgRevokeAccess, opts ...grpc.CallOption) (*MsgRevokeAccessResponse, error)
-	// RegisterDistributionType creates a distribution type and its type state
-	// record. Signer must be the module authority. The network's limit rules
-	// must cover the type (D-61).
-	RegisterDistributionType(ctx context.Context, in *MsgRegisterDistributionType, opts ...grpc.CallOption) (*MsgRegisterDistributionTypeResponse, error)
-	// UpdateDistributionType replaces a type's description. Signer must be the
-	// module authority. It does not change whether the type is enabled: see
-	// DisableDistributionType.
-	UpdateDistributionType(ctx context.Context, in *MsgUpdateDistributionType, opts ...grpc.CallOption) (*MsgUpdateDistributionTypeResponse, error)
-	// DisableDistributionType retires a type: it gets no new distributions and
-	// its existing ones continue. Signer must be the module authority. A
-	// disabled type cannot be enabled again.
-	DisableDistributionType(ctx context.Context, in *MsgDisableDistributionType, opts ...grpc.CallOption) (*MsgDisableDistributionTypeResponse, error)
-	// RegisterRewardType creates a reward type for one distribution type.
-	// Signer must be the module authority (D-4).
-	RegisterRewardType(ctx context.Context, in *MsgRegisterRewardType, opts ...grpc.CallOption) (*MsgRegisterRewardTypeResponse, error)
-	// UpdateRewardType replaces a reward type's description, claim rule and
-	// enabled flag; its metadata fields never change. Signer must be the module
-	// authority.
-	UpdateRewardType(ctx context.Context, in *MsgUpdateRewardType, opts ...grpc.CallOption) (*MsgUpdateRewardTypeResponse, error)
+	// AddTrustedMembers adds accounts to the trusted group (D-25). Signer must
+	// be the module authority. Adding one that already is a member fails, and
+	// there is no upper limit. Applies at the next tally.
+	AddTrustedMembers(ctx context.Context, in *MsgAddTrustedMembers, opts ...grpc.CallOption) (*MsgAddTrustedMembersResponse, error)
+	// RemoveTrustedMembers removes accounts from the trusted group (D-25).
+	// Signer must be the module authority. Removing one that is not a member
+	// fails. Applies at the next tally.
+	RemoveTrustedMembers(ctx context.Context, in *MsgRemoveTrustedMembers, opts ...grpc.CallOption) (*MsgRemoveTrustedMembersResponse, error)
 	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
 	// module authority (D-82, D-83).
 	RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error)
@@ -147,45 +133,18 @@ func (c *msgClient) RevokeAccess(ctx context.Context, in *MsgRevokeAccess, opts 
 	return out, nil
 }
 
-func (c *msgClient) RegisterDistributionType(ctx context.Context, in *MsgRegisterDistributionType, opts ...grpc.CallOption) (*MsgRegisterDistributionTypeResponse, error) {
-	out := new(MsgRegisterDistributionTypeResponse)
-	err := c.cc.Invoke(ctx, Msg_RegisterDistributionType_FullMethodName, in, out, opts...)
+func (c *msgClient) AddTrustedMembers(ctx context.Context, in *MsgAddTrustedMembers, opts ...grpc.CallOption) (*MsgAddTrustedMembersResponse, error) {
+	out := new(MsgAddTrustedMembersResponse)
+	err := c.cc.Invoke(ctx, Msg_AddTrustedMembers_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *msgClient) UpdateDistributionType(ctx context.Context, in *MsgUpdateDistributionType, opts ...grpc.CallOption) (*MsgUpdateDistributionTypeResponse, error) {
-	out := new(MsgUpdateDistributionTypeResponse)
-	err := c.cc.Invoke(ctx, Msg_UpdateDistributionType_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *msgClient) DisableDistributionType(ctx context.Context, in *MsgDisableDistributionType, opts ...grpc.CallOption) (*MsgDisableDistributionTypeResponse, error) {
-	out := new(MsgDisableDistributionTypeResponse)
-	err := c.cc.Invoke(ctx, Msg_DisableDistributionType_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *msgClient) RegisterRewardType(ctx context.Context, in *MsgRegisterRewardType, opts ...grpc.CallOption) (*MsgRegisterRewardTypeResponse, error) {
-	out := new(MsgRegisterRewardTypeResponse)
-	err := c.cc.Invoke(ctx, Msg_RegisterRewardType_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *msgClient) UpdateRewardType(ctx context.Context, in *MsgUpdateRewardType, opts ...grpc.CallOption) (*MsgUpdateRewardTypeResponse, error) {
-	out := new(MsgUpdateRewardTypeResponse)
-	err := c.cc.Invoke(ctx, Msg_UpdateRewardType_FullMethodName, in, out, opts...)
+func (c *msgClient) RemoveTrustedMembers(ctx context.Context, in *MsgRemoveTrustedMembers, opts ...grpc.CallOption) (*MsgRemoveTrustedMembersResponse, error) {
+	out := new(MsgRemoveTrustedMembersResponse)
+	err := c.cc.Invoke(ctx, Msg_RemoveTrustedMembers_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +191,7 @@ func (c *msgClient) Vote(ctx context.Context, in *MsgVote, opts ...grpc.CallOpti
 // All implementations must embed UnimplementedMsgServer
 // for forward compatibility
 type MsgServer interface {
-	// UpdateParams replaces every setting except the owner, after validation.
+	// UpdateParams replaces every parameter except the owner, after validation.
 	// Signer must be the module authority. The owner is left as it is stored,
 	// whatever the message carries: see SetOwner.
 	UpdateParams(context.Context, *MsgUpdateParams) (*MsgUpdateParamsResponse, error)
@@ -249,25 +208,14 @@ type MsgServer interface {
 	// RevokeAccess removes (action, scope) pairs, ignoring pairs not held.
 	// Signer must be the owner.
 	RevokeAccess(context.Context, *MsgRevokeAccess) (*MsgRevokeAccessResponse, error)
-	// RegisterDistributionType creates a distribution type and its type state
-	// record. Signer must be the module authority. The network's limit rules
-	// must cover the type (D-61).
-	RegisterDistributionType(context.Context, *MsgRegisterDistributionType) (*MsgRegisterDistributionTypeResponse, error)
-	// UpdateDistributionType replaces a type's description. Signer must be the
-	// module authority. It does not change whether the type is enabled: see
-	// DisableDistributionType.
-	UpdateDistributionType(context.Context, *MsgUpdateDistributionType) (*MsgUpdateDistributionTypeResponse, error)
-	// DisableDistributionType retires a type: it gets no new distributions and
-	// its existing ones continue. Signer must be the module authority. A
-	// disabled type cannot be enabled again.
-	DisableDistributionType(context.Context, *MsgDisableDistributionType) (*MsgDisableDistributionTypeResponse, error)
-	// RegisterRewardType creates a reward type for one distribution type.
-	// Signer must be the module authority (D-4).
-	RegisterRewardType(context.Context, *MsgRegisterRewardType) (*MsgRegisterRewardTypeResponse, error)
-	// UpdateRewardType replaces a reward type's description, claim rule and
-	// enabled flag; its metadata fields never change. Signer must be the module
-	// authority.
-	UpdateRewardType(context.Context, *MsgUpdateRewardType) (*MsgUpdateRewardTypeResponse, error)
+	// AddTrustedMembers adds accounts to the trusted group (D-25). Signer must
+	// be the module authority. Adding one that already is a member fails, and
+	// there is no upper limit. Applies at the next tally.
+	AddTrustedMembers(context.Context, *MsgAddTrustedMembers) (*MsgAddTrustedMembersResponse, error)
+	// RemoveTrustedMembers removes accounts from the trusted group (D-25).
+	// Signer must be the module authority. Removing one that is not a member
+	// fails. Applies at the next tally.
+	RemoveTrustedMembers(context.Context, *MsgRemoveTrustedMembers) (*MsgRemoveTrustedMembersResponse, error)
 	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
 	// module authority (D-82, D-83).
 	RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error)
@@ -307,20 +255,11 @@ func (UnimplementedMsgServer) GrantAccess(context.Context, *MsgGrantAccess) (*Ms
 func (UnimplementedMsgServer) RevokeAccess(context.Context, *MsgRevokeAccess) (*MsgRevokeAccessResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RevokeAccess not implemented")
 }
-func (UnimplementedMsgServer) RegisterDistributionType(context.Context, *MsgRegisterDistributionType) (*MsgRegisterDistributionTypeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RegisterDistributionType not implemented")
+func (UnimplementedMsgServer) AddTrustedMembers(context.Context, *MsgAddTrustedMembers) (*MsgAddTrustedMembersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddTrustedMembers not implemented")
 }
-func (UnimplementedMsgServer) UpdateDistributionType(context.Context, *MsgUpdateDistributionType) (*MsgUpdateDistributionTypeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method UpdateDistributionType not implemented")
-}
-func (UnimplementedMsgServer) DisableDistributionType(context.Context, *MsgDisableDistributionType) (*MsgDisableDistributionTypeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DisableDistributionType not implemented")
-}
-func (UnimplementedMsgServer) RegisterRewardType(context.Context, *MsgRegisterRewardType) (*MsgRegisterRewardTypeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RegisterRewardType not implemented")
-}
-func (UnimplementedMsgServer) UpdateRewardType(context.Context, *MsgUpdateRewardType) (*MsgUpdateRewardTypeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method UpdateRewardType not implemented")
+func (UnimplementedMsgServer) RemoveTrustedMembers(context.Context, *MsgRemoveTrustedMembers) (*MsgRemoveTrustedMembersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveTrustedMembers not implemented")
 }
 func (UnimplementedMsgServer) RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RegisterAlgorithmVersion not implemented")
@@ -437,92 +376,38 @@ func _Msg_RevokeAccess_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Msg_RegisterDistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgRegisterDistributionType)
+func _Msg_AddTrustedMembers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgAddTrustedMembers)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(MsgServer).RegisterDistributionType(ctx, in)
+		return srv.(MsgServer).AddTrustedMembers(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Msg_RegisterDistributionType_FullMethodName,
+		FullMethod: Msg_AddTrustedMembers_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).RegisterDistributionType(ctx, req.(*MsgRegisterDistributionType))
+		return srv.(MsgServer).AddTrustedMembers(ctx, req.(*MsgAddTrustedMembers))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Msg_UpdateDistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgUpdateDistributionType)
+func _Msg_RemoveTrustedMembers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgRemoveTrustedMembers)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(MsgServer).UpdateDistributionType(ctx, in)
+		return srv.(MsgServer).RemoveTrustedMembers(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Msg_UpdateDistributionType_FullMethodName,
+		FullMethod: Msg_RemoveTrustedMembers_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).UpdateDistributionType(ctx, req.(*MsgUpdateDistributionType))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Msg_DisableDistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgDisableDistributionType)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MsgServer).DisableDistributionType(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Msg_DisableDistributionType_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).DisableDistributionType(ctx, req.(*MsgDisableDistributionType))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Msg_RegisterRewardType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgRegisterRewardType)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MsgServer).RegisterRewardType(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Msg_RegisterRewardType_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).RegisterRewardType(ctx, req.(*MsgRegisterRewardType))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Msg_UpdateRewardType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgUpdateRewardType)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MsgServer).UpdateRewardType(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Msg_UpdateRewardType_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).UpdateRewardType(ctx, req.(*MsgUpdateRewardType))
+		return srv.(MsgServer).RemoveTrustedMembers(ctx, req.(*MsgRemoveTrustedMembers))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -627,24 +512,12 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Msg_RevokeAccess_Handler,
 		},
 		{
-			MethodName: "RegisterDistributionType",
-			Handler:    _Msg_RegisterDistributionType_Handler,
+			MethodName: "AddTrustedMembers",
+			Handler:    _Msg_AddTrustedMembers_Handler,
 		},
 		{
-			MethodName: "UpdateDistributionType",
-			Handler:    _Msg_UpdateDistributionType_Handler,
-		},
-		{
-			MethodName: "DisableDistributionType",
-			Handler:    _Msg_DisableDistributionType_Handler,
-		},
-		{
-			MethodName: "RegisterRewardType",
-			Handler:    _Msg_RegisterRewardType_Handler,
-		},
-		{
-			MethodName: "UpdateRewardType",
-			Handler:    _Msg_UpdateRewardType_Handler,
+			MethodName: "RemoveTrustedMembers",
+			Handler:    _Msg_RemoveTrustedMembers_Handler,
 		},
 		{
 			MethodName: "RegisterAlgorithmVersion",

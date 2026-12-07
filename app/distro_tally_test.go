@@ -16,6 +16,7 @@ import (
 	stakingkeeper "github.com/cosmos/cosmos-sdk/x/staking/keeper"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 
+	distrokeeper "github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 	licensetest "github.com/nodelabs-sdk/nodelabs/x/license/testutil/keeper"
 	licensetypes "github.com/nodelabs-sdk/nodelabs/x/license/types"
@@ -184,8 +185,12 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 	for _, v := range s.validators {
 		members = append(members, v.operator.addr.String())
 	}
+	ctx = f.uncachedCtx()
+	_, err := distrokeeper.NewMsgServerImpl(f.app.DistroKeeper).AddTrustedMembers(ctx,
+		&distrotypes.MsgAddTrustedMembers{Authority: f.app.DistroKeeper.GetAuthority(), Members: members})
+	require.NoError(t, err)
 	f.setDistroParams(t, func(p *distrotypes.Params) {
-		p.TrustedGroup = distrotypes.TrustedGroup{Enabled: true, Threshold: math.LegacyOneDec(), Members: members}
+		p.Voting.Groups.Trusted = distrotypes.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 	})
 
 	// Blue cannot authorise another operator's node, nor activate one of
@@ -195,7 +200,7 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 	key := newTestAccount()
 	ctx = f.uncachedCtx()
 	f.app.AccountKeeper.SetAccount(ctx, f.app.AccountKeeper.NewAccountWithAddress(ctx, key.addr))
-	_, err := networkkeeper.NewMsgServerImpl(f.app.NetworkKeeper).AuthorizeActivationKey(ctx, &networktypes.MsgAuthorizeActivationKey{
+	_, err = networkkeeper.NewMsgServerImpl(f.app.NetworkKeeper).AuthorizeActivationKey(ctx, &networktypes.MsgAuthorizeActivationKey{
 		Operator: blue.addr.String(), ActivationAddress: key.addr.String()})
 	require.NoError(t, err)
 	f.nextBlock(t)
@@ -260,8 +265,8 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 func testStakeholdersMatchGovernance(t *testing.T, f *appFixture, s *tallyState) {
 	const date = "2026-01-06"
 	f.setDistroParams(t, func(p *distrotypes.Params) {
-		p.TrustedGroup.Enabled = false
-		p.StakeholderGroup = distrotypes.VoterGroup{Enabled: true, Threshold: distrotypes.DefaultValidatorThreshold}
+		p.Voting.Groups.Trusted.Enabled = false
+		p.Voting.Groups.Stakeholder = distrotypes.VoterGroup{Enabled: true, Threshold: distrotypes.DefaultStakeholderThreshold}
 	})
 	v1, v2, v3 := s.validators[0], s.validators[1], s.validators[2]
 	dee := f.newVoter(t, keyTypes[0], 1)

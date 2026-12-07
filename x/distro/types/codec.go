@@ -15,11 +15,8 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&MsgTransferOwnership{}, "nodelabs/x/distro/MsgTransferOwnership", nil)
 	cdc.RegisterConcrete(&MsgGrantAccess{}, "nodelabs/x/distro/MsgGrantAccess", nil)
 	cdc.RegisterConcrete(&MsgRevokeAccess{}, "nodelabs/x/distro/MsgRevokeAccess", nil)
-	cdc.RegisterConcrete(&MsgRegisterDistributionType{}, "nodelabs/x/distro/MsgRegisterDistributionType", nil)
-	cdc.RegisterConcrete(&MsgUpdateDistributionType{}, "nodelabs/x/distro/MsgUpdateDistributionType", nil)
-	cdc.RegisterConcrete(&MsgDisableDistributionType{}, "nodelabs/x/distro/MsgDisableDistributionType", nil)
-	cdc.RegisterConcrete(&MsgRegisterRewardType{}, "nodelabs/x/distro/MsgRegisterRewardType", nil)
-	cdc.RegisterConcrete(&MsgUpdateRewardType{}, "nodelabs/x/distro/MsgUpdateRewardType", nil)
+	cdc.RegisterConcrete(&MsgAddTrustedMembers{}, "nodelabs/x/distro/MsgAddTrustedMembers", nil)
+	cdc.RegisterConcrete(&MsgRemoveTrustedMembers{}, "nodelabs/x/distro/MsgRemoveTrustedMembers", nil)
 	cdc.RegisterConcrete(&MsgRegisterAlgorithmVersion{}, "nodelabs/x/distro/MsgRegisterAlgorithmVersion", nil)
 	cdc.RegisterConcrete(&MsgAuthorizeVotingAgent{}, "nodelabs/x/distro/MsgAuthorizeVotingAgent", nil)
 	cdc.RegisterConcrete(&MsgRevokeVotingAgent{}, "nodelabs/x/distro/MsgRevokeVotingAgent", nil)
@@ -34,11 +31,8 @@ func RegisterInterfaces(registry cdctypes.InterfaceRegistry) {
 		&MsgTransferOwnership{},
 		&MsgGrantAccess{},
 		&MsgRevokeAccess{},
-		&MsgRegisterDistributionType{},
-		&MsgUpdateDistributionType{},
-		&MsgDisableDistributionType{},
-		&MsgRegisterRewardType{},
-		&MsgUpdateRewardType{},
+		&MsgAddTrustedMembers{},
+		&MsgRemoveTrustedMembers{},
 		&MsgRegisterAlgorithmVersion{},
 		&MsgAuthorizeVotingAgent{},
 		&MsgRevokeVotingAgent{},

@@ -27,9 +27,8 @@ func (k Keeper) CheckInvariants(ctx context.Context) error {
 
 // CheckVotingIndexes rebuilds the indexes from the records and compares:
 // ActiveGrantByNode and ActiveGrantsByOperator hold exactly the ACTIVE
-// grants, GrantsByOperator and NodesGrantedByOperator every grant,
-// RewardTypesByDistributionType every reward type, and GrantSeq is past
-// every grant id.
+// grants, GrantsByOperator and NodesGrantedByOperator every grant, and
+// GrantSeq is past every grant id.
 func (k Keeper) CheckVotingIndexes(ctx context.Context) error {
 	active := map[string]uint64{}
 	byOperator, activeByOperator, nodesByOperator := map[string]bool{}, map[string]bool{}, map[string]bool{}
@@ -85,18 +84,7 @@ func (k Keeper) CheckVotingIndexes(ctx context.Context) error {
 		errs = append(errs, fmt.Errorf("grant sequence %d is not past grant id %d", seq, maxID))
 	}
 
-	rewardTypes := map[string]bool{}
-	if err := k.RewardTypes.Walk(ctx, nil, func(id string, rt types.RewardType) (bool, error) {
-		rewardTypes[rt.DistributionType+"/"+id] = true
-		return false, nil
-	}); err != nil {
-		return err
-	}
-	found, err := compareKeySet(ctx, "reward type index", k.RewardTypesByDistributionType, rewardTypes, strName)
-	if err != nil {
-		return err
-	}
-	return sortedJoin(append(errs, found...))
+	return sortedJoin(errs)
 }
 
 // compareKeySet reports the entries of an index that want does not name and
@@ -187,11 +175,14 @@ func (k Keeper) CheckVotingKeys(ctx context.Context) error {
 	return sortedJoin(errs)
 }
 
-// CheckVotingRecords exports the state and validates it as genesis: every
-// vote has its root summary, every vote, summary, counter, root tally and
-// tally record is on a VOTING or APPROVED distribution in its current round,
-// every vote names a grant of its operator to its agent, each summary is
-// within the allocation and limits, the settings meet the voter-group rule,
+// CheckVotingRecords exports the state and validates it as genesis, with
+// the network's coded types, as InitGenesis would (ValidateWithTypes): the
+// state agrees with the types in code, every vote has its root summary,
+// every vote, summary, counter, root tally and tally record is on a VOTING
+// or APPROVED distribution in its current round, every vote names a grant
+// of its operator to its agent, each summary names reward types usable on
+// its date and is within the allocation and limits, the settings meet the
+// voter-group rule,
 // and every approved distribution has its approving tally and a round record
 // whose root's tally meets every threshold in force at that tally against
 // that tally's eligible totals (D-6, D-22, D-121).
@@ -200,7 +191,7 @@ func (k Keeper) CheckVotingRecords(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := gs.Validate(); err != nil {
+	if err := gs.ValidateWithTypes(k.defs); err != nil {
 		return fmt.Errorf("exported state is not valid genesis: %w", err)
 	}
 	return nil

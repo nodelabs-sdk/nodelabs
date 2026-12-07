@@ -23,9 +23,9 @@ import (
 // rejected before the mempool, and in a block it fails here and uses no
 // allowance. Then it counts the agent's allowance for the distribution and
 // round (D-20): a vote is admitted while the agent has used fewer than
-// vote_limit_per_round (ErrVoteLimitReached), and the use stays even if the
-// handler then rejects the vote. The handler re-reads nothing of this and
-// counts nothing.
+// voting.agents.max_votes_per_round (ErrVoteLimitReached), and the use
+// stays even if the handler then rejects the vote. The handler re-reads
+// nothing of this and counts nothing.
 func (k Keeper) AdmitFeeExempt(ctx context.Context, msg sdk.Msg) error {
 	vote, ok := msg.(*types.MsgVote)
 	if !ok {
@@ -52,9 +52,9 @@ func (k Keeper) AdmitFeeExempt(ctx context.Context, msg sdk.Msg) error {
 	case err != nil:
 		return err
 	}
-	if c.Used >= params.VoteLimitPerRound {
+	if c.Used >= params.Voting.Agents.MaxVotesPerRound {
 		return types.ErrVoteLimitReached.Wrapf("agent %s has used its %d votes on %s %s in round %d",
-			vote.Agent, params.VoteLimitPerRound, vote.DistributionType, vote.Day, t.dist.Round)
+			vote.Agent, params.Voting.Agents.MaxVotesPerRound, vote.DistributionType, vote.Day, t.dist.Round)
 	}
 	c.Used++
 	return k.VoteCounters.Set(ctx, key, c)

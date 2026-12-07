@@ -20,9 +20,11 @@ func init() {
 	appmodule.Register(&modulev2.Module{}, appmodule.Provide(ProvideModule))
 }
 
-// ModuleInputs are the depinject inputs. LimitRules is the network's
-// emission limits, which the app supplies (D-61, D-62); without it no
-// distribution type can be registered or imported. NetworkKeeper is
+// ModuleInputs are the depinject inputs. Definitions is the network's coded
+// config and distribution types, which the app supplies (D-136, D-137); an
+// invalid one stops the app being built. LimitRules is the network's
+// emission limits, which the app supplies (D-61, D-62); it is required when
+// any distribution type is defined. NetworkKeeper is
 // x/network's node registry, read by voting (D-16); without it voting-agent
 // grants and votes fail. LicenseKeeper and StakingKeeper are what the tally
 // reads weights from; without them those weights read zero.
@@ -33,6 +35,7 @@ type ModuleInputs struct {
 	Cdc           codec.Codec
 	StoreService  store.KVStoreService
 	Logger        log.Logger
+	Definitions   types.Definitions
 	LimitRules    types.LimitRules    `optional:"true"`
 	NetworkKeeper types.NetworkKeeper `optional:"true"`
 	LicenseKeeper types.LicenseKeeper `optional:"true"`
@@ -48,11 +51,13 @@ type ModuleOutputs struct {
 }
 
 // ProvideModule builds the module with the app's logger, the configured
-// authority, the app's limit rules and x/network's keeper. Two gaps in the sibling modules' depinject are not repeated
+// authority, the network's definitions and limit rules and x/network's
+// keeper. Two gaps in the sibling modules' depinject are not repeated
 // here: a logger of their own on stderr, which ignores the node's log
 // settings, and in x/license a hard-coded governance address.
 func ProvideModule(in ModuleInputs) ModuleOutputs {
-	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config), in.LimitRules, in.NetworkKeeper, in.LicenseKeeper, in.StakingKeeper)
+	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config),
+		in.Definitions.Config, in.Definitions.DistributionTypes, in.LimitRules, in.NetworkKeeper, in.LicenseKeeper, in.StakingKeeper)
 	return ModuleOutputs{Module: NewAppModule(in.Cdc, k), Keeper: k}
 }
 

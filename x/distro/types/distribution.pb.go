@@ -92,7 +92,8 @@ type EligibleTotals struct {
 	LicenseUnits cosmossdk_io_math.Int `protobuf:"bytes,1,opt,name=license_units,json=licenseUnits,proto3,customtype=cosmossdk.io/math.Int" json:"license_units"`
 	// validator_power is the total current bonded power (D-24).
 	ValidatorPower cosmossdk_io_math.Int `protobuf:"bytes,2,opt,name=validator_power,json=validatorPower,proto3,customtype=cosmossdk.io/math.Int" json:"validator_power"`
-	// trusted is the number of trusted members (Q-20).
+	// trusted is the number of trusted members (Q-20) while the trusted group
+	// is enabled, and 0 while it is disabled: the members are not read then.
 	Trusted uint64 `protobuf:"varint,3,opt,name=trusted,proto3" json:"trusted,omitempty"`
 	// stake is the stakeholder group's eligible total, all bonded tokens
 	// (D-122).
@@ -615,7 +616,8 @@ type DistributionRound struct {
 	ApprovedTime time.Time `protobuf:"bytes,6,opt,name=approved_time,json=approvedTime,proto3,stdtime" json:"approved_time"`
 	// eligible is the eligible totals of the tally that approved.
 	Eligible EligibleTotals `protobuf:"bytes,7,opt,name=eligible,proto3" json:"eligible"`
-	// trusted_set is the trusted members at approval.
+	// trusted_set is the trusted members at approval, while the trusted group
+	// is enabled. While it is disabled it is empty.
 	TrustedSet []string `protobuf:"bytes,8,rep,name=trusted_set,json=trustedSet,proto3" json:"trusted_set,omitempty"`
 	// trusted_voted are the members whose counted vote was for the approved
 	// root.

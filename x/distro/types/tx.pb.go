@@ -318,7 +318,7 @@ type MsgGrantAccess struct {
 	// grantee is the address receiving the grants.
 	Grantee string `protobuf:"bytes,2,opt,name=grantee,proto3" json:"grantee,omitempty"`
 	// grants are the actions with their scopes. Scoped actions name one or more
-	// registered distribution types; wallet.* take none.
+	// distribution types defined in code; wallet.* take none.
 	Grants []types.ActionScopes `protobuf:"bytes,3,rep,name=grants,proto3" json:"grants"`
 }
 
@@ -514,33 +514,27 @@ func (m *MsgRevokeAccessResponse) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_MsgRevokeAccessResponse proto.InternalMessageInfo
 
-// MsgRegisterDistributionType is the Msg/RegisterDistributionType request type.
-type MsgRegisterDistributionType struct {
-	// authority is the module authority.
+// MsgAddTrustedMembers is the Msg/AddTrustedMembers request type.
+type MsgAddTrustedMembers struct {
+	// authority is the module authority (governance by default).
 	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
-	// id matches [a-z0-9_]{1,32}.
-	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// description is free text.
-	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-	// start_day is the first date a distribution of the type is created for,
-	// YYYY-MM-DD. It must be after the last recorded snapshot day, an
-	// algorithm version must cover it, and the network's limit rules must
-	// cover the type from it.
-	StartDay string `protobuf:"bytes,4,opt,name=start_day,json=startDay,proto3" json:"start_day,omitempty"`
+	// members are the accounts to add: at least one, canonical, none repeated
+	// and none already a member.
+	Members []string `protobuf:"bytes,2,rep,name=members,proto3" json:"members,omitempty"`
 }
 
-func (m *MsgRegisterDistributionType) Reset()         { *m = MsgRegisterDistributionType{} }
-func (m *MsgRegisterDistributionType) String() string { return proto.CompactTextString(m) }
-func (*MsgRegisterDistributionType) ProtoMessage()    {}
-func (*MsgRegisterDistributionType) Descriptor() ([]byte, []int) {
+func (m *MsgAddTrustedMembers) Reset()         { *m = MsgAddTrustedMembers{} }
+func (m *MsgAddTrustedMembers) String() string { return proto.CompactTextString(m) }
+func (*MsgAddTrustedMembers) ProtoMessage()    {}
+func (*MsgAddTrustedMembers) Descriptor() ([]byte, []int) {
 	return fileDescriptor_86c0ff8111003a09, []int{10}
 }
-func (m *MsgRegisterDistributionType) XXX_Unmarshal(b []byte) error {
+func (m *MsgAddTrustedMembers) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
 }
-func (m *MsgRegisterDistributionType) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+func (m *MsgAddTrustedMembers) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
 	if deterministic {
-		return xxx_messageInfo_MsgRegisterDistributionType.Marshal(b, m, deterministic)
+		return xxx_messageInfo_MsgAddTrustedMembers.Marshal(b, m, deterministic)
 	} else {
 		b = b[:cap(b)]
 		n, err := m.MarshalToSizedBuffer(b)
@@ -550,388 +544,48 @@ func (m *MsgRegisterDistributionType) XXX_Marshal(b []byte, deterministic bool) 
 		return b[:n], nil
 	}
 }
-func (m *MsgRegisterDistributionType) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_MsgRegisterDistributionType.Merge(m, src)
+func (m *MsgAddTrustedMembers) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgAddTrustedMembers.Merge(m, src)
 }
-func (m *MsgRegisterDistributionType) XXX_Size() int {
+func (m *MsgAddTrustedMembers) XXX_Size() int {
 	return m.Size()
 }
-func (m *MsgRegisterDistributionType) XXX_DiscardUnknown() {
-	xxx_messageInfo_MsgRegisterDistributionType.DiscardUnknown(m)
+func (m *MsgAddTrustedMembers) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgAddTrustedMembers.DiscardUnknown(m)
 }
 
-var xxx_messageInfo_MsgRegisterDistributionType proto.InternalMessageInfo
+var xxx_messageInfo_MsgAddTrustedMembers proto.InternalMessageInfo
 
-func (m *MsgRegisterDistributionType) GetAuthority() string {
+func (m *MsgAddTrustedMembers) GetAuthority() string {
 	if m != nil {
 		return m.Authority
 	}
 	return ""
 }
 
-func (m *MsgRegisterDistributionType) GetId() string {
+func (m *MsgAddTrustedMembers) GetMembers() []string {
 	if m != nil {
-		return m.Id
-	}
-	return ""
-}
-
-func (m *MsgRegisterDistributionType) GetDescription() string {
-	if m != nil {
-		return m.Description
-	}
-	return ""
-}
-
-func (m *MsgRegisterDistributionType) GetStartDay() string {
-	if m != nil {
-		return m.StartDay
-	}
-	return ""
-}
-
-// MsgRegisterDistributionTypeResponse is the Msg/RegisterDistributionType response type.
-type MsgRegisterDistributionTypeResponse struct {
-}
-
-func (m *MsgRegisterDistributionTypeResponse) Reset()         { *m = MsgRegisterDistributionTypeResponse{} }
-func (m *MsgRegisterDistributionTypeResponse) String() string { return proto.CompactTextString(m) }
-func (*MsgRegisterDistributionTypeResponse) ProtoMessage()    {}
-func (*MsgRegisterDistributionTypeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{11}
-}
-func (m *MsgRegisterDistributionTypeResponse) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *MsgRegisterDistributionTypeResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_MsgRegisterDistributionTypeResponse.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *MsgRegisterDistributionTypeResponse) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_MsgRegisterDistributionTypeResponse.Merge(m, src)
-}
-func (m *MsgRegisterDistributionTypeResponse) XXX_Size() int {
-	return m.Size()
-}
-func (m *MsgRegisterDistributionTypeResponse) XXX_DiscardUnknown() {
-	xxx_messageInfo_MsgRegisterDistributionTypeResponse.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_MsgRegisterDistributionTypeResponse proto.InternalMessageInfo
-
-// MsgUpdateDistributionType is the Msg/UpdateDistributionType request type.
-type MsgUpdateDistributionType struct {
-	// authority is the module authority.
-	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
-	// id is the type to update.
-	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// description replaces the description.
-	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-}
-
-func (m *MsgUpdateDistributionType) Reset()         { *m = MsgUpdateDistributionType{} }
-func (m *MsgUpdateDistributionType) String() string { return proto.CompactTextString(m) }
-func (*MsgUpdateDistributionType) ProtoMessage()    {}
-func (*MsgUpdateDistributionType) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{12}
-}
-func (m *MsgUpdateDistributionType) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *MsgUpdateDistributionType) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_MsgUpdateDistributionType.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *MsgUpdateDistributionType) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_MsgUpdateDistributionType.Merge(m, src)
-}
-func (m *MsgUpdateDistributionType) XXX_Size() int {
-	return m.Size()
-}
-func (m *MsgUpdateDistributionType) XXX_DiscardUnknown() {
-	xxx_messageInfo_MsgUpdateDistributionType.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_MsgUpdateDistributionType proto.InternalMessageInfo
-
-func (m *MsgUpdateDistributionType) GetAuthority() string {
-	if m != nil {
-		return m.Authority
-	}
-	return ""
-}
-
-func (m *MsgUpdateDistributionType) GetId() string {
-	if m != nil {
-		return m.Id
-	}
-	return ""
-}
-
-func (m *MsgUpdateDistributionType) GetDescription() string {
-	if m != nil {
-		return m.Description
-	}
-	return ""
-}
-
-// MsgUpdateDistributionTypeResponse is the Msg/UpdateDistributionType response type.
-type MsgUpdateDistributionTypeResponse struct {
-}
-
-func (m *MsgUpdateDistributionTypeResponse) Reset()         { *m = MsgUpdateDistributionTypeResponse{} }
-func (m *MsgUpdateDistributionTypeResponse) String() string { return proto.CompactTextString(m) }
-func (*MsgUpdateDistributionTypeResponse) ProtoMessage()    {}
-func (*MsgUpdateDistributionTypeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{13}
-}
-func (m *MsgUpdateDistributionTypeResponse) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *MsgUpdateDistributionTypeResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_MsgUpdateDistributionTypeResponse.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *MsgUpdateDistributionTypeResponse) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_MsgUpdateDistributionTypeResponse.Merge(m, src)
-}
-func (m *MsgUpdateDistributionTypeResponse) XXX_Size() int {
-	return m.Size()
-}
-func (m *MsgUpdateDistributionTypeResponse) XXX_DiscardUnknown() {
-	xxx_messageInfo_MsgUpdateDistributionTypeResponse.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_MsgUpdateDistributionTypeResponse proto.InternalMessageInfo
-
-// MsgDisableDistributionType is the Msg/DisableDistributionType request type.
-//
-// Disabling is one-way. A type that skipped days and then resumed would have
-// holes in its dates, and distributions are approved and finalized strictly
-// in date order, so the first one after a hole could never be approved. To
-// distribute again, register a new type.
-type MsgDisableDistributionType struct {
-	// authority is the module authority.
-	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
-	// id is the type to disable.
-	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-}
-
-func (m *MsgDisableDistributionType) Reset()         { *m = MsgDisableDistributionType{} }
-func (m *MsgDisableDistributionType) String() string { return proto.CompactTextString(m) }
-func (*MsgDisableDistributionType) ProtoMessage()    {}
-func (*MsgDisableDistributionType) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{14}
-}
-func (m *MsgDisableDistributionType) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *MsgDisableDistributionType) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_MsgDisableDistributionType.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *MsgDisableDistributionType) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_MsgDisableDistributionType.Merge(m, src)
-}
-func (m *MsgDisableDistributionType) XXX_Size() int {
-	return m.Size()
-}
-func (m *MsgDisableDistributionType) XXX_DiscardUnknown() {
-	xxx_messageInfo_MsgDisableDistributionType.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_MsgDisableDistributionType proto.InternalMessageInfo
-
-func (m *MsgDisableDistributionType) GetAuthority() string {
-	if m != nil {
-		return m.Authority
-	}
-	return ""
-}
-
-func (m *MsgDisableDistributionType) GetId() string {
-	if m != nil {
-		return m.Id
-	}
-	return ""
-}
-
-// MsgDisableDistributionTypeResponse is the Msg/DisableDistributionType response type.
-type MsgDisableDistributionTypeResponse struct {
-}
-
-func (m *MsgDisableDistributionTypeResponse) Reset()         { *m = MsgDisableDistributionTypeResponse{} }
-func (m *MsgDisableDistributionTypeResponse) String() string { return proto.CompactTextString(m) }
-func (*MsgDisableDistributionTypeResponse) ProtoMessage()    {}
-func (*MsgDisableDistributionTypeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{15}
-}
-func (m *MsgDisableDistributionTypeResponse) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *MsgDisableDistributionTypeResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_MsgDisableDistributionTypeResponse.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *MsgDisableDistributionTypeResponse) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_MsgDisableDistributionTypeResponse.Merge(m, src)
-}
-func (m *MsgDisableDistributionTypeResponse) XXX_Size() int {
-	return m.Size()
-}
-func (m *MsgDisableDistributionTypeResponse) XXX_DiscardUnknown() {
-	xxx_messageInfo_MsgDisableDistributionTypeResponse.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_MsgDisableDistributionTypeResponse proto.InternalMessageInfo
-
-// MsgRegisterRewardType is the Msg/RegisterRewardType request type.
-type MsgRegisterRewardType struct {
-	// authority is the module authority.
-	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
-	// id matches [a-z0-9._]{1,64}.
-	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// distribution_type is the registered type it belongs to.
-	DistributionType string `protobuf:"bytes,3,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
-	// description is free text.
-	Description string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
-	// metadata_fields are the ordered metadata fields; never changed.
-	MetadataFields []MetadataField `protobuf:"bytes,5,rep,name=metadata_fields,json=metadataFields,proto3" json:"metadata_fields"`
-	// claim_rule is the claim rule.
-	ClaimRule ClaimRule `protobuf:"bytes,6,opt,name=claim_rule,json=claimRule,proto3" json:"claim_rule"`
-}
-
-func (m *MsgRegisterRewardType) Reset()         { *m = MsgRegisterRewardType{} }
-func (m *MsgRegisterRewardType) String() string { return proto.CompactTextString(m) }
-func (*MsgRegisterRewardType) ProtoMessage()    {}
-func (*MsgRegisterRewardType) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{16}
-}
-func (m *MsgRegisterRewardType) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *MsgRegisterRewardType) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_MsgRegisterRewardType.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *MsgRegisterRewardType) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_MsgRegisterRewardType.Merge(m, src)
-}
-func (m *MsgRegisterRewardType) XXX_Size() int {
-	return m.Size()
-}
-func (m *MsgRegisterRewardType) XXX_DiscardUnknown() {
-	xxx_messageInfo_MsgRegisterRewardType.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_MsgRegisterRewardType proto.InternalMessageInfo
-
-func (m *MsgRegisterRewardType) GetAuthority() string {
-	if m != nil {
-		return m.Authority
-	}
-	return ""
-}
-
-func (m *MsgRegisterRewardType) GetId() string {
-	if m != nil {
-		return m.Id
-	}
-	return ""
-}
-
-func (m *MsgRegisterRewardType) GetDistributionType() string {
-	if m != nil {
-		return m.DistributionType
-	}
-	return ""
-}
-
-func (m *MsgRegisterRewardType) GetDescription() string {
-	if m != nil {
-		return m.Description
-	}
-	return ""
-}
-
-func (m *MsgRegisterRewardType) GetMetadataFields() []MetadataField {
-	if m != nil {
-		return m.MetadataFields
+		return m.Members
 	}
 	return nil
 }
 
-func (m *MsgRegisterRewardType) GetClaimRule() ClaimRule {
-	if m != nil {
-		return m.ClaimRule
-	}
-	return ClaimRule{}
+// MsgAddTrustedMembersResponse is the Msg/AddTrustedMembers response type.
+type MsgAddTrustedMembersResponse struct {
 }
 
-// MsgRegisterRewardTypeResponse is the Msg/RegisterRewardType response type.
-type MsgRegisterRewardTypeResponse struct {
+func (m *MsgAddTrustedMembersResponse) Reset()         { *m = MsgAddTrustedMembersResponse{} }
+func (m *MsgAddTrustedMembersResponse) String() string { return proto.CompactTextString(m) }
+func (*MsgAddTrustedMembersResponse) ProtoMessage()    {}
+func (*MsgAddTrustedMembersResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_86c0ff8111003a09, []int{11}
 }
-
-func (m *MsgRegisterRewardTypeResponse) Reset()         { *m = MsgRegisterRewardTypeResponse{} }
-func (m *MsgRegisterRewardTypeResponse) String() string { return proto.CompactTextString(m) }
-func (*MsgRegisterRewardTypeResponse) ProtoMessage()    {}
-func (*MsgRegisterRewardTypeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{17}
-}
-func (m *MsgRegisterRewardTypeResponse) XXX_Unmarshal(b []byte) error {
+func (m *MsgAddTrustedMembersResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
 }
-func (m *MsgRegisterRewardTypeResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+func (m *MsgAddTrustedMembersResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
 	if deterministic {
-		return xxx_messageInfo_MsgRegisterRewardTypeResponse.Marshal(b, m, deterministic)
+		return xxx_messageInfo_MsgAddTrustedMembersResponse.Marshal(b, m, deterministic)
 	} else {
 		b = b[:cap(b)]
 		n, err := m.MarshalToSizedBuffer(b)
@@ -941,45 +595,39 @@ func (m *MsgRegisterRewardTypeResponse) XXX_Marshal(b []byte, deterministic bool
 		return b[:n], nil
 	}
 }
-func (m *MsgRegisterRewardTypeResponse) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_MsgRegisterRewardTypeResponse.Merge(m, src)
+func (m *MsgAddTrustedMembersResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgAddTrustedMembersResponse.Merge(m, src)
 }
-func (m *MsgRegisterRewardTypeResponse) XXX_Size() int {
+func (m *MsgAddTrustedMembersResponse) XXX_Size() int {
 	return m.Size()
 }
-func (m *MsgRegisterRewardTypeResponse) XXX_DiscardUnknown() {
-	xxx_messageInfo_MsgRegisterRewardTypeResponse.DiscardUnknown(m)
+func (m *MsgAddTrustedMembersResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgAddTrustedMembersResponse.DiscardUnknown(m)
 }
 
-var xxx_messageInfo_MsgRegisterRewardTypeResponse proto.InternalMessageInfo
+var xxx_messageInfo_MsgAddTrustedMembersResponse proto.InternalMessageInfo
 
-// MsgUpdateRewardType is the Msg/UpdateRewardType request type. It has no
-// metadata_fields: changing them means registering a new reward type.
-type MsgUpdateRewardType struct {
-	// authority is the module authority.
+// MsgRemoveTrustedMembers is the Msg/RemoveTrustedMembers request type.
+type MsgRemoveTrustedMembers struct {
+	// authority is the module authority (governance by default).
 	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
-	// id is the reward type to update.
-	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// description replaces the description.
-	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-	// claim_rule replaces the claim rule.
-	ClaimRule ClaimRule `protobuf:"bytes,4,opt,name=claim_rule,json=claimRule,proto3" json:"claim_rule"`
-	// enabled replaces the enabled flag.
-	Enabled bool `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// members are the accounts to remove: at least one, canonical, none
+	// repeated and each a member.
+	Members []string `protobuf:"bytes,2,rep,name=members,proto3" json:"members,omitempty"`
 }
 
-func (m *MsgUpdateRewardType) Reset()         { *m = MsgUpdateRewardType{} }
-func (m *MsgUpdateRewardType) String() string { return proto.CompactTextString(m) }
-func (*MsgUpdateRewardType) ProtoMessage()    {}
-func (*MsgUpdateRewardType) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{18}
+func (m *MsgRemoveTrustedMembers) Reset()         { *m = MsgRemoveTrustedMembers{} }
+func (m *MsgRemoveTrustedMembers) String() string { return proto.CompactTextString(m) }
+func (*MsgRemoveTrustedMembers) ProtoMessage()    {}
+func (*MsgRemoveTrustedMembers) Descriptor() ([]byte, []int) {
+	return fileDescriptor_86c0ff8111003a09, []int{12}
 }
-func (m *MsgUpdateRewardType) XXX_Unmarshal(b []byte) error {
+func (m *MsgRemoveTrustedMembers) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
 }
-func (m *MsgUpdateRewardType) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+func (m *MsgRemoveTrustedMembers) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
 	if deterministic {
-		return xxx_messageInfo_MsgUpdateRewardType.Marshal(b, m, deterministic)
+		return xxx_messageInfo_MsgRemoveTrustedMembers.Marshal(b, m, deterministic)
 	} else {
 		b = b[:cap(b)]
 		n, err := m.MarshalToSizedBuffer(b)
@@ -989,69 +637,48 @@ func (m *MsgUpdateRewardType) XXX_Marshal(b []byte, deterministic bool) ([]byte,
 		return b[:n], nil
 	}
 }
-func (m *MsgUpdateRewardType) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_MsgUpdateRewardType.Merge(m, src)
+func (m *MsgRemoveTrustedMembers) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgRemoveTrustedMembers.Merge(m, src)
 }
-func (m *MsgUpdateRewardType) XXX_Size() int {
+func (m *MsgRemoveTrustedMembers) XXX_Size() int {
 	return m.Size()
 }
-func (m *MsgUpdateRewardType) XXX_DiscardUnknown() {
-	xxx_messageInfo_MsgUpdateRewardType.DiscardUnknown(m)
+func (m *MsgRemoveTrustedMembers) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgRemoveTrustedMembers.DiscardUnknown(m)
 }
 
-var xxx_messageInfo_MsgUpdateRewardType proto.InternalMessageInfo
+var xxx_messageInfo_MsgRemoveTrustedMembers proto.InternalMessageInfo
 
-func (m *MsgUpdateRewardType) GetAuthority() string {
+func (m *MsgRemoveTrustedMembers) GetAuthority() string {
 	if m != nil {
 		return m.Authority
 	}
 	return ""
 }
 
-func (m *MsgUpdateRewardType) GetId() string {
+func (m *MsgRemoveTrustedMembers) GetMembers() []string {
 	if m != nil {
-		return m.Id
+		return m.Members
 	}
-	return ""
+	return nil
 }
 
-func (m *MsgUpdateRewardType) GetDescription() string {
-	if m != nil {
-		return m.Description
-	}
-	return ""
+// MsgRemoveTrustedMembersResponse is the Msg/RemoveTrustedMembers response type.
+type MsgRemoveTrustedMembersResponse struct {
 }
 
-func (m *MsgUpdateRewardType) GetClaimRule() ClaimRule {
-	if m != nil {
-		return m.ClaimRule
-	}
-	return ClaimRule{}
+func (m *MsgRemoveTrustedMembersResponse) Reset()         { *m = MsgRemoveTrustedMembersResponse{} }
+func (m *MsgRemoveTrustedMembersResponse) String() string { return proto.CompactTextString(m) }
+func (*MsgRemoveTrustedMembersResponse) ProtoMessage()    {}
+func (*MsgRemoveTrustedMembersResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_86c0ff8111003a09, []int{13}
 }
-
-func (m *MsgUpdateRewardType) GetEnabled() bool {
-	if m != nil {
-		return m.Enabled
-	}
-	return false
-}
-
-// MsgUpdateRewardTypeResponse is the Msg/UpdateRewardType response type.
-type MsgUpdateRewardTypeResponse struct {
-}
-
-func (m *MsgUpdateRewardTypeResponse) Reset()         { *m = MsgUpdateRewardTypeResponse{} }
-func (m *MsgUpdateRewardTypeResponse) String() string { return proto.CompactTextString(m) }
-func (*MsgUpdateRewardTypeResponse) ProtoMessage()    {}
-func (*MsgUpdateRewardTypeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{19}
-}
-func (m *MsgUpdateRewardTypeResponse) XXX_Unmarshal(b []byte) error {
+func (m *MsgRemoveTrustedMembersResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
 }
-func (m *MsgUpdateRewardTypeResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+func (m *MsgRemoveTrustedMembersResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
 	if deterministic {
-		return xxx_messageInfo_MsgUpdateRewardTypeResponse.Marshal(b, m, deterministic)
+		return xxx_messageInfo_MsgRemoveTrustedMembersResponse.Marshal(b, m, deterministic)
 	} else {
 		b = b[:cap(b)]
 		n, err := m.MarshalToSizedBuffer(b)
@@ -1061,17 +688,17 @@ func (m *MsgUpdateRewardTypeResponse) XXX_Marshal(b []byte, deterministic bool) 
 		return b[:n], nil
 	}
 }
-func (m *MsgUpdateRewardTypeResponse) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_MsgUpdateRewardTypeResponse.Merge(m, src)
+func (m *MsgRemoveTrustedMembersResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgRemoveTrustedMembersResponse.Merge(m, src)
 }
-func (m *MsgUpdateRewardTypeResponse) XXX_Size() int {
+func (m *MsgRemoveTrustedMembersResponse) XXX_Size() int {
 	return m.Size()
 }
-func (m *MsgUpdateRewardTypeResponse) XXX_DiscardUnknown() {
-	xxx_messageInfo_MsgUpdateRewardTypeResponse.DiscardUnknown(m)
+func (m *MsgRemoveTrustedMembersResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgRemoveTrustedMembersResponse.DiscardUnknown(m)
 }
 
-var xxx_messageInfo_MsgUpdateRewardTypeResponse proto.InternalMessageInfo
+var xxx_messageInfo_MsgRemoveTrustedMembersResponse proto.InternalMessageInfo
 
 // MsgRegisterAlgorithmVersion is the Msg/RegisterAlgorithmVersion request type.
 type MsgRegisterAlgorithmVersion struct {
@@ -1100,7 +727,7 @@ func (m *MsgRegisterAlgorithmVersion) Reset()         { *m = MsgRegisterAlgorith
 func (m *MsgRegisterAlgorithmVersion) String() string { return proto.CompactTextString(m) }
 func (*MsgRegisterAlgorithmVersion) ProtoMessage()    {}
 func (*MsgRegisterAlgorithmVersion) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{20}
+	return fileDescriptor_86c0ff8111003a09, []int{14}
 }
 func (m *MsgRegisterAlgorithmVersion) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1200,7 +827,7 @@ func (m *MsgRegisterAlgorithmVersionResponse) Reset()         { *m = MsgRegister
 func (m *MsgRegisterAlgorithmVersionResponse) String() string { return proto.CompactTextString(m) }
 func (*MsgRegisterAlgorithmVersionResponse) ProtoMessage()    {}
 func (*MsgRegisterAlgorithmVersionResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{21}
+	return fileDescriptor_86c0ff8111003a09, []int{15}
 }
 func (m *MsgRegisterAlgorithmVersionResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1241,7 +868,7 @@ func (m *MsgAuthorizeVotingAgent) Reset()         { *m = MsgAuthorizeVotingAgent
 func (m *MsgAuthorizeVotingAgent) String() string { return proto.CompactTextString(m) }
 func (*MsgAuthorizeVotingAgent) ProtoMessage()    {}
 func (*MsgAuthorizeVotingAgent) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{22}
+	return fileDescriptor_86c0ff8111003a09, []int{16}
 }
 func (m *MsgAuthorizeVotingAgent) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1294,7 +921,7 @@ func (m *MsgAuthorizeVotingAgentResponse) Reset()         { *m = MsgAuthorizeVot
 func (m *MsgAuthorizeVotingAgentResponse) String() string { return proto.CompactTextString(m) }
 func (*MsgAuthorizeVotingAgentResponse) ProtoMessage()    {}
 func (*MsgAuthorizeVotingAgentResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{23}
+	return fileDescriptor_86c0ff8111003a09, []int{17}
 }
 func (m *MsgAuthorizeVotingAgentResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1342,7 +969,7 @@ func (m *MsgRevokeVotingAgent) Reset()         { *m = MsgRevokeVotingAgent{} }
 func (m *MsgRevokeVotingAgent) String() string { return proto.CompactTextString(m) }
 func (*MsgRevokeVotingAgent) ProtoMessage()    {}
 func (*MsgRevokeVotingAgent) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{24}
+	return fileDescriptor_86c0ff8111003a09, []int{18}
 }
 func (m *MsgRevokeVotingAgent) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1393,7 +1020,7 @@ func (m *MsgRevokeVotingAgentResponse) Reset()         { *m = MsgRevokeVotingAge
 func (m *MsgRevokeVotingAgentResponse) String() string { return proto.CompactTextString(m) }
 func (*MsgRevokeVotingAgentResponse) ProtoMessage()    {}
 func (*MsgRevokeVotingAgentResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{25}
+	return fileDescriptor_86c0ff8111003a09, []int{19}
 }
 func (m *MsgRevokeVotingAgentResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1457,7 +1084,7 @@ func (m *MsgVote) Reset()         { *m = MsgVote{} }
 func (m *MsgVote) String() string { return proto.CompactTextString(m) }
 func (*MsgVote) ProtoMessage()    {}
 func (*MsgVote) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{26}
+	return fileDescriptor_86c0ff8111003a09, []int{20}
 }
 func (m *MsgVote) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1564,7 +1191,7 @@ func (m *MsgVoteResponse) Reset()         { *m = MsgVoteResponse{} }
 func (m *MsgVoteResponse) String() string { return proto.CompactTextString(m) }
 func (*MsgVoteResponse) ProtoMessage()    {}
 func (*MsgVoteResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{27}
+	return fileDescriptor_86c0ff8111003a09, []int{21}
 }
 func (m *MsgVoteResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1604,16 +1231,10 @@ func init() {
 	proto.RegisterType((*MsgGrantAccessResponse)(nil), "distro.v2.MsgGrantAccessResponse")
 	proto.RegisterType((*MsgRevokeAccess)(nil), "distro.v2.MsgRevokeAccess")
 	proto.RegisterType((*MsgRevokeAccessResponse)(nil), "distro.v2.MsgRevokeAccessResponse")
-	proto.RegisterType((*MsgRegisterDistributionType)(nil), "distro.v2.MsgRegisterDistributionType")
-	proto.RegisterType((*MsgRegisterDistributionTypeResponse)(nil), "distro.v2.MsgRegisterDistributionTypeResponse")
-	proto.RegisterType((*MsgUpdateDistributionType)(nil), "distro.v2.MsgUpdateDistributionType")
-	proto.RegisterType((*MsgUpdateDistributionTypeResponse)(nil), "distro.v2.MsgUpdateDistributionTypeResponse")
-	proto.RegisterType((*MsgDisableDistributionType)(nil), "distro.v2.MsgDisableDistributionType")
-	proto.RegisterType((*MsgDisableDistributionTypeResponse)(nil), "distro.v2.MsgDisableDistributionTypeResponse")
-	proto.RegisterType((*MsgRegisterRewardType)(nil), "distro.v2.MsgRegisterRewardType")
-	proto.RegisterType((*MsgRegisterRewardTypeResponse)(nil), "distro.v2.MsgRegisterRewardTypeResponse")
-	proto.RegisterType((*MsgUpdateRewardType)(nil), "distro.v2.MsgUpdateRewardType")
-	proto.RegisterType((*MsgUpdateRewardTypeResponse)(nil), "distro.v2.MsgUpdateRewardTypeResponse")
+	proto.RegisterType((*MsgAddTrustedMembers)(nil), "distro.v2.MsgAddTrustedMembers")
+	proto.RegisterType((*MsgAddTrustedMembersResponse)(nil), "distro.v2.MsgAddTrustedMembersResponse")
+	proto.RegisterType((*MsgRemoveTrustedMembers)(nil), "distro.v2.MsgRemoveTrustedMembers")
+	proto.RegisterType((*MsgRemoveTrustedMembersResponse)(nil), "distro.v2.MsgRemoveTrustedMembersResponse")
 	proto.RegisterType((*MsgRegisterAlgorithmVersion)(nil), "distro.v2.MsgRegisterAlgorithmVersion")
 	proto.RegisterType((*MsgRegisterAlgorithmVersionResponse)(nil), "distro.v2.MsgRegisterAlgorithmVersionResponse")
 	proto.RegisterType((*MsgAuthorizeVotingAgent)(nil), "distro.v2.MsgAuthorizeVotingAgent")
@@ -1627,120 +1248,101 @@ func init() {
 func init() { proto.RegisterFile("distro/v2/tx.proto", fileDescriptor_86c0ff8111003a09) }
 
 var fileDescriptor_86c0ff8111003a09 = []byte{
-	// 1799 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xc4, 0x58, 0xcd, 0x6f, 0xdb, 0xc8,
-	0x15, 0x37, 0x2d, 0xd9, 0xb2, 0x9e, 0x3f, 0xc5, 0x3a, 0x36, 0xad, 0xc4, 0xb2, 0x2c, 0xc7, 0xb6,
-	0xea, 0x0f, 0xb1, 0x56, 0xe2, 0x34, 0x55, 0x8a, 0xb4, 0x76, 0x8d, 0xa6, 0x01, 0x2a, 0x34, 0x90,
-	0x13, 0x1f, 0xda, 0x83, 0x30, 0x16, 0x27, 0x14, 0x11, 0x89, 0x14, 0x38, 0x94, 0x6c, 0x17, 0x3d,
-	0x14, 0x39, 0x16, 0x28, 0x90, 0x22, 0xe8, 0xb1, 0xc7, 0xa0, 0xed, 0xa1, 0x40, 0x0e, 0xe9, 0xa5,
-	0xf7, 0x02, 0x39, 0xec, 0x21, 0xd8, 0xbd, 0xec, 0x61, 0xb1, 0xbb, 0x48, 0x16, 0x9b, 0xeb, 0x02,
-	0xfb, 0x0f, 0x2c, 0x66, 0x86, 0xa4, 0x28, 0x71, 0x24, 0x39, 0xc6, 0x26, 0x7b, 0x31, 0xa8, 0xf7,
-	0xde, 0xcc, 0xfb, 0xfd, 0xde, 0x9b, 0xf7, 0xe6, 0x8d, 0x41, 0xd6, 0x0c, 0xe2, 0xd8, 0x96, 0xda,
-	0xca, 0xab, 0xce, 0x69, 0xae, 0x61, 0x5b, 0x8e, 0x25, 0xc7, 0xb9, 0x2c, 0xd7, 0xca, 0x27, 0xe7,
-	0x50, 0xa5, 0x82, 0x09, 0x51, 0x5b, 0x3b, 0x2a, 0xff, 0xe2, 0x26, 0xc9, 0x04, 0xaa, 0x1b, 0xa6,
-	0xa5, 0xb2, 0xbf, 0xae, 0x68, 0xbe, 0x62, 0x91, 0xba, 0x45, 0xd4, 0x3a, 0xd1, 0xa9, 0x79, 0x9d,
-	0xe8, 0xae, 0x62, 0x81, 0x2b, 0xca, 0xec, 0x97, 0xca, 0x7f, 0xb8, 0xaa, 0xb9, 0xb6, 0xf7, 0x06,
-	0xb2, 0x51, 0xdd, 0x93, 0x2b, 0x6d, 0xb9, 0x8d, 0x75, 0xfa, 0x7d, 0xe6, 0x6a, 0x66, 0xdb, 0x9a,
-	0x96, 0xe5, 0x60, 0x4f, 0xaa, 0x5b, 0xba, 0xc5, 0xf7, 0xa7, 0x5f, 0xae, 0xf4, 0x8a, 0x6e, 0x59,
-	0x7a, 0x0d, 0xab, 0xa8, 0x61, 0xa8, 0xc8, 0x34, 0x2d, 0x07, 0x39, 0x86, 0x65, 0xba, 0x3e, 0x32,
-	0xff, 0x95, 0x60, 0xba, 0x48, 0xf4, 0x07, 0x0d, 0x0d, 0x39, 0xf8, 0x1e, 0xf3, 0x2e, 0xdf, 0x80,
-	0x38, 0x6a, 0x3a, 0x55, 0xcb, 0x36, 0x9c, 0x33, 0x45, 0x4a, 0x4b, 0xd9, 0xf8, 0xbe, 0xf2, 0xf1,
-	0x8b, 0xed, 0x59, 0x17, 0xf4, 0x9e, 0xa6, 0xd9, 0x98, 0x90, 0x43, 0xc7, 0x36, 0x4c, 0xbd, 0xd4,
-	0x36, 0x95, 0xaf, 0xc3, 0x28, 0xc7, 0xaf, 0x0c, 0xa7, 0xa5, 0xec, 0x78, 0x3e, 0x91, 0xf3, 0x43,
-	0x98, 0xe3, 0x5b, 0xef, 0xc7, 0x5f, 0x7e, 0xbe, 0x34, 0xf4, 0xaf, 0xb7, 0xcf, 0x37, 0xa4, 0x92,
-	0x6b, 0x5b, 0xb8, 0xfe, 0xf8, 0xed, 0xf3, 0x8d, 0xf6, 0x2e, 0x7f, 0x79, 0xfb, 0x7c, 0x63, 0xd9,
-	0xb4, 0x34, 0x5c, 0x43, 0xc7, 0x44, 0x3d, 0x55, 0x5d, 0xa6, 0x5d, 0x18, 0x33, 0x0b, 0x30, 0xdf,
-	0x25, 0x2a, 0x61, 0xd2, 0xb0, 0x4c, 0x82, 0x33, 0xff, 0x94, 0x60, 0xbc, 0x48, 0xf4, 0x43, 0xec,
-	0xfc, 0xee, 0xc4, 0xc4, 0xf6, 0x85, 0xe9, 0xe4, 0x60, 0xc4, 0xa2, 0x1b, 0x30, 0x36, 0xfd, 0xd6,
-	0x70, 0xb3, 0xc2, 0x4f, 0xc2, 0x44, 0x16, 0x85, 0x44, 0x3c, 0x64, 0x99, 0x4b, 0xf0, 0xa3, 0xc0,
-	0x4f, 0x9f, 0xc0, 0x0b, 0x09, 0x66, 0x8b, 0x44, 0xbf, 0x6f, 0x23, 0x93, 0x3c, 0xc4, 0x36, 0x53,
-	0x92, 0xaa, 0xd1, 0x68, 0x23, 0x92, 0xce, 0x85, 0x48, 0xde, 0x85, 0xb8, 0x89, 0x4f, 0xca, 0xe7,
-	0x63, 0x31, 0x66, 0xe2, 0x13, 0xe6, 0xaa, 0xb0, 0x4b, 0x89, 0xf0, 0x2d, 0x28, 0x89, 0x35, 0x21,
-	0x89, 0x10, 0xba, 0x4c, 0x0a, 0xae, 0x88, 0xe4, 0x3e, 0xad, 0xcf, 0x24, 0x98, 0x2a, 0x12, 0xfd,
-	0x8e, 0x8d, 0x4c, 0x67, 0x8f, 0x95, 0xd1, 0x3b, 0x13, 0xca, 0x43, 0x4c, 0xa7, 0xcb, 0x31, 0x1e,
-	0x48, 0xc7, 0x33, 0x94, 0x77, 0x61, 0x94, 0x7d, 0x12, 0x25, 0x92, 0x8e, 0x64, 0xc7, 0xf3, 0xf3,
-	0x39, 0xb7, 0x86, 0x5b, 0x3b, 0xb9, 0xbd, 0x0a, 0xad, 0x85, 0xc3, 0x8a, 0xd5, 0xc0, 0x64, 0x3f,
-	0x4a, 0xcf, 0x66, 0xc9, 0x35, 0x2e, 0xa8, 0x9d, 0x41, 0x48, 0x0b, 0x83, 0x10, 0xe0, 0x92, 0x51,
-	0x60, 0xae, 0x53, 0xe2, 0x13, 0xff, 0x82, 0xd7, 0x58, 0x09, 0xb7, 0xac, 0x47, 0xf8, 0x03, 0x32,
-	0xbf, 0x01, 0x31, 0xc4, 0x08, 0x7a, 0xd4, 0xe7, 0xc4, 0xd4, 0x5d, 0xe6, 0x9e, 0x31, 0x3f, 0xc8,
-	0x6d, 0xea, 0xe2, 0x6a, 0x0c, 0xb2, 0x71, 0xab, 0x31, 0x28, 0xf2, 0xc9, 0x7f, 0x2d, 0xc1, 0x65,
-	0xa6, 0xa3, 0x0d, 0x0c, 0xdb, 0x07, 0x74, 0x03, 0xe3, 0xb8, 0x49, 0x3d, 0xdd, 0x3f, 0x6b, 0xe0,
-	0x0b, 0x57, 0xe7, 0x14, 0x0c, 0x1b, 0x1a, 0x8f, 0x45, 0x69, 0xd8, 0xd0, 0xe4, 0x34, 0x8c, 0x6b,
-	0x98, 0x54, 0x6c, 0xa3, 0x41, 0xb7, 0x56, 0x22, 0x4c, 0x11, 0x14, 0xc9, 0x97, 0x21, 0x4e, 0x1c,
-	0x64, 0x3b, 0x65, 0x0d, 0x9d, 0x29, 0x51, 0xa6, 0x1f, 0x63, 0x82, 0x03, 0x74, 0x56, 0xf8, 0x65,
-	0xb8, 0x78, 0xb7, 0x7b, 0xf0, 0x16, 0x13, 0xc9, 0xac, 0xc2, 0x4a, 0x1f, 0xb5, 0x1f, 0x8f, 0xff,
-	0x4b, 0xb0, 0xe0, 0x77, 0xae, 0x1f, 0x2e, 0x1a, 0x85, 0xdb, 0x61, 0xc2, 0x9b, 0x7d, 0xda, 0x6e,
-	0x88, 0xee, 0x0a, 0x2c, 0xf7, 0x54, 0xfa, 0x64, 0x9f, 0x49, 0x90, 0x2c, 0x12, 0xfd, 0xc0, 0x20,
-	0xe8, 0xb8, 0xf6, 0xde, 0xd8, 0x16, 0x7e, 0x11, 0xe6, 0xb2, 0x25, 0xe4, 0xd2, 0x03, 0x48, 0xe6,
-	0x2a, 0x64, 0x7a, 0x6b, 0x7d, 0x36, 0xdf, 0x0e, 0xc3, 0xa5, 0x40, 0x8a, 0x4b, 0xf8, 0x04, 0xd9,
-	0xda, 0xf7, 0x9a, 0xb6, 0x4d, 0x48, 0x68, 0x01, 0xef, 0x65, 0xe7, 0xac, 0x81, 0xdd, 0xe4, 0xcd,
-	0x68, 0xdd, 0xd1, 0xeb, 0xca, 0x71, 0x34, 0x7c, 0xe2, 0xef, 0xc0, 0x74, 0x1d, 0x3b, 0x48, 0x43,
-	0x0e, 0x2a, 0x3f, 0x34, 0x70, 0x4d, 0x23, 0xca, 0x08, 0x6b, 0x04, 0x4a, 0xe0, 0x66, 0x2e, 0xba,
-	0x16, 0xbf, 0xa6, 0x06, 0x6e, 0x2b, 0x98, 0xaa, 0x07, 0x85, 0x44, 0xbe, 0x0d, 0x50, 0xa9, 0x21,
-	0xa3, 0x5e, 0xb6, 0x9b, 0x35, 0xac, 0x8c, 0xb2, 0xdb, 0x7d, 0x36, 0xb0, 0xc7, 0xaf, 0xa8, 0xb2,
-	0xd4, 0xac, 0xe1, 0xe0, 0x05, 0x1f, 0xaf, 0x78, 0xd2, 0x42, 0x21, 0x9c, 0xa0, 0xf5, 0xbe, 0xd5,
-	0xd5, 0x8e, 0x6d, 0x66, 0x09, 0x16, 0x85, 0x0a, 0x3f, 0x2d, 0x4f, 0x87, 0xd9, 0x35, 0xca, 0x8f,
-	0xe2, 0x7b, 0x48, 0xca, 0xe0, 0xce, 0xd2, 0x19, 0x9e, 0xe8, 0xbb, 0x86, 0x47, 0x56, 0x20, 0x86,
-	0x4d, 0x7a, 0xf4, 0x34, 0x65, 0x24, 0x2d, 0x65, 0xc7, 0x4a, 0xde, 0xcf, 0xc2, 0xcd, 0x70, 0xe0,
-	0x56, 0xfb, 0x54, 0x69, 0x20, 0x6c, 0x8b, 0xac, 0xed, 0x76, 0x8b, 0xdb, 0x33, 0x46, 0xa4, 0xa3,
-	0x2d, 0xef, 0xd5, 0x74, 0xea, 0xa0, 0x5a, 0x3f, 0xc2, 0x36, 0xa1, 0x94, 0x2e, 0x1a, 0x3c, 0x05,
-	0x62, 0x2d, 0xbe, 0x05, 0x8b, 0xe0, 0x64, 0xc9, 0xfb, 0x29, 0x6f, 0x83, 0x5c, 0xa9, 0x22, 0x53,
-	0xc7, 0xe5, 0x70, 0x34, 0x13, 0x5c, 0x73, 0x10, 0x88, 0xe9, 0x22, 0x80, 0x6b, 0xde, 0xb4, 0x0d,
-	0xf7, 0x70, 0xc7, 0xb9, 0xe4, 0x81, 0x6d, 0xc8, 0x4b, 0x30, 0xee, 0xaa, 0xab, 0x88, 0x54, 0x59,
-	0xd8, 0x26, 0x4a, 0xee, 0x8a, 0xdf, 0x20, 0x52, 0x95, 0x97, 0x61, 0xc2, 0xc6, 0x35, 0x8c, 0x88,
-	0x6b, 0x31, 0xca, 0x2c, 0xc6, 0x5d, 0x19, 0x33, 0xd9, 0x80, 0x84, 0x83, 0x89, 0x53, 0x6e, 0xe1,
-	0x8a, 0x63, 0xd9, 0x65, 0xdb, 0xb2, 0x1c, 0xa2, 0xc4, 0xd2, 0x91, 0xec, 0x44, 0x69, 0x9a, 0x2a,
-	0x8e, 0x98, 0xbc, 0x44, 0xc5, 0xf2, 0x15, 0x88, 0x37, 0x6c, 0x5c, 0x31, 0x18, 0xb3, 0x31, 0xc6,
-	0xac, 0x2d, 0x90, 0x57, 0x61, 0x8a, 0x5e, 0x9e, 0x2d, 0x36, 0x5a, 0xb3, 0xfb, 0x25, 0xce, 0x00,
-	0x4f, 0xb6, 0xa5, 0x17, 0xba, 0x64, 0xba, 0xd3, 0xd2, 0x75, 0xc9, 0x74, 0xab, 0xfd, 0xec, 0xfe,
-	0x4f, 0x62, 0x17, 0xf2, 0x1e, 0xf7, 0xf4, 0x47, 0x7c, 0x64, 0x39, 0x86, 0xa9, 0xef, 0xe9, 0xd8,
-	0x74, 0xe4, 0xeb, 0x30, 0x66, 0x35, 0xb0, 0x8d, 0x1c, 0x6b, 0xf0, 0xf0, 0xe1, 0x5b, 0xca, 0x5b,
-	0x10, 0xa5, 0x48, 0x07, 0x0e, 0x1f, 0xcc, 0xaa, 0x70, 0x8b, 0x12, 0xf5, 0x17, 0x53, 0x9e, 0x3f,
-	0x16, 0xf2, 0x14, 0x01, 0xcc, 0xfc, 0x1c, 0x96, 0x7a, 0xa8, 0x3c, 0x7e, 0xf2, 0x02, 0x8c, 0xb1,
-	0x21, 0xa7, 0x6c, 0x68, 0x8c, 0x43, 0xd4, 0x1d, 0x7a, 0xee, 0x6a, 0xde, 0xf0, 0xcc, 0x67, 0x91,
-	0x0f, 0xcd, 0xfb, 0x66, 0x88, 0xf7, 0x5a, 0x9f, 0xe1, 0x29, 0x48, 0x9a, 0x0f, 0xcf, 0x21, 0xb9,
-	0x9f, 0xd1, 0x8f, 0x22, 0x10, 0x2b, 0x12, 0xfd, 0xc8, 0x72, 0x30, 0x9d, 0x1d, 0x11, 0x55, 0x0e,
-	0x9e, 0x1d, 0x99, 0x99, 0xf8, 0x56, 0x19, 0xee, 0x71, 0xab, 0xcc, 0x40, 0x84, 0x9e, 0x5f, 0x5e,
-	0x97, 0xf4, 0x53, 0x9e, 0x85, 0x11, 0xdb, 0x6a, 0x9a, 0x1a, 0x2b, 0xc2, 0xc9, 0x12, 0xff, 0x41,
-	0x37, 0x45, 0xde, 0xf1, 0x2b, 0x7b, 0x25, 0x3f, 0xc2, 0x2c, 0x66, 0x50, 0x77, 0x37, 0x91, 0x21,
-	0x4a, 0xab, 0xcb, 0x2d, 0x42, 0xf6, 0xcd, 0x0b, 0x94, 0xf6, 0x25, 0xc2, 0x2a, 0x4f, 0x89, 0x79,
-	0x05, 0xca, 0x64, 0xb4, 0xea, 0xe4, 0x5b, 0x10, 0x23, 0xcd, 0x7a, 0x1d, 0xd9, 0x67, 0xac, 0xe4,
-	0xe8, 0x00, 0xdb, 0x6e, 0xaa, 0x34, 0x14, 0x87, 0x5c, 0x1b, 0x6c, 0xab, 0xde, 0x0a, 0x79, 0x05,
-	0x26, 0xdd, 0x4f, 0xfa, 0xe6, 0xb6, 0x1e, 0x2a, 0x71, 0x56, 0xd9, 0x13, 0xae, 0xf0, 0x1e, 0x95,
-	0xc9, 0xbf, 0x85, 0x29, 0xa3, 0xde, 0xa8, 0xe1, 0x3a, 0x36, 0xf9, 0xbb, 0x58, 0x01, 0xe6, 0x68,
-	0x21, 0xe0, 0xe8, 0x6e, 0x87, 0x41, 0xd0, 0x57, 0xd7, 0xda, 0x42, 0x96, 0x0d, 0xce, 0x2c, 0xe8,
-	0x34, 0xf7, 0x0b, 0xc2, 0xdc, 0x53, 0xdc, 0x99, 0x04, 0x7b, 0x11, 0xd0, 0x4f, 0x2f, 0xc3, 0xf9,
-	0x6f, 0xa6, 0x21, 0x52, 0x24, 0xba, 0xfc, 0x27, 0x98, 0xe8, 0x78, 0x8d, 0x27, 0x83, 0x77, 0x75,
-	0xe7, 0x93, 0x37, 0x99, 0xe9, 0xad, 0xf3, 0x4f, 0xce, 0xd6, 0xe3, 0x4f, 0xbe, 0x7a, 0x3a, 0xbc,
-	0x56, 0x90, 0x36, 0x32, 0xcb, 0xaa, 0x8f, 0xc8, 0xc5, 0xe3, 0x9c, 0xaa, 0x4d, 0xb6, 0xa8, 0xcc,
-	0x5f, 0xe3, 0x72, 0x0d, 0xc6, 0xfc, 0x87, 0xf3, 0x5c, 0xe7, 0xee, 0x9e, 0x3c, 0x99, 0x12, 0xcb,
-	0x7d, 0x8f, 0x59, 0xe6, 0x31, 0x43, 0x3d, 0x2e, 0x8a, 0x3c, 0x12, 0xec, 0xf0, 0x37, 0xa9, 0xfc,
-	0x44, 0x82, 0x44, 0xf8, 0x99, 0xbb, 0xd4, 0xb9, 0x7f, 0xc8, 0x20, 0xb9, 0x3e, 0xc0, 0xc0, 0x47,
-	0xb2, 0xc3, 0x90, 0x6c, 0x52, 0x24, 0x6b, 0x22, 0x24, 0x8e, 0xbb, 0x92, 0xc3, 0x61, 0xce, 0x4f,
-	0x61, 0x3c, 0xf8, 0x42, 0x5d, 0xe8, 0x74, 0x15, 0x50, 0x25, 0x97, 0x7b, 0xaa, 0x7c, 0xff, 0x9b,
-	0xcc, 0xff, 0x2a, 0xf5, 0x9f, 0x16, 0xf9, 0xe7, 0x4d, 0x8c, 0x3f, 0xca, 0x68, 0xe2, 0x3b, 0x9e,
-	0x88, 0x5d, 0x89, 0x0f, 0xea, 0xba, 0x13, 0x2f, 0x7c, 0x79, 0x0d, 0x4a, 0xbc, 0xcd, 0x16, 0x79,
-	0xde, 0xff, 0x23, 0x81, 0xd2, 0xf3, 0x91, 0xb6, 0xd6, 0xed, 0x4e, 0x6c, 0x97, 0xcc, 0x9d, 0xcf,
-	0xce, 0x87, 0xf8, 0x33, 0x06, 0xf1, 0x1a, 0x85, 0x98, 0x13, 0x43, 0xe4, 0x1b, 0x94, 0x43, 0xfd,
-	0x4b, 0x7e, 0x26, 0xc1, 0x5c, 0x8f, 0x47, 0xd4, 0x55, 0x51, 0x55, 0x84, 0xb0, 0x6e, 0x9d, 0xc7,
-	0xca, 0x47, 0xfa, 0x53, 0x86, 0x74, 0x87, 0x22, 0xdd, 0xea, 0x53, 0x45, 0x61, 0x9c, 0xff, 0x96,
-	0x60, 0xbe, 0xd7, 0xfb, 0x67, 0xb5, 0x13, 0x42, 0x0f, 0xb3, 0xe4, 0xf6, 0xb9, 0xcc, 0x7c, 0xa8,
-	0x37, 0x19, 0xd4, 0x3c, 0x85, 0xba, 0x2d, 0x82, 0xaa, 0xf1, 0xf5, 0x02, 0xac, 0x7f, 0x97, 0x40,
-	0x16, 0xbc, 0x6e, 0xd2, 0xe2, 0xac, 0xb6, 0x2d, 0x92, 0xd9, 0x41, 0x16, 0x3e, 0xb8, 0x6b, 0x0c,
-	0xdc, 0x36, 0x05, 0x97, 0xed, 0x9b, 0x71, 0x7e, 0x0f, 0x70, 0x5c, 0x7f, 0x95, 0x60, 0x26, 0x34,
-	0xde, 0xa7, 0x44, 0xf9, 0x0b, 0x60, 0x5a, 0xeb, 0xaf, 0x3f, 0x77, 0x8f, 0x70, 0x33, 0x1b, 0xc4,
-	0x13, 0xac, 0x95, 0xd0, 0xe4, 0xdc, 0xa3, 0x56, 0xba, 0xed, 0x7a, 0xd5, 0x4a, 0xcf, 0x99, 0xee,
-	0xdc, 0xb5, 0x12, 0xba, 0x96, 0xe5, 0x7f, 0x48, 0x30, 0x2b, 0x9c, 0x05, 0xbb, 0xda, 0x88, 0xc8,
-	0x26, 0xb9, 0x31, 0xd8, 0xc6, 0xc7, 0xb8, 0xcb, 0x30, 0xaa, 0x14, 0xe3, 0x86, 0x08, 0x23, 0xf2,
-	0x16, 0x97, 0x5b, 0x6c, 0x75, 0x99, 0x0f, 0x28, 0x7f, 0x93, 0x20, 0x11, 0x1e, 0xd8, 0x96, 0x44,
-	0x3d, 0x2e, 0x88, 0x6c, 0x7d, 0x80, 0x81, 0x0f, 0x2b, 0xcf, 0x60, 0x6d, 0x51, 0x58, 0xeb, 0x7d,
-	0x3a, 0x61, 0x07, 0xa6, 0x3f, 0x40, 0x94, 0x0d, 0x5b, 0x72, 0xa7, 0x13, 0x2a, 0x4b, 0x26, 0xc3,
-	0x32, 0xdf, 0xd7, 0x0a, 0xf3, 0xb5, 0x48, 0x7d, 0x29, 0x22, 0x5f, 0x2d, 0xba, 0xc1, 0xc8, 0x9f,
-	0xe9, 0xfc, 0xb0, 0x7f, 0xf7, 0xe5, 0xeb, 0x94, 0xf4, 0xea, 0x75, 0x4a, 0xfa, 0xf2, 0x75, 0x4a,
-	0x7a, 0xf2, 0x26, 0x35, 0xf4, 0xea, 0x4d, 0x6a, 0xe8, 0xd3, 0x37, 0xa9, 0xa1, 0xdf, 0xab, 0xba,
-	0xe1, 0x54, 0x9b, 0xc7, 0xb9, 0x8a, 0x55, 0xf7, 0x37, 0xd9, 0x26, 0xda, 0x23, 0x35, 0x3c, 0x52,
-	0xd0, 0x13, 0x49, 0x8e, 0x47, 0xd9, 0xbf, 0xf3, 0xaf, 0x7d, 0x17, 0x00, 0x00, 0xff, 0xff, 0x0e,
-	0x96, 0x0b, 0x13, 0xca, 0x18, 0x00, 0x00,
+	// 1494 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xc4, 0x58, 0xcf, 0x6f, 0x1b, 0x45,
+	0x14, 0xce, 0xd6, 0x49, 0x1c, 0x8f, 0x93, 0xb6, 0x1e, 0x42, 0xba, 0x31, 0x8d, 0xe3, 0xb8, 0x6a,
+	0x6a, 0xdc, 0xc6, 0x4b, 0xdd, 0xa6, 0xa2, 0x6e, 0x0f, 0x38, 0xaa, 0x04, 0x95, 0xb0, 0xa8, 0x9c,
+	0x36, 0x07, 0x38, 0xac, 0x26, 0xde, 0xe9, 0x7a, 0xd5, 0xec, 0x8e, 0xb5, 0x33, 0x76, 0x12, 0xc4,
+	0x01, 0xf5, 0xc8, 0xa9, 0x88, 0x33, 0x67, 0xb8, 0x20, 0xf5, 0x50, 0x2e, 0x48, 0x9c, 0xb8, 0xf4,
+	0xc0, 0xa1, 0x82, 0x0b, 0x07, 0x04, 0xa8, 0x45, 0xea, 0xbf, 0xc0, 0x11, 0xcd, 0x8f, 0x5d, 0xaf,
+	0xbd, 0xeb, 0x38, 0xf4, 0x50, 0x2e, 0xd1, 0xfa, 0xbd, 0x6f, 0xe6, 0x7d, 0xdf, 0xbc, 0xf7, 0x66,
+	0x9e, 0x02, 0xa0, 0xe5, 0x50, 0xe6, 0x13, 0xa3, 0x5f, 0x33, 0xd8, 0x41, 0xb5, 0xeb, 0x13, 0x46,
+	0x60, 0x46, 0xda, 0xaa, 0xfd, 0x5a, 0x7e, 0x09, 0xb5, 0xdb, 0x98, 0x52, 0xa3, 0x7f, 0xd9, 0x90,
+	0x5f, 0x12, 0x92, 0xcf, 0x21, 0xd7, 0xf1, 0x88, 0x21, 0xfe, 0x2a, 0xd3, 0x99, 0x36, 0xa1, 0x2e,
+	0xa1, 0x86, 0x4b, 0x6d, 0x0e, 0x77, 0xa9, 0xad, 0x1c, 0xcb, 0xd2, 0x61, 0x8a, 0x5f, 0x86, 0xfc,
+	0xa1, 0x5c, 0x4b, 0x83, 0xe8, 0x5d, 0xe4, 0x23, 0x37, 0xb0, 0x2f, 0x0e, 0xec, 0x7d, 0xc2, 0x70,
+	0x60, 0xb5, 0x89, 0x4d, 0xe4, 0x2e, 0xfc, 0x4b, 0x59, 0xcf, 0xda, 0x84, 0xd8, 0x7b, 0xd8, 0x40,
+	0x5d, 0xc7, 0x40, 0x9e, 0x47, 0x18, 0x62, 0x0e, 0xf1, 0xd4, 0x4e, 0xa5, 0xef, 0x35, 0x70, 0xaa,
+	0x49, 0xed, 0x7b, 0x5d, 0x0b, 0x31, 0x7c, 0x47, 0xc4, 0x80, 0xd7, 0x40, 0x06, 0xf5, 0x58, 0x87,
+	0xf8, 0x0e, 0x3b, 0xd4, 0xb5, 0xa2, 0x56, 0xce, 0x6c, 0xe9, 0xbf, 0x3c, 0xd9, 0x58, 0x54, 0xd4,
+	0x1a, 0x96, 0xe5, 0x63, 0x4a, 0xb7, 0x99, 0xef, 0x78, 0x76, 0x6b, 0x00, 0x85, 0x57, 0xc1, 0xac,
+	0x64, 0xa9, 0x9f, 0x28, 0x6a, 0xe5, 0x6c, 0x2d, 0x57, 0x0d, 0x0f, 0xaa, 0x2a, 0xb7, 0xde, 0xca,
+	0x3c, 0xfd, 0x63, 0x75, 0xea, 0xdb, 0x97, 0x8f, 0x2b, 0x5a, 0x4b, 0x61, 0xeb, 0x57, 0x1f, 0xbe,
+	0x7c, 0x5c, 0x19, 0xec, 0xf2, 0xc5, 0xcb, 0xc7, 0x95, 0x35, 0x8f, 0x58, 0x78, 0x0f, 0xed, 0x52,
+	0xe3, 0xc0, 0x50, 0x4a, 0x47, 0x38, 0x96, 0x96, 0xc1, 0x99, 0x11, 0x53, 0x0b, 0xd3, 0x2e, 0xf1,
+	0x28, 0x2e, 0x7d, 0xa3, 0x81, 0x6c, 0x93, 0xda, 0xdb, 0x98, 0x7d, 0xb4, 0xef, 0x61, 0xff, 0x95,
+	0xe5, 0x54, 0xc1, 0x0c, 0xe1, 0x1b, 0x08, 0x35, 0x47, 0xad, 0x91, 0xb0, 0xfa, 0x3b, 0x71, 0x21,
+	0x2b, 0x89, 0x42, 0x02, 0x66, 0xa5, 0x37, 0xc1, 0x1b, 0x91, 0x9f, 0xa1, 0x80, 0x27, 0x1a, 0x58,
+	0x6c, 0x52, 0xfb, 0xae, 0x8f, 0x3c, 0x7a, 0x1f, 0xfb, 0xc2, 0x49, 0x3b, 0x4e, 0x77, 0xc0, 0x48,
+	0x3b, 0x16, 0x23, 0xb8, 0x09, 0x32, 0x1e, 0xde, 0x37, 0x8f, 0xa7, 0x62, 0xce, 0xc3, 0xfb, 0x22,
+	0x54, 0x7d, 0x93, 0x0b, 0x91, 0x5b, 0x70, 0x11, 0xeb, 0x89, 0x22, 0x62, 0xec, 0x4a, 0x05, 0x70,
+	0x36, 0xc9, 0x1e, 0xca, 0xfa, 0x5d, 0x03, 0x27, 0x9b, 0xd4, 0x7e, 0xdf, 0x47, 0x1e, 0x6b, 0x88,
+	0x66, 0xf9, 0xcf, 0x82, 0x6a, 0x20, 0x6d, 0xf3, 0xe5, 0x18, 0x4f, 0x94, 0x13, 0x00, 0xe1, 0x26,
+	0x98, 0x15, 0x9f, 0x54, 0x4f, 0x15, 0x53, 0xe5, 0x6c, 0xed, 0x4c, 0x55, 0x75, 0x6a, 0xff, 0x72,
+	0xb5, 0xd1, 0xe6, 0xbd, 0xb0, 0xdd, 0x26, 0x5d, 0x4c, 0xb7, 0xa6, 0x79, 0x6d, 0xb6, 0x14, 0xb8,
+	0x6e, 0x0c, 0x1f, 0x42, 0x31, 0xf1, 0x10, 0x22, 0x5a, 0x4a, 0x3a, 0x58, 0x1a, 0xb6, 0x84, 0xc2,
+	0xff, 0x94, 0x3d, 0xd6, 0xc2, 0x7d, 0xf2, 0x00, 0xbf, 0x46, 0xe5, 0xd7, 0x40, 0x1a, 0x09, 0x81,
+	0x81, 0xf4, 0xa5, 0x64, 0xe9, 0x4a, 0x79, 0x00, 0x96, 0x85, 0x3c, 0x90, 0x9e, 0xdc, 0x8d, 0x51,
+	0x35, 0xaa, 0x1b, 0xa3, 0xa6, 0x50, 0xfc, 0x8f, 0xb2, 0x98, 0x1b, 0x96, 0x75, 0xd7, 0xef, 0x51,
+	0x86, 0xad, 0x26, 0x76, 0x77, 0xb1, 0xff, 0xea, 0xb7, 0x4c, 0x0d, 0xa4, 0x5d, 0xb9, 0x85, 0x7e,
+	0xa2, 0x98, 0x3a, 0xfa, 0x24, 0x14, 0xb0, 0x7e, 0x3d, 0xde, 0x9a, 0xc9, 0x55, 0x1d, 0xa3, 0xa9,
+	0xaa, 0x3a, 0x66, 0x0f, 0xf5, 0xfd, 0xa4, 0x29, 0xed, 0x2e, 0xe9, 0xe3, 0xff, 0x51, 0xe2, 0xcd,
+	0xb8, 0xc4, 0xb7, 0xc7, 0x24, 0x2e, 0xce, 0xb4, 0xb4, 0x06, 0x56, 0xc7, 0xb8, 0x06, 0xb7, 0x52,
+	0x0a, 0xbc, 0x25, 0x30, 0xb6, 0x43, 0x19, 0xf6, 0x1b, 0x7b, 0x36, 0x0f, 0xd4, 0x71, 0x77, 0xb0,
+	0x4f, 0x1d, 0xe2, 0xbd, 0xb2, 0x58, 0x1d, 0xa4, 0xfb, 0x72, 0x0b, 0x51, 0xd9, 0x0b, 0xad, 0xe0,
+	0x27, 0xdc, 0x00, 0xb0, 0xdd, 0x41, 0x9e, 0x8d, 0x4d, 0x0b, 0xd3, 0xb6, 0xef, 0x74, 0x79, 0x79,
+	0xea, 0x29, 0xbe, 0x75, 0x2b, 0x27, 0x3d, 0xb7, 0x06, 0x0e, 0xb8, 0x02, 0x80, 0x82, 0xf7, 0x7c,
+	0x47, 0x9f, 0x16, 0xb0, 0x8c, 0xb4, 0xdc, 0xf3, 0x1d, 0xb8, 0x0a, 0xb2, 0xca, 0xdd, 0x41, 0xb4,
+	0xa3, 0xcf, 0x14, 0xb5, 0xf2, 0x7c, 0x4b, 0xad, 0xf8, 0x00, 0xd1, 0x0e, 0x5c, 0x03, 0xf3, 0x3e,
+	0xde, 0xc3, 0x88, 0x2a, 0xc4, 0xac, 0x40, 0x64, 0x95, 0x4d, 0x40, 0x2a, 0x20, 0xc7, 0x30, 0x65,
+	0x66, 0x1f, 0xb7, 0x19, 0xf1, 0x4d, 0x9f, 0x10, 0x46, 0xf5, 0x74, 0x31, 0x55, 0x9e, 0x6f, 0x9d,
+	0xe2, 0x8e, 0x1d, 0x61, 0x6f, 0x71, 0x33, 0x3c, 0x0b, 0x32, 0x5d, 0x1f, 0xb7, 0x1d, 0xa1, 0x6c,
+	0x4e, 0x28, 0x1b, 0x18, 0xe0, 0x79, 0x70, 0x92, 0xb7, 0x5b, 0x5f, 0x3c, 0xc6, 0xa6, 0x85, 0x0e,
+	0xf5, 0x8c, 0x20, 0xbc, 0x30, 0xb0, 0xde, 0x42, 0x87, 0xf5, 0xf7, 0xe2, 0x59, 0xdd, 0x18, 0x93,
+	0xd5, 0xe4, 0xb4, 0x94, 0xce, 0x83, 0x73, 0x47, 0xb8, 0xc3, 0xec, 0xfe, 0x20, 0xcb, 0xb8, 0x21,
+	0x23, 0x7d, 0x8a, 0x77, 0x08, 0x73, 0x3c, 0xbb, 0x61, 0x63, 0x8f, 0xc1, 0xab, 0x60, 0x8e, 0x74,
+	0xb1, 0x8f, 0x18, 0x99, 0x7c, 0x5d, 0x85, 0x48, 0x78, 0x09, 0x4c, 0x73, 0xa6, 0x13, 0xaf, 0x2b,
+	0x81, 0xaa, 0xdf, 0xe0, 0x42, 0xc3, 0xc5, 0xe3, 0xab, 0x37, 0x89, 0x60, 0xe9, 0xa6, 0xa8, 0xde,
+	0x24, 0x57, 0xa0, 0x0f, 0x2e, 0x83, 0x39, 0x71, 0x2d, 0x9a, 0x8e, 0x25, 0x34, 0x4c, 0xab, 0x6b,
+	0xf2, 0xb6, 0x15, 0x3c, 0xb7, 0xf2, 0xf6, 0x7a, 0xdd, 0xba, 0xdf, 0x8d, 0xe9, 0x5e, 0x3f, 0xe2,
+	0xba, 0x8d, 0x8a, 0x96, 0x17, 0x53, 0xcc, 0x1e, 0x66, 0xf4, 0xe7, 0x14, 0x48, 0x37, 0xa9, 0xbd,
+	0x43, 0x18, 0xe6, 0xaf, 0x0d, 0xe2, 0xce, 0xc9, 0xaf, 0x8d, 0x80, 0xc1, 0x8b, 0x20, 0x27, 0x42,
+	0x3b, 0xbb, 0x3d, 0x51, 0x9f, 0xec, 0xb0, 0xab, 0x04, 0xb5, 0x4e, 0x47, 0x1d, 0x77, 0x0f, 0xbb,
+	0x18, 0x9e, 0x06, 0x29, 0x5e, 0xbf, 0xb2, 0x2f, 0xf9, 0x27, 0x5c, 0x04, 0x33, 0x3e, 0xe9, 0x79,
+	0x96, 0x68, 0xc2, 0x85, 0x96, 0xfc, 0xc1, 0x37, 0x45, 0x41, 0xf9, 0x99, 0x41, 0xcb, 0xcf, 0x08,
+	0xc4, 0x69, 0x34, 0x7a, 0x9b, 0x40, 0x30, 0xcd, 0xbb, 0x4b, 0x35, 0xa1, 0xf8, 0x96, 0x0d, 0xba,
+	0x8f, 0x7c, 0x8b, 0x8a, 0xce, 0xd3, 0xd3, 0x41, 0x83, 0x0a, 0x1b, 0xef, 0x3a, 0x78, 0x03, 0xa4,
+	0x69, 0xcf, 0x75, 0x91, 0x7f, 0x28, 0x5a, 0x8e, 0x3f, 0x79, 0x83, 0x19, 0x94, 0x1f, 0xc5, 0xb6,
+	0xf4, 0x46, 0x07, 0xd1, 0x60, 0x05, 0x3c, 0x07, 0x16, 0xd4, 0x27, 0x9f, 0xc5, 0xc9, 0x7d, 0x3d,
+	0x23, 0x3a, 0x7b, 0x5e, 0x19, 0xef, 0x70, 0x1b, 0xfc, 0x10, 0x9c, 0x74, 0xdc, 0xee, 0x1e, 0x76,
+	0xb1, 0x27, 0x27, 0x69, 0x1d, 0x88, 0x40, 0xcb, 0x91, 0x40, 0xb7, 0x87, 0x00, 0xd1, 0x58, 0x23,
+	0x6b, 0xeb, 0x65, 0xf1, 0xd4, 0x8a, 0x43, 0xe7, 0xb9, 0x5f, 0x4e, 0xcc, 0x3d, 0xe7, 0x5d, 0xca,
+	0x89, 0x19, 0x82, 0x7f, 0x06, 0x19, 0xae, 0xfd, 0x93, 0x05, 0xa9, 0x26, 0xb5, 0xe1, 0x67, 0x60,
+	0x7e, 0x68, 0x7e, 0xcf, 0x47, 0xa8, 0x8c, 0x0c, 0xc9, 0xf9, 0xd2, 0x78, 0x5f, 0x58, 0x39, 0x97,
+	0x1e, 0xfe, 0xfa, 0xf7, 0x57, 0x27, 0xd6, 0xeb, 0x5a, 0xa5, 0xb4, 0x66, 0x84, 0x8c, 0x14, 0x1f,
+	0x76, 0x60, 0xf4, 0xc4, 0x22, 0x53, 0xce, 0xef, 0x70, 0x0f, 0xcc, 0x85, 0xa3, 0xf6, 0xd2, 0xf0,
+	0xee, 0x81, 0x3d, 0x5f, 0x48, 0xb6, 0x87, 0x11, 0xcb, 0x22, 0x62, 0x89, 0x47, 0x5c, 0x49, 0x8a,
+	0x48, 0x31, 0x93, 0x53, 0x2c, 0x7c, 0xa4, 0x81, 0x5c, 0x7c, 0x30, 0x5e, 0x1d, 0xde, 0x3f, 0x06,
+	0xc8, 0x5f, 0x98, 0x00, 0x08, 0x99, 0x5c, 0x16, 0x4c, 0x2e, 0x72, 0x26, 0xeb, 0x49, 0x4c, 0x98,
+	0x5a, 0x29, 0xe9, 0x88, 0xe0, 0x07, 0x20, 0x1b, 0x9d, 0x69, 0x97, 0x87, 0x43, 0x45, 0x5c, 0xf9,
+	0xb5, 0xb1, 0xae, 0x30, 0xfe, 0x45, 0x11, 0xff, 0x3c, 0x8f, 0x5f, 0x4c, 0x8a, 0x2f, 0x2f, 0x31,
+	0x39, 0xc6, 0xf1, 0xc4, 0x0f, 0x0d, 0x95, 0x23, 0x89, 0x8f, 0xfa, 0x46, 0x13, 0x9f, 0x38, 0xab,
+	0x4d, 0x4a, 0xbc, 0x2f, 0x16, 0x05, 0xd1, 0xbf, 0xd4, 0x40, 0x2e, 0x3e, 0xd6, 0x8d, 0xa4, 0x22,
+	0x06, 0x18, 0x4d, 0xc5, 0xf8, 0xc9, 0xaa, 0x26, 0xd8, 0x5c, 0xe2, 0x6c, 0x2e, 0x24, 0xb1, 0x41,
+	0x96, 0x65, 0x32, 0xb9, 0xd4, 0x54, 0x53, 0x10, 0xfc, 0x5a, 0x03, 0x8b, 0x89, 0xa3, 0x58, 0x4c,
+	0x7e, 0x1c, 0x93, 0xaf, 0x4c, 0xc6, 0x84, 0xe4, 0x36, 0x05, 0x39, 0x83, 0x93, 0xab, 0x24, 0x1f,
+	0x15, 0x5f, 0x1c, 0xe3, 0xf7, 0x9d, 0x06, 0xf4, 0xb1, 0x13, 0xd4, 0xfa, 0x68, 0xfc, 0x64, 0x5c,
+	0xbe, 0x7a, 0x3c, 0x5c, 0xc8, 0xf5, 0xba, 0xe0, 0x7a, 0x85, 0x73, 0xad, 0x26, 0x73, 0x95, 0x1b,
+	0x98, 0xb1, 0xeb, 0x59, 0x9c, 0x67, 0xe2, 0x4c, 0x30, 0x72, 0x9e, 0x49, 0x98, 0xd1, 0xf3, 0x3c,
+	0xea, 0x7d, 0x9e, 0x78, 0x9e, 0x28, 0x58, 0x6c, 0xf6, 0xc5, 0x6a, 0x53, 0x3e, 0x54, 0xbc, 0x06,
+	0xe3, 0x0f, 0xf7, 0x6a, 0x52, 0xad, 0x47, 0x99, 0x5d, 0x98, 0x00, 0x38, 0x76, 0x0d, 0xaa, 0x8e,
+	0x18, 0xe2, 0xf4, 0x09, 0x98, 0x16, 0x8f, 0x2e, 0x1c, 0x0e, 0xc2, 0x6d, 0xf9, 0x7c, 0xdc, 0x16,
+	0xc6, 0x3a, 0x27, 0x62, 0xad, 0xf0, 0x58, 0x7a, 0x52, 0xac, 0x3e, 0xdf, 0x60, 0xe6, 0x73, 0xfe,
+	0x8e, 0x6c, 0xdd, 0x7e, 0xfa, 0xbc, 0xa0, 0x3d, 0x7b, 0x5e, 0xd0, 0xfe, 0x7a, 0x5e, 0xd0, 0x1e,
+	0xbd, 0x28, 0x4c, 0x3d, 0x7b, 0x51, 0x98, 0xfa, 0xed, 0x45, 0x61, 0xea, 0x63, 0xc3, 0x76, 0x58,
+	0xa7, 0xb7, 0x5b, 0x6d, 0x13, 0x37, 0xdc, 0x64, 0x83, 0x5a, 0x0f, 0x8c, 0xf8, 0xd3, 0xc2, 0x5f,
+	0x75, 0xba, 0x3b, 0x2b, 0xfe, 0x11, 0x74, 0xe5, 0xdf, 0x00, 0x00, 0x00, 0xff, 0xff, 0x1c, 0xbd,
+	0x8c, 0xc2, 0xea, 0x12, 0x00, 0x00,
 }
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -1755,7 +1357,7 @@ const _ = grpc.SupportPackageIsVersion4
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://godoc.org/google.golang.org/grpc#ClientConn.NewStream.
 type MsgClient interface {
-	// UpdateParams replaces every setting except the owner, after validation.
+	// UpdateParams replaces every parameter except the owner, after validation.
 	// Signer must be the module authority. The owner is left as it is stored,
 	// whatever the message carries: see SetOwner.
 	UpdateParams(ctx context.Context, in *MsgUpdateParams, opts ...grpc.CallOption) (*MsgUpdateParamsResponse, error)
@@ -1772,25 +1374,14 @@ type MsgClient interface {
 	// RevokeAccess removes (action, scope) pairs, ignoring pairs not held.
 	// Signer must be the owner.
 	RevokeAccess(ctx context.Context, in *MsgRevokeAccess, opts ...grpc.CallOption) (*MsgRevokeAccessResponse, error)
-	// RegisterDistributionType creates a distribution type and its type state
-	// record. Signer must be the module authority. The network's limit rules
-	// must cover the type (D-61).
-	RegisterDistributionType(ctx context.Context, in *MsgRegisterDistributionType, opts ...grpc.CallOption) (*MsgRegisterDistributionTypeResponse, error)
-	// UpdateDistributionType replaces a type's description. Signer must be the
-	// module authority. It does not change whether the type is enabled: see
-	// DisableDistributionType.
-	UpdateDistributionType(ctx context.Context, in *MsgUpdateDistributionType, opts ...grpc.CallOption) (*MsgUpdateDistributionTypeResponse, error)
-	// DisableDistributionType retires a type: it gets no new distributions and
-	// its existing ones continue. Signer must be the module authority. A
-	// disabled type cannot be enabled again.
-	DisableDistributionType(ctx context.Context, in *MsgDisableDistributionType, opts ...grpc.CallOption) (*MsgDisableDistributionTypeResponse, error)
-	// RegisterRewardType creates a reward type for one distribution type.
-	// Signer must be the module authority (D-4).
-	RegisterRewardType(ctx context.Context, in *MsgRegisterRewardType, opts ...grpc.CallOption) (*MsgRegisterRewardTypeResponse, error)
-	// UpdateRewardType replaces a reward type's description, claim rule and
-	// enabled flag; its metadata fields never change. Signer must be the module
-	// authority.
-	UpdateRewardType(ctx context.Context, in *MsgUpdateRewardType, opts ...grpc.CallOption) (*MsgUpdateRewardTypeResponse, error)
+	// AddTrustedMembers adds accounts to the trusted group (D-25). Signer must
+	// be the module authority. Adding one that already is a member fails, and
+	// there is no upper limit. Applies at the next tally.
+	AddTrustedMembers(ctx context.Context, in *MsgAddTrustedMembers, opts ...grpc.CallOption) (*MsgAddTrustedMembersResponse, error)
+	// RemoveTrustedMembers removes accounts from the trusted group (D-25).
+	// Signer must be the module authority. Removing one that is not a member
+	// fails. Applies at the next tally.
+	RemoveTrustedMembers(ctx context.Context, in *MsgRemoveTrustedMembers, opts ...grpc.CallOption) (*MsgRemoveTrustedMembersResponse, error)
 	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
 	// module authority (D-82, D-83).
 	RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error)
@@ -1863,45 +1454,18 @@ func (c *msgClient) RevokeAccess(ctx context.Context, in *MsgRevokeAccess, opts 
 	return out, nil
 }
 
-func (c *msgClient) RegisterDistributionType(ctx context.Context, in *MsgRegisterDistributionType, opts ...grpc.CallOption) (*MsgRegisterDistributionTypeResponse, error) {
-	out := new(MsgRegisterDistributionTypeResponse)
-	err := c.cc.Invoke(ctx, "/distro.v2.Msg/RegisterDistributionType", in, out, opts...)
+func (c *msgClient) AddTrustedMembers(ctx context.Context, in *MsgAddTrustedMembers, opts ...grpc.CallOption) (*MsgAddTrustedMembersResponse, error) {
+	out := new(MsgAddTrustedMembersResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Msg/AddTrustedMembers", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *msgClient) UpdateDistributionType(ctx context.Context, in *MsgUpdateDistributionType, opts ...grpc.CallOption) (*MsgUpdateDistributionTypeResponse, error) {
-	out := new(MsgUpdateDistributionTypeResponse)
-	err := c.cc.Invoke(ctx, "/distro.v2.Msg/UpdateDistributionType", in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *msgClient) DisableDistributionType(ctx context.Context, in *MsgDisableDistributionType, opts ...grpc.CallOption) (*MsgDisableDistributionTypeResponse, error) {
-	out := new(MsgDisableDistributionTypeResponse)
-	err := c.cc.Invoke(ctx, "/distro.v2.Msg/DisableDistributionType", in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *msgClient) RegisterRewardType(ctx context.Context, in *MsgRegisterRewardType, opts ...grpc.CallOption) (*MsgRegisterRewardTypeResponse, error) {
-	out := new(MsgRegisterRewardTypeResponse)
-	err := c.cc.Invoke(ctx, "/distro.v2.Msg/RegisterRewardType", in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *msgClient) UpdateRewardType(ctx context.Context, in *MsgUpdateRewardType, opts ...grpc.CallOption) (*MsgUpdateRewardTypeResponse, error) {
-	out := new(MsgUpdateRewardTypeResponse)
-	err := c.cc.Invoke(ctx, "/distro.v2.Msg/UpdateRewardType", in, out, opts...)
+func (c *msgClient) RemoveTrustedMembers(ctx context.Context, in *MsgRemoveTrustedMembers, opts ...grpc.CallOption) (*MsgRemoveTrustedMembersResponse, error) {
+	out := new(MsgRemoveTrustedMembersResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Msg/RemoveTrustedMembers", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1946,7 +1510,7 @@ func (c *msgClient) Vote(ctx context.Context, in *MsgVote, opts ...grpc.CallOpti
 
 // MsgServer is the server API for Msg service.
 type MsgServer interface {
-	// UpdateParams replaces every setting except the owner, after validation.
+	// UpdateParams replaces every parameter except the owner, after validation.
 	// Signer must be the module authority. The owner is left as it is stored,
 	// whatever the message carries: see SetOwner.
 	UpdateParams(context.Context, *MsgUpdateParams) (*MsgUpdateParamsResponse, error)
@@ -1963,25 +1527,14 @@ type MsgServer interface {
 	// RevokeAccess removes (action, scope) pairs, ignoring pairs not held.
 	// Signer must be the owner.
 	RevokeAccess(context.Context, *MsgRevokeAccess) (*MsgRevokeAccessResponse, error)
-	// RegisterDistributionType creates a distribution type and its type state
-	// record. Signer must be the module authority. The network's limit rules
-	// must cover the type (D-61).
-	RegisterDistributionType(context.Context, *MsgRegisterDistributionType) (*MsgRegisterDistributionTypeResponse, error)
-	// UpdateDistributionType replaces a type's description. Signer must be the
-	// module authority. It does not change whether the type is enabled: see
-	// DisableDistributionType.
-	UpdateDistributionType(context.Context, *MsgUpdateDistributionType) (*MsgUpdateDistributionTypeResponse, error)
-	// DisableDistributionType retires a type: it gets no new distributions and
-	// its existing ones continue. Signer must be the module authority. A
-	// disabled type cannot be enabled again.
-	DisableDistributionType(context.Context, *MsgDisableDistributionType) (*MsgDisableDistributionTypeResponse, error)
-	// RegisterRewardType creates a reward type for one distribution type.
-	// Signer must be the module authority (D-4).
-	RegisterRewardType(context.Context, *MsgRegisterRewardType) (*MsgRegisterRewardTypeResponse, error)
-	// UpdateRewardType replaces a reward type's description, claim rule and
-	// enabled flag; its metadata fields never change. Signer must be the module
-	// authority.
-	UpdateRewardType(context.Context, *MsgUpdateRewardType) (*MsgUpdateRewardTypeResponse, error)
+	// AddTrustedMembers adds accounts to the trusted group (D-25). Signer must
+	// be the module authority. Adding one that already is a member fails, and
+	// there is no upper limit. Applies at the next tally.
+	AddTrustedMembers(context.Context, *MsgAddTrustedMembers) (*MsgAddTrustedMembersResponse, error)
+	// RemoveTrustedMembers removes accounts from the trusted group (D-25).
+	// Signer must be the module authority. Removing one that is not a member
+	// fails. Applies at the next tally.
+	RemoveTrustedMembers(context.Context, *MsgRemoveTrustedMembers) (*MsgRemoveTrustedMembersResponse, error)
 	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
 	// module authority (D-82, D-83).
 	RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error)
@@ -2020,20 +1573,11 @@ func (*UnimplementedMsgServer) GrantAccess(ctx context.Context, req *MsgGrantAcc
 func (*UnimplementedMsgServer) RevokeAccess(ctx context.Context, req *MsgRevokeAccess) (*MsgRevokeAccessResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RevokeAccess not implemented")
 }
-func (*UnimplementedMsgServer) RegisterDistributionType(ctx context.Context, req *MsgRegisterDistributionType) (*MsgRegisterDistributionTypeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RegisterDistributionType not implemented")
+func (*UnimplementedMsgServer) AddTrustedMembers(ctx context.Context, req *MsgAddTrustedMembers) (*MsgAddTrustedMembersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddTrustedMembers not implemented")
 }
-func (*UnimplementedMsgServer) UpdateDistributionType(ctx context.Context, req *MsgUpdateDistributionType) (*MsgUpdateDistributionTypeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method UpdateDistributionType not implemented")
-}
-func (*UnimplementedMsgServer) DisableDistributionType(ctx context.Context, req *MsgDisableDistributionType) (*MsgDisableDistributionTypeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DisableDistributionType not implemented")
-}
-func (*UnimplementedMsgServer) RegisterRewardType(ctx context.Context, req *MsgRegisterRewardType) (*MsgRegisterRewardTypeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RegisterRewardType not implemented")
-}
-func (*UnimplementedMsgServer) UpdateRewardType(ctx context.Context, req *MsgUpdateRewardType) (*MsgUpdateRewardTypeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method UpdateRewardType not implemented")
+func (*UnimplementedMsgServer) RemoveTrustedMembers(ctx context.Context, req *MsgRemoveTrustedMembers) (*MsgRemoveTrustedMembersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveTrustedMembers not implemented")
 }
 func (*UnimplementedMsgServer) RegisterAlgorithmVersion(ctx context.Context, req *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RegisterAlgorithmVersion not implemented")
@@ -2142,92 +1686,38 @@ func _Msg_RevokeAccess_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Msg_RegisterDistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgRegisterDistributionType)
+func _Msg_AddTrustedMembers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgAddTrustedMembers)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(MsgServer).RegisterDistributionType(ctx, in)
+		return srv.(MsgServer).AddTrustedMembers(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: "/distro.v2.Msg/RegisterDistributionType",
+		FullMethod: "/distro.v2.Msg/AddTrustedMembers",
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).RegisterDistributionType(ctx, req.(*MsgRegisterDistributionType))
+		return srv.(MsgServer).AddTrustedMembers(ctx, req.(*MsgAddTrustedMembers))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Msg_UpdateDistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgUpdateDistributionType)
+func _Msg_RemoveTrustedMembers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgRemoveTrustedMembers)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(MsgServer).UpdateDistributionType(ctx, in)
+		return srv.(MsgServer).RemoveTrustedMembers(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: "/distro.v2.Msg/UpdateDistributionType",
+		FullMethod: "/distro.v2.Msg/RemoveTrustedMembers",
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).UpdateDistributionType(ctx, req.(*MsgUpdateDistributionType))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Msg_DisableDistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgDisableDistributionType)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MsgServer).DisableDistributionType(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: "/distro.v2.Msg/DisableDistributionType",
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).DisableDistributionType(ctx, req.(*MsgDisableDistributionType))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Msg_RegisterRewardType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgRegisterRewardType)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MsgServer).RegisterRewardType(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: "/distro.v2.Msg/RegisterRewardType",
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).RegisterRewardType(ctx, req.(*MsgRegisterRewardType))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Msg_UpdateRewardType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgUpdateRewardType)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MsgServer).UpdateRewardType(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: "/distro.v2.Msg/UpdateRewardType",
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).UpdateRewardType(ctx, req.(*MsgUpdateRewardType))
+		return srv.(MsgServer).RemoveTrustedMembers(ctx, req.(*MsgRemoveTrustedMembers))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2329,24 +1819,12 @@ var _Msg_serviceDesc = grpc.ServiceDesc{
 			Handler:    _Msg_RevokeAccess_Handler,
 		},
 		{
-			MethodName: "RegisterDistributionType",
-			Handler:    _Msg_RegisterDistributionType_Handler,
+			MethodName: "AddTrustedMembers",
+			Handler:    _Msg_AddTrustedMembers_Handler,
 		},
 		{
-			MethodName: "UpdateDistributionType",
-			Handler:    _Msg_UpdateDistributionType_Handler,
-		},
-		{
-			MethodName: "DisableDistributionType",
-			Handler:    _Msg_DisableDistributionType_Handler,
-		},
-		{
-			MethodName: "RegisterRewardType",
-			Handler:    _Msg_RegisterRewardType_Handler,
-		},
-		{
-			MethodName: "UpdateRewardType",
-			Handler:    _Msg_UpdateRewardType_Handler,
+			MethodName: "RemoveTrustedMembers",
+			Handler:    _Msg_RemoveTrustedMembers_Handler,
 		},
 		{
 			MethodName: "RegisterAlgorithmVersion",
@@ -2700,7 +2178,7 @@ func (m *MsgRevokeAccessResponse) MarshalToSizedBuffer(dAtA []byte) (int, error)
 	return len(dAtA) - i, nil
 }
 
-func (m *MsgRegisterDistributionType) Marshal() (dAtA []byte, err error) {
+func (m *MsgAddTrustedMembers) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -2710,261 +2188,24 @@ func (m *MsgRegisterDistributionType) Marshal() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *MsgRegisterDistributionType) MarshalTo(dAtA []byte) (int, error) {
+func (m *MsgAddTrustedMembers) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *MsgRegisterDistributionType) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *MsgAddTrustedMembers) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
 	_ = l
-	if len(m.StartDay) > 0 {
-		i -= len(m.StartDay)
-		copy(dAtA[i:], m.StartDay)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.StartDay)))
-		i--
-		dAtA[i] = 0x22
-	}
-	if len(m.Description) > 0 {
-		i -= len(m.Description)
-		copy(dAtA[i:], m.Description)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Description)))
-		i--
-		dAtA[i] = 0x1a
-	}
-	if len(m.Id) > 0 {
-		i -= len(m.Id)
-		copy(dAtA[i:], m.Id)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Id)))
-		i--
-		dAtA[i] = 0x12
-	}
-	if len(m.Authority) > 0 {
-		i -= len(m.Authority)
-		copy(dAtA[i:], m.Authority)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Authority)))
-		i--
-		dAtA[i] = 0xa
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *MsgRegisterDistributionTypeResponse) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *MsgRegisterDistributionTypeResponse) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *MsgRegisterDistributionTypeResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	return len(dAtA) - i, nil
-}
-
-func (m *MsgUpdateDistributionType) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *MsgUpdateDistributionType) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *MsgUpdateDistributionType) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if len(m.Description) > 0 {
-		i -= len(m.Description)
-		copy(dAtA[i:], m.Description)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Description)))
-		i--
-		dAtA[i] = 0x1a
-	}
-	if len(m.Id) > 0 {
-		i -= len(m.Id)
-		copy(dAtA[i:], m.Id)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Id)))
-		i--
-		dAtA[i] = 0x12
-	}
-	if len(m.Authority) > 0 {
-		i -= len(m.Authority)
-		copy(dAtA[i:], m.Authority)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Authority)))
-		i--
-		dAtA[i] = 0xa
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *MsgUpdateDistributionTypeResponse) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *MsgUpdateDistributionTypeResponse) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *MsgUpdateDistributionTypeResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	return len(dAtA) - i, nil
-}
-
-func (m *MsgDisableDistributionType) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *MsgDisableDistributionType) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *MsgDisableDistributionType) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if len(m.Id) > 0 {
-		i -= len(m.Id)
-		copy(dAtA[i:], m.Id)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Id)))
-		i--
-		dAtA[i] = 0x12
-	}
-	if len(m.Authority) > 0 {
-		i -= len(m.Authority)
-		copy(dAtA[i:], m.Authority)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Authority)))
-		i--
-		dAtA[i] = 0xa
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *MsgDisableDistributionTypeResponse) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *MsgDisableDistributionTypeResponse) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *MsgDisableDistributionTypeResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	return len(dAtA) - i, nil
-}
-
-func (m *MsgRegisterRewardType) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *MsgRegisterRewardType) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *MsgRegisterRewardType) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	{
-		size, err := m.ClaimRule.MarshalToSizedBuffer(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = encodeVarintTx(dAtA, i, uint64(size))
-	}
-	i--
-	dAtA[i] = 0x32
-	if len(m.MetadataFields) > 0 {
-		for iNdEx := len(m.MetadataFields) - 1; iNdEx >= 0; iNdEx-- {
-			{
-				size, err := m.MetadataFields[iNdEx].MarshalToSizedBuffer(dAtA[:i])
-				if err != nil {
-					return 0, err
-				}
-				i -= size
-				i = encodeVarintTx(dAtA, i, uint64(size))
-			}
+	if len(m.Members) > 0 {
+		for iNdEx := len(m.Members) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.Members[iNdEx])
+			copy(dAtA[i:], m.Members[iNdEx])
+			i = encodeVarintTx(dAtA, i, uint64(len(m.Members[iNdEx])))
 			i--
-			dAtA[i] = 0x2a
+			dAtA[i] = 0x12
 		}
-	}
-	if len(m.Description) > 0 {
-		i -= len(m.Description)
-		copy(dAtA[i:], m.Description)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Description)))
-		i--
-		dAtA[i] = 0x22
-	}
-	if len(m.DistributionType) > 0 {
-		i -= len(m.DistributionType)
-		copy(dAtA[i:], m.DistributionType)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.DistributionType)))
-		i--
-		dAtA[i] = 0x1a
-	}
-	if len(m.Id) > 0 {
-		i -= len(m.Id)
-		copy(dAtA[i:], m.Id)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Id)))
-		i--
-		dAtA[i] = 0x12
 	}
 	if len(m.Authority) > 0 {
 		i -= len(m.Authority)
@@ -2976,7 +2217,7 @@ func (m *MsgRegisterRewardType) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
-func (m *MsgRegisterRewardTypeResponse) Marshal() (dAtA []byte, err error) {
+func (m *MsgAddTrustedMembersResponse) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -2986,12 +2227,12 @@ func (m *MsgRegisterRewardTypeResponse) Marshal() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *MsgRegisterRewardTypeResponse) MarshalTo(dAtA []byte) (int, error) {
+func (m *MsgAddTrustedMembersResponse) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *MsgRegisterRewardTypeResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *MsgAddTrustedMembersResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
@@ -2999,7 +2240,7 @@ func (m *MsgRegisterRewardTypeResponse) MarshalToSizedBuffer(dAtA []byte) (int, 
 	return len(dAtA) - i, nil
 }
 
-func (m *MsgUpdateRewardType) Marshal() (dAtA []byte, err error) {
+func (m *MsgRemoveTrustedMembers) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -3009,49 +2250,24 @@ func (m *MsgUpdateRewardType) Marshal() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *MsgUpdateRewardType) MarshalTo(dAtA []byte) (int, error) {
+func (m *MsgRemoveTrustedMembers) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *MsgUpdateRewardType) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *MsgRemoveTrustedMembers) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
 	_ = l
-	if m.Enabled {
-		i--
-		if m.Enabled {
-			dAtA[i] = 1
-		} else {
-			dAtA[i] = 0
+	if len(m.Members) > 0 {
+		for iNdEx := len(m.Members) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.Members[iNdEx])
+			copy(dAtA[i:], m.Members[iNdEx])
+			i = encodeVarintTx(dAtA, i, uint64(len(m.Members[iNdEx])))
+			i--
+			dAtA[i] = 0x12
 		}
-		i--
-		dAtA[i] = 0x28
-	}
-	{
-		size, err := m.ClaimRule.MarshalToSizedBuffer(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = encodeVarintTx(dAtA, i, uint64(size))
-	}
-	i--
-	dAtA[i] = 0x22
-	if len(m.Description) > 0 {
-		i -= len(m.Description)
-		copy(dAtA[i:], m.Description)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Description)))
-		i--
-		dAtA[i] = 0x1a
-	}
-	if len(m.Id) > 0 {
-		i -= len(m.Id)
-		copy(dAtA[i:], m.Id)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Id)))
-		i--
-		dAtA[i] = 0x12
 	}
 	if len(m.Authority) > 0 {
 		i -= len(m.Authority)
@@ -3063,7 +2279,7 @@ func (m *MsgUpdateRewardType) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
-func (m *MsgUpdateRewardTypeResponse) Marshal() (dAtA []byte, err error) {
+func (m *MsgRemoveTrustedMembersResponse) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -3073,12 +2289,12 @@ func (m *MsgUpdateRewardTypeResponse) Marshal() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *MsgUpdateRewardTypeResponse) MarshalTo(dAtA []byte) (int, error) {
+func (m *MsgRemoveTrustedMembersResponse) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *MsgUpdateRewardTypeResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *MsgRemoveTrustedMembersResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
@@ -3589,7 +2805,7 @@ func (m *MsgRevokeAccessResponse) Size() (n int) {
 	return n
 }
 
-func (m *MsgRegisterDistributionType) Size() (n int) {
+func (m *MsgAddTrustedMembers) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -3599,120 +2815,16 @@ func (m *MsgRegisterDistributionType) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovTx(uint64(l))
 	}
-	l = len(m.Id)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	l = len(m.Description)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	l = len(m.StartDay)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	return n
-}
-
-func (m *MsgRegisterDistributionTypeResponse) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	return n
-}
-
-func (m *MsgUpdateDistributionType) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Authority)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	l = len(m.Id)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	l = len(m.Description)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	return n
-}
-
-func (m *MsgUpdateDistributionTypeResponse) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	return n
-}
-
-func (m *MsgDisableDistributionType) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Authority)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	l = len(m.Id)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	return n
-}
-
-func (m *MsgDisableDistributionTypeResponse) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	return n
-}
-
-func (m *MsgRegisterRewardType) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Authority)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	l = len(m.Id)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	l = len(m.DistributionType)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	l = len(m.Description)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	if len(m.MetadataFields) > 0 {
-		for _, e := range m.MetadataFields {
-			l = e.Size()
+	if len(m.Members) > 0 {
+		for _, s := range m.Members {
+			l = len(s)
 			n += 1 + l + sovTx(uint64(l))
 		}
 	}
-	l = m.ClaimRule.Size()
-	n += 1 + l + sovTx(uint64(l))
 	return n
 }
 
-func (m *MsgRegisterRewardTypeResponse) Size() (n int) {
+func (m *MsgAddTrustedMembersResponse) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -3721,7 +2833,7 @@ func (m *MsgRegisterRewardTypeResponse) Size() (n int) {
 	return n
 }
 
-func (m *MsgUpdateRewardType) Size() (n int) {
+func (m *MsgRemoveTrustedMembers) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -3731,23 +2843,16 @@ func (m *MsgUpdateRewardType) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovTx(uint64(l))
 	}
-	l = len(m.Id)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	l = len(m.Description)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	l = m.ClaimRule.Size()
-	n += 1 + l + sovTx(uint64(l))
-	if m.Enabled {
-		n += 2
+	if len(m.Members) > 0 {
+		for _, s := range m.Members {
+			l = len(s)
+			n += 1 + l + sovTx(uint64(l))
+		}
 	}
 	return n
 }
 
-func (m *MsgUpdateRewardTypeResponse) Size() (n int) {
+func (m *MsgRemoveTrustedMembersResponse) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -4814,7 +3919,7 @@ func (m *MsgRevokeAccessResponse) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *MsgRegisterDistributionType) Unmarshal(dAtA []byte) error {
+func (m *MsgAddTrustedMembers) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -4837,10 +3942,10 @@ func (m *MsgRegisterDistributionType) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: MsgRegisterDistributionType: wiretype end group for non-group")
+			return fmt.Errorf("proto: MsgAddTrustedMembers: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: MsgRegisterDistributionType: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: MsgAddTrustedMembers: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
@@ -4877,7 +3982,7 @@ func (m *MsgRegisterDistributionType) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Members", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -4905,71 +4010,7 @@ func (m *MsgRegisterDistributionType) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Id = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 3:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Description", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Description = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 4:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field StartDay", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.StartDay = string(dAtA[iNdEx:postIndex])
+			m.Members = append(m.Members, string(dAtA[iNdEx:postIndex]))
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -4992,7 +4033,7 @@ func (m *MsgRegisterDistributionType) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *MsgRegisterDistributionTypeResponse) Unmarshal(dAtA []byte) error {
+func (m *MsgAddTrustedMembersResponse) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -5015,10 +4056,10 @@ func (m *MsgRegisterDistributionTypeResponse) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: MsgRegisterDistributionTypeResponse: wiretype end group for non-group")
+			return fmt.Errorf("proto: MsgAddTrustedMembersResponse: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: MsgRegisterDistributionTypeResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: MsgAddTrustedMembersResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		default:
@@ -5042,7 +4083,7 @@ func (m *MsgRegisterDistributionTypeResponse) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *MsgUpdateDistributionType) Unmarshal(dAtA []byte) error {
+func (m *MsgRemoveTrustedMembers) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -5065,10 +4106,10 @@ func (m *MsgUpdateDistributionType) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: MsgUpdateDistributionType: wiretype end group for non-group")
+			return fmt.Errorf("proto: MsgRemoveTrustedMembers: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: MsgUpdateDistributionType: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: MsgRemoveTrustedMembers: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
@@ -5105,7 +4146,7 @@ func (m *MsgUpdateDistributionType) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Members", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -5133,39 +4174,7 @@ func (m *MsgUpdateDistributionType) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Id = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 3:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Description", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Description = string(dAtA[iNdEx:postIndex])
+			m.Members = append(m.Members, string(dAtA[iNdEx:postIndex]))
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -5188,7 +4197,7 @@ func (m *MsgUpdateDistributionType) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *MsgUpdateDistributionTypeResponse) Unmarshal(dAtA []byte) error {
+func (m *MsgRemoveTrustedMembersResponse) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -5211,718 +4220,10 @@ func (m *MsgUpdateDistributionTypeResponse) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: MsgUpdateDistributionTypeResponse: wiretype end group for non-group")
+			return fmt.Errorf("proto: MsgRemoveTrustedMembersResponse: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: MsgUpdateDistributionTypeResponse: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		default:
-			iNdEx = preIndex
-			skippy, err := skipTx(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthTx
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *MsgDisableDistributionType) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowTx
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: MsgDisableDistributionType: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: MsgDisableDistributionType: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Authority", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Authority = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 2:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Id = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := skipTx(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthTx
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *MsgDisableDistributionTypeResponse) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowTx
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: MsgDisableDistributionTypeResponse: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: MsgDisableDistributionTypeResponse: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		default:
-			iNdEx = preIndex
-			skippy, err := skipTx(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthTx
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *MsgRegisterRewardType) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowTx
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: MsgRegisterRewardType: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: MsgRegisterRewardType: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Authority", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Authority = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 2:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Id = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 3:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field DistributionType", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.DistributionType = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 4:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Description", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Description = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 5:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field MetadataFields", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.MetadataFields = append(m.MetadataFields, MetadataField{})
-			if err := m.MetadataFields[len(m.MetadataFields)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		case 6:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ClaimRule", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if err := m.ClaimRule.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := skipTx(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthTx
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *MsgRegisterRewardTypeResponse) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowTx
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: MsgRegisterRewardTypeResponse: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: MsgRegisterRewardTypeResponse: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		default:
-			iNdEx = preIndex
-			skippy, err := skipTx(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthTx
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *MsgUpdateRewardType) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowTx
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: MsgUpdateRewardType: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: MsgUpdateRewardType: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Authority", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Authority = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 2:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Id = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 3:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Description", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Description = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 4:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ClaimRule", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if err := m.ClaimRule.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		case 5:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Enabled", wireType)
-			}
-			var v int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				v |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			m.Enabled = bool(v != 0)
-		default:
-			iNdEx = preIndex
-			skippy, err := skipTx(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthTx
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *MsgUpdateRewardTypeResponse) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowTx
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: MsgUpdateRewardTypeResponse: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: MsgUpdateRewardTypeResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: MsgRemoveTrustedMembersResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		default:

@@ -10,15 +10,15 @@ import (
 	"cosmossdk.io/math"
 )
 
-// GroupsInForce returns the voter groups and thresholds the settings hold:
+// GroupsInForce returns the voter groups and thresholds the parameters hold:
 // what a tally reads and records (D-120). The trusted group is recorded by
 // its enabled flag and threshold; its members' number is its eligible total.
-func GroupsInForce(p Params) VoterGroupsInForce {
+func GroupsInForce(g VoterGroups) VoterGroupsInForce {
 	return VoterGroupsInForce{
-		LicenseGroup:     p.LicenseGroup,
-		ValidatorGroup:   p.ValidatorGroup,
-		TrustedGroup:     VoterGroup{Enabled: p.TrustedGroup.Enabled, Threshold: p.TrustedGroup.Threshold},
-		StakeholderGroup: p.StakeholderGroup,
+		LicenseGroup:     g.License,
+		ValidatorGroup:   g.Validator,
+		TrustedGroup:     g.Trusted,
+		StakeholderGroup: g.Stakeholder,
 	}
 }
 
@@ -59,14 +59,13 @@ func RootMeetsGroups(rt RootTally, eligible EligibleTotals, g VoterGroupsInForce
 	return true
 }
 
-// ValidateGroupsInForce checks recorded groups as the settings would have
+// ValidateGroupsInForce checks recorded groups as the parameters would have
 // had them: the voter-group rule and each threshold's range. The trusted
 // members are not part of the record.
 func ValidateGroupsInForce(g VoterGroupsInForce) error {
-	return ValidateVoterGroupSettings(Params{
-		LicenseGroup: g.LicenseGroup, ValidatorGroup: g.ValidatorGroup,
-		TrustedGroup:     TrustedGroup{Enabled: g.TrustedGroup.Enabled, Threshold: g.TrustedGroup.Threshold},
-		StakeholderGroup: g.StakeholderGroup,
+	return ValidateVoterGroupSettings(VoterGroups{
+		License: g.LicenseGroup, Validator: g.ValidatorGroup,
+		Stakeholder: g.StakeholderGroup, Trusted: g.TrustedGroup,
 	})
 }
 

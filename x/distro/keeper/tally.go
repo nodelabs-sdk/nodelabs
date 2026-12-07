@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"cosmossdk.io/collections"
 	sdkmath "cosmossdk.io/math"
@@ -31,6 +30,11 @@ import (
 // vote's validity are read once per block, the first time a tally needs
 // them, and reused by every tally in the block. Nothing a tally writes is
 // read by these, so each type's figures are those of tallying it alone.
+//
+// The trusted set has no upper limit (D-25), so it is read only while the
+// trusted group is enabled. While it is disabled a tally does not walk the
+// members, its eligible trusted total is 0, and an approval records no
+// trusted set.
 
 // blockWeights holds one block's reads for its tallies. It is built for each
 // block and dropped at its end.
@@ -41,7 +45,11 @@ type blockWeights struct {
 	// groupsValid is whether the settings meet the voter-group rule and each
 	// group's range (D-121). While they do not, a tally approves nothing.
 	groupsValid bool
+	// trusted and trustedList are the trusted members, read from the store
+	// with the eligible totals while the trusted group is enabled, and empty
+	// while it is disabled.
 	trusted     map[string]bool
+	trustedList []string
 
 	eligible   *types.EligibleTotals
 	validators map[string]*bondedValidator
@@ -97,31 +105,38 @@ type validityKey struct {
 }
 
 func newBlockWeights(k Keeper, p types.Params) *blockWeights {
-	trusted := make(map[string]bool, len(p.TrustedGroup.Members))
-	for _, m := range p.TrustedGroup.Members {
-		trusted[m] = true
-	}
 	return &blockWeights{
-		k: k, params: p, groups: types.GroupsInForce(p),
-		groupsValid: types.ValidateVoterGroupSettings(p) == nil,
-		trusted:     trusted,
+		k: k, params: p, groups: types.GroupsInForce(p.Voting.Groups),
+		groupsValid: types.ValidateVoterGroupSettings(p.Voting.Groups) == nil,
 		voters:      map[string]*voterWeights{},
 		validity:    map[validityKey]bool{},
 	}
 }
 
-// eligibleTotals reads every group's eligible total once per block, enabled
-// or not, so each tally record shows all four (Q-12, Q-20): the License
-// Module's capped total (Q-6), the last total power (D-24, Q-19), the number
-// of trusted members (D-25) and the bonded pool's tokens (D-122). For an
-// enabled stakeholder group it also reads the bonded validators.
+// eligibleTotals reads the eligible totals once per block (Q-12, Q-20): the
+// License Module's capped total (Q-6), the last total power (D-24, Q-19)
+// and the bonded pool's tokens (D-122), enabled or not, since each is one
+// read; and the number of trusted members (D-25) only while the trusted
+// group is enabled, since counting them walks every member. For an enabled
+// stakeholder group it also reads the bonded validators.
 func (b *blockWeights) eligibleTotals(ctx context.Context) (types.EligibleTotals, error) {
 	if b.eligible != nil {
 		return *b.eligible, nil
 	}
+	b.trusted = map[string]bool{}
+	if b.groups.TrustedGroup.Enabled {
+		members, err := b.k.trustedMembers(ctx)
+		if err != nil {
+			return types.EligibleTotals{}, err
+		}
+		b.trustedList = members
+		for _, m := range members {
+			b.trusted[m] = true
+		}
+	}
 	e := types.EligibleTotals{
 		LicenseUnits: sdkmath.ZeroInt(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
-		Trusted: uint64(len(b.params.TrustedGroup.Members)),
+		Trusted: uint64(len(b.trustedList)),
 	}
 	if lk := b.k.licenseKeeper; lk != nil {
 		t, err := lk.GetTotalCappedVoteWeight(ctx)
@@ -442,7 +457,7 @@ func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types
 	}
 
 	if !res.record.Approved {
-		d.ApproveAfter = now.Add(time.Duration(b.params.TallyIntervalMinutes) * time.Minute)
+		d.ApproveAfter = now.Add(b.params.Approval.TallyInterval)
 		if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
 			return false, err
 		}
@@ -466,7 +481,7 @@ func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types
 
 // approve approves a date (D-6): APPROVED, with the root, the subtree roots
 // and the summary copied from the root's summary; approved in this block;
-// the challenge window to the later of now + challenge_period_hours and any
+// the challenge window to the later of now + finalization.challenge_period and any
 // minimum set before approval (D-50, D-51); the round record (D-80); and
 // EventDistributionApproved (D-81). The next date's catch-up term is the
 // walk's.
@@ -478,14 +493,15 @@ func (k Keeper) approve(ctx context.Context, b *blockWeights, d *types.Distribut
 	d.Root, d.SummaryRoot, d.RewardsRoot = s.Root, s.SummaryRoot, s.RewardsRoot
 	d.Summary = s.Summary
 	d.ApprovedHeight, d.ApprovedTime = sdkCtx.BlockHeight(), now
-	d.ChallengeEndsAt = now.Add(time.Duration(b.params.ChallengePeriodHours) * time.Hour)
+	d.ChallengeEndsAt = now.Add(b.params.Finalization.ChallengePeriod)
 	if d.MinChallengeEnd.After(d.ChallengeEndsAt) {
 		d.ChallengeEndsAt = d.MinChallengeEnd.UTC()
 	}
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
 		return err
 	}
-	trustedSet := append([]string{}, b.params.TrustedGroup.Members...)
+	// Empty while the trusted group is disabled (eligibleTotals).
+	trustedSet := append([]string{}, b.trustedList...)
 	trustedVoted := append([]string{}, res.trustedVoted[string(tally.Root)]...)
 	round := types.DistributionRound{
 		DistributionType: d.DistributionType, Day: d.Day, Round: d.Round,

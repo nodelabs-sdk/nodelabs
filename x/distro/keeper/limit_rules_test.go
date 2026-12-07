@@ -14,27 +14,32 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// decimalsGenesis is a genesis with base_decimals stored, version 1 at
-// precision from 2026-10-01, and, when withType, the network type from
-// 2026-11-01.
-func decimalsGenesis(t *testing.T, stored, precision uint32, withType bool) *types.GenesisState {
+// decimalsGenesis is a genesis with base_decimals stored and version 1 at
+// precision from 2026-10-01. withType defines the network type from
+// 2026-11-01 in f's code.
+func decimalsGenesis(t *testing.T, f *keepertest.Fixture, stored, precision uint32, withType bool) *types.GenesisState {
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = stored
 	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: precision, ActivationDay: day(t, "2026-10-01")}}
 	if withType {
-		withTypes(gs, tscType(t, "network"))
+		f.SetTypes(tscType(t, "network"))
 	}
 	return gs
 }
 
-// The rules report the decimals they are written in, and the module refuses
-// them unless they equal the stored base_decimals: at genesis import, at
-// registration, and when it creates a distribution. Rules for 18 decimals on
-// a chain of 6 would store allocations 10^12 too large; rules for 6 on a
-// chain of 18 are caught by truncation only when a figure is not round; and
-// rules for 19 on a chain of 18 pass truncation always.
+// The rules report the decimals they are written in, and the node refuses
+// to start unless they equal the stored base_decimals: at genesis import, at
+// the first block after a start that adds a type, and when it creates a
+// distribution. Rules for 18 decimals on a chain of 6 would store
+// allocations 10^12 too large; rules for 6 on a chain of 18 are caught by
+// truncation only when a figure is not round; and rules for 19 on a chain of
+// 18 pass truncation always.
 func TestLimitRulesDecimalsMustMatch(t *testing.T) {
+	// The type added in code after the first block starts on that block's
+	// day, the first not yet recorded, as a new type must.
+	addedType := tscType(t, "network")
+	addedType.StartDay = day(t, "2026-11-14")
 	for _, c := range []struct{ rules, stored, precision uint32 }{
 		{rules: 18, stored: 6, precision: 4},
 		{rules: 6, stored: 18, precision: 4},
@@ -42,40 +47,34 @@ func TestLimitRulesDecimalsMustMatch(t *testing.T) {
 	} {
 		want := mismatch(c.rules, c.stored)
 
-		// Genesis import with an enabled type.
+		// Genesis import with a type.
 		f := keepertest.NewFixture(t)
 		f.Rules.BaseDecimals = c.rules
-		err := f.Keeper.InitGenesis(f.Ctx, decimalsGenesis(t, c.stored, c.precision, true))
-		require.ErrorIs(t, err, types.ErrInvalidLimitRule)
+		err := f.Keeper.InitGenesis(f.Ctx, decimalsGenesis(t, f, c.stored, c.precision, true))
+		require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
 		require.ErrorContains(t, err, want)
 
-		// Genesis import with only a disabled type, which asks the rules
-		// for no figures.
+		// A type added in code to a chain that imported none: the first
+		// block after the start refuses it.
 		f = keepertest.NewFixture(t)
 		f.Rules.BaseDecimals = c.rules
-		gs := decimalsGenesis(t, c.stored, c.precision, true)
-		gs.DistributionTypes[0].Enabled = false
-		require.ErrorContains(t, f.Keeper.InitGenesis(f.Ctx, gs), want)
-
-		// Registration on a chain that imported no type.
-		f = keepertest.NewFixture(t)
-		f.Rules.BaseDecimals = c.rules
-		require.NoError(t, f.Keeper.InitGenesis(f.Ctx, decimalsGenesis(t, c.stored, c.precision, false)), "no type, so the rules are not asked")
+		require.NoError(t, f.Keeper.InitGenesis(f.Ctx, decimalsGenesis(t, f, c.stored, c.precision, false)), "no type, so the rules are not asked")
 		f.Ctx = block(t, f, 1, at(t, "2026-11-14T10:00:00Z"))
-		_, err = newMsgServer(f).RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
-		requireRegistered(t, err, types.ErrInvalidLimitRule)
+		f.SetTypes(addedType)
+		err = f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(2).WithBlockTime(at(t, "2026-11-14T10:00:05Z")))
+		require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
 		require.ErrorContains(t, err, want)
 
 		// Equal decimals are accepted both ways.
 		f = keepertest.NewFixture(t)
 		f.Rules.BaseDecimals = c.stored
-		require.NoError(t, f.Keeper.InitGenesis(f.Ctx, decimalsGenesis(t, c.stored, c.precision, true)))
+		require.NoError(t, f.Keeper.InitGenesis(f.Ctx, decimalsGenesis(t, f, c.stored, c.precision, true)))
 		f = keepertest.NewFixture(t)
 		f.Rules.BaseDecimals = c.stored
-		require.NoError(t, f.Keeper.InitGenesis(f.Ctx, decimalsGenesis(t, c.stored, c.precision, false)))
+		require.NoError(t, f.Keeper.InitGenesis(f.Ctx, decimalsGenesis(t, f, c.stored, c.precision, false)))
 		f.Ctx = block(t, f, 1, at(t, "2026-11-14T10:00:00Z"))
-		_, err = newMsgServer(f).RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
-		require.NoError(t, err)
+		f.SetTypes(addedType)
+		block(t, f, 2, at(t, "2026-11-14T10:00:05Z"))
 	}
 }
 
@@ -128,8 +127,8 @@ func (r *misbehavingRules) RewardTypeLimits(context.Context, string, uint32) ([]
 	return l, nil
 }
 
-// Whatever an app's rules return, registration refuses figures the module
-// cannot store, and creation fails with an error, not a panic.
+// Whatever an app's rules return, the start-up checks refuse figures the
+// module cannot store, and creation fails with an error, not a panic.
 func TestMisbehavingLimitRules(t *testing.T) {
 	good := math.NewIntWithDecimal(1000, 18)
 	half := math.LegacyMustNewDecFromStr("0.5")
@@ -168,20 +167,22 @@ func TestMisbehavingLimitRules(t *testing.T) {
 			return good, []types.RewardTypeLimit{limit("a", half)}, nil
 		},
 	} {
-		// Registration refuses it.
+		network := types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14")}
+		// The start-up checks refuse it.
 		rules := &misbehavingRules{bad: bad}
 		f := configuredWith(t, keepertest.NewFixtureWithRules(t, rules))
-		_, err := newMsgServer(f).RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
-		requireRegistered(t, err, types.ErrInvalidLimitRule)
+		f.SetTypes(network)
+		err := f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(101).WithBlockTime(at(t, "2026-11-14T11:00:00Z")))
+		requireRegistered(t, err, types.ErrInvalidTypeConfig)
 
-		// Registered while the rules were good, then changed: creation
-		// fails with an error.
+		// Added while the rules were good, then changed: creation fails
+		// with an error.
 		rules = &misbehavingRules{}
 		f = configuredWith(t, keepertest.NewFixtureWithRules(t, rules))
-		_, err = newMsgServer(f).RegisterDistributionType(f.Ctx, registerMsg(f, "network", "2026-11-14"))
-		require.NoError(t, err, name)
+		f.SetTypes(network)
+		require.NoError(t, f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(101).WithBlockTime(at(t, "2026-11-14T11:00:00Z"))), name)
 		rules.bad = bad
-		ctx := f.Ctx.WithBlockHeight(101).WithBlockTime(at(t, "2026-11-15T00:00:01Z"))
+		ctx := f.Ctx.WithBlockHeight(102).WithBlockTime(at(t, "2026-11-15T00:00:01Z"))
 		require.NotPanics(t, func() { err = f.Keeper.BeginBlock(ctx) }, name)
 		require.ErrorIs(t, err, types.ErrInvalidLimitRule, name)
 	}

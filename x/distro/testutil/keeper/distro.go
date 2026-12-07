@@ -31,7 +31,9 @@ import (
 // is the multistore under Ctx, for tests that trace store access. Rules is
 // the limit rules the keeper was given; a test may change them. Network is
 // the node registry the keeper reads for voting; License and Staking are
-// the weights the tally reads.
+// the weights the tally reads. Config and Types are the coded config and
+// distribution types the keeper was built with; SetTypes rebuilds the keeper
+// with others over the same store, as a software upgrade would.
 type Fixture struct {
 	Keeper    keeper.Keeper
 	Ctx       sdk.Context
@@ -42,6 +44,41 @@ type Fixture struct {
 	Network   *Network
 	License   *License
 	Staking   *Staking
+	Config    types.Config
+	Types     []types.DistributionType
+
+	key        *storetypes.KVStoreKey
+	limitRules types.LimitRules
+}
+
+// TestRewardDenom is the reward denom of TestConfig.
+const TestRewardDenom = "atoken"
+
+// TestConfig is the default config with TestRewardDenom.
+func TestConfig() types.Config {
+	c := types.DefaultConfig()
+	c.RewardDenom = TestRewardDenom
+	return c
+}
+
+// SetTypes rebuilds the keeper with the given distribution types and the
+// fixture's config, rules and other keepers, over the same store. The new
+// keeper has not run its start-up checks: its first BeginBlock runs them,
+// as after a restart.
+func (f *Fixture) SetTypes(ts ...types.DistributionType) {
+	f.Types = ts
+	f.Keeper = f.build()
+}
+
+// SetConfig rebuilds the keeper with the given config, as SetTypes does.
+func (f *Fixture) SetConfig(c types.Config) {
+	f.Config = c
+	f.Keeper = f.build()
+}
+
+func (f *Fixture) build() keeper.Keeper {
+	return keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewNopLogger(), f.Authority, f.Config, f.Types,
+		f.limitRules, f.Network, f.License, f.Staking)
 }
 
 // DefaultCycleAmount is the cycle amount of DefaultRule: 365,000 base units
@@ -102,8 +139,17 @@ func NewFixture(t testing.TB) *Fixture {
 	return f
 }
 
+// NewFixtureWithTypes builds the fixture with rules that cover every type
+// and the given distribution types.
+func NewFixtureWithTypes(t testing.TB, ts ...types.DistributionType) *Fixture {
+	t.Helper()
+	f := NewFixture(t)
+	f.SetTypes(ts...)
+	return f
+}
+
 // NewFixtureWithRules builds the fixture with the given limit rules, which
-// may be nil. Rules is left nil.
+// may be nil, and no distribution types. Rules is left nil.
 func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
 	t.Helper()
 	key := storetypes.NewKVStoreKey(types.StoreKey)
@@ -117,7 +163,11 @@ func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
 	cdc := codec.NewProtoCodec(registry)
 	authority := sample.AccAddress()
 	network, license, staking := NewNetwork(), NewLicense(), NewStaking()
-	k := keeper.NewKeeper(cdc, runtime.NewKVStoreService(key), log.NewNopLogger(), authority, rules, network, license, staking)
 	ctx := sdk.NewContext(ms, tmproto.Header{}, false, log.NewNopLogger())
-	return &Fixture{Keeper: k, Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms, Network: network, License: license, Staking: staking}
+	f := &Fixture{
+		Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms, Network: network, License: license, Staking: staking,
+		Config: TestConfig(), key: key, limitRules: rules,
+	}
+	f.Keeper = f.build()
+	return f
 }

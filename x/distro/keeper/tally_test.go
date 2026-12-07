@@ -150,12 +150,14 @@ func requireRoot(t *testing.T, rt types.RootTally, votes uint64, license, power 
 
 // scenarioGroups sets the scenarios' groups: licenses and validators at
 // 2/3, trusted at 100% with members, stakeholders disabled.
-func scenarioGroups(members ...string) func(*types.Params) {
-	return func(p *types.Params) {
-		p.LicenseGroup = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.667")}
-		p.ValidatorGroup = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
-		p.TrustedGroup = types.TrustedGroup{Enabled: true, Threshold: math.LegacyOneDec(), Members: members}
-	}
+func (tf *tallyFixture) scenarioGroups(t *testing.T, members ...string) {
+	t.Helper()
+	setTrusted(t, tf.Fixture, members...)
+	tf.govern(t, func(p *types.Params) {
+		p.Voting.Groups.License = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.667")}
+		p.Voting.Groups.Validator = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.666666666666666666")}
+		p.Voting.Groups.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+	})
 }
 
 // "One voter group meets its threshold, another doesn't", case A: licenses
@@ -177,7 +179,7 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		for i, v := range vs {
 			members[i] = v.operator
 		}
-		tf.govern(t, scenarioGroups(members...))
+		tf.scenarioGroups(t, members...)
 		for _, v := range vs[:4] {
 			tf.cast(t, v, "R20")
 		}
@@ -246,9 +248,8 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 
 	t.Run("governance removes V5", func(t *testing.T) {
 		tf, vs := setup(t)
-		tf.govern(t, func(p *types.Params) {
-			p.TrustedGroup.Members = []string{vs[0].operator, vs[1].operator, vs[2].operator, vs[3].operator}
-		})
+		_, err := tf.ms.RemoveTrustedMembers(tf.Ctx, &types.MsgRemoveTrustedMembers{Authority: tf.Authority, Members: []string{vs[4].operator}})
+		require.NoError(t, err)
 		tf.blockAt(t, "2026-11-18T01:00:02Z")
 		require.Equal(t, types.StatusApproved, distributionOf(t, tf.Fixture, "network", voteDate).Status)
 		rec := tf.record(t, "network", voteDate, 1)
@@ -260,14 +261,14 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 
 	t.Run("an enabled group with no members is never met", func(t *testing.T) {
 		tf, _ := setup(t)
-		tf.govern(t, func(p *types.Params) { p.TrustedGroup.Members = nil })
+		setTrusted(t, tf.Fixture)
 		tf.blockAt(t, "2026-11-18T01:00:02Z")
 		rec := tf.record(t, "network", voteDate, 1)
 		require.False(t, rec.Approved)
 		require.True(t, rec.GroupsValid)
 		require.Zero(t, rec.Eligible.Trusted)
 
-		tf.govern(t, func(p *types.Params) { p.TrustedGroup.Enabled = false })
+		tf.govern(t, func(p *types.Params) { p.Voting.Groups.Trusted.Enabled = false })
 		tf.blockAt(t, "2026-11-18T02:00:02Z")
 		require.True(t, tf.record(t, "network", voteDate, 1).Approved)
 		require.Equal(t, types.StatusApproved, distributionOf(t, tf.Fixture, "network", voteDate).Status)
@@ -285,7 +286,7 @@ func TestScenarioOneGroupShortCaseB(t *testing.T) {
 		members[i] = vs[i].operator
 	}
 	tf.weigh(sample.AccAddress(), 440, 1_000_000)
-	tf.govern(t, scenarioGroups(members...))
+	tf.scenarioGroups(t, members...)
 	for _, v := range vs {
 		tf.cast(t, v, "R20")
 	}
@@ -297,8 +298,9 @@ func TestScenarioOneGroupShortCaseB(t *testing.T) {
 }
 
 // The comparison is exact (D-22): a share equal to the threshold meets it,
-// one unit less does not. 2/3 of validator power meets the default
-// 0.666666666666666666; 667 / 1,000 license units meet 0.667 and 666 do not.
+// one unit less does not. 2,001,000 of 3,000,000 validator power and 667 of
+// 1,000 license units meet the default 0.667; one unit less of either does
+// not.
 func TestTallyThresholdIsExact(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -306,9 +308,9 @@ func TestTallyThresholdIsExact(t *testing.T) {
 		power   int64
 		want    bool
 	}{
-		{"both exactly at the threshold", 667, 2_000_000, true},
-		{"one license unit short", 666, 2_000_000, false},
-		{"one unit of power short", 667, 1_999_999, false},
+		{"both exactly at the threshold", 667, 2_001_000, true},
+		{"one license unit short", 666, 2_001_000, false},
+		{"one unit of power short", 667, 2_000_999, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tf := newTallyFixture(t)
@@ -335,7 +337,7 @@ func TestTallyNoLicenseWeightsNeverMet(t *testing.T) {
 	require.True(t, rec.Eligible.LicenseUnits.IsZero())
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(a, "R")), 2, 0, 1000, 0, 0)
 
-	tf.govern(t, func(p *types.Params) { p.LicenseGroup.Enabled = false })
+	tf.govern(t, func(p *types.Params) { p.Voting.Groups.License.Enabled = false })
 	tf.blockAt(t, "2026-11-18T01:00:02Z")
 	require.True(t, tf.record(t, "network", voteDate, 1).Approved)
 }
@@ -372,8 +374,8 @@ func TestTallyInvalidGroupsApproveNothing(t *testing.T) {
 	a := tf.voterWith(t, 1000, 1000)
 	tf.cast(t, a, "R")
 	tf.edit(t, func(p *types.Params) {
-		p.LicenseGroup.Threshold = math.LegacyMustNewDecFromStr("0.5")
-		p.ValidatorGroup.Threshold = math.LegacyMustNewDecFromStr("0.5")
+		p.Voting.Groups.License.Threshold = math.LegacyMustNewDecFromStr("0.5")
+		p.Voting.Groups.Validator.Threshold = math.LegacyMustNewDecFromStr("0.5")
 	})
 	ctx := tf.blockAt(t, firstTally)
 	rec := tf.record(t, "network", voteDate, 1)
@@ -382,10 +384,10 @@ func TestTallyInvalidGroupsApproveNothing(t *testing.T) {
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(a, "R")), 1, 1000, 1000, 0, 0)
 	require.Equal(t, "false", attr(t, eventsOf(ctx, types.EventTypeTallyRun)[0], types.AttributeKeyGroupsValid))
 
-	tf.edit(t, func(p *types.Params) { p.ValidatorGroup.Threshold = types.DefaultValidatorThreshold })
+	tf.edit(t, func(p *types.Params) { p.Voting.Groups.Validator.Threshold = types.DefaultValidatorThreshold })
 	tf.blockAt(t, "2026-11-18T00:30:00Z")
 	require.False(t, tf.record(t, "network", voteDate, 1).Approved, "not due until the next tally")
-	tf.edit(t, func(p *types.Params) { p.LicenseGroup.Threshold = types.DefaultLicenseThreshold })
+	tf.edit(t, func(p *types.Params) { p.Voting.Groups.License.Threshold = types.DefaultLicenseThreshold })
 	tf.blockAt(t, "2026-11-18T01:00:02Z")
 	require.True(t, tf.record(t, "network", voteDate, 1).Approved)
 }
@@ -396,16 +398,16 @@ func TestTallyNotWhilePaused(t *testing.T) {
 	tf := newTallyFixture(t)
 	a := tf.voterWith(t, 1000, 1000)
 	tf.cast(t, a, "R")
-	s, err := tf.Keeper.TypeStates.Get(tf.Ctx, "network")
+	s, err := tf.Keeper.DistributionTypeStates.Get(tf.Ctx, "network")
 	require.NoError(t, err)
-	s.Paused, s.PausedFromDay = true, day(t, voteDate)
-	require.NoError(t, tf.Keeper.TypeStates.Set(tf.Ctx, "network", s))
+	s.Pause = &types.DistributionTypePause{FromDay: day(t, voteDate), UpdatedHeight: 1, UpdatedTime: at(t, "2026-11-15T00:00:00Z"), UpdatedBy: sample.AccAddress()}
+	require.NoError(t, tf.Keeper.DistributionTypeStates.Set(tf.Ctx, "network", s))
 	tf.blockAt(t, firstTally)
 	require.False(t, tf.hasRecord(t, "network", voteDate, 1))
 	require.True(t, tf.hasRecord(t, "staking", voteDate, 1))
 
-	s.Paused, s.PausedFromDay = false, 0
-	require.NoError(t, tf.Keeper.TypeStates.Set(tf.Ctx, "network", s))
+	s.Pause = nil
+	require.NoError(t, tf.Keeper.DistributionTypeStates.Set(tf.Ctx, "network", s))
 	tf.blockAt(t, "2026-11-18T00:00:07Z")
 	require.True(t, tf.record(t, "network", voteDate, 1).Approved)
 }
@@ -449,7 +451,7 @@ func TestTallyThresholdChangeAppliesAtNextTally(t *testing.T) {
 	require.False(t, rec.Approved, "63.4% is short of 0.667")
 	require.Equal(t, "0.667000000000000000", rec.Groups.LicenseGroup.Threshold.String())
 
-	tf.govern(t, func(p *types.Params) { p.LicenseGroup.Threshold = math.LegacyMustNewDecFromStr("0.6") })
+	tf.govern(t, func(p *types.Params) { p.Voting.Groups.License.Threshold = math.LegacyMustNewDecFromStr("0.6") })
 	tf.blockAt(t, "2026-11-18T01:00:02Z")
 	rec = tf.record(t, "network", voteDate, 1)
 	require.True(t, rec.Approved)
@@ -457,7 +459,7 @@ func TestTallyThresholdChangeAppliesAtNextTally(t *testing.T) {
 	require.Equal(t, rec.Groups, tf.roundRecord(t, "network", voteDate, 1).Groups)
 }
 
-// "A late vote is rejected": Xavi's vote in the last block before the
+// "A late vote fails": Xavi's vote in the last block before the
 // earliest approval counts; at the start of the next block the tally
 // approves, and Yara's vote in that block fails as already approved, using
 // none of her allowance. In the variant the tally falls short and Yara's
@@ -505,7 +507,7 @@ func TestScenarioStakeholders(t *testing.T) {
 	setup := func(t *testing.T) (*tallyFixture, voter, voter) {
 		tf := newTallyFixture(t)
 		tf.govern(t, func(p *types.Params) {
-			p.StakeholderGroup = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+			p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
 		})
 		v7, dee := tf.newVoter(t), tf.newVoter(t)
 		v7acc := sdk.MustAccAddressFromBech32(v7.operator)
@@ -559,7 +561,7 @@ func TestScenarioStakeholders(t *testing.T) {
 func TestTallyStakeTruncatedPerDelegation(t *testing.T) {
 	tf := newTallyFixture(t)
 	tf.govern(t, func(p *types.Params) {
-		p.StakeholderGroup = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+		p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
 	})
 	val, a, b := tf.newVoter(t), tf.newVoter(t), tf.newVoter(t)
 	valAcc := sdk.MustAccAddressFromBech32(val.operator)
@@ -708,7 +710,7 @@ func TestScenarioBacklogClearsAtCatchupPace(t *testing.T) {
 		vs[i] = tf.voterWith(t, 200, 200)
 		members[i] = vs[i].operator
 	}
-	tf.govern(t, scenarioGroups(members...))
+	tf.scenarioGroups(t, members...)
 	dates := []string{"2026-11-14", "2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19"}
 	voted := map[string]map[int]bool{}
 	voteOpen := func(t *testing.T, who []int) {
@@ -780,7 +782,7 @@ func TestTallyRewritesCurrentRoundOnly(t *testing.T) {
 	require.Equal(t, uint64(2), tf.record(t, "network", voteDate, 1).Roots)
 
 	tf.cast(t, b, "A")
-	tf.edit(t, func(p *types.Params) { p.LicenseGroup.Threshold = math.LegacyOneDec() })
+	tf.edit(t, func(p *types.Params) { p.Voting.Groups.License.Threshold = math.LegacyOneDec() })
 	tf.Staking.SetValidator(sdk.MustAccAddressFromBech32(sample.AccAddress()), math.NewInt(9000), math.LegacyNewDec(9000), 9000, true)
 	tf.blockAt(t, "2026-11-18T01:00:02Z")
 	rec := tf.record(t, "network", voteDate, 1)
@@ -823,7 +825,7 @@ func TestTallyRewritesCurrentRoundOnly(t *testing.T) {
 func TestTallySharedPassMatchesTallyingAlone(t *testing.T) {
 	tf := newTallyFixture(t)
 	tf.govern(t, func(p *types.Params) {
-		p.StakeholderGroup = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+		p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
 	})
 	var vs []voter
 	for i := int64(1); i <= 4; i++ {
@@ -851,10 +853,10 @@ func TestTallySharedPassMatchesTallyingAlone(t *testing.T) {
 	run := func(t *testing.T, pause string) outcome {
 		ctx, _ := tf.Ctx.CacheContext()
 		if pause != "" {
-			s, err := tf.Keeper.TypeStates.Get(ctx, pause)
+			s, err := tf.Keeper.DistributionTypeStates.Get(ctx, pause)
 			require.NoError(t, err)
-			s.Paused, s.PausedFromDay = true, day(t, voteDate)
-			require.NoError(t, tf.Keeper.TypeStates.Set(ctx, pause, s))
+			s.Pause = &types.DistributionTypePause{FromDay: day(t, voteDate), UpdatedHeight: 1, UpdatedTime: at(t, "2026-11-15T00:00:00Z"), UpdatedBy: sample.AccAddress()}
+			require.NoError(t, tf.Keeper.DistributionTypeStates.Set(ctx, pause, s))
 		}
 		lr, sr := tf.License.Reads, tf.Staking.Reads
 		ctx = ctx.WithBlockHeight(tf.height + 1).WithBlockTime(at(t, firstTally)).WithEventManager(sdk.NewEventManager())

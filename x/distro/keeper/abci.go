@@ -22,6 +22,9 @@ import (
 // LastBlock holds, so in an upgrade block the migrations that ran before it
 // change nothing it records. The steps, in the Technical reference's order:
 //
+//  0. At the first block after the process starts, run the start-up checks
+//     (runStartupChecks). In every block, create the state record of any
+//     type new in code (addTypeStates).
 //  1. If midnight has passed since LastBlock, record snapshots and create
 //     distributions (D-5).
 //  2. For each distribution type, walk its dates (D-125).
@@ -39,6 +42,18 @@ func (k Keeper) BeginBlock(ctx context.Context) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
 
+	if !k.startup.checked {
+		if err := k.runStartupChecks(ctx); err != nil {
+			return err
+		}
+		k.startup.checked = true
+	}
+	// Not behind the flag: the flag is set by the first execution of a block
+	// in this process, and that execution's writes may be discarded
+	// (optimistic execution), so the kept one must write the records itself.
+	if err := k.addTypeStates(ctx); err != nil {
+		return err
+	}
 	if err := k.recordDueSnapshots(ctx); err != nil {
 		return err
 	}
@@ -77,10 +92,7 @@ func (k Keeper) recordDueSnapshots(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	distTypes, err := values(ctx, k.DistributionTypes)
-	if err != nil {
-		return err
-	}
+	distTypes := k.defs.List()
 	// After a halt every missed day gets the same snapshot: the last block
 	// before the halt (D-5).
 	for d := last.Day + 1; int64(d) <= current-1; d++ {
@@ -93,7 +105,7 @@ func (k Keeper) recordDueSnapshots(ctx context.Context) error {
 			sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(snap.SnapshotHeight, 10)),
 			sdk.NewAttribute(types.AttributeKeySnapshotTime, formatTime(snap.SnapshotTime))))
 		for _, t := range distTypes {
-			if !t.Enabled || d < t.StartDay {
+			if !types.CreatesDistributionFor(t, d) {
 				continue
 			}
 			if err := k.createDistribution(ctx, t.Id, d); err != nil {
@@ -141,8 +153,8 @@ func (k Keeper) createDistribution(ctx context.Context, typeID string, day uint3
 // checks them: the rules are written for the stored base_decimals, the
 // allocation is truncated to that precision, and the reward-type limits are
 // well formed. It returns the allocation and each limit's amount,
-// trunc_p(allocation x share). Registration and genesis call it for a type's
-// start date, so a type the rules do not cover never enters state.
+// trunc_p(allocation x share). The start-up checks call it for each type's
+// start date, so a node whose rules do not cover a type does not start.
 func (k Keeper) allocationFor(ctx context.Context, typeID string, day uint32) (sdkmath.Int, []types.RewardTypeLimitAmount, error) {
 	es, err := k.GetEmissionSettings(ctx)
 	if err != nil {
@@ -199,8 +211,8 @@ func (k Keeper) checkRuleDecimals(baseDecimals uint32) error {
 	return nil
 }
 
-// walkTypes is step 2: for each type, disabled ones included, since their
-// existing dates continue, walk its dates in order from the day after
+// walkTypes is step 2: for each type with a state record, ended ones
+// included, since their existing dates continue, walk its dates in order from the day after
 // last_finalized_day (D-125):
 //
 //   - the first date, if APPROVED: finalize it if due (stage 5);
@@ -219,7 +231,7 @@ func (k Keeper) checkRuleDecimals(baseDecimals uint32) error {
 // The settings are read once for the block, and every tally in it shares
 // one read of each voter's weights (P-19).
 func (k Keeper) walkTypes(ctx context.Context) error {
-	states, err := values(ctx, k.TypeStates)
+	states, err := values(ctx, k.DistributionTypeStates)
 	if err != nil {
 		return err
 	}
@@ -236,7 +248,7 @@ func (k Keeper) walkTypes(ctx context.Context) error {
 	return nil
 }
 
-func (k Keeper) walkType(ctx context.Context, s types.TypeState, p types.Params, weights *blockWeights) error {
+func (k Keeper) walkType(ctx context.Context, s types.DistributionTypeState, p types.Params, weights *blockWeights) error {
 	now := sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
 	// Read first, then write: a collection is not changed while it is being
 	// iterated.
@@ -253,7 +265,7 @@ func (k Keeper) walkType(ctx context.Context, s types.TypeState, p types.Params,
 	// that date may be tallied (D-11). It stays set after that date is
 	// approved, so a type has at most one approval per block: the next date
 	// is tallied in a later block, at the earliest when its catch-up term
-	// ends (D-13), and with catchup_interval_hours 0 in the next block.
+	// ends (D-13), and with approval.min_interval 0 in the next block.
 	reachedUnapproved := false
 	for i := range dists {
 		d := &dists[i]
@@ -287,12 +299,12 @@ func (k Keeper) walkType(ctx context.Context, s types.TypeState, p types.Params,
 		}
 		// The next date is now the first that is not approved, but it is not
 		// tallied in this block. Approvals of a type are spaced by
-		// catchup_interval_hours (D-13): a next date already voting may not
+		// approval.min_interval (D-13): a next date already voting may not
 		// be approved before then. One that opens later in this walk gets
 		// the same term from its opening.
 		if i+1 < len(dists) && dists[i+1].Day == d.Day+1 && dists[i+1].Status == types.StatusVoting {
 			next := &dists[i+1]
-			if catchup := now.Add(time.Duration(p.CatchupIntervalHours) * time.Hour); catchup.After(next.ApproveAfter) {
+			if catchup := now.Add(p.Approval.MinInterval); catchup.After(next.ApproveAfter) {
 				next.ApproveAfter = catchup
 				if err := k.Distributions.Set(ctx, collections.Join(next.DistributionType, next.Day), *next); err != nil {
 					return err
@@ -308,7 +320,7 @@ func (k Keeper) walkType(ctx context.Context, s types.TypeState, p types.Params,
 // D-13, D-35). prev is the date before it in the walk, if any; the catch-up
 // term counts only when that is the previous day and is already approved. A
 // reopened date gets a full voting period from reopening. Lockstep, which is
-// deferred, would add a condition here (Q-4).
+// deferred and must be off in the config, would add a condition here (Q-4).
 func (k Keeper) openDistribution(ctx context.Context, d *types.Distribution, p types.Params, prev *types.Distribution) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
@@ -337,7 +349,7 @@ func (k Keeper) openDistribution(ctx context.Context, d *types.Distribution, p t
 	d.Round++
 	d.OpenedHeight = sdkCtx.BlockHeight()
 	d.OpenedTime = now
-	d.ApproveAfter = types.ApproveAfterAtOpening(d.Day, now, p, prevApproved)
+	d.ApproveAfter = types.ApproveAfterAtOpening(d.Day, now, p.Approval, k.config.Approval.VotingPeriodTolerance, prevApproved)
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
 		return err
 	}

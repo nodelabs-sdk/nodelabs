@@ -18,8 +18,10 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// Keeper is the distro keeper. It holds the settings, access, emission
-// settings, module totals, the registries, the block-processing singletons,
+// Keeper is the distro keeper. It holds the network's coded config and type
+// definitions, the params, access, trusted members, emission settings,
+// module totals, the type states and algorithm versions, the
+// block-processing singletons,
 // snapshots and distributions, voting-agent grants and votes, root tallies,
 // tally records and round records, the network's limit rules and the
 // x/network, x/license and x/staking keepers. Later stages add the other
@@ -35,19 +37,20 @@ type Keeper struct {
 	EmissionSettings collections.Item[types.EmissionSettings]
 	ModuleTotals     collections.Item[types.ModuleTotals]
 	Grants           accesskeeper.Grants
+	// TrustedMembers is the trusted voter group's members (D-25), with no
+	// upper limit.
+	TrustedMembers collections.KeySet[string]
 
 	LastBlock       collections.Item[types.LastBlock]
 	LastSnapshotDay collections.Item[types.LastSnapshotDay]
 	GrantSeq        collections.Sequence
 	ChallengeSeq    collections.Sequence
 
-	DistributionTypes collections.Map[string, types.DistributionType]
-	TypeStates        collections.Map[string, types.TypeState]
-	RewardTypes       collections.Map[string, types.RewardType]
-	AlgorithmVersions collections.Map[uint32, types.AlgorithmVersion]
-	// RewardTypesByDistributionType indexes (distribution type, reward type)
-	// for every reward type. Reward types are never removed.
-	RewardTypesByDistributionType collections.KeySet[collections.Pair[string, string]]
+	// DistributionTypeStates holds each defined type's state record, created
+	// when the type is first seen: at genesis or at the first block after
+	// the start that added it to code.
+	DistributionTypeStates collections.Map[string, types.DistributionTypeState]
+	AlgorithmVersions      collections.Map[uint32, types.AlgorithmVersion]
 
 	Snapshots collections.Map[uint32, types.Snapshot]
 	// Distributions is keyed by (type, day). There is no secondary index:
@@ -80,23 +83,36 @@ type Keeper struct {
 	// GrantsByOperator indexes (operator, grant id) for every grant.
 	GrantsByOperator collections.KeySet[collections.Pair[string, uint64]]
 	// ActiveGrantsByOperator indexes (operator, grant id) for ACTIVE grants:
-	// at most max_voting_agents per operator.
+	// at most voting.agents.max_per_operator per operator.
 	ActiveGrantsByOperator collections.KeySet[collections.Pair[string, uint64]]
 	// NodesGrantedByOperator indexes (operator, node) for every grant.
 	NodesGrantedByOperator collections.KeySet[collections.Pair[string, string]]
 
 	authority     string
+	config        types.Config
+	defs          types.TypeDefinitions
+	startup       *startupState
 	limitRules    types.LimitRules
 	networkKeeper types.NetworkKeeper
 	licenseKeeper types.LicenseKeeper
 	stakingKeeper types.StakingKeeper
 }
 
+// startupState is shared by every copy of the keeper: whether the start-up
+// checks have run since this process started. It is memory, not state, and
+// it guards only checks that read and can refuse (runStartupChecks): a
+// discarded execution that set it leaves the kept execution of the same
+// block nothing to do that it would have done differently. Nothing that
+// writes state depends on it.
+type startupState struct{ checked bool }
+
 // NewKeeper builds the keeper. An empty authority defaults to the governance
-// module account; depinject passes the configured one. limitRules is the
-// network's emission limits (D-61, D-62). It may be nil only on a chain that
-// never registers a distribution type: registration, genesis with a type and
-// distribution creation all fail without it. networkKeeper is x/network's
+// module account; depinject passes the configured one. config is the
+// network's coded config and distTypes its distribution types (D-136,
+// D-137); NewKeeper panics if either is invalid, so an app with a bad
+// definition is never built. limitRules is the network's emission limits
+// (D-61, D-62). It may be nil only on a network that defines no type:
+// NewKeeper panics otherwise. networkKeeper is x/network's
 // keeper. It may be nil only on a chain with no voting: authorising a voting
 // agent and voting fail without it, and a tally counts no vote.
 // licenseKeeper and stakingKeeper are what the tally reads weights from
@@ -106,14 +122,23 @@ type Keeper struct {
 // and those groups' eligible totals read zero, so an enabled group that
 // depends on it is never met (D-7).
 func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string,
+	config types.Config, distTypes []types.DistributionType,
 	limitRules types.LimitRules, networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
 ) Keeper {
 	if authority == "" {
 		authority = authtypes.NewModuleAddress(govtypes.ModuleName).String()
 	}
+	if err := config.Validate(); err != nil {
+		panic(err)
+	}
+	defs, err := types.NewTypeDefinitions(distTypes)
+	if err != nil {
+		panic(err)
+	}
+	if defs.Len() > 0 && limitRules == nil {
+		panic(types.ErrInvalidTypeConfig.Wrap("distribution types are defined but no limit rules are given"))
+	}
 	sb := collections.NewSchemaBuilder(storeService)
-
-	distTypes := collections.NewMap(sb, types.DistributionTypesPrefix, "distribution_types", collections.StringKey, codec.CollValue[types.DistributionType](cdc))
 
 	k := Keeper{
 		cdc:    cdc,
@@ -122,23 +147,21 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		Params:           collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
 		EmissionSettings: collections.NewItem(sb, types.EmissionSettingsPrefix, "emission_settings", codec.CollValue[types.EmissionSettings](cdc)),
 		ModuleTotals:     collections.NewItem(sb, types.ModuleTotalsPrefix, "module_totals", codec.CollValue[types.ModuleTotals](cdc)),
-		// Scoped actions name a registered distribution type.
+		// Scoped actions name a distribution type defined in code.
 		Grants: accesskeeper.NewGrants(sb, types.GrantsPrefix, "grants", types.ModuleName,
-			types.Spec(func(ctx context.Context, scope string) (bool, error) {
-				return distTypes.Has(ctx, scope)
+			types.Spec(func(_ context.Context, scope string) (bool, error) {
+				return defs.Has(scope), nil
 			})),
+		TrustedMembers: collections.NewKeySet(sb, types.TrustedMembersPrefix, "trusted_members", collections.StringKey),
 
 		LastBlock:       collections.NewItem(sb, types.LastBlockPrefix, "last_block", codec.CollValue[types.LastBlock](cdc)),
 		LastSnapshotDay: collections.NewItem(sb, types.LastSnapshotDayPrefix, "last_snapshot_day", codec.CollValue[types.LastSnapshotDay](cdc)),
 		GrantSeq:        collections.NewSequence(sb, types.GrantSeqPrefix, "grant_seq"),
 		ChallengeSeq:    collections.NewSequence(sb, types.ChallengeSeqPrefix, "challenge_seq"),
 
-		DistributionTypes: distTypes,
-		TypeStates:        collections.NewMap(sb, types.TypeStatesPrefix, "type_states", collections.StringKey, codec.CollValue[types.TypeState](cdc)),
-		RewardTypes:       collections.NewMap(sb, types.RewardTypesPrefix, "reward_types", collections.StringKey, codec.CollValue[types.RewardType](cdc)),
+		DistributionTypeStates: collections.NewMap(sb, types.DistributionTypeStatesPrefix, "distribution_type_states", collections.StringKey,
+			codec.CollValue[types.DistributionTypeState](cdc)),
 		AlgorithmVersions: collections.NewMap(sb, types.AlgorithmVersionsPrefix, "algorithm_versions", collections.Uint32Key, codec.CollValue[types.AlgorithmVersion](cdc)),
-		RewardTypesByDistributionType: collections.NewKeySet(sb, types.RewardTypesByDistributionTypePrefix, "reward_types_by_distribution_type",
-			collections.PairKeyCodec(collections.StringKey, collections.StringKey)),
 
 		Snapshots: collections.NewMap(sb, types.SnapshotsPrefix, "snapshots", collections.Uint32Key, codec.CollValue[types.Snapshot](cdc)),
 		Distributions: collections.NewMap(sb, types.DistributionsPrefix, "distributions",
@@ -167,6 +190,9 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 			collections.PairKeyCodec(collections.StringKey, collections.StringKey)),
 
 		authority:     authority,
+		config:        config,
+		defs:          defs,
+		startup:       &startupState{},
 		limitRules:    limitRules,
 		networkKeeper: networkKeeper,
 		licenseKeeper: licenseKeeper,
@@ -185,6 +211,12 @@ func (k Keeper) Logger() log.Logger { return k.logger }
 
 // GetAuthority returns the module authority.
 func (k Keeper) GetAuthority() string { return k.authority }
+
+// GetConfig returns the network's coded config.
+func (k Keeper) GetConfig() types.Config { return k.config }
+
+// TypeDefinitions returns the network's coded distribution types.
+func (k Keeper) TypeDefinitions() types.TypeDefinitions { return k.defs }
 
 // GetParams returns the params, or the defaults when never set.
 func (k Keeper) GetParams(ctx context.Context) (types.Params, error) {
@@ -211,16 +243,6 @@ func (k Keeper) GetModuleTotals(ctx context.Context) (types.ModuleTotals, error)
 		return types.DefaultGenesis().ModuleTotals, nil
 	}
 	return t, err
-}
-
-// HasDistributionTypes reports whether any distribution type is registered.
-func (k Keeper) HasDistributionTypes(ctx context.Context) (bool, error) {
-	it, err := k.DistributionTypes.Iterate(ctx, nil)
-	if err != nil {
-		return false, err
-	}
-	defer it.Close()
-	return it.Valid(), nil
 }
 
 // HasAction reports whether address holds action for scope: the distribution
@@ -277,9 +299,8 @@ func (k Keeper) requireOwner(ctx context.Context, signer string) error {
 // lastSnapshotDay returns LastSnapshotDay. Before the module's first block it
 // is unset; the first block will set it to the day before its own day, and
 // that block is no earlier than the current one, so the day before the
-// current block's day is returned then. Registrations compare against it,
-// so nothing can be registered for a day the first block will treat as
-// past.
+// current block's day is returned then. The start-up checks compare a new
+// type's start day against it.
 func (k Keeper) lastSnapshotDay(ctx context.Context) (int64, error) {
 	d, err := k.LastSnapshotDay.Get(ctx)
 	if errors.Is(err, collections.ErrNotFound) {

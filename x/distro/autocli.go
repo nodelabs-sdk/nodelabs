@@ -23,9 +23,11 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "grantee"}, {ProtoField: "action"}},
 					FlagOptions:    map[string]*autocliv1.FlagOptions{"scope": {Usage: "distribution type; omit for a module-wide action"}}},
 				{RpcMethod: "EmissionSettings", Use: "emission-settings", Short: "Query the emission settings"},
-				{RpcMethod: "DistributionType", Use: "distribution-type [id]", Short: "Query a distribution type with its type state",
+				{RpcMethod: "Config", Use: "config", Short: "Query the network's coded config"},
+				{RpcMethod: "TrustedMembers", Use: "trusted-members", Short: "Query the trusted voter group's members"},
+				{RpcMethod: "DistributionType", Use: "distribution-type [id]", Short: "Query a distribution type defined in code with its type state",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "id"}}},
-				{RpcMethod: "DistributionTypes", Use: "distribution-types", Short: "Query every distribution type with its type state"},
+				{RpcMethod: "DistributionTypes", Use: "distribution-types", Short: "Query every distribution type defined in code with its type state"},
 				{RpcMethod: "RewardType", Use: "reward-type [id]", Short: "Query a reward type",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "id"}}},
 				{RpcMethod: "RewardTypes", Use: "reward-types", Short: "Query the reward types, of one distribution type with --distribution-type"},
@@ -67,17 +69,13 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 			RpcCommandOptions: []*autocliv1.RpcCommandOptions{
 				{RpcMethod: "TransferOwnership", Use: "transfer-ownership [new-owner]", Short: "Transfer module ownership",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "new_owner"}}},
-				{RpcMethod: "UpdateParams", Skip: true}, // governance only
-				{RpcMethod: "SetOwner", Skip: true},     // governance only
-				{RpcMethod: "GrantAccess", Skip: true},  // custom command
-				{RpcMethod: "RevokeAccess", Skip: true}, // custom command
-				// The registries are governance only.
-				{RpcMethod: "RegisterDistributionType", Skip: true},
-				{RpcMethod: "UpdateDistributionType", Skip: true},
-				{RpcMethod: "DisableDistributionType", Skip: true},
-				{RpcMethod: "RegisterRewardType", Skip: true},
-				{RpcMethod: "UpdateRewardType", Skip: true},
-				{RpcMethod: "RegisterAlgorithmVersion", Skip: true},
+				{RpcMethod: "UpdateParams", Skip: true},             // governance only
+				{RpcMethod: "SetOwner", Skip: true},                 // governance only
+				{RpcMethod: "GrantAccess", Skip: true},              // custom command
+				{RpcMethod: "RevokeAccess", Skip: true},             // custom command
+				{RpcMethod: "RegisterAlgorithmVersion", Skip: true}, // governance only
+				{RpcMethod: "AddTrustedMembers", Skip: true},        // governance only
+				{RpcMethod: "RemoveTrustedMembers", Skip: true},     // governance only
 				{RpcMethod: "AuthorizeVotingAgent", Use: "authorize-voting-agent [node]", Short: "Authorise one of your active nodes to vote for you (pays a fee)",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "node"}}},
 				{RpcMethod: "RevokeVotingAgent", Use: "revoke-voting-agent [node]", Short: "Revoke a node's voting-agent grant (pays a fee)",

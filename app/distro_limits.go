@@ -16,11 +16,11 @@ import (
 // The example follows TSC's schedule: 18 decimals, origin 2025-03-29 (day
 // 20,176), 10,500,000 tokens over each 1,461-day cycle, halving each cycle,
 // split 0.80 to the "network" type and 0.20 to "staking", whose standard and
-// extended reward types are each limited to half of its allocation. A
-// network on this binary registers those types to use them; a type the
-// rules do not name cannot be registered. The rules are written for 18
+// extended reward types are each limited to half of its allocation. Those
+// are the types this app defines (DistroTypes); the node refuses to start if
+// the rules do not cover a defined type. The rules are written for 18
 // decimals, and the module requires its base_decimals, set at genesis, to
-// equal that: genesis import, registration and the creation of each
+// equal that: genesis import, the start-up checks and the creation of each
 // distribution refuse a chain whose base_decimals is anything else. NewApp
 // validates the rules and refuses to start if they are invalid.
 var DistroLimitRules = limits.Rules{

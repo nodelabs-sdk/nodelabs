@@ -36,10 +36,10 @@ type voter struct {
 }
 
 // votingFixture is lifecycle, the types starting on 2026-11-14, with
-// network and staking VOTING for 2026-11-14
-// in round 1 and reward types registered: network.node.trust and
-// network.node.lite for network, staking.standard and staking.extended for
-// staking, whose limits are half the allocation each.
+// network and staking VOTING for 2026-11-14 in round 1, with the reward
+// types of tscType: network.node.trust and network.node.lite for network,
+// staking.standard and staking.extended for staking, whose limits are half
+// the allocation each.
 type votingFixture struct {
 	*keepertest.Fixture
 	ms types.MsgServer
@@ -59,14 +59,6 @@ func newVotingFixture(t testing.TB) *votingFixture {
 	block(t, f, 9_400_000, at(t, "2026-11-14T23:59:57Z"))
 	f.Ctx = block(t, f, 9_400_001, at(t, "2026-11-15T00:00:02Z"))
 	vf := &votingFixture{Fixture: f, ms: newMsgServer(f)}
-	for _, rt := range []struct{ id, typ string }{
-		{"network.node.trust", "network"}, {"network.node.lite", "network"},
-		{"staking.standard", "staking"}, {"staking.extended", "staking"},
-	} {
-		_, err := vf.ms.RegisterRewardType(f.Ctx, &types.MsgRegisterRewardType{Authority: f.Authority,
-			Id: rt.id, DistributionType: rt.typ, ClaimRule: noneRule()})
-		require.NoError(t, err)
-	}
 	require.Equal(t, types.StatusVoting, distributionOf(t, f, "network", voteDate).Status)
 	return vf
 }
@@ -87,8 +79,9 @@ func (v voter) vote(label string) *types.MsgVote {
 		votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), voteChain, 3)
 }
 
-// An operator authorises its own active nodes up to max_voting_agents, and
-// revokes them; each refusal has its own error.
+// An operator authorises its own active nodes up to
+// voting.agents.max_per_operator, and revokes them; each refusal has its
+// own error.
 func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 	vf := newVotingFixture(t)
 	ctx := vf.Ctx.WithEventManager(sdk.NewEventManager())
@@ -104,7 +97,7 @@ func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 	vf.Network.Deactivate(sdk.MustAccAddressFromBech32(inactive))
 	p, err := vf.Keeper.Params.Get(ctx)
 	require.NoError(t, err)
-	p.MaxVotingAgents = 2
+	p.Voting.Agents.MaxPerOperator = 2
 	require.NoError(t, vf.Keeper.Params.Set(ctx, p))
 
 	authorize := func(node string) (uint64, error) {
@@ -372,14 +365,14 @@ func TestVoteRules(t *testing.T) {
 }
 
 // Admission counts an agent's votes per distribution and round, up to
-// vote_limit_per_round; a refused vote uses none, and a use stays when the
-// handler then fails. Only votes are admitted.
+// voting.agents.max_votes_per_round; a refused vote uses none, and a use
+// stays when the handler then fails. Only votes are admitted.
 func TestVoteAdmissionAllowance(t *testing.T) {
 	vf := newVotingFixture(t)
 	a := vf.newVoter(t)
 	p, err := vf.Keeper.Params.Get(vf.Ctx)
 	require.NoError(t, err)
-	p.VoteLimitPerRound = 2
+	p.Voting.Agents.MaxVotesPerRound = 2
 	require.NoError(t, vf.Keeper.Params.Set(vf.Ctx, p))
 	used := func() uint32 {
 		res, err := queryServer(vf.Fixture).VoteAllowance(vf.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Day: voteDate, Agent: a.agent})
@@ -441,8 +434,8 @@ func storeGasMeter() storetypes.GasMeter { return storetypes.NewInfiniteGasMeter
 
 // Authorising and revoking cost the same gas however many grants the
 // operator has had: the operator's ACTIVE grants (at most
-// max_voting_agents) are counted from their own index, and a revoke tells a
-// disabled grant from none by a keyed lookup.
+// voting.agents.max_per_operator) are counted from their own index, and a
+// revoke tells a disabled grant from none by a keyed lookup.
 func TestGrantGasIndependentOfEarlierGrants(t *testing.T) {
 	type costs struct{ authorize, revoke, revokeUnknown, revokeDisabled uint64 }
 	measure := func(earlier int) costs {

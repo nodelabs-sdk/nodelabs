@@ -163,7 +163,7 @@ func (q Querier) VoteAllowance(ctx context.Context, req *types.QueryVoteAllowanc
 	if err != nil && !errors.Is(err, collections.ErrNotFound) {
 		return nil, err
 	}
-	return &types.QueryVoteAllowanceResponse{Round: d.Round, Used: c.Used, Limit: p.VoteLimitPerRound}, nil
+	return &types.QueryVoteAllowanceResponse{Round: d.Round, Used: c.Used, Limit: p.Voting.Agents.MaxVotesPerRound}, nil
 }
 
 // withPrefix limits a paginated query to the keys under a partial key.

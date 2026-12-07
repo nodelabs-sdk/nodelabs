@@ -1,6 +1,10 @@
 package keeper_test
 
 import (
+	"bytes"
+	"encoding/json"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,7 +27,7 @@ import (
 func TestTallyStakeholderGroupDecides(t *testing.T) {
 	tf := newTallyFixture(t)
 	tf.govern(t, func(p *types.Params) {
-		p.StakeholderGroup = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.75")}
+		p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.75")}
 	})
 	a := tf.newVoter(t)
 	tf.License.Set(a.operator, 1000)
@@ -59,7 +63,7 @@ func TestTallyStakeholderGroupDecides(t *testing.T) {
 func TestTallyUnbondedValidatorCountsNoStake(t *testing.T) {
 	tf := newTallyFixture(t)
 	tf.govern(t, func(p *types.Params) {
-		p.StakeholderGroup = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+		p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
 	})
 	u, d := tf.newVoter(t), tf.newVoter(t)
 	uAcc, dAcc := sdk.MustAccAddressFromBech32(u.operator), sdk.MustAccAddressFromBech32(d.operator)
@@ -82,31 +86,122 @@ func TestTallyUnbondedValidatorCountsNoStake(t *testing.T) {
 
 // Trusted members are counted, in the root tally's trusted and the round
 // record's trusted_voted, only while the trusted group is enabled. The
-// round record lists the trusted set either way.
+// round record lists the trusted set, and the tally the trusted group's
+// eligible total, only while it is enabled too: while it is disabled the
+// members are not read, however many there are (D-25 sets no limit).
 func TestTallyTrustedCountedOnlyWhileEnabled(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(map[bool]string{false: "disabled", true: "enabled"}[enabled], func(t *testing.T) {
 			tf := newTallyFixture(t)
 			a := tf.voterWith(t, 1000, 1000)
+			setTrusted(t, tf.Fixture, a.operator)
 			tf.govern(t, func(p *types.Params) {
-				p.TrustedGroup = types.TrustedGroup{Enabled: enabled, Threshold: math.LegacyOneDec(), Members: []string{a.operator}}
+				p.Voting.Groups.Trusted = types.VoterGroup{Enabled: enabled, Threshold: math.LegacyOneDec()}
 			})
 			tf.cast(t, a, "R")
-			tf.blockAt(t, firstTally)
+			ctx := tf.blockAt(t, firstTally)
 			r := tf.roundRecord(t, "network", voteDate, 1)
-			require.Equal(t, []string{a.operator}, r.TrustedSet)
-			require.Equal(t, uint64(1), r.Eligible.Trusted)
+			ev := eventsOf(ctx, types.EventTypeDistributionApproved)
+			require.Len(t, ev, 1, "network; staking has no vote")
 			if enabled {
+				require.Equal(t, []string{a.operator}, r.TrustedSet)
+				require.Equal(t, uint64(1), r.Eligible.Trusted)
 				require.Equal(t, uint64(1), r.ApprovedRootTally.Trusted)
 				require.Equal(t, []string{a.operator}, r.TrustedVoted)
+				require.Equal(t, a.operator, attr(t, ev[0], types.AttributeKeyTrustedSet))
+				require.Equal(t, "1", attr(t, ev[0], types.AttributeKeyEligibleTrusted))
 			} else {
+				require.Empty(t, r.TrustedSet)
+				require.Zero(t, r.Eligible.Trusted)
 				require.Zero(t, r.ApprovedRootTally.Trusted)
 				require.Empty(t, r.TrustedVoted)
+				require.Equal(t, "", attr(t, ev[0], types.AttributeKeyTrustedSet))
+				require.Equal(t, "0", attr(t, ev[0], types.AttributeKeyEligibleTrusted))
 			}
+			require.Equal(t, r.Eligible, tf.record(t, "network", voteDate, 1).Eligible)
 			require.Equal(t, r.ApprovedRootTally, tf.rootTally(t, "network", voteDate, 1, rootOf(a, "R")))
 			require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 		})
 	}
+}
+
+// While the trusted group is disabled a tally does not walk its members:
+// with members in the store, the block's tallies read no member key, record
+// an eligible trusted total of 0, and the approval records no trusted set.
+// Enabling the group brings the members back at the next tally, which
+// counts them and lists them in the round record and the approval event.
+func TestTallyDisabledTrustedGroupReadsNoMembers(t *testing.T) {
+	tf := newTallyFixture(t)
+	// a has all the weight; it and four voters with none are the members.
+	vs := []voter{tf.voterWith(t, 1000, 1000)}
+	for range 4 {
+		vs = append(vs, tf.newVoter(t))
+	}
+	a := vs[0]
+	var members []string
+	for _, v := range vs {
+		members = append(members, v.operator)
+	}
+	setTrusted(t, tf.Fixture, members...)
+	sort.Strings(members)
+	tf.govern(t, func(p *types.Params) {
+		p.Voting.Groups.Trusted = types.VoterGroup{Enabled: false, Threshold: math.LegacyOneDec()}
+	})
+	tf.cast(t, a, "R")
+
+	// Network is approved and staking, with no vote, is not.
+	var ctx sdk.Context
+	reads := trustedMemberReads(t, tf, func() { ctx = tf.blockAt(t, firstTally) })
+	require.Zero(t, reads, "no trusted member is read while the group is disabled")
+	r := tf.roundRecord(t, "network", voteDate, 1)
+	require.Empty(t, r.TrustedSet)
+	require.Zero(t, r.Eligible.Trusted)
+	require.Zero(t, tf.record(t, "staking", voteDate, 1).Eligible.Trusted)
+	ev := eventsOf(ctx, types.EventTypeDistributionApproved)
+	require.Len(t, ev, 1)
+	require.Equal(t, "", attr(t, ev[0], types.AttributeKeyTrustedSet))
+	require.Equal(t, "0", attr(t, ev[0], types.AttributeKeyEligibleTrusted))
+	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
+
+	// Enabled, staking's next tally reads, counts and lists the members.
+	tf.govern(t, func(p *types.Params) { p.Voting.Groups.Trusted.Enabled = true })
+	for _, v := range vs {
+		tf.castMsg(t, votetest.Seal(votetest.New(v.agent, "staking", voteDate, 1, 1, voteSnapshot, "S",
+			votetest.Total("staking.standard", 100), votetest.Total("staking.extended", 100)), voteChain, 3))
+	}
+	reads = trustedMemberReads(t, tf, func() { ctx = tf.blockAt(t, "2026-11-18T01:00:02Z") })
+	require.Positive(t, reads)
+	r = tf.roundRecord(t, "staking", voteDate, 1)
+	require.Equal(t, members, r.TrustedSet)
+	require.Equal(t, uint64(len(members)), r.Eligible.Trusted)
+	require.ElementsMatch(t, members, r.TrustedVoted)
+	ev = eventsOf(ctx, types.EventTypeDistributionApproved)
+	require.Len(t, ev, 1)
+	require.Equal(t, strings.Join(members, ","), attr(t, ev[0], types.AttributeKeyTrustedSet))
+	require.Equal(t, "5", attr(t, ev[0], types.AttributeKeyEligibleTrusted))
+	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
+}
+
+// trustedMemberReads runs fn with the store traced and counts the
+// operations on a trusted member's key.
+func trustedMemberReads(t *testing.T, tf *tallyFixture, fn func()) int {
+	t.Helper()
+	var trace bytes.Buffer
+	tf.Store.SetTracer(&trace)
+	fn()
+	tf.Store.SetTracer(nil)
+	n := 0
+	dec := json.NewDecoder(&trace)
+	for dec.More() {
+		var o struct {
+			Key []byte `json:"key"`
+		}
+		require.NoError(t, dec.Decode(&o))
+		if bytes.HasPrefix(o.Key, types.TrustedMembersPrefix.Bytes()) {
+			n++
+		}
+	}
+	return n
 }
 
 // Shares are worth nothing when the validator has no delegator shares, or
@@ -116,7 +211,7 @@ func TestTallyTrustedCountedOnlyWhileEnabled(t *testing.T) {
 func TestTallyZeroSharesCountNoStake(t *testing.T) {
 	tf := newTallyFixture(t)
 	tf.govern(t, func(p *types.Params) {
-		p.StakeholderGroup = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+		p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
 	})
 	empty, toEmpty := tf.newVoter(t), tf.newVoter(t)
 	emptyAcc := sdk.MustAccAddressFromBech32(empty.operator)
@@ -142,11 +237,11 @@ func TestTallyZeroSharesCountNoStake(t *testing.T) {
 
 // backlogFixture has six dates of network and staking, 2026-11-14 to
 // 2026-11-19, all due and voted for by the one voter with weight, so every
-// one would be approved at its next tally; catchup_interval_hours is 0.
+// one would be approved at its next tally; approval.min_interval is 0.
 func backlogFixture(t *testing.T) (*tallyFixture, []string) {
 	tf := newTallyFixture(t)
 	a := tf.voterWith(t, 1000, 1000)
-	tf.govern(t, func(p *types.Params) { p.CatchupIntervalHours = 0 })
+	tf.govern(t, func(p *types.Params) { p.Approval.MinInterval = 0 })
 	dates := []string{"2026-11-14", "2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19"}
 	// One block after each midnight creates and opens the next date. Nobody
 	// has voted, so 2026-11-14 is tallied and approves nothing.
@@ -178,7 +273,7 @@ func approvedIn(t *testing.T, tf *tallyFixture, typ string, dates []string) int 
 }
 
 // A type approves at most one date per block (D-11, D-13): with
-// catchup_interval_hours 0 a backlog of six fully voted dates takes six
+// approval.min_interval 0 a backlog of six fully voted dates takes six
 // blocks to clear, one date of each type in each, and each block tallies
 // one date of each type. Network and staking each approve a date in the
 // same block.
@@ -268,7 +363,7 @@ func TestTallyLicenseReadsPerBlock(t *testing.T) {
 	setup := func(t *testing.T, license bool) *tallyFixture {
 		tf := newTallyFixture(t)
 		if !license {
-			tf.govern(t, func(p *types.Params) { p.LicenseGroup.Enabled = false })
+			tf.govern(t, func(p *types.Params) { p.Voting.Groups.License.Enabled = false })
 		}
 		for i := 0; i < 3; i++ {
 			v := tf.voterWith(t, 100, 100)

@@ -26,6 +26,8 @@ const (
 	Query_GrantsByScope_FullMethodName          = "/distro.v2.Query/GrantsByScope"
 	Query_Can_FullMethodName                    = "/distro.v2.Query/Can"
 	Query_EmissionSettings_FullMethodName       = "/distro.v2.Query/EmissionSettings"
+	Query_Config_FullMethodName                 = "/distro.v2.Query/Config"
+	Query_TrustedMembers_FullMethodName         = "/distro.v2.Query/TrustedMembers"
 	Query_DistributionType_FullMethodName       = "/distro.v2.Query/DistributionType"
 	Query_DistributionTypes_FullMethodName      = "/distro.v2.Query/DistributionTypes"
 	Query_RewardType_FullMethodName             = "/distro.v2.Query/RewardType"
@@ -71,15 +73,24 @@ type QueryClient interface {
 	Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error)
 	// EmissionSettings queries the emission settings.
 	EmissionSettings(ctx context.Context, in *QueryEmissionSettingsRequest, opts ...grpc.CallOption) (*QueryEmissionSettingsResponse, error)
-	// DistributionType queries one distribution type with its type state: the
-	// pause and the last finalized date.
+	// Config queries the coded configuration in force: the values the app
+	// passed to the keeper when it was built. They are never stored.
+	Config(ctx context.Context, in *QueryConfigRequest, opts ...grpc.CallOption) (*QueryConfigResponse, error)
+	// TrustedMembers queries the trusted group's members and their count
+	// (D-25). The count is the page response's total: given by default, and
+	// on request (count_total) for a first page with a limit.
+	TrustedMembers(ctx context.Context, in *QueryTrustedMembersRequest, opts ...grpc.CallOption) (*QueryTrustedMembersResponse, error)
+	// DistributionType queries one distribution type: its definition from code
+	// (first and last dates, reward types) and its state (the last finalized
+	// date and the pause).
 	DistributionType(ctx context.Context, in *QueryDistributionTypeRequest, opts ...grpc.CallOption) (*QueryDistributionTypeResponse, error)
-	// DistributionTypes queries every distribution type with its type state.
+	// DistributionTypes queries every distribution type defined in code, with
+	// its state.
 	DistributionTypes(ctx context.Context, in *QueryDistributionTypesRequest, opts ...grpc.CallOption) (*QueryDistributionTypesResponse, error)
-	// RewardType queries one reward type.
+	// RewardType queries one reward type as defined in code.
 	RewardType(ctx context.Context, in *QueryRewardTypeRequest, opts ...grpc.CallOption) (*QueryRewardTypeResponse, error)
-	// RewardTypes queries the reward types, optionally of one distribution
-	// type.
+	// RewardTypes queries the reward types defined in code, optionally of one
+	// distribution type.
 	RewardTypes(ctx context.Context, in *QueryRewardTypesRequest, opts ...grpc.CallOption) (*QueryRewardTypesResponse, error)
 	// AlgorithmVersion queries one algorithm version.
 	AlgorithmVersion(ctx context.Context, in *QueryAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionResponse, error)
@@ -196,6 +207,24 @@ func (c *queryClient) Can(ctx context.Context, in *QueryCanRequest, opts ...grpc
 func (c *queryClient) EmissionSettings(ctx context.Context, in *QueryEmissionSettingsRequest, opts ...grpc.CallOption) (*QueryEmissionSettingsResponse, error) {
 	out := new(QueryEmissionSettingsResponse)
 	err := c.cc.Invoke(ctx, Query_EmissionSettings_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Config(ctx context.Context, in *QueryConfigRequest, opts ...grpc.CallOption) (*QueryConfigResponse, error) {
+	out := new(QueryConfigResponse)
+	err := c.cc.Invoke(ctx, Query_Config_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) TrustedMembers(ctx context.Context, in *QueryTrustedMembersRequest, opts ...grpc.CallOption) (*QueryTrustedMembersResponse, error) {
+	out := new(QueryTrustedMembersResponse)
+	err := c.cc.Invoke(ctx, Query_TrustedMembers_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -413,15 +442,24 @@ type QueryServer interface {
 	Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error)
 	// EmissionSettings queries the emission settings.
 	EmissionSettings(context.Context, *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error)
-	// DistributionType queries one distribution type with its type state: the
-	// pause and the last finalized date.
+	// Config queries the coded configuration in force: the values the app
+	// passed to the keeper when it was built. They are never stored.
+	Config(context.Context, *QueryConfigRequest) (*QueryConfigResponse, error)
+	// TrustedMembers queries the trusted group's members and their count
+	// (D-25). The count is the page response's total: given by default, and
+	// on request (count_total) for a first page with a limit.
+	TrustedMembers(context.Context, *QueryTrustedMembersRequest) (*QueryTrustedMembersResponse, error)
+	// DistributionType queries one distribution type: its definition from code
+	// (first and last dates, reward types) and its state (the last finalized
+	// date and the pause).
 	DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error)
-	// DistributionTypes queries every distribution type with its type state.
+	// DistributionTypes queries every distribution type defined in code, with
+	// its state.
 	DistributionTypes(context.Context, *QueryDistributionTypesRequest) (*QueryDistributionTypesResponse, error)
-	// RewardType queries one reward type.
+	// RewardType queries one reward type as defined in code.
 	RewardType(context.Context, *QueryRewardTypeRequest) (*QueryRewardTypeResponse, error)
-	// RewardTypes queries the reward types, optionally of one distribution
-	// type.
+	// RewardTypes queries the reward types defined in code, optionally of one
+	// distribution type.
 	RewardTypes(context.Context, *QueryRewardTypesRequest) (*QueryRewardTypesResponse, error)
 	// AlgorithmVersion queries one algorithm version.
 	AlgorithmVersion(context.Context, *QueryAlgorithmVersionRequest) (*QueryAlgorithmVersionResponse, error)
@@ -498,6 +536,12 @@ func (UnimplementedQueryServer) Can(context.Context, *QueryCanRequest) (*QueryCa
 }
 func (UnimplementedQueryServer) EmissionSettings(context.Context, *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method EmissionSettings not implemented")
+}
+func (UnimplementedQueryServer) Config(context.Context, *QueryConfigRequest) (*QueryConfigResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Config not implemented")
+}
+func (UnimplementedQueryServer) TrustedMembers(context.Context, *QueryTrustedMembersRequest) (*QueryTrustedMembersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TrustedMembers not implemented")
 }
 func (UnimplementedQueryServer) DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DistributionType not implemented")
@@ -697,6 +741,42 @@ func _Query_EmissionSettings_Handler(srv interface{}, ctx context.Context, dec f
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(QueryServer).EmissionSettings(ctx, req.(*QueryEmissionSettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Config_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Config(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Config_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Config(ctx, req.(*QueryConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_TrustedMembers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryTrustedMembersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).TrustedMembers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_TrustedMembers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).TrustedMembers(ctx, req.(*QueryTrustedMembersRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1113,6 +1193,14 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "EmissionSettings",
 			Handler:    _Query_EmissionSettings_Handler,
+		},
+		{
+			MethodName: "Config",
+			Handler:    _Query_Config_Handler,
+		},
+		{
+			MethodName: "TrustedMembers",
+			Handler:    _Query_TrustedMembers_Handler,
 		},
 		{
 			MethodName: "DistributionType",

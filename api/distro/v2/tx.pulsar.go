@@ -4509,32 +4509,74 @@ func (x *fastReflection_MsgRevokeAccessResponse) ProtoMethods() *protoiface.Meth
 	}
 }
 
+var _ protoreflect.List = (*_MsgAddTrustedMembers_2_list)(nil)
+
+type _MsgAddTrustedMembers_2_list struct {
+	list *[]string
+}
+
+func (x *_MsgAddTrustedMembers_2_list) Len() int {
+	if x.list == nil {
+		return 0
+	}
+	return len(*x.list)
+}
+
+func (x *_MsgAddTrustedMembers_2_list) Get(i int) protoreflect.Value {
+	return protoreflect.ValueOfString((*x.list)[i])
+}
+
+func (x *_MsgAddTrustedMembers_2_list) Set(i int, value protoreflect.Value) {
+	valueUnwrapped := value.String()
+	concreteValue := valueUnwrapped
+	(*x.list)[i] = concreteValue
+}
+
+func (x *_MsgAddTrustedMembers_2_list) Append(value protoreflect.Value) {
+	valueUnwrapped := value.String()
+	concreteValue := valueUnwrapped
+	*x.list = append(*x.list, concreteValue)
+}
+
+func (x *_MsgAddTrustedMembers_2_list) AppendMutable() protoreflect.Value {
+	panic(fmt.Errorf("AppendMutable can not be called on message MsgAddTrustedMembers at list field Members as it is not of Message kind"))
+}
+
+func (x *_MsgAddTrustedMembers_2_list) Truncate(n int) {
+	*x.list = (*x.list)[:n]
+}
+
+func (x *_MsgAddTrustedMembers_2_list) NewElement() protoreflect.Value {
+	v := ""
+	return protoreflect.ValueOfString(v)
+}
+
+func (x *_MsgAddTrustedMembers_2_list) IsValid() bool {
+	return x.list != nil
+}
+
 var (
-	md_MsgRegisterDistributionType             protoreflect.MessageDescriptor
-	fd_MsgRegisterDistributionType_authority   protoreflect.FieldDescriptor
-	fd_MsgRegisterDistributionType_id          protoreflect.FieldDescriptor
-	fd_MsgRegisterDistributionType_description protoreflect.FieldDescriptor
-	fd_MsgRegisterDistributionType_start_day   protoreflect.FieldDescriptor
+	md_MsgAddTrustedMembers           protoreflect.MessageDescriptor
+	fd_MsgAddTrustedMembers_authority protoreflect.FieldDescriptor
+	fd_MsgAddTrustedMembers_members   protoreflect.FieldDescriptor
 )
 
 func init() {
 	file_distro_v2_tx_proto_init()
-	md_MsgRegisterDistributionType = File_distro_v2_tx_proto.Messages().ByName("MsgRegisterDistributionType")
-	fd_MsgRegisterDistributionType_authority = md_MsgRegisterDistributionType.Fields().ByName("authority")
-	fd_MsgRegisterDistributionType_id = md_MsgRegisterDistributionType.Fields().ByName("id")
-	fd_MsgRegisterDistributionType_description = md_MsgRegisterDistributionType.Fields().ByName("description")
-	fd_MsgRegisterDistributionType_start_day = md_MsgRegisterDistributionType.Fields().ByName("start_day")
+	md_MsgAddTrustedMembers = File_distro_v2_tx_proto.Messages().ByName("MsgAddTrustedMembers")
+	fd_MsgAddTrustedMembers_authority = md_MsgAddTrustedMembers.Fields().ByName("authority")
+	fd_MsgAddTrustedMembers_members = md_MsgAddTrustedMembers.Fields().ByName("members")
 }
 
-var _ protoreflect.Message = (*fastReflection_MsgRegisterDistributionType)(nil)
+var _ protoreflect.Message = (*fastReflection_MsgAddTrustedMembers)(nil)
 
-type fastReflection_MsgRegisterDistributionType MsgRegisterDistributionType
+type fastReflection_MsgAddTrustedMembers MsgAddTrustedMembers
 
-func (x *MsgRegisterDistributionType) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_MsgRegisterDistributionType)(x)
+func (x *MsgAddTrustedMembers) ProtoReflect() protoreflect.Message {
+	return (*fastReflection_MsgAddTrustedMembers)(x)
 }
 
-func (x *MsgRegisterDistributionType) slowProtoReflect() protoreflect.Message {
+func (x *MsgAddTrustedMembers) slowProtoReflect() protoreflect.Message {
 	mi := &file_distro_v2_tx_proto_msgTypes[10]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4546,43 +4588,43 @@ func (x *MsgRegisterDistributionType) slowProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-var _fastReflection_MsgRegisterDistributionType_messageType fastReflection_MsgRegisterDistributionType_messageType
-var _ protoreflect.MessageType = fastReflection_MsgRegisterDistributionType_messageType{}
+var _fastReflection_MsgAddTrustedMembers_messageType fastReflection_MsgAddTrustedMembers_messageType
+var _ protoreflect.MessageType = fastReflection_MsgAddTrustedMembers_messageType{}
 
-type fastReflection_MsgRegisterDistributionType_messageType struct{}
+type fastReflection_MsgAddTrustedMembers_messageType struct{}
 
-func (x fastReflection_MsgRegisterDistributionType_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_MsgRegisterDistributionType)(nil)
+func (x fastReflection_MsgAddTrustedMembers_messageType) Zero() protoreflect.Message {
+	return (*fastReflection_MsgAddTrustedMembers)(nil)
 }
-func (x fastReflection_MsgRegisterDistributionType_messageType) New() protoreflect.Message {
-	return new(fastReflection_MsgRegisterDistributionType)
+func (x fastReflection_MsgAddTrustedMembers_messageType) New() protoreflect.Message {
+	return new(fastReflection_MsgAddTrustedMembers)
 }
-func (x fastReflection_MsgRegisterDistributionType_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgRegisterDistributionType
+func (x fastReflection_MsgAddTrustedMembers_messageType) Descriptor() protoreflect.MessageDescriptor {
+	return md_MsgAddTrustedMembers
 }
 
 // Descriptor returns message descriptor, which contains only the protobuf
 // type information for the message.
-func (x *fastReflection_MsgRegisterDistributionType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgRegisterDistributionType
+func (x *fastReflection_MsgAddTrustedMembers) Descriptor() protoreflect.MessageDescriptor {
+	return md_MsgAddTrustedMembers
 }
 
 // Type returns the message type, which encapsulates both Go and protobuf
 // type information. If the Go type information is not needed,
 // it is recommended that the message descriptor be used instead.
-func (x *fastReflection_MsgRegisterDistributionType) Type() protoreflect.MessageType {
-	return _fastReflection_MsgRegisterDistributionType_messageType
+func (x *fastReflection_MsgAddTrustedMembers) Type() protoreflect.MessageType {
+	return _fastReflection_MsgAddTrustedMembers_messageType
 }
 
 // New returns a newly allocated and mutable empty message.
-func (x *fastReflection_MsgRegisterDistributionType) New() protoreflect.Message {
-	return new(fastReflection_MsgRegisterDistributionType)
+func (x *fastReflection_MsgAddTrustedMembers) New() protoreflect.Message {
+	return new(fastReflection_MsgAddTrustedMembers)
 }
 
 // Interface unwraps the message reflection interface and
 // returns the underlying ProtoMessage interface.
-func (x *fastReflection_MsgRegisterDistributionType) Interface() protoreflect.ProtoMessage {
-	return (*MsgRegisterDistributionType)(x)
+func (x *fastReflection_MsgAddTrustedMembers) Interface() protoreflect.ProtoMessage {
+	return (*MsgAddTrustedMembers)(x)
 }
 
 // Range iterates over every populated field in an undefined order,
@@ -4590,28 +4632,16 @@ func (x *fastReflection_MsgRegisterDistributionType) Interface() protoreflect.Pr
 // Range returns immediately if f returns false.
 // While iterating, mutating operations may only be performed
 // on the current field descriptor.
-func (x *fastReflection_MsgRegisterDistributionType) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
+func (x *fastReflection_MsgAddTrustedMembers) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
 	if x.Authority != "" {
 		value := protoreflect.ValueOfString(x.Authority)
-		if !f(fd_MsgRegisterDistributionType_authority, value) {
+		if !f(fd_MsgAddTrustedMembers_authority, value) {
 			return
 		}
 	}
-	if x.Id != "" {
-		value := protoreflect.ValueOfString(x.Id)
-		if !f(fd_MsgRegisterDistributionType_id, value) {
-			return
-		}
-	}
-	if x.Description != "" {
-		value := protoreflect.ValueOfString(x.Description)
-		if !f(fd_MsgRegisterDistributionType_description, value) {
-			return
-		}
-	}
-	if x.StartDay != "" {
-		value := protoreflect.ValueOfString(x.StartDay)
-		if !f(fd_MsgRegisterDistributionType_start_day, value) {
+	if len(x.Members) != 0 {
+		value := protoreflect.ValueOfList(&_MsgAddTrustedMembers_2_list{list: &x.Members})
+		if !f(fd_MsgAddTrustedMembers_members, value) {
 			return
 		}
 	}
@@ -4628,21 +4658,17 @@ func (x *fastReflection_MsgRegisterDistributionType) Range(f func(protoreflect.F
 // In other cases (aside from the nullable cases above),
 // a proto3 scalar field is populated if it contains a non-zero value, and
 // a repeated field is populated if it is non-empty.
-func (x *fastReflection_MsgRegisterDistributionType) Has(fd protoreflect.FieldDescriptor) bool {
+func (x *fastReflection_MsgAddTrustedMembers) Has(fd protoreflect.FieldDescriptor) bool {
 	switch fd.FullName() {
-	case "distro.v2.MsgRegisterDistributionType.authority":
+	case "distro.v2.MsgAddTrustedMembers.authority":
 		return x.Authority != ""
-	case "distro.v2.MsgRegisterDistributionType.id":
-		return x.Id != ""
-	case "distro.v2.MsgRegisterDistributionType.description":
-		return x.Description != ""
-	case "distro.v2.MsgRegisterDistributionType.start_day":
-		return x.StartDay != ""
+	case "distro.v2.MsgAddTrustedMembers.members":
+		return len(x.Members) != 0
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterDistributionType"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgAddTrustedMembers"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterDistributionType does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgAddTrustedMembers does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -4652,21 +4678,17 @@ func (x *fastReflection_MsgRegisterDistributionType) Has(fd protoreflect.FieldDe
 // associated with the given field number.
 //
 // Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterDistributionType) Clear(fd protoreflect.FieldDescriptor) {
+func (x *fastReflection_MsgAddTrustedMembers) Clear(fd protoreflect.FieldDescriptor) {
 	switch fd.FullName() {
-	case "distro.v2.MsgRegisterDistributionType.authority":
+	case "distro.v2.MsgAddTrustedMembers.authority":
 		x.Authority = ""
-	case "distro.v2.MsgRegisterDistributionType.id":
-		x.Id = ""
-	case "distro.v2.MsgRegisterDistributionType.description":
-		x.Description = ""
-	case "distro.v2.MsgRegisterDistributionType.start_day":
-		x.StartDay = ""
+	case "distro.v2.MsgAddTrustedMembers.members":
+		x.Members = nil
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterDistributionType"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgAddTrustedMembers"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterDistributionType does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgAddTrustedMembers does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -4676,25 +4698,22 @@ func (x *fastReflection_MsgRegisterDistributionType) Clear(fd protoreflect.Field
 // the default value of a bytes scalar is guaranteed to be a copy.
 // For unpopulated composite types, it returns an empty, read-only view
 // of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_MsgRegisterDistributionType) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_MsgAddTrustedMembers) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
 	switch descriptor.FullName() {
-	case "distro.v2.MsgRegisterDistributionType.authority":
+	case "distro.v2.MsgAddTrustedMembers.authority":
 		value := x.Authority
 		return protoreflect.ValueOfString(value)
-	case "distro.v2.MsgRegisterDistributionType.id":
-		value := x.Id
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.MsgRegisterDistributionType.description":
-		value := x.Description
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.MsgRegisterDistributionType.start_day":
-		value := x.StartDay
-		return protoreflect.ValueOfString(value)
+	case "distro.v2.MsgAddTrustedMembers.members":
+		if len(x.Members) == 0 {
+			return protoreflect.ValueOfList(&_MsgAddTrustedMembers_2_list{})
+		}
+		listValue := &_MsgAddTrustedMembers_2_list{list: &x.Members}
+		return protoreflect.ValueOfList(listValue)
 	default:
 		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterDistributionType"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgAddTrustedMembers"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterDistributionType does not contain field %s", descriptor.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgAddTrustedMembers does not contain field %s", descriptor.FullName()))
 	}
 }
 
@@ -4708,21 +4727,19 @@ func (x *fastReflection_MsgRegisterDistributionType) Get(descriptor protoreflect
 // empty, read-only value, then it panics.
 //
 // Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterDistributionType) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
+func (x *fastReflection_MsgAddTrustedMembers) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
 	switch fd.FullName() {
-	case "distro.v2.MsgRegisterDistributionType.authority":
+	case "distro.v2.MsgAddTrustedMembers.authority":
 		x.Authority = value.Interface().(string)
-	case "distro.v2.MsgRegisterDistributionType.id":
-		x.Id = value.Interface().(string)
-	case "distro.v2.MsgRegisterDistributionType.description":
-		x.Description = value.Interface().(string)
-	case "distro.v2.MsgRegisterDistributionType.start_day":
-		x.StartDay = value.Interface().(string)
+	case "distro.v2.MsgAddTrustedMembers.members":
+		lv := value.List()
+		clv := lv.(*_MsgAddTrustedMembers_2_list)
+		x.Members = *clv.list
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterDistributionType"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgAddTrustedMembers"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterDistributionType does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgAddTrustedMembers does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -4736,52 +4753,49 @@ func (x *fastReflection_MsgRegisterDistributionType) Set(fd protoreflect.FieldDe
 // It panics if the field does not contain a composite type.
 //
 // Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterDistributionType) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_MsgAddTrustedMembers) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
-	case "distro.v2.MsgRegisterDistributionType.authority":
-		panic(fmt.Errorf("field authority of message distro.v2.MsgRegisterDistributionType is not mutable"))
-	case "distro.v2.MsgRegisterDistributionType.id":
-		panic(fmt.Errorf("field id of message distro.v2.MsgRegisterDistributionType is not mutable"))
-	case "distro.v2.MsgRegisterDistributionType.description":
-		panic(fmt.Errorf("field description of message distro.v2.MsgRegisterDistributionType is not mutable"))
-	case "distro.v2.MsgRegisterDistributionType.start_day":
-		panic(fmt.Errorf("field start_day of message distro.v2.MsgRegisterDistributionType is not mutable"))
+	case "distro.v2.MsgAddTrustedMembers.members":
+		if x.Members == nil {
+			x.Members = []string{}
+		}
+		value := &_MsgAddTrustedMembers_2_list{list: &x.Members}
+		return protoreflect.ValueOfList(value)
+	case "distro.v2.MsgAddTrustedMembers.authority":
+		panic(fmt.Errorf("field authority of message distro.v2.MsgAddTrustedMembers is not mutable"))
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterDistributionType"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgAddTrustedMembers"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterDistributionType does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgAddTrustedMembers does not contain field %s", fd.FullName()))
 	}
 }
 
 // NewField returns a new value that is assignable to the field
 // for the given descriptor. For scalars, this returns the default value.
 // For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_MsgRegisterDistributionType) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_MsgAddTrustedMembers) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
-	case "distro.v2.MsgRegisterDistributionType.authority":
+	case "distro.v2.MsgAddTrustedMembers.authority":
 		return protoreflect.ValueOfString("")
-	case "distro.v2.MsgRegisterDistributionType.id":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.MsgRegisterDistributionType.description":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.MsgRegisterDistributionType.start_day":
-		return protoreflect.ValueOfString("")
+	case "distro.v2.MsgAddTrustedMembers.members":
+		list := []string{}
+		return protoreflect.ValueOfList(&_MsgAddTrustedMembers_2_list{list: &list})
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterDistributionType"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgAddTrustedMembers"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterDistributionType does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgAddTrustedMembers does not contain field %s", fd.FullName()))
 	}
 }
 
 // WhichOneof reports which field within the oneof is populated,
 // returning nil if none are populated.
 // It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_MsgRegisterDistributionType) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
+func (x *fastReflection_MsgAddTrustedMembers) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
 	switch d.FullName() {
 	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgRegisterDistributionType", d.FullName()))
+		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgAddTrustedMembers", d.FullName()))
 	}
 	panic("unreachable")
 }
@@ -4789,7 +4803,7 @@ func (x *fastReflection_MsgRegisterDistributionType) WhichOneof(d protoreflect.O
 // GetUnknown retrieves the entire list of unknown fields.
 // The caller may only mutate the contents of the RawFields
 // if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_MsgRegisterDistributionType) GetUnknown() protoreflect.RawFields {
+func (x *fastReflection_MsgAddTrustedMembers) GetUnknown() protoreflect.RawFields {
 	return x.unknownFields
 }
 
@@ -4800,7 +4814,7 @@ func (x *fastReflection_MsgRegisterDistributionType) GetUnknown() protoreflect.R
 // An empty RawFields may be passed to clear the fields.
 //
 // SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterDistributionType) SetUnknown(fields protoreflect.RawFields) {
+func (x *fastReflection_MsgAddTrustedMembers) SetUnknown(fields protoreflect.RawFields) {
 	x.unknownFields = fields
 }
 
@@ -4812,7 +4826,7 @@ func (x *fastReflection_MsgRegisterDistributionType) SetUnknown(fields protorefl
 // message type, but the details are implementation dependent.
 // Validity is not part of the protobuf data model, and may not
 // be preserved in marshaling or other operations.
-func (x *fastReflection_MsgRegisterDistributionType) IsValid() bool {
+func (x *fastReflection_MsgAddTrustedMembers) IsValid() bool {
 	return x != nil
 }
 
@@ -4822,9 +4836,9 @@ func (x *fastReflection_MsgRegisterDistributionType) IsValid() bool {
 // The returned methods type is identical to
 // "google.golang.org/protobuf/runtime/protoiface".Methods.
 // Consult the protoiface package documentation for details.
-func (x *fastReflection_MsgRegisterDistributionType) ProtoMethods() *protoiface.Methods {
+func (x *fastReflection_MsgAddTrustedMembers) ProtoMethods() *protoiface.Methods {
 	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*MsgRegisterDistributionType)
+		x := input.Message.Interface().(*MsgAddTrustedMembers)
 		if x == nil {
 			return protoiface.SizeOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -4840,17 +4854,11 @@ func (x *fastReflection_MsgRegisterDistributionType) ProtoMethods() *protoiface.
 		if l > 0 {
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
-		l = len(x.Id)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.Description)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.StartDay)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
+		if len(x.Members) > 0 {
+			for _, s := range x.Members {
+				l = len(s)
+				n += 1 + l + runtime.Sov(uint64(l))
+			}
 		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
@@ -4862,7 +4870,7 @@ func (x *fastReflection_MsgRegisterDistributionType) ProtoMethods() *protoiface.
 	}
 
 	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*MsgRegisterDistributionType)
+		x := input.Message.Interface().(*MsgAddTrustedMembers)
 		if x == nil {
 			return protoiface.MarshalOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -4881,26 +4889,14 @@ func (x *fastReflection_MsgRegisterDistributionType) ProtoMethods() *protoiface.
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
 		}
-		if len(x.StartDay) > 0 {
-			i -= len(x.StartDay)
-			copy(dAtA[i:], x.StartDay)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.StartDay)))
-			i--
-			dAtA[i] = 0x22
-		}
-		if len(x.Description) > 0 {
-			i -= len(x.Description)
-			copy(dAtA[i:], x.Description)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Description)))
-			i--
-			dAtA[i] = 0x1a
-		}
-		if len(x.Id) > 0 {
-			i -= len(x.Id)
-			copy(dAtA[i:], x.Id)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Id)))
-			i--
-			dAtA[i] = 0x12
+		if len(x.Members) > 0 {
+			for iNdEx := len(x.Members) - 1; iNdEx >= 0; iNdEx-- {
+				i -= len(x.Members[iNdEx])
+				copy(dAtA[i:], x.Members[iNdEx])
+				i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Members[iNdEx])))
+				i--
+				dAtA[i] = 0x12
+			}
 		}
 		if len(x.Authority) > 0 {
 			i -= len(x.Authority)
@@ -4920,7 +4916,7 @@ func (x *fastReflection_MsgRegisterDistributionType) ProtoMethods() *protoiface.
 		}, nil
 	}
 	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*MsgRegisterDistributionType)
+		x := input.Message.Interface().(*MsgAddTrustedMembers)
 		if x == nil {
 			return protoiface.UnmarshalOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -4952,10 +4948,10 @@ func (x *fastReflection_MsgRegisterDistributionType) ProtoMethods() *protoiface.
 			fieldNum := int32(wire >> 3)
 			wireType := int(wire & 0x7)
 			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgRegisterDistributionType: wiretype end group for non-group")
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgAddTrustedMembers: wiretype end group for non-group")
 			}
 			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgRegisterDistributionType: illegal tag %d (wire type %d)", fieldNum, wire)
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgAddTrustedMembers: illegal tag %d (wire type %d)", fieldNum, wire)
 			}
 			switch fieldNum {
 			case 1:
@@ -4992,7 +4988,7 @@ func (x *fastReflection_MsgRegisterDistributionType) ProtoMethods() *protoiface.
 				iNdEx = postIndex
 			case 2:
 				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Members", wireType)
 				}
 				var stringLen uint64
 				for shift := uint(0); ; shift += 7 {
@@ -5020,71 +5016,7 @@ func (x *fastReflection_MsgRegisterDistributionType) ProtoMethods() *protoiface.
 				if postIndex > l {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
 				}
-				x.Id = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 3:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Description", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Description = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 4:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field StartDay", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.StartDay = string(dAtA[iNdEx:postIndex])
+				x.Members = append(x.Members, string(dAtA[iNdEx:postIndex]))
 				iNdEx = postIndex
 			default:
 				iNdEx = preIndex
@@ -5122,23 +5054,23 @@ func (x *fastReflection_MsgRegisterDistributionType) ProtoMethods() *protoiface.
 }
 
 var (
-	md_MsgRegisterDistributionTypeResponse protoreflect.MessageDescriptor
+	md_MsgAddTrustedMembersResponse protoreflect.MessageDescriptor
 )
 
 func init() {
 	file_distro_v2_tx_proto_init()
-	md_MsgRegisterDistributionTypeResponse = File_distro_v2_tx_proto.Messages().ByName("MsgRegisterDistributionTypeResponse")
+	md_MsgAddTrustedMembersResponse = File_distro_v2_tx_proto.Messages().ByName("MsgAddTrustedMembersResponse")
 }
 
-var _ protoreflect.Message = (*fastReflection_MsgRegisterDistributionTypeResponse)(nil)
+var _ protoreflect.Message = (*fastReflection_MsgAddTrustedMembersResponse)(nil)
 
-type fastReflection_MsgRegisterDistributionTypeResponse MsgRegisterDistributionTypeResponse
+type fastReflection_MsgAddTrustedMembersResponse MsgAddTrustedMembersResponse
 
-func (x *MsgRegisterDistributionTypeResponse) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_MsgRegisterDistributionTypeResponse)(x)
+func (x *MsgAddTrustedMembersResponse) ProtoReflect() protoreflect.Message {
+	return (*fastReflection_MsgAddTrustedMembersResponse)(x)
 }
 
-func (x *MsgRegisterDistributionTypeResponse) slowProtoReflect() protoreflect.Message {
+func (x *MsgAddTrustedMembersResponse) slowProtoReflect() protoreflect.Message {
 	mi := &file_distro_v2_tx_proto_msgTypes[11]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5150,43 +5082,43 @@ func (x *MsgRegisterDistributionTypeResponse) slowProtoReflect() protoreflect.Me
 	return mi.MessageOf(x)
 }
 
-var _fastReflection_MsgRegisterDistributionTypeResponse_messageType fastReflection_MsgRegisterDistributionTypeResponse_messageType
-var _ protoreflect.MessageType = fastReflection_MsgRegisterDistributionTypeResponse_messageType{}
+var _fastReflection_MsgAddTrustedMembersResponse_messageType fastReflection_MsgAddTrustedMembersResponse_messageType
+var _ protoreflect.MessageType = fastReflection_MsgAddTrustedMembersResponse_messageType{}
 
-type fastReflection_MsgRegisterDistributionTypeResponse_messageType struct{}
+type fastReflection_MsgAddTrustedMembersResponse_messageType struct{}
 
-func (x fastReflection_MsgRegisterDistributionTypeResponse_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_MsgRegisterDistributionTypeResponse)(nil)
+func (x fastReflection_MsgAddTrustedMembersResponse_messageType) Zero() protoreflect.Message {
+	return (*fastReflection_MsgAddTrustedMembersResponse)(nil)
 }
-func (x fastReflection_MsgRegisterDistributionTypeResponse_messageType) New() protoreflect.Message {
-	return new(fastReflection_MsgRegisterDistributionTypeResponse)
+func (x fastReflection_MsgAddTrustedMembersResponse_messageType) New() protoreflect.Message {
+	return new(fastReflection_MsgAddTrustedMembersResponse)
 }
-func (x fastReflection_MsgRegisterDistributionTypeResponse_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgRegisterDistributionTypeResponse
+func (x fastReflection_MsgAddTrustedMembersResponse_messageType) Descriptor() protoreflect.MessageDescriptor {
+	return md_MsgAddTrustedMembersResponse
 }
 
 // Descriptor returns message descriptor, which contains only the protobuf
 // type information for the message.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgRegisterDistributionTypeResponse
+func (x *fastReflection_MsgAddTrustedMembersResponse) Descriptor() protoreflect.MessageDescriptor {
+	return md_MsgAddTrustedMembersResponse
 }
 
 // Type returns the message type, which encapsulates both Go and protobuf
 // type information. If the Go type information is not needed,
 // it is recommended that the message descriptor be used instead.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) Type() protoreflect.MessageType {
-	return _fastReflection_MsgRegisterDistributionTypeResponse_messageType
+func (x *fastReflection_MsgAddTrustedMembersResponse) Type() protoreflect.MessageType {
+	return _fastReflection_MsgAddTrustedMembersResponse_messageType
 }
 
 // New returns a newly allocated and mutable empty message.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) New() protoreflect.Message {
-	return new(fastReflection_MsgRegisterDistributionTypeResponse)
+func (x *fastReflection_MsgAddTrustedMembersResponse) New() protoreflect.Message {
+	return new(fastReflection_MsgAddTrustedMembersResponse)
 }
 
 // Interface unwraps the message reflection interface and
 // returns the underlying ProtoMessage interface.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) Interface() protoreflect.ProtoMessage {
-	return (*MsgRegisterDistributionTypeResponse)(x)
+func (x *fastReflection_MsgAddTrustedMembersResponse) Interface() protoreflect.ProtoMessage {
+	return (*MsgAddTrustedMembersResponse)(x)
 }
 
 // Range iterates over every populated field in an undefined order,
@@ -5194,7 +5126,7 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) Interface() protore
 // Range returns immediately if f returns false.
 // While iterating, mutating operations may only be performed
 // on the current field descriptor.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
+func (x *fastReflection_MsgAddTrustedMembersResponse) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
 }
 
 // Has reports whether a field is populated.
@@ -5208,13 +5140,13 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) Range(f func(protor
 // In other cases (aside from the nullable cases above),
 // a proto3 scalar field is populated if it contains a non-zero value, and
 // a repeated field is populated if it is non-empty.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) Has(fd protoreflect.FieldDescriptor) bool {
+func (x *fastReflection_MsgAddTrustedMembersResponse) Has(fd protoreflect.FieldDescriptor) bool {
 	switch fd.FullName() {
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterDistributionTypeResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgAddTrustedMembersResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterDistributionTypeResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgAddTrustedMembersResponse does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -5224,13 +5156,13 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) Has(fd protoreflect
 // associated with the given field number.
 //
 // Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) Clear(fd protoreflect.FieldDescriptor) {
+func (x *fastReflection_MsgAddTrustedMembersResponse) Clear(fd protoreflect.FieldDescriptor) {
 	switch fd.FullName() {
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterDistributionTypeResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgAddTrustedMembersResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterDistributionTypeResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgAddTrustedMembersResponse does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -5240,13 +5172,13 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) Clear(fd protorefle
 // the default value of a bytes scalar is guaranteed to be a copy.
 // For unpopulated composite types, it returns an empty, read-only view
 // of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_MsgAddTrustedMembersResponse) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
 	switch descriptor.FullName() {
 	default:
 		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterDistributionTypeResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgAddTrustedMembersResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterDistributionTypeResponse does not contain field %s", descriptor.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgAddTrustedMembersResponse does not contain field %s", descriptor.FullName()))
 	}
 }
 
@@ -5260,13 +5192,13 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) Get(descriptor prot
 // empty, read-only value, then it panics.
 //
 // Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
+func (x *fastReflection_MsgAddTrustedMembersResponse) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
 	switch fd.FullName() {
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterDistributionTypeResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgAddTrustedMembersResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterDistributionTypeResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgAddTrustedMembersResponse does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -5280,36 +5212,36 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) Set(fd protoreflect
 // It panics if the field does not contain a composite type.
 //
 // Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_MsgAddTrustedMembersResponse) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterDistributionTypeResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgAddTrustedMembersResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterDistributionTypeResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgAddTrustedMembersResponse does not contain field %s", fd.FullName()))
 	}
 }
 
 // NewField returns a new value that is assignable to the field
 // for the given descriptor. For scalars, this returns the default value.
 // For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_MsgAddTrustedMembersResponse) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterDistributionTypeResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgAddTrustedMembersResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterDistributionTypeResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgAddTrustedMembersResponse does not contain field %s", fd.FullName()))
 	}
 }
 
 // WhichOneof reports which field within the oneof is populated,
 // returning nil if none are populated.
 // It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
+func (x *fastReflection_MsgAddTrustedMembersResponse) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
 	switch d.FullName() {
 	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgRegisterDistributionTypeResponse", d.FullName()))
+		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgAddTrustedMembersResponse", d.FullName()))
 	}
 	panic("unreachable")
 }
@@ -5317,7 +5249,7 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) WhichOneof(d protor
 // GetUnknown retrieves the entire list of unknown fields.
 // The caller may only mutate the contents of the RawFields
 // if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) GetUnknown() protoreflect.RawFields {
+func (x *fastReflection_MsgAddTrustedMembersResponse) GetUnknown() protoreflect.RawFields {
 	return x.unknownFields
 }
 
@@ -5328,7 +5260,7 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) GetUnknown() protor
 // An empty RawFields may be passed to clear the fields.
 //
 // SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) SetUnknown(fields protoreflect.RawFields) {
+func (x *fastReflection_MsgAddTrustedMembersResponse) SetUnknown(fields protoreflect.RawFields) {
 	x.unknownFields = fields
 }
 
@@ -5340,7 +5272,7 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) SetUnknown(fields p
 // message type, but the details are implementation dependent.
 // Validity is not part of the protobuf data model, and may not
 // be preserved in marshaling or other operations.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) IsValid() bool {
+func (x *fastReflection_MsgAddTrustedMembersResponse) IsValid() bool {
 	return x != nil
 }
 
@@ -5350,9 +5282,9 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) IsValid() bool {
 // The returned methods type is identical to
 // "google.golang.org/protobuf/runtime/protoiface".Methods.
 // Consult the protoiface package documentation for details.
-func (x *fastReflection_MsgRegisterDistributionTypeResponse) ProtoMethods() *protoiface.Methods {
+func (x *fastReflection_MsgAddTrustedMembersResponse) ProtoMethods() *protoiface.Methods {
 	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*MsgRegisterDistributionTypeResponse)
+		x := input.Message.Interface().(*MsgAddTrustedMembersResponse)
 		if x == nil {
 			return protoiface.SizeOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -5374,7 +5306,7 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) ProtoMethods() *pro
 	}
 
 	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*MsgRegisterDistributionTypeResponse)
+		x := input.Message.Interface().(*MsgAddTrustedMembersResponse)
 		if x == nil {
 			return protoiface.MarshalOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -5404,7 +5336,7 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) ProtoMethods() *pro
 		}, nil
 	}
 	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*MsgRegisterDistributionTypeResponse)
+		x := input.Message.Interface().(*MsgAddTrustedMembersResponse)
 		if x == nil {
 			return protoiface.UnmarshalOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -5436,10 +5368,10 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) ProtoMethods() *pro
 			fieldNum := int32(wire >> 3)
 			wireType := int(wire & 0x7)
 			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgRegisterDistributionTypeResponse: wiretype end group for non-group")
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgAddTrustedMembersResponse: wiretype end group for non-group")
 			}
 			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgRegisterDistributionTypeResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgAddTrustedMembersResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 			}
 			switch fieldNum {
 			default:
@@ -5477,30 +5409,74 @@ func (x *fastReflection_MsgRegisterDistributionTypeResponse) ProtoMethods() *pro
 	}
 }
 
+var _ protoreflect.List = (*_MsgRemoveTrustedMembers_2_list)(nil)
+
+type _MsgRemoveTrustedMembers_2_list struct {
+	list *[]string
+}
+
+func (x *_MsgRemoveTrustedMembers_2_list) Len() int {
+	if x.list == nil {
+		return 0
+	}
+	return len(*x.list)
+}
+
+func (x *_MsgRemoveTrustedMembers_2_list) Get(i int) protoreflect.Value {
+	return protoreflect.ValueOfString((*x.list)[i])
+}
+
+func (x *_MsgRemoveTrustedMembers_2_list) Set(i int, value protoreflect.Value) {
+	valueUnwrapped := value.String()
+	concreteValue := valueUnwrapped
+	(*x.list)[i] = concreteValue
+}
+
+func (x *_MsgRemoveTrustedMembers_2_list) Append(value protoreflect.Value) {
+	valueUnwrapped := value.String()
+	concreteValue := valueUnwrapped
+	*x.list = append(*x.list, concreteValue)
+}
+
+func (x *_MsgRemoveTrustedMembers_2_list) AppendMutable() protoreflect.Value {
+	panic(fmt.Errorf("AppendMutable can not be called on message MsgRemoveTrustedMembers at list field Members as it is not of Message kind"))
+}
+
+func (x *_MsgRemoveTrustedMembers_2_list) Truncate(n int) {
+	*x.list = (*x.list)[:n]
+}
+
+func (x *_MsgRemoveTrustedMembers_2_list) NewElement() protoreflect.Value {
+	v := ""
+	return protoreflect.ValueOfString(v)
+}
+
+func (x *_MsgRemoveTrustedMembers_2_list) IsValid() bool {
+	return x.list != nil
+}
+
 var (
-	md_MsgUpdateDistributionType             protoreflect.MessageDescriptor
-	fd_MsgUpdateDistributionType_authority   protoreflect.FieldDescriptor
-	fd_MsgUpdateDistributionType_id          protoreflect.FieldDescriptor
-	fd_MsgUpdateDistributionType_description protoreflect.FieldDescriptor
+	md_MsgRemoveTrustedMembers           protoreflect.MessageDescriptor
+	fd_MsgRemoveTrustedMembers_authority protoreflect.FieldDescriptor
+	fd_MsgRemoveTrustedMembers_members   protoreflect.FieldDescriptor
 )
 
 func init() {
 	file_distro_v2_tx_proto_init()
-	md_MsgUpdateDistributionType = File_distro_v2_tx_proto.Messages().ByName("MsgUpdateDistributionType")
-	fd_MsgUpdateDistributionType_authority = md_MsgUpdateDistributionType.Fields().ByName("authority")
-	fd_MsgUpdateDistributionType_id = md_MsgUpdateDistributionType.Fields().ByName("id")
-	fd_MsgUpdateDistributionType_description = md_MsgUpdateDistributionType.Fields().ByName("description")
+	md_MsgRemoveTrustedMembers = File_distro_v2_tx_proto.Messages().ByName("MsgRemoveTrustedMembers")
+	fd_MsgRemoveTrustedMembers_authority = md_MsgRemoveTrustedMembers.Fields().ByName("authority")
+	fd_MsgRemoveTrustedMembers_members = md_MsgRemoveTrustedMembers.Fields().ByName("members")
 }
 
-var _ protoreflect.Message = (*fastReflection_MsgUpdateDistributionType)(nil)
+var _ protoreflect.Message = (*fastReflection_MsgRemoveTrustedMembers)(nil)
 
-type fastReflection_MsgUpdateDistributionType MsgUpdateDistributionType
+type fastReflection_MsgRemoveTrustedMembers MsgRemoveTrustedMembers
 
-func (x *MsgUpdateDistributionType) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_MsgUpdateDistributionType)(x)
+func (x *MsgRemoveTrustedMembers) ProtoReflect() protoreflect.Message {
+	return (*fastReflection_MsgRemoveTrustedMembers)(x)
 }
 
-func (x *MsgUpdateDistributionType) slowProtoReflect() protoreflect.Message {
+func (x *MsgRemoveTrustedMembers) slowProtoReflect() protoreflect.Message {
 	mi := &file_distro_v2_tx_proto_msgTypes[12]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5512,43 +5488,43 @@ func (x *MsgUpdateDistributionType) slowProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-var _fastReflection_MsgUpdateDistributionType_messageType fastReflection_MsgUpdateDistributionType_messageType
-var _ protoreflect.MessageType = fastReflection_MsgUpdateDistributionType_messageType{}
+var _fastReflection_MsgRemoveTrustedMembers_messageType fastReflection_MsgRemoveTrustedMembers_messageType
+var _ protoreflect.MessageType = fastReflection_MsgRemoveTrustedMembers_messageType{}
 
-type fastReflection_MsgUpdateDistributionType_messageType struct{}
+type fastReflection_MsgRemoveTrustedMembers_messageType struct{}
 
-func (x fastReflection_MsgUpdateDistributionType_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_MsgUpdateDistributionType)(nil)
+func (x fastReflection_MsgRemoveTrustedMembers_messageType) Zero() protoreflect.Message {
+	return (*fastReflection_MsgRemoveTrustedMembers)(nil)
 }
-func (x fastReflection_MsgUpdateDistributionType_messageType) New() protoreflect.Message {
-	return new(fastReflection_MsgUpdateDistributionType)
+func (x fastReflection_MsgRemoveTrustedMembers_messageType) New() protoreflect.Message {
+	return new(fastReflection_MsgRemoveTrustedMembers)
 }
-func (x fastReflection_MsgUpdateDistributionType_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgUpdateDistributionType
+func (x fastReflection_MsgRemoveTrustedMembers_messageType) Descriptor() protoreflect.MessageDescriptor {
+	return md_MsgRemoveTrustedMembers
 }
 
 // Descriptor returns message descriptor, which contains only the protobuf
 // type information for the message.
-func (x *fastReflection_MsgUpdateDistributionType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgUpdateDistributionType
+func (x *fastReflection_MsgRemoveTrustedMembers) Descriptor() protoreflect.MessageDescriptor {
+	return md_MsgRemoveTrustedMembers
 }
 
 // Type returns the message type, which encapsulates both Go and protobuf
 // type information. If the Go type information is not needed,
 // it is recommended that the message descriptor be used instead.
-func (x *fastReflection_MsgUpdateDistributionType) Type() protoreflect.MessageType {
-	return _fastReflection_MsgUpdateDistributionType_messageType
+func (x *fastReflection_MsgRemoveTrustedMembers) Type() protoreflect.MessageType {
+	return _fastReflection_MsgRemoveTrustedMembers_messageType
 }
 
 // New returns a newly allocated and mutable empty message.
-func (x *fastReflection_MsgUpdateDistributionType) New() protoreflect.Message {
-	return new(fastReflection_MsgUpdateDistributionType)
+func (x *fastReflection_MsgRemoveTrustedMembers) New() protoreflect.Message {
+	return new(fastReflection_MsgRemoveTrustedMembers)
 }
 
 // Interface unwraps the message reflection interface and
 // returns the underlying ProtoMessage interface.
-func (x *fastReflection_MsgUpdateDistributionType) Interface() protoreflect.ProtoMessage {
-	return (*MsgUpdateDistributionType)(x)
+func (x *fastReflection_MsgRemoveTrustedMembers) Interface() protoreflect.ProtoMessage {
+	return (*MsgRemoveTrustedMembers)(x)
 }
 
 // Range iterates over every populated field in an undefined order,
@@ -5556,22 +5532,16 @@ func (x *fastReflection_MsgUpdateDistributionType) Interface() protoreflect.Prot
 // Range returns immediately if f returns false.
 // While iterating, mutating operations may only be performed
 // on the current field descriptor.
-func (x *fastReflection_MsgUpdateDistributionType) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
+func (x *fastReflection_MsgRemoveTrustedMembers) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
 	if x.Authority != "" {
 		value := protoreflect.ValueOfString(x.Authority)
-		if !f(fd_MsgUpdateDistributionType_authority, value) {
+		if !f(fd_MsgRemoveTrustedMembers_authority, value) {
 			return
 		}
 	}
-	if x.Id != "" {
-		value := protoreflect.ValueOfString(x.Id)
-		if !f(fd_MsgUpdateDistributionType_id, value) {
-			return
-		}
-	}
-	if x.Description != "" {
-		value := protoreflect.ValueOfString(x.Description)
-		if !f(fd_MsgUpdateDistributionType_description, value) {
+	if len(x.Members) != 0 {
+		value := protoreflect.ValueOfList(&_MsgRemoveTrustedMembers_2_list{list: &x.Members})
+		if !f(fd_MsgRemoveTrustedMembers_members, value) {
 			return
 		}
 	}
@@ -5588,19 +5558,17 @@ func (x *fastReflection_MsgUpdateDistributionType) Range(f func(protoreflect.Fie
 // In other cases (aside from the nullable cases above),
 // a proto3 scalar field is populated if it contains a non-zero value, and
 // a repeated field is populated if it is non-empty.
-func (x *fastReflection_MsgUpdateDistributionType) Has(fd protoreflect.FieldDescriptor) bool {
+func (x *fastReflection_MsgRemoveTrustedMembers) Has(fd protoreflect.FieldDescriptor) bool {
 	switch fd.FullName() {
-	case "distro.v2.MsgUpdateDistributionType.authority":
+	case "distro.v2.MsgRemoveTrustedMembers.authority":
 		return x.Authority != ""
-	case "distro.v2.MsgUpdateDistributionType.id":
-		return x.Id != ""
-	case "distro.v2.MsgUpdateDistributionType.description":
-		return x.Description != ""
+	case "distro.v2.MsgRemoveTrustedMembers.members":
+		return len(x.Members) != 0
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateDistributionType"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRemoveTrustedMembers"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateDistributionType does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgRemoveTrustedMembers does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -5610,19 +5578,17 @@ func (x *fastReflection_MsgUpdateDistributionType) Has(fd protoreflect.FieldDesc
 // associated with the given field number.
 //
 // Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateDistributionType) Clear(fd protoreflect.FieldDescriptor) {
+func (x *fastReflection_MsgRemoveTrustedMembers) Clear(fd protoreflect.FieldDescriptor) {
 	switch fd.FullName() {
-	case "distro.v2.MsgUpdateDistributionType.authority":
+	case "distro.v2.MsgRemoveTrustedMembers.authority":
 		x.Authority = ""
-	case "distro.v2.MsgUpdateDistributionType.id":
-		x.Id = ""
-	case "distro.v2.MsgUpdateDistributionType.description":
-		x.Description = ""
+	case "distro.v2.MsgRemoveTrustedMembers.members":
+		x.Members = nil
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateDistributionType"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRemoveTrustedMembers"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateDistributionType does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgRemoveTrustedMembers does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -5632,22 +5598,22 @@ func (x *fastReflection_MsgUpdateDistributionType) Clear(fd protoreflect.FieldDe
 // the default value of a bytes scalar is guaranteed to be a copy.
 // For unpopulated composite types, it returns an empty, read-only view
 // of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_MsgUpdateDistributionType) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_MsgRemoveTrustedMembers) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
 	switch descriptor.FullName() {
-	case "distro.v2.MsgUpdateDistributionType.authority":
+	case "distro.v2.MsgRemoveTrustedMembers.authority":
 		value := x.Authority
 		return protoreflect.ValueOfString(value)
-	case "distro.v2.MsgUpdateDistributionType.id":
-		value := x.Id
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.MsgUpdateDistributionType.description":
-		value := x.Description
-		return protoreflect.ValueOfString(value)
+	case "distro.v2.MsgRemoveTrustedMembers.members":
+		if len(x.Members) == 0 {
+			return protoreflect.ValueOfList(&_MsgRemoveTrustedMembers_2_list{})
+		}
+		listValue := &_MsgRemoveTrustedMembers_2_list{list: &x.Members}
+		return protoreflect.ValueOfList(listValue)
 	default:
 		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateDistributionType"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRemoveTrustedMembers"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateDistributionType does not contain field %s", descriptor.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgRemoveTrustedMembers does not contain field %s", descriptor.FullName()))
 	}
 }
 
@@ -5661,19 +5627,19 @@ func (x *fastReflection_MsgUpdateDistributionType) Get(descriptor protoreflect.F
 // empty, read-only value, then it panics.
 //
 // Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateDistributionType) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
+func (x *fastReflection_MsgRemoveTrustedMembers) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
 	switch fd.FullName() {
-	case "distro.v2.MsgUpdateDistributionType.authority":
+	case "distro.v2.MsgRemoveTrustedMembers.authority":
 		x.Authority = value.Interface().(string)
-	case "distro.v2.MsgUpdateDistributionType.id":
-		x.Id = value.Interface().(string)
-	case "distro.v2.MsgUpdateDistributionType.description":
-		x.Description = value.Interface().(string)
+	case "distro.v2.MsgRemoveTrustedMembers.members":
+		lv := value.List()
+		clv := lv.(*_MsgRemoveTrustedMembers_2_list)
+		x.Members = *clv.list
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateDistributionType"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRemoveTrustedMembers"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateDistributionType does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgRemoveTrustedMembers does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -5687,48 +5653,49 @@ func (x *fastReflection_MsgUpdateDistributionType) Set(fd protoreflect.FieldDesc
 // It panics if the field does not contain a composite type.
 //
 // Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateDistributionType) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_MsgRemoveTrustedMembers) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
-	case "distro.v2.MsgUpdateDistributionType.authority":
-		panic(fmt.Errorf("field authority of message distro.v2.MsgUpdateDistributionType is not mutable"))
-	case "distro.v2.MsgUpdateDistributionType.id":
-		panic(fmt.Errorf("field id of message distro.v2.MsgUpdateDistributionType is not mutable"))
-	case "distro.v2.MsgUpdateDistributionType.description":
-		panic(fmt.Errorf("field description of message distro.v2.MsgUpdateDistributionType is not mutable"))
+	case "distro.v2.MsgRemoveTrustedMembers.members":
+		if x.Members == nil {
+			x.Members = []string{}
+		}
+		value := &_MsgRemoveTrustedMembers_2_list{list: &x.Members}
+		return protoreflect.ValueOfList(value)
+	case "distro.v2.MsgRemoveTrustedMembers.authority":
+		panic(fmt.Errorf("field authority of message distro.v2.MsgRemoveTrustedMembers is not mutable"))
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateDistributionType"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRemoveTrustedMembers"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateDistributionType does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgRemoveTrustedMembers does not contain field %s", fd.FullName()))
 	}
 }
 
 // NewField returns a new value that is assignable to the field
 // for the given descriptor. For scalars, this returns the default value.
 // For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_MsgUpdateDistributionType) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_MsgRemoveTrustedMembers) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
-	case "distro.v2.MsgUpdateDistributionType.authority":
+	case "distro.v2.MsgRemoveTrustedMembers.authority":
 		return protoreflect.ValueOfString("")
-	case "distro.v2.MsgUpdateDistributionType.id":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.MsgUpdateDistributionType.description":
-		return protoreflect.ValueOfString("")
+	case "distro.v2.MsgRemoveTrustedMembers.members":
+		list := []string{}
+		return protoreflect.ValueOfList(&_MsgRemoveTrustedMembers_2_list{list: &list})
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateDistributionType"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRemoveTrustedMembers"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateDistributionType does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgRemoveTrustedMembers does not contain field %s", fd.FullName()))
 	}
 }
 
 // WhichOneof reports which field within the oneof is populated,
 // returning nil if none are populated.
 // It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_MsgUpdateDistributionType) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
+func (x *fastReflection_MsgRemoveTrustedMembers) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
 	switch d.FullName() {
 	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgUpdateDistributionType", d.FullName()))
+		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgRemoveTrustedMembers", d.FullName()))
 	}
 	panic("unreachable")
 }
@@ -5736,7 +5703,7 @@ func (x *fastReflection_MsgUpdateDistributionType) WhichOneof(d protoreflect.One
 // GetUnknown retrieves the entire list of unknown fields.
 // The caller may only mutate the contents of the RawFields
 // if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_MsgUpdateDistributionType) GetUnknown() protoreflect.RawFields {
+func (x *fastReflection_MsgRemoveTrustedMembers) GetUnknown() protoreflect.RawFields {
 	return x.unknownFields
 }
 
@@ -5747,7 +5714,7 @@ func (x *fastReflection_MsgUpdateDistributionType) GetUnknown() protoreflect.Raw
 // An empty RawFields may be passed to clear the fields.
 //
 // SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateDistributionType) SetUnknown(fields protoreflect.RawFields) {
+func (x *fastReflection_MsgRemoveTrustedMembers) SetUnknown(fields protoreflect.RawFields) {
 	x.unknownFields = fields
 }
 
@@ -5759,7 +5726,7 @@ func (x *fastReflection_MsgUpdateDistributionType) SetUnknown(fields protoreflec
 // message type, but the details are implementation dependent.
 // Validity is not part of the protobuf data model, and may not
 // be preserved in marshaling or other operations.
-func (x *fastReflection_MsgUpdateDistributionType) IsValid() bool {
+func (x *fastReflection_MsgRemoveTrustedMembers) IsValid() bool {
 	return x != nil
 }
 
@@ -5769,9 +5736,9 @@ func (x *fastReflection_MsgUpdateDistributionType) IsValid() bool {
 // The returned methods type is identical to
 // "google.golang.org/protobuf/runtime/protoiface".Methods.
 // Consult the protoiface package documentation for details.
-func (x *fastReflection_MsgUpdateDistributionType) ProtoMethods() *protoiface.Methods {
+func (x *fastReflection_MsgRemoveTrustedMembers) ProtoMethods() *protoiface.Methods {
 	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*MsgUpdateDistributionType)
+		x := input.Message.Interface().(*MsgRemoveTrustedMembers)
 		if x == nil {
 			return protoiface.SizeOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -5787,13 +5754,11 @@ func (x *fastReflection_MsgUpdateDistributionType) ProtoMethods() *protoiface.Me
 		if l > 0 {
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
-		l = len(x.Id)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.Description)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
+		if len(x.Members) > 0 {
+			for _, s := range x.Members {
+				l = len(s)
+				n += 1 + l + runtime.Sov(uint64(l))
+			}
 		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
@@ -5805,7 +5770,7 @@ func (x *fastReflection_MsgUpdateDistributionType) ProtoMethods() *protoiface.Me
 	}
 
 	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*MsgUpdateDistributionType)
+		x := input.Message.Interface().(*MsgRemoveTrustedMembers)
 		if x == nil {
 			return protoiface.MarshalOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -5824,19 +5789,14 @@ func (x *fastReflection_MsgUpdateDistributionType) ProtoMethods() *protoiface.Me
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
 		}
-		if len(x.Description) > 0 {
-			i -= len(x.Description)
-			copy(dAtA[i:], x.Description)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Description)))
-			i--
-			dAtA[i] = 0x1a
-		}
-		if len(x.Id) > 0 {
-			i -= len(x.Id)
-			copy(dAtA[i:], x.Id)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Id)))
-			i--
-			dAtA[i] = 0x12
+		if len(x.Members) > 0 {
+			for iNdEx := len(x.Members) - 1; iNdEx >= 0; iNdEx-- {
+				i -= len(x.Members[iNdEx])
+				copy(dAtA[i:], x.Members[iNdEx])
+				i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Members[iNdEx])))
+				i--
+				dAtA[i] = 0x12
+			}
 		}
 		if len(x.Authority) > 0 {
 			i -= len(x.Authority)
@@ -5856,7 +5816,7 @@ func (x *fastReflection_MsgUpdateDistributionType) ProtoMethods() *protoiface.Me
 		}, nil
 	}
 	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*MsgUpdateDistributionType)
+		x := input.Message.Interface().(*MsgRemoveTrustedMembers)
 		if x == nil {
 			return protoiface.UnmarshalOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -5888,10 +5848,10 @@ func (x *fastReflection_MsgUpdateDistributionType) ProtoMethods() *protoiface.Me
 			fieldNum := int32(wire >> 3)
 			wireType := int(wire & 0x7)
 			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgUpdateDistributionType: wiretype end group for non-group")
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgRemoveTrustedMembers: wiretype end group for non-group")
 			}
 			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgUpdateDistributionType: illegal tag %d (wire type %d)", fieldNum, wire)
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgRemoveTrustedMembers: illegal tag %d (wire type %d)", fieldNum, wire)
 			}
 			switch fieldNum {
 			case 1:
@@ -5928,7 +5888,7 @@ func (x *fastReflection_MsgUpdateDistributionType) ProtoMethods() *protoiface.Me
 				iNdEx = postIndex
 			case 2:
 				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Members", wireType)
 				}
 				var stringLen uint64
 				for shift := uint(0); ; shift += 7 {
@@ -5956,39 +5916,7 @@ func (x *fastReflection_MsgUpdateDistributionType) ProtoMethods() *protoiface.Me
 				if postIndex > l {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
 				}
-				x.Id = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 3:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Description", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Description = string(dAtA[iNdEx:postIndex])
+				x.Members = append(x.Members, string(dAtA[iNdEx:postIndex]))
 				iNdEx = postIndex
 			default:
 				iNdEx = preIndex
@@ -6026,23 +5954,23 @@ func (x *fastReflection_MsgUpdateDistributionType) ProtoMethods() *protoiface.Me
 }
 
 var (
-	md_MsgUpdateDistributionTypeResponse protoreflect.MessageDescriptor
+	md_MsgRemoveTrustedMembersResponse protoreflect.MessageDescriptor
 )
 
 func init() {
 	file_distro_v2_tx_proto_init()
-	md_MsgUpdateDistributionTypeResponse = File_distro_v2_tx_proto.Messages().ByName("MsgUpdateDistributionTypeResponse")
+	md_MsgRemoveTrustedMembersResponse = File_distro_v2_tx_proto.Messages().ByName("MsgRemoveTrustedMembersResponse")
 }
 
-var _ protoreflect.Message = (*fastReflection_MsgUpdateDistributionTypeResponse)(nil)
+var _ protoreflect.Message = (*fastReflection_MsgRemoveTrustedMembersResponse)(nil)
 
-type fastReflection_MsgUpdateDistributionTypeResponse MsgUpdateDistributionTypeResponse
+type fastReflection_MsgRemoveTrustedMembersResponse MsgRemoveTrustedMembersResponse
 
-func (x *MsgUpdateDistributionTypeResponse) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_MsgUpdateDistributionTypeResponse)(x)
+func (x *MsgRemoveTrustedMembersResponse) ProtoReflect() protoreflect.Message {
+	return (*fastReflection_MsgRemoveTrustedMembersResponse)(x)
 }
 
-func (x *MsgUpdateDistributionTypeResponse) slowProtoReflect() protoreflect.Message {
+func (x *MsgRemoveTrustedMembersResponse) slowProtoReflect() protoreflect.Message {
 	mi := &file_distro_v2_tx_proto_msgTypes[13]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -6054,43 +5982,43 @@ func (x *MsgUpdateDistributionTypeResponse) slowProtoReflect() protoreflect.Mess
 	return mi.MessageOf(x)
 }
 
-var _fastReflection_MsgUpdateDistributionTypeResponse_messageType fastReflection_MsgUpdateDistributionTypeResponse_messageType
-var _ protoreflect.MessageType = fastReflection_MsgUpdateDistributionTypeResponse_messageType{}
+var _fastReflection_MsgRemoveTrustedMembersResponse_messageType fastReflection_MsgRemoveTrustedMembersResponse_messageType
+var _ protoreflect.MessageType = fastReflection_MsgRemoveTrustedMembersResponse_messageType{}
 
-type fastReflection_MsgUpdateDistributionTypeResponse_messageType struct{}
+type fastReflection_MsgRemoveTrustedMembersResponse_messageType struct{}
 
-func (x fastReflection_MsgUpdateDistributionTypeResponse_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_MsgUpdateDistributionTypeResponse)(nil)
+func (x fastReflection_MsgRemoveTrustedMembersResponse_messageType) Zero() protoreflect.Message {
+	return (*fastReflection_MsgRemoveTrustedMembersResponse)(nil)
 }
-func (x fastReflection_MsgUpdateDistributionTypeResponse_messageType) New() protoreflect.Message {
-	return new(fastReflection_MsgUpdateDistributionTypeResponse)
+func (x fastReflection_MsgRemoveTrustedMembersResponse_messageType) New() protoreflect.Message {
+	return new(fastReflection_MsgRemoveTrustedMembersResponse)
 }
-func (x fastReflection_MsgUpdateDistributionTypeResponse_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgUpdateDistributionTypeResponse
+func (x fastReflection_MsgRemoveTrustedMembersResponse_messageType) Descriptor() protoreflect.MessageDescriptor {
+	return md_MsgRemoveTrustedMembersResponse
 }
 
 // Descriptor returns message descriptor, which contains only the protobuf
 // type information for the message.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgUpdateDistributionTypeResponse
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) Descriptor() protoreflect.MessageDescriptor {
+	return md_MsgRemoveTrustedMembersResponse
 }
 
 // Type returns the message type, which encapsulates both Go and protobuf
 // type information. If the Go type information is not needed,
 // it is recommended that the message descriptor be used instead.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) Type() protoreflect.MessageType {
-	return _fastReflection_MsgUpdateDistributionTypeResponse_messageType
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) Type() protoreflect.MessageType {
+	return _fastReflection_MsgRemoveTrustedMembersResponse_messageType
 }
 
 // New returns a newly allocated and mutable empty message.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) New() protoreflect.Message {
-	return new(fastReflection_MsgUpdateDistributionTypeResponse)
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) New() protoreflect.Message {
+	return new(fastReflection_MsgRemoveTrustedMembersResponse)
 }
 
 // Interface unwraps the message reflection interface and
 // returns the underlying ProtoMessage interface.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) Interface() protoreflect.ProtoMessage {
-	return (*MsgUpdateDistributionTypeResponse)(x)
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) Interface() protoreflect.ProtoMessage {
+	return (*MsgRemoveTrustedMembersResponse)(x)
 }
 
 // Range iterates over every populated field in an undefined order,
@@ -6098,7 +6026,7 @@ func (x *fastReflection_MsgUpdateDistributionTypeResponse) Interface() protorefl
 // Range returns immediately if f returns false.
 // While iterating, mutating operations may only be performed
 // on the current field descriptor.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
 }
 
 // Has reports whether a field is populated.
@@ -6112,13 +6040,13 @@ func (x *fastReflection_MsgUpdateDistributionTypeResponse) Range(f func(protoref
 // In other cases (aside from the nullable cases above),
 // a proto3 scalar field is populated if it contains a non-zero value, and
 // a repeated field is populated if it is non-empty.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) Has(fd protoreflect.FieldDescriptor) bool {
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) Has(fd protoreflect.FieldDescriptor) bool {
 	switch fd.FullName() {
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateDistributionTypeResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRemoveTrustedMembersResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateDistributionTypeResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgRemoveTrustedMembersResponse does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -6128,13 +6056,13 @@ func (x *fastReflection_MsgUpdateDistributionTypeResponse) Has(fd protoreflect.F
 // associated with the given field number.
 //
 // Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) Clear(fd protoreflect.FieldDescriptor) {
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) Clear(fd protoreflect.FieldDescriptor) {
 	switch fd.FullName() {
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateDistributionTypeResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRemoveTrustedMembersResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateDistributionTypeResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgRemoveTrustedMembersResponse does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -6144,13 +6072,13 @@ func (x *fastReflection_MsgUpdateDistributionTypeResponse) Clear(fd protoreflect
 // the default value of a bytes scalar is guaranteed to be a copy.
 // For unpopulated composite types, it returns an empty, read-only view
 // of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
 	switch descriptor.FullName() {
 	default:
 		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateDistributionTypeResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRemoveTrustedMembersResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateDistributionTypeResponse does not contain field %s", descriptor.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgRemoveTrustedMembersResponse does not contain field %s", descriptor.FullName()))
 	}
 }
 
@@ -6164,13 +6092,13 @@ func (x *fastReflection_MsgUpdateDistributionTypeResponse) Get(descriptor protor
 // empty, read-only value, then it panics.
 //
 // Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
 	switch fd.FullName() {
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateDistributionTypeResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRemoveTrustedMembersResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateDistributionTypeResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgRemoveTrustedMembersResponse does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -6184,36 +6112,36 @@ func (x *fastReflection_MsgUpdateDistributionTypeResponse) Set(fd protoreflect.F
 // It panics if the field does not contain a composite type.
 //
 // Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateDistributionTypeResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRemoveTrustedMembersResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateDistributionTypeResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgRemoveTrustedMembersResponse does not contain field %s", fd.FullName()))
 	}
 }
 
 // NewField returns a new value that is assignable to the field
 // for the given descriptor. For scalars, this returns the default value.
 // For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateDistributionTypeResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRemoveTrustedMembersResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateDistributionTypeResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.MsgRemoveTrustedMembersResponse does not contain field %s", fd.FullName()))
 	}
 }
 
 // WhichOneof reports which field within the oneof is populated,
 // returning nil if none are populated.
 // It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
 	switch d.FullName() {
 	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgUpdateDistributionTypeResponse", d.FullName()))
+		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgRemoveTrustedMembersResponse", d.FullName()))
 	}
 	panic("unreachable")
 }
@@ -6221,7 +6149,7 @@ func (x *fastReflection_MsgUpdateDistributionTypeResponse) WhichOneof(d protoref
 // GetUnknown retrieves the entire list of unknown fields.
 // The caller may only mutate the contents of the RawFields
 // if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) GetUnknown() protoreflect.RawFields {
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) GetUnknown() protoreflect.RawFields {
 	return x.unknownFields
 }
 
@@ -6232,7 +6160,7 @@ func (x *fastReflection_MsgUpdateDistributionTypeResponse) GetUnknown() protoref
 // An empty RawFields may be passed to clear the fields.
 //
 // SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) SetUnknown(fields protoreflect.RawFields) {
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) SetUnknown(fields protoreflect.RawFields) {
 	x.unknownFields = fields
 }
 
@@ -6244,7 +6172,7 @@ func (x *fastReflection_MsgUpdateDistributionTypeResponse) SetUnknown(fields pro
 // message type, but the details are implementation dependent.
 // Validity is not part of the protobuf data model, and may not
 // be preserved in marshaling or other operations.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) IsValid() bool {
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) IsValid() bool {
 	return x != nil
 }
 
@@ -6254,9 +6182,9 @@ func (x *fastReflection_MsgUpdateDistributionTypeResponse) IsValid() bool {
 // The returned methods type is identical to
 // "google.golang.org/protobuf/runtime/protoiface".Methods.
 // Consult the protoiface package documentation for details.
-func (x *fastReflection_MsgUpdateDistributionTypeResponse) ProtoMethods() *protoiface.Methods {
+func (x *fastReflection_MsgRemoveTrustedMembersResponse) ProtoMethods() *protoiface.Methods {
 	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*MsgUpdateDistributionTypeResponse)
+		x := input.Message.Interface().(*MsgRemoveTrustedMembersResponse)
 		if x == nil {
 			return protoiface.SizeOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -6278,7 +6206,7 @@ func (x *fastReflection_MsgUpdateDistributionTypeResponse) ProtoMethods() *proto
 	}
 
 	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*MsgUpdateDistributionTypeResponse)
+		x := input.Message.Interface().(*MsgRemoveTrustedMembersResponse)
 		if x == nil {
 			return protoiface.MarshalOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -6308,7 +6236,7 @@ func (x *fastReflection_MsgUpdateDistributionTypeResponse) ProtoMethods() *proto
 		}, nil
 	}
 	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*MsgUpdateDistributionTypeResponse)
+		x := input.Message.Interface().(*MsgRemoveTrustedMembersResponse)
 		if x == nil {
 			return protoiface.UnmarshalOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -6340,3072 +6268,10 @@ func (x *fastReflection_MsgUpdateDistributionTypeResponse) ProtoMethods() *proto
 			fieldNum := int32(wire >> 3)
 			wireType := int(wire & 0x7)
 			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgUpdateDistributionTypeResponse: wiretype end group for non-group")
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgRemoveTrustedMembersResponse: wiretype end group for non-group")
 			}
 			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgUpdateDistributionTypeResponse: illegal tag %d (wire type %d)", fieldNum, wire)
-			}
-			switch fieldNum {
-			default:
-				iNdEx = preIndex
-				skippy, err := runtime.Skip(dAtA[iNdEx:])
-				if err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				if (skippy < 0) || (iNdEx+skippy) < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if (iNdEx + skippy) > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if !options.DiscardUnknown {
-					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-				}
-				iNdEx += skippy
-			}
-		}
-
-		if iNdEx > l {
-			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-		}
-		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
-	}
-	return &protoiface.Methods{
-		NoUnkeyedLiterals: struct{}{},
-		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
-		Size:              size,
-		Marshal:           marshal,
-		Unmarshal:         unmarshal,
-		Merge:             nil,
-		CheckInitialized:  nil,
-	}
-}
-
-var (
-	md_MsgDisableDistributionType           protoreflect.MessageDescriptor
-	fd_MsgDisableDistributionType_authority protoreflect.FieldDescriptor
-	fd_MsgDisableDistributionType_id        protoreflect.FieldDescriptor
-)
-
-func init() {
-	file_distro_v2_tx_proto_init()
-	md_MsgDisableDistributionType = File_distro_v2_tx_proto.Messages().ByName("MsgDisableDistributionType")
-	fd_MsgDisableDistributionType_authority = md_MsgDisableDistributionType.Fields().ByName("authority")
-	fd_MsgDisableDistributionType_id = md_MsgDisableDistributionType.Fields().ByName("id")
-}
-
-var _ protoreflect.Message = (*fastReflection_MsgDisableDistributionType)(nil)
-
-type fastReflection_MsgDisableDistributionType MsgDisableDistributionType
-
-func (x *MsgDisableDistributionType) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_MsgDisableDistributionType)(x)
-}
-
-func (x *MsgDisableDistributionType) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[14]
-	if protoimpl.UnsafeEnabled && x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-var _fastReflection_MsgDisableDistributionType_messageType fastReflection_MsgDisableDistributionType_messageType
-var _ protoreflect.MessageType = fastReflection_MsgDisableDistributionType_messageType{}
-
-type fastReflection_MsgDisableDistributionType_messageType struct{}
-
-func (x fastReflection_MsgDisableDistributionType_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_MsgDisableDistributionType)(nil)
-}
-func (x fastReflection_MsgDisableDistributionType_messageType) New() protoreflect.Message {
-	return new(fastReflection_MsgDisableDistributionType)
-}
-func (x fastReflection_MsgDisableDistributionType_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgDisableDistributionType
-}
-
-// Descriptor returns message descriptor, which contains only the protobuf
-// type information for the message.
-func (x *fastReflection_MsgDisableDistributionType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgDisableDistributionType
-}
-
-// Type returns the message type, which encapsulates both Go and protobuf
-// type information. If the Go type information is not needed,
-// it is recommended that the message descriptor be used instead.
-func (x *fastReflection_MsgDisableDistributionType) Type() protoreflect.MessageType {
-	return _fastReflection_MsgDisableDistributionType_messageType
-}
-
-// New returns a newly allocated and mutable empty message.
-func (x *fastReflection_MsgDisableDistributionType) New() protoreflect.Message {
-	return new(fastReflection_MsgDisableDistributionType)
-}
-
-// Interface unwraps the message reflection interface and
-// returns the underlying ProtoMessage interface.
-func (x *fastReflection_MsgDisableDistributionType) Interface() protoreflect.ProtoMessage {
-	return (*MsgDisableDistributionType)(x)
-}
-
-// Range iterates over every populated field in an undefined order,
-// calling f for each field descriptor and value encountered.
-// Range returns immediately if f returns false.
-// While iterating, mutating operations may only be performed
-// on the current field descriptor.
-func (x *fastReflection_MsgDisableDistributionType) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
-	if x.Authority != "" {
-		value := protoreflect.ValueOfString(x.Authority)
-		if !f(fd_MsgDisableDistributionType_authority, value) {
-			return
-		}
-	}
-	if x.Id != "" {
-		value := protoreflect.ValueOfString(x.Id)
-		if !f(fd_MsgDisableDistributionType_id, value) {
-			return
-		}
-	}
-}
-
-// Has reports whether a field is populated.
-//
-// Some fields have the property of nullability where it is possible to
-// distinguish between the default value of a field and whether the field
-// was explicitly populated with the default value. Singular message fields,
-// member fields of a oneof, and proto2 scalar fields are nullable. Such
-// fields are populated only if explicitly set.
-//
-// In other cases (aside from the nullable cases above),
-// a proto3 scalar field is populated if it contains a non-zero value, and
-// a repeated field is populated if it is non-empty.
-func (x *fastReflection_MsgDisableDistributionType) Has(fd protoreflect.FieldDescriptor) bool {
-	switch fd.FullName() {
-	case "distro.v2.MsgDisableDistributionType.authority":
-		return x.Authority != ""
-	case "distro.v2.MsgDisableDistributionType.id":
-		return x.Id != ""
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgDisableDistributionType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgDisableDistributionType does not contain field %s", fd.FullName()))
-	}
-}
-
-// Clear clears the field such that a subsequent Has call reports false.
-//
-// Clearing an extension field clears both the extension type and value
-// associated with the given field number.
-//
-// Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgDisableDistributionType) Clear(fd protoreflect.FieldDescriptor) {
-	switch fd.FullName() {
-	case "distro.v2.MsgDisableDistributionType.authority":
-		x.Authority = ""
-	case "distro.v2.MsgDisableDistributionType.id":
-		x.Id = ""
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgDisableDistributionType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgDisableDistributionType does not contain field %s", fd.FullName()))
-	}
-}
-
-// Get retrieves the value for a field.
-//
-// For unpopulated scalars, it returns the default value, where
-// the default value of a bytes scalar is guaranteed to be a copy.
-// For unpopulated composite types, it returns an empty, read-only view
-// of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_MsgDisableDistributionType) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
-	switch descriptor.FullName() {
-	case "distro.v2.MsgDisableDistributionType.authority":
-		value := x.Authority
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.MsgDisableDistributionType.id":
-		value := x.Id
-		return protoreflect.ValueOfString(value)
-	default:
-		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgDisableDistributionType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgDisableDistributionType does not contain field %s", descriptor.FullName()))
-	}
-}
-
-// Set stores the value for a field.
-//
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType.
-// When setting a composite type, it is unspecified whether the stored value
-// aliases the source's memory in any way. If the composite value is an
-// empty, read-only value, then it panics.
-//
-// Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgDisableDistributionType) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
-	switch fd.FullName() {
-	case "distro.v2.MsgDisableDistributionType.authority":
-		x.Authority = value.Interface().(string)
-	case "distro.v2.MsgDisableDistributionType.id":
-		x.Id = value.Interface().(string)
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgDisableDistributionType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgDisableDistributionType does not contain field %s", fd.FullName()))
-	}
-}
-
-// Mutable returns a mutable reference to a composite type.
-//
-// If the field is unpopulated, it may allocate a composite value.
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType
-// if not already stored.
-// It panics if the field does not contain a composite type.
-//
-// Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgDisableDistributionType) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.MsgDisableDistributionType.authority":
-		panic(fmt.Errorf("field authority of message distro.v2.MsgDisableDistributionType is not mutable"))
-	case "distro.v2.MsgDisableDistributionType.id":
-		panic(fmt.Errorf("field id of message distro.v2.MsgDisableDistributionType is not mutable"))
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgDisableDistributionType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgDisableDistributionType does not contain field %s", fd.FullName()))
-	}
-}
-
-// NewField returns a new value that is assignable to the field
-// for the given descriptor. For scalars, this returns the default value.
-// For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_MsgDisableDistributionType) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.MsgDisableDistributionType.authority":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.MsgDisableDistributionType.id":
-		return protoreflect.ValueOfString("")
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgDisableDistributionType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgDisableDistributionType does not contain field %s", fd.FullName()))
-	}
-}
-
-// WhichOneof reports which field within the oneof is populated,
-// returning nil if none are populated.
-// It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_MsgDisableDistributionType) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
-	switch d.FullName() {
-	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgDisableDistributionType", d.FullName()))
-	}
-	panic("unreachable")
-}
-
-// GetUnknown retrieves the entire list of unknown fields.
-// The caller may only mutate the contents of the RawFields
-// if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_MsgDisableDistributionType) GetUnknown() protoreflect.RawFields {
-	return x.unknownFields
-}
-
-// SetUnknown stores an entire list of unknown fields.
-// The raw fields must be syntactically valid according to the wire format.
-// An implementation may panic if this is not the case.
-// Once stored, the caller must not mutate the content of the RawFields.
-// An empty RawFields may be passed to clear the fields.
-//
-// SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgDisableDistributionType) SetUnknown(fields protoreflect.RawFields) {
-	x.unknownFields = fields
-}
-
-// IsValid reports whether the message is valid.
-//
-// An invalid message is an empty, read-only value.
-//
-// An invalid message often corresponds to a nil pointer of the concrete
-// message type, but the details are implementation dependent.
-// Validity is not part of the protobuf data model, and may not
-// be preserved in marshaling or other operations.
-func (x *fastReflection_MsgDisableDistributionType) IsValid() bool {
-	return x != nil
-}
-
-// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
-// This method may return nil.
-//
-// The returned methods type is identical to
-// "google.golang.org/protobuf/runtime/protoiface".Methods.
-// Consult the protoiface package documentation for details.
-func (x *fastReflection_MsgDisableDistributionType) ProtoMethods() *protoiface.Methods {
-	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*MsgDisableDistributionType)
-		if x == nil {
-			return protoiface.SizeOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Size:              0,
-			}
-		}
-		options := runtime.SizeInputToOptions(input)
-		_ = options
-		var n int
-		var l int
-		_ = l
-		l = len(x.Authority)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.Id)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if x.unknownFields != nil {
-			n += len(x.unknownFields)
-		}
-		return protoiface.SizeOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Size:              n,
-		}
-	}
-
-	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*MsgDisableDistributionType)
-		if x == nil {
-			return protoiface.MarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Buf:               input.Buf,
-			}, nil
-		}
-		options := runtime.MarshalInputToOptions(input)
-		_ = options
-		size := options.Size(x)
-		dAtA := make([]byte, size)
-		i := len(dAtA)
-		_ = i
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			i -= len(x.unknownFields)
-			copy(dAtA[i:], x.unknownFields)
-		}
-		if len(x.Id) > 0 {
-			i -= len(x.Id)
-			copy(dAtA[i:], x.Id)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Id)))
-			i--
-			dAtA[i] = 0x12
-		}
-		if len(x.Authority) > 0 {
-			i -= len(x.Authority)
-			copy(dAtA[i:], x.Authority)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Authority)))
-			i--
-			dAtA[i] = 0xa
-		}
-		if input.Buf != nil {
-			input.Buf = append(input.Buf, dAtA...)
-		} else {
-			input.Buf = dAtA
-		}
-		return protoiface.MarshalOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Buf:               input.Buf,
-		}, nil
-	}
-	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*MsgDisableDistributionType)
-		if x == nil {
-			return protoiface.UnmarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Flags:             input.Flags,
-			}, nil
-		}
-		options := runtime.UnmarshalInputToOptions(input)
-		_ = options
-		dAtA := input.Buf
-		l := len(dAtA)
-		iNdEx := 0
-		for iNdEx < l {
-			preIndex := iNdEx
-			var wire uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				wire |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			fieldNum := int32(wire >> 3)
-			wireType := int(wire & 0x7)
-			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgDisableDistributionType: wiretype end group for non-group")
-			}
-			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgDisableDistributionType: illegal tag %d (wire type %d)", fieldNum, wire)
-			}
-			switch fieldNum {
-			case 1:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Authority", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Authority = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 2:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Id = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			default:
-				iNdEx = preIndex
-				skippy, err := runtime.Skip(dAtA[iNdEx:])
-				if err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				if (skippy < 0) || (iNdEx+skippy) < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if (iNdEx + skippy) > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if !options.DiscardUnknown {
-					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-				}
-				iNdEx += skippy
-			}
-		}
-
-		if iNdEx > l {
-			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-		}
-		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
-	}
-	return &protoiface.Methods{
-		NoUnkeyedLiterals: struct{}{},
-		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
-		Size:              size,
-		Marshal:           marshal,
-		Unmarshal:         unmarshal,
-		Merge:             nil,
-		CheckInitialized:  nil,
-	}
-}
-
-var (
-	md_MsgDisableDistributionTypeResponse protoreflect.MessageDescriptor
-)
-
-func init() {
-	file_distro_v2_tx_proto_init()
-	md_MsgDisableDistributionTypeResponse = File_distro_v2_tx_proto.Messages().ByName("MsgDisableDistributionTypeResponse")
-}
-
-var _ protoreflect.Message = (*fastReflection_MsgDisableDistributionTypeResponse)(nil)
-
-type fastReflection_MsgDisableDistributionTypeResponse MsgDisableDistributionTypeResponse
-
-func (x *MsgDisableDistributionTypeResponse) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_MsgDisableDistributionTypeResponse)(x)
-}
-
-func (x *MsgDisableDistributionTypeResponse) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[15]
-	if protoimpl.UnsafeEnabled && x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-var _fastReflection_MsgDisableDistributionTypeResponse_messageType fastReflection_MsgDisableDistributionTypeResponse_messageType
-var _ protoreflect.MessageType = fastReflection_MsgDisableDistributionTypeResponse_messageType{}
-
-type fastReflection_MsgDisableDistributionTypeResponse_messageType struct{}
-
-func (x fastReflection_MsgDisableDistributionTypeResponse_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_MsgDisableDistributionTypeResponse)(nil)
-}
-func (x fastReflection_MsgDisableDistributionTypeResponse_messageType) New() protoreflect.Message {
-	return new(fastReflection_MsgDisableDistributionTypeResponse)
-}
-func (x fastReflection_MsgDisableDistributionTypeResponse_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgDisableDistributionTypeResponse
-}
-
-// Descriptor returns message descriptor, which contains only the protobuf
-// type information for the message.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgDisableDistributionTypeResponse
-}
-
-// Type returns the message type, which encapsulates both Go and protobuf
-// type information. If the Go type information is not needed,
-// it is recommended that the message descriptor be used instead.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) Type() protoreflect.MessageType {
-	return _fastReflection_MsgDisableDistributionTypeResponse_messageType
-}
-
-// New returns a newly allocated and mutable empty message.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) New() protoreflect.Message {
-	return new(fastReflection_MsgDisableDistributionTypeResponse)
-}
-
-// Interface unwraps the message reflection interface and
-// returns the underlying ProtoMessage interface.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) Interface() protoreflect.ProtoMessage {
-	return (*MsgDisableDistributionTypeResponse)(x)
-}
-
-// Range iterates over every populated field in an undefined order,
-// calling f for each field descriptor and value encountered.
-// Range returns immediately if f returns false.
-// While iterating, mutating operations may only be performed
-// on the current field descriptor.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
-}
-
-// Has reports whether a field is populated.
-//
-// Some fields have the property of nullability where it is possible to
-// distinguish between the default value of a field and whether the field
-// was explicitly populated with the default value. Singular message fields,
-// member fields of a oneof, and proto2 scalar fields are nullable. Such
-// fields are populated only if explicitly set.
-//
-// In other cases (aside from the nullable cases above),
-// a proto3 scalar field is populated if it contains a non-zero value, and
-// a repeated field is populated if it is non-empty.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) Has(fd protoreflect.FieldDescriptor) bool {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgDisableDistributionTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgDisableDistributionTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// Clear clears the field such that a subsequent Has call reports false.
-//
-// Clearing an extension field clears both the extension type and value
-// associated with the given field number.
-//
-// Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) Clear(fd protoreflect.FieldDescriptor) {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgDisableDistributionTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgDisableDistributionTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// Get retrieves the value for a field.
-//
-// For unpopulated scalars, it returns the default value, where
-// the default value of a bytes scalar is guaranteed to be a copy.
-// For unpopulated composite types, it returns an empty, read-only view
-// of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
-	switch descriptor.FullName() {
-	default:
-		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgDisableDistributionTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgDisableDistributionTypeResponse does not contain field %s", descriptor.FullName()))
-	}
-}
-
-// Set stores the value for a field.
-//
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType.
-// When setting a composite type, it is unspecified whether the stored value
-// aliases the source's memory in any way. If the composite value is an
-// empty, read-only value, then it panics.
-//
-// Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgDisableDistributionTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgDisableDistributionTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// Mutable returns a mutable reference to a composite type.
-//
-// If the field is unpopulated, it may allocate a composite value.
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType
-// if not already stored.
-// It panics if the field does not contain a composite type.
-//
-// Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgDisableDistributionTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgDisableDistributionTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// NewField returns a new value that is assignable to the field
-// for the given descriptor. For scalars, this returns the default value.
-// For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgDisableDistributionTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgDisableDistributionTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// WhichOneof reports which field within the oneof is populated,
-// returning nil if none are populated.
-// It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
-	switch d.FullName() {
-	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgDisableDistributionTypeResponse", d.FullName()))
-	}
-	panic("unreachable")
-}
-
-// GetUnknown retrieves the entire list of unknown fields.
-// The caller may only mutate the contents of the RawFields
-// if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) GetUnknown() protoreflect.RawFields {
-	return x.unknownFields
-}
-
-// SetUnknown stores an entire list of unknown fields.
-// The raw fields must be syntactically valid according to the wire format.
-// An implementation may panic if this is not the case.
-// Once stored, the caller must not mutate the content of the RawFields.
-// An empty RawFields may be passed to clear the fields.
-//
-// SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) SetUnknown(fields protoreflect.RawFields) {
-	x.unknownFields = fields
-}
-
-// IsValid reports whether the message is valid.
-//
-// An invalid message is an empty, read-only value.
-//
-// An invalid message often corresponds to a nil pointer of the concrete
-// message type, but the details are implementation dependent.
-// Validity is not part of the protobuf data model, and may not
-// be preserved in marshaling or other operations.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) IsValid() bool {
-	return x != nil
-}
-
-// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
-// This method may return nil.
-//
-// The returned methods type is identical to
-// "google.golang.org/protobuf/runtime/protoiface".Methods.
-// Consult the protoiface package documentation for details.
-func (x *fastReflection_MsgDisableDistributionTypeResponse) ProtoMethods() *protoiface.Methods {
-	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*MsgDisableDistributionTypeResponse)
-		if x == nil {
-			return protoiface.SizeOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Size:              0,
-			}
-		}
-		options := runtime.SizeInputToOptions(input)
-		_ = options
-		var n int
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			n += len(x.unknownFields)
-		}
-		return protoiface.SizeOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Size:              n,
-		}
-	}
-
-	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*MsgDisableDistributionTypeResponse)
-		if x == nil {
-			return protoiface.MarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Buf:               input.Buf,
-			}, nil
-		}
-		options := runtime.MarshalInputToOptions(input)
-		_ = options
-		size := options.Size(x)
-		dAtA := make([]byte, size)
-		i := len(dAtA)
-		_ = i
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			i -= len(x.unknownFields)
-			copy(dAtA[i:], x.unknownFields)
-		}
-		if input.Buf != nil {
-			input.Buf = append(input.Buf, dAtA...)
-		} else {
-			input.Buf = dAtA
-		}
-		return protoiface.MarshalOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Buf:               input.Buf,
-		}, nil
-	}
-	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*MsgDisableDistributionTypeResponse)
-		if x == nil {
-			return protoiface.UnmarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Flags:             input.Flags,
-			}, nil
-		}
-		options := runtime.UnmarshalInputToOptions(input)
-		_ = options
-		dAtA := input.Buf
-		l := len(dAtA)
-		iNdEx := 0
-		for iNdEx < l {
-			preIndex := iNdEx
-			var wire uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				wire |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			fieldNum := int32(wire >> 3)
-			wireType := int(wire & 0x7)
-			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgDisableDistributionTypeResponse: wiretype end group for non-group")
-			}
-			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgDisableDistributionTypeResponse: illegal tag %d (wire type %d)", fieldNum, wire)
-			}
-			switch fieldNum {
-			default:
-				iNdEx = preIndex
-				skippy, err := runtime.Skip(dAtA[iNdEx:])
-				if err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				if (skippy < 0) || (iNdEx+skippy) < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if (iNdEx + skippy) > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if !options.DiscardUnknown {
-					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-				}
-				iNdEx += skippy
-			}
-		}
-
-		if iNdEx > l {
-			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-		}
-		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
-	}
-	return &protoiface.Methods{
-		NoUnkeyedLiterals: struct{}{},
-		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
-		Size:              size,
-		Marshal:           marshal,
-		Unmarshal:         unmarshal,
-		Merge:             nil,
-		CheckInitialized:  nil,
-	}
-}
-
-var _ protoreflect.List = (*_MsgRegisterRewardType_5_list)(nil)
-
-type _MsgRegisterRewardType_5_list struct {
-	list *[]*MetadataField
-}
-
-func (x *_MsgRegisterRewardType_5_list) Len() int {
-	if x.list == nil {
-		return 0
-	}
-	return len(*x.list)
-}
-
-func (x *_MsgRegisterRewardType_5_list) Get(i int) protoreflect.Value {
-	return protoreflect.ValueOfMessage((*x.list)[i].ProtoReflect())
-}
-
-func (x *_MsgRegisterRewardType_5_list) Set(i int, value protoreflect.Value) {
-	valueUnwrapped := value.Message()
-	concreteValue := valueUnwrapped.Interface().(*MetadataField)
-	(*x.list)[i] = concreteValue
-}
-
-func (x *_MsgRegisterRewardType_5_list) Append(value protoreflect.Value) {
-	valueUnwrapped := value.Message()
-	concreteValue := valueUnwrapped.Interface().(*MetadataField)
-	*x.list = append(*x.list, concreteValue)
-}
-
-func (x *_MsgRegisterRewardType_5_list) AppendMutable() protoreflect.Value {
-	v := new(MetadataField)
-	*x.list = append(*x.list, v)
-	return protoreflect.ValueOfMessage(v.ProtoReflect())
-}
-
-func (x *_MsgRegisterRewardType_5_list) Truncate(n int) {
-	for i := n; i < len(*x.list); i++ {
-		(*x.list)[i] = nil
-	}
-	*x.list = (*x.list)[:n]
-}
-
-func (x *_MsgRegisterRewardType_5_list) NewElement() protoreflect.Value {
-	v := new(MetadataField)
-	return protoreflect.ValueOfMessage(v.ProtoReflect())
-}
-
-func (x *_MsgRegisterRewardType_5_list) IsValid() bool {
-	return x.list != nil
-}
-
-var (
-	md_MsgRegisterRewardType                   protoreflect.MessageDescriptor
-	fd_MsgRegisterRewardType_authority         protoreflect.FieldDescriptor
-	fd_MsgRegisterRewardType_id                protoreflect.FieldDescriptor
-	fd_MsgRegisterRewardType_distribution_type protoreflect.FieldDescriptor
-	fd_MsgRegisterRewardType_description       protoreflect.FieldDescriptor
-	fd_MsgRegisterRewardType_metadata_fields   protoreflect.FieldDescriptor
-	fd_MsgRegisterRewardType_claim_rule        protoreflect.FieldDescriptor
-)
-
-func init() {
-	file_distro_v2_tx_proto_init()
-	md_MsgRegisterRewardType = File_distro_v2_tx_proto.Messages().ByName("MsgRegisterRewardType")
-	fd_MsgRegisterRewardType_authority = md_MsgRegisterRewardType.Fields().ByName("authority")
-	fd_MsgRegisterRewardType_id = md_MsgRegisterRewardType.Fields().ByName("id")
-	fd_MsgRegisterRewardType_distribution_type = md_MsgRegisterRewardType.Fields().ByName("distribution_type")
-	fd_MsgRegisterRewardType_description = md_MsgRegisterRewardType.Fields().ByName("description")
-	fd_MsgRegisterRewardType_metadata_fields = md_MsgRegisterRewardType.Fields().ByName("metadata_fields")
-	fd_MsgRegisterRewardType_claim_rule = md_MsgRegisterRewardType.Fields().ByName("claim_rule")
-}
-
-var _ protoreflect.Message = (*fastReflection_MsgRegisterRewardType)(nil)
-
-type fastReflection_MsgRegisterRewardType MsgRegisterRewardType
-
-func (x *MsgRegisterRewardType) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_MsgRegisterRewardType)(x)
-}
-
-func (x *MsgRegisterRewardType) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[16]
-	if protoimpl.UnsafeEnabled && x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-var _fastReflection_MsgRegisterRewardType_messageType fastReflection_MsgRegisterRewardType_messageType
-var _ protoreflect.MessageType = fastReflection_MsgRegisterRewardType_messageType{}
-
-type fastReflection_MsgRegisterRewardType_messageType struct{}
-
-func (x fastReflection_MsgRegisterRewardType_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_MsgRegisterRewardType)(nil)
-}
-func (x fastReflection_MsgRegisterRewardType_messageType) New() protoreflect.Message {
-	return new(fastReflection_MsgRegisterRewardType)
-}
-func (x fastReflection_MsgRegisterRewardType_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgRegisterRewardType
-}
-
-// Descriptor returns message descriptor, which contains only the protobuf
-// type information for the message.
-func (x *fastReflection_MsgRegisterRewardType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgRegisterRewardType
-}
-
-// Type returns the message type, which encapsulates both Go and protobuf
-// type information. If the Go type information is not needed,
-// it is recommended that the message descriptor be used instead.
-func (x *fastReflection_MsgRegisterRewardType) Type() protoreflect.MessageType {
-	return _fastReflection_MsgRegisterRewardType_messageType
-}
-
-// New returns a newly allocated and mutable empty message.
-func (x *fastReflection_MsgRegisterRewardType) New() protoreflect.Message {
-	return new(fastReflection_MsgRegisterRewardType)
-}
-
-// Interface unwraps the message reflection interface and
-// returns the underlying ProtoMessage interface.
-func (x *fastReflection_MsgRegisterRewardType) Interface() protoreflect.ProtoMessage {
-	return (*MsgRegisterRewardType)(x)
-}
-
-// Range iterates over every populated field in an undefined order,
-// calling f for each field descriptor and value encountered.
-// Range returns immediately if f returns false.
-// While iterating, mutating operations may only be performed
-// on the current field descriptor.
-func (x *fastReflection_MsgRegisterRewardType) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
-	if x.Authority != "" {
-		value := protoreflect.ValueOfString(x.Authority)
-		if !f(fd_MsgRegisterRewardType_authority, value) {
-			return
-		}
-	}
-	if x.Id != "" {
-		value := protoreflect.ValueOfString(x.Id)
-		if !f(fd_MsgRegisterRewardType_id, value) {
-			return
-		}
-	}
-	if x.DistributionType != "" {
-		value := protoreflect.ValueOfString(x.DistributionType)
-		if !f(fd_MsgRegisterRewardType_distribution_type, value) {
-			return
-		}
-	}
-	if x.Description != "" {
-		value := protoreflect.ValueOfString(x.Description)
-		if !f(fd_MsgRegisterRewardType_description, value) {
-			return
-		}
-	}
-	if len(x.MetadataFields) != 0 {
-		value := protoreflect.ValueOfList(&_MsgRegisterRewardType_5_list{list: &x.MetadataFields})
-		if !f(fd_MsgRegisterRewardType_metadata_fields, value) {
-			return
-		}
-	}
-	if x.ClaimRule != nil {
-		value := protoreflect.ValueOfMessage(x.ClaimRule.ProtoReflect())
-		if !f(fd_MsgRegisterRewardType_claim_rule, value) {
-			return
-		}
-	}
-}
-
-// Has reports whether a field is populated.
-//
-// Some fields have the property of nullability where it is possible to
-// distinguish between the default value of a field and whether the field
-// was explicitly populated with the default value. Singular message fields,
-// member fields of a oneof, and proto2 scalar fields are nullable. Such
-// fields are populated only if explicitly set.
-//
-// In other cases (aside from the nullable cases above),
-// a proto3 scalar field is populated if it contains a non-zero value, and
-// a repeated field is populated if it is non-empty.
-func (x *fastReflection_MsgRegisterRewardType) Has(fd protoreflect.FieldDescriptor) bool {
-	switch fd.FullName() {
-	case "distro.v2.MsgRegisterRewardType.authority":
-		return x.Authority != ""
-	case "distro.v2.MsgRegisterRewardType.id":
-		return x.Id != ""
-	case "distro.v2.MsgRegisterRewardType.distribution_type":
-		return x.DistributionType != ""
-	case "distro.v2.MsgRegisterRewardType.description":
-		return x.Description != ""
-	case "distro.v2.MsgRegisterRewardType.metadata_fields":
-		return len(x.MetadataFields) != 0
-	case "distro.v2.MsgRegisterRewardType.claim_rule":
-		return x.ClaimRule != nil
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterRewardType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterRewardType does not contain field %s", fd.FullName()))
-	}
-}
-
-// Clear clears the field such that a subsequent Has call reports false.
-//
-// Clearing an extension field clears both the extension type and value
-// associated with the given field number.
-//
-// Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterRewardType) Clear(fd protoreflect.FieldDescriptor) {
-	switch fd.FullName() {
-	case "distro.v2.MsgRegisterRewardType.authority":
-		x.Authority = ""
-	case "distro.v2.MsgRegisterRewardType.id":
-		x.Id = ""
-	case "distro.v2.MsgRegisterRewardType.distribution_type":
-		x.DistributionType = ""
-	case "distro.v2.MsgRegisterRewardType.description":
-		x.Description = ""
-	case "distro.v2.MsgRegisterRewardType.metadata_fields":
-		x.MetadataFields = nil
-	case "distro.v2.MsgRegisterRewardType.claim_rule":
-		x.ClaimRule = nil
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterRewardType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterRewardType does not contain field %s", fd.FullName()))
-	}
-}
-
-// Get retrieves the value for a field.
-//
-// For unpopulated scalars, it returns the default value, where
-// the default value of a bytes scalar is guaranteed to be a copy.
-// For unpopulated composite types, it returns an empty, read-only view
-// of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_MsgRegisterRewardType) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
-	switch descriptor.FullName() {
-	case "distro.v2.MsgRegisterRewardType.authority":
-		value := x.Authority
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.MsgRegisterRewardType.id":
-		value := x.Id
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.MsgRegisterRewardType.distribution_type":
-		value := x.DistributionType
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.MsgRegisterRewardType.description":
-		value := x.Description
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.MsgRegisterRewardType.metadata_fields":
-		if len(x.MetadataFields) == 0 {
-			return protoreflect.ValueOfList(&_MsgRegisterRewardType_5_list{})
-		}
-		listValue := &_MsgRegisterRewardType_5_list{list: &x.MetadataFields}
-		return protoreflect.ValueOfList(listValue)
-	case "distro.v2.MsgRegisterRewardType.claim_rule":
-		value := x.ClaimRule
-		return protoreflect.ValueOfMessage(value.ProtoReflect())
-	default:
-		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterRewardType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterRewardType does not contain field %s", descriptor.FullName()))
-	}
-}
-
-// Set stores the value for a field.
-//
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType.
-// When setting a composite type, it is unspecified whether the stored value
-// aliases the source's memory in any way. If the composite value is an
-// empty, read-only value, then it panics.
-//
-// Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterRewardType) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
-	switch fd.FullName() {
-	case "distro.v2.MsgRegisterRewardType.authority":
-		x.Authority = value.Interface().(string)
-	case "distro.v2.MsgRegisterRewardType.id":
-		x.Id = value.Interface().(string)
-	case "distro.v2.MsgRegisterRewardType.distribution_type":
-		x.DistributionType = value.Interface().(string)
-	case "distro.v2.MsgRegisterRewardType.description":
-		x.Description = value.Interface().(string)
-	case "distro.v2.MsgRegisterRewardType.metadata_fields":
-		lv := value.List()
-		clv := lv.(*_MsgRegisterRewardType_5_list)
-		x.MetadataFields = *clv.list
-	case "distro.v2.MsgRegisterRewardType.claim_rule":
-		x.ClaimRule = value.Message().Interface().(*ClaimRule)
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterRewardType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterRewardType does not contain field %s", fd.FullName()))
-	}
-}
-
-// Mutable returns a mutable reference to a composite type.
-//
-// If the field is unpopulated, it may allocate a composite value.
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType
-// if not already stored.
-// It panics if the field does not contain a composite type.
-//
-// Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterRewardType) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.MsgRegisterRewardType.metadata_fields":
-		if x.MetadataFields == nil {
-			x.MetadataFields = []*MetadataField{}
-		}
-		value := &_MsgRegisterRewardType_5_list{list: &x.MetadataFields}
-		return protoreflect.ValueOfList(value)
-	case "distro.v2.MsgRegisterRewardType.claim_rule":
-		if x.ClaimRule == nil {
-			x.ClaimRule = new(ClaimRule)
-		}
-		return protoreflect.ValueOfMessage(x.ClaimRule.ProtoReflect())
-	case "distro.v2.MsgRegisterRewardType.authority":
-		panic(fmt.Errorf("field authority of message distro.v2.MsgRegisterRewardType is not mutable"))
-	case "distro.v2.MsgRegisterRewardType.id":
-		panic(fmt.Errorf("field id of message distro.v2.MsgRegisterRewardType is not mutable"))
-	case "distro.v2.MsgRegisterRewardType.distribution_type":
-		panic(fmt.Errorf("field distribution_type of message distro.v2.MsgRegisterRewardType is not mutable"))
-	case "distro.v2.MsgRegisterRewardType.description":
-		panic(fmt.Errorf("field description of message distro.v2.MsgRegisterRewardType is not mutable"))
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterRewardType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterRewardType does not contain field %s", fd.FullName()))
-	}
-}
-
-// NewField returns a new value that is assignable to the field
-// for the given descriptor. For scalars, this returns the default value.
-// For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_MsgRegisterRewardType) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.MsgRegisterRewardType.authority":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.MsgRegisterRewardType.id":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.MsgRegisterRewardType.distribution_type":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.MsgRegisterRewardType.description":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.MsgRegisterRewardType.metadata_fields":
-		list := []*MetadataField{}
-		return protoreflect.ValueOfList(&_MsgRegisterRewardType_5_list{list: &list})
-	case "distro.v2.MsgRegisterRewardType.claim_rule":
-		m := new(ClaimRule)
-		return protoreflect.ValueOfMessage(m.ProtoReflect())
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterRewardType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterRewardType does not contain field %s", fd.FullName()))
-	}
-}
-
-// WhichOneof reports which field within the oneof is populated,
-// returning nil if none are populated.
-// It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_MsgRegisterRewardType) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
-	switch d.FullName() {
-	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgRegisterRewardType", d.FullName()))
-	}
-	panic("unreachable")
-}
-
-// GetUnknown retrieves the entire list of unknown fields.
-// The caller may only mutate the contents of the RawFields
-// if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_MsgRegisterRewardType) GetUnknown() protoreflect.RawFields {
-	return x.unknownFields
-}
-
-// SetUnknown stores an entire list of unknown fields.
-// The raw fields must be syntactically valid according to the wire format.
-// An implementation may panic if this is not the case.
-// Once stored, the caller must not mutate the content of the RawFields.
-// An empty RawFields may be passed to clear the fields.
-//
-// SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterRewardType) SetUnknown(fields protoreflect.RawFields) {
-	x.unknownFields = fields
-}
-
-// IsValid reports whether the message is valid.
-//
-// An invalid message is an empty, read-only value.
-//
-// An invalid message often corresponds to a nil pointer of the concrete
-// message type, but the details are implementation dependent.
-// Validity is not part of the protobuf data model, and may not
-// be preserved in marshaling or other operations.
-func (x *fastReflection_MsgRegisterRewardType) IsValid() bool {
-	return x != nil
-}
-
-// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
-// This method may return nil.
-//
-// The returned methods type is identical to
-// "google.golang.org/protobuf/runtime/protoiface".Methods.
-// Consult the protoiface package documentation for details.
-func (x *fastReflection_MsgRegisterRewardType) ProtoMethods() *protoiface.Methods {
-	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*MsgRegisterRewardType)
-		if x == nil {
-			return protoiface.SizeOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Size:              0,
-			}
-		}
-		options := runtime.SizeInputToOptions(input)
-		_ = options
-		var n int
-		var l int
-		_ = l
-		l = len(x.Authority)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.Id)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.DistributionType)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.Description)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if len(x.MetadataFields) > 0 {
-			for _, e := range x.MetadataFields {
-				l = options.Size(e)
-				n += 1 + l + runtime.Sov(uint64(l))
-			}
-		}
-		if x.ClaimRule != nil {
-			l = options.Size(x.ClaimRule)
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if x.unknownFields != nil {
-			n += len(x.unknownFields)
-		}
-		return protoiface.SizeOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Size:              n,
-		}
-	}
-
-	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*MsgRegisterRewardType)
-		if x == nil {
-			return protoiface.MarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Buf:               input.Buf,
-			}, nil
-		}
-		options := runtime.MarshalInputToOptions(input)
-		_ = options
-		size := options.Size(x)
-		dAtA := make([]byte, size)
-		i := len(dAtA)
-		_ = i
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			i -= len(x.unknownFields)
-			copy(dAtA[i:], x.unknownFields)
-		}
-		if x.ClaimRule != nil {
-			encoded, err := options.Marshal(x.ClaimRule)
-			if err != nil {
-				return protoiface.MarshalOutput{
-					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-					Buf:               input.Buf,
-				}, err
-			}
-			i -= len(encoded)
-			copy(dAtA[i:], encoded)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
-			i--
-			dAtA[i] = 0x32
-		}
-		if len(x.MetadataFields) > 0 {
-			for iNdEx := len(x.MetadataFields) - 1; iNdEx >= 0; iNdEx-- {
-				encoded, err := options.Marshal(x.MetadataFields[iNdEx])
-				if err != nil {
-					return protoiface.MarshalOutput{
-						NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-						Buf:               input.Buf,
-					}, err
-				}
-				i -= len(encoded)
-				copy(dAtA[i:], encoded)
-				i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
-				i--
-				dAtA[i] = 0x2a
-			}
-		}
-		if len(x.Description) > 0 {
-			i -= len(x.Description)
-			copy(dAtA[i:], x.Description)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Description)))
-			i--
-			dAtA[i] = 0x22
-		}
-		if len(x.DistributionType) > 0 {
-			i -= len(x.DistributionType)
-			copy(dAtA[i:], x.DistributionType)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.DistributionType)))
-			i--
-			dAtA[i] = 0x1a
-		}
-		if len(x.Id) > 0 {
-			i -= len(x.Id)
-			copy(dAtA[i:], x.Id)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Id)))
-			i--
-			dAtA[i] = 0x12
-		}
-		if len(x.Authority) > 0 {
-			i -= len(x.Authority)
-			copy(dAtA[i:], x.Authority)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Authority)))
-			i--
-			dAtA[i] = 0xa
-		}
-		if input.Buf != nil {
-			input.Buf = append(input.Buf, dAtA...)
-		} else {
-			input.Buf = dAtA
-		}
-		return protoiface.MarshalOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Buf:               input.Buf,
-		}, nil
-	}
-	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*MsgRegisterRewardType)
-		if x == nil {
-			return protoiface.UnmarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Flags:             input.Flags,
-			}, nil
-		}
-		options := runtime.UnmarshalInputToOptions(input)
-		_ = options
-		dAtA := input.Buf
-		l := len(dAtA)
-		iNdEx := 0
-		for iNdEx < l {
-			preIndex := iNdEx
-			var wire uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				wire |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			fieldNum := int32(wire >> 3)
-			wireType := int(wire & 0x7)
-			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgRegisterRewardType: wiretype end group for non-group")
-			}
-			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgRegisterRewardType: illegal tag %d (wire type %d)", fieldNum, wire)
-			}
-			switch fieldNum {
-			case 1:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Authority", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Authority = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 2:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Id = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 3:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field DistributionType", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.DistributionType = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 4:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Description", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Description = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 5:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MetadataFields", wireType)
-				}
-				var msglen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					msglen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if msglen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + msglen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.MetadataFields = append(x.MetadataFields, &MetadataField{})
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.MetadataFields[len(x.MetadataFields)-1]); err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				iNdEx = postIndex
-			case 6:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ClaimRule", wireType)
-				}
-				var msglen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					msglen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if msglen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + msglen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if x.ClaimRule == nil {
-					x.ClaimRule = &ClaimRule{}
-				}
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.ClaimRule); err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				iNdEx = postIndex
-			default:
-				iNdEx = preIndex
-				skippy, err := runtime.Skip(dAtA[iNdEx:])
-				if err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				if (skippy < 0) || (iNdEx+skippy) < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if (iNdEx + skippy) > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if !options.DiscardUnknown {
-					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-				}
-				iNdEx += skippy
-			}
-		}
-
-		if iNdEx > l {
-			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-		}
-		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
-	}
-	return &protoiface.Methods{
-		NoUnkeyedLiterals: struct{}{},
-		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
-		Size:              size,
-		Marshal:           marshal,
-		Unmarshal:         unmarshal,
-		Merge:             nil,
-		CheckInitialized:  nil,
-	}
-}
-
-var (
-	md_MsgRegisterRewardTypeResponse protoreflect.MessageDescriptor
-)
-
-func init() {
-	file_distro_v2_tx_proto_init()
-	md_MsgRegisterRewardTypeResponse = File_distro_v2_tx_proto.Messages().ByName("MsgRegisterRewardTypeResponse")
-}
-
-var _ protoreflect.Message = (*fastReflection_MsgRegisterRewardTypeResponse)(nil)
-
-type fastReflection_MsgRegisterRewardTypeResponse MsgRegisterRewardTypeResponse
-
-func (x *MsgRegisterRewardTypeResponse) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_MsgRegisterRewardTypeResponse)(x)
-}
-
-func (x *MsgRegisterRewardTypeResponse) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[17]
-	if protoimpl.UnsafeEnabled && x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-var _fastReflection_MsgRegisterRewardTypeResponse_messageType fastReflection_MsgRegisterRewardTypeResponse_messageType
-var _ protoreflect.MessageType = fastReflection_MsgRegisterRewardTypeResponse_messageType{}
-
-type fastReflection_MsgRegisterRewardTypeResponse_messageType struct{}
-
-func (x fastReflection_MsgRegisterRewardTypeResponse_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_MsgRegisterRewardTypeResponse)(nil)
-}
-func (x fastReflection_MsgRegisterRewardTypeResponse_messageType) New() protoreflect.Message {
-	return new(fastReflection_MsgRegisterRewardTypeResponse)
-}
-func (x fastReflection_MsgRegisterRewardTypeResponse_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgRegisterRewardTypeResponse
-}
-
-// Descriptor returns message descriptor, which contains only the protobuf
-// type information for the message.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgRegisterRewardTypeResponse
-}
-
-// Type returns the message type, which encapsulates both Go and protobuf
-// type information. If the Go type information is not needed,
-// it is recommended that the message descriptor be used instead.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) Type() protoreflect.MessageType {
-	return _fastReflection_MsgRegisterRewardTypeResponse_messageType
-}
-
-// New returns a newly allocated and mutable empty message.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) New() protoreflect.Message {
-	return new(fastReflection_MsgRegisterRewardTypeResponse)
-}
-
-// Interface unwraps the message reflection interface and
-// returns the underlying ProtoMessage interface.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) Interface() protoreflect.ProtoMessage {
-	return (*MsgRegisterRewardTypeResponse)(x)
-}
-
-// Range iterates over every populated field in an undefined order,
-// calling f for each field descriptor and value encountered.
-// Range returns immediately if f returns false.
-// While iterating, mutating operations may only be performed
-// on the current field descriptor.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
-}
-
-// Has reports whether a field is populated.
-//
-// Some fields have the property of nullability where it is possible to
-// distinguish between the default value of a field and whether the field
-// was explicitly populated with the default value. Singular message fields,
-// member fields of a oneof, and proto2 scalar fields are nullable. Such
-// fields are populated only if explicitly set.
-//
-// In other cases (aside from the nullable cases above),
-// a proto3 scalar field is populated if it contains a non-zero value, and
-// a repeated field is populated if it is non-empty.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) Has(fd protoreflect.FieldDescriptor) bool {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterRewardTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterRewardTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// Clear clears the field such that a subsequent Has call reports false.
-//
-// Clearing an extension field clears both the extension type and value
-// associated with the given field number.
-//
-// Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) Clear(fd protoreflect.FieldDescriptor) {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterRewardTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterRewardTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// Get retrieves the value for a field.
-//
-// For unpopulated scalars, it returns the default value, where
-// the default value of a bytes scalar is guaranteed to be a copy.
-// For unpopulated composite types, it returns an empty, read-only view
-// of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
-	switch descriptor.FullName() {
-	default:
-		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterRewardTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterRewardTypeResponse does not contain field %s", descriptor.FullName()))
-	}
-}
-
-// Set stores the value for a field.
-//
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType.
-// When setting a composite type, it is unspecified whether the stored value
-// aliases the source's memory in any way. If the composite value is an
-// empty, read-only value, then it panics.
-//
-// Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterRewardTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterRewardTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// Mutable returns a mutable reference to a composite type.
-//
-// If the field is unpopulated, it may allocate a composite value.
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType
-// if not already stored.
-// It panics if the field does not contain a composite type.
-//
-// Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterRewardTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterRewardTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// NewField returns a new value that is assignable to the field
-// for the given descriptor. For scalars, this returns the default value.
-// For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgRegisterRewardTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgRegisterRewardTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// WhichOneof reports which field within the oneof is populated,
-// returning nil if none are populated.
-// It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
-	switch d.FullName() {
-	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgRegisterRewardTypeResponse", d.FullName()))
-	}
-	panic("unreachable")
-}
-
-// GetUnknown retrieves the entire list of unknown fields.
-// The caller may only mutate the contents of the RawFields
-// if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) GetUnknown() protoreflect.RawFields {
-	return x.unknownFields
-}
-
-// SetUnknown stores an entire list of unknown fields.
-// The raw fields must be syntactically valid according to the wire format.
-// An implementation may panic if this is not the case.
-// Once stored, the caller must not mutate the content of the RawFields.
-// An empty RawFields may be passed to clear the fields.
-//
-// SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) SetUnknown(fields protoreflect.RawFields) {
-	x.unknownFields = fields
-}
-
-// IsValid reports whether the message is valid.
-//
-// An invalid message is an empty, read-only value.
-//
-// An invalid message often corresponds to a nil pointer of the concrete
-// message type, but the details are implementation dependent.
-// Validity is not part of the protobuf data model, and may not
-// be preserved in marshaling or other operations.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) IsValid() bool {
-	return x != nil
-}
-
-// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
-// This method may return nil.
-//
-// The returned methods type is identical to
-// "google.golang.org/protobuf/runtime/protoiface".Methods.
-// Consult the protoiface package documentation for details.
-func (x *fastReflection_MsgRegisterRewardTypeResponse) ProtoMethods() *protoiface.Methods {
-	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*MsgRegisterRewardTypeResponse)
-		if x == nil {
-			return protoiface.SizeOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Size:              0,
-			}
-		}
-		options := runtime.SizeInputToOptions(input)
-		_ = options
-		var n int
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			n += len(x.unknownFields)
-		}
-		return protoiface.SizeOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Size:              n,
-		}
-	}
-
-	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*MsgRegisterRewardTypeResponse)
-		if x == nil {
-			return protoiface.MarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Buf:               input.Buf,
-			}, nil
-		}
-		options := runtime.MarshalInputToOptions(input)
-		_ = options
-		size := options.Size(x)
-		dAtA := make([]byte, size)
-		i := len(dAtA)
-		_ = i
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			i -= len(x.unknownFields)
-			copy(dAtA[i:], x.unknownFields)
-		}
-		if input.Buf != nil {
-			input.Buf = append(input.Buf, dAtA...)
-		} else {
-			input.Buf = dAtA
-		}
-		return protoiface.MarshalOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Buf:               input.Buf,
-		}, nil
-	}
-	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*MsgRegisterRewardTypeResponse)
-		if x == nil {
-			return protoiface.UnmarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Flags:             input.Flags,
-			}, nil
-		}
-		options := runtime.UnmarshalInputToOptions(input)
-		_ = options
-		dAtA := input.Buf
-		l := len(dAtA)
-		iNdEx := 0
-		for iNdEx < l {
-			preIndex := iNdEx
-			var wire uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				wire |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			fieldNum := int32(wire >> 3)
-			wireType := int(wire & 0x7)
-			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgRegisterRewardTypeResponse: wiretype end group for non-group")
-			}
-			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgRegisterRewardTypeResponse: illegal tag %d (wire type %d)", fieldNum, wire)
-			}
-			switch fieldNum {
-			default:
-				iNdEx = preIndex
-				skippy, err := runtime.Skip(dAtA[iNdEx:])
-				if err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				if (skippy < 0) || (iNdEx+skippy) < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if (iNdEx + skippy) > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if !options.DiscardUnknown {
-					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-				}
-				iNdEx += skippy
-			}
-		}
-
-		if iNdEx > l {
-			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-		}
-		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
-	}
-	return &protoiface.Methods{
-		NoUnkeyedLiterals: struct{}{},
-		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
-		Size:              size,
-		Marshal:           marshal,
-		Unmarshal:         unmarshal,
-		Merge:             nil,
-		CheckInitialized:  nil,
-	}
-}
-
-var (
-	md_MsgUpdateRewardType             protoreflect.MessageDescriptor
-	fd_MsgUpdateRewardType_authority   protoreflect.FieldDescriptor
-	fd_MsgUpdateRewardType_id          protoreflect.FieldDescriptor
-	fd_MsgUpdateRewardType_description protoreflect.FieldDescriptor
-	fd_MsgUpdateRewardType_claim_rule  protoreflect.FieldDescriptor
-	fd_MsgUpdateRewardType_enabled     protoreflect.FieldDescriptor
-)
-
-func init() {
-	file_distro_v2_tx_proto_init()
-	md_MsgUpdateRewardType = File_distro_v2_tx_proto.Messages().ByName("MsgUpdateRewardType")
-	fd_MsgUpdateRewardType_authority = md_MsgUpdateRewardType.Fields().ByName("authority")
-	fd_MsgUpdateRewardType_id = md_MsgUpdateRewardType.Fields().ByName("id")
-	fd_MsgUpdateRewardType_description = md_MsgUpdateRewardType.Fields().ByName("description")
-	fd_MsgUpdateRewardType_claim_rule = md_MsgUpdateRewardType.Fields().ByName("claim_rule")
-	fd_MsgUpdateRewardType_enabled = md_MsgUpdateRewardType.Fields().ByName("enabled")
-}
-
-var _ protoreflect.Message = (*fastReflection_MsgUpdateRewardType)(nil)
-
-type fastReflection_MsgUpdateRewardType MsgUpdateRewardType
-
-func (x *MsgUpdateRewardType) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_MsgUpdateRewardType)(x)
-}
-
-func (x *MsgUpdateRewardType) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[18]
-	if protoimpl.UnsafeEnabled && x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-var _fastReflection_MsgUpdateRewardType_messageType fastReflection_MsgUpdateRewardType_messageType
-var _ protoreflect.MessageType = fastReflection_MsgUpdateRewardType_messageType{}
-
-type fastReflection_MsgUpdateRewardType_messageType struct{}
-
-func (x fastReflection_MsgUpdateRewardType_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_MsgUpdateRewardType)(nil)
-}
-func (x fastReflection_MsgUpdateRewardType_messageType) New() protoreflect.Message {
-	return new(fastReflection_MsgUpdateRewardType)
-}
-func (x fastReflection_MsgUpdateRewardType_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgUpdateRewardType
-}
-
-// Descriptor returns message descriptor, which contains only the protobuf
-// type information for the message.
-func (x *fastReflection_MsgUpdateRewardType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgUpdateRewardType
-}
-
-// Type returns the message type, which encapsulates both Go and protobuf
-// type information. If the Go type information is not needed,
-// it is recommended that the message descriptor be used instead.
-func (x *fastReflection_MsgUpdateRewardType) Type() protoreflect.MessageType {
-	return _fastReflection_MsgUpdateRewardType_messageType
-}
-
-// New returns a newly allocated and mutable empty message.
-func (x *fastReflection_MsgUpdateRewardType) New() protoreflect.Message {
-	return new(fastReflection_MsgUpdateRewardType)
-}
-
-// Interface unwraps the message reflection interface and
-// returns the underlying ProtoMessage interface.
-func (x *fastReflection_MsgUpdateRewardType) Interface() protoreflect.ProtoMessage {
-	return (*MsgUpdateRewardType)(x)
-}
-
-// Range iterates over every populated field in an undefined order,
-// calling f for each field descriptor and value encountered.
-// Range returns immediately if f returns false.
-// While iterating, mutating operations may only be performed
-// on the current field descriptor.
-func (x *fastReflection_MsgUpdateRewardType) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
-	if x.Authority != "" {
-		value := protoreflect.ValueOfString(x.Authority)
-		if !f(fd_MsgUpdateRewardType_authority, value) {
-			return
-		}
-	}
-	if x.Id != "" {
-		value := protoreflect.ValueOfString(x.Id)
-		if !f(fd_MsgUpdateRewardType_id, value) {
-			return
-		}
-	}
-	if x.Description != "" {
-		value := protoreflect.ValueOfString(x.Description)
-		if !f(fd_MsgUpdateRewardType_description, value) {
-			return
-		}
-	}
-	if x.ClaimRule != nil {
-		value := protoreflect.ValueOfMessage(x.ClaimRule.ProtoReflect())
-		if !f(fd_MsgUpdateRewardType_claim_rule, value) {
-			return
-		}
-	}
-	if x.Enabled != false {
-		value := protoreflect.ValueOfBool(x.Enabled)
-		if !f(fd_MsgUpdateRewardType_enabled, value) {
-			return
-		}
-	}
-}
-
-// Has reports whether a field is populated.
-//
-// Some fields have the property of nullability where it is possible to
-// distinguish between the default value of a field and whether the field
-// was explicitly populated with the default value. Singular message fields,
-// member fields of a oneof, and proto2 scalar fields are nullable. Such
-// fields are populated only if explicitly set.
-//
-// In other cases (aside from the nullable cases above),
-// a proto3 scalar field is populated if it contains a non-zero value, and
-// a repeated field is populated if it is non-empty.
-func (x *fastReflection_MsgUpdateRewardType) Has(fd protoreflect.FieldDescriptor) bool {
-	switch fd.FullName() {
-	case "distro.v2.MsgUpdateRewardType.authority":
-		return x.Authority != ""
-	case "distro.v2.MsgUpdateRewardType.id":
-		return x.Id != ""
-	case "distro.v2.MsgUpdateRewardType.description":
-		return x.Description != ""
-	case "distro.v2.MsgUpdateRewardType.claim_rule":
-		return x.ClaimRule != nil
-	case "distro.v2.MsgUpdateRewardType.enabled":
-		return x.Enabled != false
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateRewardType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateRewardType does not contain field %s", fd.FullName()))
-	}
-}
-
-// Clear clears the field such that a subsequent Has call reports false.
-//
-// Clearing an extension field clears both the extension type and value
-// associated with the given field number.
-//
-// Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateRewardType) Clear(fd protoreflect.FieldDescriptor) {
-	switch fd.FullName() {
-	case "distro.v2.MsgUpdateRewardType.authority":
-		x.Authority = ""
-	case "distro.v2.MsgUpdateRewardType.id":
-		x.Id = ""
-	case "distro.v2.MsgUpdateRewardType.description":
-		x.Description = ""
-	case "distro.v2.MsgUpdateRewardType.claim_rule":
-		x.ClaimRule = nil
-	case "distro.v2.MsgUpdateRewardType.enabled":
-		x.Enabled = false
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateRewardType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateRewardType does not contain field %s", fd.FullName()))
-	}
-}
-
-// Get retrieves the value for a field.
-//
-// For unpopulated scalars, it returns the default value, where
-// the default value of a bytes scalar is guaranteed to be a copy.
-// For unpopulated composite types, it returns an empty, read-only view
-// of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_MsgUpdateRewardType) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
-	switch descriptor.FullName() {
-	case "distro.v2.MsgUpdateRewardType.authority":
-		value := x.Authority
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.MsgUpdateRewardType.id":
-		value := x.Id
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.MsgUpdateRewardType.description":
-		value := x.Description
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.MsgUpdateRewardType.claim_rule":
-		value := x.ClaimRule
-		return protoreflect.ValueOfMessage(value.ProtoReflect())
-	case "distro.v2.MsgUpdateRewardType.enabled":
-		value := x.Enabled
-		return protoreflect.ValueOfBool(value)
-	default:
-		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateRewardType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateRewardType does not contain field %s", descriptor.FullName()))
-	}
-}
-
-// Set stores the value for a field.
-//
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType.
-// When setting a composite type, it is unspecified whether the stored value
-// aliases the source's memory in any way. If the composite value is an
-// empty, read-only value, then it panics.
-//
-// Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateRewardType) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
-	switch fd.FullName() {
-	case "distro.v2.MsgUpdateRewardType.authority":
-		x.Authority = value.Interface().(string)
-	case "distro.v2.MsgUpdateRewardType.id":
-		x.Id = value.Interface().(string)
-	case "distro.v2.MsgUpdateRewardType.description":
-		x.Description = value.Interface().(string)
-	case "distro.v2.MsgUpdateRewardType.claim_rule":
-		x.ClaimRule = value.Message().Interface().(*ClaimRule)
-	case "distro.v2.MsgUpdateRewardType.enabled":
-		x.Enabled = value.Bool()
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateRewardType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateRewardType does not contain field %s", fd.FullName()))
-	}
-}
-
-// Mutable returns a mutable reference to a composite type.
-//
-// If the field is unpopulated, it may allocate a composite value.
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType
-// if not already stored.
-// It panics if the field does not contain a composite type.
-//
-// Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateRewardType) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.MsgUpdateRewardType.claim_rule":
-		if x.ClaimRule == nil {
-			x.ClaimRule = new(ClaimRule)
-		}
-		return protoreflect.ValueOfMessage(x.ClaimRule.ProtoReflect())
-	case "distro.v2.MsgUpdateRewardType.authority":
-		panic(fmt.Errorf("field authority of message distro.v2.MsgUpdateRewardType is not mutable"))
-	case "distro.v2.MsgUpdateRewardType.id":
-		panic(fmt.Errorf("field id of message distro.v2.MsgUpdateRewardType is not mutable"))
-	case "distro.v2.MsgUpdateRewardType.description":
-		panic(fmt.Errorf("field description of message distro.v2.MsgUpdateRewardType is not mutable"))
-	case "distro.v2.MsgUpdateRewardType.enabled":
-		panic(fmt.Errorf("field enabled of message distro.v2.MsgUpdateRewardType is not mutable"))
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateRewardType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateRewardType does not contain field %s", fd.FullName()))
-	}
-}
-
-// NewField returns a new value that is assignable to the field
-// for the given descriptor. For scalars, this returns the default value.
-// For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_MsgUpdateRewardType) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.MsgUpdateRewardType.authority":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.MsgUpdateRewardType.id":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.MsgUpdateRewardType.description":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.MsgUpdateRewardType.claim_rule":
-		m := new(ClaimRule)
-		return protoreflect.ValueOfMessage(m.ProtoReflect())
-	case "distro.v2.MsgUpdateRewardType.enabled":
-		return protoreflect.ValueOfBool(false)
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateRewardType"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateRewardType does not contain field %s", fd.FullName()))
-	}
-}
-
-// WhichOneof reports which field within the oneof is populated,
-// returning nil if none are populated.
-// It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_MsgUpdateRewardType) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
-	switch d.FullName() {
-	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgUpdateRewardType", d.FullName()))
-	}
-	panic("unreachable")
-}
-
-// GetUnknown retrieves the entire list of unknown fields.
-// The caller may only mutate the contents of the RawFields
-// if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_MsgUpdateRewardType) GetUnknown() protoreflect.RawFields {
-	return x.unknownFields
-}
-
-// SetUnknown stores an entire list of unknown fields.
-// The raw fields must be syntactically valid according to the wire format.
-// An implementation may panic if this is not the case.
-// Once stored, the caller must not mutate the content of the RawFields.
-// An empty RawFields may be passed to clear the fields.
-//
-// SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateRewardType) SetUnknown(fields protoreflect.RawFields) {
-	x.unknownFields = fields
-}
-
-// IsValid reports whether the message is valid.
-//
-// An invalid message is an empty, read-only value.
-//
-// An invalid message often corresponds to a nil pointer of the concrete
-// message type, but the details are implementation dependent.
-// Validity is not part of the protobuf data model, and may not
-// be preserved in marshaling or other operations.
-func (x *fastReflection_MsgUpdateRewardType) IsValid() bool {
-	return x != nil
-}
-
-// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
-// This method may return nil.
-//
-// The returned methods type is identical to
-// "google.golang.org/protobuf/runtime/protoiface".Methods.
-// Consult the protoiface package documentation for details.
-func (x *fastReflection_MsgUpdateRewardType) ProtoMethods() *protoiface.Methods {
-	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*MsgUpdateRewardType)
-		if x == nil {
-			return protoiface.SizeOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Size:              0,
-			}
-		}
-		options := runtime.SizeInputToOptions(input)
-		_ = options
-		var n int
-		var l int
-		_ = l
-		l = len(x.Authority)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.Id)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.Description)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if x.ClaimRule != nil {
-			l = options.Size(x.ClaimRule)
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if x.Enabled {
-			n += 2
-		}
-		if x.unknownFields != nil {
-			n += len(x.unknownFields)
-		}
-		return protoiface.SizeOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Size:              n,
-		}
-	}
-
-	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*MsgUpdateRewardType)
-		if x == nil {
-			return protoiface.MarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Buf:               input.Buf,
-			}, nil
-		}
-		options := runtime.MarshalInputToOptions(input)
-		_ = options
-		size := options.Size(x)
-		dAtA := make([]byte, size)
-		i := len(dAtA)
-		_ = i
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			i -= len(x.unknownFields)
-			copy(dAtA[i:], x.unknownFields)
-		}
-		if x.Enabled {
-			i--
-			if x.Enabled {
-				dAtA[i] = 1
-			} else {
-				dAtA[i] = 0
-			}
-			i--
-			dAtA[i] = 0x28
-		}
-		if x.ClaimRule != nil {
-			encoded, err := options.Marshal(x.ClaimRule)
-			if err != nil {
-				return protoiface.MarshalOutput{
-					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-					Buf:               input.Buf,
-				}, err
-			}
-			i -= len(encoded)
-			copy(dAtA[i:], encoded)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
-			i--
-			dAtA[i] = 0x22
-		}
-		if len(x.Description) > 0 {
-			i -= len(x.Description)
-			copy(dAtA[i:], x.Description)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Description)))
-			i--
-			dAtA[i] = 0x1a
-		}
-		if len(x.Id) > 0 {
-			i -= len(x.Id)
-			copy(dAtA[i:], x.Id)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Id)))
-			i--
-			dAtA[i] = 0x12
-		}
-		if len(x.Authority) > 0 {
-			i -= len(x.Authority)
-			copy(dAtA[i:], x.Authority)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Authority)))
-			i--
-			dAtA[i] = 0xa
-		}
-		if input.Buf != nil {
-			input.Buf = append(input.Buf, dAtA...)
-		} else {
-			input.Buf = dAtA
-		}
-		return protoiface.MarshalOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Buf:               input.Buf,
-		}, nil
-	}
-	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*MsgUpdateRewardType)
-		if x == nil {
-			return protoiface.UnmarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Flags:             input.Flags,
-			}, nil
-		}
-		options := runtime.UnmarshalInputToOptions(input)
-		_ = options
-		dAtA := input.Buf
-		l := len(dAtA)
-		iNdEx := 0
-		for iNdEx < l {
-			preIndex := iNdEx
-			var wire uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				wire |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			fieldNum := int32(wire >> 3)
-			wireType := int(wire & 0x7)
-			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgUpdateRewardType: wiretype end group for non-group")
-			}
-			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgUpdateRewardType: illegal tag %d (wire type %d)", fieldNum, wire)
-			}
-			switch fieldNum {
-			case 1:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Authority", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Authority = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 2:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Id = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 3:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Description", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Description = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 4:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ClaimRule", wireType)
-				}
-				var msglen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					msglen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if msglen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + msglen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if x.ClaimRule == nil {
-					x.ClaimRule = &ClaimRule{}
-				}
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.ClaimRule); err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				iNdEx = postIndex
-			case 5:
-				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Enabled", wireType)
-				}
-				var v int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					v |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				x.Enabled = bool(v != 0)
-			default:
-				iNdEx = preIndex
-				skippy, err := runtime.Skip(dAtA[iNdEx:])
-				if err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				if (skippy < 0) || (iNdEx+skippy) < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if (iNdEx + skippy) > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if !options.DiscardUnknown {
-					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-				}
-				iNdEx += skippy
-			}
-		}
-
-		if iNdEx > l {
-			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-		}
-		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
-	}
-	return &protoiface.Methods{
-		NoUnkeyedLiterals: struct{}{},
-		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
-		Size:              size,
-		Marshal:           marshal,
-		Unmarshal:         unmarshal,
-		Merge:             nil,
-		CheckInitialized:  nil,
-	}
-}
-
-var (
-	md_MsgUpdateRewardTypeResponse protoreflect.MessageDescriptor
-)
-
-func init() {
-	file_distro_v2_tx_proto_init()
-	md_MsgUpdateRewardTypeResponse = File_distro_v2_tx_proto.Messages().ByName("MsgUpdateRewardTypeResponse")
-}
-
-var _ protoreflect.Message = (*fastReflection_MsgUpdateRewardTypeResponse)(nil)
-
-type fastReflection_MsgUpdateRewardTypeResponse MsgUpdateRewardTypeResponse
-
-func (x *MsgUpdateRewardTypeResponse) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_MsgUpdateRewardTypeResponse)(x)
-}
-
-func (x *MsgUpdateRewardTypeResponse) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[19]
-	if protoimpl.UnsafeEnabled && x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-var _fastReflection_MsgUpdateRewardTypeResponse_messageType fastReflection_MsgUpdateRewardTypeResponse_messageType
-var _ protoreflect.MessageType = fastReflection_MsgUpdateRewardTypeResponse_messageType{}
-
-type fastReflection_MsgUpdateRewardTypeResponse_messageType struct{}
-
-func (x fastReflection_MsgUpdateRewardTypeResponse_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_MsgUpdateRewardTypeResponse)(nil)
-}
-func (x fastReflection_MsgUpdateRewardTypeResponse_messageType) New() protoreflect.Message {
-	return new(fastReflection_MsgUpdateRewardTypeResponse)
-}
-func (x fastReflection_MsgUpdateRewardTypeResponse_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgUpdateRewardTypeResponse
-}
-
-// Descriptor returns message descriptor, which contains only the protobuf
-// type information for the message.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) Descriptor() protoreflect.MessageDescriptor {
-	return md_MsgUpdateRewardTypeResponse
-}
-
-// Type returns the message type, which encapsulates both Go and protobuf
-// type information. If the Go type information is not needed,
-// it is recommended that the message descriptor be used instead.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) Type() protoreflect.MessageType {
-	return _fastReflection_MsgUpdateRewardTypeResponse_messageType
-}
-
-// New returns a newly allocated and mutable empty message.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) New() protoreflect.Message {
-	return new(fastReflection_MsgUpdateRewardTypeResponse)
-}
-
-// Interface unwraps the message reflection interface and
-// returns the underlying ProtoMessage interface.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) Interface() protoreflect.ProtoMessage {
-	return (*MsgUpdateRewardTypeResponse)(x)
-}
-
-// Range iterates over every populated field in an undefined order,
-// calling f for each field descriptor and value encountered.
-// Range returns immediately if f returns false.
-// While iterating, mutating operations may only be performed
-// on the current field descriptor.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
-}
-
-// Has reports whether a field is populated.
-//
-// Some fields have the property of nullability where it is possible to
-// distinguish between the default value of a field and whether the field
-// was explicitly populated with the default value. Singular message fields,
-// member fields of a oneof, and proto2 scalar fields are nullable. Such
-// fields are populated only if explicitly set.
-//
-// In other cases (aside from the nullable cases above),
-// a proto3 scalar field is populated if it contains a non-zero value, and
-// a repeated field is populated if it is non-empty.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) Has(fd protoreflect.FieldDescriptor) bool {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateRewardTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateRewardTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// Clear clears the field such that a subsequent Has call reports false.
-//
-// Clearing an extension field clears both the extension type and value
-// associated with the given field number.
-//
-// Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) Clear(fd protoreflect.FieldDescriptor) {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateRewardTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateRewardTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// Get retrieves the value for a field.
-//
-// For unpopulated scalars, it returns the default value, where
-// the default value of a bytes scalar is guaranteed to be a copy.
-// For unpopulated composite types, it returns an empty, read-only view
-// of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
-	switch descriptor.FullName() {
-	default:
-		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateRewardTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateRewardTypeResponse does not contain field %s", descriptor.FullName()))
-	}
-}
-
-// Set stores the value for a field.
-//
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType.
-// When setting a composite type, it is unspecified whether the stored value
-// aliases the source's memory in any way. If the composite value is an
-// empty, read-only value, then it panics.
-//
-// Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateRewardTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateRewardTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// Mutable returns a mutable reference to a composite type.
-//
-// If the field is unpopulated, it may allocate a composite value.
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType
-// if not already stored.
-// It panics if the field does not contain a composite type.
-//
-// Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateRewardTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateRewardTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// NewField returns a new value that is assignable to the field
-// for the given descriptor. For scalars, this returns the default value.
-// For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.MsgUpdateRewardTypeResponse"))
-		}
-		panic(fmt.Errorf("message distro.v2.MsgUpdateRewardTypeResponse does not contain field %s", fd.FullName()))
-	}
-}
-
-// WhichOneof reports which field within the oneof is populated,
-// returning nil if none are populated.
-// It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
-	switch d.FullName() {
-	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.MsgUpdateRewardTypeResponse", d.FullName()))
-	}
-	panic("unreachable")
-}
-
-// GetUnknown retrieves the entire list of unknown fields.
-// The caller may only mutate the contents of the RawFields
-// if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) GetUnknown() protoreflect.RawFields {
-	return x.unknownFields
-}
-
-// SetUnknown stores an entire list of unknown fields.
-// The raw fields must be syntactically valid according to the wire format.
-// An implementation may panic if this is not the case.
-// Once stored, the caller must not mutate the content of the RawFields.
-// An empty RawFields may be passed to clear the fields.
-//
-// SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) SetUnknown(fields protoreflect.RawFields) {
-	x.unknownFields = fields
-}
-
-// IsValid reports whether the message is valid.
-//
-// An invalid message is an empty, read-only value.
-//
-// An invalid message often corresponds to a nil pointer of the concrete
-// message type, but the details are implementation dependent.
-// Validity is not part of the protobuf data model, and may not
-// be preserved in marshaling or other operations.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) IsValid() bool {
-	return x != nil
-}
-
-// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
-// This method may return nil.
-//
-// The returned methods type is identical to
-// "google.golang.org/protobuf/runtime/protoiface".Methods.
-// Consult the protoiface package documentation for details.
-func (x *fastReflection_MsgUpdateRewardTypeResponse) ProtoMethods() *protoiface.Methods {
-	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*MsgUpdateRewardTypeResponse)
-		if x == nil {
-			return protoiface.SizeOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Size:              0,
-			}
-		}
-		options := runtime.SizeInputToOptions(input)
-		_ = options
-		var n int
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			n += len(x.unknownFields)
-		}
-		return protoiface.SizeOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Size:              n,
-		}
-	}
-
-	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*MsgUpdateRewardTypeResponse)
-		if x == nil {
-			return protoiface.MarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Buf:               input.Buf,
-			}, nil
-		}
-		options := runtime.MarshalInputToOptions(input)
-		_ = options
-		size := options.Size(x)
-		dAtA := make([]byte, size)
-		i := len(dAtA)
-		_ = i
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			i -= len(x.unknownFields)
-			copy(dAtA[i:], x.unknownFields)
-		}
-		if input.Buf != nil {
-			input.Buf = append(input.Buf, dAtA...)
-		} else {
-			input.Buf = dAtA
-		}
-		return protoiface.MarshalOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Buf:               input.Buf,
-		}, nil
-	}
-	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*MsgUpdateRewardTypeResponse)
-		if x == nil {
-			return protoiface.UnmarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Flags:             input.Flags,
-			}, nil
-		}
-		options := runtime.UnmarshalInputToOptions(input)
-		_ = options
-		dAtA := input.Buf
-		l := len(dAtA)
-		iNdEx := 0
-		for iNdEx < l {
-			preIndex := iNdEx
-			var wire uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				wire |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			fieldNum := int32(wire >> 3)
-			wireType := int(wire & 0x7)
-			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgUpdateRewardTypeResponse: wiretype end group for non-group")
-			}
-			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgUpdateRewardTypeResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: MsgRemoveTrustedMembersResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 			}
 			switch fieldNum {
 			default:
@@ -9525,7 +6391,7 @@ func (x *MsgRegisterAlgorithmVersion) ProtoReflect() protoreflect.Message {
 }
 
 func (x *MsgRegisterAlgorithmVersion) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[20]
+	mi := &file_distro_v2_tx_proto_msgTypes[14]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10425,7 +7291,7 @@ func (x *MsgRegisterAlgorithmVersionResponse) ProtoReflect() protoreflect.Messag
 }
 
 func (x *MsgRegisterAlgorithmVersionResponse) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[21]
+	mi := &file_distro_v2_tx_proto_msgTypes[15]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10785,7 +7651,7 @@ func (x *MsgAuthorizeVotingAgent) ProtoReflect() protoreflect.Message {
 }
 
 func (x *MsgAuthorizeVotingAgent) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[22]
+	mi := &file_distro_v2_tx_proto_msgTypes[16]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11267,7 +8133,7 @@ func (x *MsgAuthorizeVotingAgentResponse) ProtoReflect() protoreflect.Message {
 }
 
 func (x *MsgAuthorizeVotingAgentResponse) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[23]
+	mi := &file_distro_v2_tx_proto_msgTypes[17]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11673,7 +8539,7 @@ func (x *MsgRevokeVotingAgent) ProtoReflect() protoreflect.Message {
 }
 
 func (x *MsgRevokeVotingAgent) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[24]
+	mi := &file_distro_v2_tx_proto_msgTypes[18]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12153,7 +9019,7 @@ func (x *MsgRevokeVotingAgentResponse) ProtoReflect() protoreflect.Message {
 }
 
 func (x *MsgRevokeVotingAgentResponse) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[25]
+	mi := &file_distro_v2_tx_proto_msgTypes[19]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12575,7 +9441,7 @@ func (x *MsgVote) ProtoReflect() protoreflect.Message {
 }
 
 func (x *MsgVote) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[26]
+	mi := &file_distro_v2_tx_proto_msgTypes[20]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13567,7 +10433,7 @@ func (x *MsgVoteResponse) ProtoReflect() protoreflect.Message {
 }
 
 func (x *MsgVoteResponse) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_tx_proto_msgTypes[27]
+	mi := &file_distro_v2_tx_proto_msgTypes[21]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14150,7 +11016,7 @@ type MsgGrantAccess struct {
 	// grantee is the address receiving the grants.
 	Grantee string `protobuf:"bytes,2,opt,name=grantee,proto3" json:"grantee,omitempty"`
 	// grants are the actions with their scopes. Scoped actions name one or more
-	// registered distribution types; wallet.* take none.
+	// distribution types defined in code; wallet.* take none.
 	Grants []*v1.ActionScopes `protobuf:"bytes,3,rep,name=grants,proto3" json:"grants,omitempty"`
 }
 
@@ -14304,27 +11170,21 @@ func (*MsgRevokeAccessResponse) Descriptor() ([]byte, []int) {
 	return file_distro_v2_tx_proto_rawDescGZIP(), []int{9}
 }
 
-// MsgRegisterDistributionType is the Msg/RegisterDistributionType request type.
-type MsgRegisterDistributionType struct {
+// MsgAddTrustedMembers is the Msg/AddTrustedMembers request type.
+type MsgAddTrustedMembers struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// authority is the module authority.
+	// authority is the module authority (governance by default).
 	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
-	// id matches [a-z0-9_]{1,32}.
-	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// description is free text.
-	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-	// start_day is the first date a distribution of the type is created for,
-	// YYYY-MM-DD. It must be after the last recorded snapshot day, an
-	// algorithm version must cover it, and the network's limit rules must
-	// cover the type from it.
-	StartDay string `protobuf:"bytes,4,opt,name=start_day,json=startDay,proto3" json:"start_day,omitempty"`
+	// members are the accounts to add: at least one, canonical, none repeated
+	// and none already a member.
+	Members []string `protobuf:"bytes,2,rep,name=members,proto3" json:"members,omitempty"`
 }
 
-func (x *MsgRegisterDistributionType) Reset() {
-	*x = MsgRegisterDistributionType{}
+func (x *MsgAddTrustedMembers) Reset() {
+	*x = MsgAddTrustedMembers{}
 	if protoimpl.UnsafeEnabled {
 		mi := &file_distro_v2_tx_proto_msgTypes[10]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -14332,54 +11192,40 @@ func (x *MsgRegisterDistributionType) Reset() {
 	}
 }
 
-func (x *MsgRegisterDistributionType) String() string {
+func (x *MsgAddTrustedMembers) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*MsgRegisterDistributionType) ProtoMessage() {}
+func (*MsgAddTrustedMembers) ProtoMessage() {}
 
-// Deprecated: Use MsgRegisterDistributionType.ProtoReflect.Descriptor instead.
-func (*MsgRegisterDistributionType) Descriptor() ([]byte, []int) {
+// Deprecated: Use MsgAddTrustedMembers.ProtoReflect.Descriptor instead.
+func (*MsgAddTrustedMembers) Descriptor() ([]byte, []int) {
 	return file_distro_v2_tx_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *MsgRegisterDistributionType) GetAuthority() string {
+func (x *MsgAddTrustedMembers) GetAuthority() string {
 	if x != nil {
 		return x.Authority
 	}
 	return ""
 }
 
-func (x *MsgRegisterDistributionType) GetId() string {
+func (x *MsgAddTrustedMembers) GetMembers() []string {
 	if x != nil {
-		return x.Id
+		return x.Members
 	}
-	return ""
+	return nil
 }
 
-func (x *MsgRegisterDistributionType) GetDescription() string {
-	if x != nil {
-		return x.Description
-	}
-	return ""
-}
-
-func (x *MsgRegisterDistributionType) GetStartDay() string {
-	if x != nil {
-		return x.StartDay
-	}
-	return ""
-}
-
-// MsgRegisterDistributionTypeResponse is the Msg/RegisterDistributionType response type.
-type MsgRegisterDistributionTypeResponse struct {
+// MsgAddTrustedMembersResponse is the Msg/AddTrustedMembers response type.
+type MsgAddTrustedMembersResponse struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 }
 
-func (x *MsgRegisterDistributionTypeResponse) Reset() {
-	*x = MsgRegisterDistributionTypeResponse{}
+func (x *MsgAddTrustedMembersResponse) Reset() {
+	*x = MsgAddTrustedMembersResponse{}
 	if protoimpl.UnsafeEnabled {
 		mi := &file_distro_v2_tx_proto_msgTypes[11]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -14387,33 +11233,32 @@ func (x *MsgRegisterDistributionTypeResponse) Reset() {
 	}
 }
 
-func (x *MsgRegisterDistributionTypeResponse) String() string {
+func (x *MsgAddTrustedMembersResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*MsgRegisterDistributionTypeResponse) ProtoMessage() {}
+func (*MsgAddTrustedMembersResponse) ProtoMessage() {}
 
-// Deprecated: Use MsgRegisterDistributionTypeResponse.ProtoReflect.Descriptor instead.
-func (*MsgRegisterDistributionTypeResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use MsgAddTrustedMembersResponse.ProtoReflect.Descriptor instead.
+func (*MsgAddTrustedMembersResponse) Descriptor() ([]byte, []int) {
 	return file_distro_v2_tx_proto_rawDescGZIP(), []int{11}
 }
 
-// MsgUpdateDistributionType is the Msg/UpdateDistributionType request type.
-type MsgUpdateDistributionType struct {
+// MsgRemoveTrustedMembers is the Msg/RemoveTrustedMembers request type.
+type MsgRemoveTrustedMembers struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// authority is the module authority.
+	// authority is the module authority (governance by default).
 	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
-	// id is the type to update.
-	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// description replaces the description.
-	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	// members are the accounts to remove: at least one, canonical, none
+	// repeated and each a member.
+	Members []string `protobuf:"bytes,2,rep,name=members,proto3" json:"members,omitempty"`
 }
 
-func (x *MsgUpdateDistributionType) Reset() {
-	*x = MsgUpdateDistributionType{}
+func (x *MsgRemoveTrustedMembers) Reset() {
+	*x = MsgRemoveTrustedMembers{}
 	if protoimpl.UnsafeEnabled {
 		mi := &file_distro_v2_tx_proto_msgTypes[12]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -14421,47 +11266,40 @@ func (x *MsgUpdateDistributionType) Reset() {
 	}
 }
 
-func (x *MsgUpdateDistributionType) String() string {
+func (x *MsgRemoveTrustedMembers) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*MsgUpdateDistributionType) ProtoMessage() {}
+func (*MsgRemoveTrustedMembers) ProtoMessage() {}
 
-// Deprecated: Use MsgUpdateDistributionType.ProtoReflect.Descriptor instead.
-func (*MsgUpdateDistributionType) Descriptor() ([]byte, []int) {
+// Deprecated: Use MsgRemoveTrustedMembers.ProtoReflect.Descriptor instead.
+func (*MsgRemoveTrustedMembers) Descriptor() ([]byte, []int) {
 	return file_distro_v2_tx_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *MsgUpdateDistributionType) GetAuthority() string {
+func (x *MsgRemoveTrustedMembers) GetAuthority() string {
 	if x != nil {
 		return x.Authority
 	}
 	return ""
 }
 
-func (x *MsgUpdateDistributionType) GetId() string {
+func (x *MsgRemoveTrustedMembers) GetMembers() []string {
 	if x != nil {
-		return x.Id
+		return x.Members
 	}
-	return ""
+	return nil
 }
 
-func (x *MsgUpdateDistributionType) GetDescription() string {
-	if x != nil {
-		return x.Description
-	}
-	return ""
-}
-
-// MsgUpdateDistributionTypeResponse is the Msg/UpdateDistributionType response type.
-type MsgUpdateDistributionTypeResponse struct {
+// MsgRemoveTrustedMembersResponse is the Msg/RemoveTrustedMembers response type.
+type MsgRemoveTrustedMembersResponse struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 }
 
-func (x *MsgUpdateDistributionTypeResponse) Reset() {
-	*x = MsgUpdateDistributionTypeResponse{}
+func (x *MsgRemoveTrustedMembersResponse) Reset() {
+	*x = MsgRemoveTrustedMembersResponse{}
 	if protoimpl.UnsafeEnabled {
 		mi := &file_distro_v2_tx_proto_msgTypes[13]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -14469,303 +11307,15 @@ func (x *MsgUpdateDistributionTypeResponse) Reset() {
 	}
 }
 
-func (x *MsgUpdateDistributionTypeResponse) String() string {
+func (x *MsgRemoveTrustedMembersResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*MsgUpdateDistributionTypeResponse) ProtoMessage() {}
+func (*MsgRemoveTrustedMembersResponse) ProtoMessage() {}
 
-// Deprecated: Use MsgUpdateDistributionTypeResponse.ProtoReflect.Descriptor instead.
-func (*MsgUpdateDistributionTypeResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use MsgRemoveTrustedMembersResponse.ProtoReflect.Descriptor instead.
+func (*MsgRemoveTrustedMembersResponse) Descriptor() ([]byte, []int) {
 	return file_distro_v2_tx_proto_rawDescGZIP(), []int{13}
-}
-
-// MsgDisableDistributionType is the Msg/DisableDistributionType request type.
-//
-// Disabling is one-way. A type that skipped days and then resumed would have
-// holes in its dates, and distributions are approved and finalized strictly
-// in date order, so the first one after a hole could never be approved. To
-// distribute again, register a new type.
-type MsgDisableDistributionType struct {
-	state         protoimpl.MessageState
-	sizeCache     protoimpl.SizeCache
-	unknownFields protoimpl.UnknownFields
-
-	// authority is the module authority.
-	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
-	// id is the type to disable.
-	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-}
-
-func (x *MsgDisableDistributionType) Reset() {
-	*x = MsgDisableDistributionType{}
-	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[14]
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		ms.StoreMessageInfo(mi)
-	}
-}
-
-func (x *MsgDisableDistributionType) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MsgDisableDistributionType) ProtoMessage() {}
-
-// Deprecated: Use MsgDisableDistributionType.ProtoReflect.Descriptor instead.
-func (*MsgDisableDistributionType) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{14}
-}
-
-func (x *MsgDisableDistributionType) GetAuthority() string {
-	if x != nil {
-		return x.Authority
-	}
-	return ""
-}
-
-func (x *MsgDisableDistributionType) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-// MsgDisableDistributionTypeResponse is the Msg/DisableDistributionType response type.
-type MsgDisableDistributionTypeResponse struct {
-	state         protoimpl.MessageState
-	sizeCache     protoimpl.SizeCache
-	unknownFields protoimpl.UnknownFields
-}
-
-func (x *MsgDisableDistributionTypeResponse) Reset() {
-	*x = MsgDisableDistributionTypeResponse{}
-	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[15]
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		ms.StoreMessageInfo(mi)
-	}
-}
-
-func (x *MsgDisableDistributionTypeResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MsgDisableDistributionTypeResponse) ProtoMessage() {}
-
-// Deprecated: Use MsgDisableDistributionTypeResponse.ProtoReflect.Descriptor instead.
-func (*MsgDisableDistributionTypeResponse) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{15}
-}
-
-// MsgRegisterRewardType is the Msg/RegisterRewardType request type.
-type MsgRegisterRewardType struct {
-	state         protoimpl.MessageState
-	sizeCache     protoimpl.SizeCache
-	unknownFields protoimpl.UnknownFields
-
-	// authority is the module authority.
-	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
-	// id matches [a-z0-9._]{1,64}.
-	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// distribution_type is the registered type it belongs to.
-	DistributionType string `protobuf:"bytes,3,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
-	// description is free text.
-	Description string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
-	// metadata_fields are the ordered metadata fields; never changed.
-	MetadataFields []*MetadataField `protobuf:"bytes,5,rep,name=metadata_fields,json=metadataFields,proto3" json:"metadata_fields,omitempty"`
-	// claim_rule is the claim rule.
-	ClaimRule *ClaimRule `protobuf:"bytes,6,opt,name=claim_rule,json=claimRule,proto3" json:"claim_rule,omitempty"`
-}
-
-func (x *MsgRegisterRewardType) Reset() {
-	*x = MsgRegisterRewardType{}
-	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[16]
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		ms.StoreMessageInfo(mi)
-	}
-}
-
-func (x *MsgRegisterRewardType) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MsgRegisterRewardType) ProtoMessage() {}
-
-// Deprecated: Use MsgRegisterRewardType.ProtoReflect.Descriptor instead.
-func (*MsgRegisterRewardType) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{16}
-}
-
-func (x *MsgRegisterRewardType) GetAuthority() string {
-	if x != nil {
-		return x.Authority
-	}
-	return ""
-}
-
-func (x *MsgRegisterRewardType) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *MsgRegisterRewardType) GetDistributionType() string {
-	if x != nil {
-		return x.DistributionType
-	}
-	return ""
-}
-
-func (x *MsgRegisterRewardType) GetDescription() string {
-	if x != nil {
-		return x.Description
-	}
-	return ""
-}
-
-func (x *MsgRegisterRewardType) GetMetadataFields() []*MetadataField {
-	if x != nil {
-		return x.MetadataFields
-	}
-	return nil
-}
-
-func (x *MsgRegisterRewardType) GetClaimRule() *ClaimRule {
-	if x != nil {
-		return x.ClaimRule
-	}
-	return nil
-}
-
-// MsgRegisterRewardTypeResponse is the Msg/RegisterRewardType response type.
-type MsgRegisterRewardTypeResponse struct {
-	state         protoimpl.MessageState
-	sizeCache     protoimpl.SizeCache
-	unknownFields protoimpl.UnknownFields
-}
-
-func (x *MsgRegisterRewardTypeResponse) Reset() {
-	*x = MsgRegisterRewardTypeResponse{}
-	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[17]
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		ms.StoreMessageInfo(mi)
-	}
-}
-
-func (x *MsgRegisterRewardTypeResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MsgRegisterRewardTypeResponse) ProtoMessage() {}
-
-// Deprecated: Use MsgRegisterRewardTypeResponse.ProtoReflect.Descriptor instead.
-func (*MsgRegisterRewardTypeResponse) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{17}
-}
-
-// MsgUpdateRewardType is the Msg/UpdateRewardType request type. It has no
-// metadata_fields: changing them means registering a new reward type.
-type MsgUpdateRewardType struct {
-	state         protoimpl.MessageState
-	sizeCache     protoimpl.SizeCache
-	unknownFields protoimpl.UnknownFields
-
-	// authority is the module authority.
-	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
-	// id is the reward type to update.
-	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// description replaces the description.
-	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-	// claim_rule replaces the claim rule.
-	ClaimRule *ClaimRule `protobuf:"bytes,4,opt,name=claim_rule,json=claimRule,proto3" json:"claim_rule,omitempty"`
-	// enabled replaces the enabled flag.
-	Enabled bool `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
-}
-
-func (x *MsgUpdateRewardType) Reset() {
-	*x = MsgUpdateRewardType{}
-	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[18]
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		ms.StoreMessageInfo(mi)
-	}
-}
-
-func (x *MsgUpdateRewardType) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MsgUpdateRewardType) ProtoMessage() {}
-
-// Deprecated: Use MsgUpdateRewardType.ProtoReflect.Descriptor instead.
-func (*MsgUpdateRewardType) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{18}
-}
-
-func (x *MsgUpdateRewardType) GetAuthority() string {
-	if x != nil {
-		return x.Authority
-	}
-	return ""
-}
-
-func (x *MsgUpdateRewardType) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *MsgUpdateRewardType) GetDescription() string {
-	if x != nil {
-		return x.Description
-	}
-	return ""
-}
-
-func (x *MsgUpdateRewardType) GetClaimRule() *ClaimRule {
-	if x != nil {
-		return x.ClaimRule
-	}
-	return nil
-}
-
-func (x *MsgUpdateRewardType) GetEnabled() bool {
-	if x != nil {
-		return x.Enabled
-	}
-	return false
-}
-
-// MsgUpdateRewardTypeResponse is the Msg/UpdateRewardType response type.
-type MsgUpdateRewardTypeResponse struct {
-	state         protoimpl.MessageState
-	sizeCache     protoimpl.SizeCache
-	unknownFields protoimpl.UnknownFields
-}
-
-func (x *MsgUpdateRewardTypeResponse) Reset() {
-	*x = MsgUpdateRewardTypeResponse{}
-	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[19]
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		ms.StoreMessageInfo(mi)
-	}
-}
-
-func (x *MsgUpdateRewardTypeResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MsgUpdateRewardTypeResponse) ProtoMessage() {}
-
-// Deprecated: Use MsgUpdateRewardTypeResponse.ProtoReflect.Descriptor instead.
-func (*MsgUpdateRewardTypeResponse) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{19}
 }
 
 // MsgRegisterAlgorithmVersion is the Msg/RegisterAlgorithmVersion request type.
@@ -14798,7 +11348,7 @@ type MsgRegisterAlgorithmVersion struct {
 func (x *MsgRegisterAlgorithmVersion) Reset() {
 	*x = MsgRegisterAlgorithmVersion{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[20]
+		mi := &file_distro_v2_tx_proto_msgTypes[14]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -14812,7 +11362,7 @@ func (*MsgRegisterAlgorithmVersion) ProtoMessage() {}
 
 // Deprecated: Use MsgRegisterAlgorithmVersion.ProtoReflect.Descriptor instead.
 func (*MsgRegisterAlgorithmVersion) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{20}
+	return file_distro_v2_tx_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *MsgRegisterAlgorithmVersion) GetAuthority() string {
@@ -14888,7 +11438,7 @@ type MsgRegisterAlgorithmVersionResponse struct {
 func (x *MsgRegisterAlgorithmVersionResponse) Reset() {
 	*x = MsgRegisterAlgorithmVersionResponse{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[21]
+		mi := &file_distro_v2_tx_proto_msgTypes[15]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -14902,7 +11452,7 @@ func (*MsgRegisterAlgorithmVersionResponse) ProtoMessage() {}
 
 // Deprecated: Use MsgRegisterAlgorithmVersionResponse.ProtoReflect.Descriptor instead.
 func (*MsgRegisterAlgorithmVersionResponse) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{21}
+	return file_distro_v2_tx_proto_rawDescGZIP(), []int{15}
 }
 
 // MsgAuthorizeVotingAgent is the Msg/AuthorizeVotingAgent request type.
@@ -14920,7 +11470,7 @@ type MsgAuthorizeVotingAgent struct {
 func (x *MsgAuthorizeVotingAgent) Reset() {
 	*x = MsgAuthorizeVotingAgent{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[22]
+		mi := &file_distro_v2_tx_proto_msgTypes[16]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -14934,7 +11484,7 @@ func (*MsgAuthorizeVotingAgent) ProtoMessage() {}
 
 // Deprecated: Use MsgAuthorizeVotingAgent.ProtoReflect.Descriptor instead.
 func (*MsgAuthorizeVotingAgent) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{22}
+	return file_distro_v2_tx_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *MsgAuthorizeVotingAgent) GetOperator() string {
@@ -14964,7 +11514,7 @@ type MsgAuthorizeVotingAgentResponse struct {
 func (x *MsgAuthorizeVotingAgentResponse) Reset() {
 	*x = MsgAuthorizeVotingAgentResponse{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[23]
+		mi := &file_distro_v2_tx_proto_msgTypes[17]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -14978,7 +11528,7 @@ func (*MsgAuthorizeVotingAgentResponse) ProtoMessage() {}
 
 // Deprecated: Use MsgAuthorizeVotingAgentResponse.ProtoReflect.Descriptor instead.
 func (*MsgAuthorizeVotingAgentResponse) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{23}
+	return file_distro_v2_tx_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *MsgAuthorizeVotingAgentResponse) GetGrantId() uint64 {
@@ -15003,7 +11553,7 @@ type MsgRevokeVotingAgent struct {
 func (x *MsgRevokeVotingAgent) Reset() {
 	*x = MsgRevokeVotingAgent{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[24]
+		mi := &file_distro_v2_tx_proto_msgTypes[18]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -15017,7 +11567,7 @@ func (*MsgRevokeVotingAgent) ProtoMessage() {}
 
 // Deprecated: Use MsgRevokeVotingAgent.ProtoReflect.Descriptor instead.
 func (*MsgRevokeVotingAgent) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{24}
+	return file_distro_v2_tx_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *MsgRevokeVotingAgent) GetOperator() string {
@@ -15044,7 +11594,7 @@ type MsgRevokeVotingAgentResponse struct {
 func (x *MsgRevokeVotingAgentResponse) Reset() {
 	*x = MsgRevokeVotingAgentResponse{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[25]
+		mi := &file_distro_v2_tx_proto_msgTypes[19]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -15058,7 +11608,7 @@ func (*MsgRevokeVotingAgentResponse) ProtoMessage() {}
 
 // Deprecated: Use MsgRevokeVotingAgentResponse.ProtoReflect.Descriptor instead.
 func (*MsgRevokeVotingAgentResponse) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{25}
+	return file_distro_v2_tx_proto_rawDescGZIP(), []int{19}
 }
 
 // MsgVote is the Msg/Vote request type (D-21). The summary, the algorithm
@@ -15099,7 +11649,7 @@ type MsgVote struct {
 func (x *MsgVote) Reset() {
 	*x = MsgVote{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[26]
+		mi := &file_distro_v2_tx_proto_msgTypes[20]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -15113,7 +11663,7 @@ func (*MsgVote) ProtoMessage() {}
 
 // Deprecated: Use MsgVote.ProtoReflect.Descriptor instead.
 func (*MsgVote) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{26}
+	return file_distro_v2_tx_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *MsgVote) GetAgent() string {
@@ -15196,7 +11746,7 @@ type MsgVoteResponse struct {
 func (x *MsgVoteResponse) Reset() {
 	*x = MsgVoteResponse{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_tx_proto_msgTypes[27]
+		mi := &file_distro_v2_tx_proto_msgTypes[21]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -15210,7 +11760,7 @@ func (*MsgVoteResponse) ProtoMessage() {}
 
 // Deprecated: Use MsgVoteResponse.ProtoReflect.Descriptor instead.
 func (*MsgVoteResponse) Descriptor() ([]byte, []int) {
-	return file_distro_v2_tx_proto_rawDescGZIP(), []int{27}
+	return file_distro_v2_tx_proto_rawDescGZIP(), []int{21}
 }
 
 var File_distro_v2_tx_proto protoreflect.FileDescriptor
@@ -15225,203 +11775,156 @@ var file_distro_v2_tx_proto_rawDesc = []byte{
 	0x6f, 0x74, 0x6f, 0x1a, 0x19, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x5f, 0x70, 0x72, 0x6f, 0x74,
 	0x6f, 0x2f, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x16,
 	0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x2f, 0x70, 0x61, 0x72, 0x61, 0x6d, 0x73,
-	0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x18, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76,
-	0x32, 0x2f, 0x72, 0x65, 0x67, 0x69, 0x73, 0x74, 0x72, 0x79, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f,
-	0x1a, 0x14, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x2f, 0x76, 0x6f, 0x74, 0x65,
-	0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x14, 0x67, 0x6f, 0x67, 0x6f, 0x70, 0x72, 0x6f, 0x74,
-	0x6f, 0x2f, 0x67, 0x6f, 0x67, 0x6f, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x1c, 0x67, 0x6f,
-	0x6f, 0x67, 0x6c, 0x65, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x61, 0x6e, 0x6e, 0x6f, 0x74, 0x61, 0x74,
-	0x69, 0x6f, 0x6e, 0x73, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0xb5, 0x01, 0x0a, 0x0f, 0x4d,
-	0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x12, 0x36,
-	0x0a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28,
-	0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64,
-	0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x09, 0x61, 0x75, 0x74,
-	0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x12, 0x34, 0x0a, 0x06, 0x70, 0x61, 0x72, 0x61, 0x6d, 0x73,
-	0x18, 0x02, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x11, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
-	0x76, 0x32, 0x2e, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8,
-	0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x06, 0x70, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x3a, 0x34, 0x82, 0xe7,
-	0xb0, 0x2a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x8a, 0xe7, 0xb0, 0x2a,
-	0x21, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64, 0x69, 0x73, 0x74,
-	0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x50, 0x61, 0x72, 0x61,
-	0x6d, 0x73, 0x22, 0x19, 0x0a, 0x17, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x50,
-	0x61, 0x72, 0x61, 0x6d, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0xa7, 0x01,
-	0x0a, 0x0b, 0x4d, 0x73, 0x67, 0x53, 0x65, 0x74, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x12, 0x36, 0x0a,
-	0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09,
-	0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64,
-	0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x09, 0x61, 0x75, 0x74, 0x68,
-	0x6f, 0x72, 0x69, 0x74, 0x79, 0x12, 0x2e, 0x0a, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x18, 0x02,
-	0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73,
-	0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x05,
-	0x6f, 0x77, 0x6e, 0x65, 0x72, 0x3a, 0x30, 0x82, 0xe7, 0xb0, 0x2a, 0x09, 0x61, 0x75, 0x74, 0x68,
-	0x6f, 0x72, 0x69, 0x74, 0x79, 0x8a, 0xe7, 0xb0, 0x2a, 0x1d, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61,
-	0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x53,
-	0x65, 0x74, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x22, 0x15, 0x0a, 0x13, 0x4d, 0x73, 0x67, 0x53, 0x65,
-	0x74, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0xb4,
-	0x01, 0x0a, 0x14, 0x4d, 0x73, 0x67, 0x54, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x4f, 0x77,
-	0x6e, 0x65, 0x72, 0x73, 0x68, 0x69, 0x70, 0x12, 0x2e, 0x0a, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72,
+	0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x14, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76,
+	0x32, 0x2f, 0x76, 0x6f, 0x74, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x14, 0x67, 0x6f,
+	0x67, 0x6f, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x2f, 0x67, 0x6f, 0x67, 0x6f, 0x2e, 0x70, 0x72, 0x6f,
+	0x74, 0x6f, 0x1a, 0x1c, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x61,
+	0x6e, 0x6e, 0x6f, 0x74, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x73, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f,
+	0x22, 0xb5, 0x01, 0x0a, 0x0f, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x50, 0x61,
+	0x72, 0x61, 0x6d, 0x73, 0x12, 0x36, 0x0a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74,
+	0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73,
+	0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e,
+	0x67, 0x52, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x12, 0x34, 0x0a, 0x06,
+	0x70, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x11, 0x2e, 0x64,
+	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x42,
+	0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x06, 0x70, 0x61, 0x72, 0x61,
+	0x6d, 0x73, 0x3a, 0x34, 0x82, 0xe7, 0xb0, 0x2a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69,
+	0x74, 0x79, 0x8a, 0xe7, 0xb0, 0x2a, 0x21, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f,
+	0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61,
+	0x74, 0x65, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x22, 0x19, 0x0a, 0x17, 0x4d, 0x73, 0x67, 0x55,
+	0x70, 0x64, 0x61, 0x74, 0x65, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f,
+	0x6e, 0x73, 0x65, 0x22, 0xa7, 0x01, 0x0a, 0x0b, 0x4d, 0x73, 0x67, 0x53, 0x65, 0x74, 0x4f, 0x77,
+	0x6e, 0x65, 0x72, 0x12, 0x36, 0x0a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79,
 	0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d,
 	0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67,
-	0x52, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x12, 0x35, 0x0a, 0x09, 0x6e, 0x65, 0x77, 0x5f, 0x6f,
+	0x52, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x12, 0x2e, 0x0a, 0x05, 0x6f,
 	0x77, 0x6e, 0x65, 0x72, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14,
 	0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74,
-	0x72, 0x69, 0x6e, 0x67, 0x52, 0x08, 0x6e, 0x65, 0x77, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x3a, 0x35,
-	0x82, 0xe7, 0xb0, 0x2a, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x8a, 0xe7, 0xb0, 0x2a, 0x26, 0x6e,
-	0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f,
-	0x2f, 0x4d, 0x73, 0x67, 0x54, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x4f, 0x77, 0x6e, 0x65,
-	0x72, 0x73, 0x68, 0x69, 0x70, 0x22, 0x1e, 0x0a, 0x1c, 0x4d, 0x73, 0x67, 0x54, 0x72, 0x61, 0x6e,
-	0x73, 0x66, 0x65, 0x72, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x73, 0x68, 0x69, 0x70, 0x52, 0x65, 0x73,
-	0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0xdc, 0x01, 0x0a, 0x0e, 0x4d, 0x73, 0x67, 0x47, 0x72, 0x61,
-	0x6e, 0x74, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x12, 0x2e, 0x0a, 0x05, 0x6f, 0x77, 0x6e, 0x65,
+	0x72, 0x69, 0x6e, 0x67, 0x52, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x3a, 0x30, 0x82, 0xe7, 0xb0,
+	0x2a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x8a, 0xe7, 0xb0, 0x2a, 0x1d,
+	0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72,
+	0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x53, 0x65, 0x74, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x22, 0x15, 0x0a,
+	0x13, 0x4d, 0x73, 0x67, 0x53, 0x65, 0x74, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x52, 0x65, 0x73, 0x70,
+	0x6f, 0x6e, 0x73, 0x65, 0x22, 0xb4, 0x01, 0x0a, 0x14, 0x4d, 0x73, 0x67, 0x54, 0x72, 0x61, 0x6e,
+	0x73, 0x66, 0x65, 0x72, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x73, 0x68, 0x69, 0x70, 0x12, 0x2e, 0x0a,
+	0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4,
+	0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73,
+	0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x12, 0x35, 0x0a,
+	0x09, 0x6e, 0x65, 0x77, 0x5f, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09,
+	0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64,
+	0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x08, 0x6e, 0x65, 0x77, 0x4f,
+	0x77, 0x6e, 0x65, 0x72, 0x3a, 0x35, 0x82, 0xe7, 0xb0, 0x2a, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72,
+	0x8a, 0xe7, 0xb0, 0x2a, 0x26, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f,
+	0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x54, 0x72, 0x61, 0x6e, 0x73, 0x66,
+	0x65, 0x72, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x73, 0x68, 0x69, 0x70, 0x22, 0x1e, 0x0a, 0x1c, 0x4d,
+	0x73, 0x67, 0x54, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x73,
+	0x68, 0x69, 0x70, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0xdc, 0x01, 0x0a, 0x0e,
+	0x4d, 0x73, 0x67, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x12, 0x2e,
+	0x0a, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2,
+	0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73,
+	0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x12, 0x32,
+	0x0a, 0x07, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x65, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x42,
+	0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72,
+	0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x07, 0x67, 0x72, 0x61, 0x6e, 0x74,
+	0x65, 0x65, 0x12, 0x35, 0x0a, 0x06, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x73, 0x18, 0x03, 0x20, 0x03,
+	0x28, 0x0b, 0x32, 0x17, 0x2e, 0x61, 0x63, 0x63, 0x65, 0x73, 0x73, 0x2e, 0x76, 0x31, 0x2e, 0x41,
+	0x63, 0x74, 0x69, 0x6f, 0x6e, 0x53, 0x63, 0x6f, 0x70, 0x65, 0x73, 0x42, 0x04, 0xc8, 0xde, 0x1f,
+	0x00, 0x52, 0x06, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x73, 0x3a, 0x2f, 0x82, 0xe7, 0xb0, 0x2a, 0x05,
+	0x6f, 0x77, 0x6e, 0x65, 0x72, 0x8a, 0xe7, 0xb0, 0x2a, 0x20, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61,
+	0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x47,
+	0x72, 0x61, 0x6e, 0x74, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x22, 0x18, 0x0a, 0x16, 0x4d, 0x73,
+	0x67, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x52, 0x65, 0x73, 0x70,
+	0x6f, 0x6e, 0x73, 0x65, 0x22, 0xdf, 0x01, 0x0a, 0x0f, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x76, 0x6f,
+	0x6b, 0x65, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x12, 0x2e, 0x0a, 0x05, 0x6f, 0x77, 0x6e, 0x65,
 	0x72, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73,
 	0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e,
 	0x67, 0x52, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x12, 0x32, 0x0a, 0x07, 0x67, 0x72, 0x61, 0x6e,
 	0x74, 0x65, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63,
 	0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72,
-	0x69, 0x6e, 0x67, 0x52, 0x07, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x65, 0x65, 0x12, 0x35, 0x0a, 0x06,
-	0x67, 0x72, 0x61, 0x6e, 0x74, 0x73, 0x18, 0x03, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x17, 0x2e, 0x61,
-	0x63, 0x63, 0x65, 0x73, 0x73, 0x2e, 0x76, 0x31, 0x2e, 0x41, 0x63, 0x74, 0x69, 0x6f, 0x6e, 0x53,
-	0x63, 0x6f, 0x70, 0x65, 0x73, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x06, 0x67, 0x72, 0x61,
-	0x6e, 0x74, 0x73, 0x3a, 0x2f, 0x82, 0xe7, 0xb0, 0x2a, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x8a,
-	0xe7, 0xb0, 0x2a, 0x20, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64,
-	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x41, 0x63,
-	0x63, 0x65, 0x73, 0x73, 0x22, 0x18, 0x0a, 0x16, 0x4d, 0x73, 0x67, 0x47, 0x72, 0x61, 0x6e, 0x74,
-	0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0xdf,
-	0x01, 0x0a, 0x0f, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x76, 0x6f, 0x6b, 0x65, 0x41, 0x63, 0x63, 0x65,
-	0x73, 0x73, 0x12, 0x2e, 0x0a, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x18, 0x01, 0x20, 0x01, 0x28,
-	0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64,
-	0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x05, 0x6f, 0x77, 0x6e,
-	0x65, 0x72, 0x12, 0x32, 0x0a, 0x07, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x65, 0x65, 0x18, 0x02, 0x20,
-	0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e,
-	0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x07, 0x67,
-	0x72, 0x61, 0x6e, 0x74, 0x65, 0x65, 0x12, 0x36, 0x0a, 0x07, 0x61, 0x63, 0x74, 0x69, 0x6f, 0x6e,
-	0x73, 0x18, 0x03, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x16, 0x2e, 0x61, 0x63, 0x63, 0x65, 0x73, 0x73,
-	0x2e, 0x76, 0x31, 0x2e, 0x41, 0x63, 0x74, 0x69, 0x6f, 0x6e, 0x53, 0x63, 0x6f, 0x70, 0x65, 0x42,
-	0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x07, 0x61, 0x63, 0x74, 0x69, 0x6f, 0x6e, 0x73, 0x3a, 0x30,
-	0x82, 0xe7, 0xb0, 0x2a, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x8a, 0xe7, 0xb0, 0x2a, 0x21, 0x6e,
-	0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f,
-	0x2f, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x76, 0x6f, 0x6b, 0x65, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73,
-	0x22, 0x19, 0x0a, 0x17, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x76, 0x6f, 0x6b, 0x65, 0x41, 0x63, 0x63,
-	0x65, 0x73, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0xe6, 0x01, 0x0a, 0x1b,
-	0x4d, 0x73, 0x67, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x44, 0x69, 0x73, 0x74, 0x72,
-	0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x12, 0x36, 0x0a, 0x09, 0x61,
-	0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18,
-	0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65,
-	0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72,
-	0x69, 0x74, 0x79, 0x12, 0x0e, 0x0a, 0x02, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52,
-	0x02, 0x69, 0x64, 0x12, 0x20, 0x0a, 0x0b, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69,
-	0x6f, 0x6e, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69,
-	0x70, 0x74, 0x69, 0x6f, 0x6e, 0x12, 0x1b, 0x0a, 0x09, 0x73, 0x74, 0x61, 0x72, 0x74, 0x5f, 0x64,
-	0x61, 0x79, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x08, 0x73, 0x74, 0x61, 0x72, 0x74, 0x44,
-	0x61, 0x79, 0x3a, 0x40, 0x82, 0xe7, 0xb0, 0x2a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69,
-	0x74, 0x79, 0x8a, 0xe7, 0xb0, 0x2a, 0x2d, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f,
-	0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x67, 0x69,
-	0x73, 0x74, 0x65, 0x72, 0x44, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e,
-	0x54, 0x79, 0x70, 0x65, 0x22, 0x25, 0x0a, 0x23, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x67, 0x69, 0x73,
-	0x74, 0x65, 0x72, 0x44, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54,
-	0x79, 0x70, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0xc5, 0x01, 0x0a, 0x19,
-	0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x44, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62,
-	0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x12, 0x36, 0x0a, 0x09, 0x61, 0x75, 0x74,
-	0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4,
-	0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73,
-	0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74,
-	0x79, 0x12, 0x0e, 0x0a, 0x02, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x02, 0x69,
-	0x64, 0x12, 0x20, 0x0a, 0x0b, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e,
-	0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74,
-	0x69, 0x6f, 0x6e, 0x3a, 0x3e, 0x82, 0xe7, 0xb0, 0x2a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72,
-	0x69, 0x74, 0x79, 0x8a, 0xe7, 0xb0, 0x2a, 0x2b, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73,
-	0x2f, 0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64,
-	0x61, 0x74, 0x65, 0x44, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54,
-	0x79, 0x70, 0x65, 0x22, 0x23, 0x0a, 0x21, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65,
-	0x44, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65,
-	0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0xa5, 0x01, 0x0a, 0x1a, 0x4d, 0x73, 0x67,
-	0x44, 0x69, 0x73, 0x61, 0x62, 0x6c, 0x65, 0x44, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74,
-	0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x12, 0x36, 0x0a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f,
-	0x72, 0x69, 0x74, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14,
-	0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74,
-	0x72, 0x69, 0x6e, 0x67, 0x52, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x12,
-	0x0e, 0x0a, 0x02, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x02, 0x69, 0x64, 0x3a,
-	0x3f, 0x82, 0xe7, 0xb0, 0x2a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x8a,
-	0xe7, 0xb0, 0x2a, 0x2c, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64,
-	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x44, 0x69, 0x73, 0x61, 0x62, 0x6c, 0x65,
-	0x44, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65,
-	0x22, 0x24, 0x0a, 0x22, 0x4d, 0x73, 0x67, 0x44, 0x69, 0x73, 0x61, 0x62, 0x6c, 0x65, 0x44, 0x69,
-	0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x52, 0x65,
-	0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0xf3, 0x02, 0x0a, 0x15, 0x4d, 0x73, 0x67, 0x52, 0x65,
-	0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64, 0x54, 0x79, 0x70, 0x65,
-	0x12, 0x36, 0x0a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x18, 0x01, 0x20,
-	0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e,
-	0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x09, 0x61,
-	0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x12, 0x0e, 0x0a, 0x02, 0x69, 0x64, 0x18, 0x02,
-	0x20, 0x01, 0x28, 0x09, 0x52, 0x02, 0x69, 0x64, 0x12, 0x2b, 0x0a, 0x11, 0x64, 0x69, 0x73, 0x74,
-	0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x03, 0x20,
-	0x01, 0x28, 0x09, 0x52, 0x10, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f,
-	0x6e, 0x54, 0x79, 0x70, 0x65, 0x12, 0x20, 0x0a, 0x0b, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70,
-	0x74, 0x69, 0x6f, 0x6e, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x64, 0x65, 0x73, 0x63,
-	0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x12, 0x47, 0x0a, 0x0f, 0x6d, 0x65, 0x74, 0x61, 0x64,
-	0x61, 0x74, 0x61, 0x5f, 0x66, 0x69, 0x65, 0x6c, 0x64, 0x73, 0x18, 0x05, 0x20, 0x03, 0x28, 0x0b,
-	0x32, 0x18, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x65, 0x74,
-	0x61, 0x64, 0x61, 0x74, 0x61, 0x46, 0x69, 0x65, 0x6c, 0x64, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00,
-	0x52, 0x0e, 0x6d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0x46, 0x69, 0x65, 0x6c, 0x64, 0x73,
-	0x12, 0x3e, 0x0a, 0x0a, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x5f, 0x72, 0x75, 0x6c, 0x65, 0x18, 0x06,
-	0x20, 0x01, 0x28, 0x0b, 0x32, 0x14, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32,
-	0x2e, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c, 0x65, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00,
-	0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x09, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c, 0x65,
-	0x3a, 0x3a, 0x82, 0xe7, 0xb0, 0x2a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79,
-	0x8a, 0xe7, 0xb0, 0x2a, 0x27, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f,
-	0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74,
-	0x65, 0x72, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64, 0x54, 0x79, 0x70, 0x65, 0x22, 0x1f, 0x0a, 0x1d,
-	0x4d, 0x73, 0x67, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x52, 0x65, 0x77, 0x61, 0x72,
-	0x64, 0x54, 0x79, 0x70, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x93, 0x02,
-	0x0a, 0x13, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x52, 0x65, 0x77, 0x61, 0x72,
-	0x64, 0x54, 0x79, 0x70, 0x65, 0x12, 0x36, 0x0a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69,
-	0x74, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f,
-	0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69,
-	0x6e, 0x67, 0x52, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x12, 0x0e, 0x0a,
-	0x02, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x02, 0x69, 0x64, 0x12, 0x20, 0x0a,
-	0x0b, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x18, 0x03, 0x20, 0x01,
-	0x28, 0x09, 0x52, 0x0b, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x12,
-	0x3e, 0x0a, 0x0a, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x5f, 0x72, 0x75, 0x6c, 0x65, 0x18, 0x04, 0x20,
-	0x01, 0x28, 0x0b, 0x32, 0x14, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e,
-	0x43, 0x6c, 0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c, 0x65, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8,
-	0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x09, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c, 0x65, 0x12,
-	0x18, 0x0a, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x18, 0x05, 0x20, 0x01, 0x28, 0x08,
-	0x52, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x3a, 0x38, 0x82, 0xe7, 0xb0, 0x2a, 0x09,
-	0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x8a, 0xe7, 0xb0, 0x2a, 0x25, 0x6e, 0x6f,
+	0x69, 0x6e, 0x67, 0x52, 0x07, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x65, 0x65, 0x12, 0x36, 0x0a, 0x07,
+	0x61, 0x63, 0x74, 0x69, 0x6f, 0x6e, 0x73, 0x18, 0x03, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x16, 0x2e,
+	0x61, 0x63, 0x63, 0x65, 0x73, 0x73, 0x2e, 0x76, 0x31, 0x2e, 0x41, 0x63, 0x74, 0x69, 0x6f, 0x6e,
+	0x53, 0x63, 0x6f, 0x70, 0x65, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x07, 0x61, 0x63, 0x74,
+	0x69, 0x6f, 0x6e, 0x73, 0x3a, 0x30, 0x82, 0xe7, 0xb0, 0x2a, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72,
+	0x8a, 0xe7, 0xb0, 0x2a, 0x21, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f,
+	0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x76, 0x6f, 0x6b, 0x65,
+	0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x22, 0x19, 0x0a, 0x17, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x76,
+	0x6f, 0x6b, 0x65, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73,
+	0x65, 0x22, 0xbd, 0x01, 0x0a, 0x14, 0x4d, 0x73, 0x67, 0x41, 0x64, 0x64, 0x54, 0x72, 0x75, 0x73,
+	0x74, 0x65, 0x64, 0x4d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x73, 0x12, 0x36, 0x0a, 0x09, 0x61, 0x75,
+	0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2,
+	0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73,
+	0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69,
+	0x74, 0x79, 0x12, 0x32, 0x0a, 0x07, 0x6d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x73, 0x18, 0x02, 0x20,
+	0x03, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e,
+	0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x07, 0x6d,
+	0x65, 0x6d, 0x62, 0x65, 0x72, 0x73, 0x3a, 0x39, 0x82, 0xe7, 0xb0, 0x2a, 0x09, 0x61, 0x75, 0x74,
+	0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x8a, 0xe7, 0xb0, 0x2a, 0x26, 0x6e, 0x6f, 0x64, 0x65, 0x6c,
+	0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67,
+	0x41, 0x64, 0x64, 0x54, 0x72, 0x75, 0x73, 0x74, 0x65, 0x64, 0x4d, 0x65, 0x6d, 0x62, 0x65, 0x72,
+	0x73, 0x22, 0x1e, 0x0a, 0x1c, 0x4d, 0x73, 0x67, 0x41, 0x64, 0x64, 0x54, 0x72, 0x75, 0x73, 0x74,
+	0x65, 0x64, 0x4d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73,
+	0x65, 0x22, 0xc3, 0x01, 0x0a, 0x17, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x6d, 0x6f, 0x76, 0x65, 0x54,
+	0x72, 0x75, 0x73, 0x74, 0x65, 0x64, 0x4d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x73, 0x12, 0x36, 0x0a,
+	0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09,
+	0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64,
+	0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x09, 0x61, 0x75, 0x74, 0x68,
+	0x6f, 0x72, 0x69, 0x74, 0x79, 0x12, 0x32, 0x0a, 0x07, 0x6d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x73,
+	0x18, 0x02, 0x20, 0x03, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d,
+	0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67,
+	0x52, 0x07, 0x6d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x73, 0x3a, 0x3c, 0x82, 0xe7, 0xb0, 0x2a, 0x09,
+	0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x8a, 0xe7, 0xb0, 0x2a, 0x29, 0x6e, 0x6f,
 	0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f,
-	0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64, 0x54,
-	0x79, 0x70, 0x65, 0x22, 0x1d, 0x0a, 0x1b, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65,
-	0x52, 0x65, 0x77, 0x61, 0x72, 0x64, 0x54, 0x79, 0x70, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e,
-	0x73, 0x65, 0x22, 0xb4, 0x03, 0x0a, 0x1b, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74,
-	0x65, 0x72, 0x41, 0x6c, 0x67, 0x6f, 0x72, 0x69, 0x74, 0x68, 0x6d, 0x56, 0x65, 0x72, 0x73, 0x69,
-	0x6f, 0x6e, 0x12, 0x36, 0x0a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x18,
-	0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f,
-	0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52,
-	0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x12, 0x18, 0x0a, 0x07, 0x76, 0x65,
-	0x72, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x07, 0x76, 0x65, 0x72,
-	0x73, 0x69, 0x6f, 0x6e, 0x12, 0x2d, 0x0a, 0x12, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x5f, 0x64,
-	0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09,
-	0x52, 0x11, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x44, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74,
-	0x69, 0x6f, 0x6e, 0x12, 0x1d, 0x0a, 0x0a, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x5f, 0x75, 0x72,
-	0x69, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x09, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x55,
-	0x72, 0x69, 0x12, 0x1f, 0x0a, 0x0b, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x5f, 0x68, 0x61, 0x73,
-	0x68, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x0a, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x48,
-	0x61, 0x73, 0x68, 0x12, 0x21, 0x0a, 0x0c, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x5f, 0x68,
-	0x61, 0x73, 0x68, 0x18, 0x06, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x0b, 0x72, 0x65, 0x6c, 0x65, 0x61,
-	0x73, 0x65, 0x48, 0x61, 0x73, 0x68, 0x12, 0x2a, 0x0a, 0x11, 0x74, 0x65, 0x73, 0x74, 0x5f, 0x76,
-	0x65, 0x63, 0x74, 0x6f, 0x72, 0x5f, 0x72, 0x6f, 0x6f, 0x74, 0x73, 0x18, 0x07, 0x20, 0x03, 0x28,
-	0x0c, 0x52, 0x0f, 0x74, 0x65, 0x73, 0x74, 0x56, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x52, 0x6f, 0x6f,
-	0x74, 0x73, 0x12, 0x1c, 0x0a, 0x09, 0x70, 0x72, 0x65, 0x63, 0x69, 0x73, 0x69, 0x6f, 0x6e, 0x18,
-	0x08, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x09, 0x70, 0x72, 0x65, 0x63, 0x69, 0x73, 0x69, 0x6f, 0x6e,
-	0x12, 0x25, 0x0a, 0x0e, 0x61, 0x63, 0x74, 0x69, 0x76, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x64,
-	0x61, 0x79, 0x18, 0x09, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0d, 0x61, 0x63, 0x74, 0x69, 0x76, 0x61,
-	0x74, 0x69, 0x6f, 0x6e, 0x44, 0x61, 0x79, 0x3a, 0x40, 0x82, 0xe7, 0xb0, 0x2a, 0x09, 0x61, 0x75,
-	0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x8a, 0xe7, 0xb0, 0x2a, 0x2d, 0x6e, 0x6f, 0x64, 0x65,
+	0x4d, 0x73, 0x67, 0x52, 0x65, 0x6d, 0x6f, 0x76, 0x65, 0x54, 0x72, 0x75, 0x73, 0x74, 0x65, 0x64,
+	0x4d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x73, 0x22, 0x21, 0x0a, 0x1f, 0x4d, 0x73, 0x67, 0x52, 0x65,
+	0x6d, 0x6f, 0x76, 0x65, 0x54, 0x72, 0x75, 0x73, 0x74, 0x65, 0x64, 0x4d, 0x65, 0x6d, 0x62, 0x65,
+	0x72, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0xb4, 0x03, 0x0a, 0x1b, 0x4d,
+	0x73, 0x67, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x41, 0x6c, 0x67, 0x6f, 0x72, 0x69,
+	0x74, 0x68, 0x6d, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x36, 0x0a, 0x09, 0x61, 0x75,
+	0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2,
+	0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73,
+	0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69,
+	0x74, 0x79, 0x12, 0x18, 0x0a, 0x07, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x02, 0x20,
+	0x01, 0x28, 0x0d, 0x52, 0x07, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x2d, 0x0a, 0x12,
+	0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x5f, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69,
+	0x6f, 0x6e, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x11, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65,
+	0x44, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x12, 0x1d, 0x0a, 0x0a, 0x63,
+	0x68, 0x61, 0x6e, 0x67, 0x65, 0x5f, 0x75, 0x72, 0x69, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52,
+	0x09, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x55, 0x72, 0x69, 0x12, 0x1f, 0x0a, 0x0b, 0x63, 0x68,
+	0x61, 0x6e, 0x67, 0x65, 0x5f, 0x68, 0x61, 0x73, 0x68, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0c, 0x52,
+	0x0a, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x48, 0x61, 0x73, 0x68, 0x12, 0x21, 0x0a, 0x0c, 0x72,
+	0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x5f, 0x68, 0x61, 0x73, 0x68, 0x18, 0x06, 0x20, 0x01, 0x28,
+	0x0c, 0x52, 0x0b, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x48, 0x61, 0x73, 0x68, 0x12, 0x2a,
+	0x0a, 0x11, 0x74, 0x65, 0x73, 0x74, 0x5f, 0x76, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x5f, 0x72, 0x6f,
+	0x6f, 0x74, 0x73, 0x18, 0x07, 0x20, 0x03, 0x28, 0x0c, 0x52, 0x0f, 0x74, 0x65, 0x73, 0x74, 0x56,
+	0x65, 0x63, 0x74, 0x6f, 0x72, 0x52, 0x6f, 0x6f, 0x74, 0x73, 0x12, 0x1c, 0x0a, 0x09, 0x70, 0x72,
+	0x65, 0x63, 0x69, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x08, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x09, 0x70,
+	0x72, 0x65, 0x63, 0x69, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x25, 0x0a, 0x0e, 0x61, 0x63, 0x74, 0x69,
+	0x76, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x64, 0x61, 0x79, 0x18, 0x09, 0x20, 0x01, 0x28, 0x09,
+	0x52, 0x0d, 0x61, 0x63, 0x74, 0x69, 0x76, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x44, 0x61, 0x79, 0x3a,
+	0x40, 0x82, 0xe7, 0xb0, 0x2a, 0x09, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x74, 0x79, 0x8a,
+	0xe7, 0xb0, 0x2a, 0x2d, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64,
+	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65,
+	0x72, 0x41, 0x6c, 0x67, 0x6f, 0x72, 0x69, 0x74, 0x68, 0x6d, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f,
+	0x6e, 0x22, 0x25, 0x0a, 0x23, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72,
+	0x41, 0x6c, 0x67, 0x6f, 0x72, 0x69, 0x74, 0x68, 0x6d, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e,
+	0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0xba, 0x01, 0x0a, 0x17, 0x4d, 0x73, 0x67,
+	0x41, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x7a, 0x65, 0x56, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41,
+	0x67, 0x65, 0x6e, 0x74, 0x12, 0x34, 0x0a, 0x08, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d,
+	0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67,
+	0x52, 0x08, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x12, 0x2c, 0x0a, 0x04, 0x6e, 0x6f,
+	0x64, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f,
+	0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69,
+	0x6e, 0x67, 0x52, 0x04, 0x6e, 0x6f, 0x64, 0x65, 0x3a, 0x3b, 0x82, 0xe7, 0xb0, 0x2a, 0x08, 0x6f,
+	0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x8a, 0xe7, 0xb0, 0x2a, 0x29, 0x6e, 0x6f, 0x64, 0x65,
 	0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73,
-	0x67, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x41, 0x6c, 0x67, 0x6f, 0x72, 0x69, 0x74,
-	0x68, 0x6d, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x22, 0x25, 0x0a, 0x23, 0x4d, 0x73, 0x67,
-	0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x41, 0x6c, 0x67, 0x6f, 0x72, 0x69, 0x74, 0x68,
-	0x6d, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65,
-	0x22, 0xba, 0x01, 0x0a, 0x17, 0x4d, 0x73, 0x67, 0x41, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x7a,
+	0x67, 0x41, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x7a, 0x65, 0x56, 0x6f, 0x74, 0x69, 0x6e, 0x67,
+	0x41, 0x67, 0x65, 0x6e, 0x74, 0x22, 0x3c, 0x0a, 0x1f, 0x4d, 0x73, 0x67, 0x41, 0x75, 0x74, 0x68,
+	0x6f, 0x72, 0x69, 0x7a, 0x65, 0x56, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74,
+	0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x19, 0x0a, 0x08, 0x67, 0x72, 0x61, 0x6e,
+	0x74, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x04, 0x52, 0x07, 0x67, 0x72, 0x61, 0x6e,
+	0x74, 0x49, 0x64, 0x22, 0xb4, 0x01, 0x0a, 0x14, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x76, 0x6f, 0x6b,
 	0x65, 0x56, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x12, 0x34, 0x0a, 0x08,
 	0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18,
 	0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65,
@@ -15429,148 +11932,101 @@ var file_distro_v2_tx_proto_rawDesc = []byte{
 	0x6f, 0x72, 0x12, 0x2c, 0x0a, 0x04, 0x6e, 0x6f, 0x64, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09,
 	0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64,
 	0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x04, 0x6e, 0x6f, 0x64, 0x65,
-	0x3a, 0x3b, 0x82, 0xe7, 0xb0, 0x2a, 0x08, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x8a,
-	0xe7, 0xb0, 0x2a, 0x29, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64,
-	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x41, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69,
-	0x7a, 0x65, 0x56, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x22, 0x3c, 0x0a,
-	0x1f, 0x4d, 0x73, 0x67, 0x41, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x7a, 0x65, 0x56, 0x6f, 0x74,
-	0x69, 0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65,
-	0x12, 0x19, 0x0a, 0x08, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01,
-	0x28, 0x04, 0x52, 0x07, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x49, 0x64, 0x22, 0xb4, 0x01, 0x0a, 0x14,
-	0x4d, 0x73, 0x67, 0x52, 0x65, 0x76, 0x6f, 0x6b, 0x65, 0x56, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41,
-	0x67, 0x65, 0x6e, 0x74, 0x12, 0x34, 0x0a, 0x08, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72,
-	0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d,
-	0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67,
-	0x52, 0x08, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x12, 0x2c, 0x0a, 0x04, 0x6e, 0x6f,
-	0x64, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f,
-	0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69,
-	0x6e, 0x67, 0x52, 0x04, 0x6e, 0x6f, 0x64, 0x65, 0x3a, 0x38, 0x82, 0xe7, 0xb0, 0x2a, 0x08, 0x6f,
-	0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x8a, 0xe7, 0xb0, 0x2a, 0x26, 0x6e, 0x6f, 0x64, 0x65,
-	0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73,
+	0x3a, 0x38, 0x82, 0xe7, 0xb0, 0x2a, 0x08, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x8a,
+	0xe7, 0xb0, 0x2a, 0x26, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64,
+	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x76, 0x6f, 0x6b, 0x65, 0x56,
+	0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x22, 0x1e, 0x0a, 0x1c, 0x4d, 0x73,
 	0x67, 0x52, 0x65, 0x76, 0x6f, 0x6b, 0x65, 0x56, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41, 0x67, 0x65,
-	0x6e, 0x74, 0x22, 0x1e, 0x0a, 0x1c, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x76, 0x6f, 0x6b, 0x65, 0x56,
-	0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e,
-	0x73, 0x65, 0x22, 0xcc, 0x03, 0x0a, 0x07, 0x4d, 0x73, 0x67, 0x56, 0x6f, 0x74, 0x65, 0x12, 0x2e,
-	0x0a, 0x05, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2,
-	0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73,
-	0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x05, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x12, 0x2b,
-	0x0a, 0x11, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x74,
-	0x79, 0x70, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x10, 0x64, 0x69, 0x73, 0x74, 0x72,
-	0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x12, 0x10, 0x0a, 0x03, 0x64,
-	0x61, 0x79, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x03, 0x64, 0x61, 0x79, 0x12, 0x14, 0x0a,
-	0x05, 0x72, 0x6f, 0x75, 0x6e, 0x64, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x05, 0x72, 0x6f,
-	0x75, 0x6e, 0x64, 0x12, 0x2b, 0x0a, 0x11, 0x61, 0x6c, 0x67, 0x6f, 0x72, 0x69, 0x74, 0x68, 0x6d,
-	0x5f, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x10,
-	0x61, 0x6c, 0x67, 0x6f, 0x72, 0x69, 0x74, 0x68, 0x6d, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e,
-	0x12, 0x12, 0x0a, 0x04, 0x72, 0x6f, 0x6f, 0x74, 0x18, 0x06, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x04,
-	0x72, 0x6f, 0x6f, 0x74, 0x12, 0x21, 0x0a, 0x0c, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64, 0x73, 0x5f,
-	0x72, 0x6f, 0x6f, 0x74, 0x18, 0x07, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x0b, 0x72, 0x65, 0x77, 0x61,
-	0x72, 0x64, 0x73, 0x52, 0x6f, 0x6f, 0x74, 0x12, 0x3b, 0x0a, 0x07, 0x73, 0x75, 0x6d, 0x6d, 0x61,
-	0x72, 0x79, 0x18, 0x08, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x16, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72,
-	0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x56, 0x6f, 0x74, 0x65, 0x53, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79,
-	0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x07, 0x73, 0x75, 0x6d,
-	0x6d, 0x61, 0x72, 0x79, 0x12, 0x23, 0x0a, 0x0d, 0x73, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x5f,
-	0x70, 0x72, 0x6f, 0x6f, 0x66, 0x18, 0x09, 0x20, 0x03, 0x28, 0x0c, 0x52, 0x0c, 0x73, 0x75, 0x6d,
-	0x6d, 0x61, 0x72, 0x79, 0x50, 0x72, 0x6f, 0x6f, 0x66, 0x12, 0x4c, 0x0a, 0x0e, 0x69, 0x6d, 0x70,
-	0x6c, 0x65, 0x6d, 0x65, 0x6e, 0x74, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x18, 0x0a, 0x20, 0x01, 0x28,
-	0x0b, 0x32, 0x19, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x49, 0x6d,
-	0x70, 0x6c, 0x65, 0x6d, 0x65, 0x6e, 0x74, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x42, 0x09, 0xc8, 0xde,
-	0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x0e, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x6d, 0x65,
-	0x6e, 0x74, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x3a, 0x28, 0x82, 0xe7, 0xb0, 0x2a, 0x05, 0x61, 0x67,
-	0x65, 0x6e, 0x74, 0x8a, 0xe7, 0xb0, 0x2a, 0x19, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73,
-	0x2f, 0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x56, 0x6f, 0x74,
-	0x65, 0x22, 0x11, 0x0a, 0x0f, 0x4d, 0x73, 0x67, 0x56, 0x6f, 0x74, 0x65, 0x52, 0x65, 0x73, 0x70,
-	0x6f, 0x6e, 0x73, 0x65, 0x32, 0xf0, 0x0f, 0x0a, 0x03, 0x4d, 0x73, 0x67, 0x12, 0x7c, 0x0a, 0x0c,
-	0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x12, 0x1a, 0x2e, 0x64,
-	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61,
-	0x74, 0x65, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x1a, 0x22, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72,
-	0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x50, 0x61,
-	0x72, 0x61, 0x6d, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x2c, 0x82, 0xd3,
-	0xe4, 0x93, 0x02, 0x26, 0x3a, 0x01, 0x2a, 0x22, 0x21, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61,
-	0x62, 0x73, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x75, 0x70, 0x64,
-	0x61, 0x74, 0x65, 0x5f, 0x70, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x12, 0x6c, 0x0a, 0x08, 0x53, 0x65,
-	0x74, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x12, 0x16, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
-	0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x53, 0x65, 0x74, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x1a, 0x1e,
+	0x6e, 0x74, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0xcc, 0x03, 0x0a, 0x07, 0x4d,
+	0x73, 0x67, 0x56, 0x6f, 0x74, 0x65, 0x12, 0x2e, 0x0a, 0x05, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f,
+	0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52,
+	0x05, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x12, 0x2b, 0x0a, 0x11, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69,
+	0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28,
+	0x09, 0x52, 0x10, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54,
+	0x79, 0x70, 0x65, 0x12, 0x10, 0x0a, 0x03, 0x64, 0x61, 0x79, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09,
+	0x52, 0x03, 0x64, 0x61, 0x79, 0x12, 0x14, 0x0a, 0x05, 0x72, 0x6f, 0x75, 0x6e, 0x64, 0x18, 0x04,
+	0x20, 0x01, 0x28, 0x0d, 0x52, 0x05, 0x72, 0x6f, 0x75, 0x6e, 0x64, 0x12, 0x2b, 0x0a, 0x11, 0x61,
+	0x6c, 0x67, 0x6f, 0x72, 0x69, 0x74, 0x68, 0x6d, 0x5f, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e,
+	0x18, 0x05, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x10, 0x61, 0x6c, 0x67, 0x6f, 0x72, 0x69, 0x74, 0x68,
+	0x6d, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x12, 0x0a, 0x04, 0x72, 0x6f, 0x6f, 0x74,
+	0x18, 0x06, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x04, 0x72, 0x6f, 0x6f, 0x74, 0x12, 0x21, 0x0a, 0x0c,
+	0x72, 0x65, 0x77, 0x61, 0x72, 0x64, 0x73, 0x5f, 0x72, 0x6f, 0x6f, 0x74, 0x18, 0x07, 0x20, 0x01,
+	0x28, 0x0c, 0x52, 0x0b, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64, 0x73, 0x52, 0x6f, 0x6f, 0x74, 0x12,
+	0x3b, 0x0a, 0x07, 0x73, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x18, 0x08, 0x20, 0x01, 0x28, 0x0b,
+	0x32, 0x16, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x56, 0x6f, 0x74,
+	0x65, 0x53, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7,
+	0xb0, 0x2a, 0x01, 0x52, 0x07, 0x73, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x12, 0x23, 0x0a, 0x0d,
+	0x73, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x5f, 0x70, 0x72, 0x6f, 0x6f, 0x66, 0x18, 0x09, 0x20,
+	0x03, 0x28, 0x0c, 0x52, 0x0c, 0x73, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x50, 0x72, 0x6f, 0x6f,
+	0x66, 0x12, 0x4c, 0x0a, 0x0e, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x6d, 0x65, 0x6e, 0x74, 0x61, 0x74,
+	0x69, 0x6f, 0x6e, 0x18, 0x0a, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x19, 0x2e, 0x64, 0x69, 0x73, 0x74,
+	0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x49, 0x6d, 0x70, 0x6c, 0x65, 0x6d, 0x65, 0x6e, 0x74, 0x61,
+	0x74, 0x69, 0x6f, 0x6e, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52,
+	0x0e, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x6d, 0x65, 0x6e, 0x74, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x3a,
+	0x28, 0x82, 0xe7, 0xb0, 0x2a, 0x05, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x8a, 0xe7, 0xb0, 0x2a, 0x19,
+	0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x78, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72,
+	0x6f, 0x2f, 0x4d, 0x73, 0x67, 0x56, 0x6f, 0x74, 0x65, 0x22, 0x11, 0x0a, 0x0f, 0x4d, 0x73, 0x67,
+	0x56, 0x6f, 0x74, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x32, 0xf8, 0x0b, 0x0a,
+	0x03, 0x4d, 0x73, 0x67, 0x12, 0x7c, 0x0a, 0x0c, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x50, 0x61,
+	0x72, 0x61, 0x6d, 0x73, 0x12, 0x1a, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32,
+	0x2e, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73,
+	0x1a, 0x22, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67,
+	0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x52, 0x65, 0x73, 0x70,
+	0x6f, 0x6e, 0x73, 0x65, 0x22, 0x2c, 0x82, 0xd3, 0xe4, 0x93, 0x02, 0x26, 0x3a, 0x01, 0x2a, 0x22,
+	0x21, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72,
+	0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x75, 0x70, 0x64, 0x61, 0x74, 0x65, 0x5f, 0x70, 0x61, 0x72, 0x61,
+	0x6d, 0x73, 0x12, 0x6c, 0x0a, 0x08, 0x53, 0x65, 0x74, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x12, 0x16,
 	0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x53, 0x65,
-	0x74, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x28,
-	0x82, 0xd3, 0xe4, 0x93, 0x02, 0x22, 0x3a, 0x01, 0x2a, 0x22, 0x1d, 0x2f, 0x6e, 0x6f, 0x64, 0x65,
-	0x6c, 0x61, 0x62, 0x73, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x73,
-	0x65, 0x74, 0x5f, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x12, 0x90, 0x01, 0x0a, 0x11, 0x54, 0x72, 0x61,
-	0x6e, 0x73, 0x66, 0x65, 0x72, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x73, 0x68, 0x69, 0x70, 0x12, 0x1f,
-	0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x54, 0x72,
-	0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x73, 0x68, 0x69, 0x70, 0x1a,
-	0x27, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x54,
-	0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x73, 0x68, 0x69, 0x70,
-	0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x31, 0x82, 0xd3, 0xe4, 0x93, 0x02, 0x2b,
-	0x3a, 0x01, 0x2a, 0x22, 0x26, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x64,
-	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x74, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65,
-	0x72, 0x5f, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x73, 0x68, 0x69, 0x70, 0x12, 0x78, 0x0a, 0x0b, 0x47,
-	0x72, 0x61, 0x6e, 0x74, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x12, 0x19, 0x2e, 0x64, 0x69, 0x73,
-	0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x41,
-	0x63, 0x63, 0x65, 0x73, 0x73, 0x1a, 0x21, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76,
-	0x32, 0x2e, 0x4d, 0x73, 0x67, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73,
-	0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x2b, 0x82, 0xd3, 0xe4, 0x93, 0x02, 0x25,
-	0x3a, 0x01, 0x2a, 0x22, 0x20, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x64,
-	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x5f, 0x61,
-	0x63, 0x63, 0x65, 0x73, 0x73, 0x12, 0x7c, 0x0a, 0x0c, 0x52, 0x65, 0x76, 0x6f, 0x6b, 0x65, 0x41,
-	0x63, 0x63, 0x65, 0x73, 0x73, 0x12, 0x1a, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76,
-	0x32, 0x2e, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x76, 0x6f, 0x6b, 0x65, 0x41, 0x63, 0x63, 0x65, 0x73,
-	0x73, 0x1a, 0x22, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73,
-	0x67, 0x52, 0x65, 0x76, 0x6f, 0x6b, 0x65, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x52, 0x65, 0x73,
-	0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x2c, 0x82, 0xd3, 0xe4, 0x93, 0x02, 0x26, 0x3a, 0x01, 0x2a,
-	0x22, 0x21, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x64, 0x69, 0x73, 0x74,
-	0x72, 0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x72, 0x65, 0x76, 0x6f, 0x6b, 0x65, 0x5f, 0x61, 0x63, 0x63,
-	0x65, 0x73, 0x73, 0x12, 0xad, 0x01, 0x0a, 0x18, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72,
-	0x44, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65,
-	0x12, 0x26, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67,
-	0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x44, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75,
-	0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x1a, 0x2e, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72,
-	0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72,
-	0x44, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65,
-	0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x39, 0x82, 0xd3, 0xe4, 0x93, 0x02, 0x33,
-	0x3a, 0x01, 0x2a, 0x22, 0x2e, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x64,
-	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x72, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65,
-	0x72, 0x5f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x74,
-	0x79, 0x70, 0x65, 0x12, 0xa5, 0x01, 0x0a, 0x16, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x44, 0x69,
-	0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x12, 0x24,
-	0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x55, 0x70,
-	0x64, 0x61, 0x74, 0x65, 0x44, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e,
-	0x54, 0x79, 0x70, 0x65, 0x1a, 0x2c, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32,
-	0x2e, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x44, 0x69, 0x73, 0x74, 0x72, 0x69,
-	0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e,
-	0x73, 0x65, 0x22, 0x37, 0x82, 0xd3, 0xe4, 0x93, 0x02, 0x31, 0x3a, 0x01, 0x2a, 0x22, 0x2c, 0x2f,
-	0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f,
-	0x74, 0x78, 0x2f, 0x75, 0x70, 0x64, 0x61, 0x74, 0x65, 0x5f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69,
-	0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x12, 0xa9, 0x01, 0x0a, 0x17,
-	0x44, 0x69, 0x73, 0x61, 0x62, 0x6c, 0x65, 0x44, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74,
-	0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x12, 0x25, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f,
-	0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x44, 0x69, 0x73, 0x61, 0x62, 0x6c, 0x65, 0x44, 0x69,
-	0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x1a, 0x2d,
-	0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x44, 0x69,
-	0x73, 0x61, 0x62, 0x6c, 0x65, 0x44, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f,
-	0x6e, 0x54, 0x79, 0x70, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x38, 0x82,
-	0xd3, 0xe4, 0x93, 0x02, 0x32, 0x3a, 0x01, 0x2a, 0x22, 0x2d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c,
-	0x61, 0x62, 0x73, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x64, 0x69,
-	0x73, 0x61, 0x62, 0x6c, 0x65, 0x5f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69,
-	0x6f, 0x6e, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x12, 0x95, 0x01, 0x0a, 0x12, 0x52, 0x65, 0x67, 0x69,
-	0x73, 0x74, 0x65, 0x72, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64, 0x54, 0x79, 0x70, 0x65, 0x12, 0x20,
-	0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x52, 0x65,
-	0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64, 0x54, 0x79, 0x70, 0x65,
-	0x1a, 0x28, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67,
-	0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64, 0x54, 0x79,
-	0x70, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x33, 0x82, 0xd3, 0xe4, 0x93,
-	0x02, 0x2d, 0x3a, 0x01, 0x2a, 0x22, 0x28, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73,
-	0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x72, 0x65, 0x67, 0x69, 0x73,
-	0x74, 0x65, 0x72, 0x5f, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x12,
-	0x8d, 0x01, 0x0a, 0x10, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64,
-	0x54, 0x79, 0x70, 0x65, 0x12, 0x1e, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32,
-	0x2e, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64,
-	0x54, 0x79, 0x70, 0x65, 0x1a, 0x26, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32,
-	0x2e, 0x4d, 0x73, 0x67, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64,
-	0x54, 0x79, 0x70, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x31, 0x82, 0xd3,
-	0xe4, 0x93, 0x02, 0x2b, 0x3a, 0x01, 0x2a, 0x22, 0x26, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61,
-	0x62, 0x73, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x75, 0x70, 0x64,
-	0x61, 0x74, 0x65, 0x5f, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x12,
+	0x74, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x1a, 0x1e, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
+	0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x53, 0x65, 0x74, 0x4f, 0x77, 0x6e, 0x65, 0x72, 0x52, 0x65,
+	0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x28, 0x82, 0xd3, 0xe4, 0x93, 0x02, 0x22, 0x3a, 0x01,
+	0x2a, 0x22, 0x1d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x64, 0x69, 0x73,
+	0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x73, 0x65, 0x74, 0x5f, 0x6f, 0x77, 0x6e, 0x65, 0x72,
+	0x12, 0x90, 0x01, 0x0a, 0x11, 0x54, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x4f, 0x77, 0x6e,
+	0x65, 0x72, 0x73, 0x68, 0x69, 0x70, 0x12, 0x1f, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
+	0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x54, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x4f, 0x77,
+	0x6e, 0x65, 0x72, 0x73, 0x68, 0x69, 0x70, 0x1a, 0x27, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f,
+	0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x54, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x4f,
+	0x77, 0x6e, 0x65, 0x72, 0x73, 0x68, 0x69, 0x70, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65,
+	0x22, 0x31, 0x82, 0xd3, 0xe4, 0x93, 0x02, 0x2b, 0x3a, 0x01, 0x2a, 0x22, 0x26, 0x2f, 0x6e, 0x6f,
+	0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78,
+	0x2f, 0x74, 0x72, 0x61, 0x6e, 0x73, 0x66, 0x65, 0x72, 0x5f, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x73,
+	0x68, 0x69, 0x70, 0x12, 0x78, 0x0a, 0x0b, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x41, 0x63, 0x63, 0x65,
+	0x73, 0x73, 0x12, 0x19, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d,
+	0x73, 0x67, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x1a, 0x21, 0x2e,
+	0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x47, 0x72, 0x61,
+	0x6e, 0x74, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65,
+	0x22, 0x2b, 0x82, 0xd3, 0xe4, 0x93, 0x02, 0x25, 0x3a, 0x01, 0x2a, 0x22, 0x20, 0x2f, 0x6e, 0x6f,
+	0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78,
+	0x2f, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x5f, 0x61, 0x63, 0x63, 0x65, 0x73, 0x73, 0x12, 0x7c, 0x0a,
+	0x0c, 0x52, 0x65, 0x76, 0x6f, 0x6b, 0x65, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x12, 0x1a, 0x2e,
+	0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x76,
+	0x6f, 0x6b, 0x65, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x1a, 0x22, 0x2e, 0x64, 0x69, 0x73, 0x74,
+	0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x76, 0x6f, 0x6b, 0x65, 0x41,
+	0x63, 0x63, 0x65, 0x73, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x2c, 0x82,
+	0xd3, 0xe4, 0x93, 0x02, 0x26, 0x3a, 0x01, 0x2a, 0x22, 0x21, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c,
+	0x61, 0x62, 0x73, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x72, 0x65,
+	0x76, 0x6f, 0x6b, 0x65, 0x5f, 0x61, 0x63, 0x63, 0x65, 0x73, 0x73, 0x12, 0x91, 0x01, 0x0a, 0x11,
+	0x41, 0x64, 0x64, 0x54, 0x72, 0x75, 0x73, 0x74, 0x65, 0x64, 0x4d, 0x65, 0x6d, 0x62, 0x65, 0x72,
+	0x73, 0x12, 0x1f, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73,
+	0x67, 0x41, 0x64, 0x64, 0x54, 0x72, 0x75, 0x73, 0x74, 0x65, 0x64, 0x4d, 0x65, 0x6d, 0x62, 0x65,
+	0x72, 0x73, 0x1a, 0x27, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d,
+	0x73, 0x67, 0x41, 0x64, 0x64, 0x54, 0x72, 0x75, 0x73, 0x74, 0x65, 0x64, 0x4d, 0x65, 0x6d, 0x62,
+	0x65, 0x72, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x32, 0x82, 0xd3, 0xe4,
+	0x93, 0x02, 0x2c, 0x3a, 0x01, 0x2a, 0x22, 0x27, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62,
+	0x73, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x61, 0x64, 0x64, 0x5f,
+	0x74, 0x72, 0x75, 0x73, 0x74, 0x65, 0x64, 0x5f, 0x6d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x73, 0x12,
+	0x9d, 0x01, 0x0a, 0x14, 0x52, 0x65, 0x6d, 0x6f, 0x76, 0x65, 0x54, 0x72, 0x75, 0x73, 0x74, 0x65,
+	0x64, 0x4d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x73, 0x12, 0x22, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72,
+	0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x6d, 0x6f, 0x76, 0x65, 0x54, 0x72,
+	0x75, 0x73, 0x74, 0x65, 0x64, 0x4d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x73, 0x1a, 0x2a, 0x2e, 0x64,
+	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x6d, 0x6f,
+	0x76, 0x65, 0x54, 0x72, 0x75, 0x73, 0x74, 0x65, 0x64, 0x4d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x73,
+	0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22, 0x35, 0x82, 0xd3, 0xe4, 0x93, 0x02, 0x2f,
+	0x3a, 0x01, 0x2a, 0x22, 0x2a, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x64,
+	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x74, 0x78, 0x2f, 0x72, 0x65, 0x6d, 0x6f, 0x76, 0x65, 0x5f,
+	0x74, 0x72, 0x75, 0x73, 0x74, 0x65, 0x64, 0x5f, 0x6d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x73, 0x12,
 	0xad, 0x01, 0x0a, 0x18, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x41, 0x6c, 0x67, 0x6f,
 	0x72, 0x69, 0x74, 0x68, 0x6d, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x26, 0x2e, 0x64,
 	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x73, 0x67, 0x52, 0x65, 0x67, 0x69,
@@ -15632,7 +12088,7 @@ func file_distro_v2_tx_proto_rawDescGZIP() []byte {
 	return file_distro_v2_tx_proto_rawDescData
 }
 
-var file_distro_v2_tx_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_distro_v2_tx_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_distro_v2_tx_proto_goTypes = []interface{}{
 	(*MsgUpdateParams)(nil),                     // 0: distro.v2.MsgUpdateParams
 	(*MsgUpdateParamsResponse)(nil),             // 1: distro.v2.MsgUpdateParamsResponse
@@ -15644,74 +12100,57 @@ var file_distro_v2_tx_proto_goTypes = []interface{}{
 	(*MsgGrantAccessResponse)(nil),              // 7: distro.v2.MsgGrantAccessResponse
 	(*MsgRevokeAccess)(nil),                     // 8: distro.v2.MsgRevokeAccess
 	(*MsgRevokeAccessResponse)(nil),             // 9: distro.v2.MsgRevokeAccessResponse
-	(*MsgRegisterDistributionType)(nil),         // 10: distro.v2.MsgRegisterDistributionType
-	(*MsgRegisterDistributionTypeResponse)(nil), // 11: distro.v2.MsgRegisterDistributionTypeResponse
-	(*MsgUpdateDistributionType)(nil),           // 12: distro.v2.MsgUpdateDistributionType
-	(*MsgUpdateDistributionTypeResponse)(nil),   // 13: distro.v2.MsgUpdateDistributionTypeResponse
-	(*MsgDisableDistributionType)(nil),          // 14: distro.v2.MsgDisableDistributionType
-	(*MsgDisableDistributionTypeResponse)(nil),  // 15: distro.v2.MsgDisableDistributionTypeResponse
-	(*MsgRegisterRewardType)(nil),               // 16: distro.v2.MsgRegisterRewardType
-	(*MsgRegisterRewardTypeResponse)(nil),       // 17: distro.v2.MsgRegisterRewardTypeResponse
-	(*MsgUpdateRewardType)(nil),                 // 18: distro.v2.MsgUpdateRewardType
-	(*MsgUpdateRewardTypeResponse)(nil),         // 19: distro.v2.MsgUpdateRewardTypeResponse
-	(*MsgRegisterAlgorithmVersion)(nil),         // 20: distro.v2.MsgRegisterAlgorithmVersion
-	(*MsgRegisterAlgorithmVersionResponse)(nil), // 21: distro.v2.MsgRegisterAlgorithmVersionResponse
-	(*MsgAuthorizeVotingAgent)(nil),             // 22: distro.v2.MsgAuthorizeVotingAgent
-	(*MsgAuthorizeVotingAgentResponse)(nil),     // 23: distro.v2.MsgAuthorizeVotingAgentResponse
-	(*MsgRevokeVotingAgent)(nil),                // 24: distro.v2.MsgRevokeVotingAgent
-	(*MsgRevokeVotingAgentResponse)(nil),        // 25: distro.v2.MsgRevokeVotingAgentResponse
-	(*MsgVote)(nil),                             // 26: distro.v2.MsgVote
-	(*MsgVoteResponse)(nil),                     // 27: distro.v2.MsgVoteResponse
-	(*Params)(nil),                              // 28: distro.v2.Params
-	(*v1.ActionScopes)(nil),                     // 29: access.v1.ActionScopes
-	(*v1.ActionScope)(nil),                      // 30: access.v1.ActionScope
-	(*MetadataField)(nil),                       // 31: distro.v2.MetadataField
-	(*ClaimRule)(nil),                           // 32: distro.v2.ClaimRule
-	(*VoteSummary)(nil),                         // 33: distro.v2.VoteSummary
-	(*Implementation)(nil),                      // 34: distro.v2.Implementation
+	(*MsgAddTrustedMembers)(nil),                // 10: distro.v2.MsgAddTrustedMembers
+	(*MsgAddTrustedMembersResponse)(nil),        // 11: distro.v2.MsgAddTrustedMembersResponse
+	(*MsgRemoveTrustedMembers)(nil),             // 12: distro.v2.MsgRemoveTrustedMembers
+	(*MsgRemoveTrustedMembersResponse)(nil),     // 13: distro.v2.MsgRemoveTrustedMembersResponse
+	(*MsgRegisterAlgorithmVersion)(nil),         // 14: distro.v2.MsgRegisterAlgorithmVersion
+	(*MsgRegisterAlgorithmVersionResponse)(nil), // 15: distro.v2.MsgRegisterAlgorithmVersionResponse
+	(*MsgAuthorizeVotingAgent)(nil),             // 16: distro.v2.MsgAuthorizeVotingAgent
+	(*MsgAuthorizeVotingAgentResponse)(nil),     // 17: distro.v2.MsgAuthorizeVotingAgentResponse
+	(*MsgRevokeVotingAgent)(nil),                // 18: distro.v2.MsgRevokeVotingAgent
+	(*MsgRevokeVotingAgentResponse)(nil),        // 19: distro.v2.MsgRevokeVotingAgentResponse
+	(*MsgVote)(nil),                             // 20: distro.v2.MsgVote
+	(*MsgVoteResponse)(nil),                     // 21: distro.v2.MsgVoteResponse
+	(*Params)(nil),                              // 22: distro.v2.Params
+	(*v1.ActionScopes)(nil),                     // 23: access.v1.ActionScopes
+	(*v1.ActionScope)(nil),                      // 24: access.v1.ActionScope
+	(*VoteSummary)(nil),                         // 25: distro.v2.VoteSummary
+	(*Implementation)(nil),                      // 26: distro.v2.Implementation
 }
 var file_distro_v2_tx_proto_depIdxs = []int32{
-	28, // 0: distro.v2.MsgUpdateParams.params:type_name -> distro.v2.Params
-	29, // 1: distro.v2.MsgGrantAccess.grants:type_name -> access.v1.ActionScopes
-	30, // 2: distro.v2.MsgRevokeAccess.actions:type_name -> access.v1.ActionScope
-	31, // 3: distro.v2.MsgRegisterRewardType.metadata_fields:type_name -> distro.v2.MetadataField
-	32, // 4: distro.v2.MsgRegisterRewardType.claim_rule:type_name -> distro.v2.ClaimRule
-	32, // 5: distro.v2.MsgUpdateRewardType.claim_rule:type_name -> distro.v2.ClaimRule
-	33, // 6: distro.v2.MsgVote.summary:type_name -> distro.v2.VoteSummary
-	34, // 7: distro.v2.MsgVote.implementation:type_name -> distro.v2.Implementation
-	0,  // 8: distro.v2.Msg.UpdateParams:input_type -> distro.v2.MsgUpdateParams
-	2,  // 9: distro.v2.Msg.SetOwner:input_type -> distro.v2.MsgSetOwner
-	4,  // 10: distro.v2.Msg.TransferOwnership:input_type -> distro.v2.MsgTransferOwnership
-	6,  // 11: distro.v2.Msg.GrantAccess:input_type -> distro.v2.MsgGrantAccess
-	8,  // 12: distro.v2.Msg.RevokeAccess:input_type -> distro.v2.MsgRevokeAccess
-	10, // 13: distro.v2.Msg.RegisterDistributionType:input_type -> distro.v2.MsgRegisterDistributionType
-	12, // 14: distro.v2.Msg.UpdateDistributionType:input_type -> distro.v2.MsgUpdateDistributionType
-	14, // 15: distro.v2.Msg.DisableDistributionType:input_type -> distro.v2.MsgDisableDistributionType
-	16, // 16: distro.v2.Msg.RegisterRewardType:input_type -> distro.v2.MsgRegisterRewardType
-	18, // 17: distro.v2.Msg.UpdateRewardType:input_type -> distro.v2.MsgUpdateRewardType
-	20, // 18: distro.v2.Msg.RegisterAlgorithmVersion:input_type -> distro.v2.MsgRegisterAlgorithmVersion
-	22, // 19: distro.v2.Msg.AuthorizeVotingAgent:input_type -> distro.v2.MsgAuthorizeVotingAgent
-	24, // 20: distro.v2.Msg.RevokeVotingAgent:input_type -> distro.v2.MsgRevokeVotingAgent
-	26, // 21: distro.v2.Msg.Vote:input_type -> distro.v2.MsgVote
-	1,  // 22: distro.v2.Msg.UpdateParams:output_type -> distro.v2.MsgUpdateParamsResponse
-	3,  // 23: distro.v2.Msg.SetOwner:output_type -> distro.v2.MsgSetOwnerResponse
-	5,  // 24: distro.v2.Msg.TransferOwnership:output_type -> distro.v2.MsgTransferOwnershipResponse
-	7,  // 25: distro.v2.Msg.GrantAccess:output_type -> distro.v2.MsgGrantAccessResponse
-	9,  // 26: distro.v2.Msg.RevokeAccess:output_type -> distro.v2.MsgRevokeAccessResponse
-	11, // 27: distro.v2.Msg.RegisterDistributionType:output_type -> distro.v2.MsgRegisterDistributionTypeResponse
-	13, // 28: distro.v2.Msg.UpdateDistributionType:output_type -> distro.v2.MsgUpdateDistributionTypeResponse
-	15, // 29: distro.v2.Msg.DisableDistributionType:output_type -> distro.v2.MsgDisableDistributionTypeResponse
-	17, // 30: distro.v2.Msg.RegisterRewardType:output_type -> distro.v2.MsgRegisterRewardTypeResponse
-	19, // 31: distro.v2.Msg.UpdateRewardType:output_type -> distro.v2.MsgUpdateRewardTypeResponse
-	21, // 32: distro.v2.Msg.RegisterAlgorithmVersion:output_type -> distro.v2.MsgRegisterAlgorithmVersionResponse
-	23, // 33: distro.v2.Msg.AuthorizeVotingAgent:output_type -> distro.v2.MsgAuthorizeVotingAgentResponse
-	25, // 34: distro.v2.Msg.RevokeVotingAgent:output_type -> distro.v2.MsgRevokeVotingAgentResponse
-	27, // 35: distro.v2.Msg.Vote:output_type -> distro.v2.MsgVoteResponse
-	22, // [22:36] is the sub-list for method output_type
-	8,  // [8:22] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	22, // 0: distro.v2.MsgUpdateParams.params:type_name -> distro.v2.Params
+	23, // 1: distro.v2.MsgGrantAccess.grants:type_name -> access.v1.ActionScopes
+	24, // 2: distro.v2.MsgRevokeAccess.actions:type_name -> access.v1.ActionScope
+	25, // 3: distro.v2.MsgVote.summary:type_name -> distro.v2.VoteSummary
+	26, // 4: distro.v2.MsgVote.implementation:type_name -> distro.v2.Implementation
+	0,  // 5: distro.v2.Msg.UpdateParams:input_type -> distro.v2.MsgUpdateParams
+	2,  // 6: distro.v2.Msg.SetOwner:input_type -> distro.v2.MsgSetOwner
+	4,  // 7: distro.v2.Msg.TransferOwnership:input_type -> distro.v2.MsgTransferOwnership
+	6,  // 8: distro.v2.Msg.GrantAccess:input_type -> distro.v2.MsgGrantAccess
+	8,  // 9: distro.v2.Msg.RevokeAccess:input_type -> distro.v2.MsgRevokeAccess
+	10, // 10: distro.v2.Msg.AddTrustedMembers:input_type -> distro.v2.MsgAddTrustedMembers
+	12, // 11: distro.v2.Msg.RemoveTrustedMembers:input_type -> distro.v2.MsgRemoveTrustedMembers
+	14, // 12: distro.v2.Msg.RegisterAlgorithmVersion:input_type -> distro.v2.MsgRegisterAlgorithmVersion
+	16, // 13: distro.v2.Msg.AuthorizeVotingAgent:input_type -> distro.v2.MsgAuthorizeVotingAgent
+	18, // 14: distro.v2.Msg.RevokeVotingAgent:input_type -> distro.v2.MsgRevokeVotingAgent
+	20, // 15: distro.v2.Msg.Vote:input_type -> distro.v2.MsgVote
+	1,  // 16: distro.v2.Msg.UpdateParams:output_type -> distro.v2.MsgUpdateParamsResponse
+	3,  // 17: distro.v2.Msg.SetOwner:output_type -> distro.v2.MsgSetOwnerResponse
+	5,  // 18: distro.v2.Msg.TransferOwnership:output_type -> distro.v2.MsgTransferOwnershipResponse
+	7,  // 19: distro.v2.Msg.GrantAccess:output_type -> distro.v2.MsgGrantAccessResponse
+	9,  // 20: distro.v2.Msg.RevokeAccess:output_type -> distro.v2.MsgRevokeAccessResponse
+	11, // 21: distro.v2.Msg.AddTrustedMembers:output_type -> distro.v2.MsgAddTrustedMembersResponse
+	13, // 22: distro.v2.Msg.RemoveTrustedMembers:output_type -> distro.v2.MsgRemoveTrustedMembersResponse
+	15, // 23: distro.v2.Msg.RegisterAlgorithmVersion:output_type -> distro.v2.MsgRegisterAlgorithmVersionResponse
+	17, // 24: distro.v2.Msg.AuthorizeVotingAgent:output_type -> distro.v2.MsgAuthorizeVotingAgentResponse
+	19, // 25: distro.v2.Msg.RevokeVotingAgent:output_type -> distro.v2.MsgRevokeVotingAgentResponse
+	21, // 26: distro.v2.Msg.Vote:output_type -> distro.v2.MsgVoteResponse
+	16, // [16:27] is the sub-list for method output_type
+	5,  // [5:16] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_distro_v2_tx_proto_init() }
@@ -15720,7 +12159,6 @@ func file_distro_v2_tx_proto_init() {
 		return
 	}
 	file_distro_v2_params_proto_init()
-	file_distro_v2_registry_proto_init()
 	file_distro_v2_vote_proto_init()
 	if !protoimpl.UnsafeEnabled {
 		file_distro_v2_tx_proto_msgTypes[0].Exporter = func(v interface{}, i int) interface{} {
@@ -15844,7 +12282,7 @@ func file_distro_v2_tx_proto_init() {
 			}
 		}
 		file_distro_v2_tx_proto_msgTypes[10].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*MsgRegisterDistributionType); i {
+			switch v := v.(*MsgAddTrustedMembers); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -15856,7 +12294,7 @@ func file_distro_v2_tx_proto_init() {
 			}
 		}
 		file_distro_v2_tx_proto_msgTypes[11].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*MsgRegisterDistributionTypeResponse); i {
+			switch v := v.(*MsgAddTrustedMembersResponse); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -15868,7 +12306,7 @@ func file_distro_v2_tx_proto_init() {
 			}
 		}
 		file_distro_v2_tx_proto_msgTypes[12].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*MsgUpdateDistributionType); i {
+			switch v := v.(*MsgRemoveTrustedMembers); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -15880,7 +12318,7 @@ func file_distro_v2_tx_proto_init() {
 			}
 		}
 		file_distro_v2_tx_proto_msgTypes[13].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*MsgUpdateDistributionTypeResponse); i {
+			switch v := v.(*MsgRemoveTrustedMembersResponse); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -15892,78 +12330,6 @@ func file_distro_v2_tx_proto_init() {
 			}
 		}
 		file_distro_v2_tx_proto_msgTypes[14].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*MsgDisableDistributionType); i {
-			case 0:
-				return &v.state
-			case 1:
-				return &v.sizeCache
-			case 2:
-				return &v.unknownFields
-			default:
-				return nil
-			}
-		}
-		file_distro_v2_tx_proto_msgTypes[15].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*MsgDisableDistributionTypeResponse); i {
-			case 0:
-				return &v.state
-			case 1:
-				return &v.sizeCache
-			case 2:
-				return &v.unknownFields
-			default:
-				return nil
-			}
-		}
-		file_distro_v2_tx_proto_msgTypes[16].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*MsgRegisterRewardType); i {
-			case 0:
-				return &v.state
-			case 1:
-				return &v.sizeCache
-			case 2:
-				return &v.unknownFields
-			default:
-				return nil
-			}
-		}
-		file_distro_v2_tx_proto_msgTypes[17].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*MsgRegisterRewardTypeResponse); i {
-			case 0:
-				return &v.state
-			case 1:
-				return &v.sizeCache
-			case 2:
-				return &v.unknownFields
-			default:
-				return nil
-			}
-		}
-		file_distro_v2_tx_proto_msgTypes[18].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*MsgUpdateRewardType); i {
-			case 0:
-				return &v.state
-			case 1:
-				return &v.sizeCache
-			case 2:
-				return &v.unknownFields
-			default:
-				return nil
-			}
-		}
-		file_distro_v2_tx_proto_msgTypes[19].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*MsgUpdateRewardTypeResponse); i {
-			case 0:
-				return &v.state
-			case 1:
-				return &v.sizeCache
-			case 2:
-				return &v.unknownFields
-			default:
-				return nil
-			}
-		}
-		file_distro_v2_tx_proto_msgTypes[20].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*MsgRegisterAlgorithmVersion); i {
 			case 0:
 				return &v.state
@@ -15975,7 +12341,7 @@ func file_distro_v2_tx_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_tx_proto_msgTypes[21].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_tx_proto_msgTypes[15].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*MsgRegisterAlgorithmVersionResponse); i {
 			case 0:
 				return &v.state
@@ -15987,7 +12353,7 @@ func file_distro_v2_tx_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_tx_proto_msgTypes[22].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_tx_proto_msgTypes[16].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*MsgAuthorizeVotingAgent); i {
 			case 0:
 				return &v.state
@@ -15999,7 +12365,7 @@ func file_distro_v2_tx_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_tx_proto_msgTypes[23].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_tx_proto_msgTypes[17].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*MsgAuthorizeVotingAgentResponse); i {
 			case 0:
 				return &v.state
@@ -16011,7 +12377,7 @@ func file_distro_v2_tx_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_tx_proto_msgTypes[24].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_tx_proto_msgTypes[18].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*MsgRevokeVotingAgent); i {
 			case 0:
 				return &v.state
@@ -16023,7 +12389,7 @@ func file_distro_v2_tx_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_tx_proto_msgTypes[25].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_tx_proto_msgTypes[19].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*MsgRevokeVotingAgentResponse); i {
 			case 0:
 				return &v.state
@@ -16035,7 +12401,7 @@ func file_distro_v2_tx_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_tx_proto_msgTypes[26].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_tx_proto_msgTypes[20].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*MsgVote); i {
 			case 0:
 				return &v.state
@@ -16047,7 +12413,7 @@ func file_distro_v2_tx_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_tx_proto_msgTypes[27].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_tx_proto_msgTypes[21].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*MsgVoteResponse); i {
 			case 0:
 				return &v.state
@@ -16066,7 +12432,7 @@ func file_distro_v2_tx_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_distro_v2_tx_proto_rawDesc,
 			NumEnums:      0,
-			NumMessages:   28,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

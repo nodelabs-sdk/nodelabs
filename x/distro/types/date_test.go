@@ -31,32 +31,33 @@ func TestDates(t *testing.T) {
 // the day ends, the minimum voting time from opening, and the catch-up
 // spacing after an approved previous date.
 func TestApproveAfterAtOpening(t *testing.T) {
-	p := types.DefaultParams() // 72 h voting, 10 min margin, 12 h catch-up
+	p := types.DefaultParams().Approval                               // 72 h voting, 12 h catch-up
+	tolerance := types.DefaultConfig().Approval.VotingPeriodTolerance // 10 min
 	const day = 20500
 	end := types.StartOfDay(day + 1)
 
 	// Opened just after the day ended: the first term wins.
 	opened := end.Add(5 * time.Second)
-	require.Equal(t, end.Add(72*time.Hour), types.ApproveAfterAtOpening(day, opened, p, nil))
+	require.Equal(t, end.Add(72*time.Hour), types.ApproveAfterAtOpening(day, opened, p, tolerance, nil))
 
 	// Opened a day late (a halt): the second term wins, a full period less
 	// the margin from opening.
 	opened = end.Add(24 * time.Hour)
-	require.Equal(t, opened.Add(72*time.Hour-10*time.Minute), types.ApproveAfterAtOpening(day, opened, p, nil))
+	require.Equal(t, opened.Add(72*time.Hour-10*time.Minute), types.ApproveAfterAtOpening(day, opened, p, tolerance, nil))
 
 	// The previous date approved late: the catch-up term wins.
 	prev := end.Add(80 * time.Hour)
 	opened = end.Add(5 * time.Second)
-	require.Equal(t, prev.Add(12*time.Hour), types.ApproveAfterAtOpening(day, opened, p, &prev))
+	require.Equal(t, prev.Add(12*time.Hour), types.ApproveAfterAtOpening(day, opened, p, tolerance, &prev))
 }
 
 func TestIsPaused(t *testing.T) {
-	s := types.TypeState{DistributionType: "a", LastFinalizedDay: 99}
+	s := types.DistributionTypeState{DistributionType: "a", LastFinalizedDay: 99}
 	require.False(t, types.IsPaused(s, 100))
-	s.Paused, s.PausedFromDay = true, 105
+	s.Pause = &types.DistributionTypePause{FromDay: 105}
 	require.False(t, types.IsPaused(s, 104))
 	require.True(t, types.IsPaused(s, 105))
 	require.True(t, types.IsPaused(s, 200))
-	s.PausedFromDay = 0 // the whole type
+	s.Pause.FromDay = 0 // the whole type
 	require.True(t, types.IsPaused(s, 100))
 }

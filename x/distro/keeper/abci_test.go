@@ -33,9 +33,22 @@ func at(t testing.TB, s string) time.Time {
 }
 
 // tscType is a distribution type from 2026-11-01. Its limits come from the
-// fixture's rules: lifecycle gives network and staking TSC's.
+// fixture's rules: lifecycle gives network and staking TSC's. network has
+// the reward types network.node.trust and network.node.lite, staking has
+// staking.standard and staking.extended, and any other type none.
 func tscType(t testing.TB, id string) types.DistributionType {
-	return types.DistributionType{Id: id, StartDay: day(t, "2026-11-01"), Enabled: true}
+	dt := types.DistributionType{Id: id, StartDay: day(t, "2026-11-01")}
+	var rts []string
+	switch id {
+	case "network":
+		rts = []string{"network.node.trust", "network.node.lite"}
+	case "staking":
+		rts = []string{"staking.standard", "staking.extended"}
+	}
+	for _, rt := range rts {
+		dt.RewardTypes = append(dt.RewardTypes, types.RewardType{Id: rt, ClaimRule: noneRule()})
+	}
+	return dt
 }
 
 // tscRules gives the fixture's rules TSC's figures: base_decimals 18, the
@@ -55,6 +68,31 @@ func lifecycle(t *testing.T) *keepertest.Fixture {
 	return lifecycleFrom(t, "2026-11-01")
 }
 
+// lifecycleTypes is lifecycle's network and staking types, starting on
+// start.
+func lifecycleTypes(t testing.TB, start string) []types.DistributionType {
+	network, staking := tscType(t, "network"), tscType(t, "staking")
+	network.StartDay, staking.StartDay = day(t, start), day(t, start)
+	return []types.DistributionType{network, staking}
+}
+
+// lifecycleDefs is lifecycleTypes, checked.
+func lifecycleDefs(t testing.TB, start string) types.TypeDefinitions {
+	defs, err := types.NewTypeDefinitions(lifecycleTypes(t, start))
+	require.NoError(t, err)
+	return defs
+}
+
+// typedFixture is a fresh fixture with TSC's rules and lifecycle's types
+// from start, as a node of the same chain is built before it imports a
+// genesis.
+func typedFixture(t testing.TB, start string) *keepertest.Fixture {
+	f := keepertest.NewFixture(t)
+	tscRules(f)
+	f.SetTypes(lifecycleTypes(t, start)...)
+	return f
+}
+
 // lifecycleFrom is lifecycle with the types starting on start.
 func lifecycleFrom(t testing.TB, start string) *keepertest.Fixture {
 	f := keepertest.NewFixture(t)
@@ -63,9 +101,7 @@ func lifecycleFrom(t testing.TB, start string) *keepertest.Fixture {
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
 	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: 8, ActivationDay: day(t, "2026-10-01")}}
-	network, staking := tscType(t, "network"), tscType(t, "staking")
-	network.StartDay, staking.StartDay = day(t, start), day(t, start)
-	withTypes(gs, network, staking)
+	withTypes(f, gs, lifecycleTypes(t, start)...)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	return f
 }
@@ -259,19 +295,20 @@ func TestHaltAcrossMidnightBothDatesOpenWithFullPeriod(t *testing.T) {
 
 // With a 24-hour voting period: opened Nov 2 00:01 → Nov 3 00:00; opened
 // 00:15 → Nov 3 00:05; opened Nov 5 09:25 after a halt → Nov 6 09:15. The
-// previous date's approval + catchup_interval_hours raises it.
+// previous date's approval + approval.min_interval raises it.
 func TestApproveAfterTerms(t *testing.T) {
 	p := validParams()
-	p.VotingPeriodHours = 24
+	p.Approval.VotingPeriod = 24 * time.Hour
+	tolerance := types.DefaultConfig().Approval.VotingPeriodTolerance
 	nov1 := day(t, "2026-11-01")
-	require.Equal(t, at(t, "2026-11-03T00:00:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-02T00:01:00Z"), p, nil))
-	require.Equal(t, at(t, "2026-11-03T00:05:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-02T00:15:00Z"), p, nil))
-	require.Equal(t, at(t, "2026-11-06T09:15:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-05T09:25:00Z"), p, nil))
+	require.Equal(t, at(t, "2026-11-03T00:00:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-02T00:01:00Z"), p.Approval, tolerance, nil))
+	require.Equal(t, at(t, "2026-11-03T00:05:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-02T00:15:00Z"), p.Approval, tolerance, nil))
+	require.Equal(t, at(t, "2026-11-06T09:15:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-05T09:25:00Z"), p.Approval, tolerance, nil))
 
 	approved := at(t, "2026-11-02T18:00:00Z")
-	require.Equal(t, at(t, "2026-11-03T06:00:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-02T00:01:00Z"), p, &approved))
+	require.Equal(t, at(t, "2026-11-03T06:00:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-02T00:01:00Z"), p.Approval, tolerance, &approved))
 	early := at(t, "2026-11-01T06:00:00Z")
-	require.Equal(t, at(t, "2026-11-03T00:00:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-02T00:01:00Z"), p, &early))
+	require.Equal(t, at(t, "2026-11-03T00:00:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-02T00:01:00Z"), p.Approval, tolerance, &early))
 }
 
 // The catch-up term applies when opening finds the previous date already
@@ -283,8 +320,8 @@ func TestOpeningAfterApprovedPreviousDate(t *testing.T) {
 	setDistribution(t, f, types.Distribution{DistributionType: "network", Day: day(t, "2026-11-13"), Status: types.StatusApproved,
 		Round: 1, ApprovedTime: approved, Allocation: math.ZeroInt(), AmountPaid: math.ZeroInt()})
 	p := validParams()
-	p.VotingPeriodHours = 1
-	p.CatchupIntervalHours = 168
+	p.Approval.VotingPeriod = 1 * time.Hour
+	p.Approval.MinInterval = 168 * time.Hour
 	_, err := newMsgServer(f).UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: p})
 	require.NoError(t, err)
 
@@ -298,8 +335,8 @@ func TestOpeningAfterApprovedPreviousDate(t *testing.T) {
 // interval, so the catch-up term, when it counts, is far the latest.
 func catchupParams(t *testing.T, f *keepertest.Fixture) {
 	p := validParams()
-	p.VotingPeriodHours = 1
-	p.CatchupIntervalHours = 168
+	p.Approval.VotingPeriod = 1 * time.Hour
+	p.Approval.MinInterval = 168 * time.Hour
 	_, err := newMsgServer(f).UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: p})
 	require.NoError(t, err)
 }
@@ -312,10 +349,10 @@ func TestOpeningAfterFinalizedPreviousDate(t *testing.T) {
 	approved := at(t, "2026-11-14T20:00:00Z")
 	setDistribution(t, f, types.Distribution{DistributionType: "network", Day: day(t, "2026-11-13"), Status: types.StatusFinalized,
 		Round: 1, ApprovedTime: approved, FinalizedHeight: 9, Allocation: math.ZeroInt(), AmountPaid: math.ZeroInt()})
-	s, err := f.Keeper.TypeStates.Get(f.Ctx, "network")
+	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	s.LastFinalizedDay = day(t, "2026-11-13")
-	require.NoError(t, f.Keeper.TypeStates.Set(f.Ctx, "network", s))
+	require.NoError(t, f.Keeper.DistributionTypeStates.Set(f.Ctx, "network", s))
 	catchupParams(t, f)
 
 	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
@@ -361,7 +398,7 @@ func TestUpgradeBlockMigrationsBeforeBeginBlock(t *testing.T) {
 
 	// The migrations: nothing is called first.
 	migrated := validParams()
-	migrated.VotingPeriodHours = 24
+	migrated.Approval.VotingPeriod = 24 * time.Hour
 	require.NoError(t, f.Keeper.Params.Set(ctx, migrated))
 	// Then the module's BeginBlock.
 	require.NoError(t, f.Keeper.BeginBlock(ctx))
@@ -411,18 +448,22 @@ func TestIdleBlockWritesOnlyLastBlock(t *testing.T) {
 	require.Equal(t, types.LastBlockPrefix.Bytes(), writes[0].Key)
 }
 
-// A disabled type gets no new distribution and keeps its existing ones; no
-// distribution is created for a day before a type's start day.
-func TestDisabledTypeAndStartDay(t *testing.T) {
+// A type past its last date gets no new distribution and keeps its existing
+// ones; no distribution is created for a day before a type's start day.
+func TestLastDateAndStartDay(t *testing.T) {
 	f := keepertest.NewFixture(t)
 	tscRules(f)
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
 	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: 8, ActivationDay: day(t, "2026-10-01")}}
+	// Network starts on the first block's day, so its first distribution
+	// is its start day and the restart below passes the start-up checks.
+	network := tscType(t, "network")
+	network.StartDay = day(t, "2026-11-14")
 	late := tscType(t, "staking")
 	late.StartDay = day(t, "2026-11-15")
-	withTypes(gs, tscType(t, "network"), late)
+	withTypes(f, gs, network, late)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
@@ -431,11 +472,15 @@ func TestDisabledTypeAndStartDay(t *testing.T) {
 	block(t, f, 12, at(t, "2026-11-16T00:00:01Z"))
 	require.Equal(t, 3, countDistributions(t, f))
 
-	_, err := newMsgServer(f).DisableDistributionType(f.Ctx, &types.MsgDisableDistributionType{Authority: f.Authority, Id: "network"})
-	require.NoError(t, err)
+	// A software upgrade gives network the last date Nov 15.
+	ended := network
+	ended.EndDay = day(t, "2026-11-15")
+	f.SetTypes(ended, late)
 	block(t, f, 13, at(t, "2026-11-17T00:00:01Z"))
 	require.Equal(t, 4, countDistributions(t, f), "only staking gets Nov 16")
 	require.Equal(t, types.StatusVoting, distributionOf(t, f, "network", "2026-11-15").Status)
+	block(t, f, 14, at(t, "2026-11-18T00:00:01Z"))
+	require.Equal(t, 5, countDistributions(t, f), "only staking gets Nov 17")
 }
 
 // A date created while an earlier date of its type is stale stays WAITING:
@@ -493,10 +538,10 @@ func TestWalkStartsAfterLastFinalizedDay(t *testing.T) {
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
 	setDistribution(t, f, types.Distribution{DistributionType: "network", Day: day(t, "2026-11-13"), Status: types.StatusWaiting,
 		Allocation: math.ZeroInt(), AmountPaid: math.ZeroInt()})
-	s, err := f.Keeper.TypeStates.Get(f.Ctx, "network")
+	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	s.LastFinalizedDay = day(t, "2026-11-13")
-	require.NoError(t, f.Keeper.TypeStates.Set(f.Ctx, "network", s))
+	require.NoError(t, f.Keeper.DistributionTypeStates.Set(f.Ctx, "network", s))
 
 	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
 	require.Equal(t, types.StatusWaiting, distributionOf(t, f, "network", "2026-11-13").Status, "before the walk's start")
@@ -504,15 +549,16 @@ func TestWalkStartsAfterLastFinalizedDay(t *testing.T) {
 }
 
 // A paused date cannot be tallied or finalized, but the walk continues past
-// it, so it opens; queries report it paused. A disabled type's existing
-// dates also open: the walk covers every type.
+// it, so it opens; queries report it paused. A type past its last date
+// still opens the dates it has: the walk covers every type.
 func TestPausedAndDisabledDatesStillOpen(t *testing.T) {
-	f := lifecycle(t)
+	f := lifecycleFrom(t, "2026-11-14")
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
-	s, err := f.Keeper.TypeStates.Get(f.Ctx, "network")
+	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
 	require.NoError(t, err)
-	s.Paused, s.PausedFromDay, s.PausedAt, s.PausedBy, s.PauseReason = true, day(t, "2026-11-14"), at(t, "2026-11-14T10:00:00Z"), f.Authority, "test"
-	require.NoError(t, f.Keeper.TypeStates.Set(f.Ctx, "network", s))
+	s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-14"), UpdatedHeight: 10, UpdatedTime: at(t, "2026-11-14T10:00:00Z"),
+		UpdatedBy: f.Authority, Reason: "test"}
+	require.NoError(t, f.Keeper.DistributionTypeStates.Set(f.Ctx, "network", s))
 
 	ctx := f.Ctx.WithBlockHeight(11).WithBlockTime(at(t, "2026-11-15T00:00:01Z")).WithEventManager(sdk.NewEventManager())
 	require.NoError(t, f.Keeper.BeginBlock(ctx))
@@ -530,9 +576,10 @@ func TestPausedAndDisabledDatesStillOpen(t *testing.T) {
 	require.Len(t, voting.Distributions, 1)
 	require.True(t, voting.Distributions[0].Paused)
 
-	// A disabled type: a WAITING date it already has still opens.
-	_, err = newMsgServer(f).DisableDistributionType(f.Ctx, &types.MsgDisableDistributionType{Authority: f.Authority, Id: "staking"})
-	require.NoError(t, err)
+	// A type at its last date: a WAITING date it already has still opens.
+	ts := lifecycleTypes(t, "2026-11-14")
+	ts[1].EndDay = day(t, "2026-11-15")
+	f.SetTypes(ts...)
 	setDistribution(t, f, types.Distribution{DistributionType: "staking", Day: day(t, "2026-11-15"), Status: types.StatusWaiting,
 		Allocation: math.ZeroInt(), AmountPaid: math.ZeroInt()})
 	block(t, f, 12, at(t, "2026-11-15T06:00:00Z"))
@@ -586,11 +633,16 @@ func TestAllocationPrecisionAndStability(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "3593420000000000000000", future.Allocation.String(), "half of 7,186.85831622 at p = 2")
 
-	// A disabled type's future day gets nothing.
-	_, err = ms.DisableDistributionType(f.Ctx, &types.MsgDisableDistributionType{Authority: f.Authority, Id: "network"})
-	require.NoError(t, err)
+	// A day after a type's last date gets nothing.
+	ended := tscType(t, "network")
+	ended.EndDay = day(t, "2026-11-19")
+	f.SetTypes(ended, tscType(t, "staking"))
+	q = queryServer(f)
 	_, err = q.Allocation(f.Ctx, &types.QueryAllocationRequest{DistributionType: "network", Day: "2026-11-20"})
 	require.ErrorIs(t, err, types.ErrDistributionNotFound)
+	future, err = q.Allocation(f.Ctx, &types.QueryAllocationRequest{DistributionType: "network", Day: "2026-11-19"})
+	require.NoError(t, err)
+	require.True(t, future.Prospective)
 }
 
 // The finalized check holds with either the status or finalized_height

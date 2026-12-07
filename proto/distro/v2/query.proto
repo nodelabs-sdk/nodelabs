@@ -5,6 +5,7 @@ import "access/v1/access.proto";
 import "cosmos/base/query/v1beta1/pagination.proto";
 import "amino/amino.proto";
 import "cosmos_proto/cosmos.proto";
+import "distro/v2/config.proto";
 import "distro/v2/distribution.proto";
 import "distro/v2/params.proto";
 import "distro/v2/registry.proto";
@@ -14,11 +15,12 @@ import "google/api/annotations.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
-// Query is the distro module's query service: params, access, emission
-// settings, the registries, snapshots, distributions, allocations, voting
-// agents, votes, root summaries, vote allowances, root tallies and round
-// records. Later stages add
-// theirs. Every day in a request is a YYYY-MM-DD date; records
+// Query is the distro module's query service: params, the coded
+// configuration, trusted members, access, emission settings, the
+// distribution and reward types defined in code with each type's state,
+// algorithm versions, snapshots, distributions, allocations, voting agents,
+// votes, root summaries, vote allowances, root tallies and round records.
+// Later stages add theirs. Every day in a request is a YYYY-MM-DD date; records
 // in a response hold Unix day numbers (P-8).
 service Query {
   // Params queries the module parameters, including the owner.
@@ -60,24 +62,39 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/emission_settings";
   }
 
-  // DistributionType queries one distribution type with its type state: the
-  // pause and the last finalized date.
+  // Config queries the coded configuration in force: the values the app
+  // passed to the keeper when it was built. They are never stored.
+  rpc Config(QueryConfigRequest) returns (QueryConfigResponse) {
+    option (google.api.http).get = "/nodelabs/distro/config";
+  }
+
+  // TrustedMembers queries the trusted group's members and their count
+  // (D-25). The count is the page response's total: given by default, and
+  // on request (count_total) for a first page with a limit.
+  rpc TrustedMembers(QueryTrustedMembersRequest) returns (QueryTrustedMembersResponse) {
+    option (google.api.http).get = "/nodelabs/distro/trusted_members";
+  }
+
+  // DistributionType queries one distribution type: its definition from code
+  // (first and last dates, reward types) and its state (the last finalized
+  // date and the pause).
   rpc DistributionType(QueryDistributionTypeRequest) returns (QueryDistributionTypeResponse) {
     option (google.api.http).get = "/nodelabs/distro/distribution_types/{id}";
   }
 
-  // DistributionTypes queries every distribution type with its type state.
+  // DistributionTypes queries every distribution type defined in code, with
+  // its state.
   rpc DistributionTypes(QueryDistributionTypesRequest) returns (QueryDistributionTypesResponse) {
     option (google.api.http).get = "/nodelabs/distro/distribution_types";
   }
 
-  // RewardType queries one reward type.
+  // RewardType queries one reward type as defined in code.
   rpc RewardType(QueryRewardTypeRequest) returns (QueryRewardTypeResponse) {
     option (google.api.http).get = "/nodelabs/distro/reward_types/{id}";
   }
 
-  // RewardTypes queries the reward types, optionally of one distribution
-  // type.
+  // RewardTypes queries the reward types defined in code, optionally of one
+  // distribution type.
   rpc RewardTypes(QueryRewardTypesRequest) returns (QueryRewardTypesResponse) {
     option (google.api.http).get = "/nodelabs/distro/reward_types";
   }
@@ -276,12 +293,40 @@ message QueryEmissionSettingsResponse {
   EmissionSettings emission_settings = 1 [(gogoproto.nullable) = false];
 }
 
-// DistributionTypeEntry is a distribution type with its type state.
+// QueryConfigRequest is the request type for Query/Config.
+message QueryConfigRequest {}
+
+// QueryConfigResponse is the response type for Query/Config.
+message QueryConfigResponse {
+  // config is the coded configuration in force.
+  Config config = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryTrustedMembersRequest is the request type for Query/TrustedMembers.
+message QueryTrustedMembersRequest {
+  // pagination is the page request. With no limit, or with count_total on
+  // a request with no key, the response's total is the number of members.
+  cosmos.base.query.v1beta1.PageRequest pagination = 1;
+}
+
+// QueryTrustedMembersResponse is the response type for Query/TrustedMembers.
+message QueryTrustedMembersResponse {
+  // members are the trusted members, in address order.
+  repeated string members = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // pagination is the page response. Its total, when counted, is the number
+  // of trusted members, the trusted group's eligible total while the group
+  // is enabled.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// DistributionTypeEntry is a distribution type's definition from code with
+// its state.
 message DistributionTypeEntry {
-  // distribution_type is the registry record.
+  // distribution_type is the definition from code, with its reward types.
   DistributionType distribution_type = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // state is the type state: the last finalized date and the pause.
-  TypeState state = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // state is the type's state: the last finalized date and the pause. It is
+  // unset until the module has seen the type.
+  DistributionTypeState state = 2;
 }
 
 // QueryDistributionTypeRequest is the request type for Query/DistributionType.
@@ -297,17 +342,13 @@ message QueryDistributionTypeResponse {
 }
 
 // QueryDistributionTypesRequest is the request type for Query/DistributionTypes.
-message QueryDistributionTypesRequest {
-  // pagination is the page request.
-  cosmos.base.query.v1beta1.PageRequest pagination = 1;
-}
+message QueryDistributionTypesRequest {}
 
 // QueryDistributionTypesResponse is the response type for Query/DistributionTypes.
 message QueryDistributionTypesResponse {
-  // entries are the types with their states, in id order.
+  // entries are the types with their states, in id order. The list is
+  // fixed in code and bounded, so it is not paginated.
   repeated DistributionTypeEntry entries = 1 [(gogoproto.nullable) = false];
-  // pagination is the page response.
-  cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }
 
 // QueryRewardTypeRequest is the request type for Query/RewardType.
@@ -318,24 +359,24 @@ message QueryRewardTypeRequest {
 
 // QueryRewardTypeResponse is the response type for Query/RewardType.
 message QueryRewardTypeResponse {
-  // reward_type is the record, with its metadata fields in registered order.
-  RewardType reward_type = 1 [(gogoproto.nullable) = false];
+  // distribution_type is the id of the distribution type it belongs to.
+  string distribution_type = 1;
+  // reward_type is its definition from code, with its attribute fields in
+  // order.
+  RewardType reward_type = 2 [(gogoproto.nullable) = false];
 }
 
 // QueryRewardTypesRequest is the request type for Query/RewardTypes.
 message QueryRewardTypesRequest {
   // distribution_type, when set, selects that type's reward types.
   string distribution_type = 1;
-  // pagination is the page request.
-  cosmos.base.query.v1beta1.PageRequest pagination = 2;
 }
 
 // QueryRewardTypesResponse is the response type for Query/RewardTypes.
 message QueryRewardTypesResponse {
-  // reward_types are the records, in id order.
+  // reward_types are the definitions, in id order. The list is fixed in
+  // code and bounded, so it is not paginated.
   repeated RewardType reward_types = 1 [(gogoproto.nullable) = false];
-  // pagination is the page response.
-  cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }
 
 // QueryAlgorithmVersionRequest is the request type for Query/AlgorithmVersion.
@@ -398,7 +439,7 @@ message QueryAllocationResponse {
   // reward_type_limits are the reward-type limits within it.
   repeated RewardTypeLimitAmount reward_type_limits = 2 [(gogoproto.nullable) = false];
   // prospective is true when no distribution exists yet and the figures are
-  // what the day would get from the network's limit rules and the registry
+  // what the day would get from the network's limit rules and types
   // today. They can still change before the day's distribution is created.
   bool prospective = 3;
 }
@@ -615,7 +656,7 @@ message QueryVoteAllowanceResponse {
   // used is the zero-fee votes the agent's admission let through in the
   // round.
   uint32 used = 2;
-  // limit is the allowance: vote_limit_per_round.
+  // limit is the allowance: voting.agents.max_votes_per_round.
   uint32 limit = 3;
 }
 

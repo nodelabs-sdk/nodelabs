@@ -8,14 +8,13 @@ package types
 const (
 	// EventTypeParamsUpdated is EventParamsUpdated.
 	EventTypeParamsUpdated = "params_updated"
-	// EventTypeDistributionTypeRegistered is EventDistributionTypeRegistered.
-	EventTypeDistributionTypeRegistered = "distribution_type_registered"
-	// EventTypeDistributionTypeUpdated is EventDistributionTypeUpdated.
-	EventTypeDistributionTypeUpdated = "distribution_type_updated"
-	// EventTypeRewardTypeRegistered is EventRewardTypeRegistered.
-	EventTypeRewardTypeRegistered = "reward_type_registered"
-	// EventTypeRewardTypeUpdated is EventRewardTypeUpdated.
-	EventTypeRewardTypeUpdated = "reward_type_updated"
+	// EventTypeTrustedMembersChanged is EventTrustedMembersChanged: members
+	// added or removed, with the signer.
+	EventTypeTrustedMembersChanged = "trusted_members_changed"
+	// EventTypeDistributionTypeAdded is EventDistributionTypeAdded: the
+	// module first sees a type defined in code and writes its state record,
+	// after genesis or at the first block after a start.
+	EventTypeDistributionTypeAdded = "distribution_type_added"
 	// EventTypeAlgorithmVersionRegistered is EventAlgorithmVersionRegistered.
 	EventTypeAlgorithmVersionRegistered = "algorithm_version_registered"
 	// EventTypeSnapshotRecorded is EventSnapshotRecorded, a block-level event.
@@ -51,16 +50,22 @@ const (
 
 	// AttributeKeySigner is the message signer.
 	AttributeKeySigner = "signer"
-	// AttributeKeySetting, AttributeKeyOldValue and AttributeKeyNewValue are
-	// repeated once per changed setting, in that order.
-	AttributeKeySetting  = "setting"
-	AttributeKeyOldValue = "old_value"
-	AttributeKeyNewValue = "new_value"
-	// AttributeKeyID is a registry record's id.
+	// AttributeKeyParameter, AttributeKeyOldValue and AttributeKeyNewValue
+	// are repeated once per changed parameter, in that order. A parameter is
+	// named by its full path, for example approval.voting_period.
+	AttributeKeyParameter = "parameter"
+	AttributeKeyOldValue  = "old_value"
+	AttributeKeyNewValue  = "new_value"
+	// AttributeKeyID is a distribution type's id, on distribution_type_added.
 	AttributeKeyID = "id"
-	// AttributeKeyEnabled is whether a distribution type is enabled, on
-	// distribution_type_updated.
-	AttributeKeyEnabled = "enabled"
+	// AttributeKeyStartDay and AttributeKeyEndDay are a type's first date
+	// and its last date, empty when it has none.
+	AttributeKeyStartDay = "start_day"
+	AttributeKeyEndDay   = "end_day"
+	// AttributeKeyAdded and AttributeKeyRemoved are the trusted members
+	// added and removed, separated by commas.
+	AttributeKeyAdded   = "added"
+	AttributeKeyRemoved = "removed"
 	// AttributeKeyDistributionType is a distribution type's id.
 	AttributeKeyDistributionType = "distribution_type"
 	// AttributeKeyVersion, AttributeKeyActivationDay, AttributeKeyPrecision

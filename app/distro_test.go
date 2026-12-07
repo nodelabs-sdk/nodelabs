@@ -35,8 +35,17 @@ import (
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
+// testDistroStartDate is the distro start date the tests' apps use unless a
+// test sets its own: app.DistroStartDate's value in code, so that a test
+// binary built with another (-ldflags -X ...DistroStartDate=...) behaves the
+// same.
+const testDistroStartDate = "2026-12-07"
+
+// newTestApp builds an app whose distribution types start on
+// testDistroStartDate.
 func newTestApp(t *testing.T) *NodelabsApp {
 	t.Helper()
+	useDistroStartDate(t, testDistroStartDate)
 	return NewApp(log.NewNopLogger(), dbm.NewMemDB(), nil, true, simtestutil.EmptyAppOptions{})
 }
 
@@ -55,18 +64,26 @@ func dayOf(t *testing.T, date string) uint32 {
 	return d
 }
 
-// distroGenesis is a working distro genesis: the "network" type of
-// DistroLimitRules from start, base_decimals 18 and version 1 at precision 8
-// covering it.
+// distroGenesis is a working distro genesis for an app whose distribution
+// types start on start: base_decimals 18 and version 1 at precision 8
+// covering it, and a challenge bond. The types themselves are code
+// (DistroTypes); useDistroStartDate makes them start on start.
 func distroGenesis(start uint32) *distrotypes.GenesisState {
 	gs := distrotypes.DefaultGenesis()
-	gs.Params.ChallengeBond = sdk.NewInt64Coin("stake", 1000)
-	gs.Params.RewardDenom = "atoken"
+	gs.Params.Challenges.Bond = sdk.NewInt64Coin("stake", 1000)
 	gs.EmissionSettings.BaseDecimals = 18
 	gs.AlgorithmVersions = []distrotypes.AlgorithmVersion{{Version: 1, Precision: 8, ActivationDay: start}}
-	gs.DistributionTypes = []distrotypes.DistributionType{{Id: "network", StartDay: start, Enabled: true}}
-	gs.TypeStates = []distrotypes.TypeState{{DistributionType: "network", LastFinalizedDay: start - 1}}
 	return gs
+}
+
+// useDistroStartDate makes the apps the test builds start their distribution
+// types on date, as a chain's code would, and restores the start date when
+// the test ends.
+func useDistroStartDate(t *testing.T, date string) {
+	t.Helper()
+	prev := DistroStartDate
+	DistroStartDate = date
+	t.Cleanup(func() { DistroStartDate = prev })
 }
 
 // distroChildEnv names the test a child process runs. See inOwnProcess.
@@ -103,6 +120,7 @@ type distroChain struct {
 
 func newDistroChain(t *testing.T, genesisTime time.Time) *distroChain {
 	t.Helper()
+	useDistroStartDate(t, genesisTime.UTC().Format(time.DateOnly))
 	app := NewApp(log.NewNopLogger(), dbm.NewMemDB(), nil, true,
 		simtestutil.AppOptionsMap{"home": t.TempDir()}, baseapp.SetChainID(testChainID))
 
@@ -238,8 +256,10 @@ func checkBeginBlockPosition(t *testing.T, place func(others []string) []string)
 	c.blockAt(t, genesisTime)
 	c.blockAt(t, genesisTime.Add(10*time.Second))
 	events := c.blockAt(t, time.Date(2026, 11, 15, 0, 0, 3, 0, time.UTC))
+	// One snapshot; a date of each of the app's two types, network and
+	// staking, opens.
 	require.Equal(t, 1, countEvents(events, distrotypes.EventTypeSnapshotRecorded))
-	require.Equal(t, 1, countEvents(events, distrotypes.EventTypeDistributionOpened))
+	require.Equal(t, 2, countEvents(events, distrotypes.EventTypeDistributionOpened))
 	d := c.distribution(t, "2026-11-14")
 	require.Equal(t, distrotypes.StatusVoting, d.Status)
 	require.Equal(t, uint32(1), d.Round)
@@ -273,7 +293,7 @@ func TestUpgradeAtFirstBlockAfterMidnight(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		p.VotingPeriodHours = 1
+		p.Approval.VotingPeriod = time.Hour
 		return vm, c.app.DistroKeeper.Params.Set(ctx, p)
 	})
 	upgradeCtx := c.app.NewUncachedContext(false, cmtproto.Header{ChainID: testChainID, Height: c.height, Time: c.time})
@@ -295,8 +315,25 @@ func TestUpgradeAtFirstBlockAfterMidnight(t *testing.T) {
 	// MAX(Nov 15 00:00 + 1 h, now + 1 h − 10 min): the migrated period.
 	require.Equal(t, time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC), d.ApproveAfter)
 	require.Equal(t, 1, countEvents(events, distrotypes.EventTypeSnapshotRecorded))
-	require.Equal(t, 1, countEvents(events, distrotypes.EventTypeDistributionCreated))
-	require.Equal(t, 1, countEvents(events, distrotypes.EventTypeDistributionOpened))
+	require.Equal(t, 2, countEvents(events, distrotypes.EventTypeDistributionCreated), "network and staking")
+	require.Equal(t, 2, countEvents(events, distrotypes.EventTypeDistributionOpened), "network and staking")
+}
+
+// The basic manager, which `nodelabsd init` and `genesis validate-genesis`
+// use, gives this app's distro genesis (DistroGenesis) as the default, and
+// the whole default genesis passes the manager's validation, which checks
+// distro's against the types in code. The module's own default has no
+// algorithm version and base_decimals 0, which the app refuses.
+func TestBasicManagerDefaultGenesisValidates(t *testing.T) {
+	app := newTestApp(t)
+	cdc := app.AppCodec()
+	gen := app.BasicModuleManager.DefaultGenesis(cdc)
+	require.NoError(t, app.BasicModuleManager.ValidateGenesis(cdc, app.TxConfig(), gen))
+	require.JSONEq(t, string(cdc.MustMarshalJSON(DistroGenesis())), string(gen[distrotypes.ModuleName]))
+	require.Equal(t, app.DefaultGenesis()[distrotypes.ModuleName], gen[distrotypes.ModuleName])
+
+	gen[distrotypes.ModuleName] = cdc.MustMarshalJSON(distrotypes.DefaultGenesis())
+	require.Error(t, app.BasicModuleManager.ValidateGenesis(cdc, app.TxConfig(), gen), "the module's own default")
 }
 
 // The distro module account mints and burns and cannot receive funds
@@ -311,10 +348,13 @@ func TestDistroModuleAccount(t *testing.T) {
 	require.True(t, app.BankKeeper.BlockedAddr(authtypes.NewModuleAddress(distrotypes.ModuleName)))
 }
 
-// An upgrade that adds distro to a running chain initialises it from its
-// default genesis: inert, with no owner and no type, and the module's first
-// block rule applied. This app registers no upgrade handlers, so the test
-// registers the handler a chain's own app would: the module migrations.
+// An upgrade that adds distro to a running chain initialises it from the
+// app's distro genesis (DistroGenesis): no owner, a state record for each
+// type in code, and the module's first block rule applied. The module's own
+// default genesis has no algorithm version or base_decimals, so it cannot
+// cover the coded types: the chain's handler imports the app's genesis and
+// marks the module current before the migrations. This app registers no
+// upgrade handlers, so the test registers the one a chain's own app would.
 func TestDistroV2UpgradeAddsInertModule(t *testing.T) {
 	app := newTestApp(t)
 	ctx := blockCtx(app, 10, time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC))
@@ -323,6 +363,10 @@ func TestDistroV2UpgradeAddsInertModule(t *testing.T) {
 	require.NoError(t, app.UpgradeKeeper.SetModuleVersionMap(ctx, fromVM))
 	const name = "test-add-distro"
 	app.UpgradeKeeper.SetUpgradeHandler(name, func(ctx context.Context, _ upgradetypes.Plan, vm module.VersionMap) (module.VersionMap, error) {
+		if err := app.DistroKeeper.InitGenesis(ctx, DistroGenesis()); err != nil {
+			return nil, err
+		}
+		vm[distrotypes.ModuleName] = distro.ConsensusVersion
 		return app.ModuleManager.RunMigrations(ctx, app.Configurator(), vm)
 	})
 	require.NoError(t, app.UpgradeKeeper.ScheduleUpgrade(ctx, upgradetypes.Plan{Name: name, Height: 11}))
@@ -339,10 +383,10 @@ func TestDistroV2UpgradeAddsInertModule(t *testing.T) {
 	require.Equal(t, uint64(distro.ConsensusVersion), vm[distrotypes.ModuleName])
 	gs, err := app.DistroKeeper.ExportGenesis(ctx)
 	require.NoError(t, err)
-	require.NoError(t, gs.Validate())
-	require.False(t, gs.Params.Configured())
+	require.NoError(t, gs.ValidateWithTypes(app.DistroKeeper.TypeDefinitions()))
 	require.Empty(t, gs.Params.Owner)
-	require.Empty(t, gs.DistributionTypes)
+	require.Len(t, gs.TypeStates, 2)
+	require.Empty(t, gs.Distributions)
 	require.Equal(t, dayOf(t, "2026-12-01"), gs.LastSnapshotDay.Day)
 	require.Empty(t, gs.Snapshots)
 }

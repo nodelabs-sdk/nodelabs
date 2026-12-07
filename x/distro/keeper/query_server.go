@@ -3,6 +3,10 @@ package keeper
 import (
 	"context"
 
+	"cosmossdk.io/collections"
+
+	"github.com/cosmos/cosmos-sdk/types/query"
+
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -29,6 +33,30 @@ func (q Querier) Params(ctx context.Context, _ *types.QueryParamsRequest) (*type
 		return nil, err
 	}
 	return &types.QueryParamsResponse{Params: p}, nil
+}
+
+// Config returns the network's coded config, as the app passed it in.
+func (q Querier) Config(_ context.Context, req *types.QueryConfigRequest) (*types.QueryConfigResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	return &types.QueryConfigResponse{Config: q.config}, nil
+}
+
+// TrustedMembers returns the trusted voter group's members, in address
+// order. Their count is the page response's total, counted in the same walk
+// as the page: by default, or on request (count_total) for a first page with
+// a limit.
+func (q Querier) TrustedMembers(ctx context.Context, req *types.QueryTrustedMembersRequest) (*types.QueryTrustedMembersResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	members, page, err := query.CollectionPaginate(ctx, q.Keeper.TrustedMembers, req.Pagination,
+		func(m string, _ collections.NoValue) (string, error) { return m, nil })
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryTrustedMembersResponse{Members: members, Pagination: page}, nil
 }
 
 // Actions returns the compiled-in vocabulary.

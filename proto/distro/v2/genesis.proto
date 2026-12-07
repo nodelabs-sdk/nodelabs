@@ -2,6 +2,7 @@ syntax = "proto3";
 package distro.v2;
 
 import "access/v1/access.proto";
+import "cosmos_proto/cosmos.proto";
 import "distro/v2/challenge.proto";
 import "distro/v2/claim.proto";
 import "distro/v2/distribution.proto";
@@ -19,46 +20,51 @@ message LastSnapshotDay {
   uint32 day = 1;
 }
 
-// GenesisState is the distro module's complete genesis state. Params,
+// GenesisState is the distro module's genesis state. The distribution types
+// and reward types are not in it: they come from the network's code (D-137),
+// and so does the coded configuration. Params, the trusted members, access
 // grants, emission settings, module totals, the sequences, the
-// block-processing values, the registries, snapshots, WAITING, VOTING and
-// APPROVED distributions with their votes, tallies and round records are
-// imported and exported; the other lifecycle lists must be empty until the
-// stage that owns them.
+// block-processing values, each type's state, algorithm versions,
+// snapshots, WAITING, VOTING and APPROVED distributions with their votes,
+// tallies and round records, and voting-agent grants are imported and
+// exported; the other lifecycle lists must be empty until the stage that
+// owns them.
 message GenesisState {
   // params are the module parameters, including the owner.
   Params params = 1 [(gogoproto.nullable) = false];
+  // trusted_members are the trusted group's members (D-25): unique
+  // canonical account addresses.
+  repeated string trusted_members = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // grants are the module's access grants; scoped grants name a
-  // distribution type in distribution_types.
-  repeated access.v1.Grant grants = 2 [(gogoproto.nullable) = false];
+  // distribution type defined in code.
+  repeated access.v1.Grant grants = 3 [(gogoproto.nullable) = false];
   // emission_settings are the emission settings.
-  EmissionSettings emission_settings = 3 [(gogoproto.nullable) = false];
+  EmissionSettings emission_settings = 4 [(gogoproto.nullable) = false];
   // module_totals are the running totals.
-  ModuleTotals module_totals = 4 [(gogoproto.nullable) = false];
-  // distribution_types are the registered distribution types.
-  repeated DistributionType distribution_types = 5 [(gogoproto.nullable) = false];
-  // type_states are each type's state.
-  repeated TypeState type_states = 6 [(gogoproto.nullable) = false];
-  // reward_types are the registered reward types.
-  repeated RewardType reward_types = 7 [(gogoproto.nullable) = false];
+  ModuleTotals module_totals = 5 [(gogoproto.nullable) = false];
+  // type_states are the states of the types the module has seen. A type
+  // defined in code with no state here gets one at import.
+  repeated DistributionTypeState type_states = 6 [(gogoproto.nullable) = false];
   // algorithm_versions are the registered algorithm versions.
-  repeated AlgorithmVersion algorithm_versions = 8 [(gogoproto.nullable) = false];
+  repeated AlgorithmVersion algorithm_versions = 7 [(gogoproto.nullable) = false];
   // last_block is the previous block, if any.
-  LastBlock last_block = 9;
+  LastBlock last_block = 8;
   // last_snapshot_day is unset until the module's first block.
-  LastSnapshotDay last_snapshot_day = 10;
+  LastSnapshotDay last_snapshot_day = 9;
   // snapshots are the snapshot records.
-  repeated Snapshot snapshots = 11 [(gogoproto.nullable) = false];
+  repeated Snapshot snapshots = 10 [(gogoproto.nullable) = false];
   // distributions are every distribution.
-  repeated Distribution distributions = 12 [(gogoproto.nullable) = false];
+  repeated Distribution distributions = 11 [(gogoproto.nullable) = false];
   // distribution_rounds are every round record.
-  repeated DistributionRound distribution_rounds = 13 [(gogoproto.nullable) = false];
+  repeated DistributionRound distribution_rounds = 12 [(gogoproto.nullable) = false];
   // votes are the vote records.
-  repeated Vote votes = 14 [(gogoproto.nullable) = false];
+  repeated Vote votes = 13 [(gogoproto.nullable) = false];
   // root_summaries are the root summaries.
-  repeated RootSummary root_summaries = 15 [(gogoproto.nullable) = false];
+  repeated RootSummary root_summaries = 14 [(gogoproto.nullable) = false];
   // root_tallies are the root tallies.
-  repeated RootTally root_tallies = 16 [(gogoproto.nullable) = false];
+  repeated RootTally root_tallies = 15 [(gogoproto.nullable) = false];
+  // tally_records are the latest tally of each round tallied.
+  repeated TallyRecord tally_records = 16 [(gogoproto.nullable) = false];
   // vote_counters are the per-round vote counters.
   repeated VoteCounter vote_counters = 17 [(gogoproto.nullable) = false];
   // vote_limit_raises are the vote-limit raises.
@@ -79,6 +85,4 @@ message GenesisState {
   repeated WalletHoldHistoryEntry wallet_hold_history = 25 [(gogoproto.nullable) = false];
   // claim_bitmaps are the claim bitmaps.
   repeated ClaimBitmapChunk claim_bitmaps = 26 [(gogoproto.nullable) = false];
-  // tally_records are the latest tally of each round tallied.
-  repeated TallyRecord tally_records = 27 [(gogoproto.nullable) = false];
 }

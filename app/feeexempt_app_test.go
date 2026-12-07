@@ -85,9 +85,16 @@ func newAppFixture(t *testing.T) *appFixture {
 }
 
 // newAppFixtureWith is newAppFixture with distroGenesis, when it is not nil,
-// as the distro module's genesis.
+// as the distro module's genesis, and the app's distribution types starting
+// on the genesis day, 2026-01-05. With none, the app's own distro genesis
+// is used and the types start on testDistroStartDate, after the genesis.
 func newAppFixtureWith(t *testing.T, distroGenesis *distrotypes.GenesisState) *appFixture {
 	t.Helper()
+	if distroGenesis != nil {
+		useDistroStartDate(t, "2026-01-05")
+	} else {
+		useDistroStartDate(t, testDistroStartDate)
+	}
 
 	app := NewApp(log.NewNopLogger(), dbm.NewMemDB(), nil, true,
 		simtestutil.AppOptionsMap{"home": t.TempDir()}, baseapp.SetChainID(testChainID))

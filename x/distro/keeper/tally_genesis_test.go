@@ -29,8 +29,9 @@ type tallyGenesis struct {
 func newTallyGenesis(t *testing.T) *tallyGenesis {
 	tf := newTallyFixture(t)
 	a, b := tf.voterWith(t, 700, 700), tf.voterWith(t, 300, 300)
+	setTrusted(t, tf.Fixture, a.operator)
 	tf.govern(t, func(p *types.Params) {
-		p.TrustedGroup = types.TrustedGroup{Enabled: true, Threshold: math.LegacyOneDec(), Members: []string{a.operator}}
+		p.Voting.Groups.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 	})
 	tf.cast(t, a, "R")
 	tf.cast(t, b, "S")
@@ -315,13 +316,6 @@ func TestGenesisTallyValidation(t *testing.T) {
 			g.round(gs).ApprovedRootTally.LicenseUnits = math.NewInt(1)
 			gs.RootTallies[g.rootTally(gs, g.approvedRoot())].LicenseUnits = math.NewInt(1)
 		}, "the approved root's tally does not meet every enabled group"},
-		"trusted_set over the maximum": {func(gs *types.GenesisState) {
-			members := []string{g.a.operator, g.b.operator}
-			for len(members) <= types.MaxTrustedMembers {
-				members = append(members, sample.AccAddress())
-			}
-			g.setTrusted(gs, members)
-		}, "trusted_set lists 101 members, more than 100"},
 		"trusted_set size is not the eligible total": {func(gs *types.GenesisState) {
 			g.round(gs).TrustedSet = append(g.round(gs).TrustedSet, sample.AccAddress())
 		}, "trusted_set lists 2 members, the eligible total is 1"},
