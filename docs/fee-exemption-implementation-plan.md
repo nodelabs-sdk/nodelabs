@@ -1,6 +1,6 @@
 # Fee exemption — implementation plan
 
-*Status: revision 11, 2026-12-04. Revision 11 records the second audit and its fixes (section 12) and corrects sections 2, 3.2, 3.3, 3.6 and 9 to match. Revision 10, the same day, records the four build stages as built (section 8) and the corrections building made (listed there). Revision 9, 2026-12-03: revision 8 replaced the design; revision 9 records three answers given the same day (FE-11, FE-12, FE-13). Revisions 1 to 7 planned and built a settings module, `x/feeexempt`, with its own store. That module is removed. The limits on a zero-fee transaction are now written in code and checked by a shared package that each chain wires into its ante chain. Section 2 lists what is decided, section 4 what changes in the code already on the branch, and section 10 what is still open.*
+*Status: revision 12, 2026-12-07. Revision 12 records two additions to the package, as built (section 14). Revision 11, 2026-12-04, records the second audit and its fixes (section 12) and corrects sections 2, 3.2, 3.3, 3.6 and 9 to match. Revision 10, the same day, records the four build stages as built (section 8) and the corrections building made (listed there). Revision 9, 2026-12-03: revision 8 replaced the design; revision 9 records three answers given the same day (FE-11, FE-12, FE-13). Revisions 1 to 7 planned and built a settings module, `x/feeexempt`, with its own store. That module is removed. The limits on a zero-fee transaction are now written in code and checked by a shared package that each chain wires into its ante chain. Section 2 lists what is decided, section 4 what changes in the code already on the branch, and section 10 what is still open.*
 
 The design document is the *Plan* on feature F-43, *Fee-Exemption (Gasless Transactions)*, in the Node Labs SDK product in AppStudio. Its draft was updated on 2026-12-03 to describe this design.
 
@@ -323,7 +323,7 @@ Breaking changes for the release notes:
 | FE-9 | A chain's own modules with fee-exempt messages must publish a list and an admission check in the same upgrade. On TSC that is the attestation module, which carries most of the zero-fee traffic. | The README's upgrade guide says so. The work is in that chain's repository. |
 | FE-6 | One `x/network` check runs only at admission: on a node's first status update of each UTC day, its operator must still be licensed for the node's type. A status update sent with a fee skips it. On `main` today. | Repeat the check in the handler, as its own change. |
 | FE-7 | A node type id has no length limit. The activation figures assume 64 bytes, so a longer registered id makes that type's activations exceed them. On `main` today. | Give node type ids a maximum length in `x/network`, as its own change. |
-| FE-3 | Do quotas also apply to transactions that pay a fee? Today a paid transaction skips admission, so it is not counted. | Not changed by this work. Open in the design. |
+| FE-3 | Do quotas also apply to transactions that pay a fee? Today a paid transaction skips admission, so it is not counted. | Not changed for `x/network`. Open in the design. A module that wants paid messages counted can now count them in its handler (section 14). |
 | FE-4 | Should a zero-fee transaction be allowed a memo, a fee granter or a timeout height? | Not changed by this work. The README records what the code allows. |
 
 Answered and in force: FE-1 (what the node software sends, section 3.5), FE-2 (no upgrade handlers in this app), FE-5, FE-8 and FE-10 (section 2), FE-11 (one status update a transaction; ten activations or deactivations), FE-12 (no off switch for `x/network` in this work) and FE-13 (the package moves to `feeexempt`).
@@ -376,3 +376,25 @@ Found while fixing: the decoded transaction does not hold the bytes as sent (the
 - Fee-exempt voting-agent grants and self-claims, and accounts that do not exist yet. Open in the design.
 - A query that lists a module's fee-exempt messages and their figures.
 - Any change to what `x/network` checks at admission, beyond the rename.
+
+## 14. Two additions (2026-12-07)
+
+Built on 2026-12-07 for a module whose handlers apply the same limits to paid messages. `x/network` does not use either.
+
+| Addition | What it is |
+|---|---|
+| The admitted mark | When the admission decorator has admitted a zero-fee transaction (every message passed its check), it marks the context it passes on. `feeexempt.Admitted(ctx context.Context) bool` reads the mark. It is false for a paid transaction, even one made only of listed messages, and for a transaction the gate rejected. A handler counts a paid message itself when the mark is false, so a zero-fee message is not counted twice. |
+| `Gate.IsFeeExempt(typeURL string) bool` | Whether a message type is in the gate's list. It reads no state. A module can call it at start-up and refuse to run if one of its messages is not fee-exempt. |
+
+The mark:
+
+- is not part of the transaction. It comes from the transaction and the ante chain's result, so every node sees the same value;
+- reaches the message handlers. In the SDK's `baseapp` (v0.53.8), `runTx` runs the messages with a context built from the one the ante handler returns. Messages run in a block and in simulation; `CheckTx` runs the ante chain only;
+- does not carry to the next transaction. `baseapp` builds each transaction's context afresh from the block's state, the decorator does not change the context it is given, and it clears the mark for any transaction it does not admit;
+- cannot be set by another module by accident. Its context key is in `feeexempt/internal/admitted`, which Go lets no other module import. This is not a security boundary against code compiled into the node: such code can build a gate of its own to get a marked context, or copy a marked context's base context onto another.
+
+Tests: the gate's tests show the mark in the next decorator and in a handler's context only for an admitted zero-fee transaction, its absence after a paid, mixed or rejected transaction, and that it does not carry from one transaction to the next. An app test runs a paid, a zero-fee and a paid activation in one block, and the same in simulation, and reads the mark from the context the message runs with: it is set only for the zero-fee one.
+
+Not built: any check of transactions at block proposal (`PrepareProposal`, `ProcessProposal`).
+
+Audit fixes (2026-12-07): the docs now say the mark is true for everything run in an admitted transaction's context, including messages a handler dispatches, so a fee-exempt message's handler must not execute other messages whose handlers count; the admission decorator clears the mark for any transaction it does not admit, and a rejected one returns an unmarked context; `feeexempt.Admitted` returns false for a nil context and a zero-value `sdk.Context` instead of panicking; the docs no longer call the internal key a security boundary; and the README notes that a zero-fee transaction can pass `CheckTx` and fail admission in the block once a module counts paid messages in its handler.

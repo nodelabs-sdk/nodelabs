@@ -682,3 +682,201 @@ func TestAdmissionRoutesToOwningModule(t *testing.T) {
 	require.Equal(t, []string{sdk.MsgTypeURL(exemptMsg), sdk.MsgTypeURL(exemptMsg)}, a.seen)
 	require.Equal(t, []string{sdk.MsgTypeURL(otherExemptMsg)}, b.seen)
 }
+
+// admitOn is an admission check that fails on its n-th call (counting from
+// one) and passes the others. n of zero never fails.
+type admitOn struct {
+	n, calls int
+}
+
+func (a *admitOn) AdmitFeeExempt(context.Context, sdk.Msg) error {
+	a.calls++
+	if a.calls == a.n {
+		return errors.New("quota exceeded")
+	}
+	return nil
+}
+
+// handlerCtx is the context a message server handler receives: baseapp's
+// router wraps the sdk.Context it runs the message with (msg_service_router.go).
+func handlerCtx(ctx sdk.Context) context.Context {
+	return context.WithValue(ctx, sdk.SdkContextKey, ctx)
+}
+
+// TestAdmittedMark: the admission decorator marks the context it passes to
+// next only for a zero-fee transaction whose every message it admitted, and
+// the mark reads the same from the sdk.Context and from the context a
+// message handler receives.
+func TestAdmittedMark(t *testing.T) {
+	fee := sdk.NewCoins(sdk.NewInt64Coin("stake", 1))
+
+	tests := []struct {
+		name     string
+		tx       sdk.Tx
+		failOn   int
+		wantErr  bool
+		wantMark bool
+	}{
+		{name: "zero fee, admitted", tx: fakeTx{msgs: []sdk.Msg{exemptMsg, exemptMsg}}, wantMark: true},
+		{name: "paid, unlisted msg", tx: fakeTx{msgs: []sdk.Msg{paidMsg}, fee: fee}},
+		{name: "paid, listed msg", tx: fakeTx{msgs: []sdk.Msg{exemptMsg}, fee: fee}},
+		{name: "paid, listed msgs only", tx: fakeTx{msgs: []sdk.Msg{exemptMsg, exemptMsg}, fee: fee}},
+		{name: "zero fee, mixed listed and unlisted", tx: fakeTx{msgs: []sdk.Msg{exemptMsg, paidMsg}}},
+		{name: "paid, mixed listed and unlisted", tx: fakeTx{msgs: []sdk.Msg{exemptMsg, paidMsg}, fee: fee}},
+		{name: "zero fee, admission fails", tx: fakeTx{msgs: []sdk.Msg{exemptMsg}}, failOn: 1, wantErr: true},
+		{name: "zero fee, admission fails on the second msg", tx: fakeTx{msgs: []sdk.Msg{exemptMsg, exemptMsg}}, failOn: 2, wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newGate(t, defaultOpts, &admitOn{n: tc.failOn}).AdmissionDecorator()
+			caller := bareCtx()
+			reached, inNext, inHandler := false, false, false
+			next := func(ctx sdk.Context, _ sdk.Tx, _ bool) (sdk.Context, error) {
+				reached = true
+				inNext = feeexempt.Admitted(ctx)
+				inHandler = feeexempt.Admitted(handlerCtx(ctx))
+				return ctx, nil
+			}
+
+			out, err := d.AnteHandle(caller, tc.tx, false, next)
+			if tc.wantErr {
+				require.ErrorContains(t, err, "quota exceeded")
+				require.False(t, reached, "next ran for a rejected tx")
+			} else {
+				require.NoError(t, err)
+				require.True(t, reached)
+			}
+			require.Equal(t, tc.wantMark, inNext, "mark in next")
+			require.Equal(t, tc.wantMark, inHandler, "mark in the handler's context")
+			// baseapp runs the messages with the context the ante chain returns.
+			require.Equal(t, tc.wantMark, feeexempt.Admitted(out), "mark on the returned context")
+			require.False(t, feeexempt.Admitted(caller), "the caller's context was changed")
+		})
+	}
+}
+
+// TestAdmittedMarkIsPerTransaction: the mark of one admitted transaction does
+// not reach the next. The decorator does not change the context it is given,
+// and the next transaction starts from a fresh context, as baseapp gives
+// each transaction one built from its block state (getContextForTx).
+func TestAdmittedMarkIsPerTransaction(t *testing.T) {
+	d := newGate(t, defaultOpts, &admitOn{}).AdmissionDecorator()
+	fee := sdk.NewCoins(sdk.NewInt64Coin("stake", 1))
+	block := bareCtx()
+
+	var seen []bool
+	record := func(ctx sdk.Context, _ sdk.Tx, _ bool) (sdk.Context, error) {
+		seen = append(seen, feeexempt.Admitted(ctx))
+		return ctx, nil
+	}
+	for _, tx := range []sdk.Tx{
+		fakeTx{msgs: []sdk.Msg{exemptMsg}},
+		fakeTx{msgs: []sdk.Msg{exemptMsg}, fee: fee},
+		fakeTx{msgs: []sdk.Msg{exemptMsg}},
+		fakeTx{msgs: []sdk.Msg{paidMsg}, fee: fee},
+	} {
+		_, err := d.AnteHandle(block, tx, false, record)
+		require.NoError(t, err)
+		require.False(t, feeexempt.Admitted(block), "the block's context was marked")
+	}
+	require.Equal(t, []bool{true, false, true, false}, seen)
+}
+
+// markedCtx returns a context an earlier admitted transaction marked: the
+// one the admission decorator passed to next for a zero-fee transaction.
+func markedCtx(t *testing.T) sdk.Context {
+	t.Helper()
+	var marked sdk.Context
+	d := newGate(t, defaultOpts, &admitOn{}).AdmissionDecorator()
+	_, err := d.AnteHandle(bareCtx(), fakeTx{msgs: []sdk.Msg{exemptMsg}}, false, func(ctx sdk.Context, _ sdk.Tx, _ bool) (sdk.Context, error) {
+		marked = ctx
+		return ctx, nil
+	})
+	require.NoError(t, err)
+	require.True(t, feeexempt.Admitted(marked))
+	return marked
+}
+
+// TestAdmittedMarkClearedWhenNotAdmitted: given a context that already
+// carries the mark, the decorator clears it for every transaction it does
+// not admit, so a transaction's mark never depends on the context the caller
+// passes in. A transaction it does not treat as zero-fee reaches next
+// unmarked; a zero-fee one whose admission fails returns an unmarked context,
+// and its admission checks do not see the stale mark either.
+func TestAdmittedMarkClearedWhenNotAdmitted(t *testing.T) {
+	fee := sdk.NewCoins(sdk.NewInt64Coin("stake", 1))
+
+	for _, tc := range []struct {
+		name string
+		tx   sdk.Tx
+	}{
+		{name: "paid, listed msg", tx: fakeTx{msgs: []sdk.Msg{exemptMsg}, fee: fee}},
+		{name: "paid, unlisted msg", tx: fakeTx{msgs: []sdk.Msg{paidMsg}, fee: fee}},
+		{name: "zero fee, mixed listed and unlisted", tx: fakeTx{msgs: []sdk.Msg{exemptMsg, paidMsg}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newGate(t, defaultOpts, &admitOn{}).AdmissionDecorator()
+			reached, inNext := false, true
+			out, err := d.AnteHandle(markedCtx(t), tc.tx, false, func(ctx sdk.Context, _ sdk.Tx, _ bool) (sdk.Context, error) {
+				reached = true
+				inNext = feeexempt.Admitted(ctx)
+				return ctx, nil
+			})
+			require.NoError(t, err)
+			require.True(t, reached)
+			require.False(t, inNext, "mark in next")
+			require.False(t, feeexempt.Admitted(out), "mark on the returned context")
+		})
+	}
+
+	t.Run("zero fee, admission fails", func(t *testing.T) {
+		adm := &markSeer{err: errors.New("quota exceeded")}
+		d := newGate(t, defaultOpts, adm).AdmissionDecorator()
+		out, err := d.AnteHandle(markedCtx(t), fakeTx{msgs: []sdk.Msg{exemptMsg}}, false, func(sdk.Context, sdk.Tx, bool) (sdk.Context, error) {
+			t.Fatal("next ran for a rejected tx")
+			return sdk.Context{}, nil
+		})
+		require.ErrorContains(t, err, "quota exceeded")
+		require.False(t, feeexempt.Admitted(out), "mark on the returned context")
+		require.Equal(t, []bool{false}, adm.seen, "mark seen by the admission check")
+	})
+}
+
+// markSeer is an admission check that records whether each context it is
+// given carries the mark, and returns err.
+type markSeer struct {
+	err  error
+	seen []bool
+}
+
+func (a *markSeer) AdmitFeeExempt(ctx context.Context, _ sdk.Msg) error {
+	a.seen = append(a.seen, feeexempt.Admitted(ctx))
+	return a.err
+}
+
+// TestAdmittedZeroValueContext: a zero-value sdk.Context has no base
+// context, and its Value method would panic. Admitted reads it as unmarked.
+func TestAdmittedZeroValueContext(t *testing.T) {
+	require.NotPanics(t, func() {
+		require.False(t, feeexempt.Admitted(sdk.Context{}))
+	})
+}
+
+func TestIsFeeExempt(t *testing.T) {
+	g := newGate(t, defaultOpts, &recordingAdmission{})
+	tests := []struct {
+		name    string
+		typeURL string
+		want    bool
+	}{
+		{name: "listed", typeURL: sdk.MsgTypeURL(exemptMsg), want: true},
+		{name: "unlisted", typeURL: sdk.MsgTypeURL(paidMsg), want: false},
+		{name: "empty", typeURL: "", want: false},
+		{name: "listed without the leading slash", typeURL: strings.TrimPrefix(sdk.MsgTypeURL(exemptMsg), "/"), want: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, g.IsFeeExempt(tc.typeURL))
+		})
+	}
+}

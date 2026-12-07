@@ -192,6 +192,9 @@ type signOpts struct {
 	granter       sdk.AccAddress
 	// grant, with granter, first has granter grant the signer a basic fee
 	grant bool
+	// seqAhead is added to the signer's committed sequence, for a
+	// transaction that follows others of the same signer in one block.
+	seqAhead uint64
 }
 
 func (f *appFixture) signTxWith(t *testing.T, o signOpts, signer testAccount, gas uint64, fee sdk.Coins, msgs ...sdk.Msg) []byte {
@@ -221,18 +224,19 @@ func (f *appFixture) signTxWith(t *testing.T, o signOpts, signer testAccount, ga
 		chainID = o.chainID
 	}
 	mode := signing.SignMode_SIGN_MODE_DIRECT
+	seq := acc.GetSequence() + o.seqAhead
 	require.NoError(t, b.SetSignatures(signing.SignatureV2{
 		PubKey:   signer.priv.PubKey(),
 		Data:     &signing.SingleSignatureData{SignMode: mode},
-		Sequence: acc.GetSequence(),
+		Sequence: seq,
 	}))
 	sig, err := clienttx.SignWithPrivKey(f.queryCtx(), mode, authsigning.SignerData{
 		ChainID:       chainID,
 		AccountNumber: acc.GetAccountNumber(),
-		Sequence:      acc.GetSequence(),
+		Sequence:      seq,
 		PubKey:        signer.priv.PubKey(),
 		Address:       signer.addr.String(),
-	}, b, signer.priv, txCfg, acc.GetSequence())
+	}, b, signer.priv, txCfg, seq)
 	require.NoError(t, err)
 	require.NoError(t, b.SetSignatures(sig))
 	bz, err := txCfg.TxEncoder()(b.GetTx())
@@ -281,6 +285,7 @@ func TestFeeExemptApp(t *testing.T) {
 		{"PaddedMsgRejected", testPaddedMsgRejected},
 		{"MsgSizeAsSentBoundary", testMsgSizeAsSentBoundary},
 		{"SimulateZeroFeeTakesZeroFeePath", testSimulateZeroFeeTakesZeroFeePath},
+		{"AdmittedMarkReachesHandler", testAdmittedMarkReachesHandler},
 		{"ZeroFeeTxFields", testZeroFeeTxFields},
 		{"CapsRejectionGasWanted", testCapsRejectionGasWanted},
 		{"MeasureNetworkMsgs", testMeasureNetworkMsgs},
