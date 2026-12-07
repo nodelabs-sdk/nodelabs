@@ -1,6 +1,8 @@
 # Distro Module (`x/distro`) — implementation plan
 
-*Status: draft for review, revision 17, 2026-12-04. Revision 11 rewrote the plan against the current design. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Nothing here is decided unless section 3 says so.*
+*Status: draft for review, revision 20, 2026-12-07. Revision 11 rewrote the plan against the current design. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Nothing here is decided unless section 3 says so.*
+
+*The design this plan follows was rewritten in AppStudio on 2026-12-07 (decisions to D-147, a larger Technical reference and a new Tree format document). This plan and the code through stage 4 follow the design as it stood on 2026-12-03 and have not been brought into line with the rewrite.*
 
 This is the build plan for the `distro` module in this repository: what is built, what has to change in it, the order the rest gets built in, what the other modules must provide, and the questions that need an answer before each stage.
 
@@ -50,6 +52,8 @@ Where the three documents differ from each other, the Technical reference says t
 | Lockstep is deferred. The setting stays and must be false. | 2026-11-23 | Compatible. Open in the design (Q-4); its default is false. |
 | The module detects midnight itself. The SDK's `x/epochs` is not used. | 2026-11-23 | Matches (D-125) |
 | **One vote per transaction binds zero-fee transactions only.** A transaction that pays a fee may carry several votes. | 2026-12-04 | Compatible. The limit is the fee-exempt list's `MaxPerTx` (D-131), which the gate applies only to zero-fee transactions. |
+| **The tally checks validity at the time of the tally, for everything it reads.** A vote counts only if the agent that cast it still holds an active grant from the operator and its node is still active. A vote left standing by a revoked agent can be replaced by another of the operator's agents, for the same root too. | 2026-12-04 | Extends D-6 and D-120, which read weights, groups and thresholds at each tally. The Technical reference does not say whether the tally checks the grant again. |
+| **The tally is built as designed, in one block.** Each voter's weights are read once per block and shared between the types tallied in it. | 2026-12-04 | Answers Q-2 for this plan. Measured at up to two seconds for 50,000 voters; the client chain's block time is 15 seconds. |
 | **This repository's app ships no upgrade handlers.** `nodelabsd` is a test chain. What a chain's own handler needs is exported from the module (section 10). | 2026-12-03 | — |
 | **Governance sets the owner with its own message, `MsgSetOwner`.** `MsgUpdateParams` never changes the owner. | 2026-12-02 | Ahead of the design. It sets the owner through the full settings update and asks whether to add this message (Q-47, which recommends it). |
 | **An unconfigured module is valid and inert.** `challenge_bond` and `reward_denom` may be unset; no distribution type can exist until both are set. | 2026-12-02 | Differs in detail. The design marks both "required". The default genesis has to pass its own validation. |
@@ -307,6 +311,23 @@ For the Distributor App and Node Software teams: declare at most 566,000 gas wit
 
 The tally runs at the start of a block with no gas limit, and repeats every interval while a date is unapproved (Q-2). Benchmark the license, validator and stakeholder reads at 10,000 and 50,000 voters before designing stage 4. The stakeholder group adds one read for each delegation a voter holds. If it is too slow, the tally has to be bounded or spread across blocks, which changes the stage.
 
+**Measured on 2026-12-04.** A prototype of the tally's reads, on the real staking and license keepers over a disk-backed store, reopened first so caches start cold. 150 bonded validators, three weighted license types per voter, 100 trusted members.
+
+| Voters × delegations each | Licenses, validators and trusted only | All four groups, warm | All four groups, cold |
+|---|---|---|---|
+| 10,000 × 5 | about 50 ms | 0.20 to 0.23 s | 0.32 s |
+| 50,000 × 1 | | 0.67 to 0.70 s | 1.1 s |
+| 50,000 × 5 | 0.25 to 0.28 s | 1.0 to 1.2 s | 2.0 s |
+| 50,000 × 20 | | 2.4 to 2.7 s | 3.3 s |
+
+- Growth is linear in voters, and for the stakeholder group in the total number of the voters' delegations.
+- The stakeholder group is most of the cost: one delegation walk per voter, the same way governance tallies a proposal. Opening that walk is over half of the time.
+- Two types whose dates fall due together are tallied in the same block, which doubles the cost unless the voters' weights are read once and shared.
+- A date that stays short of a threshold is tallied again at every interval.
+- The license settings rebuild on disk (P-5): about 50 to 115 ms at 10,000 holders and 250 to 620 ms at 50,000, plus a commit of about 200 ms.
+
+The first attempt at the stage stopped here: at 50,000 voters with five delegations each, one tally takes over a second. The decision (P-19, 2026-12-04) is to build the tally as designed and share one read of the voters' weights between the types tallied in a block. The client chain's block time is 15 seconds.
+
 ### Stage 4 — The tally and approval
 
 | | |
@@ -314,6 +335,62 @@ The tally runs at the start of a block with no gas limit, and repeats every inte
 | Scope | The four voter groups read from current state. The stakeholder tally: a voter's own delegations to bonded validators count for its root and are deducted from those validators; each validator that voted carries what remains. Eligible totals. Exact decimal comparison with each enabled threshold. A group with no eligible weight is never met. A root whose snapshot height differs from the record never qualifies. No approval while the voter-group settings are invalid. The tally part of the walk: date order, approval spacing, the retry interval, and no tally while the date is paused. Approval and the challenge window's end. Root tallies, the tally record, the round record, and the tally and approval events. The rule that rejects enabling the stakeholder group is removed. |
 | Needs | In `x/license`: the capped total with its two settings (section 7). Staking reads (Q-19). Test fixtures need validators that are licensed operators with an active node and a voting agent, because every bonded validator counts in the validator total. |
 | Done when | These scenarios pass: "One voter group meets its threshold, another doesn't"; "A backlog clears at the catch-up pace", for approvals; "A late vote is rejected"; "Weights change while a date is voting"; "Stakeholders vote their own stake"; "A validator's voting account needs a license". A change to a threshold or an enabled group applies at the next tally of a date already voting. The benchmark is recorded. |
+
+Built on 2026-12-04 and audited; the audit's findings are fixed (listed after the cost figures). As built:
+
+- **One pass per block (P-19).** The first tally in a block reads the settings and the four eligible totals once, and each voter's weights once, only for the groups that are enabled. Every type tallied in that block uses those figures. A test shows that a type tallied beside another gets the same records as it does tallied alone.
+- **A vote counts only while it is still valid (P-20).** Each vote now records the grant it was cast under. At a tally the vote counts only if that grant still exists, is active and is for that operator and agent, and the agent is still an active node of that operator. Authorising the same node again makes a new grant, so an old vote does not come back. A skipped vote adds nothing to any group, and each tally records how many votes it counted and how many it skipped.
+- **The duplicate rule changed with it.** Stage 3 refused a vote for the root the operator already backs. Now that vote is a duplicate only while the standing vote would still count. If the standing vote's agent was revoked or its node deactivated, another agent of the operator can vote the same root again. Admission and the handler apply the same rule.
+- **License group.** The sum of each counted voter's capped weight, against the License Module's stored capped total. The cap is read once per block, through a read method added to `x/license` (`CappedVoteWeightReader`), and not at all while the group is disabled.
+- **Validator group.** The power stored at the last validator-set update (Q-19) for the validator whose operator account voted, against the stored total power.
+- **Trusted group.** The number of counted voters on the current member list, against the number of members.
+- **Stakeholder group.** Computed as governance tallies a proposal. Each counted voter's delegations to bonded validators count for its root, truncated to whole tokens per delegation (P-4), and are deducted from those validators. A validator whose own vote counts carries what remains. The eligible total is the bonded tokens. A voter whose vote is skipped is treated as not having voted: its delegations stay with their validators.
+- **Thresholds are compared exactly,** in whole numbers: total × 10^18 against threshold × eligible. A group with no eligible weight, or no threshold, is never met.
+- **Approval.** While the voter-group settings are invalid nothing is approved, and the tally is still recorded and marked as such. Otherwise the first root in byte order that meets every enabled group, and whose summary states the recorded snapshot height, is approved. Approval copies the root, its subtree roots and its summary onto the distribution, sets the end of the challenge window to the later of now plus the challenge period and the date's minimum challenge end, and writes the round record.
+- **The walk.** Only the first unapproved date of a type is tallied, and only if it is voting, due and not paused. With no approval, the next tally is one tally interval later. After an approval, the next date cannot be approved before now plus the catch-up interval. A type has at most one approval per block: with a catch-up interval of 0 the next date is tallied in the next block.
+- **Records.** The current round's root tallies are rewritten at each tally and earlier rounds are kept (Q-16). Only a root with at least one counted vote has one. One tally record per round holds the latest tally: the eligible totals, the groups and thresholds in force, and the counts (Q-12, Q-20). A disabled group shows 0 in the root tallies; all four eligible totals are still recorded.
+- **Events.** One for each tally and one for each approval. Each lists the ten roots with the most votes and sums the rest.
+- **Queries.** Root tallies with the round's tally record, and a distribution's round records. The vote query's `counts` says whether the vote would count at a tally now: current round and still valid. The second is named `DistributionRounds`; the Technical reference calls it `RoundHistory`, to settle in stage 7.
+- **Genesis** accepts approved dates, which must come before every unapproved date of their type, and the root tallies, tally records and round records, each checked against the others. An export imports to the same state.
+- **Other modules.** The app passes its staking and license keepers directly. `x/distro` imports neither module. `x/license` gains one read method and nothing else.
+- **The vote's figures were measured again.** The grant id adds 60 gas: 388,284 gas and 6,221 bytes at the largest valid vote. The published figures, 486,000 gas and 7,808 bytes, do not change.
+- **On the local testnet** a tally approved a date from one licensed validator's vote, and a vote sent after approval was refused before the mempool. The testnet script sets the license vote weights. It cannot issue licenses on its own, because the license owner's key is not in its keyring.
+
+Cost of the finished code, measured as the spike was: real staking, license and distro keepers over a disk-backed store, 150 bonded validators, five delegations per voter, every vote valid, the date approved.
+
+| One tally | 10,000 voters | 50,000 voters |
+|---|---|---|
+| All four groups, cold | 0.39 s | 2.2 s |
+| All four groups, warm | 0.24 to 0.26 s | 1.3 to 1.4 s |
+| Licenses, validators and trusted only | 0.11 s | 0.51 s |
+| Stakeholder group only | 0.22 s | 1.3 s |
+| Every vote skipped (the validity check alone) | 0.06 s | 0.31 s |
+| Two types in one block, warm | 0.33 to 0.34 s | 1.6 to 2.1 s |
+| Two types in one block, cold | 0.61 s | 2.9 s |
+
+- The validity check (P-20) is one grant read and one node read per vote: about 0.3 s at 50,000 voters. That is the difference from the spike.
+- A second type in the same block adds its own votes and writes only: 0.3 to 0.7 s at 50,000.
+- A permanent benchmark on the in-memory store is in the module's tests (`BenchmarkTally`): about 14 microseconds per voter for one type.
+
+What the audit found and what changed (a read-only audit of the whole stage, 2026-12-05). It found no error in any voter group's arithmetic, nothing that could make nodes disagree, no error path in the block step an outsider can reach, and no state the chain produces that fails import.
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | The vote query's `counts` looked only at the round, so it said a vote counted while every tally skipped it. | `counts` uses the tally's validity check. |
+| 2 | 48 of 67 rules could be removed with every unit test of the module still passing, the stakeholder threshold among them. Six genesis cases passed for a different rule than the one they named. | A test for each rule, each genesis case asserting its own rule's message. Of 90 rules removed one at a time afterwards, the tests catch 86; the other four are a cache, a shortcut equal to the full check, a check genesis also makes, and a field nothing sets until stage 5. |
+| 3 | With a catch-up interval of 0, one block tallied and approved a whole backlog. | At most one approval per type per block. The setting keeps its range. |
+| 4 | The license cap was read and decoded again for every voter: about a third of the license group's read time. | Read once per block, through a new read method in `x/license` that keeps the cap rule there. |
+| 5 | A node's activation key can deactivate it, which drops the operator's vote at the next tally. | None: a known limit, below. |
+| 6 | Three comments still said a vote stands after its agent is revoked. | Corrected, in the public proto file too. |
+| 7 | The approved root's summary was read twice at approval. | Read once. |
+
+Three genesis conditions that could never fail were removed, each with a comment saying which other rule covers it.
+
+Known limits, left as they are:
+
+- **A provider can drop an operator's vote.** `x/network` lets a node be deactivated by its operator, by the node itself, or by the activation key that activated it. Deactivation is permanent, and under the validity rule (P-20) the operator's vote stops counting at the next tally. It can delay an approval and cannot cause one. The operator authorises another node and votes again.
+- **A voter's delegations are not bounded.** The stakeholder group reads every delegation a voter holds, as governance does. Each one costs the voter a real delegation.
+- **The vote's gas figure has little room.** The measured 388,284 gas comes to 485,355 with its headroom, 645 below the point where the published limit would become 487,000. Any stage that adds to a vote's cost must measure again.
 
 ### Stage 5 — Challenges, pausing, staleness, reset, finalization and pruning
 
@@ -441,7 +518,7 @@ The design's scenarios become integration tests, named as the Scenarios document
 | 3 | Q-26: raising one distribution's vote allowance | Not built until answered |
 | 3 | Q-27: recording the app's implementation and version on a vote | Record it. The field is already in the vote. |
 | 3 | Q-29, Q-45: where fee exemption lives, and its timing | **Answered** by D-128 to D-133: a shared package with limits in code, on `main`, shipping with this module |
-| 4 | Q-2: keeping the tally within one block | Decide from the spike |
+| 4 | Q-2: keeping the tally within one block | Build as designed, with weights read once per block and shared between types (P-19, answered) |
 | 4 | Q-3: license-weight changes for dates already voting | They apply at the next tally. One stored total leaves no other choice. |
 | 4 | Q-6: how the License Module keeps the capped total | Option 2 (section 3) |
 | 4 | Q-12, Q-20: what a tally records; storing the trusted set's size | Record eligible totals, the groups and thresholds in force, and the trusted set's size |
@@ -478,6 +555,8 @@ The design's scenarios become integration tests, named as the Scenarios document
 | P-16 | Are the license vote weights and cap changed through the License Module's existing settings message, which also carries the owner, or through a message of their own? | A message of their own, so a weight change can never replace the owner and the rebuild has one trigger. The same reasoning as `MsgSetOwner` in distro (section 3). |
 | P-17 | License holds (Q-37): does the issuer choose a hold when issuing, or is every license of a type held? Does a hold end only when released, or expire? Who can release one? | The issuer chooses at issue. A hold ends only when released. Releasing is an action the module's owner grants, like issuing and revoking. Not built until confirmed. |
 | P-18 | The memo check looks inside governance proposals as well as authz and group executions, so a proposal carrying a Distro message cannot have a transaction memo. Wanted? | Keep it. A proposal has its own metadata field, and one rule for every wrapper is simpler than an exception. |
+| P-19 | The tally cost at 50,000 voters is over a second with the stakeholder group and about a quarter of a second without it (section 6, before stage 4). Build the tally as designed, change how the stakeholder group reads stake, spread the tally across blocks, or leave the stakeholder group out of the first release? | **Answered 2026-12-04: build as designed,** reading each voter's weights once per block and sharing them between types. The client chain's block time is 15 seconds, so a tally of one to two seconds is acceptable. Spreading the tally across blocks is not built. |
+| P-20 | Does a vote still count at a tally after its agent's grant was revoked or its node deactivated? | **Answered 2026-12-04: no.** Validity is checked at the time of the tally, like everything else the tally reads. A vote counts only if the agent that cast it still holds an active grant from the operator and its node is still active under that operator. |
 
 ## 10. Deploying on a chain, and replacing TSC's module
 
