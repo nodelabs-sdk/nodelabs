@@ -666,7 +666,7 @@ As built (2026-12-04). Audited, the findings fixed, and merged into `feature/dis
 
 **Part L2: license holds.** A hold keeps a license's rewards from being claimed until the hold is released. Distro's claim rule asks `x/license` whether the hold for (recipient, license type, hold date) is released, and at what height (stage 6). The design leaves three points open (Q-37). They were answered for this plan on 2026-12-07 (P-17): the issuer chooses a hold when issuing; a hold ends only when it is released and never expires; releasing is an action the module's owner grants, like issuing and revoking.
 
-As built (2026-12-07), then audited and fixed the same day. It is committed on `feature/distro-v2-license` and not yet merged into this branch. It changes only `x/license` and its protos:
+As built (2026-12-07), then audited, fixed and merged into `feature/distro-v2` the same day. It changes only `x/license` and its protos:
 
 - **Placing a hold.** An issue entry carries a `hold` flag. Each held license records its hold day, the UTC day of the issuing block.
 - **The hold record.** One per holder, license type and hold day: the count of licenses it covers, whether it is released, and the height, time and account of the release. Held issues for the same holder, type and day join the one record, so its count only rises. A held issue on a day whose hold is already released fails the whole message, and nothing is issued.
