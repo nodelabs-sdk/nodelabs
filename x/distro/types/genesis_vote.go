@@ -7,19 +7,15 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 )
 
-// validateVoting checks the voting-agent grants, votes, root summaries and
-// vote counters: exactly what stages 3 and 4 can produce. Grants, votes and
-// counters are written by transactions, which run only after the module's
-// first block, so they need last_block, and none is dated after it. Votes,
-// root summaries and counters belong to a VOTING or APPROVED distribution
-// and its current round (no reset exists yet, so no earlier round), and
-// every check a vote's handler makes on what it stores holds for them. A
-// vote on an APPROVED distribution was recorded before the block that
-// approved it, since votes are refused from that block on.
-func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, rewardType string, day uint32) bool) error {
-	if gs.LastBlock == nil && (len(gs.VotingAgentGrants) > 0 || len(gs.Votes) > 0 || len(gs.RootSummaries) > 0 || len(gs.VoteCounters) > 0) {
-		return fmt.Errorf("voting-agent grants, votes, root summaries and vote counters need last_block: only a transaction writes them")
-	}
+// validateVoting checks the voting-agent grants, votes, voted roots and vote
+// counters: exactly what stages 3 and 4 can produce. Votes, voted roots and
+// counters belong to a VOTING or APPROVED distribution and its current round
+// (no reset exists yet, so no earlier round), and every check a vote's
+// handler makes on what it stores holds for them. A vote is no earlier than
+// its round opened, and a vote on an APPROVED distribution was recorded
+// before the block that approved it, since votes are refused from that
+// block on.
+func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, rewardType string, day uint32) bool, rounds map[roundKey]DistributionRound) error {
 	grantsByNode, err := gs.validateGrants()
 	if err != nil {
 		return err
@@ -52,19 +48,19 @@ func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, reward
 		day, round uint32
 		root       string
 	}
-	summaries := make(map[summaryKey]struct{}, len(gs.RootSummaries))
-	for _, r := range gs.RootSummaries {
+	summaries := make(map[summaryKey]struct{}, len(gs.VotedRoots))
+	for _, r := range gs.VotedRoots {
 		k := summaryKey{r.DistributionType, r.Day, r.Round, string(r.Root)}
 		if _, dup := summaries[k]; dup {
-			return fmt.Errorf("root summary %s %s round %d root %X listed twice", r.DistributionType, DateFromDay(r.Day), r.Round, r.Root)
+			return fmt.Errorf("voted root %s %s round %d root %X listed twice", r.DistributionType, DateFromDay(r.Day), r.Round, r.Root)
 		}
 		summaries[k] = struct{}{}
-		d, err := voting("root summary", r.DistributionType, r.Day, r.Round)
+		d, err := voting("voted root", r.DistributionType, r.Day, r.Round)
 		if err != nil {
 			return err
 		}
-		if err := gs.validateRootSummary(r, d, rewardTypeOf); err != nil {
-			return fmt.Errorf("root summary %s %s root %X: %w", r.DistributionType, DateFromDay(r.Day), r.Root, err)
+		if err := gs.validateVotedRoot(r, d, rewardTypeOf); err != nil {
+			return fmt.Errorf("voted root %s %s root %X: %w", r.DistributionType, DateFromDay(r.Day), r.Root, err)
 		}
 	}
 
@@ -84,11 +80,11 @@ func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, reward
 		if err != nil {
 			return err
 		}
-		if err := gs.validateVote(v, d, grantsByNode); err != nil {
+		if err := gs.validateVote(v, d, rounds[roundKey{d.DistributionType, d.Day, d.Round}], grantsByNode); err != nil {
 			return fmt.Errorf("vote of %s on %s %s: %w", v.Operator, v.DistributionType, DateFromDay(v.Day), err)
 		}
 		if _, ok := summaries[summaryKey{v.DistributionType, v.Day, v.Round, string(v.Root)}]; !ok {
-			return fmt.Errorf("vote of %s on %s %s: no root summary for its root", v.Operator, v.DistributionType, DateFromDay(v.Day))
+			return fmt.Errorf("vote of %s on %s %s: no voted root for its root", v.Operator, v.DistributionType, DateFromDay(v.Day))
 		}
 	}
 
@@ -152,8 +148,8 @@ func (gs GenesisState) validateGrants() (map[string][]VotingAgentGrant, error) {
 		if err := ValidateAddress("grant node", g.Node); err != nil {
 			return nil, fmt.Errorf("voting-agent grant %d: %w", g.GrantId, err)
 		}
-		if g.GrantedHeight < 1 || g.GrantedTime.IsZero() || g.GrantedTime.After(gs.LastBlock.Time) {
-			return nil, fmt.Errorf("voting-agent grant %d: granted_height must be at least 1 and granted_time set and not after last_block", g.GrantId)
+		if g.GrantedHeight < 1 || g.GrantedTime.IsZero() {
+			return nil, fmt.Errorf("voting-agent grant %d: granted_height must be at least 1 and granted_time set", g.GrantId)
 		}
 		switch g.Status {
 		case GrantActive:
@@ -166,7 +162,7 @@ func (gs GenesisState) validateGrants() (map[string][]VotingAgentGrant, error) {
 				}
 			}
 		case GrantDisabled:
-			if g.RevokedHeight < 1 || g.RevokedTime.Before(g.GrantedTime) || g.RevokedTime.After(gs.LastBlock.Time) {
+			if g.RevokedHeight < 1 || g.RevokedTime.Before(g.GrantedTime) {
 				return nil, fmt.Errorf("voting-agent grant %d is DISABLED with no valid revocation", g.GrantId)
 			}
 		default:
@@ -178,14 +174,14 @@ func (gs GenesisState) validateGrants() (map[string][]VotingAgentGrant, error) {
 }
 
 // validateVote checks a vote record against its distribution and the
-// grants: canonical addresses, a height of at least 1 and a time from when
-// the distribution opened to last_block, an agent the operator had
+// grants: canonical addresses, a height of at least 1 and a time no earlier
+// than its round opened, an agent the operator had
 // authorised at that time under the grant the vote names (the grant may
 // since have been revoked: the vote record is kept, but counts at a tally
 // only while its grant is ACTIVE and its node an active node of the
 // operator), a 32-byte root, the version active for the day and a valid
 // implementation.
-func (gs GenesisState) validateVote(v Vote, d Distribution, grantsByNode map[string][]VotingAgentGrant) error {
+func (gs GenesisState) validateVote(v Vote, d Distribution, round DistributionRound, grantsByNode map[string][]VotingAgentGrant) error {
 	if err := ValidateAddress("vote operator", v.Operator); err != nil {
 		return err
 	}
@@ -194,10 +190,10 @@ func (gs GenesisState) validateVote(v Vote, d Distribution, grantsByNode map[str
 	}
 	// Its height is not compared with the distribution's opened_height, for
 	// the reason below.
-	if v.Height < 1 || v.Time.Before(d.OpenedTime) || v.Time.After(gs.LastBlock.Time) {
-		return fmt.Errorf("height must be at least 1 and time from the distribution's opening to last_block")
+	if v.Height < 1 || v.Time.Before(round.OpenedTime) {
+		return fmt.Errorf("height must be at least 1 and time no earlier than its round opened")
 	}
-	if d.Status == StatusApproved && !v.Time.Before(d.ApprovedTime) {
+	if d.Status == StatusApproved && !v.Time.Before(round.ApprovedTime) {
 		return fmt.Errorf("recorded at or after the distribution's approval")
 	}
 	// The handler stores a vote only from an agent with an ACTIVE grant of
@@ -206,8 +202,7 @@ func (gs GenesisState) validateVote(v Vote, d Distribution, grantsByNode map[str
 	// has been revoked, revoked no earlier.
 	// Times, not heights: after a restart from an export at a lower height,
 	// a later grant, revocation or vote can have a lower height than an
-	// earlier one, while block times move only forward, as every check
-	// against last_block's time here assumes.
+	// earlier one, while block times move only forward.
 	if !votedWhileGranted(v, grantsByNode[v.Agent]) {
 		return fmt.Errorf("grant %d is not the operator's grant to agent %s in force at the vote's time", v.GrantId, v.Agent)
 	}
@@ -237,14 +232,14 @@ func votedWhileGranted(v Vote, grants []VotingAgentGrant) bool {
 	return false
 }
 
-// validateRootSummary checks a root summary as the vote that wrote it was
+// validateVotedRoot checks a voted root as the vote that wrote it was
 // checked: 32-byte roots whose join is the root, a valid summary for the
 // version active for the day, totals that add up, reward types of the
 // distribution's type usable on its date (with the definitions: defined for
 // it and not past their last date; without them, only named for it), and a
 // total within the allocation and each reward-type limit. The summary root cannot be rebuilt without the vote's
 // proof.
-func (gs GenesisState) validateRootSummary(r RootSummary, d Distribution, rewardTypeOf func(distributionType, rewardType string, day uint32) bool) error {
+func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution, rewardTypeOf func(distributionType, rewardType string, day uint32) bool) error {
 	if len(r.Root) != HashBytes || len(r.SummaryRoot) != HashBytes || len(r.RewardsRoot) != HashBytes {
 		return fmt.Errorf("root, summary_root and rewards_root must be %d bytes", HashBytes)
 	}

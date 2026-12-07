@@ -8,9 +8,9 @@
 #   GENESIS_TIME  Optional RFC 3339 UTC time ending in Z, e.g.
 #                 2026-12-07T23:59:50Z, for the chain's genesis and so its
 #                 first block. Unset, it is now. Its UTC date must not be
-#                 after the distro start date compiled into the binary: the
-#                 module records no day before its first block, so it
-#                 refuses types that start before that day. A date before
+#                 after the distro start date compiled into the binary: a
+#                 genesis with no snapshots cannot start a type whose first
+#                 date has already ended, so the module refuses it. A date before
 #                 the start date is accepted, and the types then have no
 #                 distribution until it. A time before the last midnight
 #                 makes the second block cross it, and the distro module
@@ -281,7 +281,7 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
   GENESIS_TIME_VALUE=$(jq -r '.genesis_time' "$GENESIS")
   GENESIS_DATE="${GENESIS_TIME_VALUE%%T*}"
   if [[ "$GENESIS_DATE" > "$BINARY_START_DATE" ]]; then
-    echo >&2 "Genesis time $GENESIS_TIME_VALUE is after $BINARY_START_DATE, the distro start date compiled into $BINARY. The distro module records no day before the chain's first block, so it refuses types that start before that day. Use a GENESIS_TIME on $BINARY_START_DATE or earlier, or build for the genesis date: make install DISTRO_START_DATE=$GENESIS_DATE (make sh-testnet does both)."
+    echo >&2 "Genesis time $GENESIS_TIME_VALUE is after $BINARY_START_DATE, the distro start date compiled into $BINARY. A genesis with no snapshots cannot start a distro type whose first date has already ended: no snapshot was recorded for its dates, so the module refuses it. Use a GENESIS_TIME on $BINARY_START_DATE or earlier, or build for the genesis date: make install DISTRO_START_DATE=$GENESIS_DATE (make sh-testnet does both)."
     exit 1
   fi
   if [[ "$GENESIS_DATE" < "$BINARY_START_DATE" ]]; then

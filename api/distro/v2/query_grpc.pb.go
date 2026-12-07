@@ -45,7 +45,7 @@ const (
 	Query_VotingAgents_FullMethodName           = "/distro.v2.Query/VotingAgents"
 	Query_Vote_FullMethodName                   = "/distro.v2.Query/Vote"
 	Query_Votes_FullMethodName                  = "/distro.v2.Query/Votes"
-	Query_RootSummaries_FullMethodName          = "/distro.v2.Query/RootSummaries"
+	Query_VotedRoots_FullMethodName             = "/distro.v2.Query/VotedRoots"
 	Query_VoteAllowance_FullMethodName          = "/distro.v2.Query/VoteAllowance"
 	Query_RootTallies_FullMethodName            = "/distro.v2.Query/RootTallies"
 	Query_DistributionRounds_FullMethodName     = "/distro.v2.Query/DistributionRounds"
@@ -106,8 +106,9 @@ type QueryClient interface {
 	Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error)
 	// Snapshots queries the snapshot records, optionally within a day range.
 	Snapshots(ctx context.Context, in *QuerySnapshotsRequest, opts ...grpc.CallOption) (*QuerySnapshotsResponse, error)
-	// Distribution queries one distribution's full record, with whether it is
-	// paused, worked out from its type (D-127).
+	// Distribution queries one distribution's full record, with its current
+	// round's record (when it opened, when it was approved and its approved
+	// root) and whether it is paused, worked out from its type (D-127).
 	Distribution(ctx context.Context, in *QueryDistributionRequest, opts ...grpc.CallOption) (*QueryDistributionResponse, error)
 	// Distributions queries distributions, optionally by type, status and day
 	// range. A status filter scans the dates; there is no status index
@@ -128,9 +129,9 @@ type QueryClient interface {
 	// Votes queries the full vote records of a distribution, optionally of one
 	// round, root or implementation id, for analysis off chain.
 	Votes(ctx context.Context, in *QueryVotesRequest, opts ...grpc.CallOption) (*QueryVotesResponse, error)
-	// RootSummaries queries the summaries of the roots voted for on a
-	// distribution in a round, by default its current round.
-	RootSummaries(ctx context.Context, in *QueryRootSummariesRequest, opts ...grpc.CallOption) (*QueryRootSummariesResponse, error)
+	// VotedRoots queries the roots voted for on a distribution in a round,
+	// with their halves and summaries, by default its current round.
+	VotedRoots(ctx context.Context, in *QueryVotedRootsRequest, opts ...grpc.CallOption) (*QueryVotedRootsResponse, error)
 	// VoteAllowance queries how much of its zero-fee vote allowance an agent
 	// has used on a distribution in its current round, and the limit (D-20).
 	VoteAllowance(ctx context.Context, in *QueryVoteAllowanceRequest, opts ...grpc.CallOption) (*QueryVoteAllowanceResponse, error)
@@ -138,7 +139,8 @@ type QueryClient interface {
 	// that tally's record, by default for the distribution's current round.
 	RootTallies(ctx context.Context, in *QueryRootTalliesRequest, opts ...grpc.CallOption) (*QueryRootTalliesResponse, error)
 	// DistributionRounds queries a distribution's round records: one for each
-	// round that ended in approval (D-80).
+	// round opened, the current one included, with its approval and reset
+	// when it has them (D-80). The Technical reference calls it RoundHistory.
 	DistributionRounds(ctx context.Context, in *QueryDistributionRoundsRequest, opts ...grpc.CallOption) (*QueryDistributionRoundsResponse, error)
 }
 
@@ -384,9 +386,9 @@ func (c *queryClient) Votes(ctx context.Context, in *QueryVotesRequest, opts ...
 	return out, nil
 }
 
-func (c *queryClient) RootSummaries(ctx context.Context, in *QueryRootSummariesRequest, opts ...grpc.CallOption) (*QueryRootSummariesResponse, error) {
-	out := new(QueryRootSummariesResponse)
-	err := c.cc.Invoke(ctx, Query_RootSummaries_FullMethodName, in, out, opts...)
+func (c *queryClient) VotedRoots(ctx context.Context, in *QueryVotedRootsRequest, opts ...grpc.CallOption) (*QueryVotedRootsResponse, error) {
+	out := new(QueryVotedRootsResponse)
+	err := c.cc.Invoke(ctx, Query_VotedRoots_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -475,8 +477,9 @@ type QueryServer interface {
 	Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error)
 	// Snapshots queries the snapshot records, optionally within a day range.
 	Snapshots(context.Context, *QuerySnapshotsRequest) (*QuerySnapshotsResponse, error)
-	// Distribution queries one distribution's full record, with whether it is
-	// paused, worked out from its type (D-127).
+	// Distribution queries one distribution's full record, with its current
+	// round's record (when it opened, when it was approved and its approved
+	// root) and whether it is paused, worked out from its type (D-127).
 	Distribution(context.Context, *QueryDistributionRequest) (*QueryDistributionResponse, error)
 	// Distributions queries distributions, optionally by type, status and day
 	// range. A status filter scans the dates; there is no status index
@@ -497,9 +500,9 @@ type QueryServer interface {
 	// Votes queries the full vote records of a distribution, optionally of one
 	// round, root or implementation id, for analysis off chain.
 	Votes(context.Context, *QueryVotesRequest) (*QueryVotesResponse, error)
-	// RootSummaries queries the summaries of the roots voted for on a
-	// distribution in a round, by default its current round.
-	RootSummaries(context.Context, *QueryRootSummariesRequest) (*QueryRootSummariesResponse, error)
+	// VotedRoots queries the roots voted for on a distribution in a round,
+	// with their halves and summaries, by default its current round.
+	VotedRoots(context.Context, *QueryVotedRootsRequest) (*QueryVotedRootsResponse, error)
 	// VoteAllowance queries how much of its zero-fee vote allowance an agent
 	// has used on a distribution in its current round, and the limit (D-20).
 	VoteAllowance(context.Context, *QueryVoteAllowanceRequest) (*QueryVoteAllowanceResponse, error)
@@ -507,7 +510,8 @@ type QueryServer interface {
 	// that tally's record, by default for the distribution's current round.
 	RootTallies(context.Context, *QueryRootTalliesRequest) (*QueryRootTalliesResponse, error)
 	// DistributionRounds queries a distribution's round records: one for each
-	// round that ended in approval (D-80).
+	// round opened, the current one included, with its approval and reset
+	// when it has them (D-80). The Technical reference calls it RoundHistory.
 	DistributionRounds(context.Context, *QueryDistributionRoundsRequest) (*QueryDistributionRoundsResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }
@@ -594,8 +598,8 @@ func (UnimplementedQueryServer) Vote(context.Context, *QueryVoteRequest) (*Query
 func (UnimplementedQueryServer) Votes(context.Context, *QueryVotesRequest) (*QueryVotesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Votes not implemented")
 }
-func (UnimplementedQueryServer) RootSummaries(context.Context, *QueryRootSummariesRequest) (*QueryRootSummariesResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RootSummaries not implemented")
+func (UnimplementedQueryServer) VotedRoots(context.Context, *QueryVotedRootsRequest) (*QueryVotedRootsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VotedRoots not implemented")
 }
 func (UnimplementedQueryServer) VoteAllowance(context.Context, *QueryVoteAllowanceRequest) (*QueryVoteAllowanceResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method VoteAllowance not implemented")
@@ -1087,20 +1091,20 @@ func _Query_Votes_Handler(srv interface{}, ctx context.Context, dec func(interfa
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_RootSummaries_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryRootSummariesRequest)
+func _Query_VotedRoots_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVotedRootsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).RootSummaries(ctx, in)
+		return srv.(QueryServer).VotedRoots(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_RootSummaries_FullMethodName,
+		FullMethod: Query_VotedRoots_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).RootSummaries(ctx, req.(*QueryRootSummariesRequest))
+		return srv.(QueryServer).VotedRoots(ctx, req.(*QueryVotedRootsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1271,8 +1275,8 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_Votes_Handler,
 		},
 		{
-			MethodName: "RootSummaries",
-			Handler:    _Query_RootSummaries_Handler,
+			MethodName: "VotedRoots",
+			Handler:    _Query_VotedRoots_Handler,
 		},
 		{
 			MethodName: "VoteAllowance",

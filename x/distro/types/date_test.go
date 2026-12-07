@@ -27,10 +27,10 @@ func TestDates(t *testing.T) {
 	require.Equal(t, int64(20175), types.DayOf(types.StartOfDay(20176).Add(-time.Nanosecond)))
 }
 
-// TestApproveAfterAtOpening covers the three terms: the voting period after
+// TestNextTallyTimeAtOpening covers the three terms: the voting period after
 // the day ends, the minimum voting time from opening, and the catch-up
 // spacing after an approved previous date.
-func TestApproveAfterAtOpening(t *testing.T) {
+func TestNextTallyTimeAtOpening(t *testing.T) {
 	p := types.DefaultParams().Approval                               // 72 h voting, 12 h catch-up
 	tolerance := types.DefaultConfig().Approval.VotingPeriodTolerance // 10 min
 	const day = 20500
@@ -38,17 +38,17 @@ func TestApproveAfterAtOpening(t *testing.T) {
 
 	// Opened just after the day ended: the first term wins.
 	opened := end.Add(5 * time.Second)
-	require.Equal(t, end.Add(72*time.Hour), types.ApproveAfterAtOpening(day, opened, p, tolerance, nil))
+	require.Equal(t, end.Add(72*time.Hour), types.NextTallyTimeAtOpening(day, opened, p, tolerance, nil))
 
 	// Opened a day late (a halt): the second term wins, a full period less
 	// the margin from opening.
 	opened = end.Add(24 * time.Hour)
-	require.Equal(t, opened.Add(72*time.Hour-10*time.Minute), types.ApproveAfterAtOpening(day, opened, p, tolerance, nil))
+	require.Equal(t, opened.Add(72*time.Hour-10*time.Minute), types.NextTallyTimeAtOpening(day, opened, p, tolerance, nil))
 
 	// The previous date approved late: the catch-up term wins.
 	prev := end.Add(80 * time.Hour)
 	opened = end.Add(5 * time.Second)
-	require.Equal(t, prev.Add(12*time.Hour), types.ApproveAfterAtOpening(day, opened, p, tolerance, &prev))
+	require.Equal(t, prev.Add(12*time.Hour), types.NextTallyTimeAtOpening(day, opened, p, tolerance, &prev))
 }
 
 func TestIsPaused(t *testing.T) {

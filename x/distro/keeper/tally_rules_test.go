@@ -41,17 +41,17 @@ func TestTallyStakeholderGroupDecides(t *testing.T) {
 	rec := tf.record(t, "network", voteDate, 1)
 	rt := tf.rootTally(t, "network", voteDate, 1, rootOf(a, "R"))
 	require.False(t, rec.Approved)
-	require.Equal(t, "1001", rec.Eligible.Stake.String())
+	require.Equal(t, "1001", rec.EligibleStake.String())
 	requireRoot(t, rt, 1, 1000, 900, 0, 750)
-	require.True(t, types.MeetsThreshold(rt.LicenseUnits, rec.Eligible.LicenseUnits, rec.Groups.LicenseGroup.Threshold), "licenses are met")
-	require.True(t, types.MeetsThreshold(rt.ValidatorPower, rec.Eligible.ValidatorPower, rec.Groups.ValidatorGroup.Threshold), "validators are met")
+	require.True(t, types.MeetsThreshold(rt.LicenseWeight, rec.EligibleLicenseWeight, rec.Groups.LicenseGroup.Threshold), "licenses are met")
+	require.True(t, types.MeetsThreshold(rt.ValidatorPower, rec.EligibleValidatorPower, rec.Groups.ValidatorGroup.Threshold), "validators are met")
 	require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", voteDate).Status)
 
 	// 750 of 1,000 is exactly 0.75: met.
 	tf.Staking.SetValidator(other, math.NewInt(250), math.LegacyNewDec(250), 100, true)
 	tf.blockAt(t, "2026-11-18T01:00:02Z")
 	rec = tf.record(t, "network", voteDate, 1)
-	require.Equal(t, "1000", rec.Eligible.Stake.String())
+	require.Equal(t, "1000", rec.EligibleStake.String())
 	require.True(t, rec.Approved)
 	require.Equal(t, types.StatusApproved, distributionOf(t, tf.Fixture, "network", voteDate).Status)
 	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
@@ -78,7 +78,7 @@ func TestTallyUnbondedValidatorCountsNoStake(t *testing.T) {
 
 	tf.blockAt(t, firstTally)
 	rec := tf.record(t, "network", voteDate, 1)
-	require.Equal(t, "1000", rec.Eligible.Stake.String(), "the bonded pool only")
+	require.Equal(t, "1000", rec.EligibleStake.String(), "the bonded pool only")
 	require.Equal(t, uint64(2), rec.VotesCounted)
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(u, "R")), 1, 0, 0, 0, 0)
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(d, "S")), 1, 0, 0, 0, 100)
@@ -104,22 +104,22 @@ func TestTallyTrustedCountedOnlyWhileEnabled(t *testing.T) {
 			ev := eventsOf(ctx, types.EventTypeDistributionApproved)
 			require.Len(t, ev, 1, "network; staking has no vote")
 			if enabled {
-				require.Equal(t, []string{a.operator}, r.TrustedSet)
-				require.Equal(t, uint64(1), r.Eligible.Trusted)
-				require.Equal(t, uint64(1), r.ApprovedRootTally.Trusted)
-				require.Equal(t, []string{a.operator}, r.TrustedVoted)
-				require.Equal(t, a.operator, attr(t, ev[0], types.AttributeKeyTrustedSet))
-				require.Equal(t, "1", attr(t, ev[0], types.AttributeKeyEligibleTrusted))
+				require.Equal(t, []string{a.operator}, r.ApprovedTally.TrustedMembers)
+				require.Equal(t, uint64(1), r.ApprovedTally.Tally.TrustedMemberCount)
+				require.Equal(t, uint64(1), r.ApprovedTally.RootTally.TrustedVotes)
+				require.Equal(t, []string{a.operator}, r.ApprovedTally.TrustedVoters)
+				require.Equal(t, a.operator, attr(t, ev[0], types.AttributeKeyTrustedMembers))
+				require.Equal(t, "1", attr(t, ev[0], types.AttributeKeyTrustedMemberCount))
 			} else {
-				require.Empty(t, r.TrustedSet)
-				require.Zero(t, r.Eligible.Trusted)
-				require.Zero(t, r.ApprovedRootTally.Trusted)
-				require.Empty(t, r.TrustedVoted)
-				require.Equal(t, "", attr(t, ev[0], types.AttributeKeyTrustedSet))
-				require.Equal(t, "0", attr(t, ev[0], types.AttributeKeyEligibleTrusted))
+				require.Empty(t, r.ApprovedTally.TrustedMembers)
+				require.Zero(t, r.ApprovedTally.Tally.TrustedMemberCount)
+				require.Zero(t, r.ApprovedTally.RootTally.TrustedVotes)
+				require.Empty(t, r.ApprovedTally.TrustedVoters)
+				require.Equal(t, "", attr(t, ev[0], types.AttributeKeyTrustedMembers))
+				require.Equal(t, "0", attr(t, ev[0], types.AttributeKeyTrustedMemberCount))
 			}
-			require.Equal(t, r.Eligible, tf.record(t, "network", voteDate, 1).Eligible)
-			require.Equal(t, r.ApprovedRootTally, tf.rootTally(t, "network", voteDate, 1, rootOf(a, "R")))
+			require.Equal(t, r.ApprovedTally.Tally, tf.record(t, "network", voteDate, 1))
+			require.Equal(t, r.ApprovedTally.RootTally, tf.rootTally(t, "network", voteDate, 1, rootOf(a, "R")))
 			require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 		})
 	}
@@ -154,13 +154,13 @@ func TestTallyDisabledTrustedGroupReadsNoMembers(t *testing.T) {
 	reads := trustedMemberReads(t, tf, func() { ctx = tf.blockAt(t, firstTally) })
 	require.Zero(t, reads, "no trusted member is read while the group is disabled")
 	r := tf.roundRecord(t, "network", voteDate, 1)
-	require.Empty(t, r.TrustedSet)
-	require.Zero(t, r.Eligible.Trusted)
-	require.Zero(t, tf.record(t, "staking", voteDate, 1).Eligible.Trusted)
+	require.Empty(t, r.ApprovedTally.TrustedMembers)
+	require.Zero(t, r.ApprovedTally.Tally.TrustedMemberCount)
+	require.Zero(t, tf.record(t, "staking", voteDate, 1).TrustedMemberCount)
 	ev := eventsOf(ctx, types.EventTypeDistributionApproved)
 	require.Len(t, ev, 1)
-	require.Equal(t, "", attr(t, ev[0], types.AttributeKeyTrustedSet))
-	require.Equal(t, "0", attr(t, ev[0], types.AttributeKeyEligibleTrusted))
+	require.Equal(t, "", attr(t, ev[0], types.AttributeKeyTrustedMembers))
+	require.Equal(t, "0", attr(t, ev[0], types.AttributeKeyTrustedMemberCount))
 	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 
 	// Enabled, staking's next tally reads, counts and lists the members.
@@ -172,13 +172,13 @@ func TestTallyDisabledTrustedGroupReadsNoMembers(t *testing.T) {
 	reads = trustedMemberReads(t, tf, func() { ctx = tf.blockAt(t, "2026-11-18T01:00:02Z") })
 	require.Positive(t, reads)
 	r = tf.roundRecord(t, "staking", voteDate, 1)
-	require.Equal(t, members, r.TrustedSet)
-	require.Equal(t, uint64(len(members)), r.Eligible.Trusted)
-	require.ElementsMatch(t, members, r.TrustedVoted)
+	require.Equal(t, members, r.ApprovedTally.TrustedMembers)
+	require.Equal(t, uint64(len(members)), r.ApprovedTally.Tally.TrustedMemberCount)
+	require.ElementsMatch(t, members, r.ApprovedTally.TrustedVoters)
 	ev = eventsOf(ctx, types.EventTypeDistributionApproved)
 	require.Len(t, ev, 1)
-	require.Equal(t, strings.Join(members, ","), attr(t, ev[0], types.AttributeKeyTrustedSet))
-	require.Equal(t, "5", attr(t, ev[0], types.AttributeKeyEligibleTrusted))
+	require.Equal(t, strings.Join(members, ","), attr(t, ev[0], types.AttributeKeyTrustedMembers))
+	require.Equal(t, "5", attr(t, ev[0], types.AttributeKeyTrustedMemberCount))
 	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 }
 
@@ -250,7 +250,7 @@ func backlogFixture(t *testing.T) (*tallyFixture, []string) {
 	}
 	for _, date := range dates {
 		require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", date).Status, date)
-		snap := snapshotOf(t, tf.Fixture, date).SnapshotHeight
+		snap := snapshotOf(t, tf.Fixture, date).Height
 		tf.castMsg(t, votetest.Seal(votetest.New(a.agent, "network", date, 1, 1, snap, "R",
 			votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), voteChain, 3))
 		tf.castMsg(t, votetest.Seal(votetest.New(a.agent, "staking", date, 1, 1, snap, "S",
@@ -265,7 +265,7 @@ func approvedIn(t *testing.T, tf *tallyFixture, typ string, dates []string) int 
 	n := 0
 	for _, date := range dates {
 		d := distributionOf(t, tf.Fixture, typ, date)
-		if d.Status == types.StatusApproved && d.ApprovedHeight == tf.height {
+		if d.Status == types.StatusApproved && tf.roundRecord(t, typ, date, 1).ApprovedHeight == tf.height {
 			n++
 		}
 	}
@@ -292,11 +292,11 @@ func TestTallyOneApprovalPerTypePerBlock(t *testing.T) {
 			require.Equal(t, 1, approvedIn(t, tf, typ, dates), "%s in block %d", typ, i)
 			d := distributionOf(t, tf.Fixture, typ, date)
 			require.Equal(t, types.StatusApproved, d.Status, "%s %s", typ, date)
-			require.Equal(t, when, d.ApprovedTime)
+			require.Equal(t, when, tf.roundRecord(t, typ, date, 1).ApprovedTime)
 			if i+1 < len(dates) {
 				next := distributionOf(t, tf.Fixture, typ, dates[i+1])
 				require.Equal(t, types.StatusVoting, next.Status, "%s %s waits for the next block", typ, dates[i+1])
-				require.False(t, next.ApproveAfter.After(when), "with catch-up 0 the next date is due at once")
+				require.False(t, next.NextTallyTime.After(when), "with catch-up 0 the next date is due at once")
 			}
 		}
 		require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))

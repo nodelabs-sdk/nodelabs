@@ -214,27 +214,53 @@ func TestCheckTypesAgainstState(t *testing.T) {
 	require.ErrorContains(t, err, `reward type "staking.delegator" has last date 1970-05-31 in code, before the newest distribution of "staking", 1970-06-01`)
 }
 
-// TestCheckNewTypeStartDays: a type with no state record starts after the
-// last day recorded; a type with one is not checked.
-func TestCheckNewTypeStartDays(t *testing.T) {
-	defs, err := types.NewTypeDefinitions(codedTypes())
+// TestCheckStartDaysCovered: a type whose first date has ended starts only
+// when every date from it to yesterday has a snapshot, or will be recorded
+// correctly by the block about to run (D-135). The types already seen are
+// given by their stored start days, not by code.
+func TestCheckStartDaysCovered(t *testing.T) {
+	in := codedTypes()
+	in[1].StartDay = 105 // network
+	defs, err := types.NewTypeDefinitions(in)
 	require.NoError(t, err)
-	require.NoError(t, types.CheckNewTypeStartDays(defs, nil, 99))
-	err = types.CheckNewTypeStartDays(defs, nil, 100)
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
-	require.ErrorContains(t, err, `distribution type "network" is new in code and starts on 1970-04-11, not after 1970-04-11`)
-	err = types.CheckNewTypeStartDays(defs, []string{"network"}, 150)
-	require.ErrorContains(t, err, `distribution type "staking" is new in code`)
-	require.NoError(t, types.CheckNewTypeStartDays(defs, []string{"network", "staking"}, 150))
-}
+	all := defs.List()
+	staking, network := all[1], all[0]
+	require.Equal(t, "staking", staking.Id)
+	none := types.SnapshotRun{}
 
-// TestCheckStartDaysAfter: before the first block, every type starts after
-// the day before the genesis block's.
-func TestCheckStartDaysAfter(t *testing.T) {
-	defs, err := types.NewTypeDefinitions(codedTypes())
-	require.NoError(t, err)
-	require.NoError(t, types.CheckStartDaysAfter(defs, 99))
-	err = types.CheckStartDaysAfter(defs, 100)
+	// A fresh chain: nothing has ended yet, or something has and nothing was
+	// recorded for it.
+	require.NoError(t, types.CheckStartDaysCovered(all, nil, none, 99))
+	err = types.CheckStartDaysCovered(all, nil, none, 100)
 	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
-	require.ErrorContains(t, err, "the last day before the first block")
+	require.ErrorContains(t, err, `distribution type "staking" starts on 1970-04-11, which has ended, and not every date from it to 1970-04-11 has a snapshot`)
+
+	// No snapshots, but staking is known from 100: the next block records
+	// from that day. network starts later, so it is covered too; a halt
+	// makes no difference.
+	require.NoError(t, types.CheckStartDaysCovered(all, []uint32{100}, none, 120))
+	// Only network known: staking's earlier dates were never recorded.
+	err = types.CheckStartDaysCovered(all, []uint32{105}, none, 120)
+	require.ErrorContains(t, err, `"staking"`)
+	// A start day moved in code is judged against the stored one: network
+	// stored from 110 and moved to 105 is not covered by itself, but is
+	// when staking is known from 100.
+	require.ErrorContains(t, types.CheckStartDaysCovered([]types.DistributionType{network}, []uint32{110}, none, 120), `"network" starts on 1970-04-16`)
+	require.NoError(t, types.CheckStartDaysCovered([]types.DistributionType{network}, []uint32{100, 110}, none, 120))
+	// Only the types given are checked.
+	require.NoError(t, types.CheckStartDaysCovered([]types.DistributionType{network}, []uint32{105}, none, 120))
+
+	// With snapshots from 103: a type starting on or after the oldest is
+	// covered (the dates after the newest are recorded by the next block),
+	// one starting before it is not.
+	run := types.SnapshotRun{Any: true, Oldest: 103, Newest: 110}
+	require.NoError(t, types.CheckStartDaysCovered(all, []uint32{100, 105}, types.SnapshotRun{Any: true, Oldest: 100, Newest: 110}, 120))
+	err = types.CheckStartDaysCovered(all, []uint32{105}, run, 120)
+	require.ErrorContains(t, err, `"staking" starts on 1970-04-11`)
+	// Seeded back to 100: covered.
+	run.Oldest = 100
+	require.NoError(t, types.CheckStartDaysCovered(all, []uint32{105}, run, 120))
+	// A start day after yesterday is never checked: network starts on 105.
+	require.NoError(t, types.CheckStartDaysCovered(all, []uint32{100}, types.SnapshotRun{Any: true, Oldest: 100, Newest: 103}, 104))
+	require.ErrorIs(t, types.CheckStartDaysCovered(all, []uint32{100}, types.SnapshotRun{Any: true, Oldest: 104, Newest: 104}, 105), types.ErrInvalidTypeConfig)
 }

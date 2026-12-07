@@ -24,14 +24,14 @@ func IsPaused(s DistributionTypeState, day uint32) bool {
 	return s.Pause != nil && day >= s.Pause.FromDay
 }
 
-// ApproveAfterAtOpening is approve_after when voting opens (D-12, D-13,
+// NextTallyTimeAtOpening is next_tally_time when voting opens (D-12, D-13,
 // D-35): the latest of midnight(day+1) + approval.voting_period, opened +
 // approval.voting_period − the configured approval.voting_period_tolerance,
 // and, when the previous date of the type is already approved, its
 // approved_time + approval.min_interval. prevApproved is nil when the
 // previous date is not approved or does not exist. A reopened distribution
 // gets a full voting period from reopening through the second term.
-func ApproveAfterAtOpening(day uint32, opened time.Time, p ApprovalParams, tolerance time.Duration, prevApproved *time.Time) time.Time {
+func NextTallyTimeAtOpening(day uint32, opened time.Time, p ApprovalParams, tolerance time.Duration, prevApproved *time.Time) time.Time {
 	t := StartOfDay(day).Add(SecondsPerDay*time.Second + p.VotingPeriod)
 	if minimum := opened.Add(p.VotingPeriod - tolerance); minimum.After(t) {
 		t = minimum

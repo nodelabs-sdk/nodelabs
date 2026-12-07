@@ -20,8 +20,7 @@ import (
 
 // Keeper is the distro keeper. It holds the network's coded config and type
 // definitions, the params, access, trusted members, emission settings,
-// module totals, the type states and algorithm versions, the
-// block-processing singletons,
+// module totals, the type states and algorithm versions,
 // snapshots and distributions, voting-agent grants and votes, root tallies,
 // tally records and round records, the network's limit rules and the
 // x/network, x/license and x/staking keepers. Later stages add the other
@@ -41,10 +40,8 @@ type Keeper struct {
 	// upper limit.
 	TrustedMembers collections.KeySet[string]
 
-	LastBlock       collections.Item[types.LastBlock]
-	LastSnapshotDay collections.Item[types.LastSnapshotDay]
-	GrantSeq        collections.Sequence
-	ChallengeSeq    collections.Sequence
+	GrantSeq     collections.Sequence
+	ChallengeSeq collections.Sequence
 
 	// DistributionTypeStates holds each defined type's state record, created
 	// when the type is first seen: at genesis or at the first block after
@@ -52,6 +49,9 @@ type Keeper struct {
 	DistributionTypeStates collections.Map[string, types.DistributionTypeState]
 	AlgorithmVersions      collections.Map[uint32, types.AlgorithmVersion]
 
+	// Snapshots is keyed by day: each date's snapshot height, one unbroken
+	// run of dates from the earliest first date (D-135). Nothing else marks
+	// midnight: a block finds it by whether yesterday has a snapshot.
 	Snapshots collections.Map[uint32, types.Snapshot]
 	// Distributions is keyed by (type, day). There is no secondary index:
 	// block processing walks each type's dates from the day after its last
@@ -61,8 +61,9 @@ type Keeper struct {
 	// Votes is keyed by (type, day, operator): one vote per operator per
 	// distribution, replaced by its next (D-14, D-15).
 	Votes collections.Map[collections.Triple[string, uint32, string], types.Vote]
-	// RootSummaries is keyed by (type, day, round, root).
-	RootSummaries collections.Map[collections.Quad[string, uint32, uint32, []byte], types.RootSummary]
+	// VotedRoots is keyed by (type, day, round, root): each root voted for,
+	// with its halves and summary.
+	VotedRoots collections.Map[collections.Quad[string, uint32, uint32, []byte], types.VotedRoot]
 	// VoteCounters is keyed by (type, day, round, agent) (D-20).
 	VoteCounters collections.Map[collections.Quad[string, uint32, uint32, string], types.VoteCounter]
 	// RootTallies is keyed by (type, day, round, root): the latest tally's
@@ -71,8 +72,9 @@ type Keeper struct {
 	// TallyRecords is keyed by (type, day, round): the round's latest tally
 	// (Q-12, Q-20).
 	TallyRecords collections.Map[collections.Triple[string, uint32, uint32], types.TallyRecord]
-	// DistributionRounds is keyed by (type, day, round): written at approval
-	// (and, from stage 5, at reset), never pruned (D-80).
+	// DistributionRounds is keyed by (type, day, round): written when the
+	// round opens, completed at approval (and, from stage 5, at reset), never
+	// pruned (D-80).
 	DistributionRounds collections.Map[collections.Triple[string, uint32, uint32], types.DistributionRound]
 
 	// VotingAgentGrants is keyed by grant id. Grants are never removed: a
@@ -154,10 +156,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 			})),
 		TrustedMembers: collections.NewKeySet(sb, types.TrustedMembersPrefix, "trusted_members", collections.StringKey),
 
-		LastBlock:       collections.NewItem(sb, types.LastBlockPrefix, "last_block", codec.CollValue[types.LastBlock](cdc)),
-		LastSnapshotDay: collections.NewItem(sb, types.LastSnapshotDayPrefix, "last_snapshot_day", codec.CollValue[types.LastSnapshotDay](cdc)),
-		GrantSeq:        collections.NewSequence(sb, types.GrantSeqPrefix, "grant_seq"),
-		ChallengeSeq:    collections.NewSequence(sb, types.ChallengeSeqPrefix, "challenge_seq"),
+		GrantSeq:     collections.NewSequence(sb, types.GrantSeqPrefix, "grant_seq"),
+		ChallengeSeq: collections.NewSequence(sb, types.ChallengeSeqPrefix, "challenge_seq"),
 
 		DistributionTypeStates: collections.NewMap(sb, types.DistributionTypeStatesPrefix, "distribution_type_states", collections.StringKey,
 			codec.CollValue[types.DistributionTypeState](cdc)),
@@ -169,8 +169,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 
 		Votes: collections.NewMap(sb, types.VotesPrefix, "votes",
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.StringKey), codec.CollValue[types.Vote](cdc)),
-		RootSummaries: collections.NewMap(sb, types.RootSummariesPrefix, "root_summaries",
-			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.BytesKey), codec.CollValue[types.RootSummary](cdc)),
+		VotedRoots: collections.NewMap(sb, types.VotedRootsPrefix, "voted_roots",
+			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.BytesKey), codec.CollValue[types.VotedRoot](cdc)),
 		VoteCounters: collections.NewMap(sb, types.VoteCountersPrefix, "vote_counters",
 			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.StringKey), codec.CollValue[types.VoteCounter](cdc)),
 		RootTallies: collections.NewMap(sb, types.RootTalliesPrefix, "root_tallies",
@@ -296,20 +296,10 @@ func (k Keeper) requireOwner(ctx context.Context, signer string) error {
 	return nil
 }
 
-// lastSnapshotDay returns LastSnapshotDay. Before the module's first block it
-// is unset; the first block will set it to the day before its own day, and
-// that block is no earlier than the current one, so the day before the
-// current block's day is returned then. The start-up checks compare a new
-// type's start day against it.
-func (k Keeper) lastSnapshotDay(ctx context.Context) (int64, error) {
-	d, err := k.LastSnapshotDay.Get(ctx)
-	if errors.Is(err, collections.ErrNotFound) {
-		return types.DayOf(sdk.UnwrapSDKContext(ctx).BlockTime()) - 1, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	return int64(d.Day), nil
+// lastEndedDay returns the last date that has ended at this block's time:
+// the day before the block's day. It may be -1 near the epoch.
+func lastEndedDay(ctx context.Context) int64 {
+	return types.DayOf(sdk.UnwrapSDKContext(ctx).BlockTime()) - 1
 }
 
 // activeAlgorithmVersion returns the version active for day: the one with

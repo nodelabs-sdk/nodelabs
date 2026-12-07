@@ -15,15 +15,24 @@ const (
 	// module first sees a type defined in code and writes its state record,
 	// after genesis or at the first block after a start.
 	EventTypeDistributionTypeAdded = "distribution_type_added"
+	// EventTypeDistributionTypeStartMoved is EventDistributionTypeStartMoved,
+	// a block-level event: a type with a state record and no distributions
+	// has a different start day in code, and its record is rewritten to it,
+	// with the start day it had before.
+	EventTypeDistributionTypeStartMoved = "distribution_type_start_moved"
 	// EventTypeAlgorithmVersionRegistered is EventAlgorithmVersionRegistered.
 	EventTypeAlgorithmVersionRegistered = "algorithm_version_registered"
-	// EventTypeSnapshotRecorded is EventSnapshotRecorded, a block-level event.
+	// EventTypeSnapshotRecorded is EventSnapshotRecorded, a block-level
+	// event: a date's snapshot, the previous block's height, is written.
 	EventTypeSnapshotRecorded = "snapshot_recorded"
+	// EventTypeSnapshotSeeded is EventSnapshotSeeded: a past date's snapshot
+	// is seeded by genesis or by an upgrade handler (SeedSnapshots, D-135).
+	EventTypeSnapshotSeeded = "snapshot_seeded"
 	// EventTypeDistributionCreated is EventDistributionCreated, a block-level
 	// event: a new distribution, WAITING at round 0, with its allocation.
 	EventTypeDistributionCreated = "distribution_created"
 	// EventTypeDistributionOpened is EventDistributionOpened, a block-level
-	// event: voting opened, with the new round and approve_after.
+	// event: voting opened, with the new round and next_tally_time.
 	EventTypeDistributionOpened = "distribution_opened"
 	// EventTypeVote is EventVote: a vote is recorded, with the operator's
 	// previous root in the same distribution, if any.
@@ -41,8 +50,15 @@ const (
 	// block-level event: the approved root with its summary values and its
 	// totals per group, the eligible totals, the number of roots, the top
 	// roots (the rest summed), the trusted set and who of it voted for the
-	// root, and the end of the challenge window (D-81).
+	// root, and the end of the challenge period (D-81).
 	EventTypeDistributionApproved = "distribution_approved"
+	// EventTypeRecordMismatch is EventRecordMismatch, a block-level event: a
+	// tally did not count a vote, or did not approve a root, or a date was
+	// not tallied or opened, because a stored record is missing, does not
+	// match the key it is stored under or does not join to its root. The
+	// CheckRecordKeys invariant reports the records under a wrong key, and
+	// genesis validation (CheckVotingRecords) the missing ones.
+	EventTypeRecordMismatch = "record_mismatch"
 	// EventTypeVotingAgentAuthorized is EventVotingAgentAuthorized.
 	EventTypeVotingAgentAuthorized = "voting_agent_authorized"
 	// EventTypeVotingAgentRevoked is EventVotingAgentRevoked.
@@ -56,12 +72,15 @@ const (
 	AttributeKeyParameter = "parameter"
 	AttributeKeyOldValue  = "old_value"
 	AttributeKeyNewValue  = "new_value"
-	// AttributeKeyID is a distribution type's id, on distribution_type_added.
+	// AttributeKeyID is a distribution type's id, on distribution_type_added
+	// and distribution_type_start_moved.
 	AttributeKeyID = "id"
 	// AttributeKeyStartDay and AttributeKeyEndDay are a type's first date
-	// and its last date, empty when it has none.
-	AttributeKeyStartDay = "start_day"
-	AttributeKeyEndDay   = "end_day"
+	// and its last date, empty when it has none. AttributeKeyPreviousStartDay
+	// is the first date its state record held before a move.
+	AttributeKeyStartDay         = "start_day"
+	AttributeKeyEndDay           = "end_day"
+	AttributeKeyPreviousStartDay = "previous_start_day"
 	// AttributeKeyAdded and AttributeKeyRemoved are the trusted members
 	// added and removed, separated by commas.
 	AttributeKeyAdded   = "added"
@@ -76,17 +95,22 @@ const (
 	AttributeKeyReleaseHash   = "release_hash"
 	// AttributeKeyDay is a date.
 	AttributeKeyDay = "day"
-	// AttributeKeySnapshotHeight and AttributeKeySnapshotTime are a
-	// snapshot's height and time.
+	// AttributeKeySnapshotHeight is a snapshot's height.
 	AttributeKeySnapshotHeight = "snapshot_height"
-	AttributeKeySnapshotTime   = "snapshot_time"
-	// AttributeKeyRound, AttributeKeyStatus, AttributeKeyApproveAfter and
+	// AttributeKeyRound, AttributeKeyStatus, AttributeKeyNextTallyTime and
 	// AttributeKeyAllocation describe a distribution. Every event about a
 	// distribution carries its type, day and round.
-	AttributeKeyRound        = "round"
-	AttributeKeyStatus       = "status"
-	AttributeKeyApproveAfter = "approve_after"
-	AttributeKeyAllocation   = "allocation"
+	AttributeKeyRound         = "round"
+	AttributeKeyStatus        = "status"
+	AttributeKeyNextTallyTime = "next_tally_time"
+	AttributeKeyAllocation    = "allocation"
+	// AttributeKeyRecord, AttributeKeyKey and AttributeKeyFields describe a
+	// record mismatch: the record's kind (vote, voted_root or round), the
+	// key it is stored under, and the fields that do not match, separated by
+	// commas, or "missing" when there is no record under the key.
+	AttributeKeyRecord = "record"
+	AttributeKeyKey    = "key"
+	AttributeKeyFields = "fields"
 	// AttributeKeyOperator, AttributeKeyAgent and AttributeKeyNode are
 	// addresses: the principal a vote or grant is for, the node that sent a
 	// vote, and the node a grant names.
@@ -117,22 +141,21 @@ const (
 	AttributeKeyValidatorGroup         = "validator_group"
 	AttributeKeyTrustedGroup           = "trusted_group"
 	AttributeKeyStakeholderGroup       = "stakeholder_group"
-	AttributeKeyEligibleLicenseUnits   = "eligible_license_units"
+	AttributeKeyEligibleLicenseWeight  = "eligible_license_weight"
 	AttributeKeyEligibleValidatorPower = "eligible_validator_power"
-	AttributeKeyEligibleTrusted        = "eligible_trusted"
+	AttributeKeyTrustedMemberCount     = "trusted_member_count"
 	AttributeKeyEligibleStake          = "eligible_stake"
 	AttributeKeyRoots                  = "roots"
 	AttributeKeyVotesCounted           = "votes_counted"
 	AttributeKeyVotesSkipped           = "votes_skipped"
 	AttributeKeyTopRoots               = "top_roots"
 	AttributeKeyOtherRoots             = "other_roots"
-	AttributeKeyNextTally              = "next_tally"
 	AttributeKeySummaryRoot            = "summary_root"
 	AttributeKeyRewardsRoot            = "rewards_root"
 	AttributeKeyTotalAmount            = "total_amount"
 	AttributeKeyRewardCount            = "reward_count"
 	AttributeKeyRootTotals             = "root_totals"
-	AttributeKeyTrustedSet             = "trusted_set"
-	AttributeKeyTrustedVoted           = "trusted_voted"
-	AttributeKeyChallengeEndsAt        = "challenge_ends_at"
+	AttributeKeyTrustedMembers         = "trusted_members"
+	AttributeKeyTrustedVoters          = "trusted_voters"
+	AttributeKeyChallengePeriodEnd     = "challenge_period_end_time"
 )

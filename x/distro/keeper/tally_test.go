@@ -142,9 +142,9 @@ func rootOf(v voter, label string) []byte { return v.vote(label).Root }
 func requireRoot(t *testing.T, rt types.RootTally, votes uint64, license, power int64, trusted uint64, stake int64) {
 	t.Helper()
 	require.Equal(t, votes, rt.Votes, "votes")
-	require.Equal(t, math.NewInt(license).String(), rt.LicenseUnits.String(), "license units")
+	require.Equal(t, math.NewInt(license).String(), rt.LicenseWeight.String(), "license weight")
 	require.Equal(t, math.NewInt(power).String(), rt.ValidatorPower.String(), "validator power")
-	require.Equal(t, trusted, rt.Trusted, "trusted")
+	require.Equal(t, trusted, rt.TrustedVotes, "trusted votes")
 	require.Equal(t, math.NewInt(stake).String(), rt.Stake.String(), "stake")
 }
 
@@ -192,19 +192,19 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		rec := tf.record(t, "network", voteDate, 1)
 		require.False(t, rec.Approved)
 		require.True(t, rec.GroupsValid)
-		require.Equal(t, types.EligibleTotals{LicenseUnits: math.NewInt(1200), ValidatorPower: math.NewInt(10_000_000),
-			Trusted: 5, Stake: math.NewInt(10_000_000)}, rec.Eligible)
+		require.Equal(t, types.EligibleTotals{LicenseWeight: math.NewInt(1200), ValidatorPower: math.NewInt(10_000_000),
+			TrustedMemberCount: 5, Stake: math.NewInt(10_000_000)}, rec.Eligible())
 		require.Equal(t, uint64(4), rec.VotesCounted)
 		require.Zero(t, rec.VotesSkipped)
 		require.Equal(t, uint64(1), rec.Roots)
 		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(vs[0], "R20")), 4, 900, 7_400_000, 4, 0)
 		d := distributionOf(t, tf.Fixture, "network", voteDate)
 		require.Equal(t, types.StatusVoting, d.Status)
-		require.Equal(t, at(t, "2026-11-18T01:00:02Z"), d.ApproveAfter)
+		require.Equal(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime)
 		ev := eventsOf(ctx, types.EventTypeTallyRun)
 		require.Len(t, ev, 2, "network and staking are both tallied")
 		require.Equal(t, "false", attr(t, ev[0], types.AttributeKeyApproved))
-		require.Equal(t, "2026-11-18T01:00:02Z", attr(t, ev[0], types.AttributeKeyNextTally))
+		require.Equal(t, "2026-11-18T01:00:02Z", attr(t, ev[0], types.AttributeKeyNextTallyTime))
 		require.Equal(t, "1.000000000000000000", attr(t, ev[0], types.AttributeKeyTrustedGroup))
 		require.Equal(t, "disabled", attr(t, ev[0], types.AttributeKeyStakeholderGroup))
 		require.Empty(t, eventsOf(ctx, types.EventTypeDistributionApproved))
@@ -224,25 +224,24 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		root := rootOf(vs[0], "R20")
 		d := distributionOf(t, tf.Fixture, "network", voteDate)
 		require.Equal(t, types.StatusApproved, d.Status)
-		require.Equal(t, root, d.Root)
-		require.Equal(t, at(t, "2026-11-18T01:00:02Z"), d.ApprovedTime)
-		require.Equal(t, tf.height, d.ApprovedHeight)
-		require.Equal(t, at(t, "2026-11-21T01:00:02Z"), d.ChallengeEndsAt, "the challenge window is 72 hours")
+		r := tf.roundRecord(t, "network", voteDate, 1)
+		require.Equal(t, root, r.ApprovedRoot)
+		require.Equal(t, at(t, "2026-11-18T01:00:02Z"), r.ApprovedTime)
+		require.Equal(t, tf.height, r.ApprovedHeight)
+		require.Equal(t, at(t, "2026-11-21T01:00:02Z"), d.ChallengePeriodEndTime, "the challenge window is 72 hours")
 		summary := vs[0].vote("R20")
 		require.Equal(t, summary.StoredSummary(), d.Summary)
 		require.Equal(t, summary.RewardsRoot, d.RewardsRoot)
 
-		r := tf.roundRecord(t, "network", voteDate, 1)
-		require.Equal(t, root, r.ApprovedRoot)
-		require.Len(t, r.TrustedSet, 5)
-		require.ElementsMatch(t, r.TrustedSet, r.TrustedVoted)
-		requireRoot(t, r.ApprovedRootTally, 5, 900, 7_400_000, 5, 0)
-		require.Equal(t, uint64(5), r.Eligible.Trusted)
+		require.Len(t, r.ApprovedTally.TrustedMembers, 5)
+		require.ElementsMatch(t, r.ApprovedTally.TrustedMembers, r.ApprovedTally.TrustedVoters)
+		requireRoot(t, r.ApprovedTally.RootTally, 5, 900, 7_400_000, 5, 0)
+		require.Equal(t, uint64(5), r.ApprovedTally.Tally.TrustedMemberCount)
 
 		ev := eventsOf(ctx, types.EventTypeDistributionApproved)
 		require.Len(t, ev, 1)
 		require.Equal(t, hex.EncodeToString(root), attr(t, ev[0], types.AttributeKeyRoot))
-		require.Equal(t, "2026-11-21T01:00:02Z", attr(t, ev[0], types.AttributeKeyChallengeEndsAt))
+		require.Equal(t, "2026-11-21T01:00:02Z", attr(t, ev[0], types.AttributeKeyChallengePeriodEnd))
 		require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 	})
 
@@ -253,10 +252,10 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		tf.blockAt(t, "2026-11-18T01:00:02Z")
 		require.Equal(t, types.StatusApproved, distributionOf(t, tf.Fixture, "network", voteDate).Status)
 		rec := tf.record(t, "network", voteDate, 1)
-		require.Equal(t, uint64(4), rec.Eligible.Trusted)
+		require.Equal(t, uint64(4), rec.TrustedMemberCount)
 		r := tf.roundRecord(t, "network", voteDate, 1)
-		require.Len(t, r.TrustedSet, 4)
-		require.Len(t, r.TrustedVoted, 4)
+		require.Len(t, r.ApprovedTally.TrustedMembers, 4)
+		require.Len(t, r.ApprovedTally.TrustedVoters, 4)
 	})
 
 	t.Run("an enabled group with no members is never met", func(t *testing.T) {
@@ -266,7 +265,7 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		rec := tf.record(t, "network", voteDate, 1)
 		require.False(t, rec.Approved)
 		require.True(t, rec.GroupsValid)
-		require.Zero(t, rec.Eligible.Trusted)
+		require.Zero(t, rec.TrustedMemberCount)
 
 		tf.govern(t, func(p *types.Params) { p.Voting.Groups.Trusted.Enabled = false })
 		tf.blockAt(t, "2026-11-18T02:00:02Z")
@@ -334,7 +333,7 @@ func TestTallyNoLicenseWeightsNeverMet(t *testing.T) {
 	tf.blockAt(t, firstTally)
 	rec := tf.record(t, "network", voteDate, 1)
 	require.False(t, rec.Approved)
-	require.True(t, rec.Eligible.LicenseUnits.IsZero())
+	require.True(t, rec.EligibleLicenseWeight.IsZero())
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(a, "R")), 2, 0, 1000, 0, 0)
 
 	tf.govern(t, func(p *types.Params) { p.Voting.Groups.License.Enabled = false })
@@ -358,12 +357,12 @@ func TestTallyOtherSnapshotHeightNeverQualifies(t *testing.T) {
 	rec := tf.record(t, "network", voteDate, 1)
 	require.False(t, rec.Approved)
 	rt := tf.rootTally(t, "network", voteDate, 1, wrong(a).Root)
-	require.True(t, types.RootMeetsGroups(rt, rec.Eligible, rec.Groups), "the root meets every group")
+	require.True(t, types.RootMeetsGroups(rt, rec.Eligible(), rec.Groups), "the root meets every group")
 
 	tf.cast(t, a, "right")
 	tf.cast(t, b, "right")
 	tf.blockAt(t, "2026-11-18T01:00:02Z")
-	require.Equal(t, rootOf(a, "right"), distributionOf(t, tf.Fixture, "network", voteDate).Root)
+	require.Equal(t, rootOf(a, "right"), tf.roundRecord(t, "network", voteDate, 1).ApprovedRoot)
 }
 
 // While the stored settings break the voter-group rule nothing is approved
@@ -427,16 +426,16 @@ func TestScenarioWeightsChangeWhileVoting(t *testing.T) {
 	tf.blockAt(t, firstTally)
 	rec := tf.record(t, "network", voteDate, 1)
 	require.False(t, rec.Approved)
-	require.Equal(t, "110415", rec.Eligible.LicenseUnits.String())
+	require.Equal(t, "110415", rec.EligibleLicenseWeight.String())
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(mallory, "R20M")), 1, 10_415, 0, 0, 0)
 
 	tf.License.Set(mallory.operator, 415)
 	tf.blockAt(t, "2026-11-18T01:00:02Z")
 	rec = tf.record(t, "network", voteDate, 1)
 	require.True(t, rec.Approved)
-	require.Equal(t, "100415", rec.Eligible.LicenseUnits.String())
+	require.Equal(t, "100415", rec.EligibleLicenseWeight.String())
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(mallory, "R20M")), 1, 415, 0, 0, 0)
-	require.Equal(t, rootOf(honest, "R20"), distributionOf(t, tf.Fixture, "network", voteDate).Root)
+	require.Equal(t, rootOf(honest, "R20"), tf.roundRecord(t, "network", voteDate, 1).ApprovedRoot)
 }
 
 // "Settings work the same way": a threshold lowered by governance between
@@ -456,7 +455,7 @@ func TestTallyThresholdChangeAppliesAtNextTally(t *testing.T) {
 	rec = tf.record(t, "network", voteDate, 1)
 	require.True(t, rec.Approved)
 	require.Equal(t, "0.600000000000000000", rec.Groups.LicenseGroup.Threshold.String())
-	require.Equal(t, rec.Groups, tf.roundRecord(t, "network", voteDate, 1).Groups)
+	require.Equal(t, rec.Groups, tf.roundRecord(t, "network", voteDate, 1).ApprovedTally.Tally.Groups)
 }
 
 // "A late vote fails": Xavi's vote in the last block before the
@@ -481,7 +480,7 @@ func TestScenarioLateVote(t *testing.T) {
 			DistributionType: "network", Day: voteDate, Agent: yara.agent})
 		require.NoError(t, err)
 		require.Zero(t, res.Used)
-		requireRoot(t, tf.roundRecord(t, "network", voteDate, 1).ApprovedRootTally, 1, 700, 700, 0, 0)
+		requireRoot(t, tf.roundRecord(t, "network", voteDate, 1).ApprovedTally.RootTally, 1, 700, 700, 0, 0)
 	})
 	t.Run("the tally falls short", func(t *testing.T) {
 		tf := newTallyFixture(t)
@@ -492,7 +491,7 @@ func TestScenarioLateVote(t *testing.T) {
 		require.False(t, tf.record(t, "network", voteDate, 1).Approved)
 		tf.cast(t, yara, "R14")
 		tf.blockAt(t, "2026-11-18T01:00:02Z")
-		requireRoot(t, tf.roundRecord(t, "network", voteDate, 1).ApprovedRootTally, 2, 1000, 1000, 0, 0)
+		requireRoot(t, tf.roundRecord(t, "network", voteDate, 1).ApprovedTally.RootTally, 2, 1000, 1000, 0, 0)
 	})
 }
 
@@ -527,7 +526,7 @@ func TestScenarioStakeholders(t *testing.T) {
 		tf, v7, dee := setup(t)
 		tf.blockAt(t, firstTally)
 		rec := tf.record(t, "network", voteDate, 1)
-		require.Equal(t, "10000000", rec.Eligible.Stake.String())
+		require.Equal(t, "10000000", rec.EligibleStake.String())
 		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(v7, "X")), 1, 0, 1_000_000, 0, 800_000)
 		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(dee, "Y")), 1, 0, 0, 0, 200_000)
 	})
@@ -547,7 +546,7 @@ func TestScenarioStakeholders(t *testing.T) {
 		tf.blockAt(t, firstTally)
 		rec := tf.record(t, "network", voteDate, 1)
 		require.Equal(t, uint64(1), rec.VotesSkipped)
-		require.Equal(t, "10000000", rec.Eligible.Stake.String(), "eligible totals are unaffected")
+		require.Equal(t, "10000000", rec.EligibleStake.String(), "eligible totals are unaffected")
 		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(dee, "Y")), 1, 0, 0, 0, 200_000)
 		_, err = tf.Keeper.RootTallies.Get(tf.Ctx, collections.Join4("network", day(t, voteDate), uint32(1), rootOf(v7, "X")))
 		require.ErrorIs(t, err, collections.ErrNotFound)
@@ -604,7 +603,7 @@ func TestTallyVoteMustStillBeValid(t *testing.T) {
 		require.False(t, rec.Approved)
 		require.Equal(t, uint64(2), rec.VotesCounted)
 		require.Equal(t, uint64(1), rec.VotesSkipped)
-		require.Equal(t, "1000", rec.Eligible.LicenseUnits.String(), "eligible totals are unaffected")
+		require.Equal(t, "1000", rec.EligibleLicenseWeight.String(), "eligible totals are unaffected")
 		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(big, "R")), 2, 600, 600, 0, 0)
 		_, err := tf.Keeper.Votes.Get(tf.Ctx, collections.Join3("network", day(t, voteDate), big.operator))
 		require.NoError(t, err, "the vote record is kept")
@@ -727,7 +726,7 @@ func TestScenarioBacklogClearsAtCatchupPace(t *testing.T) {
 					continue
 				}
 				v := vs[i]
-				tf.castMsg(t, votetest.Seal(votetest.New(v.agent, "network", date, 1, 1, snapshotOf(t, tf.Fixture, date).SnapshotHeight, "R",
+				tf.castMsg(t, votetest.Seal(votetest.New(v.agent, "network", date, 1, 1, snapshotOf(t, tf.Fixture, date).Height, "R",
 					votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), voteChain, 3))
 				voted[date][i] = true
 			}
@@ -752,7 +751,7 @@ func TestScenarioBacklogClearsAtCatchupPace(t *testing.T) {
 			}
 			d, err := tf.Keeper.Distributions.Get(tf.Ctx, collections.Join("network", day(t, date)))
 			if err == nil && d.Status == types.StatusApproved {
-				approvedAt[date] = d.ApprovedTime
+				approvedAt[date] = tf.roundRecord(t, "network", date, 1).ApprovedTime
 			}
 		}
 	}
@@ -792,10 +791,14 @@ func TestTallyRewritesCurrentRoundOnly(t *testing.T) {
 	_, err := tf.Keeper.RootTallies.Get(tf.Ctx, collections.Join4("network", day(t, voteDate), uint32(1), rootOf(b, "B")))
 	require.ErrorIs(t, err, collections.ErrNotFound)
 
-	// A later round, as a reset would leave it: round 1's records stay.
+	// A later round, as a reset would leave it, opened with its own round
+	// record: round 1's records stay.
 	d := distributionOf(t, tf.Fixture, "network", voteDate)
 	d.Round = 2
 	setDistribution(t, tf.Fixture, d)
+	require.NoError(t, tf.Keeper.DistributionRounds.Set(tf.Ctx, collections.Join3("network", d.Day, uint32(2)), types.DistributionRound{
+		DistributionType: "network", Day: d.Day, Round: 2, OpenedHeight: tf.height, OpenedTime: at(t, "2026-11-15T00:00:02Z"),
+	}))
 	round2 := func(v voter) *types.MsgVote {
 		return votetest.Seal(votetest.New(v.agent, "network", voteDate, 2, 1, voteSnapshot, "C",
 			votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), voteChain, 3)
@@ -889,8 +892,8 @@ func TestTallySharedPassMatchesTallyingAlone(t *testing.T) {
 	require.Equal(t, 3*3+5, both.reads)
 }
 
-// Export after an approval, with root tallies, tally records and a round
-// record, imports and exports identically, and validates.
+// Export after an approval, with root tallies, tally records and the round
+// records, imports and exports identically, and validates.
 func TestGenesisRoundTripWithTallies(t *testing.T) {
 	tf := newTallyFixture(t)
 	a, b := tf.voterWith(t, 700, 700), tf.voterWith(t, 300, 300)
@@ -902,7 +905,7 @@ func TestGenesisRoundTripWithTallies(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, exported.RootTallies, 2)
 	require.Len(t, exported.TallyRecords, 2, "network approved, staking tallied")
-	require.Len(t, exported.DistributionRounds, 1)
+	require.Len(t, exported.DistributionRounds, 8, "one for each date opened, the approved one included")
 	require.NoError(t, exported.Validate())
 
 	f := importInto(t, tf.votingFixture, exported)

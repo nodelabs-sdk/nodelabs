@@ -719,7 +719,7 @@ type MsgRegisterAlgorithmVersion struct {
 	// precision is p, 0-18 and at most base_decimals.
 	Precision uint32 `protobuf:"varint,8,opt,name=precision,proto3" json:"precision,omitempty"`
 	// activation_day is the first date the version applies to, YYYY-MM-DD,
-	// after the last recorded snapshot day and the previous version's.
+	// after the last date that has ended and after the previous version's.
 	ActivationDay string `protobuf:"bytes,9,opt,name=activation_day,json=activationDay,proto3" json:"activation_day,omitempty"`
 }
 

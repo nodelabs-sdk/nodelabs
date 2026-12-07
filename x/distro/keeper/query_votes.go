@@ -120,9 +120,9 @@ func (q Querier) Votes(ctx context.Context, req *types.QueryVotesRequest) (*type
 	return &types.QueryVotesResponse{Votes: votes, Pagination: page}, nil
 }
 
-// RootSummaries returns the summaries of the roots voted for in a round of a
-// distribution, its current round when none is given, in root order.
-func (q Querier) RootSummaries(ctx context.Context, req *types.QueryRootSummariesRequest) (*types.QueryRootSummariesResponse, error) {
+// VotedRoots returns the roots voted for in a round of a distribution, with
+// their summaries, its current round when none is given, in root order.
+func (q Querier) VotedRoots(ctx context.Context, req *types.QueryVotedRootsRequest) (*types.QueryVotedRootsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
@@ -134,15 +134,15 @@ func (q Querier) RootSummaries(ctx context.Context, req *types.QueryRootSummarie
 	if round == 0 {
 		round = d.Round
 	}
-	summaries, page, err := query.CollectionPaginate(ctx, q.Keeper.RootSummaries, req.Pagination,
-		func(_ collections.Quad[string, uint32, uint32, []byte], s types.RootSummary) (types.RootSummary, error) {
-			return s, nil
+	voted, page, err := query.CollectionPaginate(ctx, q.Keeper.VotedRoots, req.Pagination,
+		func(_ collections.Quad[string, uint32, uint32, []byte], r types.VotedRoot) (types.VotedRoot, error) {
+			return r, nil
 		},
 		withPrefix(collections.QuadSuperPrefix3[string, uint32, uint32, []byte](req.DistributionType, day, round)))
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryRootSummariesResponse{Round: round, RootSummaries: summaries, Pagination: page}, nil
+	return &types.QueryVotedRootsResponse{Round: round, VotedRoots: voted, Pagination: page}, nil
 }
 
 // VoteAllowance returns how much of its allowance an agent has used on a

@@ -85,11 +85,13 @@ message Vote {
   uint64 grant_id = 11;
 }
 
-// RootSummary is a root's summary, written by the first vote for the root in
-// a round, so approval can copy it without the summary being sent again. The
-// root commits to the summary, so every vote for the root carries the same
-// one. Key (distribution_type, day, round, root).
-message RootSummary {
+// VotedRoot is a root voted for in a round, with its two halves and its
+// main-summary values, written by the first vote for the root in the round,
+// so approval can copy them without anyone sending them again. The root
+// commits to the summary, so every vote for the root carries the same one.
+// Key (distribution_type, day, round, root). A tally does not approve a root
+// whose record does not match its key or does not join to it.
+message VotedRoot {
   // distribution_type is the type's id.
   string distribution_type = 1;
   // day is the Unix day number.

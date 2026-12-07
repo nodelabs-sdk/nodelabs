@@ -186,7 +186,7 @@ func TestVoteRecorded(t *testing.T) {
 	require.Equal(t, types.Vote{DistributionType: "network", Day: day(t, voteDate), Operator: a.operator, Agent: a.agent,
 		Round: 1, Root: first.Root, AlgorithmVersion: 1, Implementation: first.Implementation,
 		Height: 9_400_001, Time: at(t, "2026-11-15T00:00:02Z"), GrantId: a.grant}, got)
-	summary, err := vf.Keeper.RootSummaries.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), first.Root))
+	summary, err := vf.Keeper.VotedRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), first.Root))
 	require.NoError(t, err)
 	require.Equal(t, first.StoredSummary(), summary.Summary)
 	require.Equal(t, first.RewardsRoot, summary.RewardsRoot)
@@ -229,10 +229,10 @@ func TestVoteRecorded(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, byRoot.Votes, 1)
 	require.Equal(t, b.operator, byRoot.Votes[0].Operator)
-	sums, err := q.RootSummaries(ctx, &types.QueryRootSummariesRequest{DistributionType: "network", Day: voteDate})
+	sums, err := q.VotedRoots(ctx, &types.QueryVotedRootsRequest{DistributionType: "network", Day: voteDate})
 	require.NoError(t, err)
 	require.Equal(t, uint32(1), sums.Round)
-	require.Len(t, sums.RootSummaries, 2, "the replaced root's summary stays")
+	require.Len(t, sums.VotedRoots, 2, "the replaced root stays")
 	require.NoError(t, vf.Keeper.CheckInvariants(ctx))
 }
 
@@ -426,7 +426,7 @@ func TestVoteGasSameForEveryVoter(t *testing.T) {
 		require.Equal(t, 1, vf.Network.Reads-before, "one x/network read per vote")
 		return ctx.GasMeter().GasConsumed()
 	}
-	gas(vf.newVoter(t)) // the first vote writes the root summary
+	gas(vf.newVoter(t)) // the first vote writes the voted root
 	require.Equal(t, gas(a), gas(b))
 }
 

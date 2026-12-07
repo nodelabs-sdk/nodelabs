@@ -80,7 +80,7 @@ func TestRecordQueries(t *testing.T) {
 
 	snap, err := q.Snapshot(f.Ctx, &types.QuerySnapshotRequest{Day: "2026-11-15"})
 	require.NoError(t, err)
-	require.Equal(t, int64(11), snap.Snapshot.SnapshotHeight)
+	require.Equal(t, int64(11), snap.Snapshot.Height)
 	_, err = q.Snapshot(f.Ctx, &types.QuerySnapshotRequest{Day: "2026-11-13"})
 	requireRegistered(t, err, sdkerrors.ErrNotFound)
 	snaps, err := q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{})
@@ -89,7 +89,7 @@ func TestRecordQueries(t *testing.T) {
 	snaps, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDay: "2026-11-15", ToDay: "2026-11-15"})
 	require.NoError(t, err)
 	require.Len(t, snaps.Snapshots, 1)
-	require.Equal(t, "2026-11-15", snaps.Snapshots[0].Date)
+	require.Equal(t, day(t, "2026-11-15"), snaps.Snapshots[0].Day)
 	_, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDay: "15/11/2026"})
 	requireRegistered(t, err, types.ErrInvalidDate)
 

@@ -200,11 +200,11 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 	if err := k.Votes.Set(ctx, t.key, vote); err != nil {
 		return nil, err
 	}
-	summaryKey := collections.Join4(msg.DistributionType, t.day, msg.Round, msg.Root)
-	if has, err := k.RootSummaries.Has(ctx, summaryKey); err != nil {
+	votedKey := collections.Join4(msg.DistributionType, t.day, msg.Round, msg.Root)
+	if has, err := k.VotedRoots.Has(ctx, votedKey); err != nil {
 		return nil, err
 	} else if !has {
-		if err := k.RootSummaries.Set(ctx, summaryKey, types.RootSummary{
+		if err := k.VotedRoots.Set(ctx, votedKey, types.VotedRoot{
 			DistributionType: msg.DistributionType, Day: t.day, Round: msg.Round, Root: msg.Root,
 			SummaryRoot: summaryRoot[:], RewardsRoot: msg.RewardsRoot, Summary: msg.StoredSummary(),
 		}); err != nil {
@@ -229,10 +229,10 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 		sdk.NewAttribute(types.AttributeKeyAlgorithmVersion, strconv.FormatUint(uint64(msg.AlgorithmVersion), 10)),
 		sdk.NewAttribute(types.AttributeKeyImplementationID, msg.Implementation.Id),
 		sdk.NewAttribute(types.AttributeKeyImplementationVersion, types.ImplementationVersion(msg.Implementation)))...))
-	if msg.Summary.SnapshotHeight != snapshot.SnapshotHeight {
+	if msg.Summary.SnapshotHeight != snapshot.Height {
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeSnapshotHeightMismatch, append(common,
 			sdk.NewAttribute(types.AttributeKeyVoteSnapshotHeight, strconv.FormatInt(msg.Summary.SnapshotHeight, 10)),
-			sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(snapshot.SnapshotHeight, 10)))...))
+			sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(snapshot.Height, 10)))...))
 	}
 	return &types.MsgVoteResponse{}, nil
 }

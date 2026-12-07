@@ -3,8 +3,9 @@ package keeper
 import (
 	"context"
 	"errors"
-	"math"
+	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"cosmossdk.io/collections"
@@ -18,18 +19,24 @@ import (
 
 // BeginBlock is the module's start-of-block step. It runs in any position
 // among the app's BeginBlockers and needs nothing from an upgrade handler
-// (D-8): a snapshot is only the previous block's height and time, which
-// LastBlock holds, so in an upgrade block the migrations that ran before it
-// change nothing it records. The steps, in the Technical reference's order:
+// (D-8): a snapshot is only the previous block's height, so in an upgrade
+// block the migrations that ran before it change nothing it records. The
+// steps, in the Technical reference's order (8.1):
 //
 //  0. At the first block after the process starts, run the start-up checks
 //     (runStartupChecks). In every block, create the state record of any
 //     type new in code (addTypeStates).
-//  1. If midnight has passed since LastBlock, record snapshots and create
-//     distributions (D-5).
-//  2. For each distribution type, walk its dates (D-125).
+//  1. If yesterday has no snapshot, record every missing date's snapshot at
+//     the previous block's height (recordDueSnapshots). Then create each
+//     type's missing distributions (createDueDistributions).
+//  2. For each type, walk its dates three times: finalize, approve, open
+//     (walkTypes).
 //  3. Prune, up to max_prune_per_block: stage 5.
-//  4. Write LastBlock (D-8).
+//
+// On a block with no work due it writes nothing: no record of the block is
+// kept. It still reads: each type's state record, yesterday's snapshot, each
+// type's date for yesterday or its last date, the parameters and, in the
+// walk, every date of each type from the day after its last_finalized_day.
 //
 // An error here stops the chain. Every stored input it reads was validated
 // when it entered state, by a message handler or by genesis validation. The
@@ -39,9 +46,6 @@ import (
 // distribution is created, and a failure there stops the chain until the
 // rules are fixed.
 func (k Keeper) BeginBlock(ctx context.Context) error {
-	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	now := sdkCtx.BlockTime().UTC()
-
 	if !k.startup.checked {
 		if err := k.runStartupChecks(ctx); err != nil {
 			return err
@@ -57,69 +61,17 @@ func (k Keeper) BeginBlock(ctx context.Context) error {
 	if err := k.recordDueSnapshots(ctx); err != nil {
 		return err
 	}
-	if err := k.walkTypes(ctx); err != nil {
+	if err := k.createDueDistributions(ctx); err != nil {
 		return err
 	}
 	// 3. Pruning: stage 5.
-	return k.LastBlock.Set(ctx, types.LastBlock{Height: sdkCtx.BlockHeight(), Time: now})
-}
-
-// recordDueSnapshots is step 1: when one or more midnights have passed since
-// the last recorded day, it records a snapshot for each day ended, with
-// LastBlock's height and time, and creates that day's distributions, WAITING
-// at round 0. Otherwise it does nothing.
-func (k Keeper) recordDueSnapshots(ctx context.Context) error {
-	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	now := sdkCtx.BlockTime().UTC()
-	current := types.DayOf(now)
-	// Days are uint32 Unix days. A block time outside them has no day to
-	// record; this keeps the conversions below exact.
-	if current < 1 || current > math.MaxUint32 {
-		return nil
-	}
-	last, err := k.LastSnapshotDay.Get(ctx)
-	if errors.Is(err, collections.ErrNotFound) {
-		// The module's first block: nothing earlier is backfilled.
-		return k.LastSnapshotDay.Set(ctx, types.LastSnapshotDay{Day: uint32(current - 1)})
-	}
-	if err != nil {
-		return err
-	}
-	if int64(last.Day) >= current-1 {
-		return nil
-	}
-	lastBlock, err := k.LastBlock.Get(ctx)
-	if err != nil {
-		return err
-	}
-	distTypes := k.defs.List()
-	// After a halt every missed day gets the same snapshot: the last block
-	// before the halt (D-5).
-	for d := last.Day + 1; int64(d) <= current-1; d++ {
-		snap := types.Snapshot{Day: d, Date: types.DateFromDay(d), SnapshotHeight: lastBlock.Height, SnapshotTime: lastBlock.Time}
-		if err := k.Snapshots.Set(ctx, d, snap); err != nil {
-			return err
-		}
-		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeSnapshotRecorded,
-			sdk.NewAttribute(types.AttributeKeyDay, snap.Date),
-			sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(snap.SnapshotHeight, 10)),
-			sdk.NewAttribute(types.AttributeKeySnapshotTime, formatTime(snap.SnapshotTime))))
-		for _, t := range distTypes {
-			if !types.CreatesDistributionFor(t, d) {
-				continue
-			}
-			if err := k.createDistribution(ctx, t.Id, d); err != nil {
-				return err
-			}
-		}
-	}
-	return k.LastSnapshotDay.Set(ctx, types.LastSnapshotDay{Day: uint32(current - 1)})
+	return k.walkTypes(ctx)
 }
 
 // createDistribution creates a type's distribution for day: WAITING, round 0,
 // with the allocation and reward-type limit amounts from the network's limit
 // rules, stored so a later change to the rules never changes them (D-63). It
-// opens in the walk, step 2 of the same block, unless an earlier date of its
+// opens in the open walk of the same block, unless an earlier date of its
 // type is stale.
 func (k Keeper) createDistribution(ctx context.Context, typeID string, day uint32) error {
 	alloc, limitAmounts, err := k.allocationFor(ctx, typeID, day)
@@ -134,7 +86,7 @@ func (k Keeper) createDistribution(ctx context.Context, typeID string, day uint3
 		Summary:          types.Summary{TotalAmount: sdkmath.ZeroInt()},
 		Allocation:       alloc,
 		RewardTypeLimits: limitAmounts,
-		AmountPaid:       sdkmath.ZeroInt(),
+		AmountClaimed:    sdkmath.ZeroInt(),
 	}
 	if err := k.Distributions.Set(ctx, collections.Join(typeID, day), d); err != nil {
 		return err
@@ -212,24 +164,29 @@ func (k Keeper) checkRuleDecimals(baseDecimals uint32) error {
 }
 
 // walkTypes is step 2: for each type with a state record, ended ones
-// included, since their existing dates continue, walk its dates in order from the day after
-// last_finalized_day (D-125):
+// included, since their existing dates continue, walk its dates from the day
+// after last_finalized_day three times, in reverse order of a distribution's
+// life, so a distribution moves at most one step per block (D-125,
+// Technical reference 8.3):
 //
-//   - the first date, if APPROVED: finalize it if due (stage 5);
-//   - the first date that is not APPROVED, if VOTING: tally it if due. A
-//     date approved in this block is not followed by a tally of the next
-//     date in the same block, so a type has at most one approval per block;
-//   - any WAITING date: open it;
-//   - a STALE date: stop. Nothing after a stale date can open, be tallied
-//     or be finalized.
+//  1. finalize (finalizePass): stage 5;
+//  2. approve (approvePass): skip APPROVED dates and tally the first date
+//     that is not, if it is VOTING, due and not paused. At most one tally,
+//     so at most one approval, per type per block;
+//  3. open (openPass): open each WAITING date, stopping at the first STALE
+//     one. Nothing after a stale date is finalized, approved or opened.
 //
-// A paused date cannot be tallied or finalized, but the walk continues past
-// it, so a paused date still opens. Until finalization exists (stage 5)
-// last_finalized_day never moves, and the walk reads every date of a type
-// each block; stage 5 bounds it.
+// A date created in this block is WAITING during the approve walk, so it
+// opens in this block and is tallied in a later one. Until finalization
+// exists last_finalized_day never moves, and the walk reads every date of a
+// type each block; stage 5 bounds it.
 //
-// The settings are read once for the block, and every tally in it shares
+// The parameters are read once for the block, and every tally in it shares
 // one read of each voter's weights (P-19).
+//
+// A round record that is missing, or that does not match the key it is
+// stored under, is reported with EventRecordMismatch and its date is not
+// tallied or opened in the block; other dates and types carry on.
 func (k Keeper) walkTypes(ctx context.Context) error {
 	states, err := values(ctx, k.DistributionTypeStates)
 	if err != nil {
@@ -249,9 +206,14 @@ func (k Keeper) walkTypes(ctx context.Context) error {
 }
 
 func (k Keeper) walkType(ctx context.Context, s types.DistributionTypeState, p types.Params, weights *blockWeights) error {
-	now := sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
 	// Read first, then write: a collection is not changed while it is being
-	// iterated.
+	// iterated. The passes update dists in place as they write.
+	//
+	// It reads every date from last_finalized_day + 1, though the approve
+	// pass acts on at most one date and the open pass only on WAITING ones.
+	// Once finalization lands (stage 5), the approve and open passes should
+	// stop reading at the first date they cannot act on, so that an idle
+	// block reads a bounded number of dates.
 	rng := collections.NewPrefixedPairRange[string, uint32](s.DistributionType).StartInclusive(s.LastFinalizedDay + 1)
 	it, err := k.Distributions.Iterate(ctx, rng)
 	if err != nil {
@@ -261,108 +223,271 @@ func (k Keeper) walkType(ctx context.Context, s types.DistributionTypeState, p t
 	if err != nil {
 		return err
 	}
-	// reachedUnapproved is set at the first date that is not APPROVED: only
-	// that date may be tallied (D-11). It stays set after that date is
-	// approved, so a type has at most one approval per block: the next date
-	// is tallied in a later block, at the earliest when its catch-up term
-	// ends (D-13), and with approval.min_interval 0 in the next block.
-	reachedUnapproved := false
+	finalized, err := k.finalizePass(ctx, s, p, dists)
+	if err != nil {
+		return err
+	}
+	// The approve and open walks start after the dates just finalized, as
+	// they would from the moved last_finalized_day.
+	dists = dists[finalized:]
+	if err := k.approvePass(ctx, s, p, weights, dists); err != nil {
+		return err
+	}
+	return k.openPass(ctx, p, dists)
+}
+
+// finalizePass is walk 1 (Technical reference 8.5): it finalizes the APPROVED
+// dates at the front of dists that are due, in date order, up to
+// performance.max_finalizations_per_block, stopping at the first that is not,
+// and returns how many it finalized. Finalization is stage 5, which fills in
+// finalizationDue and finalize: until then no date is due, so this pass
+// finalizes nothing and reads nothing more.
+func (k Keeper) finalizePass(ctx context.Context, s types.DistributionTypeState, p types.Params, dists []types.Distribution) (int, error) {
+	n := 0
+	for n < len(dists) && n < int(k.config.Performance.MaxFinalizationsPerBlock) {
+		d := &dists[n]
+		if d.Status != types.StatusApproved || !finalizationDue(s, p, d) {
+			break
+		}
+		if err := k.finalize(ctx, d); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+// finalizationDue is whether an APPROVED date can be finalized in this
+// block (Technical reference 8.5). Stage 5 builds it; until then no date is.
+func finalizationDue(types.DistributionTypeState, types.Params, *types.Distribution) bool {
+	return false
+}
+
+// finalize finalizes a date and moves last_finalized_day: stage 5.
+// finalizationDue never lets it be reached before then.
+func (k Keeper) finalize(context.Context, *types.Distribution) error {
+	return types.ErrDistributionNotFinalized.Wrap("finalization is not built until stage 5")
+}
+
+// approvePass is walk 2: it skips APPROVED dates and tallies the first date
+// that is not, if it is VOTING, its next tally is due and it is not paused,
+// after checking again that its minimum voting period and the approval
+// spacing have passed (tallyMinimumsPassed). An approval spaces the next
+// date's tally by approval.min_interval (D-13). It tallies at most one
+// date, so a type has at most one approval per block: with
+// approval.min_interval 0 the next date is tallied in the next block.
+func (k Keeper) approvePass(ctx context.Context, s types.DistributionTypeState, p types.Params, weights *blockWeights, dists []types.Distribution) error {
+	now := sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
 	for i := range dists {
 		d := &dists[i]
-		// The previous date's record, for the catch-up term of approve_after.
+		if d.Status == types.StatusApproved {
+			continue
+		}
+		if d.Status != types.StatusVoting || now.Before(d.NextTallyTime) || types.IsPaused(s, d.Day) {
+			return nil
+		}
 		var prev *types.Distribution
 		if i > 0 {
 			prev = &dists[i-1]
 		}
-		switch d.Status {
-		case types.StatusStale:
-			return nil
-		case types.StatusWaiting:
-			if err := k.openDistribution(ctx, d, p, prev); err != nil {
-				return err
-			}
-		}
-		if d.Status == types.StatusApproved || reachedUnapproved {
-			// Finalization of the first date, if due: stage 5.
-			continue
-		}
-		reachedUnapproved = true
-		if d.Status != types.StatusVoting || now.Before(d.ApproveAfter) || types.IsPaused(s, d.Day) {
-			continue
-		}
-		approved, err := k.tallyDistribution(ctx, weights, d)
-		if err != nil {
+		passed, err := k.tallyMinimumsPassed(ctx, p, d, prev)
+		if err != nil || !passed {
 			return err
 		}
-		if !approved {
-			continue
+		approved, err := k.tallyDistribution(ctx, weights, d)
+		if err != nil || !approved {
+			return err
 		}
-		// The next date is now the first that is not approved, but it is not
-		// tallied in this block. Approvals of a type are spaced by
-		// approval.min_interval (D-13): a next date already voting may not
-		// be approved before then. One that opens later in this walk gets
-		// the same term from its opening.
+		// The next date may not be approved before now +
+		// approval.min_interval (D-13). One that opens later gets the same
+		// term from its opening.
 		if i+1 < len(dists) && dists[i+1].Day == d.Day+1 && dists[i+1].Status == types.StatusVoting {
 			next := &dists[i+1]
-			if catchup := now.Add(p.Approval.MinInterval); catchup.After(next.ApproveAfter) {
-				next.ApproveAfter = catchup
+			if spacing := now.Add(p.Approval.MinInterval); spacing.After(next.NextTallyTime) {
+				next.NextTallyTime = spacing
 				if err := k.Distributions.Set(ctx, collections.Join(next.DistributionType, next.Day), *next); err != nil {
 					return err
 				}
 			}
+		}
+		return nil
+	}
+	return nil
+}
+
+// tallyMinimumsPassed checks, with the parameters in force now, the two
+// minimums before a tally (Technical reference 8.4): the current round
+// opened at least approval.voting_period less the configured tolerance ago,
+// and the previous date of the type, if any, was approved at least
+// approval.min_interval ago. If either has not passed it moves
+// next_tally_time to the later of the two, writes it and returns false. So a
+// longer value set by governance holds back a date already voting, and a
+// shorter one does not bring it forward: next_tally_time only moves later.
+// If the date's round record, or the previous date's when it counts, is
+// missing or under the wrong key, it returns false and writes nothing: the
+// date is not tallied, and EventRecordMismatch reports the record.
+func (k Keeper) tallyMinimumsPassed(ctx context.Context, p types.Params, d *types.Distribution, prev *types.Distribution) (bool, error) {
+	now := sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
+	round, usable, err := k.currentRound(ctx, *d)
+	if err != nil || !usable {
+		return false, err
+	}
+	due := round.OpenedTime.Add(p.Approval.VotingPeriod - k.config.Approval.VotingPeriodTolerance)
+	prevApproved, ok, usable, err := k.previousApprovedTime(ctx, *d, prev)
+	if err != nil || !usable {
+		return false, err
+	}
+	if ok {
+		if spacing := prevApproved.Add(p.Approval.MinInterval); spacing.After(due) {
+			due = spacing
+		}
+	}
+	if !now.Before(due) {
+		return true, nil
+	}
+	d.NextTallyTime = due.UTC()
+	return false, k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d)
+}
+
+// currentRound returns the record of a distribution's current round, which
+// opening writes, and whether it can be used. A record that is missing, or
+// whose type, date or round differ from its key, is a state fault the design
+// never produces: like the other record faults a tally meets (computeTally),
+// it is reported with EventRecordMismatch, and currentRound returns false so
+// the caller leaves the date alone in this block. A failed read is an error.
+func (k Keeper) currentRound(ctx context.Context, d types.Distribution) (types.DistributionRound, bool, error) {
+	key := collections.Join3(d.DistributionType, d.Day, d.Round)
+	r, err := k.DistributionRounds.Get(ctx, key)
+	switch {
+	case errors.Is(err, collections.ErrNotFound):
+		emitRecordMismatch(sdk.UnwrapSDKContext(ctx), d, "round", roundKeyString(key), "missing")
+		return r, false, nil
+	case err != nil:
+		return r, false, err
+	}
+	if fields := roundKeyMismatch(key, r); fields != "" {
+		emitRecordMismatch(sdk.UnwrapSDKContext(ctx), d, "round", roundKeyString(key), fields)
+		return r, false, nil
+	}
+	return r, true, nil
+}
+
+// roundKeyMismatch names the fields of a round record that differ from the
+// key it is stored under, or returns "".
+func roundKeyMismatch(key collections.Triple[string, uint32, uint32], r types.DistributionRound) string {
+	var fields []string
+	if r.DistributionType != key.K1() {
+		fields = append(fields, "distribution_type")
+	}
+	if r.Day != key.K2() {
+		fields = append(fields, "day")
+	}
+	if r.Round != key.K3() {
+		fields = append(fields, "round")
+	}
+	return strings.Join(fields, ",")
+}
+
+func roundKeyString(key collections.Triple[string, uint32, uint32]) string {
+	return fmt.Sprintf("%s/%s/%d", key.K1(), types.DateFromDay(key.K2()), key.K3())
+}
+
+// previousApprovedTime returns when the date before d was approved, from its
+// current round's record, and whether it is approved or later. prev is the
+// date before d in the walk, if any; when it is not the previous day, or d
+// is the first date in the walk, the previous day is read from the store.
+// usable is false when the previous date is approved or later and its round
+// record cannot be used (currentRound): the caller leaves d alone.
+func (k Keeper) previousApprovedTime(ctx context.Context, d types.Distribution, prev *types.Distribution) (approvedTime time.Time, approved, usable bool, err error) {
+	var pd types.Distribution
+	switch {
+	case prev != nil && prev.Day+1 == d.Day:
+		pd = *prev
+	case d.Day > 0 && (prev == nil || prev.Day+1 < d.Day):
+		pd, err = k.Distributions.Get(ctx, collections.Join(d.DistributionType, d.Day-1))
+		if errors.Is(err, collections.ErrNotFound) {
+			return time.Time{}, false, true, nil
+		}
+		if err != nil {
+			return time.Time{}, false, false, err
+		}
+	default:
+		return time.Time{}, false, true, nil
+	}
+	if !approvedOrLater(pd.Status) {
+		return time.Time{}, false, true, nil
+	}
+	r, usable, err := k.currentRound(ctx, pd)
+	if err != nil || !usable {
+		return time.Time{}, false, false, err
+	}
+	return r.ApprovedTime, true, true, nil
+}
+
+// openPass is walk 3: it opens each WAITING date, stopping at the first
+// STALE one.
+func (k Keeper) openPass(ctx context.Context, p types.Params, dists []types.Distribution) error {
+	for i := range dists {
+		d := &dists[i]
+		if d.Status == types.StatusStale {
+			return nil
+		}
+		if d.Status != types.StatusWaiting {
+			continue
+		}
+		var prev *types.Distribution
+		if i > 0 {
+			prev = &dists[i-1]
+		}
+		if err := k.openDistribution(ctx, d, p, prev); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
 // openDistribution opens voting on a WAITING date (D-117, D-118): round + 1,
-// VOTING, opened in this block, and approve_after from three terms (D-12,
-// D-13, D-35). prev is the date before it in the walk, if any; the catch-up
-// term counts only when that is the previous day and is already approved. A
-// reopened date gets a full voting period from reopening. Lockstep, which is
-// deferred and must be off in the config, would add a condition here (Q-4).
+// VOTING, a new round record opened in this block, and next_tally_time from
+// three terms (D-12, D-13, D-35). The catch-up term counts only when the
+// previous date is approved or later, from its round record. A reopened date
+// gets a full voting period from reopening. Lockstep, which is deferred and
+// must be off in the config, would add a condition here (Q-4). If the
+// previous date is approved and its round record cannot be used, d is not
+// opened in this block, and EventRecordMismatch reports the record.
 func (k Keeper) openDistribution(ctx context.Context, d *types.Distribution, p types.Params, prev *types.Distribution) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
-
-	var prevApproved *time.Time
-	switch {
-	case prev != nil:
-		if prev.Day+1 == d.Day && approvedOrLater(prev.Status) {
-			prevApproved = &prev.ApprovedTime
-		}
-	case d.Day > 0:
-		// The previous date is before the walk's start, so finalized, if it
-		// exists.
-		pd, err := k.Distributions.Get(ctx, collections.Join(d.DistributionType, d.Day-1))
-		switch {
-		case err == nil:
-			if approvedOrLater(pd.Status) {
-				prevApproved = &pd.ApprovedTime
-			}
-		case !errors.Is(err, collections.ErrNotFound):
-			return err
-		}
+	prevApproved, ok, usable, err := k.previousApprovedTime(ctx, *d, prev)
+	if err != nil || !usable {
+		return err
 	}
-
+	var catchup *time.Time
+	if ok {
+		catchup = &prevApproved
+	}
 	d.Status = types.StatusVoting
 	d.Round++
-	d.OpenedHeight = sdkCtx.BlockHeight()
-	d.OpenedTime = now
-	d.ApproveAfter = types.ApproveAfterAtOpening(d.Day, now, p.Approval, k.config.Approval.VotingPeriodTolerance, prevApproved)
+	d.NextTallyTime = types.NextTallyTimeAtOpening(d.Day, now, p.Approval, k.config.Approval.VotingPeriodTolerance, catchup)
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
+		return err
+	}
+	round := types.DistributionRound{
+		DistributionType: d.DistributionType, Day: d.Day, Round: d.Round,
+		OpenedHeight: sdkCtx.BlockHeight(), OpenedTime: now,
+	}
+	if err := k.DistributionRounds.Set(ctx, collections.Join3(d.DistributionType, d.Day, d.Round), round); err != nil {
 		return err
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionOpened,
 		sdk.NewAttribute(types.AttributeKeyDistributionType, d.DistributionType),
 		sdk.NewAttribute(types.AttributeKeyDay, types.DateFromDay(d.Day)),
 		sdk.NewAttribute(types.AttributeKeyRound, strconv.FormatUint(uint64(d.Round), 10)),
-		sdk.NewAttribute(types.AttributeKeyApproveAfter, formatTime(d.ApproveAfter))))
+		sdk.NewAttribute(types.AttributeKeyNextTallyTime, formatTime(d.NextTallyTime))))
 	return nil
 }
 
 // approvedOrLater reports whether a date is approved, finalized or closed:
-// the statuses that carry an approved_time.
+// the statuses whose round record carries an approved_time.
 func approvedOrLater(s types.DistributionStatus) bool {
 	return s == types.StatusApproved || s == types.StatusFinalized || s == types.StatusClosed
 }

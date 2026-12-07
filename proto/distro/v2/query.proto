@@ -131,8 +131,9 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/snapshots";
   }
 
-  // Distribution queries one distribution's full record, with whether it is
-  // paused, worked out from its type (D-127).
+  // Distribution queries one distribution's full record, with its current
+  // round's record (when it opened, when it was approved and its approved
+  // root) and whether it is paused, worked out from its type (D-127).
   rpc Distribution(QueryDistributionRequest) returns (QueryDistributionResponse) {
     option (google.api.http).get = "/nodelabs/distro/distributions/{distribution_type}/{day}";
   }
@@ -174,10 +175,10 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/votes/{distribution_type}/{day}";
   }
 
-  // RootSummaries queries the summaries of the roots voted for on a
-  // distribution in a round, by default its current round.
-  rpc RootSummaries(QueryRootSummariesRequest) returns (QueryRootSummariesResponse) {
-    option (google.api.http).get = "/nodelabs/distro/root_summaries/{distribution_type}/{day}";
+  // VotedRoots queries the roots voted for on a distribution in a round,
+  // with their halves and summaries, by default its current round.
+  rpc VotedRoots(QueryVotedRootsRequest) returns (QueryVotedRootsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/voted_roots/{distribution_type}/{day}";
   }
 
   // VoteAllowance queries how much of its zero-fee vote allowance an agent
@@ -193,7 +194,8 @@ service Query {
   }
 
   // DistributionRounds queries a distribution's round records: one for each
-  // round that ended in approval (D-80).
+  // round opened, the current one included, with its approval and reset
+  // when it has them (D-80). The Technical reference calls it RoundHistory.
   rpc DistributionRounds(QueryDistributionRoundsRequest) returns (QueryDistributionRoundsResponse) {
     option (google.api.http).get = "/nodelabs/distro/distribution_rounds/{distribution_type}/{day}";
   }
@@ -489,6 +491,10 @@ message QueryDistributionResponse {
   // paused is whether the distribution is paused: its type is paused from a
   // date on or before its day (D-127).
   bool paused = 2;
+  // current_round is the record of the distribution's current round: when
+  // it opened and, once approved, its approved root and approval. Unset at
+  // round 0, before voting first opens.
+  DistributionRound current_round = 3;
 }
 
 // QueryDistributionsRequest is the request type for Query/Distributions.
@@ -516,7 +522,7 @@ message QueryDistributionsResponse {
 
 // VotingDistribution is a VOTING distribution with its snapshot height.
 message VotingDistribution {
-  // distribution is the full record, with its round and approve_after.
+  // distribution is the full record, with its round and next_tally_time.
   Distribution distribution = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // snapshot_height is the recorded snapshot height of its day.
   int64 snapshot_height = 2;
@@ -617,8 +623,8 @@ message QueryVotesResponse {
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }
 
-// QueryRootSummariesRequest is the request type for Query/RootSummaries.
-message QueryRootSummariesRequest {
+// QueryVotedRootsRequest is the request type for Query/VotedRoots.
+message QueryVotedRootsRequest {
   // distribution_type is the type.
   string distribution_type = 1;
   // day is the date, YYYY-MM-DD.
@@ -629,12 +635,12 @@ message QueryRootSummariesRequest {
   cosmos.base.query.v1beta1.PageRequest pagination = 4;
 }
 
-// QueryRootSummariesResponse is the response type for Query/RootSummaries.
-message QueryRootSummariesResponse {
+// QueryVotedRootsResponse is the response type for Query/VotedRoots.
+message QueryVotedRootsResponse {
   // round is the round queried.
   uint32 round = 1;
-  // root_summaries are the round's root summaries, in root order.
-  repeated RootSummary root_summaries = 2 [(gogoproto.nullable) = false];
+  // voted_roots are the round's voted roots, in root order.
+  repeated VotedRoot voted_roots = 2 [(gogoproto.nullable) = false];
   // pagination is the page response.
   cosmos.base.query.v1beta1.PageResponse pagination = 3;
 }

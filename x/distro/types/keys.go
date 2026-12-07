@@ -67,8 +67,8 @@ func Spec(scopeExists accesstypes.ScopeExistsFn) accesstypes.Spec {
 // an entry left behind by mistake is never read as new state. A collection
 // a later stage adds takes the number reserved for it here. Collections the
 // reference does not list are numbered after its list: the emission
-// settings, which this plan keeps (P-2), and the records that stages 4a
-// part 2 and part 3 remove or reshape. Never reuse a number once released.
+// settings, which this plan keeps (P-2), and the records that stage 4a
+// part 3 removes or reshapes. Never reuse a number once released.
 var (
 	// Module-wide values (Technical reference 2.1).
 	ParamsPrefix         = collections.NewPrefix(1)
@@ -87,13 +87,12 @@ var (
 	DistributionsPrefix      = collections.NewPrefix(8)
 	DistributionRoundsPrefix = collections.NewPrefix(9)
 
-	// Votes and tallies (2.5). RootSummariesPrefix is the reference's
-	// VotedRoots, renamed in stage 4a part 2.
-	VotesPrefix         = collections.NewPrefix(10)
-	RootSummariesPrefix = collections.NewPrefix(11)
-	RootTalliesPrefix   = collections.NewPrefix(12)
-	TallyRecordsPrefix  = collections.NewPrefix(13)
-	VoteCountersPrefix  = collections.NewPrefix(14)
+	// Votes and tallies (2.5).
+	VotesPrefix        = collections.NewPrefix(10)
+	VotedRootsPrefix   = collections.NewPrefix(11)
+	RootTalliesPrefix  = collections.NewPrefix(12)
+	TallyRecordsPrefix = collections.NewPrefix(13)
+	VoteCountersPrefix = collections.NewPrefix(14)
 
 	// Voting agents (2.6), in the reference's shape: used from stage 4a
 	// part 3, which replaces the grant records numbered after the list.
@@ -114,10 +113,9 @@ var (
 	EmissionSettingsPrefix = collections.NewPrefix(23)
 	// ModuleTotalsPrefix holds the running totals the later stages use.
 	ModuleTotalsPrefix = collections.NewPrefix(24)
-	// LastBlockPrefix and LastSnapshotDayPrefix are the midnight detection
-	// that stage 4a part 2 replaces.
-	LastBlockPrefix       = collections.NewPrefix(25)
-	LastSnapshotDayPrefix = collections.NewPrefix(26)
+	// 25 and 26 held the last block and the last snapshot day, which stage 4a
+	// part 2 removed: midnight is found from the snapshots themselves. Nothing
+	// is released, so the numbers are free, but they are left unused.
 	// The voting-agent grant records and their indexes, which stage 4a
 	// part 3 replaces with VotingAgents and AgentsByOperator.
 	GrantSeqPrefix          = collections.NewPrefix(27)

@@ -32,9 +32,9 @@ func DefaultGenesis() *GenesisState {
 
 // Validate checks the genesis state on its own, without the network's type
 // definitions: params, trusted members, grants, emission settings, module
-// totals, type states, the block-processing singletons, snapshots,
-// distributions, voting-agent grants, votes, root summaries and vote
-// counters, root tallies, tally records and round records. A type's start
+// totals, type states, snapshots, distributions and their round records,
+// voting-agent grants, votes, voted roots and vote counters, root tallies
+// and tally records. A type's start
 // day is taken from its state (last_finalized_day + 1, until finalization
 // exists). The checks that need the definitions are made by
 // ValidateWithTypes, which the module's genesis validation and InitGenesis
@@ -54,11 +54,12 @@ func (gs GenesisState) Validate() error { return gs.validate(nil) }
 // also checks that every type state and distribution names a type defined
 // in code, that each defined type's start day is covered by an algorithm
 // version, the start-up rules against the imported state
-// (CheckTypesAgainstState), that each type's dates run unbroken from its
-// start day through last_snapshot_day or its last date, that a type with no
-// state starts after last_snapshot_day (CheckNewTypeStartDays), that grants
-// name defined types, and that root summaries name reward types of their
-// own distribution type usable on their date.
+// (CheckTypesAgainstState), the rule for a first date in the past against
+// the snapshots (CheckStartDaysCovered, with the newest snapshot as the last
+// date known to have ended), that grants name defined types, and that voted
+// roots name reward types of their own distribution type usable on their
+// date. InitGenesis applies the rule for a first date in the past again,
+// against the genesis block's day.
 func (gs GenesisState) ValidateWithTypes(defs TypeDefinitions) error { return gs.validate(&defs) }
 
 func (gs GenesisState) validate(defs *TypeDefinitions) error {
@@ -158,33 +159,55 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 		}
 	}
 
-	if err := gs.validateBlockState(); err != nil {
-		return err
-	}
-	snapshots, err := gs.validateSnapshots()
+	snapshots, run, err := gs.validateSnapshots()
 	if err != nil {
 		return err
 	}
-	ranges, err := gs.validateDistributions(typesByID, statesByID, snapshots, defs != nil)
+	rounds, err := gs.indexRounds()
 	if err != nil {
 		return err
 	}
-	if defs != nil && gs.LastSnapshotDay != nil {
+	ranges, err := gs.validateDistributions(typesByID, statesByID, snapshots, rounds, defs != nil)
+	if err != nil {
+		return err
+	}
+	// Every type whose start day has ended by the newest snapshot starts on
+	// or after the oldest snapshot: its dates have snapshots, or the next
+	// block records them (CheckStartDaysCovered, with the newest snapshot as
+	// yesterday). With the definitions the rule is CheckStartDaysCovered
+	// itself, over every type in code, those new in code included, with the
+	// start days of the type states as the types already seen. Without them
+	// the type states are the only types known, and this is the same rule
+	// for them.
+	if defs != nil {
 		stateTypes := make([]string, 0, len(gs.TypeStates))
+		seen := make([]uint32, 0, len(gs.TypeStates))
 		for _, s := range gs.TypeStates {
 			stateTypes = append(stateTypes, s.DistributionType)
+			seen = append(seen, s.LastFinalizedDay+1)
 		}
 		if err := CheckTypesAgainstState(*defs, stateTypes, ranges); err != nil {
 			return err
 		}
-		if err := CheckNewTypeStartDays(*defs, stateTypes, int64(gs.LastSnapshotDay.Day)); err != nil {
+		yesterday := int64(-1)
+		if run.Any {
+			yesterday = int64(run.Newest)
+		}
+		if err := CheckStartDaysCovered(defs.List(), seen, run, yesterday); err != nil {
 			return err
 		}
+	} else if run.Any {
+		for _, st := range gs.TypeStates {
+			if t := typesByID[st.DistributionType]; t.StartDay <= run.Newest && t.StartDay < run.Oldest {
+				return fmt.Errorf("distribution type %q starts on %s, before the oldest snapshot %s: its dates from %s need snapshots",
+					t.Id, DateFromDay(t.StartDay), DateFromDay(run.Oldest), DateFromDay(t.StartDay))
+			}
+		}
 	}
-	if err := gs.validateDateRuns(typesByID, defs != nil); err != nil {
+	if err := gs.validateDateRuns(typesByID, statesByID, run, defs != nil); err != nil {
 		return err
 	}
-	// A root summary's reward types are checked as the vote that wrote it
+	// A voted root's reward types are checked as the vote that wrote it
 	// was: defined for its type and usable on its date. Without the
 	// definitions only the id's prefix is known. CheckTypesAgainstState
 	// refuses a reward type's last date before its type's newest
@@ -195,10 +218,10 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 	if defs != nil {
 		rewardTypeOf = defs.RewardTypeUsable
 	}
-	if err := gs.validateVoting(rewardTypeOf); err != nil {
+	if err := gs.validateVoting(rewardTypeOf, rounds); err != nil {
 		return err
 	}
-	if err := gs.validateTallies(); err != nil {
+	if err := gs.validateTallies(rounds); err != nil {
 		return err
 	}
 
@@ -240,81 +263,61 @@ func validateTypeState(s DistributionTypeState) error {
 	return nil
 }
 
-// validateBlockState checks the block-processing singletons. After any block
-// the module has run in, both are set and LastSnapshotDay is the day before
-// LastBlock's day; before the first, neither is. Anything else would make the
-// next block record a wrong snapshot or fail to record one.
-func (gs GenesisState) validateBlockState() error {
-	if gs.LastBlock == nil {
-		if gs.LastSnapshotDay != nil {
-			return fmt.Errorf("last_snapshot_day needs last_block")
-		}
-		return nil
-	}
-	if gs.LastBlock.Height < 1 {
-		return fmt.Errorf("last_block height %d must be at least 1", gs.LastBlock.Height)
-	}
-	if gs.LastSnapshotDay == nil {
-		return fmt.Errorf("last_block needs last_snapshot_day")
-	}
-	if want := DayOf(gs.LastBlock.Time) - 1; int64(gs.LastSnapshotDay.Day) != want {
-		return fmt.Errorf("last_snapshot_day %d is not the day before last_block's day (%d)", gs.LastSnapshotDay.Day, want)
-	}
-	return nil
-}
-
-// validateSnapshots checks the snapshot records: consecutive days ending at
-// last_snapshot_day, each with its date and a height of at least 1, times
-// non-decreasing, each taken before the midnight that ends its day. It
-// returns the records by day.
+// validateSnapshots checks the snapshot records: one unbroken run of dates,
+// each with a height of at least 0. It returns the records by day and the
+// run. The first block after an import at height 1 records the dates that
+// ended before it at height 0: the genesis state.
 //
-// Heights are not compared with each other or with last_block: a chain
-// restarted from an export starts again at a lower height, and after that
-// the heights stored before the restart refer to the earlier chain.
-func (gs GenesisState) validateSnapshots() (map[uint32]Snapshot, error) {
+// Heights are not compared with each other: a chain restarted from an
+// export starts again at a lower height, and after that the heights stored
+// before the restart refer to the earlier chain. SeedSnapshots, which only
+// an upgrade calls, does compare them with their neighbours.
+func (gs GenesisState) validateSnapshots() (map[uint32]Snapshot, SnapshotRun, error) {
 	byDay := make(map[uint32]Snapshot, len(gs.Snapshots))
-	if len(gs.Snapshots) == 0 {
-		return byDay, nil
-	}
-	if gs.LastSnapshotDay == nil {
-		return nil, fmt.Errorf("snapshots need last_snapshot_day")
-	}
-	if last := gs.Snapshots[len(gs.Snapshots)-1].Day; last != gs.LastSnapshotDay.Day {
-		return nil, fmt.Errorf("the last snapshot is for day %d, not last_snapshot_day %d", last, gs.LastSnapshotDay.Day)
-	}
+	var run SnapshotRun
 	for i, s := range gs.Snapshots {
-		if i > 0 {
-			prev := gs.Snapshots[i-1]
-			if s.Day != prev.Day+1 {
-				return nil, fmt.Errorf("snapshot days must be consecutive: %d follows %d", s.Day, prev.Day)
-			}
-			if s.SnapshotTime.Before(prev.SnapshotTime) {
-				return nil, fmt.Errorf("snapshot for day %d goes back in time", s.Day)
-			}
+		if i > 0 && s.Day != gs.Snapshots[i-1].Day+1 {
+			return nil, run, fmt.Errorf("snapshot dates must run without a gap: %s follows %s", DateFromDay(s.Day), DateFromDay(gs.Snapshots[i-1].Day))
 		}
-		if s.Date != DateFromDay(s.Day) {
-			return nil, fmt.Errorf("snapshot for day %d has date %q, want %q", s.Day, s.Date, DateFromDay(s.Day))
-		}
-		if s.SnapshotHeight < 1 {
-			return nil, fmt.Errorf("snapshot for day %d has height %d, less than 1", s.Day, s.SnapshotHeight)
-		}
-		if DayOf(s.SnapshotTime) > int64(s.Day) {
-			return nil, fmt.Errorf("snapshot for day %d was taken after the day ended", s.Day)
+		if s.Height < 0 {
+			return nil, run, fmt.Errorf("snapshot for %s has height %d, less than 0", DateFromDay(s.Day), s.Height)
 		}
 		byDay[s.Day] = s
 	}
-	return byDay, nil
+	if n := len(gs.Snapshots); n > 0 {
+		run = SnapshotRun{Any: true, Oldest: gs.Snapshots[0].Day, Newest: gs.Snapshots[n-1].Day}
+	}
+	return byDay, run, nil
+}
+
+// roundKey is a round record's key.
+type roundKey struct {
+	typ        string
+	day, round uint32
+}
+
+// indexRounds returns the round records by key, refusing duplicates.
+func (gs GenesisState) indexRounds() (map[roundKey]DistributionRound, error) {
+	rounds := make(map[roundKey]DistributionRound, len(gs.DistributionRounds))
+	for _, r := range gs.DistributionRounds {
+		k := roundKey{r.DistributionType, r.Day, r.Round}
+		if _, dup := rounds[k]; dup {
+			return nil, fmt.Errorf("round record %s %s round %d listed twice", r.DistributionType, DateFromDay(r.Day), r.Round)
+		}
+		rounds[k] = r
+	}
+	return rounds, nil
 }
 
 // validateDistributions checks the distributions this stage imports: each of
-// a type with a state record, unique, for a day from the type's start day to
-// last_snapshot_day with a snapshot record, WAITING, VOTING or APPROVED, with a
-// non-negative allocation, well-formed reward-type limits, and none of the
-// fields that only a later stage sets. It returns each type's first and last
+// a type with a state record, unique, for a day from the type's start day
+// with a snapshot record, WAITING, VOTING or APPROVED, with the round record
+// of its current round once opened, a non-negative allocation, well-formed
+// reward-type limits, and none of the fields that only a later stage sets. It returns each type's first and last
 // date. validate then applies the start-up rules and checks each type's
 // dates as a whole (validateDateRuns).
 func (gs GenesisState) validateDistributions(typesByID map[string]DistributionType, states map[string]DistributionTypeState,
-	snapshots map[uint32]Snapshot, withDefs bool,
+	snapshots map[uint32]Snapshot, rounds map[roundKey]DistributionRound, withDefs bool,
 ) (map[string]DayRange, error) {
 	byType := make(map[string]map[uint32]struct{}, len(typesByID))
 	ranges := map[string]DayRange{}
@@ -349,42 +352,40 @@ func (gs GenesisState) validateDistributions(typesByID map[string]DistributionTy
 		if t := typesByID[d.DistributionType]; d.Day < t.StartDay {
 			return nil, fmt.Errorf("distribution %s %s: day is before the type's start day %s", d.DistributionType, DateFromDay(d.Day), DateFromDay(t.StartDay))
 		}
-		if err := validateDistribution(d, snapshots, gs.LastBlock); err != nil {
+		if err := validateDistribution(d, snapshots, rounds); err != nil {
 			return nil, fmt.Errorf("distribution %s %s: %w", d.DistributionType, DateFromDay(d.Day), err)
 		}
 	}
 	return ranges, nil
 }
 
-// validateDateRuns checks each type's dates as block processing leaves them.
-// Each midnight creates a distribution for every type whose start day has
-// come and whose last date (end_day) has not passed, for every day it
-// records. So a type's dates are an unbroken run from its start day through
-// last_snapshot_day, or through its last date when that is earlier. A
-// missing date would never be created, and the walk and the approval spacing
-// expect none. Without the definitions the last date is not known, so only
-// the run's start and continuity are checked. The start-up rules
-// (CheckTypesAgainstState) say the same of the first date and the last date.
+// validateDateRuns checks each seen type's dates as block processing leaves
+// them. The block that records a date's snapshot creates that date's
+// distribution for every type whose start day has come and whose last date
+// (end_day) has not passed, so a type's dates are an unbroken run from its
+// start day through the newest snapshot, or through its last date when that
+// is earlier. A missing date would never be created, and the walk and the
+// approval spacing expect none. Without the definitions the last date is
+// not known, so only the run's start and continuity are checked. A type new
+// in code has no state record and no dates: the next block creates its
+// backlog. The start-up rules (CheckTypesAgainstState) say the same of the
+// first date and the last date.
 //
 // Stage 5 pruning removes a type's oldest dates, which will move the run's
 // lower bound from the start day to the first date not pruned.
-func (gs GenesisState) validateDateRuns(typesByID map[string]DistributionType, withDefs bool) error {
+func (gs GenesisState) validateDateRuns(typesByID map[string]DistributionType, states map[string]DistributionTypeState, run SnapshotRun, withDefs bool) error {
 	byType := make(map[string]map[uint32]struct{}, len(typesByID))
+	approved := map[string]map[uint32]bool{}
 	for _, d := range gs.Distributions {
 		if byType[d.DistributionType] == nil {
 			byType[d.DistributionType] = map[uint32]struct{}{}
-		}
-		byType[d.DistributionType][d.Day] = struct{}{}
-	}
-	approved := map[string]map[uint32]bool{}
-	for _, d := range gs.Distributions {
-		if approved[d.DistributionType] == nil {
 			approved[d.DistributionType] = map[uint32]bool{}
 		}
+		byType[d.DistributionType][d.Day] = struct{}{}
 		approved[d.DistributionType][d.Day] = d.Status == StatusApproved
 	}
-	ids := make([]string, 0, len(typesByID))
-	for id := range typesByID {
+	ids := make([]string, 0, len(states))
+	for id := range states {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
@@ -405,10 +406,10 @@ func (gs GenesisState) validateDateRuns(typesByID map[string]DistributionType, w
 				return fmt.Errorf("distribution type %q has %s approved but not the date before it", t.Id, DateFromDay(d))
 			}
 		}
-		if !withDefs || gs.LastSnapshotDay == nil || gs.LastSnapshotDay.Day < t.StartDay {
+		if !withDefs || !run.Any || run.Newest < t.StartDay {
 			continue
 		}
-		last := gs.LastSnapshotDay.Day
+		last := run.Newest
 		if t.EndDay != 0 && t.EndDay < last {
 			last = t.EndDay
 		}
@@ -420,33 +421,40 @@ func (gs GenesisState) validateDateRuns(typesByID map[string]DistributionType, w
 	return nil
 }
 
-func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, last *LastBlock) error {
+// validateDistribution checks one distribution with its snapshot and the
+// round record of its current round. Until reset exists a WAITING date has
+// never opened, and a VOTING or APPROVED one opened once, in round 1.
+func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds map[roundKey]DistributionRound) error {
 	if _, ok := snapshots[d.Day]; !ok {
 		return fmt.Errorf("no snapshot record for its day")
 	}
+	var round DistributionRound
 	switch d.Status {
 	case StatusWaiting:
-		// Created and not yet opened. Without reset, which a later stage
-		// adds, a waiting distribution has never opened.
-		if d.Round != 0 || d.OpenedHeight != 0 || !d.OpenedTime.IsZero() || !d.ApproveAfter.IsZero() {
-			return fmt.Errorf("a WAITING distribution has round 0 and no opening fields")
+		if d.Round != 0 || !d.NextTallyTime.IsZero() {
+			return fmt.Errorf("a WAITING distribution has round 0 and no next_tally_time")
 		}
 	case StatusVoting, StatusApproved:
-		// Opened once. Without reset, the round is 1.
 		if d.Round != 1 {
 			return fmt.Errorf("a %s distribution has round 1 until reset exists, got %d", d.Status, d.Round)
 		}
-		// Not compared with last_block's height: after a restart from an
-		// export it may refer to the earlier chain.
-		if d.OpenedHeight < 1 {
-			return fmt.Errorf("opened_height %d is less than 1", d.OpenedHeight)
+		var ok bool
+		if round, ok = rounds[roundKey{d.DistributionType, d.Day, d.Round}]; !ok {
+			return fmt.Errorf("no round record for its round %d, which is written when the round opens", d.Round)
 		}
-		// snapshots is non-empty here, so last is set.
-		if d.OpenedTime.Before(StartOfDay(d.Day+1)) || d.OpenedTime.After(last.Time) {
-			return fmt.Errorf("opened_time is before its day ended or after last_block")
+		// Heights are not compared with each other: after a restart from an
+		// export they may refer to the earlier chain.
+		if round.OpenedHeight < 1 {
+			return fmt.Errorf("its round opened at height %d, less than 1", round.OpenedHeight)
 		}
-		if d.ApproveAfter.Before(StartOfDay(d.Day + 1)) {
-			return fmt.Errorf("approve_after is before its day ended")
+		if round.OpenedTime.Before(StartOfDay(d.Day + 1)) {
+			return fmt.Errorf("its round opened before its day ended")
+		}
+		if d.NextTallyTime.Before(StartOfDay(d.Day + 1)) {
+			return fmt.Errorf("next_tally_time is before its day ended")
+		}
+		if round.ResetHeight != 0 || !round.ResetTime.IsZero() || round.ResetBy != "" || round.ResetReason != "" {
+			return fmt.Errorf("its round record carries reset fields, which only a reset sets")
 		}
 	default:
 		return fmt.Errorf("status %s: only WAITING, VOTING and APPROVED distributions can be imported until the stage that owns the others", d.Status)
@@ -458,7 +466,7 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, last *L
 		return err
 	}
 	if d.Status == StatusApproved {
-		if err := validateApproval(d, last); err != nil {
+		if err := validateApproval(d, round); err != nil {
 			return err
 		}
 	} else {
@@ -466,50 +474,56 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, last *L
 		if !summaryUnset(d.Summary) {
 			return fmt.Errorf("carries summary fields, which only approval sets")
 		}
-		if len(d.Root) != 0 || len(d.SummaryRoot) != 0 || len(d.RewardsRoot) != 0 || d.ApprovedHeight != 0 || !d.ApprovedTime.IsZero() || !d.ChallengeEndsAt.IsZero() {
+		if len(d.SummaryRoot) != 0 || len(d.RewardsRoot) != 0 || !d.ChallengePeriodEndTime.IsZero() {
 			return fmt.Errorf("carries approval fields")
+		}
+		if len(round.ApprovedRoot) != 0 || round.ApprovedHeight != 0 || !round.ApprovedTime.IsZero() || round.ApprovedTally != nil {
+			return fmt.Errorf("its round record carries approval fields, but it is %s", d.Status)
 		}
 	}
 	// Set by challenges, finalization and claims, none of which exists in
 	// this stage.
-	if d.OpenChallengeCount != 0 || len(d.StaleCauseChallengeIds) != 0 || !d.MinChallengeEnd.IsZero() {
+	if !d.MinChallengePeriodEndTime.IsZero() {
 		return fmt.Errorf("carries challenge fields")
 	}
 	if IsFinalized(d) || !d.FinalizedTime.IsZero() || d.ClosedHeight != 0 || !d.ClosedTime.IsZero() ||
-		d.ClaimsPaid != 0 || !isNilOrZero(d.AmountPaid) {
+		d.LeavesClaimed != 0 || !isNilOrZero(d.AmountClaimed) {
 		return fmt.Errorf("carries finalization or claim fields")
 	}
 	return nil
 }
 
-// validateApproval checks an APPROVED distribution's own approval fields:
-// approved at a height of at least 1, no earlier than it opened or than
-// approve_after and no later than last_block; three 32-byte roots, the root
-// the join of the other two; a summary within the allocation; and a
-// challenge window ending no earlier than the approval. That the summary is
-// the approved root's, and the tally behind it, are checked with the root
-// summaries and round records.
-func validateApproval(d Distribution, last *LastBlock) error {
-	if d.ApprovedHeight < 1 {
-		return fmt.Errorf("approved_height %d is less than 1", d.ApprovedHeight)
+// validateApproval checks an APPROVED distribution's approval, kept in its
+// round record: approved at a height of at least 1, no earlier than the
+// round opened or than next_tally_time; three 32-byte roots, the approved
+// root the join of the distribution's two halves; a summary within the
+// allocation; and a challenge period ending no earlier than the approval.
+// That the summary is the approved root's, and the tally behind it, are
+// checked with the voted roots and the tally records.
+func validateApproval(d Distribution, r DistributionRound) error {
+	if r.ApprovedHeight < 1 {
+		return fmt.Errorf("approved_height %d is less than 1", r.ApprovedHeight)
 	}
-	if d.ApprovedTime.Before(d.OpenedTime) || d.ApprovedTime.Before(d.ApproveAfter) || d.ApprovedTime.After(last.Time) {
-		return fmt.Errorf("approved_time is before it opened or before approve_after, or after last_block")
+	if r.ApprovedTime.Before(r.OpenedTime) || r.ApprovedTime.Before(d.NextTallyTime) {
+		return fmt.Errorf("approved_time is before the round opened or before next_tally_time")
 	}
-	if len(d.Root) != HashBytes || len(d.SummaryRoot) != HashBytes || len(d.RewardsRoot) != HashBytes {
-		return fmt.Errorf("root, summary_root and rewards_root must be %d bytes", HashBytes)
+	if len(r.ApprovedRoot) != HashBytes || len(d.SummaryRoot) != HashBytes || len(d.RewardsRoot) != HashBytes {
+		return fmt.Errorf("approved_root, summary_root and rewards_root must be %d bytes", HashBytes)
 	}
 	var sr, rr merkle.Word
 	copy(sr[:], d.SummaryRoot)
 	copy(rr[:], d.RewardsRoot)
-	if j := merkle.Join(sr, rr); !bytes.Equal(j[:], d.Root) {
-		return ErrRootMismatch.Wrap("the join of summary_root and rewards_root is not the root")
+	if j := merkle.Join(sr, rr); !bytes.Equal(j[:], r.ApprovedRoot) {
+		return ErrRootMismatch.Wrap("the join of summary_root and rewards_root is not the round's approved root")
 	}
 	if d.Summary.TotalAmount.IsNil() || d.Summary.TotalAmount.GT(d.Allocation) {
 		return fmt.Errorf("the approved total is unset or over the allocation")
 	}
-	if d.ChallengeEndsAt.Before(d.ApprovedTime) {
-		return fmt.Errorf("challenge_ends_at is before approved_time")
+	if d.ChallengePeriodEndTime.Before(r.ApprovedTime) {
+		return fmt.Errorf("challenge_period_end_time is before approved_time")
+	}
+	if r.ApprovedTally == nil {
+		return fmt.Errorf("its round record has no approved_tally")
 	}
 	return nil
 }

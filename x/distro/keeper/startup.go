@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"errors"
 
 	"cosmossdk.io/collections"
 
@@ -25,7 +26,8 @@ import (
 // of the block, never the block's header, so every execution of the same
 // block gets the same answer from it. That is what lets BeginBlock run it
 // once per process (startupState). Creating the state record of a type new
-// in code, and the rule on its start day, are addTypeStates, which runs
+// in code, rewriting that of a type whose start day moved before it had a
+// date, and the rule on their start days, are addTypeStates, which runs
 // every block. The checks that need no state ran when the keeper was built.
 func (k Keeper) runStartupChecks(ctx context.Context) error {
 	states, err := values(ctx, k.DistributionTypeStates)
@@ -145,46 +147,99 @@ func (k Keeper) checkLimitCoverage(ctx context.Context, t types.DistributionType
 
 // addTypeStates creates the state record of every defined type that has
 // none, with last_finalized_day the day before its start day (D-125), and
-// emits EventDistributionTypeAdded for each. A type new in code must start
-// after the last day already recorded (types.CheckNewTypeStartDays), or the
-// node stops here. InitGenesis runs it after the start-up checks, and
+// emits EventDistributionTypeAdded for each. It also rewrites the record of
+// a type that has one but no distributions when its start day in code is
+// not the stored one (last_finalized_day + 1): until a type has a date, a
+// software upgrade may move its first date, and the record follows it, with
+// EventDistributionTypeStartMoved. A type with distributions keeps its start
+// day (CheckTypesAgainstState), and its record is left alone.
+//
+// A type new in code, or moved, whose first date has ended needs a snapshot
+// for every date from it to yesterday (types.CheckStartDaysCovered), judged
+// against the start days the stored records held before this block; or the
+// node stops here and nothing is written. Its backlog is then created and
+// opened in this block. InitGenesis runs it after the start-up checks, and
 // BeginBlock in every block, not only the first after a start: an execution
 // of a block can be discarded, and the record must be written by the one
-// that is kept. With every type recorded it reads one key per type and
-// writes nothing.
+// that is kept.
+//
+// With every type recorded at its coded start day it reads one key per type
+// and writes nothing. A record whose last_finalized_day is not the day
+// before its coded start day costs one more seek, for the type's first
+// distribution; until finalization exists (stage 5) that is only a moved
+// type, in the block that rewrites it.
 func (k Keeper) addTypeStates(ctx context.Context) error {
-	var added []types.DistributionType
-	stateTypes := make([]string, 0, k.defs.Len())
+	type change struct {
+		def   types.DistributionType
+		state *types.DistributionTypeState // nil for a type new in code
+	}
+	var changes []change
+	// seen holds the start day each stored record gives, as the previous
+	// block ran with it.
+	seen := make([]uint32, 0, k.defs.Len())
 	for _, t := range k.defs.List() {
-		has, err := k.DistributionTypeStates.Has(ctx, t.Id)
+		s, err := k.DistributionTypeStates.Get(ctx, t.Id)
+		if errors.Is(err, collections.ErrNotFound) {
+			changes = append(changes, change{def: t})
+			continue
+		}
 		if err != nil {
 			return err
 		}
-		if has {
-			stateTypes = append(stateTypes, t.Id)
-		} else {
-			added = append(added, t)
+		if s.LastFinalizedDay == t.StartDay-1 {
+			seen = append(seen, t.StartDay)
+			continue
 		}
+		_, hasDistributions, err := k.edgeDistributionDay(ctx, t.Id, false)
+		if err != nil {
+			return err
+		}
+		if hasDistributions {
+			// Its start day is pinned to its first distribution.
+			seen = append(seen, t.StartDay)
+			continue
+		}
+		seen = append(seen, s.LastFinalizedDay+1)
+		changes = append(changes, change{def: t, state: &s})
 	}
-	if len(added) == 0 {
+	if len(changes) == 0 {
 		return nil
 	}
-	last, err := k.lastSnapshotDay(ctx)
+	check := make([]types.DistributionType, len(changes))
+	for i, c := range changes {
+		check[i] = c.def
+	}
+	snaps, err := k.snapshotRun(ctx)
 	if err != nil {
 		return err
 	}
-	if err := types.CheckNewTypeStartDays(k.defs, stateTypes, last); err != nil {
+	if err := types.CheckStartDaysCovered(check, seen, snaps, lastEndedDay(ctx)); err != nil {
 		return err
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	for _, t := range added {
-		s := types.DistributionTypeState{DistributionType: t.Id, LastFinalizedDay: t.StartDay - 1}
-		if err := k.DistributionTypeStates.Set(ctx, t.Id, s); err != nil {
-			return err
-		}
+	for _, c := range changes {
+		t := c.def
 		end := ""
 		if t.EndDay != 0 {
 			end = types.DateFromDay(t.EndDay)
+		}
+		if c.state != nil {
+			previous := c.state.LastFinalizedDay + 1
+			s := *c.state
+			s.LastFinalizedDay = t.StartDay - 1
+			if err := k.DistributionTypeStates.Set(ctx, t.Id, s); err != nil {
+				return err
+			}
+			sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTypeStartMoved,
+				sdk.NewAttribute(types.AttributeKeyID, t.Id),
+				sdk.NewAttribute(types.AttributeKeyPreviousStartDay, types.DateFromDay(previous)),
+				sdk.NewAttribute(types.AttributeKeyStartDay, types.DateFromDay(t.StartDay)),
+				sdk.NewAttribute(types.AttributeKeyEndDay, end)))
+			continue
+		}
+		s := types.DistributionTypeState{DistributionType: t.Id, LastFinalizedDay: t.StartDay - 1}
+		if err := k.DistributionTypeStates.Set(ctx, t.Id, s); err != nil {
+			return err
 		}
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTypeAdded,
 			sdk.NewAttribute(types.AttributeKeyID, t.Id),

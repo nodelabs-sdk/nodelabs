@@ -24,7 +24,7 @@ func (ms msgServer) requireAuthority(signer string) error {
 }
 
 // RegisterAlgorithmVersion records a version (D-82, D-83): greater than every
-// registered version, activating after the last recorded day and after the
+// registered version, activating after the last date that has ended and after the
 // previous version, with a precision of 0-18 that base_decimals can hold.
 func (ms msgServer) RegisterAlgorithmVersion(ctx context.Context, msg *types.MsgRegisterAlgorithmVersion) (*types.MsgRegisterAlgorithmVersionResponse, error) {
 	if err := ms.requireAuthority(msg.Authority); err != nil {
@@ -55,12 +55,11 @@ func (ms msgServer) RegisterAlgorithmVersion(ctx context.Context, msg *types.Msg
 	if latest != nil && v.Version <= latest.Version {
 		return nil, types.ErrAlgorithmVersionExists.Wrapf("version %d is not greater than %d", v.Version, latest.Version)
 	}
-	last, err := ms.k.lastSnapshotDay(ctx)
-	if err != nil {
-		return nil, err
-	}
+	// A date that has ended may already have its distribution, created
+	// under the version then active.
+	last := lastEndedDay(ctx)
 	if int64(v.ActivationDay) <= last {
-		return nil, types.ErrInvalidActivationDay.Wrapf("activation_day %s is not after the last recorded day %s",
+		return nil, types.ErrInvalidActivationDay.Wrapf("activation_day %s is not after the last date that has ended, %s",
 			types.DateFromDay(v.ActivationDay), types.DateFromDay(uint32(max(last, 0))))
 	}
 	if latest != nil && v.ActivationDay <= latest.ActivationDay {

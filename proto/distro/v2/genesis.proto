@@ -13,22 +13,14 @@ import "gogoproto/gogo.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
-// LastSnapshotDay wraps the last day whose snapshot was recorded, so an unset
-// value (before the module's first block) is distinguishable from day 0.
-message LastSnapshotDay {
-  // day is the Unix day number.
-  uint32 day = 1;
-}
-
 // GenesisState is the distro module's genesis state. The distribution types
 // and reward types are not in it: they come from the network's code (D-137),
 // and so does the coded configuration. Params, the trusted members, access
-// grants, emission settings, module totals, the sequences, the
-// block-processing values, each type's state, algorithm versions,
-// snapshots, WAITING, VOTING and APPROVED distributions with their votes,
-// tallies and round records, and voting-agent grants are imported and
-// exported; the other lifecycle lists must be empty until the stage that
-// owns them.
+// grants, emission settings, module totals, the sequences, each type's
+// state, algorithm versions, snapshots, WAITING, VOTING and APPROVED
+// distributions with their votes, tallies and round records, and
+// voting-agent grants are imported and exported; the other lifecycle lists
+// must be empty until the stage that owns them.
 message GenesisState {
   // params are the module parameters, including the owner.
   Params params = 1 [(gogoproto.nullable) = false];
@@ -47,42 +39,40 @@ message GenesisState {
   repeated DistributionTypeState type_states = 6 [(gogoproto.nullable) = false];
   // algorithm_versions are the registered algorithm versions.
   repeated AlgorithmVersion algorithm_versions = 7 [(gogoproto.nullable) = false];
-  // last_block is the previous block, if any.
-  LastBlock last_block = 8;
-  // last_snapshot_day is unset until the module's first block.
-  LastSnapshotDay last_snapshot_day = 9;
-  // snapshots are the snapshot records.
-  repeated Snapshot snapshots = 10 [(gogoproto.nullable) = false];
+  // snapshots are the snapshot records: an unbroken run of dates. A type
+  // whose first date has passed needs a snapshot for each of its dates; a
+  // genesis may carry them (D-135).
+  repeated Snapshot snapshots = 8 [(gogoproto.nullable) = false];
   // distributions are every distribution.
-  repeated Distribution distributions = 11 [(gogoproto.nullable) = false];
+  repeated Distribution distributions = 9 [(gogoproto.nullable) = false];
   // distribution_rounds are every round record.
-  repeated DistributionRound distribution_rounds = 12 [(gogoproto.nullable) = false];
+  repeated DistributionRound distribution_rounds = 10 [(gogoproto.nullable) = false];
   // votes are the vote records.
-  repeated Vote votes = 13 [(gogoproto.nullable) = false];
-  // root_summaries are the root summaries.
-  repeated RootSummary root_summaries = 14 [(gogoproto.nullable) = false];
+  repeated Vote votes = 11 [(gogoproto.nullable) = false];
+  // voted_roots are the roots voted for, with their summaries.
+  repeated VotedRoot voted_roots = 12 [(gogoproto.nullable) = false];
   // root_tallies are the root tallies.
-  repeated RootTally root_tallies = 15 [(gogoproto.nullable) = false];
+  repeated RootTally root_tallies = 13 [(gogoproto.nullable) = false];
   // tally_records are the latest tally of each round tallied.
-  repeated TallyRecord tally_records = 16 [(gogoproto.nullable) = false];
+  repeated TallyRecord tally_records = 14 [(gogoproto.nullable) = false];
   // vote_counters are the per-round vote counters.
-  repeated VoteCounter vote_counters = 17 [(gogoproto.nullable) = false];
+  repeated VoteCounter vote_counters = 15 [(gogoproto.nullable) = false];
   // vote_limit_raises are the vote-limit raises.
-  repeated VoteLimitRaise vote_limit_raises = 18 [(gogoproto.nullable) = false];
+  repeated VoteLimitRaise vote_limit_raises = 16 [(gogoproto.nullable) = false];
   // voting_agent_grants are every voting-agent grant.
-  repeated VotingAgentGrant voting_agent_grants = 19 [(gogoproto.nullable) = false];
+  repeated VotingAgentGrant voting_agent_grants = 17 [(gogoproto.nullable) = false];
   // grant_seq is the next grant id.
-  uint64 grant_seq = 20;
+  uint64 grant_seq = 18;
   // challenges are every challenge.
-  repeated Challenge challenges = 21 [(gogoproto.nullable) = false];
+  repeated Challenge challenges = 19 [(gogoproto.nullable) = false];
   // challenge_supports are every support record.
-  repeated ChallengeSupport challenge_supports = 22 [(gogoproto.nullable) = false];
+  repeated ChallengeSupport challenge_supports = 20 [(gogoproto.nullable) = false];
   // challenge_seq is the next challenge id.
-  uint64 challenge_seq = 23;
+  uint64 challenge_seq = 21;
   // wallet_holds are the current wallet holds.
-  repeated WalletHold wallet_holds = 24 [(gogoproto.nullable) = false];
+  repeated WalletHold wallet_holds = 22 [(gogoproto.nullable) = false];
   // wallet_hold_history is the wallet-hold history.
-  repeated WalletHoldHistoryEntry wallet_hold_history = 25 [(gogoproto.nullable) = false];
+  repeated WalletHoldHistoryEntry wallet_hold_history = 23 [(gogoproto.nullable) = false];
   // claim_bitmaps are the claim bitmaps.
-  repeated ClaimBitmapChunk claim_bitmaps = 26 [(gogoproto.nullable) = false];
+  repeated ClaimBitmapChunk claim_bitmaps = 24 [(gogoproto.nullable) = false];
 }

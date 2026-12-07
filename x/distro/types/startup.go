@@ -20,8 +20,7 @@ type DayRange struct {
 //     remove a date that exists, nor a reward type from a date that exists.
 //
 // distributions gives each type's first and last date; a type absent from
-// it has none. A type new in code whose start day has already been
-// recorded is refused by CheckNewTypeStartDays, not here.
+// it has none. A first date in the past is CheckStartDaysCovered's rule.
 func CheckTypesAgainstState(defs TypeDefinitions, stateTypes []string, distributions map[string]DayRange) error {
 	for _, id := range stateTypes {
 		if !defs.Has(id) {
@@ -57,42 +56,73 @@ func CheckTypesAgainstState(defs TypeDefinitions, stateTypes []string, distribut
 	return nil
 }
 
-// CheckNewTypeStartDays requires every type with no state record, so new in
-// code, to start after lastRecordedDay, the last day whose snapshot is
-// recorded: snapshots are recorded only for days that end after the type is
-// added, so a type starting on or before that day would never get its first
-// date, and at the next midnight would get a first distribution for a day
-// that is not its start day. stateTypes are the types with a state record.
-// The first block after each start, InitGenesis and genesis validation apply
-// it; CheckStartDaysAfter applies the same rule to every type of a genesis
-// that has not run a block. Part 2 replaces both with snapshots for past
-// start days (D-135).
-func CheckNewTypeStartDays(defs TypeDefinitions, stateTypes []string, lastRecordedDay int64) error {
-	known := make(map[string]bool, len(stateTypes))
-	for _, id := range stateTypes {
-		known[id] = true
-	}
-	for _, t := range defs.List() {
-		if known[t.Id] || int64(t.StartDay) > lastRecordedDay {
-			continue
-		}
-		return ErrInvalidTypeConfig.Wrapf("distribution type %q is new in code and starts on %s, not after %s, the last day already recorded",
-			t.Id, DateFromDay(t.StartDay), DateFromDay(uint32(max(lastRecordedDay, 0))))
-	}
-	return nil
+// SnapshotRun describes the snapshot records, which are always one unbroken
+// run of dates: whether there are any, and the oldest and newest date.
+type SnapshotRun struct {
+	Any            bool
+	Oldest, Newest uint32
 }
 
-// CheckStartDaysAfter requires every type to start after lastRecordedDay.
-// InitGenesis applies it to a genesis that has not run a block, with the
-// day before the genesis block's: the first block records nothing before
-// its own day, so a type starting earlier would never get its first date.
-// This is the rule type registration applied before types moved into code;
-// part 2 replaces it with snapshots for start days in the past.
-func CheckStartDaysAfter(defs TypeDefinitions, lastRecordedDay int64) error {
-	for _, t := range defs.List() {
-		if int64(t.StartDay) <= lastRecordedDay {
-			return ErrInvalidTypeConfig.Wrapf("distribution type %q starts on %s, not after %s, the last day before the first block",
-				t.Id, DateFromDay(t.StartDay), DateFromDay(uint32(max(lastRecordedDay, 0))))
+// Contains reports whether day has a snapshot.
+func (r SnapshotRun) Contains(day uint32) bool {
+	return r.Any && day >= r.Oldest && day <= r.Newest
+}
+
+// CheckStartDaysCovered is the start-up rule for a first date in the past
+// (D-135): a type whose start day is on or before yesterday, the last date
+// that has ended, needs a snapshot for every date from its start day to
+// yesterday. It checks the types in check. A date counts as covered when it
+// has a snapshot, or when the block about to run will record it correctly:
+//
+//   - with snapshots, every date after the newest: no block has run in a day
+//     after the newest's next day, or it would have recorded that day, so the
+//     previous block is the last before each of those midnights, as after a
+//     halt (D-5);
+//   - with none, every date from the earliest of seen, the start days of the
+//     types the module has already seen as its stored state records give
+//     them: the previous block recorded from that day had it ended, so no
+//     block has run in a day after it.
+//
+// seen must come from the stored records, not from code: they hold the
+// start days the previous block ran with, while code may have moved one.
+// For a type without distributions that is last_finalized_day + 1; for a
+// type with distributions it is its coded start day, which the start-up
+// checks pin to its first distribution (CheckTypesAgainstState).
+//
+// Since snapshots are one unbroken run, a type is covered when its start day
+// is not before the oldest snapshot, or, with no snapshots, not before the
+// earliest of seen. A type whose first date is earlier needs the missing
+// snapshots seeded, by genesis or by its upgrade's handler
+// (Keeper.SeedSnapshots), or the node does not start.
+//
+// InitGenesis applies it with the genesis block's yesterday. BeginBlock
+// applies it in every block, before it records, to the types new in code
+// and to each type with a state record and no distributions whose coded
+// start day differs from its stored one, which it treats as new; the types
+// it has seen with an unchanged start day are not checked again. Genesis
+// validation applies it to every type in code with the newest snapshot as
+// yesterday, the last date it knows has ended.
+func CheckStartDaysCovered(check []DistributionType, seen []uint32, snaps SnapshotRun, yesterday int64) error {
+	earliestSeen, anySeen := uint32(0), false
+	for _, d := range seen {
+		if !anySeen || d < earliestSeen {
+			earliestSeen, anySeen = d, true
+		}
+	}
+	for _, t := range check {
+		if int64(t.StartDay) > yesterday {
+			continue
+		}
+		var covered bool
+		switch {
+		case snaps.Any:
+			covered = t.StartDay >= snaps.Oldest
+		default:
+			covered = anySeen && t.StartDay >= earliestSeen
+		}
+		if !covered {
+			return ErrInvalidTypeConfig.Wrapf("distribution type %q starts on %s, which has ended, and not every date from it to %s has a snapshot; seed the missing snapshots or start it later",
+				t.Id, DateFromDay(t.StartDay), DateFromDay(uint32(yesterday)))
 		}
 	}
 	return nil

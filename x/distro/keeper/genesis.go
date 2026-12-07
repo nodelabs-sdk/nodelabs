@@ -2,9 +2,10 @@ package keeper
 
 import (
 	"context"
-	"errors"
 
 	"cosmossdk.io/collections"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -12,22 +13,21 @@ import (
 // InitGenesis imports the state after validating it against the network's
 // coded types (ValidateWithTypes), then runs the start-up checks
 // (runStartupChecks) and creates the state record of every defined type the
-// genesis has none for (addTypeStates). A genesis that has not run a block yet (no
-// last_snapshot_day) is checked against the block time: the first block
-// records nothing before the day it runs in, so a type starting earlier
-// would never get its start-day distribution.
+// genesis has none for (addTypeStates), which applies the rule on a first
+// date that has ended (types.CheckStartDaysCovered) with the genesis block's
+// yesterday. Each imported snapshot emits EventSnapshotSeeded.
+//
+// With no snapshots, a type whose first date has ended is accepted when it
+// starts on or after the earliest start day of the genesis's type states,
+// and the next block records its dates at the height before it. That is the
+// export of a chain whose last block ran before any snapshot was due,
+// restarted after a first date: no block ran after that date ended, so the
+// exported state is the state at each of those midnights. A genesis written
+// by hand with type states has the same shape and is accepted the same way;
+// without type states such a type is refused.
 func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := gs.ValidateWithTypes(k.defs); err != nil {
 		return err
-	}
-	if gs.LastSnapshotDay == nil {
-		last, err := k.lastSnapshotDay(ctx)
-		if err != nil {
-			return err
-		}
-		if err := types.CheckStartDaysAfter(k.defs, last); err != nil {
-			return err
-		}
 	}
 	if err := k.Params.Set(ctx, gs.Params); err != nil {
 		return err
@@ -56,20 +56,12 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := k.Grants.Init(ctx, gs.Grants); err != nil {
 		return err
 	}
-	if gs.LastBlock != nil {
-		if err := k.LastBlock.Set(ctx, *gs.LastBlock); err != nil {
-			return err
-		}
-	}
-	if gs.LastSnapshotDay != nil {
-		if err := k.LastSnapshotDay.Set(ctx, *gs.LastSnapshotDay); err != nil {
-			return err
-		}
-	}
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	for _, s := range gs.Snapshots {
 		if err := k.Snapshots.Set(ctx, s.Day, s); err != nil {
 			return err
 		}
+		emitSnapshotSeeded(sdkCtx, s)
 	}
 	for _, d := range gs.Distributions {
 		if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
@@ -87,8 +79,8 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 			return err
 		}
 	}
-	for _, r := range gs.RootSummaries {
-		if err := k.RootSummaries.Set(ctx, collections.Join4(r.DistributionType, r.Day, r.Round, r.Root), r); err != nil {
+	for _, r := range gs.VotedRoots {
+		if err := k.VotedRoots.Set(ctx, collections.Join4(r.DistributionType, r.Day, r.Round, r.Root), r); err != nil {
 			return err
 		}
 	}
@@ -152,16 +144,6 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	if gs.AlgorithmVersions, err = values(ctx, k.AlgorithmVersions); err != nil {
 		return nil, err
 	}
-	if lb, err := k.LastBlock.Get(ctx); err == nil {
-		gs.LastBlock = &lb
-	} else if !errors.Is(err, collections.ErrNotFound) {
-		return nil, err
-	}
-	if d, err := k.LastSnapshotDay.Get(ctx); err == nil {
-		gs.LastSnapshotDay = &d
-	} else if !errors.Is(err, collections.ErrNotFound) {
-		return nil, err
-	}
 	if gs.Snapshots, err = values(ctx, k.Snapshots); err != nil {
 		return nil, err
 	}
@@ -174,7 +156,7 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	if gs.Votes, err = values(ctx, k.Votes); err != nil {
 		return nil, err
 	}
-	if gs.RootSummaries, err = values(ctx, k.RootSummaries); err != nil {
+	if gs.VotedRoots, err = values(ctx, k.VotedRoots); err != nil {
 		return nil, err
 	}
 	if gs.VoteCounters, err = values(ctx, k.VoteCounters); err != nil {

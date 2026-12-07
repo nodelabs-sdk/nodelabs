@@ -215,22 +215,22 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 		require.Zero(t, r.Code, r.Log)
 	}
 	root := f.vote(t, s.validators[0], voteDate, "R").Root
-	approveAfter := f.distribution(t, "network", voteDate).ApproveAfter
-	f.blockAt(t, approveAfter)
+	tallyAt := f.distribution(t, "network", voteDate).NextTallyTime
+	f.blockAt(t, tallyAt)
 	rec, ok := f.tallyRecord(t, voteDate)
 	require.True(t, ok)
 	require.False(t, rec.Approved)
-	require.Equal(t, uint64(5), rec.Eligible.Trusted)
+	require.Equal(t, uint64(5), rec.TrustedMemberCount)
 	totalPower, err := f.app.StakingKeeper.GetLastTotalPower(f.queryCtx())
 	require.NoError(t, err)
-	require.Equal(t, totalPower.String(), rec.Eligible.ValidatorPower.String())
+	require.Equal(t, totalPower.String(), rec.EligibleValidatorPower.String())
 	licenseTotal, err := f.app.LicenseKeeper.GetTotalCappedVoteWeight(f.queryCtx())
 	require.NoError(t, err)
-	require.Equal(t, licenseTotal, rec.Eligible.LicenseUnits.Uint64())
+	require.Equal(t, licenseTotal, rec.EligibleLicenseWeight.Uint64())
 	rt := f.rootTally(t, voteDate, root)
-	require.Equal(t, uint64(4), rt.Trusted)
+	require.Equal(t, uint64(4), rt.TrustedVotes)
 	require.Equal(t, "92", rt.ValidatorPower.String())
-	require.Equal(t, "40", rt.LicenseUnits.String())
+	require.Equal(t, "40", rt.LicenseWeight.String())
 
 	// Blue is licensed, activates a node and authorises it, and votes.
 	ctx = f.uncachedCtx()
@@ -243,17 +243,17 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 	res = f.zeroFee(t, agent, f.vote(t, s.blue, voteDate, "R"))
 	require.Zero(t, res.Code, res.Log)
 
-	f.blockAt(t, f.distribution(t, "network", voteDate).ApproveAfter)
+	f.blockAt(t, f.distribution(t, "network", voteDate).NextTallyTime)
 	d := f.distribution(t, "network", voteDate)
 	require.Equal(t, distrotypes.StatusApproved, d.Status)
-	require.Equal(t, root, d.Root)
 	rt = f.rootTally(t, voteDate, root)
-	require.Equal(t, uint64(5), rt.Trusted)
+	require.Equal(t, uint64(5), rt.TrustedVotes)
 	require.Equal(t, "98", rt.ValidatorPower.String())
-	require.Equal(t, "41", rt.LicenseUnits.String())
+	require.Equal(t, "41", rt.LicenseWeight.String())
 	r, err := f.app.DistroKeeper.DistributionRounds.Get(f.queryCtx(), collections.Join3("network", d.Day, d.Round))
 	require.NoError(t, err)
-	require.ElementsMatch(t, members, r.TrustedVoted)
+	require.Equal(t, root, r.ApprovedRoot)
+	require.ElementsMatch(t, members, r.ApprovedTally.TrustedVoters)
 }
 
 // testStakeholdersMatchGovernance: with the stakeholder group enabled, the
@@ -295,7 +295,7 @@ func testStakeholdersMatchGovernance(t *testing.T, f *appFixture, s *tallyState)
 			require.Zero(t, res.Code, res.Log)
 		}
 	}
-	f.blockAt(t, f.distribution(t, "network", date).ApproveAfter)
+	f.blockAt(t, f.distribution(t, "network", date).NextTallyTime)
 	rec, ok := f.tallyRecord(t, date)
 	require.True(t, ok)
 	x := f.rootTally(t, date, f.vote(t, v1, date, "X").Root)
@@ -305,7 +305,7 @@ func testStakeholdersMatchGovernance(t *testing.T, f *appFixture, s *tallyState)
 	ctx, _ = f.uncachedCtx().CacheContext()
 	bonded, err := f.app.StakingKeeper.TotalBondedTokens(ctx)
 	require.NoError(t, err)
-	require.Equal(t, bonded.String(), rec.Eligible.Stake.String())
+	require.Equal(t, bonded.String(), rec.EligibleStake.String())
 	proposal, err := f.app.GovKeeper.SubmitProposal(ctx, nil, "", "compare", "the same split", f.operator.addr, false)
 	require.NoError(t, err)
 	require.NoError(t, f.app.GovKeeper.ActivateVotingPeriod(ctx, proposal))

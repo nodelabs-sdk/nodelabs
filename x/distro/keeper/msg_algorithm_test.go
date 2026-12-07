@@ -30,8 +30,8 @@ func tscRule(share string) limits.Rule {
 }
 
 // configured returns a fixture with params configured, base_decimals 18,
-// version 1 from 2026-11-01 and its first block run on 2026-11-14, so
-// LastSnapshotDay is 2026-11-13. No type is defined. The limit rules give
+// version 1 from 2026-11-01 and its first block run on 2026-11-14, so the
+// last date that has ended is 2026-11-13. No type is defined. The limit rules give
 // network TSC's 0.8 share and staking its 0.2; any other type gets the
 // fixture's default rule.
 func configured(t *testing.T) *keepertest.Fixture {
@@ -64,12 +64,12 @@ func TestRegisterAlgorithmVersion(t *testing.T) {
 		return &types.MsgRegisterAlgorithmVersion{Authority: f.Authority, Version: v, Precision: precision, ActivationDay: activation,
 			ChangeDescription: "c", ChangeUri: "ipfs://x", ChangeHash: []byte{1}, ReleaseHash: []byte{0xab, 0xcd}, TestVectorRoots: [][]byte{{2}}}
 	}
-	// An activation day already recorded is refused. Version 1 activates on
-	// 2026-11-01, so only the recorded-day rule (last recorded 2026-11-13)
-	// can refuse 2026-11-13.
+	// An activation day that has ended is refused. Version 1 activates on
+	// 2026-11-01, so only the ended-day rule (the last date that has ended
+	// is 2026-11-13) can refuse 2026-11-13.
 	_, err := ms.RegisterAlgorithmVersion(f.Ctx, msg(2, 8, "2026-11-13"))
 	requireRegistered(t, err, types.ErrInvalidActivationDay)
-	require.ErrorContains(t, err, "activation_day 2026-11-13 is not after the last recorded day 2026-11-13")
+	require.ErrorContains(t, err, "activation_day 2026-11-13 is not after the last date that has ended, 2026-11-13")
 
 	ctx := f.Ctx.WithEventManager(sdk.NewEventManager()).WithBlockHeight(123)
 	_, err = ms.RegisterAlgorithmVersion(ctx, msg(2, 8, "2026-11-20"))

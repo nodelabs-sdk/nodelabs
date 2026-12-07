@@ -20,7 +20,7 @@ import (
 func (k Keeper) CheckInvariants(ctx context.Context) error {
 	return errors.Join(
 		k.CheckVotingIndexes(ctx),
-		k.CheckVotingKeys(ctx),
+		k.CheckRecordKeys(ctx),
 		k.CheckVotingRecords(ctx),
 	)
 }
@@ -110,31 +110,61 @@ func compareKeySet[K any](ctx context.Context, what string, ks collections.KeySe
 	return errs, nil
 }
 
-// CheckVotingKeys checks that each grant, vote, root summary, counter, root
-// tally, tally record and round record is stored under the key its own
-// fields give. Export writes the records only,
-// so a record under the wrong key would change on export and import.
-func (k Keeper) CheckVotingKeys(ctx context.Context) error {
+// CheckRecordKeys checks that each type state, snapshot, distribution,
+// grant, vote, voted root, counter, root tally, tally record and round
+// record is stored under the key its own fields give, and that each voted
+// root's summary and rewards roots join to its root. Export writes the
+// records only, so a record under the wrong key would change on export and
+// import; a tally neither counts such a vote nor approves such a root, and
+// reports each with EventRecordMismatch (ErrRecordMismatch here).
+func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 	var errs []error
+	mismatch := func(format string, args ...any) {
+		errs = append(errs, types.ErrRecordMismatch.Wrapf(format, args...))
+	}
+	if err := k.DistributionTypeStates.Walk(ctx, nil, func(id string, s types.DistributionTypeState) (bool, error) {
+		if s.DistributionType != id {
+			mismatch("type state of %s is stored under %s", s.DistributionType, id)
+		}
+		return false, nil
+	}); err != nil {
+		return err
+	}
+	if err := k.Snapshots.Walk(ctx, nil, func(day uint32, s types.Snapshot) (bool, error) {
+		if s.Day != day {
+			mismatch("snapshot of %d is stored under %d", s.Day, day)
+		}
+		return false, nil
+	}); err != nil {
+		return err
+	}
+	if err := k.Distributions.Walk(ctx, nil, func(key collections.Pair[string, uint32], d types.Distribution) (bool, error) {
+		if d.DistributionType != key.K1() || d.Day != key.K2() {
+			mismatch("distribution %s/%d is stored under %s/%d", d.DistributionType, d.Day, key.K1(), key.K2())
+		}
+		return false, nil
+	}); err != nil {
+		return err
+	}
 	if err := k.VotingAgentGrants.Walk(ctx, nil, func(id uint64, g types.VotingAgentGrant) (bool, error) {
 		if g.GrantId != id {
-			errs = append(errs, fmt.Errorf("grant %d is stored under id %d", g.GrantId, id))
+			mismatch("grant %d is stored under id %d", g.GrantId, id)
 		}
 		return false, nil
 	}); err != nil {
 		return err
 	}
 	if err := k.Votes.Walk(ctx, nil, func(key collections.Triple[string, uint32, string], v types.Vote) (bool, error) {
-		if v.DistributionType != key.K1() || v.Day != key.K2() || v.Operator != key.K3() {
-			errs = append(errs, fmt.Errorf("vote of %s on %s/%d is stored under %s/%d/%s", v.Operator, v.DistributionType, v.Day, key.K1(), key.K2(), key.K3()))
+		if fields := voteKeyMismatch(key, v); fields != "" {
+			mismatch("vote of %s on %s/%d is stored under %s/%d/%s (%s)", v.Operator, v.DistributionType, v.Day, key.K1(), key.K2(), key.K3(), fields)
 		}
 		return false, nil
 	}); err != nil {
 		return err
 	}
-	if err := k.RootSummaries.Walk(ctx, nil, func(key collections.Quad[string, uint32, uint32, []byte], s types.RootSummary) (bool, error) {
-		if s.DistributionType != key.K1() || s.Day != key.K2() || s.Round != key.K3() || !bytes.Equal(s.Root, key.K4()) {
-			errs = append(errs, fmt.Errorf("root summary of %s/%d round %d is stored under %s/%d round %d", s.DistributionType, s.Day, s.Round, key.K1(), key.K2(), key.K3()))
+	if err := k.VotedRoots.Walk(ctx, nil, func(key collections.Quad[string, uint32, uint32, []byte], r types.VotedRoot) (bool, error) {
+		if fields := types.VotedRootMismatch(key.K1(), key.K2(), key.K3(), key.K4(), r); fields != "" {
+			mismatch("voted root %s does not match its key (%s)", votedRootKeyString(key), fields)
 		}
 		return false, nil
 	}); err != nil {
@@ -142,7 +172,7 @@ func (k Keeper) CheckVotingKeys(ctx context.Context) error {
 	}
 	if err := k.VoteCounters.Walk(ctx, nil, func(key collections.Quad[string, uint32, uint32, string], c types.VoteCounter) (bool, error) {
 		if c.DistributionType != key.K1() || c.Day != key.K2() || c.Round != key.K3() || c.Agent != key.K4() {
-			errs = append(errs, fmt.Errorf("vote counter of %s on %s/%d round %d is stored under %s/%d round %d %s", c.Agent, c.DistributionType, c.Day, c.Round, key.K1(), key.K2(), key.K3(), key.K4()))
+			mismatch("vote counter of %s on %s/%d round %d is stored under %s/%d round %d %s", c.Agent, c.DistributionType, c.Day, c.Round, key.K1(), key.K2(), key.K3(), key.K4())
 		}
 		return false, nil
 	}); err != nil {
@@ -150,7 +180,7 @@ func (k Keeper) CheckVotingKeys(ctx context.Context) error {
 	}
 	if err := k.RootTallies.Walk(ctx, nil, func(key collections.Quad[string, uint32, uint32, []byte], t types.RootTally) (bool, error) {
 		if t.DistributionType != key.K1() || t.Day != key.K2() || t.Round != key.K3() || !bytes.Equal(t.Root, key.K4()) {
-			errs = append(errs, fmt.Errorf("root tally of %s/%d round %d is stored under %s/%d round %d", t.DistributionType, t.Day, t.Round, key.K1(), key.K2(), key.K3()))
+			mismatch("root tally of %s/%d round %d is stored under %s/%d round %d", t.DistributionType, t.Day, t.Round, key.K1(), key.K2(), key.K3())
 		}
 		return false, nil
 	}); err != nil {
@@ -158,7 +188,7 @@ func (k Keeper) CheckVotingKeys(ctx context.Context) error {
 	}
 	if err := k.TallyRecords.Walk(ctx, nil, func(key collections.Triple[string, uint32, uint32], r types.TallyRecord) (bool, error) {
 		if r.DistributionType != key.K1() || r.Day != key.K2() || r.Round != key.K3() {
-			errs = append(errs, fmt.Errorf("tally record of %s/%d round %d is stored under %s/%d round %d", r.DistributionType, r.Day, r.Round, key.K1(), key.K2(), key.K3()))
+			mismatch("tally record of %s/%d round %d is stored under %s/%d round %d", r.DistributionType, r.Day, r.Round, key.K1(), key.K2(), key.K3())
 		}
 		return false, nil
 	}); err != nil {
@@ -166,7 +196,7 @@ func (k Keeper) CheckVotingKeys(ctx context.Context) error {
 	}
 	if err := k.DistributionRounds.Walk(ctx, nil, func(key collections.Triple[string, uint32, uint32], r types.DistributionRound) (bool, error) {
 		if r.DistributionType != key.K1() || r.Day != key.K2() || r.Round != key.K3() {
-			errs = append(errs, fmt.Errorf("round record of %s/%d round %d is stored under %s/%d round %d", r.DistributionType, r.Day, r.Round, key.K1(), key.K2(), key.K3()))
+			mismatch("round record of %s/%d round %d is stored under %s/%d round %d", r.DistributionType, r.Day, r.Round, key.K1(), key.K2(), key.K3())
 		}
 		return false, nil
 	}); err != nil {
@@ -177,8 +207,8 @@ func (k Keeper) CheckVotingKeys(ctx context.Context) error {
 
 // CheckVotingRecords exports the state and validates it as genesis, with
 // the network's coded types, as InitGenesis would (ValidateWithTypes): the
-// state agrees with the types in code, every vote has its root summary,
-// every vote, summary, counter, root tally and tally record is on a VOTING
+// state agrees with the types in code, every vote has its voted root,
+// every vote, voted root, counter, root tally and tally record is on a VOTING
 // or APPROVED distribution in its current round, every vote names a grant
 // of its operator to its agent, each summary names reward types usable on
 // its date and is within the allocation and limits, the settings meet the

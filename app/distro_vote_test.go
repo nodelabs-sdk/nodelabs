@@ -59,7 +59,7 @@ func (f *appFixture) snapshotHeight(t *testing.T, date string) int64 {
 	t.Helper()
 	s, err := f.app.DistroKeeper.Snapshots.Get(f.queryCtx(), dayOf(t, date))
 	require.NoError(t, err)
-	return s.SnapshotHeight
+	return s.Height
 }
 
 // appVoter is an operator with a key, holding licenses, with one node
@@ -340,7 +340,7 @@ func testWaitingStaleAndWrongRoundRejected(t *testing.T, f *appFixture) {
 		d := base
 		d.Day, d.Status = dayOf(t, date), status
 		require.NoError(t, f.app.DistroKeeper.Distributions.Set(ctx, collections.Join("network", d.Day), d))
-		require.NoError(t, f.app.DistroKeeper.Snapshots.Set(ctx, d.Day, distrotypes.Snapshot{Day: d.Day, Date: date, SnapshotHeight: 1, SnapshotTime: f.time}))
+		require.NoError(t, f.app.DistroKeeper.Snapshots.Set(ctx, d.Day, distrotypes.Snapshot{Day: d.Day, Height: 1}))
 	}
 	f.nextBlock(t)
 	defer func() {
@@ -494,7 +494,9 @@ func testScenarioSeveralDatesVoting(t *testing.T, f *appFixture) {
 	f.nextBlock(t)
 	approved := f.distribution(t, "network", voteDate)
 	require.Equal(t, distrotypes.StatusApproved, approved.Status)
-	require.Equal(t, f.vote(t, big, voteDate, "gas-b").Root, approved.Root)
+	round, err := f.app.DistroKeeper.DistributionRounds.Get(f.queryCtx(), collections.Join3("network", approved.Day, approved.Round))
+	require.NoError(t, err)
+	require.Equal(t, f.vote(t, big, voteDate, "gas-b").Root, round.ApprovedRoot)
 	for _, date := range dates {
 		d := f.distribution(t, "network", date)
 		require.Equal(t, distrotypes.StatusVoting, d.Status, date)
@@ -513,7 +515,7 @@ func testScenarioSeveralDatesVoting(t *testing.T, f *appFixture) {
 }
 
 // testDistroGenesisExportImport: the app's export of the distro genesis,
-// with voting agents, votes, root summaries, counters, tallies and an
+// with voting agents, votes, voted roots, counters, tallies and an
 // approved date, imported into
 // emptied stores, exports identically.
 func testDistroGenesisExportImport(t *testing.T, f *appFixture) {
@@ -524,7 +526,7 @@ func testDistroGenesisExportImport(t *testing.T, f *appFixture) {
 	f.app.AppCodec().MustUnmarshalJSON(exported[distrotypes.ModuleName], &gs)
 	require.NotEmpty(t, gs.VotingAgentGrants)
 	require.NotEmpty(t, gs.Votes)
-	require.NotEmpty(t, gs.RootSummaries)
+	require.NotEmpty(t, gs.VotedRoots)
 	require.NotEmpty(t, gs.VoteCounters)
 	require.NotEmpty(t, gs.RootTallies)
 	require.NotEmpty(t, gs.TallyRecords)

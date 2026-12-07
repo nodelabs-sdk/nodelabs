@@ -263,16 +263,18 @@ func checkBeginBlockPosition(t *testing.T, place func(others []string) []string)
 	d := c.distribution(t, "2026-11-14")
 	require.Equal(t, distrotypes.StatusVoting, d.Status)
 	require.Equal(t, uint32(1), d.Round)
-	require.Equal(t, int64(3), d.OpenedHeight)
+	r, err := c.app.DistroKeeper.DistributionRounds.Get(c.queryCtx(), collections.Join3("network", d.Day, uint32(1)))
+	require.NoError(t, err)
+	require.Equal(t, int64(3), r.OpenedHeight)
 	snap, err := c.app.DistroKeeper.Snapshots.Get(c.queryCtx(), dayOf(t, "2026-11-14"))
 	require.NoError(t, err)
-	require.Equal(t, int64(2), snap.SnapshotHeight)
+	require.Equal(t, int64(2), snap.Height)
 	// The example rules' network figure for a cycle-1 day.
 	require.Equal(t, "5749486652970000000000", d.Allocation.String())
 }
 
 // An upgrade block that is the first after midnight records the snapshot,
-// with the previous block's height and time, and creates and opens the new
+// the previous block's height, and creates and opens the new
 // date, with no call from the upgrade handler (D-8). This app registers no
 // upgrade handlers, so the test registers one: a migration that changes the
 // voting period, which the module's BeginBlock, running after it, uses.
@@ -307,13 +309,15 @@ func TestUpgradeAtFirstBlockAfterMidnight(t *testing.T) {
 	require.Equal(t, c.height, done)
 	snap, err := c.app.DistroKeeper.Snapshots.Get(c.queryCtx(), dayOf(t, "2026-11-14"))
 	require.NoError(t, err)
-	require.Equal(t, c.height-1, snap.SnapshotHeight)
-	require.Equal(t, last, snap.SnapshotTime)
+	require.Equal(t, c.height-1, snap.Height)
 	d := c.distribution(t, "2026-11-14")
 	require.Equal(t, distrotypes.StatusVoting, d.Status)
-	require.Equal(t, c.height, d.OpenedHeight)
+	r, err := c.app.DistroKeeper.DistributionRounds.Get(c.queryCtx(), collections.Join3("network", d.Day, uint32(1)))
+	require.NoError(t, err)
+	require.Equal(t, c.height, r.OpenedHeight)
+	require.Equal(t, at, r.OpenedTime)
 	// MAX(Nov 15 00:00 + 1 h, now + 1 h − 10 min): the migrated period.
-	require.Equal(t, time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC), d.ApproveAfter)
+	require.Equal(t, time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC), d.NextTallyTime)
 	require.Equal(t, 1, countEvents(events, distrotypes.EventTypeSnapshotRecorded))
 	require.Equal(t, 2, countEvents(events, distrotypes.EventTypeDistributionCreated), "network and staking")
 	require.Equal(t, 2, countEvents(events, distrotypes.EventTypeDistributionOpened), "network and staking")
@@ -387,7 +391,6 @@ func TestDistroV2UpgradeAddsInertModule(t *testing.T) {
 	require.Empty(t, gs.Params.Owner)
 	require.Len(t, gs.TypeStates, 2)
 	require.Empty(t, gs.Distributions)
-	require.Equal(t, dayOf(t, "2026-12-01"), gs.LastSnapshotDay.Day)
 	require.Empty(t, gs.Snapshots)
 }
 

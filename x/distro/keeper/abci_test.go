@@ -61,11 +61,11 @@ func tscRules(f *keepertest.Fixture) {
 
 // lifecycle returns a fixture configured as TSC is: base_decimals 18,
 // version 1 at precision 8 from 2026-10-01, and the network (0.80) and
-// staking (0.20) types from 2026-11-01. No block has run. Genesis runs at
-// time zero, so a test may run its first block on any day; the dates
-// before that day are never created.
+// staking (0.20) types from 2026-11-14, the day most tests run their first
+// block on. No block has run; genesis runs at time zero. A first block on a
+// later day records the dates from the start day as after a halt.
 func lifecycle(t *testing.T) *keepertest.Fixture {
-	return lifecycleFrom(t, "2026-11-01")
+	return lifecycleFrom(t, "2026-11-14")
 }
 
 // lifecycleTypes is lifecycle's network and staking types, starting on
@@ -156,33 +156,71 @@ func countDistributions(t *testing.T, f *keepertest.Fixture) int {
 	return n
 }
 
+// roundOf returns a distribution's round record.
+func roundOf(t testing.TB, f *keepertest.Fixture, typ, date string, round uint32) types.DistributionRound {
+	t.Helper()
+	r, err := f.Keeper.DistributionRounds.Get(f.Ctx, collections.Join3(typ, day(t, date), round))
+	require.NoError(t, err)
+	return r
+}
+
+// setApprovedDate writes a date approved (or later) in round 1 at approved,
+// with its round record, as a tally or a later stage would.
+func setApprovedDate(t *testing.T, f *keepertest.Fixture, typ, date string, status types.DistributionStatus, approved time.Time) {
+	t.Helper()
+	d := day(t, date)
+	setDistribution(t, f, types.Distribution{DistributionType: typ, Day: d, Status: status, Round: 1,
+		Allocation: math.ZeroInt(), AmountClaimed: math.ZeroInt()})
+	require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, collections.Join3(typ, d, uint32(1)), types.DistributionRound{
+		DistributionType: typ, Day: d, Round: 1, OpenedHeight: 1, OpenedTime: types.StartOfDay(d + 1),
+		ApprovedRoot: make([]byte, 32), ApprovedHeight: 2, ApprovedTime: approved,
+	}))
+}
+
 // setDistribution writes a distribution as a later stage would.
 func setDistribution(t *testing.T, f *keepertest.Fixture, d types.Distribution) {
 	t.Helper()
 	require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, collections.Join(d.DistributionType, d.Day), d))
 }
 
-// The module's first block sets LastSnapshotDay to the day before its own and
-// records nothing earlier.
-func TestFirstBlockDoesNotBackfill(t *testing.T) {
+// A first block on the types' start day records nothing: no date of any
+// type has ended.
+func TestFirstBlockOnStartDayRecordsNothing(t *testing.T) {
 	f := lifecycle(t)
-	block(t, f, 9_390_000, at(t, "2026-11-14T10:00:00Z"))
-	last, err := f.Keeper.LastSnapshotDay.Get(f.Ctx)
-	require.NoError(t, err)
-	require.Equal(t, day(t, "2026-11-13"), last.Day)
-	has, err := f.Keeper.Snapshots.Has(f.Ctx, day(t, "2026-11-13"))
-	require.NoError(t, err)
-	require.False(t, has)
+	ctx := block(t, f, 9_390_000, at(t, "2026-11-14T10:00:00Z"))
+	require.Empty(t, ctx.EventManager().Events())
+	n := 0
+	require.NoError(t, f.Keeper.Snapshots.Walk(f.Ctx, nil, func(uint32, types.Snapshot) (bool, error) { n++; return false, nil }))
+	require.Zero(t, n)
 	require.Zero(t, countDistributions(t, f))
-	lb, err := f.Keeper.LastBlock.Get(f.Ctx)
-	require.NoError(t, err)
-	require.Equal(t, types.LastBlock{Height: 9_390_000, Time: at(t, "2026-11-14T10:00:00Z")}, lb)
 }
 
-// A normal midnight records the previous block's height and time and
-// creates each type's distribution WAITING at round 0 with its allocation;
-// the walk then opens it in the same block at round 1, with approve_after
-// from the three terms (D-117, D-118).
+// A first block days after the start day (genesis earlier, the chain started
+// late) is a halt across those midnights: every date from the earliest start
+// day is recorded at the previous height, and each type's backlog is created
+// and opened in date order, none tallied in the block.
+func TestFirstBlockAfterStartDayRecordsBacklogInOrder(t *testing.T) {
+	f := lifecycleFrom(t, "2026-11-11")
+	ctx := block(t, f, 50, at(t, "2026-11-14T10:00:00Z"))
+	for _, date := range []string{"2026-11-11", "2026-11-12", "2026-11-13"} {
+		require.Equal(t, types.Snapshot{Day: day(t, date), Height: 49}, snapshotOf(t, f, date))
+	}
+	opened := eventsOf(ctx, types.EventTypeDistributionOpened)
+	require.Len(t, opened, 6)
+	var got []string
+	for _, e := range opened {
+		got = append(got, attr(t, e, types.AttributeKeyDistributionType)+" "+attr(t, e, types.AttributeKeyDay))
+	}
+	require.Equal(t, []string{"network 2026-11-11", "network 2026-11-12", "network 2026-11-13",
+		"staking 2026-11-11", "staking 2026-11-12", "staking 2026-11-13"}, got)
+	require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun))
+}
+
+// A normal midnight records the previous block's height as the date's
+// snapshot and creates each type's distribution WAITING at round 0 with its
+// allocation; the walk then opens it in the same block at round 1, with
+// next_tally_time from the three terms, and writes its round record (D-117,
+// D-118).
 func TestNewDateCreatedWaitingOpensSameBlock(t *testing.T) {
 	f := lifecycle(t)
 	block(t, f, 9_399_999, at(t, "2026-11-14T23:59:52Z"))
@@ -190,13 +228,11 @@ func TestNewDateCreatedWaitingOpensSameBlock(t *testing.T) {
 	ctx := block(t, f, 9_400_001, at(t, "2026-11-15T00:00:02Z"))
 
 	snap := snapshotOf(t, f, "2026-11-14")
-	require.Equal(t, types.Snapshot{Day: day(t, "2026-11-14"), Date: "2026-11-14", SnapshotHeight: 9_400_000,
-		SnapshotTime: at(t, "2026-11-14T23:59:57Z")}, snap)
+	require.Equal(t, types.Snapshot{Day: day(t, "2026-11-14"), Height: 9_400_000}, snap)
 	recorded := eventsOf(ctx, types.EventTypeSnapshotRecorded)
 	require.Len(t, recorded, 1)
 	require.Equal(t, "2026-11-14", attr(t, recorded[0], types.AttributeKeyDay))
 	require.Equal(t, "9400000", attr(t, recorded[0], types.AttributeKeySnapshotHeight))
-	require.Equal(t, "2026-11-14T23:59:57Z", attr(t, recorded[0], types.AttributeKeySnapshotTime))
 
 	// Created WAITING at round 0...
 	created := eventsOf(ctx, types.EventTypeDistributionCreated)
@@ -211,7 +247,7 @@ func TestNewDateCreatedWaitingOpensSameBlock(t *testing.T) {
 	require.Len(t, opened, 2)
 	require.Equal(t, "network", attr(t, opened[0], types.AttributeKeyDistributionType))
 	require.Equal(t, "1", attr(t, opened[0], types.AttributeKeyRound))
-	require.Equal(t, "2026-11-18T00:00:00Z", attr(t, opened[0], types.AttributeKeyApproveAfter))
+	require.Equal(t, "2026-11-18T00:00:00Z", attr(t, opened[0], types.AttributeKeyNextTallyTime))
 	var order []string
 	for _, e := range ctx.EventManager().Events() {
 		order = append(order, e.Type)
@@ -223,20 +259,15 @@ func TestNewDateCreatedWaitingOpensSameBlock(t *testing.T) {
 		d := distributionOf(t, f, typ, "2026-11-14")
 		require.Equal(t, types.StatusVoting, d.Status)
 		require.Equal(t, uint32(1), d.Round)
-		require.Equal(t, int64(9_400_001), d.OpenedHeight)
-		require.Equal(t, at(t, "2026-11-15T00:00:02Z"), d.OpenedTime)
+		require.Equal(t, types.DistributionRound{DistributionType: typ, Day: d.Day, Round: 1,
+			OpenedHeight: 9_400_001, OpenedTime: at(t, "2026-11-15T00:00:02Z")}, roundOf(t, f, typ, "2026-11-14", 1))
 		// MAX(Nov 18 00:00:00, Nov 15 00:00:02 + 72 h − 10 min).
-		require.Equal(t, at(t, "2026-11-18T00:00:00Z"), d.ApproveAfter)
-		require.Empty(t, d.StaleCauseChallengeIds)
+		require.Equal(t, at(t, "2026-11-18T00:00:00Z"), d.NextTallyTime)
 		require.False(t, types.IsFinalized(d))
 	}
 	// TSC's cycle-1 allocations, stored on the distribution.
 	require.Equal(t, "5749486652970000000000", distributionOf(t, f, "network", "2026-11-14").Allocation.String())
 	require.Equal(t, "1437371663240000000000", distributionOf(t, f, "staking", "2026-11-14").Allocation.String())
-
-	last, err := f.Keeper.LastSnapshotDay.Get(f.Ctx)
-	require.NoError(t, err)
-	require.Equal(t, day(t, "2026-11-14"), last.Day)
 }
 
 // A block timed exactly 00:00:00 belongs to the new day, and the day before
@@ -250,9 +281,8 @@ func TestBlockAtExactMidnightBelongsToNewDay(t *testing.T) {
 	ctx = block(t, f, 102, at(t, "2026-11-15T00:00:00Z"))
 	require.Len(t, eventsOf(ctx, types.EventTypeSnapshotRecorded), 1)
 	snap := snapshotOf(t, f, "2026-11-14")
-	require.Equal(t, int64(101), snap.SnapshotHeight)
-	require.Equal(t, at(t, "2026-11-14T23:59:59.999999999Z"), snap.SnapshotTime)
-	require.Equal(t, at(t, "2026-11-15T00:00:00Z"), distributionOf(t, f, "network", "2026-11-14").OpenedTime)
+	require.Equal(t, int64(101), snap.Height)
+	require.Equal(t, at(t, "2026-11-15T00:00:00Z"), roundOf(t, f, "network", "2026-11-14", 1).OpenedTime)
 }
 
 // The chain halts across midnight (the halt-across-midnight scenario, here
@@ -261,15 +291,14 @@ func TestBlockAtExactMidnightBelongsToNewDay(t *testing.T) {
 // type, and opens all of them, each with a full voting period from the
 // restart less the margin (D-5, D-12).
 func TestHaltAcrossMidnightBothDatesOpenWithFullPeriod(t *testing.T) {
-	f := lifecycle(t)
+	f := lifecycleFrom(t, "2026-11-05")
 	block(t, f, 9_243_159, at(t, "2026-11-05T22:09:55Z"))
 	block(t, f, 9_243_160, at(t, "2026-11-05T22:10:00Z"))
 	ctx := block(t, f, 9_243_161, at(t, "2026-11-07T09:30:00Z"))
 
 	for _, date := range []string{"2026-11-05", "2026-11-06"} {
 		snap := snapshotOf(t, f, date)
-		require.Equal(t, int64(9_243_160), snap.SnapshotHeight, date)
-		require.Equal(t, at(t, "2026-11-05T22:10:00Z"), snap.SnapshotTime, date)
+		require.Equal(t, int64(9_243_160), snap.Height, date)
 	}
 	require.Len(t, eventsOf(ctx, types.EventTypeSnapshotRecorded), 2)
 	require.Len(t, eventsOf(ctx, types.EventTypeDistributionCreated), 4)
@@ -283,32 +312,32 @@ func TestHaltAcrossMidnightBothDatesOpenWithFullPeriod(t *testing.T) {
 			d := distributionOf(t, f, typ, date)
 			require.Equal(t, types.StatusVoting, d.Status, "%s %s", typ, date)
 			require.Equal(t, uint32(1), d.Round, "%s %s", typ, date)
-			require.Equal(t, restart, d.OpenedTime)
-			require.Equal(t, full, d.ApproveAfter, "%s %s", typ, date)
+			require.Equal(t, restart, roundOf(t, f, typ, date, 1).OpenedTime)
+			require.Equal(t, full, d.NextTallyTime, "%s %s", typ, date)
 		}
 	}
 	// Nov 7 is a normal day: its snapshot is the last block before Nov 8.
 	block(t, f, 9_243_200, at(t, "2026-11-07T23:59:58Z"))
 	block(t, f, 9_243_201, at(t, "2026-11-08T00:00:03Z"))
-	require.Equal(t, int64(9_243_200), snapshotOf(t, f, "2026-11-07").SnapshotHeight)
+	require.Equal(t, int64(9_243_200), snapshotOf(t, f, "2026-11-07").Height)
 }
 
 // With a 24-hour voting period: opened Nov 2 00:01 → Nov 3 00:00; opened
 // 00:15 → Nov 3 00:05; opened Nov 5 09:25 after a halt → Nov 6 09:15. The
 // previous date's approval + approval.min_interval raises it.
-func TestApproveAfterTerms(t *testing.T) {
+func TestNextTallyTimeTerms(t *testing.T) {
 	p := validParams()
 	p.Approval.VotingPeriod = 24 * time.Hour
 	tolerance := types.DefaultConfig().Approval.VotingPeriodTolerance
 	nov1 := day(t, "2026-11-01")
-	require.Equal(t, at(t, "2026-11-03T00:00:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-02T00:01:00Z"), p.Approval, tolerance, nil))
-	require.Equal(t, at(t, "2026-11-03T00:05:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-02T00:15:00Z"), p.Approval, tolerance, nil))
-	require.Equal(t, at(t, "2026-11-06T09:15:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-05T09:25:00Z"), p.Approval, tolerance, nil))
+	require.Equal(t, at(t, "2026-11-03T00:00:00Z"), types.NextTallyTimeAtOpening(nov1, at(t, "2026-11-02T00:01:00Z"), p.Approval, tolerance, nil))
+	require.Equal(t, at(t, "2026-11-03T00:05:00Z"), types.NextTallyTimeAtOpening(nov1, at(t, "2026-11-02T00:15:00Z"), p.Approval, tolerance, nil))
+	require.Equal(t, at(t, "2026-11-06T09:15:00Z"), types.NextTallyTimeAtOpening(nov1, at(t, "2026-11-05T09:25:00Z"), p.Approval, tolerance, nil))
 
 	approved := at(t, "2026-11-02T18:00:00Z")
-	require.Equal(t, at(t, "2026-11-03T06:00:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-02T00:01:00Z"), p.Approval, tolerance, &approved))
+	require.Equal(t, at(t, "2026-11-03T06:00:00Z"), types.NextTallyTimeAtOpening(nov1, at(t, "2026-11-02T00:01:00Z"), p.Approval, tolerance, &approved))
 	early := at(t, "2026-11-01T06:00:00Z")
-	require.Equal(t, at(t, "2026-11-03T00:00:00Z"), types.ApproveAfterAtOpening(nov1, at(t, "2026-11-02T00:01:00Z"), p.Approval, tolerance, &early))
+	require.Equal(t, at(t, "2026-11-03T00:00:00Z"), types.NextTallyTimeAtOpening(nov1, at(t, "2026-11-02T00:01:00Z"), p.Approval, tolerance, &early))
 }
 
 // The catch-up term applies when opening finds the previous date already
@@ -317,8 +346,7 @@ func TestOpeningAfterApprovedPreviousDate(t *testing.T) {
 	f := lifecycle(t)
 	block(t, f, 10, at(t, "2026-11-14T12:00:00Z"))
 	approved := at(t, "2026-11-14T20:00:00Z")
-	setDistribution(t, f, types.Distribution{DistributionType: "network", Day: day(t, "2026-11-13"), Status: types.StatusApproved,
-		Round: 1, ApprovedTime: approved, Allocation: math.ZeroInt(), AmountPaid: math.ZeroInt()})
+	setApprovedDate(t, f, "network", "2026-11-13", types.StatusApproved, approved)
 	p := validParams()
 	p.Approval.VotingPeriod = 1 * time.Hour
 	p.Approval.MinInterval = 168 * time.Hour
@@ -326,9 +354,9 @@ func TestOpeningAfterApprovedPreviousDate(t *testing.T) {
 	require.NoError(t, err)
 
 	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
-	require.Equal(t, approved.Add(168*time.Hour), distributionOf(t, f, "network", "2026-11-14").ApproveAfter)
+	require.Equal(t, approved.Add(168*time.Hour), distributionOf(t, f, "network", "2026-11-14").NextTallyTime)
 	// staking's previous date does not exist.
-	require.Equal(t, at(t, "2026-11-15T01:00:00Z"), distributionOf(t, f, "staking", "2026-11-14").ApproveAfter)
+	require.Equal(t, at(t, "2026-11-15T01:00:00Z"), distributionOf(t, f, "staking", "2026-11-14").NextTallyTime)
 }
 
 // catchupParams sets a one-hour voting period and a 168-hour catch-up
@@ -347,8 +375,7 @@ func TestOpeningAfterFinalizedPreviousDate(t *testing.T) {
 	f := lifecycle(t)
 	block(t, f, 10, at(t, "2026-11-14T12:00:00Z"))
 	approved := at(t, "2026-11-14T20:00:00Z")
-	setDistribution(t, f, types.Distribution{DistributionType: "network", Day: day(t, "2026-11-13"), Status: types.StatusFinalized,
-		Round: 1, ApprovedTime: approved, FinalizedHeight: 9, Allocation: math.ZeroInt(), AmountPaid: math.ZeroInt()})
+	setApprovedDate(t, f, "network", "2026-11-13", types.StatusFinalized, approved)
 	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	s.LastFinalizedDay = day(t, "2026-11-13")
@@ -356,21 +383,22 @@ func TestOpeningAfterFinalizedPreviousDate(t *testing.T) {
 	catchupParams(t, f)
 
 	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
-	require.Equal(t, approved.Add(168*time.Hour), distributionOf(t, f, "network", "2026-11-14").ApproveAfter)
-	require.Equal(t, at(t, "2026-11-15T01:00:00Z"), distributionOf(t, f, "staking", "2026-11-14").ApproveAfter)
+	require.Equal(t, approved.Add(168*time.Hour), distributionOf(t, f, "network", "2026-11-14").NextTallyTime)
+	require.Equal(t, at(t, "2026-11-15T01:00:00Z"), distributionOf(t, f, "staking", "2026-11-14").NextTallyTime)
 }
 
-// The catch-up term counts only for the day before. An approved date in the
-// walk with a gap after it does not raise the next date's approve_after.
+// The catch-up term counts only for the day before. An approved date two
+// days back does not raise next_tally_time; the date between, still
+// VOTING, gives no term.
 func TestOpeningAfterApprovedDateNotTheDayBefore(t *testing.T) {
-	f := lifecycle(t)
+	f := lifecycleFrom(t, "2026-11-12")
 	block(t, f, 10, at(t, "2026-11-14T12:00:00Z"))
-	setDistribution(t, f, types.Distribution{DistributionType: "network", Day: day(t, "2026-11-12"), Status: types.StatusApproved,
-		Round: 1, ApprovedTime: at(t, "2026-11-14T20:00:00Z"), Allocation: math.ZeroInt(), AmountPaid: math.ZeroInt()})
+	require.Equal(t, types.StatusVoting, distributionOf(t, f, "network", "2026-11-13").Status)
+	setApprovedDate(t, f, "network", "2026-11-12", types.StatusApproved, at(t, "2026-11-14T20:00:00Z"))
 	catchupParams(t, f)
 
 	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
-	require.Equal(t, at(t, "2026-11-15T01:00:00Z"), distributionOf(t, f, "network", "2026-11-14").ApproveAfter)
+	require.Equal(t, at(t, "2026-11-15T01:00:00Z"), distributionOf(t, f, "network", "2026-11-14").NextTallyTime)
 }
 
 // BeginBlock run twice in one block records and opens once.
@@ -383,14 +411,14 @@ func TestBeginBlockTwiceInOneBlock(t *testing.T) {
 	require.Len(t, eventsOf(ctx, types.EventTypeSnapshotRecorded), 1)
 	require.Len(t, eventsOf(ctx, types.EventTypeDistributionCreated), 2)
 	require.Len(t, eventsOf(ctx, types.EventTypeDistributionOpened), 2)
-	require.Equal(t, int64(10), snapshotOf(t, f, "2026-11-14").SnapshotHeight)
+	require.Equal(t, int64(10), snapshotOf(t, f, "2026-11-14").Height)
 	require.Equal(t, uint32(1), distributionOf(t, f, "network", "2026-11-14").Round)
 }
 
 // In an upgrade block the migrations run before BeginBlock, and nothing is
-// called first (D-8). The snapshot is still the previous block's height and
-// time; the distributions are created and opened under the migrated
-// settings.
+// called first (D-8). The upgrade block crosses midnight: the snapshot is
+// still the previous block's height; the distributions are created and
+// opened under the migrated settings.
 func TestUpgradeBlockMigrationsBeforeBeginBlock(t *testing.T) {
 	f := lifecycle(t)
 	block(t, f, 10, at(t, "2026-11-14T23:00:00Z"))
@@ -404,48 +432,58 @@ func TestUpgradeBlockMigrationsBeforeBeginBlock(t *testing.T) {
 	require.NoError(t, f.Keeper.BeginBlock(ctx))
 
 	snap := snapshotOf(t, f, "2026-11-14")
-	require.Equal(t, int64(10), snap.SnapshotHeight)
-	require.Equal(t, at(t, "2026-11-14T23:00:00Z"), snap.SnapshotTime)
+	require.Equal(t, int64(10), snap.Height)
 	for _, typ := range []string{"network", "staking"} {
 		d := distributionOf(t, f, typ, "2026-11-14")
 		require.Equal(t, types.StatusVoting, d.Status, typ)
-		require.Equal(t, at(t, "2026-11-16T00:00:00Z"), d.ApproveAfter, typ)
+		require.Equal(t, at(t, "2026-11-16T00:00:00Z"), d.NextTallyTime, typ)
 	}
 }
 
-// A block with nothing to record or open, with dates already voting, emits
-// nothing and writes only LastBlock.
-func TestIdleBlockWritesOnlyLastBlock(t *testing.T) {
-	f := lifecycle(t)
-	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
-	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
-	require.Equal(t, 2, countDistributions(t, f))
-
+// storeOps runs fn with the store traced and returns its writes and
+// deletes; reads and iteration are allowed.
+func storeOps(t *testing.T, f *keepertest.Fixture, fn func()) [][]byte {
+	t.Helper()
 	var trace bytes.Buffer
 	f.Store.SetTracer(&trace)
-	defer f.Store.SetTracer(nil)
-	ctx := block(t, f, 12, at(t, "2026-11-15T00:00:06Z"))
-	require.Empty(t, ctx.EventManager().Events())
-
+	fn()
+	f.Store.SetTracer(nil)
 	type op struct {
 		Operation string `json:"operation"`
 		Key       []byte `json:"key"`
 	}
-	var writes []op
+	var writes [][]byte
 	dec := json.NewDecoder(&trace)
 	for dec.More() {
 		var o op
 		require.NoError(t, dec.Decode(&o))
 		switch o.Operation {
 		case "read", "iterRange", "iterKey", "iterValue":
-		case "write":
-			writes = append(writes, o)
+		case "write", "delete":
+			writes = append(writes, o.Key)
 		default:
 			t.Fatalf("unexpected store operation %q", o.Operation)
 		}
 	}
-	require.Len(t, writes, 1)
-	require.Equal(t, types.LastBlockPrefix.Bytes(), writes[0].Key)
+	return writes
+}
+
+// A block with nothing to record, open or tally, with dates already voting,
+// emits nothing and writes nothing: no record of the block is kept.
+func TestIdleBlockWritesNothing(t *testing.T) {
+	f := lifecycle(t)
+	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
+	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
+	require.Equal(t, 2, countDistributions(t, f))
+
+	var ctx sdk.Context
+	writes := storeOps(t, f, func() { ctx = block(t, f, 12, at(t, "2026-11-15T00:00:06Z")) })
+	require.Empty(t, ctx.EventManager().Events())
+	require.Empty(t, writes)
+	// Nor on the start day itself, before any date has ended.
+	g := lifecycleFrom(t, "2026-11-14")
+	block(t, g, 10, at(t, "2026-11-14T10:00:00Z"))
+	require.Empty(t, storeOps(t, g, func() { block(t, g, 11, at(t, "2026-11-14T10:00:05Z")) }))
 }
 
 // A type past its last date gets no new distribution and keeps its existing
@@ -494,15 +532,17 @@ func TestDateCreatedBehindStaleStaysWaiting(t *testing.T) {
 
 	// An upheld challenge makes network's Nov 14 stale.
 	stale := distributionOf(t, f, "network", "2026-11-14")
-	stale.Status, stale.StaleCauseChallengeIds = types.StatusStale, []uint64{7}
+	stale.Status = types.StatusStale
 	setDistribution(t, f, stale)
 
 	ctx := block(t, f, 12, at(t, "2026-11-16T00:00:01Z"))
 	behind := distributionOf(t, f, "network", "2026-11-15")
 	require.Equal(t, types.StatusWaiting, behind.Status)
 	require.Equal(t, uint32(0), behind.Round)
-	require.Zero(t, behind.OpenedHeight)
-	require.True(t, behind.ApproveAfter.IsZero())
+	require.True(t, behind.NextTallyTime.IsZero())
+	has, err := f.Keeper.DistributionRounds.Has(f.Ctx, collections.Join3("network", day(t, "2026-11-15"), uint32(1)))
+	require.NoError(t, err)
+	require.False(t, has, "no round record before opening")
 	require.Equal(t, types.StatusVoting, distributionOf(t, f, "staking", "2026-11-15").Status)
 	opened := eventsOf(ctx, types.EventTypeDistributionOpened)
 	require.Len(t, opened, 1)
@@ -516,14 +556,15 @@ func TestDateCreatedBehindStaleStaysWaiting(t *testing.T) {
 
 	// Reset by hand: WAITING, round unchanged.
 	reset := distributionOf(t, f, "network", "2026-11-14")
-	reset.Status, reset.StaleCauseChallengeIds = types.StatusWaiting, nil
+	reset.Status = types.StatusWaiting
 	setDistribution(t, f, reset)
 	reopen := at(t, "2026-11-17T08:00:00Z")
 	block(t, f, 15, reopen)
 	d := distributionOf(t, f, "network", "2026-11-14")
 	require.Equal(t, types.StatusVoting, d.Status)
 	require.Equal(t, uint32(2), d.Round, "reopening adds one to the round")
-	require.Equal(t, reopen.Add(72*time.Hour-10*time.Minute), d.ApproveAfter, "a full voting period from reopening")
+	require.Equal(t, reopen.Add(72*time.Hour-10*time.Minute), d.NextTallyTime, "a full voting period from reopening")
+	require.Equal(t, reopen, roundOf(t, f, "network", "2026-11-14", 2).OpenedTime, "round 2 has its own record")
 	for _, date := range []string{"2026-11-15", "2026-11-16"} {
 		d := distributionOf(t, f, "network", date)
 		require.Equal(t, types.StatusVoting, d.Status, date)
@@ -537,7 +578,7 @@ func TestWalkStartsAfterLastFinalizedDay(t *testing.T) {
 	f := lifecycle(t)
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
 	setDistribution(t, f, types.Distribution{DistributionType: "network", Day: day(t, "2026-11-13"), Status: types.StatusWaiting,
-		Allocation: math.ZeroInt(), AmountPaid: math.ZeroInt()})
+		Allocation: math.ZeroInt(), AmountClaimed: math.ZeroInt()})
 	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	s.LastFinalizedDay = day(t, "2026-11-13")
@@ -581,7 +622,7 @@ func TestPausedAndDisabledDatesStillOpen(t *testing.T) {
 	ts[1].EndDay = day(t, "2026-11-15")
 	f.SetTypes(ts...)
 	setDistribution(t, f, types.Distribution{DistributionType: "staking", Day: day(t, "2026-11-15"), Status: types.StatusWaiting,
-		Allocation: math.ZeroInt(), AmountPaid: math.ZeroInt()})
+		Allocation: math.ZeroInt(), AmountClaimed: math.ZeroInt()})
 	block(t, f, 12, at(t, "2026-11-15T06:00:00Z"))
 	require.Equal(t, types.StatusVoting, distributionOf(t, f, "staking", "2026-11-15").Status)
 }

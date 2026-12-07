@@ -169,11 +169,12 @@ func (q Querier) Allocation(ctx context.Context, req *types.QueryAllocationReque
 	if !errors.Is(err, collections.ErrNotFound) {
 		return nil, err
 	}
-	last, err := q.lastSnapshotDay(ctx)
+	// Every date up to the newest snapshot has had its distributions created.
+	newest, found, err := q.edgeSnapshotDay(ctx, true)
 	if err != nil {
 		return nil, err
 	}
-	if int64(day) <= last || !types.CreatesDistributionFor(t, day) {
+	if (found && day <= newest) || !types.CreatesDistributionFor(t, day) {
 		return nil, types.ErrDistributionNotFound.Wrapf("%s has no distribution for %s and will not get one", t.Id, req.Day)
 	}
 	alloc, limitAmounts, err := q.allocationFor(ctx, t.Id, day)
@@ -223,8 +224,9 @@ func (q Querier) Snapshots(ctx context.Context, req *types.QuerySnapshotsRequest
 	return &types.QuerySnapshotsResponse{Snapshots: snaps, Pagination: page}, nil
 }
 
-// Distribution returns a distribution's full record and whether it is
-// paused, worked out from its type (D-127).
+// Distribution returns a distribution's full record, its current round
+// record once it has one, and whether it is paused, worked out from its type
+// (D-127).
 func (q Querier) Distribution(ctx context.Context, req *types.QueryDistributionRequest) (*types.QueryDistributionResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -244,7 +246,17 @@ func (q Querier) Distribution(ctx context.Context, req *types.QueryDistributionR
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryDistributionResponse{Distribution: d, Paused: paused}, nil
+	resp := &types.QueryDistributionResponse{Distribution: d, Paused: paused}
+	if d.Round > 0 {
+		r, err := q.Keeper.DistributionRounds.Get(ctx, collections.Join3(d.DistributionType, d.Day, d.Round))
+		if err != nil && !errors.Is(err, collections.ErrNotFound) {
+			return nil, err
+		}
+		if err == nil {
+			resp.CurrentRound = &r
+		}
+	}
+	return resp, nil
 }
 
 // Distributions returns distributions, optionally of one type, in one status
@@ -267,7 +279,7 @@ func (q Querier) Distributions(ctx context.Context, req *types.QueryDistribution
 }
 
 // VotingDistributions returns every VOTING distribution, optionally of one
-// type, with its round, snapshot height, approve_after and whether it is
+// type, with its round, snapshot height, next_tally_time and whether it is
 // paused.
 func (q Querier) VotingDistributions(ctx context.Context, req *types.QueryVotingDistributionsRequest) (*types.QueryVotingDistributionsResponse, error) {
 	if req == nil {
@@ -283,7 +295,7 @@ func (q Querier) VotingDistributions(ctx context.Context, req *types.QueryVoting
 			if err != nil {
 				return types.VotingDistribution{}, err
 			}
-			return types.VotingDistribution{Distribution: d, SnapshotHeight: s.SnapshotHeight, Paused: paused}, nil
+			return types.VotingDistribution{Distribution: d, SnapshotHeight: s.Height, Paused: paused}, nil
 		})
 	if err != nil {
 		return nil, err

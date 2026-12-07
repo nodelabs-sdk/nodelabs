@@ -172,7 +172,7 @@ func (m *MsgVote) Words() (root, rewardsRoot merkle.Word, aunts []merkle.Word) {
 	return root, rewardsRoot, aunts
 }
 
-// StoredSummary returns the summary a root summary stores for the vote: its
+// StoredSummary returns the summary a voted root stores for the vote: its
 // values with the vote's algorithm version.
 func (m *MsgVote) StoredSummary() Summary {
 	return Summary{

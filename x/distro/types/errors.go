@@ -129,4 +129,13 @@ var (
 	// bytes, an amount outside 0 to 2^256 - 1, too many or repeated reward
 	// types, a negative snapshot height or too many extra leaves.
 	ErrInvalidVote = errors.Register(ModuleName, 1178, "invalid vote")
+
+	// ErrInvalidSeededSnapshot: a seeded snapshot overlaps one already
+	// recorded, leaves a gap, is for a date that has not ended, or has a
+	// height out of order (D-135).
+	ErrInvalidSeededSnapshot = errors.Register(ModuleName, 1179, "invalid seeded snapshot")
+	// ErrRecordMismatch: a stored record's key fields do not match the key it
+	// is stored under, or a record does not join to its root. A state fault,
+	// reported by the CheckRecordKeys invariant.
+	ErrRecordMismatch = errors.Register(ModuleName, 1180, "record mismatch")
 )

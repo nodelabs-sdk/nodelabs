@@ -51,14 +51,14 @@ func TestTopRoots(t *testing.T) {
 		root := make([]byte, 32)
 		root[0] = byte(i)
 		tallies = append(tallies, types.RootTally{Root: root, Votes: uint64(i % 4),
-			LicenseUnits: math.NewInt(1), ValidatorPower: math.NewInt(2), Stake: math.NewInt(3), Trusted: 1})
+			LicenseWeight: math.NewInt(1), ValidatorPower: math.NewInt(2), Stake: math.NewInt(3), TrustedVotes: 1})
 	}
 	top, others := types.TopRoots(tallies)
 	parts := strings.Split(top, ";")
 	require.Len(t, parts, types.MaxEventRoots)
 	require.True(t, strings.HasPrefix(parts[0], "03"), parts[0])
 	require.True(t, strings.HasPrefix(parts[1], "07"), parts[1])
-	require.Equal(t, "others(2):votes=0,license_units=2,validator_power=4,trusted=2,stake=6", others)
+	require.Equal(t, "others(2):votes=0,license_weight=2,validator_power=4,trusted_votes=2,stake=6", others)
 
 	top, others = types.TopRoots(tallies[:2])
 	require.Len(t, strings.Split(top, ";"), 2)

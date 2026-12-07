@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -83,16 +84,12 @@ func TestStartupChecksAtRestart(t *testing.T) {
 			f.Rules.Types["staking"] = []limits.Rule{split}
 			f.SetTypes(lifecycleTypes(t, "2026-11-14")...)
 		}, `reward-type limit "all" of distribution type "staking" names "network.node.lite"`},
-		// The last day recorded is 2026-11-15. A new type starting on or
-		// before it would never get its first date, and at the next
-		// midnight would get a first distribution for 2026-11-16 instead.
-		// Until part 2 seeds snapshots for past start days it is refused.
-		"a new type that starts before the last day recorded": {func(t *testing.T, f *keepertest.Fixture) {
+		// The oldest snapshot is 2026-11-14. A new type starting before it
+		// has ended dates with no snapshot, and is refused until they are
+		// seeded (TestSeedSnapshotsStartsPastType).
+		"a new type that starts before the oldest snapshot": {func(t *testing.T, f *keepertest.Fixture) {
 			addExtra(t, f, "2026-11-01")
-		}, `distribution type "extra" is new in code and starts on 2026-11-01, not after 2026-11-15, the last day already recorded`},
-		"a new type that starts on the last day recorded": {func(t *testing.T, f *keepertest.Fixture) {
-			addExtra(t, f, "2026-11-15")
-		}, `distribution type "extra" is new in code and starts on 2026-11-15, not after 2026-11-15`},
+		}, `distribution type "extra" starts on 2026-11-01, which has ended, and not every date from it to 2026-11-15 has a snapshot`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := recorded(t)
@@ -120,7 +117,7 @@ func addExtra(t *testing.T, f *keepertest.Fixture, start string) {
 	f.SetTypes(append(lifecycleTypes(t, "2026-11-14"), extra)...)
 }
 
-// A new type starting on the current day, the first not yet recorded, is
+// A new type starting on the current day, which has not ended, is
 // accepted and gets its first distribution for its start day at the next
 // midnight; types with state records are unaffected by the rule.
 func TestStartupNewTypeStartingToday(t *testing.T) {
@@ -132,10 +129,10 @@ func TestStartupNewTypeStartingToday(t *testing.T) {
 	require.Equal(t, types.StatusVoting, distributionOf(t, f, "network", "2026-11-16").Status)
 }
 
-// An upgrade that adds a type in the first block after midnight: the last
-// day recorded is the day before yesterday, so a type starting yesterday is
-// accepted, and the same block records yesterday and creates the type's
-// first distribution on its start day.
+// An upgrade that adds a type in the first block after midnight: yesterday
+// has no snapshot yet, and the block records it, so a type starting
+// yesterday is covered, and the same block records yesterday and creates and
+// opens the type's first distribution on its start day.
 func TestStartupNewTypeInUpgradeBlockAfterMidnight(t *testing.T) {
 	f := recorded(t)
 	block(t, f, 12, at(t, "2026-11-16T23:59:58Z"))
@@ -178,7 +175,7 @@ func TestNewTypeStateSurvivesDiscardedFirstExecution(t *testing.T) {
 
 // A reward type's last date on its type's newest distribution is accepted
 // at the start, and the state then exports to a genesis that imports, with
-// its root summaries naming the reward type; one before the newest is
+// its voted roots naming the reward type; one before the newest is
 // refused at the start and by genesis validation alike.
 func TestRewardTypeLastDateRoundTrip(t *testing.T) {
 	vf, _, _, _ := votedFixture(t)
@@ -200,7 +197,7 @@ func TestRewardTypeLastDateRoundTrip(t *testing.T) {
 	vf.Ctx = block(t, vf.Fixture, 9_400_003, at(t, "2026-11-16T00:00:10Z"))
 	exported, err := vf.Keeper.ExportGenesis(vf.Ctx)
 	require.NoError(t, err)
-	require.NotEmpty(t, exported.RootSummaries)
+	require.NotEmpty(t, exported.VotedRoots)
 	require.NoError(t, exported.ValidateWithTypes(vf.Keeper.TypeDefinitions()))
 	g := importInto(t, vf, exported)
 	again, err := g.Keeper.ExportGenesis(g.Ctx)
@@ -302,4 +299,314 @@ func TestConfigQuery(t *testing.T) {
 		mutate(&c)
 		require.Panics(t, func() { f.SetConfig(c) }, name)
 	}
+}
+
+// A new type whose first date is in the past but on or after the oldest
+// snapshot starts at once: its backlog is created and opened in date order
+// in the upgrade block, and none of it is tallied there.
+func TestStartupNewTypeOnRecordedDates(t *testing.T) {
+	f := recorded(t)
+	addExtra(t, f, "2026-11-14")
+	ctx := f.Ctx.WithBlockHeight(12).WithBlockTime(at(t, "2026-11-16T06:00:00Z")).WithEventManager(sdk.NewEventManager())
+	require.NoError(t, f.Keeper.BeginBlock(ctx))
+	var opened []string
+	for _, e := range eventsOf(ctx, types.EventTypeDistributionOpened) {
+		opened = append(opened, attr(t, e, types.AttributeKeyDistributionType)+" "+attr(t, e, types.AttributeKeyDay))
+	}
+	require.Equal(t, []string{"extra 2026-11-14", "extra 2026-11-15"}, opened)
+	require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun))
+	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+}
+
+// A type whose first date is before the oldest snapshot starts only when
+// every date has a snapshot: its upgrade's handler seeds the missing ones
+// with SeedSnapshots, and the same block then creates and opens its backlog
+// in date order. Without the seed the node stops (TestStartupChecksAtRestart).
+func TestSeedSnapshotsStartsPastType(t *testing.T) {
+	f := recorded(t)
+	addExtra(t, f, "2026-11-11")
+	ctx := f.Ctx.WithBlockHeight(12).WithBlockTime(at(t, "2026-11-16T06:00:00Z")).WithEventManager(sdk.NewEventManager())
+	require.ErrorIs(t, f.Keeper.BeginBlock(ctx), types.ErrInvalidTypeConfig)
+
+	// The upgrade handler, before BeginBlock.
+	seed := []types.Snapshot{
+		{Day: day(t, "2026-11-11"), Height: 3}, {Day: day(t, "2026-11-12"), Height: 5}, {Day: day(t, "2026-11-13"), Height: 7},
+	}
+	require.NoError(t, f.Keeper.SeedSnapshots(ctx, seed))
+	seeded := eventsOf(ctx, types.EventTypeSnapshotSeeded)
+	require.Len(t, seeded, 3)
+	require.Equal(t, "2026-11-11", attr(t, seeded[0], types.AttributeKeyDay))
+	require.Equal(t, "3", attr(t, seeded[0], types.AttributeKeySnapshotHeight))
+	require.NoError(t, f.Keeper.BeginBlock(ctx))
+
+	var opened []string
+	for _, e := range eventsOf(ctx, types.EventTypeDistributionOpened) {
+		if attr(t, e, types.AttributeKeyDistributionType) == "extra" {
+			opened = append(opened, attr(t, e, types.AttributeKeyDay))
+		}
+	}
+	require.Equal(t, []string{"2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15"}, opened)
+	require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun))
+	// Each date's round opened in this block, and its next tally is a full
+	// voting period less the tolerance from now.
+	for _, date := range opened {
+		require.Equal(t, int64(12), roundOf(t, f, "extra", date, 1).OpenedHeight, date)
+		require.Equal(t, at(t, "2026-11-19T05:50:00Z"), distributionOf(t, f, "extra", date).NextTallyTime, date)
+	}
+	// The other types are unchanged: their dates were already there.
+	require.Equal(t, 4+5, countDistributions(t, f))
+	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+
+	// The state exports to a genesis that imports identically.
+	gs, err := f.Keeper.ExportGenesis(f.Ctx)
+	require.NoError(t, err)
+	g := keepertest.NewFixture(t)
+	g.Rules.BaseDecimals = f.Rules.BaseDecimals
+	g.Rules.Types = f.Rules.Types
+	g.SetTypes(f.Types...)
+	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, gs))
+	again, err := g.Keeper.ExportGenesis(g.Ctx)
+	require.NoError(t, err)
+	require.Equal(t, gs, again)
+}
+
+// SeedSnapshots accepts only dates that have ended, joined to the stored
+// run, in order, at heights below the current block and no higher than the
+// snapshots after them.
+func TestSeedSnapshotsRules(t *testing.T) {
+	s := func(date string, h int64) types.Snapshot { return types.Snapshot{Day: day(t, date), Height: h} }
+	for name, c := range map[string]struct {
+		seed []types.Snapshot
+		want string
+	}{
+		"empty":                 {nil, "no snapshots given"},
+		"gap before the run":    {[]types.Snapshot{s("2026-11-12", 5)}, "would leave a gap beside the recorded snapshots"},
+		"overlapping the run":   {[]types.Snapshot{s("2026-11-14", 5)}, "already has a snapshot"},
+		"not consecutive":       {[]types.Snapshot{s("2026-11-11", 5), s("2026-11-13", 6)}, "seeded dates must be in order with no gap"},
+		"height going down":     {[]types.Snapshot{s("2026-11-12", 6), s("2026-11-13", 5)}, "has height 5, below 2026-11-12's 6"},
+		"above the next stored": {[]types.Snapshot{s("2026-11-13", 11)}, "above the next date's recorded 10"},
+		"negative height":       {[]types.Snapshot{s("2026-11-13", -1)}, "has height -1, not from 0 to below this block's height 12"},
+		"height of this block":  {[]types.Snapshot{s("2026-11-16", 12)}, "has not ended"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := recorded(t)
+			ctx := f.Ctx.WithBlockHeight(12).WithBlockTime(at(t, "2026-11-16T06:00:00Z")).WithEventManager(sdk.NewEventManager())
+			err := f.Keeper.SeedSnapshots(ctx, c.seed)
+			require.ErrorIs(t, err, types.ErrInvalidSeededSnapshot)
+			require.ErrorContains(t, err, c.want)
+			require.Empty(t, ctx.EventManager().Events())
+		})
+	}
+	// After the run: a date that has ended and is missing, at a height
+	// below this block.
+	f := recorded(t)
+	ctx := f.Ctx.WithBlockHeight(14).WithBlockTime(at(t, "2026-11-17T06:00:00Z")).WithEventManager(sdk.NewEventManager())
+	require.ErrorContains(t, f.Keeper.SeedSnapshots(ctx, []types.Snapshot{s("2026-11-16", 14)}), "not from 0 to below this block's height 14")
+	require.NoError(t, f.Keeper.SeedSnapshots(ctx, []types.Snapshot{s("2026-11-16", 13)}))
+	require.Equal(t, int64(13), snapshotOf(t, f, "2026-11-16").Height)
+}
+
+// beforeFirstDates is lifecycle's types from 2026-11-20, with a block at
+// noon each day from Nov 10 to Nov 16, at heights 10 to 16. Blocks have run,
+// but no type's first date has ended, so no snapshot is recorded.
+func beforeFirstDates(t *testing.T) *keepertest.Fixture {
+	t.Helper()
+	f := lifecycleFrom(t, "2026-11-20")
+	for i, date := range []string{"2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15", "2026-11-16"} {
+		block(t, f, int64(10+i), at(t, date+"T12:00:00Z"))
+	}
+	run, err := f.Keeper.Snapshots.Iterate(f.Ctx, nil)
+	require.NoError(t, err)
+	defer run.Close()
+	require.False(t, run.Valid(), "no snapshot yet")
+	return f
+}
+
+// moveNetwork rebuilds the keeper with network's first date on start and
+// staking's on 2026-11-20, as a software upgrade would.
+func moveNetwork(t *testing.T, f *keepertest.Fixture, start string) {
+	t.Helper()
+	ts := lifecycleTypes(t, "2026-11-20")
+	require.Equal(t, "network", ts[0].Id)
+	ts[0].StartDay = day(t, start)
+	f.SetTypes(ts...)
+}
+
+func lastFinalizedDay(t *testing.T, f *keepertest.Fixture, typ string) uint32 {
+	t.Helper()
+	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, typ)
+	require.NoError(t, err)
+	return s.LastFinalizedDay
+}
+
+// A type with a state record and no distributions whose first date moves
+// earlier, still in the future, has its record rewritten in the upgrade
+// block, with EventDistributionTypeStartMoved, and its added dates open in
+// date order before the old first date.
+func TestStartMovedEarlierBeforeFirstDate(t *testing.T) {
+	f := beforeFirstDates(t)
+	require.Equal(t, day(t, "2026-11-19"), lastFinalizedDay(t, f, "network"))
+	moveNetwork(t, f, "2026-11-18")
+	ctx := block(t, f, 17, at(t, "2026-11-16T13:00:00Z"))
+	moved := eventsOf(ctx, types.EventTypeDistributionTypeStartMoved)
+	require.Len(t, moved, 1)
+	require.Equal(t, "network", attr(t, moved[0], types.AttributeKeyID))
+	require.Equal(t, "2026-11-20", attr(t, moved[0], types.AttributeKeyPreviousStartDay))
+	require.Equal(t, "2026-11-18", attr(t, moved[0], types.AttributeKeyStartDay))
+	require.Equal(t, "", attr(t, moved[0], types.AttributeKeyEndDay))
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTypeAdded))
+	require.Equal(t, day(t, "2026-11-17"), lastFinalizedDay(t, f, "network"))
+	require.Equal(t, day(t, "2026-11-19"), lastFinalizedDay(t, f, "staking"))
+	// The next block writes nothing for it.
+	require.Empty(t, storeOps(t, f, func() { block(t, f, 18, at(t, "2026-11-16T13:00:05Z")) }))
+
+	block(t, f, 19, at(t, "2026-11-17T12:00:00Z"))
+	block(t, f, 20, at(t, "2026-11-19T00:00:01Z"))
+	block(t, f, 21, at(t, "2026-11-20T00:00:01Z"))
+	block(t, f, 22, at(t, "2026-11-21T00:00:01Z"))
+	require.Equal(t, int64(19), snapshotOf(t, f, "2026-11-18").Height)
+	for date, opened := range map[string]int64{"2026-11-18": 20, "2026-11-19": 21, "2026-11-20": 22} {
+		require.Equal(t, types.StatusVoting, distributionOf(t, f, "network", date).Status, date)
+		require.Equal(t, opened, roundOf(t, f, "network", date, 1).OpenedHeight, date)
+	}
+	_, err := f.Keeper.Distributions.Get(f.Ctx, collections.Join("staking", day(t, "2026-11-19")))
+	require.Error(t, err, "staking still starts on 2026-11-20")
+	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+}
+
+// A first date moved into the past, before any snapshot, is refused as for a
+// type new in code: blocks ran on those days and recorded nothing, so the
+// next block cannot record them correctly. The node stops and nothing is
+// written; seeding the dates, as for a new type, lets it start.
+func TestStartMovedIntoUncoveredPastRefused(t *testing.T) {
+	const want = `distribution type "%s" starts on 2026-11-14, which has ended, and not every date from it to 2026-11-15 has a snapshot`
+	upgrade := func(f *keepertest.Fixture) sdk.Context {
+		return f.Ctx.WithBlockHeight(17).WithBlockTime(at(t, "2026-11-16T13:00:00Z")).WithEventManager(sdk.NewEventManager())
+	}
+
+	f := beforeFirstDates(t)
+	moveNetwork(t, f, "2026-11-14")
+	ctx := upgrade(f)
+	err := f.Keeper.BeginBlock(ctx)
+	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorContains(t, err, strings.Replace(want, "%s", "network", 1))
+	require.Equal(t, day(t, "2026-11-19"), lastFinalizedDay(t, f, "network"))
+	_, err = f.Keeper.Snapshots.Get(f.Ctx, day(t, "2026-11-14"))
+	require.Error(t, err, "nothing recorded")
+
+	// A type new in code with the same first date is refused the same way.
+	g := beforeFirstDates(t)
+	extra := tscType(t, "extra")
+	extra.StartDay = day(t, "2026-11-14")
+	g.Rules.Types["extra"] = []limits.Rule{tscRule("0.1")}
+	g.SetTypes(append(lifecycleTypes(t, "2026-11-20"), extra)...)
+	err = g.Keeper.BeginBlock(upgrade(g))
+	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorContains(t, err, strings.Replace(want, "%s", "extra", 1))
+
+	// The upgrade's handler seeds Nov 14 and 15 at the last block of each.
+	require.NoError(t, f.Keeper.SeedSnapshots(ctx, []types.Snapshot{
+		{Day: day(t, "2026-11-14"), Height: 14}, {Day: day(t, "2026-11-15"), Height: 15},
+	}))
+	require.NoError(t, f.Keeper.BeginBlock(ctx))
+	require.Len(t, eventsOf(ctx, types.EventTypeDistributionTypeStartMoved), 1)
+	require.Equal(t, day(t, "2026-11-13"), lastFinalizedDay(t, f, "network"))
+	require.Empty(t, eventsOf(ctx, types.EventTypeSnapshotRecorded))
+	require.Equal(t, types.StatusVoting, distributionOf(t, f, "network", "2026-11-14").Status)
+	require.Equal(t, types.StatusVoting, distributionOf(t, f, "network", "2026-11-15").Status)
+	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+}
+
+// A first date moved later, before the type has a date: the chain runs on,
+// the type's dates start on the new date, the state exports to a genesis
+// that validates, and the invariants pass.
+func TestStartMovedLaterBeforeFirstDate(t *testing.T) {
+	f := beforeFirstDates(t)
+	moveNetwork(t, f, "2026-11-25")
+	ctx := block(t, f, 17, at(t, "2026-11-16T13:00:00Z"))
+	require.Len(t, eventsOf(ctx, types.EventTypeDistributionTypeStartMoved), 1)
+	require.Equal(t, day(t, "2026-11-24"), lastFinalizedDay(t, f, "network"))
+	for i, date := range []string{"2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22",
+		"2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26"} {
+		block(t, f, int64(18+i), at(t, date+"T00:00:05Z"))
+	}
+	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+	gs, err := f.Keeper.ExportGenesis(f.Ctx)
+	require.NoError(t, err)
+	require.NoError(t, gs.ValidateWithTypes(f.Keeper.TypeDefinitions()))
+	_, err = f.Keeper.Distributions.Get(f.Ctx, collections.Join("network", day(t, "2026-11-24")))
+	require.Error(t, err, "nothing before its new first date")
+	require.Equal(t, types.StatusVoting, distributionOf(t, f, "network", "2026-11-25").Status)
+	require.Equal(t, types.StatusVoting, distributionOf(t, f, "staking", "2026-11-20").Status)
+}
+
+// A type with distributions cannot move its first date: the node stops, and
+// its state record is not rewritten.
+func TestStartWithDistributionsCannotMove(t *testing.T) {
+	for _, start := range []string{"2026-11-13", "2026-11-17"} {
+		f := recorded(t)
+		ts := lifecycleTypes(t, "2026-11-14")
+		ts[0].StartDay = day(t, start)
+		f.SetTypes(ts...)
+		ctx := f.Ctx.WithBlockHeight(12).WithBlockTime(at(t, "2026-11-16T06:00:00Z")).WithEventManager(sdk.NewEventManager())
+		err := f.Keeper.BeginBlock(ctx)
+		require.ErrorIs(t, err, types.ErrInvalidTypeConfig, start)
+		require.ErrorContains(t, err, `distribution type "network" starts on `+start+` in code, but its first distribution is for 2026-11-14`)
+		require.Equal(t, day(t, "2026-11-13"), lastFinalizedDay(t, f, "network"), start)
+		require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTypeStartMoved), start)
+	}
+}
+
+// A seed after the recorded snapshots, or into an empty store, must reach
+// yesterday. Blocks ran on Nov 10 to 15 and recorded nothing; on Nov 16 an
+// upgrade adds a type from Nov 10. A seed of Nov 10 and 11 would leave Nov
+// 12 to 15 to be recorded at block 15, the last block of Nov 15 but not of
+// the days before, so it is refused; a seed of Nov 10 to 15 is accepted and
+// nothing is recorded after it.
+func TestSeedSnapshotsMustReachYesterday(t *testing.T) {
+	f := lifecycleFrom(t, "2026-11-20")
+	dates := []string{"2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15"}
+	for i, date := range dates {
+		block(t, f, int64(10+i), at(t, date+"T12:00:00Z"))
+	}
+	extra := tscType(t, "extra")
+	extra.StartDay = day(t, "2026-11-10")
+	f.Rules.Types["extra"] = []limits.Rule{tscRule("0.1")}
+	f.SetTypes(append(lifecycleTypes(t, "2026-11-20"), extra)...)
+	ctx := f.Ctx.WithBlockHeight(16).WithBlockTime(at(t, "2026-11-16T12:00:00Z")).WithEventManager(sdk.NewEventManager())
+
+	var seed []types.Snapshot
+	for i, date := range dates {
+		seed = append(seed, types.Snapshot{Day: day(t, date), Height: int64(10 + i)})
+	}
+	err := f.Keeper.SeedSnapshots(ctx, seed[:2])
+	require.ErrorIs(t, err, types.ErrInvalidSeededSnapshot)
+	require.ErrorContains(t, err, "2026-11-10 to 2026-11-11 stops before 2026-11-15, the last date that has ended")
+	require.Empty(t, ctx.EventManager().Events())
+
+	// Nov 15's height is this block's less one, which is allowed.
+	require.NoError(t, f.Keeper.SeedSnapshots(ctx, seed))
+	require.NoError(t, f.Keeper.BeginBlock(ctx))
+	require.Empty(t, eventsOf(ctx, types.EventTypeSnapshotRecorded))
+	for i, date := range dates {
+		require.Equal(t, int64(10+i), snapshotOf(t, f, date).Height, date)
+		require.Equal(t, types.StatusVoting, distributionOf(t, f, "extra", date).Status, date)
+	}
+	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+
+	// Into an empty store, a seed far in the past is refused as well.
+	g := lifecycleFrom(t, "2026-11-20")
+	ctx = g.Ctx.WithBlockHeight(16).WithBlockTime(at(t, "2026-11-16T12:00:00Z")).WithEventManager(sdk.NewEventManager())
+	err = g.Keeper.SeedSnapshots(ctx, []types.Snapshot{{Day: day(t, "2026-10-01"), Height: 1}, {Day: day(t, "2026-10-02"), Height: 2}})
+	require.ErrorIs(t, err, types.ErrInvalidSeededSnapshot)
+	require.ErrorContains(t, err, "stops before 2026-11-15")
+
+	// After the recorded run (Nov 14 and 15), a seed of Nov 16 on Nov 18 is
+	// refused, and one of Nov 16 and 17 accepted.
+	h := recorded(t)
+	ctx = h.Ctx.WithBlockHeight(20).WithBlockTime(at(t, "2026-11-18T06:00:00Z")).WithEventManager(sdk.NewEventManager())
+	err = h.Keeper.SeedSnapshots(ctx, []types.Snapshot{{Day: day(t, "2026-11-16"), Height: 15}})
+	require.ErrorIs(t, err, types.ErrInvalidSeededSnapshot)
+	require.ErrorContains(t, err, "stops before 2026-11-17")
+	require.NoError(t, h.Keeper.SeedSnapshots(ctx, []types.Snapshot{{Day: day(t, "2026-11-16"), Height: 15}, {Day: day(t, "2026-11-17"), Height: 19}}))
 }

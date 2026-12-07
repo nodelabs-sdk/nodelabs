@@ -46,15 +46,15 @@ func importInto(t *testing.T, vf *votingFixture, gs *types.GenesisState) *keeper
 	return f
 }
 
-// Export then import gives identical state, with agents, votes, root
-// summaries and counters present, and the indexes rebuilt.
+// Export then import gives identical state, with agents, votes, voted
+// roots and counters present, and the indexes rebuilt.
 func TestGenesisRoundTripWithVoting(t *testing.T) {
 	vf, a, _, c := votedFixture(t)
 	exported, err := vf.Keeper.ExportGenesis(vf.Ctx)
 	require.NoError(t, err)
 	require.Len(t, exported.VotingAgentGrants, 3)
 	require.Len(t, exported.Votes, 3)
-	require.Len(t, exported.RootSummaries, 3)
+	require.Len(t, exported.VotedRoots, 3)
 	require.Len(t, exported.VoteCounters, 1)
 	require.Equal(t, uint64(4), exported.GrantSeq)
 	require.NoError(t, exported.Validate())
@@ -88,16 +88,15 @@ func TestGenesisVotingValidation(t *testing.T) {
 		gs := *base
 		gs.VotingAgentGrants = append([]types.VotingAgentGrant{}, base.VotingAgentGrants...)
 		gs.Votes = append([]types.Vote{}, base.Votes...)
-		gs.RootSummaries = append([]types.RootSummary{}, base.RootSummaries...)
-		for i := range gs.RootSummaries {
-			s := gs.RootSummaries[i].Summary
+		gs.VotedRoots = append([]types.VotedRoot{}, base.VotedRoots...)
+		for i := range gs.VotedRoots {
+			s := gs.VotedRoots[i].Summary
 			s.RewardTypeTotals = append([]types.RewardTypeAmount{}, s.RewardTypeTotals...)
-			gs.RootSummaries[i].Summary = s
+			gs.VotedRoots[i].Summary = s
 		}
 		gs.VoteCounters = append([]types.VoteCounter{}, base.VoteCounters...)
 		gs.Distributions = append([]types.Distribution{}, base.Distributions...)
-		last := *base.LastBlock
-		gs.LastBlock = &last
+		gs.DistributionRounds = append([]types.DistributionRound{}, base.DistributionRounds...)
 		return &gs
 	}
 	voteOf := func(gs *types.GenesisState, operator string) *types.Vote {
@@ -127,9 +126,15 @@ func TestGenesisVotingValidation(t *testing.T) {
 		t.Fatal("no network distribution")
 		return nil
 	}
-	// later moves last_block an hour on, so a record can be dated after
-	// the others without passing it.
-	later := func(gs *types.GenesisState) { gs.LastBlock.Time = gs.LastBlock.Time.Add(time.Hour) }
+	networkRound := func(gs *types.GenesisState) *types.DistributionRound {
+		for i := range gs.DistributionRounds {
+			if r := &gs.DistributionRounds[i]; r.DistributionType == "network" && r.Day == day(t, voteDate) {
+				return r
+			}
+		}
+		t.Fatal("no network round record")
+		return nil
+	}
 	require.Equal(t, types.GrantActive, grantOf(base, a.grant).Status)
 	require.Equal(t, types.GrantDisabled, grantOf(base, c.grant).Status)
 	require.True(t, voteOf(base, c.operator).Time.Equal(grantOf(base, c.grant).RevokedTime), "c voted in the block of its revocation")
@@ -143,11 +148,7 @@ func TestGenesisVotingValidation(t *testing.T) {
 		"grant twice":      {func(gs *types.GenesisState) { gs.VotingAgentGrants[1].GrantId = gs.VotingAgentGrants[0].GrantId }, "listed twice"},
 		"grant bad node":   {func(gs *types.GenesisState) { gs.VotingAgentGrants[0].Node = "nope" }, "grant node"},
 		"grant height 0":   {func(gs *types.GenesisState) { grantOf(gs, a.grant).GrantedHeight = 0 }, "granted_height must be at least 1"},
-		"grant time unset": {func(gs *types.GenesisState) { grantOf(gs, a.grant).GrantedTime = time.Time{} }, "granted_time set and not after last_block"},
-		"grant after last block": {func(gs *types.GenesisState) {
-			g := grantOf(gs, a.grant)
-			g.GrantedTime = gs.LastBlock.Time.Add(time.Second)
-		}, "granted_time set and not after last_block"},
+		"grant time unset": {func(gs *types.GenesisState) { grantOf(gs, a.grant).GrantedTime = time.Time{} }, "granted_height must be at least 1 and granted_time set"},
 		"two active per node": {func(gs *types.GenesisState) {
 			g := *grantOf(gs, a.grant)
 			g.GrantId, g.Operator = 4, sample.AccAddress()
@@ -160,9 +161,6 @@ func TestGenesisVotingValidation(t *testing.T) {
 			g := grantOf(gs, c.grant)
 			g.RevokedTime = g.GrantedTime.Add(-time.Second)
 		}, "is DISABLED with no valid revocation"},
-		"revoked after last block": {func(gs *types.GenesisState) {
-			grantOf(gs, c.grant).RevokedTime = gs.LastBlock.Time.Add(time.Second)
-		}, "is DISABLED with no valid revocation"},
 		"unspecified status": {func(gs *types.GenesisState) { grantOf(gs, a.grant).Status = 0 }, "has status"},
 
 		"vote without grant": {func(gs *types.GenesisState) { voteOf(gs, a.operator).Agent = sample.AccAddress() },
@@ -170,24 +168,19 @@ func TestGenesisVotingValidation(t *testing.T) {
 		"vote by another operator's agent": {func(gs *types.GenesisState) { voteOf(gs, a.operator).Agent = voteOf(gs, c.operator).Agent },
 			"is not the operator's grant to agent"},
 		"vote before its grant": {func(gs *types.GenesisState) {
-			later(gs)
 			grantOf(gs, a.grant).GrantedTime = voteOf(gs, a.operator).Time.Add(time.Second)
 		}, "is not the operator's grant to agent"},
 		"vote after its revocation": {func(gs *types.GenesisState) {
-			later(gs)
 			v := voteOf(gs, c.operator)
 			v.Time = grantOf(gs, c.grant).RevokedTime.Add(time.Second)
 		}, "is not the operator's grant to agent"},
 		"vote height 0": {func(gs *types.GenesisState) { voteOf(gs, a.operator).Height = 0 },
-			"height must be at least 1 and time from the distribution's opening to last_block"},
+			"height must be at least 1 and time no earlier than its round opened"},
 		"vote before opening": {func(gs *types.GenesisState) {
-			voteOf(gs, a.operator).Time = network(gs).OpenedTime.Add(-time.Second)
-		}, "height must be at least 1 and time from the distribution's opening to last_block"},
-		"vote after last block": {func(gs *types.GenesisState) {
-			voteOf(gs, a.operator).Time = gs.LastBlock.Time.Add(time.Second)
-		}, "height must be at least 1 and time from the distribution's opening to last_block"},
+			voteOf(gs, a.operator).Time = networkRound(gs).OpenedTime.Add(-time.Second)
+		}, "height must be at least 1 and time no earlier than its round opened"},
 		"vote short root":         {func(gs *types.GenesisState) { voteOf(gs, a.operator).Root = make([]byte, 31) }, "root is 31 bytes, not 32"},
-		"vote without summary":    {func(gs *types.GenesisState) { gs.RootSummaries = gs.RootSummaries[1:] }, "no root summary for its root"},
+		"vote without summary":    {func(gs *types.GenesisState) { gs.VotedRoots = gs.VotedRoots[1:] }, "no voted root for its root"},
 		"vote in another round":   {func(gs *types.GenesisState) { voteOf(gs, a.operator).Round = 2 }, "is for round 2, not the current round 1"},
 		"vote listed twice":       {func(gs *types.GenesisState) { gs.Votes = append(gs.Votes, gs.Votes[0]) }, "listed twice"},
 		"vote wrong version":      {func(gs *types.GenesisState) { voteOf(gs, c.operator).AlgorithmVersion = 2 }, "version 2 is not the one active for its day"},
@@ -197,17 +190,17 @@ func TestGenesisVotingValidation(t *testing.T) {
 		}, "no such distribution"},
 		"records on a WAITING distribution": {func(gs *types.GenesisState) {
 			d := network(gs)
-			d.Status, d.Round, d.OpenedHeight, d.OpenedTime, d.ApproveAfter = types.StatusWaiting, 0, 0, time.Time{}, time.Time{}
+			d.Status, d.Round, d.NextTallyTime = types.StatusWaiting, 0, time.Time{}
 		}, "the distribution is DISTRIBUTION_STATUS_WAITING, not VOTING"},
 
-		"summary root mismatch": {func(gs *types.GenesisState) { gs.RootSummaries[0].RewardsRoot = make([]byte, 32) },
+		"summary root mismatch": {func(gs *types.GenesisState) { gs.VotedRoots[0].RewardsRoot = make([]byte, 32) },
 			"the join of summary_root and rewards_root is not the root"},
-		"summary listed twice": {func(gs *types.GenesisState) { gs.RootSummaries = append(gs.RootSummaries, gs.RootSummaries[0]) }, "listed twice"},
-		"summary totals":       {func(gs *types.GenesisState) { gs.RootSummaries[0].Summary.TotalAmount = math.NewInt(1) }, "reward-type totals add up to 1000, the total is 1"},
+		"summary listed twice": {func(gs *types.GenesisState) { gs.VotedRoots = append(gs.VotedRoots, gs.VotedRoots[0]) }, "listed twice"},
+		"summary totals":       {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.TotalAmount = math.NewInt(1) }, "reward-type totals add up to 1000, the total is 1"},
 		"summary unknown type": {func(gs *types.GenesisState) {
-			gs.RootSummaries[0].Summary.RewardTypeTotals[0].RewardType = "staking.standard"
+			gs.VotedRoots[0].Summary.RewardTypeTotals[0].RewardType = "staking.standard"
 		}, `reward type "staking.standard" is not one of "network"'s reward types for this date`},
-		"summary wrong version": {func(gs *types.GenesisState) { gs.RootSummaries[0].Summary.AlgorithmVersion = 2 },
+		"summary wrong version": {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.AlgorithmVersion = 2 },
 			"version 2 is not the one active for its day"},
 		"summary over the allocation": {func(gs *types.GenesisState) { network(gs).Allocation = math.NewInt(999) },
 			"total 1000 is over the allocation 999"},
@@ -228,18 +221,6 @@ func TestGenesisVotingValidation(t *testing.T) {
 		})
 	}
 	require.NoError(t, base.Validate(), "the edits did not change the base")
-}
-
-// Grants, votes and root summaries need last_block: without one they are
-// refused, not dereferenced.
-func TestGenesisVotingNeedsLastBlock(t *testing.T) {
-	gs := types.DefaultGenesis()
-	gs.GrantSeq = 2
-	gs.VotingAgentGrants = []types.VotingAgentGrant{{
-		GrantId: 1, Operator: sample.AccAddress(), Node: sample.AccAddress(), Status: types.GrantActive,
-		GrantedHeight: 1, GrantedTime: at(t, "2026-11-15T00:00:02Z"),
-	}}
-	require.ErrorContains(t, gs.Validate(), "need last_block")
 }
 
 // After a restart from an export at a lower height, heights no longer
@@ -301,11 +282,11 @@ func TestVotingInvariants(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, vf.Keeper.Votes.Set(vf.Ctx, collections.Join3("network", day(t, voteDate), sample.AccAddress()), v))
 		}, "is stored under"},
-		"vote without root summary": {func(t *testing.T, vf *votingFixture, a, _ voter) {
+		"vote without voted root": {func(t *testing.T, vf *votingFixture, a, _ voter) {
 			v, err := vf.Keeper.Votes.Get(vf.Ctx, collections.Join3("network", day(t, voteDate), a.operator))
 			require.NoError(t, err)
-			require.NoError(t, vf.Keeper.RootSummaries.Remove(vf.Ctx, collections.Join4("network", v.Day, v.Round, v.Root)))
-		}, "no root summary"},
+			require.NoError(t, vf.Keeper.VotedRoots.Remove(vf.Ctx, collections.Join4("network", v.Day, v.Round, v.Root)))
+		}, "no voted root"},
 		"vote from another round": {func(t *testing.T, vf *votingFixture, a, _ voter) {
 			key := collections.Join3("network", day(t, voteDate), a.operator)
 			v, err := vf.Keeper.Votes.Get(vf.Ctx, key)
@@ -324,7 +305,7 @@ func TestVotingInvariants(t *testing.T) {
 
 // The voting-records invariant validates the exported state with the
 // network's coded types, as InitGenesis would. A reward type dropped from
-// code while root summaries still name it passes the plain validation,
+// code while voted roots still name it passes the plain validation,
 // which knows only that the id starts with its type's, and is reported.
 func TestVotingRecordsInvariantUsesCodedTypes(t *testing.T) {
 	vf, _, _, _ := votedFixture(t)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -135,15 +136,15 @@ func (b *blockWeights) eligibleTotals(ctx context.Context) (types.EligibleTotals
 		}
 	}
 	e := types.EligibleTotals{
-		LicenseUnits: sdkmath.ZeroInt(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
-		Trusted: uint64(len(b.trustedList)),
+		LicenseWeight: sdkmath.ZeroInt(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
+		TrustedMemberCount: uint64(len(b.trustedList)),
 	}
 	if lk := b.k.licenseKeeper; lk != nil {
 		t, err := lk.GetTotalCappedVoteWeight(ctx)
 		if err != nil {
 			return e, err
 		}
-		e.LicenseUnits = sdkmath.NewIntFromUint64(t)
+		e.LicenseWeight = sdkmath.NewIntFromUint64(t)
 	}
 	if sk := b.k.stakingKeeper; sk != nil {
 		p, err := sk.GetLastTotalPower(ctx)
@@ -286,15 +287,23 @@ type tallyResult struct {
 	// trustedVoted are, by root, the trusted members whose counted vote is
 	// for it, in operator order.
 	trustedVoted map[string][]string
-	// approved is the approved root's tally and summary, read once when
+	// approved is the approved root's tally and voted root, read once when
 	// deciding and carried to approval; set only when record.Approved.
-	approved        types.RootTally
-	approvedSummary types.RootSummary
+	approved      types.RootTally
+	approvedVoted types.VotedRoot
 }
 
-// computeTally counts a distribution's current-round votes. It reads and
-// writes nothing but the block's shared reads and the votes and root
-// summaries. snapshotHeight is the date's recorded snapshot height.
+// computeTally counts a distribution's current-round votes. It reads nothing
+// but the block's shared reads, the votes and the voted roots, and writes
+// nothing. snapshotHeight is the date's recorded snapshot height.
+//
+// A record that does not match the key it is stored under is a state fault
+// the design never produces, and it cannot add weight to a root or be
+// approved: a vote whose stored type, date or operator differ from its key
+// is not counted, counted or skipped, and a root whose voted root does not
+// match its key and this round, or whose halves do not join to it, is not
+// approved. Each emits EventRecordMismatch, and the CheckRecordKeys
+// invariant reports the record.
 func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distribution, snapshotHeight int64) (tallyResult, error) {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	eligible, err := b.eligibleTotals(ctx)
@@ -305,7 +314,7 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 		record: types.TallyRecord{
 			DistributionType: d.DistributionType, Day: d.Day, Round: d.Round,
 			Height: sdkCtx.BlockHeight(), Time: sdkCtx.BlockTime().UTC(),
-			Eligible: eligible, Groups: b.groups, GroupsValid: b.groupsValid,
+			Groups: b.groups, GroupsValid: b.groupsValid,
 		},
 		trustedVoted: map[string][]string{},
 	}
@@ -318,7 +327,11 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 	stake := b.groups.StakeholderGroup.Enabled
 
 	err = k.Votes.Walk(ctx, collections.NewSuperPrefixedTripleRange[string, uint32, string](d.DistributionType, d.Day),
-		func(_ collections.Triple[string, uint32, string], v types.Vote) (bool, error) {
+		func(key collections.Triple[string, uint32, string], v types.Vote) (bool, error) {
+			if fields := voteKeyMismatch(key, v); fields != "" {
+				emitRecordMismatch(sdkCtx, d, "vote", fmt.Sprintf("%s/%s/%s", key.K1(), types.DateFromDay(key.K2()), key.K3()), fields)
+				return false, nil
+			}
 			if v.Round != d.Round {
 				// From an earlier round: it no longer counts.
 				return false, nil
@@ -339,25 +352,25 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 			if err != nil {
 				return true, err
 			}
-			key := string(v.Root)
-			rt := roots[key]
+			rootKey := string(v.Root)
+			rt := roots[rootKey]
 			if rt == nil {
 				rt = &types.RootTally{
 					DistributionType: d.DistributionType, Day: d.Day, Round: d.Round, Root: v.Root,
-					LicenseUnits: sdkmath.ZeroInt(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
+					LicenseWeight: sdkmath.ZeroInt(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
 				}
-				roots[key] = rt
+				roots[rootKey] = rt
 			}
 			rt.Votes++
-			rt.LicenseUnits = rt.LicenseUnits.Add(sdkmath.NewIntFromUint64(w.license))
+			rt.LicenseWeight = rt.LicenseWeight.Add(sdkmath.NewIntFromUint64(w.license))
 			rt.ValidatorPower = rt.ValidatorPower.Add(sdkmath.NewInt(w.power))
 			if b.groups.TrustedGroup.Enabled && b.trusted[v.Operator] {
-				rt.Trusted++
-				res.trustedVoted[key] = append(res.trustedVoted[key], v.Operator)
+				rt.TrustedVotes++
+				res.trustedVoted[rootKey] = append(res.trustedVoted[rootKey], v.Operator)
 			}
 			if stake {
 				if _, ok := b.validators[w.valoper]; ok {
-					validatorRoot[w.valoper] = key
+					validatorRoot[w.valoper] = rootKey
 				}
 				for _, del := range w.delegations {
 					cur, ok := deductions[del.validator]
@@ -395,6 +408,7 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 	// eligible weight is never met (D-7). At most one root can, because at
 	// least one enabled threshold is above half (D-121); roots are tried in
 	// byte order all the same.
+	res.record.SetEligible(eligible)
 	if !b.groupsValid {
 		return res, nil
 	}
@@ -402,19 +416,57 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 		if !types.RootMeetsGroups(rt, eligible, b.groups) {
 			continue
 		}
-		s, err := k.RootSummaries.Get(ctx, collections.Join4(d.DistributionType, d.Day, d.Round, rt.Root))
-		if err != nil {
+		key := collections.Join4(d.DistributionType, d.Day, d.Round, rt.Root)
+		vr, err := k.VotedRoots.Get(ctx, key)
+		switch {
+		case errors.Is(err, collections.ErrNotFound):
+			emitRecordMismatch(sdkCtx, d, "voted_root", votedRootKeyString(key), "missing")
+			continue
+		case err != nil:
 			return tallyResult{}, err
 		}
-		if s.Summary.SnapshotHeight != snapshotHeight {
+		if fields := types.VotedRootMismatch(key.K1(), key.K2(), key.K3(), key.K4(), vr); fields != "" {
+			emitRecordMismatch(sdkCtx, d, "voted_root", votedRootKeyString(key), fields)
+			continue
+		}
+		if vr.Summary.SnapshotHeight != snapshotHeight {
 			continue
 		}
 		res.record.Approved = true
-		res.record.ApprovedRoot = rt.Root
-		res.approved, res.approvedSummary = rt, s
+		res.approved, res.approvedVoted = rt, vr
 		break
 	}
 	return res, nil
+}
+
+// voteKeyMismatch names the fields of a vote that differ from the key it is
+// stored under, or returns "".
+func voteKeyMismatch(key collections.Triple[string, uint32, string], v types.Vote) string {
+	var fields []string
+	if v.DistributionType != key.K1() {
+		fields = append(fields, "distribution_type")
+	}
+	if v.Day != key.K2() {
+		fields = append(fields, "day")
+	}
+	if v.Operator != key.K3() {
+		fields = append(fields, "operator")
+	}
+	return strings.Join(fields, ",")
+}
+
+func votedRootKeyString(key collections.Quad[string, uint32, uint32, []byte]) string {
+	return fmt.Sprintf("%s/%s/%d/%s", key.K1(), types.DateFromDay(key.K2()), key.K3(), hex.EncodeToString(key.K4()))
+}
+
+// emitRecordMismatch emits EventRecordMismatch for a record of d's current
+// round: the record's kind, the key it is stored under and the fields that
+// do not match.
+func emitRecordMismatch(ctx sdk.Context, d types.Distribution, record, key, fields string) {
+	ctx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeRecordMismatch, append(distributionAttrs(d),
+		sdk.NewAttribute(types.AttributeKeyRecord, record),
+		sdk.NewAttribute(types.AttributeKeyKey, key),
+		sdk.NewAttribute(types.AttributeKeyFields, fields))...))
 }
 
 // tallyDistribution tallies a due VOTING date and records the result:
@@ -428,7 +480,7 @@ func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types
 	if err != nil {
 		return false, err
 	}
-	res, err := k.computeTally(ctx, b, *d, snap.SnapshotHeight)
+	res, err := k.computeTally(ctx, b, *d, snap.Height)
 	if err != nil {
 		return false, err
 	}
@@ -457,7 +509,7 @@ func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types
 	}
 
 	if !res.record.Approved {
-		d.ApproveAfter = now.Add(b.params.Approval.TallyInterval)
+		d.NextTallyTime = now.Add(b.params.Approval.TallyInterval)
 		if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
 			return false, err
 		}
@@ -465,8 +517,8 @@ func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types
 	top, others := types.TopRoots(res.tallies)
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeTallyRun, append(append(distributionAttrs(*d),
 		sdk.NewAttribute(types.AttributeKeyApproved, strconv.FormatBool(res.record.Approved)),
-		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(res.record.ApprovedRoot)),
-		sdk.NewAttribute(types.AttributeKeyNextTally, nextTally(*d, res.record.Approved)),
+		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(res.approved.Root)),
+		sdk.NewAttribute(types.AttributeKeyNextTallyTime, nextTally(*d, res.record.Approved)),
 		sdk.NewAttribute(types.AttributeKeyRoots, strconv.FormatUint(res.record.Roots, 10)),
 		sdk.NewAttribute(types.AttributeKeyVotesCounted, strconv.FormatUint(res.record.VotesCounted, 10)),
 		sdk.NewAttribute(types.AttributeKeyVotesSkipped, strconv.FormatUint(res.record.VotesSkipped, 10)),
@@ -479,41 +531,48 @@ func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types
 	return true, k.approve(ctx, b, d, res, top, others)
 }
 
-// approve approves a date (D-6): APPROVED, with the root, the subtree roots
-// and the summary copied from the root's summary; approved in this block;
-// the challenge window to the later of now + finalization.challenge_period and any
-// minimum set before approval (D-50, D-51); the round record (D-80); and
-// EventDistributionApproved (D-81). The next date's catch-up term is the
-// walk's.
+// approve approves a date (D-6): APPROVED, with the subtree roots and the
+// summary copied from the root's voted root; the challenge window to the
+// later of now + finalization.challenge_period and any minimum set before
+// approval (D-50, D-51); the round record completed with the approved root,
+// the approval and the approving tally (D-80); and EventDistributionApproved
+// (D-81). The next date's spacing term is the walk's.
 func (k Keeper) approve(ctx context.Context, b *blockWeights, d *types.Distribution, res tallyResult, top, others string) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
-	tally, s := res.approved, res.approvedSummary
+	round, usable, err := k.currentRound(ctx, *d)
+	if err != nil {
+		return err
+	}
+	if !usable {
+		// tallyMinimumsPassed read the same record earlier in this block and
+		// nothing since writes it, so this is not reached.
+		return types.ErrRecordMismatch.Wrapf("%s %s has no usable record of its round %d", d.DistributionType, types.DateFromDay(d.Day), d.Round)
+	}
+	tally, vr := res.approved, res.approvedVoted
 	d.Status = types.StatusApproved
-	d.Root, d.SummaryRoot, d.RewardsRoot = s.Root, s.SummaryRoot, s.RewardsRoot
-	d.Summary = s.Summary
-	d.ApprovedHeight, d.ApprovedTime = sdkCtx.BlockHeight(), now
-	d.ChallengeEndsAt = now.Add(b.params.Finalization.ChallengePeriod)
-	if d.MinChallengeEnd.After(d.ChallengeEndsAt) {
-		d.ChallengeEndsAt = d.MinChallengeEnd.UTC()
+	d.SummaryRoot, d.RewardsRoot = vr.SummaryRoot, vr.RewardsRoot
+	d.Summary = vr.Summary
+	d.ChallengePeriodEndTime = now.Add(b.params.Finalization.ChallengePeriod)
+	if d.MinChallengePeriodEndTime.After(d.ChallengePeriodEndTime) {
+		d.ChallengePeriodEndTime = d.MinChallengePeriodEndTime.UTC()
 	}
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
 		return err
 	}
 	// Empty while the trusted group is disabled (eligibleTotals).
-	trustedSet := append([]string{}, b.trustedList...)
-	trustedVoted := append([]string{}, res.trustedVoted[string(tally.Root)]...)
-	round := types.DistributionRound{
-		DistributionType: d.DistributionType, Day: d.Day, Round: d.Round,
-		ApprovedRoot: tally.Root, ApprovedHeight: d.ApprovedHeight, ApprovedTime: d.ApprovedTime,
-		Eligible: res.record.Eligible, TrustedSet: trustedSet, TrustedVoted: trustedVoted,
-		Groups: res.record.Groups, ApprovedRootTally: tally,
+	members := append([]string{}, b.trustedList...)
+	voters := append([]string{}, res.trustedVoted[string(tally.Root)]...)
+	round.ApprovedRoot = tally.Root
+	round.ApprovedHeight, round.ApprovedTime = sdkCtx.BlockHeight(), now
+	round.ApprovedTally = &types.ApprovedTally{
+		Tally: res.record, RootTally: tally, TrustedMembers: members, TrustedVoters: voters,
 	}
 	if err := k.DistributionRounds.Set(ctx, collections.Join3(d.DistributionType, d.Day, d.Round), round); err != nil {
 		return err
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionApproved, append(append(distributionAttrs(*d),
-		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(d.Root)),
+		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(round.ApprovedRoot)),
 		sdk.NewAttribute(types.AttributeKeySummaryRoot, hex.EncodeToString(d.SummaryRoot)),
 		sdk.NewAttribute(types.AttributeKeyRewardsRoot, hex.EncodeToString(d.RewardsRoot)),
 		sdk.NewAttribute(types.AttributeKeyTotalAmount, d.Summary.TotalAmount.String()),
@@ -522,9 +581,9 @@ func (k Keeper) approve(ctx context.Context, b *blockWeights, d *types.Distribut
 		sdk.NewAttribute(types.AttributeKeyRoots, strconv.FormatUint(res.record.Roots, 10)),
 		sdk.NewAttribute(types.AttributeKeyTopRoots, top),
 		sdk.NewAttribute(types.AttributeKeyOtherRoots, others),
-		sdk.NewAttribute(types.AttributeKeyTrustedSet, strings.Join(trustedSet, ",")),
-		sdk.NewAttribute(types.AttributeKeyTrustedVoted, strings.Join(trustedVoted, ",")),
-		sdk.NewAttribute(types.AttributeKeyChallengeEndsAt, formatTime(d.ChallengeEndsAt))),
+		sdk.NewAttribute(types.AttributeKeyTrustedMembers, strings.Join(members, ",")),
+		sdk.NewAttribute(types.AttributeKeyTrustedVoters, strings.Join(voters, ",")),
+		sdk.NewAttribute(types.AttributeKeyChallengePeriodEnd, formatTime(d.ChallengePeriodEndTime))),
 		groupAttrs(res.record)...)...))
 	return nil
 }
@@ -547,10 +606,10 @@ func groupAttrs(r types.TallyRecord) []sdk.Attribute {
 		sdk.NewAttribute(types.AttributeKeyValidatorGroup, types.GroupSetting(r.Groups.ValidatorGroup)),
 		sdk.NewAttribute(types.AttributeKeyTrustedGroup, types.GroupSetting(r.Groups.TrustedGroup)),
 		sdk.NewAttribute(types.AttributeKeyStakeholderGroup, types.GroupSetting(r.Groups.StakeholderGroup)),
-		sdk.NewAttribute(types.AttributeKeyEligibleLicenseUnits, r.Eligible.LicenseUnits.String()),
-		sdk.NewAttribute(types.AttributeKeyEligibleValidatorPower, r.Eligible.ValidatorPower.String()),
-		sdk.NewAttribute(types.AttributeKeyEligibleTrusted, strconv.FormatUint(r.Eligible.Trusted, 10)),
-		sdk.NewAttribute(types.AttributeKeyEligibleStake, r.Eligible.Stake.String()),
+		sdk.NewAttribute(types.AttributeKeyEligibleLicenseWeight, r.EligibleLicenseWeight.String()),
+		sdk.NewAttribute(types.AttributeKeyEligibleValidatorPower, r.EligibleValidatorPower.String()),
+		sdk.NewAttribute(types.AttributeKeyTrustedMemberCount, strconv.FormatUint(r.TrustedMemberCount, 10)),
+		sdk.NewAttribute(types.AttributeKeyEligibleStake, r.EligibleStake.String()),
 	}
 }
 
@@ -560,5 +619,5 @@ func nextTally(d types.Distribution, approved bool) string {
 	if approved {
 		return ""
 	}
-	return formatTime(d.ApproveAfter)
+	return formatTime(d.NextTallyTime)
 }
