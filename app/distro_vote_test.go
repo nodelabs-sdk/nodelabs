@@ -477,12 +477,19 @@ func testScenarioChangingAVote(t *testing.T, f *appFixture) {
 }
 
 // testScenarioSeveralDatesVoting is the scenario "Several dates voting at
-// once": with one date approved and the next three VOTING, a newly
-// authorised agent votes on each of the three, each using one of that
+// once": with one date approved by its tally and the next three VOTING, a
+// newly authorised agent votes on each of the three, each using one of that
 // distribution's allowance; a vote on the approved date is refused and uses
-// none. Approval arrives with tallies (stage 4), so the approved date is set
-// as that stage would leave it, and put back afterwards.
+// none. The approving voter is a validator whose operator account is
+// licensed, voting the root the 10,000-license operator voted, so the root
+// has both groups' thresholds.
 func testScenarioSeveralDatesVoting(t *testing.T, f *appFixture) {
+	f.licenseWeights(t)
+	big := f.newVoter(t, keyTypes[0], 1)
+	f.makeValidator(t, big.operator.addr, 100)
+	res := f.zeroFee(t, big.agent, f.vote(t, big, voteDate, "gas-b"))
+	require.Zero(t, res.Code, res.Log)
+
 	dates := []string{"2026-01-06", "2026-01-07", "2026-01-08"}
 	for range dates {
 		f.toNextDay(t)
@@ -490,16 +497,14 @@ func testScenarioSeveralDatesVoting(t *testing.T, f *appFixture) {
 	}
 	f.time = f.time.Add(12 * time.Hour)
 	f.nextBlock(t)
+	approved := f.distribution(t, "network", voteDate)
+	require.Equal(t, distrotypes.StatusApproved, approved.Status)
+	require.Equal(t, f.vote(t, big, voteDate, "gas-b").Root, approved.Root)
 	for _, date := range dates {
 		d := f.distribution(t, "network", date)
 		require.Equal(t, distrotypes.StatusVoting, d.Status, date)
 		require.Equal(t, uint32(1), d.Round, date)
 	}
-	saved := f.distribution(t, "network", voteDate)
-	approved := saved
-	approved.Status, approved.ApprovedTime = distrotypes.StatusApproved, f.time
-	require.NoError(t, f.app.DistroKeeper.Distributions.Set(f.uncachedCtx(), collections.Join("network", saved.Day), approved))
-	f.nextBlock(t)
 
 	gita := f.newVoter(t, keyTypes[0], 1)
 	for _, date := range dates {
@@ -507,16 +512,14 @@ func testScenarioSeveralDatesVoting(t *testing.T, f *appFixture) {
 		require.Zero(t, res.Code, "%s: %s", date, res.Log)
 		require.Equal(t, uint32(1), f.used(t, gita, date), date)
 	}
-	res := f.zeroFee(t, gita.agent, f.vote(t, gita, voteDate, "gita"))
+	res = f.zeroFee(t, gita.agent, f.vote(t, gita, voteDate, "gita"))
 	requireCode(t, distrotypes.ErrDistributionApproved, res.Code, res.Codespace, res.Log)
 	require.Zero(t, f.used(t, gita, voteDate))
-
-	require.NoError(t, f.app.DistroKeeper.Distributions.Set(f.uncachedCtx(), collections.Join("network", saved.Day), saved))
-	f.nextBlock(t)
 }
 
 // testDistroGenesisExportImport: the app's export of the distro genesis,
-// with voting agents, votes, root summaries and counters, imported into
+// with voting agents, votes, root summaries, counters, tallies and an
+// approved date, imported into
 // emptied stores, exports identically.
 func testDistroGenesisExportImport(t *testing.T, f *appFixture) {
 	modules := []string{distrotypes.ModuleName}
@@ -528,6 +531,9 @@ func testDistroGenesisExportImport(t *testing.T, f *appFixture) {
 	require.NotEmpty(t, gs.Votes)
 	require.NotEmpty(t, gs.RootSummaries)
 	require.NotEmpty(t, gs.VoteCounters)
+	require.NotEmpty(t, gs.RootTallies)
+	require.NotEmpty(t, gs.TallyRecords)
+	require.NotEmpty(t, gs.DistributionRounds)
 	require.NoError(t, gs.Validate())
 
 	ctx, _ := f.uncachedCtx().CacheContext()

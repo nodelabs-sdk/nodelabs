@@ -55,7 +55,8 @@ message VoteSummary {
 // Vote is an operator's current vote (D-14, D-15). Key (distribution_type,
 // day, operator). It carries no weights: a tally reads them from current
 // state (D-6). A vote whose round is below its distribution's round no
-// longer counts.
+// longer counts, and a vote counts at a tally only while its grant is
+// ACTIVE and its node an active node of the operator (grant_id).
 message Vote {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -77,6 +78,11 @@ message Vote {
   int64 height = 9;
   // time is when the vote was recorded.
   google.protobuf.Timestamp time = 10 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // grant_id is the voting-agent grant the vote was cast under. The vote
+  // counts at a tally only while that grant is ACTIVE and the agent's node
+  // is active under the operator; a later grant of the same node does not
+  // revive it.
+  uint64 grant_id = 11;
 }
 
 // RootSummary is a root's summary, written by the first vote for the root in
@@ -98,28 +104,6 @@ message RootSummary {
   bytes rewards_root = 6;
   // summary is the main summary's values.
   Summary summary = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-}
-
-// RootTally is a root's totals from the latest tally of a round (D-81).
-message RootTally {
-  // distribution_type is the type's id.
-  string distribution_type = 1;
-  // day is the Unix day number.
-  uint32 day = 2;
-  // round is the round.
-  uint32 round = 3;
-  // root is the root.
-  bytes root = 4;
-  // votes is the number of current-round votes for the root.
-  uint64 votes = 5;
-  // license_units is the root's license weight.
-  string license_units = 6 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // validator_power is the root's validator power.
-  string validator_power = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // trusted is the number of trusted members voting for the root.
-  uint64 trusted = 8;
-  // stake is the root's stake (D-122).
-  string stake = 9 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
 // VoteCounter counts the zero-fee votes an agent's admission let through,

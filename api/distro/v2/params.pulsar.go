@@ -3791,7 +3791,9 @@ type Params struct {
 	// min_voting_margin_minutes is how much less than voting_period_hours a
 	// distribution may get, counted from when voting opens (D-12).
 	MinVotingMarginMinutes uint32 `protobuf:"varint,3,opt,name=min_voting_margin_minutes,json=minVotingMarginMinutes,proto3" json:"min_voting_margin_minutes,omitempty"`
-	// catchup_interval_hours spaces approvals of one type (D-13).
+	// catchup_interval_hours spaces approvals of one type (D-13). A type
+	// approves at most one date per block, so with 0 the next date is tallied
+	// in the next block.
 	CatchupIntervalHours uint32 `protobuf:"varint,4,opt,name=catchup_interval_hours,json=catchupIntervalHours,proto3" json:"catchup_interval_hours,omitempty"`
 	// finalization_catchup_hours spaces finalizations of one type (D-13).
 	FinalizationCatchupHours uint32 `protobuf:"varint,5,opt,name=finalization_catchup_hours,json=finalizationCatchupHours,proto3" json:"finalization_catchup_hours,omitempty"`
@@ -3815,8 +3817,8 @@ type Params struct {
 	ValidatorGroup *VoterGroup `protobuf:"bytes,12,opt,name=validator_group,json=validatorGroup,proto3" json:"validator_group,omitempty"`
 	// trusted_group is the trusted operators (D-25).
 	TrustedGroup *TrustedGroup `protobuf:"bytes,13,opt,name=trusted_group,json=trustedGroup,proto3" json:"trusted_group,omitempty"`
-	// stakeholder_group is the stakeholder voter group (D-122). It cannot be
-	// enabled until its tally is built.
+	// stakeholder_group is the stakeholder voter group, tallied the way
+	// governance tallies a proposal (D-122, D-123).
 	StakeholderGroup *VoterGroup `protobuf:"bytes,14,opt,name=stakeholder_group,json=stakeholderGroup,proto3" json:"stakeholder_group,omitempty"`
 	// lockstep makes no type open date D+1 before every type's date D is
 	// approved. Deferred (Q-4): it must be false.

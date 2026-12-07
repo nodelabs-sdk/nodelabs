@@ -45,7 +45,7 @@ type votingFixture struct {
 	ms types.MsgServer
 }
 
-func newVotingFixture(t *testing.T) *votingFixture {
+func newVotingFixture(t testing.TB) *votingFixture {
 	t.Helper()
 	f := lifecycleFrom(t, voteDate)
 	split := tscRule("0.2")
@@ -72,7 +72,7 @@ func newVotingFixture(t *testing.T) *votingFixture {
 }
 
 // newVoter activates a node under a new operator and authorises it.
-func (vf *votingFixture) newVoter(t *testing.T) voter {
+func (vf *votingFixture) newVoter(t testing.TB) voter {
 	t.Helper()
 	operator, agent := sample.AccAddress(), sample.AccAddress()
 	vf.Network.Activate(sdk.MustAccAddressFromBech32(agent), sdk.MustAccAddressFromBech32(operator))
@@ -192,7 +192,7 @@ func TestVoteRecorded(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, types.Vote{DistributionType: "network", Day: day(t, voteDate), Operator: a.operator, Agent: a.agent,
 		Round: 1, Root: first.Root, AlgorithmVersion: 1, Implementation: first.Implementation,
-		Height: 9_400_001, Time: at(t, "2026-11-15T00:00:02Z")}, got)
+		Height: 9_400_001, Time: at(t, "2026-11-15T00:00:02Z"), GrantId: a.grant}, got)
 	summary, err := vf.Keeper.RootSummaries.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), first.Root))
 	require.NoError(t, err)
 	require.Equal(t, first.StoredSummary(), summary.Summary)

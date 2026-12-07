@@ -120,22 +120,7 @@ func (p Params) Validate() error {
 		return ErrInvalidParams.Wrapf("min_resume_window_hours %d exceeds max_challenge_extend_hours %d",
 			p.MinResumeWindowHours, p.MaxChallengeExtendHours)
 	}
-	if err := ValidateVoterGroups(p); err != nil {
-		return err
-	}
-	if err := validateGroup("license_group", p.LicenseGroup.Enabled, p.LicenseGroup.Threshold); err != nil {
-		return err
-	}
-	if err := validateGroup("validator_group", p.ValidatorGroup.Enabled, p.ValidatorGroup.Threshold); err != nil {
-		return err
-	}
-	if err := validateGroup("stakeholder_group", p.StakeholderGroup.Enabled, p.StakeholderGroup.Threshold); err != nil {
-		return err
-	}
-	if p.StakeholderGroup.Enabled {
-		return ErrInvalidParams.Wrap("stakeholder_group cannot be enabled until its tally exists")
-	}
-	if err := validateTrusted(p.TrustedGroup); err != nil {
+	if err := ValidateVoterGroupSettings(p); err != nil {
 		return err
 	}
 	if p.Lockstep {
@@ -190,6 +175,27 @@ func ValidateVoterGroups(p Params) error {
 		return ErrInvalidVoterGroups.Wrap("no enabled voter group has a threshold above 0.5")
 	}
 	return nil
+}
+
+// ValidateVoterGroupSettings checks the four voter groups: the voter-group
+// rule first (ErrInvalidVoterGroups), then each group's threshold and the
+// trusted members (ErrInvalidParams). It is the one check for settings
+// validation and for the tally, which approves nothing while it fails
+// (D-121).
+func ValidateVoterGroupSettings(p Params) error {
+	if err := ValidateVoterGroups(p); err != nil {
+		return err
+	}
+	if err := validateGroup("license_group", p.LicenseGroup.Enabled, p.LicenseGroup.Threshold); err != nil {
+		return err
+	}
+	if err := validateGroup("validator_group", p.ValidatorGroup.Enabled, p.ValidatorGroup.Threshold); err != nil {
+		return err
+	}
+	if err := validateGroup("stakeholder_group", p.StakeholderGroup.Enabled, p.StakeholderGroup.Threshold); err != nil {
+		return err
+	}
+	return validateTrusted(p.TrustedGroup)
 }
 
 // challengeBondUnset reports whether challenge_bond is the empty coin: no

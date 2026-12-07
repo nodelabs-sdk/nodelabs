@@ -67,9 +67,11 @@ func (q Querier) queryDistribution(ctx context.Context, typ, date string) (types
 }
 
 // Vote returns an operator's latest vote on a distribution, and whether it
-// still counts: a vote from a round below the distribution's does not. An
-// unknown distribution is ErrDistributionNotFound; a distribution the
-// operator has not voted on is a gRPC NotFound of its own.
+// would count at a tally now: it is from the distribution's current round
+// and still valid by the tally's rule (voteStillValid): its grant is ACTIVE
+// and its node an active node of the operator. An unknown distribution is
+// ErrDistributionNotFound; a distribution the operator has not voted on is
+// a gRPC NotFound of its own.
 func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.QueryVoteResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -85,7 +87,13 @@ func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryVoteResponse{Vote: v, CurrentRound: d.Round, Counts: v.Round == d.Round}, nil
+	counts := v.Round == d.Round
+	if counts {
+		if counts, err = q.Keeper.voteStillValid(ctx, v); err != nil {
+			return nil, err
+		}
+	}
+	return &types.QueryVoteResponse{Vote: v, CurrentRound: d.Round, Counts: counts}, nil
 }
 
 // Votes returns a distribution's vote records in operator order, filtered by
@@ -161,4 +169,59 @@ func (q Querier) VoteAllowance(ctx context.Context, req *types.QueryVoteAllowanc
 // withPrefix limits a paginated query to the keys under a partial key.
 func withPrefix[K any](prefix K) func(*query.CollectionsPaginateOptions[K]) {
 	return func(o *query.CollectionsPaginateOptions[K]) { o.Prefix = &prefix }
+}
+
+// RootTallies returns a round's root tallies from its latest tally, in root
+// order, with that tally's record, for the distribution's current round when
+// none is given.
+func (q Querier) RootTallies(ctx context.Context, req *types.QueryRootTalliesRequest) (*types.QueryRootTalliesResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	d, day, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
+	if err != nil {
+		return nil, err
+	}
+	round := req.Round
+	if round == 0 {
+		round = d.Round
+	}
+	tallies, page, err := query.CollectionPaginate(ctx, q.Keeper.RootTallies, req.Pagination,
+		func(_ collections.Quad[string, uint32, uint32, []byte], t types.RootTally) (types.RootTally, error) {
+			return t, nil
+		},
+		withPrefix(collections.QuadSuperPrefix3[string, uint32, uint32, []byte](req.DistributionType, day, round)))
+	if err != nil {
+		return nil, err
+	}
+	res := &types.QueryRootTalliesResponse{Round: round, RootTallies: tallies, Pagination: page}
+	rec, err := q.TallyRecords.Get(ctx, collections.Join3(req.DistributionType, day, round))
+	switch {
+	case err == nil:
+		res.TallyRecord = &rec
+	case !errors.Is(err, collections.ErrNotFound):
+		return nil, err
+	}
+	return res, nil
+}
+
+// DistributionRounds returns a distribution's round records in round order.
+func (q Querier) DistributionRounds(ctx context.Context, req *types.QueryDistributionRoundsRequest) (*types.QueryDistributionRoundsResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	_, day, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
+	if err != nil {
+		return nil, err
+	}
+	rounds := []types.DistributionRound{}
+	err = q.Keeper.DistributionRounds.Walk(ctx, collections.NewSuperPrefixedTripleRange[string, uint32, uint32](req.DistributionType, day),
+		func(_ collections.Triple[string, uint32, uint32], r types.DistributionRound) (bool, error) {
+			rounds = append(rounds, r)
+			return false, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryDistributionRoundsResponse{Rounds: rounds}, nil
 }

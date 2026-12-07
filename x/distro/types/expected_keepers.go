@@ -7,39 +7,41 @@ import (
 	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
 // The interfaces below are narrow and return plain values, so this module's
 // go.mod imports neither x/license nor x/network (plan section 5.3). An app
 // whose keepers do not match exactly wires a small adapter. The keeper takes
-// NetworkKeeper from stage 3; later stages take the others.
+// NetworkKeeper from stage 3 and LicenseKeeper and StakingKeeper from stage 4;
+// later stages take the others.
 
-// LicenseKeeper is what distro reads from x/license. The license vote
-// weights and the per-holder cap are settings in x/license, which also keeps
-// the capped total; distro has no settings for them (implementation plan
-// section 3, a working decision until the design answers Q-6).
+// LicenseKeeper is what the tally reads from x/license (D-26, D-27). The
+// license vote weights and the per-holder cap are settings in x/license,
+// which also keeps the capped total; distro has no settings for them
+// (implementation plan section 3, a working decision until the design
+// answers Q-6). x/license's keeper has these methods as they are. With no
+// vote weights set in x/license both read zero, and the license group has no
+// eligible weight (P-6, D-7).
 type LicenseKeeper interface {
-	// The first four methods are placeholders for the tally, which stage 4
-	// builds. Their names and signatures are provisional until then, and
-	// x/license does not have them yet.
+	// CappedVoteWeightReader reads the license vote settings once and
+	// returns a function giving a holder's vote weight after the per-holder
+	// cap, one read each, from current state. The cap rule stays in
+	// x/license, with the capped total. A tally block calls it once, the
+	// first time it needs a license weight. holder is the canonical bech32
+	// account address, the form every vote's operator has.
+	CappedVoteWeightReader(ctx context.Context) (func(ctx context.Context, holder string) (uint64, error), error)
+	// GetTotalCappedVoteWeight returns the sum of every holder's capped
+	// weight: the license group's eligible total.
+	GetTotalCappedVoteWeight(ctx context.Context) (uint64, error)
+}
 
-	// CappedUnits returns a holder's weight in units, after the per-holder
-	// cap. Provisional (stage 4).
-	CappedUnits(ctx context.Context, holder sdk.AccAddress) (uint64, error)
-	// GetCappedVotingTotal returns the capped total over all holders that
-	// x/license keeps. Provisional (stage 4).
-	GetCappedVotingTotal(ctx context.Context) (uint64, error)
-	// HasVotingConfig reports whether x/license has its weight settings
-	// (Q-6). Provisional (stage 4).
-	HasVotingConfig(ctx context.Context) bool
-	// ActiveCount returns a license type's active count. Provisional
-	// (stage 4).
-	ActiveCount(ctx context.Context, licenseType string) (uint64, error)
-	// HasLicenseType reports whether a license type exists. Exists today in
-	// x/license with this signature.
-	HasLicenseType(ctx context.Context, licenseType string) (bool, error)
+// LicenseHoldKeeper is what claims will read from x/license for license
+// holds (stage 6, D-77, Q-37). Provisional: x/license does not have it yet,
+// and nothing takes it before stage 6.
+type LicenseHoldKeeper interface {
 	// HoldReleased reports whether the hold (holder, type, hold date) was
-	// released and at what height (stage 6, D-77).
+	// released and at what height.
 	HoldReleased(ctx context.Context, holder sdk.AccAddress, licenseType, holdDate string) (released bool, height int64, err error)
 }
 
@@ -58,12 +60,21 @@ type NetworkKeeper interface {
 	IsActiveNodeOf(ctx context.Context, node, operator sdk.AccAddress) (bool, error)
 }
 
-// StakingKeeper gives current bonded power, the power stored at the last
-// validator-set update (D-24), and the validator address codec.
+// StakingKeeper is what the tally reads from x/staking, with the SDK
+// keeper's own methods, so the app passes its staking keeper as it is.
+//
+// The validator group reads the power stored at the last validator-set
+// update (Q-19): a validator's last power and the last total power (D-24).
+// The stakeholder group reads what governance's tally reads (D-122): the
+// bonded validators with their tokens and shares, each voter's delegations,
+// and the bonded pool's tokens as the eligible total.
 type StakingKeeper interface {
 	GetLastValidatorPower(ctx context.Context, operator sdk.ValAddress) (int64, error)
 	GetLastTotalPower(ctx context.Context) (math.Int, error)
 	ValidatorAddressCodec() address.Codec
+	IterateBondedValidatorsByPower(ctx context.Context, fn func(index int64, validator stakingtypes.ValidatorI) (stop bool)) error
+	IterateDelegations(ctx context.Context, delegator sdk.AccAddress, fn func(index int64, delegation stakingtypes.DelegationI) (stop bool)) error
+	TotalBondedTokens(ctx context.Context) (math.Int, error)
 }
 
 // BankKeeper mints on claim and escrows, returns and burns bonds.

@@ -90,8 +90,10 @@ func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuth
 	return &types.MsgAuthorizeVotingAgentResponse{GrantId: id}, nil
 }
 
-// RevokeVotingAgent disables the operator's ACTIVE grant for a node. Votes
-// already cast stand. A node whose ACTIVE grant is another operator's is
+// RevokeVotingAgent disables the operator's ACTIVE grant for a node. A vote
+// already cast under the grant is kept, but counts at a tally only while its
+// grant is ACTIVE and its node an active node of the operator (P-20), so it
+// no longer counts. A node whose ACTIVE grant is another operator's is
 // ErrNotGrantOwner; a node the operator authorised before but whose grant
 // is disabled is ErrGrantAlreadyDisabled; any other node is ErrGrantNotFound.
 func (ms msgServer) RevokeVotingAgent(ctx context.Context, msg *types.MsgRevokeVotingAgent) (*types.MsgRevokeVotingAgentResponse, error) {

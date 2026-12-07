@@ -16,7 +16,8 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
 // Query is the distro module's query service: params, access, emission
 // settings, the registries, snapshots, distributions, allocations, voting
-// agents, votes, root summaries and vote allowances. Later stages add
+// agents, votes, root summaries, vote allowances, root tallies and round
+// records. Later stages add
 // theirs. Every day in a request is a YYYY-MM-DD date; records
 // in a response hold Unix day numbers (P-8).
 service Query {
@@ -143,8 +144,9 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/operators/{operator}/voting_agents";
   }
 
-  // Vote queries an operator's vote on a distribution, and whether it still
-  // counts: a vote from an earlier round does not.
+  // Vote queries an operator's vote on a distribution, and whether it would
+  // count at a tally now: it is from the current round, its grant is ACTIVE
+  // and its node is an active node of the operator.
   rpc Vote(QueryVoteRequest) returns (QueryVoteResponse) {
     option (google.api.http).get = "/nodelabs/distro/votes/{distribution_type}/{day}/{operator}";
   }
@@ -165,6 +167,18 @@ service Query {
   // has used on a distribution in its current round, and the limit (D-20).
   rpc VoteAllowance(QueryVoteAllowanceRequest) returns (QueryVoteAllowanceResponse) {
     option (google.api.http).get = "/nodelabs/distro/vote_allowance/{distribution_type}/{day}/{agent}";
+  }
+
+  // RootTallies queries a round's root tallies from its latest tally, with
+  // that tally's record, by default for the distribution's current round.
+  rpc RootTallies(QueryRootTalliesRequest) returns (QueryRootTalliesResponse) {
+    option (google.api.http).get = "/nodelabs/distro/root_tallies/{distribution_type}/{day}";
+  }
+
+  // DistributionRounds queries a distribution's round records: one for each
+  // round that ended in approval (D-80).
+  rpc DistributionRounds(QueryDistributionRoundsRequest) returns (QueryDistributionRoundsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/distribution_rounds/{distribution_type}/{day}";
   }
 }
 
@@ -529,8 +543,11 @@ message QueryVoteResponse {
   Vote vote = 1 [(gogoproto.nullable) = false];
   // current_round is the distribution's round.
   uint32 current_round = 2;
-  // counts is whether the vote is from the current round. A vote from an
-  // earlier round no longer counts.
+  // counts is whether the vote would count at a tally now: it is from the
+  // distribution's current round, the grant it was cast under is ACTIVE,
+  // and its node is an active node of the operator. A vote from an earlier
+  // round, or one whose grant was revoked or whose node was deactivated,
+  // does not count; the record is kept all the same.
   bool counts = 3;
 }
 
@@ -600,4 +617,45 @@ message QueryVoteAllowanceResponse {
   uint32 used = 2;
   // limit is the allowance: vote_limit_per_round.
   uint32 limit = 3;
+}
+
+// QueryRootTalliesRequest is the request type for Query/RootTallies.
+message QueryRootTalliesRequest {
+  // distribution_type is the type.
+  string distribution_type = 1;
+  // day is the date, YYYY-MM-DD.
+  string day = 2;
+  // round, when not 0, selects that round; 0 selects the current round.
+  uint32 round = 3;
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 4;
+}
+
+// QueryRootTalliesResponse is the response type for Query/RootTallies.
+message QueryRootTalliesResponse {
+  // round is the round queried.
+  uint32 round = 1;
+  // root_tallies are the round's root tallies, in root order.
+  repeated RootTally root_tallies = 2 [(gogoproto.nullable) = false];
+  // tally_record is the round's latest tally, unset if it has not been
+  // tallied.
+  TallyRecord tally_record = 3;
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 4;
+}
+
+// QueryDistributionRoundsRequest is the request type for
+// Query/DistributionRounds.
+message QueryDistributionRoundsRequest {
+  // distribution_type is the type.
+  string distribution_type = 1;
+  // day is the date, YYYY-MM-DD.
+  string day = 2;
+}
+
+// QueryDistributionRoundsResponse is the response type for
+// Query/DistributionRounds.
+message QueryDistributionRoundsResponse {
+  // rounds are the round records, in round order.
+  repeated DistributionRound rounds = 1 [(gogoproto.nullable) = false];
 }

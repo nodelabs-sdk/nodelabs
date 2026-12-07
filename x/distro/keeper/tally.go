@@ -1,0 +1,548 @@
+package keeper
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"errors"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"cosmossdk.io/collections"
+	sdkmath "cosmossdk.io/math"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// The tally (D-6, D-22 to D-25, D-120 to D-123). A due VOTING date is
+// tallied at the start of a block: every current-round vote that is still
+// valid counts for its root in every enabled voter group, with the voter's
+// weight in that group read from current state. A root that meets every
+// enabled threshold, against eligible totals read at the same time, and
+// whose summary states the recorded snapshot height, is approved.
+//
+// Reads are shared within a block (P-19): the settings, the eligible totals,
+// the bonded validators, the trusted set, each voter's weights and each
+// vote's validity are read once per block, the first time a tally needs
+// them, and reused by every tally in the block. Nothing a tally writes is
+// read by these, so each type's figures are those of tallying it alone.
+
+// blockWeights holds one block's reads for its tallies. It is built for each
+// block and dropped at its end.
+type blockWeights struct {
+	k      Keeper
+	params types.Params
+	groups types.VoterGroupsInForce
+	// groupsValid is whether the settings meet the voter-group rule and each
+	// group's range (D-121). While they do not, a tally approves nothing.
+	groupsValid bool
+	trusted     map[string]bool
+
+	eligible   *types.EligibleTotals
+	validators map[string]*bondedValidator
+	voters     map[string]*voterWeights
+	validity   map[validityKey]bool
+	// licenseWeight gives a holder's capped license weight. x/license reads
+	// its settings when it is built: once per block, the first time a tally
+	// needs a license weight, and never while the license group is disabled.
+	licenseWeight  func(ctx context.Context, holder string) (uint64, error)
+	validatorCodec interface {
+		BytesToString([]byte) (string, error)
+	}
+}
+
+// bondedValidator is a bonded validator as the stakeholder group reads it:
+// its tokens and delegator shares (D-122).
+type bondedValidator struct {
+	v stakingtypes.ValidatorI
+}
+
+// tokens returns the tokens shares are worth, truncated to a whole number
+// (P-4): floor(shares × tokens / delegator shares), exact, since the
+// product is formed in full and the quotient truncated.
+func (b *bondedValidator) tokens(shares sdkmath.LegacyDec) sdkmath.Int {
+	if !b.v.GetDelegatorShares().IsPositive() || !shares.IsPositive() {
+		return sdkmath.ZeroInt()
+	}
+	return b.v.TokensFromSharesTruncated(shares).TruncateInt()
+}
+
+// voterWeights is one voter's weights, read once per block for the enabled
+// groups only.
+type voterWeights struct {
+	license uint64
+	power   int64
+	// valoper is the voter's validator operator address, the same bytes as
+	// its account.
+	valoper string
+	// delegations are the voter's delegations to bonded validators, each
+	// with its tokens truncated.
+	delegations []voterDelegation
+}
+
+type voterDelegation struct {
+	validator string
+	shares    sdkmath.LegacyDec
+	tokens    sdkmath.Int
+}
+
+type validityKey struct {
+	grantID         uint64
+	agent, operator string
+}
+
+func newBlockWeights(k Keeper, p types.Params) *blockWeights {
+	trusted := make(map[string]bool, len(p.TrustedGroup.Members))
+	for _, m := range p.TrustedGroup.Members {
+		trusted[m] = true
+	}
+	return &blockWeights{
+		k: k, params: p, groups: types.GroupsInForce(p),
+		groupsValid: types.ValidateVoterGroupSettings(p) == nil,
+		trusted:     trusted,
+		voters:      map[string]*voterWeights{},
+		validity:    map[validityKey]bool{},
+	}
+}
+
+// eligibleTotals reads every group's eligible total once per block, enabled
+// or not, so each tally record shows all four (Q-12, Q-20): the License
+// Module's capped total (Q-6), the last total power (D-24, Q-19), the number
+// of trusted members (D-25) and the bonded pool's tokens (D-122). For an
+// enabled stakeholder group it also reads the bonded validators.
+func (b *blockWeights) eligibleTotals(ctx context.Context) (types.EligibleTotals, error) {
+	if b.eligible != nil {
+		return *b.eligible, nil
+	}
+	e := types.EligibleTotals{
+		LicenseUnits: sdkmath.ZeroInt(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
+		Trusted: uint64(len(b.params.TrustedGroup.Members)),
+	}
+	if lk := b.k.licenseKeeper; lk != nil {
+		t, err := lk.GetTotalCappedVoteWeight(ctx)
+		if err != nil {
+			return e, err
+		}
+		e.LicenseUnits = sdkmath.NewIntFromUint64(t)
+	}
+	if sk := b.k.stakingKeeper; sk != nil {
+		p, err := sk.GetLastTotalPower(ctx)
+		if err != nil {
+			return e, err
+		}
+		if !p.IsNil() {
+			e.ValidatorPower = p
+		}
+		s, err := sk.TotalBondedTokens(ctx)
+		if err != nil {
+			return e, err
+		}
+		if !s.IsNil() {
+			e.Stake = s
+		}
+		b.validatorCodec = sk.ValidatorAddressCodec()
+		if b.groups.StakeholderGroup.Enabled {
+			b.validators = map[string]*bondedValidator{}
+			if err := sk.IterateBondedValidatorsByPower(ctx, func(_ int64, v stakingtypes.ValidatorI) bool {
+				b.validators[v.GetOperator()] = &bondedValidator{v: v}
+				return false
+			}); err != nil {
+				return e, err
+			}
+		}
+	}
+	b.eligible = &e
+	return e, nil
+}
+
+// weights returns a voter's weights in the enabled groups, reading them the
+// first time the block needs them. A disabled group's weight is not read
+// and is zero.
+func (b *blockWeights) weights(ctx context.Context, operator string) (*voterWeights, error) {
+	if w, ok := b.voters[operator]; ok {
+		return w, nil
+	}
+	w := &voterWeights{}
+	if b.groups.LicenseGroup.Enabled && b.k.licenseKeeper != nil {
+		if b.licenseWeight == nil {
+			f, err := b.k.licenseKeeper.CappedVoteWeightReader(ctx)
+			if err != nil {
+				return nil, err
+			}
+			b.licenseWeight = f
+		}
+		l, err := b.licenseWeight(ctx, operator)
+		if err != nil {
+			return nil, err
+		}
+		w.license = l
+	}
+	sk := b.k.stakingKeeper
+	if sk != nil && (b.groups.ValidatorGroup.Enabled || b.groups.StakeholderGroup.Enabled) {
+		acc, err := sdk.AccAddressFromBech32(operator)
+		if err != nil {
+			return nil, err
+		}
+		if b.groups.ValidatorGroup.Enabled {
+			if w.power, err = sk.GetLastValidatorPower(ctx, sdk.ValAddress(acc)); err != nil {
+				return nil, err
+			}
+		}
+		if b.groups.StakeholderGroup.Enabled {
+			if w.valoper, err = b.validatorCodec.BytesToString(acc); err != nil {
+				return nil, err
+			}
+			if err := sk.IterateDelegations(ctx, acc, func(_ int64, d stakingtypes.DelegationI) bool {
+				v, ok := b.validators[d.GetValidatorAddr()]
+				if !ok {
+					// Delegations to validators that are not bonded count for
+					// no one, as in governance.
+					return false
+				}
+				w.delegations = append(w.delegations, voterDelegation{
+					validator: d.GetValidatorAddr(), shares: d.GetShares(), tokens: v.tokens(d.GetShares()),
+				})
+				return false
+			}); err != nil {
+				return nil, err
+			}
+		}
+	}
+	b.voters[operator] = w
+	return w, nil
+}
+
+// valid reports, once per block for each grant, agent and operator, whether
+// a vote still counts (voteStillValid).
+func (b *blockWeights) valid(ctx context.Context, v types.Vote) (bool, error) {
+	key := validityKey{v.GrantId, v.Agent, v.Operator}
+	if ok, seen := b.validity[key]; seen {
+		return ok, nil
+	}
+	ok, err := b.k.voteStillValid(ctx, v)
+	if err != nil {
+		return false, err
+	}
+	b.validity[key] = ok
+	return ok, nil
+}
+
+// voteStillValid is the validity rule for a recorded vote, checked at each
+// tally and by the duplicate rule (P-20): the grant the vote was cast under
+// is still ACTIVE, is the operator's grant to the vote's agent, and the
+// agent's node is still active under the operator in x/network. These are
+// the two conditions a new vote must meet. The vote records its grant, so a
+// revoked grant never counts again: authorising the node again is a new
+// grant, and the vote cast under the old one stays invalid.
+func (k Keeper) voteStillValid(ctx context.Context, v types.Vote) (bool, error) {
+	if k.networkKeeper == nil {
+		return false, nil
+	}
+	g, err := k.VotingAgentGrants.Get(ctx, v.GrantId)
+	if errors.Is(err, collections.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if g.Status != types.GrantActive || g.Operator != v.Operator || g.Node != v.Agent {
+		return false, nil
+	}
+	node, err := sdk.AccAddressFromBech32(v.Agent)
+	if err != nil {
+		return false, err
+	}
+	operator, err := sdk.AccAddressFromBech32(v.Operator)
+	if err != nil {
+		return false, err
+	}
+	return k.networkKeeper.IsActiveNodeOf(ctx, node, operator)
+}
+
+// tallyResult is one tally's outcome.
+type tallyResult struct {
+	record  types.TallyRecord
+	tallies []types.RootTally
+	// trustedVoted are, by root, the trusted members whose counted vote is
+	// for it, in operator order.
+	trustedVoted map[string][]string
+	// approved is the approved root's tally and summary, read once when
+	// deciding and carried to approval; set only when record.Approved.
+	approved        types.RootTally
+	approvedSummary types.RootSummary
+}
+
+// computeTally counts a distribution's current-round votes. It reads and
+// writes nothing but the block's shared reads and the votes and root
+// summaries. snapshotHeight is the date's recorded snapshot height.
+func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distribution, snapshotHeight int64) (tallyResult, error) {
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	eligible, err := b.eligibleTotals(ctx)
+	if err != nil {
+		return tallyResult{}, err
+	}
+	res := tallyResult{
+		record: types.TallyRecord{
+			DistributionType: d.DistributionType, Day: d.Day, Round: d.Round,
+			Height: sdkCtx.BlockHeight(), Time: sdkCtx.BlockTime().UTC(),
+			Eligible: eligible, Groups: b.groups, GroupsValid: b.groupsValid,
+		},
+		trustedVoted: map[string][]string{},
+	}
+	roots := map[string]*types.RootTally{}
+	// The stakeholder group, as governance tallies (D-122): a validator
+	// whose own vote counts carries its delegator shares less those of
+	// delegators whose own vote counts.
+	validatorRoot := map[string]string{}
+	deductions := map[string]sdkmath.LegacyDec{}
+	stake := b.groups.StakeholderGroup.Enabled
+
+	err = k.Votes.Walk(ctx, collections.NewSuperPrefixedTripleRange[string, uint32, string](d.DistributionType, d.Day),
+		func(_ collections.Triple[string, uint32, string], v types.Vote) (bool, error) {
+			if v.Round != d.Round {
+				// From an earlier round: it no longer counts.
+				return false, nil
+			}
+			ok, err := b.valid(ctx, v)
+			if err != nil {
+				return true, err
+			}
+			if !ok {
+				// Skipped in every group: it adds nothing to any root, and
+				// in the stakeholder group the voter is treated as not
+				// having voted (P-20).
+				res.record.VotesSkipped++
+				return false, nil
+			}
+			res.record.VotesCounted++
+			w, err := b.weights(ctx, v.Operator)
+			if err != nil {
+				return true, err
+			}
+			key := string(v.Root)
+			rt := roots[key]
+			if rt == nil {
+				rt = &types.RootTally{
+					DistributionType: d.DistributionType, Day: d.Day, Round: d.Round, Root: v.Root,
+					LicenseUnits: sdkmath.ZeroInt(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
+				}
+				roots[key] = rt
+			}
+			rt.Votes++
+			rt.LicenseUnits = rt.LicenseUnits.Add(sdkmath.NewIntFromUint64(w.license))
+			rt.ValidatorPower = rt.ValidatorPower.Add(sdkmath.NewInt(w.power))
+			if b.groups.TrustedGroup.Enabled && b.trusted[v.Operator] {
+				rt.Trusted++
+				res.trustedVoted[key] = append(res.trustedVoted[key], v.Operator)
+			}
+			if stake {
+				if _, ok := b.validators[w.valoper]; ok {
+					validatorRoot[w.valoper] = key
+				}
+				for _, del := range w.delegations {
+					cur, ok := deductions[del.validator]
+					if !ok {
+						cur = sdkmath.LegacyZeroDec()
+					}
+					deductions[del.validator] = cur.Add(del.shares)
+					rt.Stake = rt.Stake.Add(del.tokens)
+				}
+			}
+			return false, nil
+		})
+	if err != nil {
+		return tallyResult{}, err
+	}
+	for valoper, key := range validatorRoot {
+		v := b.validators[valoper]
+		rest := v.v.GetDelegatorShares()
+		if ded, ok := deductions[valoper]; ok {
+			rest = rest.Sub(ded)
+		}
+		roots[key].Stake = roots[key].Stake.Add(v.tokens(rest))
+	}
+
+	res.tallies = make([]types.RootTally, 0, len(roots))
+	for _, rt := range roots {
+		res.tallies = append(res.tallies, *rt)
+	}
+	sort.Slice(res.tallies, func(i, j int) bool { return bytes.Compare(res.tallies[i].Root, res.tallies[j].Root) < 0 })
+	res.record.Roots = uint64(len(res.tallies))
+
+	// Deciding. Nothing is approved while the groups are invalid (D-121). A
+	// root qualifies if its summary states the recorded snapshot height
+	// (D-5) and it meets every enabled group (D-22); a group with no
+	// eligible weight is never met (D-7). At most one root can, because at
+	// least one enabled threshold is above half (D-121); roots are tried in
+	// byte order all the same.
+	if !b.groupsValid {
+		return res, nil
+	}
+	for _, rt := range res.tallies {
+		if !types.RootMeetsGroups(rt, eligible, b.groups) {
+			continue
+		}
+		s, err := k.RootSummaries.Get(ctx, collections.Join4(d.DistributionType, d.Day, d.Round, rt.Root))
+		if err != nil {
+			return tallyResult{}, err
+		}
+		if s.Summary.SnapshotHeight != snapshotHeight {
+			continue
+		}
+		res.record.Approved = true
+		res.record.ApprovedRoot = rt.Root
+		res.approved, res.approvedSummary = rt, s
+		break
+	}
+	return res, nil
+}
+
+// tallyDistribution tallies a due VOTING date and records the result:
+// rewrites the round's root tallies (earlier rounds are kept, Q-16), writes
+// the tally record, emits EventTallyRun, and approves the date or sets its
+// next tally. d is updated in place. It returns whether it approved.
+func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types.Distribution) (bool, error) {
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	now := sdkCtx.BlockTime().UTC()
+	snap, err := k.Snapshots.Get(ctx, d.Day)
+	if err != nil {
+		return false, err
+	}
+	res, err := k.computeTally(ctx, b, *d, snap.SnapshotHeight)
+	if err != nil {
+		return false, err
+	}
+
+	prefix := collections.NewSuperPrefixedQuadRange3[string, uint32, uint32, []byte](d.DistributionType, d.Day, d.Round)
+	it, err := k.RootTallies.Iterate(ctx, prefix)
+	if err != nil {
+		return false, err
+	}
+	oldKeys, err := it.Keys()
+	if err != nil {
+		return false, err
+	}
+	for _, key := range oldKeys {
+		if err := k.RootTallies.Remove(ctx, key); err != nil {
+			return false, err
+		}
+	}
+	for _, rt := range res.tallies {
+		if err := k.RootTallies.Set(ctx, collections.Join4(rt.DistributionType, rt.Day, rt.Round, rt.Root), rt); err != nil {
+			return false, err
+		}
+	}
+	if err := k.TallyRecords.Set(ctx, collections.Join3(d.DistributionType, d.Day, d.Round), res.record); err != nil {
+		return false, err
+	}
+
+	if !res.record.Approved {
+		d.ApproveAfter = now.Add(time.Duration(b.params.TallyIntervalMinutes) * time.Minute)
+		if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
+			return false, err
+		}
+	}
+	top, others := types.TopRoots(res.tallies)
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeTallyRun, append(append(distributionAttrs(*d),
+		sdk.NewAttribute(types.AttributeKeyApproved, strconv.FormatBool(res.record.Approved)),
+		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(res.record.ApprovedRoot)),
+		sdk.NewAttribute(types.AttributeKeyNextTally, nextTally(*d, res.record.Approved)),
+		sdk.NewAttribute(types.AttributeKeyRoots, strconv.FormatUint(res.record.Roots, 10)),
+		sdk.NewAttribute(types.AttributeKeyVotesCounted, strconv.FormatUint(res.record.VotesCounted, 10)),
+		sdk.NewAttribute(types.AttributeKeyVotesSkipped, strconv.FormatUint(res.record.VotesSkipped, 10)),
+		sdk.NewAttribute(types.AttributeKeyTopRoots, top),
+		sdk.NewAttribute(types.AttributeKeyOtherRoots, others)),
+		groupAttrs(res.record)...)...))
+	if !res.record.Approved {
+		return false, nil
+	}
+	return true, k.approve(ctx, b, d, res, top, others)
+}
+
+// approve approves a date (D-6): APPROVED, with the root, the subtree roots
+// and the summary copied from the root's summary; approved in this block;
+// the challenge window to the later of now + challenge_period_hours and any
+// minimum set before approval (D-50, D-51); the round record (D-80); and
+// EventDistributionApproved (D-81). The next date's catch-up term is the
+// walk's.
+func (k Keeper) approve(ctx context.Context, b *blockWeights, d *types.Distribution, res tallyResult, top, others string) error {
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	now := sdkCtx.BlockTime().UTC()
+	tally, s := res.approved, res.approvedSummary
+	d.Status = types.StatusApproved
+	d.Root, d.SummaryRoot, d.RewardsRoot = s.Root, s.SummaryRoot, s.RewardsRoot
+	d.Summary = s.Summary
+	d.ApprovedHeight, d.ApprovedTime = sdkCtx.BlockHeight(), now
+	d.ChallengeEndsAt = now.Add(time.Duration(b.params.ChallengePeriodHours) * time.Hour)
+	if d.MinChallengeEnd.After(d.ChallengeEndsAt) {
+		d.ChallengeEndsAt = d.MinChallengeEnd.UTC()
+	}
+	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
+		return err
+	}
+	trustedSet := append([]string{}, b.params.TrustedGroup.Members...)
+	trustedVoted := append([]string{}, res.trustedVoted[string(tally.Root)]...)
+	round := types.DistributionRound{
+		DistributionType: d.DistributionType, Day: d.Day, Round: d.Round,
+		ApprovedRoot: tally.Root, ApprovedHeight: d.ApprovedHeight, ApprovedTime: d.ApprovedTime,
+		Eligible: res.record.Eligible, TrustedSet: trustedSet, TrustedVoted: trustedVoted,
+		Groups: res.record.Groups, ApprovedRootTally: tally,
+	}
+	if err := k.DistributionRounds.Set(ctx, collections.Join3(d.DistributionType, d.Day, d.Round), round); err != nil {
+		return err
+	}
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionApproved, append(append(distributionAttrs(*d),
+		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(d.Root)),
+		sdk.NewAttribute(types.AttributeKeySummaryRoot, hex.EncodeToString(d.SummaryRoot)),
+		sdk.NewAttribute(types.AttributeKeyRewardsRoot, hex.EncodeToString(d.RewardsRoot)),
+		sdk.NewAttribute(types.AttributeKeyTotalAmount, d.Summary.TotalAmount.String()),
+		sdk.NewAttribute(types.AttributeKeyRewardCount, strconv.FormatUint(d.Summary.RewardCount, 10)),
+		sdk.NewAttribute(types.AttributeKeyRootTotals, types.RootTotalsString(tally)),
+		sdk.NewAttribute(types.AttributeKeyRoots, strconv.FormatUint(res.record.Roots, 10)),
+		sdk.NewAttribute(types.AttributeKeyTopRoots, top),
+		sdk.NewAttribute(types.AttributeKeyOtherRoots, others),
+		sdk.NewAttribute(types.AttributeKeyTrustedSet, strings.Join(trustedSet, ",")),
+		sdk.NewAttribute(types.AttributeKeyTrustedVoted, strings.Join(trustedVoted, ",")),
+		sdk.NewAttribute(types.AttributeKeyChallengeEndsAt, formatTime(d.ChallengeEndsAt))),
+		groupAttrs(res.record)...)...))
+	return nil
+}
+
+// distributionAttrs are the attributes every event about a distribution
+// carries: its type, date and round.
+func distributionAttrs(d types.Distribution) []sdk.Attribute {
+	return []sdk.Attribute{
+		sdk.NewAttribute(types.AttributeKeyDistributionType, d.DistributionType),
+		sdk.NewAttribute(types.AttributeKeyDay, types.DateFromDay(d.Day)),
+		sdk.NewAttribute(types.AttributeKeyRound, strconv.FormatUint(uint64(d.Round), 10)),
+	}
+}
+
+// groupAttrs are a tally's groups, their validity and the eligible totals.
+func groupAttrs(r types.TallyRecord) []sdk.Attribute {
+	return []sdk.Attribute{
+		sdk.NewAttribute(types.AttributeKeyGroupsValid, strconv.FormatBool(r.GroupsValid)),
+		sdk.NewAttribute(types.AttributeKeyLicenseGroup, types.GroupSetting(r.Groups.LicenseGroup)),
+		sdk.NewAttribute(types.AttributeKeyValidatorGroup, types.GroupSetting(r.Groups.ValidatorGroup)),
+		sdk.NewAttribute(types.AttributeKeyTrustedGroup, types.GroupSetting(r.Groups.TrustedGroup)),
+		sdk.NewAttribute(types.AttributeKeyStakeholderGroup, types.GroupSetting(r.Groups.StakeholderGroup)),
+		sdk.NewAttribute(types.AttributeKeyEligibleLicenseUnits, r.Eligible.LicenseUnits.String()),
+		sdk.NewAttribute(types.AttributeKeyEligibleValidatorPower, r.Eligible.ValidatorPower.String()),
+		sdk.NewAttribute(types.AttributeKeyEligibleTrusted, strconv.FormatUint(r.Eligible.Trusted, 10)),
+		sdk.NewAttribute(types.AttributeKeyEligibleStake, r.Eligible.Stake.String()),
+	}
+}
+
+// nextTally is the next tally's time after a tally that approved nothing,
+// and empty after one that approved.
+func nextTally(d types.Distribution, approved bool) string {
+	if approved {
+		return ""
+	}
+	return formatTime(d.ApproveAfter)
+}

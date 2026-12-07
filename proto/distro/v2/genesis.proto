@@ -21,9 +21,10 @@ message LastSnapshotDay {
 
 // GenesisState is the distro module's complete genesis state. Params,
 // grants, emission settings, module totals, the sequences, the
-// block-processing values, the registries, snapshots and WAITING or VOTING
-// distributions are imported and exported; the other lifecycle lists must be
-// empty until the stage that owns them.
+// block-processing values, the registries, snapshots, WAITING, VOTING and
+// APPROVED distributions with their votes, tallies and round records are
+// imported and exported; the other lifecycle lists must be empty until the
+// stage that owns them.
 message GenesisState {
   // params are the module parameters, including the owner.
   Params params = 1 [(gogoproto.nullable) = false];
@@ -78,4 +79,6 @@ message GenesisState {
   repeated WalletHoldHistoryEntry wallet_hold_history = 25 [(gogoproto.nullable) = false];
   // claim_bitmaps are the claim bitmaps.
   repeated ClaimBitmapChunk claim_bitmaps = 26 [(gogoproto.nullable) = false];
+  // tally_records are the latest tally of each round tallied.
+  repeated TallyRecord tally_records = 27 [(gogoproto.nullable) = false];
 }

@@ -79,6 +79,28 @@ func (k Keeper) GetHolderCappedVoteWeight(ctx context.Context, holder string) (u
 	return s.Capped(w), nil
 }
 
+// CappedVoteWeightReader reads the vote settings once and returns a function
+// giving a holder's capped vote weight in one store read each: the holder's
+// weight, capped by the settings read here. Each figure equals
+// GetHolderCappedVoteWeight's for as long as the settings are unchanged, so a
+// caller that reads many holders in one block, as x/distro's tally does,
+// reads the settings once rather than once per holder. The cap rule stays
+// here, with the capped total it is summed into. holder is the canonical
+// bech32 string, as for GetHolderVoteWeight.
+func (k Keeper) CappedVoteWeightReader(ctx context.Context) (func(ctx context.Context, holder string) (uint64, error), error) {
+	s, err := k.GetVoteSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, holder string) (uint64, error) {
+		w, err := k.GetHolderVoteWeight(ctx, holder)
+		if err != nil {
+			return 0, err
+		}
+		return s.Capped(w), nil
+	}, nil
+}
+
 // GetTotalCappedVoteWeight returns the sum over every holder of their capped
 // vote weight. One store read. With no weights set it is zero.
 func (k Keeper) GetTotalCappedVoteWeight(ctx context.Context) (uint64, error) {

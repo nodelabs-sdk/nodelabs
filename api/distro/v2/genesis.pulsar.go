@@ -1387,6 +1387,57 @@ func (x *_GenesisState_26_list) IsValid() bool {
 	return x.list != nil
 }
 
+var _ protoreflect.List = (*_GenesisState_27_list)(nil)
+
+type _GenesisState_27_list struct {
+	list *[]*TallyRecord
+}
+
+func (x *_GenesisState_27_list) Len() int {
+	if x.list == nil {
+		return 0
+	}
+	return len(*x.list)
+}
+
+func (x *_GenesisState_27_list) Get(i int) protoreflect.Value {
+	return protoreflect.ValueOfMessage((*x.list)[i].ProtoReflect())
+}
+
+func (x *_GenesisState_27_list) Set(i int, value protoreflect.Value) {
+	valueUnwrapped := value.Message()
+	concreteValue := valueUnwrapped.Interface().(*TallyRecord)
+	(*x.list)[i] = concreteValue
+}
+
+func (x *_GenesisState_27_list) Append(value protoreflect.Value) {
+	valueUnwrapped := value.Message()
+	concreteValue := valueUnwrapped.Interface().(*TallyRecord)
+	*x.list = append(*x.list, concreteValue)
+}
+
+func (x *_GenesisState_27_list) AppendMutable() protoreflect.Value {
+	v := new(TallyRecord)
+	*x.list = append(*x.list, v)
+	return protoreflect.ValueOfMessage(v.ProtoReflect())
+}
+
+func (x *_GenesisState_27_list) Truncate(n int) {
+	for i := n; i < len(*x.list); i++ {
+		(*x.list)[i] = nil
+	}
+	*x.list = (*x.list)[:n]
+}
+
+func (x *_GenesisState_27_list) NewElement() protoreflect.Value {
+	v := new(TallyRecord)
+	return protoreflect.ValueOfMessage(v.ProtoReflect())
+}
+
+func (x *_GenesisState_27_list) IsValid() bool {
+	return x.list != nil
+}
+
 var (
 	md_GenesisState                     protoreflect.MessageDescriptor
 	fd_GenesisState_params              protoreflect.FieldDescriptor
@@ -1415,6 +1466,7 @@ var (
 	fd_GenesisState_wallet_holds        protoreflect.FieldDescriptor
 	fd_GenesisState_wallet_hold_history protoreflect.FieldDescriptor
 	fd_GenesisState_claim_bitmaps       protoreflect.FieldDescriptor
+	fd_GenesisState_tally_records       protoreflect.FieldDescriptor
 )
 
 func init() {
@@ -1446,6 +1498,7 @@ func init() {
 	fd_GenesisState_wallet_holds = md_GenesisState.Fields().ByName("wallet_holds")
 	fd_GenesisState_wallet_hold_history = md_GenesisState.Fields().ByName("wallet_hold_history")
 	fd_GenesisState_claim_bitmaps = md_GenesisState.Fields().ByName("claim_bitmaps")
+	fd_GenesisState_tally_records = md_GenesisState.Fields().ByName("tally_records")
 }
 
 var _ protoreflect.Message = (*fastReflection_GenesisState)(nil)
@@ -1669,6 +1722,12 @@ func (x *fastReflection_GenesisState) Range(f func(protoreflect.FieldDescriptor,
 			return
 		}
 	}
+	if len(x.TallyRecords) != 0 {
+		value := protoreflect.ValueOfList(&_GenesisState_27_list{list: &x.TallyRecords})
+		if !f(fd_GenesisState_tally_records, value) {
+			return
+		}
+	}
 }
 
 // Has reports whether a field is populated.
@@ -1736,6 +1795,8 @@ func (x *fastReflection_GenesisState) Has(fd protoreflect.FieldDescriptor) bool 
 		return len(x.WalletHoldHistory) != 0
 	case "distro.v2.GenesisState.claim_bitmaps":
 		return len(x.ClaimBitmaps) != 0
+	case "distro.v2.GenesisState.tally_records":
+		return len(x.TallyRecords) != 0
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.GenesisState"))
@@ -1804,6 +1865,8 @@ func (x *fastReflection_GenesisState) Clear(fd protoreflect.FieldDescriptor) {
 		x.WalletHoldHistory = nil
 	case "distro.v2.GenesisState.claim_bitmaps":
 		x.ClaimBitmaps = nil
+	case "distro.v2.GenesisState.tally_records":
+		x.TallyRecords = nil
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.GenesisState"))
@@ -1955,6 +2018,12 @@ func (x *fastReflection_GenesisState) Get(descriptor protoreflect.FieldDescripto
 		}
 		listValue := &_GenesisState_26_list{list: &x.ClaimBitmaps}
 		return protoreflect.ValueOfList(listValue)
+	case "distro.v2.GenesisState.tally_records":
+		if len(x.TallyRecords) == 0 {
+			return protoreflect.ValueOfList(&_GenesisState_27_list{})
+		}
+		listValue := &_GenesisState_27_list{list: &x.TallyRecords}
+		return protoreflect.ValueOfList(listValue)
 	default:
 		if descriptor.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.GenesisState"))
@@ -2065,6 +2134,10 @@ func (x *fastReflection_GenesisState) Set(fd protoreflect.FieldDescriptor, value
 		lv := value.List()
 		clv := lv.(*_GenesisState_26_list)
 		x.ClaimBitmaps = *clv.list
+	case "distro.v2.GenesisState.tally_records":
+		lv := value.List()
+		clv := lv.(*_GenesisState_27_list)
+		x.TallyRecords = *clv.list
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.GenesisState"))
@@ -2224,6 +2297,12 @@ func (x *fastReflection_GenesisState) Mutable(fd protoreflect.FieldDescriptor) p
 		}
 		value := &_GenesisState_26_list{list: &x.ClaimBitmaps}
 		return protoreflect.ValueOfList(value)
+	case "distro.v2.GenesisState.tally_records":
+		if x.TallyRecords == nil {
+			x.TallyRecords = []*TallyRecord{}
+		}
+		value := &_GenesisState_27_list{list: &x.TallyRecords}
+		return protoreflect.ValueOfList(value)
 	case "distro.v2.GenesisState.grant_seq":
 		panic(fmt.Errorf("field grant_seq of message distro.v2.GenesisState is not mutable"))
 	case "distro.v2.GenesisState.challenge_seq":
@@ -2317,6 +2396,9 @@ func (x *fastReflection_GenesisState) NewField(fd protoreflect.FieldDescriptor) 
 	case "distro.v2.GenesisState.claim_bitmaps":
 		list := []*ClaimBitmapChunk{}
 		return protoreflect.ValueOfList(&_GenesisState_26_list{list: &list})
+	case "distro.v2.GenesisState.tally_records":
+		list := []*TallyRecord{}
+		return protoreflect.ValueOfList(&_GenesisState_27_list{list: &list})
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.GenesisState"))
@@ -2526,6 +2608,12 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				n += 2 + l + runtime.Sov(uint64(l))
 			}
 		}
+		if len(x.TallyRecords) > 0 {
+			for _, e := range x.TallyRecords {
+				l = options.Size(e)
+				n += 2 + l + runtime.Sov(uint64(l))
+			}
+		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
 		}
@@ -2554,6 +2642,24 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 		if x.unknownFields != nil {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
+		}
+		if len(x.TallyRecords) > 0 {
+			for iNdEx := len(x.TallyRecords) - 1; iNdEx >= 0; iNdEx-- {
+				encoded, err := options.Marshal(x.TallyRecords[iNdEx])
+				if err != nil {
+					return protoiface.MarshalOutput{
+						NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+						Buf:               input.Buf,
+					}, err
+				}
+				i -= len(encoded)
+				copy(dAtA[i:], encoded)
+				i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
+				i--
+				dAtA[i] = 0x1
+				i--
+				dAtA[i] = 0xda
+			}
 		}
 		if len(x.ClaimBitmaps) > 0 {
 			for iNdEx := len(x.ClaimBitmaps) - 1; iNdEx >= 0; iNdEx-- {
@@ -3874,6 +3980,40 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
 				iNdEx = postIndex
+			case 27:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field TallyRecords", wireType)
+				}
+				var msglen int
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					msglen |= int(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				if msglen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + msglen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.TallyRecords = append(x.TallyRecords, &TallyRecord{})
+				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.TallyRecords[len(x.TallyRecords)-1]); err != nil {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
+				}
+				iNdEx = postIndex
 			default:
 				iNdEx = preIndex
 				skippy, err := runtime.Skip(dAtA[iNdEx:])
@@ -3962,9 +4102,10 @@ func (x *LastSnapshotDay) GetDay() uint32 {
 
 // GenesisState is the distro module's complete genesis state. Params,
 // grants, emission settings, module totals, the sequences, the
-// block-processing values, the registries, snapshots and WAITING or VOTING
-// distributions are imported and exported; the other lifecycle lists must be
-// empty until the stage that owns them.
+// block-processing values, the registries, snapshots, WAITING, VOTING and
+// APPROVED distributions with their votes, tallies and round records are
+// imported and exported; the other lifecycle lists must be empty until the
+// stage that owns them.
 type GenesisState struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -4023,6 +4164,8 @@ type GenesisState struct {
 	WalletHoldHistory []*WalletHoldHistoryEntry `protobuf:"bytes,25,rep,name=wallet_hold_history,json=walletHoldHistory,proto3" json:"wallet_hold_history,omitempty"`
 	// claim_bitmaps are the claim bitmaps.
 	ClaimBitmaps []*ClaimBitmapChunk `protobuf:"bytes,26,rep,name=claim_bitmaps,json=claimBitmaps,proto3" json:"claim_bitmaps,omitempty"`
+	// tally_records are the latest tally of each round tallied.
+	TallyRecords []*TallyRecord `protobuf:"bytes,27,rep,name=tally_records,json=tallyRecords,proto3" json:"tally_records,omitempty"`
 }
 
 func (x *GenesisState) Reset() {
@@ -4227,6 +4370,13 @@ func (x *GenesisState) GetClaimBitmaps() []*ClaimBitmapChunk {
 	return nil
 }
 
+func (x *GenesisState) GetTallyRecords() []*TallyRecord {
+	if x != nil {
+		return x.TallyRecords
+	}
+	return nil
+}
+
 var File_distro_v2_genesis_proto protoreflect.FileDescriptor
 
 var file_distro_v2_genesis_proto_rawDesc = []byte{
@@ -4247,7 +4397,7 @@ var file_distro_v2_genesis_proto_rawDesc = []byte{
 	0x67, 0x6f, 0x67, 0x6f, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0x23, 0x0a, 0x0f, 0x4c, 0x61,
 	0x73, 0x74, 0x53, 0x6e, 0x61, 0x70, 0x73, 0x68, 0x6f, 0x74, 0x44, 0x61, 0x79, 0x12, 0x10, 0x0a,
 	0x03, 0x64, 0x61, 0x79, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x03, 0x64, 0x61, 0x79, 0x22,
-	0xb9, 0x0d, 0x0a, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69, 0x73, 0x53, 0x74, 0x61, 0x74, 0x65,
+	0xfc, 0x0d, 0x0a, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69, 0x73, 0x53, 0x74, 0x61, 0x74, 0x65,
 	0x12, 0x2f, 0x0a, 0x06, 0x70, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0b,
 	0x32, 0x11, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x50, 0x61, 0x72,
 	0x61, 0x6d, 0x73, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x06, 0x70, 0x61, 0x72, 0x61, 0x6d,
@@ -4354,18 +4504,22 @@ var file_distro_v2_genesis_proto_rawDesc = []byte{
 	0x6d, 0x61, 0x70, 0x73, 0x18, 0x1a, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x1b, 0x2e, 0x64, 0x69, 0x73,
 	0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x42, 0x69, 0x74, 0x6d,
 	0x61, 0x70, 0x43, 0x68, 0x75, 0x6e, 0x6b, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0c, 0x63,
-	0x6c, 0x61, 0x69, 0x6d, 0x42, 0x69, 0x74, 0x6d, 0x61, 0x70, 0x73, 0x42, 0x9b, 0x01, 0x0a, 0x0d,
-	0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x42, 0x0c, 0x47,
-	0x65, 0x6e, 0x65, 0x73, 0x69, 0x73, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x37, 0x67,
-	0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61,
-	0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f,
-	0x61, 0x70, 0x69, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x3b, 0x64, 0x69,
-	0x73, 0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02, 0x03, 0x44, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x44,
-	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32, 0xca, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72,
-	0x6f, 0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32,
-	0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x44,
-	0x69, 0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56, 0x32, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f,
-	0x33,
+	0x6c, 0x61, 0x69, 0x6d, 0x42, 0x69, 0x74, 0x6d, 0x61, 0x70, 0x73, 0x12, 0x41, 0x0a, 0x0d, 0x74,
+	0x61, 0x6c, 0x6c, 0x79, 0x5f, 0x72, 0x65, 0x63, 0x6f, 0x72, 0x64, 0x73, 0x18, 0x1b, 0x20, 0x03,
+	0x28, 0x0b, 0x32, 0x16, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x54,
+	0x61, 0x6c, 0x6c, 0x79, 0x52, 0x65, 0x63, 0x6f, 0x72, 0x64, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00,
+	0x52, 0x0c, 0x74, 0x61, 0x6c, 0x6c, 0x79, 0x52, 0x65, 0x63, 0x6f, 0x72, 0x64, 0x73, 0x42, 0x9b,
+	0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32,
+	0x42, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69, 0x73, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01,
+	0x5a, 0x37, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64,
+	0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61,
+	0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32,
+	0x3b, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02, 0x03, 0x44, 0x58, 0x58, 0xaa,
+	0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32, 0xca, 0x02, 0x09, 0x44, 0x69,
+	0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f,
+	0x5c, 0x56, 0x32, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea,
+	0x02, 0x0a, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56, 0x32, 0x62, 0x06, 0x70, 0x72,
+	0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -4407,6 +4561,7 @@ var file_distro_v2_genesis_proto_goTypes = []interface{}{
 	(*WalletHold)(nil),             // 22: distro.v2.WalletHold
 	(*WalletHoldHistoryEntry)(nil), // 23: distro.v2.WalletHoldHistoryEntry
 	(*ClaimBitmapChunk)(nil),       // 24: distro.v2.ClaimBitmapChunk
+	(*TallyRecord)(nil),            // 25: distro.v2.TallyRecord
 }
 var file_distro_v2_genesis_proto_depIdxs = []int32{
 	2,  // 0: distro.v2.GenesisState.params:type_name -> distro.v2.Params
@@ -4433,11 +4588,12 @@ var file_distro_v2_genesis_proto_depIdxs = []int32{
 	22, // 21: distro.v2.GenesisState.wallet_holds:type_name -> distro.v2.WalletHold
 	23, // 22: distro.v2.GenesisState.wallet_hold_history:type_name -> distro.v2.WalletHoldHistoryEntry
 	24, // 23: distro.v2.GenesisState.claim_bitmaps:type_name -> distro.v2.ClaimBitmapChunk
-	24, // [24:24] is the sub-list for method output_type
-	24, // [24:24] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	25, // 24: distro.v2.GenesisState.tally_records:type_name -> distro.v2.TallyRecord
+	25, // [25:25] is the sub-list for method output_type
+	25, // [25:25] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_distro_v2_genesis_proto_init() }

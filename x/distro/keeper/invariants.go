@@ -122,8 +122,9 @@ func compareKeySet[K any](ctx context.Context, what string, ks collections.KeySe
 	return errs, nil
 }
 
-// CheckVotingKeys checks that each grant, vote, root summary and counter is
-// stored under the key its own fields give. Export writes the records only,
+// CheckVotingKeys checks that each grant, vote, root summary, counter, root
+// tally, tally record and round record is stored under the key its own
+// fields give. Export writes the records only,
 // so a record under the wrong key would change on export and import.
 func (k Keeper) CheckVotingKeys(ctx context.Context) error {
 	var errs []error
@@ -159,13 +160,41 @@ func (k Keeper) CheckVotingKeys(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
+	if err := k.RootTallies.Walk(ctx, nil, func(key collections.Quad[string, uint32, uint32, []byte], t types.RootTally) (bool, error) {
+		if t.DistributionType != key.K1() || t.Day != key.K2() || t.Round != key.K3() || !bytes.Equal(t.Root, key.K4()) {
+			errs = append(errs, fmt.Errorf("root tally of %s/%d round %d is stored under %s/%d round %d", t.DistributionType, t.Day, t.Round, key.K1(), key.K2(), key.K3()))
+		}
+		return false, nil
+	}); err != nil {
+		return err
+	}
+	if err := k.TallyRecords.Walk(ctx, nil, func(key collections.Triple[string, uint32, uint32], r types.TallyRecord) (bool, error) {
+		if r.DistributionType != key.K1() || r.Day != key.K2() || r.Round != key.K3() {
+			errs = append(errs, fmt.Errorf("tally record of %s/%d round %d is stored under %s/%d round %d", r.DistributionType, r.Day, r.Round, key.K1(), key.K2(), key.K3()))
+		}
+		return false, nil
+	}); err != nil {
+		return err
+	}
+	if err := k.DistributionRounds.Walk(ctx, nil, func(key collections.Triple[string, uint32, uint32], r types.DistributionRound) (bool, error) {
+		if r.DistributionType != key.K1() || r.Day != key.K2() || r.Round != key.K3() {
+			errs = append(errs, fmt.Errorf("round record of %s/%d round %d is stored under %s/%d round %d", r.DistributionType, r.Day, r.Round, key.K1(), key.K2(), key.K3()))
+		}
+		return false, nil
+	}); err != nil {
+		return err
+	}
 	return sortedJoin(errs)
 }
 
 // CheckVotingRecords exports the state and validates it as genesis: every
-// vote has its root summary, every vote, summary and counter is on a VOTING
-// distribution in its current round, every vote's agent has a grant of its
-// operator, and each summary is within the allocation and limits.
+// vote has its root summary, every vote, summary, counter, root tally and
+// tally record is on a VOTING or APPROVED distribution in its current round,
+// every vote names a grant of its operator to its agent, each summary is
+// within the allocation and limits, the settings meet the voter-group rule,
+// and every approved distribution has its approving tally and a round record
+// whose root's tally meets every threshold in force at that tally against
+// that tally's eligible totals (D-6, D-22, D-121).
 func (k Keeper) CheckVotingRecords(ctx context.Context) error {
 	gs, err := k.ExportGenesis(ctx)
 	if err != nil {

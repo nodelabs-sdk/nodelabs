@@ -45,6 +45,8 @@ const (
 	Query_Votes_FullMethodName                  = "/distro.v2.Query/Votes"
 	Query_RootSummaries_FullMethodName          = "/distro.v2.Query/RootSummaries"
 	Query_VoteAllowance_FullMethodName          = "/distro.v2.Query/VoteAllowance"
+	Query_RootTallies_FullMethodName            = "/distro.v2.Query/RootTallies"
+	Query_DistributionRounds_FullMethodName     = "/distro.v2.Query/DistributionRounds"
 )
 
 // QueryClient is the client API for Query service.
@@ -108,8 +110,9 @@ type QueryClient interface {
 	// VotingAgents queries an operator's voting-agent grants, ACTIVE and
 	// DISABLED, in grant id order.
 	VotingAgents(ctx context.Context, in *QueryVotingAgentsRequest, opts ...grpc.CallOption) (*QueryVotingAgentsResponse, error)
-	// Vote queries an operator's vote on a distribution, and whether it still
-	// counts: a vote from an earlier round does not.
+	// Vote queries an operator's vote on a distribution, and whether it would
+	// count at a tally now: it is from the current round, its grant is ACTIVE
+	// and its node is an active node of the operator.
 	Vote(ctx context.Context, in *QueryVoteRequest, opts ...grpc.CallOption) (*QueryVoteResponse, error)
 	// Votes queries the full vote records of a distribution, optionally of one
 	// round, root or implementation id, for analysis off chain.
@@ -120,6 +123,12 @@ type QueryClient interface {
 	// VoteAllowance queries how much of its zero-fee vote allowance an agent
 	// has used on a distribution in its current round, and the limit (D-20).
 	VoteAllowance(ctx context.Context, in *QueryVoteAllowanceRequest, opts ...grpc.CallOption) (*QueryVoteAllowanceResponse, error)
+	// RootTallies queries a round's root tallies from its latest tally, with
+	// that tally's record, by default for the distribution's current round.
+	RootTallies(ctx context.Context, in *QueryRootTalliesRequest, opts ...grpc.CallOption) (*QueryRootTalliesResponse, error)
+	// DistributionRounds queries a distribution's round records: one for each
+	// round that ended in approval (D-80).
+	DistributionRounds(ctx context.Context, in *QueryDistributionRoundsRequest, opts ...grpc.CallOption) (*QueryDistributionRoundsResponse, error)
 }
 
 type queryClient struct {
@@ -364,6 +373,24 @@ func (c *queryClient) VoteAllowance(ctx context.Context, in *QueryVoteAllowanceR
 	return out, nil
 }
 
+func (c *queryClient) RootTallies(ctx context.Context, in *QueryRootTalliesRequest, opts ...grpc.CallOption) (*QueryRootTalliesResponse, error) {
+	out := new(QueryRootTalliesResponse)
+	err := c.cc.Invoke(ctx, Query_RootTallies_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) DistributionRounds(ctx context.Context, in *QueryDistributionRoundsRequest, opts ...grpc.CallOption) (*QueryDistributionRoundsResponse, error) {
+	out := new(QueryDistributionRoundsResponse)
+	err := c.cc.Invoke(ctx, Query_DistributionRounds_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // QueryServer is the server API for Query service.
 // All implementations must embed UnimplementedQueryServer
 // for forward compatibility
@@ -425,8 +452,9 @@ type QueryServer interface {
 	// VotingAgents queries an operator's voting-agent grants, ACTIVE and
 	// DISABLED, in grant id order.
 	VotingAgents(context.Context, *QueryVotingAgentsRequest) (*QueryVotingAgentsResponse, error)
-	// Vote queries an operator's vote on a distribution, and whether it still
-	// counts: a vote from an earlier round does not.
+	// Vote queries an operator's vote on a distribution, and whether it would
+	// count at a tally now: it is from the current round, its grant is ACTIVE
+	// and its node is an active node of the operator.
 	Vote(context.Context, *QueryVoteRequest) (*QueryVoteResponse, error)
 	// Votes queries the full vote records of a distribution, optionally of one
 	// round, root or implementation id, for analysis off chain.
@@ -437,6 +465,12 @@ type QueryServer interface {
 	// VoteAllowance queries how much of its zero-fee vote allowance an agent
 	// has used on a distribution in its current round, and the limit (D-20).
 	VoteAllowance(context.Context, *QueryVoteAllowanceRequest) (*QueryVoteAllowanceResponse, error)
+	// RootTallies queries a round's root tallies from its latest tally, with
+	// that tally's record, by default for the distribution's current round.
+	RootTallies(context.Context, *QueryRootTalliesRequest) (*QueryRootTalliesResponse, error)
+	// DistributionRounds queries a distribution's round records: one for each
+	// round that ended in approval (D-80).
+	DistributionRounds(context.Context, *QueryDistributionRoundsRequest) (*QueryDistributionRoundsResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }
 
@@ -521,6 +555,12 @@ func (UnimplementedQueryServer) RootSummaries(context.Context, *QueryRootSummari
 }
 func (UnimplementedQueryServer) VoteAllowance(context.Context, *QueryVoteAllowanceRequest) (*QueryVoteAllowanceResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method VoteAllowance not implemented")
+}
+func (UnimplementedQueryServer) RootTallies(context.Context, *QueryRootTalliesRequest) (*QueryRootTalliesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RootTallies not implemented")
+}
+func (UnimplementedQueryServer) DistributionRounds(context.Context, *QueryDistributionRoundsRequest) (*QueryDistributionRoundsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DistributionRounds not implemented")
 }
 func (UnimplementedQueryServer) mustEmbedUnimplementedQueryServer() {}
 
@@ -1003,6 +1043,42 @@ func _Query_VoteAllowance_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_RootTallies_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryRootTalliesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).RootTallies(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_RootTallies_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).RootTallies(ctx, req.(*QueryRootTalliesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_DistributionRounds_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDistributionRoundsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).DistributionRounds(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_DistributionRounds_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).DistributionRounds(ctx, req.(*QueryDistributionRoundsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Query_ServiceDesc is the grpc.ServiceDesc for Query service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1113,6 +1189,14 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "VoteAllowance",
 			Handler:    _Query_VoteAllowance_Handler,
+		},
+		{
+			MethodName: "RootTallies",
+			Handler:    _Query_RootTallies_Handler,
+		},
+		{
+			MethodName: "DistributionRounds",
+			Handler:    _Query_DistributionRounds_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

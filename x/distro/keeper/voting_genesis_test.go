@@ -165,18 +165,18 @@ func TestGenesisVotingValidation(t *testing.T) {
 		"unspecified status": {func(gs *types.GenesisState) { grantOf(gs, a.grant).Status = 0 }, "has status"},
 
 		"vote without grant": {func(gs *types.GenesisState) { voteOf(gs, a.operator).Agent = sample.AccAddress() },
-			"had no grant of the operator at the vote's time"},
+			"is not the operator's grant to agent"},
 		"vote by another operator's agent": {func(gs *types.GenesisState) { voteOf(gs, a.operator).Agent = voteOf(gs, c.operator).Agent },
-			"had no grant of the operator at the vote's time"},
+			"is not the operator's grant to agent"},
 		"vote before its grant": {func(gs *types.GenesisState) {
 			later(gs)
 			grantOf(gs, a.grant).GrantedTime = voteOf(gs, a.operator).Time.Add(time.Second)
-		}, "had no grant of the operator at the vote's time"},
+		}, "is not the operator's grant to agent"},
 		"vote after its revocation": {func(gs *types.GenesisState) {
 			later(gs)
 			v := voteOf(gs, c.operator)
 			v.Time = grantOf(gs, c.grant).RevokedTime.Add(time.Second)
-		}, "had no grant of the operator at the vote's time"},
+		}, "is not the operator's grant to agent"},
 		"vote height 0": {func(gs *types.GenesisState) { voteOf(gs, a.operator).Height = 0 },
 			"height must be at least 1 and time from the distribution's opening to last_block"},
 		"vote before opening": {func(gs *types.GenesisState) {

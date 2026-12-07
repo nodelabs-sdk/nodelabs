@@ -112,21 +112,20 @@ func TestGroupThresholds(t *testing.T) {
 			}
 			return p
 		}
-		enabled := g != "stakeholder"
-		if enabled {
-			require.NoError(t, set(true, "0.500000000000000001").Validate(), g)
-			require.NoError(t, set(true, "1").Validate(), g)
-			require.ErrorIs(t, set(true, "").Validate(), types.ErrInvalidParams, g+" enabled without threshold")
-		}
-		require.ErrorIs(t, set(enabled, "0.5").Validate(), types.ErrInvalidParams, g+" 0.5")
-		require.ErrorIs(t, set(enabled, "1.000000000000000001").Validate(), types.ErrInvalidParams, g+" over 1")
+		require.NoError(t, set(true, "0.500000000000000001").Validate(), g)
+		require.NoError(t, set(true, "1").Validate(), g)
+		require.ErrorIs(t, set(true, "").Validate(), types.ErrInvalidParams, g+" enabled without threshold")
+		require.ErrorIs(t, set(true, "0.5").Validate(), types.ErrInvalidParams, g+" 0.5")
+		require.ErrorIs(t, set(true, "1.000000000000000001").Validate(), types.ErrInvalidParams, g+" over 1")
 		require.ErrorIs(t, set(false, "0.4").Validate(), types.ErrInvalidParams, g+" disabled but out of range")
 		require.NoError(t, set(false, "").Validate(), g+" disabled, no threshold")
 	}
-	// The stakeholder group cannot be enabled until its tally exists.
+	// The stakeholder group can be enabled now that its tally exists, and
+	// alone satisfies the voter-group rule (D-121, D-122).
 	p := validParams()
+	p.LicenseGroup.Enabled, p.ValidatorGroup.Enabled = false, false
 	p.StakeholderGroup = types.VoterGroup{Enabled: true, Threshold: dec("0.7")}
-	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams)
+	require.NoError(t, p.Validate())
 }
 
 // TestTrustedMembers: the trusted group holds account addresses, unique and

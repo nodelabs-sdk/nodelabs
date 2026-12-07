@@ -11,6 +11,20 @@
 #                 distro module then records those days, creates their
 #                 distributions and opens them for voting at once, as after
 #                 a halt, instead of at the next real midnight UTC.
+#   DISTRO_VOTING_PERIOD_HOURS, DISTRO_MIN_VOTING_MARGIN_MINUTES,
+#   DISTRO_TALLY_INTERVAL_MINUTES
+#                 Optional distro voting period (1-720, default 72), margin
+#                 (0-60, default 10) and tally interval (1-1440, default
+#                 60). With 1, 60 and 1 and a GENESIS_TIME days back, the
+#                 past days' distributions are tallied from their opening
+#                 and every minute after, so a date can be voted to
+#                 approval in minutes.
+#
+# Tallies (distro stage 4) count license weight and validator power. The
+# license weights are set here: each nodelabs.node license weighs 1. An
+# operator votes through a voting agent, one of its active nodes, so a
+# validator votes only once its operator account holds a license, has
+# activated a node and has authorised it (MsgAuthorizeVotingAgent).
 
 set -e
 
@@ -176,6 +190,13 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
     "revoked_count": "0"
   }]' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
+  # License vote weights, read by the distro tally's license group: each
+  # nodelabs.node license weighs 1 and there is no per-holder cap.
+  jq '.app_state["license"]["vote_settings"]={
+    "weights": [{"license_type_id": "nodelabs.node", "weight": "1"}],
+    "max_weight_per_holder": "0"
+  }' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+
   # Grant the owner issue+revoke over nodelabs.node so the testnet can mint and
   # revoke licenses from genesis without an extra grant-access tx. The scoped
   # grants reference the license type seeded above; both live in this module's
@@ -255,6 +276,15 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
         {"distribution_type": "staking", "last_finalized_day": ($start - 1)}
       ]
   ' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  if [ -n "$DISTRO_VOTING_PERIOD_HOURS" ]; then
+    jq --argjson h "$DISTRO_VOTING_PERIOD_HOURS" '.app_state["distro"]["params"]["voting_period_hours"]=$h' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  fi
+  if [ -n "$DISTRO_TALLY_INTERVAL_MINUTES" ]; then
+    jq --argjson m "$DISTRO_TALLY_INTERVAL_MINUTES" '.app_state["distro"]["params"]["tally_interval_minutes"]=$m' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  fi
+  if [ -n "$DISTRO_MIN_VOTING_MARGIN_MINUTES" ]; then
+    jq --argjson m "$DISTRO_MIN_VOTING_MARGIN_MINUTES" '.app_state["distro"]["params"]["min_voting_margin_minutes"]=$m' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  fi
 
   # Block gas limit
   jq '.consensus.params.block.max_gas="10000000"' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"

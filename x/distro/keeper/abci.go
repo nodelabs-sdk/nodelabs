@@ -204,8 +204,9 @@ func (k Keeper) checkRuleDecimals(baseDecimals uint32) error {
 // last_finalized_day (D-125):
 //
 //   - the first date, if APPROVED: finalize it if due (stage 5);
-//   - the first date that is not APPROVED, if VOTING: tally it if due
-//     (stage 4);
+//   - the first date that is not APPROVED, if VOTING: tally it if due. A
+//     date approved in this block is not followed by a tally of the next
+//     date in the same block, so a type has at most one approval per block;
 //   - any WAITING date: open it;
 //   - a STALE date: stop. Nothing after a stale date can open, be tallied
 //     or be finalized.
@@ -214,6 +215,9 @@ func (k Keeper) checkRuleDecimals(baseDecimals uint32) error {
 // it, so a paused date still opens. Until finalization exists (stage 5)
 // last_finalized_day never moves, and the walk reads every date of a type
 // each block; stage 5 bounds it.
+//
+// The settings are read once for the block, and every tally in it shares
+// one read of each voter's weights (P-19).
 func (k Keeper) walkTypes(ctx context.Context) error {
 	states, err := values(ctx, k.TypeStates)
 	if err != nil {
@@ -223,15 +227,17 @@ func (k Keeper) walkTypes(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	weights := newBlockWeights(k, params)
 	for _, s := range states {
-		if err := k.walkType(ctx, s, params); err != nil {
+		if err := k.walkType(ctx, s, params, weights); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (k Keeper) walkType(ctx context.Context, s types.TypeState, p types.Params) error {
+func (k Keeper) walkType(ctx context.Context, s types.TypeState, p types.Params, weights *blockWeights) error {
+	now := sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
 	// Read first, then write: a collection is not changed while it is being
 	// iterated.
 	rng := collections.NewPrefixedPairRange[string, uint32](s.DistributionType).StartInclusive(s.LastFinalizedDay + 1)
@@ -243,24 +249,56 @@ func (k Keeper) walkType(ctx context.Context, s types.TypeState, p types.Params)
 	if err != nil {
 		return err
 	}
-	// The previous date's record, for the catch-up term of approve_after.
-	var prev *types.Distribution
+	// reachedUnapproved is set at the first date that is not APPROVED: only
+	// that date may be tallied (D-11). It stays set after that date is
+	// approved, so a type has at most one approval per block: the next date
+	// is tallied in a later block, at the earliest when its catch-up term
+	// ends (D-13), and with catchup_interval_hours 0 in the next block.
+	reachedUnapproved := false
 	for i := range dists {
-		d := dists[i]
+		d := &dists[i]
+		// The previous date's record, for the catch-up term of approve_after.
+		var prev *types.Distribution
+		if i > 0 {
+			prev = &dists[i-1]
+		}
 		switch d.Status {
-		case types.StatusApproved:
-			// Finalization of the first date, if due: stage 5.
-		case types.StatusVoting:
-			// A tally of the first date that is not approved, if due:
-			// stage 4.
-		case types.StatusWaiting:
-			if err := k.openDistribution(ctx, &d, p, prev); err != nil {
-				return err
-			}
 		case types.StatusStale:
 			return nil
+		case types.StatusWaiting:
+			if err := k.openDistribution(ctx, d, p, prev); err != nil {
+				return err
+			}
 		}
-		prev = &d
+		if d.Status == types.StatusApproved || reachedUnapproved {
+			// Finalization of the first date, if due: stage 5.
+			continue
+		}
+		reachedUnapproved = true
+		if d.Status != types.StatusVoting || now.Before(d.ApproveAfter) || types.IsPaused(s, d.Day) {
+			continue
+		}
+		approved, err := k.tallyDistribution(ctx, weights, d)
+		if err != nil {
+			return err
+		}
+		if !approved {
+			continue
+		}
+		// The next date is now the first that is not approved, but it is not
+		// tallied in this block. Approvals of a type are spaced by
+		// catchup_interval_hours (D-13): a next date already voting may not
+		// be approved before then. One that opens later in this walk gets
+		// the same term from its opening.
+		if i+1 < len(dists) && dists[i+1].Day == d.Day+1 && dists[i+1].Status == types.StatusVoting {
+			next := &dists[i+1]
+			if catchup := now.Add(time.Duration(p.CatchupIntervalHours) * time.Hour); catchup.After(next.ApproveAfter) {
+				next.ApproveAfter = catchup
+				if err := k.Distributions.Set(ctx, collections.Join(next.DistributionType, next.Day), *next); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return nil
 }

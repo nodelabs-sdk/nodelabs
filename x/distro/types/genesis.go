@@ -1,6 +1,7 @@
 package types
 
 import (
+	"bytes"
 	"fmt"
 
 	"cosmossdk.io/math"
@@ -8,6 +9,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 )
 
 // DefaultGenesis is the default genesis state. It is valid and inert: its
@@ -26,8 +28,9 @@ func DefaultGenesis() *GenesisState {
 // Validate checks the genesis state: params, grants, emission settings,
 // module totals, the registries, the block-processing singletons, snapshots,
 // distributions, voting-agent grants, votes, root summaries and vote
-// counters. Distributions are imported only while WAITING or VOTING, the
-// statuses created so far; the other lifecycle collections are imported by
+// counters, root tallies, tally records and round records. Distributions are
+// imported only while WAITING, VOTING or APPROVED, the statuses reached so
+// far; the other lifecycle collections are imported by
 // the stage that owns them, and until then a non-empty list is rejected
 // rather than silently dropped. Whether the network's limit rules cover each
 // type is checked by InitGenesis, which has the rules.
@@ -155,6 +158,9 @@ func (gs GenesisState) Validate() error {
 	if err := gs.validateVoting(typesByID); err != nil {
 		return err
 	}
+	if err := gs.validateTallies(); err != nil {
+		return err
+	}
 
 	// A slice, not a map: when several lists are non-empty the error always
 	// names the first in this order.
@@ -162,7 +168,6 @@ func (gs GenesisState) Validate() error {
 		name string
 		n    int
 	}{
-		{"distribution_rounds", len(gs.DistributionRounds)}, {"root_tallies", len(gs.RootTallies)},
 		{"vote_limit_raises", len(gs.VoteLimitRaises)}, {"challenges", len(gs.Challenges)},
 		{"challenge_supports", len(gs.ChallengeSupports)}, {"wallet_holds", len(gs.WalletHolds)},
 		{"wallet_hold_history", len(gs.WalletHoldHistory)}, {"claim_bitmaps", len(gs.ClaimBitmaps)},
@@ -271,7 +276,7 @@ func (gs GenesisState) validateSnapshots() (map[uint32]Snapshot, error) {
 
 // validateDistributions checks the distributions this stage imports: each of
 // a registered type, unique, for a day from the type's start day to
-// last_snapshot_day with a snapshot record, WAITING or VOTING, with a
+// last_snapshot_day with a snapshot record, WAITING, VOTING or APPROVED, with a
 // non-negative allocation, well-formed reward-type limits, and none of the
 // fields that only a later stage sets. Then it checks each type's dates as
 // a whole (validateDateRuns).
@@ -313,6 +318,13 @@ func (gs GenesisState) validateDistributions(typesByID map[string]DistributionTy
 // Stage 5 pruning removes a type's oldest dates, which will move the run's
 // lower bound from the start day to the first date not pruned.
 func (gs GenesisState) validateDateRuns(byType map[string]map[uint32]struct{}) error {
+	approved := map[string]map[uint32]bool{}
+	for _, d := range gs.Distributions {
+		if approved[d.DistributionType] == nil {
+			approved[d.DistributionType] = map[uint32]bool{}
+		}
+		approved[d.DistributionType][d.Day] = d.Status == StatusApproved
+	}
 	for _, t := range gs.DistributionTypes {
 		days := byType[t.Id]
 		n := uint32(len(days))
@@ -320,6 +332,13 @@ func (gs GenesisState) validateDateRuns(byType map[string]map[uint32]struct{}) e
 			if _, ok := days[d]; !ok {
 				return fmt.Errorf("distribution type %q has no distribution for %s but has later ones: its dates must run unbroken from its start day %s",
 					t.Id, DateFromDay(d), DateFromDay(t.StartDay))
+			}
+		}
+		// Approval follows date order (D-11), and nothing is finalized yet,
+		// so a type's approved dates come first.
+		for d := t.StartDay + 1; d < t.StartDay+n; d++ {
+			if approved[t.Id][d] && !approved[t.Id][d-1] {
+				return fmt.Errorf("distribution type %q has %s approved but not the date before it", t.Id, DateFromDay(d))
 			}
 		}
 		if !t.Enabled || gs.LastSnapshotDay == nil || gs.LastSnapshotDay.Day < t.StartDay {
@@ -347,10 +366,10 @@ func validateDistribution(d Distribution, t DistributionType, snapshots map[uint
 		if d.Round != 0 || d.OpenedHeight != 0 || !d.OpenedTime.IsZero() || !d.ApproveAfter.IsZero() {
 			return fmt.Errorf("a WAITING distribution has round 0 and no opening fields")
 		}
-	case StatusVoting:
+	case StatusVoting, StatusApproved:
 		// Opened once. Without reset, the round is 1.
 		if d.Round != 1 {
-			return fmt.Errorf("a VOTING distribution has round 1 until reset exists, got %d", d.Round)
+			return fmt.Errorf("a %s distribution has round 1 until reset exists, got %d", d.Status, d.Round)
 		}
 		// Not compared with last_block's height: after a restart from an
 		// export it may refer to the earlier chain.
@@ -365,7 +384,7 @@ func validateDistribution(d Distribution, t DistributionType, snapshots map[uint
 			return fmt.Errorf("approve_after is before its day ended")
 		}
 	default:
-		return fmt.Errorf("status %s: only WAITING and VOTING distributions can be imported until the stage that owns the others", d.Status)
+		return fmt.Errorf("status %s: only WAITING, VOTING and APPROVED distributions can be imported until the stage that owns the others", d.Status)
 	}
 	if d.Allocation.IsNil() || d.Allocation.IsNegative() {
 		return fmt.Errorf("allocation must be >= 0")
@@ -373,20 +392,59 @@ func validateDistribution(d Distribution, t DistributionType, snapshots map[uint
 	if err := ValidateRewardTypeLimitAmounts(d.RewardTypeLimits, d.Allocation); err != nil {
 		return err
 	}
-	// Set by voting, approval, challenges, finalization and claims, none of
-	// which exists in this stage.
-	if !summaryUnset(d.Summary) {
-		return fmt.Errorf("carries summary fields, which only a submitted root sets")
+	if d.Status == StatusApproved {
+		if err := validateApproval(d, last); err != nil {
+			return err
+		}
+	} else {
+		// Set by approval only.
+		if !summaryUnset(d.Summary) {
+			return fmt.Errorf("carries summary fields, which only approval sets")
+		}
+		if len(d.Root) != 0 || len(d.SummaryRoot) != 0 || len(d.RewardsRoot) != 0 || d.ApprovedHeight != 0 || !d.ApprovedTime.IsZero() || !d.ChallengeEndsAt.IsZero() {
+			return fmt.Errorf("carries approval fields")
+		}
 	}
-	if len(d.Root) != 0 || len(d.SummaryRoot) != 0 || len(d.RewardsRoot) != 0 || d.ApprovedHeight != 0 || !d.ApprovedTime.IsZero() {
-		return fmt.Errorf("carries approval fields")
-	}
-	if d.OpenChallengeCount != 0 || len(d.StaleCauseChallengeIds) != 0 || !d.ChallengeEndsAt.IsZero() || !d.MinChallengeEnd.IsZero() {
+	// Set by challenges, finalization and claims, none of which exists in
+	// this stage.
+	if d.OpenChallengeCount != 0 || len(d.StaleCauseChallengeIds) != 0 || !d.MinChallengeEnd.IsZero() {
 		return fmt.Errorf("carries challenge fields")
 	}
 	if IsFinalized(d) || !d.FinalizedTime.IsZero() || d.ClosedHeight != 0 || !d.ClosedTime.IsZero() ||
 		d.ClaimsPaid != 0 || !isNilOrZero(d.AmountPaid) {
 		return fmt.Errorf("carries finalization or claim fields")
+	}
+	return nil
+}
+
+// validateApproval checks an APPROVED distribution's own approval fields:
+// approved at a height of at least 1, no earlier than it opened or than
+// approve_after and no later than last_block; three 32-byte roots, the root
+// the join of the other two; a summary within the allocation; and a
+// challenge window ending no earlier than the approval. That the summary is
+// the approved root's, and the tally behind it, are checked with the root
+// summaries and round records.
+func validateApproval(d Distribution, last *LastBlock) error {
+	if d.ApprovedHeight < 1 {
+		return fmt.Errorf("approved_height %d is less than 1", d.ApprovedHeight)
+	}
+	if d.ApprovedTime.Before(d.OpenedTime) || d.ApprovedTime.Before(d.ApproveAfter) || d.ApprovedTime.After(last.Time) {
+		return fmt.Errorf("approved_time is before it opened or before approve_after, or after last_block")
+	}
+	if len(d.Root) != HashBytes || len(d.SummaryRoot) != HashBytes || len(d.RewardsRoot) != HashBytes {
+		return fmt.Errorf("root, summary_root and rewards_root must be %d bytes", HashBytes)
+	}
+	var sr, rr merkle.Word
+	copy(sr[:], d.SummaryRoot)
+	copy(rr[:], d.RewardsRoot)
+	if j := merkle.Join(sr, rr); !bytes.Equal(j[:], d.Root) {
+		return ErrRootMismatch.Wrap("the join of summary_root and rewards_root is not the root")
+	}
+	if d.Summary.TotalAmount.IsNil() || d.Summary.TotalAmount.GT(d.Allocation) {
+		return fmt.Errorf("the approved total is unset or over the allocation")
+	}
+	if d.ChallengeEndsAt.Before(d.ApprovedTime) {
+		return fmt.Errorf("challenge_ends_at is before approved_time")
 	}
 	return nil
 }

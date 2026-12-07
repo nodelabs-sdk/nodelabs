@@ -4,6 +4,7 @@ package distro.v2;
 import "amino/amino.proto";
 import "cosmos/base/v1beta1/coin.proto";
 import "cosmos_proto/cosmos.proto";
+import "distro/v2/params.proto";
 import "gogoproto/gogo.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -204,11 +205,12 @@ message DistributionRound {
   int64 approved_height = 5;
   // approved_time is when the round approved.
   google.protobuf.Timestamp approved_time = 6 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // eligible is the eligible totals at approval.
+  // eligible is the eligible totals of the tally that approved.
   EligibleTotals eligible = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // trusted_set is the trusted members at approval.
   repeated string trusted_set = 8 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // trusted_voted are the members who voted for the approved root.
+  // trusted_voted are the members whose counted vote was for the approved
+  // root.
   repeated string trusted_voted = 9 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // reset_height is when the round ended in a reset.
   int64 reset_height = 10;
@@ -220,6 +222,86 @@ message DistributionRound {
   string reset_reason = 13;
   // stale_cause_challenge_ids are the upheld challenges behind the reset.
   repeated uint64 stale_cause_challenge_ids = 14;
+  // groups are the voter groups and thresholds in force at the tally that
+  // approved (D-120).
+  VoterGroupsInForce groups = 15 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // approved_root_tally is the approved root's totals at that tally (D-81).
+  RootTally approved_root_tally = 16 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// VoterGroupsInForce are the voter groups and thresholds a tally used, read
+// from the settings at that tally (D-120). The trusted members are not
+// repeated: their number is the trusted group's eligible total (Q-20).
+message VoterGroupsInForce {
+  // license_group is the license group's settings.
+  VoterGroup license_group = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // validator_group is the validator group's settings.
+  VoterGroup validator_group = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // trusted_group is the trusted group's enabled flag and threshold.
+  VoterGroup trusted_group = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // stakeholder_group is the stakeholder group's settings.
+  VoterGroup stakeholder_group = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// RootTally is a root's totals from the latest tally of a round (D-81). Key
+// (distribution_type, day, round, root). Each tally rewrites the round's
+// set, so a root that no longer has a counted vote has none (Q-16); earlier
+// rounds are kept.
+message RootTally {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // day is the Unix day number.
+  uint32 day = 2;
+  // round is the round.
+  uint32 round = 3;
+  // root is the root.
+  bytes root = 4;
+  // votes is the number of counted votes for the root.
+  uint64 votes = 5;
+  // license_units is the root's license weight, after the per-holder cap.
+  string license_units = 6 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // validator_power is the root's validator power.
+  string validator_power = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // trusted is the number of trusted members whose counted vote is for the
+  // root.
+  uint64 trusted = 8;
+  // stake is the root's stake, in bonded tokens (D-122).
+  string stake = 9 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// TallyRecord is the latest tally of a round (Q-12, Q-20). Key
+// (distribution_type, day, round). Rewritten by each tally of the round.
+message TallyRecord {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // day is the Unix day number.
+  uint32 day = 2;
+  // round is the round.
+  uint32 round = 3;
+  // height is the tally's block.
+  int64 height = 4;
+  // time is the tally's block time.
+  google.protobuf.Timestamp time = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // eligible is each group's eligible total, read at the tally. Groups that
+  // are disabled are recorded too.
+  EligibleTotals eligible = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // groups are the voter groups and thresholds in force (D-120).
+  VoterGroupsInForce groups = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // groups_valid is whether the groups met the voter-group rule (D-121).
+  // A tally with invalid groups approves nothing.
+  bool groups_valid = 8;
+  // approved is whether the tally approved a root.
+  bool approved = 9;
+  // approved_root is the root it approved, if any.
+  bytes approved_root = 10;
+  // roots is the number of roots with a counted vote.
+  uint64 roots = 11;
+  // votes_counted is the number of current-round votes that counted.
+  uint64 votes_counted = 12;
+  // votes_skipped is the number of current-round votes that did not count
+  // because their agent no longer held an active grant from the operator or
+  // its node was no longer active under the operator.
+  uint64 votes_skipped = 13;
 }
 
 // Snapshot is a date's snapshot record: the last block before the midnight

@@ -130,6 +130,21 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 			return err
 		}
 	}
+	for _, t := range gs.RootTallies {
+		if err := k.RootTallies.Set(ctx, collections.Join4(t.DistributionType, t.Day, t.Round, t.Root), t); err != nil {
+			return err
+		}
+	}
+	for _, r := range gs.TallyRecords {
+		if err := k.TallyRecords.Set(ctx, collections.Join3(r.DistributionType, r.Day, r.Round), r); err != nil {
+			return err
+		}
+	}
+	for _, r := range gs.DistributionRounds {
+		if err := k.DistributionRounds.Set(ctx, collections.Join3(r.DistributionType, r.Day, r.Round), r); err != nil {
+			return err
+		}
+	}
 	if err := k.GrantSeq.Set(ctx, gs.GrantSeq); err != nil {
 		return err
 	}
@@ -190,6 +205,15 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 		return nil, err
 	}
 	if gs.VoteCounters, err = values(ctx, k.VoteCounters); err != nil {
+		return nil, err
+	}
+	if gs.RootTallies, err = values(ctx, k.RootTallies); err != nil {
+		return nil, err
+	}
+	if gs.TallyRecords, err = values(ctx, k.TallyRecords); err != nil {
+		return nil, err
+	}
+	if gs.DistributionRounds, err = values(ctx, k.DistributionRounds); err != nil {
 		return nil, err
 	}
 	if gs.GrantSeq, err = k.GrantSeq.Peek(ctx); err != nil {

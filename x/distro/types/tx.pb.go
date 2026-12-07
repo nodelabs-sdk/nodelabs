@@ -1798,8 +1798,10 @@ type MsgClient interface {
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
 	// its own operator account. It pays a fee (Q-25).
 	AuthorizeVotingAgent(ctx context.Context, in *MsgAuthorizeVotingAgent, opts ...grpc.CallOption) (*MsgAuthorizeVotingAgentResponse, error)
-	// RevokeVotingAgent disables the operator's active grant for a node. Votes
-	// already cast stand. Signer is the operator. It pays a fee (Q-25).
+	// RevokeVotingAgent disables the operator's active grant for a node. A
+	// vote already cast under the grant is kept, but counts at a tally only
+	// while its grant is ACTIVE and its node an active node of the operator,
+	// so it no longer counts. Signer is the operator. It pays a fee (Q-25).
 	RevokeVotingAgent(ctx context.Context, in *MsgRevokeVotingAgent, opts ...grpc.CallOption) (*MsgRevokeVotingAgentResponse, error)
 	// Vote records the operator's vote for a root, sent by one of its voting
 	// agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction
@@ -1987,8 +1989,10 @@ type MsgServer interface {
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
 	// its own operator account. It pays a fee (Q-25).
 	AuthorizeVotingAgent(context.Context, *MsgAuthorizeVotingAgent) (*MsgAuthorizeVotingAgentResponse, error)
-	// RevokeVotingAgent disables the operator's active grant for a node. Votes
-	// already cast stand. Signer is the operator. It pays a fee (Q-25).
+	// RevokeVotingAgent disables the operator's active grant for a node. A
+	// vote already cast under the grant is kept, but counts at a tally only
+	// while its grant is ACTIVE and its node an active node of the operator,
+	// so it no longer counts. Signer is the operator. It pays a fee (Q-25).
 	RevokeVotingAgent(context.Context, *MsgRevokeVotingAgent) (*MsgRevokeVotingAgentResponse, error)
 	// Vote records the operator's vote for a root, sent by one of its voting
 	// agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction

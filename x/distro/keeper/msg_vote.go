@@ -46,7 +46,10 @@ type voteTarget struct {
 //     ErrDistributionNotVoting; APPROVED or later: ErrDistributionApproved);
 //  3. the vote names the current round (ErrWrongRound);
 //  4. it is not the operator's current vote again, same round and root,
-//     whichever of its agents sent it (ErrDuplicateVote).
+//     whichever of its agents sent it, while that vote still counts
+//     (ErrDuplicateVote). A standing vote whose agent has lost its grant
+//     or whose node is no longer active does not count at a tally (P-20),
+//     so a vote for the same root replaces it.
 //
 // It reads no weight. The vote must have passed Validate.
 func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, error) {
@@ -107,12 +110,30 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 	case err == nil:
 		t.hasPrev = true
 		if t.prev.Round == msg.Round && bytes.Equal(t.prev.Root, msg.Root) {
-			return t, types.ErrDuplicateVote.Wrapf("operator %s's current vote is already for this root", t.grant.Operator)
+			standing, err := k.standingVoteCounts(ctx, t)
+			if err != nil {
+				return t, err
+			}
+			if standing {
+				return t, types.ErrDuplicateVote.Wrapf("operator %s's current vote is already for this root", t.grant.Operator)
+			}
 		}
 	case !errors.Is(err, collections.ErrNotFound):
 		return t, err
 	}
 	return t, nil
+}
+
+// standingVoteCounts reports whether the operator's standing vote, t.prev,
+// still counts, by the tally's rule (voteStillValid). When it was cast under
+// the grant this vote is sent under, step 1 has just found that grant ACTIVE
+// and its node active under the operator, so it counts with no further
+// read; otherwise its own grant and node are read.
+func (k Keeper) standingVoteCounts(ctx context.Context, t voteTarget) (bool, error) {
+	if t.prev.GrantId == t.grant.GrantId && t.prev.Agent == t.grant.Node && t.prev.Operator == t.grant.Operator {
+		return true, nil
+	}
+	return k.voteStillValid(ctx, t.prev)
 }
 
 // Vote records the operator's vote. After checkVote it checks, in the
@@ -176,7 +197,7 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 	vote := types.Vote{
 		DistributionType: msg.DistributionType, Day: t.day, Operator: t.grant.Operator, Agent: msg.Agent,
 		Round: msg.Round, Root: msg.Root, AlgorithmVersion: msg.AlgorithmVersion, Implementation: msg.Implementation,
-		Height: sdkCtx.BlockHeight(), Time: sdkCtx.BlockTime().UTC(),
+		Height: sdkCtx.BlockHeight(), Time: sdkCtx.BlockTime().UTC(), GrantId: t.grant.GrantId,
 	}
 	if err := k.Votes.Set(ctx, t.key, vote); err != nil {
 		return nil, err

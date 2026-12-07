@@ -468,6 +468,11 @@ lt, found, err := k.GetLicenseType(ctx, "node.license")
 // A holder's capped weight: two reads, the holder's weight and then the
 // settings for the cap (the second is skipped for a holder with no weight).
 capped, err := k.GetHolderCappedVoteWeight(ctx, holder)
+// For many holders at once: one read of the settings, then a function giving
+// each holder's capped weight in one read. Its figures equal
+// GetHolderCappedVoteWeight's while the settings are unchanged.
+cappedOf, err := k.CappedVoteWeightReader(ctx)
+capped, err = cappedOf(ctx, holder)
 // The capped total over all holders: one read.
 total, err := k.GetTotalCappedVoteWeight(ctx)
 

@@ -33,6 +33,17 @@ const (
 	// recorded vote states a snapshot height other than the recorded one, so
 	// its root can never be approved (D-5).
 	EventTypeSnapshotHeightMismatch = "snapshot_height_mismatch"
+	// EventTypeTallyRun is EventTallyRun, a block-level event at every
+	// tally: the top roots' totals (the rest summed), the eligible totals,
+	// the groups and thresholds used, the votes counted and skipped, and the
+	// outcome.
+	EventTypeTallyRun = "tally_run"
+	// EventTypeDistributionApproved is EventDistributionApproved, a
+	// block-level event: the approved root with its summary values and its
+	// totals per group, the eligible totals, the number of roots, the top
+	// roots (the rest summed), the trusted set and who of it voted for the
+	// root, and the end of the challenge window (D-81).
+	EventTypeDistributionApproved = "distribution_approved"
 	// EventTypeVotingAgentAuthorized is EventVotingAgentAuthorized.
 	EventTypeVotingAgentAuthorized = "voting_agent_authorized"
 	// EventTypeVotingAgentRevoked is EventVotingAgentRevoked.
@@ -92,4 +103,31 @@ const (
 	// AttributeKeyVoteSnapshotHeight is the snapshot height a vote states;
 	// AttributeKeySnapshotHeight is the recorded one.
 	AttributeKeyVoteSnapshotHeight = "vote_snapshot_height"
+
+	// Tally and approval attributes. A group's setting is its threshold
+	// when enabled, "disabled" otherwise. Eligible totals are whole numbers.
+	AttributeKeyApproved               = "approved"
+	AttributeKeyGroupsValid            = "groups_valid"
+	AttributeKeyLicenseGroup           = "license_group"
+	AttributeKeyValidatorGroup         = "validator_group"
+	AttributeKeyTrustedGroup           = "trusted_group"
+	AttributeKeyStakeholderGroup       = "stakeholder_group"
+	AttributeKeyEligibleLicenseUnits   = "eligible_license_units"
+	AttributeKeyEligibleValidatorPower = "eligible_validator_power"
+	AttributeKeyEligibleTrusted        = "eligible_trusted"
+	AttributeKeyEligibleStake          = "eligible_stake"
+	AttributeKeyRoots                  = "roots"
+	AttributeKeyVotesCounted           = "votes_counted"
+	AttributeKeyVotesSkipped           = "votes_skipped"
+	AttributeKeyTopRoots               = "top_roots"
+	AttributeKeyOtherRoots             = "other_roots"
+	AttributeKeyNextTally              = "next_tally"
+	AttributeKeySummaryRoot            = "summary_root"
+	AttributeKeyRewardsRoot            = "rewards_root"
+	AttributeKeyTotalAmount            = "total_amount"
+	AttributeKeyRewardCount            = "reward_count"
+	AttributeKeyRootTotals             = "root_totals"
+	AttributeKeyTrustedSet             = "trusted_set"
+	AttributeKeyTrustedVoted           = "trusted_voted"
+	AttributeKeyChallengeEndsAt        = "challenge_ends_at"
 )

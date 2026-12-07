@@ -134,7 +134,10 @@ func maxVote(t *testing.T, f *appFixture, agent sdk.AccAddress, label string) *d
 // TestDistroVoteMeasure is the recorded measurement behind MsgVote's
 // fee-exempt figures. For both key types it delivers the largest valid vote
 // in the stored state that makes it cost most (see above), with the gate's
-// limits lifted, and logs what the transactions used. It asserts that the
+// limits lifted: an operator's first vote, a changed vote, and a vote from
+// a second agent for the root of a standing vote that no longer counts,
+// which reads that vote's grant and node (P-20). It logs what the
+// transactions used. It asserts that the
 // recorded figures are the measured ones and the published ones the
 // headroom rule's values for them; that every measured transaction fits the
 // limit a one-vote transaction gets (base figures plus the vote's) and the
@@ -181,12 +184,31 @@ func TestDistroVoteMeasure(t *testing.T) {
 
 		first := f.deliver(t, agent, maxVote(t, f, agent.addr, kt.name+"-first"))
 		changed := f.deliver(t, agent, maxVote(t, f, agent.addr, kt.name+"-changed"))
-		t.Logf("%s largest vote: operator's first %d gas %d B; changed %d gas %d B", kt.name, first.gas, first.bytes, changed.gas, changed.bytes)
-		for _, c := range []cost{first, changed} {
+
+		// The same root again from a second agent, after the first agent's
+		// node is deactivated: the duplicate rule reads the standing vote's
+		// grant and node to find it no longer counts (P-20).
+		second := kt.gen(t)
+		f.deliver(t, op.key, &networktypes.MsgActivateNode{ActivationAddress: op.key.addr.String(), Operator: op.operator,
+			NodeAddress: second.addr.String(), NodeType: op.nodeType})
+		_, err = distrokeeper.NewMsgServerImpl(f.app.DistroKeeper).AuthorizeVotingAgent(f.uncachedCtx(),
+			&distrotypes.MsgAuthorizeVotingAgent{Operator: op.operator, Node: second.addr.String()})
+		require.NoError(t, err)
+		node, err := f.app.NetworkKeeper.Nodes.Get(f.uncachedCtx(), agent.addr.String())
+		require.NoError(t, err)
+		node.Status = networktypes.NodeDeactivated
+		require.NoError(t, f.app.NetworkKeeper.Nodes.Set(f.uncachedCtx(), agent.addr.String(), node))
+		f.nextBlock(t)
+		replaced := f.deliver(t, second, maxVote(t, f, second.addr, kt.name+"-changed"))
+		agents[kt.name] = second
+		t.Logf("%s largest vote: operator's first %d gas %d B; changed %d gas %d B; same root after the standing vote's node was deactivated %d gas %d B",
+			kt.name, first.gas, first.bytes, changed.gas, changed.bytes, replaced.gas, replaced.bytes)
+		for _, c := range []cost{first, changed, replaced} {
 			worst.atLeast(c.less(base))
 		}
 		measuredTxs = append(measuredTxs, measured{kt.name + " first vote", first, &distrotypes.MsgVote{}, 1},
-			measured{kt.name + " changed vote", changed, &distrotypes.MsgVote{}, 1})
+			measured{kt.name + " changed vote", changed, &distrotypes.MsgVote{}, 1},
+			measured{kt.name + " replacing an invalid vote", replaced, &distrotypes.MsgVote{}, 1})
 	}
 	sentSize := f.msgSizes[allowance.TypeURL]
 	f.msgSizes = nil

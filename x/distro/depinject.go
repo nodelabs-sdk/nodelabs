@@ -24,7 +24,8 @@ func init() {
 // emission limits, which the app supplies (D-61, D-62); without it no
 // distribution type can be registered or imported. NetworkKeeper is
 // x/network's node registry, read by voting (D-16); without it voting-agent
-// grants and votes fail.
+// grants and votes fail. LicenseKeeper and StakingKeeper are what the tally
+// reads weights from; without them those weights read zero.
 type ModuleInputs struct {
 	depinject.In
 
@@ -34,6 +35,8 @@ type ModuleInputs struct {
 	Logger        log.Logger
 	LimitRules    types.LimitRules    `optional:"true"`
 	NetworkKeeper types.NetworkKeeper `optional:"true"`
+	LicenseKeeper types.LicenseKeeper `optional:"true"`
+	StakingKeeper types.StakingKeeper `optional:"true"`
 }
 
 // ModuleOutputs are the depinject outputs.
@@ -49,7 +52,7 @@ type ModuleOutputs struct {
 // here: a logger of their own on stderr, which ignores the node's log
 // settings, and in x/license a hard-coded governance address.
 func ProvideModule(in ModuleInputs) ModuleOutputs {
-	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config), in.LimitRules, in.NetworkKeeper)
+	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config), in.LimitRules, in.NetworkKeeper, in.LicenseKeeper, in.StakingKeeper)
 	return ModuleOutputs{Module: NewAppModule(in.Cdc, k), Keeper: k}
 }
 

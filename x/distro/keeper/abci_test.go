@@ -18,14 +18,14 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-func day(t *testing.T, date string) uint32 {
+func day(t testing.TB, date string) uint32 {
 	t.Helper()
 	d, err := types.DayFromDate(date)
 	require.NoError(t, err)
 	return d
 }
 
-func at(t *testing.T, s string) time.Time {
+func at(t testing.TB, s string) time.Time {
 	t.Helper()
 	v, err := time.Parse(time.RFC3339Nano, s)
 	require.NoError(t, err)
@@ -34,7 +34,7 @@ func at(t *testing.T, s string) time.Time {
 
 // tscType is a distribution type from 2026-11-01. Its limits come from the
 // fixture's rules: lifecycle gives network and staking TSC's.
-func tscType(t *testing.T, id string) types.DistributionType {
+func tscType(t testing.TB, id string) types.DistributionType {
 	return types.DistributionType{Id: id, StartDay: day(t, "2026-11-01"), Enabled: true}
 }
 
@@ -56,7 +56,7 @@ func lifecycle(t *testing.T) *keepertest.Fixture {
 }
 
 // lifecycleFrom is lifecycle with the types starting on start.
-func lifecycleFrom(t *testing.T, start string) *keepertest.Fixture {
+func lifecycleFrom(t testing.TB, start string) *keepertest.Fixture {
 	f := keepertest.NewFixture(t)
 	tscRules(f)
 	gs := types.DefaultGenesis()
@@ -72,7 +72,7 @@ func lifecycleFrom(t *testing.T, start string) *keepertest.Fixture {
 
 // block runs BeginBlock for one block and returns the block's context, whose
 // event manager holds the block's events.
-func block(t *testing.T, f *keepertest.Fixture, height int64, when time.Time) sdk.Context {
+func block(t testing.TB, f *keepertest.Fixture, height int64, when time.Time) sdk.Context {
 	t.Helper()
 	ctx := f.Ctx.WithBlockHeight(height).WithBlockTime(when).WithEventManager(sdk.NewEventManager())
 	require.NoError(t, f.Keeper.BeginBlock(ctx))
@@ -96,14 +96,14 @@ func attr(t *testing.T, e sdk.Event, key string) string {
 	return v.Value
 }
 
-func snapshotOf(t *testing.T, f *keepertest.Fixture, date string) types.Snapshot {
+func snapshotOf(t testing.TB, f *keepertest.Fixture, date string) types.Snapshot {
 	t.Helper()
 	s, err := f.Keeper.Snapshots.Get(f.Ctx, day(t, date))
 	require.NoError(t, err)
 	return s
 }
 
-func distributionOf(t *testing.T, f *keepertest.Fixture, typ, date string) types.Distribution {
+func distributionOf(t testing.TB, f *keepertest.Fixture, typ, date string) types.Distribution {
 	t.Helper()
 	d, err := f.Keeper.Distributions.Get(f.Ctx, collections.Join(typ, day(t, date)))
 	require.NoError(t, err)

@@ -209,8 +209,9 @@ func TestUpdateParams(t *testing.T) {
 
 	stake := p
 	stake.StakeholderGroup = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.7")}
-	_, err = ms.UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: stake})
-	require.ErrorIs(t, err, types.ErrInvalidParams, "stakeholder group not yet allowed")
+	cached, _ := f.Ctx.CacheContext()
+	_, err = ms.UpdateParams(cached, &types.MsgUpdateParams{Authority: f.Authority, Params: stake})
+	require.NoError(t, err, "the stakeholder group can be enabled (D-122)")
 
 	// The voter-group rule (D-121) through the message.
 	noGroup := p
@@ -341,7 +342,7 @@ func TestAuthorityDefault(t *testing.T) {
 	require.Equal(t, f.Authority, f.Keeper.GetAuthority())
 	registry := codectypes.NewInterfaceRegistry()
 	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
-		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil), nil, nil)
+		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil), nil, nil, nil, nil)
 	require.Equal(t, gov, defaulted.GetAuthority())
 }
 
@@ -690,10 +691,10 @@ func TestGenesisRequiresTypeStatePerType(t *testing.T) {
 func TestGenesisLifecycleErrorIsStable(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.ClaimBitmaps = []types.ClaimBitmapChunk{{}}
-	gs.RootTallies = []types.RootTally{{}}
 	gs.WalletHolds = []types.WalletHold{{}}
+	gs.Challenges = []types.Challenge{{}}
 	for i := 0; i < 50; i++ {
-		require.ErrorContains(t, gs.Validate(), "genesis root_tallies:")
+		require.ErrorContains(t, gs.Validate(), "genesis challenges:")
 	}
 }
 

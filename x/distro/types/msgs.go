@@ -40,7 +40,7 @@ const (
 	// voteGas is the gas of the costliest vote transaction less the
 	// measured base gas (feeexempt.MeasuredBaseGas), from the app's
 	// TestDistroVoteMeasure.
-	voteGas uint64 = 388_224
+	voteGas uint64 = 388_284
 	// voteBytes is the size of the largest vote transaction less the
 	// measured base size (feeexempt.MeasuredBaseTxBytes), from the same
 	// test.

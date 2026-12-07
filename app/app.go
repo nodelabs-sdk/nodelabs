@@ -497,6 +497,8 @@ func NewApp(
 		authAddr,
 		DistroLimitRules,
 		app.NetworkKeeper,
+		app.LicenseKeeper,
+		app.StakingKeeper,
 	)
 
 	// Fee exemption. Every module with fee-exempt msgs registers them here

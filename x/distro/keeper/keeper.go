@@ -20,10 +20,11 @@ import (
 
 // Keeper is the distro keeper. It holds the settings, access, emission
 // settings, module totals, the registries, the block-processing singletons,
-// snapshots and distributions, voting-agent grants and votes, the network's
-// limit rules and x/network's keeper. Later stages add the other lifecycle
-// collections under the prefixes numbered in types/keys.go, and the other
-// modules' keepers declared in types/expected_keepers.go.
+// snapshots and distributions, voting-agent grants and votes, root tallies,
+// tally records and round records, the network's limit rules and the
+// x/network, x/license and x/staking keepers. Later stages add the other
+// lifecycle collections under the prefixes numbered in types/keys.go, and
+// the other modules' keepers declared in types/expected_keepers.go.
 type Keeper struct {
 	cdc    codec.BinaryCodec
 	logger log.Logger
@@ -61,6 +62,15 @@ type Keeper struct {
 	RootSummaries collections.Map[collections.Quad[string, uint32, uint32, []byte], types.RootSummary]
 	// VoteCounters is keyed by (type, day, round, agent) (D-20).
 	VoteCounters collections.Map[collections.Quad[string, uint32, uint32, string], types.VoteCounter]
+	// RootTallies is keyed by (type, day, round, root): the latest tally's
+	// totals for each root with a counted vote (D-81).
+	RootTallies collections.Map[collections.Quad[string, uint32, uint32, []byte], types.RootTally]
+	// TallyRecords is keyed by (type, day, round): the round's latest tally
+	// (Q-12, Q-20).
+	TallyRecords collections.Map[collections.Triple[string, uint32, uint32], types.TallyRecord]
+	// DistributionRounds is keyed by (type, day, round): written at approval
+	// (and, from stage 5, at reset), never pruned (D-80).
+	DistributionRounds collections.Map[collections.Triple[string, uint32, uint32], types.DistributionRound]
 
 	// VotingAgentGrants is keyed by grant id. Grants are never removed: a
 	// revoked one is kept as DISABLED (D-16).
@@ -78,6 +88,8 @@ type Keeper struct {
 	authority     string
 	limitRules    types.LimitRules
 	networkKeeper types.NetworkKeeper
+	licenseKeeper types.LicenseKeeper
+	stakingKeeper types.StakingKeeper
 }
 
 // NewKeeper builds the keeper. An empty authority defaults to the governance
@@ -86,8 +98,16 @@ type Keeper struct {
 // never registers a distribution type: registration, genesis with a type and
 // distribution creation all fail without it. networkKeeper is x/network's
 // keeper. It may be nil only on a chain with no voting: authorising a voting
-// agent and voting fail without it.
-func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string, limitRules types.LimitRules, networkKeeper types.NetworkKeeper) Keeper {
+// agent and voting fail without it, and a tally counts no vote.
+// licenseKeeper and stakingKeeper are what the tally reads weights from
+// (D-6). Either may be nil only on a chain that never tallies: without the
+// license keeper every license weight and the license group's eligible total
+// read zero, and without the staking keeper every validator and stake weight
+// and those groups' eligible totals read zero, so an enabled group that
+// depends on it is never met (D-7).
+func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string,
+	limitRules types.LimitRules, networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
+) Keeper {
 	if authority == "" {
 		authority = authtypes.NewModuleAddress(govtypes.ModuleName).String()
 	}
@@ -130,6 +150,12 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.BytesKey), codec.CollValue[types.RootSummary](cdc)),
 		VoteCounters: collections.NewMap(sb, types.VoteCountersPrefix, "vote_counters",
 			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.StringKey), codec.CollValue[types.VoteCounter](cdc)),
+		RootTallies: collections.NewMap(sb, types.RootTalliesPrefix, "root_tallies",
+			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.BytesKey), codec.CollValue[types.RootTally](cdc)),
+		TallyRecords: collections.NewMap(sb, types.TallyRecordsPrefix, "tally_records",
+			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key), codec.CollValue[types.TallyRecord](cdc)),
+		DistributionRounds: collections.NewMap(sb, types.DistributionRoundsPrefix, "distribution_rounds",
+			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key), codec.CollValue[types.DistributionRound](cdc)),
 
 		VotingAgentGrants: collections.NewMap(sb, types.VotingAgentGrantsPrefix, "voting_agent_grants", collections.Uint64Key, codec.CollValue[types.VotingAgentGrant](cdc)),
 		ActiveGrantByNode: collections.NewMap(sb, types.ActiveGrantByNodePrefix, "active_grant_by_node", collections.StringKey, collections.Uint64Value),
@@ -143,6 +169,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		authority:     authority,
 		limitRules:    limitRules,
 		networkKeeper: networkKeeper,
+		licenseKeeper: licenseKeeper,
+		stakingKeeper: stakingKeeper,
 	}
 	schema, err := sb.Build()
 	if err != nil {
