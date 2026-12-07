@@ -167,6 +167,57 @@ func (x *_GenesisState_5_list) IsValid() bool {
 	return x.list != nil
 }
 
+var _ protoreflect.List = (*_GenesisState_7_list)(nil)
+
+type _GenesisState_7_list struct {
+	list *[]*LicenseHold
+}
+
+func (x *_GenesisState_7_list) Len() int {
+	if x.list == nil {
+		return 0
+	}
+	return len(*x.list)
+}
+
+func (x *_GenesisState_7_list) Get(i int) protoreflect.Value {
+	return protoreflect.ValueOfMessage((*x.list)[i].ProtoReflect())
+}
+
+func (x *_GenesisState_7_list) Set(i int, value protoreflect.Value) {
+	valueUnwrapped := value.Message()
+	concreteValue := valueUnwrapped.Interface().(*LicenseHold)
+	(*x.list)[i] = concreteValue
+}
+
+func (x *_GenesisState_7_list) Append(value protoreflect.Value) {
+	valueUnwrapped := value.Message()
+	concreteValue := valueUnwrapped.Interface().(*LicenseHold)
+	*x.list = append(*x.list, concreteValue)
+}
+
+func (x *_GenesisState_7_list) AppendMutable() protoreflect.Value {
+	v := new(LicenseHold)
+	*x.list = append(*x.list, v)
+	return protoreflect.ValueOfMessage(v.ProtoReflect())
+}
+
+func (x *_GenesisState_7_list) Truncate(n int) {
+	for i := n; i < len(*x.list); i++ {
+		(*x.list)[i] = nil
+	}
+	*x.list = (*x.list)[:n]
+}
+
+func (x *_GenesisState_7_list) NewElement() protoreflect.Value {
+	v := new(LicenseHold)
+	return protoreflect.ValueOfMessage(v.ProtoReflect())
+}
+
+func (x *_GenesisState_7_list) IsValid() bool {
+	return x.list != nil
+}
+
 var (
 	md_GenesisState                 protoreflect.MessageDescriptor
 	fd_GenesisState_license_types   protoreflect.FieldDescriptor
@@ -175,6 +226,7 @@ var (
 	fd_GenesisState_params          protoreflect.FieldDescriptor
 	fd_GenesisState_grants          protoreflect.FieldDescriptor
 	fd_GenesisState_vote_settings   protoreflect.FieldDescriptor
+	fd_GenesisState_license_holds   protoreflect.FieldDescriptor
 )
 
 func init() {
@@ -186,6 +238,7 @@ func init() {
 	fd_GenesisState_params = md_GenesisState.Fields().ByName("params")
 	fd_GenesisState_grants = md_GenesisState.Fields().ByName("grants")
 	fd_GenesisState_vote_settings = md_GenesisState.Fields().ByName("vote_settings")
+	fd_GenesisState_license_holds = md_GenesisState.Fields().ByName("license_holds")
 }
 
 var _ protoreflect.Message = (*fastReflection_GenesisState)(nil)
@@ -289,6 +342,12 @@ func (x *fastReflection_GenesisState) Range(f func(protoreflect.FieldDescriptor,
 			return
 		}
 	}
+	if len(x.LicenseHolds) != 0 {
+		value := protoreflect.ValueOfList(&_GenesisState_7_list{list: &x.LicenseHolds})
+		if !f(fd_GenesisState_license_holds, value) {
+			return
+		}
+	}
 }
 
 // Has reports whether a field is populated.
@@ -316,6 +375,8 @@ func (x *fastReflection_GenesisState) Has(fd protoreflect.FieldDescriptor) bool 
 		return len(x.Grants) != 0
 	case "license.v1.GenesisState.vote_settings":
 		return x.VoteSettings != nil
+	case "license.v1.GenesisState.license_holds":
+		return len(x.LicenseHolds) != 0
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.GenesisState"))
@@ -344,6 +405,8 @@ func (x *fastReflection_GenesisState) Clear(fd protoreflect.FieldDescriptor) {
 		x.Grants = nil
 	case "license.v1.GenesisState.vote_settings":
 		x.VoteSettings = nil
+	case "license.v1.GenesisState.license_holds":
+		x.LicenseHolds = nil
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.GenesisState"))
@@ -387,6 +450,12 @@ func (x *fastReflection_GenesisState) Get(descriptor protoreflect.FieldDescripto
 	case "license.v1.GenesisState.vote_settings":
 		value := x.VoteSettings
 		return protoreflect.ValueOfMessage(value.ProtoReflect())
+	case "license.v1.GenesisState.license_holds":
+		if len(x.LicenseHolds) == 0 {
+			return protoreflect.ValueOfList(&_GenesisState_7_list{})
+		}
+		listValue := &_GenesisState_7_list{list: &x.LicenseHolds}
+		return protoreflect.ValueOfList(listValue)
 	default:
 		if descriptor.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.GenesisState"))
@@ -425,6 +494,10 @@ func (x *fastReflection_GenesisState) Set(fd protoreflect.FieldDescriptor, value
 		x.Grants = *clv.list
 	case "license.v1.GenesisState.vote_settings":
 		x.VoteSettings = value.Message().Interface().(*VoteSettings)
+	case "license.v1.GenesisState.license_holds":
+		lv := value.List()
+		clv := lv.(*_GenesisState_7_list)
+		x.LicenseHolds = *clv.list
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.GenesisState"))
@@ -473,6 +546,12 @@ func (x *fastReflection_GenesisState) Mutable(fd protoreflect.FieldDescriptor) p
 			x.VoteSettings = new(VoteSettings)
 		}
 		return protoreflect.ValueOfMessage(x.VoteSettings.ProtoReflect())
+	case "license.v1.GenesisState.license_holds":
+		if x.LicenseHolds == nil {
+			x.LicenseHolds = []*LicenseHold{}
+		}
+		value := &_GenesisState_7_list{list: &x.LicenseHolds}
+		return protoreflect.ValueOfList(value)
 	case "license.v1.GenesisState.next_license_id":
 		panic(fmt.Errorf("field next_license_id of message license.v1.GenesisState is not mutable"))
 	default:
@@ -505,6 +584,9 @@ func (x *fastReflection_GenesisState) NewField(fd protoreflect.FieldDescriptor) 
 	case "license.v1.GenesisState.vote_settings":
 		m := new(VoteSettings)
 		return protoreflect.ValueOfMessage(m.ProtoReflect())
+	case "license.v1.GenesisState.license_holds":
+		list := []*LicenseHold{}
+		return protoreflect.ValueOfList(&_GenesisState_7_list{list: &list})
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.GenesisState"))
@@ -603,6 +685,12 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 			l = options.Size(x.VoteSettings)
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
+		if len(x.LicenseHolds) > 0 {
+			for _, e := range x.LicenseHolds {
+				l = options.Size(e)
+				n += 1 + l + runtime.Sov(uint64(l))
+			}
+		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
 		}
@@ -631,6 +719,22 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 		if x.unknownFields != nil {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
+		}
+		if len(x.LicenseHolds) > 0 {
+			for iNdEx := len(x.LicenseHolds) - 1; iNdEx >= 0; iNdEx-- {
+				encoded, err := options.Marshal(x.LicenseHolds[iNdEx])
+				if err != nil {
+					return protoiface.MarshalOutput{
+						NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+						Buf:               input.Buf,
+					}, err
+				}
+				i -= len(encoded)
+				copy(dAtA[i:], encoded)
+				i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
+				i--
+				dAtA[i] = 0x3a
+			}
 		}
 		if x.VoteSettings != nil {
 			encoded, err := options.Marshal(x.VoteSettings)
@@ -955,6 +1059,40 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
 				iNdEx = postIndex
+			case 7:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field LicenseHolds", wireType)
+				}
+				var msglen int
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					msglen |= int(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				if msglen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + msglen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.LicenseHolds = append(x.LicenseHolds, &LicenseHold{})
+				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.LicenseHolds[len(x.LicenseHolds)-1]); err != nil {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
+				}
+				iNdEx = postIndex
 			default:
 				iNdEx = preIndex
 				skippy, err := runtime.Skip(dAtA[iNdEx:])
@@ -1028,6 +1166,12 @@ type GenesisState struct {
 	// holder's vote weight and the capped total are derived from these and the
 	// active licenses, so they are rebuilt on import rather than exported.
 	VoteSettings *VoteSettings `protobuf:"bytes,6,opt,name=vote_settings,json=voteSettings,proto3" json:"vote_settings,omitempty"`
+	// license_holds are the holds placed when licenses were issued. Each count
+	// must equal the number of licenses above, active or revoked, carrying the
+	// hold's (holder, license type, hold day); every license with a hold day
+	// must have its hold here. The index of unreleased holds is derived from
+	// these and rebuilt on import.
+	LicenseHolds []*LicenseHold `protobuf:"bytes,7,rep,name=license_holds,json=licenseHolds,proto3" json:"license_holds,omitempty"`
 }
 
 func (x *GenesisState) Reset() {
@@ -1092,6 +1236,13 @@ func (x *GenesisState) GetVoteSettings() *VoteSettings {
 	return nil
 }
 
+func (x *GenesisState) GetLicenseHolds() []*LicenseHold {
+	if x != nil {
+		return x.LicenseHolds
+	}
+	return nil
+}
+
 var File_license_v1_genesis_proto protoreflect.FileDescriptor
 
 var file_license_v1_genesis_proto_rawDesc = []byte{
@@ -1105,7 +1256,7 @@ var file_license_v1_genesis_proto_rawDesc = []byte{
 	0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x2f, 0x76, 0x31, 0x2f, 0x6c, 0x69, 0x63, 0x65, 0x6e,
 	0x73, 0x65, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x15, 0x6c,
 	0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x2f, 0x76, 0x31, 0x2f, 0x76, 0x6f, 0x74, 0x65, 0x2e, 0x70,
-	0x72, 0x6f, 0x74, 0x6f, 0x22, 0xd8, 0x02, 0x0a, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69, 0x73,
+	0x72, 0x6f, 0x74, 0x6f, 0x22, 0x9c, 0x03, 0x0a, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69, 0x73,
 	0x53, 0x74, 0x61, 0x74, 0x65, 0x12, 0x42, 0x0a, 0x0d, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65,
 	0x5f, 0x74, 0x79, 0x70, 0x65, 0x73, 0x18, 0x01, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x17, 0x2e, 0x6c,
 	0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x2e, 0x76, 0x31, 0x2e, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73,
@@ -1126,18 +1277,22 @@ var file_license_v1_genesis_proto_rawDesc = []byte{
 	0x74, 0x65, 0x5f, 0x73, 0x65, 0x74, 0x74, 0x69, 0x6e, 0x67, 0x73, 0x18, 0x06, 0x20, 0x01, 0x28,
 	0x0b, 0x32, 0x18, 0x2e, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x2e, 0x76, 0x31, 0x2e, 0x56,
 	0x6f, 0x74, 0x65, 0x53, 0x65, 0x74, 0x74, 0x69, 0x6e, 0x67, 0x73, 0x42, 0x04, 0xc8, 0xde, 0x1f,
-	0x00, 0x52, 0x0c, 0x76, 0x6f, 0x74, 0x65, 0x53, 0x65, 0x74, 0x74, 0x69, 0x6e, 0x67, 0x73, 0x42,
-	0xa2, 0x01, 0x0a, 0x0e, 0x63, 0x6f, 0x6d, 0x2e, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x2e,
-	0x76, 0x31, 0x42, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69, 0x73, 0x50, 0x72, 0x6f, 0x74, 0x6f,
-	0x50, 0x01, 0x5a, 0x39, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e,
-	0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65,
-	0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65,
-	0x2f, 0x76, 0x31, 0x3b, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x76, 0x31, 0xa2, 0x02, 0x03,
-	0x4c, 0x58, 0x58, 0xaa, 0x02, 0x0a, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x2e, 0x56, 0x31,
-	0xca, 0x02, 0x0a, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x5c, 0x56, 0x31, 0xe2, 0x02, 0x16,
-	0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x5c, 0x56, 0x31, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65,
-	0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0b, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65,
-	0x3a, 0x3a, 0x56, 0x31, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x00, 0x52, 0x0c, 0x76, 0x6f, 0x74, 0x65, 0x53, 0x65, 0x74, 0x74, 0x69, 0x6e, 0x67, 0x73, 0x12,
+	0x42, 0x0a, 0x0d, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x5f, 0x68, 0x6f, 0x6c, 0x64, 0x73,
+	0x18, 0x07, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x17, 0x2e, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65,
+	0x2e, 0x76, 0x31, 0x2e, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x48, 0x6f, 0x6c, 0x64, 0x42,
+	0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0c, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x48, 0x6f,
+	0x6c, 0x64, 0x73, 0x42, 0xa2, 0x01, 0x0a, 0x0e, 0x63, 0x6f, 0x6d, 0x2e, 0x6c, 0x69, 0x63, 0x65,
+	0x6e, 0x73, 0x65, 0x2e, 0x76, 0x31, 0x42, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69, 0x73, 0x50,
+	0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x39, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63,
+	0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f,
+	0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x6c, 0x69, 0x63,
+	0x65, 0x6e, 0x73, 0x65, 0x2f, 0x76, 0x31, 0x3b, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x76,
+	0x31, 0xa2, 0x02, 0x03, 0x4c, 0x58, 0x58, 0xaa, 0x02, 0x0a, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73,
+	0x65, 0x2e, 0x56, 0x31, 0xca, 0x02, 0x0a, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x5c, 0x56,
+	0x31, 0xe2, 0x02, 0x16, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x5c, 0x56, 0x31, 0x5c, 0x47,
+	0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0b, 0x4c, 0x69, 0x63,
+	0x65, 0x6e, 0x73, 0x65, 0x3a, 0x3a, 0x56, 0x31, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -1160,6 +1315,7 @@ var file_license_v1_genesis_proto_goTypes = []interface{}{
 	(*Params)(nil),       // 3: license.v1.Params
 	(*v1.Grant)(nil),     // 4: access.v1.Grant
 	(*VoteSettings)(nil), // 5: license.v1.VoteSettings
+	(*LicenseHold)(nil),  // 6: license.v1.LicenseHold
 }
 var file_license_v1_genesis_proto_depIdxs = []int32{
 	1, // 0: license.v1.GenesisState.license_types:type_name -> license.v1.LicenseType
@@ -1167,11 +1323,12 @@ var file_license_v1_genesis_proto_depIdxs = []int32{
 	3, // 2: license.v1.GenesisState.params:type_name -> license.v1.Params
 	4, // 3: license.v1.GenesisState.grants:type_name -> access.v1.Grant
 	5, // 4: license.v1.GenesisState.vote_settings:type_name -> license.v1.VoteSettings
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	6, // 5: license.v1.GenesisState.license_holds:type_name -> license.v1.LicenseHold
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_license_v1_genesis_proto_init() }

@@ -197,6 +197,71 @@ func (q Querier) LicensesByHolderAndType(ctx context.Context, req *types.QueryLi
 	return &types.QueryLicensesByHolderAndTypeResponse{Licenses: licenses, Pagination: pageResp}, nil
 }
 
+// LicenseHold returns one hold by (holder, license type, hold date). The
+// date is YYYY-MM-DD; the hold is returned as stored, with its day number.
+func (q Querier) LicenseHold(ctx context.Context, req *types.QueryLicenseHoldRequest) (*types.QueryLicenseHoldResponse, error) {
+	if req == nil {
+		return nil, types.ErrEmptyHolder
+	}
+	holder, err := canonicalHolder(req.Holder)
+	if err != nil {
+		return nil, err
+	}
+	holdDay, err := types.ParseHoldDate(req.HoldDate)
+	if err != nil {
+		return nil, err
+	}
+	h, found, err := q.Keeper.GetLicenseHold(ctx, holder, req.LicenseTypeId, holdDay)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, types.ErrHoldNotFound.Wrapf("no hold %s", types.HoldKeyString(holder, req.LicenseTypeId, holdDay))
+	}
+	return &types.QueryLicenseHoldResponse{Hold: h}, nil
+}
+
+// LicenseHoldsByHolder returns a holder's holds, released or not, by license
+// type and then hold day: a prefix walk of LicenseHolds.
+func (q Querier) LicenseHoldsByHolder(ctx context.Context, req *types.QueryLicenseHoldsByHolderRequest) (*types.QueryLicenseHoldsByHolderResponse, error) {
+	if req == nil {
+		return nil, types.ErrEmptyHolder
+	}
+	holder, err := canonicalHolder(req.Holder)
+	if err != nil {
+		return nil, err
+	}
+	holds, pageResp, err := query.CollectionPaginate(ctx, q.Keeper.LicenseHolds, req.Pagination,
+		func(_ collections.Triple[string, string, uint32], h types.LicenseHold) (types.LicenseHold, error) {
+			return h, nil
+		},
+		withTriplePrefix[string, string, uint32](holder),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryLicenseHoldsByHolderResponse{Holds: holds, Pagination: pageResp}, nil
+}
+
+// UnreleasedLicenseHolds returns the holds not yet released, oldest hold day
+// first. It pages over the unreleased index, so released holds are never
+// walked; each entry costs one read of its hold.
+func (q Querier) UnreleasedLicenseHolds(ctx context.Context, req *types.QueryUnreleasedLicenseHoldsRequest) (*types.QueryUnreleasedLicenseHoldsResponse, error) {
+	var page *query.PageRequest
+	if req != nil {
+		page = req.Pagination
+	}
+	holds, pageResp, err := query.CollectionPaginate(ctx, q.Keeper.UnreleasedLicenseHolds, page,
+		func(key collections.Triple[uint32, string, string], _ collections.NoValue) (types.LicenseHold, error) {
+			return q.Keeper.LicenseHolds.Get(ctx, collections.Join3(key.K2(), key.K3(), key.K1()))
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryUnreleasedLicenseHoldsResponse{Holds: holds, Pagination: pageResp}, nil
+}
+
 // VoteSettings returns the license vote weights and the per-holder cap. Unset
 // settings come back as no weights and no cap.
 func (q Querier) VoteSettings(ctx context.Context, _ *types.QueryVoteSettingsRequest) (*types.QueryVoteSettingsResponse, error) {

@@ -108,6 +108,31 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					},
 				},
 				{
+					RpcMethod: "LicenseHold",
+					Use:       "license-hold [holder] [license-type-id] [hold-date]",
+					Short:     "Query one license hold",
+					Long:      "Query the hold on a holder's licenses of one type, issued on one day. hold-date is that day's UTC date as YYYY-MM-DD. The hold is shown as stored, with hold_day as a Unix day number (days since 1970-01-01).",
+					Example:   "nodelabsd query license license-hold nodelabs1abc... node.license 2026-12-01",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
+						{ProtoField: "holder"},
+						{ProtoField: "license_type_id"},
+						{ProtoField: "hold_date"},
+					},
+				},
+				{
+					RpcMethod: "LicenseHoldsByHolder",
+					Use:       "license-holds-by-holder [holder]",
+					Short:     "Query the license holds, released or not, on a holder's licenses",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
+						{ProtoField: "holder"},
+					},
+				},
+				{
+					RpcMethod: "UnreleasedLicenseHolds",
+					Use:       "unreleased-license-holds",
+					Short:     "Query the license holds not yet released, oldest first",
+				},
+				{
 					RpcMethod: "VoteSettings",
 					Use:       "vote-settings",
 					Short:     "Query the license vote weights and the per-holder cap",
@@ -154,6 +179,19 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
 						{ProtoField: "id"},
 						{ProtoField: "transferrable"},
+					},
+				},
+				{
+					RpcMethod: "ReleaseLicenseHold",
+					Use:       "release-license-hold [holder] [license-type-id] [hold-date] [expected-count]",
+					Short:     "Release a license hold",
+					Long:      "Release the hold on a holder's licenses of one type, issued on one day. The signer (--from) must hold the \"hold.release\" grant for the license type. hold-date is that day's UTC date as YYYY-MM-DD. expected-count is the hold's count as reviewed (the license-hold query shows it): the release fails unless the hold still has exactly that count, so licenses that joined it after the review are not released unseen. A release is final.",
+					Example:   "nodelabsd tx license release-license-hold nodelabs1abc... node.license 2026-12-01 3 --from admin",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
+						{ProtoField: "holder"},
+						{ProtoField: "license_type_id"},
+						{ProtoField: "hold_date"},
+						{ProtoField: "expected_count"},
 					},
 				},
 				{

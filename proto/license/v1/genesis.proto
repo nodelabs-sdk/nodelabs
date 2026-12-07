@@ -30,4 +30,10 @@ message GenesisState {
   // holder's vote weight and the capped total are derived from these and the
   // active licenses, so they are rebuilt on import rather than exported.
   VoteSettings vote_settings = 6 [(gogoproto.nullable) = false];
+  // license_holds are the holds placed when licenses were issued. Each count
+  // must equal the number of licenses above, active or revoked, carrying the
+  // hold's (holder, license type, hold day); every license with a hold day
+  // must have its hold here. The index of unreleased holds is derived from
+  // these and rebuilt on import.
+  repeated LicenseHold license_holds = 7 [(gogoproto.nullable) = false];
 }

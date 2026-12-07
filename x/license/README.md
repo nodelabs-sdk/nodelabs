@@ -7,7 +7,8 @@ The `x/license` module provides on-chain license management for Cosmos SDK chain
 - **Vote weights** give each license type a weight and each holder a capped share of a chain-wide total, for consumers such as `x/distro`
 - **License Types** define templates (e.g. `node.license`, `validator.license`) with optional max supply and a declarative transferrability flag
 - **Licenses** are individual instances issued to holders with start/end dates and active/revoked status
-- **Ownership and access grants** live in this module: the owner is the `owner` parameter, and per-type `issue`/`revoke` grants plus a module-wide `type.create` grant are stored alongside the licenses themselves. The owner grants these rights rather than holding them implicitly. The grant machinery is the shared [`access`](../../access) library
+- **License holds** let an issuer put the licenses it issues on hold, so that rewards for them (paid by `x/distro`) cannot be claimed until an account granted `hold.release` releases the hold
+- **Ownership and access grants** live in this module: the owner is the `owner` parameter, and per-type `issue`/`revoke`/`hold.release` grants plus a module-wide `type.create` grant are stored alongside the licenses themselves. The owner grants these rights rather than holding them implicitly. The grant machinery is the shared [`access`](../../access) library
 - **An EVM precompile** exposes the license-type and license transactions and queries to Solidity contracts, routed through the same handlers (not ownership, grants or vote weights)
 - **Downstream consumers** read licenses through a narrow keeper surface — [`x/network`](../network/README.md) derives its per-node-type activation limits from a holder's active license count
 
@@ -143,6 +144,7 @@ Each license is an instance of a license type:
 | `start_date` | Start date in `YYYY-MM-DD` format |
 | `end_date` | End date in `YYYY-MM-DD` format (empty = no expiry). Revocation overwrites it with the block date of the revocation |
 | `status` | `LicenseStatus` enum: `active` or `revoked` |
+| `hold_day` | The Unix day (days since 1970-01-01, UTC) of the hold the license was issued under, or `0` for none. Set at issue and never changed, so a revoked license keeps it. See [License holds](#license-holds) |
 
 Licenses are stored under their `id` alone and never deleted; revocation sets
 `status` to `revoked` and overwrites `end_date` with the revocation date, so
@@ -213,13 +215,108 @@ so nothing can overflow below about 1.8 * 10^13 active licenses chain-wide.
 The arithmetic is checked anyway: an overflow fails the transaction with
 `ErrVoteWeightOutOfRange` rather than wrapping.
 
+### License holds
+
+An issuer can put the licenses it issues **on hold**. Rewards for a held
+license are calculated as usual (by `x/distro`, which keeps them in its
+reward tree) but cannot be claimed until the hold is released. Not every
+license of a type is held: the issuer chooses per issue entry, with `hold`.
+
+A hold is identified by **(holder, license type, hold day)**. The hold day is
+the Unix day (days since 1970-01-01, UTC) of the block that issued the held
+licenses; `x/distro` uses the same day numbers, and a reward's tree leaf
+carries the hold's date.
+
+The module follows `x/distro`'s convention for dates: a day is a **Unix day
+number** in store keys, stored records (`LicenseHold.hold_day`,
+`License.hold_day`), genesis and the keeper's `HoldReleased`, and a
+**`YYYY-MM-DD` date** in messages (`MsgReleaseLicenseHold.hold_date`), query
+requests (`LicenseHold`'s `hold_date`, also in its REST path), events and the
+CLI. Query responses return the stored records as they are, with day numbers.
+A date must be the canonical `YYYY-MM-DD` form of a real calendar date on or
+after 1970-01-01 (`2026-12-7`, `2026-02-29`, `20788` and `1969-12-31` are all
+refused), the same rule `x/distro` applies; 1970-01-01 is day 0, "no hold", so
+a hold date is 1970-01-02 or later. A refused date fails with
+`ErrInvalidHoldDate`, which names it. The last day a hold can have is
+9999-12-31 (day 2,932,896), the last a four-digit year can name, so every
+stored day has a date that reads back as the same day.
+
+Each hold is a `LicenseHold` record:
+
+| Field | Description |
+|-------|-------------|
+| `holder` | The held licenses' holder, canonical |
+| `license_type_id` | Their license type |
+| `hold_day` | The Unix day of the issuing block, from 1 (1970-01-02) to 2,932,896 (9999-12-31) |
+| `count` | Licenses issued under the hold. It only rises: revoking a held license does not lower it |
+| `released` | Whether the hold has been released |
+| `released_height` | Block height of the release on the chain that executed it; 0 while held. A genesis export and restart carries it over unchanged, so it may be above the new chain's height: do not compare it with the current height |
+| `released_unix_time` | Block time of the release, in Unix seconds, never before the start of the hold day; 0 while held |
+| `released_by` | The address that signed the release; empty while held |
+
+Each held license carries the hold's day in its own `hold_day`, so with its
+holder and type it names its hold; the `place_license_hold` event also names
+the first and last license id of each held entry.
+
+The rules:
+
+- **A hold ends only when it is released.** It never expires. Releasing is
+  final: a released hold cannot be released again
+  (`ErrHoldAlreadyReleased`), and releasing a hold that does not exist fails
+  with `ErrHoldNotFound`.
+- **A release names the count it expects.** `MsgReleaseLicenseHold` carries
+  `expected_count`, the hold's count as the releaser reviewed it, and fails
+  with `ErrHoldCountMismatch` (giving both counts) unless the stored count is
+  exactly that. Licenses can join an unreleased hold at any time that day, so
+  without it a release would also release licenses issued after the review;
+  with it, the releaser looks again and releases with the new count. The
+  count is checked only once the hold is found unreleased, so an unknown or
+  released hold keeps its own error.
+- **Releasing is a granted action**, `hold.release`, scoped per license type
+  like `issue` and `revoke`. The owner grants it; owning the module, or
+  holding `issue` or `revoke`, does not confer it.
+- **Same holder, type and day:** more held licenses join the same hold and its
+  `count` rises, whether in later messages or in several entries of one
+  message.
+- **A released day cannot be held again.** A held issue for a (holder, type,
+  day) whose hold is already released fails with `ErrHoldAlreadyReleased`,
+  and the whole message issues nothing. The holder's held licenses can be
+  issued on another day, under a new hold.
+- **Issuing without a hold** on a day a hold exists is unaffected: those
+  licenses carry `hold_day` 0 and the hold's count does not change.
+- **Revoking a held license** leaves its hold as it was: the record, its
+  `count` and its release state. Rewards already calculated for the license
+  are still governed by the hold, and the hold can still be released.
+- **Updating a license type** (its transferability) does not touch its holds.
+  The module has no way to disable or delete a license type.
+- **Holds change nothing else.** A held license counts toward its holder's
+  active count and vote weight exactly as any other license does.
+- **Block time before 1970-01-02 or after 9999-12-31.** The day before would
+  be 0, the "no hold" value, and a day after has no `YYYY-MM-DD` date, so a
+  held issue in such a block fails with `ErrInvalidHoldDate`. A release must
+  record a block height of at least 1, or it fails with
+  `ErrInvalidReleaseHeight`. Neither arises on a running chain.
+
+The module keeps an index of the holds not yet released, so they can be
+listed without walking released ones.
+
+**Cost.** A held entry adds one read of the hold (the released check, made
+before anything is issued and reused for the update; entries of one message
+for the same holder and type share it) and one write of the hold, plus one
+index write when it creates the hold, to the message, whatever its count. Each held license
+adds only its `hold_day` field (a few bytes) to the license record it writes
+anyway. None of this depends on how many holds exist. A release is one read,
+one write and one index delete, plus the grant check.
+
 ### Actions
 
-The module's action vocabulary is `issue`, `revoke`, and `type.create`. The
-owner delegates `issue`/`revoke` per license type:
+The module's action vocabulary is `issue`, `revoke`, `hold.release` and
+`type.create`. The owner delegates `issue`, `revoke` and `hold.release` per
+license type:
 
 ```bash
 nodelabsd tx license grant-access nodelabs1admin... issue,revoke node.license,validator.license --from owner
+nodelabsd tx license grant-access nodelabs1releaser... hold.release node.license --from owner
 nodelabsd tx license revoke-access nodelabs1admin... issue:node.license --from owner
 nodelabsd query license grants-by-grantee nodelabs1admin...
 ```
@@ -238,7 +335,7 @@ nodelabsd tx license grant-access nodelabs1admin... type.create - --from owner
 ```
 
 Because one invocation applies the same scopes to every action it names,
-`type.create` cannot be granted in the same command as `issue`/`revoke`.
+`type.create` cannot be granted in the same command as the scoped actions.
 Supplying a scope for it is rejected at grant time, so the grant only ever
 exists under the empty scope and the keeper checks it as
 `k.Grants.HasGrant(ctx, addr, "type.create", "")`.
@@ -289,6 +386,15 @@ nodelabsd tx license issue-licenses \
 Each entry is `license_type_id:holder:count:start_date[:end_date]`. A message
 carries at most `MaxIssueBatchSize` (100) entries.
 
+An entry with `hold: true` puts its licenses on hold under the hold for
+(holder, license type, the issuing block's UTC day); see
+[License holds](#license-holds). From the CLI, `--hold` sets it on every
+entry of the command:
+
+```bash
+nodelabsd tx license issue-licenses node.license:nodelabs1aaa...:2:2026-01-01 --hold --from admin
+```
+
 All entries are validated — grants, addresses, dates, counts — and supply
 caps are checked with the requested counts aggregated per license type, before
 any license is issued, so a message that would breach a cap issues nothing.
@@ -311,6 +417,31 @@ license type.
 # ids are comma-delimited
 nodelabsd tx license revoke-licenses node.license 12,13,27 --from admin
 ```
+
+### MsgReleaseLicenseHold
+Release the hold named by `holder`, `license_type_id` and `hold_date`
+(`YYYY-MM-DD`, the UTC date of the issuing block) at the current block
+height, if its count is `expected_count`. Signer (`releaser`) must hold the
+`hold.release` grant for the license type. The holder must be in canonical
+form. `expected_count` is the count the releaser reviewed, at least 1: licenses
+can join the hold until the day ends, and a release that named only the hold
+would release those too, unseen. The hold records the height, the block time
+and the signer, and leaves the unreleased index. The response carries
+`released_height`.
+
+```bash
+# the license-hold query shows the hold's count; release expecting it
+nodelabsd q license license-hold nodelabs1aaa... node.license 2026-12-01
+nodelabsd tx license release-license-hold nodelabs1aaa... node.license 2026-12-01 3 --from releaser
+```
+
+Rejected with `ErrUnauthorized` without the grant, `ErrEmptyHolder` for a
+holder not in canonical form, `ErrInvalidHoldDate` for a malformed date or
+1970-01-01, `ErrInvalidCount` for an `expected_count` of 0 (in
+`ValidateBasic`), `ErrHoldNotFound` for a hold that does not exist,
+`ErrHoldAlreadyReleased` for one already released, and
+`ErrHoldCountMismatch` when the hold's count is not `expected_count`. Like
+the module's other messages it pays a fee; it is not fee-exempt.
 
 ### MsgUpdateVoteSettings
 Replace the license vote weights and the per-holder cap, in full.
@@ -365,9 +496,12 @@ All queries are available via gRPC, REST, and CLI (auto-generated via autocli).
 | `VoteSettings` | The license vote weights and the per-holder cap | `nodelabsd q license vote-settings` |
 | `HolderVoteWeight` | A holder's vote weight before (`weight`) and after (`capped_weight`) the cap | `nodelabsd q license holder-vote-weight nodelabs1...` |
 | `TotalCappedVoteWeight` | The sum over all holders of their capped weight | `nodelabsd q license total-capped-vote-weight` |
+| `LicenseHold` | One hold by (holder, license type, hold date `YYYY-MM-DD`); the hold is returned as stored, with its day number | `nodelabsd q license license-hold nodelabs1... node.license 2026-12-01` |
+| `LicenseHoldsByHolder` | A holder's holds, released or not, by type then day (paginated) | `nodelabsd q license license-holds-by-holder nodelabs1...` |
+| `UnreleasedLicenseHolds` | Holds not yet released, oldest day first (paginated; reads the unreleased index) | `nodelabsd q license unreleased-license-holds` |
 
 The holder queries (`LicensesByHolder`, `LicensesByHolderAndType`,
-`HolderVoteWeight`) accept any spelling of a valid address and read it in its
+`HolderVoteWeight`, `LicenseHold`, `LicenseHoldsByHolder`) accept any spelling of a valid address and read it in its
 canonical form; an address that does not decode is rejected. The grant queries
 take the grantee as given.
 
@@ -395,6 +529,9 @@ GET /nodelabs/license/can/{grantee}/{action}
 GET /nodelabs/license/vote_settings
 GET /nodelabs/license/holder_vote_weight/{holder}
 GET /nodelabs/license/total_capped_vote_weight
+GET /nodelabs/license/license_hold/{holder}/{license_type_id}/{hold_date}
+GET /nodelabs/license/license_holds_by_holder/{holder}
+GET /nodelabs/license/unreleased_license_holds
 ```
 
 ## EVM precompile
@@ -435,8 +572,9 @@ Calls route through the same msg and query servers as the Cosmos path, so every
 authorization rule above applies unchanged — the EVM caller address is
 converted to bech32 and becomes the message signer — and issuing or revoking
 through the precompile moves vote weights exactly as the Cosmos path does.
-Ownership, access grants and vote weights are **not** exposed through this
-precompile; manage and query them with this module's own messages and queries.
+Ownership, access grants, vote weights and license holds are **not** exposed
+through this precompile; manage and query them with this module's own messages
+and queries. `issueLicenses` through the precompile issues without a hold.
 
 The precompile emits its own Solidity events alongside the module's events:
 `LicenseTypeCreated(id, transferrable, maxSupply)`,
@@ -479,6 +617,16 @@ total, err := k.GetTotalCappedVoteWeight(ctx)
 // Also available: the weight before the cap (one read) and the settings.
 weight, err := k.GetHolderVoteWeight(ctx, holder)
 settings, err := k.GetVoteSettings(ctx)
+
+// License holds, as x/distro asks before paying a held reward: whether the
+// hold (holder, license type, Unix day) is released, and at what height. An
+// unknown hold, and one not released, read as (false, 0). One read.
+// The height is the one recorded at release on the chain that executed it;
+// after a genesis export and restart it may be above the new chain's height,
+// so never compare it with the current height.
+released, height, err := k.HoldReleased(ctx, holderAddr, "node.license", holdDay)
+// The whole record, by canonical holder string.
+hold, found, err := k.GetLicenseHold(ctx, holder, "node.license", holdDay)
 ```
 
 "Active" means "not revoked": this module never enforces `end_date`, so an
@@ -514,10 +662,23 @@ Example genesis configuration:
     "vote_settings": {
       "weights": [{ "license_type_id": "node.license", "weight": "1" }],
       "max_weight_per_holder": "0"
-    }
+    },
+    "license_holds": []
   }
 }
 ```
+
+`license_holds` are exported and imported in full. Validation requires each
+hold to be well formed (canonical holder, a declared license type, a hold day
+from 1 to 2,932,896 (9999-12-31), a count of at least 1, and release fields
+that agree with `released`: a released hold has a height of at least 1, a
+`released_unix_time` no earlier than the start of its own hold day
+(`hold_day` × 86,400) and a canonical `released_by`; an unreleased one has
+none), no two holds with the
+same key, each hold's `count` equal to the number of licenses in the document,
+active or revoked, carrying its key, and a hold for every license with a
+`hold_day`. The index of unreleased holds is not exported; it is rebuilt on
+import.
 
 `vote_settings` are validated like `MsgUpdateVoteSettings`, against the
 license types declared in the same document. Each holder's vote weight and the
@@ -545,6 +706,8 @@ Every state-changing message except `MsgUpdateParams` emits an event:
 | `issue_licenses` | `license_type_id`, `holder`, `count`, `first_license_id`, `last_license_id` (one event per entry) |
 | `revoke_licenses` | `license_type_id`, `count`, then for each revoked license `license_id` followed by its `holder` |
 | `update_vote_settings` | `max_weight_per_holder`, `total_capped_vote_weight` (after the rebuild) |
+| `place_license_hold` | `license_type_id`, `holder`, `hold_date` (`YYYY-MM-DD`), `count` (licenses this entry added), `hold_count` (the hold's count after it), `first_license_id`, `last_license_id`, `height` (one event per held entry, after its `issue_licenses` event) |
+| `release_license_hold` | `license_type_id`, `holder`, `hold_date` (`YYYY-MM-DD`), `hold_count`, `height` (the release height), `releaser` |
 | `transfer_ownership` | `module`, `owner` (the new owner) |
 | `grant_access` | `module`, `grantee`, `actions` (comma-joined), `scopes` (per-action scope lists, comma-joined within an entry and semicolon-joined between entries) |
 | `revoke_access` | `module`, `grantee`, `actions` (comma-joined), `scopes` (comma-joined, positionally paired with `actions`) |
@@ -573,6 +736,8 @@ The module uses the `cosmossdk.io/collections` framework for type-safe state man
 | `VoteSettings` | (item) | `VoteSettings` (weights and per-holder cap) |
 | `Params` | (item) | `Params` (module owner) |
 | `Grants` | `(string, string, string)` (grantee, action, scope) | (keyset, no value) |
+| `LicenseHolds` | `(string, string, uint32)` (holder, type ID, hold day) | `LicenseHold` (prefix 7) |
+| `UnreleasedLicenseHolds` | `(uint32, string, string)` (hold day, holder, type ID) | (keyset, no value; unreleased holds only; derived, rebuilt on genesis import; prefix 15) |
 
 The grant key order makes a check a point-read and a grantee's holdings a
 prefix walk. The action vocabulary is **not** state: it is compiled into the
@@ -580,16 +745,22 @@ binary and served by the `actions` query.
 
 ## Module Versioning
 
-The module uses Cosmos SDK's consensus versioning. The current version is `3`.
+The module uses Cosmos SDK's consensus versioning. The current version is `4`.
 The 1→2 migration backfills `ActiveLicenseCounts` from `ActiveLicensesByHolder`.
 The 2→3 migration introduces the vote settings: a version 2 store has none, so
 no license carries weight and there is nothing to compute — it sets the capped
 total to zero and leaves every existing record as it is.
+The 3→4 migration introduces license holds. A version 3 store has none: every
+license reads with `hold_day` 0 (no hold), and the holds and their index start
+empty, so it computes and rewrites nothing.
 
 `CheckInvariants` runs `CheckActiveLicenseCounts` (the counts agree with
-`ActiveLicensesByHolder`) and `CheckVoteWeights` (every stored holder weight
+`ActiveLicensesByHolder`), `CheckVoteWeights` (every stored holder weight
 and the capped total agree with a recomputation from the counts and the
-settings).
+settings), `CheckLicenseHolds` (every hold is well formed and stored under its
+own key, its count equals the licenses carrying its key, and every license
+with a hold day has its hold) and `CheckUnreleasedLicenseHolds` (the index
+holds exactly the unreleased holds).
 
 To add a state migration:
 
@@ -611,8 +782,9 @@ tests from each directory:
 (cd x/license/precompile && go test ./...)
 ```
 
-Tests cover all message handlers, query handlers, genesis validation, the vote
-weights (including a randomized comparison against a recomputation from the
+Tests cover all message handlers, query handlers, genesis validation, license
+holds (each edge rule, the invariants, the genesis round trip and the store
+cost of a held issue), the vote weights (including a randomized comparison against a recomputation from the
 license records), the invariants, the migrations, and the EVM precompile (ABI
 conformance, transaction and query methods, type conversion).
 
@@ -638,4 +810,16 @@ in memory; gas on an infinite meter):
 
 The vote settings are read once per issue or revoke message, not once per
 license.
+
+`BenchmarkIssueHeldLicense` compares a held issue, each creating a new hold,
+with the same issue unheld (no weights; same machine):
+
+| Case | Gas | Store operations |
+|------|-----|------------------|
+| Issue one license, no hold | 26,586 | 6 reads, 6 writes |
+| Issue one license, held | 37,439 | 7 reads, 8 writes |
+| Issue 100 licenses in one entry, no hold | 1,952,211 | 204 reads, 501 writes |
+| Issue 100 licenses in one entry, held | 1,974,944 | 205 reads, 503 writes |
+
+Joining an existing hold skips the index write, so it is one write fewer.
 

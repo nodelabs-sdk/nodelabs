@@ -16,6 +16,12 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/license/types"
 )
 
+// holdRef names a hold within one issue message, whose held entries share
+// the block's hold day.
+type holdRef struct {
+	holder, typeID string
+}
+
 type msgServer struct {
 	k Keeper
 }
@@ -130,6 +136,12 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 		return nil, fmt.Errorf("entries length %d exceeds max batch size %d", len(msg.Entries), types.MaxIssueBatchSize)
 	}
 
+	// The hold day is the UTC day of the issuing block, the same for every
+	// held entry; it is computed only if some entry asks for a hold. Each
+	// distinct hold the message joins is read once, here, before anything is
+	// written, and the read is carried to the write below.
+	var holdDay uint32
+	holds := make(map[holdRef]heldEntryHold)
 	for i, entry := range msg.Entries {
 		// Canonical, not merely decodable: holders are keyed by the address
 		// string, so an upper-case alias would give one account a second
@@ -150,6 +162,24 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 		}
 		if !allowed {
 			return nil, errorsmod.Wrapf(types.ErrUnauthorized, "%s does not hold the issue grant for license type %s", msg.Issuer, entry.LicenseTypeId)
+		}
+
+		if entry.Hold {
+			if holdDay == 0 {
+				if holdDay, err = types.HoldDayOf(sdkCtx.BlockTime()); err != nil {
+					return nil, errorsmod.Wrapf(err, "entry %d", i)
+				}
+			}
+			// A released hold is final, so licenses cannot be held under it
+			// again. Checked before anything is issued.
+			ref := holdRef{entry.Holder, entry.LicenseTypeId}
+			if _, ok := holds[ref]; !ok {
+				e, err := ms.k.readHoldToJoin(ctx, entry.Holder, entry.LicenseTypeId, holdDay)
+				if err != nil {
+					return nil, errorsmod.Wrapf(err, "entry %d", i)
+				}
+				holds[ref] = e
+			}
 		}
 	}
 
@@ -209,6 +239,13 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 		}
 		ms.k.createAccountIfNotExists(ctx, holderAddr)
 
+		// A held license carries its hold's day; with its holder and type that
+		// names the hold it was issued under.
+		var licenseHoldDay uint32
+		if entry.Hold {
+			licenseHoldDay = holdDay
+		}
+
 		for j := uint64(0); j < entry.Count; j++ {
 			id, err := ms.k.nextLicenseID(ctx)
 			if err != nil {
@@ -222,6 +259,7 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 				StartDate: entry.StartDate,
 				EndDate:   entry.EndDate,
 				Status:    types.StatusActive,
+				HoldDay:   licenseHoldDay,
 			}
 
 			if err := ms.k.Licenses.Set(ctx, id, license); err != nil {
@@ -257,6 +295,31 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 			sdk.NewAttribute(types.AttributeKeyFirstLicenseID, fmt.Sprintf("%d", ids[len(ids)-int(entry.Count)])),
 			sdk.NewAttribute(types.AttributeKeyLastLicenseID, fmt.Sprintf("%d", ids[len(ids)-1])),
 		))
+
+		if entry.Hold {
+			// The entry's licenses join the hold for its key: created by the
+			// first held issue of the day, its count rising with each later
+			// one. One write per held entry, whatever its count; the hold was
+			// read in the checks above.
+			ref := holdRef{entry.Holder, entry.LicenseTypeId}
+			e, err := ms.k.addToHold(ctx, holds[ref], entry.Count)
+			if err != nil {
+				return nil, err
+			}
+			holds[ref] = e
+			h := e.hold
+			sdkCtx.EventManager().EmitEvent(sdk.NewEvent(
+				types.EventTypePlaceLicenseHold,
+				sdk.NewAttribute(types.AttributeKeyLicenseTypeID, entry.LicenseTypeId),
+				sdk.NewAttribute(types.AttributeKeyHolder, entry.Holder),
+				sdk.NewAttribute(types.AttributeKeyHoldDate, types.HoldDate(holdDay)),
+				sdk.NewAttribute(types.AttributeKeyCount, fmt.Sprintf("%d", entry.Count)),
+				sdk.NewAttribute(types.AttributeKeyHoldCount, fmt.Sprintf("%d", h.Count)),
+				sdk.NewAttribute(types.AttributeKeyFirstLicenseID, fmt.Sprintf("%d", ids[len(ids)-int(entry.Count)])),
+				sdk.NewAttribute(types.AttributeKeyLastLicenseID, fmt.Sprintf("%d", ids[len(ids)-1])),
+				sdk.NewAttribute(types.AttributeKeyHeight, fmt.Sprintf("%d", sdkCtx.BlockHeight())),
+			))
+		}
 	}
 
 	return &types.MsgIssueLicensesResponse{Ids: ids}, nil
@@ -366,6 +429,49 @@ func (ms msgServer) RevokeLicenses(ctx context.Context, msg *types.MsgRevokeLice
 	sdkCtx.EventManager().EmitEvent(event)
 
 	return &types.MsgRevokeLicensesResponse{Ids: revokedIDs}, nil
+}
+
+// ReleaseLicenseHold releases the hold named by (holder, license type, hold
+// date) at the current block height. The signer must hold the "hold.release"
+// grant for the license type, exactly as issuing and revoking need their own
+// grants; owning the module is not enough. Releasing is final: an unknown hold
+// and one already released each fail with their own error, and a hold whose
+// count is not the message's expected_count fails with ErrHoldCountMismatch.
+func (ms msgServer) ReleaseLicenseHold(ctx context.Context, msg *types.MsgReleaseLicenseHold) (*types.MsgReleaseLicenseHoldResponse, error) {
+	allowed, err := ms.k.can(ctx, msg.Releaser, types.ActionReleaseHold, msg.LicenseTypeId)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, errorsmod.Wrapf(types.ErrUnauthorized, "%s does not hold the %s grant for license type %s", msg.Releaser, types.ActionReleaseHold, msg.LicenseTypeId)
+	}
+
+	// Holds are keyed by the canonical holder string, as licenses are; an
+	// alias would name a hold that cannot exist.
+	if err := accesstypes.ValidateCanonicalAddress("holder", msg.Holder); err != nil {
+		return nil, types.ErrEmptyHolder.Wrap(err.Error())
+	}
+	holdDay, err := types.ParseHoldDate(msg.HoldDate)
+	if err != nil {
+		return nil, err
+	}
+
+	h, err := ms.k.releaseHold(ctx, msg.Releaser, msg.Holder, msg.LicenseTypeId, holdDay, msg.ExpectedCount)
+	if err != nil {
+		return nil, err
+	}
+
+	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(
+		types.EventTypeReleaseLicenseHold,
+		sdk.NewAttribute(types.AttributeKeyLicenseTypeID, h.LicenseTypeId),
+		sdk.NewAttribute(types.AttributeKeyHolder, h.Holder),
+		sdk.NewAttribute(types.AttributeKeyHoldDate, types.HoldDate(h.HoldDay)),
+		sdk.NewAttribute(types.AttributeKeyHoldCount, fmt.Sprintf("%d", h.Count)),
+		sdk.NewAttribute(types.AttributeKeyHeight, fmt.Sprintf("%d", h.ReleasedHeight)),
+		sdk.NewAttribute(types.AttributeKeyReleaser, msg.Releaser),
+	))
+
+	return &types.MsgReleaseLicenseHoldResponse{ReleasedHeight: h.ReleasedHeight}, nil
 }
 
 // ---------------------------------------------------------------------------

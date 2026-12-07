@@ -70,6 +70,11 @@ func TestMsgSignerAnnotations(t *testing.T) {
 	signers, err = registry.SigningContext().GetSigners(&licensev1.MsgRevokeAccess{Owner: addr})
 	require.NoError(t, err)
 	require.Equal(t, [][]byte{want}, signers)
+
+	// ReleaseLicenseHold signs as the "releaser": the holder of hold.release.
+	signers, err = registry.SigningContext().GetSigners(&licensev1.MsgReleaseLicenseHold{Releaser: addr, Holder: sample.AccAddress()})
+	require.NoError(t, err)
+	require.Equal(t, [][]byte{want}, signers)
 }
 
 func TestAccessMsgValidateBasic(t *testing.T) {

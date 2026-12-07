@@ -36,6 +36,17 @@ service Msg {
     };
   }
 
+  // ReleaseLicenseHold releases the hold named by (holder, license type, hold
+  // date) at the current block height, if its count is the expected count.
+  // Signer must have the "hold.release" grant for the license type. A release
+  // is final.
+  rpc ReleaseLicenseHold(MsgReleaseLicenseHold) returns (MsgReleaseLicenseHoldResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/license/tx/release_license_hold"
+      body: "*"
+    };
+  }
+
   // RevokeLicenses revokes the licenses with the given ids.
   // Signer must have the "revoke" grant for the license type.
   rpc RevokeLicenses(MsgRevokeLicenses) returns (MsgRevokeLicensesResponse) {
@@ -136,6 +147,12 @@ message IssueLicenseEntry {
   string start_date = 3;
   string end_date = 4;
   uint64 count = 5;
+  // hold puts the licenses of this entry on hold: they are recorded under the
+  // LicenseHold for (holder, license_type_id, the UTC day of the issuing
+  // block), which is created if absent and whose count rises by count. The
+  // entry fails if that hold has already been released. Without it the
+  // licenses are issued with no hold.
+  bool hold = 6;
 }
 
 // MsgIssueLicenses is the Msg/IssueLicenses request type.
@@ -152,6 +169,32 @@ message MsgIssueLicenses {
 // chain-wide, so each one identifies its license without its type.
 message MsgIssueLicensesResponse {
   repeated uint64 ids = 1;
+}
+
+// MsgReleaseLicenseHold is the Msg/ReleaseLicenseHold request type.
+message MsgReleaseLicenseHold {
+  option (cosmos.msg.v1.signer) = "releaser";
+  option (amino.name) = "nodelabs/x/license/MsgReleaseLicenseHold";
+
+  // releaser is the signer and must hold the "hold.release" grant for
+  // license_type_id.
+  string releaser = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // holder is the held licenses' holder, in canonical form.
+  string holder = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string license_type_id = 3;
+  // hold_date is the hold's date, the UTC day of the block that issued the
+  // held licenses, as YYYY-MM-DD.
+  string hold_date = 4;
+  // expected_count is the hold's count the releaser reviewed, at least 1. The
+  // release fails unless the hold's stored count equals it, so licenses that
+  // joined the hold after the review are not released unseen.
+  uint64 expected_count = 5;
+}
+
+// MsgReleaseLicenseHoldResponse is the Msg/ReleaseLicenseHold response type.
+message MsgReleaseLicenseHoldResponse {
+  // released_height is the block height recorded as the release height.
+  int64 released_height = 1;
 }
 
 // MsgRevokeLicenses is the Msg/RevokeLicenses request type.

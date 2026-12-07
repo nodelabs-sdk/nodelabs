@@ -43,4 +43,38 @@ message License {
   string end_date = 5;
   // status is the license lifecycle state.
   LicenseStatus status = 6;
+  // hold_day is the Unix day (days since 1970-01-01, UTC) of the hold this
+  // license was issued under, or 0 if it was issued without a hold. With the
+  // holder and type it names the license's LicenseHold. It is set at issue
+  // and never changes, so a revoked license keeps it.
+  uint32 hold_day = 7;
+}
+
+// LicenseHold is a hold placed on licenses when they were issued, keyed by
+// (holder, license type, hold day). Rewards for held licenses are calculated
+// as usual but cannot be claimed until the hold is released. A hold never
+// expires: it ends only when it is released, and a release is final.
+message LicenseHold {
+  // holder is the address the held licenses were issued to, in canonical form.
+  string holder = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // license_type_id is the type of the held licenses.
+  string license_type_id = 2;
+  // hold_day is the Unix day (days since 1970-01-01, UTC) of the block that
+  // issued the held licenses. Always at least 1.
+  uint32 hold_day = 3;
+  // count is the number of licenses issued under this hold. It only rises:
+  // revoking a held license leaves the hold and its count unchanged.
+  uint64 count = 4;
+  // released reports whether the hold has been released.
+  bool released = 5;
+  // released_height is the block height of the release, 0 while held. It is
+  // the height on the chain that executed the release: after a genesis export
+  // and restart it is carried over unchanged and may exceed the new chain's
+  // height, so it must not be compared with the current height.
+  int64 released_height = 6;
+  // released_unix_time is the block time of the release in Unix seconds, 0
+  // while held. It is never before the start of the hold day.
+  int64 released_unix_time = 7;
+  // released_by is the address that signed the release, empty while held.
+  string released_by = 8 [(cosmos_proto.scalar) = "cosmos.AddressString"];
 }

@@ -87,6 +87,24 @@ service Query {
     option (google.api.http).get = "/nodelabs/license/licenses_by_holder/{holder}/{type_id}";
   }
 
+  // LicenseHold queries one hold by (holder, license type, hold date).
+  rpc LicenseHold(QueryLicenseHoldRequest) returns (QueryLicenseHoldResponse) {
+    option (google.api.http).get = "/nodelabs/license/license_hold/{holder}/{license_type_id}/{hold_date}";
+  }
+
+  // LicenseHoldsByHolder queries the holds, released or not, on licenses
+  // issued to a holder, ordered by license type and then hold day.
+  rpc LicenseHoldsByHolder(QueryLicenseHoldsByHolderRequest) returns (QueryLicenseHoldsByHolderResponse) {
+    option (google.api.http).get = "/nodelabs/license/license_holds_by_holder/{holder}";
+  }
+
+  // UnreleasedLicenseHolds queries the holds not yet released, oldest hold
+  // day first. It reads an index of unreleased holds, so it never walks
+  // released ones.
+  rpc UnreleasedLicenseHolds(QueryUnreleasedLicenseHoldsRequest) returns (QueryUnreleasedLicenseHoldsResponse) {
+    option (google.api.http).get = "/nodelabs/license/unreleased_license_holds";
+  }
+
   // VoteSettings queries the license vote weights and the per-holder cap.
   rpc VoteSettings(QueryVoteSettingsRequest) returns (QueryVoteSettingsResponse) {
     option (google.api.http).get = "/nodelabs/license/vote_settings";
@@ -288,5 +306,42 @@ message QueryLicensesByHolderAndTypeRequest {
 // QueryLicensesByHolderAndTypeResponse is the response type for the Query/LicensesByHolderAndType RPC method.
 message QueryLicensesByHolderAndTypeResponse {
   repeated License licenses = 1 [(gogoproto.nullable) = false];
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryLicenseHoldRequest is the request type for the Query/LicenseHold RPC method.
+message QueryLicenseHoldRequest {
+  string holder = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string license_type_id = 2;
+  // hold_date is the hold's date (the UTC day of the issuing block) as
+  // YYYY-MM-DD.
+  string hold_date = 3;
+}
+
+// QueryLicenseHoldResponse is the response type for the Query/LicenseHold RPC method.
+message QueryLicenseHoldResponse {
+  LicenseHold hold = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryLicenseHoldsByHolderRequest is the request type for the Query/LicenseHoldsByHolder RPC method.
+message QueryLicenseHoldsByHolderRequest {
+  string holder = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  cosmos.base.query.v1beta1.PageRequest pagination = 2;
+}
+
+// QueryLicenseHoldsByHolderResponse is the response type for the Query/LicenseHoldsByHolder RPC method.
+message QueryLicenseHoldsByHolderResponse {
+  repeated LicenseHold holds = 1 [(gogoproto.nullable) = false];
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryUnreleasedLicenseHoldsRequest is the request type for the Query/UnreleasedLicenseHolds RPC method.
+message QueryUnreleasedLicenseHoldsRequest {
+  cosmos.base.query.v1beta1.PageRequest pagination = 1;
+}
+
+// QueryUnreleasedLicenseHoldsResponse is the response type for the Query/UnreleasedLicenseHolds RPC method.
+message QueryUnreleasedLicenseHoldsResponse {
+  repeated LicenseHold holds = 1 [(gogoproto.nullable) = false];
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }
