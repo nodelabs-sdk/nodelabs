@@ -73,6 +73,19 @@ type Keeper struct {
 	// reads as zero.
 	TotalCappedVoteWeight collections.Item[uint64]
 
+	// LicenseHolds holds the license holds, keyed (holder, license type id,
+	// hold day). A hold is created by the first held issue for its key, its
+	// count rises with each later one, and it is never deleted: a release
+	// marks it released in place. Holders are canonical, so the key names one
+	// account.
+	LicenseHolds collections.Map[collections.Triple[string, string, uint32], types.LicenseHold]
+
+	// UnreleasedLicenseHolds indexes (hold day, holder, license type id) for
+	// the holds not yet released: an entry is added when a hold is created and
+	// removed when it is released. Day first, so a listing runs oldest first.
+	// Derived from LicenseHolds and rebuilt on genesis import.
+	UnreleasedLicenseHolds collections.KeySet[collections.Triple[uint32, string, string]]
+
 	// Params holds the module parameters, including the module owner — the
 	// address allowed to grant and revoke access within this module.
 	Params collections.Item[types.Params]
@@ -121,6 +134,9 @@ func NewKeeper(
 		VoteSettings:          collections.NewItem(sb, types.VoteSettingsPrefix, "vote_settings", codec.CollValue[types.VoteSettings](cdc)),
 		HolderVoteWeights:     collections.NewMap(sb, types.HolderVoteWeightsPrefix, "holder_vote_weights", collections.StringKey, collections.Uint64Value),
 		TotalCappedVoteWeight: collections.NewItem(sb, types.TotalCappedVoteWeightPrefix, "total_capped_vote_weight", collections.Uint64Value),
+
+		LicenseHolds:           collections.NewMap(sb, types.LicenseHoldsPrefix, "license_holds", collections.TripleKeyCodec(collections.StringKey, collections.StringKey, collections.Uint32Key), codec.CollValue[types.LicenseHold](cdc)),
+		UnreleasedLicenseHolds: collections.NewKeySet(sb, types.UnreleasedLicenseHoldsPrefix, "unreleased_license_holds", collections.TripleKeyCodec(collections.Uint32Key, collections.StringKey, collections.StringKey)),
 
 		Params: collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
 		Grants: accesskeeper.NewGrants(sb, types.GrantsPrefix, "grants", types.ModuleName,
@@ -294,6 +310,19 @@ func (k *Keeper) InitGenesis(ctx context.Context, data *types.GenesisState) erro
 		}
 	}
 
+	// Holds after the licenses they count; the unreleased index is derived
+	// from them rather than exported.
+	for _, h := range data.LicenseHolds {
+		if err := k.LicenseHolds.Set(ctx, collections.Join3(h.Holder, h.LicenseTypeId, h.HoldDay), h); err != nil {
+			return err
+		}
+		if !h.Released {
+			if err := k.UnreleasedLicenseHolds.Set(ctx, collections.Join3(h.HoldDay, h.Holder, h.LicenseTypeId)); err != nil {
+				return err
+			}
+		}
+	}
+
 	// The vote settings are written after the licenses, so the loop above
 	// adds no weight, and every holder's weight and the capped total are then
 	// derived in one rebuild — as the per-holder counts are, they are not part
@@ -347,7 +376,17 @@ func (k *Keeper) ExportGenesis(ctx context.Context) *types.GenesisState {
 		panic(err)
 	}
 
+	// Holds export in key order: holder, then license type, then hold day.
+	var holds []types.LicenseHold
+	if err := k.LicenseHolds.Walk(ctx, nil, func(_ collections.Triple[string, string, uint32], h types.LicenseHold) (bool, error) {
+		holds = append(holds, h)
+		return false, nil
+	}); err != nil {
+		panic(err)
+	}
+
 	return &types.GenesisState{
+		LicenseHolds:  holds,
 		LicenseTypes:  licenseTypes,
 		Licenses:      licenses,
 		NextLicenseId: nextID,

@@ -29,3 +29,11 @@ func (m Migrator) Migrate1to2(ctx sdk.Context) error {
 func (m Migrator) Migrate2to3(ctx sdk.Context) error {
 	return m.keeper.RebuildVoteWeights(ctx)
 }
+
+// Migrate3to4 introduces license holds. A version 3 store has none: no
+// license was issued under a hold, so every license reads with hold day 0 (the
+// new field's zero value, meaning no hold), and the holds and the unreleased
+// index start empty. There is nothing to compute or rewrite.
+func (m Migrator) Migrate3to4(_ sdk.Context) error {
+	return nil
+}

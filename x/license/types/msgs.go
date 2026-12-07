@@ -38,6 +38,7 @@ var (
 	_ sdk.Msg = &MsgCreateLicenseType{}
 	_ sdk.Msg = &MsgIssueLicenses{}
 	_ sdk.Msg = &MsgRevokeLicenses{}
+	_ sdk.Msg = &MsgReleaseLicenseHold{}
 	_ sdk.Msg = &MsgUpdateLicenseType{}
 	_ sdk.Msg = &MsgUpdateParams{}
 	_ sdk.Msg = &MsgUpdateVoteSettings{}
@@ -171,4 +172,39 @@ func (msg *MsgRevokeLicenses) ValidateBasic() error {
 		seen[id] = struct{}{}
 	}
 	return nil
+}
+
+func (msg *MsgReleaseLicenseHold) ValidateBasic() error {
+	if err := accesstypes.ValidateCanonicalAddress("releaser", msg.Releaser); err != nil {
+		return ErrInvalidSigner.Wrap(err.Error())
+	}
+	// Canonical, not merely decodable: holds are keyed by the holder string,
+	// so an alias would name a hold that cannot exist.
+	if err := accesstypes.ValidateCanonicalAddress("holder", msg.Holder); err != nil {
+		return ErrEmptyHolder.Wrap(err.Error())
+	}
+	if msg.LicenseTypeId == "" {
+		return ErrEmptyLicenseTypeID
+	}
+	if _, err := ParseHoldDate(msg.HoldDate); err != nil {
+		return err
+	}
+	if msg.ExpectedCount == 0 {
+		return ErrInvalidCount.Wrap("expected_count must be at least 1")
+	}
+	return nil
+}
+
+// ParseHoldDate parses the hold_date of a release or a hold query: a
+// date by HoldDayFromDate's rule, and not 1970-01-01, whose day 0 means "no
+// hold".
+func ParseHoldDate(date string) (uint32, error) {
+	day, err := HoldDayFromDate(date)
+	if err != nil {
+		return 0, err
+	}
+	if day == 0 {
+		return 0, ErrInvalidHoldDate.Wrapf("%q is not a hold date: holds start on 1970-01-02", date)
+	}
+	return day, nil
 }

@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion7
 const (
 	Msg_CreateLicenseType_FullMethodName  = "/license.v1.Msg/CreateLicenseType"
 	Msg_IssueLicenses_FullMethodName      = "/license.v1.Msg/IssueLicenses"
+	Msg_ReleaseLicenseHold_FullMethodName = "/license.v1.Msg/ReleaseLicenseHold"
 	Msg_RevokeLicenses_FullMethodName     = "/license.v1.Msg/RevokeLicenses"
 	Msg_UpdateLicenseType_FullMethodName  = "/license.v1.Msg/UpdateLicenseType"
 	Msg_UpdateParams_FullMethodName       = "/license.v1.Msg/UpdateParams"
@@ -40,6 +41,11 @@ type MsgClient interface {
 	CreateLicenseType(ctx context.Context, in *MsgCreateLicenseType, opts ...grpc.CallOption) (*MsgCreateLicenseTypeResponse, error)
 	// IssueLicenses issues one or more licenses. Signer must have the "issue" grant for the license type.
 	IssueLicenses(ctx context.Context, in *MsgIssueLicenses, opts ...grpc.CallOption) (*MsgIssueLicensesResponse, error)
+	// ReleaseLicenseHold releases the hold named by (holder, license type, hold
+	// date) at the current block height, if its count is the expected count.
+	// Signer must have the "hold.release" grant for the license type. A release
+	// is final.
+	ReleaseLicenseHold(ctx context.Context, in *MsgReleaseLicenseHold, opts ...grpc.CallOption) (*MsgReleaseLicenseHoldResponse, error)
 	// RevokeLicenses revokes the licenses with the given ids.
 	// Signer must have the "revoke" grant for the license type.
 	RevokeLicenses(ctx context.Context, in *MsgRevokeLicenses, opts ...grpc.CallOption) (*MsgRevokeLicensesResponse, error)
@@ -89,6 +95,15 @@ func (c *msgClient) CreateLicenseType(ctx context.Context, in *MsgCreateLicenseT
 func (c *msgClient) IssueLicenses(ctx context.Context, in *MsgIssueLicenses, opts ...grpc.CallOption) (*MsgIssueLicensesResponse, error) {
 	out := new(MsgIssueLicensesResponse)
 	err := c.cc.Invoke(ctx, Msg_IssueLicenses_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) ReleaseLicenseHold(ctx context.Context, in *MsgReleaseLicenseHold, opts ...grpc.CallOption) (*MsgReleaseLicenseHoldResponse, error) {
+	out := new(MsgReleaseLicenseHoldResponse)
+	err := c.cc.Invoke(ctx, Msg_ReleaseLicenseHold_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -168,6 +183,11 @@ type MsgServer interface {
 	CreateLicenseType(context.Context, *MsgCreateLicenseType) (*MsgCreateLicenseTypeResponse, error)
 	// IssueLicenses issues one or more licenses. Signer must have the "issue" grant for the license type.
 	IssueLicenses(context.Context, *MsgIssueLicenses) (*MsgIssueLicensesResponse, error)
+	// ReleaseLicenseHold releases the hold named by (holder, license type, hold
+	// date) at the current block height, if its count is the expected count.
+	// Signer must have the "hold.release" grant for the license type. A release
+	// is final.
+	ReleaseLicenseHold(context.Context, *MsgReleaseLicenseHold) (*MsgReleaseLicenseHoldResponse, error)
 	// RevokeLicenses revokes the licenses with the given ids.
 	// Signer must have the "revoke" grant for the license type.
 	RevokeLicenses(context.Context, *MsgRevokeLicenses) (*MsgRevokeLicensesResponse, error)
@@ -207,6 +227,9 @@ func (UnimplementedMsgServer) CreateLicenseType(context.Context, *MsgCreateLicen
 }
 func (UnimplementedMsgServer) IssueLicenses(context.Context, *MsgIssueLicenses) (*MsgIssueLicensesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method IssueLicenses not implemented")
+}
+func (UnimplementedMsgServer) ReleaseLicenseHold(context.Context, *MsgReleaseLicenseHold) (*MsgReleaseLicenseHoldResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReleaseLicenseHold not implemented")
 }
 func (UnimplementedMsgServer) RevokeLicenses(context.Context, *MsgRevokeLicenses) (*MsgRevokeLicensesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RevokeLicenses not implemented")
@@ -274,6 +297,24 @@ func _Msg_IssueLicenses_Handler(srv interface{}, ctx context.Context, dec func(i
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(MsgServer).IssueLicenses(ctx, req.(*MsgIssueLicenses))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_ReleaseLicenseHold_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgReleaseLicenseHold)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).ReleaseLicenseHold(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_ReleaseLicenseHold_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).ReleaseLicenseHold(ctx, req.(*MsgReleaseLicenseHold))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -418,6 +459,10 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "IssueLicenses",
 			Handler:    _Msg_IssueLicenses_Handler,
+		},
+		{
+			MethodName: "ReleaseLicenseHold",
+			Handler:    _Msg_ReleaseLicenseHold_Handler,
 		},
 		{
 			MethodName: "RevokeLicenses",

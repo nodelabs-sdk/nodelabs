@@ -56,6 +56,11 @@ Each entry is colon-delimited:
 
 The end_date is optional. If omitted, the license has no expiry.
 
+With --hold, every entry's licenses are put on hold under the hold for
+(holder, license type, the UTC day of the issuing block). A held license's
+rewards cannot be claimed until that hold is released with
+release-license-hold.
+
 Example:
   nodelabsd tx license issue-licenses \
     node.license:nodelabs1abc...:1:2025-01-01:2026-01-01 \
@@ -64,6 +69,11 @@ Example:
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
+			if err != nil {
+				return err
+			}
+
+			hold, err := cmd.Flags().GetBool(flagHold)
 			if err != nil {
 				return err
 			}
@@ -102,6 +112,7 @@ Example:
 					Count:         count,
 					StartDate:     startDate,
 					EndDate:       endDate,
+					Hold:          hold,
 				})
 			}
 
@@ -114,9 +125,13 @@ Example:
 		},
 	}
 
+	cmd.Flags().Bool(flagHold, false, "put every entry's licenses on hold for the issuing block's UTC day")
 	flags.AddTxFlagsToCmd(cmd)
 	return cmd
 }
+
+// flagHold puts the licenses issued by issue-licenses on hold.
+const flagHold = "hold"
 
 // CmdRevokeLicenses returns a command to revoke licenses by id.
 //
