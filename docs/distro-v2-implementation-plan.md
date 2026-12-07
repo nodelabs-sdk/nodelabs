@@ -1,6 +1,6 @@
 # Distro Module (`x/distro`) — implementation plan
 
-*Status: draft for review, revision 22, 2026-12-07. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Nothing here is decided unless section 3 says so.*
+*Status: draft for review, revision 23, 2026-12-07. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Revision 23 records stage 4a part 2 and License part L2 as built and audited, and the fee-exemption additions as merged. Nothing here is decided unless section 3 says so.*
 
 This is the build plan for the `distro` module in this repository: what is built, what has to change in it, the order the rest gets built in, what the other modules must provide, and the questions that need an answer before each stage.
 
@@ -263,7 +263,7 @@ One `BeginBlock`, in any position, in the order the Technical reference gives:
 
 The passes run in reverse order of a distribution's life, so a distribution moves at most one step per block. Nothing is written on a block where no work is due.
 
-Built so far: step 1 and the tally and opening passes, in the shape stage 4 left them. Stage 4a reorders them into the three passes and changes how midnight is detected. Finalization and pruning arrive in stage 5.
+Built so far (stage 4a part 2): step 1 as written, and the three passes with the finalize pass empty. Finalization and pruning arrive in stage 5.
 
 ### 5.5 Sort order for the reward-type totals hash
 
@@ -531,6 +531,45 @@ Known limits, accepted for now:
 | Needs | Part 1 |
 | Done when | A test counts the writes of a block with no work due and finds none. The scenario "The chain halts across midnight" passes on the new detection, and so does an upgrade block that crosses midnight. A type whose first date is in the past starts only when every date has a snapshot, and its backlog opens in order. A date created in a block opens in it and is not tallied in it. Raising the voting period holds back a date already voting, and lowering it does not bring one forward. A vote stored under the wrong key is not counted and is reported. Every stage 4 scenario passes with unchanged figures. The tally benchmark is run again. |
 
+As built (2026-12-07), then audited and fixed the same day:
+
+- **Snapshots.** A snapshot is a date and a height. The record of the last block is gone, and so is the stored last snapshot date. A block looks for yesterday's snapshot. If there is none, it records every date from the day after the newest snapshot, or from the earliest first date in code when there are none, up to yesterday, each at the previous block's height. A halt of several days and an upgrade block that crosses midnight are the same case.
+- **An ordinary block writes nothing.** A test counts the writes of a block with no work due. It still reads: each type's state record, yesterday's snapshot, the parameters, and each type's dates that are not finalized.
+- **The block step,** in order: the checks at start (first block of a process only, and read-only), the type-state step, the snapshots, the missing distributions, then for each type the finalize pass (empty until stage 5), the approve pass and the open pass. A date created in a block opens in it and is not tallied in it.
+- **Before a tally,** the approve pass works out when the date is due: the round's opening time plus the voting period, less the tolerance, and no earlier than the previous date's approval plus the minimum interval. If a parameter change made that later than the stored next tally time, it stores the later time and does not tally. It never moves the time earlier, so raising the voting period holds back a date already voting and lowering it does not bring one forward.
+- **Records.** A distribution's opening fields are `opened_height` and `opened_time`. The approved root, its height and time and the tally that approved it are on the round record, which is written when the round opens. `RootSummary` is `VotedRoot`.
+- **Record mismatch.** A stored record whose own fields disagree with its key is not used: a vote is not counted, a date is not tallied or opened, and the block emits `record_mismatch` with the record, the key and the fields. An invariant checks every record against its key. A missing or mismatched round record is treated the same way and does not stop the chain (audit finding 5); a date whose previous date's round record is unusable is not opened in that block.
+- **Seeding.** `SeedSnapshots` writes past snapshots for an upgrade handler and emits `snapshot_seeded` for each. A seed that follows the newest snapshot, or goes into an empty store, must end at yesterday, so the block step never fills a gap after seeded dates at a height that is wrong for them (audit finding 2). A seed that only adds dates before the oldest snapshot is unchanged. A date that has a snapshot cannot be seeded again (P-10).
+- **A first date in the past.** A type new in code whose first date has ended starts only if every date from it to yesterday is covered. With snapshots, that means the first date is not before the oldest snapshot; the dates after the newest are recorded by that block. With no snapshots, it means the first date is not before the earliest first date the stored type records already hold. The design words this as "every date has a snapshot", which taken literally would refuse every type at the first block after any midnight.
+- **A first date can move until its type has a distribution.** When an upgrade changes the first date of a type that has a state record and no distributions, the block step checks the new date as it would a new type's, rewrites the record and emits `distribution_type_start_moved` with the old and new dates (audit finding 1). A type with distributions still cannot move.
+- **Genesis** carries the snapshots and the round records. A genesis with type states, a past first date and no snapshots is accepted: it is what a chain exports before its first midnight, and the first block's height less one is then the right snapshot for those dates. The same genesis without type states is refused (audit finding 3).
+- **Store prefixes** 1 to 24 follow the Technical reference. 25 and 26 are unused. 27 to 32 hold what part 3 reshapes.
+- **The vote's figures:** 334,768 gas and 6,221 bytes at the largest valid vote, published as 419,000 and 7,808.
+- **Tally cost,** measured as in stage 4. One tally, all four groups: 0.37 s cold and 0.20 to 0.22 s warm at 10,000 voters; 1.9 s cold and 1.1 s warm at 50,000. Two types in one block: 0.41 s cold and 0.23 to 0.26 s warm at 10,000; 1.2 to 1.3 s warm at 50,000. All are at or under stage 4's figures except two types, cold, at 50,000 voters, where two runs of the same code gave 5.6 s and 3.5 s against 2.9 s, so that figure varies with the disk. It is still under the client chain's 15-second block time.
+- **On a local testnet** whose first block was dated the day before, the second block recorded that day's snapshot at height 1 and opened the day's distribution in round 1, with its round record. The snapshot, distribution, round and voted-root queries answered.
+
+What the audit found and what changed (a read-only audit of the whole part, 2026-12-07). None of it can happen on `nodelabsd` as wired, which has no upgrade handlers.
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | A type the chain had seen, with no distributions yet, could have its first date changed in code while its stored record kept the old one. Moved earlier, the added dates never opened and later dates could be approved ahead of them. Moved into the past, snapshots were also filled in at wrong heights. Moved later, the export and the invariants failed. | The record follows the code, after the same check a new type gets. The first dates already seen are taken from the stored records. |
+| 2 | A seed that stopped short of yesterday was accepted, and the block filled the gap at the previous block's height. Those snapshots could not be corrected. An empty store accepted any ended range. | A seed that follows the newest snapshot, or starts an empty store, must end at yesterday. |
+| 3 | A genesis with type states, a past first date and no snapshots is accepted, and the same genesis without type states is refused. | Kept and documented. It is the export of a chain that has not reached its first midnight, and refusing it would stop that chain restarting. A hand-built genesis of this shape for a chain where blocks ran on those days gets wrong heights; such a genesis must carry its snapshots. |
+| 4 | Every block decodes every date of every type that is not finalized: 0.9 ms at 365 dates per type and 4.4 ms at 1,825, in memory. | None now. Stage 5 bounds it. The comment that said an ordinary block reads nothing is corrected. |
+| 5 | A missing round record stopped the chain, while every other record fault skipped the date and emitted an event. | Skipped and reported like the others. The round record is also checked against its key. |
+| 6 | Two attribute keys had the same value. | One is kept. |
+| 7 | Comments and names left over from the removed records. | Corrected. |
+| 8 | If snapshots were ever pruned, four genesis rules would refuse a chain's own export. | None: the design does not prune snapshots. Noted for stage 5. |
+
+Findings 1, 2 and 5 each have a test that fails when the fix is undone, and finding 3 has a test that fails if the genesis is refused.
+
+For stage 5, from this part:
+
+- The approve and open passes should stop reading at the first date they cannot act on, not load every unfinalized date.
+- The type-state step compares each record's last finalized date with the coded first date. Once dates finalize the two differ for every type, which costs one more seek per type per block unless the comparison changes.
+- The genesis rule that a type's last finalized date is the day before its first date goes when finalization lands.
+- Pruning must leave the snapshots alone, or the four genesis rules of finding 8 change with it.
+
 **Part 3: voting agents, limits, the summary leaf and algorithm versions**
 
 | | |
@@ -625,11 +664,28 @@ As built (2026-12-04). Audited, the findings fixed, and merged into `feature/dis
 - **Cost of a rebuild (P-5),** measured in memory with three weighted license types per holder: 10,000 holders about 30 ms; 50,000 holders about 200 ms and 50,002 writes. It runs only when governance changes the settings, and at genesis. A proposal's execution is not metered; an authority that signs ordinary transactions would pay about 213 million gas at 50,000 holders, which a block would likely refuse.
 - **Cost on an issue.** The settings are read once per message. With weights in force and the holder under the cap, each license adds two reads and two writes, about 8,000 gas. A holder already over the cap skips the total's write.
 
-**Part L2: license holds.** Not started. A hold keeps a license's rewards from being claimed until the hold is released. Distro's claim rule asks `x/license` whether the hold for (recipient, license type, hold date) is released, and at what height (stage 6). The design leaves three points open (Q-37). They were answered for this plan on 2026-12-07 (P-17): the issuer chooses a hold when issuing; a hold ends only when it is released and never expires; releasing is an action the module's owner grants, like issuing and revoking.
+**Part L2: license holds.** A hold keeps a license's rewards from being claimed until the hold is released. Distro's claim rule asks `x/license` whether the hold for (recipient, license type, hold date) is released, and at what height (stage 6). The design leaves three points open (Q-37). They were answered for this plan on 2026-12-07 (P-17): the issuer chooses a hold when issuing; a hold ends only when it is released and never expires; releasing is an action the module's owner grants, like issuing and revoking.
+
+As built (2026-12-07), then audited and fixed the same day. It is committed on `feature/distro-v2-license` and not yet merged into this branch. It changes only `x/license` and its protos:
+
+- **Placing a hold.** An issue entry carries a `hold` flag. Each held license records its hold day, the UTC day of the issuing block.
+- **The hold record.** One per holder, license type and hold day: the count of licenses it covers, whether it is released, and the height, time and account of the release. Held issues for the same holder, type and day join the one record, so its count only rises. A held issue on a day whose hold is already released fails the whole message, and nothing is issued.
+- **Releasing.** `MsgReleaseLicenseHold` names the holder, the license type, the hold date and the count the releaser expects. The signer needs the `hold.release` action for that license type. A count that differs from the stored one fails and the hold stays in force, so licenses that joined after the releaser looked are not released with it (audit finding 1). A release cannot be undone.
+- **What distro reads.** `HoldReleased(holder, license type, hold day)` returns whether the hold is released and the height of the release. That height is the one recorded on the chain that executed the release; after a genesis export and restart it can be above the new chain's height, so a caller must not compare it with the current height (audit finding 2). Distro's own interface for this call is provisional and takes the date as text; stage 6 aligns it to the day number.
+- **Dates.** A hold date is `YYYY-MM-DD` in the message, the query request, the events and the CLI, and a Unix day number in stored records, as in `x/distro`. The parsing rule is the same strict one, written in `x/license` without importing `x/distro`. A hold day is 1970-01-02 to 9999-12-31.
+- **Revoking** a held license leaves its hold and the hold's count as they are. Holds do not change license counts or vote weight.
+- **Queries.** One hold, a holder's holds, and every unreleased hold. An index of unreleased holds backs the last.
+- **Genesis** exports and imports holds, and rejects a released hold whose release time is before its hold day. Two invariants check holds against the licenses that name them and against the unreleased index.
+- **Events** `place_license_hold` and `release_license_hold`. Errors `ErrHoldNotFound`, `ErrHoldAlreadyReleased`, `ErrInvalidHoldDate`, `ErrHoldCountMismatch` and `ErrInvalidReleaseHeight`.
+- **Upgrade.** Consensus version 3 to 4. An existing chain has no holds, so the migration does nothing.
+- **Cost.** A held issue of one license costs 37,439 gas against 26,586 unheld: one more read and two more writes for the entry. One hundred held licenses in one entry cost 1,974,944 gas against 1,952,211, since the hold is read and written once per entry.
+- **Not in L2.** The EVM precompile gets no new methods.
+
+The audit's four findings, all fixed: a release could not say which licenses it meant to release; genesis accepted a release time before the hold day; two errors named the wrong condition; the rule that a released hold cannot be joined was written twice. Each of the first three has a test that fails when the fix is undone.
 
 ### 7.2 The fee-exemption additions
 
-Fee exemption was built on its own branch from `main`, merged there, and this branch rebased onto it. These additions follow the same route (P-21, answered): they are built on `feature/fee-exempt-admitted-mark`, cut from `main`, and this branch is rebased onto `main` again once they are merged there.
+Fee exemption was built on its own branch from `main`, merged there, and this branch rebased onto it. These additions follow the same route (P-21, answered): part F1 was built on `feature/fee-exempt-admitted-mark`, cut from `main`, and merged there on 2026-12-07 (pull request #11). This branch was rebased onto `main` the same day, so stage 4a part 3 has what it needs.
 
 **Part F1: the admitted mark and the fee-exempt question.** Needed by stage 4a part 3.
 
@@ -638,6 +694,8 @@ Fee exemption was built on its own branch from `main`, merged there, and this br
 | The mark | When the gate admits a transaction as zero-fee it sets a value on the transaction's context, and the package exports a helper that reads it. Only the gate sets it. It is not part of the transaction, and it is the same on every node. |
 | The question | The gate reports whether a message type is in its fee-exempt set. |
 | Done when | A handler reads the mark as set for a transaction the gate admitted and unset for one that paid a fee, including one that paid a fee and carries a fee-exempt message. The mark does not carry from one transaction to the next. The question answers for a listed and an unlisted type. |
+
+As built and merged (2026-12-07): `feeexempt.Admitted(ctx)` reads the mark, and the gate's `IsFeeExempt(typeURL)` answers the question. The mark is also seen by messages a handler runs inside an admitted transaction.
 
 **Part F2: checks when a block is proposed.** Open in the design (Q-53), and not built until it is answered. The Technical reference states the requirement: a zero-fee transaction that fails admission is never committed. Today a transaction check cannot see an earlier transaction in the same block, so a few zero-fee messages can fail in a block without being counted (stage 3's known limits). The Cosmos SDK's defaults do not close this.
 
@@ -738,6 +796,7 @@ The design's scenarios become integration tests, named as the Scenarios document
 | P-23 | A license type's vote weight is a whole number in `x/license`. The design makes it a decimal. | Keep whole numbers. Distro reads a holder's capped weight and the total, and never a weight itself. Raise it with Q-6. |
 | P-24 | Stage 4's tally record carries four figures the design's does not: votes counted, votes skipped, whether the groups were valid, and how many roots were seen. | Keep them. The skipped count is what shows the validity rule (P-20) at work. |
 | P-25 | The design's ranges slow a local test chain: a challenge period of at least 24 hours, and a tally interval of at least 10 minutes. | **Answered 2026-12-07: both minimums stay as built** (section 3), 0 for the challenge period and 1 minute for the tally interval. A network's testnet and mainnet set longer values. The voting period's minimum of 1 hour is unchanged. |
+| P-26 | A type whose first date is before the upgrade needs a seeded snapshot for every date up to the day before the upgrade block (stage 4a part 2). The heights for the days after the release is built are not known when the handler is written. Who supplies them? | The handler reads them from a source available in the upgrade block, or the network avoids the case by giving each type a first date after the upgrade, as the switch-over in section 10 does. Raise with the design's authors: the Technical reference does not say. |
 
 ## 10. Deploying on a chain, and replacing TSC's module
 
@@ -749,11 +808,11 @@ The design's scenarios become integration tests, named as the Scenarios document
 - gives the module account the permissions in the module's exported list, and passes a community pool keeper if slashed bonds are to go there (D-139);
 - calls the module's test helper in its own tests, so a mistake in its types or limit rules is caught before release.
 
-**Checks at start.** The coded types are checked against stored state after genesis and at the first block after each start (section 4.2). A node whose code and state disagree refuses to start, with an error that names the rule. A type's first date cannot change once the type has distributions.
+**Checks at start.** The coded types are checked against stored state after genesis and at the first block after each start (section 4.2). A node whose code and state disagree refuses to start, with an error that names the rule. A type's first date cannot change once the type has distributions. Until then an upgrade may move it, and the stored record follows (stage 4a part 2).
 
 **The deploying upgrade.** Some parameters have no usable default, so a default genesis is not a working configuration. The module exports one entry point, `ReplaceEarlierModule`, that deletes every key in the `distro` store, validates the genesis state it is given, and runs genesis with it. The chain's handler reads what it needs from the old module first, calls the entry point, and sets the module's entry in the version map itself. Store prefixes start at 1 and prefix 0 is never used, so an old entry left behind is never read as new state. A chain with no earlier `distro` module adds the store in its upgrade and may call the same entry point. This repository's app ships no handler (section 3).
 
-**Snapshots.** They run from the earliest type's first date (D-135). A type whose first date is the day after the upgrade needs none seeded, which is the case in the switch-over below. A type whose first date is in the past needs a snapshot for every date from it to yesterday: the handler seeds them with `SeedSnapshots`, or the genesis state carries them. The module cannot check that a seeded height is the last block before that midnight.
+**Snapshots.** They run from the earliest type's first date (D-135). A type whose first date is the day after the upgrade needs none seeded, which is the case in the switch-over below. A type whose first date is in the past needs a snapshot for every date from it to yesterday: the handler seeds them with `SeedSnapshots`, or the genesis state carries them. A seed must run up to the day before the upgrade block, so the handler supplies a height for every date, including the days between the release being built and the upgrade running (P-26). The module cannot check that a seeded height is the last block before that midnight.
 
 **Switching over.** A network switches in one upgrade (section 3). Call the UTC day the upgrade lands on U.
 
@@ -777,7 +836,7 @@ If roots do not agree after the upgrade, or a fault is found, the affected type 
 - **Points where this plan and the design documents disagree** (section 3): shadow voting, where the license weights live, and whether a revoked agent's vote counts (P-20). The last is a rule of the tally, and the two sides give different results for the same votes, so it is the one to settle first.
 - **Types' first dates are in code.** A release fixes the upgrade date of every network that deploys it (section 10).
 - **Zero-fee transactions that fail admission can still reach a block** until the proposal-time checks exist (Q-53). The exposure is small and known; it is a release question, not a stage 4a one.
-- **Tally cost.** A real constraint, not a formality (Q-2). Measured at up to two seconds for 50,000 voters with the stakeholder group. Stage 4a part 2 measures it again.
+- **Tally cost.** A real constraint, not a formality (Q-2). Measured at up to two seconds for 50,000 voters with the stakeholder group. Stage 4a part 2 measured it again: the same or lower, except one cold run of two types in a block at 5.6 s.
 - **Byte-level drift from the Distributor App SDK.** Mitigated by shared test vectors. The summary leaf changes in stage 4a, so vectors shared before it are void. The sort rule is agreed on this side only (P-1).
 - **Weight can move after roots are visible.** An accepted trade-off of the design. Stated so nobody treats it as a bug in review.
 - **Adoption.** Every bonded validator counts in the validator total, so validators without a licensed voting agent count against every root.
