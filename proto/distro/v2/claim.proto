@@ -26,37 +26,21 @@ message ClaimChunk {
   bytes bits = 4;
 }
 
-// WalletHold, WalletHoldHistoryEntry: STAGE 6 PART 2. Placeholders, not
-// stored or accepted in genesis until wallet holds are built.
-
-// WalletHold holds a wallet's claims in every distribution of every type
-// (D-78). Key wallet.
+// WalletHold is a wallet on hold (D-78): no claim pays it, in any
+// distribution of any type, until the hold is released. Key wallet, as the
+// address's bytes. A release deletes the hold; no history is stored: the
+// wallet_held and wallet_released events are the history (Technical
+// reference 9).
 message WalletHold {
-  // wallet is the held wallet.
+  // wallet is the held wallet: an account address of 20 or 32 bytes, in its
+  // canonical bech32 form, that can be a reward leaf's recipient.
   string wallet = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // reason is the reason given.
+  // reason is why the wallet is held, as the hold's message gave it.
   string reason = 2;
-  // set_by is the signer.
-  string set_by = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // set_height is when it was set.
-  int64 set_height = 4;
-  // set_time is when it was set.
-  google.protobuf.Timestamp set_time = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-}
-
-// WalletHoldHistoryEntry is a copy of a hold set or released. Key
-// (wallet, seq).
-message WalletHoldHistoryEntry {
-  // wallet is the held wallet.
-  string wallet = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // seq orders the wallet's entries.
-  uint64 seq = 2;
-  // hold is the hold as set.
-  WalletHold hold = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // released_by is the releaser, for a release entry.
-  string released_by = 4;
-  // released_at is when it was released.
-  google.protobuf.Timestamp released_at = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // release_reason is the release's reason.
-  string release_reason = 6;
+  // held_by is the signer of the hold.
+  string held_by = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // height is the block that held it.
+  int64 height = 4;
+  // time is that block's time.
+  google.protobuf.Timestamp time = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }

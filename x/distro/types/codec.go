@@ -35,6 +35,8 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&MsgResumeDistributions{}, "nodelabs/x/distro/MsgResumeDistributions", nil)
 	cdc.RegisterConcrete(&MsgResetDistribution{}, "nodelabs/x/distro/MsgResetDistribution", nil)
 	cdc.RegisterConcrete(&MsgClaim{}, "nodelabs/x/distro/MsgClaim", nil)
+	cdc.RegisterConcrete(&MsgHoldWallets{}, "nodelabs/x/distro/MsgHoldWallets", nil)
+	cdc.RegisterConcrete(&MsgReleaseWallets{}, "nodelabs/x/distro/MsgReleaseWallets", nil)
 }
 
 // RegisterInterfaces registers the messages and the Msg service.
@@ -65,6 +67,8 @@ func RegisterInterfaces(registry cdctypes.InterfaceRegistry) {
 		&MsgResumeDistributions{},
 		&MsgResetDistribution{},
 		&MsgClaim{},
+		&MsgHoldWallets{},
+		&MsgReleaseWallets{},
 	)
 	msgservice.RegisterMsgServiceDesc(registry, &_Msg_serviceDesc)
 }

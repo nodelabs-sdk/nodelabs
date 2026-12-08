@@ -142,3 +142,11 @@ func TestMemoNestingLimit(t *testing.T) {
 	require.ErrorIs(t, run(t, "hi", nest(9)), types.ErrMemoNotAllowed)
 	require.NoError(t, run(t, "", nest(9)), "no memo, no walk")
 }
+
+// The wallet-hold messages may not carry a memo; without one they pass.
+func TestMemoRefusedOnWalletHolds(t *testing.T) {
+	for _, m := range []sdk.Msg{&types.MsgHoldWallets{Signer: sample.AccAddress()}, &types.MsgReleaseWallets{Signer: sample.AccAddress()}} {
+		require.ErrorIs(t, run(t, "hi", m), types.ErrMemoNotAllowed, sdk.MsgTypeURL(m))
+		require.NoError(t, run(t, "", m), sdk.MsgTypeURL(m))
+	}
+}

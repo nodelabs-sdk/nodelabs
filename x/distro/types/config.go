@@ -70,7 +70,7 @@ var configUints = []configUint{
 	{"limits.max_uri_bytes", 32, 2048, func(c Config) uint32 { return c.Limits.MaxUriBytes }},
 	{"limits.max_proof_depth", 1, 64, func(c Config) uint32 { return c.Limits.MaxProofDepth }},
 	{"limits.max_claims_per_msg", 1, 500, func(c Config) uint32 { return c.Limits.MaxClaimsPerMsg }},
-	{"limits.max_wallets_per_hold_msg", 1, 1000, func(c Config) uint32 { return c.Limits.MaxWalletsPerHoldMsg }},
+	{"limits.max_wallets_per_hold_msg", 1, MaxWalletsPerHoldMsgBound, func(c Config) uint32 { return c.Limits.MaxWalletsPerHoldMsg }},
 	{"performance.max_finalizations_per_block", 1, 1000, func(c Config) uint32 { return c.Performance.MaxFinalizationsPerBlock }},
 	{"performance.max_prune_per_block", 0, 10000, func(c Config) uint32 { return c.Performance.MaxPrunePerBlock }},
 }

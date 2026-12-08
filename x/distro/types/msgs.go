@@ -42,6 +42,9 @@ var (
 	_ sdk.Msg = &MsgResetDistribution{}
 
 	_ sdk.Msg = &MsgClaim{}
+
+	_ sdk.Msg = &MsgHoldWallets{}
+	_ sdk.Msg = &MsgReleaseWallets{}
 )
 
 // The fee-exempt figures (D-19, D-131, D-143): each message's MaxGas and

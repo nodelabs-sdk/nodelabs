@@ -26,7 +26,25 @@ func (k Keeper) CheckInvariants(ctx context.Context) error {
 		k.CheckVotingRecords(ctx),
 		k.CheckChallenges(ctx),
 		k.CheckClaims(ctx),
+		k.CheckWalletHolds(ctx),
 	)
+}
+
+// CheckWalletHolds checks that each wallet hold is stored under its own
+// wallet's key: the address bytes its wallet field names. Export writes the
+// holds only, so a hold under another key would move on export and import,
+// and a claim, which reads its recipient's key, would not see it.
+func (k Keeper) CheckWalletHolds(ctx context.Context) error {
+	var errs []error
+	if err := k.WalletHolds.Walk(ctx, nil, func(key sdk.AccAddress, h types.WalletHold) (bool, error) {
+		if key.String() != h.Wallet {
+			errs = append(errs, types.ErrRecordMismatch.Wrapf("wallet hold under %s carries wallet %q", key, h.Wallet))
+		}
+		return false, nil
+	}); err != nil {
+		return err
+	}
+	return sortedJoin(errs)
 }
 
 // CheckClaims checks the claim state beyond what CheckVotingRecords'

@@ -31,7 +31,8 @@ func DefaultGenesis() *GenesisState {
 // totals, type states, snapshots, distributions and their round records,
 // voting-agent grants, votes, voted roots and vote counters, root tallies
 // and tally records, challenges and their supports
-// (validateChallengeRecords). Whether the module account holds the bonds of
+// (validateChallengeRecords), claim chunks (validateClaims) and wallet holds
+// (validateWalletHolds). Whether the module account holds the bonds of
 // the challenges not yet ruled on needs the bank module: InitGenesis checks
 // it. A type's start
 // day is taken from its state's start_day. The checks that need the
@@ -40,9 +41,9 @@ func DefaultGenesis() *GenesisState {
 //
 // Distributions are imported in every status: WAITING (never opened, or
 // reset and not yet reopened), VOTING, APPROVED, STALE, FINALIZED or CLOSED,
-// with a round record for each of their rounds; the other lifecycle
-// collections are imported by the stage that owns them, and until then a
-// non-empty list is rejected rather than silently dropped.
+// with a round record for each of their rounds. vote_limit_raises is
+// imported by the stage that owns it, and until then a non-empty list is
+// rejected rather than silently dropped.
 //
 // What it requires of each type's state and its dates (validateDateRuns):
 // start_day is the type's first date in code (with the definitions); the
@@ -241,20 +242,11 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 	if err := gs.validateChallengeRecords(rounds); err != nil {
 		return err
 	}
-
-	// A slice, not a map: when several lists are non-empty the error always
-	// names the first in this order.
-	for _, c := range []struct {
-		name string
-		n    int
-	}{
-		// wallet_holds and wallet_hold_history: STAGE 6 PART 2.
-		{"vote_limit_raises", len(gs.VoteLimitRaises)}, {"wallet_holds", len(gs.WalletHolds)},
-		{"wallet_hold_history", len(gs.WalletHoldHistory)},
-	} {
-		if c.n != 0 {
-			return fmt.Errorf("genesis %s: importing this collection is not supported until the stage that owns it", c.name)
-		}
+	if err := gs.validateWalletHolds(); err != nil {
+		return err
+	}
+	if len(gs.VoteLimitRaises) != 0 {
+		return fmt.Errorf("genesis vote_limit_raises: importing this collection is not supported until the stage that owns it")
 	}
 	return nil
 }

@@ -76,6 +76,10 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "ChallengeSupports", Use: "challenge-supports [challenge-id]", Short: "Query a challenge's supporters with the weights recorded when each supported it",
 					Example:        "nodelabsd query distro challenge-supports 1",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "challenge_id"}}},
+				{RpcMethod: "WalletHold", Use: "wallet-hold [wallet]", Short: "Query a wallet's hold: who held it, when and why; fails with \"wallet hold not found\" when the wallet is not on hold",
+					Example:        "nodelabsd query distro wallet-hold nodelabs1...",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "wallet"}}},
+				{RpcMethod: "WalletHolds", Use: "wallet-holds", Short: "Query every wallet on hold; released holds are only in the wallet_held and wallet_released events"},
 			},
 		},
 		Tx: &autocliv1.ServiceCommandDescriptor{
@@ -149,6 +153,19 @@ nodelabsd tx distro resume-distributions network --effective-day 2026-11-21 --fr
 						"open or under review, or once a claim was paid.",
 					Example:        `nodelabsd tx distro reset-distribution network 2026-11-01 --reason "Fixed in v1.4.1, challenge 7" --from owner`,
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}}},
+				{RpcMethod: "HoldWallets", Use: "hold-wallets [wallet]...",
+					Short: "Put wallets on hold: their claims fail in every distribution until released (needs wallet.hold)",
+					Long: "Put 1 to limits.max_wallets_per_hold_msg wallets on hold. While held, no claim pays a wallet, in any " +
+						"distribution of any type; no distribution's status changes. Every wallet is held or none: one already on hold, " +
+						"or named twice, fails the transaction.",
+					Example:        `nodelabsd tx distro hold-wallets nodelabs1... nodelabs1... --reason "Reported stolen" --from owner`,
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "wallets", Varargs: true}}},
+				{RpcMethod: "ReleaseWallets", Use: "release-wallets [wallet]...",
+					Short: "Release wallets' holds: their claims pay again (needs wallet.release)",
+					Long: "Release the holds of 1 to limits.max_wallets_per_hold_msg wallets. Every wallet is released or none: one " +
+						"not on hold, or named twice, fails the transaction.",
+					Example:        `nodelabsd tx distro release-wallets nodelabs1... --reason "Ownership confirmed" --from owner`,
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "wallets", Varargs: true}}},
 			},
 		},
 	}

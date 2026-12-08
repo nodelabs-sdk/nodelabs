@@ -17,11 +17,11 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // and reward types are not in it: they come from the network's code (D-137),
 // and so does the coded configuration. Params, the trusted members, access
 // grants, emission settings, module totals, the sequences, each type's
-// state, algorithm versions, snapshots, WAITING, VOTING and APPROVED
-// distributions with their votes, tallies and round records, voting agents,
-// the daily counts of grant changes, and challenges with their supports are
-// imported and exported; the other lifecycle lists must be empty until the
-// stage that owns them.
+// state, algorithm versions, snapshots, distributions in every status with
+// their votes, tallies and round records, voting agents, the daily counts of
+// grant changes, challenges with their supports, claim chunks and wallet
+// holds are imported and exported; vote_limit_raises must be empty until
+// the stage that owns it.
 message GenesisState {
   // params are the module parameters, including the owner.
   Params params = 1 [(gogoproto.nullable) = false];
@@ -75,10 +75,13 @@ message GenesisState {
   // challenge_seq is the last challenge id given out, 0 before the first:
   // the next challenge is challenge_seq + 1. No challenge's id is above it.
   uint64 challenge_seq = 21;
-  // wallet_holds are the current wallet holds.
+  // wallet_holds are the wallets on hold, in key order (the wallet's
+  // bytes), one each, each stored under its own wallet.
   repeated WalletHold wallet_holds = 22 [(gogoproto.nullable) = false];
-  // wallet_hold_history is the wallet-hold history.
-  repeated WalletHoldHistoryEntry wallet_hold_history = 23 [(gogoproto.nullable) = false];
+  // 23 held wallet_hold_history. No history of holds is stored: the hold and
+  // release events are the history.
+  reserved 23;
+  reserved "wallet_hold_history";
   // claim_chunks are the claim chunks, in key order: those of FINALIZED
   // dates and those of CLOSED dates the block step has not pruned yet.
   repeated ClaimChunk claim_chunks = 24 [(gogoproto.nullable) = false];

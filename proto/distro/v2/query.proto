@@ -6,6 +6,7 @@ import "cosmos/base/query/v1beta1/pagination.proto";
 import "amino/amino.proto";
 import "cosmos_proto/cosmos.proto";
 import "distro/v2/challenge.proto";
+import "distro/v2/claim.proto";
 import "distro/v2/config.proto";
 import "distro/v2/distribution.proto";
 import "distro/v2/params.proto";
@@ -20,8 +21,8 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // configuration, trusted members, access, emission settings, the
 // distribution and reward types defined in code with each type's state,
 // algorithm versions, snapshots, distributions, allocations, voting agents,
-// votes, root summaries, vote allowances, root tallies, round records and
-// challenges. Later stages add theirs. Every day in a request is a YYYY-MM-DD date; records
+// votes, root summaries, vote allowances, root tallies, round records,
+// challenges, claim status and wallet holds. Every day in a request is a YYYY-MM-DD date; records
 // in a response hold Unix day numbers (P-8).
 service Query {
   // Params queries the module parameters, including the owner.
@@ -233,6 +234,19 @@ service Query {
   // whether or not its claim chunks have been pruned.
   rpc ClaimStatus(QueryClaimStatusRequest) returns (QueryClaimStatusResponse) {
     option (google.api.http).get = "/nodelabs/distro/claim_status/{distribution_type}/{day}";
+  }
+
+  // WalletHold returns a wallet's hold: who held it, when and why. A wallet
+  // not on hold fails with ErrWalletHoldNotFound, which says so.
+  rpc WalletHold(QueryWalletHoldRequest) returns (QueryWalletHoldResponse) {
+    option (google.api.http).get = "/nodelabs/distro/wallet_holds/{wallet}";
+  }
+
+  // WalletHolds returns the wallets on hold, in key order (the wallet's
+  // bytes). Released holds are not kept: the history is in the
+  // wallet_held and wallet_released events.
+  rpc WalletHolds(QueryWalletHoldsRequest) returns (QueryWalletHoldsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/wallet_holds";
   }
 }
 
@@ -849,4 +863,30 @@ message LeafClaimStatus {
   uint64 index = 1;
   // claimed is whether it has been paid.
   bool claimed = 2;
+}
+
+// QueryWalletHoldRequest is the request type for Query/WalletHold.
+message QueryWalletHoldRequest {
+  // wallet is the wallet, an account address in its canonical bech32 form.
+  string wallet = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// QueryWalletHoldResponse is the response type for Query/WalletHold.
+message QueryWalletHoldResponse {
+  // hold is the wallet's hold.
+  WalletHold hold = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryWalletHoldsRequest is the request type for Query/WalletHolds.
+message QueryWalletHoldsRequest {
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 1;
+}
+
+// QueryWalletHoldsResponse is the response type for Query/WalletHolds.
+message QueryWalletHoldsResponse {
+  // holds are the holds, in key order.
+  repeated WalletHold holds = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }

@@ -144,10 +144,14 @@ var (
 	ErrFeeExemptClaimForOthers = errors.Register(ModuleName, 1176, "claims for other recipients must pay a fee")
 	ErrClaimQuotaExceeded      = errors.Register(ModuleName, 1177, "daily self-claim quota exceeded")
 
-	// Wallet holds (D-78).
+	// Wallet holds (D-78). ErrWalletOnHold: a claim pays a held wallet, or
+	// a hold names a wallet already on hold (or names it twice).
+	// ErrWalletHoldNotFound: a release names a wallet not on hold (or names
+	// it twice). ErrTooManyWallets: a hold or release names no wallet, or
+	// more than limits.max_wallets_per_hold_msg.
 	ErrWalletOnHold       = errors.Register(ModuleName, 1178, "wallet on hold")
 	ErrWalletHoldNotFound = errors.Register(ModuleName, 1179, "wallet hold not found")
-	ErrTooManyAccounts    = errors.Register(ModuleName, 1180, "too many accounts")
+	ErrTooManyWallets     = errors.Register(ModuleName, 1180, "too many wallets")
 
 	// ErrInvalidVote is added to the design's catalogue, which names no error
 	// for a vote whose fields are malformed: a root or hash that is not 32

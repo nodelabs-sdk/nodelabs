@@ -113,6 +113,16 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := k.initClaimChunks(ctx, gs); err != nil {
 		return err
 	}
+	for _, h := range gs.WalletHolds {
+		// Validated: the wallet parses.
+		w, err := types.ParseWallet("wallet", h.Wallet)
+		if err != nil {
+			return err
+		}
+		if err := k.WalletHolds.Set(ctx, w, h); err != nil {
+			return err
+		}
+	}
 	if err := k.ChallengeSeq.Set(ctx, gs.ChallengeSeq); err != nil {
 		return err
 	}
@@ -196,6 +206,9 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 		return nil, err
 	}
 	if gs.ClaimChunks, err = values(ctx, k.ClaimChunks); err != nil {
+		return nil, err
+	}
+	if gs.WalletHolds, err = values(ctx, k.WalletHolds); err != nil {
 		return nil, err
 	}
 	return gs, nil

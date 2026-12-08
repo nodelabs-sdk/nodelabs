@@ -223,6 +223,7 @@ func prefixOps(t testing.TB, f *keepertest.Fixture, fn func()) map[string][2]int
 		types.DistributionTypeStatesPrefix[0]: "type states", types.AlgorithmVersionsPrefix[0]: "algorithm versions",
 		types.ClaimChunksPrefix[0]: "chunks", types.ModuleTotalsPrefix[0]: "module totals",
 		types.EmissionSettingsPrefix[0]: "emission settings", types.ClosedDaysToPrunePrefix[0]: "prune queue",
+		types.WalletHoldsPrefix[0]: "wallet holds",
 	}
 	out := map[string][2]int{}
 	seen := map[string]bool{}
@@ -305,7 +306,8 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 	require.Equal(t, [2]int{5, 5}, ops["chunks"], "each chunk read and written once")
 	require.Equal(t, [2]int{1, 1}, ops["module totals"])
 	require.Equal(t, [2]int{1, 0}, ops["emission settings"])
-	require.Len(t, ops, 7, "nothing else: %v", ops)
+	require.Equal(t, [2]int{4, 0}, ops["wallet holds"], "each recipient's hold read once")
+	require.Len(t, ops, 8, "nothing else: %v", ops)
 	require.Equal(t, 1, lc.Bank.MintCalls)
 	require.Equal(t, 4, lc.Bank.Sends, "one transfer per recipient")
 	require.Len(t, ctx.EventManager().Events(), 50, "one reward_claimed per item")
@@ -510,10 +512,10 @@ func TestGenesisClaimValidation(t *testing.T) {
 	gs.ClaimChunks = kept
 	gs.TypeStates[0].ClosedDaysToPrune = 0
 	require.NoError(t, gs.ValidateWithTypes(defs))
-	// Wallet holds stay refused until part 2.
+	// Wallet holds are imported and validated (TestWalletHoldGenesis).
 	gs = cloneGenesis(t, rc.Fixture, base)
 	gs.WalletHolds = []types.WalletHold{{}}
-	require.ErrorContains(t, gs.ValidateWithTypes(defs), "genesis wallet_holds")
+	require.ErrorContains(t, gs.ValidateWithTypes(defs), "wallet hold 0")
 
 	// The invariants catch a chunk under another key and a queue that
 	// does not match.

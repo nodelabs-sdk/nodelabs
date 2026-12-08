@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"math/big"
 	"slices"
 	"sort"
@@ -186,12 +187,8 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 	}
 	slices.SortFunc(recipients, func(a, b sdk.AccAddress) int { return bytes.Compare(a, b) })
 	for _, r := range recipients {
-		held, err := k.recipientOnHold(ctx, r)
-		if err != nil {
+		if err := k.recipientOnHold(ctx, r); err != nil {
 			return nil, err
-		}
-		if held {
-			return nil, types.ErrWalletOnHold.Wrapf("recipient %s", r)
 		}
 		if k.bonds.Bank.BlockedAddr(r) {
 			return nil, types.ErrInvalidAddress.Wrapf("the bank module does not send to recipient %s", r)
@@ -510,16 +507,22 @@ func (k Keeper) claimRuleMet(ctx context.Context, e *claimEntry, released map[ho
 	return nil
 }
 
-// recipientOnHold reports whether a recipient's claims are held by a wallet
+// recipientOnHold fails with ErrWalletOnHold if a recipient is on a wallet
 // hold (D-78), which blocks its claims in every distribution of every type.
-//
-// STAGE 6 PART 2: wallet holds are not built yet. The keeper has no
-// WalletHolds collection, so no wallet is on hold and this returns false.
-// Part 2 replaces the body with one read of WalletHolds for the recipient;
-// the claim handler already calls it once per recipient, in address order,
-// and fails the message with ErrWalletOnHold.
-func (k Keeper) recipientOnHold(_ context.Context, _ sdk.AccAddress) (bool, error) {
-	return false, nil
+// It makes one read of WalletHolds, keyed by the recipient's address bytes,
+// the key a hold writes. The claim handler calls it once per recipient, in
+// address order, however many items name the recipient. Only the recipient
+// is checked: a held wallet may still send a claim for others.
+func (k Keeper) recipientOnHold(ctx context.Context, r sdk.AccAddress) error {
+	h, held, err := k.walletHold(ctx, r)
+	if err != nil || !held {
+		return err
+	}
+	msg := fmt.Sprintf("recipient %s has been on hold since height %d (%s), held by %s", r, h.Height, formatTime(h.Time), h.HeldBy)
+	if h.Reason != "" {
+		msg += fmt.Sprintf(": %q", h.Reason)
+	}
+	return types.ErrWalletOnHold.Wrap(msg)
 }
 
 // checkMinter fails with ErrMinterUnavailable unless the module can mint:

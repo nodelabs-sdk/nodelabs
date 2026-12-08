@@ -599,12 +599,12 @@ func (x *fastReflection_ClaimChunk) ProtoMethods() *protoiface.Methods {
 }
 
 var (
-	md_WalletHold            protoreflect.MessageDescriptor
-	fd_WalletHold_wallet     protoreflect.FieldDescriptor
-	fd_WalletHold_reason     protoreflect.FieldDescriptor
-	fd_WalletHold_set_by     protoreflect.FieldDescriptor
-	fd_WalletHold_set_height protoreflect.FieldDescriptor
-	fd_WalletHold_set_time   protoreflect.FieldDescriptor
+	md_WalletHold         protoreflect.MessageDescriptor
+	fd_WalletHold_wallet  protoreflect.FieldDescriptor
+	fd_WalletHold_reason  protoreflect.FieldDescriptor
+	fd_WalletHold_held_by protoreflect.FieldDescriptor
+	fd_WalletHold_height  protoreflect.FieldDescriptor
+	fd_WalletHold_time    protoreflect.FieldDescriptor
 )
 
 func init() {
@@ -612,9 +612,9 @@ func init() {
 	md_WalletHold = File_distro_v2_claim_proto.Messages().ByName("WalletHold")
 	fd_WalletHold_wallet = md_WalletHold.Fields().ByName("wallet")
 	fd_WalletHold_reason = md_WalletHold.Fields().ByName("reason")
-	fd_WalletHold_set_by = md_WalletHold.Fields().ByName("set_by")
-	fd_WalletHold_set_height = md_WalletHold.Fields().ByName("set_height")
-	fd_WalletHold_set_time = md_WalletHold.Fields().ByName("set_time")
+	fd_WalletHold_held_by = md_WalletHold.Fields().ByName("held_by")
+	fd_WalletHold_height = md_WalletHold.Fields().ByName("height")
+	fd_WalletHold_time = md_WalletHold.Fields().ByName("time")
 }
 
 var _ protoreflect.Message = (*fastReflection_WalletHold)(nil)
@@ -694,21 +694,21 @@ func (x *fastReflection_WalletHold) Range(f func(protoreflect.FieldDescriptor, p
 			return
 		}
 	}
-	if x.SetBy != "" {
-		value := protoreflect.ValueOfString(x.SetBy)
-		if !f(fd_WalletHold_set_by, value) {
+	if x.HeldBy != "" {
+		value := protoreflect.ValueOfString(x.HeldBy)
+		if !f(fd_WalletHold_held_by, value) {
 			return
 		}
 	}
-	if x.SetHeight != int64(0) {
-		value := protoreflect.ValueOfInt64(x.SetHeight)
-		if !f(fd_WalletHold_set_height, value) {
+	if x.Height != int64(0) {
+		value := protoreflect.ValueOfInt64(x.Height)
+		if !f(fd_WalletHold_height, value) {
 			return
 		}
 	}
-	if x.SetTime != nil {
-		value := protoreflect.ValueOfMessage(x.SetTime.ProtoReflect())
-		if !f(fd_WalletHold_set_time, value) {
+	if x.Time != nil {
+		value := protoreflect.ValueOfMessage(x.Time.ProtoReflect())
+		if !f(fd_WalletHold_time, value) {
 			return
 		}
 	}
@@ -731,12 +731,12 @@ func (x *fastReflection_WalletHold) Has(fd protoreflect.FieldDescriptor) bool {
 		return x.Wallet != ""
 	case "distro.v2.WalletHold.reason":
 		return x.Reason != ""
-	case "distro.v2.WalletHold.set_by":
-		return x.SetBy != ""
-	case "distro.v2.WalletHold.set_height":
-		return x.SetHeight != int64(0)
-	case "distro.v2.WalletHold.set_time":
-		return x.SetTime != nil
+	case "distro.v2.WalletHold.held_by":
+		return x.HeldBy != ""
+	case "distro.v2.WalletHold.height":
+		return x.Height != int64(0)
+	case "distro.v2.WalletHold.time":
+		return x.Time != nil
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.WalletHold"))
@@ -757,12 +757,12 @@ func (x *fastReflection_WalletHold) Clear(fd protoreflect.FieldDescriptor) {
 		x.Wallet = ""
 	case "distro.v2.WalletHold.reason":
 		x.Reason = ""
-	case "distro.v2.WalletHold.set_by":
-		x.SetBy = ""
-	case "distro.v2.WalletHold.set_height":
-		x.SetHeight = int64(0)
-	case "distro.v2.WalletHold.set_time":
-		x.SetTime = nil
+	case "distro.v2.WalletHold.held_by":
+		x.HeldBy = ""
+	case "distro.v2.WalletHold.height":
+		x.Height = int64(0)
+	case "distro.v2.WalletHold.time":
+		x.Time = nil
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.WalletHold"))
@@ -785,14 +785,14 @@ func (x *fastReflection_WalletHold) Get(descriptor protoreflect.FieldDescriptor)
 	case "distro.v2.WalletHold.reason":
 		value := x.Reason
 		return protoreflect.ValueOfString(value)
-	case "distro.v2.WalletHold.set_by":
-		value := x.SetBy
+	case "distro.v2.WalletHold.held_by":
+		value := x.HeldBy
 		return protoreflect.ValueOfString(value)
-	case "distro.v2.WalletHold.set_height":
-		value := x.SetHeight
+	case "distro.v2.WalletHold.height":
+		value := x.Height
 		return protoreflect.ValueOfInt64(value)
-	case "distro.v2.WalletHold.set_time":
-		value := x.SetTime
+	case "distro.v2.WalletHold.time":
+		value := x.Time
 		return protoreflect.ValueOfMessage(value.ProtoReflect())
 	default:
 		if descriptor.IsExtension() {
@@ -818,12 +818,12 @@ func (x *fastReflection_WalletHold) Set(fd protoreflect.FieldDescriptor, value p
 		x.Wallet = value.Interface().(string)
 	case "distro.v2.WalletHold.reason":
 		x.Reason = value.Interface().(string)
-	case "distro.v2.WalletHold.set_by":
-		x.SetBy = value.Interface().(string)
-	case "distro.v2.WalletHold.set_height":
-		x.SetHeight = value.Int()
-	case "distro.v2.WalletHold.set_time":
-		x.SetTime = value.Message().Interface().(*timestamppb.Timestamp)
+	case "distro.v2.WalletHold.held_by":
+		x.HeldBy = value.Interface().(string)
+	case "distro.v2.WalletHold.height":
+		x.Height = value.Int()
+	case "distro.v2.WalletHold.time":
+		x.Time = value.Message().Interface().(*timestamppb.Timestamp)
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.WalletHold"))
@@ -844,19 +844,19 @@ func (x *fastReflection_WalletHold) Set(fd protoreflect.FieldDescriptor, value p
 // Mutable is a mutating operation and unsafe for concurrent use.
 func (x *fastReflection_WalletHold) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
-	case "distro.v2.WalletHold.set_time":
-		if x.SetTime == nil {
-			x.SetTime = new(timestamppb.Timestamp)
+	case "distro.v2.WalletHold.time":
+		if x.Time == nil {
+			x.Time = new(timestamppb.Timestamp)
 		}
-		return protoreflect.ValueOfMessage(x.SetTime.ProtoReflect())
+		return protoreflect.ValueOfMessage(x.Time.ProtoReflect())
 	case "distro.v2.WalletHold.wallet":
 		panic(fmt.Errorf("field wallet of message distro.v2.WalletHold is not mutable"))
 	case "distro.v2.WalletHold.reason":
 		panic(fmt.Errorf("field reason of message distro.v2.WalletHold is not mutable"))
-	case "distro.v2.WalletHold.set_by":
-		panic(fmt.Errorf("field set_by of message distro.v2.WalletHold is not mutable"))
-	case "distro.v2.WalletHold.set_height":
-		panic(fmt.Errorf("field set_height of message distro.v2.WalletHold is not mutable"))
+	case "distro.v2.WalletHold.held_by":
+		panic(fmt.Errorf("field held_by of message distro.v2.WalletHold is not mutable"))
+	case "distro.v2.WalletHold.height":
+		panic(fmt.Errorf("field height of message distro.v2.WalletHold is not mutable"))
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.WalletHold"))
@@ -874,11 +874,11 @@ func (x *fastReflection_WalletHold) NewField(fd protoreflect.FieldDescriptor) pr
 		return protoreflect.ValueOfString("")
 	case "distro.v2.WalletHold.reason":
 		return protoreflect.ValueOfString("")
-	case "distro.v2.WalletHold.set_by":
+	case "distro.v2.WalletHold.held_by":
 		return protoreflect.ValueOfString("")
-	case "distro.v2.WalletHold.set_height":
+	case "distro.v2.WalletHold.height":
 		return protoreflect.ValueOfInt64(int64(0))
-	case "distro.v2.WalletHold.set_time":
+	case "distro.v2.WalletHold.time":
 		m := new(timestamppb.Timestamp)
 		return protoreflect.ValueOfMessage(m.ProtoReflect())
 	default:
@@ -958,15 +958,15 @@ func (x *fastReflection_WalletHold) ProtoMethods() *protoiface.Methods {
 		if l > 0 {
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
-		l = len(x.SetBy)
+		l = len(x.HeldBy)
 		if l > 0 {
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
-		if x.SetHeight != 0 {
-			n += 1 + runtime.Sov(uint64(x.SetHeight))
+		if x.Height != 0 {
+			n += 1 + runtime.Sov(uint64(x.Height))
 		}
-		if x.SetTime != nil {
-			l = options.Size(x.SetTime)
+		if x.Time != nil {
+			l = options.Size(x.Time)
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
 		if x.unknownFields != nil {
@@ -998,8 +998,8 @@ func (x *fastReflection_WalletHold) ProtoMethods() *protoiface.Methods {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
 		}
-		if x.SetTime != nil {
-			encoded, err := options.Marshal(x.SetTime)
+		if x.Time != nil {
+			encoded, err := options.Marshal(x.Time)
 			if err != nil {
 				return protoiface.MarshalOutput{
 					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -1012,15 +1012,15 @@ func (x *fastReflection_WalletHold) ProtoMethods() *protoiface.Methods {
 			i--
 			dAtA[i] = 0x2a
 		}
-		if x.SetHeight != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.SetHeight))
+		if x.Height != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.Height))
 			i--
 			dAtA[i] = 0x20
 		}
-		if len(x.SetBy) > 0 {
-			i -= len(x.SetBy)
-			copy(dAtA[i:], x.SetBy)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.SetBy)))
+		if len(x.HeldBy) > 0 {
+			i -= len(x.HeldBy)
+			copy(dAtA[i:], x.HeldBy)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.HeldBy)))
 			i--
 			dAtA[i] = 0x1a
 		}
@@ -1153,7 +1153,7 @@ func (x *fastReflection_WalletHold) ProtoMethods() *protoiface.Methods {
 				iNdEx = postIndex
 			case 3:
 				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field SetBy", wireType)
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field HeldBy", wireType)
 				}
 				var stringLen uint64
 				for shift := uint(0); ; shift += 7 {
@@ -1181,13 +1181,13 @@ func (x *fastReflection_WalletHold) ProtoMethods() *protoiface.Methods {
 				if postIndex > l {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
 				}
-				x.SetBy = string(dAtA[iNdEx:postIndex])
+				x.HeldBy = string(dAtA[iNdEx:postIndex])
 				iNdEx = postIndex
 			case 4:
 				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field SetHeight", wireType)
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Height", wireType)
 				}
-				x.SetHeight = 0
+				x.Height = 0
 				for shift := uint(0); ; shift += 7 {
 					if shift >= 64 {
 						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
@@ -1197,14 +1197,14 @@ func (x *fastReflection_WalletHold) ProtoMethods() *protoiface.Methods {
 					}
 					b := dAtA[iNdEx]
 					iNdEx++
-					x.SetHeight |= int64(b&0x7F) << shift
+					x.Height |= int64(b&0x7F) << shift
 					if b < 0x80 {
 						break
 					}
 				}
 			case 5:
 				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field SetTime", wireType)
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Time", wireType)
 				}
 				var msglen int
 				for shift := uint(0); ; shift += 7 {
@@ -1231,766 +1231,12 @@ func (x *fastReflection_WalletHold) ProtoMethods() *protoiface.Methods {
 				if postIndex > l {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
 				}
-				if x.SetTime == nil {
-					x.SetTime = &timestamppb.Timestamp{}
+				if x.Time == nil {
+					x.Time = &timestamppb.Timestamp{}
 				}
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.SetTime); err != nil {
+				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.Time); err != nil {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
-				iNdEx = postIndex
-			default:
-				iNdEx = preIndex
-				skippy, err := runtime.Skip(dAtA[iNdEx:])
-				if err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				if (skippy < 0) || (iNdEx+skippy) < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if (iNdEx + skippy) > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if !options.DiscardUnknown {
-					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-				}
-				iNdEx += skippy
-			}
-		}
-
-		if iNdEx > l {
-			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-		}
-		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
-	}
-	return &protoiface.Methods{
-		NoUnkeyedLiterals: struct{}{},
-		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
-		Size:              size,
-		Marshal:           marshal,
-		Unmarshal:         unmarshal,
-		Merge:             nil,
-		CheckInitialized:  nil,
-	}
-}
-
-var (
-	md_WalletHoldHistoryEntry                protoreflect.MessageDescriptor
-	fd_WalletHoldHistoryEntry_wallet         protoreflect.FieldDescriptor
-	fd_WalletHoldHistoryEntry_seq            protoreflect.FieldDescriptor
-	fd_WalletHoldHistoryEntry_hold           protoreflect.FieldDescriptor
-	fd_WalletHoldHistoryEntry_released_by    protoreflect.FieldDescriptor
-	fd_WalletHoldHistoryEntry_released_at    protoreflect.FieldDescriptor
-	fd_WalletHoldHistoryEntry_release_reason protoreflect.FieldDescriptor
-)
-
-func init() {
-	file_distro_v2_claim_proto_init()
-	md_WalletHoldHistoryEntry = File_distro_v2_claim_proto.Messages().ByName("WalletHoldHistoryEntry")
-	fd_WalletHoldHistoryEntry_wallet = md_WalletHoldHistoryEntry.Fields().ByName("wallet")
-	fd_WalletHoldHistoryEntry_seq = md_WalletHoldHistoryEntry.Fields().ByName("seq")
-	fd_WalletHoldHistoryEntry_hold = md_WalletHoldHistoryEntry.Fields().ByName("hold")
-	fd_WalletHoldHistoryEntry_released_by = md_WalletHoldHistoryEntry.Fields().ByName("released_by")
-	fd_WalletHoldHistoryEntry_released_at = md_WalletHoldHistoryEntry.Fields().ByName("released_at")
-	fd_WalletHoldHistoryEntry_release_reason = md_WalletHoldHistoryEntry.Fields().ByName("release_reason")
-}
-
-var _ protoreflect.Message = (*fastReflection_WalletHoldHistoryEntry)(nil)
-
-type fastReflection_WalletHoldHistoryEntry WalletHoldHistoryEntry
-
-func (x *WalletHoldHistoryEntry) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_WalletHoldHistoryEntry)(x)
-}
-
-func (x *WalletHoldHistoryEntry) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_claim_proto_msgTypes[2]
-	if protoimpl.UnsafeEnabled && x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-var _fastReflection_WalletHoldHistoryEntry_messageType fastReflection_WalletHoldHistoryEntry_messageType
-var _ protoreflect.MessageType = fastReflection_WalletHoldHistoryEntry_messageType{}
-
-type fastReflection_WalletHoldHistoryEntry_messageType struct{}
-
-func (x fastReflection_WalletHoldHistoryEntry_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_WalletHoldHistoryEntry)(nil)
-}
-func (x fastReflection_WalletHoldHistoryEntry_messageType) New() protoreflect.Message {
-	return new(fastReflection_WalletHoldHistoryEntry)
-}
-func (x fastReflection_WalletHoldHistoryEntry_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_WalletHoldHistoryEntry
-}
-
-// Descriptor returns message descriptor, which contains only the protobuf
-// type information for the message.
-func (x *fastReflection_WalletHoldHistoryEntry) Descriptor() protoreflect.MessageDescriptor {
-	return md_WalletHoldHistoryEntry
-}
-
-// Type returns the message type, which encapsulates both Go and protobuf
-// type information. If the Go type information is not needed,
-// it is recommended that the message descriptor be used instead.
-func (x *fastReflection_WalletHoldHistoryEntry) Type() protoreflect.MessageType {
-	return _fastReflection_WalletHoldHistoryEntry_messageType
-}
-
-// New returns a newly allocated and mutable empty message.
-func (x *fastReflection_WalletHoldHistoryEntry) New() protoreflect.Message {
-	return new(fastReflection_WalletHoldHistoryEntry)
-}
-
-// Interface unwraps the message reflection interface and
-// returns the underlying ProtoMessage interface.
-func (x *fastReflection_WalletHoldHistoryEntry) Interface() protoreflect.ProtoMessage {
-	return (*WalletHoldHistoryEntry)(x)
-}
-
-// Range iterates over every populated field in an undefined order,
-// calling f for each field descriptor and value encountered.
-// Range returns immediately if f returns false.
-// While iterating, mutating operations may only be performed
-// on the current field descriptor.
-func (x *fastReflection_WalletHoldHistoryEntry) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
-	if x.Wallet != "" {
-		value := protoreflect.ValueOfString(x.Wallet)
-		if !f(fd_WalletHoldHistoryEntry_wallet, value) {
-			return
-		}
-	}
-	if x.Seq != uint64(0) {
-		value := protoreflect.ValueOfUint64(x.Seq)
-		if !f(fd_WalletHoldHistoryEntry_seq, value) {
-			return
-		}
-	}
-	if x.Hold != nil {
-		value := protoreflect.ValueOfMessage(x.Hold.ProtoReflect())
-		if !f(fd_WalletHoldHistoryEntry_hold, value) {
-			return
-		}
-	}
-	if x.ReleasedBy != "" {
-		value := protoreflect.ValueOfString(x.ReleasedBy)
-		if !f(fd_WalletHoldHistoryEntry_released_by, value) {
-			return
-		}
-	}
-	if x.ReleasedAt != nil {
-		value := protoreflect.ValueOfMessage(x.ReleasedAt.ProtoReflect())
-		if !f(fd_WalletHoldHistoryEntry_released_at, value) {
-			return
-		}
-	}
-	if x.ReleaseReason != "" {
-		value := protoreflect.ValueOfString(x.ReleaseReason)
-		if !f(fd_WalletHoldHistoryEntry_release_reason, value) {
-			return
-		}
-	}
-}
-
-// Has reports whether a field is populated.
-//
-// Some fields have the property of nullability where it is possible to
-// distinguish between the default value of a field and whether the field
-// was explicitly populated with the default value. Singular message fields,
-// member fields of a oneof, and proto2 scalar fields are nullable. Such
-// fields are populated only if explicitly set.
-//
-// In other cases (aside from the nullable cases above),
-// a proto3 scalar field is populated if it contains a non-zero value, and
-// a repeated field is populated if it is non-empty.
-func (x *fastReflection_WalletHoldHistoryEntry) Has(fd protoreflect.FieldDescriptor) bool {
-	switch fd.FullName() {
-	case "distro.v2.WalletHoldHistoryEntry.wallet":
-		return x.Wallet != ""
-	case "distro.v2.WalletHoldHistoryEntry.seq":
-		return x.Seq != uint64(0)
-	case "distro.v2.WalletHoldHistoryEntry.hold":
-		return x.Hold != nil
-	case "distro.v2.WalletHoldHistoryEntry.released_by":
-		return x.ReleasedBy != ""
-	case "distro.v2.WalletHoldHistoryEntry.released_at":
-		return x.ReleasedAt != nil
-	case "distro.v2.WalletHoldHistoryEntry.release_reason":
-		return x.ReleaseReason != ""
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.WalletHoldHistoryEntry"))
-		}
-		panic(fmt.Errorf("message distro.v2.WalletHoldHistoryEntry does not contain field %s", fd.FullName()))
-	}
-}
-
-// Clear clears the field such that a subsequent Has call reports false.
-//
-// Clearing an extension field clears both the extension type and value
-// associated with the given field number.
-//
-// Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_WalletHoldHistoryEntry) Clear(fd protoreflect.FieldDescriptor) {
-	switch fd.FullName() {
-	case "distro.v2.WalletHoldHistoryEntry.wallet":
-		x.Wallet = ""
-	case "distro.v2.WalletHoldHistoryEntry.seq":
-		x.Seq = uint64(0)
-	case "distro.v2.WalletHoldHistoryEntry.hold":
-		x.Hold = nil
-	case "distro.v2.WalletHoldHistoryEntry.released_by":
-		x.ReleasedBy = ""
-	case "distro.v2.WalletHoldHistoryEntry.released_at":
-		x.ReleasedAt = nil
-	case "distro.v2.WalletHoldHistoryEntry.release_reason":
-		x.ReleaseReason = ""
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.WalletHoldHistoryEntry"))
-		}
-		panic(fmt.Errorf("message distro.v2.WalletHoldHistoryEntry does not contain field %s", fd.FullName()))
-	}
-}
-
-// Get retrieves the value for a field.
-//
-// For unpopulated scalars, it returns the default value, where
-// the default value of a bytes scalar is guaranteed to be a copy.
-// For unpopulated composite types, it returns an empty, read-only view
-// of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_WalletHoldHistoryEntry) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
-	switch descriptor.FullName() {
-	case "distro.v2.WalletHoldHistoryEntry.wallet":
-		value := x.Wallet
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.WalletHoldHistoryEntry.seq":
-		value := x.Seq
-		return protoreflect.ValueOfUint64(value)
-	case "distro.v2.WalletHoldHistoryEntry.hold":
-		value := x.Hold
-		return protoreflect.ValueOfMessage(value.ProtoReflect())
-	case "distro.v2.WalletHoldHistoryEntry.released_by":
-		value := x.ReleasedBy
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.WalletHoldHistoryEntry.released_at":
-		value := x.ReleasedAt
-		return protoreflect.ValueOfMessage(value.ProtoReflect())
-	case "distro.v2.WalletHoldHistoryEntry.release_reason":
-		value := x.ReleaseReason
-		return protoreflect.ValueOfString(value)
-	default:
-		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.WalletHoldHistoryEntry"))
-		}
-		panic(fmt.Errorf("message distro.v2.WalletHoldHistoryEntry does not contain field %s", descriptor.FullName()))
-	}
-}
-
-// Set stores the value for a field.
-//
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType.
-// When setting a composite type, it is unspecified whether the stored value
-// aliases the source's memory in any way. If the composite value is an
-// empty, read-only value, then it panics.
-//
-// Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_WalletHoldHistoryEntry) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
-	switch fd.FullName() {
-	case "distro.v2.WalletHoldHistoryEntry.wallet":
-		x.Wallet = value.Interface().(string)
-	case "distro.v2.WalletHoldHistoryEntry.seq":
-		x.Seq = value.Uint()
-	case "distro.v2.WalletHoldHistoryEntry.hold":
-		x.Hold = value.Message().Interface().(*WalletHold)
-	case "distro.v2.WalletHoldHistoryEntry.released_by":
-		x.ReleasedBy = value.Interface().(string)
-	case "distro.v2.WalletHoldHistoryEntry.released_at":
-		x.ReleasedAt = value.Message().Interface().(*timestamppb.Timestamp)
-	case "distro.v2.WalletHoldHistoryEntry.release_reason":
-		x.ReleaseReason = value.Interface().(string)
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.WalletHoldHistoryEntry"))
-		}
-		panic(fmt.Errorf("message distro.v2.WalletHoldHistoryEntry does not contain field %s", fd.FullName()))
-	}
-}
-
-// Mutable returns a mutable reference to a composite type.
-//
-// If the field is unpopulated, it may allocate a composite value.
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType
-// if not already stored.
-// It panics if the field does not contain a composite type.
-//
-// Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_WalletHoldHistoryEntry) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.WalletHoldHistoryEntry.hold":
-		if x.Hold == nil {
-			x.Hold = new(WalletHold)
-		}
-		return protoreflect.ValueOfMessage(x.Hold.ProtoReflect())
-	case "distro.v2.WalletHoldHistoryEntry.released_at":
-		if x.ReleasedAt == nil {
-			x.ReleasedAt = new(timestamppb.Timestamp)
-		}
-		return protoreflect.ValueOfMessage(x.ReleasedAt.ProtoReflect())
-	case "distro.v2.WalletHoldHistoryEntry.wallet":
-		panic(fmt.Errorf("field wallet of message distro.v2.WalletHoldHistoryEntry is not mutable"))
-	case "distro.v2.WalletHoldHistoryEntry.seq":
-		panic(fmt.Errorf("field seq of message distro.v2.WalletHoldHistoryEntry is not mutable"))
-	case "distro.v2.WalletHoldHistoryEntry.released_by":
-		panic(fmt.Errorf("field released_by of message distro.v2.WalletHoldHistoryEntry is not mutable"))
-	case "distro.v2.WalletHoldHistoryEntry.release_reason":
-		panic(fmt.Errorf("field release_reason of message distro.v2.WalletHoldHistoryEntry is not mutable"))
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.WalletHoldHistoryEntry"))
-		}
-		panic(fmt.Errorf("message distro.v2.WalletHoldHistoryEntry does not contain field %s", fd.FullName()))
-	}
-}
-
-// NewField returns a new value that is assignable to the field
-// for the given descriptor. For scalars, this returns the default value.
-// For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_WalletHoldHistoryEntry) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.WalletHoldHistoryEntry.wallet":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.WalletHoldHistoryEntry.seq":
-		return protoreflect.ValueOfUint64(uint64(0))
-	case "distro.v2.WalletHoldHistoryEntry.hold":
-		m := new(WalletHold)
-		return protoreflect.ValueOfMessage(m.ProtoReflect())
-	case "distro.v2.WalletHoldHistoryEntry.released_by":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.WalletHoldHistoryEntry.released_at":
-		m := new(timestamppb.Timestamp)
-		return protoreflect.ValueOfMessage(m.ProtoReflect())
-	case "distro.v2.WalletHoldHistoryEntry.release_reason":
-		return protoreflect.ValueOfString("")
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.WalletHoldHistoryEntry"))
-		}
-		panic(fmt.Errorf("message distro.v2.WalletHoldHistoryEntry does not contain field %s", fd.FullName()))
-	}
-}
-
-// WhichOneof reports which field within the oneof is populated,
-// returning nil if none are populated.
-// It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_WalletHoldHistoryEntry) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
-	switch d.FullName() {
-	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.WalletHoldHistoryEntry", d.FullName()))
-	}
-	panic("unreachable")
-}
-
-// GetUnknown retrieves the entire list of unknown fields.
-// The caller may only mutate the contents of the RawFields
-// if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_WalletHoldHistoryEntry) GetUnknown() protoreflect.RawFields {
-	return x.unknownFields
-}
-
-// SetUnknown stores an entire list of unknown fields.
-// The raw fields must be syntactically valid according to the wire format.
-// An implementation may panic if this is not the case.
-// Once stored, the caller must not mutate the content of the RawFields.
-// An empty RawFields may be passed to clear the fields.
-//
-// SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_WalletHoldHistoryEntry) SetUnknown(fields protoreflect.RawFields) {
-	x.unknownFields = fields
-}
-
-// IsValid reports whether the message is valid.
-//
-// An invalid message is an empty, read-only value.
-//
-// An invalid message often corresponds to a nil pointer of the concrete
-// message type, but the details are implementation dependent.
-// Validity is not part of the protobuf data model, and may not
-// be preserved in marshaling or other operations.
-func (x *fastReflection_WalletHoldHistoryEntry) IsValid() bool {
-	return x != nil
-}
-
-// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
-// This method may return nil.
-//
-// The returned methods type is identical to
-// "google.golang.org/protobuf/runtime/protoiface".Methods.
-// Consult the protoiface package documentation for details.
-func (x *fastReflection_WalletHoldHistoryEntry) ProtoMethods() *protoiface.Methods {
-	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*WalletHoldHistoryEntry)
-		if x == nil {
-			return protoiface.SizeOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Size:              0,
-			}
-		}
-		options := runtime.SizeInputToOptions(input)
-		_ = options
-		var n int
-		var l int
-		_ = l
-		l = len(x.Wallet)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if x.Seq != 0 {
-			n += 1 + runtime.Sov(uint64(x.Seq))
-		}
-		if x.Hold != nil {
-			l = options.Size(x.Hold)
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.ReleasedBy)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if x.ReleasedAt != nil {
-			l = options.Size(x.ReleasedAt)
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.ReleaseReason)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if x.unknownFields != nil {
-			n += len(x.unknownFields)
-		}
-		return protoiface.SizeOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Size:              n,
-		}
-	}
-
-	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*WalletHoldHistoryEntry)
-		if x == nil {
-			return protoiface.MarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Buf:               input.Buf,
-			}, nil
-		}
-		options := runtime.MarshalInputToOptions(input)
-		_ = options
-		size := options.Size(x)
-		dAtA := make([]byte, size)
-		i := len(dAtA)
-		_ = i
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			i -= len(x.unknownFields)
-			copy(dAtA[i:], x.unknownFields)
-		}
-		if len(x.ReleaseReason) > 0 {
-			i -= len(x.ReleaseReason)
-			copy(dAtA[i:], x.ReleaseReason)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.ReleaseReason)))
-			i--
-			dAtA[i] = 0x32
-		}
-		if x.ReleasedAt != nil {
-			encoded, err := options.Marshal(x.ReleasedAt)
-			if err != nil {
-				return protoiface.MarshalOutput{
-					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-					Buf:               input.Buf,
-				}, err
-			}
-			i -= len(encoded)
-			copy(dAtA[i:], encoded)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
-			i--
-			dAtA[i] = 0x2a
-		}
-		if len(x.ReleasedBy) > 0 {
-			i -= len(x.ReleasedBy)
-			copy(dAtA[i:], x.ReleasedBy)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.ReleasedBy)))
-			i--
-			dAtA[i] = 0x22
-		}
-		if x.Hold != nil {
-			encoded, err := options.Marshal(x.Hold)
-			if err != nil {
-				return protoiface.MarshalOutput{
-					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-					Buf:               input.Buf,
-				}, err
-			}
-			i -= len(encoded)
-			copy(dAtA[i:], encoded)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
-			i--
-			dAtA[i] = 0x1a
-		}
-		if x.Seq != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.Seq))
-			i--
-			dAtA[i] = 0x10
-		}
-		if len(x.Wallet) > 0 {
-			i -= len(x.Wallet)
-			copy(dAtA[i:], x.Wallet)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Wallet)))
-			i--
-			dAtA[i] = 0xa
-		}
-		if input.Buf != nil {
-			input.Buf = append(input.Buf, dAtA...)
-		} else {
-			input.Buf = dAtA
-		}
-		return protoiface.MarshalOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Buf:               input.Buf,
-		}, nil
-	}
-	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*WalletHoldHistoryEntry)
-		if x == nil {
-			return protoiface.UnmarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Flags:             input.Flags,
-			}, nil
-		}
-		options := runtime.UnmarshalInputToOptions(input)
-		_ = options
-		dAtA := input.Buf
-		l := len(dAtA)
-		iNdEx := 0
-		for iNdEx < l {
-			preIndex := iNdEx
-			var wire uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				wire |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			fieldNum := int32(wire >> 3)
-			wireType := int(wire & 0x7)
-			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: WalletHoldHistoryEntry: wiretype end group for non-group")
-			}
-			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: WalletHoldHistoryEntry: illegal tag %d (wire type %d)", fieldNum, wire)
-			}
-			switch fieldNum {
-			case 1:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Wallet", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Wallet = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 2:
-				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Seq", wireType)
-				}
-				x.Seq = 0
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					x.Seq |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-			case 3:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Hold", wireType)
-				}
-				var msglen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					msglen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if msglen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + msglen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if x.Hold == nil {
-					x.Hold = &WalletHold{}
-				}
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.Hold); err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				iNdEx = postIndex
-			case 4:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ReleasedBy", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.ReleasedBy = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 5:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ReleasedAt", wireType)
-				}
-				var msglen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					msglen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if msglen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + msglen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if x.ReleasedAt == nil {
-					x.ReleasedAt = &timestamppb.Timestamp{}
-				}
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.ReleasedAt); err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				iNdEx = postIndex
-			case 6:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ReleaseReason", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.ReleaseReason = string(dAtA[iNdEx:postIndex])
 				iNdEx = postIndex
 			default:
 				iNdEx = preIndex
@@ -2110,23 +1356,27 @@ func (x *ClaimChunk) GetBits() []byte {
 	return nil
 }
 
-// WalletHold holds a wallet's claims in every distribution of every type
-// (D-78). Key wallet.
+// WalletHold is a wallet on hold (D-78): no claim pays it, in any
+// distribution of any type, until the hold is released. Key wallet, as the
+// address's bytes. A release deletes the hold; no history is stored: the
+// wallet_held and wallet_released events are the history (Technical
+// reference 9).
 type WalletHold struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// wallet is the held wallet.
+	// wallet is the held wallet: an account address of 20 or 32 bytes, in its
+	// canonical bech32 form, that can be a reward leaf's recipient.
 	Wallet string `protobuf:"bytes,1,opt,name=wallet,proto3" json:"wallet,omitempty"`
-	// reason is the reason given.
+	// reason is why the wallet is held, as the hold's message gave it.
 	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
-	// set_by is the signer.
-	SetBy string `protobuf:"bytes,3,opt,name=set_by,json=setBy,proto3" json:"set_by,omitempty"`
-	// set_height is when it was set.
-	SetHeight int64 `protobuf:"varint,4,opt,name=set_height,json=setHeight,proto3" json:"set_height,omitempty"`
-	// set_time is when it was set.
-	SetTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=set_time,json=setTime,proto3" json:"set_time,omitempty"`
+	// held_by is the signer of the hold.
+	HeldBy string `protobuf:"bytes,3,opt,name=held_by,json=heldBy,proto3" json:"held_by,omitempty"`
+	// height is the block that held it.
+	Height int64 `protobuf:"varint,4,opt,name=height,proto3" json:"height,omitempty"`
+	// time is that block's time.
+	Time *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=time,proto3" json:"time,omitempty"`
 }
 
 func (x *WalletHold) Reset() {
@@ -2163,108 +1413,25 @@ func (x *WalletHold) GetReason() string {
 	return ""
 }
 
-func (x *WalletHold) GetSetBy() string {
+func (x *WalletHold) GetHeldBy() string {
 	if x != nil {
-		return x.SetBy
+		return x.HeldBy
 	}
 	return ""
 }
 
-func (x *WalletHold) GetSetHeight() int64 {
+func (x *WalletHold) GetHeight() int64 {
 	if x != nil {
-		return x.SetHeight
+		return x.Height
 	}
 	return 0
 }
 
-func (x *WalletHold) GetSetTime() *timestamppb.Timestamp {
+func (x *WalletHold) GetTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.SetTime
+		return x.Time
 	}
 	return nil
-}
-
-// WalletHoldHistoryEntry is a copy of a hold set or released. Key
-// (wallet, seq).
-type WalletHoldHistoryEntry struct {
-	state         protoimpl.MessageState
-	sizeCache     protoimpl.SizeCache
-	unknownFields protoimpl.UnknownFields
-
-	// wallet is the held wallet.
-	Wallet string `protobuf:"bytes,1,opt,name=wallet,proto3" json:"wallet,omitempty"`
-	// seq orders the wallet's entries.
-	Seq uint64 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
-	// hold is the hold as set.
-	Hold *WalletHold `protobuf:"bytes,3,opt,name=hold,proto3" json:"hold,omitempty"`
-	// released_by is the releaser, for a release entry.
-	ReleasedBy string `protobuf:"bytes,4,opt,name=released_by,json=releasedBy,proto3" json:"released_by,omitempty"`
-	// released_at is when it was released.
-	ReleasedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=released_at,json=releasedAt,proto3" json:"released_at,omitempty"`
-	// release_reason is the release's reason.
-	ReleaseReason string `protobuf:"bytes,6,opt,name=release_reason,json=releaseReason,proto3" json:"release_reason,omitempty"`
-}
-
-func (x *WalletHoldHistoryEntry) Reset() {
-	*x = WalletHoldHistoryEntry{}
-	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_claim_proto_msgTypes[2]
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		ms.StoreMessageInfo(mi)
-	}
-}
-
-func (x *WalletHoldHistoryEntry) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WalletHoldHistoryEntry) ProtoMessage() {}
-
-// Deprecated: Use WalletHoldHistoryEntry.ProtoReflect.Descriptor instead.
-func (*WalletHoldHistoryEntry) Descriptor() ([]byte, []int) {
-	return file_distro_v2_claim_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *WalletHoldHistoryEntry) GetWallet() string {
-	if x != nil {
-		return x.Wallet
-	}
-	return ""
-}
-
-func (x *WalletHoldHistoryEntry) GetSeq() uint64 {
-	if x != nil {
-		return x.Seq
-	}
-	return 0
-}
-
-func (x *WalletHoldHistoryEntry) GetHold() *WalletHold {
-	if x != nil {
-		return x.Hold
-	}
-	return nil
-}
-
-func (x *WalletHoldHistoryEntry) GetReleasedBy() string {
-	if x != nil {
-		return x.ReleasedBy
-	}
-	return ""
-}
-
-func (x *WalletHoldHistoryEntry) GetReleasedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.ReleasedAt
-	}
-	return nil
-}
-
-func (x *WalletHoldHistoryEntry) GetReleaseReason() string {
-	if x != nil {
-		return x.ReleaseReason
-	}
-	return ""
 }
 
 var File_distro_v2_claim_proto protoreflect.FileDescriptor
@@ -2285,51 +1452,32 @@ var file_distro_v2_claim_proto_rawDesc = []byte{
 	0x70, 0x65, 0x12, 0x10, 0x0a, 0x03, 0x64, 0x61, 0x79, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0d, 0x52,
 	0x03, 0x64, 0x61, 0x79, 0x12, 0x14, 0x0a, 0x05, 0x63, 0x68, 0x75, 0x6e, 0x6b, 0x18, 0x03, 0x20,
 	0x01, 0x28, 0x04, 0x52, 0x05, 0x63, 0x68, 0x75, 0x6e, 0x6b, 0x12, 0x12, 0x0a, 0x04, 0x62, 0x69,
-	0x74, 0x73, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x04, 0x62, 0x69, 0x74, 0x73, 0x22, 0xec,
+	0x74, 0x73, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x04, 0x62, 0x69, 0x74, 0x73, 0x22, 0xe0,
 	0x01, 0x0a, 0x0a, 0x57, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x48, 0x6f, 0x6c, 0x64, 0x12, 0x30, 0x0a,
 	0x06, 0x77, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2,
 	0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73,
 	0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x06, 0x77, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x12,
 	0x16, 0x0a, 0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52,
-	0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x12, 0x2f, 0x0a, 0x06, 0x73, 0x65, 0x74, 0x5f, 0x62,
-	0x79, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73,
-	0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e,
-	0x67, 0x52, 0x05, 0x73, 0x65, 0x74, 0x42, 0x79, 0x12, 0x1d, 0x0a, 0x0a, 0x73, 0x65, 0x74, 0x5f,
-	0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x18, 0x04, 0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x73, 0x65,
-	0x74, 0x48, 0x65, 0x69, 0x67, 0x68, 0x74, 0x12, 0x44, 0x0a, 0x08, 0x73, 0x65, 0x74, 0x5f, 0x74,
-	0x69, 0x6d, 0x65, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67,
-	0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65,
-	0x73, 0x74, 0x61, 0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8,
-	0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x07, 0x73, 0x65, 0x74, 0x54, 0x69, 0x6d, 0x65, 0x22, 0xa6, 0x02,
-	0x0a, 0x16, 0x57, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x48, 0x6f, 0x6c, 0x64, 0x48, 0x69, 0x73, 0x74,
-	0x6f, 0x72, 0x79, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x12, 0x30, 0x0a, 0x06, 0x77, 0x61, 0x6c, 0x6c,
-	0x65, 0x74, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f,
+	0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x12, 0x31, 0x0a, 0x07, 0x68, 0x65, 0x6c, 0x64, 0x5f,
+	0x62, 0x79, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f,
 	0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69,
-	0x6e, 0x67, 0x52, 0x06, 0x77, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x12, 0x10, 0x0a, 0x03, 0x73, 0x65,
-	0x71, 0x18, 0x02, 0x20, 0x01, 0x28, 0x04, 0x52, 0x03, 0x73, 0x65, 0x71, 0x12, 0x34, 0x0a, 0x04,
-	0x68, 0x6f, 0x6c, 0x64, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x15, 0x2e, 0x64, 0x69, 0x73,
-	0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x57, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x48, 0x6f, 0x6c,
-	0x64, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x04, 0x68, 0x6f,
-	0x6c, 0x64, 0x12, 0x1f, 0x0a, 0x0b, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x64, 0x5f, 0x62,
-	0x79, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0a, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65,
-	0x64, 0x42, 0x79, 0x12, 0x4a, 0x0a, 0x0b, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x64, 0x5f,
-	0x61, 0x74, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c,
-	0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65, 0x73,
-	0x74, 0x61, 0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8, 0xe7,
-	0xb0, 0x2a, 0x01, 0x52, 0x0a, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x64, 0x41, 0x74, 0x12,
-	0x25, 0x0a, 0x0e, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x5f, 0x72, 0x65, 0x61, 0x73, 0x6f,
-	0x6e, 0x18, 0x06, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0d, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65,
-	0x52, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x42, 0x99, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64,
-	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x42, 0x0a, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x50,
-	0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x37, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63,
-	0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f,
-	0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x64, 0x69, 0x73,
-	0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x3b, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2,
-	0x02, 0x03, 0x44, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56,
-	0x32, 0xca, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15,
-	0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74,
-	0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a,
-	0x56, 0x32, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x6e, 0x67, 0x52, 0x06, 0x68, 0x65, 0x6c, 0x64, 0x42, 0x79, 0x12, 0x16, 0x0a, 0x06, 0x68, 0x65,
+	0x69, 0x67, 0x68, 0x74, 0x18, 0x04, 0x20, 0x01, 0x28, 0x03, 0x52, 0x06, 0x68, 0x65, 0x69, 0x67,
+	0x68, 0x74, 0x12, 0x3d, 0x0a, 0x04, 0x74, 0x69, 0x6d, 0x65, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0b,
+	0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62,
+	0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde,
+	0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x04, 0x74, 0x69, 0x6d,
+	0x65, 0x42, 0x99, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f,
+	0x2e, 0x76, 0x32, 0x42, 0x0a, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50,
+	0x01, 0x5a, 0x37, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e, 0x6f,
+	0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c,
+	0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76,
+	0x32, 0x3b, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02, 0x03, 0x44, 0x58, 0x58,
+	0xaa, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32, 0xca, 0x02, 0x09, 0x44,
+	0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15, 0x44, 0x69, 0x73, 0x74, 0x72,
+	0x6f, 0x5c, 0x56, 0x32, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61,
+	0xea, 0x02, 0x0a, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56, 0x32, 0x62, 0x06, 0x70,
+	0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -2344,22 +1492,19 @@ func file_distro_v2_claim_proto_rawDescGZIP() []byte {
 	return file_distro_v2_claim_proto_rawDescData
 }
 
-var file_distro_v2_claim_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_distro_v2_claim_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_distro_v2_claim_proto_goTypes = []interface{}{
-	(*ClaimChunk)(nil),             // 0: distro.v2.ClaimChunk
-	(*WalletHold)(nil),             // 1: distro.v2.WalletHold
-	(*WalletHoldHistoryEntry)(nil), // 2: distro.v2.WalletHoldHistoryEntry
-	(*timestamppb.Timestamp)(nil),  // 3: google.protobuf.Timestamp
+	(*ClaimChunk)(nil),            // 0: distro.v2.ClaimChunk
+	(*WalletHold)(nil),            // 1: distro.v2.WalletHold
+	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
 }
 var file_distro_v2_claim_proto_depIdxs = []int32{
-	3, // 0: distro.v2.WalletHold.set_time:type_name -> google.protobuf.Timestamp
-	1, // 1: distro.v2.WalletHoldHistoryEntry.hold:type_name -> distro.v2.WalletHold
-	3, // 2: distro.v2.WalletHoldHistoryEntry.released_at:type_name -> google.protobuf.Timestamp
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	2, // 0: distro.v2.WalletHold.time:type_name -> google.protobuf.Timestamp
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_distro_v2_claim_proto_init() }
@@ -2392,18 +1537,6 @@ func file_distro_v2_claim_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_claim_proto_msgTypes[2].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*WalletHoldHistoryEntry); i {
-			case 0:
-				return &v.state
-			case 1:
-				return &v.sizeCache
-			case 2:
-				return &v.unknownFields
-			default:
-				return nil
-			}
-		}
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -2411,7 +1544,7 @@ func file_distro_v2_claim_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_distro_v2_claim_proto_rawDesc,
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

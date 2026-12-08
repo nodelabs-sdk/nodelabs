@@ -6,6 +6,8 @@ import (
 
 	"cosmossdk.io/collections"
 
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	"github.com/cosmos/cosmos-sdk/types/query"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -60,4 +62,40 @@ func (q Querier) ClaimStatus(ctx context.Context, req *types.QueryClaimStatusReq
 		resp.Claims[i].Claimed = types.ChunkBitSet(bits, idx)
 	}
 	return resp, nil
+}
+
+// WalletHold returns a wallet's hold (Technical reference 9), or
+// ErrWalletHoldNotFound saying the wallet is not on hold. The wallet must be
+// one a hold could name (ParseWallet, ErrInvalidAddress otherwise).
+func (q Querier) WalletHold(ctx context.Context, req *types.QueryWalletHoldRequest) (*types.QueryWalletHoldResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	w, err := types.ParseWallet("wallet", req.Wallet)
+	if err != nil {
+		return nil, err
+	}
+	h, held, err := q.Keeper.walletHold(ctx, w)
+	if err != nil {
+		return nil, err
+	}
+	if !held {
+		return nil, types.ErrWalletHoldNotFound.Wrapf("wallet %s is not on hold", req.Wallet)
+	}
+	return &types.QueryWalletHoldResponse{Hold: h}, nil
+}
+
+// WalletHolds returns the wallets on hold, in key order (the wallet's
+// bytes), paginated. Released holds are not kept: the wallet_held and
+// wallet_released events are the history.
+func (q Querier) WalletHolds(ctx context.Context, req *types.QueryWalletHoldsRequest) (*types.QueryWalletHoldsResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	holds, page, err := query.CollectionPaginate(ctx, q.Keeper.WalletHolds, req.Pagination,
+		func(_ sdk.AccAddress, h types.WalletHold) (types.WalletHold, error) { return h, nil })
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryWalletHoldsResponse{Holds: holds, Pagination: page}, nil
 }

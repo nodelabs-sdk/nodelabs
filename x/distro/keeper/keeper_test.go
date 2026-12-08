@@ -673,12 +673,10 @@ func TestGenesisTypeStates(t *testing.T) {
 	require.NoError(t, exported.ValidateWithTypes(defs))
 }
 
-// When several lifecycle lists are non-empty, the error names the same one
-// every time.
+// vote_limit_raises, the one lifecycle list not imported yet, is refused,
+// the same way every time.
 func TestGenesisLifecycleErrorIsStable(t *testing.T) {
 	gs := types.DefaultGenesis()
-	gs.WalletHoldHistory = []types.WalletHoldHistoryEntry{{}}
-	gs.WalletHolds = []types.WalletHold{{}}
 	gs.VoteLimitRaises = []types.VoteLimitRaise{{}}
 	for i := 0; i < 50; i++ {
 		require.ErrorContains(t, gs.Validate(), "genesis vote_limit_raises:")

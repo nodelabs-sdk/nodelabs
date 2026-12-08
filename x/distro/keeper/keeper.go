@@ -107,6 +107,10 @@ type Keeper struct {
 	// state's closed_days_to_prune counts its entries, so a type with none
 	// is never walked.
 	ClosedDaysToPrune collections.KeySet[collections.Pair[string, uint32]]
+	// WalletHolds are the wallets on hold (D-78), keyed by the wallet's
+	// address bytes, the form a claim has for its recipient. A hold writes
+	// one; a release deletes it.
+	WalletHolds collections.Map[sdk.AccAddress, types.WalletHold]
 
 	authority     string
 	config        types.Config
@@ -252,6 +256,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint64Key), codec.CollValue[types.ClaimChunk](cdc)),
 		ClosedDaysToPrune: collections.NewKeySet(sb, types.ClosedDaysToPrunePrefix, "closed_days_to_prune",
 			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key)),
+		WalletHolds: collections.NewMap(sb, types.WalletHoldsPrefix, "wallet_holds", sdk.AccAddressKey, codec.CollValue[types.WalletHold](cdc)),
 
 		authority:     authority,
 		config:        config,

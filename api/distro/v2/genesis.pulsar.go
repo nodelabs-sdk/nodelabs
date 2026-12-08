@@ -928,57 +928,6 @@ func (x *_GenesisState_22_list) IsValid() bool {
 	return x.list != nil
 }
 
-var _ protoreflect.List = (*_GenesisState_23_list)(nil)
-
-type _GenesisState_23_list struct {
-	list *[]*WalletHoldHistoryEntry
-}
-
-func (x *_GenesisState_23_list) Len() int {
-	if x.list == nil {
-		return 0
-	}
-	return len(*x.list)
-}
-
-func (x *_GenesisState_23_list) Get(i int) protoreflect.Value {
-	return protoreflect.ValueOfMessage((*x.list)[i].ProtoReflect())
-}
-
-func (x *_GenesisState_23_list) Set(i int, value protoreflect.Value) {
-	valueUnwrapped := value.Message()
-	concreteValue := valueUnwrapped.Interface().(*WalletHoldHistoryEntry)
-	(*x.list)[i] = concreteValue
-}
-
-func (x *_GenesisState_23_list) Append(value protoreflect.Value) {
-	valueUnwrapped := value.Message()
-	concreteValue := valueUnwrapped.Interface().(*WalletHoldHistoryEntry)
-	*x.list = append(*x.list, concreteValue)
-}
-
-func (x *_GenesisState_23_list) AppendMutable() protoreflect.Value {
-	v := new(WalletHoldHistoryEntry)
-	*x.list = append(*x.list, v)
-	return protoreflect.ValueOfMessage(v.ProtoReflect())
-}
-
-func (x *_GenesisState_23_list) Truncate(n int) {
-	for i := n; i < len(*x.list); i++ {
-		(*x.list)[i] = nil
-	}
-	*x.list = (*x.list)[:n]
-}
-
-func (x *_GenesisState_23_list) NewElement() protoreflect.Value {
-	v := new(WalletHoldHistoryEntry)
-	return protoreflect.ValueOfMessage(v.ProtoReflect())
-}
-
-func (x *_GenesisState_23_list) IsValid() bool {
-	return x.list != nil
-}
-
 var _ protoreflect.List = (*_GenesisState_24_list)(nil)
 
 type _GenesisState_24_list struct {
@@ -1054,7 +1003,6 @@ var (
 	fd_GenesisState_challenge_supports    protoreflect.FieldDescriptor
 	fd_GenesisState_challenge_seq         protoreflect.FieldDescriptor
 	fd_GenesisState_wallet_holds          protoreflect.FieldDescriptor
-	fd_GenesisState_wallet_hold_history   protoreflect.FieldDescriptor
 	fd_GenesisState_claim_chunks          protoreflect.FieldDescriptor
 )
 
@@ -1083,7 +1031,6 @@ func init() {
 	fd_GenesisState_challenge_supports = md_GenesisState.Fields().ByName("challenge_supports")
 	fd_GenesisState_challenge_seq = md_GenesisState.Fields().ByName("challenge_seq")
 	fd_GenesisState_wallet_holds = md_GenesisState.Fields().ByName("wallet_holds")
-	fd_GenesisState_wallet_hold_history = md_GenesisState.Fields().ByName("wallet_hold_history")
 	fd_GenesisState_claim_chunks = md_GenesisState.Fields().ByName("claim_chunks")
 }
 
@@ -1284,12 +1231,6 @@ func (x *fastReflection_GenesisState) Range(f func(protoreflect.FieldDescriptor,
 			return
 		}
 	}
-	if len(x.WalletHoldHistory) != 0 {
-		value := protoreflect.ValueOfList(&_GenesisState_23_list{list: &x.WalletHoldHistory})
-		if !f(fd_GenesisState_wallet_hold_history, value) {
-			return
-		}
-	}
 	if len(x.ClaimChunks) != 0 {
 		value := protoreflect.ValueOfList(&_GenesisState_24_list{list: &x.ClaimChunks})
 		if !f(fd_GenesisState_claim_chunks, value) {
@@ -1355,8 +1296,6 @@ func (x *fastReflection_GenesisState) Has(fd protoreflect.FieldDescriptor) bool 
 		return x.ChallengeSeq != uint64(0)
 	case "distro.v2.GenesisState.wallet_holds":
 		return len(x.WalletHolds) != 0
-	case "distro.v2.GenesisState.wallet_hold_history":
-		return len(x.WalletHoldHistory) != 0
 	case "distro.v2.GenesisState.claim_chunks":
 		return len(x.ClaimChunks) != 0
 	default:
@@ -1419,8 +1358,6 @@ func (x *fastReflection_GenesisState) Clear(fd protoreflect.FieldDescriptor) {
 		x.ChallengeSeq = uint64(0)
 	case "distro.v2.GenesisState.wallet_holds":
 		x.WalletHolds = nil
-	case "distro.v2.GenesisState.wallet_hold_history":
-		x.WalletHoldHistory = nil
 	case "distro.v2.GenesisState.claim_chunks":
 		x.ClaimChunks = nil
 	default:
@@ -1559,12 +1496,6 @@ func (x *fastReflection_GenesisState) Get(descriptor protoreflect.FieldDescripto
 		}
 		listValue := &_GenesisState_22_list{list: &x.WalletHolds}
 		return protoreflect.ValueOfList(listValue)
-	case "distro.v2.GenesisState.wallet_hold_history":
-		if len(x.WalletHoldHistory) == 0 {
-			return protoreflect.ValueOfList(&_GenesisState_23_list{})
-		}
-		listValue := &_GenesisState_23_list{list: &x.WalletHoldHistory}
-		return protoreflect.ValueOfList(listValue)
 	case "distro.v2.GenesisState.claim_chunks":
 		if len(x.ClaimChunks) == 0 {
 			return protoreflect.ValueOfList(&_GenesisState_24_list{})
@@ -1671,10 +1602,6 @@ func (x *fastReflection_GenesisState) Set(fd protoreflect.FieldDescriptor, value
 		lv := value.List()
 		clv := lv.(*_GenesisState_22_list)
 		x.WalletHolds = *clv.list
-	case "distro.v2.GenesisState.wallet_hold_history":
-		lv := value.List()
-		clv := lv.(*_GenesisState_23_list)
-		x.WalletHoldHistory = *clv.list
 	case "distro.v2.GenesisState.claim_chunks":
 		lv := value.List()
 		clv := lv.(*_GenesisState_24_list)
@@ -1822,12 +1749,6 @@ func (x *fastReflection_GenesisState) Mutable(fd protoreflect.FieldDescriptor) p
 		}
 		value := &_GenesisState_22_list{list: &x.WalletHolds}
 		return protoreflect.ValueOfList(value)
-	case "distro.v2.GenesisState.wallet_hold_history":
-		if x.WalletHoldHistory == nil {
-			x.WalletHoldHistory = []*WalletHoldHistoryEntry{}
-		}
-		value := &_GenesisState_23_list{list: &x.WalletHoldHistory}
-		return protoreflect.ValueOfList(value)
 	case "distro.v2.GenesisState.claim_chunks":
 		if x.ClaimChunks == nil {
 			x.ClaimChunks = []*ClaimChunk{}
@@ -1914,9 +1835,6 @@ func (x *fastReflection_GenesisState) NewField(fd protoreflect.FieldDescriptor) 
 	case "distro.v2.GenesisState.wallet_holds":
 		list := []*WalletHold{}
 		return protoreflect.ValueOfList(&_GenesisState_22_list{list: &list})
-	case "distro.v2.GenesisState.wallet_hold_history":
-		list := []*WalletHoldHistoryEntry{}
-		return protoreflect.ValueOfList(&_GenesisState_23_list{list: &list})
 	case "distro.v2.GenesisState.claim_chunks":
 		list := []*ClaimChunk{}
 		return protoreflect.ValueOfList(&_GenesisState_24_list{list: &list})
@@ -2112,12 +2030,6 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				n += 2 + l + runtime.Sov(uint64(l))
 			}
 		}
-		if len(x.WalletHoldHistory) > 0 {
-			for _, e := range x.WalletHoldHistory {
-				l = options.Size(e)
-				n += 2 + l + runtime.Sov(uint64(l))
-			}
-		}
 		if len(x.ClaimChunks) > 0 {
 			for _, e := range x.ClaimChunks {
 				l = options.Size(e)
@@ -2169,24 +2081,6 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				dAtA[i] = 0x1
 				i--
 				dAtA[i] = 0xc2
-			}
-		}
-		if len(x.WalletHoldHistory) > 0 {
-			for iNdEx := len(x.WalletHoldHistory) - 1; iNdEx >= 0; iNdEx-- {
-				encoded, err := options.Marshal(x.WalletHoldHistory[iNdEx])
-				if err != nil {
-					return protoiface.MarshalOutput{
-						NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-						Buf:               input.Buf,
-					}, err
-				}
-				i -= len(encoded)
-				copy(dAtA[i:], encoded)
-				i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
-				i--
-				dAtA[i] = 0x1
-				i--
-				dAtA[i] = 0xba
 			}
 		}
 		if len(x.WalletHolds) > 0 {
@@ -3317,40 +3211,6 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
 				iNdEx = postIndex
-			case 23:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field WalletHoldHistory", wireType)
-				}
-				var msglen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					msglen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if msglen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + msglen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.WalletHoldHistory = append(x.WalletHoldHistory, &WalletHoldHistoryEntry{})
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.WalletHoldHistory[len(x.WalletHoldHistory)-1]); err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				iNdEx = postIndex
 			case 24:
 				if wireType != 2 {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ClaimChunks", wireType)
@@ -3437,11 +3297,11 @@ const (
 // and reward types are not in it: they come from the network's code (D-137),
 // and so does the coded configuration. Params, the trusted members, access
 // grants, emission settings, module totals, the sequences, each type's
-// state, algorithm versions, snapshots, WAITING, VOTING and APPROVED
-// distributions with their votes, tallies and round records, voting agents,
-// the daily counts of grant changes, and challenges with their supports are
-// imported and exported; the other lifecycle lists must be empty until the
-// stage that owns them.
+// state, algorithm versions, snapshots, distributions in every status with
+// their votes, tallies and round records, voting agents, the daily counts of
+// grant changes, challenges with their supports, claim chunks and wallet
+// holds are imported and exported; vote_limit_raises must be empty until
+// the stage that owns it.
 type GenesisState struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -3499,10 +3359,9 @@ type GenesisState struct {
 	// challenge_seq is the last challenge id given out, 0 before the first:
 	// the next challenge is challenge_seq + 1. No challenge's id is above it.
 	ChallengeSeq uint64 `protobuf:"varint,21,opt,name=challenge_seq,json=challengeSeq,proto3" json:"challenge_seq,omitempty"`
-	// wallet_holds are the current wallet holds.
+	// wallet_holds are the wallets on hold, in key order (the wallet's
+	// bytes), one each, each stored under its own wallet.
 	WalletHolds []*WalletHold `protobuf:"bytes,22,rep,name=wallet_holds,json=walletHolds,proto3" json:"wallet_holds,omitempty"`
-	// wallet_hold_history is the wallet-hold history.
-	WalletHoldHistory []*WalletHoldHistoryEntry `protobuf:"bytes,23,rep,name=wallet_hold_history,json=walletHoldHistory,proto3" json:"wallet_hold_history,omitempty"`
 	// claim_chunks are the claim chunks, in key order: those of FINALIZED
 	// dates and those of CLOSED dates the block step has not pruned yet.
 	ClaimChunks []*ClaimChunk `protobuf:"bytes,24,rep,name=claim_chunks,json=claimChunks,proto3" json:"claim_chunks,omitempty"`
@@ -3682,13 +3541,6 @@ func (x *GenesisState) GetWalletHolds() []*WalletHold {
 	return nil
 }
 
-func (x *GenesisState) GetWalletHoldHistory() []*WalletHoldHistoryEntry {
-	if x != nil {
-		return x.WalletHoldHistory
-	}
-	return nil
-}
-
 func (x *GenesisState) GetClaimChunks() []*ClaimChunk {
 	if x != nil {
 		return x.ClaimChunks
@@ -3715,7 +3567,7 @@ var file_distro_v2_genesis_proto_rawDesc = []byte{
 	0x74, 0x72, 0x79, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x14, 0x64, 0x69, 0x73, 0x74, 0x72,
 	0x6f, 0x2f, 0x76, 0x32, 0x2f, 0x76, 0x6f, 0x74, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a,
 	0x14, 0x67, 0x6f, 0x67, 0x6f, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x2f, 0x67, 0x6f, 0x67, 0x6f, 0x2e,
-	0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0xd8, 0x0c, 0x0a, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69,
+	0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0x9a, 0x0c, 0x0a, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69,
 	0x73, 0x53, 0x74, 0x61, 0x74, 0x65, 0x12, 0x2f, 0x0a, 0x06, 0x70, 0x61, 0x72, 0x61, 0x6d, 0x73,
 	0x18, 0x01, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x11, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
 	0x76, 0x32, 0x2e, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52,
@@ -3807,27 +3659,23 @@ var file_distro_v2_genesis_proto_rawDesc = []byte{
 	0x74, 0x5f, 0x68, 0x6f, 0x6c, 0x64, 0x73, 0x18, 0x16, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x15, 0x2e,
 	0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x57, 0x61, 0x6c, 0x6c, 0x65, 0x74,
 	0x48, 0x6f, 0x6c, 0x64, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0b, 0x77, 0x61, 0x6c, 0x6c,
-	0x65, 0x74, 0x48, 0x6f, 0x6c, 0x64, 0x73, 0x12, 0x57, 0x0a, 0x13, 0x77, 0x61, 0x6c, 0x6c, 0x65,
-	0x74, 0x5f, 0x68, 0x6f, 0x6c, 0x64, 0x5f, 0x68, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x18, 0x17,
-	0x20, 0x03, 0x28, 0x0b, 0x32, 0x21, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32,
-	0x2e, 0x57, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x48, 0x6f, 0x6c, 0x64, 0x48, 0x69, 0x73, 0x74, 0x6f,
-	0x72, 0x79, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x11, 0x77,
-	0x61, 0x6c, 0x6c, 0x65, 0x74, 0x48, 0x6f, 0x6c, 0x64, 0x48, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79,
-	0x12, 0x3e, 0x0a, 0x0c, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x5f, 0x63, 0x68, 0x75, 0x6e, 0x6b, 0x73,
-	0x18, 0x18, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x15, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
-	0x76, 0x32, 0x2e, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x43, 0x68, 0x75, 0x6e, 0x6b, 0x42, 0x04, 0xc8,
-	0xde, 0x1f, 0x00, 0x52, 0x0b, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x43, 0x68, 0x75, 0x6e, 0x6b, 0x73,
-	0x42, 0x9b, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
-	0x76, 0x32, 0x42, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69, 0x73, 0x50, 0x72, 0x6f, 0x74, 0x6f,
-	0x50, 0x01, 0x5a, 0x37, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e,
-	0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65,
-	0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f,
-	0x76, 0x32, 0x3b, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02, 0x03, 0x44, 0x58,
-	0x58, 0xaa, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32, 0xca, 0x02, 0x09,
-	0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15, 0x44, 0x69, 0x73, 0x74,
-	0x72, 0x6f, 0x5c, 0x56, 0x32, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74,
-	0x61, 0xea, 0x02, 0x0a, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56, 0x32, 0x62, 0x06,
-	0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x65, 0x74, 0x48, 0x6f, 0x6c, 0x64, 0x73, 0x12, 0x3e, 0x0a, 0x0c, 0x63, 0x6c, 0x61, 0x69, 0x6d,
+	0x5f, 0x63, 0x68, 0x75, 0x6e, 0x6b, 0x73, 0x18, 0x18, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x15, 0x2e,
+	0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x43,
+	0x68, 0x75, 0x6e, 0x6b, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0b, 0x63, 0x6c, 0x61, 0x69,
+	0x6d, 0x43, 0x68, 0x75, 0x6e, 0x6b, 0x73, 0x4a, 0x04, 0x08, 0x17, 0x10, 0x18, 0x52, 0x13, 0x77,
+	0x61, 0x6c, 0x6c, 0x65, 0x74, 0x5f, 0x68, 0x6f, 0x6c, 0x64, 0x5f, 0x68, 0x69, 0x73, 0x74, 0x6f,
+	0x72, 0x79, 0x42, 0x9b, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72,
+	0x6f, 0x2e, 0x76, 0x32, 0x42, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69, 0x73, 0x50, 0x72, 0x6f,
+	0x74, 0x6f, 0x50, 0x01, 0x5a, 0x37, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d,
+	0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f,
+	0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72,
+	0x6f, 0x2f, 0x76, 0x32, 0x3b, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02, 0x03,
+	0x44, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32, 0xca,
+	0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15, 0x44, 0x69,
+	0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64,
+	0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56, 0x32,
+	0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -3844,29 +3692,28 @@ func file_distro_v2_genesis_proto_rawDescGZIP() []byte {
 
 var file_distro_v2_genesis_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_distro_v2_genesis_proto_goTypes = []interface{}{
-	(*GenesisState)(nil),           // 0: distro.v2.GenesisState
-	(*Params)(nil),                 // 1: distro.v2.Params
-	(*v1.Grant)(nil),               // 2: access.v1.Grant
-	(*EmissionSettings)(nil),       // 3: distro.v2.EmissionSettings
-	(*ModuleTotals)(nil),           // 4: distro.v2.ModuleTotals
-	(*DistributionTypeState)(nil),  // 5: distro.v2.DistributionTypeState
-	(*AlgorithmVersion)(nil),       // 6: distro.v2.AlgorithmVersion
-	(*Snapshot)(nil),               // 7: distro.v2.Snapshot
-	(*Distribution)(nil),           // 8: distro.v2.Distribution
-	(*DistributionRound)(nil),      // 9: distro.v2.DistributionRound
-	(*Vote)(nil),                   // 10: distro.v2.Vote
-	(*VotedRoot)(nil),              // 11: distro.v2.VotedRoot
-	(*RootTally)(nil),              // 12: distro.v2.RootTally
-	(*TallyRecord)(nil),            // 13: distro.v2.TallyRecord
-	(*VoteCounter)(nil),            // 14: distro.v2.VoteCounter
-	(*VoteLimitRaise)(nil),         // 15: distro.v2.VoteLimitRaise
-	(*VotingAgent)(nil),            // 16: distro.v2.VotingAgent
-	(*GrantChangeCounter)(nil),     // 17: distro.v2.GrantChangeCounter
-	(*Challenge)(nil),              // 18: distro.v2.Challenge
-	(*ChallengeSupport)(nil),       // 19: distro.v2.ChallengeSupport
-	(*WalletHold)(nil),             // 20: distro.v2.WalletHold
-	(*WalletHoldHistoryEntry)(nil), // 21: distro.v2.WalletHoldHistoryEntry
-	(*ClaimChunk)(nil),             // 22: distro.v2.ClaimChunk
+	(*GenesisState)(nil),          // 0: distro.v2.GenesisState
+	(*Params)(nil),                // 1: distro.v2.Params
+	(*v1.Grant)(nil),              // 2: access.v1.Grant
+	(*EmissionSettings)(nil),      // 3: distro.v2.EmissionSettings
+	(*ModuleTotals)(nil),          // 4: distro.v2.ModuleTotals
+	(*DistributionTypeState)(nil), // 5: distro.v2.DistributionTypeState
+	(*AlgorithmVersion)(nil),      // 6: distro.v2.AlgorithmVersion
+	(*Snapshot)(nil),              // 7: distro.v2.Snapshot
+	(*Distribution)(nil),          // 8: distro.v2.Distribution
+	(*DistributionRound)(nil),     // 9: distro.v2.DistributionRound
+	(*Vote)(nil),                  // 10: distro.v2.Vote
+	(*VotedRoot)(nil),             // 11: distro.v2.VotedRoot
+	(*RootTally)(nil),             // 12: distro.v2.RootTally
+	(*TallyRecord)(nil),           // 13: distro.v2.TallyRecord
+	(*VoteCounter)(nil),           // 14: distro.v2.VoteCounter
+	(*VoteLimitRaise)(nil),        // 15: distro.v2.VoteLimitRaise
+	(*VotingAgent)(nil),           // 16: distro.v2.VotingAgent
+	(*GrantChangeCounter)(nil),    // 17: distro.v2.GrantChangeCounter
+	(*Challenge)(nil),             // 18: distro.v2.Challenge
+	(*ChallengeSupport)(nil),      // 19: distro.v2.ChallengeSupport
+	(*WalletHold)(nil),            // 20: distro.v2.WalletHold
+	(*ClaimChunk)(nil),            // 21: distro.v2.ClaimChunk
 }
 var file_distro_v2_genesis_proto_depIdxs = []int32{
 	1,  // 0: distro.v2.GenesisState.params:type_name -> distro.v2.Params
@@ -3889,13 +3736,12 @@ var file_distro_v2_genesis_proto_depIdxs = []int32{
 	18, // 17: distro.v2.GenesisState.challenges:type_name -> distro.v2.Challenge
 	19, // 18: distro.v2.GenesisState.challenge_supports:type_name -> distro.v2.ChallengeSupport
 	20, // 19: distro.v2.GenesisState.wallet_holds:type_name -> distro.v2.WalletHold
-	21, // 20: distro.v2.GenesisState.wallet_hold_history:type_name -> distro.v2.WalletHoldHistoryEntry
-	22, // 21: distro.v2.GenesisState.claim_chunks:type_name -> distro.v2.ClaimChunk
-	22, // [22:22] is the sub-list for method output_type
-	22, // [22:22] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	21, // 20: distro.v2.GenesisState.claim_chunks:type_name -> distro.v2.ClaimChunk
+	21, // [21:21] is the sub-list for method output_type
+	21, // [21:21] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_distro_v2_genesis_proto_init() }

@@ -14,7 +14,7 @@ const (
 	QuerierRoute = ModuleName
 )
 
-// Actions (D-39). The first eight are scoped to a distribution type; the
+// Actions (D-39). The first nine are scoped to a distribution type; the
 // last two are granted module-wide. A pause covers a type from a date
 // onward, so one pair of actions pauses and resumes (D-127). There are no
 // operator power caps, so no cap actions (D-124).
@@ -108,7 +108,8 @@ var (
 	ChallengesByDistributionPrefix = collections.NewPrefix(19)
 	ChallengeSupportsPrefix        = collections.NewPrefix(20)
 
-	// Claims and wallet holds (2.8). WalletHoldsPrefix: STAGE 6 PART 2.
+	// Claims and wallet holds (2.8). WalletHolds is keyed by the held
+	// wallet's address bytes, the form a claim reads for its recipient.
 	ClaimChunksPrefix = collections.NewPrefix(21)
 	WalletHoldsPrefix = collections.NewPrefix(22)
 

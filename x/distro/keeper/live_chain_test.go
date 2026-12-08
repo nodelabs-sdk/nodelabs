@@ -40,6 +40,10 @@ type liveChain struct {
 	// trees, by network date, are real rewards trees: a date with one is
 	// voted with its root, count and totals, so its leaves can be claimed.
 	trees map[string]*rewardTree
+	// otherTrees are real rewards trees of dates of types other than
+	// network: each such date is voted with its tree's root once it is
+	// VOTING, and no other date of those types is voted.
+	otherTrees []*rewardTree
 }
 
 // newLiveChain starts the types on start, with voters each holding 1,000
@@ -151,6 +155,23 @@ func (lc *liveChain) vote(t testing.TB, ctx sdk.Context) {
 					votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), voteChain, 3)
 			}
 			_, err = lc.ms.Vote(ctx, m)
+			require.NoError(t, err, key)
+			lc.voted[key] = true
+		}
+	}
+	for _, tr := range lc.otherTrees {
+		d, err := lc.Keeper.Distributions.Get(ctx, collections.Join(tr.typ, day(t, tr.date)))
+		if err != nil || d.Status != types.StatusVoting {
+			continue
+		}
+		s, err := lc.Keeper.Snapshots.Get(ctx, d.Day)
+		require.NoError(t, err)
+		for _, v := range lc.voters {
+			key := fmt.Sprintf("%s/%s/%d/%s", tr.typ, tr.date, d.Round, v.operator)
+			if lc.voted[key] {
+				continue
+			}
+			_, err = lc.ms.Vote(ctx, tr.vote(v.agent, d.Round, s.Height))
 			require.NoError(t, err, key)
 			lc.voted[key] = true
 		}
