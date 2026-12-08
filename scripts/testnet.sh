@@ -311,6 +311,24 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
     .app_state["distro"]["params"]["owner"] = $owner
     | .app_state["distro"]["params"]["challenges"]["bond"] = {"denom": $denom, "amount": "1000000000000000000000"}
   ' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+
+  # Grant the owner every distro action, so a fresh testnet can review and
+  # rule on challenges, extend a challenge period, pause, resume and reset a
+  # type's dates, and hold and release wallets without a grant-access tx
+  # first. The scoped actions are granted for each distribution type the
+  # binary defines (app/distro_types.go: network and staking); the two wallet
+  # actions are module-wide, so their scope is empty.
+  jq --arg owner "$LICENSES_OWNER" '
+    .app_state["distro"]["grants"] = (
+      [ ("network", "staking") as $type
+        | ("distribution.pause", "distribution.resume", "distribution.reset",
+           "distribution.votes.raise_limit", "challenge.review", "challenge.uphold",
+           "challenge.reject", "challenge.close", "challenge.extend") as $action
+        | { grantee: $owner, action: $action, scope: $type } ]
+      + [ ("wallet.hold", "wallet.release") as $action
+        | { grantee: $owner, action: $action, scope: "" } ]
+    )
+  ' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
   if [ -n "$DISTRO_VOTING_PERIOD_HOURS" ]; then
     jq --arg d "$((DISTRO_VOTING_PERIOD_HOURS * 3600))s" '.app_state["distro"]["params"]["approval"]["voting_period"]=$d' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
   fi
