@@ -65,19 +65,20 @@ func VerifyRewardProof(rewardsRoot Word, rewardCount uint64, leaf RewardLeaf, au
 	return nil
 }
 
-// ComputeSummaryRoot returns the summary-subtree root that the main summary
-// leaf and its aunts produce, with the leaf at position 0 of a subtree of
-// 1 + ExtraLeafCount leaves. A wrong number of aunts for that size is
+// ComputeSummaryRoot returns the summary-subtree root that the distribution
+// summary leaf and its aunts produce, with the leaf at position 0 of a
+// subtree of SummaryLeafCount leaves. A summary leaf count of 0, or above
+// MaxProofLeaves, and a wrong number of aunts for the subtree's size are
 // ErrInvalidProof.
 func ComputeSummaryRoot(summary SummaryLeaf, aunts []Word) (Word, error) {
-	if summary.ExtraLeafCount > math.MaxInt64-1 {
-		return Word{}, fmt.Errorf("%w: extra leaf count %d too large", ErrInvalidProof, summary.ExtraLeafCount)
+	if summary.SummaryLeafCount == 0 {
+		return Word{}, fmt.Errorf("%w: summary leaf count is 0; the summary subtree holds at least the distribution summary", ErrInvalidProof)
 	}
 	encoded, err := summary.Encode()
 	if err != nil {
 		return Word{}, fmt.Errorf("%w: %v", ErrInvalidProof, err)
 	}
-	return rootFromProof(0, summary.ExtraLeafCount+1, encoded, aunts)
+	return rootFromProof(0, summary.SummaryLeafCount, encoded, aunts)
 }
 
 // VerifyVoteRoot checks a vote's root (the vote handler's root check, D-21): the summary

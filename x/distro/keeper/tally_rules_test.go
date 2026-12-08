@@ -309,8 +309,8 @@ func TestTallyOneApprovalPerTypePerBlock(t *testing.T) {
 }
 
 // The Vote query's counts is whether the vote would count at a tally now:
-// a current-round vote under an ACTIVE grant from an active node of the
-// operator does; one whose grant was revoked, one whose node was
+// a current-round vote from a voting agent that is an active node of the
+// operator does; one whose voting agent was revoked, one whose node was
 // deactivated, and one from an earlier round do not, and the tally skips or
 // ignores each.
 func TestVoteQueryCountsIsTallyValidity(t *testing.T) {
@@ -333,7 +333,7 @@ func TestVoteQueryCountsIsTallyValidity(t *testing.T) {
 	require.NoError(t, err)
 	tf.Network.Deactivate(sdk.MustAccAddressFromBech32(deactivated.agent))
 	require.True(t, counts(valid))
-	require.False(t, counts(revoked), "grant revoked")
+	require.False(t, counts(revoked), "voting agent revoked")
 	require.False(t, counts(deactivated), "node deactivated")
 
 	// The tally agrees: two counted, two skipped.
@@ -343,7 +343,7 @@ func TestVoteQueryCountsIsTallyValidity(t *testing.T) {
 	require.Equal(t, uint64(2), rec.VotesSkipped)
 
 	// A vote from a round below the distribution's does not count, though
-	// its grant and node are valid. No reset exists yet, so the round is
+	// its voting agent and node are valid. No reset exists yet, so the round is
 	// moved directly.
 	ctx, _ := tf.Ctx.CacheContext()
 	d := distributionOf(t, tf.Fixture, "network", voteDate)

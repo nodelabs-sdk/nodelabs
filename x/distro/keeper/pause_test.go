@@ -148,7 +148,7 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 	lc.roundTrip(t)
 }
 
-// newVoter authorises a new operator's node with license weight and power.
+// newVoter authorizes a new operator's node with license weight and power.
 func (lc *liveChain) newVoter(t testing.TB, weight int64) voter {
 	t.Helper()
 	operator, agent := sample.AccAddress(), sample.AccAddress()

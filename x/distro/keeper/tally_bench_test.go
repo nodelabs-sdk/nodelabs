@@ -21,7 +21,7 @@ import (
 //
 //	go test ./keeper -run '^$' -bench BenchmarkTally -benchtime 10x
 //
-// Each voter has an active grant and node, license weight, and delegations
+// Each voter has an authorized voting agent with an active node, license weight, and delegations
 // to bonded validators; all four groups are enabled. 90% vote one root.
 // "one type" tallies network alone, "two types" network and staking in one
 // block, sharing one read of each voter's weights; "all votes skipped" has

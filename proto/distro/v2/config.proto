@@ -68,8 +68,9 @@ message LimitsConfig {
   uint32 max_evidence_additions = 2;
   // max_reason_bytes is the longest ruling, pause, resume or reset reason.
   uint32 max_reason_bytes = 3;
-  // max_text_bytes is the longest implementation id on a vote.
-  uint32 max_text_bytes = 4;
+  // max_implementation_id_bytes is the longest implementation id on a vote,
+  // 16 to 64 (default 32).
+  uint32 max_implementation_id_bytes = 4;
   // max_uri_bytes is the longest evidence_uri.
   uint32 max_uri_bytes = 5;
   // max_proof_depth is the longest Merkle proof a claim may carry.

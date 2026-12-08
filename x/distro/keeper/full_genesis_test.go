@@ -37,8 +37,8 @@ type populated struct {
 //   - network Nov 19 onwards WAITING behind the stale dates, at round 0;
 //   - staking dates VOTING (no one votes on them) and staking paused;
 //   - votes, voted roots, root tallies, tally records and vote counters of
-//     every network date voted; grants and grant counters; two trusted
-//     members; algorithm version 2 registered for a later date; snapshots
+//     every network date voted; voting agents and their change counters;
+//     two trusted members; algorithm version 2 registered for a later date; snapshots
 //     for every date.
 func populatedChain(t *testing.T) *populated {
 	t.Helper()
@@ -197,7 +197,7 @@ func TestGenesisRoundTripFullyPopulated(t *testing.T) {
 	require.NotEmpty(t, exported.VoteCounters)
 	require.NotEmpty(t, exported.DistributionRounds)
 	require.NotEmpty(t, exported.VotingAgents)
-	require.NotEmpty(t, exported.GrantChangeCounters)
+	require.NotEmpty(t, exported.AgentChangeCounters)
 	require.NotEmpty(t, exported.ChallengeSupports)
 	require.Len(t, exported.TrustedMembers, 2)
 	require.Len(t, exported.AlgorithmVersions, 2)

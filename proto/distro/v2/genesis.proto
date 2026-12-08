@@ -19,7 +19,7 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // grants, emission settings, module totals, the sequences, each type's
 // state, algorithm versions, snapshots, distributions in every status with
 // their votes, tallies and round records, voting agents, the daily counts of
-// grant changes, challenges with their supports, claim chunks and wallet
+// voting-agent changes, challenges with their supports, claim chunks and wallet
 // holds are imported and exported; vote_limit_raises must be empty until
 // the stage that owns it.
 message GenesisState {
@@ -60,11 +60,11 @@ message GenesisState {
   repeated VoteCounter vote_counters = 15 [(gogoproto.nullable) = false];
   // vote_limit_raises are the vote-limit raises.
   repeated VoteLimitRaise vote_limit_raises = 16 [(gogoproto.nullable) = false];
-  // voting_agents are the voting agents' grants, one per agent (D-16).
+  // voting_agents are the voting agents, one record per agent (D-16).
   repeated VotingAgent voting_agents = 17 [(gogoproto.nullable) = false];
-  // grant_change_counters are the operators' daily counts of authorise and
+  // agent_change_counters are the operators' daily counts of authorize and
   // revoke messages (D-142).
-  repeated GrantChangeCounter grant_change_counters = 18 [(gogoproto.nullable) = false];
+  repeated AgentChangeCounter agent_change_counters = 18 [(gogoproto.nullable) = false];
   // challenges are every challenge, in every status, in id order. Their
   // index by distribution is not exported: import rebuilds it. The bonds of
   // the OPEN and UNDER_REVIEW ones are in the module account's balance,

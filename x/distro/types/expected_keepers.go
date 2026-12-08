@@ -51,7 +51,7 @@ type LicenseHoldKeeper interface {
 
 // NetworkKeeper is what distro reads from x/network: a node's operator and
 // whether it is active (D-16, D-17). The keeper takes it from stage 3:
-// authorising a voting agent and every vote read it. Neither read depends on
+// authorizing a voting agent and every vote read it. Neither read depends on
 // how many licenses the operator holds, so a vote costs the same gas for
 // every operator.
 type NetworkKeeper interface {

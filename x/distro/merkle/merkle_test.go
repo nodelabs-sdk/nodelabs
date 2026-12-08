@@ -1,12 +1,14 @@
 package merkle_test
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"go/parser"
 	"go/token"
 	"math/big"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -165,24 +167,28 @@ func TestLeafLayout(t *testing.T) {
 
 	s := merkle.SummaryLeaf{
 		ChainIDHash: merkle.HashBytes([]byte("c")), DistributionTypeID: merkle.HashBytes([]byte("network")),
-		Day: 20406, RewardCount: 9, ExtraLeafCount: 2, TotalAmount: big.NewInt(77),
-		AlgorithmVersion: 4, SnapshotHeight: 9400000, InputHash: merkle.HashBytes([]byte("in")),
-		RewardDenom: mustDenom(t, "utsc"),
+		Day: 20406, RewardCount: 9, RewardDenom: mustDenom(t, "utsc"), RewardTotal: big.NewInt(77),
+		RewardTypeTotalsHash: merkle.HashBytes([]byte("totals")), AlgorithmVersion: 4, SnapshotHeight: 9400000,
+		SourceDataHash: merkle.HashBytes([]byte("in")), SummaryLeafCount: 3,
 	}
 	sb, err := s.Encode()
 	require.NoError(t, err)
 	require.Len(t, sb, 384)
+	// The offsets of Tree Format section 5.
 	require.Equal(t, merkle.LeafTypeWord(2, 1).Bytes(), sb[0:32])
+	require.Equal(t, s.ChainIDHash.Bytes(), sb[32:64])
+	require.Equal(t, s.DistributionTypeID.Bytes(), sb[64:96])
+	require.Equal(t, merkle.Uint64Word(20406).Bytes(), sb[96:128])
 	require.Equal(t, merkle.Uint64Word(9).Bytes(), sb[128:160])
-	require.Equal(t, merkle.Uint64Word(2).Bytes(), sb[160:192])
+	require.Equal(t, append([]byte("utsc"), make([]byte, 28)...), sb[160:192], "the denomination, right-padded")
 	require.Equal(t, merkle.Uint64Word(77).Bytes(), sb[192:224])
-	require.Equal(t, make([]byte, 32), sb[224:256])
+	require.Equal(t, s.RewardTypeTotalsHash.Bytes(), sb[224:256])
 	require.Equal(t, merkle.Uint64Word(4).Bytes(), sb[256:288])
 	require.Equal(t, merkle.Uint64Word(9400000).Bytes(), sb[288:320])
-	require.Equal(t, s.InputHash.Bytes(), sb[320:352])
-	require.Equal(t, append([]byte("utsc"), make([]byte, 28)...), sb[352:384], "the denomination, right-padded")
+	require.Equal(t, s.SourceDataHash.Bytes(), sb[320:352])
+	require.Equal(t, merkle.Uint64Word(3).Bytes(), sb[352:384], "the summary leaf count")
 
-	s.TotalAmount = nil
+	s.RewardTotal = nil
 	_, err = s.Encode()
 	require.ErrorIs(t, err, merkle.ErrValueOutOfRange)
 }
@@ -208,25 +214,42 @@ func TestDenomWord(t *testing.T) {
 	require.False(t, merkle.IsSupportedFormat(2))
 }
 
+// The pairs are concatenated in ascending byte order of the reward type ID
+// strings, not of their hashes (Tree Format section 5).
 func TestRewardTypeTotalsHashSortRule(t *testing.T) {
-	a := merkle.RewardTypeTotal{RewardTypeID: merkle.Word{0x01}, Amount: big.NewInt(5)}
-	b := merkle.RewardTypeTotal{RewardTypeID: merkle.Word{0x80}, Amount: big.NewInt(6)}
-	c := merkle.RewardTypeTotal{RewardTypeID: merkle.Word{0xff}, Amount: big.NewInt(7)}
+	// "a.b" < "a.bc" < "a.é" by their bytes: a prefix first, and the
+	// two-byte UTF-8 é (0xc3 0xa9) after every ASCII byte, as an unsigned
+	// comparison has it.
+	a := merkle.RewardTypeTotal{RewardTypeID: "a.b", Amount: big.NewInt(5)}
+	b := merkle.RewardTypeTotal{RewardTypeID: "a.bc", Amount: big.NewInt(6)}
+	c := merkle.RewardTypeTotal{RewardTypeID: "a.é", Amount: big.NewInt(7)}
 
 	in := []merkle.RewardTypeTotal{c, a, b}
 	h, err := merkle.RewardTypeTotalsHash(in)
 	require.NoError(t, err)
 	require.Equal(t, c, in[0], "input slice is not reordered")
 
-	// Unsigned byte order: 0x01 < 0x80 < 0xff (a signed comparison would put
-	// 0x80 and 0xff first).
-	var buf []byte
-	for _, x := range []merkle.RewardTypeTotal{a, b, c} {
-		amt, _ := merkle.Uint256Word(x.Amount)
-		buf = append(buf, x.RewardTypeID[:]...)
-		buf = append(buf, amt[:]...)
+	pairs := func(order ...merkle.RewardTypeTotal) merkle.Word {
+		var buf []byte
+		for _, x := range order {
+			id := merkle.HashBytes([]byte(x.RewardTypeID))
+			amt, _ := merkle.Uint256Word(x.Amount)
+			buf = append(buf, id[:]...)
+			buf = append(buf, amt[:]...)
+		}
+		return sha256.Sum256(buf)
 	}
-	require.Equal(t, merkle.Word(sha256.Sum256(buf)), h)
+	require.Equal(t, pairs(a, b, c), h)
+
+	// The hashes of the IDs sort otherwise, so sorting by them gives another
+	// hash: the rule is pinned to the strings.
+	byHash := []merkle.RewardTypeTotal{a, b, c}
+	sort.Slice(byHash, func(i, j int) bool {
+		hi, hj := merkle.HashBytes([]byte(byHash[i].RewardTypeID)), merkle.HashBytes([]byte(byHash[j].RewardTypeID))
+		return bytes.Compare(hi[:], hj[:]) < 0
+	})
+	require.NotEqual(t, []merkle.RewardTypeTotal{a, b, c}, byHash, "the test needs IDs whose hashes sort otherwise")
+	require.NotEqual(t, pairs(byHash...), h)
 
 	for _, perm := range [][]merkle.RewardTypeTotal{{a, b, c}, {b, c, a}, {c, b, a}} {
 		got, err := merkle.RewardTypeTotalsHash(perm)
@@ -297,7 +320,7 @@ func TestForgedProofs(t *testing.T) {
 	// always builds a type-1 leaf, so the summary leaf's proof cannot verify.
 	summary := merkle.SummaryLeaf{
 		ChainIDHash: leaves[0].ChainIDHash, DistributionTypeID: leaves[0].DistributionTypeID, Day: 20406,
-		RewardCount: 5, TotalAmount: big.NewInt(5010), InputHash: merkle.Word{1},
+		RewardCount: 5, RewardTotal: big.NewInt(5010), SourceDataHash: merkle.Word{1}, SummaryLeafCount: 1,
 	}
 	summaryRoot, summaryAunts, err := merkletest.SummaryTree(summary, nil)
 	require.NoError(t, err)
@@ -334,8 +357,8 @@ func TestVoteRoot(t *testing.T) {
 
 	summary := merkle.SummaryLeaf{
 		ChainIDHash: leaves[0].ChainIDHash, DistributionTypeID: leaves[0].DistributionTypeID, Day: 20406,
-		RewardCount: 3, ExtraLeafCount: 3, TotalAmount: big.NewInt(3003), AlgorithmVersion: 1,
-		SnapshotHeight: 100, InputHash: merkle.Word{9},
+		RewardCount: 3, RewardTotal: big.NewInt(3003), AlgorithmVersion: 1,
+		SnapshotHeight: 100, SourceDataHash: merkle.Word{9}, SummaryLeafCount: 4,
 	}
 	extra := [][]byte{[]byte("x"), []byte("y"), []byte("z")}
 	summaryRoot, aunts, err := merkletest.SummaryTree(summary, extra)
@@ -352,16 +375,38 @@ func TestVoteRoot(t *testing.T) {
 
 	// A summary value changed: the computed summary root, and so the join, differ.
 	changed := summary
-	changed.TotalAmount = big.NewInt(3004)
+	changed.RewardTotal = big.NewInt(3004)
 	_, err = merkle.VerifyVoteRoot(root, rewardsRoot, changed, aunts)
 	require.ErrorIs(t, err, merkle.ErrRootMismatch)
 
-	// The extra-leaf count sets the subtree size, so a different count needs a
-	// different number of aunts.
+	// The summary leaf count sets the subtree size, so a different count
+	// needs a different number of aunts.
 	changed = summary
-	changed.ExtraLeafCount = 0
+	changed.SummaryLeafCount = 1
 	_, err = merkle.VerifyVoteRoot(root, rewardsRoot, changed, aunts)
 	require.ErrorIs(t, err, merkle.ErrInvalidProof)
+
+	// A count of 0 is no subtree at all: the leaf itself is one of the
+	// leaves, so the count is at least 1. Refused whatever the aunts.
+	changed = summary
+	changed.SummaryLeafCount = 0
+	for _, a := range [][]merkle.Word{nil, aunts} {
+		_, err = merkle.VerifyVoteRoot(root, rewardsRoot, changed, a)
+		require.ErrorIs(t, err, merkle.ErrInvalidProof)
+		require.ErrorContains(t, err, "summary leaf count is 0")
+	}
+	// Built with the count of a summary that stands alone, 1, it is a
+	// different leaf from one that says 0.
+	alone := summary
+	alone.SummaryLeafCount = 1
+	aloneRoot, aloneAunts, err := merkletest.SummaryTree(alone, nil)
+	require.NoError(t, err)
+	require.Empty(t, aloneAunts)
+	_, err = merkle.ComputeSummaryRoot(changed, nil)
+	require.ErrorIs(t, err, merkle.ErrInvalidProof)
+	got, err = merkle.ComputeSummaryRoot(alone, nil)
+	require.NoError(t, err)
+	require.Equal(t, aloneRoot, got)
 
 	_, err = merkle.VerifyVoteRoot(root, rewardsRoot, summary, aunts[:1])
 	require.ErrorIs(t, err, merkle.ErrInvalidProof)
@@ -370,7 +415,7 @@ func TestVoteRoot(t *testing.T) {
 	require.NotEqual(t, merkle.Join(rewardsRoot, summaryRoot), root)
 
 	_, _, err = merkletest.SummaryTree(summary, extra[:2])
-	require.Error(t, err, "extra leaves must match extra_leaf_count")
+	require.Error(t, err, "the leaves must number summary_leaf_count")
 }
 
 // AuntCount must agree with the proofs CometBFT builds, for every position of
@@ -462,7 +507,7 @@ func TestWrongAuntCountIsRejected(t *testing.T) {
 	require.NoError(t, merkle.VerifyRewardProof(oneRoot, 1, one, nil))
 	require.ErrorIs(t, merkle.VerifyRewardProof(oneRoot, 1, one, []merkle.Word{{1}}), merkle.ErrInvalidProof)
 
-	summary := merkle.SummaryLeaf{RewardCount: 5, ExtraLeafCount: 2, TotalAmount: big.NewInt(15)}
+	summary := merkle.SummaryLeaf{RewardCount: 5, RewardTotal: big.NewInt(15), SummaryLeafCount: 3}
 	summaryRoot, aunts, err := merkletest.SummaryTree(summary, [][]byte{{1}, {2}})
 	require.NoError(t, err)
 	got, err := merkle.ComputeSummaryRoot(summary, aunts)

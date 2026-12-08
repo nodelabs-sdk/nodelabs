@@ -92,20 +92,21 @@ type MsgClient interface {
 	// effect; the version before it carries on. Signer must be the module
 	// authority.
 	RemoveAlgorithmVersion(ctx context.Context, in *MsgRemoveAlgorithmVersion, opts ...grpc.CallOption) (*MsgRemoveAlgorithmVersionResponse, error)
-	// AuthorizeVotingAgent authorises one of the operator's own active nodes to
+	// AuthorizeVotingAgent authorizes one of the operator's own active nodes to
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
 	// its own operator account. It counts against the operator's
 	// voting.agents.max_changes_per_day whether or not it pays a fee (D-142).
 	// A network may make it fee-exempt (D-143); nodelabsd does not.
 	AuthorizeVotingAgent(ctx context.Context, in *MsgAuthorizeVotingAgent, opts ...grpc.CallOption) (*MsgAuthorizeVotingAgentResponse, error)
-	// RevokeVotingAgent deletes the operator's grant to an agent. A vote the
-	// agent already cast is kept, but counts at a tally only while its agent
-	// holds a grant from the operator made no later than the vote (P-20). So
-	// it no longer counts, and authorising the agent again in a later block
-	// does not bring it back. Authorising it again in the block the vote was
-	// cast in does: the new grant's time is then the vote's. Signer is the
+	// RevokeVotingAgent removes one of the operator's voting agents. A vote
+	// the agent already cast is kept, but counts at a tally only while its
+	// agent is a voting agent of the operator, authorized no later than the
+	// vote (P-20). So it no longer counts, and authorizing the agent again in
+	// a later block does not bring it back. Authorizing it again in the block
+	// the vote was cast in does: the new authorization's time is then the
+	// vote's. Signer is the
 	// operator. It counts against voting.agents.max_changes_per_day as
-	// authorising does.
+	// authorizing does.
 	RevokeVotingAgent(ctx context.Context, in *MsgRevokeVotingAgent, opts ...grpc.CallOption) (*MsgRevokeVotingAgentResponse, error)
 	// Vote records the operator's vote for a root, sent by one of its voting
 	// agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction
@@ -497,20 +498,21 @@ type MsgServer interface {
 	// effect; the version before it carries on. Signer must be the module
 	// authority.
 	RemoveAlgorithmVersion(context.Context, *MsgRemoveAlgorithmVersion) (*MsgRemoveAlgorithmVersionResponse, error)
-	// AuthorizeVotingAgent authorises one of the operator's own active nodes to
+	// AuthorizeVotingAgent authorizes one of the operator's own active nodes to
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
 	// its own operator account. It counts against the operator's
 	// voting.agents.max_changes_per_day whether or not it pays a fee (D-142).
 	// A network may make it fee-exempt (D-143); nodelabsd does not.
 	AuthorizeVotingAgent(context.Context, *MsgAuthorizeVotingAgent) (*MsgAuthorizeVotingAgentResponse, error)
-	// RevokeVotingAgent deletes the operator's grant to an agent. A vote the
-	// agent already cast is kept, but counts at a tally only while its agent
-	// holds a grant from the operator made no later than the vote (P-20). So
-	// it no longer counts, and authorising the agent again in a later block
-	// does not bring it back. Authorising it again in the block the vote was
-	// cast in does: the new grant's time is then the vote's. Signer is the
+	// RevokeVotingAgent removes one of the operator's voting agents. A vote
+	// the agent already cast is kept, but counts at a tally only while its
+	// agent is a voting agent of the operator, authorized no later than the
+	// vote (P-20). So it no longer counts, and authorizing the agent again in
+	// a later block does not bring it back. Authorizing it again in the block
+	// the vote was cast in does: the new authorization's time is then the
+	// vote's. Signer is the
 	// operator. It counts against voting.agents.max_changes_per_day as
-	// authorising does.
+	// authorizing does.
 	RevokeVotingAgent(context.Context, *MsgRevokeVotingAgent) (*MsgRevokeVotingAgentResponse, error)
 	// Vote records the operator's vote for a root, sent by one of its voting
 	// agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction

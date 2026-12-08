@@ -68,12 +68,13 @@ func RewardsTree(leaves []merkle.RewardLeaf) (merkle.Word, [][]merkle.Word, erro
 	return root, proofs, nil
 }
 
-// SummaryTree builds the summary subtree: the main summary leaf at position 0,
-// then the extra leaves. len(extra) must equal summary.ExtraLeafCount. It
-// returns the summary root and the main summary leaf's aunts.
+// SummaryTree builds the summary subtree: the distribution summary leaf at
+// position 0, then the further summary leaves. 1 + len(extra) must equal
+// summary.SummaryLeafCount. It returns the summary root and the distribution
+// summary leaf's aunts.
 func SummaryTree(summary merkle.SummaryLeaf, extra [][]byte) (merkle.Word, []merkle.Word, error) {
-	if uint64(len(extra)) != summary.ExtraLeafCount {
-		return merkle.Word{}, nil, fmt.Errorf("%d extra leaves given, summary says %d", len(extra), summary.ExtraLeafCount)
+	if uint64(len(extra))+1 != summary.SummaryLeafCount {
+		return merkle.Word{}, nil, fmt.Errorf("%d summary leaves given, the summary says %d", len(extra)+1, summary.SummaryLeafCount)
 	}
 	main, err := summary.Encode()
 	if err != nil {

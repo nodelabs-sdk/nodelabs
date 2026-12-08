@@ -5999,7 +5999,7 @@ type VotingAgentParams struct {
 
 	// max_per_operator is the most voting agents per operator (D-16). 1 to 50.
 	MaxPerOperator uint32 `protobuf:"varint,1,opt,name=max_per_operator,json=maxPerOperator,proto3" json:"max_per_operator,omitempty"`
-	// max_changes_per_day is authorise and revoke messages per operator per
+	// max_changes_per_day is authorize and revoke messages per operator per
 	// UTC day, counted together, whether or not a fee is paid (D-142). 1 to
 	// 1,000.
 	MaxChangesPerDay uint32 `protobuf:"varint,2,opt,name=max_changes_per_day,json=maxChangesPerDay,proto3" json:"max_changes_per_day,omitempty"`

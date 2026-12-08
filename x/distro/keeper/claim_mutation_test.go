@@ -165,7 +165,7 @@ func TestClaimStoredRecordFaults(t *testing.T) {
 	key := collections.Join3("network", d.Day, uint64(0))
 
 	low := d
-	low.Allocation = d.Summary.TotalAmount.SubRaw(1)
+	low.Allocation = d.Summary.RewardTotal.SubRaw(1)
 	setDistribution(t, lc.Fixture, low)
 	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
 	require.ErrorIs(t, err, types.ErrClaimExceedsTotal)

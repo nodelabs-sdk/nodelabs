@@ -30,31 +30,33 @@ func Total(rewardType string, amount int64) types.RewardTypeAmount {
 	return types.RewardTypeAmount{RewardType: rewardType, Amount: math.NewInt(amount)}
 }
 
-// New returns an unsealed vote: the totals add up to the total, the snapshot
-// height is the one given, and the rewards root and input hash are derived
-// from label, so two labels give two roots. Seal it before sending.
+// New returns an unsealed vote: the totals add up to the reward total, the
+// algorithm version and snapshot height are the ones given, and the rewards
+// root and source data hash are derived from label, so two labels give two
+// roots. It reports an implementation. Seal it before sending.
 func New(agent, distributionType, date string, round, version uint32, snapshotHeight int64, label string, totals ...types.RewardTypeAmount) *types.MsgVote {
 	sum := math.ZeroInt()
 	for _, t := range totals {
 		sum = sum.Add(t.Amount)
 	}
 	return &types.MsgVote{
-		Agent: agent, DistributionType: distributionType, Day: date, Round: round, AlgorithmVersion: version,
+		Agent: agent, DistributionType: distributionType, Day: date, Round: round,
 		RewardsRoot: Word("rewards/" + label),
-		Summary: types.VoteSummary{
-			RewardCount: uint64(len(totals)), TotalAmount: sum, RewardTypeTotals: totals,
-			SnapshotHeight: snapshotHeight, InputHash: Word("input/" + label), RewardDenom: RewardDenom,
+		Summary: types.DistributionSummary{
+			RewardCount: uint64(len(totals)), RewardDenom: RewardDenom, RewardTotal: sum, RewardTypeTotals: totals,
+			AlgorithmVersion: version, SnapshotHeight: snapshotHeight, SourceDataHash: Word("input/" + label),
 		},
-		Implementation: types.Implementation{Id: "nodelabs.distributor", Major: 1, Minor: 2, Patch: 3},
+		Implementation: &types.Implementation{Id: "nodelabs.distributor", Major: 1, Minor: 2, Patch: 3},
 	}
 }
 
-// Seal sets the vote's root and summary proof for chainID, with extra extra
-// leaves in the summary subtree. It returns the vote.
-func Seal(m *types.MsgVote, chainID string, extra int) *types.MsgVote {
-	m.Summary.ExtraLeafCount = uint64(extra)
+// Seal sets the vote's root and summary proof for chainID, with further
+// summary leaves after the distribution summary, so a summary leaf count of
+// further + 1. It returns the vote.
+func Seal(m *types.MsgVote, chainID string, further int) *types.MsgVote {
+	m.Summary.SummaryLeafCount = uint32(further + 1)
 	leaf := summaryLeaf(m, chainID)
-	leaves := make([][]byte, extra)
+	leaves := make([][]byte, further)
 	for i := range leaves {
 		leaves[i] = Word(fmt.Sprintf("extra/%d", i))
 	}
@@ -66,13 +68,13 @@ func Seal(m *types.MsgVote, chainID string, extra int) *types.MsgVote {
 }
 
 // SealLarge sets the vote's root and a summary proof for a summary subtree
-// of extraLeafCount + 1 leaves, without building the tree: the aunts are
-// made up and the root computed from them, which the handler cannot tell
-// apart from a real tree. It allows extra_leaf_count up to its maximum.
-func SealLarge(m *types.MsgVote, chainID string, extraLeafCount uint64) *types.MsgVote {
-	m.Summary.ExtraLeafCount = extraLeafCount
+// of summaryLeafCount leaves, without building the tree: the aunts are made
+// up and the root computed from them, which the handler cannot tell apart
+// from a real tree. It allows summary_leaf_count up to its maximum.
+func SealLarge(m *types.MsgVote, chainID string, summaryLeafCount uint32) *types.MsgVote {
+	m.Summary.SummaryLeafCount = summaryLeafCount
 	leaf := summaryLeaf(m, chainID)
-	aunts := make([]merkle.Word, merkle.AuntCount(0, extraLeafCount+1))
+	aunts := make([]merkle.Word, merkle.AuntCount(0, uint64(summaryLeafCount)))
 	for i := range aunts {
 		var b [8]byte
 		binary.BigEndian.PutUint64(b[:], uint64(i))

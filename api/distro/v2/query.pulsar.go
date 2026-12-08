@@ -24197,25 +24197,25 @@ func (x *fastReflection_QueryVotingAgentsResponse) ProtoMethods() *protoiface.Me
 }
 
 var (
-	md_QueryGrantChangesRequest          protoreflect.MessageDescriptor
-	fd_QueryGrantChangesRequest_operator protoreflect.FieldDescriptor
+	md_QueryAgentChangesRequest          protoreflect.MessageDescriptor
+	fd_QueryAgentChangesRequest_operator protoreflect.FieldDescriptor
 )
 
 func init() {
 	file_distro_v2_query_proto_init()
-	md_QueryGrantChangesRequest = File_distro_v2_query_proto.Messages().ByName("QueryGrantChangesRequest")
-	fd_QueryGrantChangesRequest_operator = md_QueryGrantChangesRequest.Fields().ByName("operator")
+	md_QueryAgentChangesRequest = File_distro_v2_query_proto.Messages().ByName("QueryAgentChangesRequest")
+	fd_QueryAgentChangesRequest_operator = md_QueryAgentChangesRequest.Fields().ByName("operator")
 }
 
-var _ protoreflect.Message = (*fastReflection_QueryGrantChangesRequest)(nil)
+var _ protoreflect.Message = (*fastReflection_QueryAgentChangesRequest)(nil)
 
-type fastReflection_QueryGrantChangesRequest QueryGrantChangesRequest
+type fastReflection_QueryAgentChangesRequest QueryAgentChangesRequest
 
-func (x *QueryGrantChangesRequest) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_QueryGrantChangesRequest)(x)
+func (x *QueryAgentChangesRequest) ProtoReflect() protoreflect.Message {
+	return (*fastReflection_QueryAgentChangesRequest)(x)
 }
 
-func (x *QueryGrantChangesRequest) slowProtoReflect() protoreflect.Message {
+func (x *QueryAgentChangesRequest) slowProtoReflect() protoreflect.Message {
 	mi := &file_distro_v2_query_proto_msgTypes[50]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -24227,43 +24227,43 @@ func (x *QueryGrantChangesRequest) slowProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-var _fastReflection_QueryGrantChangesRequest_messageType fastReflection_QueryGrantChangesRequest_messageType
-var _ protoreflect.MessageType = fastReflection_QueryGrantChangesRequest_messageType{}
+var _fastReflection_QueryAgentChangesRequest_messageType fastReflection_QueryAgentChangesRequest_messageType
+var _ protoreflect.MessageType = fastReflection_QueryAgentChangesRequest_messageType{}
 
-type fastReflection_QueryGrantChangesRequest_messageType struct{}
+type fastReflection_QueryAgentChangesRequest_messageType struct{}
 
-func (x fastReflection_QueryGrantChangesRequest_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_QueryGrantChangesRequest)(nil)
+func (x fastReflection_QueryAgentChangesRequest_messageType) Zero() protoreflect.Message {
+	return (*fastReflection_QueryAgentChangesRequest)(nil)
 }
-func (x fastReflection_QueryGrantChangesRequest_messageType) New() protoreflect.Message {
-	return new(fastReflection_QueryGrantChangesRequest)
+func (x fastReflection_QueryAgentChangesRequest_messageType) New() protoreflect.Message {
+	return new(fastReflection_QueryAgentChangesRequest)
 }
-func (x fastReflection_QueryGrantChangesRequest_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_QueryGrantChangesRequest
+func (x fastReflection_QueryAgentChangesRequest_messageType) Descriptor() protoreflect.MessageDescriptor {
+	return md_QueryAgentChangesRequest
 }
 
 // Descriptor returns message descriptor, which contains only the protobuf
 // type information for the message.
-func (x *fastReflection_QueryGrantChangesRequest) Descriptor() protoreflect.MessageDescriptor {
-	return md_QueryGrantChangesRequest
+func (x *fastReflection_QueryAgentChangesRequest) Descriptor() protoreflect.MessageDescriptor {
+	return md_QueryAgentChangesRequest
 }
 
 // Type returns the message type, which encapsulates both Go and protobuf
 // type information. If the Go type information is not needed,
 // it is recommended that the message descriptor be used instead.
-func (x *fastReflection_QueryGrantChangesRequest) Type() protoreflect.MessageType {
-	return _fastReflection_QueryGrantChangesRequest_messageType
+func (x *fastReflection_QueryAgentChangesRequest) Type() protoreflect.MessageType {
+	return _fastReflection_QueryAgentChangesRequest_messageType
 }
 
 // New returns a newly allocated and mutable empty message.
-func (x *fastReflection_QueryGrantChangesRequest) New() protoreflect.Message {
-	return new(fastReflection_QueryGrantChangesRequest)
+func (x *fastReflection_QueryAgentChangesRequest) New() protoreflect.Message {
+	return new(fastReflection_QueryAgentChangesRequest)
 }
 
 // Interface unwraps the message reflection interface and
 // returns the underlying ProtoMessage interface.
-func (x *fastReflection_QueryGrantChangesRequest) Interface() protoreflect.ProtoMessage {
-	return (*QueryGrantChangesRequest)(x)
+func (x *fastReflection_QueryAgentChangesRequest) Interface() protoreflect.ProtoMessage {
+	return (*QueryAgentChangesRequest)(x)
 }
 
 // Range iterates over every populated field in an undefined order,
@@ -24271,10 +24271,10 @@ func (x *fastReflection_QueryGrantChangesRequest) Interface() protoreflect.Proto
 // Range returns immediately if f returns false.
 // While iterating, mutating operations may only be performed
 // on the current field descriptor.
-func (x *fastReflection_QueryGrantChangesRequest) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
+func (x *fastReflection_QueryAgentChangesRequest) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
 	if x.Operator != "" {
 		value := protoreflect.ValueOfString(x.Operator)
-		if !f(fd_QueryGrantChangesRequest_operator, value) {
+		if !f(fd_QueryAgentChangesRequest_operator, value) {
 			return
 		}
 	}
@@ -24291,15 +24291,15 @@ func (x *fastReflection_QueryGrantChangesRequest) Range(f func(protoreflect.Fiel
 // In other cases (aside from the nullable cases above),
 // a proto3 scalar field is populated if it contains a non-zero value, and
 // a repeated field is populated if it is non-empty.
-func (x *fastReflection_QueryGrantChangesRequest) Has(fd protoreflect.FieldDescriptor) bool {
+func (x *fastReflection_QueryAgentChangesRequest) Has(fd protoreflect.FieldDescriptor) bool {
 	switch fd.FullName() {
-	case "distro.v2.QueryGrantChangesRequest.operator":
+	case "distro.v2.QueryAgentChangesRequest.operator":
 		return x.Operator != ""
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryGrantChangesRequest"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryAgentChangesRequest"))
 		}
-		panic(fmt.Errorf("message distro.v2.QueryGrantChangesRequest does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.QueryAgentChangesRequest does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -24309,15 +24309,15 @@ func (x *fastReflection_QueryGrantChangesRequest) Has(fd protoreflect.FieldDescr
 // associated with the given field number.
 //
 // Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_QueryGrantChangesRequest) Clear(fd protoreflect.FieldDescriptor) {
+func (x *fastReflection_QueryAgentChangesRequest) Clear(fd protoreflect.FieldDescriptor) {
 	switch fd.FullName() {
-	case "distro.v2.QueryGrantChangesRequest.operator":
+	case "distro.v2.QueryAgentChangesRequest.operator":
 		x.Operator = ""
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryGrantChangesRequest"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryAgentChangesRequest"))
 		}
-		panic(fmt.Errorf("message distro.v2.QueryGrantChangesRequest does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.QueryAgentChangesRequest does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -24327,16 +24327,16 @@ func (x *fastReflection_QueryGrantChangesRequest) Clear(fd protoreflect.FieldDes
 // the default value of a bytes scalar is guaranteed to be a copy.
 // For unpopulated composite types, it returns an empty, read-only view
 // of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_QueryGrantChangesRequest) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_QueryAgentChangesRequest) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
 	switch descriptor.FullName() {
-	case "distro.v2.QueryGrantChangesRequest.operator":
+	case "distro.v2.QueryAgentChangesRequest.operator":
 		value := x.Operator
 		return protoreflect.ValueOfString(value)
 	default:
 		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryGrantChangesRequest"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryAgentChangesRequest"))
 		}
-		panic(fmt.Errorf("message distro.v2.QueryGrantChangesRequest does not contain field %s", descriptor.FullName()))
+		panic(fmt.Errorf("message distro.v2.QueryAgentChangesRequest does not contain field %s", descriptor.FullName()))
 	}
 }
 
@@ -24350,15 +24350,15 @@ func (x *fastReflection_QueryGrantChangesRequest) Get(descriptor protoreflect.Fi
 // empty, read-only value, then it panics.
 //
 // Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_QueryGrantChangesRequest) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
+func (x *fastReflection_QueryAgentChangesRequest) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
 	switch fd.FullName() {
-	case "distro.v2.QueryGrantChangesRequest.operator":
+	case "distro.v2.QueryAgentChangesRequest.operator":
 		x.Operator = value.Interface().(string)
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryGrantChangesRequest"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryAgentChangesRequest"))
 		}
-		panic(fmt.Errorf("message distro.v2.QueryGrantChangesRequest does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.QueryAgentChangesRequest does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -24372,40 +24372,40 @@ func (x *fastReflection_QueryGrantChangesRequest) Set(fd protoreflect.FieldDescr
 // It panics if the field does not contain a composite type.
 //
 // Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_QueryGrantChangesRequest) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_QueryAgentChangesRequest) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
-	case "distro.v2.QueryGrantChangesRequest.operator":
-		panic(fmt.Errorf("field operator of message distro.v2.QueryGrantChangesRequest is not mutable"))
+	case "distro.v2.QueryAgentChangesRequest.operator":
+		panic(fmt.Errorf("field operator of message distro.v2.QueryAgentChangesRequest is not mutable"))
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryGrantChangesRequest"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryAgentChangesRequest"))
 		}
-		panic(fmt.Errorf("message distro.v2.QueryGrantChangesRequest does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.QueryAgentChangesRequest does not contain field %s", fd.FullName()))
 	}
 }
 
 // NewField returns a new value that is assignable to the field
 // for the given descriptor. For scalars, this returns the default value.
 // For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_QueryGrantChangesRequest) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_QueryAgentChangesRequest) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
-	case "distro.v2.QueryGrantChangesRequest.operator":
+	case "distro.v2.QueryAgentChangesRequest.operator":
 		return protoreflect.ValueOfString("")
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryGrantChangesRequest"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryAgentChangesRequest"))
 		}
-		panic(fmt.Errorf("message distro.v2.QueryGrantChangesRequest does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.QueryAgentChangesRequest does not contain field %s", fd.FullName()))
 	}
 }
 
 // WhichOneof reports which field within the oneof is populated,
 // returning nil if none are populated.
 // It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_QueryGrantChangesRequest) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
+func (x *fastReflection_QueryAgentChangesRequest) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
 	switch d.FullName() {
 	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.QueryGrantChangesRequest", d.FullName()))
+		panic(fmt.Errorf("%s is not a oneof field in distro.v2.QueryAgentChangesRequest", d.FullName()))
 	}
 	panic("unreachable")
 }
@@ -24413,7 +24413,7 @@ func (x *fastReflection_QueryGrantChangesRequest) WhichOneof(d protoreflect.Oneo
 // GetUnknown retrieves the entire list of unknown fields.
 // The caller may only mutate the contents of the RawFields
 // if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_QueryGrantChangesRequest) GetUnknown() protoreflect.RawFields {
+func (x *fastReflection_QueryAgentChangesRequest) GetUnknown() protoreflect.RawFields {
 	return x.unknownFields
 }
 
@@ -24424,7 +24424,7 @@ func (x *fastReflection_QueryGrantChangesRequest) GetUnknown() protoreflect.RawF
 // An empty RawFields may be passed to clear the fields.
 //
 // SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_QueryGrantChangesRequest) SetUnknown(fields protoreflect.RawFields) {
+func (x *fastReflection_QueryAgentChangesRequest) SetUnknown(fields protoreflect.RawFields) {
 	x.unknownFields = fields
 }
 
@@ -24436,7 +24436,7 @@ func (x *fastReflection_QueryGrantChangesRequest) SetUnknown(fields protoreflect
 // message type, but the details are implementation dependent.
 // Validity is not part of the protobuf data model, and may not
 // be preserved in marshaling or other operations.
-func (x *fastReflection_QueryGrantChangesRequest) IsValid() bool {
+func (x *fastReflection_QueryAgentChangesRequest) IsValid() bool {
 	return x != nil
 }
 
@@ -24446,9 +24446,9 @@ func (x *fastReflection_QueryGrantChangesRequest) IsValid() bool {
 // The returned methods type is identical to
 // "google.golang.org/protobuf/runtime/protoiface".Methods.
 // Consult the protoiface package documentation for details.
-func (x *fastReflection_QueryGrantChangesRequest) ProtoMethods() *protoiface.Methods {
+func (x *fastReflection_QueryAgentChangesRequest) ProtoMethods() *protoiface.Methods {
 	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*QueryGrantChangesRequest)
+		x := input.Message.Interface().(*QueryAgentChangesRequest)
 		if x == nil {
 			return protoiface.SizeOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -24474,7 +24474,7 @@ func (x *fastReflection_QueryGrantChangesRequest) ProtoMethods() *protoiface.Met
 	}
 
 	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*QueryGrantChangesRequest)
+		x := input.Message.Interface().(*QueryAgentChangesRequest)
 		if x == nil {
 			return protoiface.MarshalOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -24511,7 +24511,7 @@ func (x *fastReflection_QueryGrantChangesRequest) ProtoMethods() *protoiface.Met
 		}, nil
 	}
 	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*QueryGrantChangesRequest)
+		x := input.Message.Interface().(*QueryAgentChangesRequest)
 		if x == nil {
 			return protoiface.UnmarshalOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -24543,10 +24543,10 @@ func (x *fastReflection_QueryGrantChangesRequest) ProtoMethods() *protoiface.Met
 			fieldNum := int32(wire >> 3)
 			wireType := int(wire & 0x7)
 			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: QueryGrantChangesRequest: wiretype end group for non-group")
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: QueryAgentChangesRequest: wiretype end group for non-group")
 			}
 			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: QueryGrantChangesRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: QueryAgentChangesRequest: illegal tag %d (wire type %d)", fieldNum, wire)
 			}
 			switch fieldNum {
 			case 1:
@@ -24617,27 +24617,27 @@ func (x *fastReflection_QueryGrantChangesRequest) ProtoMethods() *protoiface.Met
 }
 
 var (
-	md_QueryGrantChangesResponse       protoreflect.MessageDescriptor
-	fd_QueryGrantChangesResponse_used  protoreflect.FieldDescriptor
-	fd_QueryGrantChangesResponse_limit protoreflect.FieldDescriptor
+	md_QueryAgentChangesResponse       protoreflect.MessageDescriptor
+	fd_QueryAgentChangesResponse_used  protoreflect.FieldDescriptor
+	fd_QueryAgentChangesResponse_limit protoreflect.FieldDescriptor
 )
 
 func init() {
 	file_distro_v2_query_proto_init()
-	md_QueryGrantChangesResponse = File_distro_v2_query_proto.Messages().ByName("QueryGrantChangesResponse")
-	fd_QueryGrantChangesResponse_used = md_QueryGrantChangesResponse.Fields().ByName("used")
-	fd_QueryGrantChangesResponse_limit = md_QueryGrantChangesResponse.Fields().ByName("limit")
+	md_QueryAgentChangesResponse = File_distro_v2_query_proto.Messages().ByName("QueryAgentChangesResponse")
+	fd_QueryAgentChangesResponse_used = md_QueryAgentChangesResponse.Fields().ByName("used")
+	fd_QueryAgentChangesResponse_limit = md_QueryAgentChangesResponse.Fields().ByName("limit")
 }
 
-var _ protoreflect.Message = (*fastReflection_QueryGrantChangesResponse)(nil)
+var _ protoreflect.Message = (*fastReflection_QueryAgentChangesResponse)(nil)
 
-type fastReflection_QueryGrantChangesResponse QueryGrantChangesResponse
+type fastReflection_QueryAgentChangesResponse QueryAgentChangesResponse
 
-func (x *QueryGrantChangesResponse) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_QueryGrantChangesResponse)(x)
+func (x *QueryAgentChangesResponse) ProtoReflect() protoreflect.Message {
+	return (*fastReflection_QueryAgentChangesResponse)(x)
 }
 
-func (x *QueryGrantChangesResponse) slowProtoReflect() protoreflect.Message {
+func (x *QueryAgentChangesResponse) slowProtoReflect() protoreflect.Message {
 	mi := &file_distro_v2_query_proto_msgTypes[51]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -24649,43 +24649,43 @@ func (x *QueryGrantChangesResponse) slowProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-var _fastReflection_QueryGrantChangesResponse_messageType fastReflection_QueryGrantChangesResponse_messageType
-var _ protoreflect.MessageType = fastReflection_QueryGrantChangesResponse_messageType{}
+var _fastReflection_QueryAgentChangesResponse_messageType fastReflection_QueryAgentChangesResponse_messageType
+var _ protoreflect.MessageType = fastReflection_QueryAgentChangesResponse_messageType{}
 
-type fastReflection_QueryGrantChangesResponse_messageType struct{}
+type fastReflection_QueryAgentChangesResponse_messageType struct{}
 
-func (x fastReflection_QueryGrantChangesResponse_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_QueryGrantChangesResponse)(nil)
+func (x fastReflection_QueryAgentChangesResponse_messageType) Zero() protoreflect.Message {
+	return (*fastReflection_QueryAgentChangesResponse)(nil)
 }
-func (x fastReflection_QueryGrantChangesResponse_messageType) New() protoreflect.Message {
-	return new(fastReflection_QueryGrantChangesResponse)
+func (x fastReflection_QueryAgentChangesResponse_messageType) New() protoreflect.Message {
+	return new(fastReflection_QueryAgentChangesResponse)
 }
-func (x fastReflection_QueryGrantChangesResponse_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_QueryGrantChangesResponse
+func (x fastReflection_QueryAgentChangesResponse_messageType) Descriptor() protoreflect.MessageDescriptor {
+	return md_QueryAgentChangesResponse
 }
 
 // Descriptor returns message descriptor, which contains only the protobuf
 // type information for the message.
-func (x *fastReflection_QueryGrantChangesResponse) Descriptor() protoreflect.MessageDescriptor {
-	return md_QueryGrantChangesResponse
+func (x *fastReflection_QueryAgentChangesResponse) Descriptor() protoreflect.MessageDescriptor {
+	return md_QueryAgentChangesResponse
 }
 
 // Type returns the message type, which encapsulates both Go and protobuf
 // type information. If the Go type information is not needed,
 // it is recommended that the message descriptor be used instead.
-func (x *fastReflection_QueryGrantChangesResponse) Type() protoreflect.MessageType {
-	return _fastReflection_QueryGrantChangesResponse_messageType
+func (x *fastReflection_QueryAgentChangesResponse) Type() protoreflect.MessageType {
+	return _fastReflection_QueryAgentChangesResponse_messageType
 }
 
 // New returns a newly allocated and mutable empty message.
-func (x *fastReflection_QueryGrantChangesResponse) New() protoreflect.Message {
-	return new(fastReflection_QueryGrantChangesResponse)
+func (x *fastReflection_QueryAgentChangesResponse) New() protoreflect.Message {
+	return new(fastReflection_QueryAgentChangesResponse)
 }
 
 // Interface unwraps the message reflection interface and
 // returns the underlying ProtoMessage interface.
-func (x *fastReflection_QueryGrantChangesResponse) Interface() protoreflect.ProtoMessage {
-	return (*QueryGrantChangesResponse)(x)
+func (x *fastReflection_QueryAgentChangesResponse) Interface() protoreflect.ProtoMessage {
+	return (*QueryAgentChangesResponse)(x)
 }
 
 // Range iterates over every populated field in an undefined order,
@@ -24693,16 +24693,16 @@ func (x *fastReflection_QueryGrantChangesResponse) Interface() protoreflect.Prot
 // Range returns immediately if f returns false.
 // While iterating, mutating operations may only be performed
 // on the current field descriptor.
-func (x *fastReflection_QueryGrantChangesResponse) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
+func (x *fastReflection_QueryAgentChangesResponse) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
 	if x.Used != uint32(0) {
 		value := protoreflect.ValueOfUint32(x.Used)
-		if !f(fd_QueryGrantChangesResponse_used, value) {
+		if !f(fd_QueryAgentChangesResponse_used, value) {
 			return
 		}
 	}
 	if x.Limit != uint32(0) {
 		value := protoreflect.ValueOfUint32(x.Limit)
-		if !f(fd_QueryGrantChangesResponse_limit, value) {
+		if !f(fd_QueryAgentChangesResponse_limit, value) {
 			return
 		}
 	}
@@ -24719,17 +24719,17 @@ func (x *fastReflection_QueryGrantChangesResponse) Range(f func(protoreflect.Fie
 // In other cases (aside from the nullable cases above),
 // a proto3 scalar field is populated if it contains a non-zero value, and
 // a repeated field is populated if it is non-empty.
-func (x *fastReflection_QueryGrantChangesResponse) Has(fd protoreflect.FieldDescriptor) bool {
+func (x *fastReflection_QueryAgentChangesResponse) Has(fd protoreflect.FieldDescriptor) bool {
 	switch fd.FullName() {
-	case "distro.v2.QueryGrantChangesResponse.used":
+	case "distro.v2.QueryAgentChangesResponse.used":
 		return x.Used != uint32(0)
-	case "distro.v2.QueryGrantChangesResponse.limit":
+	case "distro.v2.QueryAgentChangesResponse.limit":
 		return x.Limit != uint32(0)
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryGrantChangesResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryAgentChangesResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.QueryGrantChangesResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.QueryAgentChangesResponse does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -24739,17 +24739,17 @@ func (x *fastReflection_QueryGrantChangesResponse) Has(fd protoreflect.FieldDesc
 // associated with the given field number.
 //
 // Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_QueryGrantChangesResponse) Clear(fd protoreflect.FieldDescriptor) {
+func (x *fastReflection_QueryAgentChangesResponse) Clear(fd protoreflect.FieldDescriptor) {
 	switch fd.FullName() {
-	case "distro.v2.QueryGrantChangesResponse.used":
+	case "distro.v2.QueryAgentChangesResponse.used":
 		x.Used = uint32(0)
-	case "distro.v2.QueryGrantChangesResponse.limit":
+	case "distro.v2.QueryAgentChangesResponse.limit":
 		x.Limit = uint32(0)
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryGrantChangesResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryAgentChangesResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.QueryGrantChangesResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.QueryAgentChangesResponse does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -24759,19 +24759,19 @@ func (x *fastReflection_QueryGrantChangesResponse) Clear(fd protoreflect.FieldDe
 // the default value of a bytes scalar is guaranteed to be a copy.
 // For unpopulated composite types, it returns an empty, read-only view
 // of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_QueryGrantChangesResponse) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_QueryAgentChangesResponse) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
 	switch descriptor.FullName() {
-	case "distro.v2.QueryGrantChangesResponse.used":
+	case "distro.v2.QueryAgentChangesResponse.used":
 		value := x.Used
 		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.QueryGrantChangesResponse.limit":
+	case "distro.v2.QueryAgentChangesResponse.limit":
 		value := x.Limit
 		return protoreflect.ValueOfUint32(value)
 	default:
 		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryGrantChangesResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryAgentChangesResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.QueryGrantChangesResponse does not contain field %s", descriptor.FullName()))
+		panic(fmt.Errorf("message distro.v2.QueryAgentChangesResponse does not contain field %s", descriptor.FullName()))
 	}
 }
 
@@ -24785,17 +24785,17 @@ func (x *fastReflection_QueryGrantChangesResponse) Get(descriptor protoreflect.F
 // empty, read-only value, then it panics.
 //
 // Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_QueryGrantChangesResponse) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
+func (x *fastReflection_QueryAgentChangesResponse) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
 	switch fd.FullName() {
-	case "distro.v2.QueryGrantChangesResponse.used":
+	case "distro.v2.QueryAgentChangesResponse.used":
 		x.Used = uint32(value.Uint())
-	case "distro.v2.QueryGrantChangesResponse.limit":
+	case "distro.v2.QueryAgentChangesResponse.limit":
 		x.Limit = uint32(value.Uint())
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryGrantChangesResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryAgentChangesResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.QueryGrantChangesResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.QueryAgentChangesResponse does not contain field %s", fd.FullName()))
 	}
 }
 
@@ -24809,44 +24809,44 @@ func (x *fastReflection_QueryGrantChangesResponse) Set(fd protoreflect.FieldDesc
 // It panics if the field does not contain a composite type.
 //
 // Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_QueryGrantChangesResponse) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_QueryAgentChangesResponse) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
-	case "distro.v2.QueryGrantChangesResponse.used":
-		panic(fmt.Errorf("field used of message distro.v2.QueryGrantChangesResponse is not mutable"))
-	case "distro.v2.QueryGrantChangesResponse.limit":
-		panic(fmt.Errorf("field limit of message distro.v2.QueryGrantChangesResponse is not mutable"))
+	case "distro.v2.QueryAgentChangesResponse.used":
+		panic(fmt.Errorf("field used of message distro.v2.QueryAgentChangesResponse is not mutable"))
+	case "distro.v2.QueryAgentChangesResponse.limit":
+		panic(fmt.Errorf("field limit of message distro.v2.QueryAgentChangesResponse is not mutable"))
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryGrantChangesResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryAgentChangesResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.QueryGrantChangesResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.QueryAgentChangesResponse does not contain field %s", fd.FullName()))
 	}
 }
 
 // NewField returns a new value that is assignable to the field
 // for the given descriptor. For scalars, this returns the default value.
 // For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_QueryGrantChangesResponse) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
+func (x *fastReflection_QueryAgentChangesResponse) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
-	case "distro.v2.QueryGrantChangesResponse.used":
+	case "distro.v2.QueryAgentChangesResponse.used":
 		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.QueryGrantChangesResponse.limit":
+	case "distro.v2.QueryAgentChangesResponse.limit":
 		return protoreflect.ValueOfUint32(uint32(0))
 	default:
 		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryGrantChangesResponse"))
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.QueryAgentChangesResponse"))
 		}
-		panic(fmt.Errorf("message distro.v2.QueryGrantChangesResponse does not contain field %s", fd.FullName()))
+		panic(fmt.Errorf("message distro.v2.QueryAgentChangesResponse does not contain field %s", fd.FullName()))
 	}
 }
 
 // WhichOneof reports which field within the oneof is populated,
 // returning nil if none are populated.
 // It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_QueryGrantChangesResponse) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
+func (x *fastReflection_QueryAgentChangesResponse) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
 	switch d.FullName() {
 	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.QueryGrantChangesResponse", d.FullName()))
+		panic(fmt.Errorf("%s is not a oneof field in distro.v2.QueryAgentChangesResponse", d.FullName()))
 	}
 	panic("unreachable")
 }
@@ -24854,7 +24854,7 @@ func (x *fastReflection_QueryGrantChangesResponse) WhichOneof(d protoreflect.One
 // GetUnknown retrieves the entire list of unknown fields.
 // The caller may only mutate the contents of the RawFields
 // if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_QueryGrantChangesResponse) GetUnknown() protoreflect.RawFields {
+func (x *fastReflection_QueryAgentChangesResponse) GetUnknown() protoreflect.RawFields {
 	return x.unknownFields
 }
 
@@ -24865,7 +24865,7 @@ func (x *fastReflection_QueryGrantChangesResponse) GetUnknown() protoreflect.Raw
 // An empty RawFields may be passed to clear the fields.
 //
 // SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_QueryGrantChangesResponse) SetUnknown(fields protoreflect.RawFields) {
+func (x *fastReflection_QueryAgentChangesResponse) SetUnknown(fields protoreflect.RawFields) {
 	x.unknownFields = fields
 }
 
@@ -24877,7 +24877,7 @@ func (x *fastReflection_QueryGrantChangesResponse) SetUnknown(fields protoreflec
 // message type, but the details are implementation dependent.
 // Validity is not part of the protobuf data model, and may not
 // be preserved in marshaling or other operations.
-func (x *fastReflection_QueryGrantChangesResponse) IsValid() bool {
+func (x *fastReflection_QueryAgentChangesResponse) IsValid() bool {
 	return x != nil
 }
 
@@ -24887,9 +24887,9 @@ func (x *fastReflection_QueryGrantChangesResponse) IsValid() bool {
 // The returned methods type is identical to
 // "google.golang.org/protobuf/runtime/protoiface".Methods.
 // Consult the protoiface package documentation for details.
-func (x *fastReflection_QueryGrantChangesResponse) ProtoMethods() *protoiface.Methods {
+func (x *fastReflection_QueryAgentChangesResponse) ProtoMethods() *protoiface.Methods {
 	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*QueryGrantChangesResponse)
+		x := input.Message.Interface().(*QueryAgentChangesResponse)
 		if x == nil {
 			return protoiface.SizeOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -24917,7 +24917,7 @@ func (x *fastReflection_QueryGrantChangesResponse) ProtoMethods() *protoiface.Me
 	}
 
 	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*QueryGrantChangesResponse)
+		x := input.Message.Interface().(*QueryAgentChangesResponse)
 		if x == nil {
 			return protoiface.MarshalOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -24957,7 +24957,7 @@ func (x *fastReflection_QueryGrantChangesResponse) ProtoMethods() *protoiface.Me
 		}, nil
 	}
 	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*QueryGrantChangesResponse)
+		x := input.Message.Interface().(*QueryAgentChangesResponse)
 		if x == nil {
 			return protoiface.UnmarshalOutput{
 				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -24989,10 +24989,10 @@ func (x *fastReflection_QueryGrantChangesResponse) ProtoMethods() *protoiface.Me
 			fieldNum := int32(wire >> 3)
 			wireType := int(wire & 0x7)
 			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: QueryGrantChangesResponse: wiretype end group for non-group")
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: QueryAgentChangesResponse: wiretype end group for non-group")
 			}
 			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: QueryGrantChangesResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: QueryAgentChangesResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 			}
 			switch fieldNum {
 			case 1:
@@ -41257,7 +41257,7 @@ type QueryVotingAgentResponse struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// voting_agent is the agent's grant.
+	// voting_agent is the voting agent and its operator.
 	VotingAgent *VotingAgent `protobuf:"bytes,1,opt,name=voting_agent,json=votingAgent,proto3" json:"voting_agent,omitempty"`
 }
 
@@ -41340,7 +41340,7 @@ type QueryVotingAgentsResponse struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// voting_agents are the operator's grants, in agent address order.
+	// voting_agents are the operator's voting agents, in agent address order.
 	VotingAgents []*VotingAgent `protobuf:"bytes,1,rep,name=voting_agents,json=votingAgents,proto3" json:"voting_agents,omitempty"`
 	// pagination is the page response.
 	Pagination *v1beta1.PageResponse `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
@@ -41380,8 +41380,8 @@ func (x *QueryVotingAgentsResponse) GetPagination() *v1beta1.PageResponse {
 	return nil
 }
 
-// QueryGrantChangesRequest is the request type for Query/GrantChanges.
-type QueryGrantChangesRequest struct {
+// QueryAgentChangesRequest is the request type for Query/AgentChanges.
+type QueryAgentChangesRequest struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
@@ -41390,8 +41390,8 @@ type QueryGrantChangesRequest struct {
 	Operator string `protobuf:"bytes,1,opt,name=operator,proto3" json:"operator,omitempty"`
 }
 
-func (x *QueryGrantChangesRequest) Reset() {
-	*x = QueryGrantChangesRequest{}
+func (x *QueryAgentChangesRequest) Reset() {
+	*x = QueryAgentChangesRequest{}
 	if protoimpl.UnsafeEnabled {
 		mi := &file_distro_v2_query_proto_msgTypes[50]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -41399,39 +41399,39 @@ func (x *QueryGrantChangesRequest) Reset() {
 	}
 }
 
-func (x *QueryGrantChangesRequest) String() string {
+func (x *QueryAgentChangesRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*QueryGrantChangesRequest) ProtoMessage() {}
+func (*QueryAgentChangesRequest) ProtoMessage() {}
 
-// Deprecated: Use QueryGrantChangesRequest.ProtoReflect.Descriptor instead.
-func (*QueryGrantChangesRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use QueryAgentChangesRequest.ProtoReflect.Descriptor instead.
+func (*QueryAgentChangesRequest) Descriptor() ([]byte, []int) {
 	return file_distro_v2_query_proto_rawDescGZIP(), []int{50}
 }
 
-func (x *QueryGrantChangesRequest) GetOperator() string {
+func (x *QueryAgentChangesRequest) GetOperator() string {
 	if x != nil {
 		return x.Operator
 	}
 	return ""
 }
 
-// QueryGrantChangesResponse is the response type for Query/GrantChanges.
-type QueryGrantChangesResponse struct {
+// QueryAgentChangesResponse is the response type for Query/AgentChanges.
+type QueryAgentChangesResponse struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// used is the authorise and revoke messages counted on the UTC day of the
+	// used is the authorize and revoke messages counted on the UTC day of the
 	// queried block: 0 when the last was counted on an earlier day.
 	Used uint32 `protobuf:"varint,1,opt,name=used,proto3" json:"used,omitempty"`
 	// limit is voting.agents.max_changes_per_day.
 	Limit uint32 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
 }
 
-func (x *QueryGrantChangesResponse) Reset() {
-	*x = QueryGrantChangesResponse{}
+func (x *QueryAgentChangesResponse) Reset() {
+	*x = QueryAgentChangesResponse{}
 	if protoimpl.UnsafeEnabled {
 		mi := &file_distro_v2_query_proto_msgTypes[51]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -41439,25 +41439,25 @@ func (x *QueryGrantChangesResponse) Reset() {
 	}
 }
 
-func (x *QueryGrantChangesResponse) String() string {
+func (x *QueryAgentChangesResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*QueryGrantChangesResponse) ProtoMessage() {}
+func (*QueryAgentChangesResponse) ProtoMessage() {}
 
-// Deprecated: Use QueryGrantChangesResponse.ProtoReflect.Descriptor instead.
-func (*QueryGrantChangesResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use QueryAgentChangesResponse.ProtoReflect.Descriptor instead.
+func (*QueryAgentChangesResponse) Descriptor() ([]byte, []int) {
 	return file_distro_v2_query_proto_rawDescGZIP(), []int{51}
 }
 
-func (x *QueryGrantChangesResponse) GetUsed() uint32 {
+func (x *QueryAgentChangesResponse) GetUsed() uint32 {
 	if x != nil {
 		return x.Used
 	}
 	return 0
 }
 
-func (x *QueryGrantChangesResponse) GetLimit() uint32 {
+func (x *QueryAgentChangesResponse) GetLimit() uint32 {
 	if x != nil {
 		return x.Limit
 	}
@@ -41530,13 +41530,13 @@ type QueryVoteResponse struct {
 	// current_round is the distribution's round.
 	CurrentRound uint32 `protobuf:"varint,2,opt,name=current_round,json=currentRound,proto3" json:"current_round,omitempty"`
 	// counts is whether the vote would count at a tally now: it is from the
-	// distribution's current round, its agent holds a grant from the operator
-	// made no later than the vote, and the agent is an active node of the
-	// operator. A vote from an earlier round, or one whose node was
-	// deactivated, does not count. Nor does one whose agent was revoked and
-	// not authorised again, or authorised again in a later block than the
-	// vote's; an agent revoked and authorised again within the vote's own
-	// block holds a grant made at the vote's time, so its vote counts. The
+	// distribution's current round, its agent is a voting agent of the
+	// operator, authorized no later than the vote, and the agent is an active
+	// node of the operator. A vote from an earlier round, or one whose node
+	// was deactivated, does not count. Nor does one whose agent was revoked
+	// and not authorized again, or authorized again in a later block than the
+	// vote's; an agent revoked and authorized again within the vote's own
+	// block is authorized at the vote's time, so its vote counts. The
 	// record is kept all the same.
 	Counts bool `protobuf:"varint,3,opt,name=counts,proto3" json:"counts,omitempty"`
 }
@@ -43176,13 +43176,13 @@ var file_distro_v2_query_proto_rawDesc = []byte{
 	0x2e, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x62, 0x61, 0x73, 0x65, 0x2e, 0x71, 0x75, 0x65,
 	0x72, 0x79, 0x2e, 0x76, 0x31, 0x62, 0x65, 0x74, 0x61, 0x31, 0x2e, 0x50, 0x61, 0x67, 0x65, 0x52,
 	0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x52, 0x0a, 0x70, 0x61, 0x67, 0x69, 0x6e, 0x61, 0x74,
-	0x69, 0x6f, 0x6e, 0x22, 0x50, 0x0a, 0x18, 0x51, 0x75, 0x65, 0x72, 0x79, 0x47, 0x72, 0x61, 0x6e,
+	0x69, 0x6f, 0x6e, 0x22, 0x50, 0x0a, 0x18, 0x51, 0x75, 0x65, 0x72, 0x79, 0x41, 0x67, 0x65, 0x6e,
 	0x74, 0x43, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x73, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12,
 	0x34, 0x0a, 0x08, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x18, 0x01, 0x20, 0x01, 0x28,
 	0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64,
 	0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x08, 0x6f, 0x70, 0x65,
-	0x72, 0x61, 0x74, 0x6f, 0x72, 0x22, 0x45, 0x0a, 0x19, 0x51, 0x75, 0x65, 0x72, 0x79, 0x47, 0x72,
-	0x61, 0x6e, 0x74, 0x43, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e,
+	0x72, 0x61, 0x74, 0x6f, 0x72, 0x22, 0x45, 0x0a, 0x19, 0x51, 0x75, 0x65, 0x72, 0x79, 0x41, 0x67,
+	0x65, 0x6e, 0x74, 0x43, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e,
 	0x73, 0x65, 0x12, 0x12, 0x0a, 0x04, 0x75, 0x73, 0x65, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0d,
 	0x52, 0x04, 0x75, 0x73, 0x65, 0x64, 0x12, 0x14, 0x0a, 0x05, 0x6c, 0x69, 0x6d, 0x69, 0x74, 0x18,
 	0x02, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x05, 0x6c, 0x69, 0x6d, 0x69, 0x74, 0x22, 0x87, 0x01, 0x0a,
@@ -43622,16 +43622,16 @@ var file_distro_v2_query_proto_rawDesc = []byte{
 	0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f,
 	0x2f, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x73, 0x2f, 0x7b, 0x6f, 0x70, 0x65, 0x72,
 	0x61, 0x74, 0x6f, 0x72, 0x7d, 0x2f, 0x76, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x5f, 0x61, 0x67, 0x65,
-	0x6e, 0x74, 0x73, 0x12, 0x96, 0x01, 0x0a, 0x0c, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x43, 0x68, 0x61,
+	0x6e, 0x74, 0x73, 0x12, 0x96, 0x01, 0x0a, 0x0c, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x43, 0x68, 0x61,
 	0x6e, 0x67, 0x65, 0x73, 0x12, 0x23, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32,
-	0x2e, 0x51, 0x75, 0x65, 0x72, 0x79, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x43, 0x68, 0x61, 0x6e, 0x67,
+	0x2e, 0x51, 0x75, 0x65, 0x72, 0x79, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x43, 0x68, 0x61, 0x6e, 0x67,
 	0x65, 0x73, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x24, 0x2e, 0x64, 0x69, 0x73, 0x74,
-	0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x51, 0x75, 0x65, 0x72, 0x79, 0x47, 0x72, 0x61, 0x6e, 0x74,
+	0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x51, 0x75, 0x65, 0x72, 0x79, 0x41, 0x67, 0x65, 0x6e, 0x74,
 	0x43, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x22,
 	0x3b, 0x82, 0xd3, 0xe4, 0x93, 0x02, 0x35, 0x12, 0x33, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61,
 	0x62, 0x73, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74,
-	0x6f, 0x72, 0x73, 0x2f, 0x7b, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x7d, 0x2f, 0x67,
-	0x72, 0x61, 0x6e, 0x74, 0x5f, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x73, 0x12, 0x86, 0x01, 0x0a,
+	0x6f, 0x72, 0x73, 0x2f, 0x7b, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x7d, 0x2f, 0x61,
+	0x67, 0x65, 0x6e, 0x74, 0x5f, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x73, 0x12, 0x86, 0x01, 0x0a,
 	0x04, 0x56, 0x6f, 0x74, 0x65, 0x12, 0x1b, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76,
 	0x32, 0x2e, 0x51, 0x75, 0x65, 0x72, 0x79, 0x56, 0x6f, 0x74, 0x65, 0x52, 0x65, 0x71, 0x75, 0x65,
 	0x73, 0x74, 0x1a, 0x1c, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x51,
@@ -43821,8 +43821,8 @@ var file_distro_v2_query_proto_goTypes = []interface{}{
 	(*QueryVotingAgentResponse)(nil),            // 47: distro.v2.QueryVotingAgentResponse
 	(*QueryVotingAgentsRequest)(nil),            // 48: distro.v2.QueryVotingAgentsRequest
 	(*QueryVotingAgentsResponse)(nil),           // 49: distro.v2.QueryVotingAgentsResponse
-	(*QueryGrantChangesRequest)(nil),            // 50: distro.v2.QueryGrantChangesRequest
-	(*QueryGrantChangesResponse)(nil),           // 51: distro.v2.QueryGrantChangesResponse
+	(*QueryAgentChangesRequest)(nil),            // 50: distro.v2.QueryAgentChangesRequest
+	(*QueryAgentChangesResponse)(nil),           // 51: distro.v2.QueryAgentChangesResponse
 	(*QueryVoteRequest)(nil),                    // 52: distro.v2.QueryVoteRequest
 	(*QueryVoteResponse)(nil),                   // 53: distro.v2.QueryVoteResponse
 	(*QueryVotesRequest)(nil),                   // 54: distro.v2.QueryVotesRequest
@@ -43972,7 +43972,7 @@ var file_distro_v2_query_proto_depIdxs = []int32{
 	44,  // 93: distro.v2.Query.VotingDistributions:input_type -> distro.v2.QueryVotingDistributionsRequest
 	46,  // 94: distro.v2.Query.VotingAgent:input_type -> distro.v2.QueryVotingAgentRequest
 	48,  // 95: distro.v2.Query.VotingAgents:input_type -> distro.v2.QueryVotingAgentsRequest
-	50,  // 96: distro.v2.Query.GrantChanges:input_type -> distro.v2.QueryGrantChangesRequest
+	50,  // 96: distro.v2.Query.AgentChanges:input_type -> distro.v2.QueryAgentChangesRequest
 	52,  // 97: distro.v2.Query.Vote:input_type -> distro.v2.QueryVoteRequest
 	54,  // 98: distro.v2.Query.Votes:input_type -> distro.v2.QueryVotesRequest
 	56,  // 99: distro.v2.Query.VotedRoots:input_type -> distro.v2.QueryVotedRootsRequest
@@ -44009,7 +44009,7 @@ var file_distro_v2_query_proto_depIdxs = []int32{
 	45,  // 130: distro.v2.Query.VotingDistributions:output_type -> distro.v2.QueryVotingDistributionsResponse
 	47,  // 131: distro.v2.Query.VotingAgent:output_type -> distro.v2.QueryVotingAgentResponse
 	49,  // 132: distro.v2.Query.VotingAgents:output_type -> distro.v2.QueryVotingAgentsResponse
-	51,  // 133: distro.v2.Query.GrantChanges:output_type -> distro.v2.QueryGrantChangesResponse
+	51,  // 133: distro.v2.Query.AgentChanges:output_type -> distro.v2.QueryAgentChangesResponse
 	53,  // 134: distro.v2.Query.Vote:output_type -> distro.v2.QueryVoteResponse
 	55,  // 135: distro.v2.Query.Votes:output_type -> distro.v2.QueryVotesResponse
 	57,  // 136: distro.v2.Query.VotedRoots:output_type -> distro.v2.QueryVotedRootsResponse
@@ -44643,7 +44643,7 @@ func file_distro_v2_query_proto_init() {
 			}
 		}
 		file_distro_v2_query_proto_msgTypes[50].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*QueryGrantChangesRequest); i {
+			switch v := v.(*QueryAgentChangesRequest); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -44655,7 +44655,7 @@ func file_distro_v2_query_proto_init() {
 			}
 		}
 		file_distro_v2_query_proto_msgTypes[51].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*QueryGrantChangesResponse); i {
+			switch v := v.(*QueryAgentChangesResponse); i {
 			case 0:
 				return &v.state
 			case 1:

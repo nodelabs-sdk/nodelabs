@@ -99,7 +99,7 @@ func (k Keeper) createDistribution(ctx context.Context, typeID string, day uint3
 		Day:              day,
 		Status:           types.StatusWaiting,
 		Round:            0,
-		Summary:          types.Summary{TotalAmount: sdkmath.ZeroInt()},
+		Summary:          types.DistributionSummary{RewardTotal: sdkmath.ZeroInt()},
 		Allocation:       alloc,
 		RewardTypeLimits: limitAmounts,
 		AmountClaimed:    sdkmath.ZeroInt(),
@@ -485,7 +485,7 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 		}
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeFinalizationBlocked, append(distributionAttrs(*d),
 			sdk.NewAttribute(types.AttributeKeyReason, strings.Join(reasons, ",")),
-			sdk.NewAttribute(types.AttributeKeyTotalAmount, d.Summary.TotalAmount.String()),
+			sdk.NewAttribute(types.AttributeKeyRewardTotal, d.Summary.RewardTotal.String()),
 			sdk.NewAttribute(types.AttributeKeyAllocation, d.Allocation.String()),
 			sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(round.ApprovedRoot)),
 			sdk.NewAttribute(types.AttributeKeySummaryRoot, hex.EncodeToString(d.SummaryRoot)),
@@ -523,7 +523,7 @@ func finalizationFaults(d types.Distribution, round types.DistributionRound, rou
 	} else if !types.JoinsTo(d.SummaryRoot, d.RewardsRoot, round.ApprovedRoot) {
 		reasons = append(reasons, types.BlockedApprovedRootMismatch)
 	}
-	if d.Summary.TotalAmount.IsNil() || d.Allocation.IsNil() || d.Summary.TotalAmount.GT(d.Allocation) {
+	if d.Summary.RewardTotal.IsNil() || d.Allocation.IsNil() || d.Summary.RewardTotal.GT(d.Allocation) {
 		reasons = append(reasons, types.BlockedAllocationExceeded)
 	}
 	return reasons
@@ -549,7 +549,7 @@ func (k Keeper) finalize(ctx context.Context, d *types.Distribution) error {
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionFinalized, append(distributionAttrs(*d),
 		sdk.NewAttribute(types.AttributeKeyRewardCount, strconv.FormatUint(d.Summary.RewardCount, 10)),
-		sdk.NewAttribute(types.AttributeKeyTotalAmount, d.Summary.TotalAmount.String()))...))
+		sdk.NewAttribute(types.AttributeKeyRewardTotal, d.Summary.RewardTotal.String()))...))
 	if closed {
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionClosed, append(distributionAttrs(*d),
 			sdk.NewAttribute(types.AttributeKeyRewardCount, "0"))...))

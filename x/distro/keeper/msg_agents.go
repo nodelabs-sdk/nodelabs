@@ -14,17 +14,18 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// Voting agents (D-16, D-17). An operator authorises its own active nodes
+// Voting agents (D-16, D-17). An operator authorizes its own active nodes
 // in x/network to vote for it, up to voting.agents.max_per_operator agents.
 // A validator votes through nodes activated under its own operator account,
 // which x/network activates only for a licensed account, so a validator's
 // voting account needs a license.
 //
-// A grant is one record per agent (VotingAgents), indexed by operator
-// (AgentsByOperator); a revoke deletes it. A deactivated node keeps its
-// grant, which still counts toward its operator's limit until revoked.
+// A voting agent is one record per agent (VotingAgents), indexed by
+// operator (AgentsByOperator); a revoke deletes it. A deactivated node stays
+// a voting agent, and still counts toward its operator's limit until
+// revoked.
 //
-// Every authorisation and revocation counts against the operator's
+// Every authorization and revocation counts against the operator's
 // voting.agents.max_changes_per_day, counted per UTC day (D-142). The
 // messages pay a fee on nodelabsd (P-22); a network may make them
 // fee-exempt (D-143, types.OptionalFeeExemptMessages). A zero-fee one is
@@ -40,10 +41,10 @@ func (k Keeper) requireNetwork() error {
 	return nil
 }
 
-// checkAuthorize makes the checks of an authorisation that admission and
+// checkAuthorize makes the checks of an authorization that admission and
 // the handler share: the agent is active in x/network under the operator
-// (ErrNodeNotActive, ErrNodeNotOwned), holds no grant from any operator
-// (ErrAgentAlreadyAuthorized), and the operator has fewer than
+// (ErrNodeNotActive, ErrNodeNotOwned), is not already a voting agent of any
+// operator (ErrAgentAlreadyAuthorized), and the operator has fewer than
 // voting.agents.max_per_operator agents (ErrTooManyVotingAgents). The
 // message must have passed ValidateBasic.
 func (k Keeper) checkAuthorize(ctx context.Context, msg *types.MsgAuthorizeVotingAgent, params types.Params) error {
@@ -80,54 +81,54 @@ func (k Keeper) checkAuthorize(ctx context.Context, msg *types.MsgAuthorizeVotin
 }
 
 // checkRevoke makes the checks of a revocation that admission and the
-// handler share, and returns the grant: the agent holds a grant
-// (ErrGrantNotFound) from the signer (ErrNotGrantOwner).
+// handler share, and returns the voting agent: the agent is a voting agent
+// (ErrVotingAgentNotFound) of the signer (ErrNotVotingAgentOperator).
 func (k Keeper) checkRevoke(ctx context.Context, msg *types.MsgRevokeVotingAgent) (types.VotingAgent, error) {
 	g, err := k.VotingAgents.Get(ctx, msg.Agent)
 	if errors.Is(err, collections.ErrNotFound) {
-		return g, types.ErrGrantNotFound.Wrapf("agent %s holds no grant", msg.Agent)
+		return g, types.ErrVotingAgentNotFound.Wrapf("agent %s is not a voting agent", msg.Agent)
 	}
 	if err != nil {
 		return g, err
 	}
 	if g.Operator != msg.Operator {
-		return g, types.ErrNotGrantOwner.Wrapf("agent %s's grant belongs to %s", msg.Agent, g.Operator)
+		return g, types.ErrNotVotingAgentOperator.Wrapf("agent %s is a voting agent of %s", msg.Agent, g.Operator)
 	}
 	return g, nil
 }
 
-// useGrantChange counts one authorisation or revocation against the
+// useAgentChange counts one authorization or revocation against the
 // operator's daily limit, voting.agents.max_changes_per_day: refused with
-// ErrGrantQuotaExceeded once the operator has made that many on the UTC day
+// ErrVotingAgentChangeLimit once the operator has made that many on the UTC day
 // of the block. The count starts again on the next UTC day.
 //
 // It emits no event: the Technical reference's event catalogue lists none
-// for the counter. The count is read by query (grant-changes,
-// Query/GrantChanges) and is implied by the events: every authorisation or
+// for the counter. The count is read by query (agent-changes,
+// Query/AgentChanges) and is implied by the events: every authorization or
 // revocation that succeeds used one change and emits
 // EventVotingAgentAuthorized or EventVotingAgentRevoked. A paid message
 // that fails in its handler reverts its count with the rest of its writes.
 // The one silent case is a zero-fee message that passes admission
 // (AdmitFeeExempt) and then fails in its handler: admission's count stays,
 // and no event says so.
-func (k Keeper) useGrantChange(ctx context.Context, operator string, params types.Params) error {
+func (k Keeper) useAgentChange(ctx context.Context, operator string, params types.Params) error {
 	now := sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
-	c, err := k.GrantChangeCounters.Get(ctx, operator)
+	c, err := k.AgentChangeCounters.Get(ctx, operator)
 	if err != nil && !errors.Is(err, collections.ErrNotFound) {
 		return err
 	}
 	used := counter.Current(uint64(c.Count), c.LastTime, now)
 	limit := params.Voting.Agents.MaxChangesPerDay
 	if used >= uint64(limit) {
-		return types.ErrGrantQuotaExceeded.Wrapf("operator %s has made %d voting agent changes today, the most allowed", operator, limit)
+		return types.ErrVotingAgentChangeLimit.Wrapf("operator %s has made %d voting agent changes today, the most allowed", operator, limit)
 	}
-	return k.GrantChangeCounters.Set(ctx, operator, types.DailyCounter{Count: uint32(used) + 1, LastTime: now})
+	return k.AgentChangeCounters.Set(ctx, operator, types.DailyCounter{Count: uint32(used) + 1, LastTime: now})
 }
 
-// grantChangesUsed returns the operator's changes counted on the UTC day of
+// agentChangesUsed returns the operator's changes counted on the UTC day of
 // the block.
-func (k Keeper) grantChangesUsed(ctx context.Context, operator string) (uint32, error) {
-	c, err := k.GrantChangeCounters.Get(ctx, operator)
+func (k Keeper) agentChangesUsed(ctx context.Context, operator string) (uint32, error) {
+	c, err := k.AgentChangeCounters.Get(ctx, operator)
 	if errors.Is(err, collections.ErrNotFound) {
 		return 0, nil
 	}
@@ -137,11 +138,11 @@ func (k Keeper) grantChangesUsed(ctx context.Context, operator string) (uint32, 
 	return uint32(counter.Current(uint64(c.Count), c.LastTime, sdk.UnwrapSDKContext(ctx).BlockTime())), nil
 }
 
-// AuthorizeVotingAgent grants one of the operator's active nodes the right
-// to vote for it, after checkAuthorize. A paid message is counted against
-// the daily limit here; a zero-fee one was counted at admission. An agent
-// can be authorised again after a revoke: a new grant made in a later block
-// than a vote is later than it, so that vote does not count again (P-20;
+// AuthorizeVotingAgent authorizes one of the operator's active nodes to vote
+// for it, after checkAuthorize. A paid message is counted against the daily
+// limit here; a zero-fee one was counted at admission. An agent can be
+// authorized again after a revoke: an authorization in a later block than a
+// vote is later than it, so that vote does not count again (P-20;
 // within the vote's own block it does, agentStanding.counts).
 func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuthorizeVotingAgent) (*types.MsgAuthorizeVotingAgentResponse, error) {
 	if err := msg.ValidateBasic(); err != nil {
@@ -156,14 +157,14 @@ func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuth
 		return nil, err
 	}
 	if !feeexempt.Admitted(ctx) {
-		if err := k.useGrantChange(ctx, msg.Operator, params); err != nil {
+		if err := k.useAgentChange(ctx, msg.Operator, params); err != nil {
 			return nil, err
 		}
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	g := types.VotingAgent{
 		Agent: msg.Agent, Operator: msg.Operator,
-		GrantedHeight: sdkCtx.BlockHeight(), GrantedTime: sdkCtx.BlockTime().UTC(),
+		AuthorizedHeight: sdkCtx.BlockHeight(), AuthorizedTime: sdkCtx.BlockTime().UTC(),
 	}
 	if err := k.setVotingAgent(ctx, g); err != nil {
 		return nil, err
@@ -172,10 +173,10 @@ func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuth
 	return &types.MsgAuthorizeVotingAgentResponse{}, nil
 }
 
-// RevokeVotingAgent deletes the operator's grant to an agent, after
+// RevokeVotingAgent removes one of the operator's voting agents, after
 // checkRevoke, counting a paid message against the daily limit as
-// authorising does. A vote the agent already cast is kept but no longer
-// counts, even if the agent is authorised again in a later block (P-20;
+// authorizing does. A vote the agent already cast is kept but no longer
+// counts, even if the agent is authorized again in a later block (P-20;
 // within the vote's own block it counts again, agentStanding.counts).
 func (ms msgServer) RevokeVotingAgent(ctx context.Context, msg *types.MsgRevokeVotingAgent) (*types.MsgRevokeVotingAgentResponse, error) {
 	if err := msg.ValidateBasic(); err != nil {
@@ -191,7 +192,7 @@ func (ms msgServer) RevokeVotingAgent(ctx context.Context, msg *types.MsgRevokeV
 		if err != nil {
 			return nil, err
 		}
-		if err := k.useGrantChange(ctx, msg.Operator, params); err != nil {
+		if err := k.useAgentChange(ctx, msg.Operator, params); err != nil {
 			return nil, err
 		}
 	}
@@ -205,7 +206,7 @@ func (ms msgServer) RevokeVotingAgent(ctx context.Context, msg *types.MsgRevokeV
 	return &types.MsgRevokeVotingAgentResponse{}, nil
 }
 
-// setVotingAgent writes a grant and its index. Authorisation and genesis
+// setVotingAgent writes a voting agent and its index. Authorization and genesis
 // import both use it.
 func (k Keeper) setVotingAgent(ctx context.Context, g types.VotingAgent) error {
 	if err := k.VotingAgents.Set(ctx, g.Agent, g); err != nil {

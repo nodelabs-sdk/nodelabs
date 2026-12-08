@@ -3,7 +3,7 @@
 
 This is a second implementation of the Distro V2 tree and leaf format, written
 from the format's description only: RFC 6962 section 2.1 for the trees and
-proofs, and the Distro V2 Technical reference section 13 for the leaves.
+proofs, and the Distro Module Tree Format document for the leaves.
 It uses nothing but the Python standard library (hashlib), and no code from
 the nodelabs repository or from CometBFT, so a vector that both this script
 and x/distro/merkle accept was produced the same way by two implementations.
@@ -31,7 +31,7 @@ def sha256(*parts):
     return h.digest()
 
 
-# --- 32-byte field encoding (Technical reference 13.2) -----------------------------
+# --- 32-byte field encoding (Tree Format section 3) --------------------------
 
 class Rejected(Exception):
     """An input the format does not allow."""
@@ -105,7 +105,7 @@ def encode_field(kind, value):
     raise ValueError("unknown kind " + kind)
 
 
-# --- Leaves (Technical reference 13.3, 13.4) ----------------------------------------
+# --- Leaves (Tree Format sections 4 and 5) -----------------------------------
 
 LEAF_REWARD, LEAF_SUMMARY, FORMAT_VERSION = 1, 2, 1
 
@@ -139,32 +139,35 @@ def reward_leaf(inp, raw_recipient=False):
 
 
 def totals_hash(totals):
-    """SHA-256 over (reward type ID || uint256 amount) pairs, sorted by the
-    32-byte reward type ID as unsigned bytes, strictly ascending; zeros when
-    there are none; a repeated reward type is rejected."""
+    """SHA-256 of one 64-byte pair per reward type, SHA-256(UTF-8 reward type
+    ID) || uint256 amount, concatenated in ascending byte order of the reward
+    type ID strings (their UTF-8 bytes); zeros when there are none; a
+    repeated reward type is rejected."""
     if not totals:
         return b"\x00" * WORD
-    pairs = sorted((id_word(t["reward_type"]), uint256(int(t["amount"], 10))) for t in totals)
-    for a, b in zip(pairs, pairs[1:]):
+    # Python compares bytes objects as unsigned bytes, a prefix first.
+    keyed = sorted((t["reward_type"].encode("utf-8"), int(t["amount"], 10)) for t in totals)
+    for a, b in zip(keyed, keyed[1:]):
         if a[0] == b[0]:
             raise Rejected("duplicate_reward_type")
-    return sha256(b"".join(i + a for i, a in pairs))
+    return sha256(b"".join(sha256(raw) + uint256(amount) for raw, amount in keyed))
 
 
 def summary_leaf(inp):
+    # The distribution summary leaf, at offsets 0, 32, ..., 352.
     fields = [
-        leaf_type_word(LEAF_SUMMARY, FORMAT_VERSION),
-        id_word(inp["chain_id"]),
-        id_word(inp["distribution_type"]),
-        uint256(inp["day"]),
-        uint256(inp["reward_count"]),
-        uint256(inp["extra_leaf_count"]),
-        uint256(int(inp["total_amount"], 10)),
-        totals_hash(inp.get("reward_type_totals") or []),
-        uint256(inp["algorithm_version"]),
-        uint256(inp["snapshot_height"]),
-        bytes32_word(bytes.fromhex(inp["input_hash"])),
-        denom_word(inp["reward_denom"]),
+        leaf_type_word(LEAF_SUMMARY, FORMAT_VERSION),        # 0
+        id_word(inp["chain_id"]),                             # 32
+        id_word(inp["distribution_type"]),                    # 64
+        uint256(inp["day"]),                                  # 96
+        uint256(inp["reward_count"]),                         # 128
+        denom_word(inp["reward_denom"]),                      # 160
+        uint256(int(inp["reward_total"], 10)),                # 192
+        totals_hash(inp.get("reward_type_totals") or []),     # 224
+        uint256(inp["algorithm_version"]),                    # 256
+        uint256(inp["snapshot_height"]),                      # 288
+        bytes32_word(bytes.fromhex(inp["source_data_hash"])),  # 320
+        uint256(inp["summary_leaf_count"]),                   # 352
     ]
     out = b"".join(fields)
     assert len(out) == 384
@@ -324,7 +327,9 @@ def run(v):
 
     for d in v["distributions"]:
         summary = summary_leaf(d["summary"])
-        sleaves = [summary] + [bytes.fromhex(x) for x in d["extra_leaves"]]
+        sleaves = [summary] + [bytes.fromhex(x) for x in d["further_summary_leaves"]]
+        c.check("distributions", d["name"] + " summary leaf count",
+                d["summary"]["summary_leaf_count"] == len(sleaves))
         sroot = mth(sleaves)
         rleaves = [reward_leaf(r) for r in d["reward_leaves"]]
         rroot = mth(rleaves)
@@ -333,8 +338,9 @@ def run(v):
         c.check("distributions", d["name"] + " root", H(join(sroot, rroot)) == d["expected_root"])
         c.check("distributions", d["name"] + " summary aunts",
                 [H(a) for a in path(0, sleaves)] == d["summary_aunts"])
-        # The vote check: summary leaf at position 0 of 1 + extra_leaf_count.
-        total = 1 + d["summary"]["extra_leaf_count"]
+        # The vote check: summary leaf at position 0 of summary_leaf_count
+        # leaves, which counts the summary leaf itself.
+        total = d["summary"]["summary_leaf_count"]
         got = root_from_path(0, total, leaf_hash(summary), [bytes.fromhex(a) for a in d["summary_aunts"]])
         c.check("distributions", d["name"] + " vote check",
                 H(join(got, rroot)) == d["expected_root"])

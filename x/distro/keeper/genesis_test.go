@@ -280,12 +280,12 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		}, `reward-type limit "x" names 33 reward types, more than 32`},
 
 		// Fields only a later stage sets.
-		"summary reward_count":      {func(gs *types.GenesisState) { gs.Distributions[0].Summary.RewardCount = 1 }, "carries summary fields"},
-		"summary extra_leaf_count":  {func(gs *types.GenesisState) { gs.Distributions[0].Summary.ExtraLeafCount = 1 }, "carries summary fields"},
-		"summary total_amount":      {func(gs *types.GenesisState) { gs.Distributions[0].Summary.TotalAmount = math.OneInt() }, "carries summary fields"},
-		"summary algorithm_version": {func(gs *types.GenesisState) { gs.Distributions[0].Summary.AlgorithmVersion = 1 }, "carries summary fields"},
-		"summary snapshot_height":   {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SnapshotHeight = 1 }, "carries summary fields"},
-		"summary input_hash":        {func(gs *types.GenesisState) { gs.Distributions[0].Summary.InputHash = []byte{1} }, "carries summary fields"},
+		"summary reward_count":       {func(gs *types.GenesisState) { gs.Distributions[0].Summary.RewardCount = 1 }, "carries summary fields"},
+		"summary summary_leaf_count": {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SummaryLeafCount = 1 }, "carries summary fields"},
+		"summary reward_total":       {func(gs *types.GenesisState) { gs.Distributions[0].Summary.RewardTotal = math.OneInt() }, "carries summary fields"},
+		"summary algorithm_version":  {func(gs *types.GenesisState) { gs.Distributions[0].Summary.AlgorithmVersion = 1 }, "carries summary fields"},
+		"summary snapshot_height":    {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SnapshotHeight = 1 }, "carries summary fields"},
+		"summary source_data_hash":   {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SourceDataHash = []byte{1} }, "carries summary fields"},
 		"summary reward_type_totals": {func(gs *types.GenesisState) {
 			gs.Distributions[0].Summary.RewardTypeTotals = []types.RewardTypeAmount{{RewardType: "network.a", Amount: math.ZeroInt()}}
 		}, "carries summary fields"},

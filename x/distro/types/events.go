@@ -7,11 +7,11 @@ package types
 // Access events come from the access library.
 //
 // The two use counters, an agent's vote allowance (VoteCounters) and an
-// operator's daily grant changes (GrantChangeCounters), have no event of
+// operator's daily voting-agent changes (AgentChangeCounters), have no event of
 // their own: the Technical reference's catalogue lists none. They are read
-// by query (vote-allowance, grant-changes) and implied by the events of the
+// by query (vote-allowance, agent-changes) and implied by the events of the
 // messages that use them: each recorded vote (EventTypeVote) used one
-// allowance, and each authorisation or revocation
+// allowance, and each authorization or revocation
 // (EventTypeVotingAgentAuthorized, EventTypeVotingAgentRevoked) one change.
 // The one silent case: a zero-fee message that passes admission and then
 // fails in its handler keeps the use admission counted, with no event.
@@ -178,7 +178,7 @@ const (
 	// operator and the agent.
 	EventTypeVotingAgentAuthorized = "voting_agent_authorized"
 	// EventTypeVotingAgentRevoked is EventVotingAgentRevoked: the operator
-	// and the agent. The grant is deleted.
+	// and the agent. The voting agent is deleted.
 	EventTypeVotingAgentRevoked = "voting_agent_revoked"
 	// EventTypeWalletHeld is EventWalletHeld: one per wallet a hold
 	// message puts on hold (D-78), in message order, with the wallet, the
@@ -247,8 +247,8 @@ const (
 	AttributeKeyKey    = "key"
 	AttributeKeyFields = "fields"
 	// AttributeKeyOperator and AttributeKeyAgent are addresses: the operator
-	// a vote or grant is for, and the agent that sent the vote or that the
-	// grant names.
+	// a vote or voting agent is for, and the agent that sent the vote or
+	// that was authorized or revoked.
 	AttributeKeyOperator = "operator"
 	AttributeKeyAgent    = "agent"
 	// AttributeKeyRoot and AttributeKeyPreviousRoot are roots in hex. The
@@ -284,7 +284,7 @@ const (
 	AttributeKeyOtherRoots             = "other_roots"
 	AttributeKeySummaryRoot            = "summary_root"
 	AttributeKeyRewardsRoot            = "rewards_root"
-	AttributeKeyTotalAmount            = "total_amount"
+	AttributeKeyRewardTotal            = "reward_total"
 	AttributeKeyRewardCount            = "reward_count"
 	AttributeKeyRootTotals             = "root_totals"
 	AttributeKeyTrustedMembers         = "trusted_members"

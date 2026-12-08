@@ -216,13 +216,14 @@ func walkFixture(t testing.TB, dates int) (*keepertest.Fixture, collections.Quad
 			require.NoError(t, f.Keeper.VotedRoots.Set(f.Ctx, last, types.VotedRoot{
 				DistributionType: typ.Id, Day: d, Round: 1, Root: root,
 				SummaryRoot: votetest.Word("s"), RewardsRoot: votetest.Word("r"),
-				Summary: types.Summary{
-					RewardCount: 1000, TotalAmount: math.NewInt(1_000_000_000_000),
+				Summary: types.DistributionSummary{
+					RewardCount: 1000, RewardTotal: math.NewInt(1_000_000_000_000),
 					RewardTypeTotals: []types.RewardTypeAmount{
 						{RewardType: typ.RewardTypes[0].Id, Amount: math.NewInt(700_000_000_000)},
 						{RewardType: typ.RewardTypes[1].Id, Amount: math.NewInt(300_000_000_000)},
 					},
-					AlgorithmVersion: 1, SnapshotHeight: 100, InputHash: votetest.Word("i"), RewardDenom: votetest.RewardDenom,
+					AlgorithmVersion: 1, SnapshotHeight: 100, SourceDataHash: votetest.Word("i"), RewardDenom: votetest.RewardDenom,
+					SummaryLeafCount: 1,
 				},
 			}))
 		}

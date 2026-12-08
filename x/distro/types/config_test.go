@@ -27,7 +27,7 @@ func TestDefaultConfig(t *testing.T) {
 	require.Equal(t, types.ExtensionRange{Min: 6 * time.Hour, Max: 30 * 24 * time.Hour}, c.Extensions.Challenge)
 	require.Equal(t, types.ExtensionRange{Min: 6 * time.Hour, Max: 30 * 24 * time.Hour}, c.Extensions.Resume)
 	require.Equal(t, types.LimitsConfig{
-		MaxEvidenceSummaryBytes: 1024, MaxEvidenceAdditions: 10, MaxReasonBytes: 512, MaxTextBytes: 256,
+		MaxEvidenceSummaryBytes: 1024, MaxEvidenceAdditions: 10, MaxReasonBytes: 512, MaxImplementationIdBytes: 32,
 		MaxUriBytes: 256, MaxProofDepth: 40, MaxClaimsPerMsg: 50, MaxWalletsPerHoldMsg: 100,
 	}, c.Limits)
 	require.Equal(t, types.PerformanceConfig{MaxFinalizationsPerBlock: 100, MaxPrunePerBlock: 500}, c.Performance)
@@ -49,8 +49,8 @@ func TestConfigValidation(t *testing.T) {
 		"evidence additions 50": func(c *types.Config) { c.Limits.MaxEvidenceAdditions = 50 },
 		"reason 32":             func(c *types.Config) { c.Limits.MaxReasonBytes = 32 },
 		"reason 4096":           func(c *types.Config) { c.Limits.MaxReasonBytes = 4096 },
-		"text 32":               func(c *types.Config) { c.Limits.MaxTextBytes = 32 },
-		"text 4096":             func(c *types.Config) { c.Limits.MaxTextBytes = 4096 },
+		"implementation id 16":  func(c *types.Config) { c.Limits.MaxImplementationIdBytes = 16 },
+		"implementation id 64":  func(c *types.Config) { c.Limits.MaxImplementationIdBytes = 64 },
 		"uri 2048":              func(c *types.Config) { c.Limits.MaxUriBytes = 2048 },
 		"proof depth 1":         func(c *types.Config) { c.Limits.MaxProofDepth = 1 },
 		"proof depth 64":        func(c *types.Config) { c.Limits.MaxProofDepth = 64 },
@@ -84,7 +84,8 @@ func TestConfigValidation(t *testing.T) {
 		"evidence additions 51": func(c *types.Config) { c.Limits.MaxEvidenceAdditions = 51 },
 		"reason 31":             func(c *types.Config) { c.Limits.MaxReasonBytes = 31 },
 		"reason 4097":           func(c *types.Config) { c.Limits.MaxReasonBytes = 4097 },
-		"text 31":               func(c *types.Config) { c.Limits.MaxTextBytes = 31 },
+		"implementation id 15":  func(c *types.Config) { c.Limits.MaxImplementationIdBytes = 15 },
+		"implementation id 65":  func(c *types.Config) { c.Limits.MaxImplementationIdBytes = 65 },
 		"uri 2049":              func(c *types.Config) { c.Limits.MaxUriBytes = 2049 },
 		"proof depth 0":         func(c *types.Config) { c.Limits.MaxProofDepth = 0 },
 		"proof depth 65":        func(c *types.Config) { c.Limits.MaxProofDepth = 65 },

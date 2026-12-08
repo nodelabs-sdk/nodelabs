@@ -26,7 +26,7 @@ func init() {
 // emission limits, which the app supplies (D-61, D-62); it is required when
 // any distribution type is defined. NetworkKeeper is
 // x/network's node registry, read by voting (D-16); without it voting-agent
-// grants and votes fail. LicenseKeeper and StakingKeeper are what the tally
+// authorizations and votes fail. LicenseKeeper and StakingKeeper are what the tally
 // reads weights from; without them those weights read zero. BankKeeper and
 // AccountKeeper hold challenge bonds and are required.
 //

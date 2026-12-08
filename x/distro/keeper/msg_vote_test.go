@@ -31,7 +31,7 @@ const (
 	voteSnapshot = int64(9_400_000)
 )
 
-// voter is an operator with one node authorised as its voting agent.
+// voter is an operator with one node authorized as its voting agent.
 type voter struct{ operator, agent string }
 
 // votingFixture is lifecycle, the types starting on 2026-11-14, with
@@ -62,7 +62,7 @@ func newVotingFixture(t testing.TB) *votingFixture {
 	return vf
 }
 
-// newVoter activates a node under a new operator and authorises it.
+// newVoter activates a node under a new operator and authorizes it.
 func (vf *votingFixture) newVoter(t testing.TB) voter {
 	t.Helper()
 	operator, agent := sample.AccAddress(), sample.AccAddress()
@@ -87,9 +87,9 @@ func (v voter) vote(label string) *types.MsgVote {
 		votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), voteChain, 3)
 }
 
-// An operator authorises its own active nodes up to
+// An operator authorizes its own active nodes up to
 // voting.agents.max_per_operator, and revokes them; each refusal has its
-// own error. A revoke deletes the grant.
+// own error. A revoke deletes the voting agent.
 func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 	vf := newVotingFixture(t)
 	ctx := vf.Ctx.WithEventManager(sdk.NewEventManager())
@@ -123,12 +123,12 @@ func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 	require.NoError(t, authorize(nodes[1]))
 	require.ErrorIs(t, authorize(nodes[2]), types.ErrTooManyVotingAgents)
 
-	require.ErrorIs(t, revoke(other, nodes[0]), types.ErrNotGrantOwner)
-	require.ErrorIs(t, revoke(operator, nodes[3]), types.ErrGrantNotFound)
+	require.ErrorIs(t, revoke(other, nodes[0]), types.ErrNotVotingAgentOperator)
+	require.ErrorIs(t, revoke(operator, nodes[3]), types.ErrVotingAgentNotFound)
 	require.NoError(t, revoke(operator, nodes[0]))
-	require.ErrorIs(t, revoke(operator, nodes[0]), types.ErrGrantNotFound, "a revoked grant is gone")
+	require.ErrorIs(t, revoke(operator, nodes[0]), types.ErrVotingAgentNotFound, "a revoked voting agent is gone")
 
-	// The revoke freed a slot; the revoked node can be authorised again.
+	// The revoke freed a slot; the revoked node can be authorized again.
 	require.NoError(t, authorize(nodes[0]))
 
 	authorized := eventsOf(ctx, types.EventTypeVotingAgentAuthorized)
@@ -143,24 +143,24 @@ func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 	q := queryServer(vf.Fixture)
 	got, err := q.VotingAgent(ctx, &types.QueryVotingAgentRequest{Agent: nodes[0]})
 	require.NoError(t, err)
-	require.Equal(t, types.VotingAgent{Agent: nodes[0], Operator: operator, GrantedHeight: 9_400_001, GrantedTime: at(t, "2026-11-15T00:00:02Z")},
+	require.Equal(t, types.VotingAgent{Agent: nodes[0], Operator: operator, AuthorizedHeight: 9_400_001, AuthorizedTime: at(t, "2026-11-15T00:00:02Z")},
 		got.VotingAgent)
 	_, err = q.VotingAgent(ctx, &types.QueryVotingAgentRequest{Agent: nodes[2]})
-	require.ErrorIs(t, err, types.ErrGrantNotFound)
+	require.ErrorIs(t, err, types.ErrVotingAgentNotFound)
 	all, err := q.VotingAgents(ctx, &types.QueryVotingAgentsRequest{Operator: operator})
 	require.NoError(t, err)
 	require.Len(t, all.VotingAgents, 2)
 	require.Less(t, all.VotingAgents[0].Agent, all.VotingAgents[1].Agent, "in agent order")
-	changes, err := q.GrantChanges(ctx, &types.QueryGrantChangesRequest{Operator: operator})
+	changes, err := q.AgentChanges(ctx, &types.QueryAgentChangesRequest{Operator: operator})
 	require.NoError(t, err)
-	require.Equal(t, &types.QueryGrantChangesResponse{Used: 4, Limit: 100}, changes, "three authorisations and a revoke succeeded")
+	require.Equal(t, &types.QueryAgentChangesResponse{Used: 4, Limit: 100}, changes, "three authorizations and a revoke succeeded")
 	require.NoError(t, vf.Keeper.CheckInvariants(ctx))
 }
 
-// An operator past voting.agents.max_changes_per_day can neither authorise
+// An operator past voting.agents.max_changes_per_day can neither authorize
 // nor revoke, paid or zero-fee, until the next UTC day (D-142). A refused
 // change uses nothing.
-func TestGrantChangeDailyLimit(t *testing.T) {
+func TestAgentChangeDailyLimit(t *testing.T) {
 	vf := newVotingFixture(t) // block time 2026-11-15T00:00:02Z
 	vf.setAgentParams(t, func(a *types.VotingAgentParams) { a.MaxPerOperator, a.MaxChangesPerDay = 5, 3 })
 	g := gate(t, vf.Fixture, true)
@@ -172,7 +172,7 @@ func TestGrantChangeDailyLimit(t *testing.T) {
 		vf.Network.Activate(sdk.MustAccAddressFromBech32(nodes[i]), op)
 	}
 	used := func(ctx sdk.Context) uint32 {
-		res, err := queryServer(vf.Fixture).GrantChanges(ctx, &types.QueryGrantChangesRequest{Operator: operator})
+		res, err := queryServer(vf.Fixture).AgentChanges(ctx, &types.QueryAgentChangesRequest{Operator: operator})
 		require.NoError(t, err)
 		return res.Used
 	}
@@ -195,7 +195,7 @@ func TestGrantChangeDailyLimit(t *testing.T) {
 		return err
 	}
 
-	// A paid authorisation, a zero-fee one and a paid revoke: three changes,
+	// A paid authorization, a zero-fee one and a paid revoke: three changes,
 	// each counted once.
 	require.NoError(t, paidAuthorize(vf.Ctx, nodes[0]))
 	require.Equal(t, uint32(1), used(vf.Ctx))
@@ -205,13 +205,13 @@ func TestGrantChangeDailyLimit(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, uint32(3), used(vf.Ctx))
 
-	// At the limit nothing more goes through, paid or zero-fee, authorise or
+	// At the limit nothing more goes through, paid or zero-fee, authorize or
 	// revoke, and nothing is used.
-	require.ErrorIs(t, paidAuthorize(vf.Ctx, nodes[2]), types.ErrGrantQuotaExceeded)
-	require.ErrorIs(t, zeroFee(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[2]}), types.ErrGrantQuotaExceeded)
+	require.ErrorIs(t, paidAuthorize(vf.Ctx, nodes[2]), types.ErrVotingAgentChangeLimit)
+	require.ErrorIs(t, zeroFee(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[2]}), types.ErrVotingAgentChangeLimit)
 	_, err = vf.ms.RevokeVotingAgent(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[1]})
-	require.ErrorIs(t, err, types.ErrGrantQuotaExceeded)
-	require.ErrorIs(t, zeroFee(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrGrantQuotaExceeded)
+	require.ErrorIs(t, err, types.ErrVotingAgentChangeLimit)
+	require.ErrorIs(t, zeroFee(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrVotingAgentChangeLimit)
 	require.Equal(t, uint32(3), used(vf.Ctx))
 	// A change refused for another reason is refused first and uses nothing.
 	require.ErrorIs(t, paidAuthorize(vf.Ctx, nodes[1]), types.ErrAgentAlreadyAuthorized)
@@ -219,7 +219,7 @@ func TestGrantChangeDailyLimit(t *testing.T) {
 	// Late the same UTC day it is still refused; the next UTC day it starts
 	// again.
 	late := vf.Ctx.WithBlockTime(at(t, "2026-11-15T23:59:59Z"))
-	require.ErrorIs(t, paidAuthorize(late, nodes[2]), types.ErrGrantQuotaExceeded)
+	require.ErrorIs(t, paidAuthorize(late, nodes[2]), types.ErrVotingAgentChangeLimit)
 	next := vf.Ctx.WithBlockTime(at(t, "2026-11-16T00:00:00Z"))
 	require.Equal(t, uint32(0), used(next))
 	require.NoError(t, paidAuthorize(next, nodes[2]))
@@ -229,7 +229,7 @@ func TestGrantChangeDailyLimit(t *testing.T) {
 	require.NoError(t, vf.Keeper.CheckInvariants(next))
 }
 
-// A deactivated node keeps its grant, which still counts toward its
+// A deactivated node stays a voting agent, which still counts toward its
 // operator's voting.agents.max_per_operator until revoked.
 func TestDeactivatedAgentCountsTowardLimit(t *testing.T) {
 	vf := newVotingFixture(t)
@@ -247,9 +247,9 @@ func TestDeactivatedAgentCountsTowardLimit(t *testing.T) {
 	require.NoError(t, authorize(nodes[0]))
 	require.NoError(t, authorize(nodes[1]))
 	vf.Network.Deactivate(sdk.MustAccAddressFromBech32(nodes[0]))
-	require.ErrorIs(t, authorize(nodes[2]), types.ErrTooManyVotingAgents, "the deactivated node's grant still counts")
+	require.ErrorIs(t, authorize(nodes[2]), types.ErrTooManyVotingAgents, "the deactivated node still counts as a voting agent")
 	_, err := vf.ms.RevokeVotingAgent(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[0]})
-	require.NoError(t, err, "a deactivated node's grant can be revoked")
+	require.NoError(t, err, "a deactivated node can be revoked as a voting agent")
 	require.NoError(t, authorize(nodes[2]))
 }
 
@@ -272,11 +272,12 @@ func TestVoteRecorded(t *testing.T) {
 	got, err := vf.Keeper.Votes.Get(ctx, key)
 	require.NoError(t, err)
 	require.Equal(t, types.Vote{DistributionType: "network", Day: day(t, voteDate), Operator: a.operator, Agent: a.agent,
-		Round: 1, Root: first.Root, AlgorithmVersion: 1, Implementation: first.Implementation,
+		Round: 1, Root: first.Root, Implementation: *first.Implementation,
 		Height: 9_400_001, Time: at(t, "2026-11-15T00:00:02Z")}, got)
 	summary, err := vf.Keeper.VotedRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), first.Root))
 	require.NoError(t, err)
-	require.Equal(t, first.StoredSummary(), summary.Summary)
+	require.Equal(t, first.Summary, summary.Summary, "the summary is stored exactly as sent")
+	require.Equal(t, uint32(1), summary.Summary.AlgorithmVersion, "the vote's algorithm version is in its voted root")
 	require.Equal(t, first.RewardsRoot, summary.RewardsRoot)
 
 	votes := eventsOf(ctx, types.EventTypeVote)
@@ -285,6 +286,7 @@ func TestVoteRecorded(t *testing.T) {
 	require.Equal(t, "", attr(t, votes[0], types.AttributeKeyPreviousRoot))
 	require.Equal(t, "nodelabs.distributor", attr(t, votes[0], types.AttributeKeyImplementationID))
 	require.Equal(t, "1.2.3", attr(t, votes[0], types.AttributeKeyImplementationVersion))
+	require.Equal(t, "1", attr(t, votes[0], types.AttributeKeyAlgorithmVersion))
 	require.Empty(t, eventsOf(ctx, types.EventTypeSnapshotHeightMismatch))
 
 	// A changed vote replaces the first and names the root it replaced.
@@ -388,42 +390,46 @@ func TestVoteRules(t *testing.T) {
 		msg  *types.MsgVote
 		want error
 	}{
-		"no grant":            {revoked.vote("x"), types.ErrNotVotingAgent},
-		"never authorised":    {voter{agent: sample.AccAddress()}.vote("x"), types.ErrNotVotingAgent},
-		"node not active":     {gone.vote("x"), types.ErrNodeNotActive},
-		"unknown type":        {resealed(func(m *types.MsgVote) { m.DistributionType = "nosuch" }), types.ErrUnknownDistributionType},
-		"no distribution":     {resealed(func(m *types.MsgVote) { m.Day = "2026-11-20" }), types.ErrDistributionNotFound},
-		"waiting":             {resealed(func(m *types.MsgVote) { m.Day = "2026-11-10" }), types.ErrDistributionNotVoting},
-		"stale":               {resealed(func(m *types.MsgVote) { m.Day = "2026-11-11" }), types.ErrDistributionNotVoting},
-		"approved":            {resealed(func(m *types.MsgVote) { m.Day = "2026-11-12" }), types.ErrDistributionApproved},
-		"round ahead":         {resealed(func(m *types.MsgVote) { m.Round = 2 }), types.ErrWrongRound},
-		"round behind":        {resealed(func(m *types.MsgVote) { m.Round = 0 }), types.ErrWrongRound},
-		"duplicate":           {a.vote("current"), types.ErrDuplicateVote},
-		"malformed root":      {sealedThen(func(m *types.MsgVote) { m.Root = m.Root[:31] }), types.ErrInvalidVote},
-		"short proof":         {sealedThen(func(m *types.MsgVote) { m.SummaryProof = m.SummaryProof[:1] }), types.ErrInvalidSummaryProof},
-		"bad implementation":  {sealedThen(func(m *types.MsgVote) { m.Implementation.Id = "Bad Id" }), types.ErrInvalidImplementation},
-		"bad input hash":      {sealedThen(func(m *types.MsgVote) { m.Summary.InputHash = nil }), types.ErrInvalidVote},
-		"too many extra":      {sealedThen(func(m *types.MsgVote) { m.Summary.ExtraLeafCount = types.MaxExtraLeafCount + 1 }), types.ErrInvalidVote},
-		"duplicate total ids": {sealedThen(func(m *types.MsgVote) { m.Summary.RewardTypeTotals[1].RewardType = "network.node.trust" }), types.ErrInvalidVote},
-		"no denomination":     {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = "" }), types.ErrInvalidVote},
-		"denomination of 33":  {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = strings.Repeat("a", 33) }), types.ErrInvalidVote},
+		"revoked":                 {revoked.vote("x"), types.ErrNotVotingAgent},
+		"never authorized":        {voter{agent: sample.AccAddress()}.vote("x"), types.ErrNotVotingAgent},
+		"node not active":         {gone.vote("x"), types.ErrNodeNotActive},
+		"unknown type":            {resealed(func(m *types.MsgVote) { m.DistributionType = "nosuch" }), types.ErrUnknownDistributionType},
+		"no distribution":         {resealed(func(m *types.MsgVote) { m.Day = "2026-11-20" }), types.ErrDistributionNotFound},
+		"waiting":                 {resealed(func(m *types.MsgVote) { m.Day = "2026-11-10" }), types.ErrDistributionNotVoting},
+		"stale":                   {resealed(func(m *types.MsgVote) { m.Day = "2026-11-11" }), types.ErrDistributionNotVoting},
+		"approved":                {resealed(func(m *types.MsgVote) { m.Day = "2026-11-12" }), types.ErrDistributionApproved},
+		"round ahead":             {resealed(func(m *types.MsgVote) { m.Round = 2 }), types.ErrWrongRound},
+		"round behind":            {resealed(func(m *types.MsgVote) { m.Round = 0 }), types.ErrWrongRound},
+		"duplicate":               {a.vote("current"), types.ErrDuplicateVote},
+		"malformed root":          {sealedThen(func(m *types.MsgVote) { m.Root = m.Root[:31] }), types.ErrInvalidVote},
+		"short proof":             {sealedThen(func(m *types.MsgVote) { m.SummaryProof = m.SummaryProof[:1] }), types.ErrInvalidSummaryProof},
+		"bad implementation":      {sealedThen(func(m *types.MsgVote) { m.Implementation.Id = "Bad Id" }), types.ErrInvalidImplementation},
+		"empty implementation id": {sealedThen(func(m *types.MsgVote) { m.Implementation = &types.Implementation{} }), types.ErrInvalidImplementation},
+		"implementation id of 33": {sealedThen(func(m *types.MsgVote) { m.Implementation.Id = strings.Repeat("a", 33) }), types.ErrInvalidImplementation},
+		"bad source data hash":    {sealedThen(func(m *types.MsgVote) { m.Summary.SourceDataHash = nil }), types.ErrInvalidVote},
+		"summary leaf count 0":    {sealedThen(func(m *types.MsgVote) { m.Summary.SummaryLeafCount = 0 }), types.ErrInvalidSummaryProof},
+		"duplicate total ids":     {sealedThen(func(m *types.MsgVote) { m.Summary.RewardTypeTotals[1].RewardType = "network.node.trust" }), types.ErrInvalidVote},
+		"no denomination":         {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = "" }), types.ErrInvalidVote},
+		"denomination of 33":      {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = strings.Repeat("a", 33) }), types.ErrInvalidVote},
 	}
 	handlerOnly := map[string]struct {
 		msg  *types.MsgVote
 		want error
 	}{
-		"inactive version":    {resealed(func(m *types.MsgVote) { m.AlgorithmVersion = 2 }), types.ErrWrongAlgorithmVersion},
+		"inactive version":    {resealed(func(m *types.MsgVote) { m.Summary.AlgorithmVersion = 2 }), types.ErrWrongAlgorithmVersion},
+		"no version":          {resealed(func(m *types.MsgVote) { m.Summary.AlgorithmVersion = 0 }), types.ErrWrongAlgorithmVersion},
+		"leaf count changed":  {sealedThen(func(m *types.MsgVote) { m.Summary.SummaryLeafCount = 3 }), types.ErrRootMismatch},
 		"wrong denomination":  {resealed(func(m *types.MsgVote) { m.Summary.RewardDenom = "utsc" }), types.ErrRewardDenomMismatch},
 		"denom not resealed":  {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = "atoken2" }), types.ErrRewardDenomMismatch},
 		"tampered aunt":       {sealedThen(func(m *types.MsgVote) { m.SummaryProof[0] = votetest.Word("other") }), types.ErrRootMismatch},
 		"tampered summary":    {sealedThen(func(m *types.MsgVote) { m.Summary.RewardCount++ }), types.ErrRootMismatch},
 		"other chain":         {votetest.Seal(a.vote("c"), "other-chain", 3), types.ErrRootMismatch},
-		"totals do not add":   {resealed(func(m *types.MsgVote) { m.Summary.TotalAmount = math.NewInt(999) }), types.ErrSummaryTotalsMismatch},
+		"totals do not add":   {resealed(func(m *types.MsgVote) { m.Summary.RewardTotal = math.NewInt(999) }), types.ErrSummaryTotalsMismatch},
 		"unknown reward type": {resealed(func(m *types.MsgVote) { m.Summary.RewardTypeTotals[1].RewardType = "network.node.none" }), types.ErrUnknownRewardType},
 		"other type's reward": {resealed(func(m *types.MsgVote) { m.Summary.RewardTypeTotals[1].RewardType = "staking.standard" }), types.ErrUnknownRewardType},
 		"over allocation": {resealed(func(m *types.MsgVote) {
 			m.Summary.RewardTypeTotals = []types.RewardTypeAmount{{RewardType: "network.node.trust", Amount: networkAlloc.AddRaw(1)}}
-			m.Summary.TotalAmount = networkAlloc.AddRaw(1)
+			m.Summary.RewardTotal = networkAlloc.AddRaw(1)
 		}), types.ErrAllocationExceeded},
 		"over a limit": {staking(half.AddRaw(1), math.ZeroInt()), types.ErrAllocationExceeded},
 	}
@@ -450,7 +456,7 @@ func TestVoteRules(t *testing.T) {
 	ctx, _ = vf.Ctx.CacheContext()
 	_, err = vf.ms.Vote(ctx, resealed(func(m *types.MsgVote) {
 		m.Summary.RewardTypeTotals = []types.RewardTypeAmount{{RewardType: "network.node.trust", Amount: networkAlloc}}
-		m.Summary.TotalAmount = networkAlloc
+		m.Summary.RewardTotal = networkAlloc
 	}))
 	require.NoError(t, err)
 }
@@ -533,10 +539,10 @@ func TestPaidVotesEachCounted(t *testing.T) {
 	}
 }
 
-// A vote cast under a grant that is then revoked does not count, even
-// after the agent is authorised again (P-20): the new grant is later than
-// the vote. A new vote under the new grant counts.
-func TestVoteUnderRevokedGrantStaysInvalid(t *testing.T) {
+// A vote cast by a voting agent that is then revoked does not count, even
+// after the agent is authorized again (P-20): the new authorization is later
+// than the vote. A new vote after the new authorization counts.
+func TestVoteUnderRevokedAgentStaysInvalid(t *testing.T) {
 	vf := newVotingFixture(t)
 	a := vf.newVoter(t)
 	_, err := vf.ms.Vote(vf.Ctx, a.vote("one"))
@@ -556,7 +562,7 @@ func TestVoteUnderRevokedGrantStaysInvalid(t *testing.T) {
 	again := vf.Ctx.WithBlockHeight(9_400_003).WithBlockTime(at(t, "2026-11-15T00:00:12Z"))
 	_, err = vf.ms.AuthorizeVotingAgent(again, &types.MsgAuthorizeVotingAgent{Operator: a.operator, Agent: a.agent})
 	require.NoError(t, err)
-	require.False(t, counts(again), "the vote was cast before the new grant")
+	require.False(t, counts(again), "the vote was cast before the new authorization")
 
 	// The same root again is not a duplicate of a vote that does not count.
 	_, err = vf.ms.Vote(again, a.vote("one"))
@@ -565,12 +571,12 @@ func TestVoteUnderRevokedGrantStaysInvalid(t *testing.T) {
 }
 
 // The recorded limit of the validity rule (P-20, agentStanding.counts): a
-// vote, a revoke and a new authorisation of the same agent all at one block
-// time leave the vote counting, because the new grant is no later than the
+// vote, a revoke and a new authorization of the same agent all at one block
+// time leave the vote counting, because the new authorization is no later than the
 // vote. Only the agent's own operator can do this, and it gains nothing it
 // would not have had by not revoking. A change to the rule that makes this
 // vote stop counting fails here, so it is a visible choice.
-func TestVoteRevokedAndAuthorisedInItsOwnBlockCounts(t *testing.T) {
+func TestVoteRevokedAndAuthorizedInItsOwnBlockCounts(t *testing.T) {
 	vf := newVotingFixture(t)
 	a := vf.newVoter(t)
 	block := vf.Ctx.WithBlockHeight(9_400_002).WithBlockTime(at(t, "2026-11-15T00:00:07Z"))
@@ -586,10 +592,10 @@ func TestVoteRevokedAndAuthorisedInItsOwnBlockCounts(t *testing.T) {
 
 	_, err = vf.ms.RevokeVotingAgent(block, &types.MsgRevokeVotingAgent{Operator: a.operator, Agent: a.agent})
 	require.NoError(t, err)
-	require.False(t, counts(), "revoked: the agent holds no grant")
+	require.False(t, counts(), "revoked: the agent is not a voting agent")
 	_, err = vf.ms.AuthorizeVotingAgent(block, &types.MsgAuthorizeVotingAgent{Operator: a.operator, Agent: a.agent})
 	require.NoError(t, err)
-	require.True(t, counts(), "authorised again in the vote's own block: the new grant is no later than the vote")
+	require.True(t, counts(), "authorized again in the vote's own block: the new authorization is no later than the vote")
 
 	// The standing vote counts, so the same root again is a duplicate.
 	_, err = vf.ms.Vote(block, a.vote("one"))
@@ -617,18 +623,18 @@ func TestVoteGasSameForEveryVoter(t *testing.T) {
 
 func storeGasMeter() storetypes.GasMeter { return storetypes.NewInfiniteGasMeter() }
 
-// Authorising and revoking cost the same gas however many grants the
-// operator has had: a revoke deletes the grant, and the operator's agents
+// Authorizing and revoking cost the same gas however many voting agents
+// the operator has had: a revoke deletes the voting agent, and the operator's agents
 // (at most voting.agents.max_per_operator are walked) are counted from
 // their own index.
-func TestGrantGasIndependentOfEarlierGrants(t *testing.T) {
+func TestAgentChangeGasIndependentOfEarlierAgents(t *testing.T) {
 	type costs struct{ authorize, revoke, revokeUnknown uint64 }
 	measure := func(earlier int) costs {
 		vf := newVotingFixture(t)
 		vf.setAgentParams(t, func(a *types.VotingAgentParams) { a.MaxChangesPerDay = 1000 })
 		operator := sample.AccAddress()
 		op := sdk.MustAccAddressFromBech32(operator)
-		// earlier grants, each authorised and revoked.
+		// earlier voting agents, each authorized and revoked.
 		for range earlier {
 			node := sample.AccAddress()
 			vf.Network.Activate(sdk.MustAccAddressFromBech32(node), op)
@@ -662,12 +668,12 @@ func TestGrantGasIndependentOfEarlierGrants(t *testing.T) {
 		c.revokeUnknown = gas(func(ctx sdk.Context) error {
 			_, err := vf.ms.RevokeVotingAgent(ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: sample.AccAddress()})
 			return err
-		}, types.ErrGrantNotFound)
+		}, types.ErrVotingAgentNotFound)
 		require.NoError(t, vf.Keeper.CheckInvariants(vf.Ctx))
 		return c
 	}
 	none, many := measure(0), measure(200)
-	t.Logf("store gas with 0 earlier grants %+v; with 200 %+v", none, many)
+	t.Logf("store gas with 0 earlier voting agents %+v; with 200 %+v", none, many)
 	// The daily counter's count grows with the earlier changes, and a larger
 	// count is a longer varint in the record written; allow for those bytes
 	// only.
@@ -676,7 +682,56 @@ func TestGrantGasIndependentOfEarlierGrants(t *testing.T) {
 		name string
 		a, b uint64
 	}{{"authorize", none.authorize, many.authorize}, {"revoke", none.revoke, many.revoke},
-		{"revoke of a node never authorised", none.revokeUnknown, many.revokeUnknown}} {
+		{"revoke of a node never authorized", none.revokeUnknown, many.revokeUnknown}} {
 		require.InDelta(t, float64(c.a), float64(c.b), slack, c.name)
+	}
+}
+
+// The implementation is optional (Q-27). A vote that sends none is
+// recorded with an empty implementation, and its event carries none; one
+// that sends an implementation without an id, or with a bad id, fails and
+// records nothing.
+func TestVoteImplementationOptional(t *testing.T) {
+	vf := newVotingFixture(t)
+	a := vf.newVoter(t)
+	ctx := vf.Ctx.WithEventManager(sdk.NewEventManager())
+
+	m := a.vote("none")
+	m.Implementation = nil
+	noneRoot := m.Root
+	_, err := vf.ms.Vote(ctx, m)
+	require.NoError(t, err)
+	got, err := vf.Keeper.Votes.Get(ctx, collections.Join3("network", day(t, voteDate), a.operator))
+	require.NoError(t, err)
+	require.Equal(t, types.Implementation{}, got.Implementation)
+	votes := eventsOf(ctx, types.EventTypeVote)
+	require.Len(t, votes, 1)
+	for _, key := range []string{types.AttributeKeyImplementationID, types.AttributeKeyImplementationVersion} {
+		_, ok := votes[0].GetAttribute(key)
+		require.False(t, ok, "no %s for a vote that sent no implementation", key)
+	}
+	// The record exports and validates as genesis.
+	gs, err := vf.Keeper.ExportGenesis(ctx)
+	require.NoError(t, err)
+	require.NoError(t, gs.ValidateWithTypes(vf.Keeper.TypeDefinitions()))
+
+	for name, c := range map[string]struct {
+		impl *types.Implementation
+		want string
+	}{
+		"empty id":       {&types.Implementation{Major: 2}, `implementation id ""`},
+		"capital":        {&types.Implementation{Id: "Distributor"}, `implementation id "Distributor"`},
+		"over the limit": {&types.Implementation{Id: strings.Repeat("a", 33)}, "more than limits.max_implementation_id_bytes 32"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := a.vote("bad/" + name)
+			m.Implementation = c.impl
+			_, err := vf.ms.Vote(ctx, m)
+			require.ErrorIs(t, err, types.ErrInvalidImplementation)
+			require.ErrorContains(t, err, c.want)
+			got, err := vf.Keeper.Votes.Get(ctx, collections.Join3("network", day(t, voteDate), a.operator))
+			require.NoError(t, err)
+			require.Equal(t, noneRoot, got.Root, "the failed vote is not recorded")
+		})
 	}
 }

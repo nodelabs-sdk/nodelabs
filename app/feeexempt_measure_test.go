@@ -260,7 +260,7 @@ func (f *appFixture) statusPayloadOfSize(t *testing.T, signer testAccount, node 
 // liftLimits swaps the app's fee-exemption gate, in place, for one with the
 // same registrations and base figures so large that no measured transaction
 // reaches its gas or size limit, so a measurement can declare generous gas.
-// Distro's registration also lists its optional messages (authorise and
+// Distro's registration also lists its optional messages (authorize and
 // revoke), which this app does not make fee-exempt, so they can be measured
 // as zero-fee transactions.
 // The ante handler holds the gate by pointer, so it sees the swap. The

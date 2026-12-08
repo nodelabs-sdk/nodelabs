@@ -151,7 +151,7 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		{"duplicate item", rc.tr15.item(4), nil, types.ErrDuplicateClaim},
 		{"claim rule not met", item16(1, nil), nil, types.ErrClaimRuleNotMet},
 		{"over the summary's total", item16(0, nil), func() func() {
-			return editDist("2026-11-16", func(d *types.Distribution) { d.Summary.TotalAmount = math.NewInt(4999) })
+			return editDist("2026-11-16", func(d *types.Distribution) { d.Summary.RewardTotal = math.NewInt(4999) })
 		}, types.ErrClaimExceedsTotal},
 		{"over the supply cap", item16(0, nil), func() func() {
 			es, err := rc.Keeper.GetEmissionSettings(rc.Ctx)
@@ -480,7 +480,7 @@ func TestGenesisClaimValidation(t *testing.T) {
 		"closed_days_to_prune":    {func(gs *types.GenesisState) { gs.TypeStates[0].ClosedDaysToPrune = 0 }, "closed_days_to_prune"},
 		"claimed over the total": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-11-15")
-			d.AmountClaimed = d.Summary.TotalAmount.AddRaw(1)
+			d.AmountClaimed = d.Summary.RewardTotal.AddRaw(1)
 		}, "more than the summary's total"},
 		"all paid but FINALIZED":    {func(gs *types.GenesisState) { d := dist(gs, "2026-11-15"); d.LeavesClaimed = d.Summary.RewardCount }, "the claim that pays the last leaf closes it"},
 		"CLOSED with a leaf unpaid": {func(gs *types.GenesisState) { dist(gs, "2026-11-16").LeavesClaimed = 2 }, "CLOSED with 2 of 3 leaves paid"},

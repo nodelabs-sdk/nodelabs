@@ -28,11 +28,11 @@ import (
 // it against the allowance (D-142). A zero-fee transaction carries one vote;
 // a paid one may carry several, each counted (P-15).
 
-// voteTarget is what checkVote found: the agent's grant, the distribution
-// and its key, and the operator's current vote, if any.
+// voteTarget is what checkVote found: the agent's voting-agent record, the
+// distribution and its key, and the operator's current vote, if any.
 type voteTarget struct {
 	day     uint32
-	grant   types.VotingAgent
+	agent   types.VotingAgent
 	dist    types.Distribution
 	key     collections.Triple[string, uint32, string]
 	prev    types.Vote
@@ -45,15 +45,15 @@ type voteTarget struct {
 // implementation id's length, ErrInvalidImplementation; a reward count
 // claims can prove, ErrInvalidVote):
 //
-//  1. the agent holds a grant (ErrNotVotingAgent), and is active in
-//     x/network under the grant's operator (ErrNodeNotActive);
+//  1. the agent is a voting agent (ErrNotVotingAgent), and is active in
+//     x/network under its operator (ErrNodeNotActive);
 //  2. the distribution exists and is VOTING (WAITING or STALE:
 //     ErrDistributionNotVoting; APPROVED or later: ErrDistributionApproved);
 //  3. the vote names the current round (ErrWrongRound);
 //  4. it is not the operator's current vote again, same round and root,
 //     whichever of its agents sent it, while that vote still counts
 //     (ErrDuplicateVote). A standing vote that no longer counts at a tally
-//     (P-20: its agent was revoked, even if authorised again in a later
+//     (P-20: its agent was revoked, even if authorized again in a later
 //     block, or is no longer an active node) is replaced by a vote for the
 //     same root.
 //
@@ -72,19 +72,19 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 	}
 	t.day = day
 
-	t.grant, err = k.VotingAgents.Get(ctx, msg.Agent)
+	t.agent, err = k.VotingAgents.Get(ctx, msg.Agent)
 	if errors.Is(err, collections.ErrNotFound) {
-		return t, types.ErrNotVotingAgent.Wrapf("%s holds no grant", msg.Agent)
+		return t, types.ErrNotVotingAgent.Wrapf("%s is not a voting agent", msg.Agent)
 	}
 	if err != nil {
 		return t, err
 	}
-	active, err := k.networkKeeper.IsActiveNodeOf(ctx, sdk.MustAccAddressFromBech32(msg.Agent), sdk.MustAccAddressFromBech32(t.grant.Operator))
+	active, err := k.networkKeeper.IsActiveNodeOf(ctx, sdk.MustAccAddressFromBech32(msg.Agent), sdk.MustAccAddressFromBech32(t.agent.Operator))
 	if err != nil {
 		return t, err
 	}
 	if !active {
-		return t, types.ErrNodeNotActive.Wrapf("node %s is not active under %s", msg.Agent, t.grant.Operator)
+		return t, types.ErrNodeNotActive.Wrapf("node %s is not active under %s", msg.Agent, t.agent.Operator)
 	}
 
 	t.dist, err = k.Distributions.Get(ctx, collections.Join(msg.DistributionType, day))
@@ -108,7 +108,7 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 		return t, types.ErrWrongRound.Wrapf("%s %s is in round %d, not %d", msg.DistributionType, msg.Day, t.dist.Round, msg.Round)
 	}
 
-	t.key = collections.Join3(msg.DistributionType, day, t.grant.Operator)
+	t.key = collections.Join3(msg.DistributionType, day, t.agent.Operator)
 	t.prev, err = k.Votes.Get(ctx, t.key)
 	switch {
 	case err == nil:
@@ -119,7 +119,7 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 				return t, err
 			}
 			if standing {
-				return t, types.ErrDuplicateVote.Wrapf("operator %s's current vote is already for this root", t.grant.Operator)
+				return t, types.ErrDuplicateVote.Wrapf("operator %s's current vote is already for this root", t.agent.Operator)
 			}
 		}
 	case !errors.Is(err, collections.ErrNotFound):
@@ -130,12 +130,12 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 
 // standingVoteCounts reports whether the operator's standing vote, t.prev,
 // still counts, by the tally's rule (voteStillValid). When the same agent
-// sent it, step 1 has just read that agent's grant and found it an active
-// node of the operator, so only the grant's time is compared; otherwise the
-// other agent's grant and node are read.
+// sent it, step 1 has just read that agent's record and found it an active
+// node of the operator, so only the time it was authorized is compared;
+// otherwise the other agent's record and node are read.
 func (k Keeper) standingVoteCounts(ctx context.Context, t voteTarget) (bool, error) {
-	if t.prev.Agent == t.grant.Agent {
-		return agentStanding{ok: true, grantedTime: t.grant.GrantedTime}.counts(t.prev), nil
+	if t.prev.Agent == t.agent.Agent {
+		return agentStanding{ok: true, authorizedTime: t.agent.AuthorizedTime}.counts(t.prev), nil
 	}
 	return k.voteStillValid(ctx, t.prev)
 }
@@ -178,20 +178,21 @@ func (k Keeper) useVoteAllowance(ctx context.Context, msg *types.MsgVote, t vote
 // against the agent's allowance (useVoteAllowance; admission counted a
 // zero-fee one), then checks, in the Technical reference's order (D-21,
 // D-64, D-82, D-146, D-147): the summary's reward denomination is the
-// chain's (ErrRewardDenomMismatch); the algorithm version is the one active
-// for the day (ErrWrongAlgorithmVersion) and names a tree format this code
-// supports (ErrUnsupportedFormatVersion); the summary leaf
-// and its proof give a summary root (ErrInvalidSummaryProof) whose join with
-// the rewards root is the root (ErrRootMismatch); the reward-type totals add
-// up to the total (ErrSummaryTotalsMismatch); every reward type is one of
+// chain's (ErrRewardDenomMismatch); the summary's algorithm version is the
+// one active for the day (ErrWrongAlgorithmVersion) and names a tree format
+// this code supports (ErrUnsupportedFormatVersion); the distribution summary
+// leaf and its proof give a summary root (ErrInvalidSummaryProof) whose join
+// with the rewards root is the root (ErrRootMismatch); the reward-type totals
+// add up to the reward total (ErrSummaryTotalsMismatch); every reward type is one of
 // the distribution type's in code, usable on the day (ErrUnknownRewardType); and the
 // total is within the allocation and each reward-type limit within its
 // amount (ErrAllocationExceeded).
 //
 // A vote whose snapshot height differs from the recorded one is recorded,
 // with EventSnapshotHeightMismatch; its root can never be approved (D-5).
-// The vote replaces the operator's earlier one, and the root's summary is
-// stored by the first vote for it in the round. No weight is read and no
+// The vote replaces the operator's earlier one, and the root's summary, as
+// the vote sent it, is stored by the first vote for it in the round. A vote
+// that sent no implementation is stored with an empty one. No weight is read and no
 // tally changes (D-6, D-15).
 func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVoteResponse, error) {
 	if err := msg.Validate(); err != nil {
@@ -213,12 +214,12 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 		return nil, types.ErrRewardDenomMismatch.Wrapf("summary pays in %q, the chain's reward denomination is %q",
 			msg.Summary.RewardDenom, k.config.RewardDenom)
 	}
-	version, ok, err := k.isActiveVersion(ctx, msg.AlgorithmVersion, t.day)
+	version, ok, err := k.isActiveVersion(ctx, msg.Summary.AlgorithmVersion, t.day)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		return nil, types.ErrWrongAlgorithmVersion.Wrapf("version %d is not the one active for %s", msg.AlgorithmVersion, msg.Day)
+		return nil, types.ErrWrongAlgorithmVersion.Wrapf("version %d is not the one active for %s", msg.Summary.AlgorithmVersion, msg.Day)
 	}
 	if !merkle.IsSupportedFormat(version.FormatVersion) {
 		return nil, types.ErrUnsupportedFormatVersion.Wrapf("version %d names tree format version %d", version.Version, version.FormatVersion)
@@ -238,7 +239,7 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 		return nil, types.ErrInvalidSummaryProof.Wrap(err.Error())
 	}
 
-	if err := types.CheckSummaryAmounts(msg.DistributionType, msg.Summary.TotalAmount, msg.Summary.RewardTypeTotals,
+	if err := types.CheckSummaryAmounts(msg.DistributionType, msg.Summary.RewardTotal, msg.Summary.RewardTypeTotals,
 		t.dist.Allocation, t.dist.RewardTypeLimits, func(rewardType string) (bool, error) {
 			return k.defs.RewardTypeUsable(msg.DistributionType, rewardType, t.day), nil
 		}); err != nil {
@@ -251,9 +252,11 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 	}
 
 	vote := types.Vote{
-		DistributionType: msg.DistributionType, Day: t.day, Operator: t.grant.Operator, Agent: msg.Agent,
-		Round: msg.Round, Root: msg.Root, AlgorithmVersion: msg.AlgorithmVersion, Implementation: msg.Implementation,
-		Height: sdkCtx.BlockHeight(), Time: sdkCtx.BlockTime().UTC(),
+		DistributionType: msg.DistributionType, Day: t.day, Operator: t.agent.Operator, Agent: msg.Agent,
+		Round: msg.Round, Root: msg.Root, Height: sdkCtx.BlockHeight(), Time: sdkCtx.BlockTime().UTC(),
+	}
+	if msg.Implementation != nil {
+		vote.Implementation = *msg.Implementation
 	}
 	if err := k.Votes.Set(ctx, t.key, vote); err != nil {
 		return nil, err
@@ -264,7 +267,7 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 	} else if !has {
 		if err := k.VotedRoots.Set(ctx, votedKey, types.VotedRoot{
 			DistributionType: msg.DistributionType, Day: t.day, Round: msg.Round, Root: msg.Root,
-			SummaryRoot: summaryRoot[:], RewardsRoot: msg.RewardsRoot, Summary: msg.StoredSummary(),
+			SummaryRoot: summaryRoot[:], RewardsRoot: msg.RewardsRoot, Summary: msg.Summary,
 		}); err != nil {
 			return nil, err
 		}
@@ -284,11 +287,16 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 		sdk.NewAttribute(types.AttributeKeyAgent, vote.Agent),
 		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(msg.Root)),
 	}
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeVote, append(common,
+	voteAttrs := append(common,
 		sdk.NewAttribute(types.AttributeKeyPreviousRoot, prevRoot),
-		sdk.NewAttribute(types.AttributeKeyAlgorithmVersion, strconv.FormatUint(uint64(msg.AlgorithmVersion), 10)),
-		sdk.NewAttribute(types.AttributeKeyImplementationID, msg.Implementation.Id),
-		sdk.NewAttribute(types.AttributeKeyImplementationVersion, types.ImplementationVersion(msg.Implementation)))...))
+		sdk.NewAttribute(types.AttributeKeyAlgorithmVersion, strconv.FormatUint(uint64(msg.Summary.AlgorithmVersion), 10)))
+	// The implementation only if the vote sent one.
+	if msg.Implementation != nil {
+		voteAttrs = append(voteAttrs,
+			sdk.NewAttribute(types.AttributeKeyImplementationID, msg.Implementation.Id),
+			sdk.NewAttribute(types.AttributeKeyImplementationVersion, types.ImplementationVersion(*msg.Implementation)))
+	}
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeVote, voteAttrs...))
 	if msg.Summary.SnapshotHeight != snapshot.Height {
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeSnapshotHeightMismatch, append(common,
 			sdk.NewAttribute(types.AttributeKeyVoteSnapshotHeight, strconv.FormatInt(msg.Summary.SnapshotHeight, 10)),

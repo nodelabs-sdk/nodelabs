@@ -60,12 +60,14 @@ var (
 // type id and an amount of (2^256 - 1) / 32, a 32-byte reward
 // denomination, and the largest reward count any config accepts
 // (merkle.MaxProofLeaves, at limits.max_proof_depth 64; MsgVote.CheckLimits),
-// replacing the operator's earlier vote, to a distribution
+// and the longest implementation id (MaxImplementationIDBytes, at
+// limits.max_implementation_id_bytes 64), replacing the operator's earlier
+// vote, to a distribution
 // whose stored limits and algorithm version records are at their largest.
 // It is sent by a 20-byte agent, the signer, for a 32-byte operator, whose
 // address the vote record stores.
 //
-// The costliest authorisation and revocation
+// The costliest authorization and revocation
 // (app/distro_agents_measure_test.go, TestDistroAgentsMeasure) come from a
 // 20-byte operator, the signer, that already has
 // voting.agents.max_per_operator - 1 agents (the count walks
@@ -81,7 +83,7 @@ var (
 // message from a multisig signer may exceed its transaction's fee-exempt
 // limit; it is then refused as a zero-fee transaction and must pay a fee.
 const (
-	voteGas   uint64 = 298_310
+	voteGas   uint64 = 298_130
 	voteBytes uint64 = 6_254
 	// voteMaxPerTx is one vote per zero-fee transaction (D-131). A
 	// transaction that pays a fee may carry several (P-15).
@@ -91,9 +93,9 @@ const (
 	authorizeBytes uint64 = 161
 	revokeGas      uint64 = 11_967
 	revokeBytes    uint64 = 158
-	// grantChangeMaxPerTx is one authorisation or revocation per zero-fee
+	// agentChangeMaxPerTx is one authorization or revocation per zero-fee
 	// transaction, when a network makes them fee-exempt.
-	grantChangeMaxPerTx = 1
+	agentChangeMaxPerTx = 1
 )
 
 // The measurements behind the figures, for the measurement tests to compare
@@ -125,19 +127,19 @@ func RequiredFeeExemptMessages() []feeexempt.Message {
 
 // OptionalFeeExemptMessages returns the messages a network may make
 // fee-exempt: MsgAuthorizeVotingAgent and MsgRevokeVotingAgent (D-143). The
-// daily limit on grant changes applies either way (D-142); when they are
+// daily limit on voting-agent changes applies either way (D-142); when they are
 // exempt, admission counts a zero-fee one and the handler a paid one.
 // nodelabsd does not make them exempt (P-22).
 func OptionalFeeExemptMessages() []feeexempt.Message {
 	return []feeexempt.Message{
-		feeExemptMessage(&MsgAuthorizeVotingAgent{}, authorizeGas, authorizeBytes, grantChangeMaxPerTx),
-		feeExemptMessage(&MsgRevokeVotingAgent{}, revokeGas, revokeBytes, grantChangeMaxPerTx),
+		feeExemptMessage(&MsgAuthorizeVotingAgent{}, authorizeGas, authorizeBytes, agentChangeMaxPerTx),
+		feeExemptMessage(&MsgRevokeVotingAgent{}, revokeGas, revokeBytes, agentChangeMaxPerTx),
 	}
 }
 
 // FeeExemptMessages returns this module's fee-exempt messages, for building
 // an app's fee-exemption gate together with Keeper.AdmitFeeExempt: the
-// required list, and the optional list when withGrantChanges is set.
+// required list, and the optional list when withAgentChanges is set.
 //
 // Integrating them. The keeper's start-up check (Keeper.SetFeeExemptChecker)
 // proves only that the checker the app gives it lists the vote as
@@ -150,19 +152,19 @@ func OptionalFeeExemptMessages() []feeexempt.Message {
 //  2. Register these messages with the distro keeper as their admission
 //     check: feeexemptante.Registration{Messages: FeeExemptMessages(...),
 //     Admission: distroKeeper}. AdmitFeeExempt makes the vote's checks and
-//     counts its allowance, and makes an authorisation's or revocation's
+//     counts its allowance, and makes an authorization's or revocation's
 //     checks and counts the operator's daily changes. Another admission
 //     check would let zero-fee messages through uncounted, because the
 //     handlers count nothing for a transaction the gate admitted
 //     (feeexempt.Admitted).
 //  3. Never make fee-exempt a message type that carries other messages,
-//     such as authz's MsgExec or group's MsgExec. A vote or grant change
-//     nested in one admitted as zero-fee would be counted nowhere: admission
-//     sees only the outer message, and the nested handler sees the
-//     transaction marked admitted and counts nothing.
-func FeeExemptMessages(withGrantChanges bool) []feeexempt.Message {
+//     such as authz's MsgExec or group's MsgExec. A vote or voting-agent
+//     change nested in one admitted as zero-fee would be counted nowhere:
+//     admission sees only the outer message, and the nested handler sees
+//     the transaction marked admitted and counts nothing.
+func FeeExemptMessages(withAgentChanges bool) []feeexempt.Message {
 	out := RequiredFeeExemptMessages()
-	if withGrantChanges {
+	if withAgentChanges {
 		out = append(out, OptionalFeeExemptMessages()...)
 	}
 	return out

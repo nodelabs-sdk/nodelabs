@@ -19,7 +19,7 @@ import (
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
 
-// The largest authorisation and revocation, which the optional fee-exempt
+// The largest authorization and revocation, which the optional fee-exempt
 // figures of MsgAuthorizeVotingAgent and MsgRevokeVotingAgent are measured
 // at (D-143). This app does not make them fee-exempt (P-22); a network that
 // does uses these figures.
@@ -31,7 +31,7 @@ import (
 //
 // The stored state that makes them cost most:
 //   - voting.agents.max_per_operator at its most, 50, and the operator
-//     already holding 49 agents of allowanceAddrLen bytes, so authorising
+//     already holding 49 agents of allowanceAddrLen bytes, so authorizing
 //     walks 49 index entries before it finds room (countAgents);
 //   - voting.agents.max_changes_per_day at its most, 1,000, and the
 //     operator's counter for today already written with a count of 998, so
@@ -52,7 +52,7 @@ func agentsMeasureParams(t *testing.T, f *appFixture) {
 }
 
 // agentsMeasureOperator is an operator, with a key, holding 49 agents and a
-// daily count of 998, with a node of its own not yet authorised.
+// daily count of 998, with a node of its own not yet authorized.
 type agentsMeasureOperator struct {
 	operator testAccount
 	node     sdk.AccAddress
@@ -71,10 +71,10 @@ func newAgentsMeasureOperator(t *testing.T, f *appFixture, kt keyType, nodeType,
 	for range 49 {
 		agent := sizedAddress(t, allowanceAddrLen).String()
 		require.NoError(t, k.VotingAgents.Set(ctx, agent, distrotypes.VotingAgent{Agent: agent, Operator: op.operator,
-			GrantedHeight: 1 << 62, GrantedTime: f.time}))
+			AuthorizedHeight: 1 << 62, AuthorizedTime: f.time}))
 		require.NoError(t, k.AgentsByOperator.Set(ctx, collections.Join(op.operator, agent)))
 	}
-	require.NoError(t, k.GrantChangeCounters.Set(ctx, op.operator, distrotypes.DailyCounter{Count: 998, LastTime: f.time}))
+	require.NoError(t, k.AgentChangeCounters.Set(ctx, op.operator, distrotypes.DailyCounter{Count: 998, LastTime: f.time}))
 	f.nextBlock(t)
 	return agentsMeasureOperator{operator: acc, node: node}
 }
@@ -102,7 +102,7 @@ func (o agentsMeasureOperator) revoke() *distrotypes.MsgRevokeVotingAgent {
 
 // TestDistroAgentsMeasure is the recorded measurement behind the optional
 // fee-exempt figures of MsgAuthorizeVotingAgent and MsgRevokeVotingAgent.
-// For both key types it delivers the largest authorisation and revocation
+// For both key types it delivers the largest authorization and revocation
 // in the stored state that makes them cost most (see above), with the
 // gate's limits lifted and the optional list registered, each as the
 // operator's first transaction and as a later one. It asserts that neither
@@ -111,10 +111,10 @@ func (o agentsMeasureOperator) revoke() *distrotypes.MsgRevokeVotingAgent {
 // them, and that each fits the app's ceilings.
 //
 // Then it checks the optional list against a gate built here with the
-// app's own base figures and ceilings: the largest authorisation and
+// app's own base figures and ceilings: the largest authorization and
 // revocation go through as zero-fee transactions declaring their limits,
 // and each is counted once against the daily limit. Under the app's own
-// gate, which lists only the vote, a zero-fee authorisation is refused.
+// gate, which lists only the vote, a zero-fee authorization is refused.
 func TestDistroAgentsMeasure(t *testing.T) {
 	if !inOwnProcess(t) {
 		return
@@ -141,25 +141,25 @@ func TestDistroAgentsMeasure(t *testing.T) {
 	var worstAuth, worstRevoke cost
 	var measuredTxs []measured
 	for _, kt := range keyTypes {
-		// The authorisation is the operator's first transaction, the
+		// The authorization is the operator's first transaction, the
 		// revocation its second.
 		a := newAgentsMeasureOperator(t, f, kt, longNodeType, longLicenseType)
 		authFirst := f.deliver(t, a.operator, a.authorize())
 		revokeLater := f.deliver(t, a.operator, a.revoke())
 		// The revocation is the operator's first transaction: the agent is
-		// authorised directly.
+		// authorized directly.
 		b := newAgentsMeasureOperator(t, f, kt, longNodeType, longLicenseType)
 		ctx := f.uncachedCtx()
 		_, err := distrokeeper.NewMsgServerImpl(f.app.DistroKeeper).AuthorizeVotingAgent(ctx, b.authorize())
 		require.NoError(t, err)
 		// That counted a change; the count goes back to 998.
-		require.NoError(t, f.app.DistroKeeper.GrantChangeCounters.Set(ctx, b.operator.addr.String(),
+		require.NoError(t, f.app.DistroKeeper.AgentChangeCounters.Set(ctx, b.operator.addr.String(),
 			distrotypes.DailyCounter{Count: 998, LastTime: f.time}))
 		f.nextBlock(t)
 		revokeFirst := f.deliver(t, b.operator, b.revoke())
 		authLater := f.deliver(t, b.operator, b.authorize())
 
-		t.Logf("%s largest authorisation: first transaction %d gas %d B, later %d gas %d B", kt.name,
+		t.Logf("%s largest authorization: first transaction %d gas %d B, later %d gas %d B", kt.name,
 			authFirst.gas, authFirst.bytes, authLater.gas, authLater.bytes)
 		t.Logf("%s largest revocation: first transaction %d gas %d B, later %d gas %d B", kt.name,
 			revokeFirst.gas, revokeFirst.bytes, revokeLater.gas, revokeLater.bytes)
@@ -170,8 +170,8 @@ func TestDistroAgentsMeasure(t *testing.T) {
 			worstRevoke.atLeast(beyondBase(c, base))
 		}
 		measuredTxs = append(measuredTxs,
-			measured{kt.name + " authorisation, first", authFirst, a.authorize(), 1},
-			measured{kt.name + " authorisation, later", authLater, a.authorize(), 1},
+			measured{kt.name + " authorization, first", authFirst, a.authorize(), 1},
+			measured{kt.name + " authorization, later", authLater, a.authorize(), 1},
 			measured{kt.name + " revocation, first", revokeFirst, a.revoke(), 1},
 			measured{kt.name + " revocation, later", revokeLater, a.revoke(), 1})
 	}
@@ -189,7 +189,7 @@ func TestDistroAgentsMeasure(t *testing.T) {
 		measuredGas   uint64
 		measuredBytes uint64
 	}{
-		{"authorise", worstAuth, optional[0], distrotypes.MeasuredAuthorizeGas, distrotypes.MeasuredAuthorizeBytes},
+		{"authorize", worstAuth, optional[0], distrotypes.MeasuredAuthorizeGas, distrotypes.MeasuredAuthorizeBytes},
 		{"revoke", worstRevoke, optional[1], distrotypes.MeasuredRevokeGas, distrotypes.MeasuredRevokeBytes},
 	} {
 		t.Logf("largest %s less the measured base (%d gas, %d B): %d gas %d B; message as sent %d B; headroom rule gives %d gas %d B; published %d gas %d B",
@@ -227,21 +227,21 @@ func TestDistroAgentsMeasure(t *testing.T) {
 		t.Logf("%s: %d of %d gas, %d of %d B", m.name, m.c.gas, limit.Gas, m.c.bytes, limit.Bytes)
 	}
 
-	// Under the app's own gate a zero-fee authorisation is refused: it is
+	// Under the app's own gate a zero-fee authorization is refused: it is
 	// not fee-exempt here.
 	require.False(t, f.app.FeeExemptGate.IsFeeExempt(authURL))
 	res := f.nextBlock(t, f.signTx(t, o.operator, 500_000, nil, o.authorize()))[0]
 	requireCode(t, sdkerrors.ErrInsufficientFee, res.Code, res.Codespace, res.Log)
 
-	// Under the gate built here, the largest authorisation and revocation
+	// Under the gate built here, the largest authorization and revocation
 	// are valid zero-fee transactions declaring their limits, and each is
 	// counted once against the daily limit: 998 before, 1,000 after.
 	saved := *f.app.FeeExemptGate
 	*f.app.FeeExemptGate = *testGate
 	defer func() { *f.app.FeeExemptGate = saved }()
 	changes := func() uint32 {
-		r, err := distrokeeper.NewQuerier(f.app.DistroKeeper).GrantChanges(f.queryCtx(),
-			&distrotypes.QueryGrantChangesRequest{Operator: o.operator.addr.String()})
+		r, err := distrokeeper.NewQuerier(f.app.DistroKeeper).AgentChanges(f.queryCtx(),
+			&distrotypes.QueryAgentChangesRequest{Operator: o.operator.addr.String()})
 		require.NoError(t, err)
 		return r.Used
 	}
@@ -257,6 +257,6 @@ func TestDistroAgentsMeasure(t *testing.T) {
 	// The limit holds for zero-fee changes too: refused at admission.
 	msg := o.authorize()
 	res = f.nextBlock(t, f.signTx(t, o.operator, f.gasLimit(t, msg), nil, msg))[0]
-	requireCode(t, distrotypes.ErrGrantQuotaExceeded, res.Code, res.Codespace, res.Log)
+	requireCode(t, distrotypes.ErrVotingAgentChangeLimit, res.Code, res.Codespace, res.Log)
 	require.Equal(t, uint32(1000), changes())
 }

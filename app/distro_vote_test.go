@@ -64,14 +64,14 @@ func (f *appFixture) snapshotHeight(t *testing.T, date string) int64 {
 }
 
 // appVoter is an operator with a key, holding licenses, with one node
-// activated under it and authorised as its voting agent.
+// activated under it and authorized as its voting agent.
 type appVoter struct {
 	operator, agent testAccount
 }
 
 // newVoter licenses a new operator of key type kt with licenses licenses,
 // activates a node for it with a zero-fee activation, and has the operator
-// authorise the node with a paid grant.
+// authorize the node as its voting agent, paying a fee.
 func (f *appFixture) newVoter(t *testing.T, kt keyType, licenses uint64) appVoter {
 	t.Helper()
 	v := appVoter{operator: kt.gen(t)}
@@ -178,7 +178,7 @@ func TestDistroVoting(t *testing.T) {
 		name string
 		run  func(*testing.T, *appFixture)
 	}{
-		{"ValidatorAuthorisesOnlyItsOwnNodes", testValidatorAuthorisesOnlyItsOwnNodes},
+		{"ValidatorAuthorizesOnlyItsOwnNodes", testValidatorAuthorizesOnlyItsOwnNodes},
 		{"VoteGasSameForOneAndTenThousandLicenses", testVoteGasSameForOneAndTenThousandLicenses},
 		{"DuplicateRejectedBeforeMempoolAndNoOpInBlock", testDuplicateVote},
 		{"AdmittedThenFailedUsesAllowance", testAdmittedThenFailedUsesAllowance},
@@ -192,7 +192,7 @@ func TestDistroVoting(t *testing.T) {
 		{"ScenarioSeveralDatesVoting", testScenarioSeveralDatesVoting},
 		{"GenesisExportImport", testDistroGenesisExportImport},
 		// Last: it moves the clock to the next day.
-		{"GrantChangesPaidAndLimited", testGrantChangesPaidAndLimited},
+		{"AgentChangesPaidAndLimited", testAgentChangesPaidAndLimited},
 	}
 	for _, step := range steps {
 		if !t.Run(step.name, func(t *testing.T) { step.run(t, f) }) {
@@ -202,13 +202,13 @@ func TestDistroVoting(t *testing.T) {
 	require.NoError(t, f.app.DistroKeeper.CheckInvariants(f.queryCtx()))
 }
 
-// testValidatorAuthorisesOnlyItsOwnNodes follows "A validator's voting
-// account needs a license" up to the grant: a validator's operator account
-// with no license cannot authorise another operator's node, nor a node it
-// does not have; once licensed it activates a node and authorises it, and
-// the node votes. Grants pay a fee on this chain (P-22): a zero-fee grant
-// is refused.
-func testValidatorAuthorisesOnlyItsOwnNodes(t *testing.T, f *appFixture) {
+// testValidatorAuthorizesOnlyItsOwnNodes follows "A validator's voting
+// account needs a license" up to the authorization: a validator's operator account
+// with no license cannot authorize another operator's node, nor a node it
+// does not have; once licensed it activates a node and authorizes it, and
+// the node votes. Authorizations pay a fee on this chain (P-22): a zero-fee
+// authorization is refused.
+func testValidatorAuthorizesOnlyItsOwnNodes(t *testing.T, f *appFixture) {
 	other := f.newVoter(t, keyTypes[0], 1)
 	blue := newTestAccount()
 	ctx := f.uncachedCtx()
@@ -221,7 +221,7 @@ func testValidatorAuthorisesOnlyItsOwnNodes(t *testing.T, f *appFixture) {
 	res = f.paid(t, blue, &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Agent: newTestAccount().addr.String()})
 	requireCode(t, distrotypes.ErrNodeNotActive, res.Code, res.Codespace, res.Log)
 
-	// Licensed, Blue activates its own node and authorises it.
+	// Licensed, Blue activates its own node and authorizes it.
 	ctx = f.uncachedCtx()
 	licensetest.SeedActiveLicenses(t, f.app.LicenseKeeper, ctx, blue.addr.String(), "nodelabs.node.trust", 1)
 	key := newTestAccount()
@@ -231,10 +231,10 @@ func testValidatorAuthorisesOnlyItsOwnNodes(t *testing.T, f *appFixture) {
 	require.NoError(t, err)
 	f.nextBlock(t)
 	node := f.activate(t, keyTypes[0], key, blue)
-	grant := &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Agent: node.addr.String()}
-	res = f.nextBlock(t, f.signTx(t, blue, 200_000, nil, grant))[0]
-	require.NotZero(t, res.Code, "a zero-fee grant is refused: %s", res.Log)
-	res = f.paid(t, blue, grant)
+	authorize := &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Agent: node.addr.String()}
+	res = f.nextBlock(t, f.signTx(t, blue, 200_000, nil, authorize))[0]
+	require.NotZero(t, res.Code, "a zero-fee authorization is refused: %s", res.Log)
+	res = f.paid(t, blue, authorize)
 	require.Zero(t, res.Code, res.Log)
 
 	v := appVoter{operator: blue, agent: node}
@@ -386,20 +386,20 @@ func testWrongDenominationRejected(t *testing.T, f *appFixture) {
 	require.False(t, has)
 }
 
-// testGrantChangesPaidAndLimited: on this chain authorising and revoking
+// testAgentChangesPaidAndLimited: on this chain authorizing and revoking
 // pay a fee (P-22) and count against the operator's daily limit,
 // voting.agents.max_changes_per_day (D-142): past it both fail, and the
 // next UTC day the count starts again.
-func testGrantChangesPaidAndLimited(t *testing.T, f *appFixture) {
+func testAgentChangesPaidAndLimited(t *testing.T, f *appFixture) {
 	require.False(t, f.app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgAuthorizeVotingAgent{})))
 	require.False(t, f.app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgRevokeVotingAgent{})))
 	p, err := f.app.DistroKeeper.Params.Get(f.queryCtx())
 	require.NoError(t, err)
 	limit := p.Voting.Agents.MaxChangesPerDay
-	v := f.newVoter(t, keyTypes[0], 1) // one change: its authorisation
+	v := f.newVoter(t, keyTypes[0], 1) // one change: its authorization
 	q := distrokeeper.NewQuerier(f.app.DistroKeeper)
 	used := func() uint32 {
-		res, err := q.GrantChanges(f.queryCtx(), &distrotypes.QueryGrantChangesRequest{Operator: v.operator.addr.String()})
+		res, err := q.AgentChanges(f.queryCtx(), &distrotypes.QueryAgentChangesRequest{Operator: v.operator.addr.String()})
 		require.NoError(t, err)
 		require.Equal(t, limit, res.Limit)
 		return res.Used
@@ -417,7 +417,7 @@ func testGrantChangesPaidAndLimited(t *testing.T, f *appFixture) {
 	}
 	// limit is even, so the agent ends revoked.
 	res := f.paid(t, v.operator, authorize)
-	requireCode(t, distrotypes.ErrGrantQuotaExceeded, res.Code, res.Codespace, res.Log)
+	requireCode(t, distrotypes.ErrVotingAgentChangeLimit, res.Code, res.Codespace, res.Log)
 	require.Equal(t, limit, used())
 
 	f.toNextDay(t)
@@ -506,7 +506,7 @@ func testScenarioChangingAVote(t *testing.T, f *appFixture) {
 
 	acme := f.newVoter(t, keyTypes[0], 10)
 	agents := []appVoter{acme}
-	// Four more nodes of Acme's, authorised as N2 to N5, and a sixth.
+	// Four more nodes of Acme's, authorized as N2 to N5, and a sixth.
 	key := newTestAccount()
 	ctx := f.uncachedCtx()
 	f.app.AccountKeeper.SetAccount(ctx, f.app.AccountKeeper.NewAccountWithAddress(ctx, key.addr))
@@ -595,7 +595,7 @@ func testScenarioChangingAVote(t *testing.T, f *appFixture) {
 
 // testScenarioSeveralDatesVoting is the scenario "Several dates voting at
 // once": with one date approved by its tally and the next three VOTING, a
-// newly authorised agent votes on each of the three, each using one of that
+// newly authorized agent votes on each of the three, each using one of that
 // distribution's allowance; a vote on the approved date is refused and uses
 // none. The approving voter is a validator whose operator account is
 // licensed, voting the root the 10,000-license operator voted, so the root
@@ -637,7 +637,7 @@ func testScenarioSeveralDatesVoting(t *testing.T, f *appFixture) {
 }
 
 // testDistroGenesisExportImport: the app's export of the distro genesis,
-// with voting agents, daily counts of grant changes, votes, voted roots,
+// with voting agents, daily counts of voting-agent changes, votes, voted roots,
 // counters, tallies and an
 // approved date, imported into
 // emptied stores, exports identically.
@@ -648,7 +648,7 @@ func testDistroGenesisExportImport(t *testing.T, f *appFixture) {
 	var gs distrotypes.GenesisState
 	f.app.AppCodec().MustUnmarshalJSON(exported[distrotypes.ModuleName], &gs)
 	require.NotEmpty(t, gs.VotingAgents)
-	require.NotEmpty(t, gs.GrantChangeCounters)
+	require.NotEmpty(t, gs.AgentChangeCounters)
 	require.NotEmpty(t, gs.Votes)
 	require.NotEmpty(t, gs.VotedRoots)
 	require.NotEmpty(t, gs.VoteCounters)

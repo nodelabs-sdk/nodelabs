@@ -105,7 +105,7 @@ func TestDistroClaims(t *testing.T) {
 	}
 	d := f.distribution(t, "network", voteDate)
 	require.Equal(t, distrotypes.StatusFinalized, d.Status)
-	require.Equal(t, tr.total(), d.Summary.TotalAmount)
+	require.Equal(t, tr.total(), d.Summary.RewardTotal)
 
 	claimer, other := newTestAccount(), newTestAccount()
 	for _, a := range []testAccount{claimer, other} {
@@ -145,7 +145,7 @@ func TestDistroClaims(t *testing.T) {
 		}
 		require.Equal(t, moduleBefore, bal(moduleAddr), "nothing stays in the module account")
 		require.Equal(t, claimed, minted())
-		require.True(t, claimed.LTE(d.Summary.TotalAmount))
+		require.True(t, claimed.LTE(d.Summary.RewardTotal))
 	}
 
 	s0 := supply()

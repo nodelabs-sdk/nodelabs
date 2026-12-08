@@ -36,11 +36,12 @@ import (
 //   - a distribution type id of 32 characters, the longest;
 //   - MaxVoteRewardTypeTotals (32) reward-type totals, each for a reward type
 //     with a 64-character id, the longest, each amount (2^256 - 1) / 32;
-//   - extra_leaf_count MaxExtraLeafCount (2^32 - 1), so the summary proof
-//     has MaxSummaryProofAunts (32) aunts;
+//   - summary_leaf_count 2^32 - 1, the largest, so the summary proof has
+//     MaxSummaryProofAunts (32) aunts;
 //   - reward_count, snapshot_height, the algorithm version and the
 //     implementation's version numbers at their largest varints, and an
-//     implementation id of 64 characters;
+//     implementation id of 64 characters (MaxImplementationIDBytes, with
+//     limits.max_implementation_id_bytes at its upper bound);
 //
 // in the stored state that makes it cost most:
 //   - a distribution whose allocation is 2^256 - 1 with 32 reward-type limits,
@@ -54,7 +55,7 @@ import (
 //     their own store and the reward denom is config, so neither is in
 //     params any more);
 //   - an operator with a 32-byte address and a node of a 64-character node
-//     type, so the grant, the node record and the vote record are at their
+//     type, so the voting agent, the node record and the vote record are at their
 //     largest;
 //   - the operator's first vote on the distribution (the vote, a new root
 //     summary and a new counter are written), and a changed vote (all three
@@ -92,16 +93,19 @@ func useMaxRewardDenom(t *testing.T) {
 	}
 }
 
-// useMaxProofDepth sets limits.max_proof_depth to its upper bound, 64, for
-// the apps the test builds after it, so the largest vote carries the largest
-// reward count any network's config accepts, merkle.MaxProofLeaves.
-func useMaxProofDepth(t *testing.T) {
+// useMaxLimits sets limits.max_proof_depth and
+// limits.max_implementation_id_bytes to their upper bounds, both 64, for the
+// apps the test builds after it, so the largest vote carries the largest
+// reward count any network's config accepts, merkle.MaxProofLeaves, and the
+// longest implementation id.
+func useMaxLimits(t *testing.T) {
 	t.Helper()
 	prev := distroConfig
 	t.Cleanup(func() { distroConfig = prev })
 	distroConfig = func() distrotypes.Config {
 		c := prev()
 		c.Limits.MaxProofDepth = 64
+		c.Limits.MaxImplementationIdBytes = distrotypes.MaxImplementationIDBytes
 		return c
 	}
 }
@@ -191,8 +195,8 @@ func maxVote(t *testing.T, f *appFixture, agent sdk.AccAddress, label string) *d
 	m.Summary.RewardCount = merkle.MaxProofLeaves
 	m.Summary.RewardDenom = f.app.DistroKeeper.GetConfig().RewardDenom
 	require.Len(t, m.Summary.RewardDenom, distrotypes.MaxRewardDenomBytes)
-	m.Implementation = distrotypes.Implementation{Id: strings.Repeat("i", 64), Major: maxUint32, Minor: maxUint32, Patch: maxUint32}
-	votetest.SealLarge(m, testChainID, distrotypes.MaxExtraLeafCount)
+	m.Implementation = &distrotypes.Implementation{Id: strings.Repeat("i", distrotypes.MaxImplementationIDBytes), Major: maxUint32, Minor: maxUint32, Patch: maxUint32}
+	votetest.SealLarge(m, testChainID, math.MaxUint32)
 	require.Len(t, m.SummaryProof, distrotypes.MaxSummaryProofAunts)
 	require.NoError(t, m.ValidateBasic())
 	return m
@@ -202,7 +206,7 @@ func maxVote(t *testing.T, f *appFixture, agent sdk.AccAddress, label string) *d
 // keyTypes, are the single-key types the app's ante chain accepts: its
 // signature gas consumer accepts secp256k1 and eth_secp256k1, whose
 // addresses are 20 bytes, and refuses ed25519 and secp256r1. If it ever
-// accepts another single-key type, the vote, authorisation and revocation
+// accepts another single-key type, the vote, authorization and revocation
 // must be measured with it too. A multisig signer cannot be covered (see
 // the figures in x/distro/types/msgs.go).
 func TestDistroMeasureKeyTypes(t *testing.T) {
@@ -235,7 +239,7 @@ func TestDistroMeasureKeyTypes(t *testing.T) {
 // in the stored state that makes it cost most (see above), with the gate's
 // limits lifted: an operator's first vote, a changed vote, and a vote from
 // a second agent for the root of a standing vote that no longer counts,
-// which reads that vote's grant and node (P-20). It logs what the
+// which reads that vote's voting agent and node (P-20). It logs what the
 // transactions used. It asserts that the
 // recorded figures are the measured ones and the published ones the
 // headroom rule's values for them; that every measured transaction fits the
@@ -250,7 +254,7 @@ func TestDistroVoteMeasure(t *testing.T) {
 	}
 	useMaxVoteType(t)
 	useMaxRewardDenom(t)
-	useMaxProofDepth(t)
+	useMaxLimits(t)
 	f := newVotingAppFixture(t)
 	setMaxVoteState(t, f)
 	opts := f.app.FeeExemptGate.Options()
@@ -290,7 +294,7 @@ func TestDistroVoteMeasure(t *testing.T) {
 
 		// The same root again from a second agent, after the first agent's
 		// node is deactivated: the duplicate rule reads the standing vote's
-		// grant and node to find it no longer counts (P-20).
+		// voting agent and node to find it no longer counts (P-20).
 		second := kt.gen(t)
 		f.deliver(t, op.key, &networktypes.MsgActivateNode{ActivationAddress: op.key.addr.String(), Operator: op.operator,
 			NodeAddress: second.addr.String(), NodeType: op.nodeType})

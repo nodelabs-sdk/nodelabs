@@ -248,7 +248,7 @@ func TestGenesisTallyValidation(t *testing.T) {
 			g.dropApprovedRootTally(gs)
 		}, "approved round 1 of network 2026-11-14 has no voted root for its approved root"},
 		"approved without its voted root's values": {func(gs *types.GenesisState) {
-			g.dist(gs, "network", voteDate).Summary.ExtraLeafCount++
+			g.dist(gs, "network", voteDate).Summary.SummaryLeafCount++
 		}, "approved round 1 of network 2026-11-14 does not carry its voted root's values"},
 		"approved in another denomination than its voted root": {func(gs *types.GenesisState) {
 			g.dist(gs, "network", voteDate).Summary.RewardDenom = "uother"
@@ -363,10 +363,10 @@ func TestGenesisTallyValidation(t *testing.T) {
 		}, "the join of summary_root and rewards_root is not the round's approved root"},
 		"approved total over the allocation": {func(gs *types.GenesisState) {
 			d := g.dist(gs, "network", voteDate)
-			d.Summary.TotalAmount = d.Allocation.AddRaw(1)
+			d.Summary.RewardTotal = d.Allocation.AddRaw(1)
 		}, "the approved total is unset or over the allocation"},
 		"approved total unset": {func(gs *types.GenesisState) {
-			g.dist(gs, "network", voteDate).Summary.TotalAmount = math.Int{}
+			g.dist(gs, "network", voteDate).Summary.RewardTotal = math.Int{}
 		}, "the approved total is unset or over the allocation"},
 		"approved before it opened": {func(gs *types.GenesisState) {
 			r := g.round(gs)
@@ -386,11 +386,11 @@ func TestGenesisTallyValidation(t *testing.T) {
 			second.NextTallyTime = sr.OpenedTime
 			sr.ApprovedRoot, sr.ApprovedHeight, sr.ApprovedTime, sr.ApprovedTally = fr.ApprovedRoot, fr.ApprovedHeight, fr.ApprovedTime, fr.ApprovedTally
 			first.Status, first.SummaryRoot, first.RewardsRoot, first.Summary, first.ChallengePeriodEndTime =
-				types.StatusVoting, nil, nil, types.Summary{TotalAmount: math.ZeroInt()}, time.Time{}
+				types.StatusVoting, nil, nil, types.DistributionSummary{RewardTotal: math.ZeroInt()}, time.Time{}
 			fr.ApprovedRoot, fr.ApprovedHeight, fr.ApprovedTime, fr.ApprovedTally = nil, 0, time.Time{}, nil
 		}, `distribution type "network" has 2026-11-15 approved but not the date before it`},
 
-		// genesis_vote.go: votes and the approval, and the grant a vote names.
+		// genesis_vote.go: votes and the approval, and the voting agent a vote names.
 		"vote recorded after the approval": {func(gs *types.GenesisState) {
 			for i := range gs.Votes {
 				if gs.Votes[i].DistributionType == "network" && gs.Votes[i].Day == day(t, voteDate) {

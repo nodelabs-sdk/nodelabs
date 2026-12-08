@@ -60,13 +60,13 @@ var (
 	ErrNotVotingAgent         = errors.Register(ModuleName, 1125, "not an active voting agent")
 	ErrNodeNotActive          = errors.Register(ModuleName, 1126, "node is not active")
 	ErrNodeNotOwned           = errors.Register(ModuleName, 1127, "node is not activated under the operator")
-	ErrAgentAlreadyAuthorized = errors.Register(ModuleName, 1128, "agent already authorised")
+	ErrAgentAlreadyAuthorized = errors.Register(ModuleName, 1128, "agent already authorized")
 	ErrTooManyVotingAgents    = errors.Register(ModuleName, 1129, "too many voting agents")
-	ErrGrantNotFound          = errors.Register(ModuleName, 1130, "voting agent not found")
-	ErrNotGrantOwner          = errors.Register(ModuleName, 1131, "voting agent belongs to another operator")
-	// ErrGrantQuotaExceeded: the operator has made voting.agents.
-	// max_changes_per_day authorisations and revocations today, paid or not.
-	ErrGrantQuotaExceeded = errors.Register(ModuleName, 1132, "daily voting agent change limit reached")
+	ErrVotingAgentNotFound    = errors.Register(ModuleName, 1130, "voting agent not found")
+	ErrNotVotingAgentOperator = errors.Register(ModuleName, 1131, "voting agent belongs to another operator")
+	// ErrVotingAgentChangeLimit: the operator has made voting.agents.
+	// max_changes_per_day authorizations and revocations today, paid or not.
+	ErrVotingAgentChangeLimit = errors.Register(ModuleName, 1132, "daily voting agent change limit reached")
 
 	// Votes (D-14 to D-21).
 	ErrWrongRound            = errors.Register(ModuleName, 1133, "wrong round")
@@ -75,7 +75,7 @@ var (
 	ErrInvalidImplementation = errors.Register(ModuleName, 1136, "invalid implementation")
 	ErrInvalidSummaryProof   = errors.Register(ModuleName, 1137, "invalid summary proof")
 	ErrRootMismatch          = errors.Register(ModuleName, 1138, "root mismatch")
-	ErrSummaryTotalsMismatch = errors.Register(ModuleName, 1139, "reward-type totals do not add up to the total amount")
+	ErrSummaryTotalsMismatch = errors.Register(ModuleName, 1139, "reward-type totals do not add up to the reward total")
 	ErrInvalidVoteLimit      = errors.Register(ModuleName, 1140, "invalid vote limit")
 	ErrMemoNotAllowed        = errors.Register(ModuleName, 1141, "memo not allowed")
 	// ErrRewardDenomMismatch: the summary's reward denomination is not the
@@ -158,7 +158,7 @@ var (
 	// ErrInvalidVote is added to the design's catalogue, which names no error
 	// for a vote whose fields are malformed: a root or hash that is not 32
 	// bytes, an amount outside 0 to 2^256 - 1, too many or repeated reward
-	// types, a negative snapshot height or too many extra leaves.
+	// types, a negative snapshot height or a reward denom of the wrong length.
 	ErrInvalidVote = errors.Register(ModuleName, 1181, "invalid vote")
 
 	// ErrInvalidSeededSnapshot: a seeded snapshot overlaps one already

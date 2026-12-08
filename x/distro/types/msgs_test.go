@@ -11,7 +11,7 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// The required list is the vote; the optional list is authorise and
+// The required list is the vote; the optional list is authorize and
 // revoke, one per zero-fee transaction each. Every figure is the headroom
 // rule's value for its measurement.
 func TestFeeExemptLists(t *testing.T) {

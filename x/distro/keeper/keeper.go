@@ -79,15 +79,15 @@ type Keeper struct {
 	// pruned (D-80).
 	DistributionRounds collections.Map[collections.Triple[string, uint32, uint32], types.DistributionRound]
 
-	// VotingAgents is keyed by agent: the agent's one grant (D-16). A
-	// revoke deletes it; past grants are in the events.
+	// VotingAgents is keyed by agent: the agent and its one operator
+	// (D-16). A revoke deletes it; past voting agents are in the events.
 	VotingAgents collections.Map[string, types.VotingAgent]
-	// AgentsByOperator indexes (operator, agent) for every grant, so
+	// AgentsByOperator indexes (operator, agent) for every voting agent, so
 	// counting an operator's agents walks at most its own.
 	AgentsByOperator collections.KeySet[collections.Pair[string, string]]
-	// GrantChangeCounters is keyed by operator: its authorisations and
+	// AgentChangeCounters is keyed by operator: its authorizations and
 	// revocations on the UTC day of the last one (D-142).
-	GrantChangeCounters collections.Map[string, types.DailyCounter]
+	AgentChangeCounters collections.Map[string, types.DailyCounter]
 
 	// Challenges is keyed by challenge id, from 1 (ChallengeSeq holds the
 	// last id given out). ChallengesByDistribution indexes (type, day, id)
@@ -156,7 +156,7 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 // definition is never built. limitRules is the network's emission limits
 // (D-61, D-62). It may be nil only on a network that defines no type:
 // NewKeeper panics otherwise. networkKeeper is x/network's
-// keeper. It may be nil only on a chain with no voting: authorising a voting
+// keeper. It may be nil only on a chain with no voting: authorizing a voting
 // agent and voting fail without it, and a tally counts no vote.
 // licenseKeeper and stakingKeeper are what the tally reads weights from
 // (D-6). Either may be nil only on a chain that never tallies: without the
@@ -247,7 +247,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		VotingAgents: collections.NewMap(sb, types.VotingAgentsPrefix, "voting_agents", collections.StringKey, codec.CollValue[types.VotingAgent](cdc)),
 		AgentsByOperator: collections.NewKeySet(sb, types.AgentsByOperatorPrefix, "agents_by_operator",
 			collections.PairKeyCodec(collections.StringKey, collections.StringKey)),
-		GrantChangeCounters: collections.NewMap(sb, types.GrantChangeCountersPrefix, "grant_change_counters", collections.StringKey,
+		AgentChangeCounters: collections.NewMap(sb, types.AgentChangeCountersPrefix, "agent_change_counters", collections.StringKey,
 			codec.CollValue[types.DailyCounter](cdc)),
 
 		Challenges: collections.NewMap(sb, types.ChallengesPrefix, "challenges", collections.Uint64Key, codec.CollValue[types.Challenge](cdc)),

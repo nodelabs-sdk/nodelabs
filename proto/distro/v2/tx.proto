@@ -5,6 +5,7 @@ import "access/v1/access.proto";
 import "amino/amino.proto";
 import "cosmos/msg/v1/msg.proto";
 import "cosmos_proto/cosmos.proto";
+import "distro/v2/distribution.proto";
 import "distro/v2/params.proto";
 import "distro/v2/vote.proto";
 import "gogoproto/gogo.proto";
@@ -121,7 +122,7 @@ service Msg {
     };
   }
 
-  // AuthorizeVotingAgent authorises one of the operator's own active nodes to
+  // AuthorizeVotingAgent authorizes one of the operator's own active nodes to
   // vote for it (D-16, D-17). Signer is the operator; a validator signs with
   // its own operator account. It counts against the operator's
   // voting.agents.max_changes_per_day whether or not it pays a fee (D-142).
@@ -133,14 +134,15 @@ service Msg {
     };
   }
 
-  // RevokeVotingAgent deletes the operator's grant to an agent. A vote the
-  // agent already cast is kept, but counts at a tally only while its agent
-  // holds a grant from the operator made no later than the vote (P-20). So
-  // it no longer counts, and authorising the agent again in a later block
-  // does not bring it back. Authorising it again in the block the vote was
-  // cast in does: the new grant's time is then the vote's. Signer is the
+  // RevokeVotingAgent removes one of the operator's voting agents. A vote
+  // the agent already cast is kept, but counts at a tally only while its
+  // agent is a voting agent of the operator, authorized no later than the
+  // vote (P-20). So it no longer counts, and authorizing the agent again in
+  // a later block does not bring it back. Authorizing it again in the block
+  // the vote was cast in does: the new authorization's time is then the
+  // vote's. Signer is the
   // operator. It counts against voting.agents.max_changes_per_day as
-  // authorising does.
+  // authorizing does.
   rpc RevokeVotingAgent(MsgRevokeVotingAgent) returns (MsgRevokeVotingAgentResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/revoke_voting_agent"
@@ -504,8 +506,8 @@ message MsgAuthorizeVotingAgent {
 
   // operator is the operator the agent votes for.
   string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // agent is a node active in x/network under operator, with no grant from
-  // any operator.
+  // agent is a node active in x/network under operator, not already a
+  // voting agent of any operator.
   string agent = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
 }
 
@@ -517,24 +519,23 @@ message MsgRevokeVotingAgent {
   option (cosmos.msg.v1.signer) = "operator";
   option (amino.name) = "nodelabs/x/distro/MsgRevokeVotingAgent";
 
-  // operator is the grant's operator.
+  // operator is the voting agent's operator.
   string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // agent is the voting agent whose grant is deleted.
+  // agent is the voting agent to revoke.
   string agent = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
 }
 
 // MsgRevokeVotingAgentResponse is the Msg/RevokeVotingAgent response type.
 message MsgRevokeVotingAgentResponse {}
 
-// MsgVote is the Msg/Vote request type (D-21). The summary, the algorithm
-// version, the chain ID, the distribution type and the day rebuild the main
-// summary leaf; with summary_proof it gives the summary root, and
+// MsgVote is the Msg/Vote request type (D-21). The summary, the chain ID,
+// the distribution type and the day rebuild the distribution summary leaf; with summary_proof it gives the summary root, and
 // SHA-256(0x02 || summary root || rewards_root) must equal root.
 message MsgVote {
   option (cosmos.msg.v1.signer) = "agent";
   option (amino.name) = "nodelabs/x/distro/MsgVote";
 
-  // agent is the voting node, with a grant from its operator; it signs with
+  // agent is the voting node, a voting agent of its operator; it signs with
   // the node key.
   string agent = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // distribution_type is the type's id.
@@ -543,21 +544,21 @@ message MsgVote {
   string day = 3;
   // round is the distribution's current round.
   uint32 round = 4;
-  // algorithm_version is the version active for the day (D-82).
-  uint32 algorithm_version = 5;
   // root is the voted root, 32 bytes.
-  bytes root = 6;
+  bytes root = 5;
   // rewards_root is the rewards subtree root, 32 bytes.
-  bytes rewards_root = 7;
-  // summary is the main summary's values.
-  VoteSummary summary = 8 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // summary_proof is the main summary leaf's aunts, 32 bytes each, at
-  // position 0 of a summary subtree of 1 + extra_leaf_count leaves, from the
-  // leaf's level up.
-  repeated bytes summary_proof = 9;
+  bytes rewards_root = 6;
+  // summary is the distribution summary values, exactly as stored. Its
+  // algorithm_version must be the version active for the day (D-82).
+  DistributionSummary summary = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // summary_proof is the distribution summary leaf's aunts, 32 bytes each,
+  // at position 0 of a summary subtree of summary.summary_leaf_count leaves,
+  // from the leaf's level up.
+  repeated bytes summary_proof = 8;
   // implementation is the app implementation and version that calculated
-  // the root (Q-27).
-  Implementation implementation = 10 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // the root, as it reports itself (Q-27). Optional; if set, its id is
+  // required.
+  Implementation implementation = 9;
 }
 
 // MsgVoteResponse is the Msg/Vote response type.

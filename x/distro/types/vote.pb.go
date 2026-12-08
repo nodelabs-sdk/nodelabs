@@ -4,7 +4,6 @@
 package types
 
 import (
-	cosmossdk_io_math "cosmossdk.io/math"
 	fmt "fmt"
 	_ "github.com/cosmos/cosmos-proto"
 	_ "github.com/cosmos/cosmos-sdk/types/tx/amino"
@@ -30,12 +29,14 @@ var _ = time.Kitchen
 // proto package needs to be updated.
 const _ = proto.GoGoProtoPackageIsVersion3 // please upgrade the proto package
 
-// Implementation identifies the app implementation behind a vote (Q-27).
-// It is recorded, not checked against anything.
+// Implementation identifies the app implementation behind a vote, as it
+// reports itself (Q-27). It is recorded, not checked against anything. A
+// vote may leave it out; if it sends one, id is required.
 type Implementation struct {
-	// id names the implementation and matches [a-z0-9._-]{1,64}.
+	// id names the implementation: 1 to limits.max_implementation_id_bytes
+	// characters, each a lowercase letter, a digit, '.', '_' or '-'.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// major is the major version.
+	// major is the major version; a missing number reads as 0.
 	Major uint32 `protobuf:"varint,2,opt,name=major,proto3" json:"major,omitempty"`
 	// minor is the minor version.
 	Minor uint32 `protobuf:"varint,3,opt,name=minor,proto3" json:"minor,omitempty"`
@@ -104,118 +105,14 @@ func (m *Implementation) GetPatch() uint32 {
 	return 0
 }
 
-// VoteSummary is the main summary leaf's values a vote sends (D-21, D-76),
-// apart from those the module supplies: the chain ID, the distribution type
-// and the day come from the chain and the vote, and the algorithm version is
-// the vote's own field. Together they rebuild the summary leaf.
-type VoteSummary struct {
-	// reward_count is R, the number of reward leaves.
-	RewardCount uint64 `protobuf:"varint,1,opt,name=reward_count,json=rewardCount,proto3" json:"reward_count,omitempty"`
-	// extra_leaf_count is the number of summary-subtree leaves after the main
-	// summary, at most 4,294,967,295, so a summary proof has at most 32 aunts.
-	ExtraLeafCount uint64 `protobuf:"varint,2,opt,name=extra_leaf_count,json=extraLeafCount,proto3" json:"extra_leaf_count,omitempty"`
-	// total_amount is the sum of every reward leaf, in base units, below
-	// 2^256.
-	TotalAmount cosmossdk_io_math.Int `protobuf:"bytes,3,opt,name=total_amount,json=totalAmount,proto3,customtype=cosmossdk.io/math.Int" json:"total_amount"`
-	// reward_type_totals are the totals per reward type, in any order, each
-	// reward type at most once and at most 32 of them. The leaf hashes them
-	// sorted by the SHA-256 of the reward type ID, as unsigned bytes.
-	RewardTypeTotals []RewardTypeAmount `protobuf:"bytes,4,rep,name=reward_type_totals,json=rewardTypeTotals,proto3" json:"reward_type_totals"`
-	// snapshot_height is the height the tree was calculated at. A vote that
-	// states a height other than the recorded one is recorded and flagged by
-	// an event; its root can never be approved (D-5).
-	SnapshotHeight int64 `protobuf:"varint,5,opt,name=snapshot_height,json=snapshotHeight,proto3" json:"snapshot_height,omitempty"`
-	// input_hash is the input-dataset hash, 32 bytes.
-	InputHash []byte `protobuf:"bytes,6,opt,name=input_hash,json=inputHash,proto3" json:"input_hash,omitempty"`
-	// reward_denom is the denomination the rewards are paid in, at most 32
-	// bytes. It must be the network's configured reward_denom, else the vote
-	// fails with ErrRewardDenomMismatch (D-146). The summary leaf commits to
-	// it as its twelfth field.
-	RewardDenom string `protobuf:"bytes,7,opt,name=reward_denom,json=rewardDenom,proto3" json:"reward_denom,omitempty"`
-}
-
-func (m *VoteSummary) Reset()         { *m = VoteSummary{} }
-func (m *VoteSummary) String() string { return proto.CompactTextString(m) }
-func (*VoteSummary) ProtoMessage()    {}
-func (*VoteSummary) Descriptor() ([]byte, []int) {
-	return fileDescriptor_eff6f302251fc5f7, []int{1}
-}
-func (m *VoteSummary) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *VoteSummary) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_VoteSummary.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *VoteSummary) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_VoteSummary.Merge(m, src)
-}
-func (m *VoteSummary) XXX_Size() int {
-	return m.Size()
-}
-func (m *VoteSummary) XXX_DiscardUnknown() {
-	xxx_messageInfo_VoteSummary.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_VoteSummary proto.InternalMessageInfo
-
-func (m *VoteSummary) GetRewardCount() uint64 {
-	if m != nil {
-		return m.RewardCount
-	}
-	return 0
-}
-
-func (m *VoteSummary) GetExtraLeafCount() uint64 {
-	if m != nil {
-		return m.ExtraLeafCount
-	}
-	return 0
-}
-
-func (m *VoteSummary) GetRewardTypeTotals() []RewardTypeAmount {
-	if m != nil {
-		return m.RewardTypeTotals
-	}
-	return nil
-}
-
-func (m *VoteSummary) GetSnapshotHeight() int64 {
-	if m != nil {
-		return m.SnapshotHeight
-	}
-	return 0
-}
-
-func (m *VoteSummary) GetInputHash() []byte {
-	if m != nil {
-		return m.InputHash
-	}
-	return nil
-}
-
-func (m *VoteSummary) GetRewardDenom() string {
-	if m != nil {
-		return m.RewardDenom
-	}
-	return ""
-}
-
 // Vote is an operator's current vote (D-14, D-15). Key (distribution_type,
 // day, operator). It carries no weights: a tally reads them from current
 // state (D-6). A vote whose round is below its distribution's round no
-// longer counts. A vote counts at a tally only while its agent holds a grant
-// from the vote's operator made no later than the vote, and the agent is an
-// active node of the operator (P-20): revoking the agent and authorising it
-// again does not bring the vote back.
+// longer counts. A vote counts at a tally only while its agent is a voting
+// agent of the vote's operator, authorized no later than the vote, and the
+// agent is an active node of the operator (P-20): revoking the agent and
+// authorizing it again does not bring the vote back. A vote's algorithm
+// version is in its root's VotedRoot record.
 type Vote struct {
 	// distribution_type is the type's id.
 	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
@@ -229,21 +126,20 @@ type Vote struct {
 	Round uint32 `protobuf:"varint,5,opt,name=round,proto3" json:"round,omitempty"`
 	// root is the voted root.
 	Root []byte `protobuf:"bytes,6,opt,name=root,proto3" json:"root,omitempty"`
-	// algorithm_version is the version the vote states.
-	AlgorithmVersion uint32 `protobuf:"varint,7,opt,name=algorithm_version,json=algorithmVersion,proto3" json:"algorithm_version,omitempty"`
-	// implementation is the app implementation and version.
-	Implementation Implementation `protobuf:"bytes,8,opt,name=implementation,proto3" json:"implementation"`
+	// implementation is the app implementation and version, as the vote
+	// reported it; empty if the vote sent none.
+	Implementation Implementation `protobuf:"bytes,7,opt,name=implementation,proto3" json:"implementation"`
 	// height is when the vote was recorded.
-	Height int64 `protobuf:"varint,9,opt,name=height,proto3" json:"height,omitempty"`
+	Height int64 `protobuf:"varint,8,opt,name=height,proto3" json:"height,omitempty"`
 	// time is when the vote was recorded.
-	Time time.Time `protobuf:"bytes,10,opt,name=time,proto3,stdtime" json:"time"`
+	Time time.Time `protobuf:"bytes,9,opt,name=time,proto3,stdtime" json:"time"`
 }
 
 func (m *Vote) Reset()         { *m = Vote{} }
 func (m *Vote) String() string { return proto.CompactTextString(m) }
 func (*Vote) ProtoMessage()    {}
 func (*Vote) Descriptor() ([]byte, []int) {
-	return fileDescriptor_eff6f302251fc5f7, []int{2}
+	return fileDescriptor_eff6f302251fc5f7, []int{1}
 }
 func (m *Vote) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -314,13 +210,6 @@ func (m *Vote) GetRoot() []byte {
 	return nil
 }
 
-func (m *Vote) GetAlgorithmVersion() uint32 {
-	if m != nil {
-		return m.AlgorithmVersion
-	}
-	return 0
-}
-
 func (m *Vote) GetImplementation() Implementation {
 	if m != nil {
 		return m.Implementation
@@ -343,7 +232,7 @@ func (m *Vote) GetTime() time.Time {
 }
 
 // VotedRoot is a root voted for in a round, with its two halves and its
-// main-summary values, written by the first vote for the root in the round,
+// distribution summary values, written by the first vote for the root in the round,
 // so approval can copy them without anyone sending them again. The root
 // commits to the summary, so every vote for the root carries the same one.
 // Key (distribution_type, day, round, root). A tally does not approve a root
@@ -361,15 +250,16 @@ type VotedRoot struct {
 	SummaryRoot []byte `protobuf:"bytes,5,opt,name=summary_root,json=summaryRoot,proto3" json:"summary_root,omitempty"`
 	// rewards_root is the rewards subtree root.
 	RewardsRoot []byte `protobuf:"bytes,6,opt,name=rewards_root,json=rewardsRoot,proto3" json:"rewards_root,omitempty"`
-	// summary is the main summary's values.
-	Summary Summary `protobuf:"bytes,7,opt,name=summary,proto3" json:"summary"`
+	// summary is the distribution summary values, the algorithm version
+	// included.
+	Summary DistributionSummary `protobuf:"bytes,7,opt,name=summary,proto3" json:"summary"`
 }
 
 func (m *VotedRoot) Reset()         { *m = VotedRoot{} }
 func (m *VotedRoot) String() string { return proto.CompactTextString(m) }
 func (*VotedRoot) ProtoMessage()    {}
 func (*VotedRoot) Descriptor() ([]byte, []int) {
-	return fileDescriptor_eff6f302251fc5f7, []int{3}
+	return fileDescriptor_eff6f302251fc5f7, []int{2}
 }
 func (m *VotedRoot) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -440,11 +330,11 @@ func (m *VotedRoot) GetRewardsRoot() []byte {
 	return nil
 }
 
-func (m *VotedRoot) GetSummary() Summary {
+func (m *VotedRoot) GetSummary() DistributionSummary {
 	if m != nil {
 		return m.Summary
 	}
-	return Summary{}
+	return DistributionSummary{}
 }
 
 // VoteCounter counts an agent's votes per distribution and round against
@@ -469,7 +359,7 @@ func (m *VoteCounter) Reset()         { *m = VoteCounter{} }
 func (m *VoteCounter) String() string { return proto.CompactTextString(m) }
 func (*VoteCounter) ProtoMessage()    {}
 func (*VoteCounter) Descriptor() ([]byte, []int) {
-	return fileDescriptor_eff6f302251fc5f7, []int{4}
+	return fileDescriptor_eff6f302251fc5f7, []int{3}
 }
 func (m *VoteCounter) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -554,7 +444,7 @@ func (m *VoteLimitRaise) Reset()         { *m = VoteLimitRaise{} }
 func (m *VoteLimitRaise) String() string { return proto.CompactTextString(m) }
 func (*VoteLimitRaise) ProtoMessage()    {}
 func (*VoteLimitRaise) Descriptor() ([]byte, []int) {
-	return fileDescriptor_eff6f302251fc5f7, []int{5}
+	return fileDescriptor_eff6f302251fc5f7, []int{4}
 }
 func (m *VoteLimitRaise) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -625,28 +515,28 @@ func (m *VoteLimitRaise) GetRaisedAt() time.Time {
 	return time.Time{}
 }
 
-// VotingAgent is a voting agent's grant (D-16). Key agent. An agent has at
-// most one operator. Revoking deletes the grant; past grants are in the
-// authorise and revoke events. A grant whose node was deactivated in
-// x/network stays, and counts toward the operator's
-// voting.agents.max_per_operator, until it is revoked.
+// VotingAgent is a voting agent and the operator it votes for (D-16). Key
+// agent. An agent has at most one operator. Revoking deletes the record;
+// past voting agents are in the authorize and revoke events. A voting agent
+// whose node was deactivated in x/network stays, and counts toward the
+// operator's voting.agents.max_per_operator, until it is revoked.
 type VotingAgent struct {
 	// agent is the voting node's address.
 	Agent string `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
 	// operator is the operator the agent votes for.
 	Operator string `protobuf:"bytes,2,opt,name=operator,proto3" json:"operator,omitempty"`
-	// granted_height is the block that granted it.
-	GrantedHeight int64 `protobuf:"varint,3,opt,name=granted_height,json=grantedHeight,proto3" json:"granted_height,omitempty"`
-	// granted_time is when it was granted. A vote counts only if its agent's
-	// grant was made no later than the vote (P-20).
-	GrantedTime time.Time `protobuf:"bytes,4,opt,name=granted_time,json=grantedTime,proto3,stdtime" json:"granted_time"`
+	// authorized_height is the block that authorized it.
+	AuthorizedHeight int64 `protobuf:"varint,3,opt,name=authorized_height,json=authorizedHeight,proto3" json:"authorized_height,omitempty"`
+	// authorized_time is when it was authorized. A vote counts only if its
+	// agent was authorized no later than the vote (P-20).
+	AuthorizedTime time.Time `protobuf:"bytes,4,opt,name=authorized_time,json=authorizedTime,proto3,stdtime" json:"authorized_time"`
 }
 
 func (m *VotingAgent) Reset()         { *m = VotingAgent{} }
 func (m *VotingAgent) String() string { return proto.CompactTextString(m) }
 func (*VotingAgent) ProtoMessage()    {}
 func (*VotingAgent) Descriptor() ([]byte, []int) {
-	return fileDescriptor_eff6f302251fc5f7, []int{6}
+	return fileDescriptor_eff6f302251fc5f7, []int{5}
 }
 func (m *VotingAgent) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -689,16 +579,16 @@ func (m *VotingAgent) GetOperator() string {
 	return ""
 }
 
-func (m *VotingAgent) GetGrantedHeight() int64 {
+func (m *VotingAgent) GetAuthorizedHeight() int64 {
 	if m != nil {
-		return m.GrantedHeight
+		return m.AuthorizedHeight
 	}
 	return 0
 }
 
-func (m *VotingAgent) GetGrantedTime() time.Time {
+func (m *VotingAgent) GetAuthorizedTime() time.Time {
 	if m != nil {
-		return m.GrantedTime
+		return m.AuthorizedTime
 	}
 	return time.Time{}
 }
@@ -718,7 +608,7 @@ func (m *DailyCounter) Reset()         { *m = DailyCounter{} }
 func (m *DailyCounter) String() string { return proto.CompactTextString(m) }
 func (*DailyCounter) ProtoMessage()    {}
 func (*DailyCounter) Descriptor() ([]byte, []int) {
-	return fileDescriptor_eff6f302251fc5f7, []int{7}
+	return fileDescriptor_eff6f302251fc5f7, []int{6}
 }
 func (m *DailyCounter) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -761,29 +651,29 @@ func (m *DailyCounter) GetLastTime() time.Time {
 	return time.Time{}
 }
 
-// GrantChangeCounter is an operator's daily count of authorise and revoke
+// AgentChangeCounter is an operator's daily count of authorize and revoke
 // messages, counted together against voting.agents.max_changes_per_day
 // whether or not a fee is paid (D-142), as genesis carries it. The store
 // keeps the DailyCounter under the operator.
-type GrantChangeCounter struct {
+type AgentChangeCounter struct {
 	// operator is the operator.
 	Operator string `protobuf:"bytes,1,opt,name=operator,proto3" json:"operator,omitempty"`
 	// counter is its count.
 	Counter DailyCounter `protobuf:"bytes,2,opt,name=counter,proto3" json:"counter"`
 }
 
-func (m *GrantChangeCounter) Reset()         { *m = GrantChangeCounter{} }
-func (m *GrantChangeCounter) String() string { return proto.CompactTextString(m) }
-func (*GrantChangeCounter) ProtoMessage()    {}
-func (*GrantChangeCounter) Descriptor() ([]byte, []int) {
-	return fileDescriptor_eff6f302251fc5f7, []int{8}
+func (m *AgentChangeCounter) Reset()         { *m = AgentChangeCounter{} }
+func (m *AgentChangeCounter) String() string { return proto.CompactTextString(m) }
+func (*AgentChangeCounter) ProtoMessage()    {}
+func (*AgentChangeCounter) Descriptor() ([]byte, []int) {
+	return fileDescriptor_eff6f302251fc5f7, []int{7}
 }
-func (m *GrantChangeCounter) XXX_Unmarshal(b []byte) error {
+func (m *AgentChangeCounter) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
 }
-func (m *GrantChangeCounter) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+func (m *AgentChangeCounter) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
 	if deterministic {
-		return xxx_messageInfo_GrantChangeCounter.Marshal(b, m, deterministic)
+		return xxx_messageInfo_AgentChangeCounter.Marshal(b, m, deterministic)
 	} else {
 		b = b[:cap(b)]
 		n, err := m.MarshalToSizedBuffer(b)
@@ -793,26 +683,26 @@ func (m *GrantChangeCounter) XXX_Marshal(b []byte, deterministic bool) ([]byte, 
 		return b[:n], nil
 	}
 }
-func (m *GrantChangeCounter) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_GrantChangeCounter.Merge(m, src)
+func (m *AgentChangeCounter) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_AgentChangeCounter.Merge(m, src)
 }
-func (m *GrantChangeCounter) XXX_Size() int {
+func (m *AgentChangeCounter) XXX_Size() int {
 	return m.Size()
 }
-func (m *GrantChangeCounter) XXX_DiscardUnknown() {
-	xxx_messageInfo_GrantChangeCounter.DiscardUnknown(m)
+func (m *AgentChangeCounter) XXX_DiscardUnknown() {
+	xxx_messageInfo_AgentChangeCounter.DiscardUnknown(m)
 }
 
-var xxx_messageInfo_GrantChangeCounter proto.InternalMessageInfo
+var xxx_messageInfo_AgentChangeCounter proto.InternalMessageInfo
 
-func (m *GrantChangeCounter) GetOperator() string {
+func (m *AgentChangeCounter) GetOperator() string {
 	if m != nil {
 		return m.Operator
 	}
 	return ""
 }
 
-func (m *GrantChangeCounter) GetCounter() DailyCounter {
+func (m *AgentChangeCounter) GetCounter() DailyCounter {
 	if m != nil {
 		return m.Counter
 	}
@@ -821,81 +711,66 @@ func (m *GrantChangeCounter) GetCounter() DailyCounter {
 
 func init() {
 	proto.RegisterType((*Implementation)(nil), "distro.v2.Implementation")
-	proto.RegisterType((*VoteSummary)(nil), "distro.v2.VoteSummary")
 	proto.RegisterType((*Vote)(nil), "distro.v2.Vote")
 	proto.RegisterType((*VotedRoot)(nil), "distro.v2.VotedRoot")
 	proto.RegisterType((*VoteCounter)(nil), "distro.v2.VoteCounter")
 	proto.RegisterType((*VoteLimitRaise)(nil), "distro.v2.VoteLimitRaise")
 	proto.RegisterType((*VotingAgent)(nil), "distro.v2.VotingAgent")
 	proto.RegisterType((*DailyCounter)(nil), "distro.v2.DailyCounter")
-	proto.RegisterType((*GrantChangeCounter)(nil), "distro.v2.GrantChangeCounter")
+	proto.RegisterType((*AgentChangeCounter)(nil), "distro.v2.AgentChangeCounter")
 }
 
 func init() { proto.RegisterFile("distro/v2/vote.proto", fileDescriptor_eff6f302251fc5f7) }
 
 var fileDescriptor_eff6f302251fc5f7 = []byte{
-	// 963 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xb4, 0x56, 0x4f, 0x6f, 0x1b, 0x45,
-	0x14, 0xcf, 0xda, 0xeb, 0xa4, 0x1e, 0xff, 0xc1, 0x1d, 0x19, 0xd8, 0x06, 0x70, 0x5c, 0x4b, 0x08,
-	0x0b, 0x94, 0x5d, 0x64, 0x40, 0x5c, 0xe0, 0x10, 0xb7, 0x82, 0x46, 0x8a, 0x84, 0xb4, 0x89, 0x7a,
-	0xe0, 0xb2, 0x1a, 0x7b, 0x27, 0xbb, 0x43, 0x77, 0x67, 0xac, 0x99, 0x71, 0xa8, 0xbf, 0x01, 0xc7,
-	0x7e, 0x0a, 0xe0, 0xc8, 0xa1, 0x1f, 0xa2, 0xc7, 0xaa, 0x27, 0xc4, 0xa1, 0xa0, 0xe4, 0x00, 0x12,
-	0x47, 0x6e, 0x9c, 0xd0, 0xbc, 0x19, 0xbb, 0x1b, 0x84, 0xaa, 0x44, 0xc0, 0x25, 0xda, 0xf7, 0x9b,
-	0xf7, 0xe6, 0xbd, 0xf7, 0x7b, 0xef, 0x37, 0x31, 0xea, 0xa7, 0x4c, 0x69, 0x29, 0xa2, 0xb3, 0x49,
-	0x74, 0x26, 0x34, 0x0d, 0x17, 0x52, 0x68, 0x81, 0x9b, 0x16, 0x0d, 0xcf, 0x26, 0xbb, 0x37, 0x49,
-	0xc9, 0xb8, 0x88, 0xe0, 0xaf, 0x3d, 0xdd, 0xbd, 0x35, 0x17, 0xaa, 0x14, 0x2a, 0x01, 0x2b, 0xb2,
-	0x86, 0x3b, 0x7a, 0xf3, 0xc5, 0x75, 0xf0, 0xc5, 0x66, 0x4b, 0xcd, 0x04, 0x77, 0xa7, 0xfd, 0x4c,
-	0x64, 0xc2, 0x46, 0x99, 0x2f, 0x87, 0xee, 0x65, 0x42, 0x64, 0x05, 0x8d, 0xc0, 0x9a, 0x2d, 0x4f,
-	0x23, 0xcd, 0x4a, 0xaa, 0x34, 0x29, 0x17, 0xd6, 0x61, 0x34, 0x43, 0xdd, 0xc3, 0x72, 0x51, 0xd0,
-	0x92, 0x72, 0x4d, 0xcc, 0x75, 0xb8, 0x8b, 0x6a, 0x2c, 0x0d, 0xbc, 0xa1, 0x37, 0x6e, 0xc6, 0x35,
-	0x96, 0xe2, 0x3e, 0x6a, 0x94, 0xe4, 0x2b, 0x21, 0x83, 0xda, 0xd0, 0x1b, 0x77, 0x62, 0x6b, 0x00,
-	0xca, 0xb8, 0x90, 0x41, 0xdd, 0xa1, 0xc6, 0x30, 0xe8, 0x82, 0xe8, 0x79, 0x1e, 0xf8, 0x16, 0x05,
-	0x63, 0xf4, 0x7b, 0x0d, 0xb5, 0xee, 0x0b, 0x4d, 0x8f, 0x97, 0x65, 0x49, 0xe4, 0x0a, 0xdf, 0x46,
-	0x6d, 0x49, 0xbf, 0x26, 0x32, 0x4d, 0xe6, 0x62, 0xc9, 0x35, 0xe4, 0xf2, 0xe3, 0x96, 0xc5, 0xee,
-	0x18, 0x08, 0x8f, 0x51, 0x8f, 0x3e, 0xd4, 0x92, 0x24, 0x05, 0x25, 0xa7, 0xce, 0xad, 0x06, 0x6e,
-	0x5d, 0xc0, 0x8f, 0x28, 0x39, 0xb5, 0x9e, 0xc7, 0xa8, 0xad, 0x85, 0x26, 0x45, 0x42, 0x4a, 0xf0,
-	0x32, 0xf5, 0x34, 0xa7, 0xef, 0x3f, 0x79, 0xbe, 0xb7, 0xf5, 0xd3, 0xf3, 0xbd, 0x57, 0x2d, 0x83,
-	0x2a, 0x7d, 0x10, 0x32, 0x11, 0x95, 0x44, 0xe7, 0xe1, 0x21, 0xd7, 0xcf, 0x1e, 0xef, 0x23, 0x47,
-	0xed, 0x21, 0xd7, 0xdf, 0xff, 0xfa, 0xc3, 0xbb, 0x5e, 0xdc, 0x82, 0x5b, 0x0e, 0xe0, 0x12, 0xfc,
-	0x05, 0xc2, 0xae, 0x42, 0xbd, 0x5a, 0xd0, 0x04, 0x8e, 0x54, 0xe0, 0x0f, 0xeb, 0xe3, 0xd6, 0xe4,
-	0x8d, 0x70, 0x33, 0xc0, 0x30, 0x06, 0xa7, 0x93, 0xd5, 0x82, 0xda, 0xc0, 0xa9, 0x6f, 0xf2, 0xc6,
-	0x3d, 0xb9, 0xc1, 0x4f, 0x20, 0x14, 0xbf, 0x83, 0x5e, 0x51, 0x9c, 0x2c, 0x54, 0x2e, 0x74, 0x92,
-	0x53, 0x96, 0xe5, 0x3a, 0x68, 0x0c, 0xbd, 0x71, 0x3d, 0xee, 0xae, 0xe1, 0x7b, 0x80, 0xe2, 0xb7,
-	0x10, 0x62, 0x7c, 0xb1, 0xd4, 0x49, 0x4e, 0x54, 0x1e, 0x6c, 0x0f, 0xbd, 0x71, 0x3b, 0x6e, 0x02,
-	0x72, 0x8f, 0xa8, 0xbc, 0x42, 0x5d, 0x4a, 0xb9, 0x28, 0x83, 0x1d, 0x18, 0x93, 0xa3, 0xee, 0xae,
-	0x81, 0x46, 0xdf, 0xd5, 0x91, 0x6f, 0xd8, 0xc6, 0xef, 0xa1, 0x9b, 0xd5, 0x3d, 0x81, 0x56, 0xdc,
-	0x5c, 0x7b, 0xd5, 0x03, 0x53, 0x26, 0xee, 0xa1, 0x7a, 0x4a, 0x56, 0x6e, 0xc6, 0xe6, 0x13, 0x7f,
-	0x88, 0x6e, 0x88, 0x05, 0x95, 0x44, 0xbb, 0x21, 0x37, 0xa7, 0xc1, 0xb3, 0xc7, 0xfb, 0x7d, 0xc7,
-	0xdb, 0x41, 0x9a, 0x4a, 0xaa, 0xd4, 0xb1, 0x96, 0x8c, 0x67, 0xf1, 0xc6, 0x13, 0x87, 0xa8, 0x41,
-	0x32, 0xca, 0x35, 0x6c, 0xc0, 0xcb, 0x42, 0xac, 0x9b, 0xd9, 0x18, 0x29, 0x96, 0x3c, 0x05, 0x3a,
-	0x3a, 0xb1, 0x35, 0x30, 0x46, 0xbe, 0x14, 0x42, 0xbb, 0xfe, 0xe1, 0xdb, 0xb4, 0x43, 0x8a, 0x4c,
-	0x48, 0xa6, 0xf3, 0x32, 0x39, 0xa3, 0x52, 0x31, 0xc1, 0xa1, 0xff, 0x4e, 0xdc, 0xdb, 0x1c, 0xdc,
-	0xb7, 0x38, 0x3e, 0x42, 0x5d, 0x76, 0x69, 0xad, 0x83, 0x1b, 0x43, 0x6f, 0xdc, 0x9a, 0xdc, 0xaa,
-	0x0c, 0xef, 0xf2, 0xde, 0x4f, 0x9b, 0x66, 0x74, 0x76, 0x17, 0xfe, 0x16, 0x8b, 0x5f, 0x43, 0xdb,
-	0x6e, 0x68, 0x4d, 0x18, 0x9a, 0xb3, 0xf0, 0xa7, 0xc8, 0x37, 0x7a, 0x0a, 0x10, 0xdc, 0xbd, 0x1b,
-	0x5a, 0xb1, 0x85, 0x6b, 0xb1, 0x85, 0x27, 0x6b, 0xb1, 0x4d, 0x3b, 0xe6, 0xf2, 0x47, 0x3f, 0xef,
-	0x79, 0x36, 0x01, 0x84, 0x8d, 0xfe, 0xf0, 0x50, 0xd3, 0x4c, 0x2a, 0x8d, 0x5d, 0x7f, 0xff, 0x66,
-	0x5c, 0x1b, 0x22, 0xeb, 0xff, 0x44, 0xa4, 0x5f, 0x21, 0xf2, 0x36, 0x6a, 0x2b, 0xab, 0xc4, 0x04,
-	0xce, 0x1a, 0x70, 0xd6, 0x72, 0x58, 0xec, 0x5c, 0xec, 0x4a, 0xa9, 0xa4, 0x32, 0x07, 0xb7, 0x66,
-	0x0a, 0x5c, 0x3e, 0x46, 0x3b, 0x2e, 0x02, 0x86, 0xd0, 0x9a, 0xe0, 0x0a, 0xb5, 0x4e, 0xe9, 0x55,
-	0x4e, 0xd7, 0xde, 0xa3, 0x6f, 0x3d, 0xfb, 0x1a, 0x80, 0x7c, 0xa9, 0xfc, 0x7f, 0xfa, 0xbe, 0xee,
-	0x1a, 0x62, 0xe4, 0x2f, 0x15, 0x5d, 0x6f, 0x21, 0x7c, 0x8f, 0xfe, 0xf4, 0x50, 0xd7, 0x14, 0x7a,
-	0xc4, 0x4a, 0xa6, 0x63, 0xc2, 0x14, 0xfd, 0x0f, 0x6a, 0xb5, 0x55, 0x81, 0x9e, 0x2a, 0x12, 0x28,
-	0x4c, 0x8a, 0xf5, 0xa3, 0x09, 0x06, 0xfe, 0x08, 0x35, 0xa5, 0xc9, 0x99, 0x26, 0xb3, 0x15, 0x94,
-	0xf5, 0x52, 0xfd, 0x59, 0xd7, 0xe9, 0x0a, 0x7f, 0xb6, 0x09, 0x23, 0x76, 0x6c, 0xd7, 0xda, 0x4b,
-	0x77, 0xcf, 0x81, 0x1e, 0xfd, 0x66, 0xa7, 0xc4, 0x78, 0x76, 0x00, 0x45, 0x6e, 0x08, 0xf5, 0xae,
-	0x46, 0x68, 0xf5, 0xf5, 0xa8, 0x5d, 0xf9, 0xf5, 0x78, 0x1b, 0x75, 0x33, 0x49, 0xb8, 0xa6, 0xe9,
-	0xfa, 0x95, 0xac, 0x83, 0xe0, 0x3a, 0x0e, 0x75, 0x8f, 0xe4, 0x11, 0x6a, 0xaf, 0xdd, 0x40, 0x7f,
-	0xfe, 0x75, 0xfb, 0x6c, 0xb9, 0x70, 0xe3, 0x30, 0x2a, 0x50, 0xfb, 0x2e, 0x61, 0xc5, 0x6a, 0xbd,
-	0x90, 0x7d, 0xd4, 0x78, 0xf1, 0x7f, 0xa9, 0x13, 0x5b, 0xc3, 0x10, 0x5b, 0x10, 0xa5, 0x6d, 0xc2,
-	0xda, 0xb5, 0x89, 0x35, 0xb1, 0x90, 0xed, 0x1b, 0x0f, 0xe1, 0xcf, 0x4d, 0xf6, 0x3b, 0x39, 0xe1,
-	0xd9, 0x46, 0x05, 0x55, 0xbe, 0xbc, 0x2b, 0xf3, 0xf5, 0x09, 0xda, 0x99, 0xdb, 0x0b, 0x5c, 0x49,
-	0xaf, 0x57, 0x44, 0x58, 0x6d, 0xea, 0x92, 0x12, 0x5d, 0xc8, 0xf4, 0xf0, 0xc9, 0xf9, 0xc0, 0x7b,
-	0x7a, 0x3e, 0xf0, 0x7e, 0x39, 0x1f, 0x78, 0x8f, 0x2e, 0x06, 0x5b, 0x4f, 0x2f, 0x06, 0x5b, 0x3f,
-	0x5e, 0x0c, 0xb6, 0xbe, 0x8c, 0x32, 0xa6, 0xf3, 0xe5, 0x2c, 0x9c, 0x8b, 0x32, 0xe2, 0x22, 0xa5,
-	0x05, 0x99, 0xa9, 0x7d, 0x95, 0x3e, 0xd8, 0x18, 0xd1, 0xc3, 0xc8, 0xfd, 0x1a, 0x31, 0x12, 0x50,
-	0xb3, 0x6d, 0xa0, 0xe0, 0x83, 0xbf, 0x02, 0x00, 0x00, 0xff, 0xff, 0xa2, 0x31, 0x35, 0xcd, 0xf3,
-	0x08, 0x00, 0x00,
+	// 752 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xb4, 0x55, 0xbb, 0x6e, 0x13, 0x4b,
+	0x18, 0xf6, 0xf8, 0x92, 0xc4, 0xe3, 0xc4, 0x27, 0x19, 0x59, 0xe7, 0x6c, 0xa2, 0x23, 0xc7, 0xb8,
+	0xb2, 0x88, 0xb2, 0x2b, 0x05, 0xe8, 0xa0, 0x88, 0x13, 0x21, 0x22, 0xa5, 0xda, 0x44, 0x14, 0x34,
+	0xd6, 0xd8, 0x3b, 0xac, 0x07, 0xbc, 0x3b, 0xab, 0x99, 0xd9, 0xc0, 0xf2, 0x04, 0x94, 0x79, 0x0a,
+	0x44, 0x49, 0xc1, 0x43, 0xa4, 0x8c, 0xa8, 0xa8, 0x00, 0x25, 0x05, 0x2f, 0x40, 0x95, 0x06, 0x34,
+	0x17, 0x6f, 0x36, 0x08, 0x45, 0xb1, 0x80, 0xc6, 0x9a, 0xef, 0xbf, 0xcf, 0xf7, 0xcf, 0xb7, 0x86,
+	0xad, 0x80, 0x0a, 0xc9, 0x99, 0x77, 0xb4, 0xe5, 0x1d, 0x31, 0x49, 0xdc, 0x84, 0x33, 0xc9, 0x50,
+	0xdd, 0x58, 0xdd, 0xa3, 0xad, 0xb5, 0x15, 0x1c, 0xd1, 0x98, 0x79, 0xfa, 0xd7, 0x78, 0xd7, 0x56,
+	0x47, 0x4c, 0x44, 0x4c, 0x0c, 0x34, 0xf2, 0x0c, 0xb0, 0xae, 0xff, 0x2f, 0xcb, 0xe9, 0x13, 0x1d,
+	0xa6, 0x92, 0xb2, 0xd8, 0x7a, 0x5b, 0x21, 0x0b, 0x99, 0xc9, 0x52, 0x27, 0x6b, 0x5d, 0x0f, 0x19,
+	0x0b, 0x27, 0xc4, 0xd3, 0x68, 0x98, 0x3e, 0xf5, 0x24, 0x8d, 0x88, 0x90, 0x38, 0x4a, 0x4c, 0x40,
+	0x77, 0x08, 0x9b, 0x7b, 0x51, 0x32, 0x21, 0x11, 0x89, 0x25, 0x56, 0xe5, 0x50, 0x13, 0x96, 0x69,
+	0xe0, 0x80, 0x0e, 0xe8, 0xd5, 0xfd, 0x32, 0x0d, 0x50, 0x0b, 0xd6, 0x22, 0xfc, 0x8c, 0x71, 0xa7,
+	0xdc, 0x01, 0xbd, 0x25, 0xdf, 0x00, 0x6d, 0xa5, 0x31, 0xe3, 0x4e, 0xc5, 0x5a, 0x15, 0x50, 0xd6,
+	0x04, 0xcb, 0xd1, 0xd8, 0xa9, 0x1a, 0xab, 0x06, 0xdd, 0x8b, 0x32, 0xac, 0x3e, 0x66, 0x92, 0xa0,
+	0x0d, 0xb8, 0x52, 0x9c, 0x7c, 0x20, 0xb3, 0x84, 0xd8, 0x4e, 0xcb, 0x45, 0xc7, 0x61, 0x96, 0x10,
+	0xb4, 0x0c, 0x2b, 0x01, 0xce, 0x6c, 0x57, 0x75, 0x44, 0x77, 0xe1, 0x02, 0x4b, 0x08, 0xc7, 0xd2,
+	0xb6, 0xad, 0xf7, 0x9d, 0x0f, 0xef, 0x37, 0x5b, 0x96, 0xa4, 0xed, 0x20, 0xe0, 0x44, 0x88, 0x03,
+	0xc9, 0x69, 0x1c, 0xfa, 0x79, 0x24, 0x72, 0x61, 0x0d, 0x87, 0x24, 0x96, 0x7a, 0xa6, 0xeb, 0x52,
+	0x4c, 0x98, 0xba, 0x03, 0x67, 0x69, 0x1c, 0x38, 0x35, 0x73, 0x07, 0x0d, 0x10, 0x82, 0x55, 0xce,
+	0x98, 0x74, 0xe6, 0x3a, 0xa0, 0xb7, 0xe8, 0xeb, 0x33, 0xda, 0x87, 0x4d, 0x7a, 0x85, 0x3b, 0x67,
+	0xbe, 0x03, 0x7a, 0x8d, 0xad, 0x55, 0x37, 0x5f, 0xb1, 0x7b, 0x95, 0xdc, 0x7e, 0xfd, 0xe4, 0xd3,
+	0x7a, 0xe9, 0xed, 0xd7, 0x77, 0xb7, 0x81, 0xff, 0x53, 0x2e, 0xfa, 0x17, 0xce, 0x8d, 0x09, 0x0d,
+	0xc7, 0xd2, 0x59, 0xe8, 0x80, 0x5e, 0xc5, 0xb7, 0x08, 0x3d, 0x80, 0x55, 0xb5, 0x34, 0xa7, 0xae,
+	0x6b, 0xaf, 0xb9, 0x66, 0xa3, 0xee, 0x74, 0xa3, 0xee, 0xe1, 0x74, 0xa3, 0xfd, 0x25, 0x55, 0xfc,
+	0xf8, 0xf3, 0x3a, 0x30, 0x0d, 0x74, 0x5a, 0xf7, 0x3b, 0x80, 0x75, 0x45, 0x7e, 0xe0, 0xab, 0x91,
+	0x7f, 0x73, 0x03, 0x39, 0x37, 0x95, 0x5f, 0x71, 0x53, 0x2d, 0x70, 0x73, 0x0b, 0x2e, 0x8a, 0x34,
+	0x8a, 0x30, 0xcf, 0x06, 0xda, 0x57, 0xd3, 0xbe, 0x86, 0xb5, 0xf9, 0x36, 0x84, 0x93, 0x17, 0x98,
+	0x07, 0x62, 0x50, 0xa0, 0xb6, 0x61, 0x6d, 0x3a, 0x64, 0x07, 0xce, 0xdb, 0x0c, 0x4b, 0x6d, 0xbb,
+	0x40, 0xed, 0x6e, 0x61, 0xde, 0x03, 0x13, 0x55, 0xe4, 0x77, 0x9a, 0xd9, 0x7d, 0x03, 0x60, 0x43,
+	0x31, 0xb0, 0xc3, 0xd2, 0x58, 0x12, 0xfe, 0x77, 0x38, 0x98, 0xf5, 0x95, 0x21, 0x58, 0x4d, 0x05,
+	0x99, 0x3e, 0x32, 0x7d, 0xee, 0x5e, 0x00, 0xd8, 0x54, 0x83, 0xee, 0xd3, 0x88, 0x4a, 0x1f, 0x53,
+	0x41, 0xfe, 0xc0, 0xac, 0x66, 0x2a, 0x2d, 0x97, 0xc2, 0x0b, 0x9f, 0xa8, 0x16, 0x53, 0x95, 0x6a,
+	0x80, 0xee, 0xc1, 0x3a, 0x57, 0x3d, 0x83, 0xc1, 0x30, 0xd3, 0x63, 0x5d, 0x2b, 0x2f, 0x13, 0xda,
+	0xcf, 0xd0, 0xc3, 0x3c, 0x0d, 0x9b, 0x15, 0xce, 0xf4, 0x46, 0x6d, 0x9d, 0x6d, 0xd9, 0xfd, 0x66,
+	0xb6, 0x44, 0xe3, 0x70, 0x5b, 0x0f, 0x99, 0x13, 0x0a, 0x6e, 0x46, 0x68, 0xf1, 0xe3, 0x50, 0xbe,
+	0xf1, 0xc7, 0x61, 0x03, 0xae, 0xe0, 0x54, 0x8e, 0x19, 0xa7, 0xaf, 0x48, 0x30, 0xb0, 0xfa, 0xab,
+	0x68, 0xfd, 0x2d, 0x5f, 0x3a, 0x1e, 0x19, 0x25, 0xfa, 0xf0, 0x9f, 0x42, 0xb0, 0x16, 0x65, 0x75,
+	0xd6, 0x0b, 0x37, 0x2f, 0x2b, 0xa8, 0x98, 0xee, 0x04, 0x2e, 0xee, 0x62, 0x3a, 0xc9, 0xa6, 0x8f,
+	0xb3, 0x05, 0x6b, 0x23, 0x75, 0xd4, 0xd7, 0x5e, 0xf2, 0x0d, 0x50, 0x24, 0x4f, 0xb0, 0x90, 0xa6,
+	0x67, 0x79, 0x66, 0x92, 0x55, 0xae, 0xee, 0xf6, 0x1a, 0x40, 0xa4, 0xe9, 0xdd, 0x19, 0xe3, 0x38,
+	0xcc, 0x15, 0x51, 0xe4, 0x0e, 0xdc, 0x98, 0xbb, 0xfb, 0x70, 0x7e, 0x64, 0x0a, 0xd8, 0x91, 0xfe,
+	0x2b, 0x8a, 0xb3, 0x70, 0xa9, 0x2b, 0xaa, 0xb4, 0x29, 0xfd, 0xbd, 0x93, 0xb3, 0x36, 0x38, 0x3d,
+	0x6b, 0x83, 0x2f, 0x67, 0x6d, 0x70, 0x7c, 0xde, 0x2e, 0x9d, 0x9e, 0xb7, 0x4b, 0x1f, 0xcf, 0xdb,
+	0xa5, 0x27, 0x5e, 0x48, 0xe5, 0x38, 0x1d, 0xba, 0x23, 0x16, 0x79, 0x31, 0x0b, 0xc8, 0x04, 0x0f,
+	0xc5, 0xa6, 0x08, 0x9e, 0xe7, 0xc0, 0x7b, 0xe9, 0xd9, 0xbf, 0x42, 0x25, 0x07, 0x31, 0x9c, 0xd3,
+	0x14, 0xdc, 0xf9, 0x11, 0x00, 0x00, 0xff, 0xff, 0x17, 0x0e, 0xfd, 0x1b, 0x70, 0x07, 0x00, 0x00,
 }
 
 func (m *Implementation) Marshal() (dAtA []byte, err error) {
@@ -943,82 +818,6 @@ func (m *Implementation) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
-func (m *VoteSummary) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *VoteSummary) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *VoteSummary) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if len(m.RewardDenom) > 0 {
-		i -= len(m.RewardDenom)
-		copy(dAtA[i:], m.RewardDenom)
-		i = encodeVarintVote(dAtA, i, uint64(len(m.RewardDenom)))
-		i--
-		dAtA[i] = 0x3a
-	}
-	if len(m.InputHash) > 0 {
-		i -= len(m.InputHash)
-		copy(dAtA[i:], m.InputHash)
-		i = encodeVarintVote(dAtA, i, uint64(len(m.InputHash)))
-		i--
-		dAtA[i] = 0x32
-	}
-	if m.SnapshotHeight != 0 {
-		i = encodeVarintVote(dAtA, i, uint64(m.SnapshotHeight))
-		i--
-		dAtA[i] = 0x28
-	}
-	if len(m.RewardTypeTotals) > 0 {
-		for iNdEx := len(m.RewardTypeTotals) - 1; iNdEx >= 0; iNdEx-- {
-			{
-				size, err := m.RewardTypeTotals[iNdEx].MarshalToSizedBuffer(dAtA[:i])
-				if err != nil {
-					return 0, err
-				}
-				i -= size
-				i = encodeVarintVote(dAtA, i, uint64(size))
-			}
-			i--
-			dAtA[i] = 0x22
-		}
-	}
-	{
-		size := m.TotalAmount.Size()
-		i -= size
-		if _, err := m.TotalAmount.MarshalTo(dAtA[i:]); err != nil {
-			return 0, err
-		}
-		i = encodeVarintVote(dAtA, i, uint64(size))
-	}
-	i--
-	dAtA[i] = 0x1a
-	if m.ExtraLeafCount != 0 {
-		i = encodeVarintVote(dAtA, i, uint64(m.ExtraLeafCount))
-		i--
-		dAtA[i] = 0x10
-	}
-	if m.RewardCount != 0 {
-		i = encodeVarintVote(dAtA, i, uint64(m.RewardCount))
-		i--
-		dAtA[i] = 0x8
-	}
-	return len(dAtA) - i, nil
-}
-
 func (m *Vote) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
@@ -1046,11 +845,11 @@ func (m *Vote) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i -= n1
 	i = encodeVarintVote(dAtA, i, uint64(n1))
 	i--
-	dAtA[i] = 0x52
+	dAtA[i] = 0x4a
 	if m.Height != 0 {
 		i = encodeVarintVote(dAtA, i, uint64(m.Height))
 		i--
-		dAtA[i] = 0x48
+		dAtA[i] = 0x40
 	}
 	{
 		size, err := m.Implementation.MarshalToSizedBuffer(dAtA[:i])
@@ -1061,12 +860,7 @@ func (m *Vote) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i = encodeVarintVote(dAtA, i, uint64(size))
 	}
 	i--
-	dAtA[i] = 0x42
-	if m.AlgorithmVersion != 0 {
-		i = encodeVarintVote(dAtA, i, uint64(m.AlgorithmVersion))
-		i--
-		dAtA[i] = 0x38
-	}
+	dAtA[i] = 0x3a
 	if len(m.Root) > 0 {
 		i -= len(m.Root)
 		copy(dAtA[i:], m.Root)
@@ -1313,7 +1107,7 @@ func (m *VotingAgent) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
-	n5, err5 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.GrantedTime, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.GrantedTime):])
+	n5, err5 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.AuthorizedTime, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.AuthorizedTime):])
 	if err5 != nil {
 		return 0, err5
 	}
@@ -1321,8 +1115,8 @@ func (m *VotingAgent) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i = encodeVarintVote(dAtA, i, uint64(n5))
 	i--
 	dAtA[i] = 0x22
-	if m.GrantedHeight != 0 {
-		i = encodeVarintVote(dAtA, i, uint64(m.GrantedHeight))
+	if m.AuthorizedHeight != 0 {
+		i = encodeVarintVote(dAtA, i, uint64(m.AuthorizedHeight))
 		i--
 		dAtA[i] = 0x18
 	}
@@ -1379,7 +1173,7 @@ func (m *DailyCounter) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
-func (m *GrantChangeCounter) Marshal() (dAtA []byte, err error) {
+func (m *AgentChangeCounter) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -1389,12 +1183,12 @@ func (m *GrantChangeCounter) Marshal() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *GrantChangeCounter) MarshalTo(dAtA []byte) (int, error) {
+func (m *AgentChangeCounter) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *GrantChangeCounter) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *AgentChangeCounter) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
@@ -1452,40 +1246,6 @@ func (m *Implementation) Size() (n int) {
 	return n
 }
 
-func (m *VoteSummary) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	if m.RewardCount != 0 {
-		n += 1 + sovVote(uint64(m.RewardCount))
-	}
-	if m.ExtraLeafCount != 0 {
-		n += 1 + sovVote(uint64(m.ExtraLeafCount))
-	}
-	l = m.TotalAmount.Size()
-	n += 1 + l + sovVote(uint64(l))
-	if len(m.RewardTypeTotals) > 0 {
-		for _, e := range m.RewardTypeTotals {
-			l = e.Size()
-			n += 1 + l + sovVote(uint64(l))
-		}
-	}
-	if m.SnapshotHeight != 0 {
-		n += 1 + sovVote(uint64(m.SnapshotHeight))
-	}
-	l = len(m.InputHash)
-	if l > 0 {
-		n += 1 + l + sovVote(uint64(l))
-	}
-	l = len(m.RewardDenom)
-	if l > 0 {
-		n += 1 + l + sovVote(uint64(l))
-	}
-	return n
-}
-
 func (m *Vote) Size() (n int) {
 	if m == nil {
 		return 0
@@ -1513,9 +1273,6 @@ func (m *Vote) Size() (n int) {
 	l = len(m.Root)
 	if l > 0 {
 		n += 1 + l + sovVote(uint64(l))
-	}
-	if m.AlgorithmVersion != 0 {
-		n += 1 + sovVote(uint64(m.AlgorithmVersion))
 	}
 	l = m.Implementation.Size()
 	n += 1 + l + sovVote(uint64(l))
@@ -1629,10 +1386,10 @@ func (m *VotingAgent) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovVote(uint64(l))
 	}
-	if m.GrantedHeight != 0 {
-		n += 1 + sovVote(uint64(m.GrantedHeight))
+	if m.AuthorizedHeight != 0 {
+		n += 1 + sovVote(uint64(m.AuthorizedHeight))
 	}
-	l = github_com_cosmos_gogoproto_types.SizeOfStdTime(m.GrantedTime)
+	l = github_com_cosmos_gogoproto_types.SizeOfStdTime(m.AuthorizedTime)
 	n += 1 + l + sovVote(uint64(l))
 	return n
 }
@@ -1651,7 +1408,7 @@ func (m *DailyCounter) Size() (n int) {
 	return n
 }
 
-func (m *GrantChangeCounter) Size() (n int) {
+func (m *AgentChangeCounter) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -1790,247 +1547,6 @@ func (m *Implementation) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
-		default:
-			iNdEx = preIndex
-			skippy, err := skipVote(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthVote
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *VoteSummary) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowVote
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: VoteSummary: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: VoteSummary: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field RewardCount", wireType)
-			}
-			m.RewardCount = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowVote
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.RewardCount |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		case 2:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ExtraLeafCount", wireType)
-			}
-			m.ExtraLeafCount = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowVote
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.ExtraLeafCount |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		case 3:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field TotalAmount", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowVote
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthVote
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthVote
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if err := m.TotalAmount.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		case 4:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field RewardTypeTotals", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowVote
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthVote
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthVote
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.RewardTypeTotals = append(m.RewardTypeTotals, RewardTypeAmount{})
-			if err := m.RewardTypeTotals[len(m.RewardTypeTotals)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		case 5:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field SnapshotHeight", wireType)
-			}
-			m.SnapshotHeight = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowVote
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.SnapshotHeight |= int64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		case 6:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field InputHash", wireType)
-			}
-			var byteLen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowVote
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				byteLen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if byteLen < 0 {
-				return ErrInvalidLengthVote
-			}
-			postIndex := iNdEx + byteLen
-			if postIndex < 0 {
-				return ErrInvalidLengthVote
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.InputHash = append(m.InputHash[:0], dAtA[iNdEx:postIndex]...)
-			if m.InputHash == nil {
-				m.InputHash = []byte{}
-			}
-			iNdEx = postIndex
-		case 7:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field RewardDenom", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowVote
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthVote
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthVote
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.RewardDenom = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := skipVote(dAtA[iNdEx:])
@@ -2250,25 +1766,6 @@ func (m *Vote) Unmarshal(dAtA []byte) error {
 			}
 			iNdEx = postIndex
 		case 7:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field AlgorithmVersion", wireType)
-			}
-			m.AlgorithmVersion = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowVote
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.AlgorithmVersion |= uint32(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		case 8:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Implementation", wireType)
 			}
@@ -2301,7 +1798,7 @@ func (m *Vote) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
-		case 9:
+		case 8:
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Height", wireType)
 			}
@@ -2320,7 +1817,7 @@ func (m *Vote) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
-		case 10:
+		case 9:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Time", wireType)
 			}
@@ -3112,9 +2609,9 @@ func (m *VotingAgent) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 3:
 			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field GrantedHeight", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field AuthorizedHeight", wireType)
 			}
-			m.GrantedHeight = 0
+			m.AuthorizedHeight = 0
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return ErrIntOverflowVote
@@ -3124,14 +2621,14 @@ func (m *VotingAgent) Unmarshal(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				m.GrantedHeight |= int64(b&0x7F) << shift
+				m.AuthorizedHeight |= int64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
 		case 4:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field GrantedTime", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field AuthorizedTime", wireType)
 			}
 			var msglen int
 			for shift := uint(0); ; shift += 7 {
@@ -3158,7 +2655,7 @@ func (m *VotingAgent) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if err := github_com_cosmos_gogoproto_types.StdTimeUnmarshal(&m.GrantedTime, dAtA[iNdEx:postIndex]); err != nil {
+			if err := github_com_cosmos_gogoproto_types.StdTimeUnmarshal(&m.AuthorizedTime, dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -3285,7 +2782,7 @@ func (m *DailyCounter) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *GrantChangeCounter) Unmarshal(dAtA []byte) error {
+func (m *AgentChangeCounter) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -3308,10 +2805,10 @@ func (m *GrantChangeCounter) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: GrantChangeCounter: wiretype end group for non-group")
+			return fmt.Errorf("proto: AgentChangeCounter: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: GrantChangeCounter: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: AgentChangeCounter: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:

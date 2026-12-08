@@ -1,16 +1,16 @@
 package merkle
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"math/big"
 	"sort"
 )
 
-// Leaf types and format version (D-74). Types 3 and above are reserved.
-// FormatVersion is the only tree format version this package builds: format
-// version 1, whose main summary leaf has 12 fields (D-146).
+// Leaf types and format version (D-74). Types 3 and above are reserved for
+// further summary leaves. FormatVersion is the only tree format version this
+// package builds: format version 1, whose distribution summary leaf has 12
+// fields (D-146).
 const (
 	LeafTypeReward  uint8 = 1
 	LeafTypeSummary uint8 = 2
@@ -45,8 +45,8 @@ const (
 // supports only denominations of at most 32 bytes for now (D-146).
 const MaxDenomBytes = WordSize
 
-// DenomWord encodes a reward denomination as the summary leaf's twelfth
-// field: its UTF-8 bytes, right-padded with zeros to 32 bytes. A
+// DenomWord encodes a reward denomination as the summary leaf's field at
+// offset 160: its UTF-8 bytes, right-padded with zeros to 32 bytes. A
 // denomination longer than 32 bytes is ErrValueOutOfRange.
 func DenomWord(denom string) (Word, error) {
 	var w Word
@@ -103,8 +103,9 @@ func (l RewardLeaf) Encode() ([]byte, error) {
 	return concatWords(words[:]), nil
 }
 
-// SummaryLeaf holds the fields of the main summary leaf (D-76, D-146; Tree
-// format section 5). Encode always writes leaf type 2, format version 1.
+// SummaryLeaf holds the fields of the distribution summary leaf (D-76,
+// D-146; Tree Format section 5), in the leaf's order. Encode always writes
+// leaf type 2, format version 1.
 type SummaryLeaf struct {
 	// ChainIDHash is SHA-256 of the UTF-8 chain ID.
 	ChainIDHash Word
@@ -114,11 +115,10 @@ type SummaryLeaf struct {
 	Day uint64
 	// RewardCount is R, the number of reward leaves.
 	RewardCount uint64
-	// ExtraLeafCount is the number of summary-subtree leaves after the main
-	// summary. The summary subtree has 1 + ExtraLeafCount leaves.
-	ExtraLeafCount uint64
-	// TotalAmount is the sum of every reward leaf's amount, in base units.
-	TotalAmount *big.Int
+	// RewardDenom is the reward denomination as DenomWord encodes it.
+	RewardDenom Word
+	// RewardTotal is the sum of every reward leaf's amount, in base units.
+	RewardTotal *big.Int
 	// RewardTypeTotalsHash is RewardTypeTotalsHash of the summary's totals
 	// per reward type.
 	RewardTypeTotalsHash Word
@@ -126,17 +126,22 @@ type SummaryLeaf struct {
 	AlgorithmVersion uint64
 	// SnapshotHeight is the height the tree was calculated at.
 	SnapshotHeight uint64
-	// InputHash is the input-dataset hash.
-	InputHash Word
-	// RewardDenom is the reward denomination as DenomWord encodes it.
-	RewardDenom Word
+	// SourceDataHash is the hash of the source data.
+	SourceDataHash Word
+	// SummaryLeafCount is the number of leaves in the summary subtree, this
+	// one included, so at least 1. The distribution summary is at position 0.
+	SummaryLeafCount uint64
 }
 
-// Encode returns the 384 leaf bytes.
+// Encode returns the 384 leaf bytes, at the offsets of Tree Format section
+// 5: 0 leaf type and version, 32 chain ID hash, 64 distribution type ID, 96
+// date, 128 reward count, 160 reward denomination, 192 reward total, 224
+// reward-type totals hash, 256 algorithm version, 288 snapshot height, 320
+// source data hash, 352 summary leaf count.
 func (l SummaryLeaf) Encode() ([]byte, error) {
-	total, err := Uint256Word(l.TotalAmount)
+	total, err := Uint256Word(l.RewardTotal)
 	if err != nil {
-		return nil, fmt.Errorf("summary leaf total amount: %w", err)
+		return nil, fmt.Errorf("summary leaf reward total: %w", err)
 	}
 	words := [SummaryLeafFields]Word{
 		LeafTypeWord(LeafTypeSummary, FormatVersion),
@@ -144,13 +149,13 @@ func (l SummaryLeaf) Encode() ([]byte, error) {
 		l.DistributionTypeID,
 		Uint64Word(l.Day),
 		Uint64Word(l.RewardCount),
-		Uint64Word(l.ExtraLeafCount),
+		l.RewardDenom,
 		total,
 		l.RewardTypeTotalsHash,
 		Uint64Word(l.AlgorithmVersion),
 		Uint64Word(l.SnapshotHeight),
-		l.InputHash,
-		l.RewardDenom,
+		l.SourceDataHash,
+		Uint64Word(l.SummaryLeafCount),
 	}
 	return concatWords(words[:]), nil
 }
@@ -167,42 +172,43 @@ func AttributesHash(values []Word) Word {
 
 // RewardTypeTotal is one entry of a summary's reward-type totals.
 type RewardTypeTotal struct {
-	// RewardTypeID is SHA-256 of the UTF-8 reward type ID.
-	RewardTypeID Word
+	// RewardTypeID is the reward type ID as its UTF-8 string, not hashed:
+	// the totals are sorted by it, and the pair holds its SHA-256.
+	RewardTypeID string
 	// Amount is the total for that reward type, in base units.
 	Amount *big.Int
 }
 
-// RewardTypeTotalsHash returns the summary leaf's eighth field: SHA-256 over
-// the (reward type ID ‖ uint256 amount) pairs, or ZeroWord when there are
-// none (D-76).
+// RewardTypeTotalsHash returns the summary leaf's reward-type totals hash
+// (Tree Format section 5, D-76): SHA-256 of one 64-byte pair per reward
+// type, SHA-256(UTF-8 reward type ID) ‖ uint256 amount, concatenated in
+// ascending byte order of the reward type ID strings (their UTF-8 bytes,
+// compared as unsigned bytes, a shorter string before a longer one it
+// starts); or ZeroWord when there are none.
 //
-// Sort rule (plan section 5.5, a working decision until the SDK team agrees):
-// the pairs are sorted by the 32-byte reward type ID, compared as unsigned
-// bytes, most significant byte first, in strictly ascending order. The input
-// may be in any order; the same set of totals always gives the same hash. A
-// reward type listed twice is rejected with ErrDuplicateRewardType. The input
-// slice is not modified.
+// The input may be in any order; the same set of totals always gives the
+// same hash. A reward type listed twice is rejected with
+// ErrDuplicateRewardType. The input slice is not modified.
 func RewardTypeTotalsHash(totals []RewardTypeTotal) (Word, error) {
 	if len(totals) == 0 {
 		return ZeroWord, nil
 	}
 	sorted := make([]RewardTypeTotal, len(totals))
 	copy(sorted, totals)
-	sort.Slice(sorted, func(i, j int) bool {
-		return bytes.Compare(sorted[i].RewardTypeID[:], sorted[j].RewardTypeID[:]) < 0
-	})
+	// Go compares strings by their bytes, as unsigned values.
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].RewardTypeID < sorted[j].RewardTypeID })
 
 	buf := make([]byte, 0, len(sorted)*2*WordSize)
 	for i, t := range sorted {
 		if i > 0 && sorted[i-1].RewardTypeID == t.RewardTypeID {
-			return ZeroWord, fmt.Errorf("%w: %s", ErrDuplicateRewardType, t.RewardTypeID)
+			return ZeroWord, fmt.Errorf("%w: %q", ErrDuplicateRewardType, t.RewardTypeID)
 		}
 		amount, err := Uint256Word(t.Amount)
 		if err != nil {
-			return ZeroWord, fmt.Errorf("reward type %s total: %w", t.RewardTypeID, err)
+			return ZeroWord, fmt.Errorf("reward type %q total: %w", t.RewardTypeID, err)
 		}
-		buf = append(buf, t.RewardTypeID[:]...)
+		id := HashBytes([]byte(t.RewardTypeID))
+		buf = append(buf, id[:]...)
 		buf = append(buf, amount[:]...)
 	}
 	return sha256.Sum256(buf), nil

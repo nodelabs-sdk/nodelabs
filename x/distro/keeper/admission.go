@@ -17,7 +17,7 @@ import (
 // admission and its handler counts it, so each message is counted once.
 //
 // For MsgVote it makes the checks the handler starts with (checkVote): the
-// agent's grant and node, the distribution's status and round, and a
+// agent's voting-agent record and node, the distribution's status and round, and a
 // duplicate of the operator's current vote. A duplicate is therefore
 // rejected before the mempool, and in a block it fails here and uses no
 // allowance. Then it counts the agent's allowance for the distribution and
@@ -26,7 +26,7 @@ import (
 // For MsgAuthorizeVotingAgent and MsgRevokeVotingAgent, which a network may
 // make fee-exempt (types.OptionalFeeExemptMessages), it makes the checks
 // their handlers start with and counts the operator's daily changes
-// (useGrantChange, D-142).
+// (useAgentChange, D-142).
 func (k Keeper) AdmitFeeExempt(ctx context.Context, msg sdk.Msg) error {
 	switch m := msg.(type) {
 	case *types.MsgVote:
@@ -51,7 +51,7 @@ func (k Keeper) AdmitFeeExempt(ctx context.Context, msg sdk.Msg) error {
 		if err := k.checkAuthorize(ctx, m, params); err != nil {
 			return err
 		}
-		return k.useGrantChange(ctx, m.Operator, params)
+		return k.useAgentChange(ctx, m.Operator, params)
 	case *types.MsgRevokeVotingAgent:
 		if err := m.ValidateBasic(); err != nil {
 			return err
@@ -63,7 +63,7 @@ func (k Keeper) AdmitFeeExempt(ctx context.Context, msg sdk.Msg) error {
 		if err != nil {
 			return err
 		}
-		return k.useGrantChange(ctx, m.Operator, params)
+		return k.useAgentChange(ctx, m.Operator, params)
 	default:
 		return types.ErrUnauthorized.Wrapf("%s is not a fee-exempt message of the distro module", sdk.MsgTypeURL(msg))
 	}

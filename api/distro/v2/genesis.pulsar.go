@@ -727,7 +727,7 @@ func (x *_GenesisState_17_list) IsValid() bool {
 var _ protoreflect.List = (*_GenesisState_18_list)(nil)
 
 type _GenesisState_18_list struct {
-	list *[]*GrantChangeCounter
+	list *[]*AgentChangeCounter
 }
 
 func (x *_GenesisState_18_list) Len() int {
@@ -743,18 +743,18 @@ func (x *_GenesisState_18_list) Get(i int) protoreflect.Value {
 
 func (x *_GenesisState_18_list) Set(i int, value protoreflect.Value) {
 	valueUnwrapped := value.Message()
-	concreteValue := valueUnwrapped.Interface().(*GrantChangeCounter)
+	concreteValue := valueUnwrapped.Interface().(*AgentChangeCounter)
 	(*x.list)[i] = concreteValue
 }
 
 func (x *_GenesisState_18_list) Append(value protoreflect.Value) {
 	valueUnwrapped := value.Message()
-	concreteValue := valueUnwrapped.Interface().(*GrantChangeCounter)
+	concreteValue := valueUnwrapped.Interface().(*AgentChangeCounter)
 	*x.list = append(*x.list, concreteValue)
 }
 
 func (x *_GenesisState_18_list) AppendMutable() protoreflect.Value {
-	v := new(GrantChangeCounter)
+	v := new(AgentChangeCounter)
 	*x.list = append(*x.list, v)
 	return protoreflect.ValueOfMessage(v.ProtoReflect())
 }
@@ -767,7 +767,7 @@ func (x *_GenesisState_18_list) Truncate(n int) {
 }
 
 func (x *_GenesisState_18_list) NewElement() protoreflect.Value {
-	v := new(GrantChangeCounter)
+	v := new(AgentChangeCounter)
 	return protoreflect.ValueOfMessage(v.ProtoReflect())
 }
 
@@ -998,7 +998,7 @@ var (
 	fd_GenesisState_vote_counters         protoreflect.FieldDescriptor
 	fd_GenesisState_vote_limit_raises     protoreflect.FieldDescriptor
 	fd_GenesisState_voting_agents         protoreflect.FieldDescriptor
-	fd_GenesisState_grant_change_counters protoreflect.FieldDescriptor
+	fd_GenesisState_agent_change_counters protoreflect.FieldDescriptor
 	fd_GenesisState_challenges            protoreflect.FieldDescriptor
 	fd_GenesisState_challenge_supports    protoreflect.FieldDescriptor
 	fd_GenesisState_challenge_seq         protoreflect.FieldDescriptor
@@ -1026,7 +1026,7 @@ func init() {
 	fd_GenesisState_vote_counters = md_GenesisState.Fields().ByName("vote_counters")
 	fd_GenesisState_vote_limit_raises = md_GenesisState.Fields().ByName("vote_limit_raises")
 	fd_GenesisState_voting_agents = md_GenesisState.Fields().ByName("voting_agents")
-	fd_GenesisState_grant_change_counters = md_GenesisState.Fields().ByName("grant_change_counters")
+	fd_GenesisState_agent_change_counters = md_GenesisState.Fields().ByName("agent_change_counters")
 	fd_GenesisState_challenges = md_GenesisState.Fields().ByName("challenges")
 	fd_GenesisState_challenge_supports = md_GenesisState.Fields().ByName("challenge_supports")
 	fd_GenesisState_challenge_seq = md_GenesisState.Fields().ByName("challenge_seq")
@@ -1201,9 +1201,9 @@ func (x *fastReflection_GenesisState) Range(f func(protoreflect.FieldDescriptor,
 			return
 		}
 	}
-	if len(x.GrantChangeCounters) != 0 {
-		value := protoreflect.ValueOfList(&_GenesisState_18_list{list: &x.GrantChangeCounters})
-		if !f(fd_GenesisState_grant_change_counters, value) {
+	if len(x.AgentChangeCounters) != 0 {
+		value := protoreflect.ValueOfList(&_GenesisState_18_list{list: &x.AgentChangeCounters})
+		if !f(fd_GenesisState_agent_change_counters, value) {
 			return
 		}
 	}
@@ -1286,8 +1286,8 @@ func (x *fastReflection_GenesisState) Has(fd protoreflect.FieldDescriptor) bool 
 		return len(x.VoteLimitRaises) != 0
 	case "distro.v2.GenesisState.voting_agents":
 		return len(x.VotingAgents) != 0
-	case "distro.v2.GenesisState.grant_change_counters":
-		return len(x.GrantChangeCounters) != 0
+	case "distro.v2.GenesisState.agent_change_counters":
+		return len(x.AgentChangeCounters) != 0
 	case "distro.v2.GenesisState.challenges":
 		return len(x.Challenges) != 0
 	case "distro.v2.GenesisState.challenge_supports":
@@ -1348,8 +1348,8 @@ func (x *fastReflection_GenesisState) Clear(fd protoreflect.FieldDescriptor) {
 		x.VoteLimitRaises = nil
 	case "distro.v2.GenesisState.voting_agents":
 		x.VotingAgents = nil
-	case "distro.v2.GenesisState.grant_change_counters":
-		x.GrantChangeCounters = nil
+	case "distro.v2.GenesisState.agent_change_counters":
+		x.AgentChangeCounters = nil
 	case "distro.v2.GenesisState.challenges":
 		x.Challenges = nil
 	case "distro.v2.GenesisState.challenge_supports":
@@ -1469,11 +1469,11 @@ func (x *fastReflection_GenesisState) Get(descriptor protoreflect.FieldDescripto
 		}
 		listValue := &_GenesisState_17_list{list: &x.VotingAgents}
 		return protoreflect.ValueOfList(listValue)
-	case "distro.v2.GenesisState.grant_change_counters":
-		if len(x.GrantChangeCounters) == 0 {
+	case "distro.v2.GenesisState.agent_change_counters":
+		if len(x.AgentChangeCounters) == 0 {
 			return protoreflect.ValueOfList(&_GenesisState_18_list{})
 		}
-		listValue := &_GenesisState_18_list{list: &x.GrantChangeCounters}
+		listValue := &_GenesisState_18_list{list: &x.AgentChangeCounters}
 		return protoreflect.ValueOfList(listValue)
 	case "distro.v2.GenesisState.challenges":
 		if len(x.Challenges) == 0 {
@@ -1584,10 +1584,10 @@ func (x *fastReflection_GenesisState) Set(fd protoreflect.FieldDescriptor, value
 		lv := value.List()
 		clv := lv.(*_GenesisState_17_list)
 		x.VotingAgents = *clv.list
-	case "distro.v2.GenesisState.grant_change_counters":
+	case "distro.v2.GenesisState.agent_change_counters":
 		lv := value.List()
 		clv := lv.(*_GenesisState_18_list)
-		x.GrantChangeCounters = *clv.list
+		x.AgentChangeCounters = *clv.list
 	case "distro.v2.GenesisState.challenges":
 		lv := value.List()
 		clv := lv.(*_GenesisState_19_list)
@@ -1725,11 +1725,11 @@ func (x *fastReflection_GenesisState) Mutable(fd protoreflect.FieldDescriptor) p
 		}
 		value := &_GenesisState_17_list{list: &x.VotingAgents}
 		return protoreflect.ValueOfList(value)
-	case "distro.v2.GenesisState.grant_change_counters":
-		if x.GrantChangeCounters == nil {
-			x.GrantChangeCounters = []*GrantChangeCounter{}
+	case "distro.v2.GenesisState.agent_change_counters":
+		if x.AgentChangeCounters == nil {
+			x.AgentChangeCounters = []*AgentChangeCounter{}
 		}
-		value := &_GenesisState_18_list{list: &x.GrantChangeCounters}
+		value := &_GenesisState_18_list{list: &x.AgentChangeCounters}
 		return protoreflect.ValueOfList(value)
 	case "distro.v2.GenesisState.challenges":
 		if x.Challenges == nil {
@@ -1821,8 +1821,8 @@ func (x *fastReflection_GenesisState) NewField(fd protoreflect.FieldDescriptor) 
 	case "distro.v2.GenesisState.voting_agents":
 		list := []*VotingAgent{}
 		return protoreflect.ValueOfList(&_GenesisState_17_list{list: &list})
-	case "distro.v2.GenesisState.grant_change_counters":
-		list := []*GrantChangeCounter{}
+	case "distro.v2.GenesisState.agent_change_counters":
+		list := []*AgentChangeCounter{}
 		return protoreflect.ValueOfList(&_GenesisState_18_list{list: &list})
 	case "distro.v2.GenesisState.challenges":
 		list := []*Challenge{}
@@ -2003,8 +2003,8 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				n += 2 + l + runtime.Sov(uint64(l))
 			}
 		}
-		if len(x.GrantChangeCounters) > 0 {
-			for _, e := range x.GrantChangeCounters {
+		if len(x.AgentChangeCounters) > 0 {
+			for _, e := range x.AgentChangeCounters {
 				l = options.Size(e)
 				n += 2 + l + runtime.Sov(uint64(l))
 			}
@@ -2144,9 +2144,9 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				dAtA[i] = 0x9a
 			}
 		}
-		if len(x.GrantChangeCounters) > 0 {
-			for iNdEx := len(x.GrantChangeCounters) - 1; iNdEx >= 0; iNdEx-- {
-				encoded, err := options.Marshal(x.GrantChangeCounters[iNdEx])
+		if len(x.AgentChangeCounters) > 0 {
+			for iNdEx := len(x.AgentChangeCounters) - 1; iNdEx >= 0; iNdEx-- {
+				encoded, err := options.Marshal(x.AgentChangeCounters[iNdEx])
 				if err != nil {
 					return protoiface.MarshalOutput{
 						NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -3058,7 +3058,7 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				iNdEx = postIndex
 			case 18:
 				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field GrantChangeCounters", wireType)
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field AgentChangeCounters", wireType)
 				}
 				var msglen int
 				for shift := uint(0); ; shift += 7 {
@@ -3085,8 +3085,8 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				if postIndex > l {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
 				}
-				x.GrantChangeCounters = append(x.GrantChangeCounters, &GrantChangeCounter{})
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.GrantChangeCounters[len(x.GrantChangeCounters)-1]); err != nil {
+				x.AgentChangeCounters = append(x.AgentChangeCounters, &AgentChangeCounter{})
+				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.AgentChangeCounters[len(x.AgentChangeCounters)-1]); err != nil {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
 				iNdEx = postIndex
@@ -3299,7 +3299,7 @@ const (
 // grants, emission settings, module totals, the sequences, each type's
 // state, algorithm versions, snapshots, distributions in every status with
 // their votes, tallies and round records, voting agents, the daily counts of
-// grant changes, challenges with their supports, claim chunks and wallet
+// voting-agent changes, challenges with their supports, claim chunks and wallet
 // holds are imported and exported; vote_limit_raises must be empty until
 // the stage that owns it.
 type GenesisState struct {
@@ -3344,11 +3344,11 @@ type GenesisState struct {
 	VoteCounters []*VoteCounter `protobuf:"bytes,15,rep,name=vote_counters,json=voteCounters,proto3" json:"vote_counters,omitempty"`
 	// vote_limit_raises are the vote-limit raises.
 	VoteLimitRaises []*VoteLimitRaise `protobuf:"bytes,16,rep,name=vote_limit_raises,json=voteLimitRaises,proto3" json:"vote_limit_raises,omitempty"`
-	// voting_agents are the voting agents' grants, one per agent (D-16).
+	// voting_agents are the voting agents, one record per agent (D-16).
 	VotingAgents []*VotingAgent `protobuf:"bytes,17,rep,name=voting_agents,json=votingAgents,proto3" json:"voting_agents,omitempty"`
-	// grant_change_counters are the operators' daily counts of authorise and
+	// agent_change_counters are the operators' daily counts of authorize and
 	// revoke messages (D-142).
-	GrantChangeCounters []*GrantChangeCounter `protobuf:"bytes,18,rep,name=grant_change_counters,json=grantChangeCounters,proto3" json:"grant_change_counters,omitempty"`
+	AgentChangeCounters []*AgentChangeCounter `protobuf:"bytes,18,rep,name=agent_change_counters,json=agentChangeCounters,proto3" json:"agent_change_counters,omitempty"`
 	// challenges are every challenge, in every status, in id order. Their
 	// index by distribution is not exported: import rebuilds it. The bonds of
 	// the OPEN and UNDER_REVIEW ones are in the module account's balance,
@@ -3506,9 +3506,9 @@ func (x *GenesisState) GetVotingAgents() []*VotingAgent {
 	return nil
 }
 
-func (x *GenesisState) GetGrantChangeCounters() []*GrantChangeCounter {
+func (x *GenesisState) GetAgentChangeCounters() []*AgentChangeCounter {
 	if x != nil {
-		return x.GrantChangeCounters
+		return x.AgentChangeCounters
 	}
 	return nil
 }
@@ -3638,12 +3638,12 @@ var file_distro_v2_genesis_proto_rawDesc = []byte{
 	0x6e, 0x67, 0x5f, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x73, 0x18, 0x11, 0x20, 0x03, 0x28, 0x0b, 0x32,
 	0x16, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x56, 0x6f, 0x74, 0x69,
 	0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0c, 0x76,
-	0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x73, 0x12, 0x57, 0x0a, 0x15, 0x67,
-	0x72, 0x61, 0x6e, 0x74, 0x5f, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x5f, 0x63, 0x6f, 0x75, 0x6e,
+	0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x73, 0x12, 0x57, 0x0a, 0x15, 0x61,
+	0x67, 0x65, 0x6e, 0x74, 0x5f, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x5f, 0x63, 0x6f, 0x75, 0x6e,
 	0x74, 0x65, 0x72, 0x73, 0x18, 0x12, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x1d, 0x2e, 0x64, 0x69, 0x73,
-	0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x43, 0x68, 0x61, 0x6e,
+	0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x43, 0x68, 0x61, 0x6e,
 	0x67, 0x65, 0x43, 0x6f, 0x75, 0x6e, 0x74, 0x65, 0x72, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52,
-	0x13, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x43, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x43, 0x6f, 0x75, 0x6e,
+	0x13, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x43, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x43, 0x6f, 0x75, 0x6e,
 	0x74, 0x65, 0x72, 0x73, 0x12, 0x3a, 0x0a, 0x0a, 0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e, 0x67,
 	0x65, 0x73, 0x18, 0x13, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x14, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72,
 	0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x43, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e, 0x67, 0x65, 0x42, 0x04,
@@ -3709,7 +3709,7 @@ var file_distro_v2_genesis_proto_goTypes = []interface{}{
 	(*VoteCounter)(nil),           // 14: distro.v2.VoteCounter
 	(*VoteLimitRaise)(nil),        // 15: distro.v2.VoteLimitRaise
 	(*VotingAgent)(nil),           // 16: distro.v2.VotingAgent
-	(*GrantChangeCounter)(nil),    // 17: distro.v2.GrantChangeCounter
+	(*AgentChangeCounter)(nil),    // 17: distro.v2.AgentChangeCounter
 	(*Challenge)(nil),             // 18: distro.v2.Challenge
 	(*ChallengeSupport)(nil),      // 19: distro.v2.ChallengeSupport
 	(*WalletHold)(nil),            // 20: distro.v2.WalletHold
@@ -3732,7 +3732,7 @@ var file_distro_v2_genesis_proto_depIdxs = []int32{
 	14, // 13: distro.v2.GenesisState.vote_counters:type_name -> distro.v2.VoteCounter
 	15, // 14: distro.v2.GenesisState.vote_limit_raises:type_name -> distro.v2.VoteLimitRaise
 	16, // 15: distro.v2.GenesisState.voting_agents:type_name -> distro.v2.VotingAgent
-	17, // 16: distro.v2.GenesisState.grant_change_counters:type_name -> distro.v2.GrantChangeCounter
+	17, // 16: distro.v2.GenesisState.agent_change_counters:type_name -> distro.v2.AgentChangeCounter
 	18, // 17: distro.v2.GenesisState.challenges:type_name -> distro.v2.Challenge
 	19, // 18: distro.v2.GenesisState.challenge_supports:type_name -> distro.v2.ChallengeSupport
 	20, // 19: distro.v2.GenesisState.wallet_holds:type_name -> distro.v2.WalletHold

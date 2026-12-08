@@ -54,8 +54,8 @@ func approveByHand(t *testing.T, f *keepertest.Fixture, typ, date string, approv
 	copy(rr[:], votetest.Word("rewards/"+date))
 	d.Status = types.StatusApproved
 	d.SummaryRoot, d.RewardsRoot = sr.Bytes(), rr.Bytes()
-	d.Summary = types.Summary{RewardCount: rewards, TotalAmount: math.NewInt(int64(rewards) * 100), RewardDenom: keepertest.TestRewardDenom,
-		AlgorithmVersion: 1, InputHash: votetest.Word("input/" + date)}
+	d.Summary = types.DistributionSummary{RewardCount: rewards, RewardTotal: math.NewInt(int64(rewards) * 100), RewardDenom: keepertest.TestRewardDenom,
+		AlgorithmVersion: 1, SourceDataHash: votetest.Word("input/" + date), SummaryLeafCount: 1}
 	d.ChallengePeriodEndTime = end
 	setDistribution(t, f, d)
 	r := roundOf(t, f, typ, date, 1)
@@ -107,7 +107,7 @@ func TestFinalizeAfterChallengePeriodInDateOrderWithSpacing(t *testing.T) {
 	e := eventsOf(ctx, types.EventTypeDistributionFinalized)[0]
 	require.Equal(t, "1", attr(t, e, types.AttributeKeyRound))
 	require.Equal(t, "2", attr(t, e, types.AttributeKeyRewardCount))
-	require.Equal(t, "200", attr(t, e, types.AttributeKeyTotalAmount))
+	require.Equal(t, "200", attr(t, e, types.AttributeKeyRewardTotal))
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionClosed))
 
 	// Waiting on the spacing writes nothing.
@@ -337,9 +337,9 @@ func setApprovedRoot(t *testing.T, f *keepertest.Fixture, root []byte) {
 func setTotal(t *testing.T, f *keepertest.Fixture, over int64) {
 	t.Helper()
 	d := distributionOf(t, f, "network", "2026-11-01")
-	d.Summary.TotalAmount = math.NewInt(200)
+	d.Summary.RewardTotal = math.NewInt(200)
 	if over > 0 {
-		d.Summary.TotalAmount = d.Allocation.AddRaw(over)
+		d.Summary.RewardTotal = d.Allocation.AddRaw(over)
 	}
 	setDistribution(t, f, d)
 }
@@ -683,7 +683,7 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 			"the join of summary_root and rewards_root is not the round's approved root"},
 		"finalized date over its allocation": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-11-14")
-			d.Summary.TotalAmount = d.Allocation.AddRaw(1)
+			d.Summary.RewardTotal = d.Allocation.AddRaw(1)
 		}, "the approved total is unset or over the allocation"},
 	} {
 		gs := cloneGenesis(t, tf.Fixture, base)
@@ -833,7 +833,7 @@ func TestBlockedDateExportsAndDoesNotImport(t *testing.T) {
 		"total over the allocation": {
 			breakIt: func(t *testing.T, tf *tallyFixture) {
 				d := distributionOf(t, tf.Fixture, "network", "2026-11-16")
-				d.Summary.TotalAmount = d.Allocation.AddRaw(1)
+				d.Summary.RewardTotal = d.Allocation.AddRaw(1)
 				setDistribution(t, tf.Fixture, d)
 			},
 			reason: types.BlockedAllocationExceeded,
@@ -884,7 +884,7 @@ func TestFinalizeTotalEqualToAllocation(t *testing.T) {
 	f := approvedChain(t, 0)
 	approveByHand(t, f, "network", "2026-11-01", at(t, "2026-11-10T00:00:05Z"), at(t, "2026-11-10T01:00:00Z"), 2)
 	d := distributionOf(t, f, "network", "2026-11-01")
-	d.Summary.TotalAmount = d.Allocation
+	d.Summary.RewardTotal = d.Allocation
 	setDistribution(t, f, d)
 
 	ctx := block(t, f, 101, at(t, "2026-11-10T01:00:00Z"))

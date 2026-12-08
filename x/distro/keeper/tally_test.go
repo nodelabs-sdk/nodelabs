@@ -50,7 +50,7 @@ func (tf *tallyFixture) voterWith(t *testing.T, license uint64, power int64) vot
 	return v
 }
 
-// secondAgent activates and authorises another node of v's operator.
+// secondAgent activates and authorizes another node of v's operator.
 func (tf *tallyFixture) secondAgent(t *testing.T, v voter) voter {
 	t.Helper()
 	agent := sample.AccAddress()
@@ -230,7 +230,7 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		require.Equal(t, tf.height, r.ApprovedHeight)
 		require.Equal(t, at(t, "2026-11-21T01:00:02Z"), d.ChallengePeriodEndTime, "the challenge window is 72 hours")
 		summary := vs[0].vote("R20")
-		require.Equal(t, summary.StoredSummary(), d.Summary)
+		require.Equal(t, summary.Summary, d.Summary)
 		require.Equal(t, summary.RewardsRoot, d.RewardsRoot)
 
 		require.Len(t, r.ApprovedTally.TrustedMembers, 5)
@@ -575,10 +575,10 @@ func TestTallyStakeTruncatedPerDelegation(t *testing.T) {
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(val, "R")), 3, 0, 1, 0, 969)
 }
 
-// P-20: a vote counts at a tally only while the agent that cast it still
-// holds the grant it was cast under and its node is still active under the
-// operator. A skipped vote can flip the outcome, eligible totals are
-// unchanged, and authorising the same node again does not revive it; a new
+// P-20: a vote counts at a tally only while the agent that cast it is
+// still a voting agent of the operator and its node is still active under
+// the operator. A skipped vote can flip the outcome, eligible totals are
+// unchanged, and authorizing the same node again does not revive it; a new
 // vote for the same root is then accepted and counts.
 func TestTallyVoteMustStillBeValid(t *testing.T) {
 	setup := func(t *testing.T) (*tallyFixture, voter) {
@@ -624,9 +624,9 @@ func TestTallyVoteMustStillBeValid(t *testing.T) {
 		tf.Network.Activate(sdk.MustAccAddressFromBech32(big.agent), sdk.MustAccAddressFromBech32(sample.AccAddress()))
 		short(t, tf, big)
 	})
-	t.Run("re-authorising the node does not revive the vote", func(t *testing.T) {
+	t.Run("re-authorizing the node does not revive the vote", func(t *testing.T) {
 		tf, big := setup(t)
-		// In a later block than the vote: the new grant is later than it.
+		// In a later block than the vote: the new authorization is later than it.
 		ctx := tf.blockAt(t, "2026-11-15T00:30:00Z")
 		_, err := tf.ms.RevokeVotingAgent(ctx, &types.MsgRevokeVotingAgent{Operator: big.operator, Agent: big.agent})
 		require.NoError(t, err)

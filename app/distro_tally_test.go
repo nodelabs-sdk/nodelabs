@@ -132,7 +132,7 @@ func (f *appFixture) rootTally(t *testing.T, date string, root []byte) distrotyp
 
 // TestDistroTally runs the app-level tally tests on one chain, in order.
 // Its voters are validators whose operator accounts are licensed, with an
-// active node each authorised as their voting agent.
+// active node each authorized as their voting agent.
 func TestDistroTally(t *testing.T) {
 	if !inOwnProcess(t) {
 		return
@@ -166,7 +166,7 @@ type tallyState struct {
 // a license", through the tally: validator Blue, a trusted member with 6
 // units of power, holds no license, so it cannot activate a node to vote
 // with, and the first tally finds trusted 4 / 5. Once licensed it
-// activates a node, authorises it and votes, and the next tally approves,
+// activates a node, authorizes it and votes, and the next tally approves,
 // counting Blue's validator power, its trusted membership and its license
 // weight.
 func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyState) {
@@ -193,7 +193,7 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 		p.Voting.Groups.Trusted = distrotypes.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 	})
 
-	// Blue cannot authorise another operator's node, nor activate one of
+	// Blue cannot authorize another operator's node, nor activate one of
 	// its own without a license.
 	res := f.paid(t, blue, &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Agent: s.validators[0].agent.addr.String()})
 	requireCode(t, distrotypes.ErrNodeNotOwned, res.Code, res.Codespace, res.Log)
@@ -232,7 +232,7 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 	require.Equal(t, "92", rt.ValidatorPower.String())
 	require.Equal(t, "40", rt.LicenseWeight.String())
 
-	// Blue is licensed, activates a node and authorises it, and votes.
+	// Blue is licensed, activates a node and authorizes it, and votes.
 	ctx = f.uncachedCtx()
 	licensetest.SeedActiveLicenses(t, f.app.LicenseKeeper, ctx, blue.addr.String(), "nodelabs.node.trust", 1)
 	f.nextBlock(t)

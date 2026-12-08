@@ -56,7 +56,7 @@
 # license weights are set here: each nodelabs.node license weighs 1. An
 # operator votes through a voting agent, one of its active nodes, so a
 # validator votes only once its operator account holds a license, has
-# activated a node and has authorised it (MsgAuthorizeVotingAgent).
+# activated a node and has authorized it (MsgAuthorizeVotingAgent).
 
 set -e
 

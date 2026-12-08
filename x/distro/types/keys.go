@@ -94,12 +94,12 @@ var (
 	VoteCountersPrefix = collections.NewPrefix(14)
 
 	// Voting agents (2.6). VotingAgents is keyed by agent and holds one
-	// record per authorised agent; a revoke deletes it. AgentsByOperator is
-	// its one index, (operator, agent). GrantChangeCounters is the daily
-	// count of each operator's authorisations and revocations.
+	// record per authorized agent; a revoke deletes it. AgentsByOperator is
+	// its one index, (operator, agent). AgentChangeCounters is the daily
+	// count of each operator's authorizations and revocations.
 	VotingAgentsPrefix        = collections.NewPrefix(15)
 	AgentsByOperatorPrefix    = collections.NewPrefix(16)
-	GrantChangeCountersPrefix = collections.NewPrefix(17)
+	AgentChangeCountersPrefix = collections.NewPrefix(17)
 
 	// Challenges (2.7). Challenges is keyed by challenge id;
 	// ChallengesByDistribution is its index, (type, day, id), kept with each

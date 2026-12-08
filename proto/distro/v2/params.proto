@@ -128,7 +128,7 @@ message VotingParams {
 message VotingAgentParams {
   // max_per_operator is the most voting agents per operator (D-16). 1 to 50.
   uint32 max_per_operator = 1;
-  // max_changes_per_day is authorise and revoke messages per operator per
+  // max_changes_per_day is authorize and revoke messages per operator per
   // UTC day, counted together, whether or not a fee is paid (D-142). 1 to
   // 1,000.
   uint32 max_changes_per_day = 2;

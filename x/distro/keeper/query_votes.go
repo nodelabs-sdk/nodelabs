@@ -14,14 +14,15 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// VotingAgent returns an agent's grant, or ErrGrantNotFound.
+// VotingAgent returns a voting agent and its operator, or
+// ErrVotingAgentNotFound.
 func (q Querier) VotingAgent(ctx context.Context, req *types.QueryVotingAgentRequest) (*types.QueryVotingAgentResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
 	g, err := q.Keeper.VotingAgents.Get(ctx, req.Agent)
 	if errors.Is(err, collections.ErrNotFound) {
-		return nil, types.ErrGrantNotFound.Wrapf("agent %s holds no grant", req.Agent)
+		return nil, types.ErrVotingAgentNotFound.Wrapf("agent %s is not a voting agent", req.Agent)
 	}
 	if err != nil {
 		return nil, err
@@ -29,7 +30,7 @@ func (q Querier) VotingAgent(ctx context.Context, req *types.QueryVotingAgentReq
 	return &types.QueryVotingAgentResponse{VotingAgent: g}, nil
 }
 
-// VotingAgents returns an operator's grants, in agent order.
+// VotingAgents returns an operator's voting agents, in agent order.
 func (q Querier) VotingAgents(ctx context.Context, req *types.QueryVotingAgentsRequest) (*types.QueryVotingAgentsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -47,17 +48,17 @@ func (q Querier) VotingAgents(ctx context.Context, req *types.QueryVotingAgentsR
 	return &types.QueryVotingAgentsResponse{VotingAgents: agents, Pagination: page}, nil
 }
 
-// GrantChanges returns how many authorise and revoke messages an operator
+// AgentChanges returns how many authorize and revoke messages an operator
 // has sent on the UTC day of the block, paid or not, and the daily limit
 // (D-142).
-func (q Querier) GrantChanges(ctx context.Context, req *types.QueryGrantChangesRequest) (*types.QueryGrantChangesResponse, error) {
+func (q Querier) AgentChanges(ctx context.Context, req *types.QueryAgentChangesRequest) (*types.QueryAgentChangesResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
 	if err := types.ValidateAddress("operator", req.Operator); err != nil {
 		return nil, err
 	}
-	used, err := q.grantChangesUsed(ctx, req.Operator)
+	used, err := q.agentChangesUsed(ctx, req.Operator)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +66,7 @@ func (q Querier) GrantChanges(ctx context.Context, req *types.QueryGrantChangesR
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryGrantChangesResponse{Used: used, Limit: p.Voting.Agents.MaxChangesPerDay}, nil
+	return &types.QueryAgentChangesResponse{Used: used, Limit: p.Voting.Agents.MaxChangesPerDay}, nil
 }
 
 // queryDistribution returns the distribution a request names by type and
@@ -84,9 +85,9 @@ func (q Querier) queryDistribution(ctx context.Context, typ, date string) (types
 
 // Vote returns an operator's latest vote on a distribution, and whether it
 // would count at a tally now: it is from the distribution's current round
-// and still valid by the tally's rule (voteStillValid): its agent holds a
-// grant from the operator made no later than the vote and is an active node
-// of the operator. An unknown distribution is
+// and still valid by the tally's rule (voteStillValid): its agent is a
+// voting agent of the operator, authorized no later than the vote, and is
+// an active node of the operator. An unknown distribution is
 // ErrDistributionNotFound; a distribution the operator has not voted on is
 // a gRPC NotFound of its own.
 func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.QueryVoteResponse, error) {

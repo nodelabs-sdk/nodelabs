@@ -85,7 +85,7 @@ func (k Keeper) CheckClaims(ctx context.Context) error {
 }
 
 // CheckVotingIndexes rebuilds AgentsByOperator from the voting agents and
-// compares: it holds exactly one (operator, agent) entry per grant.
+// compares: it holds exactly one (operator, agent) entry per voting agent.
 func (k Keeper) CheckVotingIndexes(ctx context.Context) error {
 	byOperator := map[string]bool{}
 	if err := k.VotingAgents.Walk(ctx, nil, func(_ string, g types.VotingAgent) (bool, error) {
@@ -126,7 +126,7 @@ func compareKeySet[K any](ctx context.Context, what string, ks collections.KeySe
 }
 
 // CheckRecordKeys checks that each type state, snapshot, distribution,
-// grant, vote, voted root, counter, root tally, tally record and round
+// voting agent, vote, voted root, counter, root tally, tally record and round
 // record is stored under the key its own fields give, and that each voted
 // root's summary and rewards roots join to its root. Export writes the
 // records only, so a record under the wrong key would change on export and
@@ -232,9 +232,9 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 // whose root's tally meets every threshold in force at that tally against
 // that tally's eligible totals (D-6, D-22, D-121).
 //
-// It also checks the operators' daily counts of grant changes
-// (GrantChangeCounters) with genesis validation's own rule
-// (validateGrantChangeCounters): a canonical operator address, a count of at
+// It also checks the operators' daily counts of voting-agent changes
+// (AgentChangeCounters) with genesis validation's own rule
+// (validateAgentChangeCounters): a canonical operator address, a count of at
 // least 1 and a time. A counter's record does not repeat its key, so the
 // export names each counter by its key, and a counter stored under anything
 // but a canonical operator address is reported as a bad operator address.

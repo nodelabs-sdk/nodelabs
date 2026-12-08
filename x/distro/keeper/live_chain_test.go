@@ -51,7 +51,7 @@ type liveChain struct {
 }
 
 // newLiveChain starts the types on start, with voters each holding 1,000
-// license units and 1,000 validator power, authorised at start's midnight.
+// license units and 1,000 validator power, authorized at start's midnight.
 func newLiveChain(t *testing.T, start string, voters int) *liveChain {
 	t.Helper()
 	return newLiveChainWith(t, start, voters, lifecycleTypes(t, start))

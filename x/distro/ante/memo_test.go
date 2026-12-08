@@ -43,13 +43,13 @@ func run(t *testing.T, memo string, msgs ...sdk.Msg) error {
 // nested in an authz execution or a proposal, and allowed otherwise.
 func TestMemoDecorator(t *testing.T) {
 	vote := &types.MsgVote{Agent: sample.AccAddress()}
-	grant := &types.MsgAuthorizeVotingAgent{Operator: sample.AccAddress(), Agent: sample.AccAddress()}
+	authorize := &types.MsgAuthorizeVotingAgent{Operator: sample.AccAddress(), Agent: sample.AccAddress()}
 	send := &banktypes.MsgSend{FromAddress: sample.AccAddress(), ToAddress: sample.AccAddress(), Amount: sdk.NewCoins(sdk.NewCoin("stake", sdkmath.OneInt()))}
 	grantee := sdk.MustAccAddressFromBech32(sample.AccAddress())
 	exec := authz.NewMsgExec(grantee, []sdk.Msg{send, vote})
 	execSend := authz.NewMsgExec(grantee, []sdk.Msg{send})
 	nestedExec := authz.NewMsgExec(grantee, []sdk.Msg{&exec})
-	proposal, err := govv1.NewMsgSubmitProposal([]sdk.Msg{grant}, nil, sample.AccAddress(), "", "t", "s", false)
+	proposal, err := govv1.NewMsgSubmitProposal([]sdk.Msg{authorize}, nil, sample.AccAddress(), "", "t", "s", false)
 	require.NoError(t, err)
 
 	for name, c := range map[string]struct {
@@ -57,15 +57,15 @@ func TestMemoDecorator(t *testing.T) {
 		msgs    []sdk.Msg
 		refused bool
 	}{
-		"vote with memo":                {"hi", []sdk.Msg{vote}, true},
-		"grant with memo":               {"hi", []sdk.Msg{send, grant}, true},
-		"vote in authz exec with memo":  {"hi", []sdk.Msg{&exec}, true},
-		"vote two execs deep with memo": {"hi", []sdk.Msg{&nestedExec}, true},
-		"grant in proposal with memo":   {"hi", []sdk.Msg{proposal}, true},
-		"vote without memo":             {"", []sdk.Msg{vote}, false},
-		"vote in exec without memo":     {"", []sdk.Msg{&exec}, false},
-		"send with memo":                {"hi", []sdk.Msg{send}, false},
-		"send in exec with memo":        {"hi", []sdk.Msg{&execSend}, false},
+		"vote with memo":                  {"hi", []sdk.Msg{vote}, true},
+		"authorize with memo":             {"hi", []sdk.Msg{send, authorize}, true},
+		"vote in authz exec with memo":    {"hi", []sdk.Msg{&exec}, true},
+		"vote two execs deep with memo":   {"hi", []sdk.Msg{&nestedExec}, true},
+		"authorize in proposal with memo": {"hi", []sdk.Msg{proposal}, true},
+		"vote without memo":               {"", []sdk.Msg{vote}, false},
+		"vote in exec without memo":       {"", []sdk.Msg{&exec}, false},
+		"send with memo":                  {"hi", []sdk.Msg{send}, false},
+		"send in exec with memo":          {"hi", []sdk.Msg{&execSend}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := run(t, c.memo, c.msgs...)

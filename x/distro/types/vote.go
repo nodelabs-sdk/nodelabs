@@ -15,32 +15,55 @@ import (
 // (FeeExemptMessages), so everything that makes a vote larger or costlier is
 // bounded here, and the figures are measured at these bounds.
 const (
-	// MaxExtraLeafCount bounds a summary's extra_leaf_count, so a summary
-	// subtree has at most 2^32 leaves and a summary proof at most
-	// MaxSummaryProofAunts aunts.
-	MaxExtraLeafCount = 1<<32 - 1
-	// MaxSummaryProofAunts is the most aunts a summary proof can have.
+	// MaxSummaryProofAunts is the most aunts a summary proof can have: a
+	// summary_leaf_count is a uint32, so a summary subtree has at most
+	// 2^32 - 1 leaves, and position 0 of such a subtree has 32 aunts.
 	MaxSummaryProofAunts = 32
 	// MaxVoteRewardTypeTotals is the most reward-type totals a vote may
 	// carry: one for each reward type its distribution type may have.
 	MaxVoteRewardTypeTotals = MaxRewardTypesPerDistributionType
-	// HashBytes is the length of a root, a subtree root, an aunt and an
-	// input hash.
+	// MaxImplementationIDBytes is the longest implementation id any
+	// configuration allows: the upper end of
+	// limits.max_implementation_id_bytes's range. The configured limit is
+	// checked by MsgVote.CheckLimits.
+	MaxImplementationIDBytes = 64
+	// HashBytes is the length of a root, a subtree root, an aunt and a
+	// source data hash.
 	HashBytes = 32
 )
 
 // maxUint256 is 2^256 - 1, the largest amount a leaf field can hold.
 var maxUint256 = new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
 
-var implementationIDPattern = regexp.MustCompile(`^[a-z0-9._-]{1,64}$`)
+// implementationIDPattern is an implementation id's characters: lowercase
+// letters, digits, '.', '_' and '-', at least one and at most
+// MaxImplementationIDBytes, the bound built from the constant.
+var implementationIDPattern = regexp.MustCompile(fmt.Sprintf(`^[a-z0-9._-]{1,%d}$`, MaxImplementationIDBytes))
 
-// ValidateImplementation checks an implementation's id: [a-z0-9._-]{1,64}.
-// Its version numbers are recorded as given.
-func ValidateImplementation(i Implementation) error {
+// ValidateImplementation checks an implementation a vote sent: its id is
+// required, and is 1 to MaxImplementationIDBytes characters, each a
+// lowercase letter, a digit, '.', '_' or '-' (ErrInvalidImplementation).
+// Its version numbers are recorded as given; a missing one reads as 0. A
+// vote that sent none has a nil implementation, which is valid: the
+// implementation is optional (Q-27). The configured
+// limits.max_implementation_id_bytes is MsgVote.CheckLimits's check.
+func ValidateImplementation(i *Implementation) error {
+	if i == nil {
+		return nil
+	}
 	if !implementationIDPattern.MatchString(i.Id) {
-		return ErrInvalidImplementation.Wrapf("implementation id %q does not match [a-z0-9._-]{1,64}", i.Id)
+		return ErrInvalidImplementation.Wrapf("implementation id %q is not 1 to %d characters of a-z, 0-9, '.', '_' and '-'", i.Id, MaxImplementationIDBytes)
 	}
 	return nil
+}
+
+// ValidateStoredImplementation checks a vote record's implementation: empty,
+// for a vote that sent none, or one ValidateImplementation accepts.
+func ValidateStoredImplementation(i Implementation) error {
+	if i == (Implementation{}) {
+		return nil
+	}
+	return ValidateImplementation(&i)
 }
 
 // validUint256 reports whether a is set and from 0 to 2^256 - 1.
@@ -48,20 +71,24 @@ func validUint256(a math.Int) bool {
 	return !a.IsNil() && !a.IsNegative() && a.BigInt().Cmp(maxUint256) <= 0
 }
 
-// ValidateVoteSummary checks a vote's summary on its own: the total and every
+// ValidateDistributionSummary checks a distribution summary on its own, as a
+// vote sends it and a voted root stores it: the reward total and every
 // reward-type total from 0 to 2^256 - 1, at most MaxVoteRewardTypeTotals
-// totals with valid and distinct reward type ids, the total and every
-// reward-type total 0 when reward_count is 0 (the total is the sum of the
-// leaves' amounts, so a tree with no leaves pays nothing), a snapshot height of 0 or
-// more, a 32-byte input hash, at most MaxExtraLeafCount extra leaves, and a
-// reward denomination of 1 to MaxRewardDenomBytes bytes, the most a leaf
-// field holds (D-146). Errors wrap ErrInvalidVote. Whether the denomination
-// is the chain's is the handler's check (ErrRewardDenomMismatch). Whether the totals add up, and whether each
-// reward type is one of the distribution type's in code, are the handler's
-// checks.
-func ValidateVoteSummary(s VoteSummary) error {
-	if !validUint256(s.TotalAmount) {
-		return ErrInvalidVote.Wrap("total_amount must be from 0 to 2^256 - 1")
+// totals with valid and distinct reward type ids, the reward total and
+// every reward-type total 0 when reward_count is 0 (the total is the sum of
+// the leaves' amounts, so a tree with no leaves pays nothing), a snapshot
+// height of 0 or more, a 32-byte source data hash, and a reward
+// denomination of 1 to MaxRewardDenomBytes bytes, the most a leaf field
+// holds (D-146); these errors wrap ErrInvalidVote. A summary_leaf_count of 0
+// is ErrInvalidSummaryProof: the summary subtree holds at least the
+// distribution summary. Whether the denomination is the chain's is the
+// handler's check (ErrRewardDenomMismatch), and so is whether the algorithm
+// version is the one active for the date (ErrWrongAlgorithmVersion).
+// Whether the totals add up, and whether each reward type is one of the
+// distribution type's in code, are CheckSummaryAmounts's checks.
+func ValidateDistributionSummary(s DistributionSummary) error {
+	if !validUint256(s.RewardTotal) {
+		return ErrInvalidVote.Wrap("reward_total must be from 0 to 2^256 - 1")
 	}
 	if len(s.RewardTypeTotals) > MaxVoteRewardTypeTotals {
 		return ErrInvalidVote.Wrapf("%d reward-type totals, more than %d", len(s.RewardTypeTotals), MaxVoteRewardTypeTotals)
@@ -80,8 +107,8 @@ func ValidateVoteSummary(s VoteSummary) error {
 		}
 	}
 	if s.RewardCount == 0 {
-		if !s.TotalAmount.IsZero() {
-			return ErrInvalidVote.Wrapf("reward_count is 0, but total_amount is %s: a tree with no reward leaves pays nothing", s.TotalAmount)
+		if !s.RewardTotal.IsZero() {
+			return ErrInvalidVote.Wrapf("reward_count is 0, but reward_total is %s: a tree with no reward leaves pays nothing", s.RewardTotal)
 		}
 		for _, t := range s.RewardTypeTotals {
 			if !t.Amount.IsZero() {
@@ -92,11 +119,11 @@ func ValidateVoteSummary(s VoteSummary) error {
 	if s.SnapshotHeight < 0 {
 		return ErrInvalidVote.Wrapf("snapshot_height %d is negative", s.SnapshotHeight)
 	}
-	if len(s.InputHash) != HashBytes {
-		return ErrInvalidVote.Wrapf("input_hash is %d bytes, not %d", len(s.InputHash), HashBytes)
+	if len(s.SourceDataHash) != HashBytes {
+		return ErrInvalidVote.Wrapf("source_data_hash is %d bytes, not %d", len(s.SourceDataHash), HashBytes)
 	}
-	if s.ExtraLeafCount > MaxExtraLeafCount {
-		return ErrInvalidVote.Wrapf("extra_leaf_count %d is more than %d", s.ExtraLeafCount, uint64(MaxExtraLeafCount))
+	if s.SummaryLeafCount == 0 {
+		return ErrInvalidSummaryProof.Wrap("summary_leaf_count is 0: the summary subtree holds at least the distribution summary")
 	}
 	if s.RewardDenom == "" || len(s.RewardDenom) > MaxRewardDenomBytes {
 		return ErrInvalidVote.Wrapf("reward_denom is %d bytes, not 1 to %d", len(s.RewardDenom), MaxRewardDenomBytes)
@@ -106,9 +133,9 @@ func ValidateVoteSummary(s VoteSummary) error {
 
 // Validate checks everything about a vote that needs no state: the agent's
 // address, the type id and the date, the two roots, the summary, the
-// proof's shape and the implementation. ValidateBasic runs it, and the
-// handler runs it again for a vote that reaches it without ValidateBasic,
-// inside an authz or group execution.
+// proof's shape and the implementation, if it sent one. ValidateBasic runs
+// it, and the handler runs it again for a vote that reaches it without
+// ValidateBasic, inside an authz or group execution.
 func (m *MsgVote) Validate() error {
 	if err := ValidateAddress("agent", m.Agent); err != nil {
 		return err
@@ -125,13 +152,14 @@ func (m *MsgVote) Validate() error {
 	if len(m.RewardsRoot) != HashBytes {
 		return ErrInvalidVote.Wrapf("rewards_root is %d bytes, not %d", len(m.RewardsRoot), HashBytes)
 	}
-	if err := ValidateVoteSummary(m.Summary); err != nil {
+	if err := ValidateDistributionSummary(m.Summary); err != nil {
 		return err
 	}
 	// Checked again, with the leaf, when the proof is evaluated. Checking the
-	// count here bounds the message before any state is read.
-	if want := merkle.AuntCount(0, m.Summary.ExtraLeafCount+1); len(m.SummaryProof) != want {
-		return ErrInvalidSummaryProof.Wrapf("%d aunts given, a summary subtree of %d leaves needs %d", len(m.SummaryProof), m.Summary.ExtraLeafCount+1, want)
+	// count here bounds the message before any state is read: a uint32
+	// summary_leaf_count needs at most MaxSummaryProofAunts aunts.
+	if want := merkle.AuntCount(0, uint64(m.Summary.SummaryLeafCount)); len(m.SummaryProof) != want {
+		return ErrInvalidSummaryProof.Wrapf("%d aunts given, a summary subtree of %d leaves needs %d", len(m.SummaryProof), m.Summary.SummaryLeafCount, want)
 	}
 	for i, a := range m.SummaryProof {
 		if len(a) != HashBytes {
@@ -142,9 +170,9 @@ func (m *MsgVote) Validate() error {
 }
 
 // CheckLimits checks a vote against the coded limits, which read no state
-// and so cost no gas: an implementation id of at most
-// limits.max_text_bytes bytes (ErrInvalidImplementation), and a reward
-// count whose leaves claims can prove (ErrInvalidVote): every leaf of a
+// and so cost no gas: if the vote sent an implementation, an id of at most
+// limits.max_implementation_id_bytes bytes (ErrInvalidImplementation), and a
+// reward count whose leaves claims can prove (ErrInvalidVote): every leaf of a
 // rewards subtree of reward_count leaves needs at most
 // limits.max_proof_depth aunts, the most a claim may carry, and the subtree
 // is one the proof code evaluates (merkle.MaxProofLeaves). A tree whose
@@ -152,8 +180,10 @@ func (m *MsgVote) Validate() error {
 // date would never close. The bound is the merkle package's own aunt count
 // (merkle.MaxAuntCount): a count of up to 2^max_proof_depth leaves passes.
 func (m *MsgVote) CheckLimits(l LimitsConfig) error {
-	if n := len(m.Implementation.Id); n > int(l.MaxTextBytes) {
-		return ErrInvalidImplementation.Wrapf("implementation id is %d bytes, more than limits.max_text_bytes %d", n, l.MaxTextBytes)
+	if m.Implementation != nil {
+		if n := len(m.Implementation.Id); n > int(l.MaxImplementationIdBytes) {
+			return ErrInvalidImplementation.Wrapf("implementation id is %d bytes, more than limits.max_implementation_id_bytes %d", n, l.MaxImplementationIdBytes)
+		}
 	}
 	c := m.Summary.RewardCount
 	if c > merkle.MaxProofLeaves {
@@ -173,22 +203,22 @@ func (m *MsgVote) ValidateBasic() error { return m.Validate() }
 // a reward type ID as a leaf field (D-74).
 func HashID(id string) merkle.Word { return sha256.Sum256([]byte(id)) }
 
-// SummaryLeaf rebuilds the main summary leaf the vote commits to: the chain
-// ID, the vote's type, day and algorithm version, and its summary, whose
-// reward denomination is the twelfth field (D-146). The
-// reward-type totals are hashed sorted by the hash of their reward type ID
-// (implementation plan section 5.5). The vote must have passed Validate.
+// SummaryLeaf rebuilds the distribution summary leaf the vote commits to:
+// the chain ID, the vote's type and day, and its summary (Tree Format
+// section 5, D-76, D-146). The reward-type totals are hashed in the byte
+// order of their reward type ID strings. The vote must have passed
+// Validate.
 func (m *MsgVote) SummaryLeaf(chainID string, day uint32) (merkle.SummaryLeaf, error) {
 	totals := make([]merkle.RewardTypeTotal, len(m.Summary.RewardTypeTotals))
 	for i, t := range m.Summary.RewardTypeTotals {
-		totals[i] = merkle.RewardTypeTotal{RewardTypeID: HashID(t.RewardType), Amount: t.Amount.BigInt()}
+		totals[i] = merkle.RewardTypeTotal{RewardTypeID: t.RewardType, Amount: t.Amount.BigInt()}
 	}
 	totalsHash, err := merkle.RewardTypeTotalsHash(totals)
 	if err != nil {
 		return merkle.SummaryLeaf{}, ErrInvalidVote.Wrap(err.Error())
 	}
-	var input merkle.Word
-	copy(input[:], m.Summary.InputHash)
+	var source merkle.Word
+	copy(source[:], m.Summary.SourceDataHash)
 	denom, err := merkle.DenomWord(m.Summary.RewardDenom)
 	if err != nil {
 		return merkle.SummaryLeaf{}, ErrInvalidVote.Wrap(err.Error())
@@ -198,13 +228,13 @@ func (m *MsgVote) SummaryLeaf(chainID string, day uint32) (merkle.SummaryLeaf, e
 		DistributionTypeID:   HashID(m.DistributionType),
 		Day:                  uint64(day),
 		RewardCount:          m.Summary.RewardCount,
-		ExtraLeafCount:       m.Summary.ExtraLeafCount,
-		TotalAmount:          m.Summary.TotalAmount.BigInt(),
-		RewardTypeTotalsHash: totalsHash,
-		AlgorithmVersion:     uint64(m.AlgorithmVersion),
-		SnapshotHeight:       uint64(m.Summary.SnapshotHeight),
-		InputHash:            input,
 		RewardDenom:          denom,
+		RewardTotal:          m.Summary.RewardTotal.BigInt(),
+		RewardTypeTotalsHash: totalsHash,
+		AlgorithmVersion:     uint64(m.Summary.AlgorithmVersion),
+		SnapshotHeight:       uint64(m.Summary.SnapshotHeight),
+		SourceDataHash:       source,
+		SummaryLeafCount:     uint64(m.Summary.SummaryLeafCount),
 	}, nil
 }
 
@@ -218,21 +248,6 @@ func (m *MsgVote) Words() (root, rewardsRoot merkle.Word, aunts []merkle.Word) {
 		copy(aunts[i][:], a)
 	}
 	return root, rewardsRoot, aunts
-}
-
-// StoredSummary returns the summary a voted root stores for the vote: its
-// values with the vote's algorithm version.
-func (m *MsgVote) StoredSummary() Summary {
-	return Summary{
-		RewardCount:      m.Summary.RewardCount,
-		ExtraLeafCount:   m.Summary.ExtraLeafCount,
-		TotalAmount:      m.Summary.TotalAmount,
-		RewardTypeTotals: m.Summary.RewardTypeTotals,
-		AlgorithmVersion: m.AlgorithmVersion,
-		SnapshotHeight:   m.Summary.SnapshotHeight,
-		InputHash:        m.Summary.InputHash,
-		RewardDenom:      m.Summary.RewardDenom,
-	}
 }
 
 // SumTotals returns the sum of reward-type totals. It is a big.Int because
@@ -272,7 +287,7 @@ func CheckSummaryAmounts(distributionType string, total math.Int, totals []Rewar
 	allocation math.Int, limits []RewardTypeLimitAmount, usable func(rewardType string) (bool, error),
 ) error {
 	if sum := SumTotals(totals); sum.Cmp(total.BigInt()) != 0 {
-		return ErrSummaryTotalsMismatch.Wrapf("reward-type totals add up to %s, the total is %s", sum, total)
+		return ErrSummaryTotalsMismatch.Wrapf("reward-type totals add up to %s, the reward total is %s", sum, total)
 	}
 	byType := make(map[string]*RewardTypeAmount, len(totals))
 	for i := range totals {

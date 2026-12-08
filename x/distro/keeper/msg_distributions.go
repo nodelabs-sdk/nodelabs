@@ -287,7 +287,7 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 		return nil, err
 	}
 	d.Status = types.StatusWaiting
-	d.Summary = types.Summary{TotalAmount: sdkmath.ZeroInt()}
+	d.Summary = types.DistributionSummary{RewardTotal: sdkmath.ZeroInt()}
 	d.SummaryRoot, d.RewardsRoot = nil, nil
 	d.ChallengePeriodEndTime, d.MinChallengePeriodEndTime, d.NextTallyTime = time.Time{}, time.Time{}, time.Time{}
 	d.FinalizationBlocked = false

@@ -512,7 +512,7 @@ func NewApp(
 	// Fee exemption. Every module with fee-exempt msgs registers them here
 	// together with the keeper that admits them. The limits are code: the
 	// base figures and ceilings below and each module's list. Nothing is
-	// stored. Distro registers its required list only: authorising and
+	// stored. Distro registers its required list only: authorizing and
 	// revoking a voting agent pay a fee on this chain (P-22).
 	app.FeeExemptGate, err = feeexemptante.NewGate(
 		feeexemptante.Options{

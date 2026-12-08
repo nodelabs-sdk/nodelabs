@@ -17,9 +17,9 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// votedFixture has three voters: a and b voted (b twice, paying), c's grant
-// is revoked after it voted, and a's vote was zero-fee, through admission.
-// Each operator has a daily count of its grant changes.
+// votedFixture has three voters: a and b voted (b twice, paying), c's
+// voting agent is revoked after it voted, and a's vote was zero-fee, through admission.
+// Each operator has a daily count of its voting-agent changes.
 func votedFixture(t *testing.T) (*votingFixture, voter, voter, voter) {
 	t.Helper()
 	vf := newVotingFixture(t)
@@ -52,14 +52,14 @@ func importInto(t *testing.T, vf *votingFixture, gs *types.GenesisState) *keeper
 }
 
 // Export then import gives identical state, with agents, the daily counts
-// of grant changes, votes, voted roots and counters present, and the index
+// of voting-agent changes, votes, voted roots and counters present, and the index
 // rebuilt.
 func TestGenesisRoundTripWithVoting(t *testing.T) {
 	vf, a, b, c := votedFixture(t)
 	exported, err := vf.Keeper.ExportGenesis(vf.Ctx)
 	require.NoError(t, err)
-	require.Len(t, exported.VotingAgents, 2, "c's grant was deleted")
-	require.Len(t, exported.GrantChangeCounters, 3)
+	require.Len(t, exported.VotingAgents, 2, "c's voting agent was deleted")
+	require.Len(t, exported.AgentChangeCounters, 3)
 	require.Len(t, exported.Votes, 3)
 	require.Len(t, exported.VotedRoots, 3)
 	require.Len(t, exported.VoteCounters, 3)
@@ -67,7 +67,7 @@ func TestGenesisRoundTripWithVoting(t *testing.T) {
 		want := map[string]uint32{a.agent: 1, b.agent: 2, c.agent: 1}[vc.Agent]
 		require.Equal(t, want, vc.Used, "a zero-fee vote and each paid vote counted once")
 	}
-	for _, gc := range exported.GrantChangeCounters {
+	for _, gc := range exported.AgentChangeCounters {
 		want := map[string]uint32{a.operator: 1, b.operator: 1, c.operator: 2}[gc.Operator]
 		require.Equal(t, want, gc.Counter.Count)
 	}
@@ -79,7 +79,7 @@ func TestGenesisRoundTripWithVoting(t *testing.T) {
 	require.Equal(t, exported, again)
 	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
 
-	// The index and counters work after import: a's grant is found and
+	// The index and counters work after import: a's voting agent is found and
 	// counted for its operator, c's is gone, and c's operator's changes are
 	// still counted for the day.
 	q := queryServer(f)
@@ -90,9 +90,9 @@ func TestGenesisRoundTripWithVoting(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, agents.VotingAgents, 1)
 	_, err = q.VotingAgent(f.Ctx, &types.QueryVotingAgentRequest{Agent: c.agent})
-	require.ErrorIs(t, err, types.ErrGrantNotFound)
+	require.ErrorIs(t, err, types.ErrVotingAgentNotFound)
 	f.Ctx = f.Ctx.WithBlockTime(vf.Ctx.BlockTime())
-	changes, err := q.GrantChanges(f.Ctx, &types.QueryGrantChangesRequest{Operator: c.operator})
+	changes, err := q.AgentChanges(f.Ctx, &types.QueryAgentChangesRequest{Operator: c.operator})
 	require.NoError(t, err)
 	require.Equal(t, uint32(2), changes.Used)
 	f.Network.Activate(sdk.MustAccAddressFromBech32(a.agent), sdk.MustAccAddressFromBech32(a.operator))
@@ -109,7 +109,7 @@ func TestGenesisVotingValidation(t *testing.T) {
 	fresh := func() *types.GenesisState {
 		gs := *base
 		gs.VotingAgents = append([]types.VotingAgent{}, base.VotingAgents...)
-		gs.GrantChangeCounters = append([]types.GrantChangeCounter{}, base.GrantChangeCounters...)
+		gs.AgentChangeCounters = append([]types.AgentChangeCounter{}, base.AgentChangeCounters...)
 		gs.Votes = append([]types.Vote{}, base.Votes...)
 		gs.VotedRoots = append([]types.VotedRoot{}, base.VotedRoots...)
 		for i := range gs.VotedRoots {
@@ -131,13 +131,13 @@ func TestGenesisVotingValidation(t *testing.T) {
 		t.Fatalf("no vote of %s", operator)
 		return nil
 	}
-	grantOf := func(gs *types.GenesisState, agent string) *types.VotingAgent {
+	agentOf := func(gs *types.GenesisState, agent string) *types.VotingAgent {
 		for i := range gs.VotingAgents {
 			if gs.VotingAgents[i].Agent == agent {
 				return &gs.VotingAgents[i]
 			}
 		}
-		t.Fatalf("no grant to %s", agent)
+		t.Fatalf("%s is not a voting agent", agent)
 		return nil
 	}
 	network := func(gs *types.GenesisState) *types.Distribution {
@@ -164,18 +164,18 @@ func TestGenesisVotingValidation(t *testing.T) {
 		edit func(gs *types.GenesisState)
 		want string
 	}{
-		"agent twice":      {func(gs *types.GenesisState) { gs.VotingAgents[1].Agent = gs.VotingAgents[0].Agent }, "listed twice"},
-		"agent bad":        {func(gs *types.GenesisState) { gs.VotingAgents[0].Agent = "nope" }, "voting agent"},
-		"operator bad":     {func(gs *types.GenesisState) { gs.VotingAgents[0].Operator = "nope" }, "voting agent operator"},
-		"grant height 0":   {func(gs *types.GenesisState) { grantOf(gs, a.agent).GrantedHeight = 0 }, "granted_height must be at least 1"},
-		"grant time unset": {func(gs *types.GenesisState) { grantOf(gs, a.agent).GrantedTime = time.Time{} }, "granted_height must be at least 1 and granted_time set"},
+		"agent twice":           {func(gs *types.GenesisState) { gs.VotingAgents[1].Agent = gs.VotingAgents[0].Agent }, "listed twice"},
+		"agent bad":             {func(gs *types.GenesisState) { gs.VotingAgents[0].Agent = "nope" }, "voting agent"},
+		"operator bad":          {func(gs *types.GenesisState) { gs.VotingAgents[0].Operator = "nope" }, "voting agent operator"},
+		"authorized height 0":   {func(gs *types.GenesisState) { agentOf(gs, a.agent).AuthorizedHeight = 0 }, "authorized_height must be at least 1"},
+		"authorized time unset": {func(gs *types.GenesisState) { agentOf(gs, a.agent).AuthorizedTime = time.Time{} }, "authorized_height must be at least 1 and authorized_time set"},
 
 		"change counter twice": {func(gs *types.GenesisState) {
-			gs.GrantChangeCounters = append(gs.GrantChangeCounters, gs.GrantChangeCounters[0])
+			gs.AgentChangeCounters = append(gs.AgentChangeCounters, gs.AgentChangeCounters[0])
 		}, "listed twice"},
-		"change counter bad operator": {func(gs *types.GenesisState) { gs.GrantChangeCounters[0].Operator = "nope" }, "grant change counter operator"},
-		"change counter at 0":         {func(gs *types.GenesisState) { gs.GrantChangeCounters[0].Counter.Count = 0 }, "count must be at least 1"},
-		"change counter time unset": {func(gs *types.GenesisState) { gs.GrantChangeCounters[0].Counter.LastTime = time.Time{} },
+		"change counter bad operator": {func(gs *types.GenesisState) { gs.AgentChangeCounters[0].Operator = "nope" }, "agent change counter operator"},
+		"change counter at 0":         {func(gs *types.GenesisState) { gs.AgentChangeCounters[0].Counter.Count = 0 }, "count must be at least 1"},
+		"change counter time unset": {func(gs *types.GenesisState) { gs.AgentChangeCounters[0].Counter.LastTime = time.Time{} },
 			"last_time set"},
 
 		"vote height 0": {func(gs *types.GenesisState) { voteOf(gs, a.operator).Height = 0 },
@@ -187,7 +187,6 @@ func TestGenesisVotingValidation(t *testing.T) {
 		"vote without summary":    {func(gs *types.GenesisState) { gs.VotedRoots = gs.VotedRoots[1:] }, "no voted root for its root"},
 		"vote in another round":   {func(gs *types.GenesisState) { voteOf(gs, a.operator).Round = 2 }, "is for round 2, but the distribution is in round 1"},
 		"vote listed twice":       {func(gs *types.GenesisState) { gs.Votes = append(gs.Votes, gs.Votes[0]) }, "listed twice"},
-		"vote wrong version":      {func(gs *types.GenesisState) { voteOf(gs, c.operator).AlgorithmVersion = 2 }, "version 2 is not the one active for its day"},
 		"vote bad implementation": {func(gs *types.GenesisState) { voteOf(gs, c.operator).Implementation.Id = "" }, "implementation id"},
 		"vote on no distribution": {func(gs *types.GenesisState) {
 			voteOf(gs, a.operator).Day = day(t, voteDate) + 1
@@ -200,12 +199,17 @@ func TestGenesisVotingValidation(t *testing.T) {
 		"summary root mismatch": {func(gs *types.GenesisState) { gs.VotedRoots[0].RewardsRoot = make([]byte, 32) },
 			"the join of summary_root and rewards_root is not the root"},
 		"summary listed twice": {func(gs *types.GenesisState) { gs.VotedRoots = append(gs.VotedRoots, gs.VotedRoots[0]) }, "listed twice"},
-		"summary totals":       {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.TotalAmount = math.NewInt(1) }, "reward-type totals add up to 1000, the total is 1"},
+		"summary totals":       {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.RewardTotal = math.NewInt(1) }, "reward-type totals add up to 1000, the reward total is 1"},
 		"summary unknown type": {func(gs *types.GenesisState) {
 			gs.VotedRoots[0].Summary.RewardTypeTotals[0].RewardType = "staking.standard"
 		}, `reward type "staking.standard" is not one of "network"'s reward types for this date`},
 		"summary wrong version": {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.AlgorithmVersion = 2 },
 			"version 2 is not the one active for its day"},
+		"summary leaf count 0": {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.SummaryLeafCount = 0 },
+			"summary_leaf_count is 0"},
+		"vote implementation with no id": {func(gs *types.GenesisState) {
+			voteOf(gs, c.operator).Implementation = types.Implementation{Major: 1}
+		}, "implementation id"},
 		"summary over the allocation": {func(gs *types.GenesisState) { network(gs).Allocation = math.NewInt(999) },
 			"total 1000 is over the allocation 999"},
 		"summary over a reward-type limit": {func(gs *types.GenesisState) {
@@ -230,7 +234,7 @@ func TestGenesisVotingValidation(t *testing.T) {
 	}
 	require.NoError(t, base.Validate(), "the edits did not change the base")
 
-	// A vote and a counter need no grant now: a revoke deletes the grant and
+	// A vote and a counter need no voting agent now: a revoke deletes it and
 	// keeps both (c's).
 	require.Equal(t, c.agent, voteOf(base, c.operator).Agent)
 	for _, g := range base.VotingAgents {
@@ -239,15 +243,15 @@ func TestGenesisVotingValidation(t *testing.T) {
 }
 
 // After a restart from an export at a lower height, heights no longer
-// follow the order of events: a vote can have a lower height than the grant
-// or the opening before it. Genesis accepts that.
+// follow the order of events: a vote can have a lower height than the
+// authorization or the opening before it. Genesis accepts that.
 func TestGenesisVotingAcceptsRestartHeights(t *testing.T) {
 	vf, a, _, _ := votedFixture(t)
 	gs, err := vf.Keeper.ExportGenesis(vf.Ctx)
 	require.NoError(t, err)
 	for i := range gs.VotingAgents {
 		if g := &gs.VotingAgents[i]; g.Agent == a.agent {
-			require.Greater(t, g.GrantedHeight, int64(1))
+			require.Greater(t, g.AuthorizedHeight, int64(1))
 		}
 	}
 	for i := range gs.Votes {
@@ -297,25 +301,25 @@ func TestVotingInvariants(t *testing.T) {
 			require.NoError(t, vf.Keeper.Votes.Set(vf.Ctx, key, v))
 		}, "but the distribution is in round"},
 
-		// The daily counts of grant changes, by genesis validation's rule.
-		"grant change counter at 0": {func(t *testing.T, vf *votingFixture, a, _ voter) {
-			c, err := vf.Keeper.GrantChangeCounters.Get(vf.Ctx, a.operator)
+		// The daily counts of voting-agent changes, by genesis validation's rule.
+		"agent change counter at 0": {func(t *testing.T, vf *votingFixture, a, _ voter) {
+			c, err := vf.Keeper.AgentChangeCounters.Get(vf.Ctx, a.operator)
 			require.NoError(t, err)
 			c.Count = 0
-			require.NoError(t, vf.Keeper.GrantChangeCounters.Set(vf.Ctx, a.operator, c))
+			require.NoError(t, vf.Keeper.AgentChangeCounters.Set(vf.Ctx, a.operator, c))
 		}, "count must be at least 1"},
-		"grant change counter time unset": {func(t *testing.T, vf *votingFixture, a, _ voter) {
-			c, err := vf.Keeper.GrantChangeCounters.Get(vf.Ctx, a.operator)
+		"agent change counter time unset": {func(t *testing.T, vf *votingFixture, a, _ voter) {
+			c, err := vf.Keeper.AgentChangeCounters.Get(vf.Ctx, a.operator)
 			require.NoError(t, err)
 			c.LastTime = time.Time{}
-			require.NoError(t, vf.Keeper.GrantChangeCounters.Set(vf.Ctx, a.operator, c))
+			require.NoError(t, vf.Keeper.AgentChangeCounters.Set(vf.Ctx, a.operator, c))
 		}, "last_time set"},
-		"grant change counter under a non-canonical key": {func(t *testing.T, vf *votingFixture, a, _ voter) {
-			c, err := vf.Keeper.GrantChangeCounters.Get(vf.Ctx, a.operator)
+		"agent change counter under a non-canonical key": {func(t *testing.T, vf *votingFixture, a, _ voter) {
+			c, err := vf.Keeper.AgentChangeCounters.Get(vf.Ctx, a.operator)
 			require.NoError(t, err)
-			require.NoError(t, vf.Keeper.GrantChangeCounters.Remove(vf.Ctx, a.operator))
-			require.NoError(t, vf.Keeper.GrantChangeCounters.Set(vf.Ctx, strings.ToUpper(a.operator), c))
-		}, "grant change counter operator"},
+			require.NoError(t, vf.Keeper.AgentChangeCounters.Remove(vf.Ctx, a.operator))
+			require.NoError(t, vf.Keeper.AgentChangeCounters.Set(vf.Ctx, strings.ToUpper(a.operator), c))
+		}, "agent change counter operator"},
 
 		// An unapproved distribution carries no denomination.
 		"unapproved distribution with a denomination": {func(t *testing.T, vf *votingFixture, _, _ voter) {

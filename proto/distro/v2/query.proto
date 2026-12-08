@@ -153,34 +153,35 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/voting_distributions";
   }
 
-  // VotingAgent queries an agent's grant (D-16).
+  // VotingAgent queries a voting agent and its operator (D-16).
   rpc VotingAgent(QueryVotingAgentRequest) returns (QueryVotingAgentResponse) {
     option (google.api.http).get = "/nodelabs/distro/voting_agents/{agent}";
   }
 
   // VotingAgents queries an operator's voting agents, in agent order. A
-  // revoked grant is deleted: past grants are in the events.
+  // revoked voting agent is deleted: past voting agents are in the events.
   rpc VotingAgents(QueryVotingAgentsRequest) returns (QueryVotingAgentsResponse) {
     option (google.api.http).get = "/nodelabs/distro/operators/{operator}/voting_agents";
   }
 
-  // GrantChanges queries how many authorise and revoke messages an operator
+  // AgentChanges queries how many authorize and revoke messages an operator
   // has sent today (UTC), paid or not, and the daily limit,
   // voting.agents.max_changes_per_day (D-142).
-  rpc GrantChanges(QueryGrantChangesRequest) returns (QueryGrantChangesResponse) {
-    option (google.api.http).get = "/nodelabs/distro/operators/{operator}/grant_changes";
+  rpc AgentChanges(QueryAgentChangesRequest) returns (QueryAgentChangesResponse) {
+    option (google.api.http).get = "/nodelabs/distro/operators/{operator}/agent_changes";
   }
 
   // Vote queries an operator's vote on a distribution, and whether it would
-  // count at a tally now: it is from the current round, its agent holds a
-  // grant from the operator made no later than the vote, and the agent is an
-  // active node of the operator.
+  // count at a tally now: it is from the current round, its agent is a
+  // voting agent of the operator, authorized no later than the vote, and the
+  // agent is an active node of the operator.
   rpc Vote(QueryVoteRequest) returns (QueryVoteResponse) {
     option (google.api.http).get = "/nodelabs/distro/votes/{distribution_type}/{day}/{operator}";
   }
 
   // Votes queries the full vote records of a distribution, optionally of one
-  // round, root or implementation id, for analysis off chain.
+  // round, root or implementation id, for analysis off chain. A vote's
+  // algorithm version is in its root's VotedRoot record (VotedRoots).
   rpc Votes(QueryVotesRequest) returns (QueryVotesResponse) {
     option (google.api.http).get = "/nodelabs/distro/votes/{distribution_type}/{day}";
   }
@@ -604,7 +605,7 @@ message QueryVotingAgentRequest {
 
 // QueryVotingAgentResponse is the response type for Query/VotingAgent.
 message QueryVotingAgentResponse {
-  // voting_agent is the agent's grant.
+  // voting_agent is the voting agent and its operator.
   VotingAgent voting_agent = 1 [(gogoproto.nullable) = false];
 }
 
@@ -618,21 +619,21 @@ message QueryVotingAgentsRequest {
 
 // QueryVotingAgentsResponse is the response type for Query/VotingAgents.
 message QueryVotingAgentsResponse {
-  // voting_agents are the operator's grants, in agent address order.
+  // voting_agents are the operator's voting agents, in agent address order.
   repeated VotingAgent voting_agents = 1 [(gogoproto.nullable) = false];
   // pagination is the page response.
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }
 
-// QueryGrantChangesRequest is the request type for Query/GrantChanges.
-message QueryGrantChangesRequest {
+// QueryAgentChangesRequest is the request type for Query/AgentChanges.
+message QueryAgentChangesRequest {
   // operator is the operator address.
   string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
 }
 
-// QueryGrantChangesResponse is the response type for Query/GrantChanges.
-message QueryGrantChangesResponse {
-  // used is the authorise and revoke messages counted on the UTC day of the
+// QueryAgentChangesResponse is the response type for Query/AgentChanges.
+message QueryAgentChangesResponse {
+  // used is the authorize and revoke messages counted on the UTC day of the
   // queried block: 0 when the last was counted on an earlier day.
   uint32 used = 1;
   // limit is voting.agents.max_changes_per_day.
@@ -656,13 +657,13 @@ message QueryVoteResponse {
   // current_round is the distribution's round.
   uint32 current_round = 2;
   // counts is whether the vote would count at a tally now: it is from the
-  // distribution's current round, its agent holds a grant from the operator
-  // made no later than the vote, and the agent is an active node of the
-  // operator. A vote from an earlier round, or one whose node was
-  // deactivated, does not count. Nor does one whose agent was revoked and
-  // not authorised again, or authorised again in a later block than the
-  // vote's; an agent revoked and authorised again within the vote's own
-  // block holds a grant made at the vote's time, so its vote counts. The
+  // distribution's current round, its agent is a voting agent of the
+  // operator, authorized no later than the vote, and the agent is an active
+  // node of the operator. A vote from an earlier round, or one whose node
+  // was deactivated, does not count. Nor does one whose agent was revoked
+  // and not authorized again, or authorized again in a later block than the
+  // vote's; an agent revoked and authorized again within the vote's own
+  // block is authorized at the vote's time, so its vote counts. The
   // record is kept all the same.
   bool counts = 3;
 }

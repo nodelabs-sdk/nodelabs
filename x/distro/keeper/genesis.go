@@ -69,14 +69,14 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 		}
 	}
 	// Voting agents, with their index, which is not exported, and the
-	// operators' daily counts of grant changes.
+	// operators' daily counts of voting-agent changes.
 	for _, g := range gs.VotingAgents {
 		if err := k.setVotingAgent(ctx, g); err != nil {
 			return err
 		}
 	}
-	for _, c := range gs.GrantChangeCounters {
-		if err := k.GrantChangeCounters.Set(ctx, c.Operator, c.Counter); err != nil {
+	for _, c := range gs.AgentChangeCounters {
+		if err := k.AgentChangeCounters.Set(ctx, c.Operator, c.Counter); err != nil {
 			return err
 		}
 	}
@@ -172,8 +172,8 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	if gs.VotingAgents, err = values(ctx, k.VotingAgents); err != nil {
 		return nil, err
 	}
-	if err := k.GrantChangeCounters.Walk(ctx, nil, func(operator string, c types.DailyCounter) (bool, error) {
-		gs.GrantChangeCounters = append(gs.GrantChangeCounters, types.GrantChangeCounter{Operator: operator, Counter: c})
+	if err := k.AgentChangeCounters.Walk(ctx, nil, func(operator string, c types.DailyCounter) (bool, error) {
+		gs.AgentChangeCounters = append(gs.AgentChangeCounters, types.AgentChangeCounter{Operator: operator, Counter: c})
 		return false, nil
 	}); err != nil {
 		return nil, err

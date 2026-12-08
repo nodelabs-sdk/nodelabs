@@ -38,7 +38,7 @@ tagged yet (see [Versioning](#versioning)).
 - **Snapshots.** After each UTC midnight, the first block records the height
   of the block before it as the snapshot of the date that just ended. Every
   tree for that date is computed at that height.
-- **Voting.** An operator authorises up to five of its own active nodes in
+- **Voting.** An operator authorizes up to five of its own active nodes in
   `x/network` as *voting agents*. An agent votes for a root, the operator's
   one vote per date. A vote is free of fees.
 - **Tally and approval.** At set times the module counts the votes by four
@@ -132,7 +132,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 | `config` | The network's `types.Config` (below). | Panics if `config.Validate()` fails. |
 | `distTypes` | The network's distribution types (below). | Panics if `types.NewTypeDefinitions` refuses them (`ErrInvalidTypeConfig`). |
 | `limitRules` | The network's emission rules, a `types.LimitRules`. | May be nil only when no type is defined; otherwise panics. |
-| `networkKeeper` | `x/network`: `GetNodeOperator`, `IsActiveNodeOf`. | May be nil only on a chain with no voting: authorising an agent and voting fail with a logic error, and a tally counts no vote. |
+| `networkKeeper` | `x/network`: `GetNodeOperator`, `IsActiveNodeOf`. | May be nil only on a chain with no voting: authorizing a voting agent and voting fail with a logic error, and a tally counts no vote. |
 | `licenseKeeper` | `x/license`: `CappedVoteWeightReader`, `GetTotalCappedVoteWeight`, `HoldReleased`. | Nil makes every license weight and the license group's eligible total read zero, so an enabled license group is never met; a claim under a license-hold rule fails with `ErrClaimRuleNotMet`. |
 | `stakingKeeper` | `x/staking`: `GetLastValidatorPower`, `GetLastTotalPower`, `ValidatorAddressCodec`, `IterateBondedValidatorsByPower`, `IterateDelegations`, `TotalBondedTokens`, `GetValidator`. | Nil makes validator power and stake read zero, so an enabled validator or stakeholder group is never met. |
 | `bonds` | `types.BondKeepers{Bank, Account, CommunityPool}`. | `Bank` and `Account` are required (panic). `CommunityPool` (`FundCommunityPool`) is optional: without it, the `COMMUNITY_POOL` slash destination is refused. |
@@ -182,7 +182,7 @@ with `nodelabsd query distro config`. Durations must be whole minutes.
 | `limits.max_evidence_summary_bytes` | 1024 | 64 to 4096 |
 | `limits.max_evidence_additions` | 10 | 0 to 50 |
 | `limits.max_reason_bytes` | 512 | 32 to 4096 |
-| `limits.max_text_bytes` | 256 | 32 to 4096 |
+| `limits.max_implementation_id_bytes` | 32 | 16 to 64 |
 | `limits.max_uri_bytes` | 256 | 32 to 2048 |
 | `limits.max_proof_depth` | 40 | 1 to 64 |
 | `limits.max_claims_per_msg` | 50 | 1 to 500 |
@@ -361,13 +361,13 @@ app's fee-exemption gate (see [`feeexempt`](../../feeexempt/README.md)):
 
 | List | Message | Measured gas / bytes | Published `MaxGas` / `MaxBytes` | Per tx |
 |---|---|---|---|---|
-| `RequiredFeeExemptMessages()` | `MsgVote` | 298,310 / 6,254 | 373,000 / 7,872 | 1 |
+| `RequiredFeeExemptMessages()` | `MsgVote` | 298,130 / 6,254 | 373,000 / 7,872 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,588 / 161 | 82,000 / 256 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,967 / 158 | 15,000 / 256 | 1 |
 
-`FeeExemptMessages(withGrantChanges bool)` returns the required list, plus
-the optional list when `withGrantChanges` is true. This app registers the
-required list only, so authorising and revoking an agent pay a fee:
+`FeeExemptMessages(withAgentChanges bool)` returns the required list, plus
+the optional list when `withAgentChanges` is true. This app registers the
+required list only, so authorizing and revoking a voting agent pay a fee:
 
 ```go
 app.FeeExemptGate, err = feeexemptante.NewGate(
@@ -387,7 +387,7 @@ The app must also:
    but the ante chain does not use exempts nothing.
 2. Register the messages with the distro keeper as their admission check
    (`Admission: app.DistroKeeper`). `Keeper.AdmitFeeExempt` makes the vote's
-   checks and counts the agent's allowance, or makes an authorisation's or
+   checks and counts the agent's allowance, or makes an authorization's or
    revocation's checks and counts the operator's daily changes. The handlers
    count nothing for a transaction the gate admitted, so any other admission
    check would let zero-fee messages through uncounted.
@@ -643,10 +643,10 @@ the members and which of them voted for the root.
 
 ### Voting agents and the allowance
 
-An operator votes through agents: nodes activated under it in `x/network`.
-`MsgAuthorizeVotingAgent` grants an active node the right to vote for its
-operator, up to `voting.agents.max_per_operator` agents (default 5).
-`MsgRevokeVotingAgent` removes it. Each authorisation and revocation counts
+An operator votes through voting agents: nodes activated under it in
+`x/network`. `MsgAuthorizeVotingAgent` authorizes an active node to vote for
+its operator, up to `voting.agents.max_per_operator` agents (default 5).
+`MsgRevokeVotingAgent` revokes it. Each authorization and revocation counts
 against `voting.agents.max_changes_per_day` (default 10) for the operator, per
 UTC day; revocations count too.
 
@@ -664,11 +664,11 @@ which `x/network` activates only for a licensed account.
 ### The tally reads current state
 
 A recorded vote counts at a tally only if, at that tally: it is from the
-current round; its agent still holds a grant from the operator made no later
-than the vote; and the agent is still an active node of the operator. Weights
+current round; its agent is still a voting agent of the operator, authorized
+no later than the vote; and the agent is still an active node of the operator. Weights
 and eligible totals are read at the tally too. A vote that no longer counts is
 reported in `votes_skipped`. A revoked agent's vote stays revoked even if the
-agent is authorised again in a later block.
+agent is authorized again in a later block.
 
 ### Challenges
 
@@ -954,11 +954,12 @@ Checks, in order:
 1. Both addresses canonical.
 2. The agent was activated in `x/network` (`ErrNodeNotActive`), under this
    operator (`ErrNodeNotOwned`), and is active (`ErrNodeNotActive`).
-3. The agent holds no grant from any operator (`ErrAgentAlreadyAuthorized`).
+3. The agent is not already a voting agent of any operator
+   (`ErrAgentAlreadyAuthorized`).
 4. The operator has fewer than `voting.agents.max_per_operator` agents
    (`ErrTooManyVotingAgents`).
 5. The operator's changes today are below
-   `voting.agents.max_changes_per_day` (`ErrGrantQuotaExceeded`).
+   `voting.agents.max_changes_per_day` (`ErrVotingAgentChangeLimit`).
 
 Event: `voting_agent_authorized`.
 
@@ -972,9 +973,9 @@ the [network module](../network/README.md)).
 ### MsgRevokeVotingAgent
 
 Signer: the operator. Fields: `operator`, `agent`. Optionally fee-exempt.
-Checks: the agent holds a grant (`ErrGrantNotFound`) from the signer
-(`ErrNotGrantOwner`); the daily limit (`ErrGrantQuotaExceeded`). The agent's
-votes stay recorded but no longer count. Event: `voting_agent_revoked`.
+Checks: the agent is a voting agent (`ErrVotingAgentNotFound`) of the signer
+(`ErrNotVotingAgentOperator`); the daily limit (`ErrVotingAgentChangeLimit`).
+The agent's votes stay recorded but no longer count. Event: `voting_agent_revoked`.
 
 ```bash
 nodelabsd tx distro revoke-voting-agent $(nodelabsd keys show dev0 -a --keyring-backend test) --from validator $FLAGS
@@ -990,30 +991,32 @@ transaction.
 | `agent` | The voting agent. |
 | `distribution_type`, `day` | The date voted on. |
 | `round` | Its current round. |
-| `algorithm_version` | The version active for the date. |
 | `root` | The 32-byte root: `SHA-256(0x02 ‖ summary_root ‖ rewards_root)`. |
 | `rewards_root` | The 32-byte rewards subtree root. |
-| `summary` | `VoteSummary`: `reward_count`, `extra_leaf_count`, `total_amount`, `reward_type_totals` (`reward_type`, `amount`), `snapshot_height`, `input_hash` (32 bytes), `reward_denom`. |
-| `summary_proof` | The aunts of the main summary leaf, at position 0 of the summary subtree (at most 32). |
-| `implementation` | `id` (`[a-z0-9._-]{1,64}`, and at most `limits.max_text_bytes` bytes), `major`, `minor`, `patch` of the software that computed the tree. |
+| `summary` | The `DistributionSummary`, exactly as stored: `reward_count`, `reward_denom`, `reward_total`, `reward_type_totals` (`reward_type`, `amount`, in any order), `algorithm_version` (the version active for the date), `snapshot_height`, `source_data_hash` (32 bytes), `summary_leaf_count` (the summary subtree's leaves, the distribution summary included, at least 1). |
+| `summary_proof` | The aunts of the distribution summary leaf, at position 0 of a summary subtree of `summary_leaf_count` leaves (at most 32). |
+| `implementation` | Optional. If sent: `id` (required, 1 to `limits.max_implementation_id_bytes` characters from `[a-z0-9._-]`), `major`, `minor`, `patch` of the software that calculated the tree. |
 
 Checks, in order:
 
-1. Shape: canonical agent, type id, date, 32-byte roots and input hash,
-   amounts from 0 to 2^256 − 1, at most 32 reward-type totals with distinct
-   ids, `total_amount` and every reward-type total 0 when `reward_count` is 0
-   (a tree with no leaves pays nothing), `extra_leaf_count` at most
-   2^32 − 1, a denom of 1 to 32 bytes (`ErrInvalidVote`,
-   `ErrInvalidSummaryProof`, `ErrInvalidImplementation`).
-2. The coded limits (`MsgVote.CheckLimits`; no state is read): the
-   implementation id is at most `limits.max_text_bytes` bytes
-   (`ErrInvalidImplementation`), and `reward_count` is one whose every leaf
+1. Shape: canonical agent, type id, date, 32-byte roots and source data
+   hash, amounts from 0 to 2^256 − 1, at most 32 reward-type totals with
+   distinct ids, `reward_total` and every reward-type total 0 when
+   `reward_count` is 0 (a tree with no leaves pays nothing), a denom of 1 to
+   32 bytes (`ErrInvalidVote`); `summary_leaf_count` at least 1 and as many
+   aunts as it needs (`ErrInvalidSummaryProof`); if an implementation is
+   sent, an id of 1 to 64 characters from `[a-z0-9._-]`
+   (`ErrInvalidImplementation`).
+2. The coded limits (`MsgVote.CheckLimits`; no state is read): if an
+   implementation is sent, its id is at most
+   `limits.max_implementation_id_bytes` bytes (`ErrInvalidImplementation`),
+   and `reward_count` is one whose every leaf
    a claim can prove: a leaf of a tree that size needs at most
    `limits.max_proof_depth` aunts, so at most 2^`max_proof_depth` leaves
    (2^40 at the default), and in any case at most 2^63 − 1, the largest tree
    whose proofs are checked (`ErrInvalidVote`).
-3. The agent holds a grant (`ErrNotVotingAgent`) and is an active node of the
-   grant's operator (`ErrNodeNotActive`).
+3. The agent is a voting agent (`ErrNotVotingAgent`) and an active node of
+   its operator (`ErrNodeNotActive`).
 4. The distribution exists (`ErrUnknownDistributionType`,
    `ErrDistributionNotFound`) and is `VOTING` (`ErrDistributionNotVoting` if
    `WAITING` or `STALE`; `ErrDistributionApproved` if `APPROVED` or later).
@@ -1023,19 +1026,22 @@ Checks, in order:
 7. For a paid vote, the agent's allowance (`ErrVoteLimitReached`); a
    zero-fee vote used it at admission, where checks 1 to 6 also ran.
 8. `summary.reward_denom` is the chain's (`ErrRewardDenomMismatch`).
-9. `algorithm_version` is the one active for the date
+9. `summary.algorithm_version` is the one active for the date
    (`ErrWrongAlgorithmVersion`), and its format is supported
    (`ErrUnsupportedFormatVersion`).
-10. The summary leaf and proof give a summary root (`ErrInvalidSummaryProof`)
+10. The distribution summary leaf and proof give a summary root
+    (`ErrInvalidSummaryProof`)
     that joins with `rewards_root` to `root` (`ErrRootMismatch`).
-11. The reward-type totals add up to `total_amount`
+11. The reward-type totals add up to `reward_total`
     (`ErrSummaryTotalsMismatch`), each reward type is the type's own and
     usable on the date (`ErrUnknownRewardType`), and the total and each
     reward-type limit are within the date's allocation and limits
     (`ErrAllocationExceeded`).
 
-The vote replaces the operator's previous one. The first vote for a root in a
-round stores the root's summary. No weight is read. Events: `vote`, and
+The vote replaces the operator's previous one. A vote that sends no
+implementation stores an empty one. The first vote for a root in a round
+stores the root's distribution summary, whose `algorithm_version` is the
+vote's. No weight is read. Events: `vote`, and
 `snapshot_height_mismatch` if `summary.snapshot_height` differs from the
 recorded snapshot.
 
@@ -1047,17 +1053,17 @@ strings); the agent is the `--from` key:
   "distribution_type": "network",
   "day": "2026-12-08",
   "round": 1,
-  "algorithm_version": 1,
   "root": "<base64 32 bytes>",
   "rewards_root": "<base64 32 bytes>",
   "summary": {
     "reward_count": "120",
-    "extra_leaf_count": "0",
-    "total_amount": "5749486652970000000000",
+    "reward_denom": "anodelabs",
+    "reward_total": "5749486652970000000000",
     "reward_type_totals": [{"reward_type": "network.node.lite", "amount": "5749486652970000000000"}],
+    "algorithm_version": 1,
     "snapshot_height": "1234",
-    "input_hash": "<base64 32 bytes>",
-    "reward_denom": "anodelabs"
+    "source_data_hash": "<base64 32 bytes>",
+    "summary_leaf_count": 1
   },
   "summary_proof": [],
   "implementation": {"id": "distributor", "major": 1, "minor": 0, "patch": 0}
@@ -1330,7 +1336,7 @@ base64 or a file.
 | `VotingDistributions` | `voting-distributions --distribution-type` | `/nodelabs/distro/voting_distributions` |
 | `VotingAgent` | `voting-agent [agent]` | `/nodelabs/distro/voting_agents/{agent}` |
 | `VotingAgents` | `voting-agents [operator]` | `/nodelabs/distro/operators/{operator}/voting_agents` |
-| `GrantChanges` | `grant-changes [operator]` | `/nodelabs/distro/operators/{operator}/grant_changes` |
+| `AgentChanges` | `agent-changes [operator]` | `/nodelabs/distro/operators/{operator}/agent_changes` |
 | `Vote` (and whether it counts) | `vote [distribution-type] [day] [operator]` | `/nodelabs/distro/votes/{distribution_type}/{day}/{operator}` |
 | `Votes` | `votes [distribution-type] [day] --round --root --implementation-id` | `/nodelabs/distro/votes/{distribution_type}/{day}` |
 | `VotedRoots` | `voted-roots [distribution-type] [day] --round` | `/nodelabs/distro/voted_roots/{distribution_type}/{day}` |
@@ -1352,14 +1358,16 @@ yet created too, marked `prospective`.
 
 `vote` returns the operator's latest vote on a date with `current_round` and
 `counts`. `counts` says whether the vote is of the date's current round and
-still valid by the tally's rule (its agent holds a grant from the operator
-made no later than the vote and is an active node of the operator). It does
+still valid by the tally's rule (its agent is a voting agent of the operator,
+authorized no later than the vote, and an active node of the operator). It does
 not say that a tally will run: whether one will is the date's status, and
 only a `VOTING` date is tallied. For a date at or before its type's last
 finalized date, `vote` (when the operator's vote is gone) and `votes` (always)
 answer `NotFound` with "the votes on ... are pruned once it is finalized":
 the votes of a finalized date are pruned a few at a block, so what is left
-says nothing about who voted.
+says nothing about who voted. A vote record does not carry an algorithm
+version: a vote's algorithm version is in its root's distribution summary, in
+the `VotedRoots` record.
 
 ```bash
 nodelabsd query distro distributions --distribution-type network --status voting
@@ -1387,10 +1395,10 @@ RFC 3339 in UTC. An empty value means "none".
 | `distribution_created` | distribution, `status`, `allocation` | A date is created (`WAITING`, round 0). |
 | `distribution_opened` | distribution, `next_tally_time` | A date opens for voting in a new round. |
 | `tally_run` | distribution, `approved`, `root`, `next_tally_time`, `roots`, `votes_counted`, `votes_skipped`, `top_roots`, `other_roots`, groups | Every tally. `root` is empty and `next_tally_time` set when nothing is approved. |
-| `distribution_approved` | distribution, `root`, `summary_root`, `rewards_root`, `total_amount`, `reward_count`, `root_totals`, `roots`, `top_roots`, `other_roots`, `trusted_members`, `trusted_voters`, `challenge_period_end_time`, groups | A tally approves a root. |
-| `distribution_finalized` | distribution, `reward_count`, `total_amount` | A date is finalized. |
+| `distribution_approved` | distribution, `root`, `summary_root`, `rewards_root`, `reward_total`, `reward_count`, `root_totals`, `roots`, `top_roots`, `other_roots`, `trusted_members`, `trusted_voters`, `challenge_period_end_time`, groups | A tally approves a root. |
+| `distribution_finalized` | distribution, `reward_count`, `reward_total` | A date is finalized. |
 | `distribution_closed` | distribution, `reward_count` (`0`) | A date with no leaves is closed at finalization. |
-| `finalization_blocked` | distribution, `reason`, `total_amount`, `allocation`, `root`, `summary_root`, `rewards_root` | A due date fails the checks at finalization; once per date. `reason` lists `round_record`, `approved_root_mismatch`, `allocation_exceeded`. |
+| `finalization_blocked` | distribution, `reason`, `reward_total`, `allocation`, `root`, `summary_root`, `rewards_root` | A due date fails the checks at finalization; once per date. `reason` lists `round_record`, `approved_root_mismatch`, `allocation_exceeded`. |
 | `record_mismatch` | distribution, `record`, `key`, `fields` | A tally finds a record not matching its key (`vote`, `voted_root`, `round`, `distribution`). Never expected. |
 
 *Groups* are `groups_valid`, `license_group`, `validator_group`,
@@ -1412,8 +1420,8 @@ is the approved root in the same form.
 | `transfer_ownership` | `module`, `owner` | `MsgSetOwner`, `MsgTransferOwnership` |
 | `grant_access` | `module`, `grantee`, `actions`, `scopes` | `MsgGrantAccess` |
 | `revoke_access` | `module`, `grantee`, `actions`, `scopes` | `MsgRevokeAccess` |
-| `voting_agent_authorized` / `voting_agent_revoked` | `operator`, `agent` | authorise / revoke |
-| `vote` | distribution, `operator`, `agent`, `root`, `previous_root`, `algorithm_version`, `implementation_id`, `implementation_version` (`major.minor.patch`) | `MsgVote`. `previous_root` is the operator's vote in this round, or empty. |
+| `voting_agent_authorized` / `voting_agent_revoked` | `operator`, `agent` | authorize / revoke |
+| `vote` | distribution, `operator`, `agent`, `root`, `previous_root`, `algorithm_version` (the summary's), and, only if the vote sent an implementation, `implementation_id` and `implementation_version` (`major.minor.patch`) | `MsgVote`. `previous_root` is the operator's vote in this round, or empty. |
 | `snapshot_height_mismatch` | distribution, `operator`, `agent`, `root`, `vote_snapshot_height`, `snapshot_height` | `MsgVote` with another height |
 | `challenge_filed` | challenge, `challenger`, `summary`, `evidence_uri`, `bond` | file |
 | `challenge_evidence_added` | challenge, `challenger`, `entry`, `summary`, `evidence_uri` | add evidence |
@@ -1471,21 +1479,21 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1122 | `ErrDistributionNotFound` | No distribution for the type and date. |
 | 1123 | `ErrDistributionNotVoting` | A vote on a `WAITING` or `STALE` date. |
 | 1124 | `ErrDistributionApproved` | A vote on an `APPROVED`, `FINALIZED` or `CLOSED` date. |
-| 1125 | `ErrNotVotingAgent` | The agent holds no grant. |
+| 1125 | `ErrNotVotingAgent` | The agent is not a voting agent. |
 | 1126 | `ErrNodeNotActive` | The node is not active, or was never activated. |
 | 1127 | `ErrNodeNotOwned` | The node is not activated under the operator. |
-| 1128 | `ErrAgentAlreadyAuthorized` | The agent already holds a grant. |
+| 1128 | `ErrAgentAlreadyAuthorized` | The agent is already a voting agent. |
 | 1129 | `ErrTooManyVotingAgents` | The operator has the most agents allowed. |
-| 1130 | `ErrGrantNotFound` | Revoking, or querying, an agent with no grant. |
-| 1131 | `ErrNotGrantOwner` | The agent's grant belongs to another operator. |
-| 1132 | `ErrGrantQuotaExceeded` | The operator's daily agent changes are used up. |
+| 1130 | `ErrVotingAgentNotFound` | Revoking, or querying, an address that is not a voting agent. |
+| 1131 | `ErrNotVotingAgentOperator` | The voting agent belongs to another operator. |
+| 1132 | `ErrVotingAgentChangeLimit` | The operator's daily voting-agent changes are used up. |
 | 1133 | `ErrWrongRound` | A vote names another round. |
 | 1134 | `ErrDuplicateVote` | The operator's counting vote is already for this root. |
 | 1135 | `ErrVoteLimitReached` | The agent's allowance for the round is used up. |
-| 1136 | `ErrInvalidImplementation` | The implementation id does not match `[a-z0-9._-]{1,64}`, or is longer than `limits.max_text_bytes`. |
-| 1137 | `ErrInvalidSummaryProof` | The summary proof has the wrong shape or does not verify. |
+| 1136 | `ErrInvalidImplementation` | A sent implementation's id is not 1 to 64 characters from `[a-z0-9._-]`, or is longer than `limits.max_implementation_id_bytes`. |
+| 1137 | `ErrInvalidSummaryProof` | The summary proof has the wrong shape or does not verify, or `summary_leaf_count` is 0. |
 | 1138 | `ErrRootMismatch` | The summary and rewards roots do not join to the vote's root. |
-| 1139 | `ErrSummaryTotalsMismatch` | Reward-type totals do not add up to the total. |
+| 1139 | `ErrSummaryTotalsMismatch` | Reward-type totals do not add up to the reward total. |
 | 1140 | `ErrInvalidVoteLimit` | Not raised: kept for the vote-limit raise, which has no message. |
 | 1141 | `ErrMemoNotAllowed` | A memo on a transaction with a distro message other than a claim. |
 | 1142 | `ErrRewardDenomMismatch` | A vote's or a date's denom is not the chain's. |
@@ -1527,7 +1535,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1178 | `ErrWalletOnHold` | A claim recipient is held; holding a held wallet or one listed twice. |
 | 1179 | `ErrWalletHoldNotFound` | Releasing, or querying, a wallet not on hold; one listed twice. |
 | 1180 | `ErrTooManyWallets` | No wallet, or more than `limits.max_wallets_per_hold_msg`. |
-| 1181 | `ErrInvalidVote` | A vote summary out of shape, or stating a non-zero total with no reward leaves; a reward count whose leaves need more than `limits.max_proof_depth` aunts, or above 2^63 − 1. |
+| 1181 | `ErrInvalidVote` | A distribution summary out of shape, or stating a non-zero total with no reward leaves; a reward count whose leaves need more than `limits.max_proof_depth` aunts, or above 2^63 − 1. |
 | 1182 | `ErrInvalidSeededSnapshot` | `SeedSnapshots` refused. |
 | 1183 | `ErrRecordMismatch` | A stored record does not match its key or its date (state fault). |
 | 1184 | `ErrApprovedRootMismatch` | A date's roots do not join to its approved root. |
@@ -1556,7 +1564,7 @@ Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
   "distribution_rounds": [],
   "votes": [], "voted_roots": [], "root_tallies": [], "tally_records": [],
   "vote_counters": [], "vote_limit_raises": [],
-  "voting_agents": [], "grant_change_counters": [],
+  "voting_agents": [], "agent_change_counters": [],
   "challenges": [], "challenge_supports": [], "challenge_seq": "0",
   "wallet_holds": [],
   "claim_chunks": []
@@ -1607,7 +1615,7 @@ are free.
 | 14 | `VoteCounters` | (type, day, round, agent) | `VoteCounter` |
 | 15 | `VotingAgents` | agent | `VotingAgent` |
 | 16 | `AgentsByOperator` | (operator, agent) | (key set; rebuilt at genesis) |
-| 17 | `GrantChangeCounters` | operator | `DailyCounter` |
+| 17 | `AgentChangeCounters` | operator | `DailyCounter` |
 | 18 | `Challenges` | challenge id | `Challenge` |
 | 19 | `ChallengesByDistribution` | (type, day, challenge id) | (key set; rebuilt at genesis) |
 | 20 | `ChallengeSupports` | (challenge id, supporter) | `ChallengeSupport` |
@@ -1652,8 +1660,9 @@ python3 -I x/distro/merkle/testdata/crosscheck.py x/distro/merkle/testdata/vecto
   `SHA-256("")`.
 - A distribution's root is `SHA-256(0x02 ‖ summary_root ‖ rewards_root)`.
 - The rewards subtree holds the R reward leaves in index order. The summary
-  subtree holds the main summary leaf at position 0, then
-  `extra_leaf_count` further leaves.
+  subtree holds `summary_leaf_count` leaves: the distribution summary leaf at
+  position 0, then any further summary leaves. The count includes the
+  distribution summary leaf, so it is at least 1.
 - A proof lists the aunts from the leaf's sibling up. It must have exactly the
   number of aunts the position and tree size require. The position is the
   leaf's own index and the size is the stored reward count; the proof gives
@@ -1673,22 +1682,25 @@ python3 -I x/distro/merkle/testdata/crosscheck.py x/distro/merkle/testdata/vecto
 | 8 | amount | base units, below 2^256 |
 | 9 | attributes hash | see below |
 
-### Main summary leaf: 12 fields, 384 bytes
+### Distribution summary leaf: 12 fields, 384 bytes
 
-| # | Field | Encoding |
-|---|---|---|
-| 1 | leaf type and format | `uint256(2 × 256 + 1)` |
-| 2 | chain id | `SHA-256(chain id)` |
-| 3 | distribution type | `SHA-256(type id)` |
-| 4 | day | Unix day number |
-| 5 | reward count | R |
-| 6 | extra leaf count | further summary leaves |
-| 7 | total amount | sum of all reward amounts |
-| 8 | reward-type totals hash | `SHA-256` over `(SHA-256(reward type id) ‖ uint256 amount)` pairs, sorted by the hashed id as unsigned bytes ascending; a reward type at most once; 32 zero bytes when there are none |
-| 9 | algorithm version | |
-| 10 | snapshot height | |
-| 11 | input hash | 32 bytes |
-| 12 | reward denom | UTF-8 bytes, right-padded with zeros (at most 32 bytes) |
+| # | Offset | Field | Encoding |
+|---|---|---|---|
+| 1 | 0 | leaf type and format | `uint256(2 × 256 + 1)` |
+| 2 | 32 | chain id | `SHA-256(chain id)` |
+| 3 | 64 | distribution type | `SHA-256(type id)` |
+| 4 | 96 | day | Unix day number |
+| 5 | 128 | reward count | R |
+| 6 | 160 | reward denom | UTF-8 bytes, right-padded with zeros (at most 32 bytes) |
+| 7 | 192 | reward total | sum of all reward amounts |
+| 8 | 224 | reward-type totals hash | `SHA-256` over `(SHA-256(reward type id) ‖ uint256 amount)` pairs, sorted by the reward type id strings' UTF-8 bytes, unsigned, ascending (not by the hashed id); a reward type at most once; 32 zero bytes when there are none |
+| 9 | 256 | algorithm version | |
+| 10 | 288 | snapshot height | |
+| 11 | 320 | source data hash | 32 bytes |
+| 12 | 352 | summary leaf count | the summary subtree's leaves, this leaf included: at least 1 |
+
+A vote may list its reward-type totals in any order; the chain sorts them
+before hashing.
 
 Format version 1 is the only one. Leaf types 3 and above are reserved.
 
@@ -1838,7 +1850,7 @@ are never pruned. Pruning emits no event, and runs a little each block.
 - **An operator at its daily limit cannot revoke an agent** until the next
   UTC day, even one it no longer trusts.
 - **Rotating agents multiplies the allowance**: the allowance is per agent.
-- **A revoke and re-authorisation in the vote's own block** lets the vote
+- **A revoke and re-authorization in the vote's own block** lets the vote
   count again: within a block the rule has only the block time to order them.
 - **A node's provider can drop an operator's vote** by deactivating the node in
   `x/network`; the vote stops counting at the next tally.
@@ -1908,7 +1920,8 @@ The keeper tests cover every handler and query, the block step, tallies,
 challenges, pausing, staleness, resets, finalization, claims, wallet holds,
 pruning, genesis round trips, the invariants and the upgrade helpers. The
 `merkle` tests check the golden vectors, and `merkle/testdata/crosscheck.py`
-checks them again with Python's `hashlib` alone.
+checks them again with Python's `hashlib` alone; `TestCrosscheck` runs it,
+and skips when `python3` is not on the PATH.
 
 The app tests run the module in the full app with real transactions: voting,
 tallies, challenge bonds, claims with a real license hold, wallet holds, the

@@ -287,34 +287,35 @@ func (b *blockWeights) valid(ctx context.Context, v types.Vote) (bool, error) {
 }
 
 // agentStanding is what the validity rule reads of an agent for an
-// operator: whether the agent holds a grant from the operator and is an
-// active node of the operator in x/network, and when the grant was made.
+// operator: whether the agent is a voting agent of the operator and an
+// active node of the operator in x/network, and when it was authorized.
 type agentStanding struct {
-	ok          bool
-	grantedTime time.Time
+	ok             bool
+	authorizedTime time.Time
 }
 
 // counts is the validity rule (P-20) for a vote by the agent for the
-// operator: the agent holds a grant from the operator, made no later than
-// the vote, and is an active node of the operator.
+// operator: the agent is a voting agent of the operator, authorized no
+// later than the vote, and is an active node of the operator.
 //
-// The vote of an agent revoked and authorised again in a later block than
-// the vote never counts: the new grant's time is after the vote's. Within
-// the vote's own block it does, a recorded limit of the rule: a revoke and
-// a new grant in that block share the vote's block time, so the new grant
-// is no later than the vote and the vote counts again. Block time is the
+// The vote of an agent revoked and authorized again in a later block than
+// the vote never counts: the new authorization's time is after the vote's.
+// Within the vote's own block it does, a recorded limit of the rule: a
+// revoke and a new authorization in that block share the vote's block time,
+// so the new authorization is no later than the vote and the vote counts
+// again. Block time is the
 // only order the rule reads, and it has none within a block. Only the
 // operator who owns the agent can do this, since only it can revoke and
-// authorise its agents, and it gains nothing it could not get by not
+// authorize its agents, and it gains nothing it could not get by not
 // revoking: the vote is its own, and it counts just as it would have had
-// the grant been left alone. TestVoteRevokedAndAuthorisedInItsOwnBlockCounts
-// pins this, beside TestVoteUnderRevokedGrantStaysInvalid for a later block.
+// the agent been left alone. TestVoteRevokedAndAuthorizedInItsOwnBlockCounts
+// pins this, beside TestVoteUnderRevokedAgentStaysInvalid for a later block.
 func (s agentStanding) counts(v types.Vote) bool {
-	return s.ok && !s.grantedTime.After(v.Time)
+	return s.ok && !s.authorizedTime.After(v.Time)
 }
 
-// agentStanding reads an agent's standing for an operator: its grant, and
-// x/network's record of the node.
+// agentStanding reads an agent's standing for an operator: its voting-agent
+// record, and x/network's record of the node.
 func (k Keeper) agentStanding(ctx context.Context, agent, operator string) (agentStanding, error) {
 	if k.networkKeeper == nil {
 		return agentStanding{}, nil
@@ -341,7 +342,7 @@ func (k Keeper) agentStanding(ctx context.Context, agent, operator string) (agen
 	if err != nil {
 		return agentStanding{}, err
 	}
-	return agentStanding{ok: active, grantedTime: g.GrantedTime}, nil
+	return agentStanding{ok: active, authorizedTime: g.AuthorizedTime}, nil
 }
 
 // voteStillValid is the validity rule for a recorded vote, checked at each
@@ -650,7 +651,7 @@ func (k Keeper) approve(ctx context.Context, b *blockWeights, d *types.Distribut
 		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(round.ApprovedRoot)),
 		sdk.NewAttribute(types.AttributeKeySummaryRoot, hex.EncodeToString(d.SummaryRoot)),
 		sdk.NewAttribute(types.AttributeKeyRewardsRoot, hex.EncodeToString(d.RewardsRoot)),
-		sdk.NewAttribute(types.AttributeKeyTotalAmount, d.Summary.TotalAmount.String()),
+		sdk.NewAttribute(types.AttributeKeyRewardTotal, d.Summary.RewardTotal.String()),
 		sdk.NewAttribute(types.AttributeKeyRewardCount, strconv.FormatUint(d.Summary.RewardCount, 10)),
 		sdk.NewAttribute(types.AttributeKeyRootTotals, types.RootTotalsString(tally)),
 		sdk.NewAttribute(types.AttributeKeyRoots, strconv.FormatUint(res.record.Roots, 10)),

@@ -98,10 +98,10 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 				d.LeavesClaimed = 2
 				putDist(t, f, d)
 			}},
-		{name: "6 total_amount above allocation", genesis: true, want: "allocation",
+		{name: "6 reward_total above allocation", genesis: true, want: "allocation",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				d := getDist(t, f, "2026-11-15")
-				d.Allocation = d.Summary.TotalAmount.SubRaw(1)
+				d.Allocation = d.Summary.RewardTotal.SubRaw(1)
 				putDist(t, f, d)
 			}},
 		{name: "7 roots do not join to the approved root", genesis: true, want: "do not join to the approved root",

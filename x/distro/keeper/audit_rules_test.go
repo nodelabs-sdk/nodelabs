@@ -99,12 +99,12 @@ func TestGenesisRefusesBondsPastMaxAmount(t *testing.T) {
 
 // The vote handler and admission refuse a reward count whose leaves claims
 // could not prove at limits.max_proof_depth, and an implementation id longer
-// than limits.max_text_bytes. Neither reads state.
+// than limits.max_implementation_id_bytes. Neither reads state.
 func TestVoteCodedLimits(t *testing.T) {
 	vf, a, _, _ := votedFixture(t)
 	c := vf.Config
 	c.Limits.MaxProofDepth = 2
-	c.Limits.MaxTextBytes = 32
+	c.Limits.MaxImplementationIdBytes = 32
 	vf.SetConfig(c)
 	vf.ms = newMsgServer(vf.Fixture)
 	vote := func(count uint64, id string) *types.MsgVote {
@@ -137,13 +137,16 @@ func TestVoteCodedLimits(t *testing.T) {
 	}
 
 	// The default limits: depth 40, so 2^40 leaves pass and 2^40 + 1 do
-	// not; ids up to the pattern's 64.
+	// not; ids up to 32 bytes.
 	c.Limits = types.DefaultConfig().Limits
 	vf.SetConfig(c)
 	vf.ms = newMsgServer(vf.Fixture)
 	ctx, _ := vf.Ctx.CacheContext()
-	_, err := vf.ms.Vote(ctx, vote(1<<40, strings.Repeat("a", 64)))
+	_, err := vf.ms.Vote(ctx, vote(1<<40, strings.Repeat("a", 32)))
 	require.NoError(t, err)
+	ctx, _ = vf.Ctx.CacheContext()
+	_, err = vf.ms.Vote(ctx, vote(2, strings.Repeat("a", 33)))
+	require.ErrorIs(t, err, types.ErrInvalidImplementation)
 	ctx, _ = vf.Ctx.CacheContext()
 	_, err = vf.ms.Vote(ctx, vote(1<<40+1, "nodelabs.distributor"))
 	require.ErrorIs(t, err, types.ErrInvalidVote)

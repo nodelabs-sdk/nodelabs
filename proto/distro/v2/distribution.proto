@@ -48,30 +48,41 @@ message RewardTypeAmount {
   ];
 }
 
-// Summary is the main summary's values (D-76).
-message Summary {
-  // reward_count is R.
+// DistributionSummary is the values of a tree's distribution summary leaf
+// (D-76; Tree Format section 5), in the leaf's order after the fields the
+// chain supplies (the chain ID, the distribution type and the date). It is
+// also MsgVote's summary: a vote sends exactly the values that are stored.
+message DistributionSummary {
+  // reward_count is R, the number of reward leaves.
   uint64 reward_count = 1;
-  // extra_leaf_count is the summary subtree's leaves after the main summary.
-  uint64 extra_leaf_count = 2;
-  // total_amount is the sum of every reward leaf, in base units.
-  string total_amount = 3 [
+  // reward_denom is the denomination the rewards are paid in, at most 32
+  // bytes (D-146).
+  string reward_denom = 2;
+  // reward_total is the sum of every reward leaf, in base units, below
+  // 2^256.
+  string reward_total = 3 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];
-  // reward_type_totals are the totals per reward type.
+  // reward_type_totals are the totals per reward type, each reward type at
+  // most once and at most 32 of them. A vote may list them in any order:
+  // the leaf hashes them sorted by the reward type ID strings' UTF-8 bytes.
   repeated RewardTypeAmount reward_type_totals = 4 [(gogoproto.nullable) = false];
-  // algorithm_version is the version the tree was calculated with.
+  // algorithm_version is the version the tree was calculated with. A vote's
+  // must be the version active for its date (D-82).
   uint32 algorithm_version = 5;
-  // snapshot_height is the height the tree was calculated at.
+  // snapshot_height is the height the tree was calculated at. A vote that
+  // states a height other than the recorded one is recorded and flagged by
+  // an event; its root can never be approved (D-5).
   int64 snapshot_height = 6;
-  // input_hash is the input-dataset hash (32 bytes).
-  bytes input_hash = 7;
-  // reward_denom is the denomination the rewards are paid in, at most 32
-  // bytes (D-146): the summary leaf's twelfth field.
-  string reward_denom = 8;
+  // source_data_hash is a hash of the source data, 32 bytes, computed as the
+  // algorithm version specifies.
+  bytes source_data_hash = 7;
+  // summary_leaf_count is the number of leaves in the summary subtree, the
+  // distribution summary included: at least 1.
+  uint32 summary_leaf_count = 8;
 }
 
 // RewardTypeLimitAmount is one of the network's reward-type limits as worked
@@ -120,8 +131,8 @@ message Distribution {
   // rewards_root is the approved root's rewards half, which claims prove
   // against.
   bytes rewards_root = 7;
-  // summary is the approved root's main-summary values.
-  Summary summary = 8 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // summary is the approved root's distribution summary values.
+  DistributionSummary summary = 8 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // allocation is the distribution's maximum, from the network's limit rules
   // when it is created. Never changed, including across resets (D-63).
   string allocation = 9 [
@@ -308,7 +319,7 @@ message TallyRecord {
   // by this plan.
   uint64 votes_counted = 14;
   // votes_skipped is the number of current-round votes that did not count
-  // because their agent no longer held an active grant from the operator or
+  // because their agent was no longer a voting agent of the operator or
   // its node was no longer active under the operator. Added by this plan.
   uint64 votes_skipped = 15;
 }

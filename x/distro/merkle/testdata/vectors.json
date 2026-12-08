@@ -2,11 +2,12 @@
   "format": "distro-v2-merkle-vectors",
   "version": 1,
   "notes": [
-    "Golden vectors for the Distro V2 tree and leaf format (the Tree format document): format version 1, with the 12-field, 384-byte main summary leaf whose last field is the reward denomination (D-146). Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
+    "Golden vectors for the Distro V2 tree and leaf format (the Tree Format document): format version 1, with the 12-field, 384-byte distribution summary leaf. Its fields, at offsets 0 to 352: leaf type and version, chain ID hash, distribution type ID, date, reward count, reward denomination (D-146), reward total, reward-type totals hash, algorithm version, snapshot height, source data hash, summary leaf count. Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
     "Hex is lowercase with no 0x prefix. Integers that may exceed 64 bits are decimal strings.",
     "chain_id, distribution_type and reward_type are UTF-8 strings; the leaf field is SHA-256 of the string (D-74).",
     "reward_denom is a UTF-8 string of at most 32 bytes; the leaf field is its bytes right-padded with zeros to 32. A longer one is rejected: the Tree format hashes it, which the module does not support yet (D-146).",
-    "Reward-type totals are hashed as SHA-256 over (reward type ID || uint256 amount) pairs sorted by the 32-byte reward type ID as unsigned bytes, strictly ascending; input order does not matter and a duplicated reward type is an error (plan section 5.5, a working decision until the SDK team agrees).",
+    "The reward-type totals hash is SHA-256 of one 64-byte pair per reward type, SHA-256(UTF-8 reward type ID) || uint256 amount, concatenated in ascending byte order of the reward type ID strings (their UTF-8 bytes, as unsigned bytes; a string before any longer string it starts); 32 zero bytes if there are none. Input order does not matter and a duplicated reward type is an error.",
+    "summary_leaf_count is the number of leaves in the summary subtree, the distribution summary included, so at least 1; the summary proof is the aunts of position 0 of a subtree of that many leaves.",
     "Trees follow RFC 6962 as CometBFT crypto/merkle builds them: leaf = SHA-256(0x00||leaf), inner = SHA-256(0x01||left||right), split at the largest power of two below n, empty tree = SHA-256(\"\"). Aunts are listed from the leaf's sibling up to the root's child.",
     "Root = SHA-256(0x02 || summaryRoot || rewardsRoot).",
     "Proof verification takes the position from the reward leaf's index field and the tree size from the stored reward count, never from the proof."
@@ -323,7 +324,7 @@
           "amount": "718685831620000000000"
         }
       ],
-      "expected": "55ca4d62b4af51ee8e1b57c1114d7bead6e7fc58b7e0f6284d8e536f00e40091"
+      "expected": "47cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6"
     },
     {
       "name": "same three totals reversed (same hash)",
@@ -341,7 +342,7 @@
           "amount": "300000000000000000000"
         }
       ],
-      "expected": "55ca4d62b4af51ee8e1b57c1114d7bead6e7fc58b7e0f6284d8e536f00e40091"
+      "expected": "47cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6"
     },
     {
       "name": "same three totals rotated (same hash)",
@@ -359,7 +360,7 @@
           "amount": "300000000000000000000"
         }
       ],
-      "expected": "55ca4d62b4af51ee8e1b57c1114d7bead6e7fc58b7e0f6284d8e536f00e40091"
+      "expected": "47cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6"
     },
     {
       "name": "duplicated reward type is rejected",
@@ -378,6 +379,92 @@
         }
       ],
       "error": "duplicate_reward_type"
+    },
+    {
+      "name": "two totals whose ID hashes sort the other way: sorted by the ID strings",
+      "totals": [
+        {
+          "reward_type": "network.node.nano",
+          "amount": "617284500000000000"
+        },
+        {
+          "reward_type": "network.node.trust",
+          "amount": "12345678900000000000"
+        }
+      ],
+      "expected": "fcac08674794d61c546e6bd5c9c6491514ec267fa58b7f2717e423aeb7e21f69"
+    },
+    {
+      "name": "the same two totals listed in hash order (same hash)",
+      "totals": [
+        {
+          "reward_type": "network.node.trust",
+          "amount": "12345678900000000000"
+        },
+        {
+          "reward_type": "network.node.nano",
+          "amount": "617284500000000000"
+        }
+      ],
+      "expected": "fcac08674794d61c546e6bd5c9c6491514ec267fa58b7f2717e423aeb7e21f69"
+    },
+    {
+      "name": "an ID before a longer ID it starts: the shorter first",
+      "totals": [
+        {
+          "reward_type": "network.node.lite",
+          "amount": "2000000000000000000"
+        },
+        {
+          "reward_type": "network.node",
+          "amount": "1000000000000000000"
+        }
+      ],
+      "expected": "272a8713298a6bc4bed97aac4c7f2904eeb7718f06da409e34b97431f2aaff6c"
+    },
+    {
+      "name": "punctuation, digits and letters: by raw bytes, '.' \u003c digits \u003c '_' \u003c letters",
+      "totals": [
+        {
+          "reward_type": "network.nodea",
+          "amount": "4000000000000000000"
+        },
+        {
+          "reward_type": "network.node_a",
+          "amount": "3000000000000000000"
+        },
+        {
+          "reward_type": "network.node2",
+          "amount": "2000000000000000000"
+        },
+        {
+          "reward_type": "network.node.a",
+          "amount": "1000000000000000000"
+        }
+      ],
+      "expected": "aa5eda98b4c295468f9affd1b2e41c4562b19687bd43e55f9459a520367a11a6"
+    },
+    {
+      "name": "the same four totals in byte order (same hash)",
+      "totals": [
+        {
+          "reward_type": "network.node.a",
+          "amount": "1000000000000000000"
+        },
+        {
+          "reward_type": "network.node2",
+          "amount": "2000000000000000000"
+        },
+        {
+          "reward_type": "network.node_a",
+          "amount": "3000000000000000000"
+        },
+        {
+          "reward_type": "network.nodea",
+          "amount": "4000000000000000000"
+        }
+      ],
+      "expected": "aa5eda98b4c295468f9affd1b2e41c4562b19687bd43e55f9459a520367a11a6"
     }
   ],
   "summary_leaves": [
@@ -388,8 +475,8 @@
         "distribution_type": "staking",
         "day": 20406,
         "reward_count": 1200,
-        "extra_leaf_count": 0,
-        "total_amount": "1437371663240000000000",
+        "reward_denom": "utsc",
+        "reward_total": "1437371663240000000000",
         "reward_type_totals": [
           {
             "reward_type": "staking.validator",
@@ -406,11 +493,11 @@
         ],
         "algorithm_version": 1,
         "snapshot_height": 9400000,
-        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
-        "reward_denom": "utsc"
+        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "summary_leaf_count": 1
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004deb89f8320099500055ca4d62b4af51ee8e1b57c1114d7bead6e7fc58b7e0f6284d8e536f00e40091000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e37574736300000000000000000000000000000000000000000000000000000000",
-      "expected_leaf_hash": "8cd0e67606345b4cfd79901a6f76f05d29660d0b2f09168416238260287f7714"
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b0757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004deb89f8320099500047cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "64c0003388c6126dba2d0a9f4eff58ab9a863ebbf89b52af2eb27b7e313c30ea"
     },
     {
       "name": "staking summary, totals reversed (same leaf)",
@@ -419,8 +506,8 @@
         "distribution_type": "staking",
         "day": 20406,
         "reward_count": 1200,
-        "extra_leaf_count": 0,
-        "total_amount": "1437371663240000000000",
+        "reward_denom": "utsc",
+        "reward_total": "1437371663240000000000",
         "reward_type_totals": [
           {
             "reward_type": "staking.extended.delegator",
@@ -437,11 +524,11 @@
         ],
         "algorithm_version": 1,
         "snapshot_height": 9400000,
-        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
-        "reward_denom": "utsc"
+        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "summary_leaf_count": 1
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004deb89f8320099500055ca4d62b4af51ee8e1b57c1114d7bead6e7fc58b7e0f6284d8e536f00e40091000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e37574736300000000000000000000000000000000000000000000000000000000",
-      "expected_leaf_hash": "8cd0e67606345b4cfd79901a6f76f05d29660d0b2f09168416238260287f7714"
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b0757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004deb89f8320099500047cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "64c0003388c6126dba2d0a9f4eff58ab9a863ebbf89b52af2eb27b7e313c30ea"
     },
     {
       "name": "staking summary, totals rotated (same leaf)",
@@ -450,8 +537,8 @@
         "distribution_type": "staking",
         "day": 20406,
         "reward_count": 1200,
-        "extra_leaf_count": 0,
-        "total_amount": "1437371663240000000000",
+        "reward_denom": "utsc",
+        "reward_total": "1437371663240000000000",
         "reward_type_totals": [
           {
             "reward_type": "staking.delegator",
@@ -468,11 +555,11 @@
         ],
         "algorithm_version": 1,
         "snapshot_height": 9400000,
-        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
-        "reward_denom": "utsc"
+        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "summary_leaf_count": 1
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004deb89f8320099500055ca4d62b4af51ee8e1b57c1114d7bead6e7fc58b7e0f6284d8e536f00e40091000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e37574736300000000000000000000000000000000000000000000000000000000",
-      "expected_leaf_hash": "8cd0e67606345b4cfd79901a6f76f05d29660d0b2f09168416238260287f7714"
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b0757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004deb89f8320099500047cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "64c0003388c6126dba2d0a9f4eff58ab9a863ebbf89b52af2eb27b7e313c30ea"
     },
     {
       "name": "staking summary, duplicated reward type is rejected",
@@ -481,8 +568,8 @@
         "distribution_type": "staking",
         "day": 20406,
         "reward_count": 1200,
-        "extra_leaf_count": 0,
-        "total_amount": "1437371663240000000000",
+        "reward_denom": "utsc",
+        "reward_total": "1437371663240000000000",
         "reward_type_totals": [
           {
             "reward_type": "staking.validator",
@@ -499,8 +586,8 @@
         ],
         "algorithm_version": 1,
         "snapshot_height": 9400000,
-        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
-        "reward_denom": "utsc"
+        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "summary_leaf_count": 1
       },
       "error": "duplicate_reward_type"
     },
@@ -511,26 +598,26 @@
         "distribution_type": "staking",
         "day": 20406,
         "reward_count": 0,
-        "extra_leaf_count": 0,
-        "total_amount": "0",
+        "reward_denom": "utsc",
+        "reward_total": "0",
         "reward_type_totals": [],
         "algorithm_version": 1,
         "snapshot_height": 9400000,
-        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
-        "reward_denom": "utsc"
+        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "summary_leaf_count": 1
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e37574736300000000000000000000000000000000000000000000000000000000",
-      "expected_leaf_hash": "6907e8dbbb7fc93a566713c998393f431530e34cd421fd8164bcc73ae36bda21"
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb60000000000000000000000000000000000000000000000000000000000000000757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "c3b9eff64b6b876da91a8706e0fde13ac4d5965d94297fc0fa327bee4feeddbd"
     },
     {
-      "name": "summary with two extra leaves",
+      "name": "summary with two further summary leaves",
       "input": {
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
         "reward_count": 3,
-        "extra_leaf_count": 2,
-        "total_amount": "300000000000000000000",
+        "reward_denom": "utsc",
+        "reward_total": "300000000000000000000",
         "reward_type_totals": [
           {
             "reward_type": "staking.validator",
@@ -539,11 +626,11 @@
         ],
         "algorithm_version": 1,
         "snapshot_height": 9400000,
-        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
-        "reward_denom": "utsc"
+        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "summary_leaf_count": 3
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb60000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000001043561a882930000071ab4d13d9c074d0b2cfd594323369c566bd61896dd62c624ac2c5f3469926b2000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e37574736300000000000000000000000000000000000000000000000000000000",
-      "expected_leaf_hash": "dd7a184f65b5fd1c11a7bbf0f13e03593ff82669d0f8a82276b69c3cd54abe0e"
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb60000000000000000000000000000000000000000000000000000000000000003757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001043561a882930000071ab4d13d9c074d0b2cfd594323369c566bd61896dd62c624ac2c5f3469926b2000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000003",
+      "expected_leaf_hash": "10c09b589387738db818f4d51c753060f266f438e4da211e0ea283b4210e39df"
     },
     {
       "name": "staking summary paid in a 32-byte denomination",
@@ -552,8 +639,8 @@
         "distribution_type": "staking",
         "day": 20406,
         "reward_count": 1200,
-        "extra_leaf_count": 0,
-        "total_amount": "1437371663240000000000",
+        "reward_denom": "ibc/0123456789abcdef0123456789ab",
+        "reward_total": "1437371663240000000000",
         "reward_type_totals": [
           {
             "reward_type": "staking.validator",
@@ -570,11 +657,11 @@
         ],
         "algorithm_version": 1,
         "snapshot_height": 9400000,
-        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
-        "reward_denom": "ibc/0123456789abcdef0123456789ab"
+        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "summary_leaf_count": 1
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004deb89f8320099500055ca4d62b4af51ee8e1b57c1114d7bead6e7fc58b7e0f6284d8e536f00e40091000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e36962632f30313233343536373839616263646566303132333435363738396162",
-      "expected_leaf_hash": "b687856ceefddd437fd483b5d0663c75ba898f57d4bc5d615272ac53ed29afef"
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b06962632f3031323334353637383961626364656630313233343536373839616200000000000000000000000000000000000000000000004deb89f8320099500047cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "3af525697ddea31eeeb9cc67c07b30ccdf248098c5c35b27a92bc27915c72db3"
     },
     {
       "name": "staking summary, a 33-byte denomination is rejected",
@@ -583,8 +670,8 @@
         "distribution_type": "staking",
         "day": 20406,
         "reward_count": 1200,
-        "extra_leaf_count": 0,
-        "total_amount": "1437371663240000000000",
+        "reward_denom": "ibc/0123456789abcdef0123456789abc",
+        "reward_total": "1437371663240000000000",
         "reward_type_totals": [
           {
             "reward_type": "staking.validator",
@@ -601,10 +688,37 @@
         ],
         "algorithm_version": 1,
         "snapshot_height": 9400000,
-        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
-        "reward_denom": "ibc/0123456789abcdef0123456789abc"
+        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "summary_leaf_count": 1
       },
       "error": "out_of_range"
+    },
+    {
+      "name": "network summary whose reward types sort otherwise by hash",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "reward_count": 2,
+        "reward_denom": "utsc",
+        "reward_total": "12962963400000000000",
+        "reward_type_totals": [
+          {
+            "reward_type": "network.node.nano",
+            "amount": "617284500000000000"
+          },
+          {
+            "reward_type": "network.node.trust",
+            "amount": "12345678900000000000"
+          }
+        ],
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
+        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "summary_leaf_count": 1
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd53009be769fb8f956e8413ee9f3e0836e34968bc40457d0a10c549d2edcf00cc10000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000000027574736300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b3e5b2881563d000fcac08674794d61c546e6bd5c9c6491514ec267fa58b7f2717e423aeb7e21f69000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "fed1cc37c0ccec4bd02b61b40423475d58dd0130363253366d025d72565bfaaf"
     }
   ],
   "joins": [
@@ -1747,8 +1861,8 @@
         "distribution_type": "staking",
         "day": 20406,
         "reward_count": 3,
-        "extra_leaf_count": 0,
-        "total_amount": "6000000000000411",
+        "reward_denom": "utsc",
+        "reward_total": "6000000000000411",
         "reward_type_totals": [
           {
             "reward_type": "staking.validator",
@@ -1757,10 +1871,10 @@
         ],
         "algorithm_version": 1,
         "snapshot_height": 9400000,
-        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
-        "reward_denom": "utsc"
+        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "summary_leaf_count": 1
       },
-      "extra_leaves": [],
+      "further_summary_leaves": [],
       "reward_leaves": [
         {
           "chain_id": "example-chain-1",
@@ -1793,9 +1907,9 @@
           "attributes": []
         }
       ],
-      "expected_summary_root": "c5a9f91a42fecaf9f062fdd7056f5eeaf3bd6ddfdad0c6df04fb13cc0173706c",
+      "expected_summary_root": "22a7645b9ca9e99c384ef697219d2e8979ff07966708c348d9944be458c5cfed",
       "expected_rewards_root": "d9d90168887e69f508c420826d97875ac88eb123ee293216f46393c57de9e9b6",
-      "expected_root": "91121d06e5039b12fe2f646ca41c0c27e24dc48ad4db74988390892a60011b79",
+      "expected_root": "f7e52fd30e19a071e4f18d43d6dd189b3877b2ffa2e14472c2cb00a737572a24",
       "summary_aunts": [],
       "reward_proofs": [
         {
@@ -1821,14 +1935,14 @@
       ]
     },
     {
-      "name": "three rewards, summary plus two extra leaves",
+      "name": "three rewards, summary plus two further summary leaves",
       "summary": {
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
         "reward_count": 3,
-        "extra_leaf_count": 2,
-        "total_amount": "6000000000000411",
+        "reward_denom": "utsc",
+        "reward_total": "6000000000000411",
         "reward_type_totals": [
           {
             "reward_type": "staking.validator",
@@ -1837,11 +1951,11 @@
         ],
         "algorithm_version": 1,
         "snapshot_height": 9400000,
-        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
-        "reward_denom": "utsc"
+        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "summary_leaf_count": 3
       },
-      "extra_leaves": [
-        "6578747261206c656166206f6e653a206170706c69636174696f6e2d646566696e6564206279746573",
+      "further_summary_leaves": [
+        "667572746865722073756d6d617279206c656166206f6e653a206170706c69636174696f6e2d646566696e6564206279746573",
         "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
       ],
       "reward_leaves": [
@@ -1876,11 +1990,11 @@
           "attributes": []
         }
       ],
-      "expected_summary_root": "fa1441b425eceb9ce4c270f89150fce7ef4f44b034bc660ff0d6df967050487f",
+      "expected_summary_root": "52876668680773648fd6dcf8ab4a2ac095dc9e1b41f52da02a9480a51e048e54",
       "expected_rewards_root": "d9d90168887e69f508c420826d97875ac88eb123ee293216f46393c57de9e9b6",
-      "expected_root": "b77ffdb2b82cdac69a448b83ac0dd2a24de7f85d4bbe4bfb88f3b036365a5746",
+      "expected_root": "7767c272de3d49d48bdb5a5be2bc89fcdc315f2718363e6edf415eef55546fc1",
       "summary_aunts": [
-        "4cd37c8b29c90aa47cfcf6f0ef129325f212e66e4dda2c6b06355f571beb1f5e",
+        "c832ef012dbd93f64e82629a274c4e7227f0ba1e654ec489f020e2a5a5329fa3",
         "98ce42deef51d40269d542f5314bef2c7468d401ad5d85168bfab4c0108f75f7"
       ],
       "reward_proofs": [
@@ -1913,19 +2027,19 @@
         "distribution_type": "staking",
         "day": 20406,
         "reward_count": 0,
-        "extra_leaf_count": 0,
-        "total_amount": "0",
+        "reward_denom": "utsc",
+        "reward_total": "0",
         "reward_type_totals": [],
         "algorithm_version": 1,
         "snapshot_height": 9400000,
-        "input_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
-        "reward_denom": "utsc"
+        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "summary_leaf_count": 1
       },
-      "extra_leaves": [],
+      "further_summary_leaves": [],
       "reward_leaves": [],
-      "expected_summary_root": "6907e8dbbb7fc93a566713c998393f431530e34cd421fd8164bcc73ae36bda21",
+      "expected_summary_root": "c3b9eff64b6b876da91a8706e0fde13ac4d5965d94297fc0fa327bee4feeddbd",
       "expected_rewards_root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "expected_root": "ba0344631981eabe7029235322fd8ceeb74a4f79b88138c255808daefe4b18e3",
+      "expected_root": "406b7f40adbbcb988a877c033c5b2bd7c19108b3ed7eb89c6fadba03fdb9730a",
       "summary_aunts": [],
       "reward_proofs": []
     }
@@ -2078,7 +2192,7 @@
     {
       "name": "C: summary leaf's values claimed as reward 0 against the summary root",
       "scenario": "forged proof C",
-      "rewards_root": "be60f28a9f9c2c27316fec012ac6ca3589fbc543aae583c194da252ec8539f1a",
+      "rewards_root": "8912a7f1c6dc80f867186bd500fdacd6c8e43464d57f7712d622f8d872b657aa",
       "reward_count": 2,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2098,7 +2212,7 @@
     {
       "name": "D: valid leaf 2 checked against the joined root",
       "scenario": "forged proof D",
-      "rewards_root": "a76f8e4c0cf5410bce0c527170e6810e6cfbdd0c763cb7b1741954e9b0faef0d",
+      "rewards_root": "ba4873231fe927fb28a9f3fb3d3f46fd451d7be61aa9241a01d29aaf2adfdd74",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2136,14 +2250,14 @@
         "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
         "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
         "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340",
-        "be60f28a9f9c2c27316fec012ac6ca3589fbc543aae583c194da252ec8539f1a"
+        "8912a7f1c6dc80f867186bd500fdacd6c8e43464d57f7712d622f8d872b657aa"
       ],
       "expected": "reject"
     },
     {
       "name": "D: valid leaf 2 with the summary root appended, against the joined root",
       "scenario": "forged proof D",
-      "rewards_root": "a76f8e4c0cf5410bce0c527170e6810e6cfbdd0c763cb7b1741954e9b0faef0d",
+      "rewards_root": "ba4873231fe927fb28a9f3fb3d3f46fd451d7be61aa9241a01d29aaf2adfdd74",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2159,7 +2273,7 @@
         "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
         "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
         "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340",
-        "be60f28a9f9c2c27316fec012ac6ca3589fbc543aae583c194da252ec8539f1a"
+        "8912a7f1c6dc80f867186bd500fdacd6c8e43464d57f7712d622f8d872b657aa"
       ],
       "expected": "reject"
     },

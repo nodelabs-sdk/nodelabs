@@ -369,7 +369,7 @@ func TestGenesisStaleFromApproved(t *testing.T) {
 	require.NotEmpty(t, find(base, "2026-12-04").SummaryRoot, "stale from APPROVED")
 
 	gs := cloneGenesis(t, lc.Fixture, base)
-	find(gs, "2026-12-03").Summary.TotalAmount = find(gs, "2026-12-03").Summary.TotalAmount.AddRaw(1)
+	find(gs, "2026-12-03").Summary.RewardTotal = find(gs, "2026-12-03").Summary.RewardTotal.AddRaw(1)
 	require.ErrorContains(t, gs.ValidateWithTypes(defs), "does not carry its voted root's values")
 
 }

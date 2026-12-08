@@ -1,6 +1,7 @@
 package merkle_test
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -104,18 +105,20 @@ type TotalsHashVector struct {
 	Error    string       `json:"error,omitempty"`
 }
 
+// SummaryLeafInput is a distribution summary leaf's values, in the leaf's
+// order (Tree Format section 5).
 type SummaryLeafInput struct {
 	ChainID          string       `json:"chain_id"`
 	DistributionType string       `json:"distribution_type"`
 	Day              uint64       `json:"day"`
 	RewardCount      uint64       `json:"reward_count"`
-	ExtraLeafCount   uint64       `json:"extra_leaf_count"`
-	TotalAmount      string       `json:"total_amount"`
+	RewardDenom      string       `json:"reward_denom"`
+	RewardTotal      string       `json:"reward_total"`
 	RewardTypeTotals []TotalInput `json:"reward_type_totals"`
 	AlgorithmVersion uint64       `json:"algorithm_version"`
 	SnapshotHeight   uint64       `json:"snapshot_height"`
-	InputHash        string       `json:"input_hash"`
-	RewardDenom      string       `json:"reward_denom"`
+	SourceDataHash   string       `json:"source_data_hash"`
+	SummaryLeafCount uint64       `json:"summary_leaf_count"`
 }
 
 type SummaryLeafVector struct {
@@ -157,19 +160,20 @@ type ProofVector struct {
 	Aunts []string `json:"aunts"`
 }
 
-// DistributionVector is a complete tree: a summary subtree (the main summary
-// at position 0, then extra leaves given as raw hex bytes), a rewards subtree
-// of reward leaves, and the join.
+// DistributionVector is a complete tree: a summary subtree (the distribution
+// summary at position 0, then the further summary leaves given as raw hex
+// bytes, summary_leaf_count leaves in all), a rewards subtree of reward
+// leaves, and the join.
 type DistributionVector struct {
-	Name                string            `json:"name"`
-	Summary             SummaryLeafInput  `json:"summary"`
-	ExtraLeaves         []string          `json:"extra_leaves"`
-	RewardLeaves        []RewardLeafInput `json:"reward_leaves"`
-	ExpectedSummaryRoot string            `json:"expected_summary_root"`
-	ExpectedRewardsRoot string            `json:"expected_rewards_root"`
-	ExpectedRoot        string            `json:"expected_root"`
-	SummaryAunts        []string          `json:"summary_aunts"`
-	RewardProofs        []ProofVector     `json:"reward_proofs"`
+	Name                 string            `json:"name"`
+	Summary              SummaryLeafInput  `json:"summary"`
+	FurtherSummaryLeaves []string          `json:"further_summary_leaves"`
+	RewardLeaves         []RewardLeafInput `json:"reward_leaves"`
+	ExpectedSummaryRoot  string            `json:"expected_summary_root"`
+	ExpectedRewardsRoot  string            `json:"expected_rewards_root"`
+	ExpectedRoot         string            `json:"expected_root"`
+	SummaryAunts         []string          `json:"summary_aunts"`
+	RewardProofs         []ProofVector     `json:"reward_proofs"`
 }
 
 // ForgedProofVector is a claim attempt verified against a stored rewards root
@@ -264,7 +268,7 @@ func totals(t testing.TB, in []TotalInput) []merkle.RewardTypeTotal {
 	t.Helper()
 	out := make([]merkle.RewardTypeTotal, len(in))
 	for i, x := range in {
-		out[i] = merkle.RewardTypeTotal{RewardTypeID: idWord(x.RewardType), Amount: mustBig(t, x.Amount)}
+		out[i] = merkle.RewardTypeTotal{RewardTypeID: x.RewardType, Amount: mustBig(t, x.Amount)}
 	}
 	return out
 }
@@ -284,13 +288,13 @@ func summaryLeaf(t testing.TB, in SummaryLeafInput) (merkle.SummaryLeaf, error) 
 		DistributionTypeID:   idWord(in.DistributionType),
 		Day:                  in.Day,
 		RewardCount:          in.RewardCount,
-		ExtraLeafCount:       in.ExtraLeafCount,
-		TotalAmount:          mustBig(t, in.TotalAmount),
+		RewardDenom:          denom,
+		RewardTotal:          mustBig(t, in.RewardTotal),
 		RewardTypeTotalsHash: th,
 		AlgorithmVersion:     in.AlgorithmVersion,
 		SnapshotHeight:       in.SnapshotHeight,
-		InputHash:            mustHexWord(t, in.InputHash),
-		RewardDenom:          denom,
+		SourceDataHash:       mustHexWord(t, in.SourceDataHash),
+		SummaryLeafCount:     in.SummaryLeafCount,
 	}, nil
 }
 
@@ -363,7 +367,7 @@ func encodeField(t testing.TB, fv FieldEncodingVector) (string, string) {
 const (
 	vDenom   = "utsc"
 	vChainID = "example-chain-1"
-	vInput   = "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
+	vSource  = "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
 )
 
 // recipient returns a deterministic test address of n bytes.
@@ -402,13 +406,37 @@ func inputs() Vectors {
 	rotated := []TotalInput{tscOrder[1], tscOrder[2], tscOrder[0]}
 	duplicated := []TotalInput{tscOrder[0], tscOrder[1], {RewardType: "staking.validator", Amount: "1"}}
 
-	summary := func(totalsIn []TotalInput, total string, r, extra uint64) SummaryLeafInput {
+	// leaves is the summary leaf count: the summary itself and any further
+	// summary leaves.
+	summary := func(totalsIn []TotalInput, total string, r, leaves uint64) SummaryLeafInput {
 		return SummaryLeafInput{
 			ChainID: vChainID, DistributionType: "staking", Day: 20406,
-			RewardCount: r, ExtraLeafCount: extra, TotalAmount: total,
-			RewardTypeTotals: totalsIn, AlgorithmVersion: 1, SnapshotHeight: 9400000, InputHash: vInput,
-			RewardDenom: vDenom,
+			RewardCount: r, RewardDenom: vDenom, RewardTotal: total,
+			RewardTypeTotals: totalsIn, AlgorithmVersion: 1, SnapshotHeight: 9400000, SourceDataHash: vSource,
+			SummaryLeafCount: leaves,
 		}
+	}
+	// Two reward types whose IDs sort one way as strings and the other way
+	// as SHA-256 hashes: "network.node.nano" < "network.node.trust", but
+	// SHA-256("network.node.trust") starts 61.. and SHA-256("network.node.nano")
+	// 7d... The totals hash follows the strings.
+	byString := []TotalInput{
+		{RewardType: "network.node.nano", Amount: "617284500000000000"},
+		{RewardType: "network.node.trust", Amount: "12345678900000000000"},
+	}
+	// IDs whose order depends on raw byte order: an ID before a longer ID it
+	// starts, and punctuation against digits and letters ('.' < digits <
+	// '_' < letters). Listed out of byte order; a sort that ignores
+	// punctuation, or a locale collation, orders them differently.
+	prefixed := []TotalInput{
+		{RewardType: "network.node.lite", Amount: "2000000000000000000"},
+		{RewardType: "network.node", Amount: "1000000000000000000"},
+	}
+	punctuation := []TotalInput{
+		{RewardType: "network.nodea", Amount: "4000000000000000000"},
+		{RewardType: "network.node_a", Amount: "3000000000000000000"},
+		{RewardType: "network.node2", Amount: "2000000000000000000"},
+		{RewardType: "network.node.a", Amount: "1000000000000000000"},
 	}
 
 	issued := merkle.Uint64Word(20176).Hex() // a date attribute value: 2025-03-29
@@ -418,11 +446,12 @@ func inputs() Vectors {
 		Format:  "distro-v2-merkle-vectors",
 		Version: 1,
 		Notes: []string{
-			"Golden vectors for the Distro V2 tree and leaf format (the Tree format document): format version 1, with the 12-field, 384-byte main summary leaf whose last field is the reward denomination (D-146). Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
+			"Golden vectors for the Distro V2 tree and leaf format (the Tree Format document): format version 1, with the 12-field, 384-byte distribution summary leaf. Its fields, at offsets 0 to 352: leaf type and version, chain ID hash, distribution type ID, date, reward count, reward denomination (D-146), reward total, reward-type totals hash, algorithm version, snapshot height, source data hash, summary leaf count. Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
 			"Hex is lowercase with no 0x prefix. Integers that may exceed 64 bits are decimal strings.",
 			"chain_id, distribution_type and reward_type are UTF-8 strings; the leaf field is SHA-256 of the string (D-74).",
 			"reward_denom is a UTF-8 string of at most 32 bytes; the leaf field is its bytes right-padded with zeros to 32. A longer one is rejected: the Tree format hashes it, which the module does not support yet (D-146).",
-			"Reward-type totals are hashed as SHA-256 over (reward type ID || uint256 amount) pairs sorted by the 32-byte reward type ID as unsigned bytes, strictly ascending; input order does not matter and a duplicated reward type is an error (plan section 5.5, a working decision until the SDK team agrees).",
+			"The reward-type totals hash is SHA-256 of one 64-byte pair per reward type, SHA-256(UTF-8 reward type ID) || uint256 amount, concatenated in ascending byte order of the reward type ID strings (their UTF-8 bytes, as unsigned bytes; a string before any longer string it starts); 32 zero bytes if there are none. Input order does not matter and a duplicated reward type is an error.",
+			"summary_leaf_count is the number of leaves in the summary subtree, the distribution summary included, so at least 1; the summary proof is the aunts of position 0 of a subtree of that many leaves.",
 			"Trees follow RFC 6962 as CometBFT crypto/merkle builds them: leaf = SHA-256(0x00||leaf), inner = SHA-256(0x01||left||right), split at the largest power of two below n, empty tree = SHA-256(\"\"). Aunts are listed from the leaf's sibling up to the root's child.",
 			"Root = SHA-256(0x02 || summaryRoot || rewardsRoot).",
 			"Proof verification takes the position from the reward leaf's index field and the tree size from the stored reward count, never from the proof.",
@@ -448,8 +477,8 @@ func inputs() Vectors {
 			{Name: "address 31 bytes is rejected", Kind: "address", Input: recipient("addr32", 32)[2:]},
 			{Name: "address 32 bytes with twelve leading zero bytes is rejected", Kind: "address", Input: strings.Repeat("00", 12) + recipient("addr20", 20)},
 			{Name: "address 32 bytes with eleven leading zero bytes", Kind: "address", Input: strings.Repeat("00", 11) + "01" + recipient("addr20", 20)},
-			{Name: "bytes32", Kind: "bytes32", Input: vInput},
-			{Name: "bytes32 of 31 bytes is rejected", Kind: "bytes32", Input: vInput[:62]},
+			{Name: "bytes32", Kind: "bytes32", Input: vSource},
+			{Name: "bytes32 of 31 bytes is rejected", Kind: "bytes32", Input: vSource[:62]},
 			{Name: "chain id hash", Kind: "string_id", Input: vChainID},
 			{Name: "distribution type id network", Kind: "string_id", Input: "network"},
 			{Name: "distribution type id staking", Kind: "string_id", Input: "staking"},
@@ -491,16 +520,26 @@ func inputs() Vectors {
 			{Name: "same three totals reversed (same hash)", Totals: reversed},
 			{Name: "same three totals rotated (same hash)", Totals: rotated},
 			{Name: "duplicated reward type is rejected", Totals: duplicated},
+			{Name: "two totals whose ID hashes sort the other way: sorted by the ID strings", Totals: byString},
+			{Name: "the same two totals listed in hash order (same hash)", Totals: []TotalInput{byString[1], byString[0]}},
+			{Name: "an ID before a longer ID it starts: the shorter first", Totals: prefixed},
+			{Name: "punctuation, digits and letters: by raw bytes, '.' < digits < '_' < letters", Totals: punctuation},
+			{Name: "the same four totals in byte order (same hash)", Totals: []TotalInput{punctuation[3], punctuation[2], punctuation[1], punctuation[0]}},
 		},
 		SummaryLeaves: []SummaryLeafVector{
-			{Name: "staking summary, totals in one order", Input: summary(tscOrder, "1437371663240000000000", 1200, 0)},
-			{Name: "staking summary, totals reversed (same leaf)", Input: summary(reversed, "1437371663240000000000", 1200, 0)},
-			{Name: "staking summary, totals rotated (same leaf)", Input: summary(rotated, "1437371663240000000000", 1200, 0)},
-			{Name: "staking summary, duplicated reward type is rejected", Input: summary(duplicated, "1437371663240000000000", 1200, 0)},
-			{Name: "empty tree summary", Input: summary([]TotalInput{}, "0", 0, 0)},
-			{Name: "summary with two extra leaves", Input: summary(tscOrder[:1], "300000000000000000000", 3, 2)},
-			{Name: "staking summary paid in a 32-byte denomination", Input: withDenom(summary(tscOrder, "1437371663240000000000", 1200, 0), "ibc/0123456789abcdef0123456789ab")},
-			{Name: "staking summary, a 33-byte denomination is rejected", Input: withDenom(summary(tscOrder, "1437371663240000000000", 1200, 0), "ibc/0123456789abcdef0123456789abc")},
+			{Name: "staking summary, totals in one order", Input: summary(tscOrder, "1437371663240000000000", 1200, 1)},
+			{Name: "staking summary, totals reversed (same leaf)", Input: summary(reversed, "1437371663240000000000", 1200, 1)},
+			{Name: "staking summary, totals rotated (same leaf)", Input: summary(rotated, "1437371663240000000000", 1200, 1)},
+			{Name: "staking summary, duplicated reward type is rejected", Input: summary(duplicated, "1437371663240000000000", 1200, 1)},
+			{Name: "empty tree summary", Input: summary([]TotalInput{}, "0", 0, 1)},
+			{Name: "summary with two further summary leaves", Input: summary(tscOrder[:1], "300000000000000000000", 3, 3)},
+			{Name: "staking summary paid in a 32-byte denomination", Input: withDenom(summary(tscOrder, "1437371663240000000000", 1200, 1), "ibc/0123456789abcdef0123456789ab")},
+			{Name: "staking summary, a 33-byte denomination is rejected", Input: withDenom(summary(tscOrder, "1437371663240000000000", 1200, 1), "ibc/0123456789abcdef0123456789abc")},
+			{Name: "network summary whose reward types sort otherwise by hash", Input: func() SummaryLeafInput {
+				in := summary(byString, "12962963400000000000", 2, 1)
+				in.DistributionType = "network"
+				return in
+			}()},
 		},
 	}
 
@@ -517,21 +556,21 @@ func inputs() Vectors {
 			Recipient: l.Recipient, RewardType: "staking.validator", Amount: l.Amount, Attributes: []string{},
 		})
 	}
-	extra1 := hex.EncodeToString([]byte("extra leaf one: application-defined bytes"))
+	extra1 := hex.EncodeToString([]byte("further summary leaf one: application-defined bytes"))
 	extra2 := hex.EncodeToString(make([]byte, 64))
 	v.Distributions = []DistributionVector{
 		{Name: "three rewards, summary alone in its subtree",
-			Summary:      summary([]TotalInput{{RewardType: "staking.validator", Amount: "6000000000000411"}}, "6000000000000411", 3, 0),
-			ExtraLeaves:  []string{},
-			RewardLeaves: distLeaves},
-		{Name: "three rewards, summary plus two extra leaves",
-			Summary:      summary([]TotalInput{{RewardType: "staking.validator", Amount: "6000000000000411"}}, "6000000000000411", 3, 2),
-			ExtraLeaves:  []string{extra1, extra2},
-			RewardLeaves: distLeaves},
+			Summary:              summary([]TotalInput{{RewardType: "staking.validator", Amount: "6000000000000411"}}, "6000000000000411", 3, 1),
+			FurtherSummaryLeaves: []string{},
+			RewardLeaves:         distLeaves},
+		{Name: "three rewards, summary plus two further summary leaves",
+			Summary:              summary([]TotalInput{{RewardType: "staking.validator", Amount: "6000000000000411"}}, "6000000000000411", 3, 3),
+			FurtherSummaryLeaves: []string{extra1, extra2},
+			RewardLeaves:         distLeaves},
 		{Name: "empty tree: nothing to pay",
-			Summary:      summary([]TotalInput{}, "0", 0, 0),
-			ExtraLeaves:  []string{},
-			RewardLeaves: []RewardLeafInput{}},
+			Summary:              summary([]TotalInput{}, "0", 0, 1),
+			FurtherSummaryLeaves: []string{},
+			RewardLeaves:         []RewardLeafInput{}},
 	}
 	return v
 }
@@ -567,9 +606,9 @@ func forged(t testing.TB) []ForgedProofVector {
 
 	// A summary subtree and the joined root for case D.
 	sl, err := summaryLeaf(t, SummaryLeafInput{
-		ChainID: vChainID, DistributionType: "network", Day: tv.Day, RewardCount: 5, ExtraLeafCount: 1,
-		TotalAmount: "15000000000001370", RewardTypeTotals: []TotalInput{}, AlgorithmVersion: 1,
-		SnapshotHeight: 9400000, InputHash: vInput,
+		ChainID: vChainID, DistributionType: "network", Day: tv.Day, RewardCount: 5,
+		RewardTotal: "15000000000001370", RewardTypeTotals: []TotalInput{}, AlgorithmVersion: 1,
+		SnapshotHeight: 9400000, SourceDataHash: vSource, SummaryLeafCount: 2,
 	})
 	require.NoError(t, err)
 	summaryRoot, summaryAunts, err := merkletest.SummaryTree(sl, [][]byte{[]byte("extra")})
@@ -726,8 +765,8 @@ func buildDistribution(t testing.TB, d DistributionVector) (merkle.Word, []merkl
 	t.Helper()
 	sl, err := summaryLeaf(t, d.Summary)
 	require.NoError(t, err)
-	extra := make([][]byte, len(d.ExtraLeaves))
-	for i, e := range d.ExtraLeaves {
+	extra := make([][]byte, len(d.FurtherSummaryLeaves))
+	for i, e := range d.FurtherSummaryLeaves {
 		extra[i], err = hex.DecodeString(e)
 		require.NoError(t, err)
 	}
@@ -813,7 +852,37 @@ func TestGoldenVectors(t *testing.T) {
 		// Reordered inputs give one hash.
 		require.Equal(t, v.TotalsHashes[2].Expected, v.TotalsHashes[3].Expected)
 		require.Equal(t, v.TotalsHashes[2].Expected, v.TotalsHashes[4].Expected)
+		require.Equal(t, v.TotalsHashes[6].Expected, v.TotalsHashes[7].Expected)
 		sawReorder = true
+		// The sort rule: the pairs follow the ID strings' byte order. Vector
+		// 6's two IDs sort the other way by their hashes, so the rule shows.
+		pairs := func(ids ...TotalInput) string {
+			var buf []byte
+			for _, x := range ids {
+				amt, err := merkle.Uint256Word(mustBig(t, x.Amount))
+				require.NoError(t, err)
+				id := idWord(x.RewardType)
+				buf = append(buf, id[:]...)
+				buf = append(buf, amt[:]...)
+			}
+			return hex.EncodeToString(merkle.HashBytes(buf).Bytes())
+		}
+		s := v.TotalsHashes[6].Totals
+		require.Less(t, s[0].RewardType, s[1].RewardType, "listed in string order")
+		h0, h1 := idWord(s[0].RewardType), idWord(s[1].RewardType)
+		require.Positive(t, bytes.Compare(h0[:], h1[:]), "the hashes sort the other way")
+		require.Equal(t, pairs(s[0], s[1]), v.TotalsHashes[6].Expected)
+		require.NotEqual(t, pairs(s[1], s[0]), v.TotalsHashes[6].Expected)
+		// Raw byte order, spelled out rather than sorted here: vector 8 is
+		// listed longest first, vector 9 in reverse byte order.
+		p := v.TotalsHashes[8].Totals
+		require.Equal(t, "network.node", p[1].RewardType)
+		require.Equal(t, pairs(p[1], p[0]), v.TotalsHashes[8].Expected, "the shorter ID first")
+		q := v.TotalsHashes[9].Totals
+		require.Equal(t, []string{"network.nodea", "network.node_a", "network.node2", "network.node.a"},
+			[]string{q[0].RewardType, q[1].RewardType, q[2].RewardType, q[3].RewardType})
+		require.Equal(t, pairs(q[3], q[2], q[1], q[0]), v.TotalsHashes[9].Expected, "'.' < digits < '_' < letters")
+		require.Equal(t, v.TotalsHashes[9].Expected, v.TotalsHashes[10].Expected)
 		require.True(t, sawReorder && sawDuplicate)
 		require.Equal(t, merkle.ZeroWord.Hex(), v.TotalsHashes[0].Expected)
 	})
@@ -841,12 +910,17 @@ func TestGoldenVectors(t *testing.T) {
 		require.Equal(t, v.SummaryLeaves[0].ExpectedLeaf, v.SummaryLeaves[1].ExpectedLeaf)
 		require.Equal(t, v.SummaryLeaves[0].ExpectedLeaf, v.SummaryLeaves[2].ExpectedLeaf)
 		require.Equal(t, "duplicate_reward_type", v.SummaryLeaves[3].Error)
-		// The denomination is the twelfth field: only it differs between the
-		// first leaf and the one paid in a 32-byte denomination.
+		// The denomination is the field at offset 160: only it differs between
+		// the first leaf and the one paid in a 32-byte denomination.
 		first, wide := v.SummaryLeaves[0], v.SummaryLeaves[6]
-		require.Equal(t, first.ExpectedLeaf[:2*352], wide.ExpectedLeaf[:2*352])
-		require.NotEqual(t, first.ExpectedLeaf[2*352:], wide.ExpectedLeaf[2*352:])
+		require.Equal(t, first.ExpectedLeaf[:2*160], wide.ExpectedLeaf[:2*160])
+		require.NotEqual(t, first.ExpectedLeaf[2*160:2*192], wide.ExpectedLeaf[2*160:2*192])
+		require.Equal(t, first.ExpectedLeaf[2*192:], wide.ExpectedLeaf[2*192:])
 		require.Equal(t, "out_of_range", v.SummaryLeaves[7].Error)
+		// The summary leaf count is the last field: the summary with two
+		// further leaves says 3 there.
+		require.Equal(t, merkle.Uint64Word(3).Hex(), v.SummaryLeaves[5].ExpectedLeaf[2*352:])
+		require.Equal(t, merkle.Uint64Word(1).Hex(), first.ExpectedLeaf[2*352:])
 	})
 
 	t.Run("joins", func(t *testing.T) {

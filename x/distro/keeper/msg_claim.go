@@ -92,7 +92,7 @@ type claimDistGroup struct {
 //  5. each item's proof against its distribution's rewards root with
 //     total R (ErrInvalidProof);
 //  6. once per distribution: amount_claimed plus its items' total is within
-//     summary.total_amount, which is within the allocation
+//     summary.reward_total, which is within the allocation
 //     (ErrClaimExceedsTotal);
 //  7. each item's claim rule (claimRuleMet, ErrClaimRuleNotMet);
 //  8. once per message: the total keeps the module's mint within the
@@ -219,7 +219,7 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 			claimed.Set(g.d.AmountClaimed.BigInt())
 		}
 		after := claimed.Add(claimed, g.total)
-		total := g.d.Summary.TotalAmount
+		total := g.d.Summary.RewardTotal
 		if total.IsNil() || after.Cmp(total.BigInt()) > 0 || total.GT(g.d.Allocation) {
 			return nil, types.ErrClaimExceedsTotal.Wrapf("%s: amount_claimed would be %s, the summary's total is %s and the allocation %s",
 				claimWhere(g.key), after, total, g.d.Allocation)

@@ -29,8 +29,8 @@ func DefaultGenesis() *GenesisState {
 // Validate checks the genesis state on its own, without the network's type
 // definitions: params, trusted members, grants, emission settings, module
 // totals, type states, snapshots, distributions and their round records,
-// voting-agent grants, votes, voted roots and vote counters, root tallies
-// and tally records, challenges and their supports
+// voting agents and their change counters, votes, voted roots and vote
+// counters, root tallies and tally records, challenges and their supports
 // (validateChallengeRecords), claim chunks (validateClaims) and wallet holds
 // (validateWalletHolds). Whether the module account holds the bonds of
 // the challenges not yet ruled on needs the bank module: InitGenesis checks
@@ -604,8 +604,8 @@ func validateClaimFields(d Distribution) error {
 		if d.Status == StatusClosed && d.LeavesClaimed != d.Summary.RewardCount {
 			return fmt.Errorf("CLOSED with %d of %d leaves paid", d.LeavesClaimed, d.Summary.RewardCount)
 		}
-		if !d.AmountClaimed.IsNil() && d.AmountClaimed.GT(d.Summary.TotalAmount) {
-			return fmt.Errorf("amount_claimed %s is more than the summary's total %s", d.AmountClaimed, d.Summary.TotalAmount)
+		if !d.AmountClaimed.IsNil() && d.AmountClaimed.GT(d.Summary.RewardTotal) {
+			return fmt.Errorf("amount_claimed %s is more than the summary's total %s", d.AmountClaimed, d.Summary.RewardTotal)
 		}
 		if d.LeavesClaimed == 0 && !isNilOrZero(d.AmountClaimed) {
 			return fmt.Errorf("amount_claimed %s with no leaf paid", d.AmountClaimed)
@@ -805,7 +805,7 @@ func validateApproval(d Distribution, r DistributionRound) error {
 	if !JoinsTo(d.SummaryRoot, d.RewardsRoot, r.ApprovedRoot) {
 		return ErrApprovedRootMismatch.Wrap("the join of summary_root and rewards_root is not the round's approved root")
 	}
-	if d.Summary.TotalAmount.IsNil() || d.Summary.TotalAmount.GT(d.Allocation) {
+	if d.Summary.RewardTotal.IsNil() || d.Summary.RewardTotal.GT(d.Allocation) {
 		return ErrAllocationExceeded.Wrap("the approved total is unset or over the allocation")
 	}
 	if d.ChallengePeriodEndTime.Before(r.ApprovedTime) {
@@ -818,10 +818,10 @@ func validateApproval(d Distribution, r DistributionRound) error {
 }
 
 // summaryUnset reports whether a summary is as creation leaves it: every
-// field zero, total_amount zero or unset, no reward denomination.
-func summaryUnset(s Summary) bool {
-	return s.RewardCount == 0 && s.ExtraLeafCount == 0 && isNilOrZero(s.TotalAmount) && len(s.RewardTypeTotals) == 0 &&
-		s.AlgorithmVersion == 0 && s.SnapshotHeight == 0 && len(s.InputHash) == 0 && s.RewardDenom == ""
+// field zero, reward_total zero or unset, no reward denomination.
+func summaryUnset(s DistributionSummary) bool {
+	return s.RewardCount == 0 && s.RewardDenom == "" && isNilOrZero(s.RewardTotal) && len(s.RewardTypeTotals) == 0 &&
+		s.AlgorithmVersion == 0 && s.SnapshotHeight == 0 && len(s.SourceDataHash) == 0 && s.SummaryLeafCount == 0
 }
 
 func isNilOrZero(a math.Int) bool { return a.IsNil() || a.IsZero() }

@@ -307,10 +307,10 @@ func rootTallyEqual(a, b RootTally) bool {
 // does not compare a record's denomination with the coded reward_denom,
 // because an upgrade that changes the denomination leaves earlier records in
 // the old one, and a claim on them fails (D-146, ErrRewardDenomMismatch).
-func summaryEqual(a, b Summary) bool {
-	if a.RewardCount != b.RewardCount || a.ExtraLeafCount != b.ExtraLeafCount || !intEqual(a.TotalAmount, b.TotalAmount) ||
-		a.AlgorithmVersion != b.AlgorithmVersion || a.SnapshotHeight != b.SnapshotHeight || !bytes.Equal(a.InputHash, b.InputHash) ||
-		a.RewardDenom != b.RewardDenom || len(a.RewardTypeTotals) != len(b.RewardTypeTotals) {
+func summaryEqual(a, b DistributionSummary) bool {
+	if a.RewardCount != b.RewardCount || a.RewardDenom != b.RewardDenom || !intEqual(a.RewardTotal, b.RewardTotal) ||
+		a.AlgorithmVersion != b.AlgorithmVersion || a.SnapshotHeight != b.SnapshotHeight || !bytes.Equal(a.SourceDataHash, b.SourceDataHash) ||
+		a.SummaryLeafCount != b.SummaryLeafCount || len(a.RewardTypeTotals) != len(b.RewardTypeTotals) {
 		return false
 	}
 	for i := range a.RewardTypeTotals {
