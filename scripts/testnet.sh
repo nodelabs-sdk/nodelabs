@@ -43,6 +43,14 @@
 #                 compiled into the binary (approval.voting_period_tolerance,
 #                 default 10 minutes) and cannot be set here; the variable
 #                 is refused.
+#   LICENSES_OWNER
+#                 Optional bech32 address made the owner of the license,
+#                 network and distro modules at genesis, and given the
+#                 genesis grants. Unset, it is the `validator` key this
+#                 script adds to the test keyring, so a fresh testnet can
+#                 send every owner and granted transaction with
+#                 `--from validator`. Set it to use another account; the
+#                 script neither funds that account nor holds its key.
 #
 # Tallies (distro stage 4) count license weight and validator power. The
 # license weights are set here: each nodelabs.node license weighs 1. An
@@ -66,10 +74,12 @@ BASEFEE=10000000
 # (see config/config.go); declared here so the script and downstream tooling agree
 # on it. Update both this var AND the Go side if the prefix ever changes.
 BECH32_PREFIX="nodelabs"
-# Bech32 address set as the owner of the x/license and x/network modules at
-# genesis. The owner is the only signer allowed to grant and revoke access
-# within a module, or to hand it over.
-LICENSES_OWNER="nodelabs1trg2p4ugswx8p0ywqpg2wrhgddknh0jqse4eys"
+# Bech32 address set as the owner of the x/license, x/network and x/distro
+# modules at genesis. The owner is the only signer allowed to grant and revoke
+# access within a module, or to hand it over. Left empty here, it becomes the
+# validator key's address once that key is in the keyring (see below), so the
+# owner's key is one this script holds and funds.
+LICENSES_OWNER="${LICENSES_OWNER:-}"
 
 CONFIG_TOML="$CHAINDIR/config/config.toml"
 APP_TOML="$CHAINDIR/config/app.toml"
@@ -136,6 +146,15 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
 
   echo "==> Adding validator key..."
   echo "$VAL_MNEMONIC" | $BINARY keys add "$VAL_KEY" --recover --keyring-backend "$KEYRING" --algo "$KEYALGO" --home "$CHAINDIR"
+
+  # ---------- Module owner ----------
+  # The validator key, unless the environment names another account.
+  if [[ -z "$LICENSES_OWNER" ]]; then
+    LICENSES_OWNER="$($BINARY keys show "$VAL_KEY" -a --keyring-backend "$KEYRING" --home "$CHAINDIR")"
+    echo "==> Module owner: $LICENSES_OWNER (the $VAL_KEY key)"
+  else
+    echo "==> Module owner: $LICENSES_OWNER (from LICENSES_OWNER; not funded, key not held here)"
+  fi
 
   # ---------- Dev accounts ----------
   DEV0_MNEMONIC="copper push brief egg scan entry inform record adjust fossil boss egg comic alien upon aspect dry avoid interest fury window hint race symptom"
