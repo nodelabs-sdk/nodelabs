@@ -112,9 +112,8 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 			typesByID[t.Id] = t
 			// A type's start day must be covered by an algorithm version, or
 			// its first distribution would have no precision. Versions are in
-			// activation order and never removed, so the first covers every
-			// later day too.
-			if len(gs.AlgorithmVersions) == 0 || gs.AlgorithmVersions[0].ActivationDay > t.StartDay {
+			// effective-date order, so the first covers every later day too.
+			if len(gs.AlgorithmVersions) == 0 || gs.AlgorithmVersions[0].EffectiveDay > t.StartDay {
 				return ErrAlgorithmVersionNotFound.Wrapf("no algorithm version covers distribution type %q start day %s", t.Id, DateFromDay(t.StartDay))
 			}
 		}
@@ -529,10 +528,10 @@ func validateApproval(d Distribution, r DistributionRound) error {
 }
 
 // summaryUnset reports whether a summary is as creation leaves it: every
-// field zero, total_amount zero or unset.
+// field zero, total_amount zero or unset, no reward denomination.
 func summaryUnset(s Summary) bool {
 	return s.RewardCount == 0 && s.ExtraLeafCount == 0 && isNilOrZero(s.TotalAmount) && len(s.RewardTypeTotals) == 0 &&
-		s.AlgorithmVersion == 0 && s.SnapshotHeight == 0 && len(s.InputHash) == 0
+		s.AlgorithmVersion == 0 && s.SnapshotHeight == 0 && len(s.InputHash) == 0 && s.RewardDenom == ""
 }
 
 func isNilOrZero(a math.Int) bool { return a.IsNil() || a.IsZero() }

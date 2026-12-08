@@ -50,13 +50,20 @@ message VoteSummary {
   int64 snapshot_height = 5;
   // input_hash is the input-dataset hash, 32 bytes.
   bytes input_hash = 6;
+  // reward_denom is the denomination the rewards are paid in, at most 32
+  // bytes. It must be the network's configured reward_denom, else the vote
+  // fails with ErrRewardDenomMismatch (D-146). The summary leaf commits to
+  // it as its twelfth field.
+  string reward_denom = 7;
 }
 
 // Vote is an operator's current vote (D-14, D-15). Key (distribution_type,
 // day, operator). It carries no weights: a tally reads them from current
 // state (D-6). A vote whose round is below its distribution's round no
-// longer counts, and a vote counts at a tally only while its grant is
-// ACTIVE and its node an active node of the operator (grant_id).
+// longer counts. A vote counts at a tally only while its agent holds a grant
+// from the vote's operator made no later than the vote, and the agent is an
+// active node of the operator (P-20): revoking the agent and authorising it
+// again does not bring the vote back.
 message Vote {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -78,11 +85,6 @@ message Vote {
   int64 height = 9;
   // time is when the vote was recorded.
   google.protobuf.Timestamp time = 10 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // grant_id is the voting-agent grant the vote was cast under. The vote
-  // counts at a tally only while that grant is ACTIVE and the agent's node
-  // is active under the operator; a later grant of the same node does not
-  // revive it.
-  uint64 grant_id = 11;
 }
 
 // VotedRoot is a root voted for in a round, with its two halves and its
@@ -108,9 +110,11 @@ message VotedRoot {
   Summary summary = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
-// VoteCounter counts the zero-fee votes an agent's admission let through,
-// per distribution and round (D-20). Key (distribution_type, day, round,
-// agent). A vote that is admitted and then fails still counts.
+// VoteCounter counts an agent's votes per distribution and round against
+// voting.agents.max_votes_per_round (D-20, D-142). Key (distribution_type,
+// day, round, agent). A zero-fee vote is counted at admission, and still
+// counts if it then fails; a paid vote is counted in its handler, and a paid
+// vote that fails counts nothing.
 message VoteCounter {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -120,7 +124,7 @@ message VoteCounter {
   uint32 round = 3;
   // agent is the voting node.
   string agent = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // used is the votes admitted so far.
+  // used is the votes counted so far.
   uint32 used = 5;
 }
 
@@ -141,34 +145,41 @@ message VoteLimitRaise {
   google.protobuf.Timestamp raised_at = 6 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
-// GrantStatus is a voting-agent grant's status.
-enum GrantStatus {
-  // GRANT_STATUS_UNSPECIFIED is never valid in state.
-  GRANT_STATUS_UNSPECIFIED = 0;
-  // GRANT_STATUS_ACTIVE may vote while its node is active.
-  GRANT_STATUS_ACTIVE = 1;
-  // GRANT_STATUS_DISABLED was revoked; kept as history.
-  GRANT_STATUS_DISABLED = 2;
+// VotingAgent is a voting agent's grant (D-16). Key agent. An agent has at
+// most one operator. Revoking deletes the grant; past grants are in the
+// authorise and revoke events. A grant whose node was deactivated in
+// x/network stays, and counts toward the operator's
+// voting.agents.max_per_operator, until it is revoked.
+message VotingAgent {
+  // agent is the voting node's address.
+  string agent = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // operator is the operator the agent votes for.
+  string operator = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // granted_height is the block that granted it.
+  int64 granted_height = 3;
+  // granted_time is when it was granted. A vote counts only if its agent's
+  // grant was made no later than the vote (P-20).
+  google.protobuf.Timestamp granted_time = 4 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
-// VotingAgentGrant authorises an operator's node to vote (D-16). Key
-// grant_id. A revoked grant is kept as DISABLED, and the node can be
-// authorised again as a new grant.
-message VotingAgentGrant {
-  // grant_id is from GrantSeq.
-  uint64 grant_id = 1;
-  // operator is the principal.
-  string operator = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // node is the voting node.
-  string node = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // status is ACTIVE or DISABLED.
-  GrantStatus status = 4;
-  // granted_height is when it was granted.
-  int64 granted_height = 5;
-  // granted_time is when it was granted.
-  google.protobuf.Timestamp granted_time = 6 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // revoked_height is when it was revoked.
-  int64 revoked_height = 7;
-  // revoked_time is when it was revoked.
-  google.protobuf.Timestamp revoked_time = 8 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+// DailyCounter counts actions per UTC day, for a daily limit. Before an
+// action is counted, a count whose last_time is on an earlier UTC day than
+// the block starts again at 0; the limit is checked; then count goes up by
+// one and last_time becomes the block time.
+message DailyCounter {
+  // count is the actions counted on the UTC day of last_time.
+  uint32 count = 1;
+  // last_time is when the last action was counted.
+  google.protobuf.Timestamp last_time = 2 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// GrantChangeCounter is an operator's daily count of authorise and revoke
+// messages, counted together against voting.agents.max_changes_per_day
+// whether or not a fee is paid (D-142), as genesis carries it. The store
+// keeps the DailyCounter under the operator.
+message GrantChangeCounter {
+  // operator is the operator.
+  string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // counter is its count.
+  DailyCounter counter = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }

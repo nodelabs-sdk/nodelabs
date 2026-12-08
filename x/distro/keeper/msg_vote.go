@@ -11,6 +11,7 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/feeexempt"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -23,14 +24,15 @@ import (
 // The checks run in two places. A zero-fee vote's admission (AdmitFeeExempt)
 // runs checkVote and then counts the agent's allowance. Every vote's handler
 // runs checkVote again and then the rest. A vote that pays a fee skips
-// admission, so it gets the same errors from the handler and is not counted
-// against the allowance (Q-9).
+// admission, so it gets the same errors from the handler, which also counts
+// it against the allowance (D-142). A zero-fee transaction carries one vote;
+// a paid one may carry several, each counted (P-15).
 
 // voteTarget is what checkVote found: the agent's grant, the distribution
 // and its key, and the operator's current vote, if any.
 type voteTarget struct {
 	day     uint32
-	grant   types.VotingAgentGrant
+	grant   types.VotingAgent
 	dist    types.Distribution
 	key     collections.Triple[string, uint32, string]
 	prev    types.Vote
@@ -40,16 +42,17 @@ type voteTarget struct {
 // checkVote makes the checks admission and the handler share, in the
 // Technical reference's order (D-16, D-20):
 //
-//  1. the agent has an ACTIVE grant (ErrNotVotingAgent), and its node is
-//     active in x/network under the grant's operator (ErrNodeNotActive);
+//  1. the agent holds a grant (ErrNotVotingAgent), and is active in
+//     x/network under the grant's operator (ErrNodeNotActive);
 //  2. the distribution exists and is VOTING (WAITING or STALE:
 //     ErrDistributionNotVoting; APPROVED or later: ErrDistributionApproved);
 //  3. the vote names the current round (ErrWrongRound);
 //  4. it is not the operator's current vote again, same round and root,
 //     whichever of its agents sent it, while that vote still counts
-//     (ErrDuplicateVote). A standing vote whose agent has lost its grant
-//     or whose node is no longer active does not count at a tally (P-20),
-//     so a vote for the same root replaces it.
+//     (ErrDuplicateVote). A standing vote that no longer counts at a tally
+//     (P-20: its agent was revoked, even if authorised again in a later
+//     block, or is no longer an active node) is replaced by a vote for the
+//     same root.
 //
 // It reads no weight. The vote must have passed Validate.
 func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, error) {
@@ -63,14 +66,11 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 	}
 	t.day = day
 
-	id, err := k.ActiveGrantByNode.Get(ctx, msg.Agent)
+	t.grant, err = k.VotingAgents.Get(ctx, msg.Agent)
 	if errors.Is(err, collections.ErrNotFound) {
-		return t, types.ErrNotVotingAgent.Wrapf("%s has no active grant", msg.Agent)
+		return t, types.ErrNotVotingAgent.Wrapf("%s holds no grant", msg.Agent)
 	}
 	if err != nil {
-		return t, err
-	}
-	if t.grant, err = k.VotingAgentGrants.Get(ctx, id); err != nil {
 		return t, err
 	}
 	active, err := k.networkKeeper.IsActiveNodeOf(ctx, sdk.MustAccAddressFromBech32(msg.Agent), sdk.MustAccAddressFromBech32(t.grant.Operator))
@@ -123,20 +123,58 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 }
 
 // standingVoteCounts reports whether the operator's standing vote, t.prev,
-// still counts, by the tally's rule (voteStillValid). When it was cast under
-// the grant this vote is sent under, step 1 has just found that grant ACTIVE
-// and its node active under the operator, so it counts with no further
-// read; otherwise its own grant and node are read.
+// still counts, by the tally's rule (voteStillValid). When the same agent
+// sent it, step 1 has just read that agent's grant and found it an active
+// node of the operator, so only the grant's time is compared; otherwise the
+// other agent's grant and node are read.
 func (k Keeper) standingVoteCounts(ctx context.Context, t voteTarget) (bool, error) {
-	if t.prev.GrantId == t.grant.GrantId && t.prev.Agent == t.grant.Node && t.prev.Operator == t.grant.Operator {
-		return true, nil
+	if t.prev.Agent == t.grant.Agent {
+		return agentStanding{ok: true, grantedTime: t.grant.GrantedTime}.counts(t.prev), nil
 	}
 	return k.voteStillValid(ctx, t.prev)
 }
 
-// Vote records the operator's vote. After checkVote it checks, in the
-// Technical reference's order (D-21, D-64, D-82): the algorithm version is
-// the one active for the day (ErrWrongAlgorithmVersion); the summary leaf
+// useVoteAllowance counts a vote against its agent's allowance for the
+// distribution and round (D-20): a vote is counted while the agent has used
+// fewer than voting.agents.max_votes_per_round (ErrVoteLimitReached).
+// Admission calls it for a zero-fee vote, whose use stays even if the
+// handler then rejects the vote; the handler calls it for a paid vote.
+//
+// It emits no event: the Technical reference's event catalogue lists none
+// for the allowance. The count is read by query (vote-allowance,
+// Query/VoteAllowance) and is implied by the events: every vote that is
+// recorded used one and emits EventVote. A paid vote that fails in its
+// handler reverts its use with the rest of its writes. The one silent case
+// is a zero-fee vote that passes admission (AdmitFeeExempt) and then fails
+// in its handler: admission's use stays, and no event says so.
+func (k Keeper) useVoteAllowance(ctx context.Context, msg *types.MsgVote, t voteTarget) error {
+	params, err := k.GetParams(ctx)
+	if err != nil {
+		return err
+	}
+	key := collections.Join4(msg.DistributionType, t.day, t.dist.Round, msg.Agent)
+	c, err := k.VoteCounters.Get(ctx, key)
+	switch {
+	case errors.Is(err, collections.ErrNotFound):
+		c = types.VoteCounter{DistributionType: msg.DistributionType, Day: t.day, Round: t.dist.Round, Agent: msg.Agent}
+	case err != nil:
+		return err
+	}
+	if c.Used >= params.Voting.Agents.MaxVotesPerRound {
+		return types.ErrVoteLimitReached.Wrapf("agent %s has used its %d votes on %s %s in round %d",
+			msg.Agent, params.Voting.Agents.MaxVotesPerRound, msg.DistributionType, msg.Day, t.dist.Round)
+	}
+	c.Used++
+	return k.VoteCounters.Set(ctx, key, c)
+}
+
+// Vote records the operator's vote. After checkVote it counts a paid vote
+// against the agent's allowance (useVoteAllowance; admission counted a
+// zero-fee one), then checks, in the Technical reference's order (D-21,
+// D-64, D-82, D-146, D-147): the summary's reward denomination is the
+// chain's (ErrRewardDenomMismatch); the algorithm version is the one active
+// for the day (ErrWrongAlgorithmVersion) and names a tree format this code
+// supports (ErrUnsupportedFormatVersion); the summary leaf
 // and its proof give a summary root (ErrInvalidSummaryProof) whose join with
 // the rewards root is the root (ErrRootMismatch); the reward-type totals add
 // up to the total (ErrSummaryTotalsMismatch); every reward type is one of
@@ -148,8 +186,7 @@ func (k Keeper) standingVoteCounts(ctx context.Context, t voteTarget) (bool, err
 // with EventSnapshotHeightMismatch; its root can never be approved (D-5).
 // The vote replaces the operator's earlier one, and the root's summary is
 // stored by the first vote for it in the round. No weight is read and no
-// tally changes (D-6, D-15). It does not count the allowance: admission did
-// that, for a zero-fee vote.
+// tally changes (D-6, D-15).
 func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVoteResponse, error) {
 	if err := msg.Validate(); err != nil {
 		return nil, err
@@ -160,10 +197,25 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 		return nil, err
 	}
 
-	if ok, err := k.isActiveVersion(ctx, msg.AlgorithmVersion, t.day); err != nil {
+	if !feeexempt.Admitted(ctx) {
+		if err := k.useVoteAllowance(ctx, msg, t); err != nil {
+			return nil, err
+		}
+	}
+
+	if msg.Summary.RewardDenom != k.config.RewardDenom {
+		return nil, types.ErrRewardDenomMismatch.Wrapf("summary pays in %q, the chain's reward denomination is %q",
+			msg.Summary.RewardDenom, k.config.RewardDenom)
+	}
+	version, ok, err := k.isActiveVersion(ctx, msg.AlgorithmVersion, t.day)
+	if err != nil {
 		return nil, err
-	} else if !ok {
+	}
+	if !ok {
 		return nil, types.ErrWrongAlgorithmVersion.Wrapf("version %d is not the one active for %s", msg.AlgorithmVersion, msg.Day)
+	}
+	if !merkle.IsSupportedFormat(version.FormatVersion) {
+		return nil, types.ErrUnsupportedFormatVersion.Wrapf("version %d names tree format version %d", version.Version, version.FormatVersion)
 	}
 
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
@@ -195,7 +247,7 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 	vote := types.Vote{
 		DistributionType: msg.DistributionType, Day: t.day, Operator: t.grant.Operator, Agent: msg.Agent,
 		Round: msg.Round, Root: msg.Root, AlgorithmVersion: msg.AlgorithmVersion, Implementation: msg.Implementation,
-		Height: sdkCtx.BlockHeight(), Time: sdkCtx.BlockTime().UTC(), GrantId: t.grant.GrantId,
+		Height: sdkCtx.BlockHeight(), Time: sdkCtx.BlockTime().UTC(),
 	}
 	if err := k.Votes.Set(ctx, t.key, vote); err != nil {
 		return nil, err

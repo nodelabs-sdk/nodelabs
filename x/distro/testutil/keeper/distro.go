@@ -46,6 +46,9 @@ type Fixture struct {
 	Staking   *Staking
 	Config    types.Config
 	Types     []types.DistributionType
+	// FeeExempt is the fee-exemption gate the keeper is given: by default
+	// it exempts the required messages, so the start-up checks pass.
+	FeeExempt types.FeeExemptChecker
 
 	key        *storetypes.KVStoreKey
 	limitRules types.LimitRules
@@ -76,9 +79,37 @@ func (f *Fixture) SetConfig(c types.Config) {
 	f.Keeper = f.build()
 }
 
+// SetFeeExempt rebuilds the keeper with the given fee-exemption gate, as
+// SetTypes does. nil gives the keeper none.
+func (f *Fixture) SetFeeExempt(c types.FeeExemptChecker) {
+	f.FeeExempt = c
+	f.Keeper = f.build()
+}
+
 func (f *Fixture) build() keeper.Keeper {
-	return keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewNopLogger(), f.Authority, f.Config, f.Types,
+	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewNopLogger(), f.Authority, f.Config, f.Types,
 		f.limitRules, f.Network, f.License, f.Staking)
+	if f.FeeExempt != nil {
+		k.SetFeeExemptChecker(f.FeeExempt)
+	}
+	return k
+}
+
+// FeeExemptList is a fee-exemption gate for tests: the type URLs it
+// exempts.
+type FeeExemptList map[string]bool
+
+// IsFeeExempt reports whether the list exempts typeURL.
+func (l FeeExemptList) IsFeeExempt(typeURL string) bool { return l[typeURL] }
+
+// RequiredFeeExempt returns a list that exempts the module's required
+// fee-exempt messages.
+func RequiredFeeExempt() FeeExemptList {
+	l := FeeExemptList{}
+	for _, m := range types.RequiredFeeExemptMessages() {
+		l[m.TypeURL] = true
+	}
+	return l
 }
 
 // DefaultCycleAmount is the cycle amount of DefaultRule: 365,000 base units
@@ -166,7 +197,7 @@ func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
 	ctx := sdk.NewContext(ms, tmproto.Header{}, false, log.NewNopLogger())
 	f := &Fixture{
 		Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms, Network: network, License: license, Staking: staking,
-		Config: TestConfig(), key: key, limitRules: rules,
+		Config: TestConfig(), FeeExempt: RequiredFeeExempt(), key: key, limitRules: rules,
 	}
 	f.Keeper = f.build()
 	return f

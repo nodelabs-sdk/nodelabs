@@ -8,7 +8,7 @@
 // keeps one set of golden vectors (testdata/vectors.json) valid for this
 // package and for the SDK.
 //
-// Format, from the Technical reference section 13 (D-71 to D-76):
+// Format, from the Tree format document (D-71 to D-76, D-146, D-147):
 //
 //   - Hash: SHA-256. Each subtree is an RFC 6962 tree built by CometBFT's
 //     crypto/merkle: leaf = SHA-256(0x00 ‖ leaf), inner = SHA-256(0x01 ‖ left
@@ -17,10 +17,12 @@
 //   - Root of a distribution = SHA-256(0x02 ‖ summaryRoot ‖ rewardsRoot).
 //   - Every leaf field is 32 bytes, as Solidity abi.encode: integers are
 //     uint256 big-endian, addresses are left-padded raw bytes, IDs are
-//     SHA-256 of the UTF-8 string.
-//   - Reward leaf: 9 fields, 288 bytes, leaf type 1. Main summary leaf: 11
-//     fields, 352 bytes, leaf type 2. Format version 1. Types 3 and above are
-//     reserved.
+//     SHA-256 of the UTF-8 string, and the reward denomination is its UTF-8
+//     bytes right-padded with zeros (at most 32 bytes; DenomWord).
+//   - Reward leaf: 9 fields, 288 bytes, leaf type 1. Main summary leaf: 12
+//     fields, 384 bytes, leaf type 2, the last the reward denomination. Format
+//     version 1, the only one supported (SupportedFormatVersions). Types 3 and
+//     above are reserved.
 //
 // The package only verifies. Nothing in consensus builds a tree; the builders
 // that tests and tools need are in the merkletest subpackage.

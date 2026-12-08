@@ -27,6 +27,8 @@ const (
 	Msg_AddTrustedMembers_FullMethodName        = "/distro.v2.Msg/AddTrustedMembers"
 	Msg_RemoveTrustedMembers_FullMethodName     = "/distro.v2.Msg/RemoveTrustedMembers"
 	Msg_RegisterAlgorithmVersion_FullMethodName = "/distro.v2.Msg/RegisterAlgorithmVersion"
+	Msg_UpdateAlgorithmVersion_FullMethodName   = "/distro.v2.Msg/UpdateAlgorithmVersion"
+	Msg_RemoveAlgorithmVersion_FullMethodName   = "/distro.v2.Msg/RemoveAlgorithmVersion"
 	Msg_AuthorizeVotingAgent_FullMethodName     = "/distro.v2.Msg/AuthorizeVotingAgent"
 	Msg_RevokeVotingAgent_FullMethodName        = "/distro.v2.Msg/RevokeVotingAgent"
 	Msg_Vote_FullMethodName                     = "/distro.v2.Msg/Vote"
@@ -61,22 +63,39 @@ type MsgClient interface {
 	// Signer must be the module authority. Removing one that is not a member
 	// fails. Applies at the next tally.
 	RemoveTrustedMembers(ctx context.Context, in *MsgRemoveTrustedMembers, opts ...grpc.CallOption) (*MsgRemoveTrustedMembersResponse, error)
-	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
-	// module authority (D-82, D-83).
+	// RegisterAlgorithmVersion records an algorithm version: a number above
+	// every registered one, an effective date on or after the date of the
+	// block and after the previous version's, a precision and a tree format
+	// version the code supports (D-82, D-83, D-147). Signer must be the module
+	// authority.
 	RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error)
+	// UpdateAlgorithmVersion changes the effective date, precision and tree
+	// format version of a version that has not taken effect: its effective
+	// date is on or after the date of the block. Signer must be the module
+	// authority.
+	UpdateAlgorithmVersion(ctx context.Context, in *MsgUpdateAlgorithmVersion, opts ...grpc.CallOption) (*MsgUpdateAlgorithmVersionResponse, error)
+	// RemoveAlgorithmVersion removes the latest version, if it has not taken
+	// effect; the version before it carries on. Signer must be the module
+	// authority.
+	RemoveAlgorithmVersion(ctx context.Context, in *MsgRemoveAlgorithmVersion, opts ...grpc.CallOption) (*MsgRemoveAlgorithmVersionResponse, error)
 	// AuthorizeVotingAgent authorises one of the operator's own active nodes to
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
-	// its own operator account. It pays a fee (Q-25).
+	// its own operator account. It counts against the operator's
+	// voting.agents.max_changes_per_day whether or not it pays a fee (D-142).
+	// A network may make it fee-exempt (D-143); nodelabsd does not.
 	AuthorizeVotingAgent(ctx context.Context, in *MsgAuthorizeVotingAgent, opts ...grpc.CallOption) (*MsgAuthorizeVotingAgentResponse, error)
-	// RevokeVotingAgent disables the operator's active grant for a node. A
-	// vote already cast under the grant is kept, but counts at a tally only
-	// while its grant is ACTIVE and its node an active node of the operator,
-	// so it no longer counts. Signer is the operator. It pays a fee (Q-25).
+	// RevokeVotingAgent deletes the operator's grant to an agent. A vote the
+	// agent already cast is kept, but counts at a tally only while its agent
+	// holds a grant from the operator made no later than the vote (P-20), so
+	// it no longer counts, even if the agent is authorised again. Signer is
+	// the operator. It counts against voting.agents.max_changes_per_day as
+	// authorising does.
 	RevokeVotingAgent(ctx context.Context, in *MsgRevokeVotingAgent, opts ...grpc.CallOption) (*MsgRevokeVotingAgentResponse, error)
 	// Vote records the operator's vote for a root, sent by one of its voting
 	// agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction
-	// may carry one vote, and its admission check counts the agent's
-	// allowance for the distribution and round (D-20).
+	// may carry one vote, counted against the agent's allowance for the
+	// distribution and round (D-20) at admission. A paid transaction may carry
+	// several, each counted in the handler (D-142, P-15).
 	Vote(ctx context.Context, in *MsgVote, opts ...grpc.CallOption) (*MsgVoteResponse, error)
 }
 
@@ -160,6 +179,24 @@ func (c *msgClient) RegisterAlgorithmVersion(ctx context.Context, in *MsgRegiste
 	return out, nil
 }
 
+func (c *msgClient) UpdateAlgorithmVersion(ctx context.Context, in *MsgUpdateAlgorithmVersion, opts ...grpc.CallOption) (*MsgUpdateAlgorithmVersionResponse, error) {
+	out := new(MsgUpdateAlgorithmVersionResponse)
+	err := c.cc.Invoke(ctx, Msg_UpdateAlgorithmVersion_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) RemoveAlgorithmVersion(ctx context.Context, in *MsgRemoveAlgorithmVersion, opts ...grpc.CallOption) (*MsgRemoveAlgorithmVersionResponse, error) {
+	out := new(MsgRemoveAlgorithmVersionResponse)
+	err := c.cc.Invoke(ctx, Msg_RemoveAlgorithmVersion_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *msgClient) AuthorizeVotingAgent(ctx context.Context, in *MsgAuthorizeVotingAgent, opts ...grpc.CallOption) (*MsgAuthorizeVotingAgentResponse, error) {
 	out := new(MsgAuthorizeVotingAgentResponse)
 	err := c.cc.Invoke(ctx, Msg_AuthorizeVotingAgent_FullMethodName, in, out, opts...)
@@ -216,22 +253,39 @@ type MsgServer interface {
 	// Signer must be the module authority. Removing one that is not a member
 	// fails. Applies at the next tally.
 	RemoveTrustedMembers(context.Context, *MsgRemoveTrustedMembers) (*MsgRemoveTrustedMembersResponse, error)
-	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
-	// module authority (D-82, D-83).
+	// RegisterAlgorithmVersion records an algorithm version: a number above
+	// every registered one, an effective date on or after the date of the
+	// block and after the previous version's, a precision and a tree format
+	// version the code supports (D-82, D-83, D-147). Signer must be the module
+	// authority.
 	RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error)
+	// UpdateAlgorithmVersion changes the effective date, precision and tree
+	// format version of a version that has not taken effect: its effective
+	// date is on or after the date of the block. Signer must be the module
+	// authority.
+	UpdateAlgorithmVersion(context.Context, *MsgUpdateAlgorithmVersion) (*MsgUpdateAlgorithmVersionResponse, error)
+	// RemoveAlgorithmVersion removes the latest version, if it has not taken
+	// effect; the version before it carries on. Signer must be the module
+	// authority.
+	RemoveAlgorithmVersion(context.Context, *MsgRemoveAlgorithmVersion) (*MsgRemoveAlgorithmVersionResponse, error)
 	// AuthorizeVotingAgent authorises one of the operator's own active nodes to
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
-	// its own operator account. It pays a fee (Q-25).
+	// its own operator account. It counts against the operator's
+	// voting.agents.max_changes_per_day whether or not it pays a fee (D-142).
+	// A network may make it fee-exempt (D-143); nodelabsd does not.
 	AuthorizeVotingAgent(context.Context, *MsgAuthorizeVotingAgent) (*MsgAuthorizeVotingAgentResponse, error)
-	// RevokeVotingAgent disables the operator's active grant for a node. A
-	// vote already cast under the grant is kept, but counts at a tally only
-	// while its grant is ACTIVE and its node an active node of the operator,
-	// so it no longer counts. Signer is the operator. It pays a fee (Q-25).
+	// RevokeVotingAgent deletes the operator's grant to an agent. A vote the
+	// agent already cast is kept, but counts at a tally only while its agent
+	// holds a grant from the operator made no later than the vote (P-20), so
+	// it no longer counts, even if the agent is authorised again. Signer is
+	// the operator. It counts against voting.agents.max_changes_per_day as
+	// authorising does.
 	RevokeVotingAgent(context.Context, *MsgRevokeVotingAgent) (*MsgRevokeVotingAgentResponse, error)
 	// Vote records the operator's vote for a root, sent by one of its voting
 	// agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction
-	// may carry one vote, and its admission check counts the agent's
-	// allowance for the distribution and round (D-20).
+	// may carry one vote, counted against the agent's allowance for the
+	// distribution and round (D-20) at admission. A paid transaction may carry
+	// several, each counted in the handler (D-142, P-15).
 	Vote(context.Context, *MsgVote) (*MsgVoteResponse, error)
 	mustEmbedUnimplementedMsgServer()
 }
@@ -263,6 +317,12 @@ func (UnimplementedMsgServer) RemoveTrustedMembers(context.Context, *MsgRemoveTr
 }
 func (UnimplementedMsgServer) RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RegisterAlgorithmVersion not implemented")
+}
+func (UnimplementedMsgServer) UpdateAlgorithmVersion(context.Context, *MsgUpdateAlgorithmVersion) (*MsgUpdateAlgorithmVersionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateAlgorithmVersion not implemented")
+}
+func (UnimplementedMsgServer) RemoveAlgorithmVersion(context.Context, *MsgRemoveAlgorithmVersion) (*MsgRemoveAlgorithmVersionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveAlgorithmVersion not implemented")
 }
 func (UnimplementedMsgServer) AuthorizeVotingAgent(context.Context, *MsgAuthorizeVotingAgent) (*MsgAuthorizeVotingAgentResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AuthorizeVotingAgent not implemented")
@@ -430,6 +490,42 @@ func _Msg_RegisterAlgorithmVersion_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_UpdateAlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgUpdateAlgorithmVersion)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).UpdateAlgorithmVersion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_UpdateAlgorithmVersion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).UpdateAlgorithmVersion(ctx, req.(*MsgUpdateAlgorithmVersion))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_RemoveAlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgRemoveAlgorithmVersion)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).RemoveAlgorithmVersion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_RemoveAlgorithmVersion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).RemoveAlgorithmVersion(ctx, req.(*MsgRemoveAlgorithmVersion))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Msg_AuthorizeVotingAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(MsgAuthorizeVotingAgent)
 	if err := dec(in); err != nil {
@@ -522,6 +618,14 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RegisterAlgorithmVersion",
 			Handler:    _Msg_RegisterAlgorithmVersion_Handler,
+		},
+		{
+			MethodName: "UpdateAlgorithmVersion",
+			Handler:    _Msg_UpdateAlgorithmVersion_Handler,
+		},
+		{
+			MethodName: "RemoveAlgorithmVersion",
+			Handler:    _Msg_RemoveAlgorithmVersion_Handler,
 		},
 		{
 			MethodName: "AuthorizeVotingAgent",

@@ -195,7 +195,7 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 
 	// Blue cannot authorise another operator's node, nor activate one of
 	// its own without a license.
-	res := f.paid(t, blue, &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Node: s.validators[0].agent.addr.String()})
+	res := f.paid(t, blue, &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Agent: s.validators[0].agent.addr.String()})
 	requireCode(t, distrotypes.ErrNodeNotOwned, res.Code, res.Codespace, res.Log)
 	key := newTestAccount()
 	ctx = f.uncachedCtx()
@@ -237,7 +237,7 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 	licensetest.SeedActiveLicenses(t, f.app.LicenseKeeper, ctx, blue.addr.String(), "nodelabs.node.trust", 1)
 	f.nextBlock(t)
 	agent := f.activate(t, keyTypes[0], key, blue)
-	res = f.paid(t, blue, &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Node: agent.addr.String()})
+	res = f.paid(t, blue, &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Agent: agent.addr.String()})
 	require.Zero(t, res.Code, res.Log)
 	s.blue = appVoter{operator: blue, agent: agent}
 	res = f.zeroFee(t, agent, f.vote(t, s.blue, voteDate, "R"))

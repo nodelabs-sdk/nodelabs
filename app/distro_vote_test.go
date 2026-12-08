@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -87,7 +88,7 @@ func (f *appFixture) newVoter(t *testing.T, kt keyType, licenses uint64) appVote
 	f.nextBlock(t)
 	v.agent = f.activate(t, kt, key, v.operator)
 	f.fund(t, v.operator.addr)
-	res := f.paid(t, v.operator, &distrotypes.MsgAuthorizeVotingAgent{Operator: v.operator.addr.String(), Node: v.agent.addr.String()})
+	res := f.paid(t, v.operator, &distrotypes.MsgAuthorizeVotingAgent{Operator: v.operator.addr.String(), Agent: v.agent.addr.String()})
 	require.Zero(t, res.Code, res.Log)
 	return v
 }
@@ -127,11 +128,19 @@ func (f *appFixture) checkTx(t *testing.T, bz []byte) *abci.ResponseCheckTx {
 	return res
 }
 
-// vote is a valid network vote of v's agent on date in round 1, labelled.
+// vote is a valid network vote of v's agent on date in round 1, labelled,
+// paid in the app's reward denomination.
 func (f *appFixture) vote(t *testing.T, v appVoter, date, label string) *distrotypes.MsgVote {
 	t.Helper()
-	return votetest.Seal(votetest.New(v.agent.addr.String(), "network", date, 1, 1, f.snapshotHeight(t, date), label,
-		votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), testChainID, 3)
+	m := votetest.New(v.agent.addr.String(), "network", date, 1, 1, f.snapshotHeight(t, date), label,
+		votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300))
+	return votetest.Seal(f.inAppDenom(m), testChainID, 3)
+}
+
+// inAppDenom sets an unsealed vote's reward denomination to the app's.
+func (f *appFixture) inAppDenom(m *distrotypes.MsgVote) *distrotypes.MsgVote {
+	m.Summary.RewardDenom = f.app.DistroKeeper.GetConfig().RewardDenom
+	return m
 }
 
 // used is the allowance v's agent has used on network date in its current
@@ -175,11 +184,15 @@ func TestDistroVoting(t *testing.T) {
 		{"AdmittedThenFailedUsesAllowance", testAdmittedThenFailedUsesAllowance},
 		{"PaidFailingVoteGetsSameError", testPaidFailingVoteGetsSameError},
 		{"TwoVotesZeroFeeRejectedPaidAccepted", testTwoVotesInOneTransaction},
+		{"PaidVotePastAllowanceFails", testPaidVotePastAllowanceFails},
+		{"WrongDenominationRejected", testWrongDenominationRejected},
 		{"WaitingStaleAndWrongRoundRejected", testWaitingStaleAndWrongRoundRejected},
 		{"MemoOnVoteRejected", testMemoOnVoteRejected},
 		{"ScenarioChangingAVote", testScenarioChangingAVote},
 		{"ScenarioSeveralDatesVoting", testScenarioSeveralDatesVoting},
 		{"GenesisExportImport", testDistroGenesisExportImport},
+		// Last: it moves the clock to the next day.
+		{"GrantChangesPaidAndLimited", testGrantChangesPaidAndLimited},
 	}
 	for _, step := range steps {
 		if !t.Run(step.name, func(t *testing.T) { step.run(t, f) }) {
@@ -193,7 +206,8 @@ func TestDistroVoting(t *testing.T) {
 // account needs a license" up to the grant: a validator's operator account
 // with no license cannot authorise another operator's node, nor a node it
 // does not have; once licensed it activates a node and authorises it, and
-// the node votes. Grants pay a fee: a zero-fee grant is refused.
+// the node votes. Grants pay a fee on this chain (P-22): a zero-fee grant
+// is refused.
 func testValidatorAuthorisesOnlyItsOwnNodes(t *testing.T, f *appFixture) {
 	other := f.newVoter(t, keyTypes[0], 1)
 	blue := newTestAccount()
@@ -202,9 +216,9 @@ func testValidatorAuthorisesOnlyItsOwnNodes(t *testing.T, f *appFixture) {
 	f.nextBlock(t)
 	f.fund(t, blue.addr)
 
-	res := f.paid(t, blue, &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Node: other.agent.addr.String()})
+	res := f.paid(t, blue, &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Agent: other.agent.addr.String()})
 	requireCode(t, distrotypes.ErrNodeNotOwned, res.Code, res.Codespace, res.Log)
-	res = f.paid(t, blue, &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Node: newTestAccount().addr.String()})
+	res = f.paid(t, blue, &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Agent: newTestAccount().addr.String()})
 	requireCode(t, distrotypes.ErrNodeNotActive, res.Code, res.Codespace, res.Log)
 
 	// Licensed, Blue activates its own node and authorises it.
@@ -217,7 +231,7 @@ func testValidatorAuthorisesOnlyItsOwnNodes(t *testing.T, f *appFixture) {
 	require.NoError(t, err)
 	f.nextBlock(t)
 	node := f.activate(t, keyTypes[0], key, blue)
-	grant := &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Node: node.addr.String()}
+	grant := &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Agent: node.addr.String()}
 	res = f.nextBlock(t, f.signTx(t, blue, 200_000, nil, grant))[0]
 	require.NotZero(t, res.Code, "a zero-fee grant is refused: %s", res.Log)
 	res = f.paid(t, blue, grant)
@@ -280,7 +294,9 @@ func testAdmittedThenFailedUsesAllowance(t *testing.T, f *appFixture) {
 
 // testPaidFailingVoteGetsSameError: a vote that pays a fee gets the error a
 // zero-fee one gets, for a check admission makes (the round) and for one
-// only the handler makes (the proof), and uses no allowance.
+// only the handler makes (the proof). A paid vote is counted in the handler,
+// so a failing one's use is rolled back with the rest of the message: it
+// uses no allowance.
 func testPaidFailingVoteGetsSameError(t *testing.T, f *appFixture) {
 	v := f.newVoter(t, keyTypes[0], 1)
 	f.fund(t, v.agent.addr)
@@ -305,13 +321,14 @@ func testPaidFailingVoteGetsSameError(t *testing.T, f *appFixture) {
 		afterZero := f.used(t, v, voteDate)
 		paid := f.paid(t, v.agent, c.msg())
 		requireCode(t, c.want, paid.Code, paid.Codespace, paid.Log)
-		require.Equal(t, afterZero, f.used(t, v, voteDate), "%s: a paid vote uses no allowance", c.name)
+		require.Equal(t, afterZero, f.used(t, v, voteDate), "%s: a failed paid vote uses no allowance", c.name)
 		t.Logf("%s: zero-fee %d/%s, paid %d/%s; allowance %d then %d", c.name, zero.Code, zero.Codespace, paid.Code, paid.Codespace, before, afterZero)
 	}
 }
 
 // testTwoVotesInOneTransaction: the gate refuses two votes in one zero-fee
-// transaction; with a fee both are executed, the second replacing the first.
+// transaction; with a fee both are executed, the second replacing the
+// first, and each is counted (P-15, D-142).
 func testTwoVotesInOneTransaction(t *testing.T, f *appFixture) {
 	v := f.newVoter(t, keyTypes[0], 1)
 	f.fund(t, v.agent.addr)
@@ -323,7 +340,92 @@ func testTwoVotesInOneTransaction(t *testing.T, f *appFixture) {
 	res = f.paid(t, v.agent, one, two)
 	require.Zero(t, res.Code, res.Log)
 	require.Equal(t, two.Root, f.currentVote(t, v, voteDate).Root)
-	require.Zero(t, f.used(t, v, voteDate), "paid votes use no allowance")
+	require.Equal(t, uint32(2), f.used(t, v, voteDate), "each paid vote is counted")
+}
+
+// testPaidVotePastAllowanceFails: votes paid for are counted against the
+// allowance with the zero-fee ones; past it a paid vote fails in the
+// handler (D-142), as a zero-fee one fails at admission.
+func testPaidVotePastAllowanceFails(t *testing.T, f *appFixture) {
+	v := f.newVoter(t, keyTypes[0], 1)
+	f.fund(t, v.agent.addr)
+	res := f.zeroFee(t, v.agent, f.vote(t, v, voteDate, "past-0"))
+	require.Zero(t, res.Code, res.Log)
+	require.Equal(t, uint32(1), f.used(t, v, voteDate), "a zero-fee vote is counted once")
+	for i := 1; i < 5; i++ {
+		res := f.paid(t, v.agent, f.vote(t, v, voteDate, fmt.Sprintf("past-%d", i)))
+		require.Zero(t, res.Code, res.Log)
+		require.Equal(t, uint32(i+1), f.used(t, v, voteDate))
+	}
+	m := f.vote(t, v, voteDate, "past-5")
+	res = f.paid(t, v.agent, m)
+	requireCode(t, distrotypes.ErrVoteLimitReached, res.Code, res.Codespace, res.Log)
+	res = f.zeroFee(t, v.agent, m)
+	requireCode(t, distrotypes.ErrVoteLimitReached, res.Code, res.Codespace, res.Log)
+	require.Equal(t, uint32(5), f.used(t, v, voteDate))
+	require.Equal(t, f.vote(t, v, voteDate, "past-4").Root, f.currentVote(t, v, voteDate).Root)
+}
+
+// testWrongDenominationRejected: a vote whose summary names another reward
+// denomination fails (D-146), zero-fee or paid, and changes no vote.
+func testWrongDenominationRejected(t *testing.T, f *appFixture) {
+	v := f.newVoter(t, keyTypes[0], 1)
+	f.fund(t, v.agent.addr)
+	wrong := func() *distrotypes.MsgVote {
+		m := votetest.New(v.agent.addr.String(), "network", voteDate, 1, 1, f.snapshotHeight(t, voteDate), "denom",
+			votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300))
+		m.Summary.RewardDenom = "utsc"
+		return votetest.Seal(m, testChainID, 3)
+	}
+	res := f.zeroFee(t, v.agent, wrong())
+	requireCode(t, distrotypes.ErrRewardDenomMismatch, res.Code, res.Codespace, res.Log)
+	res = f.paid(t, v.agent, wrong())
+	requireCode(t, distrotypes.ErrRewardDenomMismatch, res.Code, res.Codespace, res.Log)
+	has, err := f.app.DistroKeeper.Votes.Has(f.queryCtx(), collections.Join3("network", dayOf(t, voteDate), v.operator.addr.String()))
+	require.NoError(t, err)
+	require.False(t, has)
+}
+
+// testGrantChangesPaidAndLimited: on this chain authorising and revoking
+// pay a fee (P-22) and count against the operator's daily limit,
+// voting.agents.max_changes_per_day (D-142): past it both fail, and the
+// next UTC day the count starts again.
+func testGrantChangesPaidAndLimited(t *testing.T, f *appFixture) {
+	require.False(t, f.app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgAuthorizeVotingAgent{})))
+	require.False(t, f.app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgRevokeVotingAgent{})))
+	p, err := f.app.DistroKeeper.Params.Get(f.queryCtx())
+	require.NoError(t, err)
+	limit := p.Voting.Agents.MaxChangesPerDay
+	v := f.newVoter(t, keyTypes[0], 1) // one change: its authorisation
+	q := distrokeeper.NewQuerier(f.app.DistroKeeper)
+	used := func() uint32 {
+		res, err := q.GrantChanges(f.queryCtx(), &distrotypes.QueryGrantChangesRequest{Operator: v.operator.addr.String()})
+		require.NoError(t, err)
+		require.Equal(t, limit, res.Limit)
+		return res.Used
+	}
+	require.Equal(t, uint32(1), used())
+	revoke := &distrotypes.MsgRevokeVotingAgent{Operator: v.operator.addr.String(), Agent: v.agent.addr.String()}
+	authorize := &distrotypes.MsgAuthorizeVotingAgent{Operator: v.operator.addr.String(), Agent: v.agent.addr.String()}
+	for used() < limit {
+		msg := sdk.Msg(revoke)
+		if used()%2 == 0 {
+			msg = authorize
+		}
+		res := f.paid(t, v.operator, msg)
+		require.Zero(t, res.Code, res.Log)
+	}
+	// limit is even, so the agent ends revoked.
+	res := f.paid(t, v.operator, authorize)
+	requireCode(t, distrotypes.ErrGrantQuotaExceeded, res.Code, res.Codespace, res.Log)
+	require.Equal(t, limit, used())
+
+	f.toNextDay(t)
+	f.nextBlock(t)
+	require.Zero(t, used())
+	res = f.paid(t, v.operator, authorize)
+	require.Zero(t, res.Code, res.Log)
+	require.Equal(t, uint32(1), used())
 }
 
 // testWaitingStaleAndWrongRoundRejected: votes for a WAITING or STALE
@@ -393,15 +495,18 @@ func testMemoOnVoteRejected(t *testing.T, f *appFixture) {
 
 // testScenarioChangingAVote is the scenario "Changing a vote, duplicates and
 // the vote allowance", without its reset steps (Nov 16), which need resets.
-// Operator Acme has two agents, N1 and N2, each with an allowance of 5.
+// Operator Acme has five agents, the most voting.agents.max_per_operator
+// allows by default: N1 and N2 act as the scenario says, N3 to N5 stand by.
+// Each has an allowance of 5. A sixth agent is refused.
 func testScenarioChangingAVote(t *testing.T, f *appFixture) {
 	p, err := f.app.DistroKeeper.Params.Get(f.queryCtx())
 	require.NoError(t, err)
 	require.Equal(t, uint32(5), p.Voting.Agents.MaxVotesPerRound)
+	require.Equal(t, uint32(5), p.Voting.Agents.MaxPerOperator)
 
-	acme := f.newVoter(t, keyTypes[0], 1)
-	n1 := acme
-	// A second node of Acme's, authorised as N2.
+	acme := f.newVoter(t, keyTypes[0], 10)
+	agents := []appVoter{acme}
+	// Four more nodes of Acme's, authorised as N2 to N5, and a sixth.
 	key := newTestAccount()
 	ctx := f.uncachedCtx()
 	f.app.AccountKeeper.SetAccount(ctx, f.app.AccountKeeper.NewAccountWithAddress(ctx, key.addr))
@@ -409,9 +514,20 @@ func testScenarioChangingAVote(t *testing.T, f *appFixture) {
 		Operator: acme.operator.addr.String(), ActivationAddress: key.addr.String()})
 	require.NoError(t, err)
 	f.nextBlock(t)
-	n2 := appVoter{operator: acme.operator, agent: f.activate(t, keyTypes[0], key, acme.operator)}
-	res := f.paid(t, acme.operator, &distrotypes.MsgAuthorizeVotingAgent{Operator: acme.operator.addr.String(), Node: n2.agent.addr.String()})
-	require.Zero(t, res.Code, res.Log)
+	for range 4 {
+		n := appVoter{operator: acme.operator, agent: f.activate(t, keyTypes[0], key, acme.operator)}
+		res := f.paid(t, acme.operator, &distrotypes.MsgAuthorizeVotingAgent{Operator: acme.operator.addr.String(), Agent: n.agent.addr.String()})
+		require.Zero(t, res.Code, res.Log)
+		agents = append(agents, n)
+	}
+	sixth := f.activate(t, keyTypes[0], key, acme.operator)
+	res := f.paid(t, acme.operator, &distrotypes.MsgAuthorizeVotingAgent{Operator: acme.operator.addr.String(), Agent: sixth.addr.String()})
+	requireCode(t, distrotypes.ErrTooManyVotingAgents, res.Code, res.Codespace, res.Log)
+	all, err := distrokeeper.NewQuerier(f.app.DistroKeeper).VotingAgents(f.queryCtx(),
+		&distrotypes.QueryVotingAgentsRequest{Operator: acme.operator.addr.String()})
+	require.NoError(t, err)
+	require.Len(t, all.VotingAgents, 5)
+	n1, n2 := agents[0], agents[1]
 
 	state := func(root []byte, agent testAccount, usedN1, usedN2 uint32) {
 		t.Helper()
@@ -420,6 +536,9 @@ func testScenarioChangingAVote(t *testing.T, f *appFixture) {
 		require.Equal(t, agent.addr.String(), got.Agent)
 		require.Equal(t, usedN1, f.used(t, n1, voteDate), "N1 used")
 		require.Equal(t, usedN2, f.used(t, n2, voteDate), "N2 used")
+		for i, n := range agents[2:] {
+			require.Zero(t, f.used(t, n, voteDate), "N%d used", i+3)
+		}
 	}
 	zeroTx := func(v appVoter, m *distrotypes.MsgVote) []byte { return f.signTx(t, v.agent, f.gasLimit(t, m), nil, m) }
 
@@ -443,9 +562,12 @@ func testScenarioChangingAVote(t *testing.T, f *appFixture) {
 	require.Zero(t, res.Code, res.Log)
 	state(b.Root, n1.agent, 2, 0)
 
-	// 09:05: N2 also votes B: refused, whichever agent cast it.
-	res = f.zeroFee(t, n2.agent, f.vote(t, n2, voteDate, "B"))
-	requireCode(t, distrotypes.ErrDuplicateVote, res.Code, res.Codespace, res.Log)
+	// 09:05: N2 also votes B: refused, whichever agent cast it. So are N3
+	// to N5.
+	for _, n := range agents[1:] {
+		res = f.zeroFee(t, n.agent, f.vote(t, n, voteDate, "B"))
+		requireCode(t, distrotypes.ErrDuplicateVote, res.Code, res.Codespace, res.Log)
+	}
 	state(b.Root, n1.agent, 2, 0)
 
 	// 10:00-10:30: three of N1's votes land in blocks and fail in execution.
@@ -515,7 +637,8 @@ func testScenarioSeveralDatesVoting(t *testing.T, f *appFixture) {
 }
 
 // testDistroGenesisExportImport: the app's export of the distro genesis,
-// with voting agents, votes, voted roots, counters, tallies and an
+// with voting agents, daily counts of grant changes, votes, voted roots,
+// counters, tallies and an
 // approved date, imported into
 // emptied stores, exports identically.
 func testDistroGenesisExportImport(t *testing.T, f *appFixture) {
@@ -524,7 +647,8 @@ func testDistroGenesisExportImport(t *testing.T, f *appFixture) {
 	require.NoError(t, err)
 	var gs distrotypes.GenesisState
 	f.app.AppCodec().MustUnmarshalJSON(exported[distrotypes.ModuleName], &gs)
-	require.NotEmpty(t, gs.VotingAgentGrants)
+	require.NotEmpty(t, gs.VotingAgents)
+	require.NotEmpty(t, gs.GrantChangeCounters)
 	require.NotEmpty(t, gs.Votes)
 	require.NotEmpty(t, gs.VotedRoots)
 	require.NotEmpty(t, gs.VoteCounters)

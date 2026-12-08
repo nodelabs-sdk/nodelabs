@@ -266,7 +266,7 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
   # the start date. Each type gets a distribution for every UTC day from the
   # start date on, created in the first block after the day ends and opened
   # for voting in the same block.
-  BINARY_START_DATE=$(jq -r '.app_state.distro.algorithm_versions[0].activation_day // empty | tonumber * 86400 | todate | .[0:10]' "$GENESIS")
+  BINARY_START_DATE=$(jq -r '.app_state.distro.algorithm_versions[0].effective_day // empty | tonumber * 86400 | todate | .[0:10]' "$GENESIS")
   if [ -z "$BINARY_START_DATE" ]; then
     echo >&2 "The genesis $BINARY init wrote has no distro algorithm version, so its distro start date is unknown: build it from this repository (make install)."
     exit 1

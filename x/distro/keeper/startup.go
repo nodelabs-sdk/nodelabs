@@ -8,6 +8,7 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -20,7 +21,12 @@ import (
 //     with state is in code, and a type with distributions keeps its first
 //     date and has no last date, of its own or of a reward type, before its
 //     newest distribution;
-//   - the limit rules cover each type (checkLimitCoverage).
+//   - the limit rules cover each type (checkLimitCoverage);
+//   - the fee-exemption checker the app gave the keeper lists every
+//     required message, the vote, as fee-exempt (checkFeeExemptGate, D-19;
+//     it does not prove the app's ante chain uses that gate);
+//   - every algorithm version names a tree format this code supports
+//     (checkFormatVersions, D-147).
 //
 // It only reads, and what it reads is the code and the state at the start
 // of the block, never the block's header, so every execution of the same
@@ -30,6 +36,12 @@ import (
 // date, and the rule on their start days, are addTypeStates, which runs
 // every block. The checks that need no state ran when the keeper was built.
 func (k Keeper) runStartupChecks(ctx context.Context) error {
+	if err := k.checkFeeExemptGate(); err != nil {
+		return err
+	}
+	if err := k.checkFormatVersions(ctx); err != nil {
+		return err
+	}
 	states, err := values(ctx, k.DistributionTypeStates)
 	if err != nil {
 		return err
@@ -59,6 +71,43 @@ func (k Keeper) runStartupChecks(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// checkFeeExemptGate requires the object the app gave with
+// SetFeeExemptChecker to list every message in
+// types.RequiredFeeExemptMessages as fee-exempt (IsFeeExempt). The checker
+// is code, so this reads no state.
+//
+// That is all it proves. It does not prove that the same gate is installed
+// in the app's ante chain, that the listed messages are registered with
+// this keeper's admission check (AdmitFeeExempt), or that no fee-exempt
+// message type carries other messages. Those are the app's to get right;
+// types.FeeExemptMessages says what an app must do. What it does catch is
+// an app that builds its gate and leaves the vote out, which would make a
+// vote need a fee.
+func (k Keeper) checkFeeExemptGate() error {
+	if k.wiring.feeExempt == nil {
+		return types.ErrInvalidConfig.Wrap("the app has not given the distro keeper its fee-exemption gate (SetFeeExemptChecker)")
+	}
+	for _, m := range types.RequiredFeeExemptMessages() {
+		if !k.wiring.feeExempt.IsFeeExempt(m.TypeURL) {
+			return types.ErrInvalidConfig.Wrapf("the app's fee-exemption gate does not exempt %s, which must be fee-exempt", m.TypeURL)
+		}
+	}
+	return nil
+}
+
+// checkFormatVersions requires every algorithm version to name a tree
+// format version this code supports (ErrUnsupportedFormatVersion): a node
+// that cannot build or check a version's trees must not run.
+func (k Keeper) checkFormatVersions(ctx context.Context) error {
+	return k.AlgorithmVersions.Walk(ctx, nil, func(_ uint32, v types.AlgorithmVersion) (bool, error) {
+		if !merkle.IsSupportedFormat(v.FormatVersion) {
+			return true, types.ErrUnsupportedFormatVersion.Wrapf("algorithm version %d names tree format version %d; this build supports %v",
+				v.Version, v.FormatVersion, merkle.SupportedFormatVersions)
+		}
+		return false, nil
+	})
 }
 
 // distributionRange returns a type's first and last date, and whether it

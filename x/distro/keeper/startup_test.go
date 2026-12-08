@@ -610,3 +610,49 @@ func TestSeedSnapshotsMustReachYesterday(t *testing.T) {
 	require.ErrorContains(t, err, "stops before 2026-11-17")
 	require.NoError(t, h.Keeper.SeedSnapshots(ctx, []types.Snapshot{{Day: day(t, "2026-11-16"), Height: 15}, {Day: day(t, "2026-11-17"), Height: 19}}))
 }
+
+// The node refuses to start when the app's fee-exemption gate leaves the
+// vote out, or when it was given no gate: at genesis and at the first block
+// after a restart (D-19).
+func TestStartupRequiresVoteFeeExempt(t *testing.T) {
+	voteURL := sdk.MsgTypeURL(&types.MsgVote{})
+	for name, gate := range map[string]types.FeeExemptChecker{
+		"no gate":               nil,
+		"vote left out":         keepertest.FeeExemptList{sdk.MsgTypeURL(&types.MsgAuthorizeVotingAgent{}): true},
+		"only other messages":   keepertest.FeeExemptList{"/cosmos.bank.v1beta1.MsgSend": true},
+		"vote listed as absent": keepertest.FeeExemptList{voteURL: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := recorded(t)
+			f.SetFeeExempt(gate)
+			err := restart(t, f)
+			require.ErrorIs(t, err, types.ErrInvalidConfig)
+			require.ErrorContains(t, err, "fee-exemption gate")
+
+			g := keepertest.NewFixture(t)
+			g.SetFeeExempt(gate)
+			require.ErrorIs(t, g.Keeper.InitGenesis(g.Ctx, types.DefaultGenesis()), types.ErrInvalidConfig)
+		})
+	}
+	f := recorded(t)
+	f.SetFeeExempt(keepertest.FeeExemptList{voteURL: true})
+	require.NoError(t, restart(t, f))
+}
+
+// The node refuses to start when an algorithm version names a tree format
+// this code does not support (D-147). Genesis refuses it too.
+func TestStartupRequiresSupportedFormat(t *testing.T) {
+	f := recorded(t)
+	v, err := f.Keeper.AlgorithmVersions.Get(f.Ctx, 1)
+	require.NoError(t, err)
+	v.FormatVersion = 2
+	require.NoError(t, f.Keeper.AlgorithmVersions.Set(f.Ctx, 1, v))
+	f.SetTypes(f.Types...)
+	err = restart(t, f)
+	require.ErrorIs(t, err, types.ErrUnsupportedFormatVersion)
+	require.ErrorContains(t, err, "algorithm version 1 names tree format version 2")
+
+	gs := types.DefaultGenesis()
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000, FormatVersion: 2}}
+	require.ErrorIs(t, gs.Validate(), types.ErrUnsupportedFormatVersion)
+}

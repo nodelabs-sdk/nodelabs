@@ -68,9 +68,15 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 			return err
 		}
 	}
-	// Voting agents, with their indexes, which are not exported.
-	for _, g := range gs.VotingAgentGrants {
-		if err := k.setGrant(ctx, g); err != nil {
+	// Voting agents, with their index, which is not exported, and the
+	// operators' daily counts of grant changes.
+	for _, g := range gs.VotingAgents {
+		if err := k.setVotingAgent(ctx, g); err != nil {
+			return err
+		}
+	}
+	for _, c := range gs.GrantChangeCounters {
+		if err := k.GrantChangeCounters.Set(ctx, c.Operator, c.Counter); err != nil {
 			return err
 		}
 	}
@@ -103,9 +109,6 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 		if err := k.DistributionRounds.Set(ctx, collections.Join3(r.DistributionType, r.Day, r.Round), r); err != nil {
 			return err
 		}
-	}
-	if err := k.GrantSeq.Set(ctx, gs.GrantSeq); err != nil {
-		return err
 	}
 	if err := k.ChallengeSeq.Set(ctx, gs.ChallengeSeq); err != nil {
 		return err
@@ -150,7 +153,13 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	if gs.Distributions, err = values(ctx, k.Distributions); err != nil {
 		return nil, err
 	}
-	if gs.VotingAgentGrants, err = values(ctx, k.VotingAgentGrants); err != nil {
+	if gs.VotingAgents, err = values(ctx, k.VotingAgents); err != nil {
+		return nil, err
+	}
+	if err := k.GrantChangeCounters.Walk(ctx, nil, func(operator string, c types.DailyCounter) (bool, error) {
+		gs.GrantChangeCounters = append(gs.GrantChangeCounters, types.GrantChangeCounter{Operator: operator, Counter: c})
+		return false, nil
+	}); err != nil {
 		return nil, err
 	}
 	if gs.Votes, err = values(ctx, k.Votes); err != nil {
@@ -169,9 +178,6 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 		return nil, err
 	}
 	if gs.DistributionRounds, err = values(ctx, k.DistributionRounds); err != nil {
-		return nil, err
-	}
-	if gs.GrantSeq, err = k.GrantSeq.Peek(ctx); err != nil {
 		return nil, err
 	}
 	if gs.ChallengeSeq, err = k.ChallengeSeq.Peek(ctx); err != nil {

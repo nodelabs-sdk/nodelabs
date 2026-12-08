@@ -60,6 +60,14 @@ type NetworkKeeper interface {
 	IsActiveNodeOf(ctx context.Context, node, operator sdk.AccAddress) (bool, error)
 }
 
+// FeeExemptChecker is the part of the app's fee-exemption gate the keeper
+// reads at start-up: whether a message type is fee-exempt. The vote must be
+// (D-19), or the node refuses to start. feeexempt/ante's Gate has this
+// method; the keeper does not import the ante package.
+type FeeExemptChecker interface {
+	IsFeeExempt(typeURL string) bool
+}
+
 // StakingKeeper is what the tally reads from x/staking, with the SDK
 // keeper's own methods, so the app passes its staking keeper as it is.
 //

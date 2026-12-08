@@ -110,7 +110,7 @@ service Query {
   }
 
   // ActiveAlgorithmVersion queries the version active for a day, with its
-  // precision (D-82).
+  // precision and tree format version (D-82, D-147).
   rpc ActiveAlgorithmVersion(QueryActiveAlgorithmVersionRequest) returns (QueryActiveAlgorithmVersionResponse) {
     option (google.api.http).get = "/nodelabs/distro/active_algorithm_version/{day}";
   }
@@ -151,20 +151,28 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/voting_distributions";
   }
 
-  // VotingAgent queries a node's ACTIVE voting-agent grant (D-16).
+  // VotingAgent queries an agent's grant (D-16).
   rpc VotingAgent(QueryVotingAgentRequest) returns (QueryVotingAgentResponse) {
-    option (google.api.http).get = "/nodelabs/distro/voting_agents/{node}";
+    option (google.api.http).get = "/nodelabs/distro/voting_agents/{agent}";
   }
 
-  // VotingAgents queries an operator's voting-agent grants, ACTIVE and
-  // DISABLED, in grant id order.
+  // VotingAgents queries an operator's voting agents, in agent order. A
+  // revoked grant is deleted: past grants are in the events.
   rpc VotingAgents(QueryVotingAgentsRequest) returns (QueryVotingAgentsResponse) {
     option (google.api.http).get = "/nodelabs/distro/operators/{operator}/voting_agents";
   }
 
+  // GrantChanges queries how many authorise and revoke messages an operator
+  // has sent today (UTC), paid or not, and the daily limit,
+  // voting.agents.max_changes_per_day (D-142).
+  rpc GrantChanges(QueryGrantChangesRequest) returns (QueryGrantChangesResponse) {
+    option (google.api.http).get = "/nodelabs/distro/operators/{operator}/grant_changes";
+  }
+
   // Vote queries an operator's vote on a distribution, and whether it would
-  // count at a tally now: it is from the current round, its grant is ACTIVE
-  // and its node is an active node of the operator.
+  // count at a tally now: it is from the current round, its agent holds a
+  // grant from the operator made no later than the vote, and the agent is an
+  // active node of the operator.
   rpc Vote(QueryVoteRequest) returns (QueryVoteResponse) {
     option (google.api.http).get = "/nodelabs/distro/votes/{distribution_type}/{day}/{operator}";
   }
@@ -181,8 +189,9 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/voted_roots/{distribution_type}/{day}";
   }
 
-  // VoteAllowance queries how much of its zero-fee vote allowance an agent
-  // has used on a distribution in its current round, and the limit (D-20).
+  // VoteAllowance queries how much of its vote allowance an agent has used
+  // on a distribution in its current round, zero-fee and paid votes
+  // together, and the limit (D-20, D-142).
   rpc VoteAllowance(QueryVoteAllowanceRequest) returns (QueryVoteAllowanceResponse) {
     option (google.api.http).get = "/nodelabs/distro/vote_allowance/{distribution_type}/{day}/{agent}";
   }
@@ -415,7 +424,8 @@ message QueryActiveAlgorithmVersionRequest {
 
 // QueryActiveAlgorithmVersionResponse is the response type for
 // Query/ActiveAlgorithmVersion: the version active for the day, whose
-// precision is the p used for it.
+// precision is the p used for it and whose format_version is the tree format
+// its trees use.
 message QueryActiveAlgorithmVersionResponse {
   // algorithm_version is the active version's record.
   AlgorithmVersion algorithm_version = 1 [(gogoproto.nullable) = false];
@@ -548,14 +558,14 @@ message QueryVotingDistributionsResponse {
 
 // QueryVotingAgentRequest is the request type for Query/VotingAgent.
 message QueryVotingAgentRequest {
-  // node is the node address.
-  string node = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // agent is the voting agent's address.
+  string agent = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
 }
 
 // QueryVotingAgentResponse is the response type for Query/VotingAgent.
 message QueryVotingAgentResponse {
-  // grant is the node's ACTIVE grant.
-  VotingAgentGrant grant = 1 [(gogoproto.nullable) = false];
+  // voting_agent is the agent's grant.
+  VotingAgent voting_agent = 1 [(gogoproto.nullable) = false];
 }
 
 // QueryVotingAgentsRequest is the request type for Query/VotingAgents.
@@ -568,10 +578,25 @@ message QueryVotingAgentsRequest {
 
 // QueryVotingAgentsResponse is the response type for Query/VotingAgents.
 message QueryVotingAgentsResponse {
-  // grants are the operator's grants, in grant id order.
-  repeated VotingAgentGrant grants = 1 [(gogoproto.nullable) = false];
+  // voting_agents are the operator's grants, in agent address order.
+  repeated VotingAgent voting_agents = 1 [(gogoproto.nullable) = false];
   // pagination is the page response.
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryGrantChangesRequest is the request type for Query/GrantChanges.
+message QueryGrantChangesRequest {
+  // operator is the operator address.
+  string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// QueryGrantChangesResponse is the response type for Query/GrantChanges.
+message QueryGrantChangesResponse {
+  // used is the authorise and revoke messages counted on the UTC day of the
+  // queried block: 0 when the last was counted on an earlier day.
+  uint32 used = 1;
+  // limit is voting.agents.max_changes_per_day.
+  uint32 limit = 2;
 }
 
 // QueryVoteRequest is the request type for Query/Vote.
@@ -591,10 +616,11 @@ message QueryVoteResponse {
   // current_round is the distribution's round.
   uint32 current_round = 2;
   // counts is whether the vote would count at a tally now: it is from the
-  // distribution's current round, the grant it was cast under is ACTIVE,
-  // and its node is an active node of the operator. A vote from an earlier
-  // round, or one whose grant was revoked or whose node was deactivated,
-  // does not count; the record is kept all the same.
+  // distribution's current round, its agent holds a grant from the operator
+  // made no later than the vote, and the agent is an active node of the
+  // operator. A vote from an earlier round, or one whose agent was revoked
+  // (even if authorised again since) or whose node was deactivated, does
+  // not count; the record is kept all the same.
   bool counts = 3;
 }
 
@@ -659,8 +685,8 @@ message QueryVoteAllowanceRequest {
 message QueryVoteAllowanceResponse {
   // round is the distribution's current round.
   uint32 round = 1;
-  // used is the zero-fee votes the agent's admission let through in the
-  // round.
+  // used is the votes counted in the round: zero-fee votes at admission,
+  // paid votes in the handler.
   uint32 used = 2;
   // limit is the allowance: voting.agents.max_votes_per_round.
   uint32 limit = 3;

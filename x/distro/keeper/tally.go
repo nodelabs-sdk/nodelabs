@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"cosmossdk.io/collections"
 	sdkmath "cosmossdk.io/math"
@@ -55,7 +56,7 @@ type blockWeights struct {
 	eligible   *types.EligibleTotals
 	validators map[string]*bondedValidator
 	voters     map[string]*voterWeights
-	validity   map[validityKey]bool
+	standing   map[validityKey]agentStanding
 	// licenseWeight gives a holder's capped license weight. x/license reads
 	// its settings when it is built: once per block, the first time a tally
 	// needs a license weight, and never while the license group is disabled.
@@ -100,17 +101,14 @@ type voterDelegation struct {
 	tokens    sdkmath.Int
 }
 
-type validityKey struct {
-	grantID         uint64
-	agent, operator string
-}
+type validityKey struct{ agent, operator string }
 
 func newBlockWeights(k Keeper, p types.Params) *blockWeights {
 	return &blockWeights{
 		k: k, params: p, groups: types.GroupsInForce(p.Voting.Groups),
 		groupsValid: types.ValidateVoterGroupSettings(p.Voting.Groups) == nil,
 		voters:      map[string]*voterWeights{},
-		validity:    map[validityKey]bool{},
+		standing:    map[validityKey]agentStanding{},
 	}
 }
 
@@ -233,51 +231,88 @@ func (b *blockWeights) weights(ctx context.Context, operator string) (*voterWeig
 	return w, nil
 }
 
-// valid reports, once per block for each grant, agent and operator, whether
-// a vote still counts (voteStillValid).
+// valid reports whether a vote still counts (voteStillValid), reading each
+// agent and operator's standing once per block.
 func (b *blockWeights) valid(ctx context.Context, v types.Vote) (bool, error) {
-	key := validityKey{v.GrantId, v.Agent, v.Operator}
-	if ok, seen := b.validity[key]; seen {
-		return ok, nil
+	key := validityKey{v.Agent, v.Operator}
+	st, seen := b.standing[key]
+	if !seen {
+		var err error
+		if st, err = b.k.agentStanding(ctx, v.Agent, v.Operator); err != nil {
+			return false, err
+		}
+		b.standing[key] = st
 	}
-	ok, err := b.k.voteStillValid(ctx, v)
+	return st.counts(v), nil
+}
+
+// agentStanding is what the validity rule reads of an agent for an
+// operator: whether the agent holds a grant from the operator and is an
+// active node of the operator in x/network, and when the grant was made.
+type agentStanding struct {
+	ok          bool
+	grantedTime time.Time
+}
+
+// counts is the validity rule (P-20) for a vote by the agent for the
+// operator: the agent holds a grant from the operator, made no later than
+// the vote, and is an active node of the operator.
+//
+// The vote of an agent revoked and authorised again in a later block than
+// the vote never counts: the new grant's time is after the vote's. Within
+// the vote's own block it does, a recorded limit of the rule: a revoke and
+// a new grant in that block share the vote's block time, so the new grant
+// is no later than the vote and the vote counts again. Block time is the
+// only order the rule reads, and it has none within a block. Only the
+// operator who owns the agent can do this, since only it can revoke and
+// authorise its agents, and it gains nothing it could not get by not
+// revoking: the vote is its own, and it counts just as it would have had
+// the grant been left alone. TestVoteRevokedAndAuthorisedInItsOwnBlockCounts
+// pins this, beside TestVoteUnderRevokedGrantStaysInvalid for a later block.
+func (s agentStanding) counts(v types.Vote) bool {
+	return s.ok && !s.grantedTime.After(v.Time)
+}
+
+// agentStanding reads an agent's standing for an operator: its grant, and
+// x/network's record of the node.
+func (k Keeper) agentStanding(ctx context.Context, agent, operator string) (agentStanding, error) {
+	if k.networkKeeper == nil {
+		return agentStanding{}, nil
+	}
+	g, err := k.VotingAgents.Get(ctx, agent)
+	if errors.Is(err, collections.ErrNotFound) {
+		return agentStanding{}, nil
+	}
 	if err != nil {
-		return false, err
+		return agentStanding{}, err
 	}
-	b.validity[key] = ok
-	return ok, nil
+	if g.Operator != operator {
+		return agentStanding{}, nil
+	}
+	node, err := sdk.AccAddressFromBech32(agent)
+	if err != nil {
+		return agentStanding{}, err
+	}
+	op, err := sdk.AccAddressFromBech32(operator)
+	if err != nil {
+		return agentStanding{}, err
+	}
+	active, err := k.networkKeeper.IsActiveNodeOf(ctx, node, op)
+	if err != nil {
+		return agentStanding{}, err
+	}
+	return agentStanding{ok: active, grantedTime: g.GrantedTime}, nil
 }
 
 // voteStillValid is the validity rule for a recorded vote, checked at each
-// tally and by the duplicate rule (P-20): the grant the vote was cast under
-// is still ACTIVE, is the operator's grant to the vote's agent, and the
-// agent's node is still active under the operator in x/network. These are
-// the two conditions a new vote must meet. The vote records its grant, so a
-// revoked grant never counts again: authorising the node again is a new
-// grant, and the vote cast under the old one stays invalid.
+// tally, by the duplicate rule and by the Vote query (P-20): see
+// agentStanding.counts.
 func (k Keeper) voteStillValid(ctx context.Context, v types.Vote) (bool, error) {
-	if k.networkKeeper == nil {
-		return false, nil
-	}
-	g, err := k.VotingAgentGrants.Get(ctx, v.GrantId)
-	if errors.Is(err, collections.ErrNotFound) {
-		return false, nil
-	}
+	st, err := k.agentStanding(ctx, v.Agent, v.Operator)
 	if err != nil {
 		return false, err
 	}
-	if g.Status != types.GrantActive || g.Operator != v.Operator || g.Node != v.Agent {
-		return false, nil
-	}
-	node, err := sdk.AccAddressFromBech32(v.Agent)
-	if err != nil {
-		return false, err
-	}
-	operator, err := sdk.AccAddressFromBech32(v.Operator)
-	if err != nil {
-		return false, err
-	}
-	return k.networkKeeper.IsActiveNodeOf(ctx, node, operator)
+	return st.counts(v), nil
 }
 
 // tallyResult is one tally's outcome.

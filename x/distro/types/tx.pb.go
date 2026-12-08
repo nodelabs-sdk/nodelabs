@@ -706,21 +706,14 @@ type MsgRegisterAlgorithmVersion struct {
 	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
 	// version is greater than every registered version.
 	Version uint32 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
-	// change_description describes the change.
-	ChangeDescription string `protobuf:"bytes,3,opt,name=change_description,json=changeDescription,proto3" json:"change_description,omitempty"`
-	// change_uri points to the change.
-	ChangeUri string `protobuf:"bytes,4,opt,name=change_uri,json=changeUri,proto3" json:"change_uri,omitempty"`
-	// change_hash is the hash of the change document.
-	ChangeHash []byte `protobuf:"bytes,5,opt,name=change_hash,json=changeHash,proto3" json:"change_hash,omitempty"`
-	// release_hash is the hash of the release it refers to.
-	ReleaseHash []byte `protobuf:"bytes,6,opt,name=release_hash,json=releaseHash,proto3" json:"release_hash,omitempty"`
-	// test_vector_roots are the roots of the version's golden test vectors.
-	TestVectorRoots [][]byte `protobuf:"bytes,7,rep,name=test_vector_roots,json=testVectorRoots,proto3" json:"test_vector_roots,omitempty"`
+	// effective_day is the first date the version applies to, YYYY-MM-DD, on
+	// or after the date of the block and after the previous version's.
+	EffectiveDay string `protobuf:"bytes,3,opt,name=effective_day,json=effectiveDay,proto3" json:"effective_day,omitempty"`
 	// precision is p, 0-18 and at most base_decimals.
-	Precision uint32 `protobuf:"varint,8,opt,name=precision,proto3" json:"precision,omitempty"`
-	// activation_day is the first date the version applies to, YYYY-MM-DD,
-	// after the last date that has ended and after the previous version's.
-	ActivationDay string `protobuf:"bytes,9,opt,name=activation_day,json=activationDay,proto3" json:"activation_day,omitempty"`
+	Precision uint32 `protobuf:"varint,4,opt,name=precision,proto3" json:"precision,omitempty"`
+	// format_version is the tree format version its trees use, one the code
+	// supports.
+	FormatVersion uint32 `protobuf:"varint,5,opt,name=format_version,json=formatVersion,proto3" json:"format_version,omitempty"`
 }
 
 func (m *MsgRegisterAlgorithmVersion) Reset()         { *m = MsgRegisterAlgorithmVersion{} }
@@ -770,39 +763,11 @@ func (m *MsgRegisterAlgorithmVersion) GetVersion() uint32 {
 	return 0
 }
 
-func (m *MsgRegisterAlgorithmVersion) GetChangeDescription() string {
+func (m *MsgRegisterAlgorithmVersion) GetEffectiveDay() string {
 	if m != nil {
-		return m.ChangeDescription
+		return m.EffectiveDay
 	}
 	return ""
-}
-
-func (m *MsgRegisterAlgorithmVersion) GetChangeUri() string {
-	if m != nil {
-		return m.ChangeUri
-	}
-	return ""
-}
-
-func (m *MsgRegisterAlgorithmVersion) GetChangeHash() []byte {
-	if m != nil {
-		return m.ChangeHash
-	}
-	return nil
-}
-
-func (m *MsgRegisterAlgorithmVersion) GetReleaseHash() []byte {
-	if m != nil {
-		return m.ReleaseHash
-	}
-	return nil
-}
-
-func (m *MsgRegisterAlgorithmVersion) GetTestVectorRoots() [][]byte {
-	if m != nil {
-		return m.TestVectorRoots
-	}
-	return nil
 }
 
 func (m *MsgRegisterAlgorithmVersion) GetPrecision() uint32 {
@@ -812,11 +777,11 @@ func (m *MsgRegisterAlgorithmVersion) GetPrecision() uint32 {
 	return 0
 }
 
-func (m *MsgRegisterAlgorithmVersion) GetActivationDay() string {
+func (m *MsgRegisterAlgorithmVersion) GetFormatVersion() uint32 {
 	if m != nil {
-		return m.ActivationDay
+		return m.FormatVersion
 	}
-	return ""
+	return 0
 }
 
 // MsgRegisterAlgorithmVersionResponse is the Msg/RegisterAlgorithmVersion response type.
@@ -856,19 +821,234 @@ func (m *MsgRegisterAlgorithmVersionResponse) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_MsgRegisterAlgorithmVersionResponse proto.InternalMessageInfo
 
+// MsgUpdateAlgorithmVersion is the Msg/UpdateAlgorithmVersion request type.
+type MsgUpdateAlgorithmVersion struct {
+	// authority is the module authority.
+	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
+	// version is the version to change. Its effective date must be on or
+	// after the date of the block.
+	Version uint32 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	// effective_day is its new first date, YYYY-MM-DD: on or after the date of
+	// the block, after the previous version's and before the next one's.
+	EffectiveDay string `protobuf:"bytes,3,opt,name=effective_day,json=effectiveDay,proto3" json:"effective_day,omitempty"`
+	// precision is its new precision, 0-18 and at most base_decimals.
+	Precision uint32 `protobuf:"varint,4,opt,name=precision,proto3" json:"precision,omitempty"`
+	// format_version is its new tree format version, one the code supports.
+	FormatVersion uint32 `protobuf:"varint,5,opt,name=format_version,json=formatVersion,proto3" json:"format_version,omitempty"`
+}
+
+func (m *MsgUpdateAlgorithmVersion) Reset()         { *m = MsgUpdateAlgorithmVersion{} }
+func (m *MsgUpdateAlgorithmVersion) String() string { return proto.CompactTextString(m) }
+func (*MsgUpdateAlgorithmVersion) ProtoMessage()    {}
+func (*MsgUpdateAlgorithmVersion) Descriptor() ([]byte, []int) {
+	return fileDescriptor_86c0ff8111003a09, []int{16}
+}
+func (m *MsgUpdateAlgorithmVersion) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgUpdateAlgorithmVersion) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgUpdateAlgorithmVersion.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgUpdateAlgorithmVersion) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgUpdateAlgorithmVersion.Merge(m, src)
+}
+func (m *MsgUpdateAlgorithmVersion) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgUpdateAlgorithmVersion) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgUpdateAlgorithmVersion.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgUpdateAlgorithmVersion proto.InternalMessageInfo
+
+func (m *MsgUpdateAlgorithmVersion) GetAuthority() string {
+	if m != nil {
+		return m.Authority
+	}
+	return ""
+}
+
+func (m *MsgUpdateAlgorithmVersion) GetVersion() uint32 {
+	if m != nil {
+		return m.Version
+	}
+	return 0
+}
+
+func (m *MsgUpdateAlgorithmVersion) GetEffectiveDay() string {
+	if m != nil {
+		return m.EffectiveDay
+	}
+	return ""
+}
+
+func (m *MsgUpdateAlgorithmVersion) GetPrecision() uint32 {
+	if m != nil {
+		return m.Precision
+	}
+	return 0
+}
+
+func (m *MsgUpdateAlgorithmVersion) GetFormatVersion() uint32 {
+	if m != nil {
+		return m.FormatVersion
+	}
+	return 0
+}
+
+// MsgUpdateAlgorithmVersionResponse is the Msg/UpdateAlgorithmVersion response type.
+type MsgUpdateAlgorithmVersionResponse struct {
+}
+
+func (m *MsgUpdateAlgorithmVersionResponse) Reset()         { *m = MsgUpdateAlgorithmVersionResponse{} }
+func (m *MsgUpdateAlgorithmVersionResponse) String() string { return proto.CompactTextString(m) }
+func (*MsgUpdateAlgorithmVersionResponse) ProtoMessage()    {}
+func (*MsgUpdateAlgorithmVersionResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_86c0ff8111003a09, []int{17}
+}
+func (m *MsgUpdateAlgorithmVersionResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgUpdateAlgorithmVersionResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgUpdateAlgorithmVersionResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgUpdateAlgorithmVersionResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgUpdateAlgorithmVersionResponse.Merge(m, src)
+}
+func (m *MsgUpdateAlgorithmVersionResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgUpdateAlgorithmVersionResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgUpdateAlgorithmVersionResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgUpdateAlgorithmVersionResponse proto.InternalMessageInfo
+
+// MsgRemoveAlgorithmVersion is the Msg/RemoveAlgorithmVersion request type.
+type MsgRemoveAlgorithmVersion struct {
+	// authority is the module authority.
+	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
+	// version is the version to remove: the latest, with an effective date on
+	// or after the date of the block.
+	Version uint32 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+}
+
+func (m *MsgRemoveAlgorithmVersion) Reset()         { *m = MsgRemoveAlgorithmVersion{} }
+func (m *MsgRemoveAlgorithmVersion) String() string { return proto.CompactTextString(m) }
+func (*MsgRemoveAlgorithmVersion) ProtoMessage()    {}
+func (*MsgRemoveAlgorithmVersion) Descriptor() ([]byte, []int) {
+	return fileDescriptor_86c0ff8111003a09, []int{18}
+}
+func (m *MsgRemoveAlgorithmVersion) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgRemoveAlgorithmVersion) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgRemoveAlgorithmVersion.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgRemoveAlgorithmVersion) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgRemoveAlgorithmVersion.Merge(m, src)
+}
+func (m *MsgRemoveAlgorithmVersion) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgRemoveAlgorithmVersion) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgRemoveAlgorithmVersion.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgRemoveAlgorithmVersion proto.InternalMessageInfo
+
+func (m *MsgRemoveAlgorithmVersion) GetAuthority() string {
+	if m != nil {
+		return m.Authority
+	}
+	return ""
+}
+
+func (m *MsgRemoveAlgorithmVersion) GetVersion() uint32 {
+	if m != nil {
+		return m.Version
+	}
+	return 0
+}
+
+// MsgRemoveAlgorithmVersionResponse is the Msg/RemoveAlgorithmVersion response type.
+type MsgRemoveAlgorithmVersionResponse struct {
+}
+
+func (m *MsgRemoveAlgorithmVersionResponse) Reset()         { *m = MsgRemoveAlgorithmVersionResponse{} }
+func (m *MsgRemoveAlgorithmVersionResponse) String() string { return proto.CompactTextString(m) }
+func (*MsgRemoveAlgorithmVersionResponse) ProtoMessage()    {}
+func (*MsgRemoveAlgorithmVersionResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_86c0ff8111003a09, []int{19}
+}
+func (m *MsgRemoveAlgorithmVersionResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgRemoveAlgorithmVersionResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgRemoveAlgorithmVersionResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgRemoveAlgorithmVersionResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgRemoveAlgorithmVersionResponse.Merge(m, src)
+}
+func (m *MsgRemoveAlgorithmVersionResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgRemoveAlgorithmVersionResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgRemoveAlgorithmVersionResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgRemoveAlgorithmVersionResponse proto.InternalMessageInfo
+
 // MsgAuthorizeVotingAgent is the Msg/AuthorizeVotingAgent request type.
 type MsgAuthorizeVotingAgent struct {
-	// operator is the principal the agent votes for.
+	// operator is the operator the agent votes for.
 	Operator string `protobuf:"bytes,1,opt,name=operator,proto3" json:"operator,omitempty"`
-	// node is a node active in x/network under operator, with no active grant.
-	Node string `protobuf:"bytes,2,opt,name=node,proto3" json:"node,omitempty"`
+	// agent is a node active in x/network under operator, with no grant from
+	// any operator.
+	Agent string `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
 }
 
 func (m *MsgAuthorizeVotingAgent) Reset()         { *m = MsgAuthorizeVotingAgent{} }
 func (m *MsgAuthorizeVotingAgent) String() string { return proto.CompactTextString(m) }
 func (*MsgAuthorizeVotingAgent) ProtoMessage()    {}
 func (*MsgAuthorizeVotingAgent) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{16}
+	return fileDescriptor_86c0ff8111003a09, []int{20}
 }
 func (m *MsgAuthorizeVotingAgent) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -904,24 +1084,22 @@ func (m *MsgAuthorizeVotingAgent) GetOperator() string {
 	return ""
 }
 
-func (m *MsgAuthorizeVotingAgent) GetNode() string {
+func (m *MsgAuthorizeVotingAgent) GetAgent() string {
 	if m != nil {
-		return m.Node
+		return m.Agent
 	}
 	return ""
 }
 
 // MsgAuthorizeVotingAgentResponse is the Msg/AuthorizeVotingAgent response type.
 type MsgAuthorizeVotingAgentResponse struct {
-	// grant_id is the new grant's id.
-	GrantId uint64 `protobuf:"varint,1,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
 }
 
 func (m *MsgAuthorizeVotingAgentResponse) Reset()         { *m = MsgAuthorizeVotingAgentResponse{} }
 func (m *MsgAuthorizeVotingAgentResponse) String() string { return proto.CompactTextString(m) }
 func (*MsgAuthorizeVotingAgentResponse) ProtoMessage()    {}
 func (*MsgAuthorizeVotingAgentResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{17}
+	return fileDescriptor_86c0ff8111003a09, []int{21}
 }
 func (m *MsgAuthorizeVotingAgentResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -950,26 +1128,19 @@ func (m *MsgAuthorizeVotingAgentResponse) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_MsgAuthorizeVotingAgentResponse proto.InternalMessageInfo
 
-func (m *MsgAuthorizeVotingAgentResponse) GetGrantId() uint64 {
-	if m != nil {
-		return m.GrantId
-	}
-	return 0
-}
-
 // MsgRevokeVotingAgent is the Msg/RevokeVotingAgent request type.
 type MsgRevokeVotingAgent struct {
 	// operator is the grant's operator.
 	Operator string `protobuf:"bytes,1,opt,name=operator,proto3" json:"operator,omitempty"`
-	// node is the node whose active grant is revoked.
-	Node string `protobuf:"bytes,2,opt,name=node,proto3" json:"node,omitempty"`
+	// agent is the voting agent whose grant is deleted.
+	Agent string `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
 }
 
 func (m *MsgRevokeVotingAgent) Reset()         { *m = MsgRevokeVotingAgent{} }
 func (m *MsgRevokeVotingAgent) String() string { return proto.CompactTextString(m) }
 func (*MsgRevokeVotingAgent) ProtoMessage()    {}
 func (*MsgRevokeVotingAgent) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{18}
+	return fileDescriptor_86c0ff8111003a09, []int{22}
 }
 func (m *MsgRevokeVotingAgent) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1005,9 +1176,9 @@ func (m *MsgRevokeVotingAgent) GetOperator() string {
 	return ""
 }
 
-func (m *MsgRevokeVotingAgent) GetNode() string {
+func (m *MsgRevokeVotingAgent) GetAgent() string {
 	if m != nil {
-		return m.Node
+		return m.Agent
 	}
 	return ""
 }
@@ -1020,7 +1191,7 @@ func (m *MsgRevokeVotingAgentResponse) Reset()         { *m = MsgRevokeVotingAge
 func (m *MsgRevokeVotingAgentResponse) String() string { return proto.CompactTextString(m) }
 func (*MsgRevokeVotingAgentResponse) ProtoMessage()    {}
 func (*MsgRevokeVotingAgentResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{19}
+	return fileDescriptor_86c0ff8111003a09, []int{23}
 }
 func (m *MsgRevokeVotingAgentResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1054,8 +1225,8 @@ var xxx_messageInfo_MsgRevokeVotingAgentResponse proto.InternalMessageInfo
 // summary leaf; with summary_proof it gives the summary root, and
 // SHA-256(0x02 || summary root || rewards_root) must equal root.
 type MsgVote struct {
-	// agent is the voting node, with an ACTIVE grant; it signs with the node
-	// key.
+	// agent is the voting node, with a grant from its operator; it signs with
+	// the node key.
 	Agent string `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
 	// distribution_type is the type's id.
 	DistributionType string `protobuf:"bytes,2,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
@@ -1084,7 +1255,7 @@ func (m *MsgVote) Reset()         { *m = MsgVote{} }
 func (m *MsgVote) String() string { return proto.CompactTextString(m) }
 func (*MsgVote) ProtoMessage()    {}
 func (*MsgVote) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{20}
+	return fileDescriptor_86c0ff8111003a09, []int{24}
 }
 func (m *MsgVote) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1191,7 +1362,7 @@ func (m *MsgVoteResponse) Reset()         { *m = MsgVoteResponse{} }
 func (m *MsgVoteResponse) String() string { return proto.CompactTextString(m) }
 func (*MsgVoteResponse) ProtoMessage()    {}
 func (*MsgVoteResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_86c0ff8111003a09, []int{21}
+	return fileDescriptor_86c0ff8111003a09, []int{25}
 }
 func (m *MsgVoteResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1237,6 +1408,10 @@ func init() {
 	proto.RegisterType((*MsgRemoveTrustedMembersResponse)(nil), "distro.v2.MsgRemoveTrustedMembersResponse")
 	proto.RegisterType((*MsgRegisterAlgorithmVersion)(nil), "distro.v2.MsgRegisterAlgorithmVersion")
 	proto.RegisterType((*MsgRegisterAlgorithmVersionResponse)(nil), "distro.v2.MsgRegisterAlgorithmVersionResponse")
+	proto.RegisterType((*MsgUpdateAlgorithmVersion)(nil), "distro.v2.MsgUpdateAlgorithmVersion")
+	proto.RegisterType((*MsgUpdateAlgorithmVersionResponse)(nil), "distro.v2.MsgUpdateAlgorithmVersionResponse")
+	proto.RegisterType((*MsgRemoveAlgorithmVersion)(nil), "distro.v2.MsgRemoveAlgorithmVersion")
+	proto.RegisterType((*MsgRemoveAlgorithmVersionResponse)(nil), "distro.v2.MsgRemoveAlgorithmVersionResponse")
 	proto.RegisterType((*MsgAuthorizeVotingAgent)(nil), "distro.v2.MsgAuthorizeVotingAgent")
 	proto.RegisterType((*MsgAuthorizeVotingAgentResponse)(nil), "distro.v2.MsgAuthorizeVotingAgentResponse")
 	proto.RegisterType((*MsgRevokeVotingAgent)(nil), "distro.v2.MsgRevokeVotingAgent")
@@ -1249,100 +1424,100 @@ func init() { proto.RegisterFile("distro/v2/tx.proto", fileDescriptor_86c0ff8111
 
 var fileDescriptor_86c0ff8111003a09 = []byte{
 	// 1494 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xc4, 0x58, 0xcf, 0x6f, 0x1b, 0x45,
-	0x14, 0xce, 0xd6, 0x49, 0x1c, 0x8f, 0x93, 0xb6, 0x1e, 0x42, 0xba, 0x31, 0x8d, 0xe3, 0xb8, 0x6a,
-	0x6a, 0xdc, 0xc6, 0x4b, 0xdd, 0xa6, 0xa2, 0x6e, 0x0f, 0x38, 0xaa, 0x04, 0x95, 0xb0, 0xa8, 0x9c,
-	0x36, 0x07, 0x38, 0xac, 0x26, 0xde, 0xe9, 0x7a, 0xd5, 0xec, 0x8e, 0xb5, 0x33, 0x76, 0x12, 0xc4,
-	0x01, 0xf5, 0xc8, 0xa9, 0x88, 0x33, 0x67, 0xb8, 0x20, 0xf5, 0x50, 0x2e, 0x48, 0x9c, 0xb8, 0xf4,
-	0xc0, 0xa1, 0x82, 0x0b, 0x07, 0x04, 0xa8, 0x45, 0xea, 0xbf, 0xc0, 0x11, 0xcd, 0x8f, 0x5d, 0xaf,
-	0xbd, 0xeb, 0x38, 0xf4, 0x50, 0x2e, 0xd1, 0xfa, 0xbd, 0x6f, 0xe6, 0x7d, 0xdf, 0xbc, 0xf7, 0x66,
-	0x9e, 0x02, 0xa0, 0xe5, 0x50, 0xe6, 0x13, 0xa3, 0x5f, 0x33, 0xd8, 0x41, 0xb5, 0xeb, 0x13, 0x46,
-	0x60, 0x46, 0xda, 0xaa, 0xfd, 0x5a, 0x7e, 0x09, 0xb5, 0xdb, 0x98, 0x52, 0xa3, 0x7f, 0xd9, 0x90,
-	0x5f, 0x12, 0x92, 0xcf, 0x21, 0xd7, 0xf1, 0x88, 0x21, 0xfe, 0x2a, 0xd3, 0x99, 0x36, 0xa1, 0x2e,
-	0xa1, 0x86, 0x4b, 0x6d, 0x0e, 0x77, 0xa9, 0xad, 0x1c, 0xcb, 0xd2, 0x61, 0x8a, 0x5f, 0x86, 0xfc,
-	0xa1, 0x5c, 0x4b, 0x83, 0xe8, 0x5d, 0xe4, 0x23, 0x37, 0xb0, 0x2f, 0x0e, 0xec, 0x7d, 0xc2, 0x70,
-	0x60, 0xb5, 0x89, 0x4d, 0xe4, 0x2e, 0xfc, 0x4b, 0x59, 0xcf, 0xda, 0x84, 0xd8, 0x7b, 0xd8, 0x40,
-	0x5d, 0xc7, 0x40, 0x9e, 0x47, 0x18, 0x62, 0x0e, 0xf1, 0xd4, 0x4e, 0xa5, 0xef, 0x35, 0x70, 0xaa,
-	0x49, 0xed, 0x7b, 0x5d, 0x0b, 0x31, 0x7c, 0x47, 0xc4, 0x80, 0xd7, 0x40, 0x06, 0xf5, 0x58, 0x87,
-	0xf8, 0x0e, 0x3b, 0xd4, 0xb5, 0xa2, 0x56, 0xce, 0x6c, 0xe9, 0xbf, 0x3c, 0xd9, 0x58, 0x54, 0xd4,
-	0x1a, 0x96, 0xe5, 0x63, 0x4a, 0xb7, 0x99, 0xef, 0x78, 0x76, 0x6b, 0x00, 0x85, 0x57, 0xc1, 0xac,
-	0x64, 0xa9, 0x9f, 0x28, 0x6a, 0xe5, 0x6c, 0x2d, 0x57, 0x0d, 0x0f, 0xaa, 0x2a, 0xb7, 0xde, 0xca,
-	0x3c, 0xfd, 0x63, 0x75, 0xea, 0xdb, 0x97, 0x8f, 0x2b, 0x5a, 0x4b, 0x61, 0xeb, 0x57, 0x1f, 0xbe,
-	0x7c, 0x5c, 0x19, 0xec, 0xf2, 0xc5, 0xcb, 0xc7, 0x95, 0x35, 0x8f, 0x58, 0x78, 0x0f, 0xed, 0x52,
-	0xe3, 0xc0, 0x50, 0x4a, 0x47, 0x38, 0x96, 0x96, 0xc1, 0x99, 0x11, 0x53, 0x0b, 0xd3, 0x2e, 0xf1,
-	0x28, 0x2e, 0x7d, 0xa3, 0x81, 0x6c, 0x93, 0xda, 0xdb, 0x98, 0x7d, 0xb4, 0xef, 0x61, 0xff, 0x95,
-	0xe5, 0x54, 0xc1, 0x0c, 0xe1, 0x1b, 0x08, 0x35, 0x47, 0xad, 0x91, 0xb0, 0xfa, 0x3b, 0x71, 0x21,
-	0x2b, 0x89, 0x42, 0x02, 0x66, 0xa5, 0x37, 0xc1, 0x1b, 0x91, 0x9f, 0xa1, 0x80, 0x27, 0x1a, 0x58,
-	0x6c, 0x52, 0xfb, 0xae, 0x8f, 0x3c, 0x7a, 0x1f, 0xfb, 0xc2, 0x49, 0x3b, 0x4e, 0x77, 0xc0, 0x48,
-	0x3b, 0x16, 0x23, 0xb8, 0x09, 0x32, 0x1e, 0xde, 0x37, 0x8f, 0xa7, 0x62, 0xce, 0xc3, 0xfb, 0x22,
-	0x54, 0x7d, 0x93, 0x0b, 0x91, 0x5b, 0x70, 0x11, 0xeb, 0x89, 0x22, 0x62, 0xec, 0x4a, 0x05, 0x70,
-	0x36, 0xc9, 0x1e, 0xca, 0xfa, 0x5d, 0x03, 0x27, 0x9b, 0xd4, 0x7e, 0xdf, 0x47, 0x1e, 0x6b, 0x88,
-	0x66, 0xf9, 0xcf, 0x82, 0x6a, 0x20, 0x6d, 0xf3, 0xe5, 0x18, 0x4f, 0x94, 0x13, 0x00, 0xe1, 0x26,
-	0x98, 0x15, 0x9f, 0x54, 0x4f, 0x15, 0x53, 0xe5, 0x6c, 0xed, 0x4c, 0x55, 0x75, 0x6a, 0xff, 0x72,
-	0xb5, 0xd1, 0xe6, 0xbd, 0xb0, 0xdd, 0x26, 0x5d, 0x4c, 0xb7, 0xa6, 0x79, 0x6d, 0xb6, 0x14, 0xb8,
-	0x6e, 0x0c, 0x1f, 0x42, 0x31, 0xf1, 0x10, 0x22, 0x5a, 0x4a, 0x3a, 0x58, 0x1a, 0xb6, 0x84, 0xc2,
-	0xff, 0x94, 0x3d, 0xd6, 0xc2, 0x7d, 0xf2, 0x00, 0xbf, 0x46, 0xe5, 0xd7, 0x40, 0x1a, 0x09, 0x81,
-	0x81, 0xf4, 0xa5, 0x64, 0xe9, 0x4a, 0x79, 0x00, 0x96, 0x85, 0x3c, 0x90, 0x9e, 0xdc, 0x8d, 0x51,
-	0x35, 0xaa, 0x1b, 0xa3, 0xa6, 0x50, 0xfc, 0x8f, 0xb2, 0x98, 0x1b, 0x96, 0x75, 0xd7, 0xef, 0x51,
-	0x86, 0xad, 0x26, 0x76, 0x77, 0xb1, 0xff, 0xea, 0xb7, 0x4c, 0x0d, 0xa4, 0x5d, 0xb9, 0x85, 0x7e,
-	0xa2, 0x98, 0x3a, 0xfa, 0x24, 0x14, 0xb0, 0x7e, 0x3d, 0xde, 0x9a, 0xc9, 0x55, 0x1d, 0xa3, 0xa9,
-	0xaa, 0x3a, 0x66, 0x0f, 0xf5, 0xfd, 0xa4, 0x29, 0xed, 0x2e, 0xe9, 0xe3, 0xff, 0x51, 0xe2, 0xcd,
-	0xb8, 0xc4, 0xb7, 0xc7, 0x24, 0x2e, 0xce, 0xb4, 0xb4, 0x06, 0x56, 0xc7, 0xb8, 0x06, 0xb7, 0x52,
-	0x0a, 0xbc, 0x25, 0x30, 0xb6, 0x43, 0x19, 0xf6, 0x1b, 0x7b, 0x36, 0x0f, 0xd4, 0x71, 0x77, 0xb0,
-	0x4f, 0x1d, 0xe2, 0xbd, 0xb2, 0x58, 0x1d, 0xa4, 0xfb, 0x72, 0x0b, 0x51, 0xd9, 0x0b, 0xad, 0xe0,
-	0x27, 0xdc, 0x00, 0xb0, 0xdd, 0x41, 0x9e, 0x8d, 0x4d, 0x0b, 0xd3, 0xb6, 0xef, 0x74, 0x79, 0x79,
-	0xea, 0x29, 0xbe, 0x75, 0x2b, 0x27, 0x3d, 0xb7, 0x06, 0x0e, 0xb8, 0x02, 0x80, 0x82, 0xf7, 0x7c,
-	0x47, 0x9f, 0x16, 0xb0, 0x8c, 0xb4, 0xdc, 0xf3, 0x1d, 0xb8, 0x0a, 0xb2, 0xca, 0xdd, 0x41, 0xb4,
-	0xa3, 0xcf, 0x14, 0xb5, 0xf2, 0x7c, 0x4b, 0xad, 0xf8, 0x00, 0xd1, 0x0e, 0x5c, 0x03, 0xf3, 0x3e,
-	0xde, 0xc3, 0x88, 0x2a, 0xc4, 0xac, 0x40, 0x64, 0x95, 0x4d, 0x40, 0x2a, 0x20, 0xc7, 0x30, 0x65,
-	0x66, 0x1f, 0xb7, 0x19, 0xf1, 0x4d, 0x9f, 0x10, 0x46, 0xf5, 0x74, 0x31, 0x55, 0x9e, 0x6f, 0x9d,
-	0xe2, 0x8e, 0x1d, 0x61, 0x6f, 0x71, 0x33, 0x3c, 0x0b, 0x32, 0x5d, 0x1f, 0xb7, 0x1d, 0xa1, 0x6c,
-	0x4e, 0x28, 0x1b, 0x18, 0xe0, 0x79, 0x70, 0x92, 0xb7, 0x5b, 0x5f, 0x3c, 0xc6, 0xa6, 0x85, 0x0e,
-	0xf5, 0x8c, 0x20, 0xbc, 0x30, 0xb0, 0xde, 0x42, 0x87, 0xf5, 0xf7, 0xe2, 0x59, 0xdd, 0x18, 0x93,
-	0xd5, 0xe4, 0xb4, 0x94, 0xce, 0x83, 0x73, 0x47, 0xb8, 0xc3, 0xec, 0xfe, 0x20, 0xcb, 0xb8, 0x21,
-	0x23, 0x7d, 0x8a, 0x77, 0x08, 0x73, 0x3c, 0xbb, 0x61, 0x63, 0x8f, 0xc1, 0xab, 0x60, 0x8e, 0x74,
-	0xb1, 0x8f, 0x18, 0x99, 0x7c, 0x5d, 0x85, 0x48, 0x78, 0x09, 0x4c, 0x73, 0xa6, 0x13, 0xaf, 0x2b,
-	0x81, 0xaa, 0xdf, 0xe0, 0x42, 0xc3, 0xc5, 0xe3, 0xab, 0x37, 0x89, 0x60, 0xe9, 0xa6, 0xa8, 0xde,
-	0x24, 0x57, 0xa0, 0x0f, 0x2e, 0x83, 0x39, 0x71, 0x2d, 0x9a, 0x8e, 0x25, 0x34, 0x4c, 0xab, 0x6b,
-	0xf2, 0xb6, 0x15, 0x3c, 0xb7, 0xf2, 0xf6, 0x7a, 0xdd, 0xba, 0xdf, 0x8d, 0xe9, 0x5e, 0x3f, 0xe2,
-	0xba, 0x8d, 0x8a, 0x96, 0x17, 0x53, 0xcc, 0x1e, 0x66, 0xf4, 0xe7, 0x14, 0x48, 0x37, 0xa9, 0xbd,
-	0x43, 0x18, 0xe6, 0xaf, 0x0d, 0xe2, 0xce, 0xc9, 0xaf, 0x8d, 0x80, 0xc1, 0x8b, 0x20, 0x27, 0x42,
-	0x3b, 0xbb, 0x3d, 0x51, 0x9f, 0xec, 0xb0, 0xab, 0x04, 0xb5, 0x4e, 0x47, 0x1d, 0x77, 0x0f, 0xbb,
-	0x18, 0x9e, 0x06, 0x29, 0x5e, 0xbf, 0xb2, 0x2f, 0xf9, 0x27, 0x5c, 0x04, 0x33, 0x3e, 0xe9, 0x79,
-	0x96, 0x68, 0xc2, 0x85, 0x96, 0xfc, 0xc1, 0x37, 0x45, 0x41, 0xf9, 0x99, 0x41, 0xcb, 0xcf, 0x08,
-	0xc4, 0x69, 0x34, 0x7a, 0x9b, 0x40, 0x30, 0xcd, 0xbb, 0x4b, 0x35, 0xa1, 0xf8, 0x96, 0x0d, 0xba,
-	0x8f, 0x7c, 0x8b, 0x8a, 0xce, 0xd3, 0xd3, 0x41, 0x83, 0x0a, 0x1b, 0xef, 0x3a, 0x78, 0x03, 0xa4,
-	0x69, 0xcf, 0x75, 0x91, 0x7f, 0x28, 0x5a, 0x8e, 0x3f, 0x79, 0x83, 0x19, 0x94, 0x1f, 0xc5, 0xb6,
-	0xf4, 0x46, 0x07, 0xd1, 0x60, 0x05, 0x3c, 0x07, 0x16, 0xd4, 0x27, 0x9f, 0xc5, 0xc9, 0x7d, 0x3d,
-	0x23, 0x3a, 0x7b, 0x5e, 0x19, 0xef, 0x70, 0x1b, 0xfc, 0x10, 0x9c, 0x74, 0xdc, 0xee, 0x1e, 0x76,
-	0xb1, 0x27, 0x27, 0x69, 0x1d, 0x88, 0x40, 0xcb, 0x91, 0x40, 0xb7, 0x87, 0x00, 0xd1, 0x58, 0x23,
-	0x6b, 0xeb, 0x65, 0xf1, 0xd4, 0x8a, 0x43, 0xe7, 0xb9, 0x5f, 0x4e, 0xcc, 0x3d, 0xe7, 0x5d, 0xca,
-	0x89, 0x19, 0x82, 0x7f, 0x06, 0x19, 0xae, 0xfd, 0x93, 0x05, 0xa9, 0x26, 0xb5, 0xe1, 0x67, 0x60,
-	0x7e, 0x68, 0x7e, 0xcf, 0x47, 0xa8, 0x8c, 0x0c, 0xc9, 0xf9, 0xd2, 0x78, 0x5f, 0x58, 0x39, 0x97,
-	0x1e, 0xfe, 0xfa, 0xf7, 0x57, 0x27, 0xd6, 0xeb, 0x5a, 0xa5, 0xb4, 0x66, 0x84, 0x8c, 0x14, 0x1f,
-	0x76, 0x60, 0xf4, 0xc4, 0x22, 0x53, 0xce, 0xef, 0x70, 0x0f, 0xcc, 0x85, 0xa3, 0xf6, 0xd2, 0xf0,
-	0xee, 0x81, 0x3d, 0x5f, 0x48, 0xb6, 0x87, 0x11, 0xcb, 0x22, 0x62, 0x89, 0x47, 0x5c, 0x49, 0x8a,
-	0x48, 0x31, 0x93, 0x53, 0x2c, 0x7c, 0xa4, 0x81, 0x5c, 0x7c, 0x30, 0x5e, 0x1d, 0xde, 0x3f, 0x06,
-	0xc8, 0x5f, 0x98, 0x00, 0x08, 0x99, 0x5c, 0x16, 0x4c, 0x2e, 0x72, 0x26, 0xeb, 0x49, 0x4c, 0x98,
-	0x5a, 0x29, 0xe9, 0x88, 0xe0, 0x07, 0x20, 0x1b, 0x9d, 0x69, 0x97, 0x87, 0x43, 0x45, 0x5c, 0xf9,
-	0xb5, 0xb1, 0xae, 0x30, 0xfe, 0x45, 0x11, 0xff, 0x3c, 0x8f, 0x5f, 0x4c, 0x8a, 0x2f, 0x2f, 0x31,
-	0x39, 0xc6, 0xf1, 0xc4, 0x0f, 0x0d, 0x95, 0x23, 0x89, 0x8f, 0xfa, 0x46, 0x13, 0x9f, 0x38, 0xab,
-	0x4d, 0x4a, 0xbc, 0x2f, 0x16, 0x05, 0xd1, 0xbf, 0xd4, 0x40, 0x2e, 0x3e, 0xd6, 0x8d, 0xa4, 0x22,
-	0x06, 0x18, 0x4d, 0xc5, 0xf8, 0xc9, 0xaa, 0x26, 0xd8, 0x5c, 0xe2, 0x6c, 0x2e, 0x24, 0xb1, 0x41,
-	0x96, 0x65, 0x32, 0xb9, 0xd4, 0x54, 0x53, 0x10, 0xfc, 0x5a, 0x03, 0x8b, 0x89, 0xa3, 0x58, 0x4c,
-	0x7e, 0x1c, 0x93, 0xaf, 0x4c, 0xc6, 0x84, 0xe4, 0x36, 0x05, 0x39, 0x83, 0x93, 0xab, 0x24, 0x1f,
-	0x15, 0x5f, 0x1c, 0xe3, 0xf7, 0x9d, 0x06, 0xf4, 0xb1, 0x13, 0xd4, 0xfa, 0x68, 0xfc, 0x64, 0x5c,
-	0xbe, 0x7a, 0x3c, 0x5c, 0xc8, 0xf5, 0xba, 0xe0, 0x7a, 0x85, 0x73, 0xad, 0x26, 0x73, 0x95, 0x1b,
-	0x98, 0xb1, 0xeb, 0x59, 0x9c, 0x67, 0xe2, 0x4c, 0x30, 0x72, 0x9e, 0x49, 0x98, 0xd1, 0xf3, 0x3c,
-	0xea, 0x7d, 0x9e, 0x78, 0x9e, 0x28, 0x58, 0x6c, 0xf6, 0xc5, 0x6a, 0x53, 0x3e, 0x54, 0xbc, 0x06,
-	0xe3, 0x0f, 0xf7, 0x6a, 0x52, 0xad, 0x47, 0x99, 0x5d, 0x98, 0x00, 0x38, 0x76, 0x0d, 0xaa, 0x8e,
-	0x18, 0xe2, 0xf4, 0x09, 0x98, 0x16, 0x8f, 0x2e, 0x1c, 0x0e, 0xc2, 0x6d, 0xf9, 0x7c, 0xdc, 0x16,
-	0xc6, 0x3a, 0x27, 0x62, 0xad, 0xf0, 0x58, 0x7a, 0x52, 0xac, 0x3e, 0xdf, 0x60, 0xe6, 0x73, 0xfe,
-	0x8e, 0x6c, 0xdd, 0x7e, 0xfa, 0xbc, 0xa0, 0x3d, 0x7b, 0x5e, 0xd0, 0xfe, 0x7a, 0x5e, 0xd0, 0x1e,
-	0xbd, 0x28, 0x4c, 0x3d, 0x7b, 0x51, 0x98, 0xfa, 0xed, 0x45, 0x61, 0xea, 0x63, 0xc3, 0x76, 0x58,
-	0xa7, 0xb7, 0x5b, 0x6d, 0x13, 0x37, 0xdc, 0x64, 0x83, 0x5a, 0x0f, 0x8c, 0xf8, 0xd3, 0xc2, 0x5f,
-	0x75, 0xba, 0x3b, 0x2b, 0xfe, 0x11, 0x74, 0xe5, 0xdf, 0x00, 0x00, 0x00, 0xff, 0xff, 0x1c, 0xbd,
-	0x8c, 0xc2, 0xea, 0x12, 0x00, 0x00,
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xdc, 0x58, 0xcf, 0x6f, 0x1b, 0xc5,
+	0x17, 0xcf, 0xc6, 0x49, 0x1c, 0x4f, 0xd2, 0x7c, 0x9b, 0xfd, 0x06, 0x77, 0x63, 0x5a, 0xc7, 0x71,
+	0xda, 0xd4, 0x24, 0xa9, 0x97, 0xb8, 0x4d, 0xa1, 0x2e, 0x42, 0x38, 0x42, 0x42, 0x95, 0xb0, 0xa8,
+	0x9c, 0xd2, 0x03, 0x1c, 0xac, 0x8d, 0x77, 0xb2, 0x59, 0x35, 0xbb, 0x63, 0xed, 0x8c, 0x9d, 0x04,
+	0x71, 0x40, 0x3d, 0x72, 0x2a, 0xe2, 0xc0, 0x01, 0x71, 0x44, 0x70, 0xa9, 0xd4, 0x43, 0xe1, 0x04,
+	0x27, 0x2e, 0x3d, 0x70, 0xa8, 0xe0, 0xc2, 0x01, 0x01, 0x6a, 0x91, 0xfa, 0x6f, 0xa0, 0xf9, 0xb1,
+	0xe3, 0xb5, 0x77, 0xfc, 0x83, 0x48, 0x14, 0x89, 0x4b, 0xb4, 0x7e, 0xef, 0xcd, 0xfb, 0x7c, 0x3e,
+	0x6f, 0x7e, 0xbd, 0x09, 0xd0, 0x6d, 0x17, 0x93, 0x00, 0x99, 0xed, 0x92, 0x49, 0x8e, 0x8a, 0xcd,
+	0x00, 0x11, 0xa4, 0xa7, 0xb8, 0xad, 0xd8, 0x2e, 0x65, 0xd2, 0x56, 0xa3, 0x01, 0x31, 0x36, 0xdb,
+	0x9b, 0x26, 0xff, 0xe2, 0x21, 0x99, 0x79, 0xcb, 0x73, 0x7d, 0x64, 0xb2, 0xbf, 0xc2, 0x74, 0xa6,
+	0x81, 0xb0, 0x87, 0xb0, 0xe9, 0x61, 0x87, 0x86, 0x7b, 0xd8, 0x11, 0x8e, 0x45, 0xee, 0xa8, 0xb3,
+	0x5f, 0x26, 0xff, 0x21, 0x5c, 0xe9, 0x0e, 0x7a, 0xd3, 0x0a, 0x2c, 0x2f, 0xb4, 0x2f, 0x74, 0xec,
+	0x6d, 0x44, 0x60, 0x68, 0x75, 0x90, 0x83, 0x78, 0x16, 0xfa, 0x25, 0xac, 0x67, 0x1d, 0x84, 0x9c,
+	0x03, 0x68, 0x5a, 0x4d, 0xd7, 0xb4, 0x7c, 0x1f, 0x11, 0x8b, 0xb8, 0xc8, 0x17, 0x99, 0xf2, 0xdf,
+	0x68, 0xe0, 0x7f, 0x55, 0xec, 0xbc, 0xdb, 0xb4, 0x2d, 0x02, 0x6f, 0x32, 0x0c, 0xfd, 0x2a, 0x48,
+	0x59, 0x2d, 0xb2, 0x8f, 0x02, 0x97, 0x1c, 0x1b, 0x5a, 0x4e, 0x2b, 0xa4, 0xb6, 0x8d, 0x9f, 0x1e,
+	0x5e, 0x5a, 0x10, 0xd4, 0x2a, 0xb6, 0x1d, 0x40, 0x8c, 0x77, 0x48, 0xe0, 0xfa, 0x4e, 0xad, 0x13,
+	0xaa, 0x5f, 0x01, 0x53, 0x9c, 0xa5, 0x31, 0x9e, 0xd3, 0x0a, 0x33, 0xa5, 0xf9, 0xa2, 0x2c, 0x54,
+	0x91, 0xa7, 0xde, 0x4e, 0x3d, 0xfa, 0x6d, 0x69, 0xec, 0xeb, 0x67, 0x0f, 0xd6, 0xb4, 0x9a, 0x88,
+	0x2d, 0x5f, 0xb9, 0xfb, 0xec, 0xc1, 0x5a, 0x27, 0xcb, 0xc7, 0xcf, 0x1e, 0xac, 0x2d, 0xfb, 0xc8,
+	0x86, 0x07, 0xd6, 0x2e, 0x36, 0x8f, 0x4c, 0xa1, 0xb4, 0x87, 0x63, 0x7e, 0x11, 0x9c, 0xe9, 0x31,
+	0xd5, 0x20, 0x6e, 0x22, 0x1f, 0xc3, 0xfc, 0x57, 0x1a, 0x98, 0xa9, 0x62, 0x67, 0x07, 0x92, 0x77,
+	0x0e, 0x7d, 0x18, 0x9c, 0x58, 0x4e, 0x11, 0x4c, 0x22, 0x9a, 0x80, 0xa9, 0x19, 0x34, 0x86, 0x87,
+	0x95, 0x5f, 0x8e, 0x0b, 0x39, 0xa7, 0x14, 0x12, 0x32, 0xcb, 0xbf, 0x00, 0xfe, 0x1f, 0xf9, 0x29,
+	0x05, 0x3c, 0xd4, 0xc0, 0x42, 0x15, 0x3b, 0xb7, 0x02, 0xcb, 0xc7, 0x7b, 0x30, 0x60, 0x4e, 0xbc,
+	0xef, 0x36, 0x3b, 0x8c, 0xb4, 0x91, 0x18, 0xe9, 0x5b, 0x20, 0xe5, 0xc3, 0xc3, 0xfa, 0x68, 0x2a,
+	0xa6, 0x7d, 0x78, 0xc8, 0xa0, 0xca, 0x5b, 0x54, 0x08, 0x4f, 0x41, 0x45, 0xac, 0x2a, 0x45, 0xc4,
+	0xd8, 0xe5, 0xb3, 0xe0, 0xac, 0xca, 0x2e, 0x65, 0xfd, 0xaa, 0x81, 0xb9, 0x2a, 0x76, 0xde, 0x0a,
+	0x2c, 0x9f, 0x54, 0xd8, 0x66, 0xf9, 0xdb, 0x82, 0x4a, 0x20, 0xe9, 0xd0, 0xe1, 0x10, 0x0e, 0x95,
+	0x13, 0x06, 0xea, 0x5b, 0x60, 0x8a, 0x7d, 0x62, 0x23, 0x91, 0x4b, 0x14, 0x66, 0x4a, 0x67, 0x8a,
+	0x62, 0xa7, 0xb6, 0x37, 0x8b, 0x95, 0x06, 0xdd, 0x0b, 0x3b, 0x0d, 0xd4, 0x84, 0x78, 0x7b, 0x82,
+	0xae, 0xcd, 0x9a, 0x08, 0x2e, 0x9b, 0xdd, 0x45, 0xc8, 0x29, 0x8b, 0x10, 0xd1, 0x92, 0x37, 0x40,
+	0xba, 0xdb, 0x22, 0x85, 0xff, 0xce, 0xf7, 0x58, 0x0d, 0xb6, 0xd1, 0x1d, 0xf8, 0x1c, 0x95, 0x5f,
+	0x05, 0x49, 0x8b, 0x09, 0x0c, 0xa5, 0xa7, 0xd5, 0xd2, 0x85, 0xf2, 0x30, 0x98, 0x2f, 0xe4, 0x8e,
+	0x74, 0xf5, 0x6e, 0x8c, 0xaa, 0x11, 0xbb, 0x31, 0x6a, 0x92, 0xe2, 0xbf, 0xe7, 0x8b, 0xb9, 0x62,
+	0xdb, 0xb7, 0x82, 0x16, 0x26, 0xd0, 0xae, 0x42, 0x6f, 0x17, 0x06, 0x27, 0x3f, 0x65, 0x4a, 0x20,
+	0xe9, 0xf1, 0x14, 0xc6, 0x78, 0x2e, 0x31, 0xb8, 0x12, 0x22, 0xb0, 0x7c, 0x2d, 0xbe, 0x35, 0xd5,
+	0xab, 0x3a, 0x46, 0x53, 0xac, 0xea, 0x98, 0x5d, 0xea, 0xfb, 0x41, 0x13, 0xda, 0x3d, 0xd4, 0x86,
+	0xff, 0xa2, 0xc4, 0xd7, 0xe2, 0x12, 0x5f, 0xea, 0x33, 0x71, 0x71, 0xa6, 0xf9, 0x65, 0xb0, 0xd4,
+	0xc7, 0x25, 0x85, 0x7e, 0x3e, 0x0e, 0x5e, 0x64, 0x31, 0x8e, 0x8b, 0x09, 0x0c, 0x2a, 0x07, 0x0e,
+	0x05, 0xda, 0xf7, 0x6e, 0xc3, 0x00, 0xbb, 0xc8, 0x3f, 0xb1, 0x58, 0x03, 0x24, 0xdb, 0x3c, 0x05,
+	0x5b, 0xd9, 0xa7, 0x6a, 0xe1, 0x4f, 0x7d, 0x05, 0x9c, 0x82, 0x7b, 0x7b, 0xb0, 0x41, 0xdc, 0x36,
+	0xac, 0xdb, 0xd6, 0xb1, 0x91, 0xa0, 0x59, 0x6b, 0xb3, 0xd2, 0xf8, 0xa6, 0x75, 0xac, 0x9f, 0x05,
+	0xa9, 0x66, 0x00, 0x1b, 0x2e, 0x4b, 0x30, 0xc1, 0x12, 0x74, 0x0c, 0xfa, 0x05, 0x30, 0xb7, 0x87,
+	0x02, 0xcf, 0x22, 0xf5, 0x10, 0x63, 0x92, 0x85, 0x9c, 0xe2, 0x56, 0xc1, 0xbd, 0xfc, 0x46, 0xbc,
+	0x78, 0x97, 0xfa, 0x14, 0x4f, 0xad, 0x3e, 0x7f, 0x01, 0xac, 0x0c, 0x70, 0xcb, 0x22, 0x7e, 0x36,
+	0x0e, 0x16, 0xe5, 0xbd, 0xf5, 0x9f, 0x2a, 0xe1, 0xeb, 0xf1, 0x12, 0xae, 0x0f, 0xb8, 0xc6, 0x63,
+	0x05, 0x5c, 0x01, 0xcb, 0x7d, 0x9d, 0xb2, 0x7c, 0xf7, 0x35, 0x56, 0x3e, 0xbe, 0x4e, 0xff, 0xf9,
+	0xf2, 0x8d, 0x2e, 0x4a, 0xcd, 0x48, 0x88, 0x52, 0x3b, 0xa5, 0xa8, 0xef, 0xf8, 0x09, 0x52, 0xe1,
+	0x28, 0x1f, 0xc0, 0xdb, 0x88, 0xb8, 0xbe, 0x53, 0x71, 0xa0, 0x4f, 0xf4, 0x2b, 0x60, 0x1a, 0x35,
+	0x61, 0x60, 0x11, 0x34, 0xfc, 0xa6, 0x90, 0x91, 0xf4, 0x72, 0xb1, 0xe8, 0xf0, 0xe1, 0x9d, 0x0b,
+	0x0b, 0x2b, 0x5f, 0xa7, 0x32, 0xe5, 0xf0, 0xfe, 0x47, 0x87, 0x8a, 0xa2, 0x38, 0x3a, 0x54, 0x2e,
+	0xa9, 0xf0, 0x5b, 0x7e, 0x07, 0xf0, 0xfb, 0xe1, 0xf9, 0xcb, 0x7b, 0x35, 0x26, 0x6f, 0x75, 0xc0,
+	0x95, 0x16, 0xd5, 0xc6, 0x0f, 0xff, 0x98, 0x5d, 0x0a, 0xfb, 0x31, 0x01, 0x92, 0x55, 0xec, 0xdc,
+	0x46, 0x04, 0x76, 0x58, 0x69, 0x23, 0xb1, 0xd2, 0xd7, 0xc1, 0x3c, 0x83, 0x76, 0x77, 0x5b, 0xf4,
+	0xda, 0xad, 0x93, 0xe3, 0xa6, 0xb8, 0xdb, 0x6b, 0xa7, 0xa3, 0x8e, 0x5b, 0xc7, 0x4d, 0xa8, 0x9f,
+	0x06, 0x89, 0xce, 0xee, 0xa5, 0x9f, 0xfa, 0x02, 0x98, 0x0c, 0x50, 0xcb, 0xb7, 0xc5, 0x86, 0xe5,
+	0x3f, 0x68, 0x52, 0x2b, 0x5c, 0x67, 0x3d, 0xfb, 0xf5, 0xb4, 0xd5, 0xbb, 0x5f, 0x74, 0x30, 0x11,
+	0x20, 0x44, 0x8c, 0xa9, 0x9c, 0x56, 0x98, 0xad, 0xb1, 0x6f, 0x7d, 0x19, 0xcc, 0x06, 0xf0, 0xd0,
+	0x0a, 0x6c, 0x5c, 0x67, 0xbe, 0x24, 0xf3, 0xcd, 0x08, 0x5b, 0x8d, 0x86, 0x5c, 0x07, 0x49, 0xdc,
+	0xf2, 0x3c, 0x2b, 0x38, 0x36, 0xa6, 0x59, 0x9f, 0x9f, 0x8e, 0xf4, 0xf9, 0xb4, 0x14, 0x3b, 0xdc,
+	0x1b, 0x6d, 0xf6, 0xc3, 0x11, 0xf4, 0x40, 0x12, 0x9f, 0xf4, 0xbd, 0x83, 0xf6, 0x8c, 0x54, 0x2e,
+	0x51, 0x98, 0xad, 0xcd, 0x0a, 0xe3, 0x4d, 0x6a, 0xd3, 0xdf, 0x06, 0x73, 0xae, 0xd7, 0x3c, 0x80,
+	0x1e, 0xf4, 0xf9, 0x6b, 0xc5, 0x00, 0x0c, 0x68, 0x31, 0x02, 0x74, 0xa3, 0x2b, 0x20, 0x8a, 0xd5,
+	0x33, 0xb6, 0x5c, 0x60, 0xed, 0x0c, 0x2b, 0x3a, 0x9d, 0xfb, 0x45, 0xe5, 0xdc, 0x53, 0xde, 0xf9,
+	0x79, 0xd6, 0xa7, 0xd1, 0xcf, 0x70, 0x86, 0x4b, 0x8f, 0xe6, 0x40, 0xa2, 0x8a, 0x1d, 0xfd, 0x43,
+	0x30, 0xdb, 0xf5, 0x46, 0xca, 0x44, 0xa8, 0xf4, 0x3c, 0x44, 0x32, 0xf9, 0xfe, 0x3e, 0xb9, 0x72,
+	0x36, 0xee, 0xfe, 0xfc, 0xe7, 0xa7, 0xe3, 0xab, 0x65, 0x6d, 0x2d, 0xbf, 0x6c, 0x4a, 0x46, 0x82,
+	0x0f, 0x39, 0x32, 0x5b, 0x6c, 0x50, 0x9d, 0xbf, 0x91, 0xf4, 0x03, 0x30, 0x2d, 0x9f, 0x33, 0xe9,
+	0xee, 0xec, 0xa1, 0x3d, 0x93, 0x55, 0xdb, 0x25, 0x62, 0x81, 0x21, 0xe6, 0x29, 0xe2, 0x39, 0x15,
+	0x22, 0x86, 0x84, 0xbf, 0x14, 0xf4, 0x7b, 0x1a, 0x98, 0x8f, 0x3f, 0x3e, 0x96, 0xba, 0xf3, 0xc7,
+	0x02, 0x32, 0x17, 0x87, 0x04, 0x48, 0x26, 0x9b, 0x8c, 0xc9, 0x3a, 0x65, 0xb2, 0xaa, 0x62, 0x42,
+	0xc4, 0x48, 0x4e, 0x87, 0x81, 0x1f, 0x81, 0x99, 0xe8, 0xbb, 0x61, 0xb1, 0x1b, 0x2a, 0xe2, 0xca,
+	0x2c, 0xf7, 0x75, 0x49, 0xfc, 0x75, 0x86, 0x7f, 0x81, 0xe2, 0xe7, 0x54, 0xf8, 0xac, 0x7f, 0xae,
+	0xf3, 0x56, 0x99, 0x4e, 0x7c, 0x57, 0xe3, 0xde, 0x33, 0xf1, 0x51, 0x5f, 0xef, 0xc4, 0x2b, 0xfb,
+	0xe1, 0x61, 0x13, 0x1f, 0xb0, 0x41, 0x21, 0xfa, 0x27, 0x1a, 0x98, 0x8f, 0xb7, 0xce, 0x3d, 0x53,
+	0x11, 0x0b, 0xe8, 0x9d, 0x8a, 0xfe, 0xdd, 0x6b, 0x89, 0xb1, 0xd9, 0xa0, 0x6c, 0x2e, 0xaa, 0xd8,
+	0x58, 0xb6, 0x5d, 0x27, 0x7c, 0x68, 0x5d, 0x74, 0x9a, 0xfa, 0x17, 0x1a, 0x58, 0x50, 0xb6, 0xbb,
+	0x31, 0xf9, 0xf1, 0x98, 0xcc, 0xda, 0xf0, 0x18, 0x49, 0x6e, 0x8b, 0x91, 0x33, 0x29, 0xb9, 0x35,
+	0x75, 0xa9, 0xe8, 0xe0, 0x18, 0xbf, 0xfb, 0x1a, 0x30, 0xfa, 0x76, 0xa9, 0xab, 0xbd, 0xf8, 0xea,
+	0xb8, 0x4c, 0x71, 0xb4, 0x38, 0xc9, 0xf5, 0x1a, 0xe3, 0x7a, 0x99, 0x72, 0x2d, 0xaa, 0xb9, 0xf2,
+	0x04, 0xf5, 0xd8, 0xf1, 0xac, 0x7f, 0xa9, 0x81, 0x74, 0x9f, 0x86, 0xf0, 0xbc, 0xea, 0x24, 0x89,
+	0x71, 0xdd, 0x18, 0x25, 0x4a, 0x32, 0x7d, 0x85, 0x31, 0xdd, 0xa4, 0x4c, 0x37, 0x06, 0x9c, 0x3c,
+	0x6a, 0x9e, 0x7d, 0x3a, 0xaf, 0xf3, 0xaa, 0x59, 0x1d, 0xc6, 0x73, 0x48, 0x5b, 0x34, 0x8c, 0xa7,
+	0x98, 0xfd, 0x38, 0x4f, 0xba, 0x3e, 0x95, 0xcd, 0x54, 0xcf, 0xfa, 0x54, 0xc5, 0xf4, 0xae, 0xcf,
+	0x81, 0x6d, 0xcd, 0xb0, 0xf5, 0x69, 0x85, 0x83, 0xeb, 0x6d, 0x36, 0xba, 0xce, 0x2f, 0x7e, 0xba,
+	0xa7, 0xe3, 0xad, 0xd0, 0x92, 0xea, 0xec, 0x88, 0x32, 0xbb, 0x38, 0x24, 0x60, 0xe4, 0x3d, 0x2d,
+	0x4e, 0x98, 0x2e, 0x4e, 0xef, 0x83, 0x09, 0xd6, 0xc4, 0xe8, 0xdd, 0x20, 0xd4, 0x96, 0xc9, 0xc4,
+	0x6d, 0x12, 0x6b, 0x85, 0x61, 0x9d, 0xa3, 0x58, 0x86, 0x0a, 0xab, 0x4d, 0x13, 0x4c, 0x7e, 0x44,
+	0xef, 0xe5, 0xed, 0x1b, 0x8f, 0x9e, 0x64, 0xb5, 0xc7, 0x4f, 0xb2, 0xda, 0x1f, 0x4f, 0xb2, 0xda,
+	0xbd, 0xa7, 0xd9, 0xb1, 0xc7, 0x4f, 0xb3, 0x63, 0xbf, 0x3c, 0xcd, 0x8e, 0xbd, 0x67, 0x3a, 0x2e,
+	0xd9, 0x6f, 0xed, 0x16, 0x1b, 0xc8, 0x93, 0x49, 0x2e, 0x61, 0xfb, 0x8e, 0x19, 0xbf, 0xaa, 0x69,
+	0x97, 0x84, 0x77, 0xa7, 0xd8, 0x3f, 0x2f, 0x2f, 0xff, 0x15, 0x00, 0x00, 0xff, 0xff, 0x39, 0xfc,
+	0x99, 0x01, 0x9e, 0x15, 0x00, 0x00,
 }
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -1382,22 +1557,39 @@ type MsgClient interface {
 	// Signer must be the module authority. Removing one that is not a member
 	// fails. Applies at the next tally.
 	RemoveTrustedMembers(ctx context.Context, in *MsgRemoveTrustedMembers, opts ...grpc.CallOption) (*MsgRemoveTrustedMembersResponse, error)
-	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
-	// module authority (D-82, D-83).
+	// RegisterAlgorithmVersion records an algorithm version: a number above
+	// every registered one, an effective date on or after the date of the
+	// block and after the previous version's, a precision and a tree format
+	// version the code supports (D-82, D-83, D-147). Signer must be the module
+	// authority.
 	RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error)
+	// UpdateAlgorithmVersion changes the effective date, precision and tree
+	// format version of a version that has not taken effect: its effective
+	// date is on or after the date of the block. Signer must be the module
+	// authority.
+	UpdateAlgorithmVersion(ctx context.Context, in *MsgUpdateAlgorithmVersion, opts ...grpc.CallOption) (*MsgUpdateAlgorithmVersionResponse, error)
+	// RemoveAlgorithmVersion removes the latest version, if it has not taken
+	// effect; the version before it carries on. Signer must be the module
+	// authority.
+	RemoveAlgorithmVersion(ctx context.Context, in *MsgRemoveAlgorithmVersion, opts ...grpc.CallOption) (*MsgRemoveAlgorithmVersionResponse, error)
 	// AuthorizeVotingAgent authorises one of the operator's own active nodes to
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
-	// its own operator account. It pays a fee (Q-25).
+	// its own operator account. It counts against the operator's
+	// voting.agents.max_changes_per_day whether or not it pays a fee (D-142).
+	// A network may make it fee-exempt (D-143); nodelabsd does not.
 	AuthorizeVotingAgent(ctx context.Context, in *MsgAuthorizeVotingAgent, opts ...grpc.CallOption) (*MsgAuthorizeVotingAgentResponse, error)
-	// RevokeVotingAgent disables the operator's active grant for a node. A
-	// vote already cast under the grant is kept, but counts at a tally only
-	// while its grant is ACTIVE and its node an active node of the operator,
-	// so it no longer counts. Signer is the operator. It pays a fee (Q-25).
+	// RevokeVotingAgent deletes the operator's grant to an agent. A vote the
+	// agent already cast is kept, but counts at a tally only while its agent
+	// holds a grant from the operator made no later than the vote (P-20), so
+	// it no longer counts, even if the agent is authorised again. Signer is
+	// the operator. It counts against voting.agents.max_changes_per_day as
+	// authorising does.
 	RevokeVotingAgent(ctx context.Context, in *MsgRevokeVotingAgent, opts ...grpc.CallOption) (*MsgRevokeVotingAgentResponse, error)
 	// Vote records the operator's vote for a root, sent by one of its voting
 	// agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction
-	// may carry one vote, and its admission check counts the agent's
-	// allowance for the distribution and round (D-20).
+	// may carry one vote, counted against the agent's allowance for the
+	// distribution and round (D-20) at admission. A paid transaction may carry
+	// several, each counted in the handler (D-142, P-15).
 	Vote(ctx context.Context, in *MsgVote, opts ...grpc.CallOption) (*MsgVoteResponse, error)
 }
 
@@ -1481,6 +1673,24 @@ func (c *msgClient) RegisterAlgorithmVersion(ctx context.Context, in *MsgRegiste
 	return out, nil
 }
 
+func (c *msgClient) UpdateAlgorithmVersion(ctx context.Context, in *MsgUpdateAlgorithmVersion, opts ...grpc.CallOption) (*MsgUpdateAlgorithmVersionResponse, error) {
+	out := new(MsgUpdateAlgorithmVersionResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Msg/UpdateAlgorithmVersion", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) RemoveAlgorithmVersion(ctx context.Context, in *MsgRemoveAlgorithmVersion, opts ...grpc.CallOption) (*MsgRemoveAlgorithmVersionResponse, error) {
+	out := new(MsgRemoveAlgorithmVersionResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Msg/RemoveAlgorithmVersion", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *msgClient) AuthorizeVotingAgent(ctx context.Context, in *MsgAuthorizeVotingAgent, opts ...grpc.CallOption) (*MsgAuthorizeVotingAgentResponse, error) {
 	out := new(MsgAuthorizeVotingAgentResponse)
 	err := c.cc.Invoke(ctx, "/distro.v2.Msg/AuthorizeVotingAgent", in, out, opts...)
@@ -1535,22 +1745,39 @@ type MsgServer interface {
 	// Signer must be the module authority. Removing one that is not a member
 	// fails. Applies at the next tally.
 	RemoveTrustedMembers(context.Context, *MsgRemoveTrustedMembers) (*MsgRemoveTrustedMembersResponse, error)
-	// RegisterAlgorithmVersion records an algorithm version. Signer must be the
-	// module authority (D-82, D-83).
+	// RegisterAlgorithmVersion records an algorithm version: a number above
+	// every registered one, an effective date on or after the date of the
+	// block and after the previous version's, a precision and a tree format
+	// version the code supports (D-82, D-83, D-147). Signer must be the module
+	// authority.
 	RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error)
+	// UpdateAlgorithmVersion changes the effective date, precision and tree
+	// format version of a version that has not taken effect: its effective
+	// date is on or after the date of the block. Signer must be the module
+	// authority.
+	UpdateAlgorithmVersion(context.Context, *MsgUpdateAlgorithmVersion) (*MsgUpdateAlgorithmVersionResponse, error)
+	// RemoveAlgorithmVersion removes the latest version, if it has not taken
+	// effect; the version before it carries on. Signer must be the module
+	// authority.
+	RemoveAlgorithmVersion(context.Context, *MsgRemoveAlgorithmVersion) (*MsgRemoveAlgorithmVersionResponse, error)
 	// AuthorizeVotingAgent authorises one of the operator's own active nodes to
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
-	// its own operator account. It pays a fee (Q-25).
+	// its own operator account. It counts against the operator's
+	// voting.agents.max_changes_per_day whether or not it pays a fee (D-142).
+	// A network may make it fee-exempt (D-143); nodelabsd does not.
 	AuthorizeVotingAgent(context.Context, *MsgAuthorizeVotingAgent) (*MsgAuthorizeVotingAgentResponse, error)
-	// RevokeVotingAgent disables the operator's active grant for a node. A
-	// vote already cast under the grant is kept, but counts at a tally only
-	// while its grant is ACTIVE and its node an active node of the operator,
-	// so it no longer counts. Signer is the operator. It pays a fee (Q-25).
+	// RevokeVotingAgent deletes the operator's grant to an agent. A vote the
+	// agent already cast is kept, but counts at a tally only while its agent
+	// holds a grant from the operator made no later than the vote (P-20), so
+	// it no longer counts, even if the agent is authorised again. Signer is
+	// the operator. It counts against voting.agents.max_changes_per_day as
+	// authorising does.
 	RevokeVotingAgent(context.Context, *MsgRevokeVotingAgent) (*MsgRevokeVotingAgentResponse, error)
 	// Vote records the operator's vote for a root, sent by one of its voting
 	// agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction
-	// may carry one vote, and its admission check counts the agent's
-	// allowance for the distribution and round (D-20).
+	// may carry one vote, counted against the agent's allowance for the
+	// distribution and round (D-20) at admission. A paid transaction may carry
+	// several, each counted in the handler (D-142, P-15).
 	Vote(context.Context, *MsgVote) (*MsgVoteResponse, error)
 }
 
@@ -1581,6 +1808,12 @@ func (*UnimplementedMsgServer) RemoveTrustedMembers(ctx context.Context, req *Ms
 }
 func (*UnimplementedMsgServer) RegisterAlgorithmVersion(ctx context.Context, req *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RegisterAlgorithmVersion not implemented")
+}
+func (*UnimplementedMsgServer) UpdateAlgorithmVersion(ctx context.Context, req *MsgUpdateAlgorithmVersion) (*MsgUpdateAlgorithmVersionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateAlgorithmVersion not implemented")
+}
+func (*UnimplementedMsgServer) RemoveAlgorithmVersion(ctx context.Context, req *MsgRemoveAlgorithmVersion) (*MsgRemoveAlgorithmVersionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveAlgorithmVersion not implemented")
 }
 func (*UnimplementedMsgServer) AuthorizeVotingAgent(ctx context.Context, req *MsgAuthorizeVotingAgent) (*MsgAuthorizeVotingAgentResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AuthorizeVotingAgent not implemented")
@@ -1740,6 +1973,42 @@ func _Msg_RegisterAlgorithmVersion_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_UpdateAlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgUpdateAlgorithmVersion)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).UpdateAlgorithmVersion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Msg/UpdateAlgorithmVersion",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).UpdateAlgorithmVersion(ctx, req.(*MsgUpdateAlgorithmVersion))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_RemoveAlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgRemoveAlgorithmVersion)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).RemoveAlgorithmVersion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/distro.v2.Msg/RemoveAlgorithmVersion",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).RemoveAlgorithmVersion(ctx, req.(*MsgRemoveAlgorithmVersion))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Msg_AuthorizeVotingAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(MsgAuthorizeVotingAgent)
 	if err := dec(in); err != nil {
@@ -1829,6 +2098,14 @@ var _Msg_serviceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RegisterAlgorithmVersion",
 			Handler:    _Msg_RegisterAlgorithmVersion_Handler,
+		},
+		{
+			MethodName: "UpdateAlgorithmVersion",
+			Handler:    _Msg_UpdateAlgorithmVersion_Handler,
+		},
+		{
+			MethodName: "RemoveAlgorithmVersion",
+			Handler:    _Msg_RemoveAlgorithmVersion_Handler,
 		},
 		{
 			MethodName: "AuthorizeVotingAgent",
@@ -2322,52 +2599,20 @@ func (m *MsgRegisterAlgorithmVersion) MarshalToSizedBuffer(dAtA []byte) (int, er
 	_ = i
 	var l int
 	_ = l
-	if len(m.ActivationDay) > 0 {
-		i -= len(m.ActivationDay)
-		copy(dAtA[i:], m.ActivationDay)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.ActivationDay)))
+	if m.FormatVersion != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.FormatVersion))
 		i--
-		dAtA[i] = 0x4a
+		dAtA[i] = 0x28
 	}
 	if m.Precision != 0 {
 		i = encodeVarintTx(dAtA, i, uint64(m.Precision))
 		i--
-		dAtA[i] = 0x40
+		dAtA[i] = 0x20
 	}
-	if len(m.TestVectorRoots) > 0 {
-		for iNdEx := len(m.TestVectorRoots) - 1; iNdEx >= 0; iNdEx-- {
-			i -= len(m.TestVectorRoots[iNdEx])
-			copy(dAtA[i:], m.TestVectorRoots[iNdEx])
-			i = encodeVarintTx(dAtA, i, uint64(len(m.TestVectorRoots[iNdEx])))
-			i--
-			dAtA[i] = 0x3a
-		}
-	}
-	if len(m.ReleaseHash) > 0 {
-		i -= len(m.ReleaseHash)
-		copy(dAtA[i:], m.ReleaseHash)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.ReleaseHash)))
-		i--
-		dAtA[i] = 0x32
-	}
-	if len(m.ChangeHash) > 0 {
-		i -= len(m.ChangeHash)
-		copy(dAtA[i:], m.ChangeHash)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.ChangeHash)))
-		i--
-		dAtA[i] = 0x2a
-	}
-	if len(m.ChangeUri) > 0 {
-		i -= len(m.ChangeUri)
-		copy(dAtA[i:], m.ChangeUri)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.ChangeUri)))
-		i--
-		dAtA[i] = 0x22
-	}
-	if len(m.ChangeDescription) > 0 {
-		i -= len(m.ChangeDescription)
-		copy(dAtA[i:], m.ChangeDescription)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.ChangeDescription)))
+	if len(m.EffectiveDay) > 0 {
+		i -= len(m.EffectiveDay)
+		copy(dAtA[i:], m.EffectiveDay)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.EffectiveDay)))
 		i--
 		dAtA[i] = 0x1a
 	}
@@ -2409,6 +2654,139 @@ func (m *MsgRegisterAlgorithmVersionResponse) MarshalToSizedBuffer(dAtA []byte) 
 	return len(dAtA) - i, nil
 }
 
+func (m *MsgUpdateAlgorithmVersion) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgUpdateAlgorithmVersion) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgUpdateAlgorithmVersion) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.FormatVersion != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.FormatVersion))
+		i--
+		dAtA[i] = 0x28
+	}
+	if m.Precision != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.Precision))
+		i--
+		dAtA[i] = 0x20
+	}
+	if len(m.EffectiveDay) > 0 {
+		i -= len(m.EffectiveDay)
+		copy(dAtA[i:], m.EffectiveDay)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.EffectiveDay)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if m.Version != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.Version))
+		i--
+		dAtA[i] = 0x10
+	}
+	if len(m.Authority) > 0 {
+		i -= len(m.Authority)
+		copy(dAtA[i:], m.Authority)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.Authority)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgUpdateAlgorithmVersionResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgUpdateAlgorithmVersionResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgUpdateAlgorithmVersionResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgRemoveAlgorithmVersion) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgRemoveAlgorithmVersion) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgRemoveAlgorithmVersion) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Version != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.Version))
+		i--
+		dAtA[i] = 0x10
+	}
+	if len(m.Authority) > 0 {
+		i -= len(m.Authority)
+		copy(dAtA[i:], m.Authority)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.Authority)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgRemoveAlgorithmVersionResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgRemoveAlgorithmVersionResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgRemoveAlgorithmVersionResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	return len(dAtA) - i, nil
+}
+
 func (m *MsgAuthorizeVotingAgent) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
@@ -2429,10 +2807,10 @@ func (m *MsgAuthorizeVotingAgent) MarshalToSizedBuffer(dAtA []byte) (int, error)
 	_ = i
 	var l int
 	_ = l
-	if len(m.Node) > 0 {
-		i -= len(m.Node)
-		copy(dAtA[i:], m.Node)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Node)))
+	if len(m.Agent) > 0 {
+		i -= len(m.Agent)
+		copy(dAtA[i:], m.Agent)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.Agent)))
 		i--
 		dAtA[i] = 0x12
 	}
@@ -2466,11 +2844,6 @@ func (m *MsgAuthorizeVotingAgentResponse) MarshalToSizedBuffer(dAtA []byte) (int
 	_ = i
 	var l int
 	_ = l
-	if m.GrantId != 0 {
-		i = encodeVarintTx(dAtA, i, uint64(m.GrantId))
-		i--
-		dAtA[i] = 0x8
-	}
 	return len(dAtA) - i, nil
 }
 
@@ -2494,10 +2867,10 @@ func (m *MsgRevokeVotingAgent) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
-	if len(m.Node) > 0 {
-		i -= len(m.Node)
-		copy(dAtA[i:], m.Node)
-		i = encodeVarintTx(dAtA, i, uint64(len(m.Node)))
+	if len(m.Agent) > 0 {
+		i -= len(m.Agent)
+		copy(dAtA[i:], m.Agent)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.Agent)))
 		i--
 		dAtA[i] = 0x12
 	}
@@ -2874,39 +3247,80 @@ func (m *MsgRegisterAlgorithmVersion) Size() (n int) {
 	if m.Version != 0 {
 		n += 1 + sovTx(uint64(m.Version))
 	}
-	l = len(m.ChangeDescription)
+	l = len(m.EffectiveDay)
 	if l > 0 {
 		n += 1 + l + sovTx(uint64(l))
-	}
-	l = len(m.ChangeUri)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	l = len(m.ChangeHash)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	l = len(m.ReleaseHash)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
-	}
-	if len(m.TestVectorRoots) > 0 {
-		for _, b := range m.TestVectorRoots {
-			l = len(b)
-			n += 1 + l + sovTx(uint64(l))
-		}
 	}
 	if m.Precision != 0 {
 		n += 1 + sovTx(uint64(m.Precision))
 	}
-	l = len(m.ActivationDay)
-	if l > 0 {
-		n += 1 + l + sovTx(uint64(l))
+	if m.FormatVersion != 0 {
+		n += 1 + sovTx(uint64(m.FormatVersion))
 	}
 	return n
 }
 
 func (m *MsgRegisterAlgorithmVersionResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	return n
+}
+
+func (m *MsgUpdateAlgorithmVersion) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Authority)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.Version != 0 {
+		n += 1 + sovTx(uint64(m.Version))
+	}
+	l = len(m.EffectiveDay)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.Precision != 0 {
+		n += 1 + sovTx(uint64(m.Precision))
+	}
+	if m.FormatVersion != 0 {
+		n += 1 + sovTx(uint64(m.FormatVersion))
+	}
+	return n
+}
+
+func (m *MsgUpdateAlgorithmVersionResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	return n
+}
+
+func (m *MsgRemoveAlgorithmVersion) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Authority)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.Version != 0 {
+		n += 1 + sovTx(uint64(m.Version))
+	}
+	return n
+}
+
+func (m *MsgRemoveAlgorithmVersionResponse) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -2925,7 +3339,7 @@ func (m *MsgAuthorizeVotingAgent) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovTx(uint64(l))
 	}
-	l = len(m.Node)
+	l = len(m.Agent)
 	if l > 0 {
 		n += 1 + l + sovTx(uint64(l))
 	}
@@ -2938,9 +3352,6 @@ func (m *MsgAuthorizeVotingAgentResponse) Size() (n int) {
 	}
 	var l int
 	_ = l
-	if m.GrantId != 0 {
-		n += 1 + sovTx(uint64(m.GrantId))
-	}
 	return n
 }
 
@@ -2954,7 +3365,7 @@ func (m *MsgRevokeVotingAgent) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovTx(uint64(l))
 	}
-	l = len(m.Node)
+	l = len(m.Agent)
 	if l > 0 {
 		n += 1 + l + sovTx(uint64(l))
 	}
@@ -4329,7 +4740,7 @@ func (m *MsgRegisterAlgorithmVersion) Unmarshal(dAtA []byte) error {
 			}
 		case 3:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ChangeDescription", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field EffectiveDay", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -4357,141 +4768,9 @@ func (m *MsgRegisterAlgorithmVersion) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.ChangeDescription = string(dAtA[iNdEx:postIndex])
+			m.EffectiveDay = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 4:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ChangeUri", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.ChangeUri = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 5:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ChangeHash", wireType)
-			}
-			var byteLen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				byteLen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if byteLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + byteLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.ChangeHash = append(m.ChangeHash[:0], dAtA[iNdEx:postIndex]...)
-			if m.ChangeHash == nil {
-				m.ChangeHash = []byte{}
-			}
-			iNdEx = postIndex
-		case 6:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ReleaseHash", wireType)
-			}
-			var byteLen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				byteLen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if byteLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + byteLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.ReleaseHash = append(m.ReleaseHash[:0], dAtA[iNdEx:postIndex]...)
-			if m.ReleaseHash == nil {
-				m.ReleaseHash = []byte{}
-			}
-			iNdEx = postIndex
-		case 7:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field TestVectorRoots", wireType)
-			}
-			var byteLen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				byteLen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if byteLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + byteLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.TestVectorRoots = append(m.TestVectorRoots, make([]byte, postIndex-iNdEx))
-			copy(m.TestVectorRoots[len(m.TestVectorRoots)-1], dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 8:
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Precision", wireType)
 			}
@@ -4510,11 +4789,11 @@ func (m *MsgRegisterAlgorithmVersion) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
-		case 9:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ActivationDay", wireType)
+		case 5:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field FormatVersion", wireType)
 			}
-			var stringLen uint64
+			m.FormatVersion = 0
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return ErrIntOverflowTx
@@ -4524,24 +4803,11 @@ func (m *MsgRegisterAlgorithmVersion) Unmarshal(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
+				m.FormatVersion |= uint32(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthTx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthTx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.ActivationDay = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := skipTx(dAtA[iNdEx:])
@@ -4590,6 +4856,378 @@ func (m *MsgRegisterAlgorithmVersionResponse) Unmarshal(dAtA []byte) error {
 		}
 		if fieldNum <= 0 {
 			return fmt.Errorf("proto: MsgRegisterAlgorithmVersionResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgUpdateAlgorithmVersion) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgUpdateAlgorithmVersion: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgUpdateAlgorithmVersion: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Authority", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Authority = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Version", wireType)
+			}
+			m.Version = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Version |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field EffectiveDay", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.EffectiveDay = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Precision", wireType)
+			}
+			m.Precision = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Precision |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 5:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field FormatVersion", wireType)
+			}
+			m.FormatVersion = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.FormatVersion |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgUpdateAlgorithmVersionResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgUpdateAlgorithmVersionResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgUpdateAlgorithmVersionResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgRemoveAlgorithmVersion) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgRemoveAlgorithmVersion: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgRemoveAlgorithmVersion: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Authority", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Authority = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Version", wireType)
+			}
+			m.Version = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Version |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgRemoveAlgorithmVersionResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgRemoveAlgorithmVersionResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgRemoveAlgorithmVersionResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		default:
@@ -4676,7 +5314,7 @@ func (m *MsgAuthorizeVotingAgent) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Node", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Agent", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -4704,7 +5342,7 @@ func (m *MsgAuthorizeVotingAgent) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Node = string(dAtA[iNdEx:postIndex])
+			m.Agent = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -4756,25 +5394,6 @@ func (m *MsgAuthorizeVotingAgentResponse) Unmarshal(dAtA []byte) error {
 			return fmt.Errorf("proto: MsgAuthorizeVotingAgentResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 1:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field GrantId", wireType)
-			}
-			m.GrantId = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowTx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.GrantId |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
 		default:
 			iNdEx = preIndex
 			skippy, err := skipTx(dAtA[iNdEx:])
@@ -4859,7 +5478,7 @@ func (m *MsgRevokeVotingAgent) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Node", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Agent", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -4887,7 +5506,7 @@ func (m *MsgRevokeVotingAgent) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Node = string(dAtA[iNdEx:postIndex])
+			m.Agent = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex

@@ -51,8 +51,10 @@ func validUint256(a math.Int) bool {
 // ValidateVoteSummary checks a vote's summary on its own: the total and every
 // reward-type total from 0 to 2^256 - 1, at most MaxVoteRewardTypeTotals
 // totals with valid and distinct reward type ids, a snapshot height of 0 or
-// more, a 32-byte input hash, and at most MaxExtraLeafCount extra leaves.
-// Errors wrap ErrInvalidVote. Whether the totals add up, and whether each
+// more, a 32-byte input hash, at most MaxExtraLeafCount extra leaves, and a
+// reward denomination of 1 to MaxRewardDenomBytes bytes, the most a leaf
+// field holds (D-146). Errors wrap ErrInvalidVote. Whether the denomination
+// is the chain's is the handler's check (ErrRewardDenomMismatch). Whether the totals add up, and whether each
 // reward type is one of the distribution type's in code, are the handler's
 // checks.
 func ValidateVoteSummary(s VoteSummary) error {
@@ -83,6 +85,9 @@ func ValidateVoteSummary(s VoteSummary) error {
 	}
 	if s.ExtraLeafCount > MaxExtraLeafCount {
 		return ErrInvalidVote.Wrapf("extra_leaf_count %d is more than %d", s.ExtraLeafCount, uint64(MaxExtraLeafCount))
+	}
+	if s.RewardDenom == "" || len(s.RewardDenom) > MaxRewardDenomBytes {
+		return ErrInvalidVote.Wrapf("reward_denom is %d bytes, not 1 to %d", len(s.RewardDenom), MaxRewardDenomBytes)
 	}
 	return nil
 }
@@ -132,7 +137,8 @@ func (m *MsgVote) ValidateBasic() error { return m.Validate() }
 func HashID(id string) merkle.Word { return sha256.Sum256([]byte(id)) }
 
 // SummaryLeaf rebuilds the main summary leaf the vote commits to: the chain
-// ID, the vote's type, day and algorithm version, and its summary. The
+// ID, the vote's type, day and algorithm version, and its summary, whose
+// reward denomination is the twelfth field (D-146). The
 // reward-type totals are hashed sorted by the hash of their reward type ID
 // (implementation plan section 5.5). The vote must have passed Validate.
 func (m *MsgVote) SummaryLeaf(chainID string, day uint32) (merkle.SummaryLeaf, error) {
@@ -146,6 +152,10 @@ func (m *MsgVote) SummaryLeaf(chainID string, day uint32) (merkle.SummaryLeaf, e
 	}
 	var input merkle.Word
 	copy(input[:], m.Summary.InputHash)
+	denom, err := merkle.DenomWord(m.Summary.RewardDenom)
+	if err != nil {
+		return merkle.SummaryLeaf{}, ErrInvalidVote.Wrap(err.Error())
+	}
 	return merkle.SummaryLeaf{
 		ChainIDHash:          HashID(chainID),
 		DistributionTypeID:   HashID(m.DistributionType),
@@ -157,6 +167,7 @@ func (m *MsgVote) SummaryLeaf(chainID string, day uint32) (merkle.SummaryLeaf, e
 		AlgorithmVersion:     uint64(m.AlgorithmVersion),
 		SnapshotHeight:       uint64(m.Summary.SnapshotHeight),
 		InputHash:            input,
+		RewardDenom:          denom,
 	}, nil
 }
 
@@ -183,6 +194,7 @@ func (m *MsgVote) StoredSummary() Summary {
 		AlgorithmVersion: m.AlgorithmVersion,
 		SnapshotHeight:   m.Summary.SnapshotHeight,
 		InputHash:        m.Summary.InputHash,
+		RewardDenom:      m.Summary.RewardDenom,
 	}
 }
 
@@ -201,15 +213,16 @@ func ImplementationVersion(i Implementation) string {
 	return fmt.Sprintf("%d.%d.%d", i.Major, i.Minor, i.Patch)
 }
 
-// VersionActivated reports whether algorithm version v has activated by day.
-func VersionActivated(v AlgorithmVersion, day uint32) bool { return v.ActivationDay <= day }
+// VersionActivated reports whether algorithm version v applies from day or
+// earlier: its effective day is on or before day.
+func VersionActivated(v AlgorithmVersion, day uint32) bool { return v.EffectiveDay <= day }
 
 // VersionActiveFor reports whether algorithm version v is the one active for
 // day, given the next version after it (nil when there is none): v has
 // activated by day and the next has not. It is the one rule for the vote
 // handler and for genesis validation.
 func VersionActiveFor(v AlgorithmVersion, next *AlgorithmVersion, day uint32) bool {
-	return VersionActivated(v, day) && (next == nil || next.ActivationDay > day)
+	return VersionActivated(v, day) && (next == nil || next.EffectiveDay > day)
 }
 
 // CheckSummaryAmounts checks a summary's amounts against its distribution,

@@ -21,7 +21,7 @@ func decimalsGenesis(t *testing.T, f *keepertest.Fixture, stored, precision uint
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = stored
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: precision, ActivationDay: day(t, "2026-10-01")}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: precision, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
 	if withType {
 		f.SetTypes(tscType(t, "network"))
 	}

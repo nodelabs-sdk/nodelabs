@@ -11,8 +11,15 @@ import (
 
 	"cosmossdk.io/collections"
 	sdkmath "cosmossdk.io/math"
+	storetypes "cosmossdk.io/store/types"
 
+	"github.com/cosmos/cosmos-sdk/crypto/keys/ed25519"
+	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256r1"
+	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+	"github.com/cosmos/cosmos-sdk/types/tx/signing"
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 
 	"github.com/nodelabs-sdk/nodelabs/feeexempt"
 	distrokeeper "github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
@@ -39,8 +46,9 @@ import (
 //     each with a 64-character id naming one reward type (the most the limit
 //     rules allow);
 //   - the active algorithm version and the next one, which the version check
-//     reads, at their largest (descriptions, URI, hashes and 64 test vector
-//     roots at their maximums);
+//     reads, at their largest varints;
+//   - a reward denomination of 32 bytes, the longest (maxRewardDenom), in
+//     the chain's config and the vote's summary;
 //   - params with a long challenge bond denom (the trusted members have
 //     their own store and the reward denom is config, so neither is in
 //     params any more);
@@ -63,6 +71,24 @@ var maxVoteType = strings.Repeat("t", 32)
 // i: the type's id, a dot and 31 characters.
 func maxRewardTypeID(i int) string {
 	return fmt.Sprintf("%s.r%02d%s", maxVoteType, i, strings.Repeat("x", 28))
+}
+
+// maxRewardDenom is a valid reward denomination of MaxRewardDenomBytes (32)
+// bytes, the longest a summary leaf holds.
+const maxRewardDenom = "ibc/0123456789ABCDEF0123456789AB"
+
+// useMaxRewardDenom makes the apps the test builds after it pay rewards in
+// maxRewardDenom.
+func useMaxRewardDenom(t *testing.T) {
+	t.Helper()
+	require.Len(t, maxRewardDenom, distrotypes.MaxRewardDenomBytes)
+	prev := distroConfig
+	t.Cleanup(func() { distroConfig = prev })
+	distroConfig = func() distrotypes.Config {
+		c := prev()
+		c.RewardDenom = maxRewardDenom
+		return c
+	}
 }
 
 // useMaxVoteType adds maxVoteType to the app's types in code, from
@@ -102,18 +128,10 @@ func maxAmount() sdkmath.Int {
 	return sdkmath.NewIntFromBigInt(new(big.Int).Quo(all, big.NewInt(32)))
 }
 
-// maxVersion is an algorithm version record at its largest.
-func maxVersion(version, activationDay uint32) distrotypes.AlgorithmVersion {
-	roots := make([][]byte, distrotypes.MaxTestVectorRoots)
-	for i := range roots {
-		roots[i] = []byte(strings.Repeat("v", distrotypes.MaxHashBytes))
-	}
-	return distrotypes.AlgorithmVersion{
-		Version: version, ChangeDescription: strings.Repeat("d", distrotypes.MaxDescriptionBytes),
-		ChangeUri: strings.Repeat("u", distrotypes.MaxURIBytes), ChangeHash: []byte(strings.Repeat("h", distrotypes.MaxHashBytes)),
-		ReleaseHash: []byte(strings.Repeat("h", distrotypes.MaxHashBytes)), TestVectorRoots: roots,
-		Precision: 18, ActivationDay: activationDay, RegisteredHeight: math.MaxInt64,
-	}
+// maxVersion is an algorithm version record at its largest: every field a
+// varint, each at its widest the rules allow.
+func maxVersion(version, effectiveDay uint32) distrotypes.AlgorithmVersion {
+	return distrotypes.AlgorithmVersion{Version: version, EffectiveDay: effectiveDay, Precision: distrotypes.MaxPrecision, FormatVersion: 1}
 }
 
 // setMaxVoteState writes the stored state described above, for voteDate.
@@ -154,11 +172,45 @@ func maxVote(t *testing.T, f *appFixture, agent sdk.AccAddress, label string) *d
 	}
 	m := votetest.New(agent.String(), maxVoteType, voteDate, 1, maxUint32-1, math.MaxInt64, label, totals...)
 	m.Summary.RewardCount = math.MaxUint64
+	m.Summary.RewardDenom = f.app.DistroKeeper.GetConfig().RewardDenom
+	require.Len(t, m.Summary.RewardDenom, distrotypes.MaxRewardDenomBytes)
 	m.Implementation = distrotypes.Implementation{Id: strings.Repeat("i", 64), Major: maxUint32, Minor: maxUint32, Patch: maxUint32}
 	votetest.SealLarge(m, testChainID, distrotypes.MaxExtraLeafCount)
 	require.Len(t, m.SummaryProof, distrotypes.MaxSummaryProofAunts)
 	require.NoError(t, m.ValidateBasic())
 	return m
+}
+
+// TestDistroMeasureKeyTypes checks that the measurements' signer key types,
+// keyTypes, are the single-key types the app's ante chain accepts: its
+// signature gas consumer accepts secp256k1 and eth_secp256k1, whose
+// addresses are 20 bytes, and refuses ed25519 and secp256r1. If it ever
+// accepts another single-key type, the vote, authorisation and revocation
+// must be measured with it too. A multisig signer cannot be covered (see
+// the figures in x/distro/types/msgs.go).
+func TestDistroMeasureKeyTypes(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
+	f := newAppFixture(t)
+	consume := f.app.anteHandlerOptions(f.app.GetTxConfig(), 0).SigGasConsumer
+	params := authtypes.DefaultParams()
+	sig := func(pk cryptotypes.PubKey) signing.SignatureV2 {
+		return signing.SignatureV2{PubKey: pk, Data: &signing.SingleSignatureData{}}
+	}
+	for _, kt := range keyTypes {
+		acc := kt.gen(t)
+		require.Len(t, acc.addr, 20, kt.name)
+		require.NoError(t, consume(storetypes.NewInfiniteGasMeter(), sig(acc.priv.PubKey()), params), kt.name)
+	}
+	r1, err := secp256r1.GenPrivKey()
+	require.NoError(t, err)
+	for _, refused := range []struct {
+		name string
+		pk   cryptotypes.PubKey
+	}{{"ed25519", ed25519.GenPrivKey().PubKey()}, {"secp256r1", r1.PubKey()}} {
+		require.ErrorIs(t, consume(storetypes.NewInfiniteGasMeter(), sig(refused.pk), params), sdkerrors.ErrInvalidPubKey, refused.name)
+	}
 }
 
 // TestDistroVoteMeasure is the recorded measurement behind MsgVote's
@@ -173,16 +225,18 @@ func maxVote(t *testing.T, f *appFixture, agent sdk.AccAddress, label string) *d
 // limit a one-vote transaction gets (base figures plus the vote's) and the
 // app's ceilings; and that the largest message, as sent, is within MaxBytes.
 // Then, with the app's own gate back, the largest vote goes through as a
-// zero-fee transaction declaring its limit.
+// zero-fee transaction declaring its limit. The test fails if the largest
+// vote costs more than its published figures.
 func TestDistroVoteMeasure(t *testing.T) {
 	if !inOwnProcess(t) {
 		return
 	}
 	useMaxVoteType(t)
+	useMaxRewardDenom(t)
 	f := newVotingAppFixture(t)
 	setMaxVoteState(t, f)
 	opts := f.app.FeeExemptGate.Options()
-	allowance := distrotypes.FeeExemptMessages()[0]
+	allowance := distrotypes.RequiredFeeExemptMessages()[0]
 	require.Equal(t, sdk.MsgTypeURL(&distrotypes.MsgVote{}), allowance.TypeURL)
 	require.Equal(t, uint64(1), allowance.MaxPerTx)
 
@@ -208,7 +262,7 @@ func TestDistroVoteMeasure(t *testing.T) {
 		f.deliver(t, op.key, &networktypes.MsgActivateNode{ActivationAddress: op.key.addr.String(), Operator: op.operator,
 			NodeAddress: agent.addr.String(), NodeType: op.nodeType})
 		_, err := distrokeeper.NewMsgServerImpl(f.app.DistroKeeper).AuthorizeVotingAgent(f.uncachedCtx(),
-			&distrotypes.MsgAuthorizeVotingAgent{Operator: op.operator, Node: agent.addr.String()})
+			&distrotypes.MsgAuthorizeVotingAgent{Operator: op.operator, Agent: agent.addr.String()})
 		require.NoError(t, err)
 		f.nextBlock(t)
 		agents[kt.name] = agent
@@ -223,7 +277,7 @@ func TestDistroVoteMeasure(t *testing.T) {
 		f.deliver(t, op.key, &networktypes.MsgActivateNode{ActivationAddress: op.key.addr.String(), Operator: op.operator,
 			NodeAddress: second.addr.String(), NodeType: op.nodeType})
 		_, err = distrokeeper.NewMsgServerImpl(f.app.DistroKeeper).AuthorizeVotingAgent(f.uncachedCtx(),
-			&distrotypes.MsgAuthorizeVotingAgent{Operator: op.operator, Node: second.addr.String()})
+			&distrotypes.MsgAuthorizeVotingAgent{Operator: op.operator, Agent: second.addr.String()})
 		require.NoError(t, err)
 		node, err := f.app.NetworkKeeper.Nodes.Get(f.uncachedCtx(), agent.addr.String())
 		require.NoError(t, err)
@@ -277,8 +331,11 @@ func TestDistroVoteMeasure(t *testing.T) {
 	}
 	require.LessOrEqual(t, sentSize, allowance.MaxBytes, "message size")
 
-	// The recorded figures are the measured ones, and the published ones the
+	// The largest vote costs no more than its published figures; the
+	// recorded figures are the measured ones, and the published ones the
 	// headroom rule's values for them.
+	require.LessOrEqual(t, worst.gas, allowance.MaxGas, "the largest vote's gas is within the published MaxGas")
+	require.LessOrEqual(t, worst.bytes, allowance.MaxBytes, "the largest vote's size is within the published MaxBytes")
 	require.Equal(t, worst.gas, distrotypes.MeasuredVoteGas, "distrotypes.MeasuredVoteGas")
 	require.Equal(t, worst.bytes, distrotypes.MeasuredVoteBytes, "distrotypes.MeasuredVoteBytes")
 	require.Equal(t, feeexempt.WithHeadroom(worst.gas, feeexempt.GasUnit), allowance.MaxGas, "MaxGas")

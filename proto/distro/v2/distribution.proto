@@ -67,6 +67,9 @@ message Summary {
   int64 snapshot_height = 6;
   // input_hash is the input-dataset hash (32 bytes).
   bytes input_hash = 7;
+  // reward_denom is the denomination the rewards are paid in, at most 32
+  // bytes (D-146): the summary leaf's twelfth field.
+  string reward_denom = 8;
 }
 
 // RewardTypeLimitAmount is one of the network's reward-type limits as worked

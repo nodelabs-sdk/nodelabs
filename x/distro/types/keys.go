@@ -67,8 +67,7 @@ func Spec(scopeExists accesstypes.ScopeExistsFn) accesstypes.Spec {
 // an entry left behind by mistake is never read as new state. A collection
 // a later stage adds takes the number reserved for it here. Collections the
 // reference does not list are numbered after its list: the emission
-// settings, which this plan keeps (P-2), and the records that stage 4a
-// part 3 removes or reshapes. Never reuse a number once released.
+// settings, which this plan keeps (P-2), and the module totals. Never reuse a number once released.
 var (
 	// Module-wide values (Technical reference 2.1).
 	ParamsPrefix         = collections.NewPrefix(1)
@@ -94,8 +93,10 @@ var (
 	TallyRecordsPrefix = collections.NewPrefix(13)
 	VoteCountersPrefix = collections.NewPrefix(14)
 
-	// Voting agents (2.6), in the reference's shape: used from stage 4a
-	// part 3, which replaces the grant records numbered after the list.
+	// Voting agents (2.6). VotingAgents is keyed by agent and holds one
+	// record per authorised agent; a revoke deletes it. AgentsByOperator is
+	// its one index, (operator, agent). GrantChangeCounters is the daily
+	// count of each operator's authorisations and revocations.
 	VotingAgentsPrefix        = collections.NewPrefix(15)
 	AgentsByOperatorPrefix    = collections.NewPrefix(16)
 	GrantChangeCountersPrefix = collections.NewPrefix(17)
@@ -114,28 +115,14 @@ var (
 	// ModuleTotalsPrefix holds the running totals the later stages use.
 	ModuleTotalsPrefix = collections.NewPrefix(24)
 	// 25 and 26 held the last block and the last snapshot day, which stage 4a
-	// part 2 removed: midnight is found from the snapshots themselves. Nothing
-	// is released, so the numbers are free, but they are left unused.
-	// The voting-agent grant records and their indexes, which stage 4a
-	// part 3 replaces with VotingAgents and AgentsByOperator.
-	GrantSeqPrefix          = collections.NewPrefix(27)
-	VotingAgentGrantsPrefix = collections.NewPrefix(28)
-	ActiveGrantByNodePrefix = collections.NewPrefix(29)
-	GrantsByOperatorPrefix  = collections.NewPrefix(30)
-	// ActiveGrantsByOperatorPrefix indexes (operator, grant id) for ACTIVE
-	// grants only, so counting an operator's agents is bounded by
-	// voting.agents.max_per_operator however many grants it has had.
-	ActiveGrantsByOperatorPrefix = collections.NewPrefix(31)
-	// NodesGrantedByOperatorPrefix indexes (operator, node) for every grant,
-	// so a revoke tells "already disabled" from "no grant" with one read.
-	NodesGrantedByOperatorPrefix = collections.NewPrefix(32)
+	// part 2 removed: midnight is found from the snapshots themselves. 27 to
+	// 32 held the voting-agent grant records and their indexes, which stage
+	// 4a part 3 replaced with VotingAgents and AgentsByOperator. Nothing is
+	// released, so the numbers are free, but they are left unused.
 )
 
 // Short aliases for generated enum constants.
 const (
-	GrantActive   = GrantStatus_GRANT_STATUS_ACTIVE
-	GrantDisabled = GrantStatus_GRANT_STATUS_DISABLED
-
 	StatusWaiting   = DistributionStatus_DISTRIBUTION_STATUS_WAITING
 	StatusVoting    = DistributionStatus_DISTRIBUTION_STATUS_VOTING
 	StatusApproved  = DistributionStatus_DISTRIBUTION_STATUS_APPROVED

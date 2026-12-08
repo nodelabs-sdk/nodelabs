@@ -43,7 +43,7 @@ func run(t *testing.T, memo string, msgs ...sdk.Msg) error {
 // nested in an authz execution or a proposal, and allowed otherwise.
 func TestMemoDecorator(t *testing.T) {
 	vote := &types.MsgVote{Agent: sample.AccAddress()}
-	grant := &types.MsgAuthorizeVotingAgent{Operator: sample.AccAddress(), Node: sample.AccAddress()}
+	grant := &types.MsgAuthorizeVotingAgent{Operator: sample.AccAddress(), Agent: sample.AccAddress()}
 	send := &banktypes.MsgSend{FromAddress: sample.AccAddress(), ToAddress: sample.AccAddress(), Amount: sdk.NewCoins(sdk.NewCoin("stake", sdkmath.OneInt()))}
 	grantee := sdk.MustAccAddressFromBech32(sample.AccAddress())
 	exec := authz.NewMsgExec(grantee, []sdk.Msg{send, vote})

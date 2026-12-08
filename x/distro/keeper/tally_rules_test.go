@@ -329,7 +329,7 @@ func TestVoteQueryCountsIsTallyValidity(t *testing.T) {
 		require.True(t, counts(v))
 	}
 
-	_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: revoked.operator, Node: revoked.agent})
+	_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: revoked.operator, Agent: revoked.agent})
 	require.NoError(t, err)
 	tf.Network.Deactivate(sdk.MustAccAddressFromBech32(deactivated.agent))
 	require.True(t, counts(valid))

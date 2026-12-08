@@ -32,110 +32,119 @@ var (
 	// Algorithm versions (D-82, D-83).
 	ErrAlgorithmVersionExists   = errors.Register(ModuleName, 1111, "algorithm version not greater than every existing version")
 	ErrAlgorithmVersionNotFound = errors.Register(ModuleName, 1112, "algorithm version not found")
-	ErrInvalidActivationDay     = errors.Register(ModuleName, 1113, "invalid activation day")
+	ErrInvalidEffectiveDay      = errors.Register(ModuleName, 1113, "invalid effective day")
 	ErrInvalidPrecision         = errors.Register(ModuleName, 1114, "invalid precision")
 	ErrWrongAlgorithmVersion    = errors.Register(ModuleName, 1115, "algorithm version is not the one active for the day")
+	// A version that has taken effect is fixed: it cannot be updated or
+	// removed (D-83). Only the latest version can be removed.
+	ErrAlgorithmVersionInEffect  = errors.Register(ModuleName, 1116, "algorithm version already in effect")
+	ErrNotLatestAlgorithmVersion = errors.Register(ModuleName, 1117, "only the latest algorithm version can be removed")
+	// ErrUnsupportedFormatVersion: a version names a tree format this build
+	// does not implement. At start-up the module refuses to start.
+	ErrUnsupportedFormatVersion = errors.Register(ModuleName, 1118, "unsupported tree format version")
 
 	// Emission limits (D-61 to D-64). ErrInvalidLimitRule is a network's
 	// limit rules failing to cover a type or returning an invalid figure.
-	ErrInvalidLimitRule        = errors.Register(ModuleName, 1116, "invalid limit rule")
-	ErrInvalidEmissionSettings = errors.Register(ModuleName, 1117, "invalid emission settings")
-	ErrAllocationExceeded      = errors.Register(ModuleName, 1118, "allocation exceeded")
+	ErrInvalidLimitRule        = errors.Register(ModuleName, 1119, "invalid limit rule")
+	ErrInvalidEmissionSettings = errors.Register(ModuleName, 1120, "invalid emission settings")
+	ErrAllocationExceeded      = errors.Register(ModuleName, 1121, "allocation exceeded")
 
 	// Distributions.
-	ErrDistributionNotFound  = errors.Register(ModuleName, 1119, "distribution not found")
-	ErrDistributionNotVoting = errors.Register(ModuleName, 1120, "distribution is not open for voting")
-	ErrDistributionApproved  = errors.Register(ModuleName, 1121, "distribution already approved")
+	ErrDistributionNotFound  = errors.Register(ModuleName, 1122, "distribution not found")
+	ErrDistributionNotVoting = errors.Register(ModuleName, 1123, "distribution is not open for voting")
+	ErrDistributionApproved  = errors.Register(ModuleName, 1124, "distribution already approved")
 
 	// Voting agents (D-16, D-17).
-	ErrNotVotingAgent         = errors.Register(ModuleName, 1122, "not an active voting agent")
-	ErrNodeNotActive          = errors.Register(ModuleName, 1123, "node is not active")
-	ErrNodeNotOwned           = errors.Register(ModuleName, 1124, "node is not activated under the operator")
-	ErrAgentAlreadyAuthorized = errors.Register(ModuleName, 1125, "node already has an active grant")
-	ErrTooManyVotingAgents    = errors.Register(ModuleName, 1126, "too many voting agents")
-	ErrGrantNotFound          = errors.Register(ModuleName, 1127, "grant not found")
-	ErrNotGrantOwner          = errors.Register(ModuleName, 1128, "grant belongs to another operator")
-	ErrGrantAlreadyDisabled   = errors.Register(ModuleName, 1129, "grant already disabled")
-	// ErrGrantQuotaExceeded is used only if grants become zero-fee (Q-25).
-	// They pay a fee in the first release.
-	ErrGrantQuotaExceeded = errors.Register(ModuleName, 1130, "daily grant quota exceeded")
+	ErrNotVotingAgent         = errors.Register(ModuleName, 1125, "not an active voting agent")
+	ErrNodeNotActive          = errors.Register(ModuleName, 1126, "node is not active")
+	ErrNodeNotOwned           = errors.Register(ModuleName, 1127, "node is not activated under the operator")
+	ErrAgentAlreadyAuthorized = errors.Register(ModuleName, 1128, "agent already authorised")
+	ErrTooManyVotingAgents    = errors.Register(ModuleName, 1129, "too many voting agents")
+	ErrGrantNotFound          = errors.Register(ModuleName, 1130, "voting agent not found")
+	ErrNotGrantOwner          = errors.Register(ModuleName, 1131, "voting agent belongs to another operator")
+	// ErrGrantQuotaExceeded: the operator has made voting.agents.
+	// max_changes_per_day authorisations and revocations today, paid or not.
+	ErrGrantQuotaExceeded = errors.Register(ModuleName, 1132, "daily voting agent change limit reached")
 
 	// Votes (D-14 to D-21).
-	ErrWrongRound            = errors.Register(ModuleName, 1131, "wrong round")
-	ErrDuplicateVote         = errors.Register(ModuleName, 1132, "duplicate vote")
-	ErrVoteLimitReached      = errors.Register(ModuleName, 1133, "vote limit reached")
-	ErrInvalidImplementation = errors.Register(ModuleName, 1134, "invalid implementation")
-	ErrInvalidSummaryProof   = errors.Register(ModuleName, 1135, "invalid summary proof")
-	ErrRootMismatch          = errors.Register(ModuleName, 1136, "root mismatch")
-	ErrSummaryTotalsMismatch = errors.Register(ModuleName, 1137, "reward-type totals do not add up to the total amount")
-	ErrInvalidVoteLimit      = errors.Register(ModuleName, 1138, "invalid vote limit")
-	ErrMemoNotAllowed        = errors.Register(ModuleName, 1139, "memo not allowed")
+	ErrWrongRound            = errors.Register(ModuleName, 1133, "wrong round")
+	ErrDuplicateVote         = errors.Register(ModuleName, 1134, "duplicate vote")
+	ErrVoteLimitReached      = errors.Register(ModuleName, 1135, "vote limit reached")
+	ErrInvalidImplementation = errors.Register(ModuleName, 1136, "invalid implementation")
+	ErrInvalidSummaryProof   = errors.Register(ModuleName, 1137, "invalid summary proof")
+	ErrRootMismatch          = errors.Register(ModuleName, 1138, "root mismatch")
+	ErrSummaryTotalsMismatch = errors.Register(ModuleName, 1139, "reward-type totals do not add up to the total amount")
+	ErrInvalidVoteLimit      = errors.Register(ModuleName, 1140, "invalid vote limit")
+	ErrMemoNotAllowed        = errors.Register(ModuleName, 1141, "memo not allowed")
+	// ErrRewardDenomMismatch: the summary's reward denomination is not the
+	// chain's reward denomination (D-146).
+	ErrRewardDenomMismatch = errors.Register(ModuleName, 1142, "reward denomination does not match the chain's")
 
 	// Challenges (D-42 to D-60).
-	ErrChallengeWindowClosed    = errors.Register(ModuleName, 1140, "challenge window closed")
-	ErrTooManyChallenges        = errors.Register(ModuleName, 1141, "too many open challenges")
-	ErrChallengerLimit          = errors.Register(ModuleName, 1142, "challenger limit reached")
-	ErrInsufficientBond         = errors.Register(ModuleName, 1143, "insufficient bond")
-	ErrInvalidChallenge         = errors.Register(ModuleName, 1144, "invalid challenge")
-	ErrInvalidEvidence          = errors.Register(ModuleName, 1145, "invalid evidence")
-	ErrNotChallenger            = errors.Register(ModuleName, 1146, "signer is not the challenger")
-	ErrTooManyEvidenceAdditions = errors.Register(ModuleName, 1147, "too many evidence additions")
-	ErrChallengeNotFound        = errors.Register(ModuleName, 1148, "challenge not found")
-	ErrChallengeNotOpen         = errors.Register(ModuleName, 1149, "challenge not open")
-	ErrChallengeResolved        = errors.Register(ModuleName, 1150, "challenge already resolved")
-	ErrAlreadySupported         = errors.Register(ModuleName, 1151, "challenge already supported")
-	ErrNoVotingWeight           = errors.Register(ModuleName, 1152, "no voting weight")
-	ErrInvalidSlashFraction     = errors.Register(ModuleName, 1153, "invalid slash fraction")
+	ErrChallengeWindowClosed    = errors.Register(ModuleName, 1143, "challenge window closed")
+	ErrTooManyChallenges        = errors.Register(ModuleName, 1144, "too many open challenges")
+	ErrChallengerLimit          = errors.Register(ModuleName, 1145, "challenger limit reached")
+	ErrInsufficientBond         = errors.Register(ModuleName, 1146, "insufficient bond")
+	ErrInvalidChallenge         = errors.Register(ModuleName, 1147, "invalid challenge")
+	ErrInvalidEvidence          = errors.Register(ModuleName, 1148, "invalid evidence")
+	ErrNotChallenger            = errors.Register(ModuleName, 1149, "signer is not the challenger")
+	ErrTooManyEvidenceAdditions = errors.Register(ModuleName, 1150, "too many evidence additions")
+	ErrChallengeNotFound        = errors.Register(ModuleName, 1151, "challenge not found")
+	ErrChallengeNotOpen         = errors.Register(ModuleName, 1152, "challenge not open")
+	ErrChallengeResolved        = errors.Register(ModuleName, 1153, "challenge already resolved")
+	ErrAlreadySupported         = errors.Register(ModuleName, 1154, "challenge already supported")
+	ErrNoVotingWeight           = errors.Register(ModuleName, 1155, "no voting weight")
+	ErrInvalidSlashFraction     = errors.Register(ModuleName, 1156, "invalid slash fraction")
 	// ErrBelowMinExtend: a challenge's minimum remaining time is below
 	// extensions.challenge.min. ErrInvalidDuration: a minimum remaining
 	// time or a resume extension is above its most (Technical reference 7.4,
 	// 7.5).
-	ErrBelowMinExtend  = errors.Register(ModuleName, 1154, "below the minimum extension")
-	ErrInvalidDuration = errors.Register(ModuleName, 1155, "invalid duration")
+	ErrBelowMinExtend  = errors.Register(ModuleName, 1157, "below the minimum extension")
+	ErrInvalidDuration = errors.Register(ModuleName, 1158, "invalid duration")
 
 	// Pausing, resuming and reset (D-30 to D-38, D-127).
-	ErrAlreadyPaused         = errors.Register(ModuleName, 1156, "already paused")
-	ErrNotPaused             = errors.Register(ModuleName, 1157, "not paused")
-	ErrInvalidResumeDate     = errors.Register(ModuleName, 1158, "invalid resume date")
-	ErrDistributionPaused    = errors.Register(ModuleName, 1159, "distribution paused")
-	ErrNotStale              = errors.Register(ModuleName, 1160, "distribution not stale")
-	ErrDistributionFinalized = errors.Register(ModuleName, 1161, "distribution finalized")
-	ErrClaimsPaid            = errors.Register(ModuleName, 1162, "claims already paid")
+	ErrAlreadyPaused         = errors.Register(ModuleName, 1159, "already paused")
+	ErrNotPaused             = errors.Register(ModuleName, 1160, "not paused")
+	ErrInvalidResumeDate     = errors.Register(ModuleName, 1161, "invalid resume date")
+	ErrDistributionPaused    = errors.Register(ModuleName, 1162, "distribution paused")
+	ErrNotStale              = errors.Register(ModuleName, 1163, "distribution not stale")
+	ErrDistributionFinalized = errors.Register(ModuleName, 1164, "distribution finalized")
+	ErrClaimsPaid            = errors.Register(ModuleName, 1165, "claims already paid")
 
 	// Claims (D-65 to D-70, D-77).
-	ErrDistributionNotFinalized = errors.Register(ModuleName, 1163, "distribution not finalized")
-	ErrDistributionClosed       = errors.Register(ModuleName, 1164, "distribution closed")
-	ErrIndexOutOfRange          = errors.Register(ModuleName, 1165, "index out of range")
-	ErrAlreadyClaimed           = errors.Register(ModuleName, 1166, "already claimed")
-	ErrInvalidMetadata          = errors.Register(ModuleName, 1167, "invalid metadata")
-	ErrInvalidProof             = errors.Register(ModuleName, 1168, "invalid proof")
-	ErrClaimRuleNotMet          = errors.Register(ModuleName, 1169, "claim rule not met")
-	ErrClaimExceedsTotal        = errors.Register(ModuleName, 1170, "claim exceeds the committed total")
-	ErrSupplyCapExceeded        = errors.Register(ModuleName, 1171, "supply cap exceeded")
-	ErrTooManyClaims            = errors.Register(ModuleName, 1172, "too many claims")
+	ErrDistributionNotFinalized = errors.Register(ModuleName, 1166, "distribution not finalized")
+	ErrDistributionClosed       = errors.Register(ModuleName, 1167, "distribution closed")
+	ErrIndexOutOfRange          = errors.Register(ModuleName, 1168, "index out of range")
+	ErrAlreadyClaimed           = errors.Register(ModuleName, 1169, "already claimed")
+	ErrInvalidMetadata          = errors.Register(ModuleName, 1170, "invalid metadata")
+	ErrInvalidProof             = errors.Register(ModuleName, 1171, "invalid proof")
+	ErrClaimRuleNotMet          = errors.Register(ModuleName, 1172, "claim rule not met")
+	ErrClaimExceedsTotal        = errors.Register(ModuleName, 1173, "claim exceeds the committed total")
+	ErrSupplyCapExceeded        = errors.Register(ModuleName, 1174, "supply cap exceeded")
+	ErrTooManyClaims            = errors.Register(ModuleName, 1175, "too many claims")
 	// ErrFeeExemptClaimForOthers and ErrClaimQuotaExceeded are used only if
 	// self-claims become zero-fee (Q-33). Claims pay a fee in the first
 	// release (D-70).
-	ErrFeeExemptClaimForOthers = errors.Register(ModuleName, 1173, "claims for other recipients must pay a fee")
-	ErrClaimQuotaExceeded      = errors.Register(ModuleName, 1174, "daily self-claim quota exceeded")
+	ErrFeeExemptClaimForOthers = errors.Register(ModuleName, 1176, "claims for other recipients must pay a fee")
+	ErrClaimQuotaExceeded      = errors.Register(ModuleName, 1177, "daily self-claim quota exceeded")
 
 	// Wallet holds (D-78).
-	ErrWalletOnHold       = errors.Register(ModuleName, 1175, "wallet on hold")
-	ErrWalletHoldNotFound = errors.Register(ModuleName, 1176, "wallet hold not found")
-	ErrTooManyAccounts    = errors.Register(ModuleName, 1177, "too many accounts")
+	ErrWalletOnHold       = errors.Register(ModuleName, 1178, "wallet on hold")
+	ErrWalletHoldNotFound = errors.Register(ModuleName, 1179, "wallet hold not found")
+	ErrTooManyAccounts    = errors.Register(ModuleName, 1180, "too many accounts")
 
 	// ErrInvalidVote is added to the design's catalogue, which names no error
 	// for a vote whose fields are malformed: a root or hash that is not 32
 	// bytes, an amount outside 0 to 2^256 - 1, too many or repeated reward
 	// types, a negative snapshot height or too many extra leaves.
-	ErrInvalidVote = errors.Register(ModuleName, 1178, "invalid vote")
+	ErrInvalidVote = errors.Register(ModuleName, 1181, "invalid vote")
 
 	// ErrInvalidSeededSnapshot: a seeded snapshot overlaps one already
 	// recorded, leaves a gap, is for a date that has not ended, or has a
 	// height out of order (D-135).
-	ErrInvalidSeededSnapshot = errors.Register(ModuleName, 1179, "invalid seeded snapshot")
+	ErrInvalidSeededSnapshot = errors.Register(ModuleName, 1182, "invalid seeded snapshot")
 	// ErrRecordMismatch: a stored record's key fields do not match the key it
 	// is stored under, or a record does not join to its root. A state fault,
 	// reported by the CheckRecordKeys invariant.
-	ErrRecordMismatch = errors.Register(ModuleName, 1180, "record mismatch")
+	ErrRecordMismatch = errors.Register(ModuleName, 1183, "record mismatch")
 )

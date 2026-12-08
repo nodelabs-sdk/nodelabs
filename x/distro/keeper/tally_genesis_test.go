@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
@@ -22,6 +23,7 @@ import (
 // and not yet tallied. Every VOTING or APPROVED date has its round record.
 type tallyGenesis struct {
 	t    *testing.T
+	tf   *tallyFixture
 	base *types.GenesisState
 	a, b voter
 }
@@ -40,7 +42,7 @@ func newTallyGenesis(t *testing.T) *tallyGenesis {
 	base, err := tf.Keeper.ExportGenesis(tf.Ctx)
 	require.NoError(t, err)
 	require.NoError(t, base.Validate())
-	return &tallyGenesis{t: t, base: base, a: a, b: b}
+	return &tallyGenesis{t: t, tf: tf, base: base, a: a, b: b}
 }
 
 // fresh is a deep copy of the base.
@@ -248,6 +250,9 @@ func TestGenesisTallyValidation(t *testing.T) {
 		"approved without its voted root's values": {func(gs *types.GenesisState) {
 			g.dist(gs, "network", voteDate).Summary.ExtraLeafCount++
 		}, "approved distribution network 2026-11-14 does not carry its voted root's values"},
+		"approved in another denomination than its voted root": {func(gs *types.GenesisState) {
+			g.dist(gs, "network", voteDate).Summary.RewardDenom = "uother"
+		}, "approved distribution network 2026-11-14 does not carry its voted root's values"},
 		"approved root states another snapshot height": {func(gs *types.GenesisState) {
 			g.dist(gs, "network", voteDate).Summary.SnapshotHeight++
 			for i := range gs.VotedRoots {
@@ -393,13 +398,6 @@ func TestGenesisTallyValidation(t *testing.T) {
 				}
 			}
 		}, "recorded at or after the distribution's approval"},
-		"vote names another grant id": {func(gs *types.GenesisState) {
-			for i := range gs.Votes {
-				if gs.Votes[i].Operator == g.a.operator {
-					gs.Votes[i].GrantId = 99
-				}
-			}
-		}, "grant 99 is not the operator's grant to agent"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gs := g.fresh()
@@ -408,4 +406,40 @@ func TestGenesisTallyValidation(t *testing.T) {
 		})
 	}
 	require.NoError(t, g.base.Validate(), "the edits did not change the base")
+}
+
+// A denomination other than the coded reward_denom is accepted: an upgrade
+// that changes the denomination leaves earlier records in the old one, and
+// a claim on them fails (D-146, stage 6). A voted root and its approved
+// distribution, and a voted root that approved nothing, in another
+// denomination pass Validate, CheckInvariants and InitGenesis, and export
+// then import gives identical state.
+func TestGenesisAcceptsAnotherRewardDenom(t *testing.T) {
+	g := newTallyGenesis(t)
+	tf := g.tf
+	require.NotEqual(t, "uother", tf.Keeper.GetConfig().RewardDenom)
+	day := day(t, voteDate)
+	key := collections.Join("network", day)
+	d, err := tf.Keeper.Distributions.Get(tf.Ctx, key)
+	require.NoError(t, err)
+	require.Equal(t, types.StatusApproved, d.Status)
+	d.Summary.RewardDenom = "uother"
+	require.NoError(t, tf.Keeper.Distributions.Set(tf.Ctx, key, d))
+	for _, root := range [][]byte{g.approvedRoot(), rootOf(g.b, "S")} {
+		rootKey := collections.Join4("network", day, uint32(1), root)
+		r, err := tf.Keeper.VotedRoots.Get(tf.Ctx, rootKey)
+		require.NoError(t, err)
+		r.Summary.RewardDenom = "uother"
+		require.NoError(t, tf.Keeper.VotedRoots.Set(tf.Ctx, rootKey, r))
+	}
+	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
+
+	exported, err := tf.Keeper.ExportGenesis(tf.Ctx)
+	require.NoError(t, err)
+	require.NoError(t, exported.Validate())
+	f := importInto(t, tf.votingFixture, exported)
+	again, err := f.Keeper.ExportGenesis(f.Ctx)
+	require.NoError(t, err)
+	require.Equal(t, exported, again)
+	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
 }

@@ -9,19 +9,53 @@ import (
 )
 
 // Leaf types and format version (D-74). Types 3 and above are reserved.
+// FormatVersion is the only tree format version this package builds: format
+// version 1, whose main summary leaf has 12 fields (D-146).
 const (
 	LeafTypeReward  uint8 = 1
 	LeafTypeSummary uint8 = 2
 	FormatVersion   uint8 = 1
 )
 
-// Leaf sizes in bytes: 9 and 11 fields of 32 bytes.
+// SupportedFormatVersions are the tree format versions this package can
+// build and check. An algorithm version names one of them (D-147); a node
+// whose state holds an algorithm version naming another does not start.
+var SupportedFormatVersions = []uint32{uint32(FormatVersion)}
+
+// IsSupportedFormat reports whether v is one of SupportedFormatVersions.
+func IsSupportedFormat(v uint32) bool {
+	for _, s := range SupportedFormatVersions {
+		if s == v {
+			return true
+		}
+	}
+	return false
+}
+
+// Leaf sizes in bytes: 9 and 12 fields of 32 bytes.
 const (
 	RewardLeafFields  = 9
-	SummaryLeafFields = 11
+	SummaryLeafFields = 12
 	RewardLeafSize    = RewardLeafFields * WordSize  // 288
-	SummaryLeafSize   = SummaryLeafFields * WordSize // 352
+	SummaryLeafSize   = SummaryLeafFields * WordSize // 384
 )
+
+// MaxDenomBytes is the longest reward denomination a summary leaf holds as
+// text. The Tree format hashes a longer one; this package, like the module,
+// supports only denominations of at most 32 bytes for now (D-146).
+const MaxDenomBytes = WordSize
+
+// DenomWord encodes a reward denomination as the summary leaf's twelfth
+// field: its UTF-8 bytes, right-padded with zeros to 32 bytes. A
+// denomination longer than 32 bytes is ErrValueOutOfRange.
+func DenomWord(denom string) (Word, error) {
+	var w Word
+	if len(denom) > MaxDenomBytes {
+		return w, fmt.Errorf("%w: reward denomination is %d bytes, more than %d", ErrValueOutOfRange, len(denom), MaxDenomBytes)
+	}
+	copy(w[:], denom)
+	return w, nil
+}
 
 // RewardLeaf holds the fields of a reward leaf (D-74, D-75; Technical
 // reference section 13.3). The leaf type and version are not fields: Encode always writes
@@ -69,8 +103,8 @@ func (l RewardLeaf) Encode() ([]byte, error) {
 	return concatWords(words[:]), nil
 }
 
-// SummaryLeaf holds the fields of the main summary leaf (D-76; Technical
-// reference section 13.4). Encode always writes leaf type 2, format version 1.
+// SummaryLeaf holds the fields of the main summary leaf (D-76, D-146; Tree
+// format section 5). Encode always writes leaf type 2, format version 1.
 type SummaryLeaf struct {
 	// ChainIDHash is SHA-256 of the UTF-8 chain ID.
 	ChainIDHash Word
@@ -94,9 +128,11 @@ type SummaryLeaf struct {
 	SnapshotHeight uint64
 	// InputHash is the input-dataset hash.
 	InputHash Word
+	// RewardDenom is the reward denomination as DenomWord encodes it.
+	RewardDenom Word
 }
 
-// Encode returns the 352 leaf bytes.
+// Encode returns the 384 leaf bytes.
 func (l SummaryLeaf) Encode() ([]byte, error) {
 	total, err := Uint256Word(l.TotalAmount)
 	if err != nil {
@@ -114,6 +150,7 @@ func (l SummaryLeaf) Encode() ([]byte, error) {
 		Uint64Word(l.AlgorithmVersion),
 		Uint64Word(l.SnapshotHeight),
 		l.InputHash,
+		l.RewardDenom,
 	}
 	return concatWords(words[:]), nil
 }

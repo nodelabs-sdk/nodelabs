@@ -71,18 +71,12 @@ const (
 	MaxDistributionTypes = 32
 )
 
-// Type-definition and algorithm-version text and list maximums. The design gives no numbers; these are
-// this plan's choice.
+// Type-definition text and list maximums. The design gives no numbers;
+// these are this plan's choice.
 const (
 	// MaxDescriptionBytes bounds a distribution type's or reward type's
-	// description and an algorithm version's change_description.
+	// description.
 	MaxDescriptionBytes = 1024
-	// MaxURIBytes bounds an algorithm version's change_uri.
-	MaxURIBytes = 512
-	// MaxHashBytes bounds change_hash, release_hash and each test vector root.
-	MaxHashBytes = 64
-	// MaxTestVectorRoots bounds an algorithm version's test_vector_roots.
-	MaxTestVectorRoots = 64
 	// MaxAttributeFields bounds a reward type's attribute fields.
 	MaxAttributeFields = 16
 	// MaxNameBytes bounds an attribute field name, a claim rule's

@@ -290,10 +290,16 @@ func rootTallyEqual(a, b RootTally) bool {
 		intEqual(a.ValidatorPower, b.ValidatorPower) && intEqual(a.Stake, b.Stake)
 }
 
+// summaryEqual reports whether two summaries carry the same values, the
+// reward denomination included: an approved distribution carries its voted
+// root's denomination, and an unapproved one none (summaryUnset). Genesis
+// does not compare a record's denomination with the coded reward_denom,
+// because an upgrade that changes the denomination leaves earlier records in
+// the old one, and a claim on them fails (D-146, stage 6).
 func summaryEqual(a, b Summary) bool {
 	if a.RewardCount != b.RewardCount || a.ExtraLeafCount != b.ExtraLeafCount || !intEqual(a.TotalAmount, b.TotalAmount) ||
 		a.AlgorithmVersion != b.AlgorithmVersion || a.SnapshotHeight != b.SnapshotHeight || !bytes.Equal(a.InputHash, b.InputHash) ||
-		len(a.RewardTypeTotals) != len(b.RewardTypeTotals) {
+		a.RewardDenom != b.RewardDenom || len(a.RewardTypeTotals) != len(b.RewardTypeTotals) {
 		return false
 	}
 	for i := range a.RewardTypeTotals {

@@ -66,15 +66,15 @@ func TestGenesisRoundTripWithLifecycle(t *testing.T) {
 	require.Equal(t, types.StatusVoting, distributionOf(t, h, "network", "2026-11-15").Status)
 }
 
-// Every stored field round-trips, the pause, the trusted members and both
-// sequences included.
+// Every stored field round-trips, the pause, the trusted members and the
+// challenge sequence included.
 func TestGenesisRoundTripPauseAndSequences(t *testing.T) {
 	gs := exportedAfterTwoDays(t)
 	gs.TypeStates[1].Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-15"), UpdatedHeight: 12,
 		UpdatedTime: at(t, "2026-11-15T09:30:00Z"), UpdatedBy: sample.AccAddress(), Reason: "investigating"}
 	gs.TrustedMembers = []string{sample.AccAddress(), sample.AccAddress()}
 	sort.Strings(gs.TrustedMembers)
-	gs.GrantSeq, gs.ChallengeSeq = 7, 42
+	gs.ChallengeSeq = 42
 	require.NoError(t, gs.Validate())
 
 	g := typedFixture(t, "2026-11-14")
@@ -84,7 +84,6 @@ func TestGenesisRoundTripPauseAndSequences(t *testing.T) {
 	require.Equal(t, gs, again)
 	require.NotNil(t, again.TypeStates[1].Pause)
 	require.Len(t, again.TrustedMembers, 2)
-	require.Equal(t, uint64(7), again.GrantSeq)
 	require.Equal(t, uint64(42), again.ChallengeSeq)
 }
 
@@ -310,7 +309,7 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		"type short of the newest snapshot": {func(gs *types.GenesisState) { without(gs, "network", "2026-11-15") },
 			`distribution type "network" has 1 distributions`},
 
-		"type start day not covered by a version": {func(gs *types.GenesisState) { gs.AlgorithmVersions[0].ActivationDay = day(t, "2026-11-15") },
+		"type start day not covered by a version": {func(gs *types.GenesisState) { gs.AlgorithmVersions[0].EffectiveDay = day(t, "2026-11-15") },
 			`no algorithm version covers distribution type "network"`},
 	} {
 		gs := exportedAfterTwoDays(t)
@@ -429,7 +428,7 @@ func TestInitGenesisStartDayAgainstBlockTime(t *testing.T) {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
 		gs.EmissionSettings.BaseDecimals = 18
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: 8, ActivationDay: day(t, "2026-10-01")}}
+		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: 8, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
 		dt := tscType(t, "network")
 		dt.StartDay = day(t, start)
 		f.SetTypes(dt)

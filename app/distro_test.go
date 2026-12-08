@@ -31,8 +31,10 @@ import (
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 
+	feeexemptante "github.com/nodelabs-sdk/nodelabs/feeexempt/ante"
 	"github.com/nodelabs-sdk/nodelabs/x/distro"
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
+	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
 
 // testDistroStartDate is the distro start date the tests' apps use unless a
@@ -72,7 +74,7 @@ func distroGenesis(start uint32) *distrotypes.GenesisState {
 	gs := distrotypes.DefaultGenesis()
 	gs.Params.Challenges.Bond = sdk.NewInt64Coin("stake", 1000)
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []distrotypes.AlgorithmVersion{{Version: 1, Precision: 8, ActivationDay: start}}
+	gs.AlgorithmVersions = []distrotypes.AlgorithmVersion{{Version: 1, Precision: 8, EffectiveDay: start, FormatVersion: 1}}
 	return gs
 }
 
@@ -401,4 +403,30 @@ func TestDistroLimitRulesExample(t *testing.T) {
 	a, err := DistroLimitRules.Allocation(context.Background(), "staking", dayOf(t, "2026-11-14"), 8)
 	require.NoError(t, err)
 	require.Equal(t, "1437371663240000000000", a.String())
+}
+
+// The node refuses to start when the fee-exemption gate leaves the vote
+// out: distro's start-up checks, which InitGenesis and the first block after
+// a start run, read the gate the app gives the keeper (D-19). The app's own
+// gate exempts the vote; one built without distro's registration, as an app
+// that left it out would build, is refused.
+func TestDistroRefusesToStartWithoutVoteFeeExempt(t *testing.T) {
+	app := newTestApp(t)
+	voteURL := sdk.MsgTypeURL(&distrotypes.MsgVote{})
+	require.True(t, app.FeeExemptGate.IsFeeExempt(voteURL))
+	start := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+
+	withoutVote, err := feeexemptante.NewGate(app.FeeExemptGate.Options(),
+		feeexemptante.Registration{Messages: networktypes.FeeExemptMessages(), Admission: app.NetworkKeeper})
+	require.NoError(t, err)
+	require.False(t, withoutVote.IsFeeExempt(voteURL))
+	app.DistroKeeper.SetFeeExemptChecker(withoutVote)
+	ctx, _ := blockCtx(app, 1, start).CacheContext()
+	err = app.DistroKeeper.InitGenesis(ctx, DistroGenesis())
+	require.ErrorIs(t, err, distrotypes.ErrInvalidConfig)
+	require.ErrorContains(t, err, voteURL)
+
+	app.DistroKeeper.SetFeeExemptChecker(app.FeeExemptGate)
+	ctx, _ = blockCtx(app, 1, start).CacheContext()
+	require.NoError(t, app.DistroKeeper.InitGenesis(ctx, DistroGenesis()))
 }

@@ -21,7 +21,7 @@ import (
 // Keeper is the distro keeper. It holds the network's coded config and type
 // definitions, the params, access, trusted members, emission settings,
 // module totals, the type states and algorithm versions,
-// snapshots and distributions, voting-agent grants and votes, root tallies,
+// snapshots and distributions, voting agents and votes, root tallies,
 // tally records and round records, the network's limit rules and the
 // x/network, x/license and x/staking keepers. Later stages add the other
 // lifecycle collections under the prefixes numbered in types/keys.go, and
@@ -40,7 +40,6 @@ type Keeper struct {
 	// upper limit.
 	TrustedMembers collections.KeySet[string]
 
-	GrantSeq     collections.Sequence
 	ChallengeSeq collections.Sequence
 
 	// DistributionTypeStates holds each defined type's state record, created
@@ -77,23 +76,21 @@ type Keeper struct {
 	// pruned (D-80).
 	DistributionRounds collections.Map[collections.Triple[string, uint32, uint32], types.DistributionRound]
 
-	// VotingAgentGrants is keyed by grant id. Grants are never removed: a
-	// revoked one is kept as DISABLED (D-16).
-	VotingAgentGrants collections.Map[uint64, types.VotingAgentGrant]
-	// ActiveGrantByNode maps a node to its one ACTIVE grant.
-	ActiveGrantByNode collections.Map[string, uint64]
-	// GrantsByOperator indexes (operator, grant id) for every grant.
-	GrantsByOperator collections.KeySet[collections.Pair[string, uint64]]
-	// ActiveGrantsByOperator indexes (operator, grant id) for ACTIVE grants:
-	// at most voting.agents.max_per_operator per operator.
-	ActiveGrantsByOperator collections.KeySet[collections.Pair[string, uint64]]
-	// NodesGrantedByOperator indexes (operator, node) for every grant.
-	NodesGrantedByOperator collections.KeySet[collections.Pair[string, string]]
+	// VotingAgents is keyed by agent: the agent's one grant (D-16). A
+	// revoke deletes it; past grants are in the events.
+	VotingAgents collections.Map[string, types.VotingAgent]
+	// AgentsByOperator indexes (operator, agent) for every grant, so
+	// counting an operator's agents walks at most its own.
+	AgentsByOperator collections.KeySet[collections.Pair[string, string]]
+	// GrantChangeCounters is keyed by operator: its authorisations and
+	// revocations on the UTC day of the last one (D-142).
+	GrantChangeCounters collections.Map[string, types.DailyCounter]
 
 	authority     string
 	config        types.Config
 	defs          types.TypeDefinitions
 	startup       *startupState
+	wiring        *wiring
 	limitRules    types.LimitRules
 	networkKeeper types.NetworkKeeper
 	licenseKeeper types.LicenseKeeper
@@ -107,6 +104,19 @@ type Keeper struct {
 // block nothing to do that it would have done differently. Nothing that
 // writes state depends on it.
 type startupState struct{ checked bool }
+
+// wiring is shared by every copy of the keeper: what the app sets after
+// building it. The app builds its fee-exemption gate from the keeper's
+// admission check, so the gate exists only after the keeper.
+type wiring struct{ feeExempt types.FeeExemptChecker }
+
+// SetFeeExemptChecker gives the keeper the app's fee-exemption gate, which
+// the start-up checks read: the node refuses to start unless the checker
+// lists every message in types.RequiredFeeExemptMessages as fee-exempt.
+// That proves nothing about the app's ante chain or the admission check the
+// gate routes to; types.FeeExemptMessages lists what the app must do
+// besides. Call it once, when the app is built, before the first block.
+func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExempt = c }
 
 // NewKeeper builds the keeper. An empty authority defaults to the governance
 // module account; depinject passes the configured one. config is the
@@ -156,7 +166,6 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 			})),
 		TrustedMembers: collections.NewKeySet(sb, types.TrustedMembersPrefix, "trusted_members", collections.StringKey),
 
-		GrantSeq:     collections.NewSequence(sb, types.GrantSeqPrefix, "grant_seq"),
 		ChallengeSeq: collections.NewSequence(sb, types.ChallengeSeqPrefix, "challenge_seq"),
 
 		DistributionTypeStates: collections.NewMap(sb, types.DistributionTypeStatesPrefix, "distribution_type_states", collections.StringKey,
@@ -180,19 +189,17 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		DistributionRounds: collections.NewMap(sb, types.DistributionRoundsPrefix, "distribution_rounds",
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key), codec.CollValue[types.DistributionRound](cdc)),
 
-		VotingAgentGrants: collections.NewMap(sb, types.VotingAgentGrantsPrefix, "voting_agent_grants", collections.Uint64Key, codec.CollValue[types.VotingAgentGrant](cdc)),
-		ActiveGrantByNode: collections.NewMap(sb, types.ActiveGrantByNodePrefix, "active_grant_by_node", collections.StringKey, collections.Uint64Value),
-		GrantsByOperator: collections.NewKeySet(sb, types.GrantsByOperatorPrefix, "grants_by_operator",
-			collections.PairKeyCodec(collections.StringKey, collections.Uint64Key)),
-		ActiveGrantsByOperator: collections.NewKeySet(sb, types.ActiveGrantsByOperatorPrefix, "active_grants_by_operator",
-			collections.PairKeyCodec(collections.StringKey, collections.Uint64Key)),
-		NodesGrantedByOperator: collections.NewKeySet(sb, types.NodesGrantedByOperatorPrefix, "nodes_granted_by_operator",
+		VotingAgents: collections.NewMap(sb, types.VotingAgentsPrefix, "voting_agents", collections.StringKey, codec.CollValue[types.VotingAgent](cdc)),
+		AgentsByOperator: collections.NewKeySet(sb, types.AgentsByOperatorPrefix, "agents_by_operator",
 			collections.PairKeyCodec(collections.StringKey, collections.StringKey)),
+		GrantChangeCounters: collections.NewMap(sb, types.GrantChangeCountersPrefix, "grant_change_counters", collections.StringKey,
+			codec.CollValue[types.DailyCounter](cdc)),
 
 		authority:     authority,
 		config:        config,
 		defs:          defs,
 		startup:       &startupState{},
+		wiring:        &wiring{},
 		limitRules:    limitRules,
 		networkKeeper: networkKeeper,
 		licenseKeeper: licenseKeeper,
@@ -303,12 +310,12 @@ func lastEndedDay(ctx context.Context) int64 {
 }
 
 // activeAlgorithmVersion returns the version active for day: the one with
-// the latest activation_day at or before it (D-83). Versions and
-// activation days increase together, so it is the first such version going
+// the latest effective_day at or before it (D-83). Versions and
+// effective days increase together, so it is the first such version going
 // down from the newest. found is false when no version covers the day.
 func (k Keeper) activeAlgorithmVersion(ctx context.Context, day uint32) (v types.AlgorithmVersion, found bool, err error) {
 	err = k.AlgorithmVersions.Walk(ctx, new(collections.Range[uint32]).Descending(), func(_ uint32, av types.AlgorithmVersion) (bool, error) {
-		if av.ActivationDay <= day {
+		if av.EffectiveDay <= day {
 			v, found = av, true
 			return true, nil
 		}
@@ -318,32 +325,33 @@ func (k Keeper) activeAlgorithmVersion(ctx context.Context, day uint32) (v types
 }
 
 // isActiveVersion reports whether version is the algorithm version active
-// for day (D-83): it activates on or before day, and the next version, if
-// any, activates after day. It reads at most two records, whatever the
-// number of versions, so a vote's cost does not grow with them.
-func (k Keeper) isActiveVersion(ctx context.Context, version, day uint32) (bool, error) {
+// for day (D-83), and returns its record: it takes effect on or before day,
+// and the next version, if any, after day. It reads at most two records,
+// whatever the number of versions, so a vote's cost does not grow with them.
+func (k Keeper) isActiveVersion(ctx context.Context, version, day uint32) (types.AlgorithmVersion, bool, error) {
 	v, err := k.AlgorithmVersions.Get(ctx, version)
 	if errors.Is(err, collections.ErrNotFound) {
-		return false, nil
+		return v, false, nil
 	}
 	if err != nil {
-		return false, err
+		return v, false, err
 	}
-	// A version not yet activated is refused without reading the next one.
+	// A version not yet in effect for day is refused without reading the
+	// next one.
 	if !types.VersionActivated(v, day) {
-		return false, nil
+		return v, false, nil
 	}
 	it, err := k.AlgorithmVersions.Iterate(ctx, new(collections.Range[uint32]).StartExclusive(version))
 	if err != nil {
-		return false, err
+		return v, false, err
 	}
 	defer it.Close()
 	if !it.Valid() {
-		return types.VersionActiveFor(v, nil, day), nil
+		return v, types.VersionActiveFor(v, nil, day), nil
 	}
 	next, err := it.Value()
 	if err != nil {
-		return false, err
+		return v, false, err
 	}
-	return types.VersionActiveFor(v, &next, day), nil
+	return v, types.VersionActiveFor(v, &next, day), nil
 }

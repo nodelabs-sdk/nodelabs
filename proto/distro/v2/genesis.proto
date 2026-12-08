@@ -18,8 +18,8 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // and so does the coded configuration. Params, the trusted members, access
 // grants, emission settings, module totals, the sequences, each type's
 // state, algorithm versions, snapshots, WAITING, VOTING and APPROVED
-// distributions with their votes, tallies and round records, and
-// voting-agent grants are imported and exported; the other lifecycle lists
+// distributions with their votes, tallies and round records, voting agents
+// and the daily counts of grant changes are imported and exported; the other lifecycle lists
 // must be empty until the stage that owns them.
 message GenesisState {
   // params are the module parameters, including the owner.
@@ -59,10 +59,11 @@ message GenesisState {
   repeated VoteCounter vote_counters = 15 [(gogoproto.nullable) = false];
   // vote_limit_raises are the vote-limit raises.
   repeated VoteLimitRaise vote_limit_raises = 16 [(gogoproto.nullable) = false];
-  // voting_agent_grants are every voting-agent grant.
-  repeated VotingAgentGrant voting_agent_grants = 17 [(gogoproto.nullable) = false];
-  // grant_seq is the next grant id.
-  uint64 grant_seq = 18;
+  // voting_agents are the voting agents' grants, one per agent (D-16).
+  repeated VotingAgent voting_agents = 17 [(gogoproto.nullable) = false];
+  // grant_change_counters are the operators' daily counts of authorise and
+  // revoke messages (D-142).
+  repeated GrantChangeCounter grant_change_counters = 18 [(gogoproto.nullable) = false];
   // challenges are every challenge.
   repeated Challenge challenges = 19 [(gogoproto.nullable) = false];
   // challenge_supports are every support record.

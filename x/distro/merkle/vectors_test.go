@@ -114,6 +114,7 @@ type SummaryLeafInput struct {
 	AlgorithmVersion uint64       `json:"algorithm_version"`
 	SnapshotHeight   uint64       `json:"snapshot_height"`
 	InputHash        string       `json:"input_hash"`
+	RewardDenom      string       `json:"reward_denom"`
 }
 
 type SummaryLeafVector struct {
@@ -252,6 +253,10 @@ func summaryLeaf(t testing.TB, in SummaryLeafInput) (merkle.SummaryLeaf, error) 
 	if err != nil {
 		return merkle.SummaryLeaf{}, err
 	}
+	denom, err := merkle.DenomWord(in.RewardDenom)
+	if err != nil {
+		return merkle.SummaryLeaf{}, err
+	}
 	return merkle.SummaryLeaf{
 		ChainIDHash:          idWord(in.ChainID),
 		DistributionTypeID:   idWord(in.DistributionType),
@@ -263,6 +268,7 @@ func summaryLeaf(t testing.TB, in SummaryLeafInput) (merkle.SummaryLeaf, error) 
 		AlgorithmVersion:     in.AlgorithmVersion,
 		SnapshotHeight:       in.SnapshotHeight,
 		InputHash:            mustHexWord(t, in.InputHash),
+		RewardDenom:          denom,
 	}, nil
 }
 
@@ -318,6 +324,12 @@ func encodeField(t testing.TB, fv FieldEncodingVector) (string, string) {
 		d, err := time.Parse("2006-01-02", fv.Input)
 		require.NoError(t, err)
 		return merkle.Uint64Word(uint64(d.Unix() / 86400)).Hex(), ""
+	case "reward_denom":
+		w, err := merkle.DenomWord(fv.Input)
+		if err != nil {
+			return "", "out_of_range"
+		}
+		return w.Hex(), ""
 	}
 	t.Fatalf("unknown field kind %q", fv.Kind)
 	return "", ""
@@ -327,6 +339,7 @@ func encodeField(t testing.TB, fv FieldEncodingVector) (string, string) {
 // Inputs.
 
 const (
+	vDenom   = "utsc"
 	vChainID = "example-chain-1"
 	vInput   = "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
 )
@@ -372,6 +385,7 @@ func inputs() Vectors {
 			ChainID: vChainID, DistributionType: "staking", Day: 20406,
 			RewardCount: r, ExtraLeafCount: extra, TotalAmount: total,
 			RewardTypeTotals: totalsIn, AlgorithmVersion: 1, SnapshotHeight: 9400000, InputHash: vInput,
+			RewardDenom: vDenom,
 		}
 	}
 
@@ -382,9 +396,10 @@ func inputs() Vectors {
 		Format:  "distro-v2-merkle-vectors",
 		Version: 1,
 		Notes: []string{
-			"Golden vectors for the Distro V2 tree and leaf format (Technical reference section 13). Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
+			"Golden vectors for the Distro V2 tree and leaf format (the Tree format document): format version 1, with the 12-field, 384-byte main summary leaf whose last field is the reward denomination (D-146). Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
 			"Hex is lowercase with no 0x prefix. Integers that may exceed 64 bits are decimal strings.",
 			"chain_id, distribution_type and reward_type are UTF-8 strings; the leaf field is SHA-256 of the string (D-74).",
+			"reward_denom is a UTF-8 string of at most 32 bytes; the leaf field is its bytes right-padded with zeros to 32. A longer one is rejected: the Tree format hashes it, which the module does not support yet (D-146).",
 			"Reward-type totals are hashed as SHA-256 over (reward type ID || uint256 amount) pairs sorted by the 32-byte reward type ID as unsigned bytes, strictly ascending; input order does not matter and a duplicated reward type is an error (plan section 5.5, a working decision until the SDK team agrees).",
 			"Trees follow RFC 6962 as CometBFT crypto/merkle builds them: leaf = SHA-256(0x00||leaf), inner = SHA-256(0x01||left||right), split at the largest power of two below n, empty tree = SHA-256(\"\"). Aunts are listed from the leaf's sibling up to the root's child.",
 			"Root = SHA-256(0x02 || summaryRoot || rewardsRoot).",
@@ -418,6 +433,9 @@ func inputs() Vectors {
 			{Name: "date 1970-01-01", Kind: "date", Input: "1970-01-01"},
 			{Name: "date 2025-03-29 (unix day 20176)", Kind: "date", Input: "2025-03-29"},
 			{Name: "date 2025-11-14", Kind: "date", Input: "2025-11-14"},
+			{Name: "reward denomination utsc", Kind: "reward_denom", Input: "utsc"},
+			{Name: "reward denomination of 32 bytes", Kind: "reward_denom", Input: "ibc/0123456789abcdef0123456789ab"},
+			{Name: "reward denomination of 33 bytes is rejected", Kind: "reward_denom", Input: "ibc/0123456789abcdef0123456789abc"},
 		},
 		MetadataHashes: []MetadataHashVector{
 			{Name: "no metadata gives zeros", Values: []string{}},
@@ -457,6 +475,8 @@ func inputs() Vectors {
 			{Name: "staking summary, duplicated reward type is rejected", Input: summary(duplicated, "1437371663240000000000", 1200, 0)},
 			{Name: "empty tree summary", Input: summary([]TotalInput{}, "0", 0, 0)},
 			{Name: "summary with two extra leaves", Input: summary(tscOrder[:1], "300000000000000000000", 3, 2)},
+			{Name: "staking summary paid in a 32-byte denomination", Input: withDenom(summary(tscOrder, "1437371663240000000000", 1200, 0), "ibc/0123456789abcdef0123456789ab")},
+			{Name: "staking summary, a 33-byte denomination is rejected", Input: withDenom(summary(tscOrder, "1437371663240000000000", 1200, 0), "ibc/0123456789abcdef0123456789abc")},
 		},
 	}
 
@@ -490,6 +510,12 @@ func inputs() Vectors {
 			RewardLeaves: []RewardLeafInput{}},
 	}
 	return v
+}
+
+// withDenom returns in with its reward denomination set to denom.
+func withDenom(in SummaryLeafInput, denom string) SummaryLeafInput {
+	in.RewardDenom = denom
+	return in
 }
 
 // forged builds the forged-proof scenario's attempts ("A forged proof using
@@ -625,6 +651,10 @@ func generate(t *testing.T) Vectors {
 		sl, err := summaryLeaf(t, v.SummaryLeaves[i].Input)
 		if errors.Is(err, merkle.ErrDuplicateRewardType) {
 			v.SummaryLeaves[i].Error = "duplicate_reward_type"
+			continue
+		}
+		if errors.Is(err, merkle.ErrValueOutOfRange) {
+			v.SummaryLeaves[i].Error = "out_of_range"
 			continue
 		}
 		require.NoError(t, err)
@@ -767,7 +797,12 @@ func TestGoldenVectors(t *testing.T) {
 	t.Run("summary leaves", func(t *testing.T) {
 		for _, sv := range v.SummaryLeaves {
 			sl, err := summaryLeaf(t, sv.Input)
-			if sv.Error != "" {
+			switch sv.Error {
+			case "":
+			case "out_of_range":
+				require.ErrorIs(t, err, merkle.ErrValueOutOfRange, sv.Name)
+				continue
+			default:
 				require.ErrorIs(t, err, merkle.ErrDuplicateRewardType, sv.Name)
 				continue
 			}
@@ -782,6 +817,12 @@ func TestGoldenVectors(t *testing.T) {
 		require.Equal(t, v.SummaryLeaves[0].ExpectedLeaf, v.SummaryLeaves[1].ExpectedLeaf)
 		require.Equal(t, v.SummaryLeaves[0].ExpectedLeaf, v.SummaryLeaves[2].ExpectedLeaf)
 		require.Equal(t, "duplicate_reward_type", v.SummaryLeaves[3].Error)
+		// The denomination is the twelfth field: only it differs between the
+		// first leaf and the one paid in a 32-byte denomination.
+		first, wide := v.SummaryLeaves[0], v.SummaryLeaves[6]
+		require.Equal(t, first.ExpectedLeaf[:2*352], wide.ExpectedLeaf[:2*352])
+		require.NotEqual(t, first.ExpectedLeaf[2*352:], wide.ExpectedLeaf[2*352:])
+		require.Equal(t, "out_of_range", v.SummaryLeaves[7].Error)
 	})
 
 	t.Run("joins", func(t *testing.T) {

@@ -55,9 +55,9 @@ func (tf *tallyFixture) secondAgent(t *testing.T, v voter) voter {
 	t.Helper()
 	agent := sample.AccAddress()
 	tf.Network.Activate(sdk.MustAccAddressFromBech32(agent), sdk.MustAccAddressFromBech32(v.operator))
-	res, err := tf.ms.AuthorizeVotingAgent(tf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: v.operator, Node: agent})
+	_, err := tf.ms.AuthorizeVotingAgent(tf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: v.operator, Agent: agent})
 	require.NoError(t, err)
-	return voter{operator: v.operator, agent: agent, grant: res.GrantId}
+	return voter{operator: v.operator, agent: agent}
 }
 
 func (tf *tallyFixture) cast(t *testing.T, v voter, label string) {
@@ -541,7 +541,7 @@ func TestScenarioStakeholders(t *testing.T) {
 	})
 	t.Run("V7's vote is skipped", func(t *testing.T) {
 		tf, v7, dee := setup(t)
-		_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: v7.operator, Node: v7.agent})
+		_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: v7.operator, Agent: v7.agent})
 		require.NoError(t, err)
 		tf.blockAt(t, firstTally)
 		rec := tf.record(t, "network", voteDate, 1)
@@ -610,7 +610,7 @@ func TestTallyVoteMustStillBeValid(t *testing.T) {
 	}
 	t.Run("agent revoked", func(t *testing.T) {
 		tf, big := setup(t)
-		_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: big.operator, Node: big.agent})
+		_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: big.operator, Agent: big.agent})
 		require.NoError(t, err)
 		short(t, tf, big)
 	})
@@ -626,11 +626,12 @@ func TestTallyVoteMustStillBeValid(t *testing.T) {
 	})
 	t.Run("re-authorising the node does not revive the vote", func(t *testing.T) {
 		tf, big := setup(t)
-		_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: big.operator, Node: big.agent})
+		// In a later block than the vote: the new grant is later than it.
+		ctx := tf.blockAt(t, "2026-11-15T00:30:00Z")
+		_, err := tf.ms.RevokeVotingAgent(ctx, &types.MsgRevokeVotingAgent{Operator: big.operator, Agent: big.agent})
 		require.NoError(t, err)
-		res, err := tf.ms.AuthorizeVotingAgent(tf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: big.operator, Node: big.agent})
+		_, err = tf.ms.AuthorizeVotingAgent(ctx, &types.MsgAuthorizeVotingAgent{Operator: big.operator, Agent: big.agent})
 		require.NoError(t, err)
-		require.NotEqual(t, big.grant, res.GrantId)
 		short(t, tf, big)
 
 		// The standing vote no longer counts, so the same root is not a
@@ -658,18 +659,19 @@ func TestDuplicateOnlyWhileStandingVoteCounts(t *testing.T) {
 		tf := newTallyFixture(t)
 		n1 := tf.newVoter(t)
 		n2 := tf.secondAgent(t, n1)
-		tf.cast(t, n1, "A")
+		tf.cast(t, n1, "A") // paid: counted once
 		for _, v := range []voter{n1, n2} {
+			before := used(t, tf, v)
 			m := v.vote("A")
 			require.ErrorIs(t, tf.Keeper.AdmitFeeExempt(tf.Ctx, m), types.ErrDuplicateVote)
 			_, err := tf.ms.Vote(tf.Ctx, m)
 			require.ErrorIs(t, err, types.ErrDuplicateVote)
-			require.Zero(t, used(t, tf, v))
+			require.Equal(t, before, used(t, tf, v), "a duplicate uses no allowance")
 		}
 	})
 	for name, invalidate := range map[string]func(t *testing.T, tf *tallyFixture, n1 voter){
 		"agent revoked": func(t *testing.T, tf *tallyFixture, n1 voter) {
-			_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: n1.operator, Node: n1.agent})
+			_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: n1.operator, Agent: n1.agent})
 			require.NoError(t, err)
 		},
 		"node deactivated": func(_ *testing.T, tf *tallyFixture, n1 voter) {
@@ -683,14 +685,14 @@ func TestDuplicateOnlyWhileStandingVoteCounts(t *testing.T) {
 			tf.cast(t, n1, "A")
 			invalidate(t, tf, n1)
 			m := n2.vote("A")
-			require.NoError(t, tf.Keeper.AdmitFeeExempt(tf.Ctx, m))
-			_, err := tf.ms.Vote(tf.Ctx, m)
+			ctx, err := admit(t, gate(t, tf.Fixture, false), tf.Ctx, m)
+			require.NoError(t, err)
+			_, err = tf.ms.Vote(ctx, m)
 			require.NoError(t, err)
 			require.Equal(t, uint32(1), used(t, tf, n2))
 			got, err := tf.Keeper.Votes.Get(tf.Ctx, collections.Join3("network", day(t, voteDate), n1.operator))
 			require.NoError(t, err)
 			require.Equal(t, n2.agent, got.Agent)
-			require.Equal(t, n2.grant, got.GrantId)
 		})
 	}
 }
@@ -845,7 +847,7 @@ func TestTallySharedPassMatchesTallyingAlone(t *testing.T) {
 		tf.cast(t, v, []string{"A", "A", "B", "A"}[i])
 		tf.castMsg(t, stakingVote(v, []string{"S", "T", "T", "T"}[i]))
 	}
-	_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: vs[3].operator, Node: vs[3].agent})
+	_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: vs[3].operator, Agent: vs[3].agent})
 	require.NoError(t, err)
 
 	type outcome struct {

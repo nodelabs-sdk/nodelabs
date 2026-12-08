@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 )
 
 // MaxPrecision is the largest algorithm-version precision.
@@ -249,34 +251,25 @@ func validateClaimRule(id string, r ClaimRule, kinds map[string]AttributeKind) e
 	return nil
 }
 
-// ValidateAlgorithmVersion checks one version on its own: precision 0-18
-// and the bounded text and hash fields.
+// ValidateAlgorithmVersion checks one version on its own: a version of at
+// least 1, precision 0-18 and a tree format version the code supports
+// (D-147).
 func ValidateAlgorithmVersion(v AlgorithmVersion) error {
+	if v.Version == 0 {
+		return sdkerrors.ErrInvalidRequest.Wrap("algorithm version must be at least 1")
+	}
 	if v.Precision > MaxPrecision {
 		return ErrInvalidPrecision.Wrapf("version %d precision %d outside 0-%d", v.Version, v.Precision, MaxPrecision)
 	}
-	switch {
-	case len(v.ChangeDescription) > MaxDescriptionBytes:
-		return sdkerrors.ErrInvalidRequest.Wrapf("version %d change_description is %d bytes, more than %d", v.Version, len(v.ChangeDescription), MaxDescriptionBytes)
-	case len(v.ChangeUri) > MaxURIBytes:
-		return sdkerrors.ErrInvalidRequest.Wrapf("version %d change_uri is %d bytes, more than %d", v.Version, len(v.ChangeUri), MaxURIBytes)
-	case len(v.ChangeHash) > MaxHashBytes:
-		return sdkerrors.ErrInvalidRequest.Wrapf("version %d change_hash is %d bytes, more than %d", v.Version, len(v.ChangeHash), MaxHashBytes)
-	case len(v.ReleaseHash) > MaxHashBytes:
-		return sdkerrors.ErrInvalidRequest.Wrapf("version %d release_hash is %d bytes, more than %d", v.Version, len(v.ReleaseHash), MaxHashBytes)
-	case len(v.TestVectorRoots) > MaxTestVectorRoots:
-		return sdkerrors.ErrInvalidRequest.Wrapf("version %d has %d test vector roots, more than %d", v.Version, len(v.TestVectorRoots), MaxTestVectorRoots)
-	}
-	for i, r := range v.TestVectorRoots {
-		if len(r) > MaxHashBytes {
-			return sdkerrors.ErrInvalidRequest.Wrapf("version %d test vector root %d is %d bytes, more than %d", v.Version, i, len(r), MaxHashBytes)
-		}
+	if !merkle.IsSupportedFormat(v.FormatVersion) {
+		return ErrUnsupportedFormatVersion.Wrapf("version %d names tree format version %d; this build supports %v",
+			v.Version, v.FormatVersion, merkle.SupportedFormatVersions)
 	}
 	return nil
 }
 
 // ValidateAlgorithmVersions checks each version and that versions and
-// activation days strictly increase (D-82, D-83).
+// effective days strictly increase (D-82, D-83).
 func ValidateAlgorithmVersions(vs []AlgorithmVersion) error {
 	for i, v := range vs {
 		if err := ValidateAlgorithmVersion(v); err != nil {
@@ -286,9 +279,23 @@ func ValidateAlgorithmVersions(vs []AlgorithmVersion) error {
 			if v.Version <= vs[i-1].Version {
 				return ErrAlgorithmVersionExists.Wrapf("version %d is not greater than %d", v.Version, vs[i-1].Version)
 			}
-			if v.ActivationDay <= vs[i-1].ActivationDay {
-				return ErrInvalidActivationDay.Wrapf("version %d activation day %d is not after %d", v.Version, v.ActivationDay, vs[i-1].ActivationDay)
+			if v.EffectiveDay <= vs[i-1].EffectiveDay {
+				return ErrInvalidEffectiveDay.Wrapf("version %d effective day %s is not after %s",
+					v.Version, DateFromDay(v.EffectiveDay), DateFromDay(vs[i-1].EffectiveDay))
 			}
+		}
+	}
+	return nil
+}
+
+// CheckVersionsCoverTypes checks that the first version takes effect no
+// later than every type's first date, so every distribution has an active
+// version. Genesis, start-up, and updating or removing a version check it.
+func CheckVersionsCoverTypes(vs []AlgorithmVersion, types []DistributionType) error {
+	for _, t := range types {
+		if len(vs) == 0 || vs[0].EffectiveDay > t.StartDay {
+			return ErrInvalidEffectiveDay.Wrapf("no algorithm version takes effect by distribution type %q's start_day %s",
+				t.Id, DateFromDay(t.StartDay))
 		}
 	}
 	return nil

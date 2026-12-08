@@ -55,7 +55,7 @@ func withTypes(f *keepertest.Fixture, gs *types.GenesisState, ts ...types.Distri
 		gs.TypeStates = append(gs.TypeStates, types.DistributionTypeState{DistributionType: t.Id, LastFinalizedDay: t.StartDay - 1})
 	}
 	if len(gs.AlgorithmVersions) == 0 {
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, ActivationDay: 20000}}
+		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000, FormatVersion: 1}}
 	}
 }
 
@@ -556,7 +556,7 @@ func TestGenesisValidation(t *testing.T) {
 	gs.EmissionSettings.BaseDecimals = types.MaxBaseDecimals + 1
 	require.ErrorIs(t, gs.Validate(), types.ErrInvalidEmissionSettings)
 
-	version := types.AlgorithmVersion{Version: 1, ActivationDay: 20500, Precision: 8}
+	version := types.AlgorithmVersion{Version: 1, EffectiveDay: 20500, FormatVersion: 1, Precision: 8}
 	gs = base()
 	gs.AlgorithmVersions = []types.AlgorithmVersion{version}
 	require.NoError(t, gs.Validate())
@@ -576,7 +576,7 @@ func TestGenesisLimitRulesCoverage(t *testing.T) {
 	gs := func() *types.GenesisState {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, ActivationDay: 20000}}
+		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000, FormatVersion: 1}}
 		return gs
 	}
 	trust := types.RewardType{Id: "network.node.trust", ClaimRule: noneRule()}

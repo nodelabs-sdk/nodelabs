@@ -676,7 +676,7 @@ func (x *_GenesisState_16_list) IsValid() bool {
 var _ protoreflect.List = (*_GenesisState_17_list)(nil)
 
 type _GenesisState_17_list struct {
-	list *[]*VotingAgentGrant
+	list *[]*VotingAgent
 }
 
 func (x *_GenesisState_17_list) Len() int {
@@ -692,18 +692,18 @@ func (x *_GenesisState_17_list) Get(i int) protoreflect.Value {
 
 func (x *_GenesisState_17_list) Set(i int, value protoreflect.Value) {
 	valueUnwrapped := value.Message()
-	concreteValue := valueUnwrapped.Interface().(*VotingAgentGrant)
+	concreteValue := valueUnwrapped.Interface().(*VotingAgent)
 	(*x.list)[i] = concreteValue
 }
 
 func (x *_GenesisState_17_list) Append(value protoreflect.Value) {
 	valueUnwrapped := value.Message()
-	concreteValue := valueUnwrapped.Interface().(*VotingAgentGrant)
+	concreteValue := valueUnwrapped.Interface().(*VotingAgent)
 	*x.list = append(*x.list, concreteValue)
 }
 
 func (x *_GenesisState_17_list) AppendMutable() protoreflect.Value {
-	v := new(VotingAgentGrant)
+	v := new(VotingAgent)
 	*x.list = append(*x.list, v)
 	return protoreflect.ValueOfMessage(v.ProtoReflect())
 }
@@ -716,11 +716,62 @@ func (x *_GenesisState_17_list) Truncate(n int) {
 }
 
 func (x *_GenesisState_17_list) NewElement() protoreflect.Value {
-	v := new(VotingAgentGrant)
+	v := new(VotingAgent)
 	return protoreflect.ValueOfMessage(v.ProtoReflect())
 }
 
 func (x *_GenesisState_17_list) IsValid() bool {
+	return x.list != nil
+}
+
+var _ protoreflect.List = (*_GenesisState_18_list)(nil)
+
+type _GenesisState_18_list struct {
+	list *[]*GrantChangeCounter
+}
+
+func (x *_GenesisState_18_list) Len() int {
+	if x.list == nil {
+		return 0
+	}
+	return len(*x.list)
+}
+
+func (x *_GenesisState_18_list) Get(i int) protoreflect.Value {
+	return protoreflect.ValueOfMessage((*x.list)[i].ProtoReflect())
+}
+
+func (x *_GenesisState_18_list) Set(i int, value protoreflect.Value) {
+	valueUnwrapped := value.Message()
+	concreteValue := valueUnwrapped.Interface().(*GrantChangeCounter)
+	(*x.list)[i] = concreteValue
+}
+
+func (x *_GenesisState_18_list) Append(value protoreflect.Value) {
+	valueUnwrapped := value.Message()
+	concreteValue := valueUnwrapped.Interface().(*GrantChangeCounter)
+	*x.list = append(*x.list, concreteValue)
+}
+
+func (x *_GenesisState_18_list) AppendMutable() protoreflect.Value {
+	v := new(GrantChangeCounter)
+	*x.list = append(*x.list, v)
+	return protoreflect.ValueOfMessage(v.ProtoReflect())
+}
+
+func (x *_GenesisState_18_list) Truncate(n int) {
+	for i := n; i < len(*x.list); i++ {
+		(*x.list)[i] = nil
+	}
+	*x.list = (*x.list)[:n]
+}
+
+func (x *_GenesisState_18_list) NewElement() protoreflect.Value {
+	v := new(GrantChangeCounter)
+	return protoreflect.ValueOfMessage(v.ProtoReflect())
+}
+
+func (x *_GenesisState_18_list) IsValid() bool {
 	return x.list != nil
 }
 
@@ -980,31 +1031,31 @@ func (x *_GenesisState_24_list) IsValid() bool {
 }
 
 var (
-	md_GenesisState                     protoreflect.MessageDescriptor
-	fd_GenesisState_params              protoreflect.FieldDescriptor
-	fd_GenesisState_trusted_members     protoreflect.FieldDescriptor
-	fd_GenesisState_grants              protoreflect.FieldDescriptor
-	fd_GenesisState_emission_settings   protoreflect.FieldDescriptor
-	fd_GenesisState_module_totals       protoreflect.FieldDescriptor
-	fd_GenesisState_type_states         protoreflect.FieldDescriptor
-	fd_GenesisState_algorithm_versions  protoreflect.FieldDescriptor
-	fd_GenesisState_snapshots           protoreflect.FieldDescriptor
-	fd_GenesisState_distributions       protoreflect.FieldDescriptor
-	fd_GenesisState_distribution_rounds protoreflect.FieldDescriptor
-	fd_GenesisState_votes               protoreflect.FieldDescriptor
-	fd_GenesisState_voted_roots         protoreflect.FieldDescriptor
-	fd_GenesisState_root_tallies        protoreflect.FieldDescriptor
-	fd_GenesisState_tally_records       protoreflect.FieldDescriptor
-	fd_GenesisState_vote_counters       protoreflect.FieldDescriptor
-	fd_GenesisState_vote_limit_raises   protoreflect.FieldDescriptor
-	fd_GenesisState_voting_agent_grants protoreflect.FieldDescriptor
-	fd_GenesisState_grant_seq           protoreflect.FieldDescriptor
-	fd_GenesisState_challenges          protoreflect.FieldDescriptor
-	fd_GenesisState_challenge_supports  protoreflect.FieldDescriptor
-	fd_GenesisState_challenge_seq       protoreflect.FieldDescriptor
-	fd_GenesisState_wallet_holds        protoreflect.FieldDescriptor
-	fd_GenesisState_wallet_hold_history protoreflect.FieldDescriptor
-	fd_GenesisState_claim_bitmaps       protoreflect.FieldDescriptor
+	md_GenesisState                       protoreflect.MessageDescriptor
+	fd_GenesisState_params                protoreflect.FieldDescriptor
+	fd_GenesisState_trusted_members       protoreflect.FieldDescriptor
+	fd_GenesisState_grants                protoreflect.FieldDescriptor
+	fd_GenesisState_emission_settings     protoreflect.FieldDescriptor
+	fd_GenesisState_module_totals         protoreflect.FieldDescriptor
+	fd_GenesisState_type_states           protoreflect.FieldDescriptor
+	fd_GenesisState_algorithm_versions    protoreflect.FieldDescriptor
+	fd_GenesisState_snapshots             protoreflect.FieldDescriptor
+	fd_GenesisState_distributions         protoreflect.FieldDescriptor
+	fd_GenesisState_distribution_rounds   protoreflect.FieldDescriptor
+	fd_GenesisState_votes                 protoreflect.FieldDescriptor
+	fd_GenesisState_voted_roots           protoreflect.FieldDescriptor
+	fd_GenesisState_root_tallies          protoreflect.FieldDescriptor
+	fd_GenesisState_tally_records         protoreflect.FieldDescriptor
+	fd_GenesisState_vote_counters         protoreflect.FieldDescriptor
+	fd_GenesisState_vote_limit_raises     protoreflect.FieldDescriptor
+	fd_GenesisState_voting_agents         protoreflect.FieldDescriptor
+	fd_GenesisState_grant_change_counters protoreflect.FieldDescriptor
+	fd_GenesisState_challenges            protoreflect.FieldDescriptor
+	fd_GenesisState_challenge_supports    protoreflect.FieldDescriptor
+	fd_GenesisState_challenge_seq         protoreflect.FieldDescriptor
+	fd_GenesisState_wallet_holds          protoreflect.FieldDescriptor
+	fd_GenesisState_wallet_hold_history   protoreflect.FieldDescriptor
+	fd_GenesisState_claim_bitmaps         protoreflect.FieldDescriptor
 )
 
 func init() {
@@ -1026,8 +1077,8 @@ func init() {
 	fd_GenesisState_tally_records = md_GenesisState.Fields().ByName("tally_records")
 	fd_GenesisState_vote_counters = md_GenesisState.Fields().ByName("vote_counters")
 	fd_GenesisState_vote_limit_raises = md_GenesisState.Fields().ByName("vote_limit_raises")
-	fd_GenesisState_voting_agent_grants = md_GenesisState.Fields().ByName("voting_agent_grants")
-	fd_GenesisState_grant_seq = md_GenesisState.Fields().ByName("grant_seq")
+	fd_GenesisState_voting_agents = md_GenesisState.Fields().ByName("voting_agents")
+	fd_GenesisState_grant_change_counters = md_GenesisState.Fields().ByName("grant_change_counters")
 	fd_GenesisState_challenges = md_GenesisState.Fields().ByName("challenges")
 	fd_GenesisState_challenge_supports = md_GenesisState.Fields().ByName("challenge_supports")
 	fd_GenesisState_challenge_seq = md_GenesisState.Fields().ByName("challenge_seq")
@@ -1197,15 +1248,15 @@ func (x *fastReflection_GenesisState) Range(f func(protoreflect.FieldDescriptor,
 			return
 		}
 	}
-	if len(x.VotingAgentGrants) != 0 {
-		value := protoreflect.ValueOfList(&_GenesisState_17_list{list: &x.VotingAgentGrants})
-		if !f(fd_GenesisState_voting_agent_grants, value) {
+	if len(x.VotingAgents) != 0 {
+		value := protoreflect.ValueOfList(&_GenesisState_17_list{list: &x.VotingAgents})
+		if !f(fd_GenesisState_voting_agents, value) {
 			return
 		}
 	}
-	if x.GrantSeq != uint64(0) {
-		value := protoreflect.ValueOfUint64(x.GrantSeq)
-		if !f(fd_GenesisState_grant_seq, value) {
+	if len(x.GrantChangeCounters) != 0 {
+		value := protoreflect.ValueOfList(&_GenesisState_18_list{list: &x.GrantChangeCounters})
+		if !f(fd_GenesisState_grant_change_counters, value) {
 			return
 		}
 	}
@@ -1292,10 +1343,10 @@ func (x *fastReflection_GenesisState) Has(fd protoreflect.FieldDescriptor) bool 
 		return len(x.VoteCounters) != 0
 	case "distro.v2.GenesisState.vote_limit_raises":
 		return len(x.VoteLimitRaises) != 0
-	case "distro.v2.GenesisState.voting_agent_grants":
-		return len(x.VotingAgentGrants) != 0
-	case "distro.v2.GenesisState.grant_seq":
-		return x.GrantSeq != uint64(0)
+	case "distro.v2.GenesisState.voting_agents":
+		return len(x.VotingAgents) != 0
+	case "distro.v2.GenesisState.grant_change_counters":
+		return len(x.GrantChangeCounters) != 0
 	case "distro.v2.GenesisState.challenges":
 		return len(x.Challenges) != 0
 	case "distro.v2.GenesisState.challenge_supports":
@@ -1356,10 +1407,10 @@ func (x *fastReflection_GenesisState) Clear(fd protoreflect.FieldDescriptor) {
 		x.VoteCounters = nil
 	case "distro.v2.GenesisState.vote_limit_raises":
 		x.VoteLimitRaises = nil
-	case "distro.v2.GenesisState.voting_agent_grants":
-		x.VotingAgentGrants = nil
-	case "distro.v2.GenesisState.grant_seq":
-		x.GrantSeq = uint64(0)
+	case "distro.v2.GenesisState.voting_agents":
+		x.VotingAgents = nil
+	case "distro.v2.GenesisState.grant_change_counters":
+		x.GrantChangeCounters = nil
 	case "distro.v2.GenesisState.challenges":
 		x.Challenges = nil
 	case "distro.v2.GenesisState.challenge_supports":
@@ -1475,15 +1526,18 @@ func (x *fastReflection_GenesisState) Get(descriptor protoreflect.FieldDescripto
 		}
 		listValue := &_GenesisState_16_list{list: &x.VoteLimitRaises}
 		return protoreflect.ValueOfList(listValue)
-	case "distro.v2.GenesisState.voting_agent_grants":
-		if len(x.VotingAgentGrants) == 0 {
+	case "distro.v2.GenesisState.voting_agents":
+		if len(x.VotingAgents) == 0 {
 			return protoreflect.ValueOfList(&_GenesisState_17_list{})
 		}
-		listValue := &_GenesisState_17_list{list: &x.VotingAgentGrants}
+		listValue := &_GenesisState_17_list{list: &x.VotingAgents}
 		return protoreflect.ValueOfList(listValue)
-	case "distro.v2.GenesisState.grant_seq":
-		value := x.GrantSeq
-		return protoreflect.ValueOfUint64(value)
+	case "distro.v2.GenesisState.grant_change_counters":
+		if len(x.GrantChangeCounters) == 0 {
+			return protoreflect.ValueOfList(&_GenesisState_18_list{})
+		}
+		listValue := &_GenesisState_18_list{list: &x.GrantChangeCounters}
+		return protoreflect.ValueOfList(listValue)
 	case "distro.v2.GenesisState.challenges":
 		if len(x.Challenges) == 0 {
 			return protoreflect.ValueOfList(&_GenesisState_19_list{})
@@ -1595,12 +1649,14 @@ func (x *fastReflection_GenesisState) Set(fd protoreflect.FieldDescriptor, value
 		lv := value.List()
 		clv := lv.(*_GenesisState_16_list)
 		x.VoteLimitRaises = *clv.list
-	case "distro.v2.GenesisState.voting_agent_grants":
+	case "distro.v2.GenesisState.voting_agents":
 		lv := value.List()
 		clv := lv.(*_GenesisState_17_list)
-		x.VotingAgentGrants = *clv.list
-	case "distro.v2.GenesisState.grant_seq":
-		x.GrantSeq = value.Uint()
+		x.VotingAgents = *clv.list
+	case "distro.v2.GenesisState.grant_change_counters":
+		lv := value.List()
+		clv := lv.(*_GenesisState_18_list)
+		x.GrantChangeCounters = *clv.list
 	case "distro.v2.GenesisState.challenges":
 		lv := value.List()
 		clv := lv.(*_GenesisState_19_list)
@@ -1736,11 +1792,17 @@ func (x *fastReflection_GenesisState) Mutable(fd protoreflect.FieldDescriptor) p
 		}
 		value := &_GenesisState_16_list{list: &x.VoteLimitRaises}
 		return protoreflect.ValueOfList(value)
-	case "distro.v2.GenesisState.voting_agent_grants":
-		if x.VotingAgentGrants == nil {
-			x.VotingAgentGrants = []*VotingAgentGrant{}
+	case "distro.v2.GenesisState.voting_agents":
+		if x.VotingAgents == nil {
+			x.VotingAgents = []*VotingAgent{}
 		}
-		value := &_GenesisState_17_list{list: &x.VotingAgentGrants}
+		value := &_GenesisState_17_list{list: &x.VotingAgents}
+		return protoreflect.ValueOfList(value)
+	case "distro.v2.GenesisState.grant_change_counters":
+		if x.GrantChangeCounters == nil {
+			x.GrantChangeCounters = []*GrantChangeCounter{}
+		}
+		value := &_GenesisState_18_list{list: &x.GrantChangeCounters}
 		return protoreflect.ValueOfList(value)
 	case "distro.v2.GenesisState.challenges":
 		if x.Challenges == nil {
@@ -1772,8 +1834,6 @@ func (x *fastReflection_GenesisState) Mutable(fd protoreflect.FieldDescriptor) p
 		}
 		value := &_GenesisState_24_list{list: &x.ClaimBitmaps}
 		return protoreflect.ValueOfList(value)
-	case "distro.v2.GenesisState.grant_seq":
-		panic(fmt.Errorf("field grant_seq of message distro.v2.GenesisState is not mutable"))
 	case "distro.v2.GenesisState.challenge_seq":
 		panic(fmt.Errorf("field challenge_seq of message distro.v2.GenesisState is not mutable"))
 	default:
@@ -1837,11 +1897,12 @@ func (x *fastReflection_GenesisState) NewField(fd protoreflect.FieldDescriptor) 
 	case "distro.v2.GenesisState.vote_limit_raises":
 		list := []*VoteLimitRaise{}
 		return protoreflect.ValueOfList(&_GenesisState_16_list{list: &list})
-	case "distro.v2.GenesisState.voting_agent_grants":
-		list := []*VotingAgentGrant{}
+	case "distro.v2.GenesisState.voting_agents":
+		list := []*VotingAgent{}
 		return protoreflect.ValueOfList(&_GenesisState_17_list{list: &list})
-	case "distro.v2.GenesisState.grant_seq":
-		return protoreflect.ValueOfUint64(uint64(0))
+	case "distro.v2.GenesisState.grant_change_counters":
+		list := []*GrantChangeCounter{}
+		return protoreflect.ValueOfList(&_GenesisState_18_list{list: &list})
 	case "distro.v2.GenesisState.challenges":
 		list := []*Challenge{}
 		return protoreflect.ValueOfList(&_GenesisState_19_list{list: &list})
@@ -2018,14 +2079,17 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				n += 2 + l + runtime.Sov(uint64(l))
 			}
 		}
-		if len(x.VotingAgentGrants) > 0 {
-			for _, e := range x.VotingAgentGrants {
+		if len(x.VotingAgents) > 0 {
+			for _, e := range x.VotingAgents {
 				l = options.Size(e)
 				n += 2 + l + runtime.Sov(uint64(l))
 			}
 		}
-		if x.GrantSeq != 0 {
-			n += 2 + runtime.Sov(uint64(x.GrantSeq))
+		if len(x.GrantChangeCounters) > 0 {
+			for _, e := range x.GrantChangeCounters {
+				l = options.Size(e)
+				n += 2 + l + runtime.Sov(uint64(l))
+			}
 		}
 		if len(x.Challenges) > 0 {
 			for _, e := range x.Challenges {
@@ -2186,16 +2250,27 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				dAtA[i] = 0x9a
 			}
 		}
-		if x.GrantSeq != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.GrantSeq))
-			i--
-			dAtA[i] = 0x1
-			i--
-			dAtA[i] = 0x90
+		if len(x.GrantChangeCounters) > 0 {
+			for iNdEx := len(x.GrantChangeCounters) - 1; iNdEx >= 0; iNdEx-- {
+				encoded, err := options.Marshal(x.GrantChangeCounters[iNdEx])
+				if err != nil {
+					return protoiface.MarshalOutput{
+						NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+						Buf:               input.Buf,
+					}, err
+				}
+				i -= len(encoded)
+				copy(dAtA[i:], encoded)
+				i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
+				i--
+				dAtA[i] = 0x1
+				i--
+				dAtA[i] = 0x92
+			}
 		}
-		if len(x.VotingAgentGrants) > 0 {
-			for iNdEx := len(x.VotingAgentGrants) - 1; iNdEx >= 0; iNdEx-- {
-				encoded, err := options.Marshal(x.VotingAgentGrants[iNdEx])
+		if len(x.VotingAgents) > 0 {
+			for iNdEx := len(x.VotingAgents) - 1; iNdEx >= 0; iNdEx-- {
+				encoded, err := options.Marshal(x.VotingAgents[iNdEx])
 				if err != nil {
 					return protoiface.MarshalOutput{
 						NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -3055,7 +3130,7 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				iNdEx = postIndex
 			case 17:
 				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field VotingAgentGrants", wireType)
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field VotingAgents", wireType)
 				}
 				var msglen int
 				for shift := uint(0); ; shift += 7 {
@@ -3082,16 +3157,16 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				if postIndex > l {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
 				}
-				x.VotingAgentGrants = append(x.VotingAgentGrants, &VotingAgentGrant{})
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.VotingAgentGrants[len(x.VotingAgentGrants)-1]); err != nil {
+				x.VotingAgents = append(x.VotingAgents, &VotingAgent{})
+				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.VotingAgents[len(x.VotingAgents)-1]); err != nil {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
 				iNdEx = postIndex
 			case 18:
-				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field GrantSeq", wireType)
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field GrantChangeCounters", wireType)
 				}
-				x.GrantSeq = 0
+				var msglen int
 				for shift := uint(0); ; shift += 7 {
 					if shift >= 64 {
 						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
@@ -3101,11 +3176,26 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 					}
 					b := dAtA[iNdEx]
 					iNdEx++
-					x.GrantSeq |= uint64(b&0x7F) << shift
+					msglen |= int(b&0x7F) << shift
 					if b < 0x80 {
 						break
 					}
 				}
+				if msglen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + msglen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.GrantChangeCounters = append(x.GrantChangeCounters, &GrantChangeCounter{})
+				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.GrantChangeCounters[len(x.GrantChangeCounters)-1]); err != nil {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
+				}
+				iNdEx = postIndex
 			case 19:
 				if wireType != 2 {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Challenges", wireType)
@@ -3348,8 +3438,8 @@ const (
 // and so does the coded configuration. Params, the trusted members, access
 // grants, emission settings, module totals, the sequences, each type's
 // state, algorithm versions, snapshots, WAITING, VOTING and APPROVED
-// distributions with their votes, tallies and round records, and
-// voting-agent grants are imported and exported; the other lifecycle lists
+// distributions with their votes, tallies and round records, voting agents
+// and the daily counts of grant changes are imported and exported; the other lifecycle lists
 // must be empty until the stage that owns them.
 type GenesisState struct {
 	state         protoimpl.MessageState
@@ -3393,10 +3483,11 @@ type GenesisState struct {
 	VoteCounters []*VoteCounter `protobuf:"bytes,15,rep,name=vote_counters,json=voteCounters,proto3" json:"vote_counters,omitempty"`
 	// vote_limit_raises are the vote-limit raises.
 	VoteLimitRaises []*VoteLimitRaise `protobuf:"bytes,16,rep,name=vote_limit_raises,json=voteLimitRaises,proto3" json:"vote_limit_raises,omitempty"`
-	// voting_agent_grants are every voting-agent grant.
-	VotingAgentGrants []*VotingAgentGrant `protobuf:"bytes,17,rep,name=voting_agent_grants,json=votingAgentGrants,proto3" json:"voting_agent_grants,omitempty"`
-	// grant_seq is the next grant id.
-	GrantSeq uint64 `protobuf:"varint,18,opt,name=grant_seq,json=grantSeq,proto3" json:"grant_seq,omitempty"`
+	// voting_agents are the voting agents' grants, one per agent (D-16).
+	VotingAgents []*VotingAgent `protobuf:"bytes,17,rep,name=voting_agents,json=votingAgents,proto3" json:"voting_agents,omitempty"`
+	// grant_change_counters are the operators' daily counts of authorise and
+	// revoke messages (D-142).
+	GrantChangeCounters []*GrantChangeCounter `protobuf:"bytes,18,rep,name=grant_change_counters,json=grantChangeCounters,proto3" json:"grant_change_counters,omitempty"`
 	// challenges are every challenge.
 	Challenges []*Challenge `protobuf:"bytes,19,rep,name=challenges,proto3" json:"challenges,omitempty"`
 	// challenge_supports are every support record.
@@ -3543,18 +3634,18 @@ func (x *GenesisState) GetVoteLimitRaises() []*VoteLimitRaise {
 	return nil
 }
 
-func (x *GenesisState) GetVotingAgentGrants() []*VotingAgentGrant {
+func (x *GenesisState) GetVotingAgents() []*VotingAgent {
 	if x != nil {
-		return x.VotingAgentGrants
+		return x.VotingAgents
 	}
 	return nil
 }
 
-func (x *GenesisState) GetGrantSeq() uint64 {
+func (x *GenesisState) GetGrantChangeCounters() []*GrantChangeCounter {
 	if x != nil {
-		return x.GrantSeq
+		return x.GrantChangeCounters
 	}
-	return 0
+	return nil
 }
 
 func (x *GenesisState) GetChallenges() []*Challenge {
@@ -3618,7 +3709,7 @@ var file_distro_v2_genesis_proto_rawDesc = []byte{
 	0x74, 0x72, 0x79, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x14, 0x64, 0x69, 0x73, 0x74, 0x72,
 	0x6f, 0x2f, 0x76, 0x32, 0x2f, 0x76, 0x6f, 0x74, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a,
 	0x14, 0x67, 0x6f, 0x67, 0x6f, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x2f, 0x67, 0x6f, 0x67, 0x6f, 0x2e,
-	0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0xb4, 0x0c, 0x0a, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69,
+	0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0xe0, 0x0c, 0x0a, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69,
 	0x73, 0x53, 0x74, 0x61, 0x74, 0x65, 0x12, 0x2f, 0x0a, 0x06, 0x70, 0x61, 0x72, 0x61, 0x6d, 0x73,
 	0x18, 0x01, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x11, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
 	0x76, 0x32, 0x2e, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52,
@@ -3685,50 +3776,52 @@ var file_distro_v2_genesis_proto_rawDesc = []byte{
 	0x18, 0x10, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x19, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
 	0x76, 0x32, 0x2e, 0x56, 0x6f, 0x74, 0x65, 0x4c, 0x69, 0x6d, 0x69, 0x74, 0x52, 0x61, 0x69, 0x73,
 	0x65, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0f, 0x76, 0x6f, 0x74, 0x65, 0x4c, 0x69, 0x6d,
-	0x69, 0x74, 0x52, 0x61, 0x69, 0x73, 0x65, 0x73, 0x12, 0x51, 0x0a, 0x13, 0x76, 0x6f, 0x74, 0x69,
-	0x6e, 0x67, 0x5f, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x5f, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x73, 0x18,
-	0x11, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x1b, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76,
-	0x32, 0x2e, 0x56, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x47, 0x72, 0x61,
-	0x6e, 0x74, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x11, 0x76, 0x6f, 0x74, 0x69, 0x6e, 0x67,
-	0x41, 0x67, 0x65, 0x6e, 0x74, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x73, 0x12, 0x1b, 0x0a, 0x09, 0x67,
-	0x72, 0x61, 0x6e, 0x74, 0x5f, 0x73, 0x65, 0x71, 0x18, 0x12, 0x20, 0x01, 0x28, 0x04, 0x52, 0x08,
-	0x67, 0x72, 0x61, 0x6e, 0x74, 0x53, 0x65, 0x71, 0x12, 0x3a, 0x0a, 0x0a, 0x63, 0x68, 0x61, 0x6c,
-	0x6c, 0x65, 0x6e, 0x67, 0x65, 0x73, 0x18, 0x13, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x14, 0x2e, 0x64,
+	0x69, 0x74, 0x52, 0x61, 0x69, 0x73, 0x65, 0x73, 0x12, 0x41, 0x0a, 0x0d, 0x76, 0x6f, 0x74, 0x69,
+	0x6e, 0x67, 0x5f, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x73, 0x18, 0x11, 0x20, 0x03, 0x28, 0x0b, 0x32,
+	0x16, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x56, 0x6f, 0x74, 0x69,
+	0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0c, 0x76,
+	0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x73, 0x12, 0x57, 0x0a, 0x15, 0x67,
+	0x72, 0x61, 0x6e, 0x74, 0x5f, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x5f, 0x63, 0x6f, 0x75, 0x6e,
+	0x74, 0x65, 0x72, 0x73, 0x18, 0x12, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x1d, 0x2e, 0x64, 0x69, 0x73,
+	0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x43, 0x68, 0x61, 0x6e,
+	0x67, 0x65, 0x43, 0x6f, 0x75, 0x6e, 0x74, 0x65, 0x72, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52,
+	0x13, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x43, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x43, 0x6f, 0x75, 0x6e,
+	0x74, 0x65, 0x72, 0x73, 0x12, 0x3a, 0x0a, 0x0a, 0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e, 0x67,
+	0x65, 0x73, 0x18, 0x13, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x14, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72,
+	0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x43, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e, 0x67, 0x65, 0x42, 0x04,
+	0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0a, 0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e, 0x67, 0x65, 0x73,
+	0x12, 0x50, 0x0a, 0x12, 0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e, 0x67, 0x65, 0x5f, 0x73, 0x75,
+	0x70, 0x70, 0x6f, 0x72, 0x74, 0x73, 0x18, 0x14, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x1b, 0x2e, 0x64,
 	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x43, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e,
-	0x67, 0x65, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0a, 0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65,
-	0x6e, 0x67, 0x65, 0x73, 0x12, 0x50, 0x0a, 0x12, 0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e, 0x67,
-	0x65, 0x5f, 0x73, 0x75, 0x70, 0x70, 0x6f, 0x72, 0x74, 0x73, 0x18, 0x14, 0x20, 0x03, 0x28, 0x0b,
-	0x32, 0x1b, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x43, 0x68, 0x61,
-	0x6c, 0x6c, 0x65, 0x6e, 0x67, 0x65, 0x53, 0x75, 0x70, 0x70, 0x6f, 0x72, 0x74, 0x42, 0x04, 0xc8,
-	0xde, 0x1f, 0x00, 0x52, 0x11, 0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e, 0x67, 0x65, 0x53, 0x75,
-	0x70, 0x70, 0x6f, 0x72, 0x74, 0x73, 0x12, 0x23, 0x0a, 0x0d, 0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65,
-	0x6e, 0x67, 0x65, 0x5f, 0x73, 0x65, 0x71, 0x18, 0x15, 0x20, 0x01, 0x28, 0x04, 0x52, 0x0c, 0x63,
-	0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e, 0x67, 0x65, 0x53, 0x65, 0x71, 0x12, 0x3e, 0x0a, 0x0c, 0x77,
-	0x61, 0x6c, 0x6c, 0x65, 0x74, 0x5f, 0x68, 0x6f, 0x6c, 0x64, 0x73, 0x18, 0x16, 0x20, 0x03, 0x28,
-	0x0b, 0x32, 0x15, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x57, 0x61,
-	0x6c, 0x6c, 0x65, 0x74, 0x48, 0x6f, 0x6c, 0x64, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0b,
-	0x77, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x48, 0x6f, 0x6c, 0x64, 0x73, 0x12, 0x57, 0x0a, 0x13, 0x77,
-	0x61, 0x6c, 0x6c, 0x65, 0x74, 0x5f, 0x68, 0x6f, 0x6c, 0x64, 0x5f, 0x68, 0x69, 0x73, 0x74, 0x6f,
-	0x72, 0x79, 0x18, 0x17, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x21, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72,
-	0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x57, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x48, 0x6f, 0x6c, 0x64, 0x48,
-	0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x42, 0x04, 0xc8, 0xde, 0x1f,
-	0x00, 0x52, 0x11, 0x77, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x48, 0x6f, 0x6c, 0x64, 0x48, 0x69, 0x73,
-	0x74, 0x6f, 0x72, 0x79, 0x12, 0x46, 0x0a, 0x0d, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x5f, 0x62, 0x69,
-	0x74, 0x6d, 0x61, 0x70, 0x73, 0x18, 0x18, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x1b, 0x2e, 0x64, 0x69,
-	0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x42, 0x69, 0x74,
-	0x6d, 0x61, 0x70, 0x43, 0x68, 0x75, 0x6e, 0x6b, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0c,
-	0x63, 0x6c, 0x61, 0x69, 0x6d, 0x42, 0x69, 0x74, 0x6d, 0x61, 0x70, 0x73, 0x42, 0x9b, 0x01, 0x0a,
-	0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x42, 0x0c,
-	0x47, 0x65, 0x6e, 0x65, 0x73, 0x69, 0x73, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x37,
-	0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c,
-	0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73,
-	0x2f, 0x61, 0x70, 0x69, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x3b, 0x64,
-	0x69, 0x73, 0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02, 0x03, 0x44, 0x58, 0x58, 0xaa, 0x02, 0x09,
-	0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32, 0xca, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74,
-	0x72, 0x6f, 0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56,
-	0x32, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a,
-	0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56, 0x32, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74,
-	0x6f, 0x33,
+	0x67, 0x65, 0x53, 0x75, 0x70, 0x70, 0x6f, 0x72, 0x74, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52,
+	0x11, 0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e, 0x67, 0x65, 0x53, 0x75, 0x70, 0x70, 0x6f, 0x72,
+	0x74, 0x73, 0x12, 0x23, 0x0a, 0x0d, 0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e, 0x67, 0x65, 0x5f,
+	0x73, 0x65, 0x71, 0x18, 0x15, 0x20, 0x01, 0x28, 0x04, 0x52, 0x0c, 0x63, 0x68, 0x61, 0x6c, 0x6c,
+	0x65, 0x6e, 0x67, 0x65, 0x53, 0x65, 0x71, 0x12, 0x3e, 0x0a, 0x0c, 0x77, 0x61, 0x6c, 0x6c, 0x65,
+	0x74, 0x5f, 0x68, 0x6f, 0x6c, 0x64, 0x73, 0x18, 0x16, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x15, 0x2e,
+	0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x57, 0x61, 0x6c, 0x6c, 0x65, 0x74,
+	0x48, 0x6f, 0x6c, 0x64, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0b, 0x77, 0x61, 0x6c, 0x6c,
+	0x65, 0x74, 0x48, 0x6f, 0x6c, 0x64, 0x73, 0x12, 0x57, 0x0a, 0x13, 0x77, 0x61, 0x6c, 0x6c, 0x65,
+	0x74, 0x5f, 0x68, 0x6f, 0x6c, 0x64, 0x5f, 0x68, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x18, 0x17,
+	0x20, 0x03, 0x28, 0x0b, 0x32, 0x21, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32,
+	0x2e, 0x57, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x48, 0x6f, 0x6c, 0x64, 0x48, 0x69, 0x73, 0x74, 0x6f,
+	0x72, 0x79, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x11, 0x77,
+	0x61, 0x6c, 0x6c, 0x65, 0x74, 0x48, 0x6f, 0x6c, 0x64, 0x48, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79,
+	0x12, 0x46, 0x0a, 0x0d, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x5f, 0x62, 0x69, 0x74, 0x6d, 0x61, 0x70,
+	0x73, 0x18, 0x18, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x1b, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f,
+	0x2e, 0x76, 0x32, 0x2e, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x42, 0x69, 0x74, 0x6d, 0x61, 0x70, 0x43,
+	0x68, 0x75, 0x6e, 0x6b, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0c, 0x63, 0x6c, 0x61, 0x69,
+	0x6d, 0x42, 0x69, 0x74, 0x6d, 0x61, 0x70, 0x73, 0x42, 0x9b, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d,
+	0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x42, 0x0c, 0x47, 0x65, 0x6e, 0x65,
+	0x73, 0x69, 0x73, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x37, 0x67, 0x69, 0x74, 0x68,
+	0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d,
+	0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69,
+	0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x3b, 0x64, 0x69, 0x73, 0x74, 0x72,
+	0x6f, 0x76, 0x32, 0xa2, 0x02, 0x03, 0x44, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74,
+	0x72, 0x6f, 0x2e, 0x56, 0x32, 0xca, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56,
+	0x32, 0xe2, 0x02, 0x15, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0x5c, 0x47, 0x50,
+	0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x44, 0x69, 0x73, 0x74,
+	0x72, 0x6f, 0x3a, 0x3a, 0x56, 0x32, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -3761,12 +3854,13 @@ var file_distro_v2_genesis_proto_goTypes = []interface{}{
 	(*TallyRecord)(nil),            // 13: distro.v2.TallyRecord
 	(*VoteCounter)(nil),            // 14: distro.v2.VoteCounter
 	(*VoteLimitRaise)(nil),         // 15: distro.v2.VoteLimitRaise
-	(*VotingAgentGrant)(nil),       // 16: distro.v2.VotingAgentGrant
-	(*Challenge)(nil),              // 17: distro.v2.Challenge
-	(*ChallengeSupport)(nil),       // 18: distro.v2.ChallengeSupport
-	(*WalletHold)(nil),             // 19: distro.v2.WalletHold
-	(*WalletHoldHistoryEntry)(nil), // 20: distro.v2.WalletHoldHistoryEntry
-	(*ClaimBitmapChunk)(nil),       // 21: distro.v2.ClaimBitmapChunk
+	(*VotingAgent)(nil),            // 16: distro.v2.VotingAgent
+	(*GrantChangeCounter)(nil),     // 17: distro.v2.GrantChangeCounter
+	(*Challenge)(nil),              // 18: distro.v2.Challenge
+	(*ChallengeSupport)(nil),       // 19: distro.v2.ChallengeSupport
+	(*WalletHold)(nil),             // 20: distro.v2.WalletHold
+	(*WalletHoldHistoryEntry)(nil), // 21: distro.v2.WalletHoldHistoryEntry
+	(*ClaimBitmapChunk)(nil),       // 22: distro.v2.ClaimBitmapChunk
 }
 var file_distro_v2_genesis_proto_depIdxs = []int32{
 	1,  // 0: distro.v2.GenesisState.params:type_name -> distro.v2.Params
@@ -3784,17 +3878,18 @@ var file_distro_v2_genesis_proto_depIdxs = []int32{
 	13, // 12: distro.v2.GenesisState.tally_records:type_name -> distro.v2.TallyRecord
 	14, // 13: distro.v2.GenesisState.vote_counters:type_name -> distro.v2.VoteCounter
 	15, // 14: distro.v2.GenesisState.vote_limit_raises:type_name -> distro.v2.VoteLimitRaise
-	16, // 15: distro.v2.GenesisState.voting_agent_grants:type_name -> distro.v2.VotingAgentGrant
-	17, // 16: distro.v2.GenesisState.challenges:type_name -> distro.v2.Challenge
-	18, // 17: distro.v2.GenesisState.challenge_supports:type_name -> distro.v2.ChallengeSupport
-	19, // 18: distro.v2.GenesisState.wallet_holds:type_name -> distro.v2.WalletHold
-	20, // 19: distro.v2.GenesisState.wallet_hold_history:type_name -> distro.v2.WalletHoldHistoryEntry
-	21, // 20: distro.v2.GenesisState.claim_bitmaps:type_name -> distro.v2.ClaimBitmapChunk
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	16, // 15: distro.v2.GenesisState.voting_agents:type_name -> distro.v2.VotingAgent
+	17, // 16: distro.v2.GenesisState.grant_change_counters:type_name -> distro.v2.GrantChangeCounter
+	18, // 17: distro.v2.GenesisState.challenges:type_name -> distro.v2.Challenge
+	19, // 18: distro.v2.GenesisState.challenge_supports:type_name -> distro.v2.ChallengeSupport
+	20, // 19: distro.v2.GenesisState.wallet_holds:type_name -> distro.v2.WalletHold
+	21, // 20: distro.v2.GenesisState.wallet_hold_history:type_name -> distro.v2.WalletHoldHistoryEntry
+	22, // 21: distro.v2.GenesisState.claim_bitmaps:type_name -> distro.v2.ClaimBitmapChunk
+	22, // [22:22] is the sub-list for method output_type
+	22, // [22:22] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_distro_v2_genesis_proto_init() }

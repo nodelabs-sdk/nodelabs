@@ -7,8 +7,8 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 )
 
-// validateVoting checks the voting-agent grants, votes, voted roots and vote
-// counters: exactly what stages 3 and 4 can produce. Votes, voted roots and
+// validateVoting checks the voting agents, the daily counts of grant
+// changes, votes, voted roots and vote counters: exactly what stages 3 and 4 can produce. Votes, voted roots and
 // counters belong to a VOTING or APPROVED distribution and its current round
 // (no reset exists yet, so no earlier round), and every check a vote's
 // handler makes on what it stores holds for them. A vote is no earlier than
@@ -16,8 +16,10 @@ import (
 // before the block that approved it, since votes are refused from that
 // block on.
 func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, rewardType string, day uint32) bool, rounds map[roundKey]DistributionRound) error {
-	grantsByNode, err := gs.validateGrants()
-	if err != nil {
+	if err := gs.validateVotingAgents(); err != nil {
+		return err
+	}
+	if err := gs.validateGrantChangeCounters(); err != nil {
 		return err
 	}
 	dists := map[string]map[uint32]Distribution{}
@@ -80,7 +82,7 @@ func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, reward
 		if err != nil {
 			return err
 		}
-		if err := gs.validateVote(v, d, rounds[roundKey{d.DistributionType, d.Day, d.Round}], grantsByNode); err != nil {
+		if err := gs.validateVote(v, d, rounds[roundKey{d.DistributionType, d.Day, d.Round}]); err != nil {
 			return fmt.Errorf("vote of %s on %s %s: %w", v.Operator, v.DistributionType, DateFromDay(v.Day), err)
 		}
 		if _, ok := summaries[summaryKey{v.DistributionType, v.Day, v.Round, string(v.Root)}]; !ok {
@@ -106,11 +108,9 @@ func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, reward
 		if err := ValidateAddress("vote counter agent", c.Agent); err != nil {
 			return err
 		}
-		// Admission counts only an agent with an ACTIVE grant, and grants
-		// are never removed.
-		if len(grantsByNode[c.Agent]) == 0 {
-			return fmt.Errorf("vote counter of %s: the agent has no grant", c.Agent)
-		}
+		// The agent need not hold a grant now: a revoke deletes the grant
+		// and keeps the counter, so authorising the agent again does not
+		// reset its allowance.
 		if c.Used == 0 {
 			return fmt.Errorf("vote counter of %s on %s %s has used 0: a counter is written by a use", c.Agent, c.DistributionType, DateFromDay(c.Day))
 		}
@@ -118,70 +118,64 @@ func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, reward
 	return nil
 }
 
-// validateGrants checks the voting-agent grants and returns them by node:
-// ids from 1 and below grant_seq, unique; canonical addresses; ACTIVE with
-// no revocation, or DISABLED with one no earlier than the grant; at most one
-// ACTIVE grant per node (D-16).
+// validateVotingAgents checks the voting agents: one record per agent,
+// canonical addresses, a granted height of at least 1 and a granted time.
+// AgentsByOperator is rebuilt from them, so an operator's count is the
+// number of its records.
 //
-// revoked_time is ordered against granted_time but revoked_height is not
-// ordered against granted_height: after a restart from an export at a lower
-// height, a revocation can have a lower height than its grant.
-//
-// That a grant's node was an active node of its operator when granted, and
+// That an agent was an active node of its operator when authorised, and
 // whether it still is, cannot be checked at import: validation sees only
 // this module's genesis, not x/network's. The handlers check it on every
-// authorisation and vote.
-func (gs GenesisState) validateGrants() (map[string][]VotingAgentGrant, error) {
-	byNode := map[string][]VotingAgentGrant{}
-	ids := make(map[uint64]struct{}, len(gs.VotingAgentGrants))
-	for _, g := range gs.VotingAgentGrants {
-		if g.GrantId == 0 || g.GrantId >= gs.GrantSeq {
-			return nil, fmt.Errorf("voting-agent grant id %d must be from 1 to below grant_seq %d", g.GrantId, gs.GrantSeq)
+// authorisation, and the tally on every vote. Nor is the operator's count
+// checked against voting.agents.max_per_operator: lowering the parameter
+// does not remove grants, so an operator can hold more.
+func (gs GenesisState) validateVotingAgents() error {
+	seen := make(map[string]struct{}, len(gs.VotingAgents))
+	for _, g := range gs.VotingAgents {
+		if err := ValidateAddress("voting agent", g.Agent); err != nil {
+			return err
 		}
-		if _, dup := ids[g.GrantId]; dup {
-			return nil, fmt.Errorf("voting-agent grant %d listed twice", g.GrantId)
+		if _, dup := seen[g.Agent]; dup {
+			return fmt.Errorf("voting agent %s listed twice", g.Agent)
 		}
-		ids[g.GrantId] = struct{}{}
-		if err := ValidateAddress("grant operator", g.Operator); err != nil {
-			return nil, fmt.Errorf("voting-agent grant %d: %w", g.GrantId, err)
-		}
-		if err := ValidateAddress("grant node", g.Node); err != nil {
-			return nil, fmt.Errorf("voting-agent grant %d: %w", g.GrantId, err)
+		seen[g.Agent] = struct{}{}
+		if err := ValidateAddress("voting agent operator", g.Operator); err != nil {
+			return fmt.Errorf("voting agent %s: %w", g.Agent, err)
 		}
 		if g.GrantedHeight < 1 || g.GrantedTime.IsZero() {
-			return nil, fmt.Errorf("voting-agent grant %d: granted_height must be at least 1 and granted_time set", g.GrantId)
+			return fmt.Errorf("voting agent %s: granted_height must be at least 1 and granted_time set", g.Agent)
 		}
-		switch g.Status {
-		case GrantActive:
-			if g.RevokedHeight != 0 || !g.RevokedTime.IsZero() {
-				return nil, fmt.Errorf("voting-agent grant %d is ACTIVE with revocation fields", g.GrantId)
-			}
-			for _, other := range byNode[g.Node] {
-				if other.Status == GrantActive {
-					return nil, fmt.Errorf("node %s has two ACTIVE grants, %d and %d", g.Node, other.GrantId, g.GrantId)
-				}
-			}
-		case GrantDisabled:
-			if g.RevokedHeight < 1 || g.RevokedTime.Before(g.GrantedTime) {
-				return nil, fmt.Errorf("voting-agent grant %d is DISABLED with no valid revocation", g.GrantId)
-			}
-		default:
-			return nil, fmt.Errorf("voting-agent grant %d has status %s", g.GrantId, g.Status)
-		}
-		byNode[g.Node] = append(byNode[g.Node], g)
 	}
-	return byNode, nil
+	return nil
 }
 
-// validateVote checks a vote record against its distribution and the
-// grants: canonical addresses, a height of at least 1 and a time no earlier
-// than its round opened, an agent the operator had
-// authorised at that time under the grant the vote names (the grant may
-// since have been revoked: the vote record is kept, but counts at a tally
-// only while its grant is ACTIVE and its node an active node of the
-// operator), a 32-byte root, the version active for the day and a valid
-// implementation.
-func (gs GenesisState) validateVote(v Vote, d Distribution, round DistributionRound, grantsByNode map[string][]VotingAgentGrant) error {
+// validateGrantChangeCounters checks the daily counts of grant changes: one
+// per operator, a canonical address, a count of at least 1 (a counter is
+// written by a change) and a time. A count from an earlier day is kept as
+// it is: the next change starts the day again.
+func (gs GenesisState) validateGrantChangeCounters() error {
+	seen := make(map[string]struct{}, len(gs.GrantChangeCounters))
+	for _, c := range gs.GrantChangeCounters {
+		if err := ValidateAddress("grant change counter operator", c.Operator); err != nil {
+			return err
+		}
+		if _, dup := seen[c.Operator]; dup {
+			return fmt.Errorf("grant change counter of %s listed twice", c.Operator)
+		}
+		seen[c.Operator] = struct{}{}
+		if c.Counter.Count == 0 || c.Counter.LastTime.IsZero() {
+			return fmt.Errorf("grant change counter of %s: count must be at least 1 and last_time set", c.Operator)
+		}
+	}
+	return nil
+}
+
+// validateVote checks a vote record against its distribution: canonical
+// addresses, a height of at least 1 and a time no earlier than its round
+// opened, a 32-byte root, the version active for the day and a valid
+// implementation. Its agent need not hold a grant now: a revoke deletes the
+// grant and keeps the vote, which then does not count (P-20).
+func (gs GenesisState) validateVote(v Vote, d Distribution, round DistributionRound) error {
 	if err := ValidateAddress("vote operator", v.Operator); err != nil {
 		return err
 	}
@@ -196,16 +190,6 @@ func (gs GenesisState) validateVote(v Vote, d Distribution, round DistributionRo
 	if d.Status == StatusApproved && !v.Time.Before(round.ApprovedTime) {
 		return fmt.Errorf("recorded at or after the distribution's approval")
 	}
-	// The handler stores a vote only from an agent with an ACTIVE grant of
-	// the operator, and records that grant, so the grant the vote names is
-	// the operator's to the agent, made no later than the vote and, if it
-	// has been revoked, revoked no earlier.
-	// Times, not heights: after a restart from an export at a lower height,
-	// a later grant, revocation or vote can have a lower height than an
-	// earlier one, while block times move only forward.
-	if !votedWhileGranted(v, grantsByNode[v.Agent]) {
-		return fmt.Errorf("grant %d is not the operator's grant to agent %s in force at the vote's time", v.GrantId, v.Agent)
-	}
 	if len(v.Root) != HashBytes {
 		return fmt.Errorf("root is %d bytes, not %d", len(v.Root), HashBytes)
 	}
@@ -216,20 +200,6 @@ func (gs GenesisState) validateVote(v Vote, d Distribution, round DistributionRo
 		return err
 	}
 	return nil
-}
-
-// votedWhileGranted reports whether the grant v names, one of grants (the
-// agent's grants, so each is to v's agent), is v's operator's and was in
-// force at v's time: granted no later, and ACTIVE or revoked no earlier. A
-// vote and a revocation in one block share a time.
-func votedWhileGranted(v Vote, grants []VotingAgentGrant) bool {
-	for _, g := range grants {
-		if g.GrantId == v.GrantId && g.Operator == v.Operator && !g.GrantedTime.After(v.Time) &&
-			(g.Status == GrantActive || !g.RevokedTime.Before(v.Time)) {
-			return true
-		}
-	}
-	return false
 }
 
 // validateVotedRoot checks a voted root as the vote that wrote it was
@@ -253,6 +223,7 @@ func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution, rewardType
 	if err := ValidateVoteSummary(VoteSummary{
 		RewardCount: s.RewardCount, ExtraLeafCount: s.ExtraLeafCount, TotalAmount: s.TotalAmount,
 		RewardTypeTotals: s.RewardTypeTotals, SnapshotHeight: s.SnapshotHeight, InputHash: s.InputHash,
+		RewardDenom: s.RewardDenom,
 	}); err != nil {
 		return err
 	}
@@ -264,7 +235,7 @@ func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution, rewardType
 }
 
 // activeVersionIn reports whether version is the one active for day among
-// versions, which are in version order with increasing activation days.
+// versions, which are in version order with increasing effective days.
 func activeVersionIn(versions []AlgorithmVersion, version, day uint32) bool {
 	for i, v := range versions {
 		if v.Version != version {

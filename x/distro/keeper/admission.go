@@ -2,9 +2,6 @@ package keeper
 
 import (
 	"context"
-	"errors"
-
-	"cosmossdk.io/collections"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
@@ -15,47 +12,59 @@ import (
 // messages (types.FeeExemptMessages), which the app passes to its
 // fee-exemption gate. The gate calls it only for a zero-fee transaction,
 // after signature verification, and what it writes is kept even when the
-// message then fails.
+// message then fails. The handlers see the transaction marked as admitted
+// (feeexempt.Admitted) and count nothing again; a paid message skips
+// admission and its handler counts it, so each message is counted once.
 //
 // For MsgVote it makes the checks the handler starts with (checkVote): the
 // agent's grant and node, the distribution's status and round, and a
 // duplicate of the operator's current vote. A duplicate is therefore
 // rejected before the mempool, and in a block it fails here and uses no
 // allowance. Then it counts the agent's allowance for the distribution and
-// round (D-20): a vote is admitted while the agent has used fewer than
-// voting.agents.max_votes_per_round (ErrVoteLimitReached), and the use
-// stays even if the handler then rejects the vote. The handler re-reads
-// nothing of this and counts nothing.
+// round (useVoteAllowance, D-20).
+//
+// For MsgAuthorizeVotingAgent and MsgRevokeVotingAgent, which a network may
+// make fee-exempt (types.OptionalFeeExemptMessages), it makes the checks
+// their handlers start with and counts the operator's daily changes
+// (useGrantChange, D-142).
 func (k Keeper) AdmitFeeExempt(ctx context.Context, msg sdk.Msg) error {
-	vote, ok := msg.(*types.MsgVote)
-	if !ok {
+	switch m := msg.(type) {
+	case *types.MsgVote:
+		// The transaction's ValidateBasic ran before the ante chain; this
+		// keeps the check independent of that.
+		if err := m.Validate(); err != nil {
+			return err
+		}
+		t, err := k.checkVote(ctx, m)
+		if err != nil {
+			return err
+		}
+		return k.useVoteAllowance(ctx, m, t)
+	case *types.MsgAuthorizeVotingAgent:
+		if err := m.ValidateBasic(); err != nil {
+			return err
+		}
+		params, err := k.GetParams(ctx)
+		if err != nil {
+			return err
+		}
+		if err := k.checkAuthorize(ctx, m, params); err != nil {
+			return err
+		}
+		return k.useGrantChange(ctx, m.Operator, params)
+	case *types.MsgRevokeVotingAgent:
+		if err := m.ValidateBasic(); err != nil {
+			return err
+		}
+		if _, err := k.checkRevoke(ctx, m); err != nil {
+			return err
+		}
+		params, err := k.GetParams(ctx)
+		if err != nil {
+			return err
+		}
+		return k.useGrantChange(ctx, m.Operator, params)
+	default:
 		return types.ErrUnauthorized.Wrapf("%s is not a fee-exempt message of the distro module", sdk.MsgTypeURL(msg))
 	}
-	// The transaction's ValidateBasic ran before the ante chain; this
-	// keeps the check independent of that.
-	if err := vote.Validate(); err != nil {
-		return err
-	}
-	t, err := k.checkVote(ctx, vote)
-	if err != nil {
-		return err
-	}
-	params, err := k.GetParams(ctx)
-	if err != nil {
-		return err
-	}
-	key := collections.Join4(vote.DistributionType, t.day, t.dist.Round, vote.Agent)
-	c, err := k.VoteCounters.Get(ctx, key)
-	switch {
-	case errors.Is(err, collections.ErrNotFound):
-		c = types.VoteCounter{DistributionType: vote.DistributionType, Day: t.day, Round: t.dist.Round, Agent: vote.Agent}
-	case err != nil:
-		return err
-	}
-	if c.Used >= params.Voting.Agents.MaxVotesPerRound {
-		return types.ErrVoteLimitReached.Wrapf("agent %s has used its %d votes on %s %s in round %d",
-			vote.Agent, params.Voting.Agents.MaxVotesPerRound, vote.DistributionType, vote.Day, t.dist.Round)
-	}
-	c.Used++
-	return k.VoteCounters.Set(ctx, key, c)
 }

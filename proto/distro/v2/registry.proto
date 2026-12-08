@@ -120,32 +120,22 @@ message DistributionTypePause {
   string reason = 5;
 }
 
-// AlgorithmVersion is a registered algorithm version (D-82, D-83). Version N
-// is active from its activation_day until the next version's. It has no
-// status.
+// AlgorithmVersion is a registered algorithm version (D-82, D-83, D-147).
+// Key version. Version N applies to the dates from its effective_day until
+// the next version's. It has no status. It can be updated or removed only
+// before it takes effect: while its effective_day is on or after the date of
+// the block. What the version changes, and why, is in the governance
+// proposal that registers it; who registered it and when is in its event.
 message AlgorithmVersion {
   // version is greater than every earlier version.
   uint32 version = 1;
-  // change_description describes the change.
-  string change_description = 2;
-  // change_uri points to the change.
-  string change_uri = 3;
-  // change_hash is the hash of the change document.
-  bytes change_hash = 4;
-  // release_hash is the hash of the release it refers to.
-  bytes release_hash = 5;
-  // test_vector_roots are the roots of the version's golden test vectors.
-  repeated bytes test_vector_roots = 6;
-  // precision is p, the decimals amounts are truncated to, 0-18.
-  uint32 precision = 7;
-  // activation_day is the first Unix day the version applies to.
-  uint32 activation_day = 8;
-  // registered_height is the height it was registered at.
-  int64 registered_height = 9;
-  // registered_time is the block time it was registered at.
-  google.protobuf.Timestamp registered_time = 10 [
-    (gogoproto.stdtime) = true,
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
+  // effective_day is the first Unix day the version applies to.
+  uint32 effective_day = 2;
+  // precision is p, the decimals amounts are truncated to: 0-18 and at most
+  // base_decimals.
+  uint32 precision = 3;
+  // format_version is the tree format version the version's trees use
+  // (Tree format, Versions; D-147). It must be one the module's code
+  // supports, or the node does not start.
+  uint32 format_version = 4;
 }

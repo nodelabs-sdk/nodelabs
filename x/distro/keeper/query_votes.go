@@ -14,27 +14,22 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// VotingAgent returns a node's ACTIVE grant, or ErrGrantNotFound.
+// VotingAgent returns an agent's grant, or ErrGrantNotFound.
 func (q Querier) VotingAgent(ctx context.Context, req *types.QueryVotingAgentRequest) (*types.QueryVotingAgentResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	id, err := q.ActiveGrantByNode.Get(ctx, req.Node)
+	g, err := q.Keeper.VotingAgents.Get(ctx, req.Agent)
 	if errors.Is(err, collections.ErrNotFound) {
-		return nil, types.ErrGrantNotFound.Wrapf("node %s has no active grant", req.Node)
+		return nil, types.ErrGrantNotFound.Wrapf("agent %s holds no grant", req.Agent)
 	}
 	if err != nil {
 		return nil, err
 	}
-	g, err := q.VotingAgentGrants.Get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return &types.QueryVotingAgentResponse{Grant: g}, nil
+	return &types.QueryVotingAgentResponse{VotingAgent: g}, nil
 }
 
-// VotingAgents returns an operator's grants, ACTIVE and DISABLED, in id
-// order.
+// VotingAgents returns an operator's grants, in agent order.
 func (q Querier) VotingAgents(ctx context.Context, req *types.QueryVotingAgentsRequest) (*types.QueryVotingAgentsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -42,14 +37,35 @@ func (q Querier) VotingAgents(ctx context.Context, req *types.QueryVotingAgentsR
 	if err := types.ValidateAddress("operator", req.Operator); err != nil {
 		return nil, err
 	}
-	grants, page, err := query.CollectionPaginate(ctx, q.GrantsByOperator, req.Pagination,
-		func(key collections.Pair[string, uint64], _ collections.NoValue) (types.VotingAgentGrant, error) {
-			return q.VotingAgentGrants.Get(ctx, key.K2())
-		}, query.WithCollectionPaginationPairPrefix[string, uint64](req.Operator))
+	agents, page, err := query.CollectionPaginate(ctx, q.AgentsByOperator, req.Pagination,
+		func(key collections.Pair[string, string], _ collections.NoValue) (types.VotingAgent, error) {
+			return q.Keeper.VotingAgents.Get(ctx, key.K2())
+		}, query.WithCollectionPaginationPairPrefix[string, string](req.Operator))
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryVotingAgentsResponse{Grants: grants, Pagination: page}, nil
+	return &types.QueryVotingAgentsResponse{VotingAgents: agents, Pagination: page}, nil
+}
+
+// GrantChanges returns how many authorise and revoke messages an operator
+// has sent on the UTC day of the block, paid or not, and the daily limit
+// (D-142).
+func (q Querier) GrantChanges(ctx context.Context, req *types.QueryGrantChangesRequest) (*types.QueryGrantChangesResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	if err := types.ValidateAddress("operator", req.Operator); err != nil {
+		return nil, err
+	}
+	used, err := q.grantChangesUsed(ctx, req.Operator)
+	if err != nil {
+		return nil, err
+	}
+	p, err := q.GetParams(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryGrantChangesResponse{Used: used, Limit: p.Voting.Agents.MaxChangesPerDay}, nil
 }
 
 // queryDistribution returns the distribution a request names by type and
@@ -68,8 +84,9 @@ func (q Querier) queryDistribution(ctx context.Context, typ, date string) (types
 
 // Vote returns an operator's latest vote on a distribution, and whether it
 // would count at a tally now: it is from the distribution's current round
-// and still valid by the tally's rule (voteStillValid): its grant is ACTIVE
-// and its node an active node of the operator. An unknown distribution is
+// and still valid by the tally's rule (voteStillValid): its agent holds a
+// grant from the operator made no later than the vote and is an active node
+// of the operator. An unknown distribution is
 // ErrDistributionNotFound; a distribution the operator has not voted on is
 // a gRPC NotFound of its own.
 func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.QueryVoteResponse, error) {
@@ -146,7 +163,8 @@ func (q Querier) VotedRoots(ctx context.Context, req *types.QueryVotedRootsReque
 }
 
 // VoteAllowance returns how much of its allowance an agent has used on a
-// distribution in its current round, and the limit (D-20).
+// distribution in its current round, zero-fee and paid votes together, and
+// the limit (D-20, D-142).
 func (q Querier) VoteAllowance(ctx context.Context, req *types.QueryVoteAllowanceRequest) (*types.QueryVoteAllowanceResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest

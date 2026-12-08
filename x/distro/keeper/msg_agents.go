@@ -3,22 +3,33 @@ package keeper
 import (
 	"context"
 	"errors"
-	"strconv"
 
 	"cosmossdk.io/collections"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
+	"github.com/nodelabs-sdk/nodelabs/feeexempt"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt/counter"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
 // Voting agents (D-16, D-17). An operator authorises its own active nodes
-// in x/network to vote for it, up to voting.agents.max_per_operator ACTIVE
-// grants. A validator votes through nodes activated under its own operator
-// account, which x/network activates only for a licensed account, so a
-// validator's voting account needs a license. Both messages pay a fee (Q-25), so they
-// have no admission check and no quota.
+// in x/network to vote for it, up to voting.agents.max_per_operator agents.
+// A validator votes through nodes activated under its own operator account,
+// which x/network activates only for a licensed account, so a validator's
+// voting account needs a license.
+//
+// A grant is one record per agent (VotingAgents), indexed by operator
+// (AgentsByOperator); a revoke deletes it. A deactivated node keeps its
+// grant, which still counts toward its operator's limit until revoked.
+//
+// Every authorisation and revocation counts against the operator's
+// voting.agents.max_changes_per_day, counted per UTC day (D-142). The
+// messages pay a fee on nodelabsd (P-22); a network may make them
+// fee-exempt (D-143, types.OptionalFeeExemptMessages). A zero-fee one is
+// counted by admission (AdmitFeeExempt), a paid one by its handler, so each
+// is counted once.
 
 // requireNetwork fails when the keeper was built without x/network's
 // keeper, on a chain with no voting.
@@ -29,163 +40,198 @@ func (k Keeper) requireNetwork() error {
 	return nil
 }
 
-// AuthorizeVotingAgent creates an ACTIVE grant for one of the operator's
-// active nodes. The node must be active in x/network under the operator
-// (ErrNodeNotActive, ErrNodeNotOwned), must have no ACTIVE grant
-// (ErrAgentAlreadyAuthorized), and the operator must have fewer than
-// voting.agents.max_per_operator ACTIVE grants (ErrTooManyVotingAgents). A
-// node can be authorised again after a revoke, as a new grant.
+// checkAuthorize makes the checks of an authorisation that admission and
+// the handler share: the agent is active in x/network under the operator
+// (ErrNodeNotActive, ErrNodeNotOwned), holds no grant from any operator
+// (ErrAgentAlreadyAuthorized), and the operator has fewer than
+// voting.agents.max_per_operator agents (ErrTooManyVotingAgents). The
+// message must have passed ValidateBasic.
+func (k Keeper) checkAuthorize(ctx context.Context, msg *types.MsgAuthorizeVotingAgent, params types.Params) error {
+	if err := k.requireNetwork(); err != nil {
+		return err
+	}
+	operator, _, active, found, err := k.networkKeeper.GetNodeOperator(ctx, sdk.MustAccAddressFromBech32(msg.Agent))
+	if err != nil {
+		return err
+	}
+	if !found {
+		return types.ErrNodeNotActive.Wrapf("node %s was never activated", msg.Agent)
+	}
+	if operator.String() != msg.Operator {
+		return types.ErrNodeNotOwned.Wrapf("node %s is not activated under %s", msg.Agent, msg.Operator)
+	}
+	if !active {
+		return types.ErrNodeNotActive.Wrapf("node %s", msg.Agent)
+	}
+	if has, err := k.VotingAgents.Has(ctx, msg.Agent); err != nil {
+		return err
+	} else if has {
+		return types.ErrAgentAlreadyAuthorized.Wrapf("agent %s", msg.Agent)
+	}
+	limit := params.Voting.Agents.MaxPerOperator
+	n, err := k.countAgents(ctx, msg.Operator, limit)
+	if err != nil {
+		return err
+	}
+	if n >= limit {
+		return types.ErrTooManyVotingAgents.Wrapf("operator %s has %d voting agents, the most allowed", msg.Operator, limit)
+	}
+	return nil
+}
+
+// checkRevoke makes the checks of a revocation that admission and the
+// handler share, and returns the grant: the agent holds a grant
+// (ErrGrantNotFound) from the signer (ErrNotGrantOwner).
+func (k Keeper) checkRevoke(ctx context.Context, msg *types.MsgRevokeVotingAgent) (types.VotingAgent, error) {
+	g, err := k.VotingAgents.Get(ctx, msg.Agent)
+	if errors.Is(err, collections.ErrNotFound) {
+		return g, types.ErrGrantNotFound.Wrapf("agent %s holds no grant", msg.Agent)
+	}
+	if err != nil {
+		return g, err
+	}
+	if g.Operator != msg.Operator {
+		return g, types.ErrNotGrantOwner.Wrapf("agent %s's grant belongs to %s", msg.Agent, g.Operator)
+	}
+	return g, nil
+}
+
+// useGrantChange counts one authorisation or revocation against the
+// operator's daily limit, voting.agents.max_changes_per_day: refused with
+// ErrGrantQuotaExceeded once the operator has made that many on the UTC day
+// of the block. The count starts again on the next UTC day.
+//
+// It emits no event: the Technical reference's event catalogue lists none
+// for the counter. The count is read by query (grant-changes,
+// Query/GrantChanges) and is implied by the events: every authorisation or
+// revocation that succeeds used one change and emits
+// EventVotingAgentAuthorized or EventVotingAgentRevoked. A paid message
+// that fails in its handler reverts its count with the rest of its writes.
+// The one silent case is a zero-fee message that passes admission
+// (AdmitFeeExempt) and then fails in its handler: admission's count stays,
+// and no event says so.
+func (k Keeper) useGrantChange(ctx context.Context, operator string, params types.Params) error {
+	now := sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
+	c, err := k.GrantChangeCounters.Get(ctx, operator)
+	if err != nil && !errors.Is(err, collections.ErrNotFound) {
+		return err
+	}
+	used := counter.Current(uint64(c.Count), c.LastTime, now)
+	limit := params.Voting.Agents.MaxChangesPerDay
+	if used >= uint64(limit) {
+		return types.ErrGrantQuotaExceeded.Wrapf("operator %s has made %d voting agent changes today, the most allowed", operator, limit)
+	}
+	return k.GrantChangeCounters.Set(ctx, operator, types.DailyCounter{Count: uint32(used) + 1, LastTime: now})
+}
+
+// grantChangesUsed returns the operator's changes counted on the UTC day of
+// the block.
+func (k Keeper) grantChangesUsed(ctx context.Context, operator string) (uint32, error) {
+	c, err := k.GrantChangeCounters.Get(ctx, operator)
+	if errors.Is(err, collections.ErrNotFound) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return uint32(counter.Current(uint64(c.Count), c.LastTime, sdk.UnwrapSDKContext(ctx).BlockTime())), nil
+}
+
+// AuthorizeVotingAgent grants one of the operator's active nodes the right
+// to vote for it, after checkAuthorize. A paid message is counted against
+// the daily limit here; a zero-fee one was counted at admission. An agent
+// can be authorised again after a revoke: a new grant made in a later block
+// than a vote is later than it, so that vote does not count again (P-20;
+// within the vote's own block it does, agentStanding.counts).
 func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuthorizeVotingAgent) (*types.MsgAuthorizeVotingAgentResponse, error) {
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
 	k := ms.k
-	if err := k.requireNetwork(); err != nil {
-		return nil, err
-	}
-	node := sdk.MustAccAddressFromBech32(msg.Node)
-	operator, _, active, found, err := k.networkKeeper.GetNodeOperator(ctx, node)
-	if err != nil {
-		return nil, err
-	}
-	if !found {
-		return nil, types.ErrNodeNotActive.Wrapf("node %s was never activated", msg.Node)
-	}
-	if operator.String() != msg.Operator {
-		return nil, types.ErrNodeNotOwned.Wrapf("node %s is not activated under %s", msg.Node, msg.Operator)
-	}
-	if !active {
-		return nil, types.ErrNodeNotActive.Wrapf("node %s", msg.Node)
-	}
-	if has, err := k.ActiveGrantByNode.Has(ctx, msg.Node); err != nil {
-		return nil, err
-	} else if has {
-		return nil, types.ErrAgentAlreadyAuthorized.Wrapf("node %s", msg.Node)
-	}
 	params, err := k.GetParams(ctx)
 	if err != nil {
 		return nil, err
 	}
-	n, err := k.countActiveGrants(ctx, msg.Operator)
-	if err != nil {
+	if err := k.checkAuthorize(ctx, msg, params); err != nil {
 		return nil, err
 	}
-	if n >= params.Voting.Agents.MaxPerOperator {
-		return nil, types.ErrTooManyVotingAgents.Wrapf("operator %s has %d active voting agents, the most allowed", msg.Operator, n)
-	}
-
-	id, err := k.nextGrantID(ctx)
-	if err != nil {
-		return nil, err
+	if !feeexempt.Admitted(ctx) {
+		if err := k.useGrantChange(ctx, msg.Operator, params); err != nil {
+			return nil, err
+		}
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	g := types.VotingAgentGrant{
-		GrantId: id, Operator: msg.Operator, Node: msg.Node, Status: types.GrantActive,
+	g := types.VotingAgent{
+		Agent: msg.Agent, Operator: msg.Operator,
 		GrantedHeight: sdkCtx.BlockHeight(), GrantedTime: sdkCtx.BlockTime().UTC(),
 	}
-	if err := k.setGrant(ctx, g); err != nil {
+	if err := k.setVotingAgent(ctx, g); err != nil {
 		return nil, err
 	}
-	emitGrantEvent(sdkCtx, types.EventTypeVotingAgentAuthorized, g)
-	return &types.MsgAuthorizeVotingAgentResponse{GrantId: id}, nil
+	emitAgentEvent(sdkCtx, types.EventTypeVotingAgentAuthorized, g)
+	return &types.MsgAuthorizeVotingAgentResponse{}, nil
 }
 
-// RevokeVotingAgent disables the operator's ACTIVE grant for a node. A vote
-// already cast under the grant is kept, but counts at a tally only while its
-// grant is ACTIVE and its node an active node of the operator (P-20), so it
-// no longer counts. A node whose ACTIVE grant is another operator's is
-// ErrNotGrantOwner; a node the operator authorised before but whose grant
-// is disabled is ErrGrantAlreadyDisabled; any other node is ErrGrantNotFound.
+// RevokeVotingAgent deletes the operator's grant to an agent, after
+// checkRevoke, counting a paid message against the daily limit as
+// authorising does. A vote the agent already cast is kept but no longer
+// counts, even if the agent is authorised again in a later block (P-20;
+// within the vote's own block it counts again, agentStanding.counts).
 func (ms msgServer) RevokeVotingAgent(ctx context.Context, msg *types.MsgRevokeVotingAgent) (*types.MsgRevokeVotingAgentResponse, error) {
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
 	k := ms.k
-	id, err := k.ActiveGrantByNode.Get(ctx, msg.Node)
-	if errors.Is(err, collections.ErrNotFound) {
-		disabled, err := k.NodesGrantedByOperator.Has(ctx, collections.Join(msg.Operator, msg.Node))
+	g, err := k.checkRevoke(ctx, msg)
+	if err != nil {
+		return nil, err
+	}
+	if !feeexempt.Admitted(ctx) {
+		params, err := k.GetParams(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if disabled {
-			return nil, types.ErrGrantAlreadyDisabled.Wrapf("node %s has no active grant of %s", msg.Node, msg.Operator)
+		if err := k.useGrantChange(ctx, msg.Operator, params); err != nil {
+			return nil, err
 		}
-		return nil, types.ErrGrantNotFound.Wrapf("node %s has no grant of %s", msg.Node, msg.Operator)
 	}
-	if err != nil {
+	if err := k.VotingAgents.Remove(ctx, g.Agent); err != nil {
 		return nil, err
 	}
-	g, err := k.VotingAgentGrants.Get(ctx, id)
-	if err != nil {
+	if err := k.AgentsByOperator.Remove(ctx, collections.Join(g.Operator, g.Agent)); err != nil {
 		return nil, err
 	}
-	if g.Operator != msg.Operator {
-		return nil, types.ErrNotGrantOwner.Wrapf("node %s's active grant belongs to %s", msg.Node, g.Operator)
-	}
-	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	g.Status = types.GrantDisabled
-	g.RevokedHeight, g.RevokedTime = sdkCtx.BlockHeight(), sdkCtx.BlockTime().UTC()
-	if err := k.VotingAgentGrants.Set(ctx, id, g); err != nil {
-		return nil, err
-	}
-	if err := k.ActiveGrantByNode.Remove(ctx, g.Node); err != nil {
-		return nil, err
-	}
-	if err := k.ActiveGrantsByOperator.Remove(ctx, collections.Join(g.Operator, id)); err != nil {
-		return nil, err
-	}
-	emitGrantEvent(sdkCtx, types.EventTypeVotingAgentRevoked, g)
+	emitAgentEvent(sdk.UnwrapSDKContext(ctx), types.EventTypeVotingAgentRevoked, g)
 	return &types.MsgRevokeVotingAgentResponse{}, nil
 }
 
-// nextGrantID returns the next grant id. Ids start at 1.
-func (k Keeper) nextGrantID(ctx context.Context) (uint64, error) {
-	id, err := k.GrantSeq.Next(ctx)
-	if err != nil || id != 0 {
-		return id, err
-	}
-	return k.GrantSeq.Next(ctx)
-}
-
-// setGrant writes a grant and its indexes: every grant is in
-// GrantsByOperator and NodesGrantedByOperator, an ACTIVE one also in
-// ActiveGrantByNode and ActiveGrantsByOperator. Authorisation and genesis
+// setVotingAgent writes a grant and its index. Authorisation and genesis
 // import both use it.
-func (k Keeper) setGrant(ctx context.Context, g types.VotingAgentGrant) error {
-	if err := k.VotingAgentGrants.Set(ctx, g.GrantId, g); err != nil {
+func (k Keeper) setVotingAgent(ctx context.Context, g types.VotingAgent) error {
+	if err := k.VotingAgents.Set(ctx, g.Agent, g); err != nil {
 		return err
 	}
-	if err := k.GrantsByOperator.Set(ctx, collections.Join(g.Operator, g.GrantId)); err != nil {
-		return err
-	}
-	if err := k.NodesGrantedByOperator.Set(ctx, collections.Join(g.Operator, g.Node)); err != nil {
-		return err
-	}
-	if g.Status != types.GrantActive {
-		return nil
-	}
-	if err := k.ActiveGrantByNode.Set(ctx, g.Node, g.GrantId); err != nil {
-		return err
-	}
-	return k.ActiveGrantsByOperator.Set(ctx, collections.Join(g.Operator, g.GrantId))
+	return k.AgentsByOperator.Set(ctx, collections.Join(g.Operator, g.Agent))
 }
 
-// countActiveGrants returns the operator's ACTIVE grants, from their own
-// index: at most voting.agents.max_per_operator entries, however many
-// grants the operator has had.
-func (k Keeper) countActiveGrants(ctx context.Context, operator string) (uint32, error) {
+// countAgents returns the operator's agents, from their own index, stopping
+// at limit: the cost is bounded by voting.agents.max_per_operator however
+// many agents the operator holds (lowering the parameter removes none).
+func (k Keeper) countAgents(ctx context.Context, operator string, limit uint32) (uint32, error) {
 	var n uint32
-	err := k.ActiveGrantsByOperator.Walk(ctx, collections.NewPrefixedPairRange[string, uint64](operator),
-		func(collections.Pair[string, uint64]) (bool, error) {
+	if limit == 0 {
+		return 0, nil
+	}
+	err := k.AgentsByOperator.Walk(ctx, collections.NewPrefixedPairRange[string, string](operator),
+		func(collections.Pair[string, string]) (bool, error) {
 			n++
-			return false, nil
+			return n >= limit, nil
 		})
 	return n, err
 }
 
-func emitGrantEvent(ctx sdk.Context, typ string, g types.VotingAgentGrant) {
+func emitAgentEvent(ctx sdk.Context, typ string, g types.VotingAgent) {
 	ctx.EventManager().EmitEvent(sdk.NewEvent(typ,
 		sdk.NewAttribute(types.AttributeKeyOperator, g.Operator),
-		sdk.NewAttribute(types.AttributeKeyNode, g.Node),
-		sdk.NewAttribute(types.AttributeKeyGrantID, strconv.FormatUint(g.GrantId, 10))))
+		sdk.NewAttribute(types.AttributeKeyAgent, g.Agent)))
 }

@@ -3689,79 +3689,21 @@ func (x *fastReflection_DistributionTypePause) ProtoMethods() *protoiface.Method
 	}
 }
 
-var _ protoreflect.List = (*_AlgorithmVersion_6_list)(nil)
-
-type _AlgorithmVersion_6_list struct {
-	list *[][]byte
-}
-
-func (x *_AlgorithmVersion_6_list) Len() int {
-	if x.list == nil {
-		return 0
-	}
-	return len(*x.list)
-}
-
-func (x *_AlgorithmVersion_6_list) Get(i int) protoreflect.Value {
-	return protoreflect.ValueOfBytes((*x.list)[i])
-}
-
-func (x *_AlgorithmVersion_6_list) Set(i int, value protoreflect.Value) {
-	valueUnwrapped := value.Bytes()
-	concreteValue := valueUnwrapped
-	(*x.list)[i] = concreteValue
-}
-
-func (x *_AlgorithmVersion_6_list) Append(value protoreflect.Value) {
-	valueUnwrapped := value.Bytes()
-	concreteValue := valueUnwrapped
-	*x.list = append(*x.list, concreteValue)
-}
-
-func (x *_AlgorithmVersion_6_list) AppendMutable() protoreflect.Value {
-	panic(fmt.Errorf("AppendMutable can not be called on message AlgorithmVersion at list field TestVectorRoots as it is not of Message kind"))
-}
-
-func (x *_AlgorithmVersion_6_list) Truncate(n int) {
-	*x.list = (*x.list)[:n]
-}
-
-func (x *_AlgorithmVersion_6_list) NewElement() protoreflect.Value {
-	var v []byte
-	return protoreflect.ValueOfBytes(v)
-}
-
-func (x *_AlgorithmVersion_6_list) IsValid() bool {
-	return x.list != nil
-}
-
 var (
-	md_AlgorithmVersion                    protoreflect.MessageDescriptor
-	fd_AlgorithmVersion_version            protoreflect.FieldDescriptor
-	fd_AlgorithmVersion_change_description protoreflect.FieldDescriptor
-	fd_AlgorithmVersion_change_uri         protoreflect.FieldDescriptor
-	fd_AlgorithmVersion_change_hash        protoreflect.FieldDescriptor
-	fd_AlgorithmVersion_release_hash       protoreflect.FieldDescriptor
-	fd_AlgorithmVersion_test_vector_roots  protoreflect.FieldDescriptor
-	fd_AlgorithmVersion_precision          protoreflect.FieldDescriptor
-	fd_AlgorithmVersion_activation_day     protoreflect.FieldDescriptor
-	fd_AlgorithmVersion_registered_height  protoreflect.FieldDescriptor
-	fd_AlgorithmVersion_registered_time    protoreflect.FieldDescriptor
+	md_AlgorithmVersion                protoreflect.MessageDescriptor
+	fd_AlgorithmVersion_version        protoreflect.FieldDescriptor
+	fd_AlgorithmVersion_effective_day  protoreflect.FieldDescriptor
+	fd_AlgorithmVersion_precision      protoreflect.FieldDescriptor
+	fd_AlgorithmVersion_format_version protoreflect.FieldDescriptor
 )
 
 func init() {
 	file_distro_v2_registry_proto_init()
 	md_AlgorithmVersion = File_distro_v2_registry_proto.Messages().ByName("AlgorithmVersion")
 	fd_AlgorithmVersion_version = md_AlgorithmVersion.Fields().ByName("version")
-	fd_AlgorithmVersion_change_description = md_AlgorithmVersion.Fields().ByName("change_description")
-	fd_AlgorithmVersion_change_uri = md_AlgorithmVersion.Fields().ByName("change_uri")
-	fd_AlgorithmVersion_change_hash = md_AlgorithmVersion.Fields().ByName("change_hash")
-	fd_AlgorithmVersion_release_hash = md_AlgorithmVersion.Fields().ByName("release_hash")
-	fd_AlgorithmVersion_test_vector_roots = md_AlgorithmVersion.Fields().ByName("test_vector_roots")
+	fd_AlgorithmVersion_effective_day = md_AlgorithmVersion.Fields().ByName("effective_day")
 	fd_AlgorithmVersion_precision = md_AlgorithmVersion.Fields().ByName("precision")
-	fd_AlgorithmVersion_activation_day = md_AlgorithmVersion.Fields().ByName("activation_day")
-	fd_AlgorithmVersion_registered_height = md_AlgorithmVersion.Fields().ByName("registered_height")
-	fd_AlgorithmVersion_registered_time = md_AlgorithmVersion.Fields().ByName("registered_time")
+	fd_AlgorithmVersion_format_version = md_AlgorithmVersion.Fields().ByName("format_version")
 }
 
 var _ protoreflect.Message = (*fastReflection_AlgorithmVersion)(nil)
@@ -3835,33 +3777,9 @@ func (x *fastReflection_AlgorithmVersion) Range(f func(protoreflect.FieldDescrip
 			return
 		}
 	}
-	if x.ChangeDescription != "" {
-		value := protoreflect.ValueOfString(x.ChangeDescription)
-		if !f(fd_AlgorithmVersion_change_description, value) {
-			return
-		}
-	}
-	if x.ChangeUri != "" {
-		value := protoreflect.ValueOfString(x.ChangeUri)
-		if !f(fd_AlgorithmVersion_change_uri, value) {
-			return
-		}
-	}
-	if len(x.ChangeHash) != 0 {
-		value := protoreflect.ValueOfBytes(x.ChangeHash)
-		if !f(fd_AlgorithmVersion_change_hash, value) {
-			return
-		}
-	}
-	if len(x.ReleaseHash) != 0 {
-		value := protoreflect.ValueOfBytes(x.ReleaseHash)
-		if !f(fd_AlgorithmVersion_release_hash, value) {
-			return
-		}
-	}
-	if len(x.TestVectorRoots) != 0 {
-		value := protoreflect.ValueOfList(&_AlgorithmVersion_6_list{list: &x.TestVectorRoots})
-		if !f(fd_AlgorithmVersion_test_vector_roots, value) {
+	if x.EffectiveDay != uint32(0) {
+		value := protoreflect.ValueOfUint32(x.EffectiveDay)
+		if !f(fd_AlgorithmVersion_effective_day, value) {
 			return
 		}
 	}
@@ -3871,21 +3789,9 @@ func (x *fastReflection_AlgorithmVersion) Range(f func(protoreflect.FieldDescrip
 			return
 		}
 	}
-	if x.ActivationDay != uint32(0) {
-		value := protoreflect.ValueOfUint32(x.ActivationDay)
-		if !f(fd_AlgorithmVersion_activation_day, value) {
-			return
-		}
-	}
-	if x.RegisteredHeight != int64(0) {
-		value := protoreflect.ValueOfInt64(x.RegisteredHeight)
-		if !f(fd_AlgorithmVersion_registered_height, value) {
-			return
-		}
-	}
-	if x.RegisteredTime != nil {
-		value := protoreflect.ValueOfMessage(x.RegisteredTime.ProtoReflect())
-		if !f(fd_AlgorithmVersion_registered_time, value) {
+	if x.FormatVersion != uint32(0) {
+		value := protoreflect.ValueOfUint32(x.FormatVersion)
+		if !f(fd_AlgorithmVersion_format_version, value) {
 			return
 		}
 	}
@@ -3906,24 +3812,12 @@ func (x *fastReflection_AlgorithmVersion) Has(fd protoreflect.FieldDescriptor) b
 	switch fd.FullName() {
 	case "distro.v2.AlgorithmVersion.version":
 		return x.Version != uint32(0)
-	case "distro.v2.AlgorithmVersion.change_description":
-		return x.ChangeDescription != ""
-	case "distro.v2.AlgorithmVersion.change_uri":
-		return x.ChangeUri != ""
-	case "distro.v2.AlgorithmVersion.change_hash":
-		return len(x.ChangeHash) != 0
-	case "distro.v2.AlgorithmVersion.release_hash":
-		return len(x.ReleaseHash) != 0
-	case "distro.v2.AlgorithmVersion.test_vector_roots":
-		return len(x.TestVectorRoots) != 0
+	case "distro.v2.AlgorithmVersion.effective_day":
+		return x.EffectiveDay != uint32(0)
 	case "distro.v2.AlgorithmVersion.precision":
 		return x.Precision != uint32(0)
-	case "distro.v2.AlgorithmVersion.activation_day":
-		return x.ActivationDay != uint32(0)
-	case "distro.v2.AlgorithmVersion.registered_height":
-		return x.RegisteredHeight != int64(0)
-	case "distro.v2.AlgorithmVersion.registered_time":
-		return x.RegisteredTime != nil
+	case "distro.v2.AlgorithmVersion.format_version":
+		return x.FormatVersion != uint32(0)
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.AlgorithmVersion"))
@@ -3942,24 +3836,12 @@ func (x *fastReflection_AlgorithmVersion) Clear(fd protoreflect.FieldDescriptor)
 	switch fd.FullName() {
 	case "distro.v2.AlgorithmVersion.version":
 		x.Version = uint32(0)
-	case "distro.v2.AlgorithmVersion.change_description":
-		x.ChangeDescription = ""
-	case "distro.v2.AlgorithmVersion.change_uri":
-		x.ChangeUri = ""
-	case "distro.v2.AlgorithmVersion.change_hash":
-		x.ChangeHash = nil
-	case "distro.v2.AlgorithmVersion.release_hash":
-		x.ReleaseHash = nil
-	case "distro.v2.AlgorithmVersion.test_vector_roots":
-		x.TestVectorRoots = nil
+	case "distro.v2.AlgorithmVersion.effective_day":
+		x.EffectiveDay = uint32(0)
 	case "distro.v2.AlgorithmVersion.precision":
 		x.Precision = uint32(0)
-	case "distro.v2.AlgorithmVersion.activation_day":
-		x.ActivationDay = uint32(0)
-	case "distro.v2.AlgorithmVersion.registered_height":
-		x.RegisteredHeight = int64(0)
-	case "distro.v2.AlgorithmVersion.registered_time":
-		x.RegisteredTime = nil
+	case "distro.v2.AlgorithmVersion.format_version":
+		x.FormatVersion = uint32(0)
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.AlgorithmVersion"))
@@ -3979,36 +3861,15 @@ func (x *fastReflection_AlgorithmVersion) Get(descriptor protoreflect.FieldDescr
 	case "distro.v2.AlgorithmVersion.version":
 		value := x.Version
 		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.AlgorithmVersion.change_description":
-		value := x.ChangeDescription
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.AlgorithmVersion.change_uri":
-		value := x.ChangeUri
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.AlgorithmVersion.change_hash":
-		value := x.ChangeHash
-		return protoreflect.ValueOfBytes(value)
-	case "distro.v2.AlgorithmVersion.release_hash":
-		value := x.ReleaseHash
-		return protoreflect.ValueOfBytes(value)
-	case "distro.v2.AlgorithmVersion.test_vector_roots":
-		if len(x.TestVectorRoots) == 0 {
-			return protoreflect.ValueOfList(&_AlgorithmVersion_6_list{})
-		}
-		listValue := &_AlgorithmVersion_6_list{list: &x.TestVectorRoots}
-		return protoreflect.ValueOfList(listValue)
+	case "distro.v2.AlgorithmVersion.effective_day":
+		value := x.EffectiveDay
+		return protoreflect.ValueOfUint32(value)
 	case "distro.v2.AlgorithmVersion.precision":
 		value := x.Precision
 		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.AlgorithmVersion.activation_day":
-		value := x.ActivationDay
+	case "distro.v2.AlgorithmVersion.format_version":
+		value := x.FormatVersion
 		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.AlgorithmVersion.registered_height":
-		value := x.RegisteredHeight
-		return protoreflect.ValueOfInt64(value)
-	case "distro.v2.AlgorithmVersion.registered_time":
-		value := x.RegisteredTime
-		return protoreflect.ValueOfMessage(value.ProtoReflect())
 	default:
 		if descriptor.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.AlgorithmVersion"))
@@ -4031,26 +3892,12 @@ func (x *fastReflection_AlgorithmVersion) Set(fd protoreflect.FieldDescriptor, v
 	switch fd.FullName() {
 	case "distro.v2.AlgorithmVersion.version":
 		x.Version = uint32(value.Uint())
-	case "distro.v2.AlgorithmVersion.change_description":
-		x.ChangeDescription = value.Interface().(string)
-	case "distro.v2.AlgorithmVersion.change_uri":
-		x.ChangeUri = value.Interface().(string)
-	case "distro.v2.AlgorithmVersion.change_hash":
-		x.ChangeHash = value.Bytes()
-	case "distro.v2.AlgorithmVersion.release_hash":
-		x.ReleaseHash = value.Bytes()
-	case "distro.v2.AlgorithmVersion.test_vector_roots":
-		lv := value.List()
-		clv := lv.(*_AlgorithmVersion_6_list)
-		x.TestVectorRoots = *clv.list
+	case "distro.v2.AlgorithmVersion.effective_day":
+		x.EffectiveDay = uint32(value.Uint())
 	case "distro.v2.AlgorithmVersion.precision":
 		x.Precision = uint32(value.Uint())
-	case "distro.v2.AlgorithmVersion.activation_day":
-		x.ActivationDay = uint32(value.Uint())
-	case "distro.v2.AlgorithmVersion.registered_height":
-		x.RegisteredHeight = value.Int()
-	case "distro.v2.AlgorithmVersion.registered_time":
-		x.RegisteredTime = value.Message().Interface().(*timestamppb.Timestamp)
+	case "distro.v2.AlgorithmVersion.format_version":
+		x.FormatVersion = uint32(value.Uint())
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.AlgorithmVersion"))
@@ -4071,33 +3918,14 @@ func (x *fastReflection_AlgorithmVersion) Set(fd protoreflect.FieldDescriptor, v
 // Mutable is a mutating operation and unsafe for concurrent use.
 func (x *fastReflection_AlgorithmVersion) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
-	case "distro.v2.AlgorithmVersion.test_vector_roots":
-		if x.TestVectorRoots == nil {
-			x.TestVectorRoots = [][]byte{}
-		}
-		value := &_AlgorithmVersion_6_list{list: &x.TestVectorRoots}
-		return protoreflect.ValueOfList(value)
-	case "distro.v2.AlgorithmVersion.registered_time":
-		if x.RegisteredTime == nil {
-			x.RegisteredTime = new(timestamppb.Timestamp)
-		}
-		return protoreflect.ValueOfMessage(x.RegisteredTime.ProtoReflect())
 	case "distro.v2.AlgorithmVersion.version":
 		panic(fmt.Errorf("field version of message distro.v2.AlgorithmVersion is not mutable"))
-	case "distro.v2.AlgorithmVersion.change_description":
-		panic(fmt.Errorf("field change_description of message distro.v2.AlgorithmVersion is not mutable"))
-	case "distro.v2.AlgorithmVersion.change_uri":
-		panic(fmt.Errorf("field change_uri of message distro.v2.AlgorithmVersion is not mutable"))
-	case "distro.v2.AlgorithmVersion.change_hash":
-		panic(fmt.Errorf("field change_hash of message distro.v2.AlgorithmVersion is not mutable"))
-	case "distro.v2.AlgorithmVersion.release_hash":
-		panic(fmt.Errorf("field release_hash of message distro.v2.AlgorithmVersion is not mutable"))
+	case "distro.v2.AlgorithmVersion.effective_day":
+		panic(fmt.Errorf("field effective_day of message distro.v2.AlgorithmVersion is not mutable"))
 	case "distro.v2.AlgorithmVersion.precision":
 		panic(fmt.Errorf("field precision of message distro.v2.AlgorithmVersion is not mutable"))
-	case "distro.v2.AlgorithmVersion.activation_day":
-		panic(fmt.Errorf("field activation_day of message distro.v2.AlgorithmVersion is not mutable"))
-	case "distro.v2.AlgorithmVersion.registered_height":
-		panic(fmt.Errorf("field registered_height of message distro.v2.AlgorithmVersion is not mutable"))
+	case "distro.v2.AlgorithmVersion.format_version":
+		panic(fmt.Errorf("field format_version of message distro.v2.AlgorithmVersion is not mutable"))
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.AlgorithmVersion"))
@@ -4113,26 +3941,12 @@ func (x *fastReflection_AlgorithmVersion) NewField(fd protoreflect.FieldDescript
 	switch fd.FullName() {
 	case "distro.v2.AlgorithmVersion.version":
 		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.AlgorithmVersion.change_description":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.AlgorithmVersion.change_uri":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.AlgorithmVersion.change_hash":
-		return protoreflect.ValueOfBytes(nil)
-	case "distro.v2.AlgorithmVersion.release_hash":
-		return protoreflect.ValueOfBytes(nil)
-	case "distro.v2.AlgorithmVersion.test_vector_roots":
-		list := [][]byte{}
-		return protoreflect.ValueOfList(&_AlgorithmVersion_6_list{list: &list})
+	case "distro.v2.AlgorithmVersion.effective_day":
+		return protoreflect.ValueOfUint32(uint32(0))
 	case "distro.v2.AlgorithmVersion.precision":
 		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.AlgorithmVersion.activation_day":
+	case "distro.v2.AlgorithmVersion.format_version":
 		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.AlgorithmVersion.registered_height":
-		return protoreflect.ValueOfInt64(int64(0))
-	case "distro.v2.AlgorithmVersion.registered_time":
-		m := new(timestamppb.Timestamp)
-		return protoreflect.ValueOfMessage(m.ProtoReflect())
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.AlgorithmVersion"))
@@ -4205,40 +4019,14 @@ func (x *fastReflection_AlgorithmVersion) ProtoMethods() *protoiface.Methods {
 		if x.Version != 0 {
 			n += 1 + runtime.Sov(uint64(x.Version))
 		}
-		l = len(x.ChangeDescription)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.ChangeUri)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.ChangeHash)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		l = len(x.ReleaseHash)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if len(x.TestVectorRoots) > 0 {
-			for _, b := range x.TestVectorRoots {
-				l = len(b)
-				n += 1 + l + runtime.Sov(uint64(l))
-			}
+		if x.EffectiveDay != 0 {
+			n += 1 + runtime.Sov(uint64(x.EffectiveDay))
 		}
 		if x.Precision != 0 {
 			n += 1 + runtime.Sov(uint64(x.Precision))
 		}
-		if x.ActivationDay != 0 {
-			n += 1 + runtime.Sov(uint64(x.ActivationDay))
-		}
-		if x.RegisteredHeight != 0 {
-			n += 1 + runtime.Sov(uint64(x.RegisteredHeight))
-		}
-		if x.RegisteredTime != nil {
-			l = options.Size(x.RegisteredTime)
-			n += 1 + l + runtime.Sov(uint64(l))
+		if x.FormatVersion != 0 {
+			n += 1 + runtime.Sov(uint64(x.FormatVersion))
 		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
@@ -4269,71 +4057,20 @@ func (x *fastReflection_AlgorithmVersion) ProtoMethods() *protoiface.Methods {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
 		}
-		if x.RegisteredTime != nil {
-			encoded, err := options.Marshal(x.RegisteredTime)
-			if err != nil {
-				return protoiface.MarshalOutput{
-					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-					Buf:               input.Buf,
-				}, err
-			}
-			i -= len(encoded)
-			copy(dAtA[i:], encoded)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
+		if x.FormatVersion != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.FormatVersion))
 			i--
-			dAtA[i] = 0x52
-		}
-		if x.RegisteredHeight != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.RegisteredHeight))
-			i--
-			dAtA[i] = 0x48
-		}
-		if x.ActivationDay != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.ActivationDay))
-			i--
-			dAtA[i] = 0x40
+			dAtA[i] = 0x20
 		}
 		if x.Precision != 0 {
 			i = runtime.EncodeVarint(dAtA, i, uint64(x.Precision))
 			i--
-			dAtA[i] = 0x38
+			dAtA[i] = 0x18
 		}
-		if len(x.TestVectorRoots) > 0 {
-			for iNdEx := len(x.TestVectorRoots) - 1; iNdEx >= 0; iNdEx-- {
-				i -= len(x.TestVectorRoots[iNdEx])
-				copy(dAtA[i:], x.TestVectorRoots[iNdEx])
-				i = runtime.EncodeVarint(dAtA, i, uint64(len(x.TestVectorRoots[iNdEx])))
-				i--
-				dAtA[i] = 0x32
-			}
-		}
-		if len(x.ReleaseHash) > 0 {
-			i -= len(x.ReleaseHash)
-			copy(dAtA[i:], x.ReleaseHash)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.ReleaseHash)))
+		if x.EffectiveDay != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.EffectiveDay))
 			i--
-			dAtA[i] = 0x2a
-		}
-		if len(x.ChangeHash) > 0 {
-			i -= len(x.ChangeHash)
-			copy(dAtA[i:], x.ChangeHash)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.ChangeHash)))
-			i--
-			dAtA[i] = 0x22
-		}
-		if len(x.ChangeUri) > 0 {
-			i -= len(x.ChangeUri)
-			copy(dAtA[i:], x.ChangeUri)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.ChangeUri)))
-			i--
-			dAtA[i] = 0x1a
-		}
-		if len(x.ChangeDescription) > 0 {
-			i -= len(x.ChangeDescription)
-			copy(dAtA[i:], x.ChangeDescription)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.ChangeDescription)))
-			i--
-			dAtA[i] = 0x12
+			dAtA[i] = 0x10
 		}
 		if x.Version != 0 {
 			i = runtime.EncodeVarint(dAtA, i, uint64(x.Version))
@@ -4409,10 +4146,10 @@ func (x *fastReflection_AlgorithmVersion) ProtoMethods() *protoiface.Methods {
 					}
 				}
 			case 2:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ChangeDescription", wireType)
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field EffectiveDay", wireType)
 				}
-				var stringLen uint64
+				x.EffectiveDay = 0
 				for shift := uint(0); ; shift += 7 {
 					if shift >= 64 {
 						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
@@ -4422,157 +4159,12 @@ func (x *fastReflection_AlgorithmVersion) ProtoMethods() *protoiface.Methods {
 					}
 					b := dAtA[iNdEx]
 					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
+					x.EffectiveDay |= uint32(b&0x7F) << shift
 					if b < 0x80 {
 						break
 					}
 				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.ChangeDescription = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
 			case 3:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ChangeUri", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.ChangeUri = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 4:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ChangeHash", wireType)
-				}
-				var byteLen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					byteLen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if byteLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + byteLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.ChangeHash = append(x.ChangeHash[:0], dAtA[iNdEx:postIndex]...)
-				if x.ChangeHash == nil {
-					x.ChangeHash = []byte{}
-				}
-				iNdEx = postIndex
-			case 5:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ReleaseHash", wireType)
-				}
-				var byteLen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					byteLen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if byteLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + byteLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.ReleaseHash = append(x.ReleaseHash[:0], dAtA[iNdEx:postIndex]...)
-				if x.ReleaseHash == nil {
-					x.ReleaseHash = []byte{}
-				}
-				iNdEx = postIndex
-			case 6:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field TestVectorRoots", wireType)
-				}
-				var byteLen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					byteLen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if byteLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + byteLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.TestVectorRoots = append(x.TestVectorRoots, make([]byte, postIndex-iNdEx))
-				copy(x.TestVectorRoots[len(x.TestVectorRoots)-1], dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 7:
 				if wireType != 0 {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Precision", wireType)
 				}
@@ -4591,11 +4183,11 @@ func (x *fastReflection_AlgorithmVersion) ProtoMethods() *protoiface.Methods {
 						break
 					}
 				}
-			case 8:
+			case 4:
 				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ActivationDay", wireType)
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field FormatVersion", wireType)
 				}
-				x.ActivationDay = 0
+				x.FormatVersion = 0
 				for shift := uint(0); ; shift += 7 {
 					if shift >= 64 {
 						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
@@ -4605,66 +4197,11 @@ func (x *fastReflection_AlgorithmVersion) ProtoMethods() *protoiface.Methods {
 					}
 					b := dAtA[iNdEx]
 					iNdEx++
-					x.ActivationDay |= uint32(b&0x7F) << shift
+					x.FormatVersion |= uint32(b&0x7F) << shift
 					if b < 0x80 {
 						break
 					}
 				}
-			case 9:
-				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field RegisteredHeight", wireType)
-				}
-				x.RegisteredHeight = 0
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					x.RegisteredHeight |= int64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-			case 10:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field RegisteredTime", wireType)
-				}
-				var msglen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					msglen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if msglen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + msglen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if x.RegisteredTime == nil {
-					x.RegisteredTime = &timestamppb.Timestamp{}
-				}
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.RegisteredTime); err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				iNdEx = postIndex
 			default:
 				iNdEx = preIndex
 				skippy, err := runtime.Skip(dAtA[iNdEx:])
@@ -5216,9 +4753,12 @@ func (x *DistributionTypePause) GetReason() string {
 	return ""
 }
 
-// AlgorithmVersion is a registered algorithm version (D-82, D-83). Version N
-// is active from its activation_day until the next version's. It has no
-// status.
+// AlgorithmVersion is a registered algorithm version (D-82, D-83, D-147).
+// Key version. Version N applies to the dates from its effective_day until
+// the next version's. It has no status. It can be updated or removed only
+// before it takes effect: while its effective_day is on or after the date of
+// the block. What the version changes, and why, is in the governance
+// proposal that registers it; who registered it and when is in its event.
 type AlgorithmVersion struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -5226,24 +4766,15 @@ type AlgorithmVersion struct {
 
 	// version is greater than every earlier version.
 	Version uint32 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
-	// change_description describes the change.
-	ChangeDescription string `protobuf:"bytes,2,opt,name=change_description,json=changeDescription,proto3" json:"change_description,omitempty"`
-	// change_uri points to the change.
-	ChangeUri string `protobuf:"bytes,3,opt,name=change_uri,json=changeUri,proto3" json:"change_uri,omitempty"`
-	// change_hash is the hash of the change document.
-	ChangeHash []byte `protobuf:"bytes,4,opt,name=change_hash,json=changeHash,proto3" json:"change_hash,omitempty"`
-	// release_hash is the hash of the release it refers to.
-	ReleaseHash []byte `protobuf:"bytes,5,opt,name=release_hash,json=releaseHash,proto3" json:"release_hash,omitempty"`
-	// test_vector_roots are the roots of the version's golden test vectors.
-	TestVectorRoots [][]byte `protobuf:"bytes,6,rep,name=test_vector_roots,json=testVectorRoots,proto3" json:"test_vector_roots,omitempty"`
-	// precision is p, the decimals amounts are truncated to, 0-18.
-	Precision uint32 `protobuf:"varint,7,opt,name=precision,proto3" json:"precision,omitempty"`
-	// activation_day is the first Unix day the version applies to.
-	ActivationDay uint32 `protobuf:"varint,8,opt,name=activation_day,json=activationDay,proto3" json:"activation_day,omitempty"`
-	// registered_height is the height it was registered at.
-	RegisteredHeight int64 `protobuf:"varint,9,opt,name=registered_height,json=registeredHeight,proto3" json:"registered_height,omitempty"`
-	// registered_time is the block time it was registered at.
-	RegisteredTime *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=registered_time,json=registeredTime,proto3" json:"registered_time,omitempty"`
+	// effective_day is the first Unix day the version applies to.
+	EffectiveDay uint32 `protobuf:"varint,2,opt,name=effective_day,json=effectiveDay,proto3" json:"effective_day,omitempty"`
+	// precision is p, the decimals amounts are truncated to: 0-18 and at most
+	// base_decimals.
+	Precision uint32 `protobuf:"varint,3,opt,name=precision,proto3" json:"precision,omitempty"`
+	// format_version is the tree format version the version's trees use
+	// (Tree format, Versions; D-147). It must be one the module's code
+	// supports, or the node does not start.
+	FormatVersion uint32 `protobuf:"varint,4,opt,name=format_version,json=formatVersion,proto3" json:"format_version,omitempty"`
 }
 
 func (x *AlgorithmVersion) Reset() {
@@ -5273,39 +4804,11 @@ func (x *AlgorithmVersion) GetVersion() uint32 {
 	return 0
 }
 
-func (x *AlgorithmVersion) GetChangeDescription() string {
+func (x *AlgorithmVersion) GetEffectiveDay() uint32 {
 	if x != nil {
-		return x.ChangeDescription
+		return x.EffectiveDay
 	}
-	return ""
-}
-
-func (x *AlgorithmVersion) GetChangeUri() string {
-	if x != nil {
-		return x.ChangeUri
-	}
-	return ""
-}
-
-func (x *AlgorithmVersion) GetChangeHash() []byte {
-	if x != nil {
-		return x.ChangeHash
-	}
-	return nil
-}
-
-func (x *AlgorithmVersion) GetReleaseHash() []byte {
-	if x != nil {
-		return x.ReleaseHash
-	}
-	return nil
-}
-
-func (x *AlgorithmVersion) GetTestVectorRoots() [][]byte {
-	if x != nil {
-		return x.TestVectorRoots
-	}
-	return nil
+	return 0
 }
 
 func (x *AlgorithmVersion) GetPrecision() uint32 {
@@ -5315,25 +4818,11 @@ func (x *AlgorithmVersion) GetPrecision() uint32 {
 	return 0
 }
 
-func (x *AlgorithmVersion) GetActivationDay() uint32 {
+func (x *AlgorithmVersion) GetFormatVersion() uint32 {
 	if x != nil {
-		return x.ActivationDay
+		return x.FormatVersion
 	}
 	return 0
-}
-
-func (x *AlgorithmVersion) GetRegisteredHeight() int64 {
-	if x != nil {
-		return x.RegisteredHeight
-	}
-	return 0
-}
-
-func (x *AlgorithmVersion) GetRegisteredTime() *timestamppb.Timestamp {
-	if x != nil {
-		return x.RegisteredTime
-	}
-	return nil
 }
 
 var File_distro_v2_registry_proto protoreflect.FileDescriptor
@@ -5413,61 +4902,44 @@ var file_distro_v2_registry_proto_rawDesc = []byte{
 	0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65,
 	0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x09, 0x75, 0x70, 0x64, 0x61, 0x74, 0x65,
 	0x64, 0x42, 0x79, 0x12, 0x16, 0x0a, 0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x18, 0x05, 0x20,
-	0x01, 0x28, 0x09, 0x52, 0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x22, 0xb0, 0x03, 0x0a, 0x10,
+	0x01, 0x28, 0x09, 0x52, 0x06, 0x72, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x22, 0x96, 0x01, 0x0a, 0x10,
 	0x41, 0x6c, 0x67, 0x6f, 0x72, 0x69, 0x74, 0x68, 0x6d, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e,
 	0x12, 0x18, 0x0a, 0x07, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28,
-	0x0d, 0x52, 0x07, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x2d, 0x0a, 0x12, 0x63, 0x68,
-	0x61, 0x6e, 0x67, 0x65, 0x5f, 0x64, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e,
-	0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x11, 0x63, 0x68, 0x61, 0x6e, 0x67, 0x65, 0x44, 0x65,
-	0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x12, 0x1d, 0x0a, 0x0a, 0x63, 0x68, 0x61,
-	0x6e, 0x67, 0x65, 0x5f, 0x75, 0x72, 0x69, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x09, 0x63,
-	0x68, 0x61, 0x6e, 0x67, 0x65, 0x55, 0x72, 0x69, 0x12, 0x1f, 0x0a, 0x0b, 0x63, 0x68, 0x61, 0x6e,
-	0x67, 0x65, 0x5f, 0x68, 0x61, 0x73, 0x68, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0c, 0x52, 0x0a, 0x63,
-	0x68, 0x61, 0x6e, 0x67, 0x65, 0x48, 0x61, 0x73, 0x68, 0x12, 0x21, 0x0a, 0x0c, 0x72, 0x65, 0x6c,
-	0x65, 0x61, 0x73, 0x65, 0x5f, 0x68, 0x61, 0x73, 0x68, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0c, 0x52,
-	0x0b, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x48, 0x61, 0x73, 0x68, 0x12, 0x2a, 0x0a, 0x11,
-	0x74, 0x65, 0x73, 0x74, 0x5f, 0x76, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x5f, 0x72, 0x6f, 0x6f, 0x74,
-	0x73, 0x18, 0x06, 0x20, 0x03, 0x28, 0x0c, 0x52, 0x0f, 0x74, 0x65, 0x73, 0x74, 0x56, 0x65, 0x63,
-	0x74, 0x6f, 0x72, 0x52, 0x6f, 0x6f, 0x74, 0x73, 0x12, 0x1c, 0x0a, 0x09, 0x70, 0x72, 0x65, 0x63,
-	0x69, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x07, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x09, 0x70, 0x72, 0x65,
-	0x63, 0x69, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x25, 0x0a, 0x0e, 0x61, 0x63, 0x74, 0x69, 0x76, 0x61,
-	0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x64, 0x61, 0x79, 0x18, 0x08, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x0d,
-	0x61, 0x63, 0x74, 0x69, 0x76, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x44, 0x61, 0x79, 0x12, 0x2b, 0x0a,
-	0x11, 0x72, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x5f, 0x68, 0x65, 0x69, 0x67,
-	0x68, 0x74, 0x18, 0x09, 0x20, 0x01, 0x28, 0x03, 0x52, 0x10, 0x72, 0x65, 0x67, 0x69, 0x73, 0x74,
-	0x65, 0x72, 0x65, 0x64, 0x48, 0x65, 0x69, 0x67, 0x68, 0x74, 0x12, 0x52, 0x0a, 0x0f, 0x72, 0x65,
-	0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x5f, 0x74, 0x69, 0x6d, 0x65, 0x18, 0x0a, 0x20,
-	0x01, 0x28, 0x0b, 0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f,
-	0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70, 0x42,
-	0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x0e,
-	0x72, 0x65, 0x67, 0x69, 0x73, 0x74, 0x65, 0x72, 0x65, 0x64, 0x54, 0x69, 0x6d, 0x65, 0x2a, 0x99,
-	0x01, 0x0a, 0x0d, 0x41, 0x74, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x65, 0x4b, 0x69, 0x6e, 0x64,
-	0x12, 0x1e, 0x0a, 0x1a, 0x41, 0x54, 0x54, 0x52, 0x49, 0x42, 0x55, 0x54, 0x45, 0x5f, 0x4b, 0x49,
-	0x4e, 0x44, 0x5f, 0x55, 0x4e, 0x53, 0x50, 0x45, 0x43, 0x49, 0x46, 0x49, 0x45, 0x44, 0x10, 0x00,
-	0x12, 0x17, 0x0a, 0x13, 0x41, 0x54, 0x54, 0x52, 0x49, 0x42, 0x55, 0x54, 0x45, 0x5f, 0x4b, 0x49,
-	0x4e, 0x44, 0x5f, 0x44, 0x41, 0x54, 0x45, 0x10, 0x01, 0x12, 0x17, 0x0a, 0x13, 0x41, 0x54, 0x54,
-	0x52, 0x49, 0x42, 0x55, 0x54, 0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x55, 0x49, 0x4e, 0x54,
-	0x10, 0x02, 0x12, 0x1a, 0x0a, 0x16, 0x41, 0x54, 0x54, 0x52, 0x49, 0x42, 0x55, 0x54, 0x45, 0x5f,
-	0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x41, 0x44, 0x44, 0x52, 0x45, 0x53, 0x53, 0x10, 0x03, 0x12, 0x1a,
-	0x0a, 0x16, 0x41, 0x54, 0x54, 0x52, 0x49, 0x42, 0x55, 0x54, 0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44,
-	0x5f, 0x42, 0x59, 0x54, 0x45, 0x53, 0x33, 0x32, 0x10, 0x04, 0x2a, 0x6c, 0x0a, 0x0d, 0x43, 0x6c,
-	0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c, 0x65, 0x4b, 0x69, 0x6e, 0x64, 0x12, 0x1f, 0x0a, 0x1b, 0x43,
-	0x4c, 0x41, 0x49, 0x4d, 0x5f, 0x52, 0x55, 0x4c, 0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x55,
-	0x4e, 0x53, 0x50, 0x45, 0x43, 0x49, 0x46, 0x49, 0x45, 0x44, 0x10, 0x00, 0x12, 0x18, 0x0a, 0x14,
+	0x0d, 0x52, 0x07, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x23, 0x0a, 0x0d, 0x65, 0x66,
+	0x66, 0x65, 0x63, 0x74, 0x69, 0x76, 0x65, 0x5f, 0x64, 0x61, 0x79, 0x18, 0x02, 0x20, 0x01, 0x28,
+	0x0d, 0x52, 0x0c, 0x65, 0x66, 0x66, 0x65, 0x63, 0x74, 0x69, 0x76, 0x65, 0x44, 0x61, 0x79, 0x12,
+	0x1c, 0x0a, 0x09, 0x70, 0x72, 0x65, 0x63, 0x69, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x03, 0x20, 0x01,
+	0x28, 0x0d, 0x52, 0x09, 0x70, 0x72, 0x65, 0x63, 0x69, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x25, 0x0a,
+	0x0e, 0x66, 0x6f, 0x72, 0x6d, 0x61, 0x74, 0x5f, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x18,
+	0x04, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x0d, 0x66, 0x6f, 0x72, 0x6d, 0x61, 0x74, 0x56, 0x65, 0x72,
+	0x73, 0x69, 0x6f, 0x6e, 0x2a, 0x99, 0x01, 0x0a, 0x0d, 0x41, 0x74, 0x74, 0x72, 0x69, 0x62, 0x75,
+	0x74, 0x65, 0x4b, 0x69, 0x6e, 0x64, 0x12, 0x1e, 0x0a, 0x1a, 0x41, 0x54, 0x54, 0x52, 0x49, 0x42,
+	0x55, 0x54, 0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x55, 0x4e, 0x53, 0x50, 0x45, 0x43, 0x49,
+	0x46, 0x49, 0x45, 0x44, 0x10, 0x00, 0x12, 0x17, 0x0a, 0x13, 0x41, 0x54, 0x54, 0x52, 0x49, 0x42,
+	0x55, 0x54, 0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x44, 0x41, 0x54, 0x45, 0x10, 0x01, 0x12,
+	0x17, 0x0a, 0x13, 0x41, 0x54, 0x54, 0x52, 0x49, 0x42, 0x55, 0x54, 0x45, 0x5f, 0x4b, 0x49, 0x4e,
+	0x44, 0x5f, 0x55, 0x49, 0x4e, 0x54, 0x10, 0x02, 0x12, 0x1a, 0x0a, 0x16, 0x41, 0x54, 0x54, 0x52,
+	0x49, 0x42, 0x55, 0x54, 0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x41, 0x44, 0x44, 0x52, 0x45,
+	0x53, 0x53, 0x10, 0x03, 0x12, 0x1a, 0x0a, 0x16, 0x41, 0x54, 0x54, 0x52, 0x49, 0x42, 0x55, 0x54,
+	0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x42, 0x59, 0x54, 0x45, 0x53, 0x33, 0x32, 0x10, 0x04,
+	0x2a, 0x6c, 0x0a, 0x0d, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x52, 0x75, 0x6c, 0x65, 0x4b, 0x69, 0x6e,
+	0x64, 0x12, 0x1f, 0x0a, 0x1b, 0x43, 0x4c, 0x41, 0x49, 0x4d, 0x5f, 0x52, 0x55, 0x4c, 0x45, 0x5f,
+	0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x55, 0x4e, 0x53, 0x50, 0x45, 0x43, 0x49, 0x46, 0x49, 0x45, 0x44,
+	0x10, 0x00, 0x12, 0x18, 0x0a, 0x14, 0x43, 0x4c, 0x41, 0x49, 0x4d, 0x5f, 0x52, 0x55, 0x4c, 0x45,
+	0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x4e, 0x4f, 0x4e, 0x45, 0x10, 0x01, 0x12, 0x20, 0x0a, 0x1c,
 	0x43, 0x4c, 0x41, 0x49, 0x4d, 0x5f, 0x52, 0x55, 0x4c, 0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f,
-	0x4e, 0x4f, 0x4e, 0x45, 0x10, 0x01, 0x12, 0x20, 0x0a, 0x1c, 0x43, 0x4c, 0x41, 0x49, 0x4d, 0x5f,
-	0x52, 0x55, 0x4c, 0x45, 0x5f, 0x4b, 0x49, 0x4e, 0x44, 0x5f, 0x4c, 0x49, 0x43, 0x45, 0x4e, 0x53,
-	0x45, 0x5f, 0x48, 0x4f, 0x4c, 0x44, 0x10, 0x02, 0x42, 0x9c, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d,
-	0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x42, 0x0d, 0x52, 0x65, 0x67, 0x69,
-	0x73, 0x74, 0x72, 0x79, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x37, 0x67, 0x69, 0x74,
-	0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73,
-	0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61, 0x70,
-	0x69, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x3b, 0x64, 0x69, 0x73, 0x74,
-	0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02, 0x03, 0x44, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x44, 0x69, 0x73,
-	0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32, 0xca, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c,
-	0x56, 0x32, 0xe2, 0x02, 0x15, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0x5c, 0x47,
-	0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x44, 0x69, 0x73,
-	0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56, 0x32, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x4c, 0x49, 0x43, 0x45, 0x4e, 0x53, 0x45, 0x5f, 0x48, 0x4f, 0x4c, 0x44, 0x10, 0x02, 0x42, 0x9c,
+	0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32,
+	0x42, 0x0d, 0x52, 0x65, 0x67, 0x69, 0x73, 0x74, 0x72, 0x79, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50,
+	0x01, 0x5a, 0x37, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e, 0x6f,
+	0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c,
+	0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76,
+	0x32, 0x3b, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02, 0x03, 0x44, 0x58, 0x58,
+	0xaa, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32, 0xca, 0x02, 0x09, 0x44,
+	0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15, 0x44, 0x69, 0x73, 0x74, 0x72,
+	0x6f, 0x5c, 0x56, 0x32, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61,
+	0xea, 0x02, 0x0a, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56, 0x32, 0x62, 0x06, 0x70,
+	0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -5504,12 +4976,11 @@ var file_distro_v2_registry_proto_depIdxs = []int32{
 	4, // 4: distro.v2.RewardType.claim_rule:type_name -> distro.v2.ClaimRule
 	7, // 5: distro.v2.DistributionTypeState.pause:type_name -> distro.v2.DistributionTypePause
 	9, // 6: distro.v2.DistributionTypePause.updated_time:type_name -> google.protobuf.Timestamp
-	9, // 7: distro.v2.AlgorithmVersion.registered_time:type_name -> google.protobuf.Timestamp
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_distro_v2_registry_proto_init() }

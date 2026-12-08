@@ -28,6 +28,11 @@ func init() {
 // x/network's node registry, read by voting (D-16); without it voting-agent
 // grants and votes fail. LicenseKeeper and StakingKeeper are what the tally
 // reads weights from; without them those weights read zero.
+//
+// The app builds its fee-exemption gate from the keeper's AdmitFeeExempt,
+// so the gate cannot be an input: the app passes it to the keeper with
+// Keeper.SetFeeExemptChecker before the first block, or the node refuses to
+// start.
 type ModuleInputs struct {
 	depinject.In
 

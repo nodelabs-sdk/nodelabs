@@ -45,9 +45,11 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}}},
 				{RpcMethod: "Distributions", Use: "distributions", Short: "Query distributions, filtered by --distribution-type, --status, --from-day and --to-day when given"},
 				{RpcMethod: "VotingDistributions", Use: "voting-distributions", Short: "Query every VOTING distribution with its snapshot height and whether it is paused, of one type with --distribution-type"},
-				{RpcMethod: "VotingAgent", Use: "voting-agent [node]", Short: "Query a node's active voting-agent grant",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "node"}}},
-				{RpcMethod: "VotingAgents", Use: "voting-agents [operator]", Short: "Query an operator's voting-agent grants, active and disabled",
+				{RpcMethod: "VotingAgent", Use: "voting-agent [agent]", Short: "Query an agent's voting-agent grant",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "agent"}}},
+				{RpcMethod: "VotingAgents", Use: "voting-agents [operator]", Short: "Query an operator's voting agents",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "operator"}}},
+				{RpcMethod: "GrantChanges", Use: "grant-changes [operator]", Short: "Query how many voting agents an operator has authorised or revoked today (UTC), and the daily limit",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "operator"}}},
 				{RpcMethod: "Vote", Use: "vote [distribution-type] [day] [operator]", Short: "Query an operator's latest vote on a distribution and whether it would count at a tally now",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}, {ProtoField: "operator"}}},
@@ -74,12 +76,14 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "GrantAccess", Skip: true},              // custom command
 				{RpcMethod: "RevokeAccess", Skip: true},             // custom command
 				{RpcMethod: "RegisterAlgorithmVersion", Skip: true}, // governance only
+				{RpcMethod: "UpdateAlgorithmVersion", Skip: true},   // governance only
+				{RpcMethod: "RemoveAlgorithmVersion", Skip: true},   // governance only
 				{RpcMethod: "AddTrustedMembers", Skip: true},        // governance only
 				{RpcMethod: "RemoveTrustedMembers", Skip: true},     // governance only
-				{RpcMethod: "AuthorizeVotingAgent", Use: "authorize-voting-agent [node]", Short: "Authorise one of your active nodes to vote for you (pays a fee)",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "node"}}},
-				{RpcMethod: "RevokeVotingAgent", Use: "revoke-voting-agent [node]", Short: "Revoke a node's voting-agent grant (pays a fee)",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "node"}}},
+				{RpcMethod: "AuthorizeVotingAgent", Use: "authorize-voting-agent [agent]", Short: "Authorise one of your active nodes to vote for you (counts against your daily limit of voting-agent changes)",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "agent"}}},
+				{RpcMethod: "RevokeVotingAgent", Use: "revoke-voting-agent [agent]", Short: "Revoke an agent's voting-agent grant (counts against your daily limit of voting-agent changes)",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "agent"}}},
 				{RpcMethod: "Vote", Skip: true}, // custom command: the vote is read from a JSON file
 			},
 		},

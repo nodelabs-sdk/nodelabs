@@ -43,6 +43,7 @@ const (
 	Query_VotingDistributions_FullMethodName    = "/distro.v2.Query/VotingDistributions"
 	Query_VotingAgent_FullMethodName            = "/distro.v2.Query/VotingAgent"
 	Query_VotingAgents_FullMethodName           = "/distro.v2.Query/VotingAgents"
+	Query_GrantChanges_FullMethodName           = "/distro.v2.Query/GrantChanges"
 	Query_Vote_FullMethodName                   = "/distro.v2.Query/Vote"
 	Query_Votes_FullMethodName                  = "/distro.v2.Query/Votes"
 	Query_VotedRoots_FullMethodName             = "/distro.v2.Query/VotedRoots"
@@ -97,7 +98,7 @@ type QueryClient interface {
 	// AlgorithmVersions queries every algorithm version.
 	AlgorithmVersions(ctx context.Context, in *QueryAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsResponse, error)
 	// ActiveAlgorithmVersion queries the version active for a day, with its
-	// precision (D-82).
+	// precision and tree format version (D-82, D-147).
 	ActiveAlgorithmVersion(ctx context.Context, in *QueryActiveAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmVersionResponse, error)
 	// Allocation queries an existing distribution's stored allocation, or what
 	// a future day would get from the network's limit rules (D-63).
@@ -117,14 +118,19 @@ type QueryClient interface {
 	// VotingDistributions queries every VOTING distribution, optionally of one
 	// type, with its snapshot height and whether it is paused.
 	VotingDistributions(ctx context.Context, in *QueryVotingDistributionsRequest, opts ...grpc.CallOption) (*QueryVotingDistributionsResponse, error)
-	// VotingAgent queries a node's ACTIVE voting-agent grant (D-16).
+	// VotingAgent queries an agent's grant (D-16).
 	VotingAgent(ctx context.Context, in *QueryVotingAgentRequest, opts ...grpc.CallOption) (*QueryVotingAgentResponse, error)
-	// VotingAgents queries an operator's voting-agent grants, ACTIVE and
-	// DISABLED, in grant id order.
+	// VotingAgents queries an operator's voting agents, in agent order. A
+	// revoked grant is deleted: past grants are in the events.
 	VotingAgents(ctx context.Context, in *QueryVotingAgentsRequest, opts ...grpc.CallOption) (*QueryVotingAgentsResponse, error)
+	// GrantChanges queries how many authorise and revoke messages an operator
+	// has sent today (UTC), paid or not, and the daily limit,
+	// voting.agents.max_changes_per_day (D-142).
+	GrantChanges(ctx context.Context, in *QueryGrantChangesRequest, opts ...grpc.CallOption) (*QueryGrantChangesResponse, error)
 	// Vote queries an operator's vote on a distribution, and whether it would
-	// count at a tally now: it is from the current round, its grant is ACTIVE
-	// and its node is an active node of the operator.
+	// count at a tally now: it is from the current round, its agent holds a
+	// grant from the operator made no later than the vote, and the agent is an
+	// active node of the operator.
 	Vote(ctx context.Context, in *QueryVoteRequest, opts ...grpc.CallOption) (*QueryVoteResponse, error)
 	// Votes queries the full vote records of a distribution, optionally of one
 	// round, root or implementation id, for analysis off chain.
@@ -132,8 +138,9 @@ type QueryClient interface {
 	// VotedRoots queries the roots voted for on a distribution in a round,
 	// with their halves and summaries, by default its current round.
 	VotedRoots(ctx context.Context, in *QueryVotedRootsRequest, opts ...grpc.CallOption) (*QueryVotedRootsResponse, error)
-	// VoteAllowance queries how much of its zero-fee vote allowance an agent
-	// has used on a distribution in its current round, and the limit (D-20).
+	// VoteAllowance queries how much of its vote allowance an agent has used
+	// on a distribution in its current round, zero-fee and paid votes
+	// together, and the limit (D-20, D-142).
 	VoteAllowance(ctx context.Context, in *QueryVoteAllowanceRequest, opts ...grpc.CallOption) (*QueryVoteAllowanceResponse, error)
 	// RootTallies queries a round's root tallies from its latest tally, with
 	// that tally's record, by default for the distribution's current round.
@@ -368,6 +375,15 @@ func (c *queryClient) VotingAgents(ctx context.Context, in *QueryVotingAgentsReq
 	return out, nil
 }
 
+func (c *queryClient) GrantChanges(ctx context.Context, in *QueryGrantChangesRequest, opts ...grpc.CallOption) (*QueryGrantChangesResponse, error) {
+	out := new(QueryGrantChangesResponse)
+	err := c.cc.Invoke(ctx, Query_GrantChanges_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *queryClient) Vote(ctx context.Context, in *QueryVoteRequest, opts ...grpc.CallOption) (*QueryVoteResponse, error) {
 	out := new(QueryVoteResponse)
 	err := c.cc.Invoke(ctx, Query_Vote_FullMethodName, in, out, opts...)
@@ -468,7 +484,7 @@ type QueryServer interface {
 	// AlgorithmVersions queries every algorithm version.
 	AlgorithmVersions(context.Context, *QueryAlgorithmVersionsRequest) (*QueryAlgorithmVersionsResponse, error)
 	// ActiveAlgorithmVersion queries the version active for a day, with its
-	// precision (D-82).
+	// precision and tree format version (D-82, D-147).
 	ActiveAlgorithmVersion(context.Context, *QueryActiveAlgorithmVersionRequest) (*QueryActiveAlgorithmVersionResponse, error)
 	// Allocation queries an existing distribution's stored allocation, or what
 	// a future day would get from the network's limit rules (D-63).
@@ -488,14 +504,19 @@ type QueryServer interface {
 	// VotingDistributions queries every VOTING distribution, optionally of one
 	// type, with its snapshot height and whether it is paused.
 	VotingDistributions(context.Context, *QueryVotingDistributionsRequest) (*QueryVotingDistributionsResponse, error)
-	// VotingAgent queries a node's ACTIVE voting-agent grant (D-16).
+	// VotingAgent queries an agent's grant (D-16).
 	VotingAgent(context.Context, *QueryVotingAgentRequest) (*QueryVotingAgentResponse, error)
-	// VotingAgents queries an operator's voting-agent grants, ACTIVE and
-	// DISABLED, in grant id order.
+	// VotingAgents queries an operator's voting agents, in agent order. A
+	// revoked grant is deleted: past grants are in the events.
 	VotingAgents(context.Context, *QueryVotingAgentsRequest) (*QueryVotingAgentsResponse, error)
+	// GrantChanges queries how many authorise and revoke messages an operator
+	// has sent today (UTC), paid or not, and the daily limit,
+	// voting.agents.max_changes_per_day (D-142).
+	GrantChanges(context.Context, *QueryGrantChangesRequest) (*QueryGrantChangesResponse, error)
 	// Vote queries an operator's vote on a distribution, and whether it would
-	// count at a tally now: it is from the current round, its grant is ACTIVE
-	// and its node is an active node of the operator.
+	// count at a tally now: it is from the current round, its agent holds a
+	// grant from the operator made no later than the vote, and the agent is an
+	// active node of the operator.
 	Vote(context.Context, *QueryVoteRequest) (*QueryVoteResponse, error)
 	// Votes queries the full vote records of a distribution, optionally of one
 	// round, root or implementation id, for analysis off chain.
@@ -503,8 +524,9 @@ type QueryServer interface {
 	// VotedRoots queries the roots voted for on a distribution in a round,
 	// with their halves and summaries, by default its current round.
 	VotedRoots(context.Context, *QueryVotedRootsRequest) (*QueryVotedRootsResponse, error)
-	// VoteAllowance queries how much of its zero-fee vote allowance an agent
-	// has used on a distribution in its current round, and the limit (D-20).
+	// VoteAllowance queries how much of its vote allowance an agent has used
+	// on a distribution in its current round, zero-fee and paid votes
+	// together, and the limit (D-20, D-142).
 	VoteAllowance(context.Context, *QueryVoteAllowanceRequest) (*QueryVoteAllowanceResponse, error)
 	// RootTallies queries a round's root tallies from its latest tally, with
 	// that tally's record, by default for the distribution's current round.
@@ -591,6 +613,9 @@ func (UnimplementedQueryServer) VotingAgent(context.Context, *QueryVotingAgentRe
 }
 func (UnimplementedQueryServer) VotingAgents(context.Context, *QueryVotingAgentsRequest) (*QueryVotingAgentsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method VotingAgents not implemented")
+}
+func (UnimplementedQueryServer) GrantChanges(context.Context, *QueryGrantChangesRequest) (*QueryGrantChangesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GrantChanges not implemented")
 }
 func (UnimplementedQueryServer) Vote(context.Context, *QueryVoteRequest) (*QueryVoteResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Vote not implemented")
@@ -1055,6 +1080,24 @@ func _Query_VotingAgents_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_GrantChanges_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryGrantChangesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).GrantChanges(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_GrantChanges_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).GrantChanges(ctx, req.(*QueryGrantChangesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Query_Vote_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(QueryVoteRequest)
 	if err := dec(in); err != nil {
@@ -1265,6 +1308,10 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "VotingAgents",
 			Handler:    _Query_VotingAgents_Handler,
+		},
+		{
+			MethodName: "GrantChanges",
+			Handler:    _Query_GrantChanges_Handler,
 		},
 		{
 			MethodName: "Vote",

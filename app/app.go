@@ -497,7 +497,7 @@ func NewApp(
 		runtime.NewKVStoreService(keys[distrotypes.StoreKey]),
 		logger,
 		authAddr,
-		DistroConfig(),
+		distroConfig(),
 		distroTypes(),
 		DistroLimitRules,
 		app.NetworkKeeper,
@@ -508,7 +508,8 @@ func NewApp(
 	// Fee exemption. Every module with fee-exempt msgs registers them here
 	// together with the keeper that admits them. The limits are code: the
 	// base figures and ceilings below and each module's list. Nothing is
-	// stored.
+	// stored. Distro registers its required list only: authorising and
+	// revoking a voting agent pay a fee on this chain (P-22).
 	app.FeeExemptGate, err = feeexemptante.NewGate(
 		feeexemptante.Options{
 			BaseGas:     feeexempt.DefaultBaseGas,
@@ -517,11 +518,14 @@ func NewApp(
 			MaxTxBytes:  FeeExemptMaxTxBytes,
 		},
 		feeexemptante.Registration{Messages: networktypes.FeeExemptMessages(), Admission: app.NetworkKeeper},
-		feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(), Admission: app.DistroKeeper},
+		feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(false), Admission: app.DistroKeeper},
 	)
 	if err != nil {
 		panic(fmt.Sprintf("failed to build the fee-exemption gate: %s", err))
 	}
+	// Distro's start-up checks refuse to run unless the gate exempts the
+	// vote.
+	app.DistroKeeper.SetFeeExemptChecker(app.FeeExemptGate)
 
 	// Set up EVM keeper
 	tracer := cast.ToString(appOpts.Get(srvflags.EVMTracer))

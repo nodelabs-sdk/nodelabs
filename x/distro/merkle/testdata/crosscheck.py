@@ -72,6 +72,16 @@ def date_word(s):
     return uint256((d - datetime.date(1970, 1, 1)).days)
 
 
+def denom_word(s):
+    # The reward denomination (D-146): UTF-8, right-padded with zeros to 32
+    # bytes. A longer one is hashed by the Tree format, which the module does
+    # not support yet, so it is rejected here.
+    raw = s.encode("utf-8")
+    if len(raw) > WORD:
+        raise Rejected("out_of_range")
+    return raw + b"\x00" * (WORD - len(raw))
+
+
 def encode_field(kind, value):
     if kind == "uint256":
         return uint256(int(value, 10))
@@ -86,6 +96,8 @@ def encode_field(kind, value):
         return id_word(value)
     if kind == "date":
         return date_word(value)
+    if kind == "reward_denom":
+        return denom_word(value)
     raise ValueError("unknown kind " + kind)
 
 
@@ -143,9 +155,10 @@ def summary_leaf(inp):
         uint256(inp["algorithm_version"]),
         uint256(inp["snapshot_height"]),
         bytes32_word(bytes.fromhex(inp["input_hash"])),
+        denom_word(inp["reward_denom"]),
     ]
     out = b"".join(fields)
-    assert len(out) == 352
+    assert len(out) == 384
     return out
 
 

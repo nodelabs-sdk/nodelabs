@@ -2,6 +2,7 @@ package keeper_test
 
 import (
 	"encoding/hex"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -15,6 +16,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 
+	"github.com/nodelabs-sdk/nodelabs/feeexempt"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
@@ -30,10 +32,7 @@ const (
 )
 
 // voter is an operator with one node authorised as its voting agent.
-type voter struct {
-	operator, agent string
-	grant           uint64
-}
+type voter struct{ operator, agent string }
 
 // votingFixture is lifecycle, the types starting on 2026-11-14, with
 // network and staking VOTING for 2026-11-14 in round 1, with the reward
@@ -68,9 +67,18 @@ func (vf *votingFixture) newVoter(t testing.TB) voter {
 	t.Helper()
 	operator, agent := sample.AccAddress(), sample.AccAddress()
 	vf.Network.Activate(sdk.MustAccAddressFromBech32(agent), sdk.MustAccAddressFromBech32(operator))
-	res, err := vf.ms.AuthorizeVotingAgent(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Node: agent})
+	_, err := vf.ms.AuthorizeVotingAgent(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: agent})
 	require.NoError(t, err)
-	return voter{operator: operator, agent: agent, grant: res.GrantId}
+	return voter{operator: operator, agent: agent}
+}
+
+// setAgentParams sets voting.agents.
+func (vf *votingFixture) setAgentParams(t testing.TB, edit func(a *types.VotingAgentParams)) {
+	t.Helper()
+	p, err := vf.Keeper.Params.Get(vf.Ctx)
+	require.NoError(t, err)
+	edit(&p.Voting.Agents)
+	require.NoError(t, vf.Keeper.Params.Set(vf.Ctx, p))
 }
 
 // vote is a valid network vote of v for 2026-11-14, round 1, labelled.
@@ -81,7 +89,7 @@ func (v voter) vote(label string) *types.MsgVote {
 
 // An operator authorises its own active nodes up to
 // voting.agents.max_per_operator, and revokes them; each refusal has its
-// own error.
+// own error. A revoke deletes the grant.
 func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 	vf := newVotingFixture(t)
 	ctx := vf.Ctx.WithEventManager(sdk.NewEventManager())
@@ -95,74 +103,154 @@ func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 	vf.Network.Activate(sdk.MustAccAddressFromBech32(othersNode), sdk.MustAccAddressFromBech32(other))
 	vf.Network.Activate(sdk.MustAccAddressFromBech32(inactive), sdk.MustAccAddressFromBech32(operator))
 	vf.Network.Deactivate(sdk.MustAccAddressFromBech32(inactive))
-	p, err := vf.Keeper.Params.Get(ctx)
-	require.NoError(t, err)
-	p.Voting.Agents.MaxPerOperator = 2
-	require.NoError(t, vf.Keeper.Params.Set(ctx, p))
+	vf.setAgentParams(t, func(a *types.VotingAgentParams) { a.MaxPerOperator, a.MaxChangesPerDay = 2, 100 })
 
-	authorize := func(node string) (uint64, error) {
-		res, err := vf.ms.AuthorizeVotingAgent(ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Node: node})
-		if err != nil {
-			return 0, err
-		}
-		return res.GrantId, nil
+	authorize := func(node string) error {
+		_, err := vf.ms.AuthorizeVotingAgent(ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: node})
+		return err
 	}
 	revoke := func(signer, node string) error {
-		_, err := vf.ms.RevokeVotingAgent(ctx, &types.MsgRevokeVotingAgent{Operator: signer, Node: node})
+		_, err := vf.ms.RevokeVotingAgent(ctx, &types.MsgRevokeVotingAgent{Operator: signer, Agent: node})
 		return err
 	}
 
-	_, err = authorize(unknown)
-	require.ErrorIs(t, err, types.ErrNodeNotActive)
-	_, err = authorize(othersNode)
-	require.ErrorIs(t, err, types.ErrNodeNotOwned)
-	_, err = authorize(inactive)
-	require.ErrorIs(t, err, types.ErrNodeNotActive)
+	require.ErrorIs(t, authorize(unknown), types.ErrNodeNotActive)
+	require.ErrorIs(t, authorize(othersNode), types.ErrNodeNotOwned)
+	require.ErrorIs(t, authorize(inactive), types.ErrNodeNotActive)
 
-	id, err := authorize(nodes[0])
-	require.NoError(t, err)
-	require.Equal(t, uint64(1), id, "grant ids start at 1")
-	_, err = authorize(nodes[0])
-	require.ErrorIs(t, err, types.ErrAgentAlreadyAuthorized)
-	id, err = authorize(nodes[1])
-	require.NoError(t, err)
-	require.Equal(t, uint64(2), id)
-	_, err = authorize(nodes[2])
-	require.ErrorIs(t, err, types.ErrTooManyVotingAgents)
+	require.NoError(t, authorize(nodes[0]))
+	require.ErrorIs(t, authorize(nodes[0]), types.ErrAgentAlreadyAuthorized)
+	require.NoError(t, authorize(nodes[1]))
+	require.ErrorIs(t, authorize(nodes[2]), types.ErrTooManyVotingAgents)
 
 	require.ErrorIs(t, revoke(other, nodes[0]), types.ErrNotGrantOwner)
 	require.ErrorIs(t, revoke(operator, nodes[3]), types.ErrGrantNotFound)
 	require.NoError(t, revoke(operator, nodes[0]))
-	require.ErrorIs(t, revoke(operator, nodes[0]), types.ErrGrantAlreadyDisabled)
+	require.ErrorIs(t, revoke(operator, nodes[0]), types.ErrGrantNotFound, "a revoked grant is gone")
 
-	// The revoke freed a slot; the revoked node can be authorised again as a
-	// new grant.
-	id, err = authorize(nodes[0])
-	require.NoError(t, err)
-	require.Equal(t, uint64(3), id)
+	// The revoke freed a slot; the revoked node can be authorised again.
+	require.NoError(t, authorize(nodes[0]))
 
 	authorized := eventsOf(ctx, types.EventTypeVotingAgentAuthorized)
 	require.Len(t, authorized, 3)
-	require.Equal(t, nodes[0], attr(t, authorized[0], types.AttributeKeyNode))
+	require.Equal(t, nodes[0], attr(t, authorized[0], types.AttributeKeyAgent))
 	require.Equal(t, operator, attr(t, authorized[0], types.AttributeKeyOperator))
-	require.Equal(t, "1", attr(t, authorized[0], types.AttributeKeyGrantID))
 	revoked := eventsOf(ctx, types.EventTypeVotingAgentRevoked)
 	require.Len(t, revoked, 1)
-	require.Equal(t, "1", attr(t, revoked[0], types.AttributeKeyGrantID))
+	require.Equal(t, nodes[0], attr(t, revoked[0], types.AttributeKeyAgent))
+	require.Equal(t, operator, attr(t, revoked[0], types.AttributeKeyOperator))
 
 	q := queryServer(vf.Fixture)
-	got, err := q.VotingAgent(ctx, &types.QueryVotingAgentRequest{Node: nodes[0]})
+	got, err := q.VotingAgent(ctx, &types.QueryVotingAgentRequest{Agent: nodes[0]})
 	require.NoError(t, err)
-	require.Equal(t, uint64(3), got.Grant.GrantId)
-	_, err = q.VotingAgent(ctx, &types.QueryVotingAgentRequest{Node: nodes[2]})
+	require.Equal(t, types.VotingAgent{Agent: nodes[0], Operator: operator, GrantedHeight: 9_400_001, GrantedTime: at(t, "2026-11-15T00:00:02Z")},
+		got.VotingAgent)
+	_, err = q.VotingAgent(ctx, &types.QueryVotingAgentRequest{Agent: nodes[2]})
 	require.ErrorIs(t, err, types.ErrGrantNotFound)
 	all, err := q.VotingAgents(ctx, &types.QueryVotingAgentsRequest{Operator: operator})
 	require.NoError(t, err)
-	require.Len(t, all.Grants, 3)
-	require.Equal(t, types.GrantDisabled, all.Grants[0].Status)
-	require.Equal(t, int64(9_400_001), all.Grants[0].RevokedHeight)
-	require.Equal(t, types.GrantActive, all.Grants[2].Status)
+	require.Len(t, all.VotingAgents, 2)
+	require.Less(t, all.VotingAgents[0].Agent, all.VotingAgents[1].Agent, "in agent order")
+	changes, err := q.GrantChanges(ctx, &types.QueryGrantChangesRequest{Operator: operator})
+	require.NoError(t, err)
+	require.Equal(t, &types.QueryGrantChangesResponse{Used: 4, Limit: 100}, changes, "three authorisations and a revoke succeeded")
 	require.NoError(t, vf.Keeper.CheckInvariants(ctx))
+}
+
+// An operator past voting.agents.max_changes_per_day can neither authorise
+// nor revoke, paid or zero-fee, until the next UTC day (D-142). A refused
+// change uses nothing.
+func TestGrantChangeDailyLimit(t *testing.T) {
+	vf := newVotingFixture(t) // block time 2026-11-15T00:00:02Z
+	vf.setAgentParams(t, func(a *types.VotingAgentParams) { a.MaxPerOperator, a.MaxChangesPerDay = 5, 3 })
+	g := gate(t, vf.Fixture, true)
+	operator := sample.AccAddress()
+	op := sdk.MustAccAddressFromBech32(operator)
+	nodes := make([]string, 5)
+	for i := range nodes {
+		nodes[i] = sample.AccAddress()
+		vf.Network.Activate(sdk.MustAccAddressFromBech32(nodes[i]), op)
+	}
+	used := func(ctx sdk.Context) uint32 {
+		res, err := queryServer(vf.Fixture).GrantChanges(ctx, &types.QueryGrantChangesRequest{Operator: operator})
+		require.NoError(t, err)
+		return res.Used
+	}
+	paidAuthorize := func(ctx sdk.Context, node string) error {
+		_, err := vf.ms.AuthorizeVotingAgent(ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: node})
+		return err
+	}
+	zeroFee := func(ctx sdk.Context, msg sdk.Msg) error {
+		ctx, err := admit(t, g, ctx, msg)
+		if err != nil {
+			return err
+		}
+		require.True(t, feeexempt.Admitted(ctx))
+		switch m := msg.(type) {
+		case *types.MsgAuthorizeVotingAgent:
+			_, err = vf.ms.AuthorizeVotingAgent(ctx, m)
+		case *types.MsgRevokeVotingAgent:
+			_, err = vf.ms.RevokeVotingAgent(ctx, m)
+		}
+		return err
+	}
+
+	// A paid authorisation, a zero-fee one and a paid revoke: three changes,
+	// each counted once.
+	require.NoError(t, paidAuthorize(vf.Ctx, nodes[0]))
+	require.Equal(t, uint32(1), used(vf.Ctx))
+	require.NoError(t, zeroFee(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[1]}))
+	require.Equal(t, uint32(2), used(vf.Ctx), "a zero-fee change is counted at admission only")
+	_, err := vf.ms.RevokeVotingAgent(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[0]})
+	require.NoError(t, err)
+	require.Equal(t, uint32(3), used(vf.Ctx))
+
+	// At the limit nothing more goes through, paid or zero-fee, authorise or
+	// revoke, and nothing is used.
+	require.ErrorIs(t, paidAuthorize(vf.Ctx, nodes[2]), types.ErrGrantQuotaExceeded)
+	require.ErrorIs(t, zeroFee(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[2]}), types.ErrGrantQuotaExceeded)
+	_, err = vf.ms.RevokeVotingAgent(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[1]})
+	require.ErrorIs(t, err, types.ErrGrantQuotaExceeded)
+	require.ErrorIs(t, zeroFee(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrGrantQuotaExceeded)
+	require.Equal(t, uint32(3), used(vf.Ctx))
+	// A change refused for another reason is refused first and uses nothing.
+	require.ErrorIs(t, paidAuthorize(vf.Ctx, nodes[1]), types.ErrAgentAlreadyAuthorized)
+
+	// Late the same UTC day it is still refused; the next UTC day it starts
+	// again.
+	late := vf.Ctx.WithBlockTime(at(t, "2026-11-15T23:59:59Z"))
+	require.ErrorIs(t, paidAuthorize(late, nodes[2]), types.ErrGrantQuotaExceeded)
+	next := vf.Ctx.WithBlockTime(at(t, "2026-11-16T00:00:00Z"))
+	require.Equal(t, uint32(0), used(next))
+	require.NoError(t, paidAuthorize(next, nodes[2]))
+	require.Equal(t, uint32(1), used(next))
+	require.NoError(t, zeroFee(next, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[2]}))
+	require.Equal(t, uint32(2), used(next))
+	require.NoError(t, vf.Keeper.CheckInvariants(next))
+}
+
+// A deactivated node keeps its grant, which still counts toward its
+// operator's voting.agents.max_per_operator until revoked.
+func TestDeactivatedAgentCountsTowardLimit(t *testing.T) {
+	vf := newVotingFixture(t)
+	vf.setAgentParams(t, func(a *types.VotingAgentParams) { a.MaxPerOperator = 2 })
+	operator := sample.AccAddress()
+	op := sdk.MustAccAddressFromBech32(operator)
+	nodes := []string{sample.AccAddress(), sample.AccAddress(), sample.AccAddress()}
+	for _, n := range nodes {
+		vf.Network.Activate(sdk.MustAccAddressFromBech32(n), op)
+	}
+	authorize := func(node string) error {
+		_, err := vf.ms.AuthorizeVotingAgent(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: node})
+		return err
+	}
+	require.NoError(t, authorize(nodes[0]))
+	require.NoError(t, authorize(nodes[1]))
+	vf.Network.Deactivate(sdk.MustAccAddressFromBech32(nodes[0]))
+	require.ErrorIs(t, authorize(nodes[2]), types.ErrTooManyVotingAgents, "the deactivated node's grant still counts")
+	_, err := vf.ms.RevokeVotingAgent(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[0]})
+	require.NoError(t, err, "a deactivated node's grant can be revoked")
+	require.NoError(t, authorize(nodes[2]))
 }
 
 // A vote is recorded for the operator, with the root's summary stored once
@@ -185,7 +273,7 @@ func TestVoteRecorded(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, types.Vote{DistributionType: "network", Day: day(t, voteDate), Operator: a.operator, Agent: a.agent,
 		Round: 1, Root: first.Root, AlgorithmVersion: 1, Implementation: first.Implementation,
-		Height: 9_400_001, Time: at(t, "2026-11-15T00:00:02Z"), GrantId: a.grant}, got)
+		Height: 9_400_001, Time: at(t, "2026-11-15T00:00:02Z")}, got)
 	summary, err := vf.Keeper.VotedRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), first.Root))
 	require.NoError(t, err)
 	require.Equal(t, first.StoredSummary(), summary.Summary)
@@ -261,7 +349,7 @@ func TestVoteRules(t *testing.T) {
 	vf := newVotingFixture(t)
 	a := vf.newVoter(t)
 	revoked := vf.newVoter(t)
-	_, err := vf.ms.RevokeVotingAgent(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: revoked.operator, Node: revoked.agent})
+	_, err := vf.ms.RevokeVotingAgent(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: revoked.operator, Agent: revoked.agent})
 	require.NoError(t, err)
 	gone := vf.newVoter(t)
 	vf.Network.Deactivate(sdk.MustAccAddressFromBech32(gone.agent))
@@ -318,12 +406,16 @@ func TestVoteRules(t *testing.T) {
 		"bad input hash":      {sealedThen(func(m *types.MsgVote) { m.Summary.InputHash = nil }), types.ErrInvalidVote},
 		"too many extra":      {sealedThen(func(m *types.MsgVote) { m.Summary.ExtraLeafCount = types.MaxExtraLeafCount + 1 }), types.ErrInvalidVote},
 		"duplicate total ids": {sealedThen(func(m *types.MsgVote) { m.Summary.RewardTypeTotals[1].RewardType = "network.node.trust" }), types.ErrInvalidVote},
+		"no denomination":     {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = "" }), types.ErrInvalidVote},
+		"denomination of 33":  {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = strings.Repeat("a", 33) }), types.ErrInvalidVote},
 	}
 	handlerOnly := map[string]struct {
 		msg  *types.MsgVote
 		want error
 	}{
 		"inactive version":    {resealed(func(m *types.MsgVote) { m.AlgorithmVersion = 2 }), types.ErrWrongAlgorithmVersion},
+		"wrong denomination":  {resealed(func(m *types.MsgVote) { m.Summary.RewardDenom = "utsc" }), types.ErrRewardDenomMismatch},
+		"denom not resealed":  {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = "atoken2" }), types.ErrRewardDenomMismatch},
 		"tampered aunt":       {sealedThen(func(m *types.MsgVote) { m.SummaryProof[0] = votetest.Word("other") }), types.ErrRootMismatch},
 		"tampered summary":    {sealedThen(func(m *types.MsgVote) { m.Summary.RewardCount++ }), types.ErrRootMismatch},
 		"other chain":         {votetest.Seal(a.vote("c"), "other-chain", 3), types.ErrRootMismatch},
@@ -364,51 +456,145 @@ func TestVoteRules(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// Admission counts an agent's votes per distribution and round, up to
-// voting.agents.max_votes_per_round; a refused vote uses none, and a use
-// stays when the handler then fails. Only votes are admitted.
-func TestVoteAdmissionAllowance(t *testing.T) {
+// An agent's votes are counted per distribution and round, up to
+// voting.agents.max_votes_per_round: a zero-fee vote at admission, a paid
+// vote in the handler, each once (D-142). A refused vote uses none, and a
+// use stays when the handler then fails. Only the module's messages are
+// admitted.
+func TestVoteAllowance(t *testing.T) {
 	vf := newVotingFixture(t)
 	a := vf.newVoter(t)
-	p, err := vf.Keeper.Params.Get(vf.Ctx)
-	require.NoError(t, err)
-	p.Voting.Agents.MaxVotesPerRound = 2
-	require.NoError(t, vf.Keeper.Params.Set(vf.Ctx, p))
+	vf.setAgentParams(t, func(a *types.VotingAgentParams) { a.MaxVotesPerRound = 3 })
+	g := gate(t, vf.Fixture, false)
 	used := func() uint32 {
 		res, err := queryServer(vf.Fixture).VoteAllowance(vf.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Day: voteDate, Agent: a.agent})
 		require.NoError(t, err)
-		require.Equal(t, uint32(2), res.Limit)
+		require.Equal(t, uint32(3), res.Limit)
 		return res.Used
 	}
 
+	// A zero-fee vote is counted once: at admission, not again in the
+	// handler, which sees the transaction marked as admitted.
 	first := a.vote("one")
-	require.NoError(t, vf.Keeper.AdmitFeeExempt(vf.Ctx, first))
-	_, err = vf.ms.Vote(vf.Ctx, first)
+	ctx, err := admit(t, g, vf.Ctx, first)
 	require.NoError(t, err)
+	require.True(t, feeexempt.Admitted(ctx))
 	require.Equal(t, uint32(1), used())
+	_, err = vf.ms.Vote(ctx, first)
+	require.NoError(t, err)
+	require.Equal(t, uint32(1), used(), "the handler does not count an admitted vote again")
 
 	// The same vote again: refused at admission, nothing used.
-	require.ErrorIs(t, vf.Keeper.AdmitFeeExempt(vf.Ctx, a.vote("one")), types.ErrDuplicateVote)
+	_, err = admit(t, g, vf.Ctx, a.vote("one"))
+	require.ErrorIs(t, err, types.ErrDuplicateVote)
 	require.Equal(t, uint32(1), used())
 
 	// Admitted, then refused by the handler: the use stays.
 	bad := a.vote("two")
 	bad.SummaryProof[0] = votetest.Word("tampered")
-	require.NoError(t, vf.Keeper.AdmitFeeExempt(vf.Ctx, bad))
-	_, err = vf.ms.Vote(vf.Ctx, bad)
+	ctx, err = admit(t, g, vf.Ctx, bad)
+	require.NoError(t, err)
+	_, err = vf.ms.Vote(ctx, bad)
 	require.ErrorIs(t, err, types.ErrRootMismatch)
 	require.Equal(t, uint32(2), used())
 
-	require.ErrorIs(t, vf.Keeper.AdmitFeeExempt(vf.Ctx, a.vote("three")), types.ErrVoteLimitReached)
-	require.Equal(t, uint32(2), used())
-	// A vote that pays skips admission and is not counted.
+	// A paid vote skips admission and is counted by the handler.
 	_, err = vf.ms.Vote(vf.Ctx, a.vote("three"))
 	require.NoError(t, err)
-	require.Equal(t, uint32(2), used())
+	require.Equal(t, uint32(3), used())
+
+	// Past the allowance a paid vote fails in the handler, as a zero-fee
+	// one fails at admission, and neither uses more.
+	_, err = vf.ms.Vote(vf.Ctx, a.vote("four"))
+	require.ErrorIs(t, err, types.ErrVoteLimitReached)
+	_, err = admit(t, g, vf.Ctx, a.vote("four"))
+	require.ErrorIs(t, err, types.ErrVoteLimitReached)
+	require.Equal(t, uint32(3), used())
 
 	send := &banktypes.MsgSend{FromAddress: a.agent, ToAddress: a.operator}
 	require.ErrorIs(t, vf.Keeper.AdmitFeeExempt(vf.Ctx, send), types.ErrUnauthorized)
 	require.NoError(t, vf.Keeper.CheckInvariants(vf.Ctx))
+}
+
+// A paid transaction may carry several votes, each counted (P-15); a
+// zero-fee one carries one (D-131).
+func TestPaidVotesEachCounted(t *testing.T) {
+	vf := newVotingFixture(t)
+	a := vf.newVoter(t)
+	vf.setAgentParams(t, func(p *types.VotingAgentParams) { p.MaxVotesPerRound = 5 })
+	for _, label := range []string{"one", "two", "three"} {
+		_, err := vf.ms.Vote(vf.Ctx, a.vote(label))
+		require.NoError(t, err)
+	}
+	res, err := queryServer(vf.Fixture).VoteAllowance(vf.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Day: voteDate, Agent: a.agent})
+	require.NoError(t, err)
+	require.Equal(t, uint32(3), res.Used)
+	for _, m := range types.RequiredFeeExemptMessages() {
+		require.Equal(t, uint64(1), m.MaxPerTx)
+	}
+}
+
+// A vote cast under a grant that is then revoked does not count, even
+// after the agent is authorised again (P-20): the new grant is later than
+// the vote. A new vote under the new grant counts.
+func TestVoteUnderRevokedGrantStaysInvalid(t *testing.T) {
+	vf := newVotingFixture(t)
+	a := vf.newVoter(t)
+	_, err := vf.ms.Vote(vf.Ctx, a.vote("one"))
+	require.NoError(t, err)
+	q := queryServer(vf.Fixture)
+	counts := func(ctx sdk.Context) bool {
+		res, err := q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: a.operator})
+		require.NoError(t, err)
+		return res.Counts
+	}
+	require.True(t, counts(vf.Ctx))
+
+	later := vf.Ctx.WithBlockHeight(9_400_002).WithBlockTime(at(t, "2026-11-15T00:00:07Z"))
+	_, err = vf.ms.RevokeVotingAgent(later, &types.MsgRevokeVotingAgent{Operator: a.operator, Agent: a.agent})
+	require.NoError(t, err)
+	require.False(t, counts(later))
+	again := vf.Ctx.WithBlockHeight(9_400_003).WithBlockTime(at(t, "2026-11-15T00:00:12Z"))
+	_, err = vf.ms.AuthorizeVotingAgent(again, &types.MsgAuthorizeVotingAgent{Operator: a.operator, Agent: a.agent})
+	require.NoError(t, err)
+	require.False(t, counts(again), "the vote was cast before the new grant")
+
+	// The same root again is not a duplicate of a vote that does not count.
+	_, err = vf.ms.Vote(again, a.vote("one"))
+	require.NoError(t, err)
+	require.True(t, counts(again))
+}
+
+// The recorded limit of the validity rule (P-20, agentStanding.counts): a
+// vote, a revoke and a new authorisation of the same agent all at one block
+// time leave the vote counting, because the new grant is no later than the
+// vote. Only the agent's own operator can do this, and it gains nothing it
+// would not have had by not revoking. A change to the rule that makes this
+// vote stop counting fails here, so it is a visible choice.
+func TestVoteRevokedAndAuthorisedInItsOwnBlockCounts(t *testing.T) {
+	vf := newVotingFixture(t)
+	a := vf.newVoter(t)
+	block := vf.Ctx.WithBlockHeight(9_400_002).WithBlockTime(at(t, "2026-11-15T00:00:07Z"))
+	_, err := vf.ms.Vote(block, a.vote("one"))
+	require.NoError(t, err)
+	q := queryServer(vf.Fixture)
+	counts := func() bool {
+		res, err := q.Vote(block, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: a.operator})
+		require.NoError(t, err)
+		return res.Counts
+	}
+	require.True(t, counts())
+
+	_, err = vf.ms.RevokeVotingAgent(block, &types.MsgRevokeVotingAgent{Operator: a.operator, Agent: a.agent})
+	require.NoError(t, err)
+	require.False(t, counts(), "revoked: the agent holds no grant")
+	_, err = vf.ms.AuthorizeVotingAgent(block, &types.MsgAuthorizeVotingAgent{Operator: a.operator, Agent: a.agent})
+	require.NoError(t, err)
+	require.True(t, counts(), "authorised again in the vote's own block: the new grant is no later than the vote")
+
+	// The standing vote counts, so the same root again is a duplicate.
+	_, err = vf.ms.Vote(block, a.vote("one"))
+	require.ErrorIs(t, err, types.ErrDuplicateVote)
 }
 
 // A vote reads the same records whatever the operator holds: the keeper
@@ -433,31 +619,25 @@ func TestVoteGasSameForEveryVoter(t *testing.T) {
 func storeGasMeter() storetypes.GasMeter { return storetypes.NewInfiniteGasMeter() }
 
 // Authorising and revoking cost the same gas however many grants the
-// operator has had: the operator's ACTIVE grants (at most
-// voting.agents.max_per_operator) are counted from their own index, and a
-// revoke tells a disabled grant from none by a keyed lookup.
+// operator has had: a revoke deletes the grant, and the operator's agents
+// (at most voting.agents.max_per_operator are walked) are counted from
+// their own index.
 func TestGrantGasIndependentOfEarlierGrants(t *testing.T) {
-	type costs struct{ authorize, revoke, revokeUnknown, revokeDisabled uint64 }
+	type costs struct{ authorize, revoke, revokeUnknown uint64 }
 	measure := func(earlier int) costs {
 		vf := newVotingFixture(t)
+		vf.setAgentParams(t, func(a *types.VotingAgentParams) { a.MaxChangesPerDay = 1000 })
 		operator := sample.AccAddress()
 		op := sdk.MustAccAddressFromBech32(operator)
 		// earlier grants, each authorised and revoked.
 		for range earlier {
 			node := sample.AccAddress()
 			vf.Network.Activate(sdk.MustAccAddressFromBech32(node), op)
-			_, err := vf.ms.AuthorizeVotingAgent(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Node: node})
+			_, err := vf.ms.AuthorizeVotingAgent(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: node})
 			require.NoError(t, err)
-			_, err = vf.ms.RevokeVotingAgent(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Node: node})
+			_, err = vf.ms.RevokeVotingAgent(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: node})
 			require.NoError(t, err)
 		}
-		// One node revoked before the measurement, for the disabled case.
-		disabled := sample.AccAddress()
-		vf.Network.Activate(sdk.MustAccAddressFromBech32(disabled), op)
-		_, err := vf.ms.AuthorizeVotingAgent(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Node: disabled})
-		require.NoError(t, err)
-		_, err = vf.ms.RevokeVotingAgent(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Node: disabled})
-		require.NoError(t, err)
 
 		gas := func(fn func(ctx sdk.Context) error, want error) uint64 {
 			ctx := vf.Ctx.WithGasMeter(storeGasMeter())
@@ -473,35 +653,31 @@ func TestGrantGasIndependentOfEarlierGrants(t *testing.T) {
 		vf.Network.Activate(sdk.MustAccAddressFromBech32(node), op)
 		var c costs
 		c.authorize = gas(func(ctx sdk.Context) error {
-			_, err := vf.ms.AuthorizeVotingAgent(ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Node: node})
+			_, err := vf.ms.AuthorizeVotingAgent(ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: node})
 			return err
 		}, nil)
 		c.revoke = gas(func(ctx sdk.Context) error {
-			_, err := vf.ms.RevokeVotingAgent(ctx, &types.MsgRevokeVotingAgent{Operator: operator, Node: node})
+			_, err := vf.ms.RevokeVotingAgent(ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: node})
 			return err
 		}, nil)
 		c.revokeUnknown = gas(func(ctx sdk.Context) error {
-			_, err := vf.ms.RevokeVotingAgent(ctx, &types.MsgRevokeVotingAgent{Operator: operator, Node: sample.AccAddress()})
+			_, err := vf.ms.RevokeVotingAgent(ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: sample.AccAddress()})
 			return err
 		}, types.ErrGrantNotFound)
-		c.revokeDisabled = gas(func(ctx sdk.Context) error {
-			_, err := vf.ms.RevokeVotingAgent(ctx, &types.MsgRevokeVotingAgent{Operator: operator, Node: disabled})
-			return err
-		}, types.ErrGrantAlreadyDisabled)
 		require.NoError(t, vf.Keeper.CheckInvariants(vf.Ctx))
 		return c
 	}
 	none, many := measure(0), measure(200)
 	t.Logf("store gas with 0 earlier grants %+v; with 200 %+v", none, many)
-	// Grant ids grow with the earlier grants, and a larger id is a longer
-	// varint in the records and keys written; allow for those bytes only.
-	const slack = 200
+	// The daily counter's count grows with the earlier changes, and a larger
+	// count is a longer varint in the record written; allow for those bytes
+	// only.
+	const slack = 100
 	for _, c := range []struct {
 		name string
 		a, b uint64
 	}{{"authorize", none.authorize, many.authorize}, {"revoke", none.revoke, many.revoke},
-		{"revoke of a node never authorised", none.revokeUnknown, many.revokeUnknown},
-		{"revoke of a disabled grant", none.revokeDisabled, many.revokeDisabled}} {
+		{"revoke of a node never authorised", none.revokeUnknown, many.revokeUnknown}} {
 		require.InDelta(t, float64(c.a), float64(c.b), slack, c.name)
 	}
 }

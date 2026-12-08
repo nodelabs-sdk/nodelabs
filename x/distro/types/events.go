@@ -5,6 +5,16 @@ package types
 // and times RFC 3339 in UTC. Every state change emits an event, whatever its
 // source (D-79); events from the start of a block have no transaction.
 // Access events come from the access library.
+//
+// The two use counters, an agent's vote allowance (VoteCounters) and an
+// operator's daily grant changes (GrantChangeCounters), have no event of
+// their own: the Technical reference's catalogue lists none. They are read
+// by query (vote-allowance, grant-changes) and implied by the events of the
+// messages that use them: each recorded vote (EventTypeVote) used one
+// allowance, and each authorisation or revocation
+// (EventTypeVotingAgentAuthorized, EventTypeVotingAgentRevoked) one change.
+// The one silent case: a zero-fee message that passes admission and then
+// fails in its handler keeps the use admission counted, with no event.
 const (
 	// EventTypeParamsUpdated is EventParamsUpdated.
 	EventTypeParamsUpdated = "params_updated"
@@ -20,8 +30,17 @@ const (
 	// has a different start day in code, and its record is rewritten to it,
 	// with the start day it had before.
 	EventTypeDistributionTypeStartMoved = "distribution_type_start_moved"
-	// EventTypeAlgorithmVersionRegistered is EventAlgorithmVersionRegistered.
+	// EventTypeAlgorithmVersionRegistered is EventAlgorithmVersionRegistered:
+	// the version, its effective date, precision and tree format version,
+	// and the signer.
 	EventTypeAlgorithmVersionRegistered = "algorithm_version_registered"
+	// EventTypeAlgorithmVersionUpdated is EventAlgorithmVersionUpdated: the
+	// version, its new values and the values it had before (previous_*),
+	// and the signer.
+	EventTypeAlgorithmVersionUpdated = "algorithm_version_updated"
+	// EventTypeAlgorithmVersionRemoved is EventAlgorithmVersionRemoved: the
+	// version, the values it had, and the signer.
+	EventTypeAlgorithmVersionRemoved = "algorithm_version_removed"
 	// EventTypeSnapshotRecorded is EventSnapshotRecorded, a block-level
 	// event: a date's snapshot, the previous block's height, is written.
 	EventTypeSnapshotRecorded = "snapshot_recorded"
@@ -59,9 +78,11 @@ const (
 	// CheckRecordKeys invariant reports the records under a wrong key, and
 	// genesis validation (CheckVotingRecords) the missing ones.
 	EventTypeRecordMismatch = "record_mismatch"
-	// EventTypeVotingAgentAuthorized is EventVotingAgentAuthorized.
+	// EventTypeVotingAgentAuthorized is EventVotingAgentAuthorized: the
+	// operator and the agent.
 	EventTypeVotingAgentAuthorized = "voting_agent_authorized"
-	// EventTypeVotingAgentRevoked is EventVotingAgentRevoked.
+	// EventTypeVotingAgentRevoked is EventVotingAgentRevoked: the operator
+	// and the agent. The grant is deleted.
 	EventTypeVotingAgentRevoked = "voting_agent_revoked"
 
 	// AttributeKeySigner is the message signer.
@@ -87,12 +108,16 @@ const (
 	AttributeKeyRemoved = "removed"
 	// AttributeKeyDistributionType is a distribution type's id.
 	AttributeKeyDistributionType = "distribution_type"
-	// AttributeKeyVersion, AttributeKeyActivationDay, AttributeKeyPrecision
-	// and AttributeKeyReleaseHash (hex) describe an algorithm version.
-	AttributeKeyVersion       = "version"
-	AttributeKeyActivationDay = "activation_day"
-	AttributeKeyPrecision     = "precision"
-	AttributeKeyReleaseHash   = "release_hash"
+	// AttributeKeyVersion, AttributeKeyEffectiveDay, AttributeKeyPrecision
+	// and AttributeKeyFormatVersion describe an algorithm version; the
+	// previous_ keys are a version's values before an update.
+	AttributeKeyVersion               = "version"
+	AttributeKeyEffectiveDay          = "effective_day"
+	AttributeKeyPrecision             = "precision"
+	AttributeKeyFormatVersion         = "format_version"
+	AttributeKeyPreviousEffectiveDay  = "previous_effective_day"
+	AttributeKeyPreviousPrecision     = "previous_precision"
+	AttributeKeyPreviousFormatVersion = "previous_format_version"
 	// AttributeKeyDay is a date.
 	AttributeKeyDay = "day"
 	// AttributeKeySnapshotHeight is a snapshot's height.
@@ -111,14 +136,11 @@ const (
 	AttributeKeyRecord = "record"
 	AttributeKeyKey    = "key"
 	AttributeKeyFields = "fields"
-	// AttributeKeyOperator, AttributeKeyAgent and AttributeKeyNode are
-	// addresses: the principal a vote or grant is for, the node that sent a
-	// vote, and the node a grant names.
+	// AttributeKeyOperator and AttributeKeyAgent are addresses: the operator
+	// a vote or grant is for, and the agent that sent the vote or that the
+	// grant names.
 	AttributeKeyOperator = "operator"
 	AttributeKeyAgent    = "agent"
-	AttributeKeyNode     = "node"
-	// AttributeKeyGrantID is a voting-agent grant's id.
-	AttributeKeyGrantID = "grant_id"
 	// AttributeKeyRoot and AttributeKeyPreviousRoot are roots in hex. The
 	// previous root is empty on an operator's first vote in a distribution.
 	AttributeKeyRoot         = "root"

@@ -20,6 +20,11 @@ func Word(label string) []byte {
 	return h[:]
 }
 
+// RewardDenom is the reward denomination New gives a vote: the keeper test
+// fixture's. A test against another chain sets the vote's
+// Summary.RewardDenom before sealing it.
+const RewardDenom = "atoken"
+
 // Total is a reward-type total.
 func Total(rewardType string, amount int64) types.RewardTypeAmount {
 	return types.RewardTypeAmount{RewardType: rewardType, Amount: math.NewInt(amount)}
@@ -38,7 +43,7 @@ func New(agent, distributionType, date string, round, version uint32, snapshotHe
 		RewardsRoot: Word("rewards/" + label),
 		Summary: types.VoteSummary{
 			RewardCount: uint64(len(totals)), TotalAmount: sum, RewardTypeTotals: totals,
-			SnapshotHeight: snapshotHeight, InputHash: Word("input/" + label),
+			SnapshotHeight: snapshotHeight, InputHash: Word("input/" + label), RewardDenom: RewardDenom,
 		},
 		Implementation: types.Implementation{Id: "nodelabs.distributor", Major: 1, Minor: 2, Patch: 3},
 	}

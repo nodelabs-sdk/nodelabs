@@ -32,6 +32,11 @@ func DistroConfig() distrotypes.Config {
 	return c
 }
 
+// distroConfig is what NewApp passes the distro keeper: DistroConfig. The
+// measurement tests replace it before NewApp to measure a vote with the
+// longest reward denomination.
+var distroConfig = DistroConfig
+
 // DistroTypes is this app's distribution types (D-137), both from
 // DistroStartDate with no last date: network, for node rewards, and
 // staking, for validator and delegator rewards. DistroLimitRules covers
@@ -70,8 +75,8 @@ var distroTypes = DistroTypes
 
 // DistroGenesis is this app's default distro genesis: the module's default
 // with base_decimals 18, the decimals DistroLimitRules is written in, and
-// algorithm version 1, at precision 8, active from DistroStartDate, so the
-// start-up checks pass for DistroTypes.
+// algorithm version 1, at precision 8 and tree format version 1, in effect
+// from DistroStartDate, so the start-up checks pass for DistroTypes.
 func DistroGenesis() *distrotypes.GenesisState {
 	start, err := distrotypes.DayFromDate(DistroStartDate)
 	if err != nil {
@@ -80,7 +85,7 @@ func DistroGenesis() *distrotypes.GenesisState {
 	gs := distrotypes.DefaultGenesis()
 	gs.EmissionSettings.BaseDecimals = DistroLimitRules.BaseDecimals
 	gs.AlgorithmVersions = []distrotypes.AlgorithmVersion{{
-		Version: 1, ChangeDescription: "Initial algorithm", Precision: 8, ActivationDay: start,
+		Version: 1, EffectiveDay: start, Precision: 8, FormatVersion: 1,
 	}}
 	return gs
 }

@@ -136,10 +136,11 @@ func TestLeafLayout(t *testing.T) {
 		ChainIDHash: merkle.HashBytes([]byte("c")), DistributionTypeID: merkle.HashBytes([]byte("network")),
 		Day: 20406, RewardCount: 9, ExtraLeafCount: 2, TotalAmount: big.NewInt(77),
 		AlgorithmVersion: 4, SnapshotHeight: 9400000, InputHash: merkle.HashBytes([]byte("in")),
+		RewardDenom: mustDenom(t, "utsc"),
 	}
 	sb, err := s.Encode()
 	require.NoError(t, err)
-	require.Len(t, sb, 352)
+	require.Len(t, sb, 384)
 	require.Equal(t, merkle.LeafTypeWord(2, 1).Bytes(), sb[0:32])
 	require.Equal(t, merkle.Uint64Word(9).Bytes(), sb[128:160])
 	require.Equal(t, merkle.Uint64Word(2).Bytes(), sb[160:192])
@@ -148,10 +149,32 @@ func TestLeafLayout(t *testing.T) {
 	require.Equal(t, merkle.Uint64Word(4).Bytes(), sb[256:288])
 	require.Equal(t, merkle.Uint64Word(9400000).Bytes(), sb[288:320])
 	require.Equal(t, s.InputHash.Bytes(), sb[320:352])
+	require.Equal(t, append([]byte("utsc"), make([]byte, 28)...), sb[352:384], "the denomination, right-padded")
 
 	s.TotalAmount = nil
 	_, err = s.Encode()
 	require.ErrorIs(t, err, merkle.ErrValueOutOfRange)
+}
+
+func mustDenom(t *testing.T, denom string) merkle.Word {
+	t.Helper()
+	w, err := merkle.DenomWord(denom)
+	require.NoError(t, err)
+	return w
+}
+
+// A denomination is its bytes right-padded to 32; up to 32 bytes is
+// accepted and a longer one is refused (D-146).
+func TestDenomWord(t *testing.T) {
+	w := mustDenom(t, "")
+	require.True(t, w.IsZero())
+	full := "abcdefghijklmnopqrstuvwxyz012345"
+	require.Equal(t, []byte(full), mustDenom(t, full).Bytes())
+	_, err := merkle.DenomWord(full + "6")
+	require.ErrorIs(t, err, merkle.ErrValueOutOfRange)
+	require.True(t, merkle.IsSupportedFormat(1))
+	require.False(t, merkle.IsSupportedFormat(0))
+	require.False(t, merkle.IsSupportedFormat(2))
 }
 
 func TestRewardTypeTotalsHashSortRule(t *testing.T) {

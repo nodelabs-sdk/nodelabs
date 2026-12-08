@@ -86,8 +86,11 @@ service Msg {
     };
   }
 
-  // RegisterAlgorithmVersion records an algorithm version. Signer must be the
-  // module authority (D-82, D-83).
+  // RegisterAlgorithmVersion records an algorithm version: a number above
+  // every registered one, an effective date on or after the date of the
+  // block and after the previous version's, a precision and a tree format
+  // version the code supports (D-82, D-83, D-147). Signer must be the module
+  // authority.
   rpc RegisterAlgorithmVersion(MsgRegisterAlgorithmVersion) returns (MsgRegisterAlgorithmVersionResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/register_algorithm_version"
@@ -95,9 +98,32 @@ service Msg {
     };
   }
 
+  // UpdateAlgorithmVersion changes the effective date, precision and tree
+  // format version of a version that has not taken effect: its effective
+  // date is on or after the date of the block. Signer must be the module
+  // authority.
+  rpc UpdateAlgorithmVersion(MsgUpdateAlgorithmVersion) returns (MsgUpdateAlgorithmVersionResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/update_algorithm_version"
+      body: "*"
+    };
+  }
+
+  // RemoveAlgorithmVersion removes the latest version, if it has not taken
+  // effect; the version before it carries on. Signer must be the module
+  // authority.
+  rpc RemoveAlgorithmVersion(MsgRemoveAlgorithmVersion) returns (MsgRemoveAlgorithmVersionResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/remove_algorithm_version"
+      body: "*"
+    };
+  }
+
   // AuthorizeVotingAgent authorises one of the operator's own active nodes to
   // vote for it (D-16, D-17). Signer is the operator; a validator signs with
-  // its own operator account. It pays a fee (Q-25).
+  // its own operator account. It counts against the operator's
+  // voting.agents.max_changes_per_day whether or not it pays a fee (D-142).
+  // A network may make it fee-exempt (D-143); nodelabsd does not.
   rpc AuthorizeVotingAgent(MsgAuthorizeVotingAgent) returns (MsgAuthorizeVotingAgentResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/authorize_voting_agent"
@@ -105,10 +131,12 @@ service Msg {
     };
   }
 
-  // RevokeVotingAgent disables the operator's active grant for a node. A
-  // vote already cast under the grant is kept, but counts at a tally only
-  // while its grant is ACTIVE and its node an active node of the operator,
-  // so it no longer counts. Signer is the operator. It pays a fee (Q-25).
+  // RevokeVotingAgent deletes the operator's grant to an agent. A vote the
+  // agent already cast is kept, but counts at a tally only while its agent
+  // holds a grant from the operator made no later than the vote (P-20), so
+  // it no longer counts, even if the agent is authorised again. Signer is
+  // the operator. It counts against voting.agents.max_changes_per_day as
+  // authorising does.
   rpc RevokeVotingAgent(MsgRevokeVotingAgent) returns (MsgRevokeVotingAgentResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/revoke_voting_agent"
@@ -118,8 +146,9 @@ service Msg {
 
   // Vote records the operator's vote for a root, sent by one of its voting
   // agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction
-  // may carry one vote, and its admission check counts the agent's
-  // allowance for the distribution and round (D-20).
+  // may carry one vote, counted against the agent's allowance for the
+  // distribution and round (D-20) at admission. A paid transaction may carry
+  // several, each counted in the handler (D-142, P-15).
   rpc Vote(MsgVote) returns (MsgVoteResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/vote"
@@ -244,42 +273,70 @@ message MsgRegisterAlgorithmVersion {
   string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // version is greater than every registered version.
   uint32 version = 2;
-  // change_description describes the change.
-  string change_description = 3;
-  // change_uri points to the change.
-  string change_uri = 4;
-  // change_hash is the hash of the change document.
-  bytes change_hash = 5;
-  // release_hash is the hash of the release it refers to.
-  bytes release_hash = 6;
-  // test_vector_roots are the roots of the version's golden test vectors.
-  repeated bytes test_vector_roots = 7;
+  // effective_day is the first date the version applies to, YYYY-MM-DD, on
+  // or after the date of the block and after the previous version's.
+  string effective_day = 3;
   // precision is p, 0-18 and at most base_decimals.
-  uint32 precision = 8;
-  // activation_day is the first date the version applies to, YYYY-MM-DD,
-  // after the last date that has ended and after the previous version's.
-  string activation_day = 9;
+  uint32 precision = 4;
+  // format_version is the tree format version its trees use, one the code
+  // supports.
+  uint32 format_version = 5;
 }
 
 // MsgRegisterAlgorithmVersionResponse is the Msg/RegisterAlgorithmVersion response type.
 message MsgRegisterAlgorithmVersionResponse {}
+
+// MsgUpdateAlgorithmVersion is the Msg/UpdateAlgorithmVersion request type.
+message MsgUpdateAlgorithmVersion {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgUpdateAlgorithmVersion";
+
+  // authority is the module authority.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // version is the version to change. Its effective date must be on or
+  // after the date of the block.
+  uint32 version = 2;
+  // effective_day is its new first date, YYYY-MM-DD: on or after the date of
+  // the block, after the previous version's and before the next one's.
+  string effective_day = 3;
+  // precision is its new precision, 0-18 and at most base_decimals.
+  uint32 precision = 4;
+  // format_version is its new tree format version, one the code supports.
+  uint32 format_version = 5;
+}
+
+// MsgUpdateAlgorithmVersionResponse is the Msg/UpdateAlgorithmVersion response type.
+message MsgUpdateAlgorithmVersionResponse {}
+
+// MsgRemoveAlgorithmVersion is the Msg/RemoveAlgorithmVersion request type.
+message MsgRemoveAlgorithmVersion {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgRemoveAlgorithmVersion";
+
+  // authority is the module authority.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // version is the version to remove: the latest, with an effective date on
+  // or after the date of the block.
+  uint32 version = 2;
+}
+
+// MsgRemoveAlgorithmVersionResponse is the Msg/RemoveAlgorithmVersion response type.
+message MsgRemoveAlgorithmVersionResponse {}
 
 // MsgAuthorizeVotingAgent is the Msg/AuthorizeVotingAgent request type.
 message MsgAuthorizeVotingAgent {
   option (cosmos.msg.v1.signer) = "operator";
   option (amino.name) = "nodelabs/x/distro/MsgAuthorizeVotingAgent";
 
-  // operator is the principal the agent votes for.
+  // operator is the operator the agent votes for.
   string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // node is a node active in x/network under operator, with no active grant.
-  string node = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // agent is a node active in x/network under operator, with no grant from
+  // any operator.
+  string agent = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
 }
 
 // MsgAuthorizeVotingAgentResponse is the Msg/AuthorizeVotingAgent response type.
-message MsgAuthorizeVotingAgentResponse {
-  // grant_id is the new grant's id.
-  uint64 grant_id = 1;
-}
+message MsgAuthorizeVotingAgentResponse {}
 
 // MsgRevokeVotingAgent is the Msg/RevokeVotingAgent request type.
 message MsgRevokeVotingAgent {
@@ -288,8 +345,8 @@ message MsgRevokeVotingAgent {
 
   // operator is the grant's operator.
   string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // node is the node whose active grant is revoked.
-  string node = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // agent is the voting agent whose grant is deleted.
+  string agent = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
 }
 
 // MsgRevokeVotingAgentResponse is the Msg/RevokeVotingAgent response type.
@@ -303,8 +360,8 @@ message MsgVote {
   option (cosmos.msg.v1.signer) = "agent";
   option (amino.name) = "nodelabs/x/distro/MsgVote";
 
-  // agent is the voting node, with an ACTIVE grant; it signs with the node
-  // key.
+  // agent is the voting node, with a grant from its operator; it signs with
+  // the node key.
   string agent = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // distribution_type is the type's id.
   string distribution_type = 2;

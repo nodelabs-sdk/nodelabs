@@ -25,65 +25,21 @@ func (k Keeper) CheckInvariants(ctx context.Context) error {
 	)
 }
 
-// CheckVotingIndexes rebuilds the indexes from the records and compares:
-// ActiveGrantByNode and ActiveGrantsByOperator hold exactly the ACTIVE
-// grants, GrantsByOperator and NodesGrantedByOperator every grant, and
-// GrantSeq is past every grant id.
+// CheckVotingIndexes rebuilds AgentsByOperator from the voting agents and
+// compares: it holds exactly one (operator, agent) entry per grant.
 func (k Keeper) CheckVotingIndexes(ctx context.Context) error {
-	active := map[string]uint64{}
-	byOperator, activeByOperator, nodesByOperator := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	var maxID uint64
-	if err := k.VotingAgentGrants.Walk(ctx, nil, func(id uint64, g types.VotingAgentGrant) (bool, error) {
-		name := fmt.Sprintf("%s/%d", g.Operator, id)
-		if g.Status == types.GrantActive {
-			active[g.Node] = id
-			activeByOperator[name] = true
-		}
-		byOperator[name] = true
-		nodesByOperator[g.Operator+"/"+g.Node] = true
-		maxID = max(maxID, id)
+	byOperator := map[string]bool{}
+	if err := k.VotingAgents.Walk(ctx, nil, func(_ string, g types.VotingAgent) (bool, error) {
+		byOperator[g.Operator+"/"+g.Agent] = true
 		return false, nil
 	}); err != nil {
 		return err
 	}
-	var errs []error
-	if err := k.ActiveGrantByNode.Walk(ctx, nil, func(node string, id uint64) (bool, error) {
-		if want, ok := active[node]; !ok || want != id {
-			errs = append(errs, fmt.Errorf("active grant index: node %s points at grant %d, the records say %d", node, id, want))
-		}
-		delete(active, node)
-		return false, nil
-	}); err != nil {
+	errs, err := compareKeySet(ctx, "operator agent index", k.AgentsByOperator, byOperator,
+		func(key collections.Pair[string, string]) string { return key.K1() + "/" + key.K2() })
+	if err != nil {
 		return err
 	}
-	for node, id := range active {
-		errs = append(errs, fmt.Errorf("active grant index: node %s's ACTIVE grant %d is missing", node, id))
-	}
-	idName := func(key collections.Pair[string, uint64]) string { return fmt.Sprintf("%s/%d", key.K1(), key.K2()) }
-	strName := func(key collections.Pair[string, string]) string { return key.K1() + "/" + key.K2() }
-	for _, check := range []func() ([]error, error){
-		func() ([]error, error) {
-			return compareKeySet(ctx, "operator grant index", k.GrantsByOperator, byOperator, idName)
-		},
-		func() ([]error, error) {
-			return compareKeySet(ctx, "operator active grant index", k.ActiveGrantsByOperator, activeByOperator, idName)
-		},
-		func() ([]error, error) {
-			return compareKeySet(ctx, "operator node index", k.NodesGrantedByOperator, nodesByOperator, strName)
-		},
-	} {
-		found, err := check()
-		if err != nil {
-			return err
-		}
-		errs = append(errs, found...)
-	}
-	if seq, err := k.GrantSeq.Peek(ctx); err != nil {
-		return err
-	} else if maxID > 0 && seq <= maxID {
-		errs = append(errs, fmt.Errorf("grant sequence %d is not past grant id %d", seq, maxID))
-	}
-
 	return sortedJoin(errs)
 }
 
@@ -146,9 +102,9 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	if err := k.VotingAgentGrants.Walk(ctx, nil, func(id uint64, g types.VotingAgentGrant) (bool, error) {
-		if g.GrantId != id {
-			mismatch("grant %d is stored under id %d", g.GrantId, id)
+	if err := k.VotingAgents.Walk(ctx, nil, func(agent string, g types.VotingAgent) (bool, error) {
+		if g.Agent != agent {
+			mismatch("voting agent %s is stored under %s", g.Agent, agent)
 		}
 		return false, nil
 	}); err != nil {
@@ -209,13 +165,19 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 // the network's coded types, as InitGenesis would (ValidateWithTypes): the
 // state agrees with the types in code, every vote has its voted root,
 // every vote, voted root, counter, root tally and tally record is on a VOTING
-// or APPROVED distribution in its current round, every vote names a grant
-// of its operator to its agent, each summary names reward types usable on
+// or APPROVED distribution in its current round, each summary names reward types usable on
 // its date and is within the allocation and limits, the settings meet the
 // voter-group rule,
 // and every approved distribution has its approving tally and a round record
 // whose root's tally meets every threshold in force at that tally against
 // that tally's eligible totals (D-6, D-22, D-121).
+//
+// It also checks the operators' daily counts of grant changes
+// (GrantChangeCounters) with genesis validation's own rule
+// (validateGrantChangeCounters): a canonical operator address, a count of at
+// least 1 and a time. A counter's record does not repeat its key, so the
+// export names each counter by its key, and a counter stored under anything
+// but a canonical operator address is reported as a bad operator address.
 func (k Keeper) CheckVotingRecords(ctx context.Context) error {
 	gs, err := k.ExportGenesis(ctx)
 	if err != nil {
