@@ -95,10 +95,18 @@ message DistributionTypeState {
   string distribution_type = 1;
   // last_finalized_day is the type's last finalized date. It starts at
   // start_day - 1 and is set to each date as it is finalized. The block
-  // step walks the type's dates from the day after it.
+  // step walks the type's dates from the day after it. Every date from
+  // start_day to it is FINALIZED or CLOSED, and no later date is.
   uint32 last_finalized_day = 2;
   // pause is the type's current pause, unset when the type is not paused.
   DistributionTypePause pause = 3;
+  // start_day is the type's first date in code when this record was
+  // written, or rewritten after the first date moved before the type had a
+  // distribution. While the chain runs it equals the first date in code. The
+  // block step compares the two to find a moved first date with one read
+  // per type, however many dates are finalized. Added by this plan; the
+  // design's record has no such field.
+  uint32 start_day = 4;
 }
 
 // DistributionTypePause is a type's pause. A distribution is paused when its

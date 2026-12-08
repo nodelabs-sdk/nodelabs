@@ -34316,9 +34316,12 @@ type QueryVoteResponse struct {
 	// counts is whether the vote would count at a tally now: it is from the
 	// distribution's current round, its agent holds a grant from the operator
 	// made no later than the vote, and the agent is an active node of the
-	// operator. A vote from an earlier round, or one whose agent was revoked
-	// (even if authorised again since) or whose node was deactivated, does
-	// not count; the record is kept all the same.
+	// operator. A vote from an earlier round, or one whose node was
+	// deactivated, does not count. Nor does one whose agent was revoked and
+	// not authorised again, or authorised again in a later block than the
+	// vote's; an agent revoked and authorised again within the vote's own
+	// block holds a grant made at the vote's time, so its vote counts. The
+	// record is kept all the same.
 	Counts bool `protobuf:"varint,3,opt,name=counts,proto3" json:"counts,omitempty"`
 }
 

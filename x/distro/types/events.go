@@ -71,10 +71,38 @@ const (
 	// roots (the rest summed), the trusted set and who of it voted for the
 	// root, and the end of the challenge period (D-81).
 	EventTypeDistributionApproved = "distribution_approved"
+	// EventTypeDistributionFinalized is EventDistributionFinalized, a
+	// block-level event: an APPROVED date is finalized and its claims open,
+	// with its reward count and total.
+	EventTypeDistributionFinalized = "distribution_finalized"
+	// EventTypeDistributionClosed is EventDistributionClosed. Until claims
+	// exist (stage 6) it is a block-level event for a date with nothing to
+	// pay (reward_count 0), which closes in the block that finalizes it.
+	EventTypeDistributionClosed = "distribution_closed"
+	// EventTypeFinalizationBlocked is EventFinalizationBlocked, a
+	// block-level event: an APPROVED date otherwise due to finalize fails a
+	// check made at finalization (Technical reference 8.5). reason lists the
+	// checks that failed, separated by commas: round_record (its round's
+	// record is missing or under the wrong key), approved_root_mismatch (its
+	// subtree roots do not join to its round's approved root) and
+	// allocation_exceeded (its total is over its allocation). It is emitted
+	// once: the date's finalization_blocked flag records that it was (P-13).
+	EventTypeFinalizationBlocked = "finalization_blocked"
+	// EventTypeChallengePeriodExtended is EventChallengePeriodExtended: a
+	// date's challenge_period_end_time moved later, with the new end, the
+	// cause and the signer (Technical reference 10). Nothing emits it in part
+	// 1 of stage 5: a stored end never moves when
+	// finalization.challenge_period changes. Part 2 emits it when a
+	// challenge period is extended by message.
+	EventTypeChallengePeriodExtended = "challenge_period_extended"
 	// EventTypeRecordMismatch is EventRecordMismatch, a block-level event: a
 	// tally did not count a vote, or did not approve a root, or a date was
-	// not tallied or opened, because a stored record is missing, does not
-	// match the key it is stored under or does not join to its root. The
+	// not tallied, opened or finalized, because a stored record is missing,
+	// does not match the key it is stored under or does not join to its
+	// root. The block's walk emits it for a distribution record that does
+	// not match the key it is read from, which ends the type's walk in that
+	// block, and the finalize pass for a type whose last finalized date is
+	// missing or not finalized, which holds the type's next date back. The
 	// CheckRecordKeys invariant reports the records under a wrong key, and
 	// genesis validation (CheckVotingRecords) the missing ones.
 	EventTypeRecordMismatch = "record_mismatch"
@@ -130,9 +158,11 @@ const (
 	AttributeKeyNextTallyTime = "next_tally_time"
 	AttributeKeyAllocation    = "allocation"
 	// AttributeKeyRecord, AttributeKeyKey and AttributeKeyFields describe a
-	// record mismatch: the record's kind (vote, voted_root or round), the
-	// key it is stored under, and the fields that do not match, separated by
-	// commas, or "missing" when there is no record under the key.
+	// record mismatch: the record's kind (vote, voted_root, round or
+	// distribution), the key it is stored under, and the fields that do not
+	// match, separated by commas, or "missing" when there is no record under
+	// the key. The finalize pass gives "status" for a type's last finalized
+	// date that is not FINALIZED or CLOSED.
 	AttributeKeyRecord = "record"
 	AttributeKeyKey    = "key"
 	AttributeKeyFields = "fields"
@@ -180,4 +210,18 @@ const (
 	AttributeKeyTrustedMembers         = "trusted_members"
 	AttributeKeyTrustedVoters          = "trusted_voters"
 	AttributeKeyChallengePeriodEnd     = "challenge_period_end_time"
+
+	// AttributeKeyReason is why finalization is blocked, on
+	// finalization_blocked.
+	AttributeKeyReason = "reason"
+	// AttributeKeyCause is what moved a challenge period's end, on
+	// challenge_period_extended (part 2 of stage 5).
+	AttributeKeyCause = "cause"
+)
+
+// The reasons on EventTypeFinalizationBlocked.
+const (
+	BlockedRoundRecord          = "round_record"
+	BlockedApprovedRootMismatch = "approved_root_mismatch"
+	BlockedAllocationExceeded   = "allocation_exceeded"
 )

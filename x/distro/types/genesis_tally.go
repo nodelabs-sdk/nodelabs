@@ -13,18 +13,19 @@ import (
 // against the distributions, votes and voted roots, as the tally writes them
 // (stage 4):
 //
-//   - a tally record and its root tallies belong to a VOTING or APPROVED
-//     distribution's current round, no earlier than the round opened; the
+//   - a tally record and its root tallies belong to a VOTING distribution's
+//     current round, or one APPROVED or later, no earlier than the round opened; the
 //     root tallies are those of the record (one per root it counted, their
 //     votes adding up to the votes it counted) and each root has a voted
 //     root;
-//   - a record that approved is the approval of an APPROVED distribution:
+//   - a record that approved is the approval of a distribution APPROVED or
+//     later:
 //     the same height and time as its round record's approval; one that did
 //     not belongs to a VOTING distribution whose next tally is after it;
-//   - every APPROVED distribution has its approving record, the voted root
-//     of its round's approved root, whose values it carries;
-//   - a round record exists only for a VOTING or APPROVED distribution's
-//     current round (validateDistribution requires one for each), and an
+//   - every distribution APPROVED or later has its approving record, the
+//     voted root of its round's approved root, whose values it carries;
+//   - a round record exists only for the current round of a distribution
+//     VOTING or later (validateDistribution requires one for each), and an
 //     approved one repeats, in its approved tally, the approving record, the
 //     approved root's tally, which meets every enabled group (D-22), and the
 //     trusted members with those who voted for the root.
@@ -45,8 +46,8 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 		if !ok {
 			return d, fmt.Errorf("%s for %s %s: no such distribution", what, typ, DateFromDay(day))
 		}
-		if d.Status != StatusVoting && d.Status != StatusApproved {
-			return d, fmt.Errorf("%s for %s %s: the distribution is %s, not VOTING or APPROVED", what, typ, DateFromDay(day), d.Status)
+		if d.Status != StatusVoting && !approvedOrLater(d.Status) {
+			return d, fmt.Errorf("%s for %s %s: the distribution is %s, not VOTING, APPROVED, FINALIZED or CLOSED", what, typ, DateFromDay(day), d.Status)
 		}
 		if round != d.Round {
 			return d, fmt.Errorf("%s for %s %s is for round %d, not the current round %d", what, typ, DateFromDay(day), round, d.Round)
@@ -120,7 +121,7 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 	}
 
 	for _, d := range gs.Distributions {
-		if d.Status != StatusApproved {
+		if !approvedOrLater(d.Status) {
 			continue
 		}
 		k := roundKey{d.DistributionType, d.Day, d.Round}

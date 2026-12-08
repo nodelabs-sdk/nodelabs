@@ -147,4 +147,9 @@ var (
 	// is stored under, or a record does not join to its root. A state fault,
 	// reported by the CheckRecordKeys invariant.
 	ErrRecordMismatch = errors.Register(ModuleName, 1183, "record mismatch")
+	// ErrApprovedRootMismatch: a distribution's summary and rewards roots do
+	// not join to its round's approved root. Genesis validation refuses such
+	// a distribution; the finalize pass does not finalize one, and reports it
+	// with EventTypeFinalizationBlocked; claims (stage 6) will fail on it.
+	ErrApprovedRootMismatch = errors.Register(ModuleName, 1184, "subtree roots do not join to the approved root")
 )

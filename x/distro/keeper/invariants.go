@@ -164,11 +164,12 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 // CheckVotingRecords exports the state and validates it as genesis, with
 // the network's coded types, as InitGenesis would (ValidateWithTypes): the
 // state agrees with the types in code, every vote has its voted root,
-// every vote, voted root, counter, root tally and tally record is on a VOTING
-// or APPROVED distribution in its current round, each summary names reward types usable on
-// its date and is within the allocation and limits, the settings meet the
-// voter-group rule,
-// and every approved distribution has its approving tally and a round record
+// every vote, voted root, counter, root tally and tally record is on a
+// distribution that is VOTING, APPROVED, FINALIZED or CLOSED, in its current
+// round, each summary names reward types usable on its date and is within
+// the allocation and limits, the settings meet the voter-group rule, and
+// every distribution approved or later (APPROVED, FINALIZED or CLOSED) has
+// its approving tally and a round record
 // whose root's tally meets every threshold in force at that tally against
 // that tally's eligible totals (D-6, D-22, D-121).
 //

@@ -27,9 +27,12 @@ enum DistributionStatus {
   // challenge on it or an earlier date of its type made it stale. Only a
   // reset leaves it (D-116).
   DISTRIBUTION_STATUS_STALE = 4;
-  // DISTRIBUTION_STATUS_FINALIZED is open for claims. Final.
+  // DISTRIBUTION_STATUS_FINALIZED is open for claims: its challenge period
+  // ended with nothing outstanding, after the date before it was finalized.
+  // It can only move on to CLOSED.
   DISTRIBUTION_STATUS_FINALIZED = 5;
-  // DISTRIBUTION_STATUS_CLOSED has every leaf paid. Final.
+  // DISTRIBUTION_STATUS_CLOSED has every leaf paid, or had none to pay and
+  // closed when it was finalized. Final.
   DISTRIBUTION_STATUS_CLOSED = 6;
 }
 
@@ -140,9 +143,10 @@ message Distribution {
   int64 finalized_height = 13;
   // finalized_time is set once at finalization.
   google.protobuf.Timestamp finalized_time = 14 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // closed_height is when the last leaf was paid.
+  // closed_height is the block that closed it: the one that paid its last
+  // leaf, or, with no leaves, the one that finalized it.
   int64 closed_height = 15;
-  // closed_time is when the last leaf was paid.
+  // closed_time is when it was closed.
   google.protobuf.Timestamp closed_time = 16 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // leaves_claimed is how many leaves have been claimed (D-67).
   uint64 leaves_claimed = 17;
@@ -153,6 +157,15 @@ message Distribution {
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];
+  // finalization_blocked is set when the finalize pass first finds this
+  // APPROVED date due but failing a check made at finalization: its subtree
+  // roots do not join to its round's approved root, or its total is over
+  // its allocation. That block emits finalization_blocked; while the flag
+  // is set the event is not emitted again. The date does not finalize and
+  // holds back the later dates of its type. It is cleared when the date
+  // finalizes. Set only on an APPROVED date. The design records no such
+  // field; it is the stored marker its "emitted once" needs (P-13).
+  bool finalization_blocked = 19;
 }
 
 // DistributionRound is one round of a distribution (D-80). Key

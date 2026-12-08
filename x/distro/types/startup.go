@@ -85,7 +85,7 @@ func (r SnapshotRun) Contains(day uint32) bool {
 //
 // seen must come from the stored records, not from code: they hold the
 // start days the previous block ran with, while code may have moved one.
-// For a type without distributions that is last_finalized_day + 1; for a
+// For a type without distributions that is its stored start_day; for a
 // type with distributions it is its coded start day, which the start-up
 // checks pin to its first distribution (CheckTypesAgainstState).
 //

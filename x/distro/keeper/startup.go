@@ -195,13 +195,13 @@ func (k Keeper) checkLimitCoverage(ctx context.Context, t types.DistributionType
 }
 
 // addTypeStates creates the state record of every defined type that has
-// none, with last_finalized_day the day before its start day (D-125), and
-// emits EventDistributionTypeAdded for each. It also rewrites the record of
-// a type that has one but no distributions when its start day in code is
-// not the stored one (last_finalized_day + 1): until a type has a date, a
-// software upgrade may move its first date, and the record follows it, with
-// EventDistributionTypeStartMoved. A type with distributions keeps its start
-// day (CheckTypesAgainstState), and its record is left alone.
+// none, with start_day its coded start day and last_finalized_day the day
+// before it (D-125), and emits EventDistributionTypeAdded for each. It also
+// rewrites the record of a type that has one but no distributions when its
+// start day in code is not the record's start_day: until a type has a
+// date, a software upgrade may move its first date, and the record follows
+// it, with EventDistributionTypeStartMoved. A type with distributions keeps
+// its start day (CheckTypesAgainstState), and its record is left alone.
 //
 // A type new in code, or moved, whose first date has ended needs a snapshot
 // for every date from it to yesterday (types.CheckStartDaysCovered), judged
@@ -212,11 +212,14 @@ func (k Keeper) checkLimitCoverage(ctx context.Context, t types.DistributionType
 // of a block can be discarded, and the record must be written by the one
 // that is kept.
 //
-// With every type recorded at its coded start day it reads one key per type
-// and writes nothing. A record whose last_finalized_day is not the day
-// before its coded start day costs one more seek, for the type's first
-// distribution; until finalization exists (stage 5) that is only a moved
-// type, in the block that rewrites it.
+// It compares the record's start_day, not its last_finalized_day, with the
+// code: the record repeats the start day it was written for, so a type
+// whose dates have been finalized is told from a moved one without reading
+// its distributions. With every type recorded at its coded start day it
+// reads one key per type, however many dates are finalized, and writes
+// nothing. A record whose start_day differs costs one more seek, for the
+// type's first distribution: only a moved type, in the block that rewrites
+// it.
 func (k Keeper) addTypeStates(ctx context.Context) error {
 	type change struct {
 		def   types.DistributionType
@@ -235,7 +238,7 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if s.LastFinalizedDay == t.StartDay-1 {
+		if s.StartDay == t.StartDay {
 			seen = append(seen, t.StartDay)
 			continue
 		}
@@ -248,7 +251,7 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 			seen = append(seen, t.StartDay)
 			continue
 		}
-		seen = append(seen, s.LastFinalizedDay+1)
+		seen = append(seen, s.StartDay)
 		changes = append(changes, change{def: t, state: &s})
 	}
 	if len(changes) == 0 {
@@ -273,8 +276,9 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 			end = types.DateFromDay(t.EndDay)
 		}
 		if c.state != nil {
-			previous := c.state.LastFinalizedDay + 1
+			previous := c.state.StartDay
 			s := *c.state
+			s.StartDay = t.StartDay
 			s.LastFinalizedDay = t.StartDay - 1
 			if err := k.DistributionTypeStates.Set(ctx, t.Id, s); err != nil {
 				return err
@@ -286,7 +290,7 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 				sdk.NewAttribute(types.AttributeKeyEndDay, end)))
 			continue
 		}
-		s := types.DistributionTypeState{DistributionType: t.Id, LastFinalizedDay: t.StartDay - 1}
+		s := types.DistributionTypeState{DistributionType: t.Id, StartDay: t.StartDay, LastFinalizedDay: t.StartDay - 1}
 		if err := k.DistributionTypeStates.Set(ctx, t.Id, s); err != nil {
 			return err
 		}

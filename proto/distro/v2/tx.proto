@@ -133,9 +133,11 @@ service Msg {
 
   // RevokeVotingAgent deletes the operator's grant to an agent. A vote the
   // agent already cast is kept, but counts at a tally only while its agent
-  // holds a grant from the operator made no later than the vote (P-20), so
-  // it no longer counts, even if the agent is authorised again. Signer is
-  // the operator. It counts against voting.agents.max_changes_per_day as
+  // holds a grant from the operator made no later than the vote (P-20). So
+  // it no longer counts, and authorising the agent again in a later block
+  // does not bring it back. Authorising it again in the block the vote was
+  // cast in does: the new grant's time is then the vote's. Signer is the
+  // operator. It counts against voting.agents.max_changes_per_day as
   // authorising does.
   rpc RevokeVotingAgent(MsgRevokeVotingAgent) returns (MsgRevokeVotingAgentResponse) {
     option (google.api.http) = {

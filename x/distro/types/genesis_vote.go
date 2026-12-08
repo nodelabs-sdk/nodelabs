@@ -8,11 +8,13 @@ import (
 )
 
 // validateVoting checks the voting agents, the daily counts of grant
-// changes, votes, voted roots and vote counters: exactly what stages 3 and 4 can produce. Votes, voted roots and
-// counters belong to a VOTING or APPROVED distribution and its current round
-// (no reset exists yet, so no earlier round), and every check a vote's
-// handler makes on what it stores holds for them. A vote is no earlier than
-// its round opened, and a vote on an APPROVED distribution was recorded
+// changes, votes, voted roots and vote counters: exactly what stages 3 to 5
+// can produce. Votes, voted roots and counters belong to a VOTING, APPROVED,
+// FINALIZED or CLOSED distribution and its current round (no reset exists
+// yet, so no earlier round; pruning, which will remove a finalized date's
+// votes, is part 3 of stage 5), and every check a vote's handler makes on
+// what it stores holds for them. A vote is no earlier than its round
+// opened, and a vote on a distribution approved or later was recorded
 // before the block that approved it, since votes are refused from that
 // block on.
 func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, rewardType string, day uint32) bool, rounds map[roundKey]DistributionRound) error {
@@ -29,15 +31,15 @@ func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, reward
 		}
 		dists[d.DistributionType][d.Day] = d
 	}
-	// voting returns the VOTING or APPROVED distribution a record names,
-	// checking the record is for its current round.
+	// voting returns the distribution a record names, which has opened and
+	// is not WAITING, checking the record is for its current round.
 	voting := func(what, typ string, day, round uint32) (Distribution, error) {
 		d, ok := dists[typ][day]
 		if !ok {
 			return d, fmt.Errorf("%s for %s %s: no such distribution", what, typ, DateFromDay(day))
 		}
-		if d.Status != StatusVoting && d.Status != StatusApproved {
-			return d, fmt.Errorf("%s for %s %s: the distribution is %s, not VOTING or APPROVED", what, typ, DateFromDay(day), d.Status)
+		if d.Status != StatusVoting && !approvedOrLater(d.Status) {
+			return d, fmt.Errorf("%s for %s %s: the distribution is %s, not VOTING, APPROVED, FINALIZED or CLOSED", what, typ, DateFromDay(day), d.Status)
 		}
 		if round != d.Round {
 			return d, fmt.Errorf("%s for %s %s is for round %d, not the current round %d", what, typ, DateFromDay(day), round, d.Round)
@@ -187,7 +189,7 @@ func (gs GenesisState) validateVote(v Vote, d Distribution, round DistributionRo
 	if v.Height < 1 || v.Time.Before(round.OpenedTime) {
 		return fmt.Errorf("height must be at least 1 and time no earlier than its round opened")
 	}
-	if d.Status == StatusApproved && !v.Time.Before(round.ApprovedTime) {
+	if approvedOrLater(d.Status) && !v.Time.Before(round.ApprovedTime) {
 		return fmt.Errorf("recorded at or after the distribution's approval")
 	}
 	if len(v.Root) != HashBytes {

@@ -1,11 +1,14 @@
 package keeper
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 
 	"cosmossdk.io/collections"
+	storetypes "cosmossdk.io/store/types"
 
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
@@ -280,12 +283,14 @@ func (q Querier) Distributions(ctx context.Context, req *types.QueryDistribution
 
 // VotingDistributions returns every VOTING distribution, optionally of one
 // type, with its round, snapshot height, next_tally_time and whether it is
-// paused.
+// paused. It reads each type's dates from the day after its
+// last_finalized_day only, since a finalized or closed date is never
+// VOTING, and pages as a scan of every date would (votingPage).
 func (q Querier) VotingDistributions(ctx context.Context, req *types.QueryVotingDistributionsRequest) (*types.QueryVotingDistributionsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	vds, page, err := paginateDistributions(ctx, q, req.DistributionType, types.StatusVoting, dayRange{}, req.Pagination,
+	vds, page, err := votingPage(ctx, q, req.DistributionType, req.Pagination,
 		func(d types.Distribution) (types.VotingDistribution, error) {
 			s, err := q.Keeper.Snapshots.Get(ctx, d.Day)
 			if err != nil {
@@ -301,6 +306,276 @@ func (q Querier) VotingDistributions(ctx context.Context, req *types.QueryVoting
 		return nil, err
 	}
 	return &types.QueryVotingDistributionsResponse{Distributions: vds, Pagination: page}, nil
+}
+
+// votingPage pages through the VOTING distributions of one type, or of all
+// types, without reading any date to a type's last_finalized_day. For any
+// page request it gives the same results, next_key, total and errors as
+// paginateDistributions with status VOTING, which scans every date: the
+// SDK's filtered pagination (query.CollectionFilteredPaginate) with the
+// type as the key prefix.
+//
+// Every date from a type's first date in code to its last_finalized_day is
+// FINALIZED or CLOSED and stored (the walk keeps them so; genesis
+// validation and the invariants check it), so none is VOTING and each one's
+// key is known without a read. They are still visited, unread, where the
+// full scan would meet them, because that pagination's offset counts store
+// entries, not results, and its next_key can be the key of any entry after
+// a full page (or, with count_total, the last entry it met): an offset
+// counts the finalized dates as it did, and a next_key can name one.
+func votingPage[T any](ctx context.Context, q Querier, typeID string, pageReq *query.PageRequest,
+	transform func(types.Distribution) (T, error),
+) ([]T, *query.PageResponse, error) {
+	// The SDK's defaults (initPageRequestDefaults).
+	req := query.PageRequest{}
+	if pageReq != nil {
+		req = *pageReq
+	}
+	if len(req.Key) == 0 {
+		req.Key = nil
+	}
+	if req.Limit == 0 {
+		req.Limit = query.DefaultLimit
+		req.CountTotal = true
+	}
+	if req.Offset > 0 && req.Key != nil {
+		return nil, nil, fmt.Errorf("invalid request, either offset or key is expected, got both")
+	}
+	codec := q.Keeper.Distributions.KeyCodec()
+	encode := func(k collections.Pair[string, uint32]) ([]byte, error) {
+		buf := make([]byte, codec.Size(k))
+		_, err := codec.Encode(buf, k)
+		return buf, err
+	}
+
+	var prefix []byte
+	var states []types.DistributionTypeState
+	if typeID != "" {
+		var err error
+		if prefix, err = encode(collections.PairPrefix[string, uint32](typeID)); err != nil {
+			return nil, nil, err
+		}
+		s, err := q.Keeper.DistributionTypeStates.Get(ctx, typeID)
+		switch {
+		case errors.Is(err, collections.ErrNotFound):
+		case err != nil:
+			return nil, nil, err
+		default:
+			states = append(states, s)
+		}
+	} else {
+		var err error
+		if states, err = values(ctx, q.Keeper.DistributionTypeStates); err != nil {
+			return nil, nil, err
+		}
+	}
+
+	// The keys the full scan iterates: [lower, upper), nil for no bound.
+	lower, upper := prefix, storetypes.PrefixEndBytes(prefix)
+	if req.Key != nil {
+		full := append(append([]byte{}, prefix...), req.Key...)
+		if req.Reverse {
+			upper = storetypes.PrefixEndBytes(full)
+		} else {
+			lower = full
+		}
+	}
+
+	// Each type's dates in key order: the finalized ones (skipped), then the
+	// rest (read).
+	type segment struct {
+		typ                  string
+		typePrefix, from, to []byte // [from, to) is the range read; from is nil when none is
+		skipFirst, skipLast  uint32 // the dates skipped, when hasSkipped
+		hasSkipped           bool
+	}
+	segs := make([]segment, 0, len(states))
+	for _, s := range states {
+		tp, err := encode(collections.PairPrefix[string, uint32](s.DistributionType))
+		if err != nil {
+			return nil, nil, err
+		}
+		first, ok := q.defs.StartDay(s.DistributionType)
+		if !ok {
+			first = s.StartDay
+		}
+		seg := segment{typ: s.DistributionType, typePrefix: tp, to: storetypes.PrefixEndBytes(tp)}
+		if s.LastFinalizedDay >= first {
+			seg.skipFirst, seg.skipLast, seg.hasSkipped = first, s.LastFinalizedDay, true
+		}
+		if s.LastFinalizedDay != ^uint32(0) {
+			if seg.from, err = encode(collections.Join(s.DistributionType, s.LastFinalizedDay+1)); err != nil {
+				return nil, nil, err
+			}
+		}
+		segs = append(segs, seg)
+	}
+	sort.Slice(segs, func(i, j int) bool { return bytes.Compare(segs[i].typePrefix, segs[j].typePrefix) < 0 })
+	if req.Reverse {
+		for i, j := 0, len(segs)-1; i < j; i, j = i+1, j-1 {
+			segs[i], segs[j] = segs[j], segs[i]
+		}
+	}
+
+	// scan calls fn with each key in the full scan's order, and the date
+	// when it is read (nil for a skipped one), until fn says stop. Skipped
+	// dates are visited only when withSkipped is set: only an offset and a
+	// next_key without a request key can involve them.
+	scan := func(withSkipped bool, fn func(key []byte, d *types.Distribution) (bool, error)) error {
+		visitSkipped := func(seg segment) (bool, error) {
+			if !withSkipped || !seg.hasSkipped {
+				return false, nil
+			}
+			for n := uint64(0); n <= uint64(seg.skipLast-seg.skipFirst); n++ {
+				day := seg.skipFirst + uint32(n)
+				if req.Reverse {
+					day = seg.skipLast - uint32(n)
+				}
+				key, err := encode(collections.Join(seg.typ, day))
+				if err != nil {
+					return false, err
+				}
+				if stop, err := fn(key, nil); err != nil || stop {
+					return true, err
+				}
+			}
+			return false, nil
+		}
+		visitRead := func(seg segment) (bool, error) {
+			if seg.from == nil {
+				return false, nil
+			}
+			from, to := seg.from, seg.to
+			if lower != nil && bytes.Compare(lower, from) > 0 {
+				from = lower
+			}
+			if upper != nil && (to == nil || bytes.Compare(upper, to) < 0) {
+				to = upper
+			}
+			if to != nil && bytes.Compare(from, to) >= 0 {
+				return false, nil
+			}
+			order := collections.OrderAscending
+			if req.Reverse {
+				order = collections.OrderDescending
+			}
+			it, err := q.Keeper.Distributions.IterateRaw(ctx, from, to, order)
+			if err != nil {
+				return false, err
+			}
+			defer it.Close()
+			for ; it.Valid(); it.Next() {
+				kv, err := it.KeyValue()
+				if err != nil {
+					return false, err
+				}
+				key, err := encode(kv.Key)
+				if err != nil {
+					return false, err
+				}
+				d := kv.Value
+				if stop, err := fn(key, &d); err != nil || stop {
+					return true, err
+				}
+			}
+			return false, nil
+		}
+		for _, seg := range segs {
+			first, second := visitSkipped, visitRead
+			if req.Reverse {
+				first, second = visitRead, visitSkipped
+			}
+			if stop, err := first(seg); err != nil || stop {
+				return err
+			}
+			if stop, err := second(seg); err != nil || stop {
+				return err
+			}
+		}
+		return nil
+	}
+	voting := func(d *types.Distribution) bool { return d != nil && d.Status == types.StatusVoting }
+
+	var (
+		results []T
+		count   uint64
+		nextKey []byte
+	)
+	if req.Key != nil {
+		// As the SDK's collFilteredPaginateByKey: a match is transformed
+		// before the limit is checked, and next_key is the first match after
+		// the page.
+		err := scan(false, func(key []byte, d *types.Distribution) (bool, error) {
+			if !voting(d) {
+				return false, nil
+			}
+			tr, err := transform(*d)
+			if err != nil {
+				return false, err
+			}
+			if count == req.Limit {
+				nextKey = key
+				return true, nil
+			}
+			results = append(results, tr)
+			count++
+			return false, nil
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+	} else {
+		// As the SDK's collFilteredPaginateNoKey: the offset skips entries,
+		// matching or not; after a full page next_key is the next entry and,
+		// with count_total, every later entry is visited to count the matches,
+		// next_key moving on until one matches.
+		var skippedForOffset uint64
+		err := scan(true, func(key []byte, d *types.Distribution) (bool, error) {
+			if skippedForOffset < req.Offset {
+				skippedForOffset++
+				return false, nil
+			}
+			switch {
+			case count < req.Limit:
+				if voting(d) {
+					tr, err := transform(*d)
+					if err != nil {
+						return false, err
+					}
+					results = append(results, tr)
+					count++
+				}
+			case count == req.Limit:
+				nextKey = key
+				if !req.CountTotal {
+					return true, nil
+				}
+				if voting(d) {
+					count++
+				}
+			default:
+				if voting(d) {
+					count++
+				}
+			}
+			return false, nil
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		if skippedForOffset < req.Offset {
+			// An offset past the last entry: the SDK answers with nothing.
+			return nil, new(query.PageResponse), nil
+		}
+	}
+	page := &query.PageResponse{NextKey: nextKey}
+	if req.Key == nil && req.CountTotal {
+		page.Total = count + req.Offset
+	}
+	if len(page.NextKey) != 0 && prefix != nil {
+		page.NextKey = page.NextKey[len(prefix):]
+	}
+	return results, page, nil
 }
 
 // paginateDistributions pages through the distributions of one type, or of

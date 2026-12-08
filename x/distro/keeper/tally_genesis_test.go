@@ -159,7 +159,7 @@ func TestGenesisTallyValidation(t *testing.T) {
 			r := *g.record(gs, "staking")
 			r.DistributionType, r.Day, r.Round = "network", d.Day, 0
 			gs.TallyRecords = append(gs.TallyRecords, r)
-		}, "tally record for network 2026-11-17: the distribution is DISTRIBUTION_STATUS_WAITING, not VOTING or APPROVED"},
+		}, "tally record for network 2026-11-17: the distribution is DISTRIBUTION_STATUS_WAITING, not VOTING, APPROVED, FINALIZED or CLOSED"},
 		"tally record for another round": {func(gs *types.GenesisState) {
 			g.record(gs, "staking").Round = 2
 		}, "tally record for staking 2026-11-14 is for round 2, not the current round 1"},

@@ -702,7 +702,12 @@ func TestDuplicateOnlyWhileStandingVoteCounts(t *testing.T) {
 // wait behind it. When V3 votes on every date, 11-14 is approved at the
 // next tally, and each later date 12 hours after the one before (D-13),
 // until the calendar term is later: 11-19's is 11-23 00:00, back on
-// schedule. Blocks run every hour at :00:02.
+// schedule. Finalizations follow in date order, each 72 hours after its
+// approval (finalization.challenge_period) and at least 12 hours after the
+// one before (finalization.min_interval), as the Scenarios document states:
+// here the approvals are at least 12 hours apart, so each date finalizes in
+// the first block at or after its challenge period's end. Blocks run every
+// hour at :00:02.
 func TestScenarioBacklogClearsAtCatchupPace(t *testing.T) {
 	tf := newTallyFixture(t)
 	vs := make([]voter, 5)
@@ -737,11 +742,17 @@ func TestScenarioBacklogClearsAtCatchupPace(t *testing.T) {
 	others := []int{0, 1, 3, 4}
 	voteOpen(t, others)
 
-	approvedAt := map[string]time.Time{}
+	approvedAt, finalizedAt := map[string]time.Time{}, map[string]time.Time{}
+	var finalizedOrder []string
 	now := at(t, "2026-11-15T01:00:02Z")
-	end := at(t, "2026-11-23T00:00:02Z")
+	end := at(t, "2026-11-26T00:00:02Z")
 	for ; !now.After(end); now = now.Add(time.Hour) {
-		tf.blockAtTime(t, now)
+		ctx := tf.blockAtTime(t, now)
+		for _, e := range eventsOf(ctx, types.EventTypeDistributionFinalized) {
+			date := attr(t, e, types.AttributeKeyDay)
+			finalizedAt[date] = now
+			finalizedOrder = append(finalizedOrder, date)
+		}
 		if now.Equal(at(t, "2026-11-20T10:00:02Z")) {
 			voteOpen(t, []int{0, 1, 2, 3, 4})
 		} else if now.Before(at(t, "2026-11-20T10:00:02Z")) {
@@ -765,6 +776,26 @@ func TestScenarioBacklogClearsAtCatchupPace(t *testing.T) {
 		"2026-11-18": at(t, "2026-11-22T11:00:02Z"),
 		"2026-11-19": at(t, "2026-11-23T00:00:02Z"),
 	}, approvedAt)
+	// Finalizations at 72 hours after each approval, in date order, at
+	// least 12 hours apart.
+	require.Equal(t, map[string]time.Time{
+		"2026-11-14": at(t, "2026-11-23T11:00:02Z"),
+		"2026-11-15": at(t, "2026-11-23T23:00:02Z"),
+		"2026-11-16": at(t, "2026-11-24T11:00:02Z"),
+		"2026-11-17": at(t, "2026-11-24T23:00:02Z"),
+		"2026-11-18": at(t, "2026-11-25T11:00:02Z"),
+		"2026-11-19": at(t, "2026-11-26T00:00:02Z"),
+	}, finalizedAt)
+	require.Equal(t, dates, finalizedOrder)
+	for i, date := range dates {
+		require.Equal(t, approvedAt[date].Add(72*time.Hour), finalizedAt[date], date)
+		require.Equal(t, finalizedAt[date], distributionOf(t, tf.Fixture, "network", date).FinalizedTime, date)
+		if i > 0 {
+			require.GreaterOrEqual(t, finalizedAt[date].Sub(finalizedAt[dates[i-1]]), 12*time.Hour, date)
+		}
+	}
+	require.Equal(t, day(t, "2026-11-19"), lastFinalizedDay(t, tf.Fixture, "network"))
+	require.Equal(t, types.StatusVoting, statusOf(t, tf.Fixture, "network", "2026-11-20"))
 	// The first date was tallied hourly while short; later dates were not
 	// tallied before the one before them was approved.
 	require.True(t, tf.record(t, "network", "2026-11-14", 1).Approved)
