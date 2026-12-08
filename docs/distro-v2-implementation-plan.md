@@ -1,6 +1,6 @@
 # Distro Module (`x/distro`) — implementation plan
 
-*Status: draft for review, revision 31, 2026-12-08. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Revision 23 records stage 4a part 2 and License part L2 as built and audited, and the fee-exemption additions as merged. Revision 24 records stage 4a part 3 as built and audited, which completes stage 4a. Revision 25 splits stage 5 into three parts and records the first, finalization, as built and audited. Revision 26 records the second, challenges. Revision 27 records the third, pausing, staleness, reset and pruning, which completes stage 5. Revision 28 splits stage 6 into two parts and records the first, claims, as built and audited. Revision 29 records the second, wallet holds, which completes stage 6. Revision 30 splits stage 7 into two parts and records the first, the remaining code, as built and audited. Revision 31 records the second, the README and the audit of the whole module, which completes the stage's code. Nothing here is decided unless section 3 says so.*
+*Status: draft for review, revision 32, 2026-12-08. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Revision 23 records stage 4a part 2 and License part L2 as built and audited, and the fee-exemption additions as merged. Revision 24 records stage 4a part 3 as built and audited, which completes stage 4a. Revision 25 splits stage 5 into three parts and records the first, finalization, as built and audited. Revision 26 records the second, challenges. Revision 27 records the third, pausing, staleness, reset and pruning, which completes stage 5. Revision 28 splits stage 6 into two parts and records the first, claims, as built and audited. Revision 29 records the second, wallet holds, which completes stage 6. Revision 30 splits stage 7 into two parts and records the first, the remaining code, as built and audited. Revision 31 records the second, the README and the audit of the whole module, which completes the stage's code. Revision 32 brings the plan into line with the design as it was saved again late on 2026-12-07 (section 4.3 and stage 8), and records stage 8 part 1 as built and audited. Nothing here is decided unless section 3 says so.*
 
 This is the build plan for the `distro` module in this repository: what is built, what has to change in it, the order the rest gets built in, what the other modules must provide, and the questions that need an answer before each stage.
 
@@ -15,6 +15,7 @@ Revisions 1 to 10 were written against a design that has since been archived. Re
 - The changes are made in one alignment stage, 4a, in three parts, before any new feature is built. Part 1 is built and audited (2026-12-07). Nothing is released and no chain holds this module's state, so 4a renumbers proto fields and removes stores freely, with no migration.
 - After 4a the stages are as before: challenges and pauses, claims, then genesis and release. Their scope is updated for the rewrite.
 - Fee exemption, on `main` since 2026-12-04, needs two additions for stage 4a and a third that waits on a design question (section 7).
+- The design was saved again late on 2026-12-07, after stage 4a had started from that morning's copy. Stages 5 to 7 were built on the earlier copy, and the difference was found on 2026-12-08. Stage 8 closes it in two parts (section 4.3). Part 1 is built and audited: the summary leaf's layout, the vote message and the voting-agent names. Part 2 is the emission limits, which the module stops storing.
 - Shadow voting stays out of this plan (section 3). Five other points where the plan keeps a decision of its own are listed there: the license vote weights stay in `x/license`, a vote does not count once its agent's grant is revoked, governance sets the owner with its own message, a tally records four figures the design does not, and two parameter minimums stay low for local testing.
 
 ## 2. The design this plan follows
@@ -27,7 +28,7 @@ The design is in AppStudio: Blockchain Platform workspace, product *Node Labs SD
 | *Distro Module — Technical reference* | Exact state, messages, parameters, coded configuration, block processing, events, errors, interfaces. Its names are proposals until the requirements are approved; the proto package is decided (D-134) |
 | *Distro Module — Tree format* | The byte format of the reward tree: hashing, the root, each leaf. New on 2026-12-07 |
 | *Distro Module — Scenarios* | Worked examples, which become the integration tests (section 8) |
-| Decisions D-1 to D-147 and questions Q-1 to Q-53 | The record behind the documents. No decision has been confirmed by a person yet; three of the fee-exemption decisions (D-131 to D-133) are still "proposed". D-128 to D-133 are the fee-exemption decisions (feature F-43). D-134 to D-147 were recorded from 2026-12-04 to 2026-12-07. 32 questions are open. |
+| Decisions D-1 to D-151 and questions Q-1 to Q-53 | The record behind the documents. D-148 to D-151 were recorded late on 2026-12-07 with the documents' last save (21:55 UTC), and D-63 is superseded by D-148. The documents are now titled *Plan*, *Technical Reference*, *Tree Format* and *Scenarios*. On 2026-12-08 about thirty decisions were reworded, with no rule changed. No decision has been confirmed by a person yet; three of the fee-exemption decisions (D-131 to D-133) are still "proposed". D-128 to D-133 are the fee-exemption decisions (feature F-43). D-134 to D-147 were recorded from 2026-12-04 to 2026-12-07. 32 questions are open. |
 | *Fee-Exemption — Plan* on feature F-43, and `feeexempt/README.md` in this repository | How a module publishes fee-exempt messages (section 3) |
 
 In this document **D-n and Q-n always mean that product's decisions and questions.** This plan's own questions are **P-n** (section 9). References from earlier revisions (`DV2.R…`, `O-…`, `S-…`, and decision numbers from D-167 up) point into the archived design and are no longer used. Stage 2a removed them from the code.
@@ -57,7 +58,7 @@ Where the documents differ from each other, the Technical reference says the dec
 | **This repository's app ships no upgrade handlers.** `nodelabsd` is a test chain. What a chain's own handler needs is exported from the module (section 10). | 2026-12-03 | — |
 | **Governance sets the owner with its own message, `MsgSetOwner`.** `MsgUpdateParams` never changes the owner. | 2026-12-02 | Ahead of the design. It sets the owner through the full settings update and asks whether to add this message (Q-47, which recommends it). |
 | **The default genesis passes its own validation.** The challenge bond may be unset, and a challenge cannot be filed until it is set. | 2026-12-02, restated 2026-12-07 | Differs in detail. The design marks the bond "required" with an empty default. The reward denomination is no longer a setting: it is a config value, required when the app is built. |
-| Reward-type totals are sorted by the 32-byte hash of the reward type, as unsigned bytes, strictly ascending. A working decision. | 2026-11-23 | The design says "sorted by reward type ID" and encodes the ID as a hash. Still to agree with the Distributor App SDK team (P-1). |
+| Reward-type totals are sorted by the bytes of the reward type ID strings, ascending, as the Tree Format now states. A type listed twice is invalid. | 2026-12-08 | Agrees. Until stage 8 part 1 the pairs were sorted by the hash of the ID, a working decision of 2026-11-23 made while the design only said "sorted by reward type ID" (P-1, now closed). |
 | Smaller rules kept from the code reviews: `base_decimals` is 0 to 36 and no algorithm version's precision may exceed it; the network's limit rules state their decimals and must match it; a leaf accepts only 20- or 32-byte addresses; at most 32 reward types per limit and per distribution type; a proof's length is checked before the tree library sees it; an `ErrInvalidAddress` error. | 2026-12-02 | The design is silent or agrees (addresses are "20 or 32" bytes). The bound of 100 trusted members is dropped: the design sets no limit. |
 | **The challenge period's minimum stays 0, and the tally interval's stays 1 minute.** A local test chain needs to reach approval, finalization and claims quickly. A network sets longer values in its own parameters: 24 hours or more for the challenge period. | 2026-12-07 | **Differs in two ranges.** The design allows a challenge period of 24 hours to 30 days and a tally interval of 10 minutes to 24 hours. The defaults, 72 hours and 60 minutes, are the same. The design's own question on the tally interval (Q-13) recommends 1 minute. |
 | **While the trusted group is disabled, a tally does not read the trusted members and an approval records none.** | 2026-12-07 | Differs in detail. The design records the trusted set at every approval and sets no limit on its size. Enabled, the set is recorded as the design has it. |
@@ -112,6 +113,23 @@ Section 4.2 gives the detail of each change. Stage 4a makes them.
 | An algorithm version is a number, an effective date, a precision and a tree format version. It can be changed or removed before it takes effect. | A description, a link, three hashes and test-vector roots; register only | D-83, D-147 |
 | The block step makes three passes over a type's dates: finalize, approve, open. A distribution moves at most one step per block. | One pass | D-125 |
 | A challenge is rejected, not dismissed. The time after approval is the challenge period. Settings are parameters. A message fails; it is not "rejected". | The earlier words | The Plan's glossary |
+
+### Taken from the design as saved again on 2026-12-07, replacing what stages 1 to 7 built
+
+Section 4.3 gives the detail. Stage 8 makes the changes.
+
+| Now | Was | Decision | Part |
+|---|---|---|---|
+| The distribution summary leaf keeps 12 fields and 384 bytes in a new order: the reward denomination at offset 160, the reward total at 192, the source data hash at 320, and last the summary leaf count, which includes the leaf itself and is at least 1 | The extra-leaf count at 160, which left the leaf itself out, and the denomination last | Tree Format, D-76, D-146 | 1 |
+| The reward-type totals hash orders its pairs by the reward type ID strings | By the hash of each ID | Tree Format | 1 |
+| A vote's `summary` is the stored `DistributionSummary`, which carries the algorithm version. `VoteSummary` and the vote's own `algorithm_version` are gone, on the message and on the stored vote | A separate `VoteSummary` and a version field | Technical Reference, `MsgVote` | 1 |
+| A vote's implementation is optional. If sent, its ID is 1 to `limits.max_implementation_id_bytes` characters (default 32, range 16 to 64) | Required; `limits.max_text_bytes`, default 256, range 32 to 4096 | Technical Reference | 1 |
+| Voting agents are "authorized", not "granted": `AgentChangeCounters`, `authorized_height` and `authorized_time`, `ErrVotingAgentNotFound`, `ErrNotVotingAgentOperator`, `ErrVotingAgentChangeLimit` | `GrantChangeCounters`, `granted_height` and `granted_time`, `ErrGrantNotFound`, `ErrNotGrantOwner`, `ErrGrantQuotaExceeded` | D-16, D-143 as reworded | 1 |
+| No limit is stored on a distribution. The module reads the limits from the network's code when a vote is cast, at the approving tally and at finalization. After finalization the approved total is the only limit on claims | `allocation` and the reward-type limit amounts stored when a distribution is created | D-148, superseding D-63 | 2 |
+| The limit rules receive the algorithm version in effect for the date, and read no state | They received a precision | D-149 | 2 |
+| A limit rule that fails, panics or does not support the date's algorithm version never halts the chain: a vote fails, and a tally or finalization waits and tries again | An error stopped the chain | D-150 | 2 |
+| An algorithm version may name a tree format version the running code does not support yet. Votes and claims for its dates fail until an upgrade adds it | Registration refused it and the node refused to start | D-151 | 2 |
+| Query `Limits`, and a new query `SupportedAlgorithmVersions` | Query `Allocation` | Technical Reference | 2 |
 
 ## 4. What changes in the code already built
 
@@ -204,6 +222,16 @@ Stages 1 to 4 are on `feature/distro-v2` (`c67dd9a`). The built code was compare
 
 Not changed by the rewrite, and still open: the stored emission settings (`base_decimals`, and the supply limit and amount minted before, P-2); whether messages carry a date as a day number or as text (P-8); the reward-type limit amounts stored on a distribution (P-3).
 
+### 4.3 Stage 8: from the design of the morning of 2026-12-07 to the one saved that evening
+
+Stage 4a was planned from a copy of the design taken on 2026-12-07 at 17:26 UTC. The four documents were saved again at 21:55 UTC the same day, with decisions D-148 to D-151. Stages 4a part 3, 5, 6 and 7 were built without a fresh copy, so `469ec84` followed the morning's design. The difference was found on 2026-12-08, when the design was read again before any release. From stage 8 on, the documents' save times are compared with the copy at the start of each stage and again before each commit.
+
+The table in section 3 lists every change. They are made in two parts, each built, audited and committed on its own. Part 1 changes what is signed and hashed: the summary leaf, the totals hash, the vote message and the voting-agent names. Part 2 changes how the emission limits are read and what happens when they cannot be.
+
+**Carried over unchanged:** the reward leaf, the tree and its proofs, the tally, challenges, pausing, staleness and reset, claims and wallet holds, and every point where section 3 keeps a decision of this plan. The design still says "votes already cast stand" after a revoke, still lists the license weights as Distro parameters and still carries shadow voting; this plan's three decisions on those stand. The two corrections owed to the design (P-27, P-28) are not in it yet.
+
+**Not followed:** nothing in part 1.
+
 ## 5. Module shape
 
 ### 5.1 Layout
@@ -267,7 +295,9 @@ Built so far (stage 4a part 2): step 1 as written, and the three passes with the
 
 ### 5.5 Sort order for the reward-type totals hash
 
-A working decision (section 3, P-1). The summary leaf's eighth field is SHA-256 over (reward type ID ‖ amount) pairs, or all zeros when there are none. The Tree format document says the pairs are "sorted by reward type ID". The pairs are sorted by the 32-byte reward type ID, which is the hash of the type's name, compared as unsigned bytes. The order must be strictly ascending, so a type listed twice is invalid. A vote may list its totals in any order; the module hashes each name, sorts, and rejects duplicates. The sort key is the same bytes that go into the hash, so the order can be checked without knowing the names, and byte comparison gives the same result in every language.
+The summary leaf's field at offset 224 is SHA-256 over one 64-byte pair per reward type, SHA-256(reward type ID) ‖ amount, or all zeros when there are none. The pairs are in ascending byte order of the reward type ID strings, as the Tree Format states. An ID is lowercase letters, digits, dots and underscores, so the order is the same in every language that compares bytes: a dot sorts before a digit, a digit before an underscore, an underscore before a letter, and a shorter ID before a longer one that starts with it. A type listed twice is invalid. A vote may list its totals in any order; the module sorts them.
+
+Until stage 8 part 1 the pairs were sorted by the hash of each ID, a working decision made while the design only said "sorted by reward type ID". The shared vectors now include cases that tell byte order from a sort by hash, and from a sort that ignores punctuation.
 
 ## 6. Build stages
 
@@ -590,7 +620,7 @@ As built (2026-12-07), then audited and fixed the same day. This completes stage
 
   | Message | Measured | Published |
   |---|---|---|
-  | Vote | 298,310 gas, 6,254 bytes (measured again in stage 7 part 2; 298,350 and 6,255 before it) | 373,000 gas, 7,872 bytes |
+  | Vote | 298,310 gas, 6,254 bytes (stage 8 part 1 measured 298,130 gas for the new message shape, with the published figures unchanged; measured again in stage 7 part 2; 298,350 and 6,255 before it) | 373,000 gas, 7,872 bytes |
   | Authorise | 65,588 gas, 161 bytes | 82,000 gas, 256 bytes |
   | Revoke | 11,967 gas, 158 bytes | 15,000 gas, 256 bytes |
 
@@ -936,6 +966,54 @@ Known limits, accepted for now:
 
 Differences from the Technical reference: the start-up rule on a reward type's last date (finding 1; the reference's rule cannot be kept, P-28); a vote is refused for a reward count beyond what claims can prove, for a non-zero total with no leaves, and for an implementation ID longer than `limits.max_text_bytes` even when it fits the ID's own pattern; and `Votes` answers "pruned" for a finalized date.
 
+### Stage 8 — Alignment with the design as saved again on 2026-12-07
+
+Sections 3 and 4.3 list the changes. Two parts, each built, audited and committed on its own. Neither adds a feature. No chain holds this module's state, so proto fields are renumbered and stores renamed with no migration; a local chain from an earlier commit is reset.
+
+**Part 1: the summary leaf, the vote message and the voting-agent names**
+
+| | |
+|---|---|
+| Scope | The distribution summary leaf's new field order, with the summary leaf count in place of the extra-leaf count. The totals hash ordered by ID strings. Vectors regenerated. `DistributionSummary` on the vote, with the algorithm version inside it. The implementation optional, held to `limits.max_implementation_id_bytes`. The voting-agent renames. The README and CLI in the design's current words. The vote measured again. |
+| Needs | Nothing outside this module |
+| Done when | The Go encoding, the Python cross-check and the Tree Format agree on every vector. A vote in the new shape is accepted on the local testnet, with and without an implementation. A summary leaf count of 0 fails. No old name is left in a message, query, route, store, genesis field or error. |
+
+As built (2026-12-08), then audited and fixed the same day:
+
+- **The summary leaf** is laid out as the Tree Format gives it: reward count at offset 128, reward denomination at 160, reward total at 192, totals hash at 224, algorithm version at 256, snapshot height at 288, source data hash at 320, summary leaf count at 352. The count includes the leaf itself. A count of 0 fails with `ErrInvalidSummaryProof` in the message's own check, where the summary root is computed, and in genesis. The summary proof is the aunts of leaf 0 in a subtree of that many leaves; the most a vote may carry is still 32.
+- **The totals hash** follows section 5.5. It is computed in one place, `merkle.RewardTypeTotalsHash`, which now takes the ID strings.
+- **Vectors.** `x/distro/merkle/testdata/vectors.json` was regenerated with every earlier case kept. New cases use reward types whose order differs by string and by hash, an ID that starts a longer one, and IDs that differ only in punctuation, digits and letters. The cross-check passes 275 checks. `TestCrosscheck` runs it with the Go tests and skips where `python3` is not installed. The file's key `extra_leaves` is now `further_summary_leaves`.
+- **The vote.** `MsgVote` carries: agent, distribution type, day, round, root, rewards root, a `DistributionSummary`, the summary proof and an optional implementation. The summary's algorithm version must be the one active for the day. The stored vote has no version; it is in the voted root's summary. `VoteSummary` is gone.
+- **The implementation** may be left out. A vote that sends none stores an empty one, and its event leaves out the implementation attributes. One that is sent needs an ID of lowercase letters, digits, `.`, `_` or `-`, at most 64 characters in the message's own check and at most `limits.max_implementation_id_bytes` against the configuration. Sending one with an empty ID fails.
+- **Configuration.** `limits.max_implementation_id_bytes`, default 32, range 16 to 64, replaces `limits.max_text_bytes`.
+- **Voting-agent names.** Store `AgentChangeCounters` and genesis field `agent_change_counters`; `authorized_height` and `authorized_time`; errors 1130 to 1132 renamed with their codes kept; this plan's own query `GrantChanges` is `AgentChanges`, at `/nodelabs/distro/operators/{operator}/agent_changes` and `agent-changes` on the command line. Owner and action grants keep their names.
+- **Events.** The attribute `total_amount` is `reward_total` on the approved, finalized and finalization-blocked events. Indexers written against the earlier name change with it.
+- **Spelling.** Comments and messages use "authorize" throughout, as the message names always did.
+- **The vote's cost** was measured again: 298,130 gas and 6,254 bytes (298,310 and 6,254 before). The published figures are unchanged at 373,000 gas and 7,872 bytes, and so is the limit on a one-vote zero-fee transaction.
+- **On the local testnet** a vote with no implementation and one with an implementation and three summary leaves were both accepted as zero-fee, with their totals listed out of order.
+- One test was removed because its rule no longer exists: genesis refusing a vote whose own version differs from its root's. Two replaced it: a summary leaf count of 0, and an implementation with no ID.
+
+The audit found no defect in the block step, the handlers or the encoding. It found four smaller things, all fixed:
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | The shared vectors told a sort by string from a sort by hash and nothing more. A sort that ignores punctuation passed all of them | Three more vectors; a cross-check altered to ignore punctuation now fails |
+| 2 | Nothing ran the Python cross-check, so regenerated vectors could follow a broken Go encoding unnoticed | `TestCrosscheck` |
+| 3 | Test names, comments and the vector file's key still used the earlier words | Renamed |
+| 4 | The longest implementation ID was written in a pattern and in a constant | The pattern is built from the constant |
+
+A mutation pass made 34 one-line changes to the rules of this part: each leaf offset swapped with its neighbour, the sort reversed and by hash and by length, each refusal removed, each bound moved by one. The tests caught all 34.
+
+Choices made in this part: the stored vote keeps a plain implementation that is empty when none was sent, where the message's is optional; the vote event keeps its `algorithm_version` attribute, now read from the summary; the cross-check runs from a Go test, not from a new step in the workflow.
+
+**Part 2: emission limits read from code, and what happens when they cannot be read**
+
+| | |
+|---|---|
+| Scope | No `allocation` and no reward-type limit amounts on a distribution. Limits read at the vote, at the approving tally and at finalization, with the limits used on the approval and finalization events. Claims held only to the approved total. The limit rules given the algorithm version. Limit rules called so that an error, an unsupported version or a panic never stops a block: `ErrUnsupportedAlgorithmVersion`, `ErrLimitUnavailable`, `limit_unavailable` events, and a retry. A tree format version the code does not support fails votes and claims, not registration or start-up. Queries `Limits` and `SupportedAlgorithmVersions`. |
+| Needs | Nothing outside this module |
+| Done when | A date whose limit is lowered in code after approval is not finalized until it is reset. A limit rule that fails, panics or does not know the version fails a vote and leaves a tally and a finalization waiting, with the chain running. A version registered with an unsupported tree format starts, and its votes and claims fail. Export then import gives identical state. |
+
 ## 7. Changes needed in other modules
 
 "Stage" is the first distro stage that cannot finish without the item.
@@ -1102,7 +1180,7 @@ The design's scenarios become integration tests, named as the Scenarios document
 
 | # | Question | Lean |
 |---|---|---|
-| P-1 | Does the Distributor App SDK team adopt the sort rule for reward-type totals (section 5.5)? | Confirm before test vectors are shared. Stage 4a part 3 made new vectors for the 12-field summary leaf (`x/distro/merkle/testdata`), so this is the point to confirm it and share them. Stage 6 part 1 added two address encodings to them (P-27). |
+| P-1 | Does the Distributor App SDK team adopt the sort rule for reward-type totals (section 5.5)? | **Closed 2026-12-08.** The Tree Format now states the rule, byte order of the ID strings, and stage 8 part 1 follows it. The vectors in `x/distro/merkle/testdata` were regenerated for the new summary leaf and the new order, so any shared before are void. They still carry the two address encodings of P-27. |
 | P-2 | With limits in code, what stays in the stored emission settings? `base_decimals` waits on Q-21, and `supply_cap` and `emitted_before` on Q-7. The 2026-12-07 design leaves both open and keeps no running total of what was minted. | Keep the three values, set at genesis or by an upgrade only, as built |
 | P-3 | Should a distribution store its reward-type limit amounts beside its allocation? The Technical reference stores only the allocation and asks the network's code for the limits. | Store both when the distribution is created, so an upgrade that changes the rules cannot change the limits of a date already voting. The same reason the allocation is stored (D-63). |
 | P-4 | The Technical reference says stake converts to tokens "by truncating per delegation", and the Plan says the rounding "follows governance". Governance does not truncate: it keeps exact decimals through the tally. | Follow the Technical reference, so stored stake totals are whole numbers, as built. Raise the mismatch with the design's authors. |
@@ -1129,7 +1207,7 @@ The design's scenarios become integration tests, named as the Scenarios document
 | P-25 | The design's ranges slow a local test chain: a challenge period of at least 24 hours, and a tally interval of at least 10 minutes. | **Answered 2026-12-07: both minimums stay as built** (section 3), 0 for the challenge period and 1 minute for the tally interval. A network's testnet and mainnet set longer values. The voting period's minimum of 1 hour is unchanged. |
 | P-26 | A type whose first date is before the upgrade needs a seeded snapshot for every date up to the day before the upgrade block (stage 4a part 2). The heights for the days after the release is built are not known when the handler is written. Who supplies them? | The handler reads them from a source available in the upgrade block, or the network avoids the case by giving each type a first date after the upgrade, as the switch-over in section 10 does. Raise with the design's authors: the Technical reference does not say. |
 | P-27 | The Tree format document says an address is 20 or 32 bytes, left-padded to 32. That lets a 20-byte address and a 32-byte one share a leaf field, which stage 6 part 1 closed by refusing a 32-byte address that starts with twelve zero bytes (audit finding 1). The document and the Distributor App SDK's encoder need the same rule. | Add one line to the Tree format document and tell the SDK team, with the two new test vectors. |
-| P-28 | The Technical reference makes a node refuse to start when a reward type's last date is before its distribution type's newest distribution. A type keeps getting dates after one of its reward types ends, so the rule stops every restart from the day after (stage 7 part 2, audit finding 1). The module now holds a reward type's last date to the dates whose stored summaries name it. The same audit added three rules on a vote that the reference does not state: a reward count no larger than claims can prove, no total without leaves, and the implementation ID held to `limits.max_text_bytes`. | Correct the Technical reference's start-up list, and add the three vote rules to its message section. Tell the Distributor App team: a vote for a tree with no leaves must state zero totals. |
+| P-28 | The Technical reference makes a node refuse to start when a reward type's last date is before its distribution type's newest distribution. A type keeps getting dates after one of its reward types ends, so the rule stops every restart from the day after (stage 7 part 2, audit finding 1). The module now holds a reward type's last date to the dates whose stored summaries name it. The same audit added three rules on a vote that the reference does not state: a reward count no larger than claims can prove, no total without leaves, and the implementation ID held to `limits.max_text_bytes`. The design saved late on 2026-12-07 now states the third itself, as `limits.max_implementation_id_bytes`; the start-up rule and the other two vote rules are still not in it. | Correct the Technical reference's start-up list, and add the three vote rules to its message section. Tell the Distributor App team: a vote for a tree with no leaves must state zero totals. |
 
 ## 10. Deploying on a chain, and replacing TSC's module
 
@@ -1172,7 +1250,7 @@ If roots do not agree after the upgrade, or a fault is found, the affected type 
 - **Types' first dates are in code.** A release fixes the upgrade date of every network that deploys it (section 10).
 - **Zero-fee transactions that fail admission can still reach a block** until the proposal-time checks exist (Q-53). The exposure is small and known; it is a release question, not a stage 4a one.
 - **Tally cost.** A real constraint, not a formality (Q-2). Measured at up to two seconds for 50,000 voters with the stakeholder group. Stage 4a part 2 measured it again: the same or lower, except one cold run of two types in a block at 5.6 s.
-- **Byte-level drift from the Distributor App SDK.** Mitigated by shared test vectors. The summary leaf changes in stage 4a, so vectors shared before it are void. The sort rule is agreed on this side only (P-1).
+- **Byte-level drift from the Distributor App SDK.** Mitigated by shared test vectors. The summary leaf changed in stage 4a and again in stage 8 part 1, so vectors shared before `x/distro` stage 8 are void. The layout and the sort rule now follow the Tree Format document, and the Python cross-check runs with the tests.
 - **Weight can move after roots are visible.** An accepted trade-off of the design. Stated so nobody treats it as a bug in review.
 - **Adoption.** Every bonded validator counts in the validator total, so validators without a licensed voting agent count against every root.
 - **No fallback to the old mechanism** after a network's upgrade (section 10).
