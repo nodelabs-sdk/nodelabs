@@ -109,10 +109,13 @@ message Distribution {
   // opens (D-118).
   uint32 round = 4;
   // next_tally_time is when the next tally is due. Set at opening; moved
-  // later by approval spacing, by a tally that approves nothing, and when the
-  // minimums checked before a tally have not passed.
+  // later by approval spacing, by a tally that approves nothing, when the
+  // minimums checked before a tally have not passed, and by a resume that
+  // releases the date (D-38). Kept while STALE; cleared by a reset.
   google.protobuf.Timestamp next_tally_time = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // summary_root is the approved root's summary half.
+  // summary_root is the approved root's summary half. It, rewards_root and
+  // summary stay on a date that goes STALE from APPROVED, and a reset
+  // clears them (D-116); the round record keeps the approved root.
   bytes summary_root = 6;
   // rewards_root is the approved root's rewards half, which claims prove
   // against.
@@ -132,11 +135,14 @@ message Distribution {
   // (P-3); the design does not store them.
   repeated RewardTypeLimitAmount reward_type_limits = 10 [(gogoproto.nullable) = false];
   // challenge_period_end_time is when the challenge period ends. Only ever
-  // moved later (D-50).
+  // moved later (D-50), by a ruling's or extension's least time left and by
+  // a resume. Cleared by a reset.
   google.protobuf.Timestamp challenge_period_end_time = 11 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // min_challenge_period_end_time is a minimum challenge-period end set by a
-  // ruling or extension before approval, applied at approval (D-51).
-  // Cleared by a reset.
+  // ruling or extension before approval, applied at approval (D-51). A
+  // ruling or extension on a STALE date sets it too, even one approved
+  // before it went stale, and leaves challenge_period_end_time as it was;
+  // the two are then not compared until a reset clears both.
   google.protobuf.Timestamp min_challenge_period_end_time = 12 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // finalized_height is set once at finalization, never cleared.
   int64 finalized_height = 13;
@@ -162,7 +168,8 @@ message Distribution {
   // its allocation. That block emits finalization_blocked; while the flag
   // is set the event is not emitted again. The date does not finalize and
   // holds back the later dates of its type. It is cleared when the date
-  // finalizes. Set only on an APPROVED date. The design records no such
+  // finalizes or leaves APPROVED (made STALE). Set only on an APPROVED
+  // date. The design records no such
   // field; it is the stored marker its "emitted once" needs (P-13).
   bool finalization_blocked = 19;
   // open_challenges is how many of its challenges are OPEN or UNDER_REVIEW.

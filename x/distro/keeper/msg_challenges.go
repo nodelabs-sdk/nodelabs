@@ -256,9 +256,10 @@ func (ms msgServer) ReviewChallenge(ctx context.Context, msg *types.MsgReviewCha
 }
 
 // UpholdChallenge rules a challenge under review upheld (D-145): it records
-// the ruling, returns the whole bond and takes the challenge off its date's
-// open count. Signer must hold challenge.uphold for the date's type.
-// Making the date stale is part 3 (onChallengeUpheld).
+// the ruling, returns the whole bond, takes the challenge off its date's
+// open count, and makes the date, if VOTING or APPROVED, and every later
+// VOTING or APPROVED date of its type STALE (markStale; D-32, D-116).
+// Signer must hold challenge.uphold for the date's type.
 func (ms msgServer) UpholdChallenge(ctx context.Context, msg *types.MsgUpholdChallenge) (*types.MsgUpholdChallengeResponse, error) {
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
@@ -328,12 +329,13 @@ type ruling struct {
 // (ErrBelowMinExtend, ErrInvalidDuration); the challenge (ErrChallengeNotFound);
 // the signer's grant for the date's type (ErrUnauthorized); that the
 // challenge is under review (ErrChallengeNotUnderReview,
-// ErrChallengeResolved); that its date counts it open (ErrRecordMismatch);
+// ErrChallengeResolved); that its date counts it open and is VOTING,
+// APPROVED or STALE (ErrRecordMismatch);
 // and, for a slash above nothing, the slash destination
 // (checkSlashDestination, ErrSlashDestinationUnavailable). Only then does it
 // pay out the bond (settleBond), record the ruling, take the challenge off
 // its date's open count, and apply the least time left (reject and close)
-// or the uphold hook, so a refused ruling moves no coin.
+// or the staleness (uphold, markStale), so a refused ruling moves no coin.
 func (k Keeper) rule(ctx context.Context, r ruling) (types.Challenge, error) {
 	if err := types.ValidateReason(r.reason, k.config.Limits.MaxReasonBytes, true); err != nil {
 		return types.Challenge{}, err
@@ -372,6 +374,12 @@ func (k Keeper) rule(ctx context.Context, r ruling) (types.Challenge, error) {
 		return c, types.ErrRecordMismatch.Wrapf("%s %s counts no open challenge, but challenge %d is %s",
 			d.DistributionType, types.DateFromDay(d.Day), c.ChallengeId, types.ChallengeUnderReview)
 	}
+	// An unresolved challenge holds back finalization and a reset, so its
+	// date is VOTING, APPROVED or STALE; anything else is a state fault.
+	if !types.IsChallengeable(d.Status) {
+		return c, types.ErrRecordMismatch.Wrapf("%s %s is %s, but challenge %d on it is %s",
+			d.DistributionType, types.DateFromDay(d.Day), d.Status, c.ChallengeId, types.ChallengeUnderReview)
+	}
 	p, err := k.GetParams(ctx)
 	if err != nil {
 		return c, err
@@ -406,7 +414,7 @@ func (k Keeper) rule(ctx context.Context, r ruling) (types.Challenge, error) {
 			return c, err
 		}
 	} else {
-		if stale, err = onChallengeUpheld(ctx, k, c, &d); err != nil {
+		if stale, err = k.markStale(ctx, c); err != nil {
 			return c, err
 		}
 	}

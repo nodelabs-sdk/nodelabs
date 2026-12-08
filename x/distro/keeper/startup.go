@@ -280,6 +280,7 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 			s := *c.state
 			s.StartDay = t.StartDay
 			s.LastFinalizedDay = t.StartDay - 1
+			s.VotesPrunedDay = t.StartDay - 1
 			if err := k.DistributionTypeStates.Set(ctx, t.Id, s); err != nil {
 				return err
 			}
@@ -290,7 +291,9 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 				sdk.NewAttribute(types.AttributeKeyEndDay, end)))
 			continue
 		}
-		s := types.DistributionTypeState{DistributionType: t.Id, StartDay: t.StartDay, LastFinalizedDay: t.StartDay - 1}
+		s := types.DistributionTypeState{
+			DistributionType: t.Id, StartDay: t.StartDay, LastFinalizedDay: t.StartDay - 1, VotesPrunedDay: t.StartDay - 1,
+		}
 		if err := k.DistributionTypeStates.Set(ctx, t.Id, s); err != nil {
 			return err
 		}

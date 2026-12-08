@@ -467,6 +467,18 @@ func validateChallenge(c Challenge, d Distribution) error {
 		return fmt.Errorf("an %s challenge on a %s distribution: only a VOTING, APPROVED or STALE one can be challenged, and an open challenge holds back finalization",
 			c.Status, d.Status)
 	}
+	// An open challenge holds back a reset (D-140), so it is in the current
+	// round.
+	if IsUnresolved(c.Status) && c.Round != d.Round {
+		return fmt.Errorf("an %s challenge in round %d, but the distribution is in round %d: a reset needs every challenge ruled on",
+			c.Status, c.Round, d.Round)
+	}
+	// An uphold makes its date STALE, and only a reset, which ends the round,
+	// moves it on (D-32, D-116).
+	if c.Status == ChallengeUpheld && c.Round == d.Round && d.Status != StatusStale && d.Status != StatusWaiting {
+		return fmt.Errorf("an UPHELD challenge in the current round %d of a %s distribution: an uphold makes its date STALE until a reset",
+			c.Round, d.Status)
+	}
 	return nil
 }
 

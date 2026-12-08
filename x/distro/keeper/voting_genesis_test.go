@@ -185,7 +185,7 @@ func TestGenesisVotingValidation(t *testing.T) {
 		}, "height must be at least 1 and time no earlier than its round opened"},
 		"vote short root":         {func(gs *types.GenesisState) { voteOf(gs, a.operator).Root = make([]byte, 31) }, "root is 31 bytes, not 32"},
 		"vote without summary":    {func(gs *types.GenesisState) { gs.VotedRoots = gs.VotedRoots[1:] }, "no voted root for its root"},
-		"vote in another round":   {func(gs *types.GenesisState) { voteOf(gs, a.operator).Round = 2 }, "is for round 2, not the current round 1"},
+		"vote in another round":   {func(gs *types.GenesisState) { voteOf(gs, a.operator).Round = 2 }, "is for round 2, but the distribution is in round 1"},
 		"vote listed twice":       {func(gs *types.GenesisState) { gs.Votes = append(gs.Votes, gs.Votes[0]) }, "listed twice"},
 		"vote wrong version":      {func(gs *types.GenesisState) { voteOf(gs, c.operator).AlgorithmVersion = 2 }, "version 2 is not the one active for its day"},
 		"vote bad implementation": {func(gs *types.GenesisState) { voteOf(gs, c.operator).Implementation.Id = "" }, "implementation id"},
@@ -195,7 +195,7 @@ func TestGenesisVotingValidation(t *testing.T) {
 		"records on a WAITING distribution": {func(gs *types.GenesisState) {
 			d := network(gs)
 			d.Status, d.Round, d.NextTallyTime = types.StatusWaiting, 0, time.Time{}
-		}, "the distribution is DISTRIBUTION_STATUS_WAITING, not VOTING"},
+		}, "the distribution has never opened"},
 
 		"summary root mismatch": {func(gs *types.GenesisState) { gs.VotedRoots[0].RewardsRoot = make([]byte, 32) },
 			"the join of summary_root and rewards_root is not the root"},
@@ -215,7 +215,7 @@ func TestGenesisVotingValidation(t *testing.T) {
 		}, `reward-type limit "trust": totals 700 are over its amount 699`},
 
 		"counter unused":      {func(gs *types.GenesisState) { gs.VoteCounters[0].Used = 0 }, "has used 0"},
-		"counter other round": {func(gs *types.GenesisState) { gs.VoteCounters[0].Round = 2 }, "is for round 2, not the current round 1"},
+		"counter other round": {func(gs *types.GenesisState) { gs.VoteCounters[0].Round = 2 }, "is for round 2, but the distribution is in round 1"},
 		"summary without denomination": {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.RewardDenom = "" },
 			"reward_denom is 0 bytes"},
 		"unapproved distribution with a denomination": {func(gs *types.GenesisState) {
@@ -295,7 +295,7 @@ func TestVotingInvariants(t *testing.T) {
 			require.NoError(t, err)
 			v.Round = 0
 			require.NoError(t, vf.Keeper.Votes.Set(vf.Ctx, key, v))
-		}, "not the current round"},
+		}, "but the distribution is in round"},
 
 		// The daily counts of grant changes, by genesis validation's rule.
 		"grant change counter at 0": {func(t *testing.T, vf *votingFixture, a, _ voter) {

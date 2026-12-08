@@ -122,6 +122,28 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					Short:          "Leave at least min-remaining of a VOTING, APPROVED or STALE distribution's challenge period (needs challenge.extend for the distribution type)",
 					Example:        `nodelabsd tx distro extend-challenge-period network 2026-11-14 48h --reason "More time to check" --from reviewer`,
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}, {ProtoField: "min_remaining"}}},
+				{RpcMethod: "PauseDistributions", Use: "pause-distributions [distribution-type]",
+					Short: "Pause a distribution type's dates from --effective-day on, or every date without it; a pause can only move earlier (needs distribution.pause for the distribution type)",
+					Long: "Pause a distribution type's dates from --effective-day (YYYY-MM-DD) on, or every date when it is not given. " +
+						"A paused date is not approved or finalized, and its claims stop; voting and challenges go on. " +
+						"On a paused type the date can only move earlier; the same date changes nothing.",
+					Example:        `nodelabsd tx distro pause-distributions network --effective-day 2026-11-20 --reason "Endpoint misconfiguration" --from kim`,
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}}},
+				{RpcMethod: "ResumeDistributions", Use: "resume-distributions [distribution-type]",
+					Short: "Lift a distribution type's pause, or move it to a later --effective-day, holding released dates for --extend (needs distribution.resume for the distribution type)",
+					Long: "Lift a distribution type's pause, or with --effective-day (YYYY-MM-DD) move it to that later date. " +
+						"Each released VOTING or APPROVED date is held until MAX(--extend, extensions.resume.min) from now " +
+						"before its next tally or the end of its challenge period. --extend is at most extensions.resume.max.",
+					Example: `nodelabsd tx distro resume-distributions network --extend 6h --reason "Endpoints fixed" --from owner
+nodelabsd tx distro resume-distributions network --effective-day 2026-11-21 --from owner`,
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}}},
+				{RpcMethod: "ResetDistribution", Use: "reset-distribution [distribution-type] [day]",
+					Short: "Return a STALE distribution to WAITING, ending its round; it reopens in the next round once no earlier date is stale (needs distribution.reset for the distribution type)",
+					Long: "Return a STALE distribution to WAITING. Its round ends and stays in its round record; it reopens in round + 1 " +
+						"with a full voting period once no earlier date of its type is stale. Fails while a challenge on the date is " +
+						"open or under review, or once a claim was paid.",
+					Example:        `nodelabsd tx distro reset-distribution network 2026-11-01 --reason "Fixed in v1.4.1, challenge 7" --from owner`,
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}}},
 			},
 		},
 	}

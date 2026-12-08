@@ -40,6 +40,9 @@ const (
 	Msg_RejectChallenge_FullMethodName          = "/distro.v2.Msg/RejectChallenge"
 	Msg_CloseChallenge_FullMethodName           = "/distro.v2.Msg/CloseChallenge"
 	Msg_ExtendChallengePeriod_FullMethodName    = "/distro.v2.Msg/ExtendChallengePeriod"
+	Msg_PauseDistributions_FullMethodName       = "/distro.v2.Msg/PauseDistributions"
+	Msg_ResumeDistributions_FullMethodName      = "/distro.v2.Msg/ResumeDistributions"
+	Msg_ResetDistribution_FullMethodName        = "/distro.v2.Msg/ResetDistribution"
 )
 
 // MsgClient is the client API for Msg service.
@@ -132,8 +135,9 @@ type MsgClient interface {
 	// UpholdChallenge upholds a challenge UNDER_REVIEW and returns its bond
 	// (D-53, D-145). A review and a ruling can be sent in one transaction.
 	// Signer holds challenge.uphold for the distribution's type; the reason is
-	// required (D-126). Making the date and the later dates of its type stale
-	// is stage 5 part 3.
+	// required (D-126). The challenged date, if VOTING or APPROVED, and every
+	// later VOTING or APPROVED date of its type become STALE (D-32, D-116);
+	// later WAITING dates stay waiting, and nothing is reset (D-33).
 	UpholdChallenge(ctx context.Context, in *MsgUpholdChallenge, opts ...grpc.CallOption) (*MsgUpholdChallengeResponse, error)
 	// RejectChallenge rejects a challenge UNDER_REVIEW, slashes slash_fraction
 	// of its bond to challenges.slashing.destination and returns the rest
@@ -154,6 +158,28 @@ type MsgClient interface {
 	// never shortens the period, and extensions do not add up. Signer holds
 	// challenge.extend for the distribution's type.
 	ExtendChallengePeriod(ctx context.Context, in *MsgExtendChallengePeriod, opts ...grpc.CallOption) (*MsgExtendChallengePeriodResponse, error)
+	// PauseDistributions pauses a distribution type from an effective date
+	// onward, dates not yet created included, or moves the effective date of
+	// its pause earlier (D-127). A paused date is not approved or finalized;
+	// voting, opening and challenges continue. A pause with the date already
+	// in force succeeds and changes nothing; one with a later date fails:
+	// releasing dates is a resume. Signer holds distribution.pause for the
+	// type. Pays a normal fee.
+	PauseDistributions(ctx context.Context, in *MsgPauseDistributions, opts ...grpc.CallOption) (*MsgPauseDistributionsResponse, error)
+	// ResumeDistributions lifts a type's pause, or moves its effective date
+	// later, releasing the dates before it (D-37, D-127). Each released date
+	// still VOTING or APPROVED is held at least MAX(extend,
+	// extensions.resume.min) from now before its next approval or
+	// finalization (D-38, D-52); the extension is applied, not stored. Signer
+	// holds distribution.resume for the type. Pays a normal fee.
+	ResumeDistributions(ctx context.Context, in *MsgResumeDistributions, opts ...grpc.CallOption) (*MsgResumeDistributionsResponse, error)
+	// ResetDistribution ends the current round of a STALE distribution and
+	// returns it to WAITING, round unchanged (D-30, D-119). It reopens in the
+	// next round once no earlier date of its type is STALE. Refused while a
+	// challenge on the date is OPEN or UNDER_REVIEW, or once a claim has been
+	// paid (D-140). Signer holds distribution.reset for the type. Pays a
+	// normal fee.
+	ResetDistribution(ctx context.Context, in *MsgResetDistribution, opts ...grpc.CallOption) (*MsgResetDistributionResponse, error)
 }
 
 type msgClient struct {
@@ -353,6 +379,33 @@ func (c *msgClient) ExtendChallengePeriod(ctx context.Context, in *MsgExtendChal
 	return out, nil
 }
 
+func (c *msgClient) PauseDistributions(ctx context.Context, in *MsgPauseDistributions, opts ...grpc.CallOption) (*MsgPauseDistributionsResponse, error) {
+	out := new(MsgPauseDistributionsResponse)
+	err := c.cc.Invoke(ctx, Msg_PauseDistributions_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) ResumeDistributions(ctx context.Context, in *MsgResumeDistributions, opts ...grpc.CallOption) (*MsgResumeDistributionsResponse, error) {
+	out := new(MsgResumeDistributionsResponse)
+	err := c.cc.Invoke(ctx, Msg_ResumeDistributions_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) ResetDistribution(ctx context.Context, in *MsgResetDistribution, opts ...grpc.CallOption) (*MsgResetDistributionResponse, error) {
+	out := new(MsgResetDistributionResponse)
+	err := c.cc.Invoke(ctx, Msg_ResetDistribution_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MsgServer is the server API for Msg service.
 // All implementations must embed UnimplementedMsgServer
 // for forward compatibility
@@ -443,8 +496,9 @@ type MsgServer interface {
 	// UpholdChallenge upholds a challenge UNDER_REVIEW and returns its bond
 	// (D-53, D-145). A review and a ruling can be sent in one transaction.
 	// Signer holds challenge.uphold for the distribution's type; the reason is
-	// required (D-126). Making the date and the later dates of its type stale
-	// is stage 5 part 3.
+	// required (D-126). The challenged date, if VOTING or APPROVED, and every
+	// later VOTING or APPROVED date of its type become STALE (D-32, D-116);
+	// later WAITING dates stay waiting, and nothing is reset (D-33).
 	UpholdChallenge(context.Context, *MsgUpholdChallenge) (*MsgUpholdChallengeResponse, error)
 	// RejectChallenge rejects a challenge UNDER_REVIEW, slashes slash_fraction
 	// of its bond to challenges.slashing.destination and returns the rest
@@ -465,6 +519,28 @@ type MsgServer interface {
 	// never shortens the period, and extensions do not add up. Signer holds
 	// challenge.extend for the distribution's type.
 	ExtendChallengePeriod(context.Context, *MsgExtendChallengePeriod) (*MsgExtendChallengePeriodResponse, error)
+	// PauseDistributions pauses a distribution type from an effective date
+	// onward, dates not yet created included, or moves the effective date of
+	// its pause earlier (D-127). A paused date is not approved or finalized;
+	// voting, opening and challenges continue. A pause with the date already
+	// in force succeeds and changes nothing; one with a later date fails:
+	// releasing dates is a resume. Signer holds distribution.pause for the
+	// type. Pays a normal fee.
+	PauseDistributions(context.Context, *MsgPauseDistributions) (*MsgPauseDistributionsResponse, error)
+	// ResumeDistributions lifts a type's pause, or moves its effective date
+	// later, releasing the dates before it (D-37, D-127). Each released date
+	// still VOTING or APPROVED is held at least MAX(extend,
+	// extensions.resume.min) from now before its next approval or
+	// finalization (D-38, D-52); the extension is applied, not stored. Signer
+	// holds distribution.resume for the type. Pays a normal fee.
+	ResumeDistributions(context.Context, *MsgResumeDistributions) (*MsgResumeDistributionsResponse, error)
+	// ResetDistribution ends the current round of a STALE distribution and
+	// returns it to WAITING, round unchanged (D-30, D-119). It reopens in the
+	// next round once no earlier date of its type is STALE. Refused while a
+	// challenge on the date is OPEN or UNDER_REVIEW, or once a claim has been
+	// paid (D-140). Signer holds distribution.reset for the type. Pays a
+	// normal fee.
+	ResetDistribution(context.Context, *MsgResetDistribution) (*MsgResetDistributionResponse, error)
 	mustEmbedUnimplementedMsgServer()
 }
 
@@ -534,6 +610,15 @@ func (UnimplementedMsgServer) CloseChallenge(context.Context, *MsgCloseChallenge
 }
 func (UnimplementedMsgServer) ExtendChallengePeriod(context.Context, *MsgExtendChallengePeriod) (*MsgExtendChallengePeriodResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ExtendChallengePeriod not implemented")
+}
+func (UnimplementedMsgServer) PauseDistributions(context.Context, *MsgPauseDistributions) (*MsgPauseDistributionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PauseDistributions not implemented")
+}
+func (UnimplementedMsgServer) ResumeDistributions(context.Context, *MsgResumeDistributions) (*MsgResumeDistributionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ResumeDistributions not implemented")
+}
+func (UnimplementedMsgServer) ResetDistribution(context.Context, *MsgResetDistribution) (*MsgResetDistributionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ResetDistribution not implemented")
 }
 func (UnimplementedMsgServer) mustEmbedUnimplementedMsgServer() {}
 
@@ -926,6 +1011,60 @@ func _Msg_ExtendChallengePeriod_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_PauseDistributions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgPauseDistributions)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).PauseDistributions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_PauseDistributions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).PauseDistributions(ctx, req.(*MsgPauseDistributions))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_ResumeDistributions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgResumeDistributions)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).ResumeDistributions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_ResumeDistributions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).ResumeDistributions(ctx, req.(*MsgResumeDistributions))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_ResetDistribution_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgResetDistribution)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).ResetDistribution(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_ResetDistribution_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).ResetDistribution(ctx, req.(*MsgResetDistribution))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Msg_ServiceDesc is the grpc.ServiceDesc for Msg service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1016,6 +1155,18 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ExtendChallengePeriod",
 			Handler:    _Msg_ExtendChallengePeriod_Handler,
+		},
+		{
+			MethodName: "PauseDistributions",
+			Handler:    _Msg_PauseDistributions_Handler,
+		},
+		{
+			MethodName: "ResumeDistributions",
+			Handler:    _Msg_ResumeDistributions_Handler,
+		},
+		{
+			MethodName: "ResetDistribution",
+			Handler:    _Msg_ResetDistribution_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

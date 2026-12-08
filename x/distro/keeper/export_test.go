@@ -10,18 +10,6 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// UpholdHookForTest stands in for stage 5 part 3's staleness: while it is
-// in place, an uphold calls hook and reports the distributions it returns
-// as made stale. It returns a function that puts the hook back; pass it to
-// t.Cleanup. Tests in this package do not run in parallel.
-func UpholdHookForTest(hook func(c types.Challenge, d *types.Distribution) []string) (restore func()) {
-	before := onChallengeUpheld
-	onChallengeUpheld = func(_ context.Context, _ Keeper, c types.Challenge, d *types.Distribution) ([]string, error) {
-		return hook(c, d), nil
-	}
-	return func() { onChallengeUpheld = before }
-}
-
 // VotingByFullScanForTest pages through the VOTING distributions as
 // VotingDistributions did before it skipped finalized dates: a filtered
 // scan of every date of the type, or of every type. A test compares the two.
@@ -51,4 +39,9 @@ func TallyWeightsForTest(ctx context.Context, k Keeper, voter string) (uint64, i
 		stake = stake.Add(d.tokens)
 	}
 	return w.license, w.power, stake, nil
+}
+
+// PruneVotesForTest runs the pruning step on the given type states.
+func PruneVotesForTest(ctx context.Context, k Keeper, states []types.DistributionTypeState) error {
+	return k.pruneVotes(ctx, states)
 }

@@ -13,22 +13,26 @@ import (
 // against the distributions, votes and voted roots, as the tally writes them
 // (stage 4):
 //
-//   - a tally record and its root tallies belong to a VOTING distribution's
-//     current round, or one APPROVED or later, no earlier than the round opened; the
+//   - a tally record and its root tallies belong to a round from 1 to its
+//     distribution's current one (a reset keeps the ended round's, Q-46),
+//     no earlier than the round opened and no later than it was reset; the
 //     root tallies are those of the record (one per root it counted, their
 //     votes adding up to the votes it counted) and each root has a voted
 //     root;
-//   - a record that approved is the approval of a distribution APPROVED or
-//     later:
-//     the same height and time as its round record's approval; one that did
-//     not belongs to a VOTING distribution whose next tally is after it;
-//   - every distribution APPROVED or later has its approving record, the
-//     voted root of its round's approved root, whose values it carries;
-//   - a round record exists only for the current round of a distribution
-//     VOTING or later (validateDistribution requires one for each), and an
-//     approved one repeats, in its approved tally, the approving record, the
-//     approved root's tally, which meets every enabled group (D-22), and the
-//     trusted members with those who voted for the root.
+//   - a record that approved is its round's approval: the same height and
+//     time as the round record's; a round that was approved has one. One
+//     that did not approve belongs to a round not approved, and if that is
+//     the current round of a VOTING distribution, its next tally is after
+//     it;
+//   - every round that was approved, an ended one included, has its
+//     approving record, the voted root of its approved root, stating the
+//     date's recorded snapshot height, and repeats in its approved tally
+//     the approving record, the approved root's tally, which meets every
+//     enabled group (D-22), and the trusted members with those who voted
+//     for the root; a distribution that carries its current round's
+//     approval (APPROVED or later, or STALE from APPROVED) carries the voted
+//     root's values. Which rounds have records is checked by
+//     validateRoundRecords.
 func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) error {
 	snapshotHeights := make(map[uint32]int64, len(gs.Snapshots))
 	for _, s := range gs.Snapshots {
@@ -42,22 +46,7 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 		dists[d.DistributionType][d.Day] = d
 	}
 	current := func(what, typ string, day, round uint32) (Distribution, error) {
-		d, ok := dists[typ][day]
-		if !ok {
-			return d, fmt.Errorf("%s for %s %s: no such distribution", what, typ, DateFromDay(day))
-		}
-		if d.Status != StatusVoting && !approvedOrLater(d.Status) {
-			return d, fmt.Errorf("%s for %s %s: the distribution is %s, not VOTING, APPROVED, FINALIZED or CLOSED", what, typ, DateFromDay(day), d.Status)
-		}
-		if round != d.Round {
-			return d, fmt.Errorf("%s for %s %s is for round %d, not the current round %d", what, typ, DateFromDay(day), round, d.Round)
-		}
-		return d, nil
-	}
-	for k := range rounds {
-		if _, err := current("round record", k.typ, k.day, k.round); err != nil {
-			return err
-		}
+		return roundOfDistribution(dists, what, typ, day, round)
 	}
 	voted := map[roundKey]map[string]VotedRoot{}
 	for _, r := range gs.VotedRoots {
@@ -120,16 +109,18 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 		}
 	}
 
-	for _, d := range gs.Distributions {
-		if !approvedOrLater(d.Status) {
+	// In genesis order, not the map's, so the error names the same round
+	// every time.
+	for _, r := range gs.DistributionRounds {
+		if !roundApprovalSet(r) {
 			continue
 		}
-		k := roundKey{d.DistributionType, d.Day, d.Round}
-		where := fmt.Sprintf("approved distribution %s %s", d.DistributionType, DateFromDay(d.Day))
-		// validateDistribution required the round record and its approval.
-		r := rounds[k]
-		// A record of this round that approved nothing was refused above:
-		// its distribution would have to be VOTING.
+		k := roundKey{r.DistributionType, r.Day, r.Round}
+		d := dists[r.DistributionType][r.Day]
+		where := fmt.Sprintf("approved round %d of %s %s", r.Round, d.DistributionType, DateFromDay(d.Day))
+		// validateDistribution and validateRoundRecords checked the
+		// approval's fields. A record of this round that approved nothing
+		// was refused above.
 		rec, ok := records[k]
 		if !ok {
 			return fmt.Errorf("%s has no tally record that approved it", where)
@@ -138,8 +129,10 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 		if !ok {
 			return fmt.Errorf("%s has no voted root for its approved root", where)
 		}
-		if !bytes.Equal(s.SummaryRoot, d.SummaryRoot) || !bytes.Equal(s.RewardsRoot, d.RewardsRoot) || !summaryEqual(s.Summary, d.Summary) {
-			return fmt.Errorf("%s does not carry its voted root's values", where)
+		if r.Round == d.Round && carriesApproval(d, r) {
+			if !bytes.Equal(s.SummaryRoot, d.SummaryRoot) || !bytes.Equal(s.RewardsRoot, d.RewardsRoot) || !summaryEqual(s.Summary, d.Summary) {
+				return fmt.Errorf("%s does not carry its voted root's values", where)
+			}
 		}
 		// A root whose summary states another snapshot height never
 		// qualifies (D-5).
@@ -163,6 +156,9 @@ func validateTallyRecord(r TallyRecord, d Distribution, round DistributionRound)
 	if r.Height < 1 || r.Time.Before(round.OpenedTime) {
 		return fmt.Errorf("height must be at least 1 and time no earlier than the round opened")
 	}
+	if round.ResetHeight != 0 && r.Time.After(round.ResetTime) {
+		return fmt.Errorf("recorded after its round was reset")
+	}
 	if err := validateEligible(r.Eligible()); err != nil {
 		return err
 	}
@@ -181,8 +177,13 @@ func validateTallyRecord(r TallyRecord, d Distribution, round DistributionRound)
 		}
 		return nil
 	}
-	if d.Status != StatusVoting {
-		return fmt.Errorf("approved nothing, but its distribution is %s", d.Status)
+	if roundApprovalSet(round) {
+		return fmt.Errorf("approved nothing, but its round was approved")
+	}
+	if r.Round != d.Round || d.Status != StatusVoting {
+		// An ended round, or one an uphold made stale: its next tally is no
+		// longer due.
+		return nil
 	}
 	// A tally that approves nothing sets the next tally at least a minute
 	// later.

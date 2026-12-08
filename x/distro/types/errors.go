@@ -111,7 +111,15 @@ var (
 	ErrBelowMinExtend  = errors.Register(ModuleName, 1157, "below the minimum extension")
 	ErrInvalidDuration = errors.Register(ModuleName, 1158, "invalid duration")
 
-	// Pausing, resuming and reset (D-30 to D-38, D-127).
+	// Pausing, resuming and reset (D-30 to D-38, D-127, D-140).
+	// ErrAlreadyPaused: a pause from a date later than the one in force,
+	// which would release dates. ErrNotPaused: a resume of a type that is not
+	// paused. ErrInvalidResumeDate: a resume to a date not later than the
+	// pause's, which would release nothing. ErrNotStale: a reset of a date
+	// that is not STALE; ErrDistributionFinalized one that is finalized.
+	// ErrClaimsPaid: a reset of a date with a claim paid. ErrChallengesOpen
+	// is below. ErrDistributionPaused is the design's for a claim on a paused
+	// date (stage 6).
 	ErrAlreadyPaused         = errors.Register(ModuleName, 1159, "already paused")
 	ErrNotPaused             = errors.Register(ModuleName, 1160, "not paused")
 	ErrInvalidResumeDate     = errors.Register(ModuleName, 1161, "invalid resume date")
@@ -169,4 +177,7 @@ var (
 	// embedding, override or isolate control. The message names the field
 	// and the code point (types.ValidateText).
 	ErrInvalidText = errors.Register(ModuleName, 1186, "invalid text")
+	// ErrChallengesOpen: a reset of a date with a challenge still OPEN or
+	// UNDER_REVIEW (D-140). Every challenge on the date is ruled on first.
+	ErrChallengesOpen = errors.Register(ModuleName, 1187, "challenges still open")
 )

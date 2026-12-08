@@ -118,9 +118,40 @@ const (
 	// slash fraction, the amount slashed and where it went, the amount
 	// returned to the challenger, and min_remaining as applied (empty for an
 	// uphold). For an uphold, stale_distributions lists the distributions it
-	// made stale as type/date/round, separated by commas: empty until stage 5
-	// part 3 builds staleness.
+	// made stale as type/date/round, separated by commas, in date order, as
+	// distributions_marked_stale does; empty for every other ruling.
 	EventTypeChallengeResolved = "challenge_resolved"
+	// EventTypeDistributionsMarkedStale is EventDistributionsMarkedStale: an
+	// uphold made dates stale (D-32, D-116). distribution_type, day and round
+	// are the upheld challenge's date and round, challenge_id the challenge,
+	// and stale_distributions each date it made stale as type/date/round,
+	// separated by commas, in date order. Not emitted when the uphold made
+	// nothing stale (its date was already STALE and no later date was VOTING
+	// or APPROVED).
+	EventTypeDistributionsMarkedStale = "distributions_marked_stale"
+	// EventTypeDistributionReset is EventDistributionReset: a STALE date
+	// returned to WAITING. round is the round it ended, which stays its
+	// round until it reopens; root is that round's approved root in hex, or
+	// empty if it was not approved; with the signer and the reason given.
+	EventTypeDistributionReset = "distribution_reset"
+	// EventTypeDistributionsPaused is EventDistributionsPaused: a type's
+	// pause started or moved earlier (D-127). effective_day is the first date
+	// paused, empty for every date; previous_effective_day the pause's date
+	// before, empty when the type was not paused (a pause of every date can
+	// only stay as it is, which emits nothing). With the signer and reason.
+	EventTypeDistributionsPaused = "distributions_paused"
+	// EventTypeDistributionsResumed is EventDistributionsResumed: a type's
+	// pause was lifted (lifted true, effective_day empty) or moved later to
+	// effective_day. released_from and released_to are the first and last
+	// dates released, released_from empty for every date before the new one
+	// and released_to empty for every date after the old one. extend is the
+	// extension asked for; held_until the time released VOTING and APPROVED
+	// dates were held to, MAX(extend, extensions.resume.min) from now (D-38,
+	// D-52); times_moved each date whose time moved, as
+	// date:next_tally_time=time for a VOTING date and
+	// date:challenge_period_end_time=time for an APPROVED one, separated by
+	// commas. With the signer and reason.
+	EventTypeDistributionsResumed = "distributions_resumed"
 	// EventTypeRecordMismatch is EventRecordMismatch, a block-level event: a
 	// tally did not count a vote, or did not approve a root, or a date was
 	// not tallied, opened or finalized, because a stored record is missing,
@@ -267,6 +298,15 @@ const (
 	AttributeKeySlashDestination   = "slash_destination"
 	AttributeKeyAmountReturned     = "amount_returned"
 	AttributeKeyStaleDistributions = "stale_distributions"
+
+	// Pause and resume attributes. Dates are YYYY-MM-DD, empty for "every
+	// date" as each event says.
+	AttributeKeyLifted       = "lifted"
+	AttributeKeyReleasedFrom = "released_from"
+	AttributeKeyReleasedTo   = "released_to"
+	AttributeKeyExtend       = "extend"
+	AttributeKeyHeldUntil    = "held_until"
+	AttributeKeyTimesMoved   = "times_moved"
 )
 
 // The causes on EventTypeChallengePeriodExtended.
@@ -274,6 +314,10 @@ const (
 	CauseExtension = "extension"
 	CauseRejection = "rejection"
 	CauseClose     = "close"
+	// CauseResume: a resume held a released APPROVED date until now +
+	// MAX(extend, extensions.resume.min), given as min_remaining; no
+	// challenge id (D-38, D-52).
+	CauseResume = "resume"
 )
 
 // The outcomes on EventTypeChallengeResolved.

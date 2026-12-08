@@ -159,10 +159,10 @@ func TestGenesisTallyValidation(t *testing.T) {
 			r := *g.record(gs, "staking")
 			r.DistributionType, r.Day, r.Round = "network", d.Day, 0
 			gs.TallyRecords = append(gs.TallyRecords, r)
-		}, "tally record for network 2026-11-17: the distribution is DISTRIBUTION_STATUS_WAITING, not VOTING, APPROVED, FINALIZED or CLOSED"},
+		}, "tally record for network 2026-11-17: the distribution has never opened"},
 		"tally record for another round": {func(gs *types.GenesisState) {
 			g.record(gs, "staking").Round = 2
-		}, "tally record for staking 2026-11-14 is for round 2, not the current round 1"},
+		}, "tally record for staking 2026-11-14 is for round 2, but the distribution is in round 1"},
 		"tally record listed twice": {func(gs *types.GenesisState) {
 			gs.TallyRecords = append(gs.TallyRecords, *g.record(gs, "staking"))
 		}, "tally record staking 2026-11-14 round 1 listed twice"},
@@ -213,12 +213,12 @@ func TestGenesisTallyValidation(t *testing.T) {
 			r := *g.round(gs)
 			r.Day += 100
 			gs.DistributionRounds = append(gs.DistributionRounds, r)
-		}, "round record for network 2027-02-22: no such distribution"},
+		}, "round record network 2027-02-22 round 1: no such distribution"},
 		"round record for another round": {func(gs *types.GenesisState) {
 			r := *g.round(gs)
 			r.Round = 2
 			gs.DistributionRounds = append(gs.DistributionRounds, r)
-		}, "round record for network 2026-11-14 is for round 2, not the current round 1"},
+		}, "round record network 2026-11-14 round 2: the distribution is in round 1"},
 
 		// validateTallies: what an APPROVED distribution needs.
 		"approved without its tally record": {func(gs *types.GenesisState) {
@@ -229,7 +229,7 @@ func TestGenesisTallyValidation(t *testing.T) {
 				}
 			}
 			gs.TallyRecords, gs.RootTallies = keep, nil
-		}, "approved distribution network 2026-11-14 has no tally record that approved it"},
+		}, "approved round 1 of network 2026-11-14 has no tally record that approved it"},
 		"approved without the voted root of its root": {func(gs *types.GenesisState) {
 			root := g.approvedRoot()
 			var votes []types.Vote
@@ -246,13 +246,13 @@ func TestGenesisTallyValidation(t *testing.T) {
 			}
 			gs.Votes, gs.VotedRoots = votes, voted
 			g.dropApprovedRootTally(gs)
-		}, "approved distribution network 2026-11-14 has no voted root for its approved root"},
+		}, "approved round 1 of network 2026-11-14 has no voted root for its approved root"},
 		"approved without its voted root's values": {func(gs *types.GenesisState) {
 			g.dist(gs, "network", voteDate).Summary.ExtraLeafCount++
-		}, "approved distribution network 2026-11-14 does not carry its voted root's values"},
+		}, "approved round 1 of network 2026-11-14 does not carry its voted root's values"},
 		"approved in another denomination than its voted root": {func(gs *types.GenesisState) {
 			g.dist(gs, "network", voteDate).Summary.RewardDenom = "uother"
-		}, "approved distribution network 2026-11-14 does not carry its voted root's values"},
+		}, "approved round 1 of network 2026-11-14 does not carry its voted root's values"},
 		"approved root states another snapshot height": {func(gs *types.GenesisState) {
 			g.dist(gs, "network", voteDate).Summary.SnapshotHeight++
 			for i := range gs.VotedRoots {
@@ -260,13 +260,13 @@ func TestGenesisTallyValidation(t *testing.T) {
 					gs.VotedRoots[i].Summary.SnapshotHeight++
 				}
 			}
-		}, "approved distribution network 2026-11-14 states snapshot height 9400001, not the recorded 9400000"},
+		}, "approved round 1 of network 2026-11-14 states snapshot height 9400001, not the recorded 9400000"},
 		"approved without its round record": {func(gs *types.GenesisState) {
 			g.dropRound(gs, "network", voteDate)
 		}, "distribution network 2026-11-14: no round record for its round 1"},
 		"approved without the root tally of its root": {func(gs *types.GenesisState) {
 			g.dropApprovedRootTally(gs)
-		}, "approved distribution network 2026-11-14 has no root tally for its root"},
+		}, "approved round 1 of network 2026-11-14 has no root tally for its root"},
 
 		// validateTallyRecord.
 		"tally record at height 0": {func(gs *types.GenesisState) {
@@ -305,7 +305,7 @@ func TestGenesisTallyValidation(t *testing.T) {
 		"approved nothing for an APPROVED distribution": {func(gs *types.GenesisState) {
 			r := g.record(gs, "network")
 			r.Approved = false
-		}, "approved nothing, but its distribution is DISTRIBUTION_STATUS_APPROVED"},
+		}, "approved nothing, but its round was approved"},
 		"approved nothing, next tally not after it": {func(gs *types.GenesisState) {
 			g.dist(gs, "staking", voteDate).NextTallyTime = g.record(gs, "staking").Time
 		}, "approved nothing, but its distribution's next tally is not after it"},
@@ -316,7 +316,7 @@ func TestGenesisTallyValidation(t *testing.T) {
 		}, "approved, but is not its round's approval"},
 		"round record with reset fields": {func(gs *types.GenesisState) {
 			g.round(gs).ResetReason = "x"
-		}, "its round record carries reset fields, which only a reset sets"},
+		}, "its current round's record carries reset fields"},
 		"approved tally with other eligible totals": {func(gs *types.GenesisState) {
 			g.round(gs).ApprovedTally.Tally.EligibleLicenseWeight = math.NewInt(1)
 		}, "does not repeat the approving tally record"},
@@ -397,7 +397,7 @@ func TestGenesisTallyValidation(t *testing.T) {
 					gs.Votes[i].Time = g.round(gs).ApprovedTime.Add(time.Second)
 				}
 			}
-		}, "recorded at or after the distribution's approval"},
+		}, "recorded at or after its round's approval"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gs := g.fresh()

@@ -14,7 +14,8 @@ import "google/protobuf/duration.proto";
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
 // Msg is the distro module's Msg service: parameters, ownership, access,
-// trusted members, algorithm versions, voting agents, votes and challenges. Distribution
+// trusted members, algorithm versions, voting agents, votes, challenges,
+// pauses, resumes and resets. Distribution
 // types and reward types have no messages: each network defines them in its
 // code (D-137). Later stages add their messages.
 service Msg {
@@ -207,8 +208,9 @@ service Msg {
   // UpholdChallenge upholds a challenge UNDER_REVIEW and returns its bond
   // (D-53, D-145). A review and a ruling can be sent in one transaction.
   // Signer holds challenge.uphold for the distribution's type; the reason is
-  // required (D-126). Making the date and the later dates of its type stale
-  // is stage 5 part 3.
+  // required (D-126). The challenged date, if VOTING or APPROVED, and every
+  // later VOTING or APPROVED date of its type become STALE (D-32, D-116);
+  // later WAITING dates stay waiting, and nothing is reset (D-33).
   rpc UpholdChallenge(MsgUpholdChallenge) returns (MsgUpholdChallengeResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/uphold_challenge"
@@ -249,6 +251,46 @@ service Msg {
   rpc ExtendChallengePeriod(MsgExtendChallengePeriod) returns (MsgExtendChallengePeriodResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/extend_challenge_period"
+      body: "*"
+    };
+  }
+
+  // PauseDistributions pauses a distribution type from an effective date
+  // onward, dates not yet created included, or moves the effective date of
+  // its pause earlier (D-127). A paused date is not approved or finalized;
+  // voting, opening and challenges continue. A pause with the date already
+  // in force succeeds and changes nothing; one with a later date fails:
+  // releasing dates is a resume. Signer holds distribution.pause for the
+  // type. Pays a normal fee.
+  rpc PauseDistributions(MsgPauseDistributions) returns (MsgPauseDistributionsResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/pause_distributions"
+      body: "*"
+    };
+  }
+
+  // ResumeDistributions lifts a type's pause, or moves its effective date
+  // later, releasing the dates before it (D-37, D-127). Each released date
+  // still VOTING or APPROVED is held at least MAX(extend,
+  // extensions.resume.min) from now before its next approval or
+  // finalization (D-38, D-52); the extension is applied, not stored. Signer
+  // holds distribution.resume for the type. Pays a normal fee.
+  rpc ResumeDistributions(MsgResumeDistributions) returns (MsgResumeDistributionsResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/resume_distributions"
+      body: "*"
+    };
+  }
+
+  // ResetDistribution ends the current round of a STALE distribution and
+  // returns it to WAITING, round unchanged (D-30, D-119). It reopens in the
+  // next round once no earlier date of its type is STALE. Refused while a
+  // challenge on the date is OPEN or UNDER_REVIEW, or once a claim has been
+  // paid (D-140). Signer holds distribution.reset for the type. Pays a
+  // normal fee.
+  rpc ResetDistribution(MsgResetDistribution) returns (MsgResetDistributionResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/reset_distribution"
       body: "*"
     };
   }
@@ -646,3 +688,65 @@ message MsgExtendChallengePeriod {
 
 // MsgExtendChallengePeriodResponse is the Msg/ExtendChallengePeriod response type.
 message MsgExtendChallengePeriodResponse {}
+
+// MsgPauseDistributions is the Msg/PauseDistributions request type.
+message MsgPauseDistributions {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgPauseDistributions";
+
+  // signer holds distribution.pause for the type.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // distribution_type is the type paused.
+  string distribution_type = 2;
+  // effective_day is the first date paused, YYYY-MM-DD. Empty pauses every
+  // date of the type.
+  string effective_day = 3;
+  // reason is why, at most limits.max_reason_bytes. Optional.
+  string reason = 4;
+}
+
+// MsgPauseDistributionsResponse is the Msg/PauseDistributions response type.
+message MsgPauseDistributionsResponse {}
+
+// MsgResumeDistributions is the Msg/ResumeDistributions request type.
+message MsgResumeDistributions {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgResumeDistributions";
+
+  // signer holds distribution.resume for the type.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // distribution_type is the type resumed.
+  string distribution_type = 2;
+  // effective_day, YYYY-MM-DD, moves the pause to this later date instead of
+  // lifting it, releasing the dates before it. Empty lifts the pause.
+  string effective_day = 3;
+  // extend is how long, from now, each released VOTING or APPROVED date is
+  // held before its next approval or finalization, at least
+  // extensions.resume.min whatever is given: 0 or more, at most
+  // extensions.resume.max (D-38, D-52). Applied, not stored.
+  google.protobuf.Duration extend = 4 [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // reason is why, at most limits.max_reason_bytes. Optional.
+  string reason = 5;
+}
+
+// MsgResumeDistributionsResponse is the Msg/ResumeDistributions response type.
+message MsgResumeDistributionsResponse {}
+
+// MsgResetDistribution is the Msg/ResetDistribution request type.
+message MsgResetDistribution {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgResetDistribution";
+
+  // signer holds distribution.reset for the type.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // distribution_type is the distribution's type.
+  string distribution_type = 2;
+  // day is its date, YYYY-MM-DD.
+  string day = 3;
+  // reason is why, at most limits.max_reason_bytes. Optional; it can cite
+  // the upheld challenges behind the reset.
+  string reason = 4;
+}
+
+// MsgResetDistributionResponse is the Msg/ResetDistribution response type.
+message MsgResetDistributionResponse {}

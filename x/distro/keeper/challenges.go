@@ -133,7 +133,11 @@ func (k Keeper) settleBond(ctx context.Context, c types.Challenge, slashed, retu
 // challenge period from now (D-50 to D-52). On an APPROVED date the end
 // moves to now + minRemaining if that is later. On a VOTING or STALE date,
 // whose end is set at approval, the minimum moves to now + minRemaining if
-// that is later, and approval applies it. A time left already at least
+// that is later, and approval applies it. On a STALE date that was approved
+// only the minimum moves too, as the Technical reference words it: the
+// stored end is left as it was until a reset clears both, so the minimum
+// may then be after the end (genesis compares them only on a date APPROVED
+// or later). A time left already at least
 // minRemaining changes nothing, so repeated rulings do not add up. It writes
 // the date and emits EventChallengePeriodExtended only when something
 // moved, and reports whether it did.
@@ -204,19 +208,6 @@ func (k Keeper) supporterWeights(ctx context.Context, p types.Params, supporter 
 		}
 	}
 	return s, nil
-}
-
-// onChallengeUpheld is what an uphold does to the challenged date beyond
-// recording the ruling and returning the bond, and returns the
-// distributions it made stale, as type/date/round.
-//
-// STAGE 5 PART 3 HOOK. Staleness does not exist yet, so an uphold makes
-// nothing stale, and once the challenge no longer holds it back the date
-// finalizes like any other. Part 3 replaces this with the staleness rule
-// (the date and the later APPROVED dates of its type go STALE). It is a
-// variable only so a test can stand in for part 3; nothing else sets it.
-var onChallengeUpheld = func(context.Context, Keeper, types.Challenge, *types.Distribution) ([]string, error) {
-	return nil, nil
 }
 
 // getChallenge reads a challenge, failing with ErrChallengeNotFound.

@@ -59,7 +59,8 @@ type Keeper struct {
 	Distributions collections.Map[collections.Pair[string, uint32], types.Distribution]
 
 	// Votes is keyed by (type, day, operator): one vote per operator per
-	// distribution, replaced by its next (D-14, D-15).
+	// distribution, replaced by its next (D-14, D-15), and pruned once the
+	// distribution is finalized (pruneVotes; Technical reference 8.6).
 	Votes collections.Map[collections.Triple[string, uint32, string], types.Vote]
 	// VotedRoots is keyed by (type, day, round, root): each root voted for,
 	// with its halves and summary.
@@ -73,7 +74,7 @@ type Keeper struct {
 	// (Q-12, Q-20).
 	TallyRecords collections.Map[collections.Triple[string, uint32, uint32], types.TallyRecord]
 	// DistributionRounds is keyed by (type, day, round): written when the
-	// round opens, completed at approval (and, from stage 5, at reset), never
+	// round opens, completed at approval and at reset, never
 	// pruned (D-80).
 	DistributionRounds collections.Map[collections.Triple[string, uint32, uint32], types.DistributionRound]
 

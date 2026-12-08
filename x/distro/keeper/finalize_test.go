@@ -13,6 +13,7 @@ import (
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -636,9 +637,13 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 		mutate func(gs *types.GenesisState)
 		want   string
 	}{
-		"last_finalized_day before a finalized date": {func(gs *types.GenesisState) { state(gs).LastFinalizedDay = day(t, "2026-11-14") },
+		"last_finalized_day before a finalized date": {func(gs *types.GenesisState) {
+			state(gs).LastFinalizedDay, state(gs).VotesPrunedDay = day(t, "2026-11-14"), day(t, "2026-11-14")
+		},
 			`has last_finalized_day 2026-11-14, but 2026-11-15 after it is finalized`},
-		"last_finalized_day at the day before the start": {func(gs *types.GenesisState) { state(gs).LastFinalizedDay = day(t, "2026-11-13") },
+		"last_finalized_day at the day before the start": {func(gs *types.GenesisState) {
+			state(gs).LastFinalizedDay, state(gs).VotesPrunedDay = day(t, "2026-11-13"), day(t, "2026-11-13")
+		},
 			`has last_finalized_day 2026-11-13, but 2026-11-14 after it is finalized`},
 		"last_finalized_day on an approved date": {func(gs *types.GenesisState) { state(gs).LastFinalizedDay = day(t, "2026-11-16") },
 			`has last_finalized_day 2026-11-16, but 2026-11-16 is DISTRIBUTION_STATUS_APPROVED: every date to it is FINALIZED or CLOSED`},
@@ -1001,22 +1006,15 @@ func TestGenesisFinalizedDatesNeedApprovingRecords(t *testing.T) {
 					}
 				}
 			}, "has no voted root for its approved root"},
-			"vote recorded at the approval": {func(gs *types.GenesisState) {
-				var approvedAt time.Time
-				for _, r := range gs.DistributionRounds {
-					if isRound(r.DistributionType, r.Day, r.Round) {
-						approvedAt = r.ApprovedTime
-					}
+			// Pruning removed the finalized date's votes; one left behind
+			// is refused.
+			"vote left on a pruned date": {func(gs *types.GenesisState) {
+				for _, v := range gs.Votes {
+					require.NotEqual(t, dd, v.Day, "pruned")
 				}
-				n := 0
-				for i, v := range gs.Votes {
-					if isRound(v.DistributionType, v.Day, v.Round) {
-						gs.Votes[i].Time = approvedAt
-						n++
-					}
-				}
-				require.Equal(t, 1, n)
-			}, "recorded at or after the distribution's approval"},
+				gs.Votes = append(gs.Votes, types.Vote{DistributionType: "network", Day: dd, Round: 1,
+					Operator: sample.AccAddress(), Agent: sample.AccAddress()})
+			}, "its type's votes are pruned to 2026-11-15"},
 		} {
 			gs := cloneGenesis(t, tf.Fixture, base)
 			c.mutate(gs)

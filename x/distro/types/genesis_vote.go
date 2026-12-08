@@ -9,15 +9,19 @@ import (
 
 // validateVoting checks the voting agents, the daily counts of grant
 // changes, votes, voted roots and vote counters: exactly what stages 3 to 5
-// can produce. Votes, voted roots and counters belong to a VOTING, APPROVED,
-// FINALIZED or CLOSED distribution and its current round (no reset exists
-// yet, so no earlier round; pruning, which will remove a finalized date's
-// votes, is part 3 of stage 5), and every check a vote's handler makes on
-// what it stores holds for them. A vote is no earlier than its round
-// opened, and a vote on a distribution approved or later was recorded
-// before the block that approved it, since votes are refused from that
-// block on.
-func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, rewardType string, day uint32) bool, rounds map[roundKey]DistributionRound) error {
+// can produce. Votes, voted roots and counters belong to a round from 1 to
+// their distribution's current one: a reset keeps the ended round's records
+// (Q-46), and a distribution not yet reopened, WAITING, keeps its ended
+// round's. Every check a vote's handler makes on what it stores holds for
+// them. A vote is no earlier than its round opened, and one in a round that
+// was approved was recorded before the block that approved it, since votes
+// are refused from that block on; one in a round that was reset was
+// recorded no later than the reset, since a STALE date refuses votes. No
+// vote is left for a date up to its type's votes_pruned_day: pruning
+// removed them once the date was finalized (Technical reference 8.6).
+func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, rewardType string, day uint32) bool, rounds map[roundKey]DistributionRound,
+	states map[string]DistributionTypeState,
+) error {
 	if err := gs.validateVotingAgents(); err != nil {
 		return err
 	}
@@ -31,20 +35,10 @@ func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, reward
 		}
 		dists[d.DistributionType][d.Day] = d
 	}
-	// voting returns the distribution a record names, which has opened and
-	// is not WAITING, checking the record is for its current round.
+	// voting returns the distribution a record names, checking the record is
+	// for one of its rounds.
 	voting := func(what, typ string, day, round uint32) (Distribution, error) {
-		d, ok := dists[typ][day]
-		if !ok {
-			return d, fmt.Errorf("%s for %s %s: no such distribution", what, typ, DateFromDay(day))
-		}
-		if d.Status != StatusVoting && !approvedOrLater(d.Status) {
-			return d, fmt.Errorf("%s for %s %s: the distribution is %s, not VOTING, APPROVED, FINALIZED or CLOSED", what, typ, DateFromDay(day), d.Status)
-		}
-		if round != d.Round {
-			return d, fmt.Errorf("%s for %s %s is for round %d, not the current round %d", what, typ, DateFromDay(day), round, d.Round)
-		}
-		return d, nil
+		return roundOfDistribution(dists, what, typ, day, round)
 	}
 
 	type summaryKey struct {
@@ -84,7 +78,11 @@ func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, reward
 		if err != nil {
 			return err
 		}
-		if err := gs.validateVote(v, d, rounds[roundKey{d.DistributionType, d.Day, d.Round}]); err != nil {
+		if v.Day <= states[v.DistributionType].VotesPrunedDay {
+			return fmt.Errorf("vote of %s on %s %s: its type's votes are pruned to %s", v.Operator, v.DistributionType, DateFromDay(v.Day),
+				DateFromDay(states[v.DistributionType].VotesPrunedDay))
+		}
+		if err := gs.validateVote(v, d, rounds[roundKey{v.DistributionType, v.Day, v.Round}]); err != nil {
 			return fmt.Errorf("vote of %s on %s %s: %w", v.Operator, v.DistributionType, DateFromDay(v.Day), err)
 		}
 		if _, ok := summaries[summaryKey{v.DistributionType, v.Day, v.Round, string(v.Root)}]; !ok {
@@ -172,12 +170,13 @@ func (gs GenesisState) validateGrantChangeCounters() error {
 	return nil
 }
 
-// validateVote checks a vote record against its distribution: canonical
-// addresses, a height of at least 1 and a time no earlier than its round
-// opened, a 32-byte root, the version active for the day and a valid
-// implementation. Its agent need not hold a grant now: a revoke deletes the
-// grant and keeps the vote, which then does not count (P-20).
-func (gs GenesisState) validateVote(v Vote, d Distribution, round DistributionRound) error {
+// validateVote checks a vote record against the record of its round:
+// canonical addresses, a height of at least 1 and a time no earlier than its
+// round opened, before the round's approval and no later than its reset, a
+// 32-byte root, the version active for the day and a valid implementation.
+// Its agent need not hold a grant now: a revoke deletes the grant and keeps
+// the vote, which then does not count (P-20).
+func (gs GenesisState) validateVote(v Vote, _ Distribution, round DistributionRound) error {
 	if err := ValidateAddress("vote operator", v.Operator); err != nil {
 		return err
 	}
@@ -189,8 +188,11 @@ func (gs GenesisState) validateVote(v Vote, d Distribution, round DistributionRo
 	if v.Height < 1 || v.Time.Before(round.OpenedTime) {
 		return fmt.Errorf("height must be at least 1 and time no earlier than its round opened")
 	}
-	if approvedOrLater(d.Status) && !v.Time.Before(round.ApprovedTime) {
-		return fmt.Errorf("recorded at or after the distribution's approval")
+	if round.ApprovedHeight != 0 && !v.Time.Before(round.ApprovedTime) {
+		return fmt.Errorf("recorded at or after its round's approval")
+	}
+	if round.ResetHeight != 0 && v.Time.After(round.ResetTime) {
+		return fmt.Errorf("recorded after its round was reset")
 	}
 	if len(v.Root) != HashBytes {
 		return fmt.Errorf("root is %d bytes, not %d", len(v.Root), HashBytes)
@@ -250,4 +252,21 @@ func activeVersionIn(versions []AlgorithmVersion, version, day uint32) bool {
 		return VersionActiveFor(v, next, day)
 	}
 	return false
+}
+
+// roundOfDistribution returns the distribution a vote, voted root, counter,
+// tally record or root tally names, checking the record is for a round from
+// 1 to the distribution's current one: a round that has opened.
+func roundOfDistribution(dists map[string]map[uint32]Distribution, what, typ string, day, round uint32) (Distribution, error) {
+	d, ok := dists[typ][day]
+	if !ok {
+		return d, fmt.Errorf("%s for %s %s: no such distribution", what, typ, DateFromDay(day))
+	}
+	if d.Round == 0 {
+		return d, fmt.Errorf("%s for %s %s: the distribution has never opened", what, typ, DateFromDay(day))
+	}
+	if round == 0 || round > d.Round {
+		return d, fmt.Errorf("%s for %s %s is for round %d, but the distribution is in round %d", what, typ, DateFromDay(day), round, d.Round)
+	}
+	return d, nil
 }

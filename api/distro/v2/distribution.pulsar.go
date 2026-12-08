@@ -9556,10 +9556,13 @@ type Distribution struct {
 	// opens (D-118).
 	Round uint32 `protobuf:"varint,4,opt,name=round,proto3" json:"round,omitempty"`
 	// next_tally_time is when the next tally is due. Set at opening; moved
-	// later by approval spacing, by a tally that approves nothing, and when the
-	// minimums checked before a tally have not passed.
+	// later by approval spacing, by a tally that approves nothing, when the
+	// minimums checked before a tally have not passed, and by a resume that
+	// releases the date (D-38). Kept while STALE; cleared by a reset.
 	NextTallyTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=next_tally_time,json=nextTallyTime,proto3" json:"next_tally_time,omitempty"`
-	// summary_root is the approved root's summary half.
+	// summary_root is the approved root's summary half. It, rewards_root and
+	// summary stay on a date that goes STALE from APPROVED, and a reset
+	// clears them (D-116); the round record keeps the approved root.
 	SummaryRoot []byte `protobuf:"bytes,6,opt,name=summary_root,json=summaryRoot,proto3" json:"summary_root,omitempty"`
 	// rewards_root is the approved root's rewards half, which claims prove
 	// against.
@@ -9574,11 +9577,14 @@ type Distribution struct {
 	// (P-3); the design does not store them.
 	RewardTypeLimits []*RewardTypeLimitAmount `protobuf:"bytes,10,rep,name=reward_type_limits,json=rewardTypeLimits,proto3" json:"reward_type_limits,omitempty"`
 	// challenge_period_end_time is when the challenge period ends. Only ever
-	// moved later (D-50).
+	// moved later (D-50), by a ruling's or extension's least time left and by
+	// a resume. Cleared by a reset.
 	ChallengePeriodEndTime *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=challenge_period_end_time,json=challengePeriodEndTime,proto3" json:"challenge_period_end_time,omitempty"`
 	// min_challenge_period_end_time is a minimum challenge-period end set by a
-	// ruling or extension before approval, applied at approval (D-51).
-	// Cleared by a reset.
+	// ruling or extension before approval, applied at approval (D-51). A
+	// ruling or extension on a STALE date sets it too, even one approved
+	// before it went stale, and leaves challenge_period_end_time as it was;
+	// the two are then not compared until a reset clears both.
 	MinChallengePeriodEndTime *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=min_challenge_period_end_time,json=minChallengePeriodEndTime,proto3" json:"min_challenge_period_end_time,omitempty"`
 	// finalized_height is set once at finalization, never cleared.
 	FinalizedHeight int64 `protobuf:"varint,13,opt,name=finalized_height,json=finalizedHeight,proto3" json:"finalized_height,omitempty"`
@@ -9599,7 +9605,8 @@ type Distribution struct {
 	// its allocation. That block emits finalization_blocked; while the flag
 	// is set the event is not emitted again. The date does not finalize and
 	// holds back the later dates of its type. It is cleared when the date
-	// finalizes. Set only on an APPROVED date. The design records no such
+	// finalizes or leaves APPROVED (made STALE). Set only on an APPROVED
+	// date. The design records no such
 	// field; it is the stored marker its "emitted once" needs (P-13).
 	FinalizationBlocked bool `protobuf:"varint,19,opt,name=finalization_blocked,json=finalizationBlocked,proto3" json:"finalization_blocked,omitempty"`
 	// open_challenges is how many of its challenges are OPEN or UNDER_REVIEW.

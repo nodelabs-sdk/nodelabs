@@ -31,6 +31,9 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&MsgRejectChallenge{}, "nodelabs/x/distro/MsgRejectChallenge", nil)
 	cdc.RegisterConcrete(&MsgCloseChallenge{}, "nodelabs/x/distro/MsgCloseChallenge", nil)
 	cdc.RegisterConcrete(&MsgExtendChallengePeriod{}, "nodelabs/x/distro/MsgExtendChallengePeriod", nil)
+	cdc.RegisterConcrete(&MsgPauseDistributions{}, "nodelabs/x/distro/MsgPauseDistributions", nil)
+	cdc.RegisterConcrete(&MsgResumeDistributions{}, "nodelabs/x/distro/MsgResumeDistributions", nil)
+	cdc.RegisterConcrete(&MsgResetDistribution{}, "nodelabs/x/distro/MsgResetDistribution", nil)
 }
 
 // RegisterInterfaces registers the messages and the Msg service.
@@ -57,6 +60,9 @@ func RegisterInterfaces(registry cdctypes.InterfaceRegistry) {
 		&MsgRejectChallenge{},
 		&MsgCloseChallenge{},
 		&MsgExtendChallengePeriod{},
+		&MsgPauseDistributions{},
+		&MsgResumeDistributions{},
+		&MsgResetDistribution{},
 	)
 	msgservice.RegisterMsgServiceDesc(registry, &_Msg_serviceDesc)
 }

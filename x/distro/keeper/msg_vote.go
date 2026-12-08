@@ -264,8 +264,10 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 		}
 	}
 
+	// previous_root is the operator's standing vote in this round. A vote
+	// left from a round a reset ended is not one: the event reports none.
 	var prevRoot string
-	if t.hasPrev {
+	if t.hasPrev && t.prev.Round == msg.Round {
 		prevRoot = hex.EncodeToString(t.prev.Root)
 	}
 	common := []sdk.Attribute{

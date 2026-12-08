@@ -36,6 +36,10 @@ var (
 	_ sdk.Msg = &MsgRejectChallenge{}
 	_ sdk.Msg = &MsgCloseChallenge{}
 	_ sdk.Msg = &MsgExtendChallengePeriod{}
+
+	_ sdk.Msg = &MsgPauseDistributions{}
+	_ sdk.Msg = &MsgResumeDistributions{}
+	_ sdk.Msg = &MsgResetDistribution{}
 )
 
 // The fee-exempt figures (D-19, D-131, D-143): each message's MaxGas and
@@ -426,4 +430,82 @@ func validateRuling(signer string, id uint64, reason string, fraction math.Legac
 		return ErrInvalidDuration.Wrapf("min_remaining %s must not be negative", *minRemaining)
 	}
 	return ValidateSlashFraction(fraction)
+}
+
+// The pause, resume and reset messages' ValidateBasic checks what needs no
+// state and no config: the signer, the type's id, the dates, that a resume's
+// extension is not negative, and the text rule (CheckText) on the optional
+// reason. Each handler repeats them and checks the rest: the reason's length
+// against limits.max_reason_bytes and the extension against
+// extensions.resume.max.
+
+// FromDay returns the pause's first date: 0, every date, when none is
+// given.
+func (m *MsgPauseDistributions) FromDay() (uint32, error) {
+	return optionalDay("effective_day", m.EffectiveDay)
+}
+
+// ValidateBasic checks the signer, the type, the optional effective date and
+// the optional reason.
+func (m *MsgPauseDistributions) ValidateBasic() error {
+	return validatePauseFields(m.Signer, m.DistributionType, m.EffectiveDay, m.Reason)
+}
+
+// ToDay returns the date the resume moves the pause to, and whether one is
+// given: none lifts the pause.
+func (m *MsgResumeDistributions) ToDay() (uint32, bool, error) {
+	d, err := optionalDay("effective_day", m.EffectiveDay)
+	return d, m.EffectiveDay != "", err
+}
+
+// ValidateBasic checks the signer, the type, the optional effective date,
+// that extend is not negative, and the optional reason.
+func (m *MsgResumeDistributions) ValidateBasic() error {
+	if err := validatePauseFields(m.Signer, m.DistributionType, m.EffectiveDay, m.Reason); err != nil {
+		return err
+	}
+	if m.Extend < 0 {
+		return ErrInvalidDuration.Wrapf("extend %s must not be negative", m.Extend)
+	}
+	return nil
+}
+
+// ValidateBasic checks the signer, the type, the date and the optional
+// reason.
+func (m *MsgResetDistribution) ValidateBasic() error {
+	if err := ValidateAddress("signer", m.Signer); err != nil {
+		return err
+	}
+	if err := ValidateDistributionTypeID(m.DistributionType); err != nil {
+		return err
+	}
+	if _, err := DayFromDate(m.Day); err != nil {
+		return err
+	}
+	return CheckText("reason", m.Reason, false, ErrInvalidReason)
+}
+
+func validatePauseFields(signer, distributionType, effectiveDay, reason string) error {
+	if err := ValidateAddress("signer", signer); err != nil {
+		return err
+	}
+	if err := ValidateDistributionTypeID(distributionType); err != nil {
+		return err
+	}
+	if _, err := optionalDay("effective_day", effectiveDay); err != nil {
+		return err
+	}
+	return CheckText("reason", reason, false, ErrInvalidReason)
+}
+
+// optionalDay converts an optional YYYY-MM-DD date: empty is 0.
+func optionalDay(name, date string) (uint32, error) {
+	if date == "" {
+		return 0, nil
+	}
+	d, err := DayFromDate(date)
+	if err != nil {
+		return 0, errorsmod.Wrap(err, name)
+	}
+	return d, nil
 }

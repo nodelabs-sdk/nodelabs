@@ -107,6 +107,13 @@ message DistributionTypeState {
   // per type, however many dates are finalized. Added by this plan; the
   // design's record has no such field.
   uint32 start_day = 4;
+  // votes_pruned_day is the last date whose votes the block step's pruning
+  // has removed (Technical reference 8.6): no date from start_day to it has a
+  // vote record. It starts at start_day - 1, never passes
+  // last_finalized_day, and moves forward as pruning catches up with
+  // finalization, so a block with nothing to prune reads nothing more than
+  // this record. Added by this plan; the design's record has no such field.
+  uint32 votes_pruned_day = 5;
 }
 
 // DistributionTypePause is a type's pause. A distribution is paused when its

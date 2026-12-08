@@ -171,14 +171,14 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		"last_finalized_day not the day before start_day": {func(gs *types.GenesisState) { gs.TypeStates[0].LastFinalizedDay++ },
 			"has last_finalized_day"},
 		"paused with no updated_by":   {func(gs *types.GenesisState) { paused(gs).UpdatedBy = "" }, "pause.updated_by"},
-		"paused with no updated_time": {func(gs *types.GenesisState) { paused(gs).UpdatedTime = time.Time{} }, "is paused with no updated_time"},
+		"paused with no updated_time": {func(gs *types.GenesisState) { paused(gs).UpdatedTime = time.Time{} }, "is paused with no updated_height or updated_time"},
 		"pause reason over the ceiling": {func(gs *types.GenesisState) {
 			paused(gs).Reason = strings.Repeat("x", types.MaxReasonBytesCeiling+1)
 		}, "pause reason is 4097 bytes, more than 4096"},
 		"type state listed twice": {func(gs *types.GenesisState) { gs.TypeStates = append(gs.TypeStates, gs.TypeStates[0]) },
 			`type state for "network" listed twice`},
 		"type state of a type not in code": {func(gs *types.GenesisState) {
-			gs.TypeStates = append(gs.TypeStates, types.DistributionTypeState{DistributionType: "other", StartDay: 2, LastFinalizedDay: 1})
+			gs.TypeStates = append(gs.TypeStates, types.DistributionTypeState{DistributionType: "other", StartDay: 2, LastFinalizedDay: 1, VotesPrunedDay: 1})
 		}, `type state for "other": the type is not defined in code`},
 		"distribution of a type not in code": {func(gs *types.GenesisState) { gs.Distributions[0].DistributionType = "other" },
 			`distribution for type "other": the type is not defined in code`},
@@ -202,28 +202,28 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		"distribution APPROVED without its approval": {func(gs *types.GenesisState) { gs.Distributions[0].Status = types.StatusApproved },
 			"approved_height 0 is less than 1"},
 		"distribution STALE": {func(gs *types.GenesisState) { gs.Distributions[0].Status = types.StatusStale },
-			"only WAITING, VOTING, APPROVED, FINALIZED and CLOSED distributions can be imported"},
+			"DISTRIBUTION_STATUS_VOTING after a STALE date"},
 		"WAITING with next_tally_time": {func(gs *types.GenesisState) {
 			d := &gs.Distributions[0]
 			d.Status, d.Round = types.StatusWaiting, 0
-		}, "a WAITING distribution has round 0 and no next_tally_time"},
+		}, "a WAITING distribution has no next_tally_time"},
 		"WAITING at round 1": {func(gs *types.GenesisState) {
 			d := &gs.Distributions[0]
 			d.Status, d.NextTallyTime = types.StatusWaiting, time.Time{}
-		}, "a WAITING distribution has round 0 and no next_tally_time"},
-		"VOTING at round 0": {func(gs *types.GenesisState) { gs.Distributions[0].Round = 0 }, "has round 1 until reset exists, got 0"},
-		"VOTING at round 2": {func(gs *types.GenesisState) { gs.Distributions[0].Round = 2 }, "has round 1 until reset exists, got 2"},
+		}, "round 1: an ended round was reset at a height of at least 1"},
+		"VOTING at round 0": {func(gs *types.GenesisState) { gs.Distributions[0].Round = 0 }, "has opened, in round 1 or later, got round 0"},
+		"VOTING at round 2": {func(gs *types.GenesisState) { gs.Distributions[0].Round = 2 }, "no round record for its round 2"},
 		"VOTING with no round record": {func(gs *types.GenesisState) { gs.DistributionRounds = gs.DistributionRounds[1:] },
 			"no round record for its round 1"},
 		"VOTING opened_height 0": {func(gs *types.GenesisState) { gs.DistributionRounds[0].OpenedHeight = 0 },
-			"its round opened at height 0, less than 1"},
+			"round 1: opened at height 0, less than 1"},
 		"VOTING opened before its day ended": {func(gs *types.GenesisState) {
 			gs.DistributionRounds[0].OpenedTime = at(t, "2026-11-14T23:00:00Z")
-		}, "its round opened before its day ended"},
+		}, "round 1: opened before its day ended"},
 		"VOTING with no next_tally_time": {func(gs *types.GenesisState) { gs.Distributions[0].NextTallyTime = time.Time{} },
 			"next_tally_time is before its day ended"},
 		"round record with reset fields": {func(gs *types.GenesisState) { gs.DistributionRounds[0].ResetHeight = 1 },
-			"its round record carries reset fields"},
+			"its current round's record carries reset fields"},
 		"VOTING round record with approval fields": {func(gs *types.GenesisState) { gs.DistributionRounds[0].ApprovedHeight = 1 },
 			"its round record carries approval fields, but it is DISTRIBUTION_STATUS_VOTING"},
 		"round record listed twice": {func(gs *types.GenesisState) {
@@ -233,7 +233,7 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 			r := gs.DistributionRounds[0]
 			r.Round = 2
 			gs.DistributionRounds = append(gs.DistributionRounds, r)
-		}, "is for round 2, not the current round 1"},
+		}, "round 2: the distribution is in round 1"},
 		"negative allocation": {func(gs *types.GenesisState) { gs.Distributions[0].Allocation = math.NewInt(-1) }, "allocation must be >= 0"},
 
 		// Reward-type limits: the id and name rules of the network's rules,
@@ -351,6 +351,7 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 			ts[0].StartDay = day(t, "2026-11-13")
 			gs.TypeStates[0].StartDay = day(t, "2026-11-13")
 			gs.TypeStates[0].LastFinalizedDay = day(t, "2026-11-12")
+			gs.TypeStates[0].VotesPrunedDay = day(t, "2026-11-12")
 			return ts
 		}, `distribution type "network" starts on 2026-11-13 in code, but its first distribution is for 2026-11-14`},
 		"type state's start day not the code's": {func(gs *types.GenesisState, ts []types.DistributionType) []types.DistributionType {
@@ -403,7 +404,7 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 			return append(ts, types.DistributionType{Id: "later", StartDay: day(t, "2026-11-16")})
 		},
 		"type starting after the newest snapshot, with its state": func(gs *types.GenesisState, ts []types.DistributionType) []types.DistributionType {
-			gs.TypeStates = append(gs.TypeStates, types.DistributionTypeState{DistributionType: "later", StartDay: day(t, "2026-11-16"), LastFinalizedDay: day(t, "2026-11-15")})
+			gs.TypeStates = append(gs.TypeStates, types.DistributionTypeState{DistributionType: "later", StartDay: day(t, "2026-11-16"), LastFinalizedDay: day(t, "2026-11-15"), VotesPrunedDay: day(t, "2026-11-15")})
 			return append(ts, types.DistributionType{Id: "later", StartDay: day(t, "2026-11-16")})
 		},
 		// A type new in code whose start day has a snapshot: the next block
@@ -425,7 +426,7 @@ func TestGenesisTypeMaximum(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	for i := 0; i <= types.MaxDistributionTypes; i++ {
-		gs.TypeStates = append(gs.TypeStates, types.DistributionTypeState{DistributionType: fmt.Sprintf("t%d", i), StartDay: 20500, LastFinalizedDay: 20499})
+		gs.TypeStates = append(gs.TypeStates, types.DistributionTypeState{DistributionType: fmt.Sprintf("t%d", i), StartDay: 20500, LastFinalizedDay: 20499, VotesPrunedDay: 20499})
 	}
 	require.ErrorIs(t, gs.Validate(), types.ErrInvalidTypeConfig)
 	gs.TypeStates = gs.TypeStates[:types.MaxDistributionTypes]

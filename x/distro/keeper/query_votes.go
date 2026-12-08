@@ -99,6 +99,11 @@ func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.
 	}
 	v, err := q.Keeper.Votes.Get(ctx, collections.Join3(req.DistributionType, day, req.Operator))
 	if errors.Is(err, collections.ErrNotFound) {
+		// A finalized date's votes are pruned or being pruned (pruneVotes):
+		// say so rather than that the operator never voted.
+		if s, serr := q.Keeper.DistributionTypeStates.Get(ctx, req.DistributionType); serr == nil && day <= s.LastFinalizedDay {
+			return nil, status.Errorf(codes.NotFound, "the votes on %s %s are pruned once it is finalized", req.DistributionType, req.Day)
+		}
 		return nil, status.Errorf(codes.NotFound, "operator %s has not voted on %s %s", req.Operator, req.DistributionType, req.Day)
 	}
 	if err != nil {

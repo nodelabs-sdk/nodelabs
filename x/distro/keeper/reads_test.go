@@ -107,8 +107,10 @@ func idleChain(t *testing.T, finalized, n int, shape func(f *keepertest.Fixture,
 
 // The reads of a block with no work due, at 1, 30 and 365 unfinalized
 // dates per type (two types), with and without 30 finalized dates before
-// them, and with the first unfinalized date stale. Finalized dates cost no
-// read: the walk starts after them, and the type-state step compares start
+// them, and with the first unfinalized date stale, after finalized dates or
+// none. Pruning adds no read: each type's votes are pruned to its last
+// finalized date, which its state record, already read, says. Finalized
+// dates cost no read: the walk starts after them, and the type-state step compares start
 // days without seeking a type's first distribution. Dates after a stale one
 // cost no read. VOTING dates before the first stale one are read, because
 // the open walk must look past them for WAITING dates (walkTypes). The
@@ -132,8 +134,16 @@ func TestIdleBlockReads(t *testing.T) {
 			{"voting", 0, nil},
 			{"30 finalized, then voting", 30, nil},
 			{"30 finalized, first unfinalized stale", 30, stale},
+			{"first date stale", 0, stale},
 		} {
 			f, when := idleChain(t, c.finalized, n, c.shape)
+			// The settling block pruned up to the last finalized date, so
+			// pruning reads nothing here.
+			for _, typ := range []string{"network", "staking"} {
+				s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, typ)
+				require.NoError(t, err)
+				require.Equal(t, s.LastFinalizedDay, s.VotesPrunedDay)
+			}
 			ctx := f.Ctx
 			r := storeReads(t, f, func() { ctx = block(t, f, 1002, when) })
 			t.Logf("%3d unfinalized dates per type, %s: %s", n, c.name, r)
@@ -146,6 +156,7 @@ func TestIdleBlockReads(t *testing.T) {
 		// Each type's state, the parameters, and per type the stale date and
 		// nothing after it.
 		require.Equal(t, 2+1+2, counts["30 finalized, first unfinalized stale"].Gets)
+		require.Equal(t, counts["30 finalized, first unfinalized stale"], counts["first date stale"])
 		// Each voting date of each type, the miss after the newest, the
 		// parameters and each type's state.
 		require.Equal(t, 2*n+2+1+2, counts["voting"].Gets)

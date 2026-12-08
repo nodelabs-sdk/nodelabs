@@ -52,7 +52,7 @@ func withTypes(f *keepertest.Fixture, gs *types.GenesisState, ts ...types.Distri
 	f.SetTypes(ts...)
 	gs.TypeStates = nil
 	for _, t := range ts {
-		gs.TypeStates = append(gs.TypeStates, types.DistributionTypeState{DistributionType: t.Id, StartDay: t.StartDay, LastFinalizedDay: t.StartDay - 1})
+		gs.TypeStates = append(gs.TypeStates, types.DistributionTypeState{DistributionType: t.Id, StartDay: t.StartDay, LastFinalizedDay: t.StartDay - 1, VotesPrunedDay: t.StartDay - 1})
 	}
 	if len(gs.AlgorithmVersions) == 0 {
 		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000, FormatVersion: 1}}
@@ -651,7 +651,7 @@ func TestGenesisTypeStates(t *testing.T) {
 
 	orphan := *gs
 	orphan.TypeStates = append(append([]types.DistributionTypeState{}, gs.TypeStates...),
-		types.DistributionTypeState{DistributionType: "other", StartDay: 20500, LastFinalizedDay: 20499})
+		types.DistributionTypeState{DistributionType: "other", StartDay: 20500, LastFinalizedDay: 20499, VotesPrunedDay: 20499})
 	require.NoError(t, orphan.Validate(), "without the definitions a state's type is not known")
 	require.ErrorIs(t, orphan.ValidateWithTypes(defs), types.ErrInvalidTypeConfig)
 	require.Error(t, f.Keeper.InitGenesis(f.Ctx, &orphan))

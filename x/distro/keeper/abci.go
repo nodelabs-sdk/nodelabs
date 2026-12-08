@@ -32,7 +32,8 @@ import (
 //     type's missing distributions (createDueDistributions).
 //  2. For each type, walk its dates three times: finalize, approve, open
 //     (walkTypes).
-//  3. Prune, up to max_prune_per_block: stage 5.
+//  3. Prune the votes of finalized dates, up to
+//     performance.max_prune_per_block (pruneVotes).
 //
 // On a block with no work due it writes nothing: no record of the block is
 // kept. It still reads: each type's state record, yesterday's snapshot, each
@@ -44,7 +45,9 @@ import (
 // block also reads that date's round record and the type's last finalized
 // date, which the type's first date in code does not have (finalizeIfDue);
 // a date still in its challenge period costs no more read. It reads no other finalized date, and nothing more for a type with
-// finalized dates (addTypeStates).
+// finalized dates (addTypeStates). Pruning reads nothing more on a block
+// whose types' votes are pruned up to their last finalized dates: the
+// cursor is on the type's state record (pruneVotes).
 //
 // An error here stops the chain. Every stored input it reads was validated
 // when it entered state, by a message handler or by genesis validation. The
@@ -72,8 +75,11 @@ func (k Keeper) BeginBlock(ctx context.Context) error {
 	if err := k.createDueDistributions(ctx); err != nil {
 		return err
 	}
-	// 3. Pruning: stage 5 part 3.
-	return k.walkTypes(ctx)
+	states, err := k.walkTypes(ctx)
+	if err != nil {
+		return err
+	}
+	return k.pruneVotes(ctx, states)
 }
 
 // createDistribution creates a type's distribution for day: WAITING, round 0,
@@ -209,25 +215,28 @@ func (k Keeper) checkRuleDecimals(baseDecimals uint32) error {
 // finalization it is one of the checks that block the date (finalizeIfDue).
 // A distribution record that does not match the key it is read from ends
 // the type's walk in the block at that date (typeDates.at).
-func (k Keeper) walkTypes(ctx context.Context) error {
+//
+// It returns the type states as the walk leaves them, last_finalized_day
+// moved, for pruning.
+func (k Keeper) walkTypes(ctx context.Context) ([]types.DistributionTypeState, error) {
 	states, err := values(ctx, k.DistributionTypeStates)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	params, err := k.GetParams(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	weights := newBlockWeights(k, params)
-	for _, s := range states {
-		if err := k.walkType(ctx, s, params, weights); err != nil {
-			return err
+	for i := range states {
+		if err := k.walkType(ctx, &states[i], params, weights); err != nil {
+			return nil, err
 		}
 	}
-	return nil
+	return states, nil
 }
 
-func (k Keeper) walkType(ctx context.Context, s types.DistributionTypeState, p types.Params, weights *blockWeights) error {
+func (k Keeper) walkType(ctx context.Context, s *types.DistributionTypeState, p types.Params, weights *blockWeights) error {
 	// The type's first date comes from code: the start-up checks pin a type
 	// with distributions to its coded first date (CheckTypesAgainstState),
 	// and every type with a state record is in code. The stored start_day
@@ -237,13 +246,13 @@ func (k Keeper) walkType(ctx context.Context, s types.DistributionTypeState, p t
 		return types.ErrInvalidTypeConfig.Wrapf("distribution type %q has a state record but is not defined in code", s.DistributionType)
 	}
 	dates := &typeDates{k: k, typ: s.DistributionType, first: s.LastFinalizedDay + 1}
-	finalized, err := k.finalizePass(ctx, &s, p, dates, startDay)
+	finalized, err := k.finalizePass(ctx, s, p, dates, startDay)
 	if err != nil {
 		return err
 	}
 	// The approve and open walks start after the dates just finalized, as
 	// they would from the moved last_finalized_day.
-	if err := k.approvePass(ctx, s, p, weights, dates, finalized); err != nil {
+	if err := k.approvePass(ctx, *s, p, weights, dates, finalized); err != nil {
 		return err
 	}
 	return k.openPass(ctx, p, dates, finalized)
@@ -427,8 +436,9 @@ var errHeldBack = errors.New("held back")
 // closed_time, and EventDistributionClosed (Technical reference 6.2). The
 // caller moves last_finalized_day.
 //
-// A staleness or reset never reaches here: a STALE or WAITING date is not
-// APPROVED, so the walk stops at it (part 3).
+// A STALE or WAITING date never reaches here: it is not APPROVED, so the
+// walk stops at it, and an uphold or a reset clears finalization_blocked
+// as the date leaves APPROVED.
 func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState, p types.Params, d *types.Distribution,
 	prev func() (*types.Distribution, error),
 ) (bool, error) {
@@ -486,14 +496,15 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 // refuses each of the three (no round record for the date's round,
 // ErrApprovedRootMismatch, ErrAllocationExceeded), because it accepts only
 // states that satisfy the invariants, and the invariant that validates an
-// export reports it. This is kept on purpose. In part 1 nothing clears a
-// blocked date but repairing its record by a software upgrade; parts 2 and
-// 3 add challenge, uphold and reset. EventFinalizationBlocked is emitted
-// once, in the first block in which the date is due and fails, with that
-// block's reasons; finalization_blocked then keeps it silent, and it is not
-// emitted again if the reasons change. Part 3 must clear
-// finalization_blocked when a date leaves APPROVED (stale or reset): only an
-// APPROVED date may carry it, and genesis refuses any other that does.
+// export reports it. This is kept on purpose. A blocked date is cleared by
+// repairing its record in a software upgrade, or by a challenge that is
+// upheld and a reset: the uphold makes it STALE and clears
+// finalization_blocked (only an APPROVED date may carry it, and genesis
+// refuses any other that does), and the reset clears its approval, after
+// which its state imports again. EventFinalizationBlocked is emitted once,
+// in the first block in which the date is due and fails, with that block's
+// reasons; finalization_blocked then keeps it silent, and it is not emitted
+// again if the reasons change.
 func finalizationFaults(d types.Distribution, round types.DistributionRound, roundFault string) []string {
 	var reasons []string
 	if roundFault != "" {

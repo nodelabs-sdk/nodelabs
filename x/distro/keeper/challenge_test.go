@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +15,6 @@ import (
 	"github.com/cosmos/cosmos-sdk/types/query"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -805,35 +805,61 @@ func TestExtendChallengePeriod(t *testing.T) {
 	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
 }
 
-// An uphold records the ruling and returns the whole bond. Staleness is
-// part 3's: the hook it will fill is called with the challenge and its
-// date, and what it returns is reported.
-func TestUpholdReturnsBondAndCallsHook(t *testing.T) {
+// An uphold records the ruling, returns the whole bond and makes the
+// challenged date and every later VOTING or APPROVED date of its type STALE,
+// clearing finalization_blocked; the date before it is untouched.
+func TestUpholdReturnsBondAndMakesDatesStale(t *testing.T) {
 	cf := newChallengeFixture(t)
+	// Nov 3 blocked, as if a finalization check had failed.
+	d3 := distributionOf(t, cf.Fixture, "network", "2026-11-03")
+	d3.FinalizationBlocked = true
+	setDistribution(t, cf.Fixture, d3)
 	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
 	id := cf.file(t, ctx, "2026-11-02")
 	cf.review(t, ctx, id)
-	var called []uint64
-	t.Cleanup(keeper.UpholdHookForTest(func(c types.Challenge, d *types.Distribution) []string {
-		called = append(called, c.ChallengeId)
-		require.Equal(t, types.ChallengeUpheld, c.Status)
-		require.Zero(t, d.OpenChallenges)
-		return []string{"network/2026-11-02/1", "network/2026-11-03/1"}
-	}))
 	_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: "double counted"})
 	require.NoError(t, err)
-	require.Equal(t, []uint64{id}, called)
+	want := []string{}
+	for _, date := range []string{"2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08", "2026-11-09"} {
+		want = append(want, "network/"+date+"/1")
+		d := distributionOf(t, cf.Fixture, "network", date)
+		require.Equal(t, types.StatusStale, d.Status, date)
+		require.False(t, d.FinalizationBlocked, date)
+		require.Equal(t, uint32(1), d.Round, date)
+	}
+	require.Equal(t, types.StatusApproved, statusOf(t, cf.Fixture, "network", "2026-11-01"))
+	// The approval and challenge period stay until a reset.
+	d2 := distributionOf(t, cf.Fixture, "network", "2026-11-02")
+	require.Equal(t, at(t, "2026-11-10T01:00:00Z"), d2.ChallengePeriodEndTime)
+	require.NotEmpty(t, d2.SummaryRoot)
+	require.Zero(t, d2.OpenChallenges)
+
 	ev := eventsOf(ctx, types.EventTypeChallengeResolved)
 	require.Equal(t, types.OutcomeUpheld, attr(t, ev[0], types.AttributeKeyOutcome))
-	require.Equal(t, "network/2026-11-02/1,network/2026-11-03/1", attr(t, ev[0], types.AttributeKeyStaleDistributions))
+	require.Equal(t, strings.Join(want, ","), attr(t, ev[0], types.AttributeKeyStaleDistributions))
 	require.Equal(t, "1000stake", attr(t, ev[0], types.AttributeKeyAmountReturned))
 	require.Equal(t, "0stake", attr(t, ev[0], types.AttributeKeyAmountSlashed))
+	ms := eventsOf(ctx, types.EventTypeDistributionsMarkedStale)
+	require.Len(t, ms, 1)
+	require.Equal(t, strconv.FormatUint(id, 10), attr(t, ms[0], types.AttributeKeyChallengeID))
+	require.Equal(t, "2026-11-02", attr(t, ms[0], types.AttributeKeyDay))
+	require.Equal(t, strings.Join(want, ","), attr(t, ms[0], types.AttributeKeyStaleDistributions))
 	require.Empty(t, eventsOf(ctx, types.EventTypeChallengePeriodExtended))
 	require.Equal(t, stake(10_000), cf.Bank.Balance(cf.challenger, "stake"))
 	c := challengeOf(t, cf.Fixture, id)
 	require.Equal(t, types.ChallengeUpheld, c.Status)
 	require.Equal(t, "double counted", c.RulingReason)
 	requireBondsHeld(t, cf.Fixture)
+	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
+
+	// A second uphold on a date already stale makes nothing more stale.
+	ctx = cf.tx(t, "2026-11-10T01:30:00Z")
+	id2 := cf.file(t, ctx, "2026-11-03")
+	cf.review(t, ctx, id2)
+	_, err = cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id2, Reason: "same fault"})
+	require.NoError(t, err)
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionsMarkedStale))
+	require.Equal(t, "", attr(t, eventsOf(ctx, types.EventTypeChallengeResolved)[0], types.AttributeKeyStaleDistributions))
 }
 
 // The Challenges query lists a distribution's challenges in id order,
