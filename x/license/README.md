@@ -144,7 +144,7 @@ Each license is an instance of a license type:
 | `start_date` | Start date in `YYYY-MM-DD` format |
 | `end_date` | End date in `YYYY-MM-DD` format (empty = no expiry). Revocation overwrites it with the block date of the revocation |
 | `status` | `LicenseStatus` enum: `active` or `revoked` |
-| `hold_day` | The Unix day (days since 1970-01-01, UTC) of the hold the license was issued under, or `0` for none. Set at issue and never changed, so a revoked license keeps it. See [License holds](#license-holds) |
+| `hold_day` | The Unix day (days since 1970-01-01, UTC) of the hold the license is under, or `0` for none. Set at issue, or once by an upgrade handler for a license issued unheld (see [Holding licenses issued before holds](#holding-licenses-issued-before-holds)), and never changed after, so a revoked license keeps it. See [License holds](#license-holds) |
 
 Licenses are stored under their `id` alone and never deleted; revocation sets
 `status` to `revoked` and overwrites `end_date` with the revocation date, so
@@ -247,7 +247,7 @@ Each hold is a `LicenseHold` record:
 |-------|-------------|
 | `holder` | The held licenses' holder, canonical |
 | `license_type_id` | Their license type |
-| `hold_day` | The Unix day of the issuing block, from 1 (1970-01-02) to 2,932,896 (9999-12-31) |
+| `hold_day` | The Unix day of the issuing block (or the day an upgrade handler chose, below), from 1 (1970-01-02) to 2,932,896 (9999-12-31) |
 | `count` | Licenses issued under the hold. It only rises: revoking a held license does not lower it |
 | `released` | Whether the hold has been released |
 | `released_height` | Block height of the release on the chain that executed it; 0 while held. A genesis export and restart carries it over unchanged, so it may be above the new chain's height: do not compare it with the current height |
@@ -307,6 +307,44 @@ index write when it creates the hold, to the message, whatever its count. Each h
 adds only its `hold_day` field (a few bytes) to the license record it writes
 anyway. None of this depends on how many holds exist. A release is one read,
 one write and one index delete, plus the grant check.
+
+#### Holding licenses issued before holds
+
+A network that issued licenses before holds existed can put them on hold in
+an upgrade handler, with two keeper methods that no message, query or CLI
+command reaches, and that check no signer or grant:
+
+- **`LicensesOfType(ctx, licenseType) ([]License, error)`** returns every
+  license of the type, active and revoked, in ascending id order, as a slice
+  (no iterator stays open while the handler writes). An unknown type fails
+  with `ErrLicenseTypeNotFound`.
+- **`HoldExistingLicense(ctx, licenseID, holdDay) error`** puts one issued
+  license on hold for `holdDay`, a Unix day the handler chooses (for example
+  from the license's `start_date`). The license ends as if it had been issued
+  held on that day: it joins the hold (its holder, its type, `holdDay`),
+  created if there is none, through the same code a held issue uses, so the
+  count rises by one and a new hold is indexed as unreleased; its `hold_day`
+  is set; and the `place_license_hold` event is emitted with `count` 1 and the
+  license's id as first and last id. Counts and vote weight do not change.
+
+`HoldExistingLicense` refuses, writing nothing and emitting nothing:
+
+| Case | Error |
+|------|-------|
+| `holdDay` is 0, after 9999-12-31, or after the current block's UTC day | `ErrInvalidHoldDate` |
+| No license with that id | `ErrLicenseNotFound` |
+| The license is revoked | `ErrLicenseNotActive` |
+| The license is already held, on any day | `ErrLicenseAlreadyHeld` |
+| The hold for that key is already released | `ErrHoldAlreadyReleased` |
+
+A revoked license is refused rather than skipped, so a handler holding every
+active license of a type filters the revoked ones out of `LicensesOfType`'s
+result. A day after the block's own is refused because a held issue never
+has one and genesis refuses a hold released before its day. A hold created
+this way is an ordinary hold: it is released with `MsgReleaseLicenseHold`
+and its `expected_count`, read by `HoldReleased`, checked by the hold
+invariants and carried by genesis like any other. No stored format changes,
+so the module's consensus version is unchanged.
 
 ### Actions
 
@@ -706,7 +744,7 @@ Every state-changing message except `MsgUpdateParams` emits an event:
 | `issue_licenses` | `license_type_id`, `holder`, `count`, `first_license_id`, `last_license_id` (one event per entry) |
 | `revoke_licenses` | `license_type_id`, `count`, then for each revoked license `license_id` followed by its `holder` |
 | `update_vote_settings` | `max_weight_per_holder`, `total_capped_vote_weight` (after the rebuild) |
-| `place_license_hold` | `license_type_id`, `holder`, `hold_date` (`YYYY-MM-DD`), `count` (licenses this entry added), `hold_count` (the hold's count after it), `first_license_id`, `last_license_id`, `height` (one event per held entry, after its `issue_licenses` event) |
+| `place_license_hold` | `license_type_id`, `holder`, `hold_date` (`YYYY-MM-DD`), `count` (licenses this entry added), `hold_count` (the hold's count after it), `first_license_id`, `last_license_id`, `height` (one event per held entry, after its `issue_licenses` event; also one per license `HoldExistingLicense` holds, with `count` 1) |
 | `release_license_hold` | `license_type_id`, `holder`, `hold_date` (`YYYY-MM-DD`), `hold_count`, `height` (the release height), `releaser` |
 | `transfer_ownership` | `module`, `owner` (the new owner) |
 | `grant_access` | `module`, `grantee`, `actions` (comma-joined), `scopes` (per-action scope lists, comma-joined within an entry and semicolon-joined between entries) |

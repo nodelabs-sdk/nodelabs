@@ -307,18 +307,7 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 				return nil, err
 			}
 			holds[ref] = e
-			h := e.hold
-			sdkCtx.EventManager().EmitEvent(sdk.NewEvent(
-				types.EventTypePlaceLicenseHold,
-				sdk.NewAttribute(types.AttributeKeyLicenseTypeID, entry.LicenseTypeId),
-				sdk.NewAttribute(types.AttributeKeyHolder, entry.Holder),
-				sdk.NewAttribute(types.AttributeKeyHoldDate, types.HoldDate(holdDay)),
-				sdk.NewAttribute(types.AttributeKeyCount, fmt.Sprintf("%d", entry.Count)),
-				sdk.NewAttribute(types.AttributeKeyHoldCount, fmt.Sprintf("%d", h.Count)),
-				sdk.NewAttribute(types.AttributeKeyFirstLicenseID, fmt.Sprintf("%d", ids[len(ids)-int(entry.Count)])),
-				sdk.NewAttribute(types.AttributeKeyLastLicenseID, fmt.Sprintf("%d", ids[len(ids)-1])),
-				sdk.NewAttribute(types.AttributeKeyHeight, fmt.Sprintf("%d", sdkCtx.BlockHeight())),
-			))
+			emitPlaceLicenseHold(sdkCtx, e.hold, entry.Count, ids[len(ids)-int(entry.Count)], ids[len(ids)-1])
 		}
 	}
 

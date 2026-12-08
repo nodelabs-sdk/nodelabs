@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"cosmossdk.io/collections"
 
@@ -106,6 +107,22 @@ func (k Keeper) addToHold(ctx context.Context, e heldEntryHold, count uint64) (h
 		return heldEntryHold{}, err
 	}
 	return heldEntryHold{hold: h, found: true}, nil
+}
+
+// emitPlaceLicenseHold emits the place_license_hold event for count licenses,
+// ids firstID to lastID, that have just joined h (as addToHold returned it).
+func emitPlaceLicenseHold(sdkCtx sdk.Context, h types.LicenseHold, count, firstID, lastID uint64) {
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(
+		types.EventTypePlaceLicenseHold,
+		sdk.NewAttribute(types.AttributeKeyLicenseTypeID, h.LicenseTypeId),
+		sdk.NewAttribute(types.AttributeKeyHolder, h.Holder),
+		sdk.NewAttribute(types.AttributeKeyHoldDate, types.HoldDate(h.HoldDay)),
+		sdk.NewAttribute(types.AttributeKeyCount, fmt.Sprintf("%d", count)),
+		sdk.NewAttribute(types.AttributeKeyHoldCount, fmt.Sprintf("%d", h.Count)),
+		sdk.NewAttribute(types.AttributeKeyFirstLicenseID, fmt.Sprintf("%d", firstID)),
+		sdk.NewAttribute(types.AttributeKeyLastLicenseID, fmt.Sprintf("%d", lastID)),
+		sdk.NewAttribute(types.AttributeKeyHeight, fmt.Sprintf("%d", sdkCtx.BlockHeight())),
+	))
 }
 
 // releaseHold marks the hold released at the current block's height and time,
