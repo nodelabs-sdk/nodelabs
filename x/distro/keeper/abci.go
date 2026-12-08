@@ -57,12 +57,13 @@ import (
 // a tally would approve it and when it is due to finalize (readLimits). A
 // failure there never stops the chain (D-150): the tally approves nothing
 // and tries again after approval.tally_interval, and finalization waits and
-// checks again in later blocks. Only the start-up checks refuse rules that
-// fail on a type's first date for a reason other than an unsupported
-// version.
+// checks again in later blocks. Only genesis import refuses rules that fail
+// on a type's first date not yet finalized for a reason other than an
+// unsupported version; at a restart the start-up checks log such a failure
+// and go on (checkLimitRules).
 func (k Keeper) BeginBlock(ctx context.Context) error {
 	if !k.startup.checked {
-		if err := k.runStartupChecks(ctx); err != nil {
+		if err := k.runStartupChecks(ctx, false); err != nil {
 			return err
 		}
 		k.startup.checked = true
@@ -114,10 +115,10 @@ func (k Keeper) createDistribution(ctx context.Context, typeID string, day uint3
 // written in: an amount in base units of other decimals than the stored
 // base_decimals is a different number of tokens, and truncation to a
 // precision cannot tell when the figure happens to be round. Genesis import
-// and the start-up checks run it (runStartupChecks), under guardRules, so
-// a Decimals that panics refuses the start with an error rather than
-// crashing the node; readLimits makes the same check (askLimitRules) and
-// treats a mismatch as an answer it cannot use.
+// and the start-up checks run it (checkLimitRules), under guardRules, so a
+// Decimals that panics gives an error rather than crashing the node: genesis
+// import refuses on it, and a restart logs it. readLimits makes the same
+// check (askLimitRules) and treats a mismatch as an answer it cannot use.
 func (k Keeper) checkRuleDecimals(ctx context.Context, baseDecimals uint32) error {
 	var err error
 	if guardRules(sdk.UnwrapSDKContext(ctx), func() { err = k.checkRuleDecimalsUnguarded(baseDecimals) }) {

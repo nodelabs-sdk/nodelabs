@@ -12,9 +12,11 @@ import (
 )
 
 // runStartupChecks checks the network's coded types against state and the
-// limit rules. InitGenesis runs it, and BeginBlock runs it at the first
-// block after each process start, so a node whose code breaks a rule stops
-// there (Technical reference 12):
+// limit rules. InitGenesis runs it with atGenesis true, and BeginBlock runs
+// it at the first block after each process start, so a node whose code
+// breaks a rule stops there (Technical reference 12). The checks on the
+// limit rules are the exception: they refuse only at genesis, and at a
+// restart they log (checkLimitRules):
 //
 //   - the rules that need state (types.CheckTypesAgainstState): every type
 //     with state is in code, and a type with distributions keeps its first
@@ -27,7 +29,8 @@ import (
 //     and a chain that starts can export and import;
 //   - the limit rules are written for the stored base_decimals
 //     (checkRuleDecimals), and give usable limits for each type on its first
-//     date not yet finalized (checkLimitCoverage);
+//     date not yet finalized (checkLimitCoverage); at a restart a failure
+//     is logged, not returned;
 //   - the fee-exemption checker the app gave the keeper lists every
 //     required message, the vote, as fee-exempt (checkFeeExemptGate, D-19;
 //     it does not prove the app's ante chain uses that gate).
@@ -43,7 +46,7 @@ import (
 // in code, rewriting that of a type whose start day moved before it had a
 // date, and the rule on their start days, are addTypeStates, which runs
 // every block. The checks that need no state ran when the keeper was built.
-func (k Keeper) runStartupChecks(ctx context.Context) error {
+func (k Keeper) runStartupChecks(ctx context.Context, atGenesis bool) error {
 	if err := k.checkFeeExemptGate(); err != nil {
 		return err
 	}
@@ -73,19 +76,50 @@ func (k Keeper) runStartupChecks(ctx context.Context) error {
 	if err := k.checkStoredRewardTypes(ctx); err != nil {
 		return err
 	}
+	return k.checkLimitRules(ctx, atGenesis)
+}
+
+// checkLimitRules checks the network's limit rules: their decimals
+// (checkRuleDecimals) and each type's limits on its first date not yet
+// finalized (checkLimitCoverage). At genesis import a failure refuses: every
+// node imports the same genesis in the same block, so all stop together.
+// At the first block after a process start a failure is only logged, once,
+// at error level, naming the type, the date, the reason and the bounded
+// detail: only the restarted node runs this path, so it must neither stop
+// that node, which would leave it behind a chain the others keep running,
+// nor write state or emit events, which would put it out of step with
+// nodes that did not restart. What the failure means for the chain is what
+// any limit failure means (D-150): votes for the type fail, and its tallies
+// and finalizations wait until an upgrade fixes the rules. A failed store
+// read is not a rule failure and is returned either way.
+func (k Keeper) checkLimitRules(ctx context.Context, atGenesis bool) error {
 	if k.defs.Len() > 0 {
 		es, err := k.GetEmissionSettings(ctx)
 		if err != nil {
 			return err
 		}
 		if err := k.checkRuleDecimals(ctx, es.BaseDecimals); err != nil {
-			return err
+			if atGenesis {
+				return err
+			}
+			k.logger.Error("the limit rules cannot be used: votes fail, and tallies and finalizations wait, until the rules are fixed",
+				"reason", "decimals", "detail", err.Error())
 		}
 	}
 	for _, t := range k.defs.List() {
-		if err := k.checkLimitCoverage(ctx, t); err != nil {
+		day, le, err := k.checkLimitCoverage(ctx, t)
+		if err != nil {
 			return err
 		}
+		if le == nil {
+			continue
+		}
+		if atGenesis {
+			return types.ErrInvalidTypeConfig.Wrapf("the limit rules do not cover distribution type %q on its first date not yet finalized, %s: %v",
+				t.Id, types.DateFromDay(day), le)
+		}
+		k.logger.Error("the limit rules fail for a distribution type: its votes fail, and its tallies and finalizations wait, until the rules are fixed",
+			"distribution_type", t.Id, "day", types.DateFromDay(day), "reason", le.Reason, "detail", le.Detail)
 	}
 	return nil
 }
@@ -212,35 +246,36 @@ func (k Keeper) edgeDistributionDay(ctx context.Context, typeID string, descendi
 // skipped. Two failures pass: no algorithm version covers the date yet, and
 // the rules answer ErrUnsupportedAlgorithmVersion. Both are a network
 // waiting for an upgrade, which votes report (D-150). Any other failure, a
-// panic included, is rules that cannot work, which a node must not start
-// with. readLimits checks the answer: the decimals, the allocation, the
-// reward-type limits' form, and that every reward type a limit names is one
-// of the type's own in code.
-func (k Keeper) checkLimitCoverage(ctx context.Context, t types.DistributionType) error {
-	day := t.StartDay
+// panic included, is rules that cannot work, returned as the date and its
+// *types.LimitError for checkLimitRules to refuse or log. readLimits checks
+// the answer: the decimals, the allocation, the reward-type limits' form,
+// and that every reward type a limit names is one of the type's own in code.
+// err is a failed store read only.
+func (k Keeper) checkLimitCoverage(ctx context.Context, t types.DistributionType) (day uint32, fault *types.LimitError, err error) {
+	day = t.StartDay
 	s, err := k.DistributionTypeStates.Get(ctx, t.Id)
 	switch {
 	case err == nil:
 		day = s.LastFinalizedDay + 1
 	case !errors.Is(err, collections.ErrNotFound):
-		return err
+		return day, nil, err
 	}
 	if t.EndDay != 0 && day > t.EndDay {
-		return nil
+		return day, nil, nil
 	}
 	_, found, err := k.activeAlgorithmVersion(ctx, day)
 	if err != nil || !found {
-		return err
+		return day, nil, err
 	}
 	_, err = k.readLimits(ctx, t.Id, day)
 	if err == nil || errors.Is(err, types.ErrUnsupportedAlgorithmVersion) {
-		return nil
+		return day, nil, nil
 	}
-	if _, ok := types.AsLimitError(err); !ok {
-		return err
+	le, ok := types.AsLimitError(err)
+	if !ok {
+		return day, nil, err
 	}
-	return types.ErrInvalidTypeConfig.Wrapf("the limit rules do not cover distribution type %q on its first date not yet finalized, %s: %v",
-		t.Id, types.DateFromDay(day), err)
+	return day, le, nil
 }
 
 // addTypeStates creates the state record of every defined type that has

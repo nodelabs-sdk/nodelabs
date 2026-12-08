@@ -67,19 +67,6 @@ func TestStartupChecksAtRestart(t *testing.T) {
 			ts[0].EndDay = day(t, "2026-11-14")
 			f.SetTypes(ts...)
 		}, `distribution type "network" has last date 2026-11-14 in code, before its newest distribution 2026-11-15`},
-		"limit rules no longer cover a type": {func(t *testing.T, f *keepertest.Fixture) {
-			delete(f.Rules.Types, "staking")
-			f.Rules.Uncovered["staking"] = true
-			f.SetTypes(lifecycleTypes(t, "2026-11-14")...)
-		}, `the limit rules do not cover distribution type "staking"`},
-		"a reward-type limit names another type's reward type": {func(t *testing.T, f *keepertest.Fixture) {
-			split := tscRule("0.2")
-			split.RewardTypeLimits = []types.RewardTypeLimit{
-				{ID: "all", Share: math.LegacyOneDec(), RewardTypes: []string{"network.node.lite"}},
-			}
-			f.Rules.Types["staking"] = []limits.Rule{split}
-			f.SetTypes(lifecycleTypes(t, "2026-11-14")...)
-		}, `reward-type limit "all" names "network.node.lite", which is not a reward type of "staking"`},
 		// The oldest snapshot is 2026-11-14. A new type starting before it
 		// has ended dates with no snapshot, and is refused until they are
 		// seeded (TestSeedSnapshotsStartsPastType).
@@ -99,6 +86,44 @@ func TestStartupChecksAtRestart(t *testing.T) {
 			has, err := f.Keeper.DistributionTypeStates.Has(f.Ctx, "extra")
 			require.NoError(t, err)
 			require.False(t, has)
+		})
+	}
+}
+
+// Limit rules that fail on a type's first date not yet finalized, after an
+// upgrade that changed them, do not stop a restarted node: the first block
+// runs, and the failure is logged, naming the type, its date and the
+// detail. Genesis import refuses the same rules (TestLimitRulesRefusedAtGenesis).
+func TestStartupLimitRuleFailuresLogged(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(t *testing.T, f *keepertest.Fixture)
+		detail string
+	}{
+		"limit rules no longer cover a type": {func(t *testing.T, f *keepertest.Fixture) {
+			delete(f.Rules.Types, "staking")
+			f.Rules.Uncovered["staking"] = true
+			f.SetTypes(lifecycleTypes(t, "2026-11-14")...)
+		}, `staking`},
+		"a reward-type limit names another type's reward type": {func(t *testing.T, f *keepertest.Fixture) {
+			split := tscRule("0.2")
+			split.RewardTypeLimits = []types.RewardTypeLimit{
+				{ID: "all", Share: math.LegacyOneDec(), RewardTypes: []string{"network.node.lite"}},
+			}
+			f.Rules.Types["staking"] = []limits.Rule{split}
+			f.SetTypes(lifecycleTypes(t, "2026-11-14")...)
+		}, `reward-type limit "all" names "network.node.lite", which is not a reward type of "staking"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := recorded(t)
+			c.change(t, f)
+			f.Logs.Reset()
+			require.NoError(t, restart(t, f))
+			logs := ruleLogs(t, f)
+			require.Len(t, logs, 1)
+			require.Equal(t, "staking", logs[0].DistributionType)
+			require.Equal(t, "2026-11-14", logs[0].Day)
+			require.Equal(t, types.LimitReasonError, logs[0].Reason)
+			require.Contains(t, logs[0].Detail, c.detail)
 		})
 	}
 }

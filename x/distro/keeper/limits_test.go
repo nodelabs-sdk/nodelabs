@@ -628,7 +628,7 @@ func TestSupportedAlgorithmVersionsAndLimits(t *testing.T) {
 // The start-up check reads each type's limits on its first date not yet
 // finalized (here, with nothing finalized, its first date): it passes
 // when the rules answer ErrUnsupportedAlgorithmVersion, plain or wrapped,
-// and refuses on any other failure, a panic included. Genesis import asks
+// and logs any other failure, a panic included, at a restart. Genesis import asks
 // the rules only for the types' first dates, never for the distributions it
 // imports.
 func TestStartupLimitCoverage(t *testing.T) {
@@ -645,13 +645,17 @@ func TestStartupLimitCoverage(t *testing.T) {
 			f := recorded(t)
 			f.Rules.Before = c.before
 			f.SetTypes(f.Types...)
-			err := restart(t, f)
+			f.Logs.Reset()
+			require.NoError(t, restart(t, f))
+			logs := ruleLogs(t, f)
 			if c.ok {
-				require.NoError(t, err)
+				require.Empty(t, logs)
 				return
 			}
-			require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
-			require.ErrorContains(t, err, `the limit rules do not cover distribution type "network" on its first date not yet finalized, 2026-11-14`)
+			require.Len(t, logs, 2, "both types")
+			for _, l := range logs {
+				require.Equal(t, "2026-11-14", l.Day)
+			}
 		})
 	}
 
@@ -734,7 +738,8 @@ func ruleFrom(t *testing.T, date string) limits.Rule {
 // The start-up check reads each type's first date not yet finalized, so a
 // network may drop finalized dates from its rules: rules that begin after
 // the type's start date, every earlier date being finalized, start cleanly;
-// rules that do not cover the first date not yet finalized refuse.
+// rules that do not cover the first date not yet finalized are logged, for
+// that date.
 func TestStartupLimitCoverageReadsFirstUnfinalizedDate(t *testing.T) {
 	newChain := func(t *testing.T) *liveChain {
 		lc := approvedLimitChain(t)
@@ -748,14 +753,19 @@ func TestStartupLimitCoverageReadsFirstUnfinalizedDate(t *testing.T) {
 	t.Run("rules begin after the finalized dates", func(t *testing.T) {
 		lc := newChain(t)
 		lc.Rules.Types["network"] = []limits.Rule{ruleFrom(t, "2026-11-15")}
+		lc.Logs.Reset()
 		require.NoError(t, lc.restartLiveAt(t, "2026-11-22T00:00:03Z"))
+		require.Empty(t, ruleLogs(t, lc.Fixture))
 	})
 	t.Run("rules miss the first date not yet finalized", func(t *testing.T) {
 		lc := newChain(t)
 		lc.Rules.Types["network"] = []limits.Rule{ruleFrom(t, "2026-11-16")}
-		err := lc.restartLiveAt(t, "2026-11-22T00:00:03Z")
-		require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
-		require.ErrorContains(t, err, `distribution type "network" on its first date not yet finalized, 2026-11-15`)
+		lc.Logs.Reset()
+		require.NoError(t, lc.restartLiveAt(t, "2026-11-22T00:00:03Z"))
+		logs := ruleLogs(t, lc.Fixture)
+		require.Len(t, logs, 1)
+		require.Equal(t, "network", logs[0].DistributionType)
+		require.Equal(t, "2026-11-15", logs[0].Day)
 	})
 }
 
@@ -784,20 +794,25 @@ func TestStartupLimitCoverageSkipsEndedType(t *testing.T) {
 	lc.run(t, at(t, "2026-11-15T01:00:02Z"), at(t, "2026-11-22T00:00:02Z"), time.Hour, nil)
 	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
 	lc.Rules.Before = historyDropped
+	lc.Logs.Reset()
 	require.NoError(t, lc.restartLiveAt(t, "2026-11-22T00:00:03Z"))
+	require.Empty(t, ruleLogs(t, lc.Fixture))
 
 	// The last date approved but not finalized is still read.
 	lc = newChain(t)
 	lc.run(t, at(t, "2026-11-15T01:00:02Z"), at(t, "2026-11-18T00:00:03Z"), time.Hour, nil)
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
 	lc.Rules.Before = historyDropped
-	err := lc.restartLiveAt(t, "2026-11-18T00:00:04Z")
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
-	require.ErrorContains(t, err, `distribution type "network" on its first date not yet finalized, 2026-11-14`)
+	lc.Logs.Reset()
+	require.NoError(t, lc.restartLiveAt(t, "2026-11-18T00:00:04Z"))
+	logs := ruleLogs(t, lc.Fixture)
+	require.Len(t, logs, 1)
+	require.Equal(t, "network", logs[0].DistributionType)
+	require.Equal(t, "2026-11-14", logs[0].Day)
 }
 
-// Limit rules whose Decimals panics refuse a start, at genesis import and at
-// a restart, with an error, and the queries answer with an error: none of
+// Limit rules whose Decimals panics refuse genesis import with an error, are
+// logged at a restart, and make the queries answer with an error: none of
 // them crashes.
 func TestLimitRulesDecimalsPanicAtStartupAndQueries(t *testing.T) {
 	lc := approvedLimitChain(t)
@@ -816,9 +831,12 @@ func TestLimitRulesDecimalsPanicAtStartupAndQueries(t *testing.T) {
 	require.False(t, res.Versions[0].LimitsSupported)
 	require.Equal(t, types.LimitReasonPanic, res.Versions[0].LimitsReason)
 
-	err = lc.restartLiveAt(t, "2026-11-18T00:00:04Z")
-	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
-	require.ErrorContains(t, err, "the limit rules panicked when asked for their decimals")
+	lc.Logs.Reset()
+	require.NoError(t, lc.restartLiveAt(t, "2026-11-18T00:00:04Z"))
+	logs := ruleLogs(t, lc.Fixture)
+	require.NotEmpty(t, logs)
+	require.Equal(t, "decimals", logs[0].Reason)
+	require.Contains(t, logs[0].Detail, "the limit rules panicked when asked for their decimals")
 
 	f := keepertest.NewFixture(t)
 	f.Rules.Override = panickyDecimals{workingCopy(lc)}
@@ -868,4 +886,193 @@ func TestLimitDetailFromRuleTextBounded(t *testing.T) {
 	detail := attr(t, unavailable[0], types.AttributeKeyDetail)
 	require.NotEmpty(t, detail)
 	require.LessOrEqual(t, len(detail), types.MaxLimitDetailBytes)
+}
+
+// ruleLog is one error-level line the keeper logged about the limit rules.
+type ruleLog struct {
+	Level            string `json:"level"`
+	Message          string `json:"message"`
+	DistributionType string `json:"distribution_type"`
+	Day              string `json:"day"`
+	Reason           string `json:"reason"`
+	Detail           string `json:"detail"`
+}
+
+// ruleLogs are the error-level lines about the limit rules logged since
+// f.Logs was last reset.
+func ruleLogs(t *testing.T, f *keepertest.Fixture) []ruleLog {
+	t.Helper()
+	var out []ruleLog
+	for _, line := range strings.Split(f.Logs.String(), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var l ruleLog
+		require.NoError(t, json.Unmarshal([]byte(line), &l), line)
+		if l.Level == "error" && strings.Contains(l.Message, "limit rules") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// badRuleCase is limit rules that fail on the first date not yet finalized,
+// as genesis import refuses them and a restart logs them. set installs them
+// on the chain; types are the types whose limits fail; decimals says the
+// decimals check fails too.
+type badRuleCase struct {
+	set      func(lc *liveChain)
+	types    []string
+	decimals bool
+	// genesisErr is the error genesis import gives, with want in it.
+	genesisErr error
+	want       string
+}
+
+func badRuleCases(t *testing.T) map[string]badRuleCase {
+	onlyNetwork := func(err error, panics bool) func(lc *liveChain) {
+		return func(lc *liveChain) {
+			lc.Rules.Before = func(_ context.Context, id string, _ uint32, _ types.AlgorithmVersion) error {
+				if id != "network" {
+					return nil
+				}
+				if panics {
+					panic("rules broken")
+				}
+				return err
+			}
+		}
+	}
+	return map[string]badRuleCase{
+		"error": {onlyNetwork(errors.New("rules broken"), false), []string{"network"}, false,
+			types.ErrInvalidTypeConfig, `the limit rules do not cover distribution type "network"`},
+		"panic": {onlyNetwork(nil, true), []string{"network"}, false,
+			types.ErrInvalidTypeConfig, `the limit rules do not cover distribution type "network"`},
+		"other decimals": {func(lc *liveChain) {
+			c := workingCopy(lc)
+			c.BaseDecimals = 6
+			lc.Rules.Override = c
+		}, []string{"network", "staking"}, true, types.ErrInvalidLimitRule, mismatch(6, 18)},
+		"Decimals panics": {func(lc *liveChain) { lc.Rules.Override = panickyDecimals{workingCopy(lc)} },
+			[]string{"network", "staking"}, true, types.ErrInvalidLimitRule, "the limit rules panicked when asked for their decimals"},
+		"another type's reward type": {func(lc *liveChain) {
+			lc.Rules.Types["network"] = []limits.Rule{fixedRule(units(10),
+				types.RewardTypeLimit{ID: "g", Share: math.LegacyOneDec(), RewardTypes: []string{"staking.standard"}})}
+		}, []string{"network"}, false, types.ErrInvalidTypeConfig, `names "staking.standard", which is not a reward type of "network"`},
+	}
+}
+
+// goodRules undoes every badRuleCase.
+func goodRules(lc *liveChain) {
+	lc.Rules.Before, lc.Rules.Override = nil, nil
+	lc.Rules.Types["network"] = []limits.Rule{fixedRule(units(10))}
+}
+
+// restartCached runs, in a cache that is dropped, the first block of a node
+// restarted at when, and returns its context and error.
+func (lc *liveChain) restartCached(t *testing.T, when string) (sdk.Context, error) {
+	t.Helper()
+	lc.SetTypes(lc.Types...)
+	lc.ms = newMsgServer(lc.Fixture)
+	ctx, _ := lc.Ctx.WithBlockHeight(lc.height + 1).WithBlockTime(at(t, when)).WithEventManager(sdk.NewEventManager()).CacheContext()
+	return ctx, lc.Keeper.BeginBlock(ctx)
+}
+
+// A chain that has been running restarts with limit rules that fail on a
+// type's first date not yet finalized. The first block after the restart
+// returns no error and does exactly what it does after a restart with good
+// rules: the same events and the same state. The failure is logged once,
+// naming the type, the date and the reason, and not again in later blocks.
+// Votes for the type fail; other types are unaffected. After a second
+// restart with good rules the date moves on to approval.
+func TestLimitRulesLoggedAtRestart(t *testing.T) {
+	for name, c := range badRuleCases(t) {
+		t.Run(name, func(t *testing.T) {
+			lc := limitChain(t, 10)
+			lc.blockAtString(t, "2026-11-15T00:00:02Z")
+			lc.noVotes = true
+			const restartAt = "2026-11-15T00:30:00Z"
+
+			goodCtx, err := lc.restartCached(t, restartAt)
+			require.NoError(t, err)
+			require.Empty(t, ruleLogs(t, lc.Fixture))
+
+			c.set(lc)
+			badCtx, err := lc.restartCached(t, restartAt)
+			require.NoError(t, err)
+			require.Equal(t, goodCtx.EventManager().Events(), badCtx.EventManager().Events(), "the same events")
+			goodState, err := lc.Keeper.ExportGenesis(goodCtx)
+			require.NoError(t, err)
+			badState, err := lc.Keeper.ExportGenesis(badCtx)
+			require.NoError(t, err)
+			require.Equal(t, goodState, badState, "the same state")
+
+			logs := ruleLogs(t, lc.Fixture)
+			var typesLogged []string
+			decimalsLogged := 0
+			for _, l := range logs {
+				if l.DistributionType == "" {
+					decimalsLogged++
+					require.Equal(t, "decimals", l.Reason)
+					require.NotEmpty(t, l.Detail)
+					continue
+				}
+				typesLogged = append(typesLogged, l.DistributionType)
+				require.Equal(t, "2026-11-14", l.Day)
+				require.Contains(t, []string{types.LimitReasonError, types.LimitReasonPanic}, l.Reason)
+				require.Contains(t, l.Message, "votes fail")
+			}
+			require.ElementsMatch(t, c.types, typesLogged, "each failing type once")
+			if c.decimals {
+				require.Equal(t, 1, decimalsLogged)
+			} else {
+				require.Zero(t, decimalsLogged)
+			}
+
+			// The restarted node goes on: later blocks log nothing more.
+			lc.Logs.Reset()
+			lc.blockAtString(t, "2026-11-15T00:30:00Z")
+			lc.blockAtString(t, "2026-11-15T01:00:00Z")
+			require.Empty(t, ruleLogs(t, lc.Fixture), "logged once per process start")
+
+			_, err = lc.voteFor(t, lc.Ctx, lc.voters[0], "2026-11-14", "other", totalsOf(6, 3)...)
+			require.ErrorIs(t, err, types.ErrLimitUnavailable)
+			q := queryServer(lc.Fixture)
+			if len(c.types) == 1 {
+				_, err = q.Limits(lc.Ctx, &types.QueryLimitsRequest{DistributionType: "staking", Day: "2026-11-14"})
+				require.NoError(t, err, "other types are unaffected")
+			}
+
+			// Good rules again, at a second restart: the date is approved.
+			goodRules(lc)
+			_, err = lc.restartCached(t, "2026-11-15T01:30:00Z")
+			require.NoError(t, err)
+			lc.run(t, at(t, "2026-11-15T02:00:00Z"), at(t, "2026-11-18T00:00:03Z"), time.Hour, nil)
+			require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
+		})
+	}
+}
+
+// The same rules refuse at genesis import, with the errors they give there.
+func TestLimitRulesRefusedAtGenesis(t *testing.T) {
+	for name, c := range badRuleCases(t) {
+		t.Run(name, func(t *testing.T) {
+			lc := limitChain(t, 10)
+			lc.blockAtString(t, "2026-11-15T00:00:02Z")
+			gs, err := lc.Keeper.ExportGenesis(lc.Ctx)
+			require.NoError(t, err)
+			c.set(lc)
+			f := keepertest.NewFixture(t)
+			f.Rules.BaseDecimals = lc.Rules.BaseDecimals
+			f.Rules.Types = lc.Rules.Types
+			f.Rules.Before, f.Rules.Override = lc.Rules.Before, lc.Rules.Override
+			f.SetTypes(lc.Types...)
+			f.Ctx = f.Ctx.WithChainID(voteChain)
+			f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
+			err = f.Keeper.InitGenesis(f.Ctx, gs)
+			require.ErrorIs(t, err, c.genesisErr)
+			require.ErrorContains(t, err, c.want)
+			require.Empty(t, ruleLogs(t, f), "refused, not logged")
+		})
+	}
 }

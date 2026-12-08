@@ -358,7 +358,7 @@ support it.
 ### Check the network in its own tests
 
 `limits.CheckNetwork` catches, before release, what the module would refuse
-at start-up or meet only on a later date, where it would fail votes and hold
+at genesis import, log at a restart, or meet only on a later date, where it would fail votes and hold
 back approval and finalization until an upgrade fixed the rules. It reports
 every problem, not just the first:
 
@@ -473,21 +473,38 @@ when:
   process start, decoding each record; 2,000 voted roots take about 2.3 ms
   in the keeper's benchmark (`BenchmarkStartupRewardTypeWalk`, in-memory
   store). It is the rule genesis validation applies to voted roots, so a
-  chain that starts can export, and the export imports;
-- the limit rules' `Decimals()` differ from `base_decimals`, when a type is
-  defined (`ErrInvalidLimitRule`);
-- the limit rules' `Decimals()` panics (`ErrInvalidLimitRule`);
+  chain that starts can export, and the export imports.
+
+Two checks on the network's limit rules refuse **only at `InitGenesis`**,
+and at the first block after a restart are **only logged**:
+
+- the limit rules' `Decimals()` differ from `base_decimals`, or panic, when
+  a type is defined (`ErrInvalidLimitRule`);
 - for a type: its limits cannot be read on its first date not yet
   finalized (the day after its `last_finalized_day`, or its first date in
   code when it has no state record yet) for any reason but two, which pass:
   no algorithm version covers the date yet, and the rules answer
   `ErrUnsupportedAlgorithmVersion`. An error, a panic, or an answer the
   module cannot use, such as reward-type limits naming reward types that
-  are not the type's own, refuses (`ErrInvalidTypeConfig`). A type whose
+  are not the type's own, fails (`ErrInvalidTypeConfig`). A type whose
   last date is before that date is skipped. Nothing reads a finalized
   date's limits again, so a network may drop finalized dates from its rules
   in an upgrade; the date checked is the next one to be voted, approved and
   finalized.
+
+Every node imports a genesis in the same block, so a refusal there stops
+them all together, before the chain has run. After that, rules that fail
+must not stop a node or the chain: only a restarted node runs the start-up
+checks, and refusing would leave it stopped while the others carry on. A
+restarted node therefore logs each failure once, at error level, with the
+type, the date, the reason and the bounded detail, and goes on. It writes
+no state and emits no event for it, so it stays in step with nodes that did
+not restart. The chain meets the same failure where every node does, in the
+blocks and votes that read the limits (see [Limit rules](#limit-rules)):
+votes for the type fail, and its tallies and finalizations wait until an
+upgrade fixes the rules. A failed store read is not a rule failure and still
+fails the block. `ReplaceEarlierModule`, which runs `InitGenesis` in an
+upgrade block, refuses as genesis import does.
 
 An algorithm version whose tree format this build does not support does not
 stop a node: votes and claims under it fail with
@@ -1559,7 +1576,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1106 | `ErrAlreadyTrusted` | Adding a trusted member who is one. |
 | 1107 | `ErrNotTrusted` | Removing an account that is not one. |
 | 1108 | `ErrUnknownDistributionType` | A type id is malformed or not in code. |
-| 1109 | `ErrInvalidTypeConfig` | Type definitions are invalid; start-up checks on types, and on the reward types stored summaries name; a date with no snapshot; types without limit rules; limit rules that fail on a type's first date not yet finalized at start-up for any reason but an unsupported version. |
+| 1109 | `ErrInvalidTypeConfig` | Type definitions are invalid; start-up checks on types, and on the reward types stored summaries name; a date with no snapshot; types without limit rules; limit rules that fail on a type's first date not yet finalized at genesis import for any reason but an unsupported version (a restart logs it). |
 | 1110 | `ErrUnknownRewardType` | A reward type is malformed, not the type's, or past its last date. |
 | 1111 | `ErrAlgorithmVersionExists` | A new version is not above every existing one. |
 | 1112 | `ErrAlgorithmVersionNotFound` | A version does not exist. |
@@ -1997,12 +2014,6 @@ are never pruned. Pruning emits no event, and runs a little each block.
 - **A failing limit rule halts only the dates it fails for**: their tally
   tries again every `approval.tally_interval` and their finalization is
   checked again every block, at the cost of one rule call each time.
-- **A node that restarts checks the limits again.** The start-up check runs
-  when a node starts. If the rules begin to fail for a type's first date
-  not yet finalized while the chain is running, for any reason but an
-  unsupported version, running nodes carry on and wait as described under
-  [Limit rules](#limit-rules), but a node that restarts refuses to start
-  until the rules are fixed.
 - **A version no limit rule supports** registers and takes effect; votes on
   its dates fail with `ErrUnsupportedAlgorithmVersion` until an upgrade adds
   it. `supported-algorithm-versions` shows it ahead of time.

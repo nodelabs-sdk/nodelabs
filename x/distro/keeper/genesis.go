@@ -129,7 +129,7 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := k.initChallenges(ctx, gs); err != nil {
 		return err
 	}
-	if err := k.runStartupChecks(ctx); err != nil {
+	if err := k.runStartupChecks(ctx, true); err != nil {
 		return err
 	}
 	return k.addTypeStates(ctx)

@@ -2,6 +2,7 @@
 package keeper
 
 import (
+	"bytes"
 	"context"
 	"testing"
 
@@ -54,6 +55,8 @@ type Fixture struct {
 	// FeeExempt is the fee-exemption gate the keeper is given: by default
 	// it exempts the required messages, so the start-up checks pass.
 	FeeExempt types.FeeExemptChecker
+	// Logs holds what the keeper logs, as JSON lines.
+	Logs *bytes.Buffer
 
 	key        *storetypes.KVStoreKey
 	limitRules types.LimitRules
@@ -124,7 +127,7 @@ func (f *Fixture) build() keeper.Keeper {
 	if f.noLicense {
 		license = nil
 	}
-	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewNopLogger(), f.Authority, f.Config, f.Types,
+	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewLogger(f.Logs, log.OutputJSONOption()), f.Authority, f.Config, f.Types,
 		f.limitRules, f.Network, license, f.Staking, bonds)
 	if f.FeeExempt != nil {
 		k.SetFeeExemptChecker(f.FeeExempt)
@@ -266,7 +269,7 @@ func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
 	f := &Fixture{
 		Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms, Network: network, License: license, Staking: staking,
 		Bank: bank, Accounts: NewAccounts(bank), Pool: &Pool{bank: bank},
-		Config: TestConfig(), FeeExempt: RequiredFeeExempt(), key: key, limitRules: rules,
+		Config: TestConfig(), FeeExempt: RequiredFeeExempt(), Logs: new(bytes.Buffer), key: key, limitRules: rules,
 	}
 	f.Keeper = f.build()
 	return f

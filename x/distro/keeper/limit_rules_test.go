@@ -28,9 +28,9 @@ func decimalsGenesis(t *testing.T, f *keepertest.Fixture, stored, precision uint
 	return gs
 }
 
-// The rules report the decimals they are written in, and the node refuses
-// to start unless they equal the stored base_decimals: at genesis import and
-// at the first block after a start that adds a type. Rules for 18 decimals
+// The rules report the decimals they are written in, and genesis import
+// refuses them unless they equal the stored base_decimals; the first block
+// after a start that adds a type logs the mismatch and goes on. Rules for 18 decimals
 // on a chain of 6 would give allocations 10^12 too large; rules for 6 on a
 // chain of 18 are caught by truncation only when a figure is not round; and
 // rules for 19 on a chain of 18 pass truncation always.
@@ -54,15 +54,18 @@ func TestLimitRulesDecimalsMustMatch(t *testing.T) {
 		require.ErrorContains(t, err, want)
 
 		// A type added in code to a chain that imported none: the first
-		// block after the start refuses it.
+		// block after the start logs the mismatch and runs.
 		f = keepertest.NewFixture(t)
 		f.Rules.BaseDecimals = c.rules
 		require.NoError(t, f.Keeper.InitGenesis(f.Ctx, decimalsGenesis(t, f, c.stored, c.precision, false)), "no type, so the rules are not asked")
 		f.Ctx = block(t, f, 1, at(t, "2026-11-14T10:00:00Z"))
 		f.SetTypes(addedType)
-		err = f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(2).WithBlockTime(at(t, "2026-11-14T10:00:05Z")))
-		require.ErrorIs(t, err, types.ErrInvalidLimitRule)
-		require.ErrorContains(t, err, want)
+		f.Logs.Reset()
+		require.NoError(t, f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(2).WithBlockTime(at(t, "2026-11-14T10:00:05Z"))))
+		logs := ruleLogs(t, f)
+		require.NotEmpty(t, logs)
+		require.Equal(t, "decimals", logs[0].Reason)
+		require.Contains(t, logs[0].Detail, want)
 
 		// Equal decimals are accepted both ways.
 		f = keepertest.NewFixture(t)
@@ -80,8 +83,8 @@ func TestLimitRulesDecimalsMustMatch(t *testing.T) {
 // Rules changed under a running chain, by a software upgrade, to other
 // decimals: the chain carries on and creates its dates, since nothing is
 // asked of the rules at creation, but every read of the limits fails with
-// ErrLimitUnavailable and the clear message, until the next start refuses
-// the rules.
+// ErrLimitUnavailable and the clear message. A restart logs the mismatch and
+// carries on.
 func TestLimitRulesDecimalsChangedLater(t *testing.T) {
 	f := lifecycle(t)
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
@@ -99,11 +102,14 @@ func TestLimitRulesDecimalsChangedLater(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, types.LimitReasonError, le.Reason)
 
-	// A restart refuses them.
+	// A restart logs them and carries on.
 	f.SetTypes(f.Types...)
-	err = f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(13).WithBlockTime(at(t, "2026-11-16T00:00:06Z")))
-	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
-	require.ErrorContains(t, err, mismatch(6, 18))
+	f.Logs.Reset()
+	require.NoError(t, f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(13).WithBlockTime(at(t, "2026-11-16T00:00:06Z"))))
+	logs := ruleLogs(t, f)
+	require.NotEmpty(t, logs)
+	require.Equal(t, "decimals", logs[0].Reason)
+	require.Contains(t, logs[0].Detail, mismatch(6, 18))
 }
 
 func mismatch(rules, stored uint32) string {
@@ -135,10 +141,10 @@ func (r *misbehavingRules) RewardTypeLimits(context.Context, string, uint32, typ
 	return l, nil
 }
 
-// Whatever an app's rules return, the start-up checks refuse an answer the
-// module cannot use on a type's first date, and once the chain runs, the
-// same answer makes the limits unavailable (ErrLimitUnavailable, reason
-// error) without stopping a block.
+// Whatever an app's rules return, genesis import refuses an answer the
+// module cannot use on a type's first date, a restart logs it, and once the
+// chain runs, the same answer makes the limits unavailable
+// (ErrLimitUnavailable, reason error) without stopping a block.
 func TestMisbehavingLimitRules(t *testing.T) {
 	good := math.NewIntWithDecimal(1000, 18)
 	half := math.LegacyMustNewDecFromStr("0.5")
@@ -187,12 +193,23 @@ func TestMisbehavingLimitRules(t *testing.T) {
 			{Id: "network.a", ClaimRule: noneRule()}, {Id: "network.b", ClaimRule: noneRule()}}}
 		staking := types.DistributionType{Id: "staking", StartDay: day(t, "2026-11-14"), RewardTypes: []types.RewardType{
 			{Id: "staking.a", ClaimRule: noneRule()}}}
-		// The start-up checks refuse it.
+		// Genesis import refuses it.
 		rules := &misbehavingRules{bad: bad}
-		f := configuredWith(t, keepertest.NewFixtureWithRules(t, rules))
+		f := keepertest.NewFixtureWithRules(t, rules)
 		f.SetTypes(network, staking)
-		err := f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(101).WithBlockTime(at(t, "2026-11-14T11:00:00Z")))
-		requireRegistered(t, err, types.ErrInvalidTypeConfig)
+		gs := types.DefaultGenesis()
+		gs.Params = validParams()
+		gs.EmissionSettings.BaseDecimals = 18
+		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: 8, EffectiveDay: day(t, "2026-11-01"), FormatVersion: 1}}
+		requireRegistered(t, f.Keeper.InitGenesis(f.Ctx, gs), types.ErrInvalidTypeConfig)
+
+		// A restart that adds the types logs it, and the block runs.
+		f = configuredWith(t, keepertest.NewFixtureWithRules(t, rules))
+		f.SetTypes(network, staking)
+		f.Logs.Reset()
+		require.NoError(t, f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(101).WithBlockTime(at(t, "2026-11-14T11:00:00Z"))), name)
+		require.NotEmpty(t, ruleLogs(t, f), name)
+		var err error
 
 		// Added while the rules were good, then changed: the next block
 		// runs, and the limits are unavailable.

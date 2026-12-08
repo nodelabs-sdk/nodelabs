@@ -32,11 +32,16 @@ import (
 // ErrUnsupportedAlgorithmVersion, which the module reports apart from other
 // failures, so operators can tell they are waiting for an upgrade.
 //
-// When a node starts, and at genesis import, the module reads each type's
-// limits on its first date not yet finalized, and refuses to start if they
-// fail for any reason but an unsupported version or no version covering
-// that date. It does not read finalized dates: nothing reads their limits
-// again, so the rules may drop them in an upgrade.
+// At genesis import, and at the first block after a node starts, the module
+// checks Decimals and reads each type's limits on its first date not yet
+// finalized; an unsupported version or no version covering that date
+// passes. Any other failure refuses only at genesis import, where every
+// node stops together before the chain has run. At a restart it is logged
+// and the node goes on, writing no state and emitting no event, since only
+// that node runs the check and refusing would stop it alone while the chain
+// carries on; the chain meets the failure where every node does, in votes,
+// tallies and finalizations. Finalized dates are not read: nothing reads
+// their limits again, so the rules may drop them in an upgrade.
 type LimitRules interface {
 	// Decimals returns the number of decimals of the base unit the rules'
 	// amounts are written in. The module requires it to equal its emission
