@@ -20,7 +20,8 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // Query is the distro module's query service: params, the coded
 // configuration, trusted members, access, emission settings, the
 // distribution and reward types defined in code with each type's state,
-// algorithm versions, snapshots, distributions, allocations, voting agents,
+// algorithm versions and whether this code supports them, snapshots,
+// distributions, the limits the network's code gives a date, voting agents,
 // votes, root summaries, vote allowances, root tallies, round records,
 // challenges, claim status and wallet holds. Every day in a request is a YYYY-MM-DD date; records
 // in a response hold Unix day numbers (P-8).
@@ -117,10 +118,19 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/active_algorithm_version/{day}";
   }
 
-  // Allocation queries an existing distribution's stored allocation, or what
-  // a future day would get from the network's limit rules (D-63).
-  rpc Allocation(QueryAllocationRequest) returns (QueryAllocationResponse) {
-    option (google.api.http).get = "/nodelabs/distro/allocation/{distribution_type}/{day}";
+  // SupportedAlgorithmVersions queries, for each registered algorithm
+  // version, whether the running code supports its tree format version
+  // (D-151) and whether the network's limit rules support it (D-150).
+  rpc SupportedAlgorithmVersions(QuerySupportedAlgorithmVersionsRequest) returns (QuerySupportedAlgorithmVersionsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/supported_algorithm_versions";
+  }
+
+  // Limits queries the limits the network's code gives a type's date now:
+  // the maximum and each reward-type group (D-148). Nothing about them is
+  // stored. It fails with ErrUnsupportedAlgorithmVersion or
+  // ErrLimitUnavailable when they cannot be read (D-150).
+  rpc Limits(QueryLimitsRequest) returns (QueryLimitsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/limits/{distribution_type}/{day}";
   }
 
   // Snapshot queries one day's snapshot record (D-5).
@@ -472,29 +482,100 @@ message QueryActiveAlgorithmVersionResponse {
   AlgorithmVersion algorithm_version = 1 [(gogoproto.nullable) = false];
 }
 
-// QueryAllocationRequest is the request type for Query/Allocation.
-message QueryAllocationRequest {
+// QuerySupportedAlgorithmVersionsRequest is the request type for
+// Query/SupportedAlgorithmVersions.
+message QuerySupportedAlgorithmVersionsRequest {
+  // pagination is the page request, over the versions.
+  cosmos.base.query.v1beta1.PageRequest pagination = 1;
+}
+
+// QuerySupportedAlgorithmVersionsResponse is the response type for
+// Query/SupportedAlgorithmVersions.
+message QuerySupportedAlgorithmVersionsResponse {
+  // versions are the registered versions, in version order.
+  repeated AlgorithmVersionSupport versions = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// AlgorithmVersionSupport says whether the running code supports one
+// registered algorithm version.
+message AlgorithmVersionSupport {
+  // algorithm_version is the registered record.
+  AlgorithmVersion algorithm_version = 1 [(gogoproto.nullable) = false];
+  // format_supported is whether this code builds and checks trees of the
+  // version's tree format version. While it is false, votes and claims for
+  // its dates fail with ErrUnsupportedFormatVersion (D-151).
+  bool format_supported = 2;
+  // limits_supported is whether the network's limit rules give limits for
+  // the version. They are read, as a vote reads them, for each
+  // distribution type on the first date the type has under the version; a
+  // type with no date under it is skipped, and a version no type has a
+  // date under is reported as supported.
+  bool limits_supported = 3;
+  // limits_reason is empty when limits_supported is true, and otherwise
+  // why the first type that failed could not be read: unsupported_version,
+  // error or panic (D-150).
+  string limits_reason = 4;
+  // limits_detail is the version number for unsupported_version, the
+  // error's message for error, and empty for panic.
+  string limits_detail = 5;
+  // limits_distribution_type and limits_day are the type and date whose
+  // read failed, when limits_supported is false.
+  string limits_distribution_type = 6;
+  // limits_day is a YYYY-MM-DD date.
+  string limits_day = 7;
+}
+
+// QueryLimitsRequest is the request type for Query/Limits.
+message QueryLimitsRequest {
   // distribution_type is the type.
   string distribution_type = 1;
   // day is the date, YYYY-MM-DD.
   string day = 2;
 }
 
-// QueryAllocationResponse is the response type for Query/Allocation.
-message QueryAllocationResponse {
-  // allocation is the limit, in base units.
+// QueryLimitsResponse is the response type for Query/Limits: the limits the
+// network's code gives the date now. The date need not have a distribution
+// yet.
+message QueryLimitsResponse {
+  // allocation is the maximum, in base units, already truncated to the
+  // algorithm version's precision.
   string allocation = 1 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];
-  // reward_type_limits are the reward-type limits within it.
+  // reward_type_limits are the reward-type groups within it.
   repeated RewardTypeLimitAmount reward_type_limits = 2 [(gogoproto.nullable) = false];
-  // prospective is true when no distribution exists yet and the figures are
-  // what the day would get from the network's limit rules and types
-  // today. They can still change before the day's distribution is created.
-  bool prospective = 3;
+  // algorithm_version is the version in effect for the date, which the
+  // limits were read for (D-149).
+  uint32 algorithm_version = 3;
+}
+
+// RewardTypeLimitAmount is one of the network's reward-type limits for a
+// date, as the module reads it (D-148): its share of the allocation and the
+// amount, trunc_p(allocation x share). It is never stored.
+message RewardTypeLimitAmount {
+  // id is the limit's id in the network's rules.
+  string id = 1;
+  // share is the fraction of the allocation, in (0, 1].
+  string share = 2 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // reward_types are the reward types whose summary totals it caps together.
+  repeated string reward_types = 3;
+  // amount is the limit, in base units.
+  string amount = 4 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
 }
 
 // QuerySnapshotRequest is the request type for Query/Snapshot.

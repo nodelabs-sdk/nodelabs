@@ -80,8 +80,8 @@ type MsgClient interface {
 	// RegisterAlgorithmVersion records an algorithm version: a number above
 	// every registered one, an effective date on or after the date of the
 	// block and after the previous version's, a precision and a tree format
-	// version the code supports (D-82, D-83, D-147). Signer must be the module
-	// authority.
+	// version of at least 1, which the running code need not support yet
+	// (D-82, D-83, D-151). Signer must be the module authority.
 	RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error)
 	// UpdateAlgorithmVersion changes the effective date, precision and tree
 	// format version of a version that has not taken effect: its effective
@@ -486,8 +486,8 @@ type MsgServer interface {
 	// RegisterAlgorithmVersion records an algorithm version: a number above
 	// every registered one, an effective date on or after the date of the
 	// block and after the previous version's, a precision and a tree format
-	// version the code supports (D-82, D-83, D-147). Signer must be the module
-	// authority.
+	// version of at least 1, which the running code need not support yet
+	// (D-82, D-83, D-151). Signer must be the module authority.
 	RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error)
 	// UpdateAlgorithmVersion changes the effective date, precision and tree
 	// format version of a version that has not taken effect: its effective

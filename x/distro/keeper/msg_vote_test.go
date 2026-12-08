@@ -371,9 +371,9 @@ func TestVoteRules(t *testing.T) {
 			types.RewardTypeAmount{RewardType: "staking.standard", Amount: standard}, types.RewardTypeAmount{RewardType: "staking.extended", Amount: extended})
 		return votetest.Seal(m, voteChain, 1)
 	}
-	stakingAlloc := distributionOf(t, vf.Fixture, "staking", voteDate).Allocation
+	stakingAlloc := allocationNow(t, vf.Fixture, "staking", voteDate)
 	half := stakingAlloc.QuoRaw(2)
-	networkAlloc := distributionOf(t, vf.Fixture, "network", voteDate).Allocation
+	networkAlloc := allocationNow(t, vf.Fixture, "network", voteDate)
 
 	resealed := func(edit func(m *types.MsgVote)) *types.MsgVote {
 		m := votetest.New(a.agent, "network", voteDate, 1, 1, voteSnapshot, "r",

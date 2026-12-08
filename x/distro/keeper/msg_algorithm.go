@@ -96,8 +96,10 @@ func versionAttributes(v types.AlgorithmVersion) []sdk.Attribute {
 // version (ErrAlgorithmVersionExists), with an effective date on or after
 // the date of the block and after the previous version's
 // (ErrInvalidEffectiveDay), a precision of 0-18 that base_decimals can hold
-// (ErrInvalidPrecision) and a tree format version this code supports
-// (ErrUnsupportedFormatVersion).
+// (ErrInvalidPrecision) and a tree format version of at least 1
+// (ErrInvalidRequest). The running code need not support that format yet
+// (D-151): votes and claims under it fail with ErrUnsupportedFormatVersion
+// until an upgrade adds it.
 func (ms msgServer) RegisterAlgorithmVersion(ctx context.Context, msg *types.MsgRegisterAlgorithmVersion) (*types.MsgRegisterAlgorithmVersionResponse, error) {
 	if err := ms.requireAuthority(msg.Authority); err != nil {
 		return nil, err

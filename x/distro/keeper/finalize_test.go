@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
@@ -43,7 +45,7 @@ func setFinalization(t *testing.T, f *keepertest.Fixture, challengePeriod, minIn
 
 // approveByHand makes a VOTING date APPROVED as a tally would: its subtree
 // roots, which join to the approved root written in its round record, a
-// summary with rewards leaves and a total within its allocation, approved
+// summary with rewards leaves and a total within its limits, approved
 // at approved, with its challenge period ending at end.
 func approveByHand(t *testing.T, f *keepertest.Fixture, typ, date string, approved, end time.Time, rewards uint64) {
 	t.Helper()
@@ -257,6 +259,20 @@ func TestFinalizationBlockedReportedOnce(t *testing.T) {
 			repair:  func(t *testing.T, f *keepertest.Fixture) { setTotal(t, f, -1) },
 			reason:  types.BlockedAllocationExceeded,
 		},
+		"limit lowered under the total, then raised": {
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				f.Rules.Types["network"] = []limits.Rule{fixedRule(math.ZeroInt())}
+			},
+			repair: func(t *testing.T, f *keepertest.Fixture) {
+				f.Rules.Types["network"] = []limits.Rule{fixedRule(units(1))}
+			},
+			reason: types.BlockedAllocationExceeded,
+		},
+		"limits unavailable": {
+			breakIt: func(t *testing.T, f *keepertest.Fixture) { f.Rules.Before = failWith(errors.New("rules broken")) },
+			repair:  func(t *testing.T, f *keepertest.Fixture) { f.Rules.Before = nil },
+			reason:  types.BlockedLimitUnavailable,
+		},
 		"both": {
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				setApprovedRoot(t, f, votetest.Word("other"))
@@ -332,14 +348,14 @@ func setApprovedRoot(t *testing.T, f *keepertest.Fixture, root []byte) {
 	require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, collections.Join3("network", d.Day, uint32(1)), r))
 }
 
-// setTotal sets network 2026-11-01's total to its allocation plus over when
-// over is positive, else to 200.
+// setTotal sets network 2026-11-01's total to its allocation, read now,
+// plus over when over is positive, else to 200.
 func setTotal(t *testing.T, f *keepertest.Fixture, over int64) {
 	t.Helper()
 	d := distributionOf(t, f, "network", "2026-11-01")
 	d.Summary.RewardTotal = math.NewInt(200)
 	if over > 0 {
-		d.Summary.RewardTotal = d.Allocation.AddRaw(over)
+		d.Summary.RewardTotal = allocationNow(t, f, "network", "2026-11-01").AddRaw(over)
 	}
 	setDistribution(t, f, d)
 }
@@ -681,10 +697,6 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 			"only an APPROVED one can be blocked"},
 		"approved date whose roots do not join": {func(gs *types.GenesisState) { dist(gs, "2026-11-16").RewardsRoot = votetest.Word("other") },
 			"the join of summary_root and rewards_root is not the round's approved root"},
-		"finalized date over its allocation": {func(gs *types.GenesisState) {
-			d := dist(gs, "2026-11-14")
-			d.Summary.RewardTotal = d.Allocation.AddRaw(1)
-		}, "the approved total is unset or over the allocation"},
 	} {
 		gs := cloneGenesis(t, tf.Fixture, base)
 		c.mutate(gs)
@@ -830,16 +842,6 @@ func TestBlockedDateExportsAndDoesNotImport(t *testing.T) {
 			want:   "the join of summary_root and rewards_root is not the round's approved root",
 			is:     types.ErrApprovedRootMismatch,
 		},
-		"total over the allocation": {
-			breakIt: func(t *testing.T, tf *tallyFixture) {
-				d := distributionOf(t, tf.Fixture, "network", "2026-11-16")
-				d.Summary.RewardTotal = d.Allocation.AddRaw(1)
-				setDistribution(t, tf.Fixture, d)
-			},
-			reason: types.BlockedAllocationExceeded,
-			want:   "the approved total is unset or over the allocation",
-			is:     types.ErrAllocationExceeded,
-		},
 		"round record unusable": {
 			breakIt: func(t *testing.T, tf *tallyFixture) {
 				require.NoError(t, tf.Keeper.DistributionRounds.Remove(tf.Ctx, collections.Join3("network", day(t, "2026-11-16"), uint32(1))))
@@ -884,7 +886,7 @@ func TestFinalizeTotalEqualToAllocation(t *testing.T) {
 	f := approvedChain(t, 0)
 	approveByHand(t, f, "network", "2026-11-01", at(t, "2026-11-10T00:00:05Z"), at(t, "2026-11-10T01:00:00Z"), 2)
 	d := distributionOf(t, f, "network", "2026-11-01")
-	d.Summary.RewardTotal = d.Allocation
+	d.Summary.RewardTotal = allocationNow(t, f, "network", "2026-11-01")
 	setDistribution(t, f, d)
 
 	ctx := block(t, f, 101, at(t, "2026-11-10T01:00:00Z"))

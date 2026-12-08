@@ -83,7 +83,9 @@ type claimDistGroup struct {
 //     record match their keys and its round (ErrRecordMismatch); it pays in
 //     the chain's denomination (ErrRewardDenomMismatch); its roots join to
 //     the approved root (ErrApprovedRootMismatch); its algorithm version
-//     names a supported tree format; every index is below R
+//     names a tree format this code supports (ErrUnsupportedFormatVersion,
+//     D-151), so no leaf is built for a format it does not know; every
+//     index is below R
 //     (ErrIndexOutOfRange);
 //  3. once per recipient: not on a wallet hold (recipientOnHold,
 //     ErrWalletOnHold), and one the bank sends to;
@@ -92,8 +94,9 @@ type claimDistGroup struct {
 //  5. each item's proof against its distribution's rewards root with
 //     total R (ErrInvalidProof);
 //  6. once per distribution: amount_claimed plus its items' total is within
-//     summary.reward_total, which is within the allocation
-//     (ErrClaimExceedsTotal);
+//     summary.reward_total (ErrClaimExceedsTotal). After finalization the
+//     approved total is the only limit: the limit rules are not asked
+//     (D-148), so a later change to them never stops a claim;
 //  7. each item's claim rule (claimRuleMet, ErrClaimRuleNotMet);
 //  8. once per message: the total keeps the module's mint within the
 //     supply cap when one is set (ErrSupplyCapExceeded), and the stored
@@ -220,9 +223,9 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 		}
 		after := claimed.Add(claimed, g.total)
 		total := g.d.Summary.RewardTotal
-		if total.IsNil() || after.Cmp(total.BigInt()) > 0 || total.GT(g.d.Allocation) {
-			return nil, types.ErrClaimExceedsTotal.Wrapf("%s: amount_claimed would be %s, the summary's total is %s and the allocation %s",
-				claimWhere(g.key), after, total, g.d.Allocation)
+		if total.IsNil() || after.Cmp(total.BigInt()) > 0 {
+			return nil, types.ErrClaimExceedsTotal.Wrapf("%s: amount_claimed would be %s, the summary's total is %s",
+				claimWhere(g.key), after, total)
 		}
 	}
 

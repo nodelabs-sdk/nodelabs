@@ -53,7 +53,8 @@ const (
 	// height and the one it replaced, previous_snapshot_height.
 	EventTypeSnapshotCorrected = "snapshot_corrected"
 	// EventTypeDistributionCreated is EventDistributionCreated, a block-level
-	// event: a new distribution, WAITING at round 0, with its allocation.
+	// event: a new distribution, WAITING at round 0. No limit is read or
+	// stored when a distribution is created (D-148).
 	EventTypeDistributionCreated = "distribution_created"
 	// EventTypeDistributionOpened is EventDistributionOpened, a block-level
 	// event: voting opened, with the new round and next_tally_time.
@@ -74,11 +75,14 @@ const (
 	// block-level event: the approved root with its summary values and its
 	// totals per group, the eligible totals, the number of roots, the top
 	// roots (the rest summed), the trusted set and who of it voted for the
-	// root, and the end of the challenge period (D-81).
+	// root, the end of the challenge period (D-81), and the limits the
+	// approving tally read (allocation, reward_type_limits and the
+	// algorithm_version they were read for; D-148).
 	EventTypeDistributionApproved = "distribution_approved"
 	// EventTypeDistributionFinalized is EventDistributionFinalized, a
 	// block-level event: an APPROVED date is finalized and its claims open,
-	// with its reward count and total.
+	// with its reward count and total and the limits it was checked against
+	// (D-148).
 	EventTypeDistributionFinalized = "distribution_finalized"
 	// EventTypeDistributionClosed is EventDistributionClosed: a date is
 	// CLOSED, with its reward count. A date with nothing to pay
@@ -95,10 +99,22 @@ const (
 	// check made at finalization (Technical reference 8.5). reason lists the
 	// checks that failed, separated by commas: round_record (its round's
 	// record is missing or under the wrong key), approved_root_mismatch (its
-	// subtree roots do not join to its round's approved root) and
-	// allocation_exceeded (its total is over its allocation). It is emitted
-	// once: the date's finalization_blocked flag records that it was (P-13).
+	// subtree roots do not join to its round's approved root),
+	// allocation_exceeded (its total, or a reward-type group's, is over the
+	// limits the network's code gives for the date now) and
+	// limit_unavailable (those limits cannot be read; limit_reason and
+	// limit_detail say why, as on EventLimitUnavailable). It carries the
+	// reward total and, when they were read, the limits. It is emitted once:
+	// the date's finalization_blocked flag records that it was (P-13). The
+	// date stays APPROVED and is checked again in later blocks (D-150).
 	EventTypeFinalizationBlocked = "finalization_blocked"
+	// EventTypeLimitUnavailable is EventLimitUnavailable, a block-level
+	// event: a tally found a root to approve but could not read the date's
+	// limits, so it approved nothing and tallies again after
+	// approval.tally_interval (D-150). reason is unsupported_version,
+	// error or panic, and detail the version number, the error's message,
+	// or empty for a panic.
+	EventTypeLimitUnavailable = "limit_unavailable"
 	// EventTypeChallengePeriodExtended is EventChallengePeriodExtended: a
 	// least time left was applied to a date and moved its challenge period's
 	// end later (D-50 to D-52). On an APPROVED date challenge_period_end_time
@@ -230,13 +246,30 @@ const (
 	// AttributeKeyPreviousSnapshotHeight is the height a correction
 	// replaced.
 	AttributeKeyPreviousSnapshotHeight = "previous_snapshot_height"
-	// AttributeKeyRound, AttributeKeyStatus, AttributeKeyNextTallyTime and
-	// AttributeKeyAllocation describe a distribution. Every event about a
-	// distribution carries its type, day and round.
+	// AttributeKeyRound, AttributeKeyStatus and AttributeKeyNextTallyTime
+	// describe a distribution. Every event about a distribution carries its
+	// type, day and round.
 	AttributeKeyRound         = "round"
 	AttributeKeyStatus        = "status"
 	AttributeKeyNextTallyTime = "next_tally_time"
-	AttributeKeyAllocation    = "allocation"
+	// AttributeKeyAllocation and AttributeKeyRewardTypeLimits are the limits
+	// read from the network's code (D-148): the maximum, and each
+	// reward-type group as id:amount separated by ";" (Limits). With them,
+	// algorithm_version is the version they were read for.
+	AttributeKeyAllocation       = "allocation"
+	AttributeKeyRewardTypeLimits = "reward_type_limits"
+	// AttributeKeyDetail is a limit failure's detail on limit_unavailable;
+	// AttributeKeyLimitReason and AttributeKeyLimitDetail are the same on
+	// finalization_blocked, whose reason attribute lists its checks.
+	AttributeKeyDetail      = "detail"
+	AttributeKeyLimitReason = "limit_reason"
+	AttributeKeyLimitDetail = "limit_detail"
+	// AttributeKeyLimitCheck is on tally_run: empty when the tally read no
+	// limits (no root met every group with the recorded snapshot height),
+	// else within, over or unavailable, for the root in limit_root. A root
+	// over the limits, or whose limits cannot be read, is not approved.
+	AttributeKeyLimitCheck = "limit_check"
+	AttributeKeyLimitRoot  = "limit_root"
 	// AttributeKeyRecord, AttributeKeyKey and AttributeKeyFields describe a
 	// record mismatch: the record's kind (vote, voted_root, round or
 	// distribution), the key it is stored under, and the fields that do not
@@ -368,4 +401,12 @@ const (
 	BlockedRoundRecord          = "round_record"
 	BlockedApprovedRootMismatch = "approved_root_mismatch"
 	BlockedAllocationExceeded   = "allocation_exceeded"
+	BlockedLimitUnavailable     = "limit_unavailable"
+)
+
+// The values of AttributeKeyLimitCheck on EventTypeTallyRun.
+const (
+	LimitCheckWithin      = "within"
+	LimitCheckOver        = "over"
+	LimitCheckUnavailable = "unavailable"
 )

@@ -5,8 +5,6 @@ import (
 	"strings"
 
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
-
-	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 )
 
 // MaxPrecision is the largest algorithm-version precision.
@@ -253,8 +251,11 @@ func validateClaimRule(id string, r ClaimRule, kinds map[string]AttributeKind) e
 }
 
 // ValidateAlgorithmVersion checks one version on its own: a version of at
-// least 1, precision 0-18 and a tree format version the code supports
-// (D-147).
+// least 1, precision 0-18 and a tree format version of at least 1. The
+// running code need not support the format version yet: registration,
+// genesis and the start-up checks accept it, and votes and claims for the
+// version's dates fail with ErrUnsupportedFormatVersion until an upgrade
+// adds it (D-151).
 func ValidateAlgorithmVersion(v AlgorithmVersion) error {
 	if v.Version == 0 {
 		return sdkerrors.ErrInvalidRequest.Wrap("algorithm version must be at least 1")
@@ -262,9 +263,8 @@ func ValidateAlgorithmVersion(v AlgorithmVersion) error {
 	if v.Precision > MaxPrecision {
 		return ErrInvalidPrecision.Wrapf("version %d precision %d outside 0-%d", v.Version, v.Precision, MaxPrecision)
 	}
-	if !merkle.IsSupportedFormat(v.FormatVersion) {
-		return ErrUnsupportedFormatVersion.Wrapf("version %d names tree format version %d; this build supports %v",
-			v.Version, v.FormatVersion, merkle.SupportedFormatVersions)
+	if v.FormatVersion == 0 {
+		return sdkerrors.ErrInvalidRequest.Wrapf("version %d: format_version must be at least 1", v.Version)
 	}
 	return nil
 }
@@ -303,7 +303,7 @@ func CheckVersionsCoverTypes(vs []AlgorithmVersion, types []DistributionType) er
 }
 
 // ValidatePrecisionFits rejects an algorithm version whose precision exceeds
-// base_decimals: every allocation for a day it covers would fail. No message
+// base_decimals: no allocation for a day it covers could be truncated to it. No message
 // can change base_decimals, so this is checked wherever a version enters
 // state: genesis and registration by message.
 func ValidatePrecisionFits(v AlgorithmVersion, es EmissionSettings) error {

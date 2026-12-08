@@ -43,8 +43,8 @@ tagged yet (see [Versioning](#versioning)).
   one vote per date. A vote is free of fees.
 - **Tally and approval.** At set times the module counts the votes by four
   voter groups (license holders, validators, trusted members and
-  stakeholders). The first root that meets every enabled group's threshold is
-  approved.
+  stakeholders). The first root that meets every enabled group's threshold,
+  and is within the date's limits read at that tally, is approved.
 - **Challenges.** Anyone who pays a bond can challenge a date from when voting
   opens until it is finalized. Accounts granted the right review and rule on
   challenges. An upheld challenge makes the date and the later voting or
@@ -59,7 +59,9 @@ tagged yet (see [Versioning](#versioning)).
   rewards wait until the hold is released.
 - **Emission limits** are code: each date's *allocation*, and optional limits
   within it, come from rules the network writes with the
-  [`limits`](limits) package. A supply cap is set at genesis.
+  [`limits`](limits) package. Nothing about them is stored: the module reads
+  a date's limits from the rules each time it checks them, until the date is
+  finalized. A supply cap is set at genesis.
 - **Ownership and access** follow the shared [`access`](../../access)
   library: an owner grants actions to accounts; nobody, the owner included,
   holds an action by default.
@@ -262,15 +264,52 @@ Makefile does from `DISTRO_START_DATE`).
 ```go
 type LimitRules interface {
     Decimals() uint32
-    Allocation(ctx context.Context, distributionType string, day uint32, precision uint32) (math.Int, error)
-    RewardTypeLimits(ctx context.Context, distributionType string, day uint32) ([]RewardTypeLimit, error)
+    Allocation(ctx context.Context, distributionType string, day uint32, version AlgorithmVersion) (math.Int, error)
+    RewardTypeLimits(ctx context.Context, distributionType string, day uint32, version AlgorithmVersion) ([]RewardTypeLimit, error)
 }
 ```
 
-The module asks for a date's figures once, when it creates the distribution,
-and stores them on it, so a later upgrade that changes the rules never changes
-a date already created. An error from the rules stops the chain at that
-block, so rules must be cheap and cover every date of every type.
+Nothing about the limits is stored. The module reads a date's limits from
+the rules each time it checks them: when a vote is cast, at the tally that
+would approve a root, and at finalization. A software upgrade that changes
+the rules therefore changes the limits of every date not yet finalized.
+After finalization the approved total is the only limit on claims, and the
+rules are not asked.
+
+`version` is the algorithm version in effect for the date. The rules may
+depend only on the type, the date and that version, and must not read or
+write state. The module calls them in a cached context that it never writes
+back, and recovers a panic, so they cannot change state or stop a block.
+Everything that touches what the rules supply runs under that recover: the
+calls themselves, `Decimals()`, the methods of an error they return
+(`Error`, `Is`, `Unwrap`), and the checks and arithmetic on their answer;
+only copies of the amounts, ids and shares leave it. A rule error or panic
+never halts the chain:
+
+- the rules return an error that `errors.Is` `ErrUnsupportedAlgorithmVersion`:
+  the reason is `unsupported_version`, with the version number;
+- any other error, or an answer the module cannot use (rules written for
+  other decimals than `base_decimals`, a nil or negative allocation, one not
+  truncated to the version's precision, reward-type limits outside the list
+  bounds or naming a reward type that is not the type's own), or no
+  algorithm version covering the date: the reason is `error`, with the
+  message, cut to 256 bytes on a UTF-8 boundary;
+- a panic: the reason is `panic`, with no message, so every node records
+  the same bytes.
+
+A vote then fails with `ErrUnsupportedAlgorithmVersion` or
+`ErrLimitUnavailable`. A tally approves nothing, emits `limit_unavailable`
+and tallies again after `approval.tally_interval`. A finalization emits
+`finalization_blocked` once and is checked again in later blocks. On a
+transaction's path, where the gas meter has a limit, an out-of-gas panic
+(`storetypes.ErrorOutOfGas`, `ErrorGasOverflow`) is not recovered: it is the
+transaction running out of the gas it paid for, and the SDK reports it as
+such. In a block, whose meter has no limit, it is recovered like any other
+panic.
+
+Code that never returns, or that exhausts memory, cannot be guarded: a
+recover does not reach it. That is why the rules must be simple arithmetic
+that reads no state.
 
 The [`limits`](limits) package builds an implementation, `limits.Rules`, from
 a decaying schedule:
@@ -281,8 +320,14 @@ n = floor((d − origin_day) / cycle_days)        (0 once n reaches 256)
 allocation = base, then each share applied in order, truncated after each
 ```
 
-`trunc_p` truncates to the precision of the algorithm version active for the
-date. This app's rules (`app/distro_limits.go`):
+`trunc_p` truncates to the precision of the algorithm version in effect for
+the date. `limits.Rules` gives limits for every algorithm version.
+`limits.Versioned` ties rules to versions: a map from version number to the
+rules for it, which answers a version with no entry with
+`ErrUnsupportedAlgorithmVersion`, a nil entry included; its `Validate`
+checks each entry and that all are written in the same decimals. This app's
+rules
+(`app/distro_limits.go`), plain `limits.Rules`:
 
 ```go
 var DistroLimitRules = limits.Rules{
@@ -305,19 +350,29 @@ var tscSchedule = limits.Schedule{
 
 `Decimals()` must equal the genesis emission setting `base_decimals`. A
 reward-type limit caps the sum of some reward types' totals at
-`trunc_p(allocation × share)`; its reward types must be the type's own.
+`trunc_p(allocation × share)`; its reward types must be the type's own. The
+`Limits` query reads a date's limits as a check would, and
+`SupportedAlgorithmVersions` says, for each version, whether the rules
+support it.
 
 ### Check the network in its own tests
 
 `limits.CheckNetwork` catches, before release, what the module would refuse
-at start-up or meet only on a later date. It reports every problem, not just
-the first:
+at start-up or meet only on a later date, where it would fail votes and hold
+back approval and finalization until an upgrade fixed the rules. It reports
+every problem, not just the first:
 
 ```go
 func TestDistroNetworkCheck(t *testing.T) {
     require.NoError(t, limits.CheckNetwork(DistroTypes(), DistroLimitRules, DistroGenesis()))
 }
 ```
+
+`CheckNetwork` takes a `limits.Rules`. A network using `limits.Versioned`
+runs it on each version's rules. Entries keyed under the wrong version
+numbers are not caught there or at start-up: `SupportedAlgorithmVersions`
+reports those versions with `limits_supported: false`, and votes on their
+dates fail with `ErrUnsupportedAlgorithmVersion`.
 
 It checks the types, the rules (including that types sharing a schedule
 never together exceed it), that every type has rules from its first date and
@@ -361,7 +416,7 @@ app's fee-exemption gate (see [`feeexempt`](../../feeexempt/README.md)):
 
 | List | Message | Measured gas / bytes | Published `MaxGas` / `MaxBytes` | Per tx |
 |---|---|---|---|---|
-| `RequiredFeeExemptMessages()` | `MsgVote` | 298,130 / 6,254 | 373,000 / 7,872 | 1 |
+| `RequiredFeeExemptMessages()` | `MsgVote` | 258,237 / 6,254 | 323,000 / 7,872 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,588 / 161 | 82,000 / 256 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,967 / 158 | 15,000 / 256 | 1 |
 
@@ -395,7 +450,7 @@ The app must also:
    group `MsgExec`).
 
 With this app's base figures (80,000 gas, 256 bytes), a zero-fee transaction
-with one vote may declare at most 80,000 + 373,000 = **453,000 gas** and be at
+with one vote may declare at most 80,000 + 323,000 = **403,000 gas** and be at
 most 256 + 7,872 = **8,128 bytes**, signature included. A vote that pays a fee
 has no such limit, and a paid transaction may carry several votes.
 
@@ -407,8 +462,6 @@ when:
 
 - the fee-exempt checker is not set, or does not exempt `MsgVote`
   (`ErrInvalidConfig`);
-- an algorithm version in state names a tree format this build does not
-  support (`ErrUnsupportedFormatVersion`);
 - a type with state is no longer in code, a type with distributions has a
   different first date, or a type's last date is before its newest
   distribution (`ErrInvalidTypeConfig`);
@@ -421,9 +474,24 @@ when:
   in the keeper's benchmark (`BenchmarkStartupRewardTypeWalk`, in-memory
   store). It is the rule genesis validation applies to voted roots, so a
   chain that starts can export, and the export imports;
-- for a type: the limit rules' `Decimals()` differ from `base_decimals`, no
-  algorithm version covers its first date, or the rules give it reward-type
-  limits naming reward types that are not its own (`ErrInvalidTypeConfig`).
+- the limit rules' `Decimals()` differ from `base_decimals`, when a type is
+  defined (`ErrInvalidLimitRule`);
+- the limit rules' `Decimals()` panics (`ErrInvalidLimitRule`);
+- for a type: its limits cannot be read on its first date not yet
+  finalized (the day after its `last_finalized_day`, or its first date in
+  code when it has no state record yet) for any reason but two, which pass:
+  no algorithm version covers the date yet, and the rules answer
+  `ErrUnsupportedAlgorithmVersion`. An error, a panic, or an answer the
+  module cannot use, such as reward-type limits naming reward types that
+  are not the type's own, refuses (`ErrInvalidTypeConfig`). A type whose
+  last date is before that date is skipped. Nothing reads a finalized
+  date's limits again, so a network may drop finalized dates from its rules
+  in an upgrade; the date checked is the next one to be voted, approved and
+  finalized.
+
+An algorithm version whose tree format this build does not support does not
+stop a node: votes and claims under it fail with
+`ErrUnsupportedFormatVersion` until an upgrade adds the format.
 
 Every block also gives each type in code a state record. A new type gets one
 (`distribution_type_added`); a type with no distributions whose first date
@@ -554,7 +622,7 @@ created after the date ends
 
 | Status | Meaning | Leaves it when |
 |---|---|---|
-| `DISTRIBUTION_STATUS_WAITING` | Created with its allocation, or reset. No round open. | The block step opens it, unless an earlier date of its type is `STALE`. |
+| `DISTRIBUTION_STATUS_WAITING` | Created, or reset. No round open. | The block step opens it, unless an earlier date of its type is `STALE`. |
 | `DISTRIBUTION_STATUS_VOTING` | Round open; agents vote. | A tally approves a root; or an uphold makes it `STALE`. |
 | `DISTRIBUTION_STATUS_APPROVED` | Root approved; challenge period running. | Finalized; or an uphold makes it `STALE`. |
 | `DISTRIBUTION_STATUS_STALE` | Marked wrong by an upheld challenge. Refuses votes; holds back later dates. | A reset returns it to `WAITING`. |
@@ -571,10 +639,10 @@ Each `BeginBlock`, in order:
    for each type in code.
 2. Record yesterday's snapshot, and any missed dates, if not yet recorded.
 3. Create each type's due distributions, from the day after its newest (or its
-   first date) to yesterday or its last date, as `WAITING` in round 0, each
-   with its allocation and reward-type limits from the rules
-   (`distribution_created`). A new type whose first date has passed creates
-   its whole backlog at once.
+   first date) to yesterday or its last date, as `WAITING` in round 0
+   (`distribution_created`). Nothing about the limits is stored or asked
+   for. A new type whose first date has passed creates its whole backlog at
+   once.
 4. For each type, walk its unfinalized dates:
    - **finalize** each due `APPROVED` date in date order, up to
      `performance.max_finalizations_per_block`, stopping at the first that is
@@ -631,9 +699,14 @@ Defaults: `license` enabled at 0.667, `validator` enabled at 0.667,
 `stakeholder` disabled (0.667), `trusted` disabled (1.0).
 
 The approved root is the first, in byte order, that meets every enabled
-group and whose voted snapshot height equals the recorded one. Each tally
-rewrites the round's root tallies and its tally record (eligible totals,
-groups in force, counts).
+group and whose voted snapshot height equals the recorded one, if its total
+and each reward-type group are within the date's limits read from the rules
+at that tally. The limits are read only when such a root exists. If it is
+over them, or they cannot be read, nothing is approved and the date is
+tallied again after `approval.tally_interval`; `tally_run` says so in
+`limit_check` (`over` or `unavailable`) and `limit_root`, and unreadable
+limits also emit `limit_unavailable`. Each tally rewrites the round's root
+tallies and its tally record (eligible totals, groups in force, counts).
 
 ### Trusted members
 
@@ -745,12 +818,18 @@ when all of these hold:
 4. the type's previous date was finalized at least
    `finalization.min_interval` earlier;
 5. its round record is usable, its roots join to the approved root, and its
-   total is within its allocation.
+   total and each reward-type group are within the date's limits read from
+   the rules in that block.
 
-If check 5 fails, the date is not finalized and holds back the dates after
-it; the first block that finds it emits `finalization_blocked` and sets
-`finalization_blocked` on the date. A date with no reward leaves is closed at
-once.
+If check 5 fails, or the limits cannot be read, the date is not finalized,
+stays `APPROVED` and holds back the dates after it; the first block that
+finds it emits `finalization_blocked` and sets `finalization_blocked` on the
+date. It is checked again in every later block in which it is otherwise due:
+rules that work again, or a raised limit, let it finalize with no reset. A
+date blocked by a lowered limit stays blocked until a challenge on it is
+upheld and the date reset, after which a root within the new limit can be
+voted and approved. `distribution_finalized` carries the limits used. A date
+with no reward leaves is closed at once.
 
 ### Claims and claim chunks
 
@@ -798,9 +877,12 @@ event.
 
 ### Emission limits and the supply cap
 
-Each date's `allocation` and `reward_type_limits` are stored when it is
-created. A vote's total must be within the allocation, and each reward-type
-limit's reward types within their amount (`ErrAllocationExceeded`).
+A date's limits are read from the rules, never stored (see
+[Limit rules](#limit-rules)). A vote's total must be within the allocation,
+and each reward-type limit's reward types within their amount
+(`ErrAllocationExceeded`), as read when the vote is cast; the approving tally
+and finalization check the same against the limits read then. Claims are
+bound only by the approved `reward_total`.
 
 `EmissionSettings` are set at genesis and no message changes them:
 
@@ -866,7 +948,7 @@ command; send them in a governance proposal. Find the authority with
 | `MsgSetOwner` | `authority`, `owner` | Authority; `owner` empty (clears it) or a canonical address (`ErrInvalidAddress`). Grants are unchanged. | `transfer_ownership` |
 | `MsgAddTrustedMembers` | `authority`, `members` | At least one canonical address; authority; none already a member (`ErrAlreadyTrusted`). All or none are added. | `trusted_members_changed` |
 | `MsgRemoveTrustedMembers` | `authority`, `members` | At least one; authority; each is a member (`ErrNotTrusted`). All or none. | `trusted_members_changed` |
-| `MsgRegisterAlgorithmVersion` | `authority`, `version`, `effective_day` (`YYYY-MM-DD`), `precision`, `format_version` | Authority; a valid date (`ErrInvalidDate`); version at least 1; precision 0 to 18 (`ErrInvalidPrecision`); a supported format (`ErrUnsupportedFormatVersion`); precision at most `base_decimals` (`ErrInvalidPrecision`); effective date the block's date or later (`ErrInvalidEffectiveDay`); version above every registered one (`ErrAlgorithmVersionExists`); effective date after the latest version's (`ErrInvalidEffectiveDay`). | `algorithm_version_registered` |
+| `MsgRegisterAlgorithmVersion` | `authority`, `version`, `effective_day` (`YYYY-MM-DD`), `precision`, `format_version` | Authority; a valid date (`ErrInvalidDate`); version at least 1; precision 0 to 18 (`ErrInvalidPrecision`); format at least 1 (`ErrInvalidRequest`), which this build need not support yet; precision at most `base_decimals` (`ErrInvalidPrecision`); effective date the block's date or later (`ErrInvalidEffectiveDay`); version above every registered one (`ErrAlgorithmVersionExists`); effective date after the latest version's (`ErrInvalidEffectiveDay`). | `algorithm_version_registered` |
 | `MsgUpdateAlgorithmVersion` | as register | Authority; a valid date; the version exists (`ErrAlgorithmVersionNotFound`) and is not in effect (`ErrAlgorithmVersionInEffect`); the new values pass registration's value rules; versions and effective dates still increase together and the first version still covers every type's first date (`ErrAlgorithmVersionExists`, `ErrInvalidEffectiveDay`). | `algorithm_version_updated` |
 | `MsgRemoveAlgorithmVersion` | `authority`, `version` | Authority; version at least 1; the version exists (`ErrAlgorithmVersionNotFound`) and is the latest (`ErrNotLatestAlgorithmVersion`); not in effect (`ErrAlgorithmVersionInEffect`); what remains still covers every type's first date (`ErrInvalidEffectiveDay`). | `algorithm_version_removed` |
 
@@ -1027,7 +1109,7 @@ Checks, in order:
    zero-fee vote used it at admission, where checks 1 to 6 also ran.
 8. `summary.reward_denom` is the chain's (`ErrRewardDenomMismatch`).
 9. `summary.algorithm_version` is the one active for the date
-   (`ErrWrongAlgorithmVersion`), and its format is supported
+   (`ErrWrongAlgorithmVersion`), and this build supports its format
    (`ErrUnsupportedFormatVersion`).
 10. The distribution summary leaf and proof give a summary root
     (`ErrInvalidSummaryProof`)
@@ -1035,8 +1117,11 @@ Checks, in order:
 11. The reward-type totals add up to `reward_total`
     (`ErrSummaryTotalsMismatch`), each reward type is the type's own and
     usable on the date (`ErrUnknownRewardType`), and the total and each
-    reward-type limit are within the date's allocation and limits
-    (`ErrAllocationExceeded`).
+    reward-type limit are within the date's limits, read from the rules
+    for the vote's version when the vote is cast (`ErrAllocationExceeded`;
+    `ErrUnsupportedAlgorithmVersion` if the rules do not support the
+    version, `ErrLimitUnavailable` if they fail or give an answer the module
+    cannot use).
 
 The vote replaces the operator's previous one. A vote that sends no
 implementation stores an empty one. The first vote for a root in a round
@@ -1071,8 +1156,8 @@ strings); the agent is the `--from` key:
 ```
 
 ```bash
-# zero-fee: no fee, at most 453,000 gas, no memo
-nodelabsd tx distro vote vote.json --from dev0 --chain-id nodelabs --keyring-backend test --gas 450000 -y
+# zero-fee: no fee, at most 403,000 gas, no memo
+nodelabsd tx distro vote vote.json --from dev0 --chain-id nodelabs --keyring-backend test --gas 400000 -y
 ```
 
 ### MsgFileChallenge
@@ -1262,8 +1347,8 @@ Checks, all before any write, in this order:
    (`ErrInvalidAddress`).
 4. Each leaf not yet claimed (`ErrAlreadyClaimed`).
 5. Each proof against the rewards root (`ErrInvalidProof`).
-6. Each date's claimed amount stays within its total and allocation
-   (`ErrClaimExceedsTotal`).
+6. Each date's claimed amount stays within its approved `reward_total`
+   (`ErrClaimExceedsTotal`); the limits are not read.
 7. Each claim rule (`ErrClaimRuleNotMet`).
 8. The supply cap (`ErrSupplyCapExceeded`), and the module account can mint
    (`ErrMinterUnavailable`).
@@ -1328,7 +1413,8 @@ base64 or a file.
 | `AlgorithmVersion` | `algorithm-version [version]` | `/nodelabs/distro/algorithm_versions/{version}` |
 | `AlgorithmVersions` | `algorithm-versions` | `/nodelabs/distro/algorithm_versions` |
 | `ActiveAlgorithmVersion` | `active-algorithm-version [day]` | `/nodelabs/distro/active_algorithm_version/{day}` |
-| `Allocation` | `allocation [distribution-type] [day]` | `/nodelabs/distro/allocation/{distribution_type}/{day}` |
+| `Limits` | `limits [distribution-type] [day]` | `/nodelabs/distro/limits/{distribution_type}/{day}` |
+| `SupportedAlgorithmVersions` | `supported-algorithm-versions` | `/nodelabs/distro/supported_algorithm_versions` |
 | `Snapshot` | `snapshot [day]` | `/nodelabs/distro/snapshots/{day}` |
 | `Snapshots` | `snapshots --from-day --to-day` | `/nodelabs/distro/snapshots` |
 | `Distribution` (with `paused` and the current round record) | `distribution [distribution-type] [day]` | `/nodelabs/distro/distributions/{distribution_type}/{day}` |
@@ -1353,8 +1439,17 @@ base64 or a file.
 `--status` takes `waiting`, `voting`, `approved`, `stale`, `finalized`,
 `closed` for distributions, and `open`, `under-review`, `upheld`, `rejected`,
 `closed` for challenges. `voted-roots` and `root-tallies` answer for the
-current round unless `--round` is given. `Allocation` answers for a date not
-yet created too, marked `prospective`.
+current round unless `--round` is given.
+
+`limits` reads a date's limits from the rules now, under the algorithm
+version active for it, for any date in the type's range in code, created or
+not: the version, the allocation and each reward-type limit with its amount.
+It fails with `ErrUnsupportedAlgorithmVersion` or `ErrLimitUnavailable` as a
+vote would. `supported-algorithm-versions` lists each registered version with
+whether this build supports its tree format (`format_supported`) and whether
+the rules answer for it (`limits_supported`): it asks the rules for each type's first date
+the version covers, and a version the rules refuse carries the reason, the
+detail, the type and the date of the first refusal.
 
 `vote` returns the operator's latest vote on a date with `current_round` and
 `counts`. `counts` says whether the vote is of the date's current round and
@@ -1392,13 +1487,14 @@ RFC 3339 in UTC. An empty value means "none".
 | `distribution_type_added` | `id`, `start_day`, `end_day` | A type in code gets its state record (also at genesis). |
 | `distribution_type_start_moved` | `id`, `previous_start_day`, `start_day`, `end_day` | A type with no distributions has a new first date in code. |
 | `snapshot_recorded` | `day`, `snapshot_height` | A date's snapshot is recorded. |
-| `distribution_created` | distribution, `status`, `allocation` | A date is created (`WAITING`, round 0). |
+| `distribution_created` | distribution, `status` | A date is created (`WAITING`, round 0). |
 | `distribution_opened` | distribution, `next_tally_time` | A date opens for voting in a new round. |
-| `tally_run` | distribution, `approved`, `root`, `next_tally_time`, `roots`, `votes_counted`, `votes_skipped`, `top_roots`, `other_roots`, groups | Every tally. `root` is empty and `next_tally_time` set when nothing is approved. |
-| `distribution_approved` | distribution, `root`, `summary_root`, `rewards_root`, `reward_total`, `reward_count`, `root_totals`, `roots`, `top_roots`, `other_roots`, `trusted_members`, `trusted_voters`, `challenge_period_end_time`, groups | A tally approves a root. |
-| `distribution_finalized` | distribution, `reward_count`, `reward_total` | A date is finalized. |
+| `tally_run` | distribution, `approved`, `root`, `next_tally_time`, `roots`, `votes_counted`, `votes_skipped`, `top_roots`, `other_roots`, `limit_check`, `limit_root`, groups | Every tally. `root` is empty and `next_tally_time` set when nothing is approved. `limit_root` is the root that met the thresholds, if any, and `limit_check` is `within`, `over` or `unavailable` for its limits read then (empty when no root met them). |
+| `limit_unavailable` | distribution, `reason`, `detail` | A tally found a root to approve but could not read the limits; it tallies again after `approval.tally_interval`. `reason` is `unsupported_version`, `error` or `panic`; `detail` the version, the error's message (at most 256 bytes), or empty. |
+| `distribution_approved` | distribution, `root`, `summary_root`, `rewards_root`, `reward_total`, `reward_count`, `root_totals`, `roots`, `top_roots`, `other_roots`, `trusted_members`, `trusted_voters`, `challenge_period_end_time`, `algorithm_version`, `allocation`, `reward_type_limits`, groups | A tally approves a root, with the limits it checked. |
+| `distribution_finalized` | distribution, `reward_count`, `reward_total`, `algorithm_version`, `allocation`, `reward_type_limits` | A date is finalized, with the limits it checked. |
 | `distribution_closed` | distribution, `reward_count` (`0`) | A date with no leaves is closed at finalization. |
-| `finalization_blocked` | distribution, `reason`, `reward_total`, `allocation`, `root`, `summary_root`, `rewards_root` | A due date fails the checks at finalization; once per date. `reason` lists `round_record`, `approved_root_mismatch`, `allocation_exceeded`. |
+| `finalization_blocked` | distribution, `reason`, `reward_total`, `root`, `summary_root`, `rewards_root`, then `algorithm_version`, `allocation`, `reward_type_limits` or, if the limits could not be read, `limit_reason`, `limit_detail` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. `reason` lists `round_record`, `approved_root_mismatch`, `allocation_exceeded`, `limit_unavailable`. |
 | `record_mismatch` | distribution, `record`, `key`, `fields` | A tally finds a record not matching its key (`vote`, `voted_root`, `round`, `distribution`). Never expected. |
 
 *Groups* are `groups_valid`, `license_group`, `validator_group`,
@@ -1463,7 +1559,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1106 | `ErrAlreadyTrusted` | Adding a trusted member who is one. |
 | 1107 | `ErrNotTrusted` | Removing an account that is not one. |
 | 1108 | `ErrUnknownDistributionType` | A type id is malformed or not in code. |
-| 1109 | `ErrInvalidTypeConfig` | Type definitions are invalid; start-up checks on types, and on the reward types stored summaries name; a date with no snapshot; types without limit rules. |
+| 1109 | `ErrInvalidTypeConfig` | Type definitions are invalid; start-up checks on types, and on the reward types stored summaries name; a date with no snapshot; types without limit rules; limit rules that fail on a type's first date not yet finalized at start-up for any reason but an unsupported version. |
 | 1110 | `ErrUnknownRewardType` | A reward type is malformed, not the type's, or past its last date. |
 | 1111 | `ErrAlgorithmVersionExists` | A new version is not above every existing one. |
 | 1112 | `ErrAlgorithmVersionNotFound` | A version does not exist. |
@@ -1472,10 +1568,10 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1115 | `ErrWrongAlgorithmVersion` | A vote names a version not active for its date. |
 | 1116 | `ErrAlgorithmVersionInEffect` | Changing or removing a version whose effective date has ended. |
 | 1117 | `ErrNotLatestAlgorithmVersion` | Removing a version that is not the latest. |
-| 1118 | `ErrUnsupportedFormatVersion` | A tree format this build does not support. |
-| 1119 | `ErrInvalidLimitRule` | Limit rules are invalid or give an invalid figure (stops the chain in the block step). |
+| 1118 | `ErrUnsupportedFormatVersion` | A vote or claim under a version whose tree format this build does not support. Registration, update, genesis and start-up do not check it. |
+| 1119 | `ErrInvalidLimitRule` | Limit rules are invalid or give an invalid figure, or their decimals differ from `base_decimals` or cannot be read. |
 | 1120 | `ErrInvalidEmissionSettings` | Emission settings out of range at genesis. |
-| 1121 | `ErrAllocationExceeded` | A vote's total or a reward-type limit is over its allocation. |
+| 1121 | `ErrAllocationExceeded` | A vote's total or a reward-type group is over the date's limits read now. |
 | 1122 | `ErrDistributionNotFound` | No distribution for the type and date. |
 | 1123 | `ErrDistributionNotVoting` | A vote on a `WAITING` or `STALE` date. |
 | 1124 | `ErrDistributionApproved` | A vote on an `APPROVED`, `FINALIZED` or `CLOSED` date. |
@@ -1527,7 +1623,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1170 | `ErrInvalidAttributes` | Attributes not empty and not complete, not canonical, too many; an amount out of range. |
 | 1171 | `ErrInvalidProof` | A proof too long, with aunts not 32 bytes, or not verifying. |
 | 1172 | `ErrClaimRuleNotMet` | The license hold is not released, or the chain has no license module. |
-| 1173 | `ErrClaimExceedsTotal` | A date's claimed amount would pass its total or allocation. |
+| 1173 | `ErrClaimExceedsTotal` | A date's claimed amount would pass its approved total. |
 | 1174 | `ErrSupplyCapExceeded` | The claim would pass the supply cap. |
 | 1175 | `ErrTooManyClaims` | No items, or more than `limits.max_claims_per_msg`. |
 | 1176 | `ErrFeeExemptClaimForOthers` | Not raised. |
@@ -1545,6 +1641,8 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1188 | `ErrDuplicateClaim` | Two claim items for one leaf. |
 | 1189 | `ErrMinterUnavailable` | The stored module account cannot mint. |
 | 1190 | `ErrInvalidSnapshotCorrection` | `CorrectSnapshot` refused. |
+| 1191 | `ErrUnsupportedAlgorithmVersion` | The limit rules do not support the date's algorithm version (a vote or the `limits` query). |
+| 1192 | `ErrLimitUnavailable` | The limit rules failed, panicked or gave an answer the module cannot use (a vote or the `limits` query). |
 
 Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
 
@@ -1627,8 +1725,8 @@ are free.
 
 `DistributionTypeState` holds `last_finalized_day`, `start_day`, the pause,
 `votes_pruned_day` and `closed_days_to_prune`. A `Distribution` holds its
-status, round, `next_tally_time`, summary and roots, `allocation`,
-`reward_type_limits`, the challenge period ends, finalization and closing
+status, round, `next_tally_time`, summary and roots (no limits: those are
+read from the rules), the challenge period ends, finalization and closing
 heights and times, `leaves_claimed`, `amount_claimed`,
 `finalization_blocked` and `open_challenges`. A `DistributionRound` holds
 when it opened, its approved root and approval with the approving tally, and
@@ -1644,7 +1742,10 @@ The bytes every vote and claim is checked against. The
 [`merkle`](merkle) package verifies them; [`merkle/merkletest`](merkle/merkletest)
 builds trees for tests and tools. Golden vectors are in
 [`merkle/testdata/vectors.json`](merkle/testdata/vectors.json), checked by an
-independent script:
+independent script. An algorithm version's `format_version` names the format;
+this build supports format 1. A version of another format can be registered
+and imported, and a node starts with it; votes and claims under it fail with
+`ErrUnsupportedFormatVersion` until an upgrade adds the format:
 
 ```bash
 python3 -I x/distro/merkle/testdata/crosscheck.py x/distro/merkle/testdata/vectors.json
@@ -1890,6 +1991,21 @@ are never pruned. Pruning emits no event, and runs a little each block.
   already approved leaves that tree's deeper leaves unclaimable: a claim
   carries at most `max_proof_depth` aunts, and the vote check only guards
   trees voted after the change. Such a date never closes.
+- **Limits are read again at every check.** A change to the limit rules in an
+  upgrade applies to dates already voted or approved: a lowered limit blocks
+  their approval or finalization, and a raised one lets them through.
+- **A failing limit rule halts only the dates it fails for**: their tally
+  tries again every `approval.tally_interval` and their finalization is
+  checked again every block, at the cost of one rule call each time.
+- **A node that restarts checks the limits again.** The start-up check runs
+  when a node starts. If the rules begin to fail for a type's first date
+  not yet finalized while the chain is running, for any reason but an
+  unsupported version, running nodes carry on and wait as described under
+  [Limit rules](#limit-rules), but a node that restarts refuses to start
+  until the rules are fixed.
+- **A version no limit rule supports** registers and takes effect; votes on
+  its dates fail with `ErrUnsupportedAlgorithmVersion` until an upgrade adds
+  it. `supported-algorithm-versions` shows it ahead of time.
 - **The vote-limit raise** has an action (`distribution.votes.raise_limit`), a
   genesis list (`vote_limit_raises`, which must be empty) and an error code,
   but no message.

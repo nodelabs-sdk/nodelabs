@@ -13,30 +13,44 @@ import (
 // module; the package x/distro/limits has the schedule arithmetic one can be
 // built from. Nothing about the limits is stored or changed by a vote.
 //
-// The module asks for a distribution's figures once, when it creates the
-// distribution, and stores them on it (D-63), so a later software upgrade
-// that changes the rules never changes the figures of a date already
-// created. The start-up checks ask for each type's start date's figures, so
-// the node refuses to start while the rules do not cover a type.
+// The module asks for a date's limits each time it checks them: when a vote
+// is cast, at the tally that would approve a root, and at finalization
+// (D-148). A software upgrade that changes the rules therefore changes the
+// limits of every date not yet finalized. After finalization the approved
+// total is the only limit on claims.
 //
-// The methods run at the start of a block with no gas limit, and an error
-// from any of them stops the chain there: an implementation must be cheap,
-// read no mutable state that could make it fail, and cover every date of
-// every type the network defines.
+// The rules may depend only on the distribution type, the date and the
+// algorithm version in effect for that date, which the module passes in
+// (D-149), and must not read or write any other state. The module calls
+// them in a cached context it never writes back, and recovers a panic, in
+// them or in a method of a value they return, so they cannot change state
+// or stop a block (D-150). An error, a panic or an answer the module cannot
+// use fails the check without halting the chain: a vote fails, and a tally
+// or a finalization waits and tries again in a later block. Code that never
+// returns or exhausts memory cannot be guarded, so the rules must be simple
+// arithmetic. A version the rules do not know should be answered with
+// ErrUnsupportedAlgorithmVersion, which the module reports apart from other
+// failures, so operators can tell they are waiting for an upgrade.
+//
+// When a node starts, and at genesis import, the module reads each type's
+// limits on its first date not yet finalized, and refuses to start if they
+// fail for any reason but an unsupported version or no version covering
+// that date. It does not read finalized dates: nothing reads their limits
+// again, so the rules may drop them in an upgrade.
 type LimitRules interface {
 	// Decimals returns the number of decimals of the base unit the rules'
 	// amounts are written in. The module requires it to equal its emission
-	// setting base_decimals at genesis import, at the start-up checks and
-	// each time it creates a distribution, because an amount written for other
-	// decimals is a different amount of tokens.
+	// setting base_decimals at genesis import and at the start-up checks,
+	// and treats any other answer as unusable when it reads limits, because
+	// an amount written for other decimals is a different amount of tokens.
 	Decimals() uint32
 	// Allocation returns the maximum for one distribution type on one date,
-	// in base units of Decimals decimals, already truncated to precision, the
-	// precision of the algorithm version active for that date.
-	Allocation(ctx context.Context, distributionType string, day uint32, precision uint32) (math.Int, error)
+	// in base units of Decimals decimals, already truncated to
+	// version.Precision. version is the algorithm version in effect for day.
+	Allocation(ctx context.Context, distributionType string, day uint32, version AlgorithmVersion) (math.Int, error)
 	// RewardTypeLimits returns the optional limits on groups of reward types
 	// within the type, as shares of the allocation. None is an empty list.
-	RewardTypeLimits(ctx context.Context, distributionType string, day uint32) ([]RewardTypeLimit, error)
+	RewardTypeLimits(ctx context.Context, distributionType string, day uint32, version AlgorithmVersion) ([]RewardTypeLimit, error)
 }
 
 // RewardTypeLimit caps the sum of some reward types' summary totals at
@@ -50,8 +64,8 @@ type RewardTypeLimit struct {
 	RewardTypes []string
 }
 
-// List maximums. The module reads these lists unmetered at the start of a
-// block, so every one is bounded. The design gives no numbers; these are set
+// List maximums. The module reads these lists at the start of a block,
+// unmetered, so every one is bounded. The design gives no numbers; these are set
 // well above any configuration it describes.
 const (
 	// MaxRewardTypeLimits bounds the reward-type limits of one type on one
@@ -135,26 +149,6 @@ func ValidateRewardTypeLimits(limits []RewardTypeLimit) error {
 	}
 	if sum.GT(math.LegacyOneDec()) {
 		return ErrInvalidLimitRule.Wrapf("reward-type limit shares sum to %s, over 1", sum)
-	}
-	return nil
-}
-
-// ValidateRewardTypeLimitAmounts checks the reward-type limits stored on a
-// distribution by the id and name rules of ValidateRewardTypeLimits, and
-// each amount from 0 to the allocation. Their shares are not stored. Errors
-// wrap ErrInvalidLimitRule.
-func ValidateRewardTypeLimitAmounts(limits []RewardTypeLimitAmount, allocation math.Int) error {
-	if len(limits) > MaxRewardTypeLimits {
-		return ErrInvalidLimitRule.Wrapf("%d reward-type limits, more than %d", len(limits), MaxRewardTypeLimits)
-	}
-	names := newLimitNames()
-	for _, l := range limits {
-		if err := names.check(l.Id, l.RewardTypes); err != nil {
-			return err
-		}
-		if l.Amount.IsNil() || l.Amount.IsNegative() || l.Amount.GT(allocation) {
-			return ErrInvalidLimitRule.Wrapf("reward-type limit %q must be from 0 to the allocation", l.Id)
-		}
 	}
 	return nil
 }

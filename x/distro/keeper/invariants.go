@@ -225,8 +225,10 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 // state agrees with the types in code, every vote has its voted root,
 // every vote, voted root, counter, root tally and tally record is on a
 // distribution that is VOTING, APPROVED, FINALIZED or CLOSED, in its current
-// round, each summary names reward types usable on its date and is within
-// the allocation and limits, the settings meet the voter-group rule, and
+// round, each summary names reward types usable on its date and its totals
+// add up, each date's amount_claimed is within its summary's reward_total
+// (nothing about the limits is stored to compare with, D-148), the settings
+// meet the voter-group rule, and
 // every distribution approved or later (APPROVED, FINALIZED or CLOSED) has
 // its approving tally and a round record
 // whose root's tally meets every threshold in force at that tally against

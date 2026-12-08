@@ -185,8 +185,10 @@ func (k Keeper) useVoteAllowance(ctx context.Context, msg *types.MsgVote, t vote
 // with the rewards root is the root (ErrRootMismatch); the reward-type totals
 // add up to the reward total (ErrSummaryTotalsMismatch); every reward type is one of
 // the distribution type's in code, usable on the day (ErrUnknownRewardType); and the
-// total is within the allocation and each reward-type limit within its
-// amount (ErrAllocationExceeded).
+// total and each reward-type group are within the date's limits, read from
+// the network's code now (readLimits, D-148; ErrAllocationExceeded). Limits
+// that cannot be read fail the vote with ErrUnsupportedAlgorithmVersion when
+// the rules do not support the version, else ErrLimitUnavailable (D-150).
 //
 // A vote whose snapshot height differs from the recorded one is recorded,
 // with EventSnapshotHeightMismatch; its root can never be approved (D-5).
@@ -240,9 +242,20 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 	}
 
 	if err := types.CheckSummaryAmounts(msg.DistributionType, msg.Summary.RewardTotal, msg.Summary.RewardTypeTotals,
-		t.dist.Allocation, t.dist.RewardTypeLimits, func(rewardType string) (bool, error) {
+		func(rewardType string) (bool, error) {
 			return k.defs.RewardTypeUsable(msg.DistributionType, rewardType, t.day), nil
 		}); err != nil {
+		return nil, err
+	}
+	es, err := k.GetEmissionSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	lim, err := k.readLimitsAt(ctx, msg.DistributionType, t.day, version, es)
+	if err != nil {
+		return nil, err
+	}
+	if err := types.CheckWithinLimits(msg.Summary.RewardTotal, msg.Summary.RewardTypeTotals, lim); err != nil {
 		return nil, err
 	}
 

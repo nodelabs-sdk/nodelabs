@@ -210,13 +210,6 @@ func TestGenesisVotingValidation(t *testing.T) {
 		"vote implementation with no id": {func(gs *types.GenesisState) {
 			voteOf(gs, c.operator).Implementation = types.Implementation{Major: 1}
 		}, "implementation id"},
-		"summary over the allocation": {func(gs *types.GenesisState) { network(gs).Allocation = math.NewInt(999) },
-			"total 1000 is over the allocation 999"},
-		"summary over a reward-type limit": {func(gs *types.GenesisState) {
-			network(gs).RewardTypeLimits = []types.RewardTypeLimitAmount{
-				{Id: "trust", Amount: math.NewInt(699), RewardTypes: []string{"network.node.trust"}},
-			}
-		}, `reward-type limit "trust": totals 700 are over its amount 699`},
 
 		"counter unused":      {func(gs *types.GenesisState) { gs.VoteCounters[0].Used = 0 }, "has used 0"},
 		"counter other round": {func(gs *types.GenesisState) { gs.VoteCounters[0].Round = 2 }, "is for round 2, but the distribution is in round 1"},

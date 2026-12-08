@@ -49,7 +49,7 @@ func TestGenesisRoundTripWithLifecycle(t *testing.T) {
 	// A WAITING date round-trips too.
 	waiting := exportedAfterTwoDays(t)
 	waiting.Distributions[1] = types.Distribution{DistributionType: "network", Day: day(t, "2026-11-15"), Status: types.StatusWaiting,
-		Allocation: waiting.Distributions[1].Allocation, Summary: waiting.Distributions[1].Summary, AmountClaimed: math.ZeroInt()}
+		Summary: waiting.Distributions[1].Summary, AmountClaimed: math.ZeroInt()}
 	waiting.DistributionRounds = append(waiting.DistributionRounds[:1], waiting.DistributionRounds[2:]...)
 	require.NoError(t, waiting.Validate())
 	h := typedFixture(t, "2026-11-14")
@@ -119,9 +119,6 @@ func TestGenesisAfterRestartAtLowerHeight(t *testing.T) {
 // staking 11-14 and 11-15, all VOTING, each with its round 1 record, in the
 // same order.
 func TestGenesisLifecycleValidation(t *testing.T) {
-	limit := func(gs *types.GenesisState, ls ...types.RewardTypeLimitAmount) {
-		gs.Distributions[0].RewardTypeLimits = ls
-	}
 	without := func(gs *types.GenesisState, typ string, dates ...string) {
 		var kept []types.Distribution
 		for _, d := range gs.Distributions {
@@ -234,51 +231,6 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 			r.Round = 2
 			gs.DistributionRounds = append(gs.DistributionRounds, r)
 		}, "round 2: the distribution is in round 1"},
-		"negative allocation": {func(gs *types.GenesisState) { gs.Distributions[0].Allocation = math.NewInt(-1) }, "allocation must be >= 0"},
-
-		// Reward-type limits: the id and name rules of the network's rules,
-		// and each amount within the allocation.
-		"reward-type limit over the allocation": {func(gs *types.GenesisState) {
-			limit(gs, types.RewardTypeLimitAmount{Id: "x", Amount: gs.Distributions[0].Allocation.AddRaw(1), RewardTypes: []string{"network.a"}})
-		}, `reward-type limit "x" must be from 0 to the allocation`},
-		"reward-type limit with an empty id": {func(gs *types.GenesisState) {
-			limit(gs, types.RewardTypeLimitAmount{Amount: math.ZeroInt(), RewardTypes: []string{"network.a"}})
-		}, "reward-type limit with an empty id"},
-		"reward-type limit id too long": {func(gs *types.GenesisState) {
-			limit(gs, types.RewardTypeLimitAmount{Id: strings.Repeat("x", types.MaxNameBytes+1), Amount: math.ZeroInt(), RewardTypes: []string{"network.a"}})
-		}, "reward-type limit id is 65 bytes"},
-		"reward-type limit ids repeated": {func(gs *types.GenesisState) {
-			limit(gs, types.RewardTypeLimitAmount{Id: "x", Amount: math.ZeroInt(), RewardTypes: []string{"network.a"}},
-				types.RewardTypeLimitAmount{Id: "x", Amount: math.ZeroInt(), RewardTypes: []string{"network.b"}})
-		}, `reward-type limit "x" listed twice`},
-		"reward-type limit naming no reward type": {func(gs *types.GenesisState) {
-			limit(gs, types.RewardTypeLimitAmount{Id: "x", Amount: math.ZeroInt()})
-		}, `reward-type limit "x" names no reward types`},
-		"reward-type limit naming an invalid reward type": {func(gs *types.GenesisState) {
-			limit(gs, types.RewardTypeLimitAmount{Id: "x", Amount: math.ZeroInt(), RewardTypes: []string{"Not Valid"}})
-		}, `id "Not Valid" does not match`},
-		"reward type in two limits": {func(gs *types.GenesisState) {
-			limit(gs, types.RewardTypeLimitAmount{Id: "x", Amount: math.ZeroInt(), RewardTypes: []string{"network.a"}},
-				types.RewardTypeLimitAmount{Id: "y", Amount: math.ZeroInt(), RewardTypes: []string{"network.a"}})
-		}, `reward type "network.a" is in limits "x" and "y"`},
-		"reward type twice in one limit": {func(gs *types.GenesisState) {
-			limit(gs, types.RewardTypeLimitAmount{Id: "x", Amount: math.ZeroInt(), RewardTypes: []string{"network.a", "network.a"}})
-		}, `reward type "network.a" is in limits "x" and "x"`},
-		"too many reward-type limits": {func(gs *types.GenesisState) {
-			var ls []types.RewardTypeLimitAmount
-			for i := 0; i <= types.MaxRewardTypeLimits; i++ {
-				ls = append(ls, types.RewardTypeLimitAmount{Id: fmt.Sprint(i), Amount: math.ZeroInt(), RewardTypes: []string{fmt.Sprintf("network.%d", i)}})
-			}
-			limit(gs, ls...)
-		}, "33 reward-type limits, more than 32"},
-		"too many reward types in a limit": {func(gs *types.GenesisState) {
-			var rts []string
-			for i := 0; i <= types.MaxRewardTypesPerLimit; i++ {
-				rts = append(rts, fmt.Sprintf("network.%d", i))
-			}
-			limit(gs, types.RewardTypeLimitAmount{Id: "x", Amount: math.ZeroInt(), RewardTypes: rts})
-		}, `reward-type limit "x" names 33 reward types, more than 32`},
-
 		// Fields only a later stage sets.
 		"summary reward_count":       {func(gs *types.GenesisState) { gs.Distributions[0].Summary.RewardCount = 1 }, "carries summary fields"},
 		"summary summary_leaf_count": {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SummaryLeafCount = 1 }, "carries summary fields"},

@@ -168,10 +168,24 @@ func DefaultRule() limits.Rule {
 
 // Rules is the fixture's limit rules. A type named in Types uses its rules;
 // every other type uses DefaultRule, unless it is in Uncovered, which no rule
-// covers. BaseDecimals is 0, the default emission setting.
+// covers. BaseDecimals is 0, the default emission setting. Before, when set,
+// runs first on every call to Allocation and RewardTypeLimits: a test makes
+// the rules fail, panic or write state with it, and its error is returned.
+// Override, when set, answers all three methods after Before: a test gives
+// the keeper other rules, such as a limits.Versioned, without rebuilding it.
 type Rules struct {
 	limits.Rules
 	Uncovered map[string]bool
+	Before    func(ctx context.Context, id string, day uint32, version types.AlgorithmVersion) error
+	Override  types.LimitRules
+}
+
+// Decimals implements types.LimitRules.
+func (r *Rules) Decimals() uint32 {
+	if r.Override != nil {
+		return r.Override.Decimals()
+	}
+	return r.Rules.Decimals()
 }
 
 var _ types.LimitRules = (*Rules)(nil)
@@ -189,13 +203,29 @@ func (r *Rules) forType(id string) limits.Rules {
 }
 
 // Allocation implements types.LimitRules.
-func (r *Rules) Allocation(ctx context.Context, id string, day, precision uint32) (math.Int, error) {
-	return r.forType(id).Allocation(ctx, id, day, precision)
+func (r *Rules) Allocation(ctx context.Context, id string, day uint32, version types.AlgorithmVersion) (math.Int, error) {
+	if r.Before != nil {
+		if err := r.Before(ctx, id, day, version); err != nil {
+			return math.Int{}, err
+		}
+	}
+	if r.Override != nil {
+		return r.Override.Allocation(ctx, id, day, version)
+	}
+	return r.forType(id).Allocation(ctx, id, day, version)
 }
 
 // RewardTypeLimits implements types.LimitRules.
-func (r *Rules) RewardTypeLimits(ctx context.Context, id string, day uint32) ([]types.RewardTypeLimit, error) {
-	return r.forType(id).RewardTypeLimits(ctx, id, day)
+func (r *Rules) RewardTypeLimits(ctx context.Context, id string, day uint32, version types.AlgorithmVersion) ([]types.RewardTypeLimit, error) {
+	if r.Before != nil {
+		if err := r.Before(ctx, id, day, version); err != nil {
+			return nil, err
+		}
+	}
+	if r.Override != nil {
+		return r.Override.RewardTypeLimits(ctx, id, day, version)
+	}
+	return r.forType(id).RewardTypeLimits(ctx, id, day, version)
 }
 
 // NewFixture builds the fixture with rules that cover every type.

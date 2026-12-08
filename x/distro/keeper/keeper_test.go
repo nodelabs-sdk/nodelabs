@@ -603,7 +603,7 @@ func TestGenesisLimitRulesCoverage(t *testing.T) {
 	limited(f, "network.node.lite")
 	err = f.Keeper.InitGenesis(f.Ctx, gs())
 	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
-	require.ErrorContains(t, err, `names "network.node.lite", which is not one of its reward types`)
+	require.ErrorContains(t, err, `names "network.node.lite", which is not a reward type of "network"`)
 
 	// With no rules at all, a keeper with types is never built.
 	g := keepertest.NewFixtureWithRules(t, nil)

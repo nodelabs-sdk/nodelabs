@@ -13,6 +13,7 @@ import (
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
 
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -149,11 +150,16 @@ func (q Querier) ActiveAlgorithmVersion(ctx context.Context, req *types.QueryAct
 	return &types.QueryActiveAlgorithmVersionResponse{AlgorithmVersion: v}, nil
 }
 
-// Allocation returns an existing distribution's stored allocation, or what a
-// future day would get from the network's limit rules today. A day that has
-// passed without a distribution, one before the type's first date and one
-// after its last date never get one: ErrDistributionNotFound.
-func (q Querier) Allocation(ctx context.Context, req *types.QueryAllocationRequest) (*types.QueryAllocationResponse, error) {
+// Limits returns a date's limits as the network's code gives them now
+// (readLimits, D-148): the maximum and each reward-type group with its
+// share, reward types and amount, for the algorithm version in effect for
+// the date. They are what a vote, the approving tally and finalization would
+// check against if they ran in this block; a finalized date's claims are
+// bound only by its approved total. Limits that cannot be read fail with
+// ErrUnsupportedAlgorithmVersion or ErrLimitUnavailable (D-150). A date
+// outside the type's first and last dates in code never has a distribution:
+// ErrDistributionNotFound.
+func (q Querier) Limits(ctx context.Context, req *types.QueryLimitsRequest) (*types.QueryLimitsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
@@ -165,26 +171,83 @@ func (q Querier) Allocation(ctx context.Context, req *types.QueryAllocationReque
 	if !ok {
 		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.DistributionType)
 	}
-	d, err := q.Keeper.Distributions.Get(ctx, collections.Join(t.Id, day))
-	if err == nil {
-		return &types.QueryAllocationResponse{Allocation: d.Allocation, RewardTypeLimits: d.RewardTypeLimits}, nil
-	}
-	if !errors.Is(err, collections.ErrNotFound) {
-		return nil, err
-	}
-	// Every date up to the newest snapshot has had its distributions created.
-	newest, found, err := q.edgeSnapshotDay(ctx, true)
-	if err != nil {
-		return nil, err
-	}
-	if (found && day <= newest) || !types.CreatesDistributionFor(t, day) {
+	if !types.CreatesDistributionFor(t, day) {
 		return nil, types.ErrDistributionNotFound.Wrapf("%s has no distribution for %s and will not get one", t.Id, req.Day)
 	}
-	alloc, limitAmounts, err := q.allocationFor(ctx, t.Id, day)
+	lim, err := q.readLimits(ctx, t.Id, day)
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryAllocationResponse{Allocation: alloc, RewardTypeLimits: limitAmounts, Prospective: true}, nil
+	return &types.QueryLimitsResponse{Allocation: lim.Allocation, RewardTypeLimits: lim.RewardTypeLimits, AlgorithmVersion: lim.AlgorithmVersion}, nil
+}
+
+// SupportedAlgorithmVersions returns, for each registered algorithm version,
+// whether this code supports its tree format (D-151) and whether the
+// network's limit rules support it (D-149). The rules are asked through
+// readLimitsAt, as a vote would ask them, for each type, in id order, on the
+// first date that type has under the version: the later of the version's
+// effective day and the type's first date, if it is before the next
+// version's effective day and not after the type's last date. A type with
+// no date under the version is skipped, and a version no type has a date
+// under is reported as supported, since nothing would ask the rules for it.
+// The first failure is reported, with its reason (unsupported_version,
+// error or panic), its detail, and the type and date it was found on.
+func (q Querier) SupportedAlgorithmVersions(ctx context.Context, req *types.QuerySupportedAlgorithmVersionsRequest) (*types.QuerySupportedAlgorithmVersionsResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	es, err := q.GetEmissionSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, page, err := query.CollectionPaginate(ctx, q.Keeper.AlgorithmVersions, req.Pagination,
+		func(_ uint32, v types.AlgorithmVersion) (types.AlgorithmVersionSupport, error) {
+			return q.versionSupport(ctx, v, es)
+		})
+	if err != nil {
+		return nil, err
+	}
+	return &types.QuerySupportedAlgorithmVersionsResponse{Versions: out, Pagination: page}, nil
+}
+
+// versionSupport is one entry of SupportedAlgorithmVersions.
+func (q Querier) versionSupport(ctx context.Context, v types.AlgorithmVersion, es types.EmissionSettings) (types.AlgorithmVersionSupport, error) {
+	s := types.AlgorithmVersionSupport{AlgorithmVersion: v, FormatSupported: merkle.IsSupportedFormat(v.FormatVersion), LimitsSupported: true}
+	// The day the next version takes effect, which ends this one's dates.
+	var nextDay uint32
+	hasNext := false
+	it, err := q.Keeper.AlgorithmVersions.Iterate(ctx, new(collections.Range[uint32]).StartExclusive(v.Version))
+	if err != nil {
+		return s, err
+	}
+	if it.Valid() {
+		next, err := it.Value()
+		if err != nil {
+			it.Close()
+			return s, err
+		}
+		nextDay, hasNext = next.EffectiveDay, true
+	}
+	it.Close()
+	for _, t := range q.defs.List() {
+		day := max(v.EffectiveDay, t.StartDay)
+		if (t.EndDay != 0 && day > t.EndDay) || (hasNext && day >= nextDay) {
+			continue
+		}
+		_, err := q.readLimitsAt(ctx, t.Id, day, v, es)
+		if err == nil {
+			continue
+		}
+		le, ok := types.AsLimitError(err)
+		if !ok {
+			return s, err
+		}
+		s.LimitsSupported = false
+		s.LimitsReason, s.LimitsDetail = le.Reason, le.Detail
+		s.LimitsDistributionType, s.LimitsDay = t.Id, types.DateFromDay(day)
+		break
+	}
+	return s, nil
 }
 
 // Snapshot returns a day's snapshot record.

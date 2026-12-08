@@ -66,15 +66,15 @@ func TestTSCAllocationsThroughLimitRules(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, c.base, b.String(), "base day %d", c.day)
 
-		n, err := lr.Allocation(ctx, "network", c.day, 8)
+		n, err := lr.Allocation(ctx, "network", c.day, atPrecision(8))
 		require.NoError(t, err)
 		require.Equal(t, c.network, n.String(), "network day %d", c.day)
 
-		s, err := lr.Allocation(ctx, "staking", c.day, 8)
+		s, err := lr.Allocation(ctx, "staking", c.day, atPrecision(8))
 		require.NoError(t, err)
 		require.Equal(t, c.staking, s.String(), "staking day %d", c.day)
 
-		rtl, err := lr.RewardTypeLimits(ctx, "staking", c.day)
+		rtl, err := lr.RewardTypeLimits(ctx, "staking", c.day, atPrecision(0))
 		require.NoError(t, err)
 		require.Len(t, rtl, 2)
 		standard, err := limits.ApplyShare(s, rtl[0].Share, 18, 8)
@@ -84,7 +84,7 @@ func TestTSCAllocationsThroughLimitRules(t *testing.T) {
 		require.Equal(t, c.standard, standard.String())
 		require.Equal(t, c.extended, extended.String())
 
-		none, err := lr.RewardTypeLimits(ctx, "network", c.day)
+		none, err := lr.RewardTypeLimits(ctx, "network", c.day, atPrecision(0))
 		require.NoError(t, err)
 		require.Empty(t, none)
 		// Every allocation is a multiple of 10^10 base units: truncated to 8
@@ -100,11 +100,11 @@ func TestTSCAllocationsThroughLimitRules(t *testing.T) {
 
 	// A type the rules do not name, and a day before the first rule, are
 	// errors, so registration can refuse them.
-	_, err := lr.Allocation(ctx, "other", 20176, 8)
+	_, err := lr.Allocation(ctx, "other", 20176, atPrecision(8))
 	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
-	_, err = lr.Allocation(ctx, "network", 20175, 8)
+	_, err = lr.Allocation(ctx, "network", 20175, atPrecision(8))
 	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
-	_, err = lr.RewardTypeLimits(ctx, "other", 20176)
+	_, err = lr.RewardTypeLimits(ctx, "other", 20176, atPrecision(0))
 	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
 }
 
@@ -152,11 +152,11 @@ func TestNetworkBAllocations(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, c.base, b.String(), "base day %d", c.day)
 		for id, want := range map[string]string{"operators": c.operators, "validators": c.validators, "community": c.community} {
-			a, err := rules.Allocation(ctx, id, c.day, 4)
+			a, err := rules.Allocation(ctx, id, c.day, atPrecision(4))
 			require.NoError(t, err)
 			require.Equal(t, want, a.String(), "%s day %d", id, c.day)
 			if id == "validators" {
-				rtl, err := rules.RewardTypeLimits(ctx, id, c.day)
+				rtl, err := rules.RewardTypeLimits(ctx, id, c.day, atPrecision(0))
 				require.NoError(t, err)
 				commission, err := limits.ApplyShare(a, rtl[0].Share, 6, 4)
 				require.NoError(t, err)
@@ -344,4 +344,86 @@ func TestInvalidScheduleIsAnErrorNotAPanic(t *testing.T) {
 		_, err := limits.Allocation(rule, 100, 6, 6)
 		require.ErrorIs(t, err, types.ErrInvalidLimitRule)
 	})
+}
+
+// atPrecision is an algorithm version with precision p, as the module passes
+// one to the rules.
+func atPrecision(p uint32) types.AlgorithmVersion {
+	return types.AlgorithmVersion{Version: 1, EffectiveDay: 1, FormatVersion: 1, Precision: p}
+}
+
+// Versioned answers each version from its own entry, and an unknown version
+// with ErrUnsupportedAlgorithmVersion, never another error.
+func TestVersionedRules(t *testing.T) {
+	ctx := context.Background()
+	v1 := tscRules()
+	v2 := tscRules()
+	v2.Types["network"] = []limits.Rule{{FromDay: 20176, Base: tscBase(), Shares: []math.LegacyDec{dec("0.5")}}}
+	v := limits.Versioned{1: v1, 2: v2}
+	require.NoError(t, v.Validate())
+	require.Equal(t, uint32(18), v.Decimals())
+
+	at := func(n uint32) types.AlgorithmVersion {
+		return types.AlgorithmVersion{Version: n, EffectiveDay: 1, FormatVersion: 1, Precision: 8}
+	}
+	a1, err := v.Allocation(ctx, "network", 20176, at(1))
+	require.NoError(t, err)
+	require.Equal(t, "5749486652970000000000", a1.String())
+	a2, err := v.Allocation(ctx, "network", 20176, at(2))
+	require.NoError(t, err)
+	require.Equal(t, "3593429158110000000000", a2.String())
+	rtl, err := v.RewardTypeLimits(ctx, "staking", 20176, at(2))
+	require.NoError(t, err)
+	require.Len(t, rtl, 2)
+
+	_, err = v.Allocation(ctx, "network", 20176, at(3))
+	require.ErrorIs(t, err, types.ErrUnsupportedAlgorithmVersion)
+	_, err = v.RewardTypeLimits(ctx, "staking", 20176, at(3))
+	require.ErrorIs(t, err, types.ErrUnsupportedAlgorithmVersion)
+
+	// An entry's own error is passed on as it is: it is not an unsupported
+	// version.
+	_, err = v.Allocation(ctx, "other", 20176, at(1))
+	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
+	require.NotErrorIs(t, err, types.ErrUnsupportedAlgorithmVersion)
+}
+
+// Validate refuses entries in different decimals, an invalid entry, a nil
+// entry and no entries.
+func TestVersionedRulesValidate(t *testing.T) {
+	mixed := limits.Versioned{1: tscRules(), 2: bRules()}
+	err := mixed.Validate()
+	require.ErrorContains(t, err, "algorithm version 2: limit rules in 6 decimals, other versions' in 18")
+
+	bad := tscRules()
+	bad.Types["extra"] = []limits.Rule{{FromDay: 20200, Base: tscBase(), Shares: []math.LegacyDec{dec("0.10")}}}
+	err = limits.Versioned{1: tscRules(), 4: bad}.Validate()
+	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
+	require.ErrorContains(t, err, "algorithm version 4")
+
+	require.ErrorContains(t, limits.Versioned{1: nil}.Validate(), "algorithm version 1: no limit rules")
+	require.Error(t, limits.Versioned{}.Validate())
+	require.Equal(t, uint32(0), limits.Versioned{}.Decimals())
+	// Decimals skips nil entries rather than panicking on them.
+	require.Equal(t, uint32(18), limits.Versioned{1: nil, 2: tscRules()}.Decimals())
+	require.Equal(t, uint32(0), limits.Versioned{1: nil}.Decimals())
+
+	// A nil entry is an unsupported version when asked.
+	_, err = limits.Versioned{1: nil}.Allocation(context.Background(), "network", 20176, atPrecision(8))
+	require.ErrorIs(t, err, types.ErrUnsupportedAlgorithmVersion)
+}
+
+// Plain Rules support every version: the version's precision is the only
+// thing they use.
+func TestRulesSupportEveryVersion(t *testing.T) {
+	ctx := context.Background()
+	lr := tscRules()
+	for _, n := range []uint32{1, 2, 77} {
+		a, err := lr.Allocation(ctx, "network", 20176, types.AlgorithmVersion{Version: n, Precision: 8})
+		require.NoError(t, err)
+		require.Equal(t, "5749486652970000000000", a.String())
+	}
+	a, err := lr.Allocation(ctx, "network", 20176, types.AlgorithmVersion{Version: 1, Precision: 2})
+	require.NoError(t, err)
+	require.Equal(t, "5749480000000000000000", a.String())
 }

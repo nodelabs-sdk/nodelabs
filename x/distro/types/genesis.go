@@ -343,9 +343,9 @@ func (gs GenesisState) indexRounds() (map[roundKey]DistributionRound, error) {
 // validateDistributions checks the distributions this stage imports: each of
 // a type with a state record, unique, for a day from the type's start day
 // with a snapshot record, WAITING, VOTING, APPROVED, STALE, FINALIZED or
-// CLOSED, with the round record of its current round once opened, a non-negative
-// allocation, well-formed reward-type limits, and none of the fields that
-// only a later stage sets (validateDistribution). It returns each type's
+// CLOSED, with the round record of its current round once opened, and none
+// of the fields that only a later stage sets (validateDistribution). No
+// limit is stored on a distribution (D-148), so none is checked here. It returns each type's
 // first and last date. validate then applies the start-up rules and checks each type's
 // dates as a whole (validateDateRuns).
 func (gs GenesisState) validateDistributions(typesByID map[string]DistributionType, states map[string]DistributionTypeState,
@@ -537,12 +537,6 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 	default:
 		return fmt.Errorf("status %s is not a distribution status", d.Status)
 	}
-	if d.Allocation.IsNil() || d.Allocation.IsNegative() {
-		return fmt.Errorf("allocation must be >= 0")
-	}
-	if err := ValidateRewardTypeLimitAmounts(d.RewardTypeLimits, d.Allocation); err != nil {
-		return err
-	}
 	if carriesApproval(d, round) {
 		if err := validateApproval(d, round); err != nil {
 			return err
@@ -587,8 +581,8 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 // validateClaimFields checks the fields claims set: amount_claimed is 0 or
 // more, and both are 0 on a date not finalized. On a FINALIZED date fewer
 // than R leaves are paid, and on a CLOSED one all R (D-67); on either,
-// amount_claimed is within the summary's total (which approval checked is
-// within the allocation).
+// amount_claimed is within the summary's total, the only limit on claims
+// after finalization (D-148).
 func validateClaimFields(d Distribution) error {
 	if !d.AmountClaimed.IsNil() && d.AmountClaimed.IsNegative() {
 		return fmt.Errorf("amount_claimed must be >= 0")
@@ -774,15 +768,17 @@ func validateFinalization(d Distribution) error {
 // kept in its round record: approved at a height of at least 1, no earlier
 // than the round opened or than next_tally_time; three 32-byte roots, the
 // approved root the join of the distribution's two halves
-// (ErrApprovedRootMismatch); a summary within the allocation
-// (ErrAllocationExceeded); and a challenge period ending no earlier than
-// the approval. That the summary is the approved root's, and the tally
+// (ErrApprovedRootMismatch); a reward total that is set; and a challenge
+// period ending no earlier than the approval. The total is not compared
+// with any limit: limits are not stored, and import never calls the
+// network's limit rules (D-148). That the summary is the approved root's, and the tally
 // behind it, are checked with the voted roots and the tally records.
 //
-// A date whose roots do not join, or whose total is over its allocation,
-// is one the finalize pass reports with EventFinalizationBlocked and never
-// finalizes; so is one with no round record for its round, which
-// validateDistribution refuses. Approval never writes one, so such a state
+// A date whose roots do not join is one the finalize pass reports with
+// EventFinalizationBlocked and never finalizes; so is one with no round
+// record for its round, which validateDistribution refuses. A date blocked
+// only by the limits read now (over them, or unreadable) is not a fault in
+// state, and imports. Approval never writes one, so such a state
 // is a fault: it is refused here, and the invariant that validates an
 // export reports it. A chain holding a blocked date therefore exports, and
 // that export does not import. This is kept on purpose: genesis accepts
@@ -805,8 +801,8 @@ func validateApproval(d Distribution, r DistributionRound) error {
 	if !JoinsTo(d.SummaryRoot, d.RewardsRoot, r.ApprovedRoot) {
 		return ErrApprovedRootMismatch.Wrap("the join of summary_root and rewards_root is not the round's approved root")
 	}
-	if d.Summary.RewardTotal.IsNil() || d.Summary.RewardTotal.GT(d.Allocation) {
-		return ErrAllocationExceeded.Wrap("the approved total is unset or over the allocation")
+	if d.Summary.RewardTotal.IsNil() {
+		return fmt.Errorf("the approved summary's reward_total is unset")
 	}
 	if d.ChallengePeriodEndTime.Before(r.ApprovedTime) {
 		return fmt.Errorf("challenge_period_end_time is before approved_time")

@@ -85,24 +85,6 @@ message DistributionSummary {
   uint32 summary_leaf_count = 8;
 }
 
-// RewardTypeLimitAmount is one of the network's reward-type limits as worked
-// out for a distribution when it is created: trunc_p(allocation x share). It
-// is stored beside the allocation so a later change to the network's rules
-// cannot change the limits of a date already created (D-63).
-message RewardTypeLimitAmount {
-  // id is the limit's id in the network's rules.
-  string id = 1;
-  // amount is the limit, in base units.
-  string amount = 2 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
-  // reward_types are the reward types whose summary totals it caps together.
-  repeated string reward_types = 3;
-}
-
 // Distribution is one distribution type for one date (D-4). Key
 // (distribution_type, day). Nothing is copied onto it from the parameters:
 // the voter groups and thresholds are read at each tally (D-120). Whether it
@@ -133,41 +115,30 @@ message Distribution {
   bytes rewards_root = 7;
   // summary is the approved root's distribution summary values.
   DistributionSummary summary = 8 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // allocation is the distribution's maximum, from the network's limit rules
-  // when it is created. Never changed, including across resets (D-63).
-  string allocation = 9 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
-  // reward_type_limits are the network's reward-type limits worked out when
-  // it is created. Never changed. Kept beside the allocation by this plan
-  // (P-3); the design does not store them.
-  repeated RewardTypeLimitAmount reward_type_limits = 10 [(gogoproto.nullable) = false];
   // challenge_period_end_time is when the challenge period ends. Only ever
   // moved later (D-50), by a ruling's or extension's least time left and by
   // a resume. Cleared by a reset.
-  google.protobuf.Timestamp challenge_period_end_time = 11 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  google.protobuf.Timestamp challenge_period_end_time = 9 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // min_challenge_period_end_time is a minimum challenge-period end set by a
   // ruling or extension before approval, applied at approval (D-51). A
   // ruling or extension on a STALE date sets it too, even one approved
   // before it went stale, and leaves challenge_period_end_time as it was;
   // the two are then not compared until a reset clears both.
-  google.protobuf.Timestamp min_challenge_period_end_time = 12 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  google.protobuf.Timestamp min_challenge_period_end_time = 10 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // finalized_height is set once at finalization, never cleared.
-  int64 finalized_height = 13;
+  int64 finalized_height = 11;
   // finalized_time is set once at finalization.
-  google.protobuf.Timestamp finalized_time = 14 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  google.protobuf.Timestamp finalized_time = 12 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // closed_height is the block that closed it: the one that paid its last
   // leaf, or, with no leaves, the one that finalized it.
-  int64 closed_height = 15;
+  int64 closed_height = 13;
   // closed_time is when it was closed.
-  google.protobuf.Timestamp closed_time = 16 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  google.protobuf.Timestamp closed_time = 14 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // leaves_claimed is how many leaves have been claimed (D-67).
-  uint64 leaves_claimed = 17;
-  // amount_claimed is how much its claims have minted, in base units.
-  string amount_claimed = 18 [
+  uint64 leaves_claimed = 15;
+  // amount_claimed is how much its claims have minted, in base units. Never
+  // above summary.reward_total (D-148).
+  string amount_claimed = 16 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
     (gogoproto.nullable) = false,
@@ -175,14 +146,16 @@ message Distribution {
   ];
   // finalization_blocked is set when the finalize pass first finds this
   // APPROVED date due but failing a check made at finalization: its subtree
-  // roots do not join to its round's approved root, or its total is over
-  // its allocation. That block emits finalization_blocked; while the flag
+  // roots do not join to its round's approved root, its total is over the
+  // limits the network's code gives for the date now, or those limits
+  // cannot be read (D-148, D-150). That block emits finalization_blocked;
+  // while the flag
   // is set the event is not emitted again. The date does not finalize and
   // holds back the later dates of its type. It is cleared when the date
   // finalizes or leaves APPROVED (made STALE). Set only on an APPROVED
   // date. The design records no such
   // field; it is the stored marker its "emitted once" needs (P-13).
-  bool finalization_blocked = 19;
+  bool finalization_blocked = 17;
   // open_challenges is how many of its challenges are OPEN or UNDER_REVIEW.
   // While it is above 0 the date is not finalized (D-49), and the dates
   // after it wait behind it. Filing adds one and a ruling takes one away.
@@ -190,7 +163,7 @@ message Distribution {
   // that check cost no read, however many challenges a date has had
   // (D-138, D-144). An invariant and genesis validation check it against the
   // challenges.
-  uint64 open_challenges = 20;
+  uint64 open_challenges = 18;
 }
 
 // DistributionRound is one round of a distribution (D-80). Key

@@ -154,8 +154,9 @@ func TestClaimMintBounds(t *testing.T) {
 }
 
 // Stored records the module never writes but the claim still checks: an
-// allocation below the summary total, an algorithm version naming a tree
-// format this build does not support, and a claim chunk that does not
+// amount_claimed that leaves less of the summary total than the leaf, an
+// algorithm version naming a tree format this build does not support, and a
+// claim chunk that does not
 // match its key or is not 32 bytes. Each fails the claim; the claim pays
 // once the record is put back.
 func TestClaimStoredRecordFaults(t *testing.T) {
@@ -165,7 +166,7 @@ func TestClaimStoredRecordFaults(t *testing.T) {
 	key := collections.Join3("network", d.Day, uint64(0))
 
 	low := d
-	low.Allocation = d.Summary.RewardTotal.SubRaw(1)
+	low.AmountClaimed = d.Summary.RewardTotal.SubRaw(4)
 	setDistribution(t, lc.Fixture, low)
 	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
 	require.ErrorIs(t, err, types.ErrClaimExceedsTotal)

@@ -156,7 +156,8 @@ message AlgorithmVersion {
   // base_decimals.
   uint32 precision = 3;
   // format_version is the tree format version the version's trees use
-  // (Tree format, Versions; D-147). It must be one the module's code
-  // supports, or the node does not start.
+  // (Tree format, Versions; D-147), at least 1. The running code need not
+  // support it yet: until an upgrade adds it, votes and claims for the
+  // version's dates fail with ErrUnsupportedFormatVersion (D-151).
   uint32 format_version = 4;
 }

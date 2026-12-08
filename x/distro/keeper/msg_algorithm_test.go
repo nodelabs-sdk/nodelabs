@@ -97,16 +97,11 @@ func TestRegisterAlgorithmVersion(t *testing.T) {
 		"precision over 18":  {msg(3, 19, "2026-11-25"), types.ErrInvalidPrecision},
 		"malformed date":     {msg(3, 8, "2026/11/25"), types.ErrInvalidDate},
 		"version 0":          {msg(0, 8, "2026-11-25"), sdkerrors.ErrInvalidRequest},
-		"format unsupported": {func() *types.MsgRegisterAlgorithmVersion {
-			m := msg(3, 8, "2026-11-25")
-			m.FormatVersion = 2
-			return m
-		}(), types.ErrUnsupportedFormatVersion},
 		"format 0": {func() *types.MsgRegisterAlgorithmVersion {
 			m := msg(3, 8, "2026-11-25")
 			m.FormatVersion = 0
 			return m
-		}(), types.ErrUnsupportedFormatVersion},
+		}(), sdkerrors.ErrInvalidRequest},
 		"not the authority": {func() *types.MsgRegisterAlgorithmVersion {
 			m := msg(3, 8, "2026-11-25")
 			m.Authority = sample.AccAddress()
@@ -186,10 +181,10 @@ func TestUpdateAndRemoveAlgorithmVersion(t *testing.T) {
 			_, err := ms.RemoveAlgorithmVersion(f.Ctx, &types.MsgRemoveAlgorithmVersion{Authority: sample.AccAddress(), Version: 3})
 			return err
 		}(), types.ErrUnauthorized},
-		"update to an unknown format": {func() error {
-			_, err := ms.UpdateAlgorithmVersion(f.Ctx, &types.MsgUpdateAlgorithmVersion{Authority: f.Authority, Version: 2, EffectiveDay: "2026-11-22", FormatVersion: 2})
+		"update to format 0": {func() error {
+			_, err := ms.UpdateAlgorithmVersion(f.Ctx, &types.MsgUpdateAlgorithmVersion{Authority: f.Authority, Version: 2, EffectiveDay: "2026-11-22"})
 			return err
-		}(), types.ErrUnsupportedFormatVersion},
+		}(), sdkerrors.ErrInvalidRequest},
 	} {
 		t.Run(name, func(t *testing.T) { requireRegistered(t, c.err, c.want) })
 	}

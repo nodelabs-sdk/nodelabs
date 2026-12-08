@@ -11,8 +11,10 @@ import (
 // CheckNetwork is the test helper of Technical reference 12: a network calls
 // it from its own tests with its coded distribution types, its limit rules
 // and, optionally, its genesis, so a mistake the module would refuse at
-// start-up, or meet only on a later date, is caught before release. It
-// reports every problem it finds, not just the first:
+// start-up, or meet only on a later date, where it would fail votes and
+// hold back approval and finalization until an upgrade fixed the rules
+// (D-150), is caught before release. It reports every problem it finds,
+// not just the first:
 //
 //   - the types pass the module's own checks (types.NewTypeDefinitions);
 //   - the rules are valid, and types sharing a base schedule can never
@@ -32,8 +34,8 @@ import (
 //     and every version's precision fits base_decimals;
 //   - the rules give a valid allocation and reward-type limits for each
 //     type on its start_day and on each later day a rule or a version takes
-//     effect, up to the type's end_day if it has one, at the precision of
-//     the version in effect that day.
+//     effect, up to the type's end_day if it has one, for the version in
+//     effect that day, as the module reads them at each check (D-148).
 //
 // It reads no state; a chain's own state can hold more than its genesis
 // (later versions, distributions), which the module checks at start-up.
@@ -174,7 +176,7 @@ func versionOn(vs []types.AlgorithmVersion, day uint32) (types.AlgorithmVersion,
 	return types.AlgorithmVersion{}, false
 }
 
-// checkAllocationOn checks what the module would compute for a type's
+// checkAllocationOn checks the limits the module would read for a type's
 // distribution on day: a valid allocation, valid reward-type limits, and
 // each limit's amount.
 func checkAllocationOn(id string, rs []Rule, day, baseDecimals, precision uint32) error {

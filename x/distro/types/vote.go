@@ -277,42 +277,25 @@ func VersionActiveFor(v AlgorithmVersion, next *AlgorithmVersion, day uint32) bo
 	return VersionActivated(v, day) && (next == nil || next.EffectiveDay > day)
 }
 
-// CheckSummaryAmounts checks a summary's amounts against its distribution,
-// the one rule for the vote handler and for genesis validation: the
-// reward-type totals add up to the total (ErrSummaryTotalsMismatch); every
-// reward type is one the distribution type can use, as usable says
-// (ErrUnknownRewardType); the total is within the allocation and the totals
-// each reward-type limit names are within its amount (ErrAllocationExceeded).
+// CheckSummaryAmounts checks a summary's amounts against its distribution
+// type, the one rule for the vote handler and for genesis validation: the
+// reward-type totals add up to the total (ErrSummaryTotalsMismatch), and
+// every reward type is one the distribution type can use, as usable says
+// (ErrUnknownRewardType). The limits are a separate check
+// (CheckWithinLimits), against what the network's code gives now.
 func CheckSummaryAmounts(distributionType string, total math.Int, totals []RewardTypeAmount,
-	allocation math.Int, limits []RewardTypeLimitAmount, usable func(rewardType string) (bool, error),
+	usable func(rewardType string) (bool, error),
 ) error {
 	if sum := SumTotals(totals); sum.Cmp(total.BigInt()) != 0 {
 		return ErrSummaryTotalsMismatch.Wrapf("reward-type totals add up to %s, the reward total is %s", sum, total)
 	}
-	byType := make(map[string]*RewardTypeAmount, len(totals))
-	for i := range totals {
-		t := &totals[i]
+	for _, t := range totals {
 		ok, err := usable(t.RewardType)
 		if err != nil {
 			return err
 		}
 		if !ok {
 			return ErrUnknownRewardType.Wrapf("reward type %q is not one of %q's reward types for this date", t.RewardType, distributionType)
-		}
-		byType[t.RewardType] = t
-	}
-	if total.GT(allocation) {
-		return ErrAllocationExceeded.Wrapf("total %s is over the allocation %s", total, allocation)
-	}
-	for _, l := range limits {
-		in := make([]RewardTypeAmount, 0, len(l.RewardTypes))
-		for _, id := range l.RewardTypes {
-			if t, ok := byType[id]; ok {
-				in = append(in, *t)
-			}
-		}
-		if s := SumTotals(in); s.Cmp(l.Amount.BigInt()) > 0 {
-			return ErrAllocationExceeded.Wrapf("reward-type limit %q: totals %s are over its amount %s", l.Id, s, l.Amount)
 		}
 	}
 	return nil

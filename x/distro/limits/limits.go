@@ -5,9 +5,11 @@
 // written in code.
 //
 // Every function here is pure: it reads no state and uses exact integer
-// arithmetic. The module stores what it is given when it creates a
-// distribution (D-63), so changing a network's rules takes a software
-// upgrade and never changes a date already created.
+// arithmetic. The module stores nothing it is given: it asks for a date's
+// limits each time it checks them, until the date is finalized (D-148), so
+// a software upgrade that changes a network's rules changes the limits of
+// every date not yet finalized. Rules supports every algorithm version;
+// Versioned ties a network's rules to algorithm versions (D-149).
 package limits
 
 import (
@@ -82,18 +84,19 @@ var _ types.LimitRules = Rules{}
 func (r Rules) Decimals() uint32 { return r.BaseDecimals }
 
 // Allocation implements types.LimitRules: the base amount of the type's rule
-// for day, then each share in order, truncating to precision after each.
-func (r Rules) Allocation(_ context.Context, distributionType string, day, precision uint32) (math.Int, error) {
+// for day, then each share in order, truncating to version.Precision after
+// each. It gives limits for every algorithm version.
+func (r Rules) Allocation(_ context.Context, distributionType string, day uint32, version types.AlgorithmVersion) (math.Int, error) {
 	rule, err := r.rule(distributionType, day)
 	if err != nil {
 		return math.Int{}, err
 	}
-	return Allocation(rule, day, r.BaseDecimals, precision)
+	return Allocation(rule, day, r.BaseDecimals, version.Precision)
 }
 
 // RewardTypeLimits implements types.LimitRules: the reward-type limits of the
-// type's rule for day.
-func (r Rules) RewardTypeLimits(_ context.Context, distributionType string, day uint32) ([]types.RewardTypeLimit, error) {
+// type's rule for day, for every algorithm version.
+func (r Rules) RewardTypeLimits(_ context.Context, distributionType string, day uint32, _ types.AlgorithmVersion) ([]types.RewardTypeLimit, error) {
 	rule, err := r.rule(distributionType, day)
 	if err != nil {
 		return nil, err
@@ -136,6 +139,99 @@ func (r Rules) Validate() error {
 		}
 	}
 	return CheckShares(r.Types)
+}
+
+// Versioned is a network's limit rules keyed by algorithm version number
+// (D-149): the rules for a version give that version's limits, and a version
+// with no entry is answered with types.ErrUnsupportedAlgorithmVersion, which
+// the module reports apart from other failures. A network that changes its
+// limits for a new algorithm version adds an entry in the upgrade that
+// registers it.
+//
+// CheckNetwork takes a Rules: a network using Versioned runs it on each
+// version's Rules. Entries keyed under the wrong version numbers are not
+// found at start-up: SupportedAlgorithmVersions reports those versions with
+// limits_supported false, and votes on their dates fail with
+// ErrUnsupportedAlgorithmVersion.
+type Versioned map[uint32]types.LimitRules
+
+var _ types.LimitRules = Versioned{}
+
+// Decimals implements types.LimitRules: the decimals every entry shares,
+// which Validate checks: those of the lowest-numbered entry that is not
+// nil. 0 when there is none.
+func (v Versioned) Decimals() uint32 {
+	for _, n := range v.versions() {
+		if v[n] != nil {
+			return v[n].Decimals()
+		}
+	}
+	return 0
+}
+
+// Allocation implements types.LimitRules: the entry for version.Version's
+// allocation.
+func (v Versioned) Allocation(ctx context.Context, distributionType string, day uint32, version types.AlgorithmVersion) (math.Int, error) {
+	r, err := v.entry(version)
+	if err != nil {
+		return math.Int{}, err
+	}
+	return r.Allocation(ctx, distributionType, day, version)
+}
+
+// RewardTypeLimits implements types.LimitRules: the entry for
+// version.Version's reward-type limits.
+func (v Versioned) RewardTypeLimits(ctx context.Context, distributionType string, day uint32, version types.AlgorithmVersion) ([]types.RewardTypeLimit, error) {
+	r, err := v.entry(version)
+	if err != nil {
+		return nil, err
+	}
+	return r.RewardTypeLimits(ctx, distributionType, day, version)
+}
+
+func (v Versioned) entry(version types.AlgorithmVersion) (types.LimitRules, error) {
+	r, ok := v[version.Version]
+	if !ok || r == nil {
+		return nil, types.ErrUnsupportedAlgorithmVersion.Wrapf("no limit rules for algorithm version %d", version.Version)
+	}
+	return r, nil
+}
+
+func (v Versioned) versions() []uint32 {
+	out := make([]uint32, 0, len(v))
+	for n := range v {
+		out = append(out, n)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
+
+// Validate checks every entry, with its own Validate when it has one, and
+// that all entries give amounts in the same decimals, since the module
+// checks one Decimals answer against base_decimals. An app calls it when it
+// is built and refuses to start on an error.
+func (v Versioned) Validate() error {
+	if len(v) == 0 {
+		return fmt.Errorf("versioned limit rules have no entries")
+	}
+	var decimals uint32
+	for i, n := range v.versions() {
+		r := v[n]
+		if r == nil {
+			return fmt.Errorf("algorithm version %d: no limit rules", n)
+		}
+		if val, ok := r.(interface{ Validate() error }); ok {
+			if err := val.Validate(); err != nil {
+				return fmt.Errorf("algorithm version %d: %w", n, err)
+			}
+		}
+		if i == 0 {
+			decimals = r.Decimals()
+		} else if r.Decimals() != decimals {
+			return fmt.Errorf("algorithm version %d: limit rules in %d decimals, other versions' in %d", n, r.Decimals(), decimals)
+		}
+	}
+	return nil
 }
 
 var decScale = new(big.Int).Exp(big.NewInt(10), big.NewInt(math.LegacyPrecision), nil)

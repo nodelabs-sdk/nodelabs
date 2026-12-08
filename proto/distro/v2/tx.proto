@@ -92,8 +92,8 @@ service Msg {
   // RegisterAlgorithmVersion records an algorithm version: a number above
   // every registered one, an effective date on or after the date of the
   // block and after the previous version's, a precision and a tree format
-  // version the code supports (D-82, D-83, D-147). Signer must be the module
-  // authority.
+  // version of at least 1, which the running code need not support yet
+  // (D-82, D-83, D-151). Signer must be the module authority.
   rpc RegisterAlgorithmVersion(MsgRegisterAlgorithmVersion) returns (MsgRegisterAlgorithmVersionResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/register_algorithm_version"
@@ -454,8 +454,8 @@ message MsgRegisterAlgorithmVersion {
   string effective_day = 3;
   // precision is p, 0-18 and at most base_decimals.
   uint32 precision = 4;
-  // format_version is the tree format version its trees use, one the code
-  // supports.
+  // format_version is the tree format version its trees use, at least 1.
+  // The running code need not support it yet (D-151).
   uint32 format_version = 5;
 }
 
@@ -477,7 +477,8 @@ message MsgUpdateAlgorithmVersion {
   string effective_day = 3;
   // precision is its new precision, 0-18 and at most base_decimals.
   uint32 precision = 4;
-  // format_version is its new tree format version, one the code supports.
+  // format_version is its new tree format version, at least 1. The running
+  // code need not support it yet (D-151).
   uint32 format_version = 5;
 }
 

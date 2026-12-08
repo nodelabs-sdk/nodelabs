@@ -486,9 +486,10 @@ func NewApp(
 	// takes this app's coded config and distribution types (DistroConfig,
 	// DistroTypes), which NewKeeper checks, refusing to build the app if
 	// either is invalid, and its emission limits, DistroLimitRules, validated
-	// here in full: the module asks the rules only for the dates it creates,
+	// here in full: the module asks the rules only for the dates it checks,
 	// so an invalid later rule would otherwise be found when its first date
-	// arrives, and stop the chain then.
+	// is voted on, and hold back votes, approval and finalization of that
+	// date until an upgrade fixed it (D-150).
 	if err := DistroLimitRules.Validate(); err != nil {
 		panic(fmt.Sprintf("invalid distro limit rules: %s", err))
 	}

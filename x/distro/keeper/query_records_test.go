@@ -73,10 +73,12 @@ func TestRecordQueries(t *testing.T) {
 	_, err = q.ActiveAlgorithmVersion(f.Ctx, &types.QueryActiveAlgorithmVersionRequest{Day: "nope"})
 	requireRegistered(t, err, types.ErrInvalidDate)
 
-	_, err = q.Allocation(f.Ctx, &types.QueryAllocationRequest{DistributionType: "network", Day: "2026-11-13"})
-	requireRegistered(t, err, types.ErrDistributionNotFound) // passed without one
-	_, err = q.Allocation(f.Ctx, &types.QueryAllocationRequest{DistributionType: "other", Day: "2026-11-20"})
+	_, err = q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-13"})
+	requireRegistered(t, err, types.ErrDistributionNotFound) // before the type's first date
+	_, err = q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "other", Day: "2026-11-20"})
 	requireRegistered(t, err, types.ErrUnknownDistributionType)
+	_, err = q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "nope"})
+	requireRegistered(t, err, types.ErrInvalidDate)
 
 	snap, err := q.Snapshot(f.Ctx, &types.QuerySnapshotRequest{Day: "2026-11-15"})
 	require.NoError(t, err)
@@ -142,12 +144,16 @@ func TestRecordQueries(t *testing.T) {
 		"AlgorithmVersion":       func() error { _, err := q.AlgorithmVersion(f.Ctx, nil); return err },
 		"AlgorithmVersions":      func() error { _, err := q.AlgorithmVersions(f.Ctx, nil); return err },
 		"ActiveAlgorithmVersion": func() error { _, err := q.ActiveAlgorithmVersion(f.Ctx, nil); return err },
-		"Allocation":             func() error { _, err := q.Allocation(f.Ctx, nil); return err },
-		"Snapshot":               func() error { _, err := q.Snapshot(f.Ctx, nil); return err },
-		"Snapshots":              func() error { _, err := q.Snapshots(f.Ctx, nil); return err },
-		"Distribution":           func() error { _, err := q.Distribution(f.Ctx, nil); return err },
-		"Distributions":          func() error { _, err := q.Distributions(f.Ctx, nil); return err },
-		"VotingDistributions":    func() error { _, err := q.VotingDistributions(f.Ctx, nil); return err },
+		"Limits":                 func() error { _, err := q.Limits(f.Ctx, nil); return err },
+		"SupportedAlgorithmVersions": func() error {
+			_, err := q.SupportedAlgorithmVersions(f.Ctx, nil)
+			return err
+		},
+		"Snapshot":            func() error { _, err := q.Snapshot(f.Ctx, nil); return err },
+		"Snapshots":           func() error { _, err := q.Snapshots(f.Ctx, nil); return err },
+		"Distribution":        func() error { _, err := q.Distribution(f.Ctx, nil); return err },
+		"Distributions":       func() error { _, err := q.Distributions(f.Ctx, nil); return err },
+		"VotingDistributions": func() error { _, err := q.VotingDistributions(f.Ctx, nil); return err },
 	} {
 		require.Equal(t, codes.InvalidArgument, status.Code(call()), name)
 	}

@@ -361,13 +361,9 @@ func TestGenesisTallyValidation(t *testing.T) {
 		"approved root not the join of its subtree roots": {func(gs *types.GenesisState) {
 			g.round(gs).ApprovedRoot = otherRoot()
 		}, "the join of summary_root and rewards_root is not the round's approved root"},
-		"approved total over the allocation": {func(gs *types.GenesisState) {
-			d := g.dist(gs, "network", voteDate)
-			d.Summary.RewardTotal = d.Allocation.AddRaw(1)
-		}, "the approved total is unset or over the allocation"},
 		"approved total unset": {func(gs *types.GenesisState) {
 			g.dist(gs, "network", voteDate).Summary.RewardTotal = math.Int{}
-		}, "the approved total is unset or over the allocation"},
+		}, "the approved summary's reward_total is unset"},
 		"approved before it opened": {func(gs *types.GenesisState) {
 			r := g.round(gs)
 			r.ApprovedTime = r.OpenedTime.Add(-time.Second)

@@ -19,43 +19,44 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	Query_Params_FullMethodName                 = "/distro.v2.Query/Params"
-	Query_Actions_FullMethodName                = "/distro.v2.Query/Actions"
-	Query_Grants_FullMethodName                 = "/distro.v2.Query/Grants"
-	Query_GrantsByGrantee_FullMethodName        = "/distro.v2.Query/GrantsByGrantee"
-	Query_GrantsByScope_FullMethodName          = "/distro.v2.Query/GrantsByScope"
-	Query_Can_FullMethodName                    = "/distro.v2.Query/Can"
-	Query_EmissionSettings_FullMethodName       = "/distro.v2.Query/EmissionSettings"
-	Query_Config_FullMethodName                 = "/distro.v2.Query/Config"
-	Query_TrustedMembers_FullMethodName         = "/distro.v2.Query/TrustedMembers"
-	Query_DistributionType_FullMethodName       = "/distro.v2.Query/DistributionType"
-	Query_DistributionTypes_FullMethodName      = "/distro.v2.Query/DistributionTypes"
-	Query_RewardType_FullMethodName             = "/distro.v2.Query/RewardType"
-	Query_RewardTypes_FullMethodName            = "/distro.v2.Query/RewardTypes"
-	Query_AlgorithmVersion_FullMethodName       = "/distro.v2.Query/AlgorithmVersion"
-	Query_AlgorithmVersions_FullMethodName      = "/distro.v2.Query/AlgorithmVersions"
-	Query_ActiveAlgorithmVersion_FullMethodName = "/distro.v2.Query/ActiveAlgorithmVersion"
-	Query_Allocation_FullMethodName             = "/distro.v2.Query/Allocation"
-	Query_Snapshot_FullMethodName               = "/distro.v2.Query/Snapshot"
-	Query_Snapshots_FullMethodName              = "/distro.v2.Query/Snapshots"
-	Query_Distribution_FullMethodName           = "/distro.v2.Query/Distribution"
-	Query_Distributions_FullMethodName          = "/distro.v2.Query/Distributions"
-	Query_VotingDistributions_FullMethodName    = "/distro.v2.Query/VotingDistributions"
-	Query_VotingAgent_FullMethodName            = "/distro.v2.Query/VotingAgent"
-	Query_VotingAgents_FullMethodName           = "/distro.v2.Query/VotingAgents"
-	Query_AgentChanges_FullMethodName           = "/distro.v2.Query/AgentChanges"
-	Query_Vote_FullMethodName                   = "/distro.v2.Query/Vote"
-	Query_Votes_FullMethodName                  = "/distro.v2.Query/Votes"
-	Query_VotedRoots_FullMethodName             = "/distro.v2.Query/VotedRoots"
-	Query_VoteAllowance_FullMethodName          = "/distro.v2.Query/VoteAllowance"
-	Query_RootTallies_FullMethodName            = "/distro.v2.Query/RootTallies"
-	Query_DistributionRounds_FullMethodName     = "/distro.v2.Query/DistributionRounds"
-	Query_Challenge_FullMethodName              = "/distro.v2.Query/Challenge"
-	Query_Challenges_FullMethodName             = "/distro.v2.Query/Challenges"
-	Query_ChallengeSupports_FullMethodName      = "/distro.v2.Query/ChallengeSupports"
-	Query_ClaimStatus_FullMethodName            = "/distro.v2.Query/ClaimStatus"
-	Query_WalletHold_FullMethodName             = "/distro.v2.Query/WalletHold"
-	Query_WalletHolds_FullMethodName            = "/distro.v2.Query/WalletHolds"
+	Query_Params_FullMethodName                     = "/distro.v2.Query/Params"
+	Query_Actions_FullMethodName                    = "/distro.v2.Query/Actions"
+	Query_Grants_FullMethodName                     = "/distro.v2.Query/Grants"
+	Query_GrantsByGrantee_FullMethodName            = "/distro.v2.Query/GrantsByGrantee"
+	Query_GrantsByScope_FullMethodName              = "/distro.v2.Query/GrantsByScope"
+	Query_Can_FullMethodName                        = "/distro.v2.Query/Can"
+	Query_EmissionSettings_FullMethodName           = "/distro.v2.Query/EmissionSettings"
+	Query_Config_FullMethodName                     = "/distro.v2.Query/Config"
+	Query_TrustedMembers_FullMethodName             = "/distro.v2.Query/TrustedMembers"
+	Query_DistributionType_FullMethodName           = "/distro.v2.Query/DistributionType"
+	Query_DistributionTypes_FullMethodName          = "/distro.v2.Query/DistributionTypes"
+	Query_RewardType_FullMethodName                 = "/distro.v2.Query/RewardType"
+	Query_RewardTypes_FullMethodName                = "/distro.v2.Query/RewardTypes"
+	Query_AlgorithmVersion_FullMethodName           = "/distro.v2.Query/AlgorithmVersion"
+	Query_AlgorithmVersions_FullMethodName          = "/distro.v2.Query/AlgorithmVersions"
+	Query_ActiveAlgorithmVersion_FullMethodName     = "/distro.v2.Query/ActiveAlgorithmVersion"
+	Query_SupportedAlgorithmVersions_FullMethodName = "/distro.v2.Query/SupportedAlgorithmVersions"
+	Query_Limits_FullMethodName                     = "/distro.v2.Query/Limits"
+	Query_Snapshot_FullMethodName                   = "/distro.v2.Query/Snapshot"
+	Query_Snapshots_FullMethodName                  = "/distro.v2.Query/Snapshots"
+	Query_Distribution_FullMethodName               = "/distro.v2.Query/Distribution"
+	Query_Distributions_FullMethodName              = "/distro.v2.Query/Distributions"
+	Query_VotingDistributions_FullMethodName        = "/distro.v2.Query/VotingDistributions"
+	Query_VotingAgent_FullMethodName                = "/distro.v2.Query/VotingAgent"
+	Query_VotingAgents_FullMethodName               = "/distro.v2.Query/VotingAgents"
+	Query_AgentChanges_FullMethodName               = "/distro.v2.Query/AgentChanges"
+	Query_Vote_FullMethodName                       = "/distro.v2.Query/Vote"
+	Query_Votes_FullMethodName                      = "/distro.v2.Query/Votes"
+	Query_VotedRoots_FullMethodName                 = "/distro.v2.Query/VotedRoots"
+	Query_VoteAllowance_FullMethodName              = "/distro.v2.Query/VoteAllowance"
+	Query_RootTallies_FullMethodName                = "/distro.v2.Query/RootTallies"
+	Query_DistributionRounds_FullMethodName         = "/distro.v2.Query/DistributionRounds"
+	Query_Challenge_FullMethodName                  = "/distro.v2.Query/Challenge"
+	Query_Challenges_FullMethodName                 = "/distro.v2.Query/Challenges"
+	Query_ChallengeSupports_FullMethodName          = "/distro.v2.Query/ChallengeSupports"
+	Query_ClaimStatus_FullMethodName                = "/distro.v2.Query/ClaimStatus"
+	Query_WalletHold_FullMethodName                 = "/distro.v2.Query/WalletHold"
+	Query_WalletHolds_FullMethodName                = "/distro.v2.Query/WalletHolds"
 )
 
 // QueryClient is the client API for Query service.
@@ -106,9 +107,15 @@ type QueryClient interface {
 	// ActiveAlgorithmVersion queries the version active for a day, with its
 	// precision and tree format version (D-82, D-147).
 	ActiveAlgorithmVersion(ctx context.Context, in *QueryActiveAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmVersionResponse, error)
-	// Allocation queries an existing distribution's stored allocation, or what
-	// a future day would get from the network's limit rules (D-63).
-	Allocation(ctx context.Context, in *QueryAllocationRequest, opts ...grpc.CallOption) (*QueryAllocationResponse, error)
+	// SupportedAlgorithmVersions queries, for each registered algorithm
+	// version, whether the running code supports its tree format version
+	// (D-151) and whether the network's limit rules support it (D-150).
+	SupportedAlgorithmVersions(ctx context.Context, in *QuerySupportedAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QuerySupportedAlgorithmVersionsResponse, error)
+	// Limits queries the limits the network's code gives a type's date now:
+	// the maximum and each reward-type group (D-148). Nothing about them is
+	// stored. It fails with ErrUnsupportedAlgorithmVersion or
+	// ErrLimitUnavailable when they cannot be read (D-150).
+	Limits(ctx context.Context, in *QueryLimitsRequest, opts ...grpc.CallOption) (*QueryLimitsResponse, error)
 	// Snapshot queries one day's snapshot record (D-5).
 	Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error)
 	// Snapshots queries the snapshot records, optionally within a day range.
@@ -330,9 +337,18 @@ func (c *queryClient) ActiveAlgorithmVersion(ctx context.Context, in *QueryActiv
 	return out, nil
 }
 
-func (c *queryClient) Allocation(ctx context.Context, in *QueryAllocationRequest, opts ...grpc.CallOption) (*QueryAllocationResponse, error) {
-	out := new(QueryAllocationResponse)
-	err := c.cc.Invoke(ctx, Query_Allocation_FullMethodName, in, out, opts...)
+func (c *queryClient) SupportedAlgorithmVersions(ctx context.Context, in *QuerySupportedAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QuerySupportedAlgorithmVersionsResponse, error) {
+	out := new(QuerySupportedAlgorithmVersionsResponse)
+	err := c.cc.Invoke(ctx, Query_SupportedAlgorithmVersions_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Limits(ctx context.Context, in *QueryLimitsRequest, opts ...grpc.CallOption) (*QueryLimitsResponse, error) {
+	out := new(QueryLimitsResponse)
+	err := c.cc.Invoke(ctx, Query_Limits_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -567,9 +583,15 @@ type QueryServer interface {
 	// ActiveAlgorithmVersion queries the version active for a day, with its
 	// precision and tree format version (D-82, D-147).
 	ActiveAlgorithmVersion(context.Context, *QueryActiveAlgorithmVersionRequest) (*QueryActiveAlgorithmVersionResponse, error)
-	// Allocation queries an existing distribution's stored allocation, or what
-	// a future day would get from the network's limit rules (D-63).
-	Allocation(context.Context, *QueryAllocationRequest) (*QueryAllocationResponse, error)
+	// SupportedAlgorithmVersions queries, for each registered algorithm
+	// version, whether the running code supports its tree format version
+	// (D-151) and whether the network's limit rules support it (D-150).
+	SupportedAlgorithmVersions(context.Context, *QuerySupportedAlgorithmVersionsRequest) (*QuerySupportedAlgorithmVersionsResponse, error)
+	// Limits queries the limits the network's code gives a type's date now:
+	// the maximum and each reward-type group (D-148). Nothing about them is
+	// stored. It fails with ErrUnsupportedAlgorithmVersion or
+	// ErrLimitUnavailable when they cannot be read (D-150).
+	Limits(context.Context, *QueryLimitsRequest) (*QueryLimitsResponse, error)
 	// Snapshot queries one day's snapshot record (D-5).
 	Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error)
 	// Snapshots queries the snapshot records, optionally within a day range.
@@ -692,8 +714,11 @@ func (UnimplementedQueryServer) AlgorithmVersions(context.Context, *QueryAlgorit
 func (UnimplementedQueryServer) ActiveAlgorithmVersion(context.Context, *QueryActiveAlgorithmVersionRequest) (*QueryActiveAlgorithmVersionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ActiveAlgorithmVersion not implemented")
 }
-func (UnimplementedQueryServer) Allocation(context.Context, *QueryAllocationRequest) (*QueryAllocationResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Allocation not implemented")
+func (UnimplementedQueryServer) SupportedAlgorithmVersions(context.Context, *QuerySupportedAlgorithmVersionsRequest) (*QuerySupportedAlgorithmVersionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SupportedAlgorithmVersions not implemented")
+}
+func (UnimplementedQueryServer) Limits(context.Context, *QueryLimitsRequest) (*QueryLimitsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Limits not implemented")
 }
 func (UnimplementedQueryServer) Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Snapshot not implemented")
@@ -1056,20 +1081,38 @@ func _Query_ActiveAlgorithmVersion_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_Allocation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryAllocationRequest)
+func _Query_SupportedAlgorithmVersions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QuerySupportedAlgorithmVersionsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).Allocation(ctx, in)
+		return srv.(QueryServer).SupportedAlgorithmVersions(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_Allocation_FullMethodName,
+		FullMethod: Query_SupportedAlgorithmVersions_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Allocation(ctx, req.(*QueryAllocationRequest))
+		return srv.(QueryServer).SupportedAlgorithmVersions(ctx, req.(*QuerySupportedAlgorithmVersionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Limits_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryLimitsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Limits(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Limits_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Limits(ctx, req.(*QueryLimitsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1506,8 +1549,12 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_ActiveAlgorithmVersion_Handler,
 		},
 		{
-			MethodName: "Allocation",
-			Handler:    _Query_Allocation_Handler,
+			MethodName: "SupportedAlgorithmVersions",
+			Handler:    _Query_SupportedAlgorithmVersions_Handler,
+		},
+		{
+			MethodName: "Limits",
+			Handler:    _Query_Limits_Handler,
 		},
 		{
 			MethodName: "Snapshot",

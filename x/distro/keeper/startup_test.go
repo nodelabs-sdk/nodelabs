@@ -11,6 +11,7 @@ import (
 	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
@@ -78,7 +79,7 @@ func TestStartupChecksAtRestart(t *testing.T) {
 			}
 			f.Rules.Types["staking"] = []limits.Rule{split}
 			f.SetTypes(lifecycleTypes(t, "2026-11-14")...)
-		}, `reward-type limit "all" of distribution type "staking" names "network.node.lite"`},
+		}, `reward-type limit "all" names "network.node.lite", which is not a reward type of "staking"`},
 		// The oldest snapshot is 2026-11-14. A new type starting before it
 		// has ended dates with no snapshot, and is refused until they are
 		// seeded (TestSeedSnapshotsStartsPastType).
@@ -640,20 +641,21 @@ func TestStartupRequiresVoteFeeExempt(t *testing.T) {
 	require.NoError(t, restart(t, f))
 }
 
-// The node refuses to start when an algorithm version names a tree format
-// this code does not support (D-147). Genesis refuses it too.
-func TestStartupRequiresSupportedFormat(t *testing.T) {
+// An algorithm version naming a tree format this code does not support
+// does not stop the node, and genesis accepts it (D-151): votes and claims
+// under it fail until an upgrade adds the format (TestUnsupportedFormat).
+func TestStartupAcceptsUnsupportedFormat(t *testing.T) {
 	f := recorded(t)
 	v, err := f.Keeper.AlgorithmVersions.Get(f.Ctx, 1)
 	require.NoError(t, err)
 	v.FormatVersion = 2
 	require.NoError(t, f.Keeper.AlgorithmVersions.Set(f.Ctx, 1, v))
 	f.SetTypes(f.Types...)
-	err = restart(t, f)
-	require.ErrorIs(t, err, types.ErrUnsupportedFormatVersion)
-	require.ErrorContains(t, err, "algorithm version 1 names tree format version 2")
+	require.NoError(t, restart(t, f))
 
 	gs := types.DefaultGenesis()
 	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000, FormatVersion: 2}}
-	require.ErrorIs(t, gs.Validate(), types.ErrUnsupportedFormatVersion)
+	require.NoError(t, gs.Validate())
+	gs.AlgorithmVersions[0].FormatVersion = 0
+	require.ErrorIs(t, gs.Validate(), sdkerrors.ErrInvalidRequest)
 }

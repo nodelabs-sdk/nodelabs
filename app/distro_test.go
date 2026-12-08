@@ -33,6 +33,7 @@ import (
 
 	feeexemptante "github.com/nodelabs-sdk/nodelabs/feeexempt/ante"
 	"github.com/nodelabs-sdk/nodelabs/x/distro"
+	distrokeeper "github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
@@ -272,8 +273,10 @@ func checkBeginBlockPosition(t *testing.T, place func(others []string) []string)
 	snap, err := c.app.DistroKeeper.Snapshots.Get(c.queryCtx(), dayOf(t, "2026-11-14"))
 	require.NoError(t, err)
 	require.Equal(t, int64(2), snap.Height)
-	// The example rules' network figure for a cycle-1 day.
-	require.Equal(t, "5749486652970000000000", d.Allocation.String())
+	// The example rules' network figure for a cycle-1 day, read now.
+	l, err := distrokeeper.NewQuerier(c.app.DistroKeeper).Limits(c.queryCtx(), &distrotypes.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-14"})
+	require.NoError(t, err)
+	require.Equal(t, "5749486652970000000000", l.Allocation.String())
 }
 
 // An upgrade block that is the first after midnight records the snapshot,
@@ -401,7 +404,8 @@ func TestDistroV2UpgradeAddsInertModule(t *testing.T) {
 // figures: TSC's.
 func TestDistroLimitRulesExample(t *testing.T) {
 	require.NoError(t, DistroLimitRules.Validate())
-	a, err := DistroLimitRules.Allocation(context.Background(), "staking", dayOf(t, "2026-11-14"), 8)
+	a, err := DistroLimitRules.Allocation(context.Background(), "staking", dayOf(t, "2026-11-14"),
+		distrotypes.AlgorithmVersion{Version: 1, EffectiveDay: dayOf(t, "2026-11-14"), Precision: 8, FormatVersion: 1})
 	require.NoError(t, err)
 	require.Equal(t, "1437371663240000000000", a.String())
 }

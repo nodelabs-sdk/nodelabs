@@ -8,7 +8,6 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
-	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -26,12 +25,16 @@ import (
 //     applies to the voted roots, so a state that passes these checks also
 //     passes genesis validation as far as the code's types are concerned,
 //     and a chain that starts can export and import;
-//   - the limit rules cover each type (checkLimitCoverage);
+//   - the limit rules are written for the stored base_decimals
+//     (checkRuleDecimals), and give usable limits for each type on its first
+//     date not yet finalized (checkLimitCoverage);
 //   - the fee-exemption checker the app gave the keeper lists every
 //     required message, the vote, as fee-exempt (checkFeeExemptGate, D-19;
-//     it does not prove the app's ante chain uses that gate);
-//   - every algorithm version names a tree format this code supports
-//     (checkFormatVersions, D-147).
+//     it does not prove the app's ante chain uses that gate).
+//
+// An algorithm version whose tree format this code does not support does
+// not stop a node (D-151): votes and claims under it fail with
+// ErrUnsupportedFormatVersion until an upgrade adds the format.
 //
 // It only reads, and what it reads is the code and the state at the start
 // of the block, never the block's header, so every execution of the same
@@ -42,9 +45,6 @@ import (
 // every block. The checks that need no state ran when the keeper was built.
 func (k Keeper) runStartupChecks(ctx context.Context) error {
 	if err := k.checkFeeExemptGate(); err != nil {
-		return err
-	}
-	if err := k.checkFormatVersions(ctx); err != nil {
 		return err
 	}
 	states, err := values(ctx, k.DistributionTypeStates)
@@ -72,6 +72,15 @@ func (k Keeper) runStartupChecks(ctx context.Context) error {
 	}
 	if err := k.checkStoredRewardTypes(ctx); err != nil {
 		return err
+	}
+	if k.defs.Len() > 0 {
+		es, err := k.GetEmissionSettings(ctx)
+		if err != nil {
+			return err
+		}
+		if err := k.checkRuleDecimals(ctx, es.BaseDecimals); err != nil {
+			return err
+		}
 	}
 	for _, t := range k.defs.List() {
 		if err := k.checkLimitCoverage(ctx, t); err != nil {
@@ -130,19 +139,6 @@ func (k Keeper) checkFeeExemptGate() error {
 		}
 	}
 	return nil
-}
-
-// checkFormatVersions requires every algorithm version to name a tree
-// format version this code supports (ErrUnsupportedFormatVersion): a node
-// that cannot build or check a version's trees must not run.
-func (k Keeper) checkFormatVersions(ctx context.Context) error {
-	return k.AlgorithmVersions.Walk(ctx, nil, func(_ uint32, v types.AlgorithmVersion) (bool, error) {
-		if !merkle.IsSupportedFormat(v.FormatVersion) {
-			return true, types.ErrUnsupportedFormatVersion.Wrapf("algorithm version %d names tree format version %d; this build supports %v",
-				v.Version, v.FormatVersion, merkle.SupportedFormatVersions)
-		}
-		return false, nil
-	})
 }
 
 // distributionRange returns a type's first and last date, and whether it
@@ -206,27 +202,45 @@ func (k Keeper) edgeDistributionDay(ctx context.Context, typeID string, descendi
 	return key.K2(), true, nil
 }
 
-// checkLimitCoverage requires the network's limit rules to cover a type on
-// its start date: they are written for the stored base_decimals, an
-// algorithm version covers the date, and they give a valid allocation and
-// reward-type limits for it (allocationFor). Every reward type a limit
-// names must be one of the type's own reward types in code: a limit naming
-// any other would never apply.
+// checkLimitCoverage reads a type's limits through readLimits, as a vote
+// would, on its first date not yet finalized: the day after its
+// last_finalized_day, or its first date in code when it has no state record
+// yet. Nothing reads a finalized date's limits again (D-148), so a network
+// may drop past dates from its rules in an upgrade, and the date that
+// matters is the next one to be voted, approved and finalized. A type whose
+// last date in code is before that date has nothing left to read and is
+// skipped. Two failures pass: no algorithm version covers the date yet, and
+// the rules answer ErrUnsupportedAlgorithmVersion. Both are a network
+// waiting for an upgrade, which votes report (D-150). Any other failure, a
+// panic included, is rules that cannot work, which a node must not start
+// with. readLimits checks the answer: the decimals, the allocation, the
+// reward-type limits' form, and that every reward type a limit names is one
+// of the type's own in code.
 func (k Keeper) checkLimitCoverage(ctx context.Context, t types.DistributionType) error {
-	_, limitAmounts, err := k.allocationFor(ctx, t.Id, t.StartDay)
-	if err != nil {
-		return types.ErrInvalidTypeConfig.Wrapf("the limit rules do not cover distribution type %q on its start date %s: %v",
-			t.Id, types.DateFromDay(t.StartDay), err)
+	day := t.StartDay
+	s, err := k.DistributionTypeStates.Get(ctx, t.Id)
+	switch {
+	case err == nil:
+		day = s.LastFinalizedDay + 1
+	case !errors.Is(err, collections.ErrNotFound):
+		return err
 	}
-	for _, l := range limitAmounts {
-		for _, id := range l.RewardTypes {
-			if _, owner, ok := k.defs.RewardType(id); !ok || owner != t.Id {
-				return types.ErrInvalidTypeConfig.Wrapf("reward-type limit %q of distribution type %q names %q, which is not one of its reward types",
-					l.Id, t.Id, id)
-			}
-		}
+	if t.EndDay != 0 && day > t.EndDay {
+		return nil
 	}
-	return nil
+	_, found, err := k.activeAlgorithmVersion(ctx, day)
+	if err != nil || !found {
+		return err
+	}
+	_, err = k.readLimits(ctx, t.Id, day)
+	if err == nil || errors.Is(err, types.ErrUnsupportedAlgorithmVersion) {
+		return nil
+	}
+	if _, ok := types.AsLimitError(err); !ok {
+		return err
+	}
+	return types.ErrInvalidTypeConfig.Wrapf("the limit rules do not cover distribution type %q on its first date not yet finalized, %s: %v",
+		t.Id, types.DateFromDay(day), err)
 }
 
 // addTypeStates creates the state record of every defined type that has

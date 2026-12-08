@@ -25,7 +25,9 @@ import (
 // valid counts for its root in every enabled voter group, with the voter's
 // weight in that group read from current state. A root that meets every
 // enabled threshold, against eligible totals read at the same time, and
-// whose summary states the recorded snapshot height, is approved.
+// whose summary states the recorded snapshot height, is approved if it is
+// within the date's limits read from the network's code at that tally
+// (D-148).
 //
 // Reads are shared within a block (P-19): the settings, the eligible totals,
 // the bonded validators, the trusted set, each voter's weights and each
@@ -367,11 +369,20 @@ type tallyResult struct {
 	// deciding and carried to approval; set only when record.Approved.
 	approved      types.RootTally
 	approvedVoted types.VotedRoot
+	// limitCheck is empty when no root met every group with the recorded
+	// snapshot height, so no limits were read; otherwise the outcome for
+	// limitRoot: within (approved, with limits), over, or unavailable (with
+	// limitFault).
+	limitCheck string
+	limitRoot  []byte
+	limits     types.Limits
+	limitFault *types.LimitError
 }
 
 // computeTally counts a distribution's current-round votes. It reads nothing
-// but the block's shared reads, the votes and the voted roots, and writes
-// nothing. snapshotHeight is the date's recorded snapshot height.
+// but the block's shared reads, the votes, the voted roots and, only when a
+// root would otherwise be approved, the date's limits (readLimits), and
+// writes nothing. snapshotHeight is the date's recorded snapshot height.
 //
 // A record that does not match the key it is stored under is a state fault
 // the design never produces, and it cannot add weight to a root or be
@@ -483,7 +494,10 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 	// (D-5) and it meets every enabled group (D-22); a group with no
 	// eligible weight is never met (D-7). At most one root can, because at
 	// least one enabled threshold is above half (D-121); roots are tried in
-	// byte order all the same.
+	// byte order all the same. A root that qualifies is approved only if its
+	// total and each reward-type group are within the date's limits read now
+	// (D-148); the limits are read only then. Over them, or if they cannot
+	// be read (D-150), nothing is approved: no other root can qualify.
 	res.record.SetEligible(eligible)
 	if !b.groupsValid {
 		return res, nil
@@ -508,6 +522,21 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 		if vr.Summary.SnapshotHeight != snapshotHeight {
 			continue
 		}
+		res.limitRoot = rt.Root
+		lim, err := k.readLimits(ctx, d.DistributionType, d.Day)
+		if le, ok := types.AsLimitError(err); ok {
+			res.limitCheck, res.limitFault = types.LimitCheckUnavailable, le
+			break
+		}
+		if err != nil {
+			return tallyResult{}, err
+		}
+		res.limits = lim
+		if types.CheckWithinLimits(vr.Summary.RewardTotal, vr.Summary.RewardTypeTotals, lim) != nil {
+			res.limitCheck = types.LimitCheckOver
+			break
+		}
+		res.limitCheck = types.LimitCheckWithin
 		res.record.Approved = true
 		res.approved, res.approvedVoted = rt, vr
 		break
@@ -549,6 +578,12 @@ func emitRecordMismatch(ctx sdk.Context, d types.Distribution, record, key, fiel
 // rewrites the round's root tallies (earlier rounds are kept, Q-16), writes
 // the tally record, emits EventTallyRun, and approves the date or sets its
 // next tally. d is updated in place. It returns whether it approved.
+//
+// A root that met every group but was not approved because of its limits
+// is visible on EventTallyRun: limit_check is over or unavailable and
+// limit_root names it. Limits that could not be read are also reported
+// with EventLimitUnavailable (D-150). Either way the date is tallied again
+// after approval.tally_interval, like any tally that approves nothing.
 func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types.Distribution) (bool, error) {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
@@ -599,8 +634,15 @@ func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types
 		sdk.NewAttribute(types.AttributeKeyVotesCounted, strconv.FormatUint(res.record.VotesCounted, 10)),
 		sdk.NewAttribute(types.AttributeKeyVotesSkipped, strconv.FormatUint(res.record.VotesSkipped, 10)),
 		sdk.NewAttribute(types.AttributeKeyTopRoots, top),
-		sdk.NewAttribute(types.AttributeKeyOtherRoots, others)),
+		sdk.NewAttribute(types.AttributeKeyOtherRoots, others),
+		sdk.NewAttribute(types.AttributeKeyLimitCheck, res.limitCheck),
+		sdk.NewAttribute(types.AttributeKeyLimitRoot, hex.EncodeToString(res.limitRoot))),
 		groupAttrs(res.record)...)...))
+	if res.limitFault != nil {
+		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeLimitUnavailable, append(distributionAttrs(*d),
+			sdk.NewAttribute(types.AttributeKeyReason, res.limitFault.Reason),
+			sdk.NewAttribute(types.AttributeKeyDetail, res.limitFault.Detail))...))
+	}
 	if !res.record.Approved {
 		return false, nil
 	}
@@ -612,7 +654,8 @@ func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types
 // later of now + finalization.challenge_period and any minimum set before
 // approval (D-50, D-51); the round record completed with the approved root,
 // the approval and the approving tally (D-80); and EventDistributionApproved
-// (D-81). The next date's spacing term is the walk's.
+// (D-81), with the limits the root was checked against. The next date's
+// spacing term is the walk's.
 func (k Keeper) approve(ctx context.Context, b *blockWeights, d *types.Distribution, res tallyResult, top, others string) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
@@ -660,7 +703,7 @@ func (k Keeper) approve(ctx context.Context, b *blockWeights, d *types.Distribut
 		sdk.NewAttribute(types.AttributeKeyTrustedMembers, strings.Join(members, ",")),
 		sdk.NewAttribute(types.AttributeKeyTrustedVoters, strings.Join(voters, ",")),
 		sdk.NewAttribute(types.AttributeKeyChallengePeriodEnd, formatTime(d.ChallengePeriodEndTime))),
-		groupAttrs(res.record)...)...))
+		append(groupAttrs(res.record), limitAttrs(res.limits)...)...)...))
 	return nil
 }
 

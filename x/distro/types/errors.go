@@ -41,12 +41,17 @@ var (
 	// removed (D-83). Only the latest version can be removed.
 	ErrAlgorithmVersionInEffect  = errors.Register(ModuleName, 1116, "algorithm version already in effect")
 	ErrNotLatestAlgorithmVersion = errors.Register(ModuleName, 1117, "only the latest algorithm version can be removed")
-	// ErrUnsupportedFormatVersion: a version names a tree format this build
-	// does not implement. At start-up the module refuses to start.
+	// ErrUnsupportedFormatVersion: the tree format version of a date's
+	// algorithm version is not one this build implements. Votes and claims
+	// for its dates fail until an upgrade adds it; registration, genesis and
+	// the start-up checks accept it (D-151).
 	ErrUnsupportedFormatVersion = errors.Register(ModuleName, 1118, "unsupported tree format version")
 
-	// Emission limits (D-61 to D-64). ErrInvalidLimitRule is a network's
-	// limit rules failing to cover a type or returning an invalid figure.
+	// Emission limits (D-61 to D-64, D-148 to D-150). ErrInvalidLimitRule is
+	// a network's limit rules failing their own validation (the limits
+	// package) or written for other decimals than base_decimals, which the
+	// start-up checks refuse. ErrAllocationExceeded is a total over the
+	// limits read now.
 	ErrInvalidLimitRule        = errors.Register(ModuleName, 1119, "invalid limit rule")
 	ErrInvalidEmissionSettings = errors.Register(ModuleName, 1120, "invalid emission settings")
 	ErrAllocationExceeded      = errors.Register(ModuleName, 1121, "allocation exceeded")
@@ -199,4 +204,14 @@ var (
 	// upgrade's correction of a recorded snapshot height breaks one of
 	// Keeper.CorrectSnapshot's rules (plan P-10).
 	ErrInvalidSnapshotCorrection = errors.Register(ModuleName, 1190, "invalid snapshot correction")
+	// ErrUnsupportedAlgorithmVersion: the network's limit rules do not
+	// support the algorithm version in effect for a date. A network's
+	// LimitRules return it (wrapped or not) for a version they do not know.
+	// A vote fails with it; a tally or finalization waits and tries again
+	// (D-150).
+	ErrUnsupportedAlgorithmVersion = errors.Register(ModuleName, 1191, "limit rules do not support the algorithm version")
+	// ErrLimitUnavailable: the network's limit rules failed for another
+	// reason, panicked, or gave an answer the module cannot use. Handled as
+	// ErrUnsupportedAlgorithmVersion is (D-150).
+	ErrLimitUnavailable = errors.Register(ModuleName, 1192, "limits unavailable")
 )

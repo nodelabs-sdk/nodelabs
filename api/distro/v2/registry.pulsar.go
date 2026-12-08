@@ -4958,8 +4958,9 @@ type AlgorithmVersion struct {
 	// base_decimals.
 	Precision uint32 `protobuf:"varint,3,opt,name=precision,proto3" json:"precision,omitempty"`
 	// format_version is the tree format version the version's trees use
-	// (Tree format, Versions; D-147). It must be one the module's code
-	// supports, or the node does not start.
+	// (Tree format, Versions; D-147), at least 1. The running code need not
+	// support it yet: until an upgrade adds it, votes and claims for the
+	// version's dates fail with ErrUnsupportedFormatVersion (D-151).
 	FormatVersion uint32 `protobuf:"varint,4,opt,name=format_version,json=formatVersion,proto3" json:"format_version,omitempty"`
 }
 

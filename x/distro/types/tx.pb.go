@@ -716,8 +716,8 @@ type MsgRegisterAlgorithmVersion struct {
 	EffectiveDay string `protobuf:"bytes,3,opt,name=effective_day,json=effectiveDay,proto3" json:"effective_day,omitempty"`
 	// precision is p, 0-18 and at most base_decimals.
 	Precision uint32 `protobuf:"varint,4,opt,name=precision,proto3" json:"precision,omitempty"`
-	// format_version is the tree format version its trees use, one the code
-	// supports.
+	// format_version is the tree format version its trees use, at least 1.
+	// The running code need not support it yet (D-151).
 	FormatVersion uint32 `protobuf:"varint,5,opt,name=format_version,json=formatVersion,proto3" json:"format_version,omitempty"`
 }
 
@@ -838,7 +838,8 @@ type MsgUpdateAlgorithmVersion struct {
 	EffectiveDay string `protobuf:"bytes,3,opt,name=effective_day,json=effectiveDay,proto3" json:"effective_day,omitempty"`
 	// precision is its new precision, 0-18 and at most base_decimals.
 	Precision uint32 `protobuf:"varint,4,opt,name=precision,proto3" json:"precision,omitempty"`
-	// format_version is its new tree format version, one the code supports.
+	// format_version is its new tree format version, at least 1. The running
+	// code need not support it yet (D-151).
 	FormatVersion uint32 `protobuf:"varint,5,opt,name=format_version,json=formatVersion,proto3" json:"format_version,omitempty"`
 }
 
@@ -3311,8 +3312,8 @@ type MsgClient interface {
 	// RegisterAlgorithmVersion records an algorithm version: a number above
 	// every registered one, an effective date on or after the date of the
 	// block and after the previous version's, a precision and a tree format
-	// version the code supports (D-82, D-83, D-147). Signer must be the module
-	// authority.
+	// version of at least 1, which the running code need not support yet
+	// (D-82, D-83, D-151). Signer must be the module authority.
 	RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error)
 	// UpdateAlgorithmVersion changes the effective date, precision and tree
 	// format version of a version that has not taken effect: its effective
@@ -3715,8 +3716,8 @@ type MsgServer interface {
 	// RegisterAlgorithmVersion records an algorithm version: a number above
 	// every registered one, an effective date on or after the date of the
 	// block and after the previous version's, a precision and a tree format
-	// version the code supports (D-82, D-83, D-147). Signer must be the module
-	// authority.
+	// version of at least 1, which the running code need not support yet
+	// (D-82, D-83, D-151). Signer must be the module authority.
 	RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error)
 	// UpdateAlgorithmVersion changes the effective date, precision and tree
 	// format version of a version that has not taken effect: its effective

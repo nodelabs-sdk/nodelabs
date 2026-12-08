@@ -175,7 +175,7 @@ func setApprovedDate(t *testing.T, f *keepertest.Fixture, typ, date string, stat
 	t.Helper()
 	d := day(t, date)
 	setDistribution(t, f, types.Distribution{DistributionType: typ, Day: d, Status: status, Round: 1,
-		Allocation: math.ZeroInt(), AmountClaimed: math.ZeroInt()})
+		AmountClaimed: math.ZeroInt()})
 	require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, collections.Join3(typ, d, uint32(1)), types.DistributionRound{
 		DistributionType: typ, Day: d, Round: 1, OpenedHeight: 1, OpenedTime: types.StartOfDay(d + 1),
 		ApprovedRoot: make([]byte, 32), ApprovedHeight: 2, ApprovedTime: approved,
@@ -222,8 +222,9 @@ func TestFirstBlockAfterStartDayRecordsBacklogInOrder(t *testing.T) {
 }
 
 // A normal midnight records the previous block's height as the date's
-// snapshot and creates each type's distribution WAITING at round 0 with its
-// allocation; the walk then opens it in the same block at round 1, with
+// snapshot and creates each type's distribution WAITING at round 0, with no
+// limits stored or asked for (D-148); the walk then opens it in the same
+// block at round 1, with
 // next_tally_time from the three terms, and writes its round record (D-117,
 // D-118).
 func TestNewDateCreatedWaitingOpensSameBlock(t *testing.T) {
@@ -246,7 +247,8 @@ func TestNewDateCreatedWaitingOpensSameBlock(t *testing.T) {
 	require.Equal(t, "2026-11-14", attr(t, created[0], types.AttributeKeyDay))
 	require.Equal(t, "0", attr(t, created[0], types.AttributeKeyRound))
 	require.Equal(t, types.StatusWaiting.String(), attr(t, created[0], types.AttributeKeyStatus))
-	require.Equal(t, "5749486652970000000000", attr(t, created[0], types.AttributeKeyAllocation))
+	_, hasAllocation := created[0].GetAttribute(types.AttributeKeyAllocation)
+	require.False(t, hasAllocation, "creation records no limit")
 	// ...and opened in the same block at round 1, after creation.
 	opened := eventsOf(ctx, types.EventTypeDistributionOpened)
 	require.Len(t, opened, 2)
@@ -270,9 +272,6 @@ func TestNewDateCreatedWaitingOpensSameBlock(t *testing.T) {
 		require.Equal(t, at(t, "2026-11-18T00:00:00Z"), d.NextTallyTime)
 		require.False(t, types.IsFinalized(d))
 	}
-	// TSC's cycle-1 allocations, stored on the distribution.
-	require.Equal(t, "5749486652970000000000", distributionOf(t, f, "network", "2026-11-14").Allocation.String())
-	require.Equal(t, "1437371663240000000000", distributionOf(t, f, "staking", "2026-11-14").Allocation.String())
 }
 
 // A block timed exactly 00:00:00 belongs to the new day, and the day before
@@ -583,7 +582,7 @@ func TestWalkStartsAfterLastFinalizedDay(t *testing.T) {
 	f := lifecycle(t)
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
 	setDistribution(t, f, types.Distribution{DistributionType: "network", Day: day(t, "2026-11-13"), Status: types.StatusWaiting,
-		Allocation: math.ZeroInt(), AmountClaimed: math.ZeroInt()})
+		AmountClaimed: math.ZeroInt()})
 	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	s.LastFinalizedDay = day(t, "2026-11-13")
@@ -627,17 +626,16 @@ func TestPausedAndDisabledDatesStillOpen(t *testing.T) {
 	ts[1].EndDay = day(t, "2026-11-15")
 	f.SetTypes(ts...)
 	setDistribution(t, f, types.Distribution{DistributionType: "staking", Day: day(t, "2026-11-15"), Status: types.StatusWaiting,
-		Allocation: math.ZeroInt(), AmountClaimed: math.ZeroInt()})
+		AmountClaimed: math.ZeroInt()})
 	block(t, f, 12, at(t, "2026-11-15T06:00:00Z"))
 	require.Equal(t, types.StatusVoting, distributionOf(t, f, "staking", "2026-11-15").Status)
 }
 
-// The allocation uses the precision of the version active for its day, is
-// stored at creation with the reward-type limit amounts, and does not change
-// when the network's rules change in a later software version (D-63). The
-// Allocation query returns it, or a future day's figure under the current
-// rules.
-func TestAllocationPrecisionAndStability(t *testing.T) {
+// The limits use the precision of the version in effect for the date, and
+// are read from the rules each time they are asked for (D-148): a later
+// software version that changes the rules changes the limits of every date,
+// created or not. The Limits query reads them as a check would.
+func TestLimitsPrecisionAndReadNow(t *testing.T) {
 	f := lifecycle(t)
 	ms := newMsgServer(f)
 	split := tscRule("0.2")
@@ -652,43 +650,47 @@ func TestAllocationPrecisionAndStability(t *testing.T) {
 	require.NoError(t, err)
 	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
 	block(t, f, 12, at(t, "2026-11-16T00:00:01Z"))
-	require.Equal(t, "5749486652970000000000", distributionOf(t, f, "network", "2026-11-14").Allocation.String(), "p = 8")
-	require.Equal(t, "5749480000000000000000", distributionOf(t, f, "network", "2026-11-15").Allocation.String(), "p = 2")
-	staking := distributionOf(t, f, "staking", "2026-11-14")
-	require.Equal(t, "1437371663240000000000", staking.Allocation.String())
-	require.Equal(t, []types.RewardTypeLimitAmount{
-		{Id: "standard", Amount: math.NewIntWithDecimal(71868583162, 10), RewardTypes: []string{"staking.standard"}},
-		{Id: "extended", Amount: math.NewIntWithDecimal(71868583162, 10), RewardTypes: []string{"staking.extended"}},
-	}, staking.RewardTypeLimits)
 
 	q := queryServer(f)
-	future, err := q.Allocation(f.Ctx, &types.QueryAllocationRequest{DistributionType: "network", Day: "2026-11-20"})
-	require.NoError(t, err)
-	require.True(t, future.Prospective)
-	require.Equal(t, "5749480000000000000000", future.Allocation.String())
+	limitsOf := func(typ, date string) *types.QueryLimitsResponse {
+		t.Helper()
+		r, err := q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: typ, Day: date})
+		require.NoError(t, err)
+		return r
+	}
+	require.Equal(t, "5749486652970000000000", limitsOf("network", "2026-11-14").Allocation.String(), "p = 8")
+	require.Equal(t, uint32(1), limitsOf("network", "2026-11-14").AlgorithmVersion)
+	require.Equal(t, "5749480000000000000000", limitsOf("network", "2026-11-15").Allocation.String(), "p = 2")
+	require.Equal(t, uint32(2), limitsOf("network", "2026-11-15").AlgorithmVersion)
+	staking := limitsOf("staking", "2026-11-14")
+	require.Equal(t, "1437371663240000000000", staking.Allocation.String())
+	require.Equal(t, []types.RewardTypeLimitAmount{
+		{Id: "standard", Share: math.LegacyMustNewDecFromStr("0.5"), Amount: math.NewIntWithDecimal(71868583162, 10), RewardTypes: []string{"staking.standard"}},
+		{Id: "extended", Share: math.LegacyMustNewDecFromStr("0.5"), Amount: math.NewIntWithDecimal(71868583162, 10), RewardTypes: []string{"staking.extended"}},
+	}, staking.RewardTypeLimits)
+	require.Equal(t, "5749480000000000000000", limitsOf("network", "2026-11-20").Allocation.String())
 
-	// A later software version halves network's share from Nov 20.
+	// A later software version halves network's share from Nov 14: every
+	// date from then reads the new figure, the ones already created too.
 	half := tscRule("0.5")
-	half.FromDay = day(t, "2026-11-20")
+	half.FromDay = day(t, "2026-11-14")
 	f.Rules.Types["network"] = []limits.Rule{tscRule("0.8"), half}
-	stored, err := q.Allocation(f.Ctx, &types.QueryAllocationRequest{DistributionType: "network", Day: "2026-11-14"})
-	require.NoError(t, err)
-	require.False(t, stored.Prospective)
-	require.Equal(t, "5749486652970000000000", stored.Allocation.String())
-	future, err = q.Allocation(f.Ctx, &types.QueryAllocationRequest{DistributionType: "network", Day: "2026-11-20"})
-	require.NoError(t, err)
-	require.Equal(t, "3593420000000000000000", future.Allocation.String(), "half of 7,186.85831622 at p = 2")
+	require.Equal(t, "3593429158110000000000", limitsOf("network", "2026-11-14").Allocation.String(), "half of 7,186.85831622 at p = 8")
+	require.Equal(t, "3593420000000000000000", limitsOf("network", "2026-11-20").Allocation.String(), "half at p = 2")
 
-	// A day after a type's last date gets nothing.
+	// A day after a type's last date, or before its first, gets nothing.
 	ended := tscType(t, "network")
 	ended.EndDay = day(t, "2026-11-19")
 	f.SetTypes(ended, tscType(t, "staking"))
 	q = queryServer(f)
-	_, err = q.Allocation(f.Ctx, &types.QueryAllocationRequest{DistributionType: "network", Day: "2026-11-20"})
+	_, err = q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-20"})
 	require.ErrorIs(t, err, types.ErrDistributionNotFound)
-	future, err = q.Allocation(f.Ctx, &types.QueryAllocationRequest{DistributionType: "network", Day: "2026-11-19"})
+	_, err = q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-10-31"})
+	require.ErrorIs(t, err, types.ErrDistributionNotFound)
+	_, err = q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-19"})
 	require.NoError(t, err)
-	require.True(t, future.Prospective)
+	_, err = q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "other", Day: "2026-11-19"})
+	require.ErrorIs(t, err, types.ErrUnknownDistributionType)
 }
 
 // The finalized check holds with either the status or finalized_height
