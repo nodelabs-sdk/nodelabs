@@ -227,6 +227,13 @@ service Query {
   rpc ChallengeSupports(QueryChallengeSupportsRequest) returns (QueryChallengeSupportsResponse) {
     option (google.api.http).get = "/nodelabs/distro/challenges/{challenge_id}/supports";
   }
+
+  // ClaimStatus returns, for up to 100 leaf indexes of a distribution,
+  // whether each is claimed. Every leaf of a CLOSED distribution is claimed,
+  // whether or not its claim chunks have been pruned.
+  rpc ClaimStatus(QueryClaimStatusRequest) returns (QueryClaimStatusResponse) {
+    option (google.api.http).get = "/nodelabs/distro/claim_status/{distribution_type}/{day}";
+  }
 }
 
 // QueryParamsRequest is the request type for Query/Params.
@@ -811,4 +818,35 @@ message QueryChallengeSupportsResponse {
   repeated ChallengeSupport supports = 1 [(gogoproto.nullable) = false];
   // pagination is the page response.
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryClaimStatusRequest is the request type for Query/ClaimStatus.
+message QueryClaimStatusRequest {
+  // distribution_type is the type.
+  string distribution_type = 1;
+  // day is the date, YYYY-MM-DD.
+  string day = 2;
+  // indexes are the leaf indexes asked about, 1 to 100. Once the date is
+  // FINALIZED or CLOSED each must be below its reward count.
+  repeated uint64 indexes = 3;
+}
+
+// QueryClaimStatusResponse is the response type for Query/ClaimStatus.
+message QueryClaimStatusResponse {
+  // status is the distribution's status.
+  DistributionStatus status = 1;
+  // reward_count is R, the number of leaves; 0 before approval.
+  uint64 reward_count = 2;
+  // leaves_claimed is how many leaves have been paid.
+  uint64 leaves_claimed = 3;
+  // claims are the answers, in the order asked.
+  repeated LeafClaimStatus claims = 4 [(gogoproto.nullable) = false];
+}
+
+// LeafClaimStatus is whether one leaf is claimed.
+message LeafClaimStatus {
+  // index is the leaf's index.
+  uint64 index = 1;
+  // claimed is whether it has been paid.
+  bool claimed = 2;
 }

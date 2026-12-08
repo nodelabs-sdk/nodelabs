@@ -78,12 +78,6 @@ func TestMemoDecorator(t *testing.T) {
 	}
 }
 
-// claimStandIn stands in for the claim message, which arrives with claims:
-// its type URL is the one the claim will have.
-type claimStandIn struct{ types.MsgVote }
-
-func (*claimStandIn) XXX_MessageName() string { return "distro.v2.MsgClaim" }
-
 // otherPackage is a message of another package whose name starts like this
 // module's.
 type otherPackage struct{ types.MsgVote }
@@ -93,7 +87,7 @@ func (*otherPackage) XXX_MessageName() string { return "distro.v20.MsgVote" }
 // A claim may carry a memo, alone or nested, but a vote beside it still has
 // the memo refused.
 func TestMemoAllowedWithClaim(t *testing.T) {
-	claim := &claimStandIn{}
+	claim := &types.MsgClaim{Claimer: sample.AccAddress()}
 	require.Equal(t, "/distro.v2.MsgClaim", sdk.MsgTypeURL(claim))
 	vote := &types.MsgVote{Agent: sample.AccAddress()}
 	grantee := sdk.MustAccAddressFromBech32(sample.AccAddress())
@@ -106,7 +100,7 @@ func TestMemoAllowedWithClaim(t *testing.T) {
 	require.ErrorIs(t, run(t, "hi", &execBoth), types.ErrMemoNotAllowed)
 }
 
-// Every message of this module's package is restricted; a message of
+// Every message of this module's package but the claim is restricted; a message of
 // another package is not, even one whose name starts the same way.
 func TestMemoRestrictsEveryDistroMessage(t *testing.T) {
 	registry := codectypes.NewInterfaceRegistry()
@@ -120,6 +114,10 @@ func TestMemoRestrictsEveryDistroMessage(t *testing.T) {
 		n++
 		msg, err := registry.Resolve(url)
 		require.NoError(t, err)
+		if url == "/distro.v2.MsgClaim" {
+			require.NoError(t, run(t, "hi", msg.(sdk.Msg)), url)
+			continue
+		}
 		require.ErrorIs(t, run(t, "hi", msg.(sdk.Msg)), types.ErrMemoNotAllowed, url)
 	}
 	require.Greater(t, n, 10)

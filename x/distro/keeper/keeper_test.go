@@ -677,7 +677,7 @@ func TestGenesisTypeStates(t *testing.T) {
 // every time.
 func TestGenesisLifecycleErrorIsStable(t *testing.T) {
 	gs := types.DefaultGenesis()
-	gs.ClaimBitmaps = []types.ClaimBitmapChunk{{}}
+	gs.WalletHoldHistory = []types.WalletHoldHistoryEntry{{}}
 	gs.WalletHolds = []types.WalletHold{{}}
 	gs.VoteLimitRaises = []types.VoteLimitRaise{{}}
 	for i := 0; i < 50; i++ {

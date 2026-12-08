@@ -218,6 +218,9 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 	if err := gs.validateRoundRecords(rounds); err != nil {
 		return err
 	}
+	if err := gs.validateClaims(); err != nil {
+		return err
+	}
 	// A voted root's reward types are checked as the vote that wrote it
 	// was: defined for its type and usable on its date. Without the
 	// definitions only the id's prefix is known. CheckTypesAgainstState
@@ -245,8 +248,9 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 		name string
 		n    int
 	}{
+		// wallet_holds and wallet_hold_history: STAGE 6 PART 2.
 		{"vote_limit_raises", len(gs.VoteLimitRaises)}, {"wallet_holds", len(gs.WalletHolds)},
-		{"wallet_hold_history", len(gs.WalletHoldHistory)}, {"claim_bitmaps", len(gs.ClaimBitmaps)},
+		{"wallet_hold_history", len(gs.WalletHoldHistory)},
 	} {
 		if c.n != 0 {
 			return fmt.Errorf("genesis %s: importing this collection is not supported until the stage that owns it", c.name)
@@ -505,9 +509,8 @@ func approvedOrLater(s DistributionStatus) bool {
 // CLOSED date carries its approval (validateApproval), and so does a STALE
 // one whose round was approved before the uphold; any other carries none. A
 // FINALIZED or CLOSED one was finalized at a height of at least 1, at or
-// after its challenge period ended; until claims exist (stage 6) a
-// FINALIZED date has reward leaves to pay and a CLOSED one has none and
-// closed in the block that finalized it. finalization_blocked is set only
+// after its challenge period ended (validateFinalization), and its claim
+// fields agree with its status (validateClaimFields). finalization_blocked is set only
 // on an APPROVED date: an uphold and a reset clear it.
 func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds map[roundKey]DistributionRound) error {
 	if _, ok := snapshots[d.Day]; !ok {
@@ -582,11 +585,42 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 			return fmt.Errorf("challenge_period_end_time is before min_challenge_period_end_time, which approval applies")
 		}
 	}
-	// Set by claims, which do not exist in this stage.
-	if d.LeavesClaimed != 0 || !isNilOrZero(d.AmountClaimed) {
-		return fmt.Errorf("carries claim fields")
+	return validateClaimFields(d)
+}
+
+// validateClaimFields checks the fields claims set: amount_claimed is 0 or
+// more, and both are 0 on a date not finalized. On a FINALIZED date fewer
+// than R leaves are paid, and on a CLOSED one all R (D-67); on either,
+// amount_claimed is within the summary's total (which approval checked is
+// within the allocation).
+func validateClaimFields(d Distribution) error {
+	if !d.AmountClaimed.IsNil() && d.AmountClaimed.IsNegative() {
+		return fmt.Errorf("amount_claimed must be >= 0")
 	}
-	return nil
+	switch d.Status {
+	case StatusFinalized, StatusClosed:
+		if d.LeavesClaimed > d.Summary.RewardCount {
+			return fmt.Errorf("leaves_claimed %d is more than its %d reward leaves", d.LeavesClaimed, d.Summary.RewardCount)
+		}
+		if d.Status == StatusFinalized && d.LeavesClaimed == d.Summary.RewardCount {
+			return fmt.Errorf("FINALIZED with all %d leaves paid: the claim that pays the last leaf closes it", d.LeavesClaimed)
+		}
+		if d.Status == StatusClosed && d.LeavesClaimed != d.Summary.RewardCount {
+			return fmt.Errorf("CLOSED with %d of %d leaves paid", d.LeavesClaimed, d.Summary.RewardCount)
+		}
+		if !d.AmountClaimed.IsNil() && d.AmountClaimed.GT(d.Summary.TotalAmount) {
+			return fmt.Errorf("amount_claimed %s is more than the summary's total %s", d.AmountClaimed, d.Summary.TotalAmount)
+		}
+		if d.LeavesClaimed == 0 && !isNilOrZero(d.AmountClaimed) {
+			return fmt.Errorf("amount_claimed %s with no leaf paid", d.AmountClaimed)
+		}
+		return nil
+	default:
+		if d.LeavesClaimed != 0 || !isNilOrZero(d.AmountClaimed) {
+			return fmt.Errorf("carries claim fields, but it is %s", d.Status)
+		}
+		return nil
+	}
 }
 
 // carriesApproval reports whether a distribution carries its current round's
@@ -695,9 +729,10 @@ func (gs GenesisState) validateRoundRecords(rounds map[roundKey]DistributionRoun
 // validateFinalization checks the finalization fields: set on a FINALIZED
 // or CLOSED date and on no other (the finalized check, IsFinalized, agrees
 // with the status); finalized at a height of at least 1, no earlier than
-// its challenge period ended. Until claims exist (stage 6), CLOSED means
-// nothing to pay, closed in the block that finalized it, and FINALIZED has
-// leaves to pay.
+// its challenge period ended. A FINALIZED date has leaves to pay and no
+// closed fields. A CLOSED date with nothing to pay closed in the block that
+// finalized it; one with leaves closed when its last leaf was paid, at or
+// after its finalization.
 func validateFinalization(d Distribution) error {
 	switch d.Status {
 	case StatusFinalized, StatusClosed:
@@ -716,11 +751,14 @@ func validateFinalization(d Distribution) error {
 			}
 			return nil
 		}
-		if d.Summary.RewardCount != 0 {
-			return fmt.Errorf("CLOSED with %d reward leaves unpaid: until claims exist only a date with nothing to pay is closed", d.Summary.RewardCount)
+		if d.Summary.RewardCount == 0 {
+			if d.ClosedHeight != d.FinalizedHeight || !d.ClosedTime.Equal(d.FinalizedTime) {
+				return fmt.Errorf("a CLOSED distribution with nothing to pay closes in the block that finalizes it")
+			}
+			return nil
 		}
-		if d.ClosedHeight != d.FinalizedHeight || !d.ClosedTime.Equal(d.FinalizedTime) {
-			return fmt.Errorf("a CLOSED distribution with nothing to pay closes in the block that finalizes it")
+		if d.ClosedHeight < d.FinalizedHeight || d.ClosedTime.IsZero() || d.ClosedTime.Before(d.FinalizedTime) {
+			return fmt.Errorf("a CLOSED distribution closes at or after its finalization, with a closed_height and closed_time")
 		}
 		return nil
 	default:

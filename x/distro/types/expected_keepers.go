@@ -34,15 +34,19 @@ type LicenseKeeper interface {
 	// GetTotalCappedVoteWeight returns the sum of every holder's capped
 	// weight: the license group's eligible total.
 	GetTotalCappedVoteWeight(ctx context.Context) (uint64, error)
+	// LicenseHoldKeeper is the claim rule's read.
+	LicenseHoldKeeper
 }
 
-// LicenseHoldKeeper is what claims will read from x/license for license
-// holds (stage 6, D-77, Q-37). Provisional: x/license does not have it yet,
-// and nothing takes it before stage 6.
+// LicenseHoldKeeper is what claims read from x/license for the
+// LICENSE_HOLD claim rule (D-77, Q-34, Q-37), with x/license's own method.
 type LicenseHoldKeeper interface {
-	// HoldReleased reports whether the hold (holder, type, hold date) was
-	// released and at what height.
-	HoldReleased(ctx context.Context, holder sdk.AccAddress, licenseType, holdDate string) (released bool, height int64, err error)
+	// HoldReleased reports whether the hold (holder, license type, hold day)
+	// exists and was released, and the height it was released at. A hold
+	// that does not exist reads as not released. holdDay is the Unix day
+	// number of the hold's date. Claims never compare the height with
+	// anything (plan section 7.1, L2): a released hold is released.
+	HoldReleased(ctx context.Context, holder sdk.AccAddress, licenseType string, holdDay uint32) (released bool, height int64, err error)
 }
 
 // NetworkKeeper is what distro reads from x/network: a node's operator and
@@ -91,7 +95,7 @@ type StakingKeeper interface {
 }
 
 // BankKeeper holds challenge bonds in the module account, returns them and
-// burns slashed ones; from stage 6 it mints on claim. The SDK's bank keeper
+// burns slashed ones, and mints what claims pay (D-65). The SDK's bank keeper
 // has these methods as they are.
 type BankKeeper interface {
 	MintCoins(ctx context.Context, moduleName string, amt sdk.Coins) error

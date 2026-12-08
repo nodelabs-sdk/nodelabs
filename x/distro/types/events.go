@@ -75,10 +75,16 @@ const (
 	// block-level event: an APPROVED date is finalized and its claims open,
 	// with its reward count and total.
 	EventTypeDistributionFinalized = "distribution_finalized"
-	// EventTypeDistributionClosed is EventDistributionClosed. Until claims
-	// exist (stage 6) it is a block-level event for a date with nothing to
-	// pay (reward_count 0), which closes in the block that finalizes it.
+	// EventTypeDistributionClosed is EventDistributionClosed: a date is
+	// CLOSED, with its reward count. A date with nothing to pay
+	// (reward_count 0) closes in the block that finalizes it, a block-level
+	// event; any other closes in the claim that pays its last leaf (D-67),
+	// with leaves_claimed and amount_claimed.
 	EventTypeDistributionClosed = "distribution_closed"
+	// EventTypeRewardClaimed is EventRewardClaimed: one per claimed leaf,
+	// with the distribution's attributes, the index, recipient, reward type,
+	// amount (in base units of the reward denomination) and claimer.
+	EventTypeRewardClaimed = "reward_claimed"
 	// EventTypeFinalizationBlocked is EventFinalizationBlocked, a
 	// block-level event: an APPROVED date otherwise due to finalize fails a
 	// check made at finalization (Technical reference 8.5). reason lists the
@@ -271,6 +277,16 @@ const (
 	// AttributeKeyReason is why finalization is blocked, on
 	// finalization_blocked.
 	AttributeKeyReason = "reason"
+	// Claim attributes (7.8). AttributeKeyAmount is in base units of the
+	// reward denomination, AttributeKeyDenom.
+	AttributeKeyIndex         = "index"
+	AttributeKeyRecipient     = "recipient"
+	AttributeKeyRewardType    = "reward_type"
+	AttributeKeyAmount        = "amount"
+	AttributeKeyDenom         = "denom"
+	AttributeKeyClaimer       = "claimer"
+	AttributeKeyLeavesClaimed = "leaves_claimed"
+	AttributeKeyAmountClaimed = "amount_claimed"
 	// AttributeKeyCause is what moved a challenge period's end, on
 	// challenge_period_extended: one of the Cause values below.
 	AttributeKeyCause = "cause"

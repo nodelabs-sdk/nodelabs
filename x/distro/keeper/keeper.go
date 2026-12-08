@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"cosmossdk.io/collections"
 	storetypes "cosmossdk.io/core/store"
@@ -96,6 +97,17 @@ type Keeper struct {
 	ChallengesByDistribution collections.KeySet[collections.Triple[string, uint32, uint64]]
 	ChallengeSupports        collections.Map[collections.Pair[uint64, string], types.ChallengeSupport]
 
+	// ClaimChunks are the claim bits, 256 leaves a chunk (D-75), keyed
+	// (type, day, chunk). A chunk is written with the first claim of one of
+	// its leaves and pruned once its date is CLOSED.
+	ClaimChunks collections.Map[collections.Triple[string, uint32, uint64], types.ClaimChunk]
+	// ClosedDaysToPrune is the prune queue: (type, day) of each CLOSED date
+	// that still has claim chunks. A claim that closes a date adds it; the
+	// block step removes it once the date's chunks are gone. Each type
+	// state's closed_days_to_prune counts its entries, so a type with none
+	// is never walked.
+	ClosedDaysToPrune collections.KeySet[collections.Pair[string, uint32]]
+
 	authority     string
 	config        types.Config
 	defs          types.TypeDefinitions
@@ -162,9 +174,18 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 	// The bank keeper panics on a module with no entry in the account
 	// keeper's permission map, so a missing entry would surface only when
 	// the first challenge is filed.
-	if addr, _ := bonds.Account.GetModuleAddressAndPermissions(types.ModuleName); addr == nil {
+	addr, perms := bonds.Account.GetModuleAddressAndPermissions(types.ModuleName)
+	if addr == nil {
 		panic(fmt.Sprintf("distro: the account keeper has no module account permissions for %q: add it to the app's module account "+
-			"permissions (maccPerms), with %s if slashed bonds may be burned", types.ModuleName, authtypes.Burner))
+			"permissions (maccPerms), with %s, and %s if slashed bonds may be burned", types.ModuleName, authtypes.Minter, authtypes.Burner))
+	}
+	// Claims mint what they pay (D-65, Technical reference 16): the app
+	// must give the module account the Minter permission. A claim also
+	// checks the account the chain stores (checkMinter), which an older
+	// chain may have written without it.
+	if !slices.Contains(perms, authtypes.Minter) {
+		panic(fmt.Sprintf("distro: the app's module account permissions (maccPerms) give %q no %s permission; claims mint what they pay",
+			types.ModuleName, authtypes.Minter))
 	}
 	if err := config.Validate(); err != nil {
 		panic(err)
@@ -226,6 +247,11 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint64Key)),
 		ChallengeSupports: collections.NewMap(sb, types.ChallengeSupportsPrefix, "challenge_supports",
 			collections.PairKeyCodec(collections.Uint64Key, collections.StringKey), codec.CollValue[types.ChallengeSupport](cdc)),
+
+		ClaimChunks: collections.NewMap(sb, types.ClaimChunksPrefix, "claim_chunks",
+			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint64Key), codec.CollValue[types.ClaimChunk](cdc)),
+		ClosedDaysToPrune: collections.NewKeySet(sb, types.ClosedDaysToPrunePrefix, "closed_days_to_prune",
+			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key)),
 
 		authority:     authority,
 		config:        config,

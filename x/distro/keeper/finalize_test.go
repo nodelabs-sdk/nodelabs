@@ -657,9 +657,13 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 		"CLOSED with leaves to pay": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-11-14")
 			d.Status, d.ClosedHeight, d.ClosedTime = types.StatusClosed, d.FinalizedHeight, d.FinalizedTime
-		}, "CLOSED with 2 reward leaves unpaid"},
+		}, "CLOSED with 0 of 2 leaves paid"},
 		"CLOSED in another block than finalized": {func(gs *types.GenesisState) { dist(gs, "2026-11-15").ClosedHeight++ },
 			"closes in the block that finalizes it"},
+		"CLOSED at another time than finalized": {func(gs *types.GenesisState) {
+			d := dist(gs, "2026-11-15")
+			d.ClosedTime = d.FinalizedTime.Add(time.Second)
+		}, "closes in the block that finalizes it"},
 		"FINALIZED with closed fields": {func(gs *types.GenesisState) { dist(gs, "2026-11-14").ClosedHeight = 5 },
 			"a FINALIZED distribution carries closed fields"},
 		"FINALIZED with no finalized_height": {func(gs *types.GenesisState) { dist(gs, "2026-11-14").FinalizedHeight = 0 },

@@ -95,13 +95,18 @@ func typedFixture(t testing.TB, start string) *keepertest.Fixture {
 
 // lifecycleFrom is lifecycle with the types starting on start.
 func lifecycleFrom(t testing.TB, start string) *keepertest.Fixture {
+	return lifecycleFromTypes(t, lifecycleTypes(t, start))
+}
+
+// lifecycleFromTypes is lifecycle with the given types.
+func lifecycleFromTypes(t testing.TB, ts []types.DistributionType) *keepertest.Fixture {
 	f := keepertest.NewFixture(t)
 	tscRules(f)
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
 	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: 8, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
-	withTypes(f, gs, lifecycleTypes(t, start)...)
+	withTypes(f, gs, ts...)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	return f
 }

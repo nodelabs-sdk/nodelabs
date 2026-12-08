@@ -32,8 +32,8 @@ import (
 //     type's missing distributions (createDueDistributions).
 //  2. For each type, walk its dates three times: finalize, approve, open
 //     (walkTypes).
-//  3. Prune the votes of finalized dates, up to
-//     performance.max_prune_per_block (pruneVotes).
+//  3. Prune the votes of finalized dates, then the claim chunks of CLOSED
+//     dates, up to performance.max_prune_per_block in all (prune).
 //
 // On a block with no work due it writes nothing: no record of the block is
 // kept. It still reads: each type's state record, yesterday's snapshot, each
@@ -46,8 +46,9 @@ import (
 // date, which the type's first date in code does not have (finalizeIfDue);
 // a date still in its challenge period costs no more read. It reads no other finalized date, and nothing more for a type with
 // finalized dates (addTypeStates). Pruning reads nothing more on a block
-// whose types' votes are pruned up to their last finalized dates: the
-// cursor is on the type's state record (pruneVotes).
+// whose types' votes are pruned up to their last finalized dates and whose
+// types have no CLOSED date with chunks left: the cursor and the count are
+// on the type's state record (pruneVotes, pruneClaimChunks).
 //
 // An error here stops the chain. Every stored input it reads was validated
 // when it entered state, by a message handler or by genesis validation. The
@@ -79,7 +80,7 @@ func (k Keeper) BeginBlock(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return k.pruneVotes(ctx, states)
+	return k.prune(ctx, states)
 }
 
 // createDistribution creates a type's distribution for day: WAITING, round 0,

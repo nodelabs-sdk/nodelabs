@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,18 +36,18 @@ const vectorsPath = "testdata/vectors.json"
 // reward types) are UTF-8 and hashed with SHA-256 to give the leaf field.
 
 type Vectors struct {
-	Format         string                `json:"format"`
-	Version        int                   `json:"version"`
-	Notes          []string              `json:"notes"`
-	FieldEncodings []FieldEncodingVector `json:"field_encodings"`
-	MetadataHashes []MetadataHashVector  `json:"metadata_hashes"`
-	RewardLeaves   []RewardLeafVector    `json:"reward_leaves"`
-	TotalsHashes   []TotalsHashVector    `json:"reward_type_totals_hashes"`
-	SummaryLeaves  []SummaryLeafVector   `json:"summary_leaves"`
-	Joins          []JoinVector          `json:"joins"`
-	Trees          []TreeVector          `json:"trees"`
-	Distributions  []DistributionVector  `json:"distributions"`
-	ForgedProofs   []ForgedProofVector   `json:"forged_proofs"`
+	Format           string                 `json:"format"`
+	Version          int                    `json:"version"`
+	Notes            []string               `json:"notes"`
+	FieldEncodings   []FieldEncodingVector  `json:"field_encodings"`
+	AttributesHashes []AttributesHashVector `json:"metadata_hashes"`
+	RewardLeaves     []RewardLeafVector     `json:"reward_leaves"`
+	TotalsHashes     []TotalsHashVector     `json:"reward_type_totals_hashes"`
+	SummaryLeaves    []SummaryLeafVector    `json:"summary_leaves"`
+	Joins            []JoinVector           `json:"joins"`
+	Trees            []TreeVector           `json:"trees"`
+	Distributions    []DistributionVector   `json:"distributions"`
+	ForgedProofs     []ForgedProofVector    `json:"forged_proofs"`
 }
 
 // FieldEncodingVector is one 32-byte field encoding. Kinds:
@@ -67,7 +68,7 @@ type FieldEncodingVector struct {
 	Error    string `json:"error,omitempty"`
 }
 
-type MetadataHashVector struct {
+type AttributesHashVector struct {
 	Name     string   `json:"name"`
 	Values   []string `json:"values"`
 	Expected string   `json:"expected"`
@@ -234,8 +235,29 @@ func rewardLeaf(t testing.TB, in RewardLeafInput) merkle.RewardLeaf {
 		Recipient:          recipient,
 		RewardTypeID:       idWord(in.RewardType),
 		Amount:             mustBig(t, in.Amount),
-		MetadataHash:       merkle.MetadataHash(parseWords(t, in.Metadata)),
+		AttributesHash:     merkle.AttributesHash(parseWords(t, in.Metadata)),
 	}
+}
+
+// forgedLeaf is rewardLeaf for a forged-proof attempt. Case C carries the
+// summary leaf's values, so its recipient is the word 0x00..05, which
+// AddressWord refuses (a 32-byte address with twelve leading zero bytes) and
+// no claim can name. The vector tests the proof check, so here such a
+// recipient goes into the leaf as the raw word.
+func forgedLeaf(t testing.TB, in RewardLeafInput) merkle.RewardLeaf {
+	t.Helper()
+	rb, err := hex.DecodeString(in.Recipient)
+	require.NoError(t, err)
+	if _, err := merkle.AddressWord(rb); err == nil {
+		return rewardLeaf(t, in)
+	}
+	w, err := merkle.WordFromBytes(rb)
+	require.NoError(t, err)
+	r := in
+	r.Recipient = recipient("placeholder", 20)
+	l := rewardLeaf(t, r)
+	l.Recipient = w
+	return l
 }
 
 func totals(t testing.TB, in []TotalInput) []merkle.RewardTypeTotal {
@@ -424,6 +446,8 @@ func inputs() Vectors {
 			{Name: "address 19 bytes is rejected", Kind: "address", Input: recipient("addr20", 20)[2:]},
 			{Name: "address 21 bytes is rejected", Kind: "address", Input: recipient("addr20", 20) + "ff"},
 			{Name: "address 31 bytes is rejected", Kind: "address", Input: recipient("addr32", 32)[2:]},
+			{Name: "address 32 bytes with twelve leading zero bytes is rejected", Kind: "address", Input: strings.Repeat("00", 12) + recipient("addr20", 20)},
+			{Name: "address 32 bytes with eleven leading zero bytes", Kind: "address", Input: strings.Repeat("00", 11) + "01" + recipient("addr20", 20)},
 			{Name: "bytes32", Kind: "bytes32", Input: vInput},
 			{Name: "bytes32 of 31 bytes is rejected", Kind: "bytes32", Input: vInput[:62]},
 			{Name: "chain id hash", Kind: "string_id", Input: vChainID},
@@ -437,7 +461,7 @@ func inputs() Vectors {
 			{Name: "reward denomination of 32 bytes", Kind: "reward_denom", Input: "ibc/0123456789abcdef0123456789ab"},
 			{Name: "reward denomination of 33 bytes is rejected", Kind: "reward_denom", Input: "ibc/0123456789abcdef0123456789abc"},
 		},
-		MetadataHashes: []MetadataHashVector{
+		AttributesHashes: []AttributesHashVector{
 			{Name: "no metadata gives zeros", Values: []string{}},
 			{Name: "one date field (network.node.nano issued 2025-03-29)", Values: []string{issued}},
 			{Name: "two fields", Values: []string{issued, nonce}},
@@ -629,8 +653,8 @@ func generate(t *testing.T) Vectors {
 		exp, errStr := encodeField(t, v.FieldEncodings[i])
 		v.FieldEncodings[i].Expected, v.FieldEncodings[i].Error = exp, errStr
 	}
-	for i := range v.MetadataHashes {
-		v.MetadataHashes[i].Expected = merkle.MetadataHash(parseWords(t, v.MetadataHashes[i].Values)).Hex()
+	for i := range v.AttributesHashes {
+		v.AttributesHashes[i].Expected = merkle.AttributesHash(parseWords(t, v.AttributesHashes[i].Values)).Hex()
 	}
 	for i := range v.RewardLeaves {
 		b, err := rewardLeaf(t, v.RewardLeaves[i].Input).Encode()
@@ -758,10 +782,10 @@ func TestGoldenVectors(t *testing.T) {
 	})
 
 	t.Run("metadata hashes", func(t *testing.T) {
-		for _, mv := range v.MetadataHashes {
-			require.Equal(t, mv.Expected, merkle.MetadataHash(parseWords(t, mv.Values)).Hex(), mv.Name)
+		for _, mv := range v.AttributesHashes {
+			require.Equal(t, mv.Expected, merkle.AttributesHash(parseWords(t, mv.Values)).Hex(), mv.Name)
 		}
-		require.Equal(t, merkle.ZeroWord.Hex(), v.MetadataHashes[0].Expected)
+		require.Equal(t, merkle.ZeroWord.Hex(), v.AttributesHashes[0].Expected)
 	})
 
 	t.Run("reward leaves", func(t *testing.T) {
@@ -881,7 +905,7 @@ func TestGoldenVectors(t *testing.T) {
 	t.Run("forged proofs", func(t *testing.T) {
 		seen := map[string]bool{}
 		for _, fv := range v.ForgedProofs {
-			err := merkle.VerifyRewardProof(mustHexWord(t, fv.RewardsRoot), fv.RewardCount, rewardLeaf(t, fv.Leaf), parseWords(t, fv.Aunts))
+			err := merkle.VerifyRewardProof(mustHexWord(t, fv.RewardsRoot), fv.RewardCount, forgedLeaf(t, fv.Leaf), parseWords(t, fv.Aunts))
 			switch fv.Expected {
 			case "accept":
 				require.NoError(t, err, fv.Name)

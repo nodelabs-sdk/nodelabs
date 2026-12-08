@@ -37,15 +37,24 @@ type liveChain struct {
 	// rootSuffix, when set, is added to the root voted in rounds after the
 	// first, so a reopened date is approved with a different root.
 	rootSuffix string
+	// trees, by network date, are real rewards trees: a date with one is
+	// voted with its root, count and totals, so its leaves can be claimed.
+	trees map[string]*rewardTree
 }
 
 // newLiveChain starts the types on start, with voters each holding 1,000
 // license units and 1,000 validator power, authorised at start's midnight.
 func newLiveChain(t *testing.T, start string, voters int) *liveChain {
 	t.Helper()
-	f := lifecycleFrom(t, start)
+	return newLiveChainWith(t, start, voters, lifecycleTypes(t, start))
+}
+
+// newLiveChainWith is newLiveChain with the given types, starting on start.
+func newLiveChainWith(t *testing.T, start string, voters int, ts []types.DistributionType) *liveChain {
+	t.Helper()
+	f := lifecycleFromTypes(t, ts)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
-	lc := &liveChain{Fixture: f, ms: newMsgServer(f), height: 100, voted: map[string]bool{},
+	lc := &liveChain{Fixture: f, ms: newMsgServer(f), height: 100, voted: map[string]bool{}, trees: map[string]*rewardTree{},
 		owner: sample.AccAddress(), challenger: sample.AccAddress()}
 	ctx := f.Ctx.WithBlockHeight(1).WithBlockTime(types.StartOfDay(day(t, start)))
 	for i := 0; i < voters; i++ {
@@ -134,8 +143,13 @@ func (lc *liveChain) vote(t testing.TB, ctx sdk.Context) {
 			}
 			s, err := lc.Keeper.Snapshots.Get(ctx, d.Day)
 			require.NoError(t, err)
-			m := votetest.Seal(votetest.New(v.agent, "network", date, d.Round, 1, s.Height, lc.rootOf(date, d.Round),
-				votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), voteChain, 3)
+			var m *types.MsgVote
+			if tr := lc.trees[date]; tr != nil {
+				m = tr.vote(v.agent, d.Round, s.Height)
+			} else {
+				m = votetest.Seal(votetest.New(v.agent, "network", date, d.Round, 1, s.Height, lc.rootOf(date, d.Round),
+					votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), voteChain, 3)
+			}
 			_, err = lc.ms.Vote(ctx, m)
 			require.NoError(t, err, key)
 			lc.voted[key] = true

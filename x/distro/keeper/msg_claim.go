@@ -1,0 +1,552 @@
+package keeper
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"math/big"
+	"slices"
+	"sort"
+	"strconv"
+
+	"cosmossdk.io/collections"
+	"cosmossdk.io/math"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// Claims (Technical reference 7.8; D-65 to D-70, D-75, D-77, D-78).
+//
+// A claim message carries up to limits.max_claims_per_msg items, each one
+// leaf of a FINALIZED distribution's rewards subtree with its proof. The
+// handler groups the work so that each distribution, its round record, its
+// type's state, each algorithm version and each claim chunk is read once,
+// and each chunk and distribution written at most once, whatever the number
+// of items. All checks run before any write, so one bad item fails the
+// message with nothing paid and nothing written (D-69). Groups are taken in
+// a fixed order, sorted by (type, date, index) and by recipient bytes, never
+// in map order, so every node does the same reads and charges the same gas.
+//
+// The work of a message is bounded by its size: an item's proof has at most
+// limits.max_proof_depth aunts of 32 bytes, all carried in the transaction,
+// and verifying it hashes one 288-byte leaf and one 65-byte node per aunt.
+// The store work is at most 4 reads per distribution named (the
+// distribution, its round record, its type's state the first time, its
+// algorithm version the first time), one read per chunk named, and a fixed
+// number of reads for the message (emission settings, module totals, the
+// module account), so at most 5 × items + 3 reads and 2 × items + 3
+// writes.
+
+// claimEntry is one item while the message is processed.
+type claimEntry struct {
+	pos   int
+	item  *types.ClaimItem
+	leaf  types.ClaimLeaf
+	group *claimDistGroup
+}
+
+// claimChunkGroup is one claim chunk and the entries whose bits are in it.
+type claimChunkGroup struct {
+	key     collections.Triple[string, uint32, uint64]
+	chunk   types.ClaimChunk
+	entries []*claimEntry
+}
+
+// claimDistGroup is one distribution and its entries, sorted by index.
+type claimDistGroup struct {
+	key     collections.Pair[string, uint32]
+	d       types.Distribution
+	root    merkle.Word
+	entries []*claimEntry
+	chunks  []*claimChunkGroup
+	total   *big.Int
+	closes  bool
+}
+
+// Claim pays the message's leaves (D-65, D-67, D-68, D-69, D-77). The checks
+// run in the grouped order of Technical reference 7.8:
+//
+//  1. each item on its own, reading nothing (CheckClaimItem): 1 to
+//     limits.max_claims_per_msg items (ErrTooManyClaims), field shapes,
+//     reward type defined and usable for the date (ErrUnknownRewardType),
+//     attributes empty or complete and canonical (ErrInvalidAttributes),
+//     proof at most limits.max_proof_depth aunts (ErrInvalidProof); and no
+//     two items for the same leaf (ErrDuplicateClaim);
+//  2. once per distribution (claimDistribution): it exists, is FINALIZED
+//     (CLOSED: ErrDistributionClosed; earlier: ErrDistributionNotFinalized)
+//     and not paused (ErrDistributionPaused); it and its current round
+//     record match their keys and its round (ErrRecordMismatch); it pays in
+//     the chain's denomination (ErrRewardDenomMismatch); its roots join to
+//     the approved root (ErrApprovedRootMismatch); its algorithm version
+//     names a supported tree format; every index is below R
+//     (ErrIndexOutOfRange);
+//  3. once per recipient: not on a wallet hold (recipientOnHold,
+//     ErrWalletOnHold), and one the bank sends to;
+//  4. once per claim chunk: its key fields match (ErrRecordMismatch), and
+//     every item's bit is unset (ErrAlreadyClaimed);
+//  5. each item's proof against its distribution's rewards root with
+//     total R (ErrInvalidProof);
+//  6. once per distribution: amount_claimed plus its items' total is within
+//     summary.total_amount, which is within the allocation
+//     (ErrClaimExceedsTotal);
+//  7. each item's claim rule (claimRuleMet, ErrClaimRuleNotMet);
+//  8. once per message: the total keeps the module's mint within the
+//     supply cap when one is set (ErrSupplyCapExceeded), and the stored
+//     module account can mint (checkMinter, ErrMinterUnavailable).
+//
+// Status is checked before the record and denomination checks, which the
+// reference's per-item list puts first: a date not finalized has no
+// approved summary or round to compare, and its error must say so.
+//
+// Then it writes each chunk once, each distribution once (closing it when
+// leaves_claimed reaches R, D-67), the module totals once, mints the total
+// once, sends each recipient its sum once, and emits one EventRewardClaimed
+// per item, in message order, then EventDistributionClosed for each date
+// closed.
+func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgClaimResponse, error) {
+	k := ms.k
+	if err := types.ValidateAddress("claimer", msg.Claimer); err != nil {
+		return nil, err
+	}
+	limits := k.config.Limits
+	if len(msg.Items) == 0 {
+		return nil, types.ErrTooManyClaims.Wrap("a claim needs at least one item")
+	}
+	if len(msg.Items) > int(limits.MaxClaimsPerMsg) {
+		return nil, types.ErrTooManyClaims.Wrapf("%d items, more than %d", len(msg.Items), limits.MaxClaimsPerMsg)
+	}
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+
+	// 1. Each item on its own.
+	entries := make([]*claimEntry, len(msg.Items))
+	type leafKey struct {
+		typ   string
+		day   uint32
+		index uint64
+	}
+	seen := make(map[leafKey]int, len(msg.Items))
+	for i := range msg.Items {
+		it := &msg.Items[i]
+		leaf, err := types.CheckClaimItem(i, it, k.defs, limits.MaxProofDepth, sdkCtx.ChainID())
+		if err != nil {
+			return nil, err
+		}
+		lk := leafKey{it.DistributionType, leaf.Day, it.Index}
+		if j, dup := seen[lk]; dup {
+			return nil, types.ErrDuplicateClaim.Wrapf("items %d and %d both claim %s %s index %d", j, i, it.DistributionType, it.Day, it.Index)
+		}
+		seen[lk] = i
+		entries[i] = &claimEntry{pos: i, item: it, leaf: leaf}
+	}
+
+	// 2. By distribution, in (type, date, index) order.
+	sorted := slices.Clone(entries)
+	sort.Slice(sorted, func(a, b int) bool {
+		x, y := sorted[a], sorted[b]
+		if x.item.DistributionType != y.item.DistributionType {
+			return x.item.DistributionType < y.item.DistributionType
+		}
+		if x.leaf.Day != y.leaf.Day {
+			return x.leaf.Day < y.leaf.Day
+		}
+		return x.item.Index < y.item.Index
+	})
+	var groups []*claimDistGroup
+	for _, e := range sorted {
+		if n := len(groups); n > 0 && groups[n-1].key.K1() == e.item.DistributionType && groups[n-1].key.K2() == e.leaf.Day {
+			e.group = groups[n-1]
+			groups[n-1].entries = append(groups[n-1].entries, e)
+			continue
+		}
+		e.group = &claimDistGroup{key: collections.Join(e.item.DistributionType, e.leaf.Day), entries: []*claimEntry{e}, total: new(big.Int)}
+		groups = append(groups, e.group)
+	}
+	states := map[string]*types.DistributionTypeState{}
+	versions := map[uint32]bool{}
+	for _, g := range groups {
+		if err := k.claimDistribution(ctx, g, states, versions); err != nil {
+			return nil, err
+		}
+	}
+
+	// 3. By recipient, in address-byte order.
+	sums := map[string]*big.Int{}
+	var recipients []sdk.AccAddress
+	for _, e := range entries {
+		key := string(e.leaf.Recipient)
+		if sums[key] == nil {
+			sums[key] = new(big.Int)
+			recipients = append(recipients, e.leaf.Recipient)
+		}
+		sums[key].Add(sums[key], e.leaf.Leaf.Amount)
+	}
+	slices.SortFunc(recipients, func(a, b sdk.AccAddress) int { return bytes.Compare(a, b) })
+	for _, r := range recipients {
+		held, err := k.recipientOnHold(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		if held {
+			return nil, types.ErrWalletOnHold.Wrapf("recipient %s", r)
+		}
+		if k.bonds.Bank.BlockedAddr(r) {
+			return nil, types.ErrInvalidAddress.Wrapf("the bank module does not send to recipient %s", r)
+		}
+	}
+
+	// 4. By claim chunk.
+	for _, g := range groups {
+		if err := k.claimChunks(ctx, g); err != nil {
+			return nil, err
+		}
+	}
+
+	// 5. Each proof; 6. each distribution's total.
+	for _, g := range groups {
+		for _, e := range g.entries {
+			err := merkle.VerifyRewardProof(g.root, g.d.Summary.RewardCount, e.leaf.Leaf, e.leaf.Aunts)
+			switch {
+			case errors.Is(err, merkle.ErrIndexOutOfRange):
+				return nil, types.ErrIndexOutOfRange.Wrapf("item %d: %s", e.pos, err)
+			case err != nil:
+				return nil, types.ErrInvalidProof.Wrapf("item %d: %s", e.pos, err)
+			}
+			g.total.Add(g.total, e.leaf.Leaf.Amount)
+		}
+		claimed := new(big.Int)
+		if !g.d.AmountClaimed.IsNil() {
+			claimed.Set(g.d.AmountClaimed.BigInt())
+		}
+		after := claimed.Add(claimed, g.total)
+		total := g.d.Summary.TotalAmount
+		if total.IsNil() || after.Cmp(total.BigInt()) > 0 || total.GT(g.d.Allocation) {
+			return nil, types.ErrClaimExceedsTotal.Wrapf("%s: amount_claimed would be %s, the summary's total is %s and the allocation %s",
+				claimWhere(g.key), after, total, g.d.Allocation)
+		}
+	}
+
+	// 7. Each claim rule.
+	released := map[holdKey]bool{}
+	for _, e := range sorted {
+		if err := k.claimRuleMet(ctx, e, released); err != nil {
+			return nil, err
+		}
+	}
+
+	// 8. The message's total against the supply cap, and the minter.
+	msgTotal := new(big.Int)
+	for _, g := range groups {
+		msgTotal.Add(msgTotal, g.total)
+	}
+	totals, err := k.GetModuleTotals(ctx)
+	if err != nil {
+		return nil, err
+	}
+	minted := new(big.Int).Add(totals.MintedTotal.BigInt(), msgTotal)
+	if msgTotal.Sign() > 0 {
+		es, err := k.GetEmissionSettings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if minted.BitLen() > 256 {
+			return nil, types.ErrSupplyCapExceeded.Wrap("the module's minted total would exceed 2^256 - 1")
+		}
+		if es.SupplyCap != nil && !es.SupplyCap.IsNil() {
+			need := new(big.Int).Add(es.EmittedBefore.BigInt(), minted)
+			if need.Cmp(es.SupplyCap.BigInt()) > 0 {
+				return nil, types.ErrSupplyCapExceeded.Wrapf("emitted_before + minted_total would be %s, above supply_cap %s", need, es.SupplyCap)
+			}
+		}
+		if err := k.checkMinter(ctx); err != nil {
+			return nil, err
+		}
+	}
+
+	// Writes, once per group.
+	now := sdkCtx.BlockTime().UTC()
+	var closedTypes []string
+	for _, g := range groups {
+		for _, c := range g.chunks {
+			if err := k.ClaimChunks.Set(ctx, c.key, c.chunk); err != nil {
+				return nil, err
+			}
+		}
+		g.d.LeavesClaimed += uint64(len(g.entries))
+		claimed := math.ZeroInt()
+		if !g.d.AmountClaimed.IsNil() {
+			claimed = g.d.AmountClaimed
+		}
+		g.d.AmountClaimed = claimed.Add(math.NewIntFromBigInt(g.total))
+		if g.d.LeavesClaimed == g.d.Summary.RewardCount {
+			g.closes = true
+			g.d.Status = types.StatusClosed
+			g.d.ClosedHeight = sdkCtx.BlockHeight()
+			g.d.ClosedTime = now
+			if err := k.ClosedDaysToPrune.Set(ctx, g.key); err != nil {
+				return nil, err
+			}
+			states[g.key.K1()].ClosedDaysToPrune++
+			// Groups are sorted by type, so a type is appended once.
+			if n := len(closedTypes); n == 0 || closedTypes[n-1] != g.key.K1() {
+				closedTypes = append(closedTypes, g.key.K1())
+			}
+		}
+		if err := k.Distributions.Set(ctx, g.key, g.d); err != nil {
+			return nil, err
+		}
+	}
+	// The type states of the types with a date closed, once each, in type
+	// order.
+	for _, typ := range closedTypes {
+		if err := k.DistributionTypeStates.Set(ctx, typ, *states[typ]); err != nil {
+			return nil, err
+		}
+	}
+	if msgTotal.Sign() > 0 {
+		totals.MintedTotal = math.NewIntFromBigInt(minted)
+		if err := k.ModuleTotals.Set(ctx, totals); err != nil {
+			return nil, err
+		}
+		denom := k.config.RewardDenom
+		if err := k.bonds.Bank.MintCoins(ctx, types.ModuleName, sdk.NewCoins(sdk.NewCoin(denom, math.NewIntFromBigInt(msgTotal)))); err != nil {
+			return nil, err
+		}
+		for _, r := range recipients {
+			amt := sums[string(r)]
+			if amt.Sign() == 0 {
+				continue
+			}
+			if err := k.bonds.Bank.SendCoinsFromModuleToAccount(ctx, types.ModuleName, r, sdk.NewCoins(sdk.NewCoin(denom, math.NewIntFromBigInt(amt)))); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	for _, e := range entries {
+		g := e.group
+		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeRewardClaimed, append(distributionAttrs(g.d),
+			sdk.NewAttribute(types.AttributeKeyIndex, strconv.FormatUint(e.item.Index, 10)),
+			sdk.NewAttribute(types.AttributeKeyRecipient, e.item.Recipient),
+			sdk.NewAttribute(types.AttributeKeyRewardType, e.item.RewardType),
+			sdk.NewAttribute(types.AttributeKeyAmount, e.item.Amount.String()),
+			sdk.NewAttribute(types.AttributeKeyDenom, k.config.RewardDenom),
+			sdk.NewAttribute(types.AttributeKeyClaimer, msg.Claimer))...))
+	}
+	for _, g := range groups {
+		if g.closes {
+			sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionClosed, append(distributionAttrs(g.d),
+				sdk.NewAttribute(types.AttributeKeyRewardCount, strconv.FormatUint(g.d.Summary.RewardCount, 10)),
+				sdk.NewAttribute(types.AttributeKeyLeavesClaimed, strconv.FormatUint(g.d.LeavesClaimed, 10)),
+				sdk.NewAttribute(types.AttributeKeyAmountClaimed, g.d.AmountClaimed.String()))...))
+		}
+	}
+	return &types.MsgClaimResponse{Amount: math.NewIntFromBigInt(msgTotal)}, nil
+}
+
+// claimDistribution makes a distribution group's checks (step 2), reading
+// the distribution, its current round record, its type's state the first
+// time the type is seen (states) and its algorithm version the first time
+// it is seen (versions).
+func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, states map[string]*types.DistributionTypeState, versions map[uint32]bool) error {
+	typ, day := g.key.K1(), g.key.K2()
+	where := claimWhere(g.key)
+	d, err := k.getDistribution(ctx, typ, day)
+	if err != nil {
+		return err
+	}
+	if f := distributionKeyMismatch(g.key, d); f != "" {
+		return types.ErrRecordMismatch.Wrapf("%s: the distribution record's %s differ from its key", where, f)
+	}
+	switch d.Status {
+	case types.StatusFinalized:
+	case types.StatusClosed:
+		return types.ErrDistributionClosed.Wrapf("%s: every leaf is paid", where)
+	default:
+		return types.ErrDistributionNotFinalized.Wrapf("%s is %s", where, d.Status)
+	}
+	s := states[typ]
+	if s == nil {
+		st, err := k.DistributionTypeStates.Get(ctx, typ)
+		if err != nil {
+			return err
+		}
+		s = &st
+		states[typ] = s
+	}
+	if types.IsPaused(*s, day) {
+		return types.ErrDistributionPaused.Wrapf("%s: the type is paused from %s", where, types.DateFromDay(s.Pause.FromDay))
+	}
+	round, fault, err := k.roundRecord(ctx, d)
+	if err != nil {
+		return err
+	}
+	if fault != "" {
+		return types.ErrRecordMismatch.Wrapf("%s: the record of its current round %d: %s", where, d.Round, fault)
+	}
+	if d.Summary.RewardDenom != k.config.RewardDenom {
+		return types.ErrRewardDenomMismatch.Wrapf("%s pays in %q, the chain's reward denomination is %q", where, d.Summary.RewardDenom, k.config.RewardDenom)
+	}
+	summaryRoot, err1 := merkle.WordFromBytes(d.SummaryRoot)
+	rewardsRoot, err2 := merkle.WordFromBytes(d.RewardsRoot)
+	if err1 != nil || err2 != nil || !bytes.Equal(merkle.Join(summaryRoot, rewardsRoot).Bytes(), round.ApprovedRoot) {
+		return types.ErrApprovedRootMismatch.Wrapf("%s: its summary and rewards roots do not join to round %d's approved root", where, d.Round)
+	}
+	v := d.Summary.AlgorithmVersion
+	if ok, seen := versions[v]; !seen {
+		av, err := k.AlgorithmVersions.Get(ctx, v)
+		switch {
+		case errors.Is(err, collections.ErrNotFound):
+			return types.ErrAlgorithmVersionNotFound.Wrapf("%s: version %d", where, v)
+		case err != nil:
+			return err
+		}
+		versions[v] = merkle.IsSupportedFormat(av.FormatVersion)
+		if !versions[v] {
+			return types.ErrUnsupportedFormatVersion.Wrapf("%s: version %d names tree format version %d", where, v, av.FormatVersion)
+		}
+	} else if !ok {
+		return types.ErrUnsupportedFormatVersion.Wrapf("%s: version %d", where, v)
+	}
+	r := d.Summary.RewardCount
+	for _, e := range g.entries {
+		if e.item.Index >= r {
+			return types.ErrIndexOutOfRange.Wrapf("item %d: index %d, %s has %d reward leaves", e.pos, e.item.Index, where, r)
+		}
+	}
+	g.d = d
+	g.root = rewardsRoot
+	return nil
+}
+
+// claimChunks makes a distribution group's chunk checks (step 4): its
+// entries, sorted by index, are split by chunk; each chunk is read once and,
+// if stored, must carry its key's fields and 32 bytes of bits
+// (ErrRecordMismatch); each entry's bit must be unset (ErrAlreadyClaimed).
+// The bits are set in the group's copy, written only after every check.
+func (k Keeper) claimChunks(ctx context.Context, g *claimDistGroup) error {
+	where := claimWhere(g.key)
+	for _, e := range g.entries {
+		chunk, byteIdx, mask := types.ChunkOf(e.item.Index)
+		n := len(g.chunks)
+		if n == 0 || g.chunks[n-1].key.K3() != chunk {
+			key := collections.Join3(g.key.K1(), g.key.K2(), chunk)
+			c, err := k.ClaimChunks.Get(ctx, key)
+			switch {
+			case errors.Is(err, collections.ErrNotFound):
+				c = types.ClaimChunk{DistributionType: key.K1(), Day: key.K2(), Chunk: chunk, Bits: make([]byte, types.ChunkBytes)}
+			case err != nil:
+				return err
+			default:
+				if c.DistributionType != key.K1() || c.Day != key.K2() || c.Chunk != chunk || len(c.Bits) != types.ChunkBytes {
+					return types.ErrRecordMismatch.Wrapf("%s: claim chunk %d does not match its key", where, chunk)
+				}
+			}
+			g.chunks = append(g.chunks, &claimChunkGroup{key: key, chunk: c})
+			n++
+		}
+		cg := g.chunks[n-1]
+		if cg.chunk.Bits[byteIdx]&mask != 0 {
+			return types.ErrAlreadyClaimed.Wrapf("item %d: %s index %d", e.pos, where, e.item.Index)
+		}
+		cg.chunk.Bits[byteIdx] |= mask
+		cg.entries = append(cg.entries, e)
+	}
+	return nil
+}
+
+// holdKey is a license hold a claim rule reads.
+type holdKey struct {
+	holder      string
+	licenseType string
+	day         uint32
+}
+
+// claimRuleMet checks an item's claim rule (Q-34, Q-37): NONE is always
+// met. LICENSE_HOLD is met by a leaf without attributes, and otherwise when
+// x/license reports the hold (recipient, license_type, the date in
+// date_field) released. The release height is never compared with anything
+// (plan 7.1, L2). Each hold is read once per message (released).
+func (k Keeper) claimRuleMet(ctx context.Context, e *claimEntry, released map[holdKey]bool) error {
+	rule := e.leaf.RewardType.ClaimRule
+	switch rule.Kind {
+	case types.ClaimRuleKind_CLAIM_RULE_KIND_NONE:
+		return nil
+	case types.ClaimRuleKind_CLAIM_RULE_KIND_LICENSE_HOLD:
+	default:
+		return types.ErrClaimRuleNotMet.Wrapf("item %d: claim rule %s", e.pos, rule.Kind)
+	}
+	if len(e.item.Attributes) == 0 {
+		return nil
+	}
+	idx := types.AttributeIndex(e.leaf.RewardType, rule.DateField)
+	if idx < 0 {
+		return types.ErrClaimRuleNotMet.Wrapf("item %d: reward type %q has no attribute field %q", e.pos, e.item.RewardType, rule.DateField)
+	}
+	day, err := types.DayFromDate(e.item.Attributes[idx])
+	if err != nil {
+		return types.ErrInvalidAttributes.Wrapf("item %d: %s", e.pos, err)
+	}
+	hk := holdKey{string(e.leaf.Recipient), rule.LicenseType, day}
+	ok, seen := released[hk]
+	if !seen {
+		if k.licenseKeeper == nil {
+			return types.ErrClaimRuleNotMet.Wrapf("item %d: this chain has no license module to read the hold from", e.pos)
+		}
+		// The height is never compared with anything.
+		r, _, err := k.licenseKeeper.HoldReleased(ctx, e.leaf.Recipient, rule.LicenseType, day)
+		if err != nil {
+			return err
+		}
+		ok = r
+		released[hk] = ok
+	}
+	if !ok {
+		return types.ErrClaimRuleNotMet.Wrapf("item %d: %s's %s hold of %s is not released", e.pos, e.item.Recipient, rule.LicenseType, e.item.Attributes[idx])
+	}
+	return nil
+}
+
+// recipientOnHold reports whether a recipient's claims are held by a wallet
+// hold (D-78), which blocks its claims in every distribution of every type.
+//
+// STAGE 6 PART 2: wallet holds are not built yet. The keeper has no
+// WalletHolds collection, so no wallet is on hold and this returns false.
+// Part 2 replaces the body with one read of WalletHolds for the recipient;
+// the claim handler already calls it once per recipient, in address order,
+// and fails the message with ErrWalletOnHold.
+func (k Keeper) recipientOnHold(_ context.Context, _ sdk.AccAddress) (bool, error) {
+	return false, nil
+}
+
+// checkMinter fails with ErrMinterUnavailable unless the module can mint:
+// the account the chain stores at the module address, if any, is a module
+// account with the Minter permission. Before one is stored the bank keeper
+// creates it from the app's permissions, which NewKeeper checked give
+// Minter. As a burn reads the stored account for Burner
+// (checkSlashDestination), so a claim never reaches the bank keeper's panic.
+func (k Keeper) checkMinter(ctx context.Context) error {
+	addr, perms := k.bonds.Account.GetModuleAddressAndPermissions(types.ModuleName)
+	stored := k.bonds.Account.GetAccount(ctx, addr)
+	if stored == nil {
+		if !slices.Contains(perms, authtypes.Minter) {
+			return types.ErrMinterUnavailable.Wrapf("the app gives the %s module account no %s permission", types.ModuleName, authtypes.Minter)
+		}
+		return nil
+	}
+	macc, ok := stored.(sdk.ModuleAccountI)
+	if !ok {
+		return types.ErrMinterUnavailable.Wrapf("the account stored at the %s module address %s is not a module account", types.ModuleName, addr)
+	}
+	if !macc.HasPermission(authtypes.Minter) {
+		return types.ErrMinterUnavailable.Wrapf("the stored %s module account has no %s permission", types.ModuleName, authtypes.Minter)
+	}
+	return nil
+}
+
+func claimWhere(key collections.Pair[string, uint32]) string {
+	return key.K1() + " " + types.DateFromDay(key.K2())
+}

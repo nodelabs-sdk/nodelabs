@@ -41,7 +41,8 @@ func TallyWeightsForTest(ctx context.Context, k Keeper, voter string) (uint64, i
 	return w.license, w.power, stake, nil
 }
 
-// PruneVotesForTest runs the pruning step on the given type states.
+// PruneVotesForTest runs the pruning step, votes then claim chunks, on the
+// given type states.
 func PruneVotesForTest(ctx context.Context, k Keeper, states []types.DistributionTypeState) error {
-	return k.pruneVotes(ctx, states)
+	return k.prune(ctx, states)
 }

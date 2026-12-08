@@ -43,6 +43,10 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "Snapshots", Use: "snapshots", Short: "Query the snapshot records, within --from-day and --to-day when given"},
 				{RpcMethod: "Distribution", Use: "distribution [distribution-type] [day]", Short: "Query a distribution's full record and its current round record",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}}},
+				{RpcMethod: "ClaimStatus", Use: "claim-status [distribution-type] [day] [indexes]",
+					Short:          "Query whether each of up to 100 leaves of a distribution is claimed; every leaf of a CLOSED distribution is",
+					Example:        `nodelabsd query distro claim-status network 2026-11-14 4117,4118,4119`,
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}, {ProtoField: "indexes"}}},
 				{RpcMethod: "Distributions", Use: "distributions", Short: "Query distributions, filtered by --distribution-type, --status, --from-day and --to-day when given"},
 				{RpcMethod: "VotingDistributions", Use: "voting-distributions", Short: "Query every VOTING distribution with its snapshot height and whether it is paused, of one type with --distribution-type"},
 				{RpcMethod: "VotingAgent", Use: "voting-agent [agent]", Short: "Query an agent's voting-agent grant",
@@ -93,7 +97,8 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "agent"}}},
 				{RpcMethod: "RevokeVotingAgent", Use: "revoke-voting-agent [agent]", Short: "Revoke an agent's voting-agent grant (counts against your daily limit of voting-agent changes)",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "agent"}}},
-				{RpcMethod: "Vote", Skip: true}, // custom command: the vote is read from a JSON file
+				{RpcMethod: "Vote", Skip: true},  // custom command: the vote is read from a JSON file
+				{RpcMethod: "Claim", Skip: true}, // custom command: the items and proofs are read from a JSON file
 				{RpcMethod: "FileChallenge", Use: "file-challenge [distribution-type] [day] [summary]",
 					Short:          "Challenge a VOTING, APPROVED or STALE distribution, paying challenges.bond into the module account until the challenge is ruled on",
 					Example:        `nodelabsd tx distro file-challenge network 2026-11-14 "Rewards for node X are double counted" --evidence-uri ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi --from alice`,

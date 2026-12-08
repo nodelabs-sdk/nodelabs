@@ -8,9 +8,14 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
-// ClaimBitmapChunk is 256 claim bits of a distribution: bit index mod 256 of
-// chunk index / 256 (D-75). Key (distribution_type, day, chunk).
-message ClaimBitmapChunk {
+// ClaimChunk is the claim bits of 256 leaves of a distribution (D-75). Key
+// (distribution_type, day, chunk). Leaf i is in chunk i / 256 at position
+// b = i % 256, and position b is bit b % 8, counting from the least
+// significant bit, of byte b / 8 of bits: a chunk whose only claimed leaf is
+// its first reads 01 00 ... 00. A chunk exists only once one of its leaves is
+// claimed. Chunks of a CLOSED date are pruned by the block step (Technical
+// reference 8.6).
+message ClaimChunk {
   // distribution_type is the type's id.
   string distribution_type = 1;
   // day is the Unix day number.
@@ -20,6 +25,9 @@ message ClaimBitmapChunk {
   // bits is the 32-byte word.
   bytes bits = 4;
 }
+
+// WalletHold, WalletHoldHistoryEntry: STAGE 6 PART 2. Placeholders, not
+// stored or accepted in genesis until wallet holds are built.
 
 // WalletHold holds a wallet's claims in every distribution of every type
 // (D-78). Key wallet.

@@ -108,19 +108,26 @@ var (
 	ChallengesByDistributionPrefix = collections.NewPrefix(19)
 	ChallengeSupportsPrefix        = collections.NewPrefix(20)
 
-	// Claims and wallet holds (2.8): used from stage 6.
+	// Claims and wallet holds (2.8). WalletHoldsPrefix: STAGE 6 PART 2.
 	ClaimChunksPrefix = collections.NewPrefix(21)
 	WalletHoldsPrefix = collections.NewPrefix(22)
 
 	// Not in the reference's list. EmissionSettingsPrefix stays (P-2).
 	EmissionSettingsPrefix = collections.NewPrefix(23)
-	// ModuleTotalsPrefix holds the running totals the later stages use.
+	// ModuleTotalsPrefix holds the running totals: minted_total, which each
+	// claim adds to and the supply cap is checked against.
 	ModuleTotalsPrefix = collections.NewPrefix(24)
 	// 25 and 26 held the last block and the last snapshot day, which stage 4a
 	// part 2 removed: midnight is found from the snapshots themselves. 27 to
 	// 32 held the voting-agent grant records and their indexes, which stage
 	// 4a part 3 replaced with VotingAgents and AgentsByOperator. Nothing is
 	// released, so the numbers are free, but they are left unused.
+
+	// ClosedDaysToPrunePrefix is the prune queue: (type, day) of each CLOSED
+	// date that still has claim chunks. Not in the reference's list; rebuilt
+	// from the chunks at genesis, not exported. It takes 33, the first number
+	// this layout has never used.
+	ClosedDaysToPrunePrefix = collections.NewPrefix(33)
 )
 
 // Short aliases for generated enum constants.

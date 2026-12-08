@@ -15,9 +15,8 @@ import (
 var distroPrefix = strings.TrimSuffix(sdk.MsgTypeURL(&types.MsgVote{}), "MsgVote")
 
 // claimTypeURL is the one distro message allowed in a transaction with a
-// memo (D-126). The message itself arrives with claims; the rule is in place
-// now.
-var claimTypeURL = distroPrefix + "MsgClaim"
+// memo (D-126).
+var claimTypeURL = sdk.MsgTypeURL(&types.MsgClaim{})
 
 // maxNesting bounds how deep the decorator looks into nested messages. The
 // authz limiter in the app's chain already refuses deeper nesting of the

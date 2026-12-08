@@ -118,8 +118,7 @@ var (
 	// pause's, which would release nothing. ErrNotStale: a reset of a date
 	// that is not STALE; ErrDistributionFinalized one that is finalized.
 	// ErrClaimsPaid: a reset of a date with a claim paid. ErrChallengesOpen
-	// is below. ErrDistributionPaused is the design's for a claim on a paused
-	// date (stage 6).
+	// is below. ErrDistributionPaused: a claim on a paused date.
 	ErrAlreadyPaused         = errors.Register(ModuleName, 1159, "already paused")
 	ErrNotPaused             = errors.Register(ModuleName, 1160, "not paused")
 	ErrInvalidResumeDate     = errors.Register(ModuleName, 1161, "invalid resume date")
@@ -133,7 +132,7 @@ var (
 	ErrDistributionClosed       = errors.Register(ModuleName, 1167, "distribution closed")
 	ErrIndexOutOfRange          = errors.Register(ModuleName, 1168, "index out of range")
 	ErrAlreadyClaimed           = errors.Register(ModuleName, 1169, "already claimed")
-	ErrInvalidMetadata          = errors.Register(ModuleName, 1170, "invalid metadata")
+	ErrInvalidAttributes        = errors.Register(ModuleName, 1170, "invalid attributes")
 	ErrInvalidProof             = errors.Register(ModuleName, 1171, "invalid proof")
 	ErrClaimRuleNotMet          = errors.Register(ModuleName, 1172, "claim rule not met")
 	ErrClaimExceedsTotal        = errors.Register(ModuleName, 1173, "claim exceeds the committed total")
@@ -167,7 +166,7 @@ var (
 	// ErrApprovedRootMismatch: a distribution's summary and rewards roots do
 	// not join to its round's approved root. Genesis validation refuses such
 	// a distribution; the finalize pass does not finalize one, and reports it
-	// with EventTypeFinalizationBlocked; claims (stage 6) will fail on it.
+	// with EventTypeFinalizationBlocked; a claim fails on it.
 	ErrApprovedRootMismatch = errors.Register(ModuleName, 1184, "subtree roots do not join to the approved root")
 	// ErrInvalidReason: a reason longer than limits.max_reason_bytes or not
 	// UTF-8 text, or one with no visible character on a ruling (D-126).
@@ -180,4 +179,14 @@ var (
 	// ErrChallengesOpen: a reset of a date with a challenge still OPEN or
 	// UNDER_REVIEW (D-140). Every challenge on the date is ruled on first.
 	ErrChallengesOpen = errors.Register(ModuleName, 1187, "challenges still open")
+	// ErrDuplicateClaim: two items of one claim message name the same leaf
+	// (type, date, index). In the design's catalogue, without a code.
+	ErrDuplicateClaim = errors.Register(ModuleName, 1188, "two claim items for the same leaf")
+	// ErrMinterUnavailable is added to the design's catalogue: the module
+	// account the chain stores for distro is not a module account with the
+	// Minter permission, so a claim cannot mint what it pays (D-65). The
+	// design says the module refuses to start without it; the app declares
+	// the permission and NewKeeper checks the declaration, and a claim reads
+	// the stored account, as a burn reads it for Burner (stage 5 part 2).
+	ErrMinterUnavailable = errors.Register(ModuleName, 1189, "module account cannot mint")
 )

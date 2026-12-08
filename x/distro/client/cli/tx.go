@@ -1,7 +1,8 @@
 // Package cli holds the distro commands autocli cannot express: the access
 // commands, whose repeated grant entries do not map to positional args, and
-// the vote, whose summary and proof are read from a JSON file, and the
-// reject and close rulings, whose slash fraction is a decimal.
+// the vote and the claim, whose summary, items and proofs are read from a
+// JSON file, and the reject and close rulings, whose slash fraction is a
+// decimal.
 package cli
 
 import (
@@ -28,7 +29,7 @@ func GetTxCmd() *cobra.Command {
 		SuggestionsMinimumDistance: 2,
 		RunE:                       client.ValidateCmd,
 	}
-	cmd.AddCommand(CmdGrantAccess(), CmdRevokeAccess(), CmdVote(), CmdRejectChallenge(), CmdCloseChallenge())
+	cmd.AddCommand(CmdGrantAccess(), CmdRevokeAccess(), CmdVote(), CmdClaim(), CmdRejectChallenge(), CmdCloseChallenge())
 	return cmd
 }
 
@@ -109,6 +110,49 @@ func CmdVote() *cobra.Command {
 				return fmt.Errorf("reading the vote from %s: %w", args[0], err)
 			}
 			msg.Agent = clientCtx.GetFromAddress().String()
+			if err := msg.ValidateBasic(); err != nil {
+				return err
+			}
+			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), &msg)
+		},
+	}
+	flags.AddTxFlagsToCmd(cmd)
+	return cmd
+}
+
+// CmdClaim sends a claim: claim [json-file]. The file holds a MsgClaim in its
+// JSON form, its items' proofs in base64; the claimer is the --from
+// address, which replaces any claimer in the file. Each reward goes to its
+// leaf's recipient, whoever claims it.
+func CmdClaim() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "claim [json-file]",
+		Short: "Claim finalized rewards, read from a JSON MsgClaim; each reward is paid to its leaf's recipient",
+		Long: "Claim finalized rewards. The file is a MsgClaim in JSON: items, each a leaf of a FINALIZED distribution " +
+			"(distribution_type, day YYYY-MM-DD, index, recipient, reward_type, amount in base units, attributes in the " +
+			"reward type's registered order or empty, and proof, the rewards-subtree aunts in base64). The distributor " +
+			"service gives each leaf and its proof. All items are paid or none. The claimer is the --from address.",
+		Example: `nodelabsd tx distro claim claim.json --from alice --fees 2000anodelabs
+
+where claim.json is
+{"items": [{"distribution_type": "network", "day": "2026-11-14", "index": "4117",
+  "recipient": "nodelabs1...", "reward_type": "network.node.lite", "amount": "1211693709",
+  "attributes": [], "proof": ["3q2+7w...=", "..."]}]}`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			clientCtx, err := client.GetClientTxContext(cmd)
+			if err != nil {
+				return err
+			}
+			bz, err := os.ReadFile(args[0])
+			if err != nil {
+				return err
+			}
+			var msg types.MsgClaim
+			if err := clientCtx.Codec.UnmarshalJSON(bz, &msg); err != nil {
+				return fmt.Errorf("reading the claim from %s: %w", args[0], err)
+			}
+			msg.Claimer = clientCtx.GetFromAddress().String()
 			if err := msg.ValidateBasic(); err != nil {
 				return err
 			}

@@ -91,6 +91,37 @@ func TestFieldEncoding(t *testing.T) {
 	_, err = merkle.AddressWord(zeroLed[1:])
 	require.ErrorIs(t, err, merkle.ErrInvalidWord, "the 19-byte address that would collide with it")
 
+	// A 32-byte address of twelve zero bytes followed by a 20-byte address
+	// would share that address's word, so it is refused; eleven leading zero
+	// bytes cannot collide and are accepted.
+	padded := append(make([]byte, 12), a20...)
+	w20, err := merkle.AddressWord(a20)
+	require.NoError(t, err)
+	require.Equal(t, w20.Bytes(), padded, "the word a collision would need")
+	_, err = merkle.AddressWord(padded)
+	require.ErrorIs(t, err, merkle.ErrInvalidWord, "32 bytes with twelve leading zeros")
+	require.ErrorContains(t, err, "must not start with 12 zero bytes")
+	_, err = merkle.AddressWord(make([]byte, 32))
+	require.ErrorIs(t, err, merkle.ErrInvalidWord, "32 zero bytes")
+	eleven := append(make([]byte, 11), append([]byte{0x01}, a20...)[:21]...)
+	require.Len(t, eleven, 32)
+	w, err = merkle.AddressWord(eleven)
+	require.NoError(t, err, "32 bytes with eleven leading zeros")
+	require.Equal(t, eleven, w.Bytes())
+	twelfthOnly := append(make([]byte, 11), append([]byte{0x01}, make([]byte, 20)...)...)
+	_, err = merkle.AddressWord(twelfthOnly)
+	require.NoError(t, err, "only the twelfth byte set")
+	firstOnly := make([]byte, 32)
+	firstOnly[0] = 0x01
+	_, err = merkle.AddressWord(firstOnly)
+	require.NoError(t, err, "only the first byte set")
+	// The rule is for 32-byte addresses only: a 20-byte address may start
+	// with twelve zero bytes.
+	zero20 := make([]byte, 20)
+	zero20[19] = 0x01
+	_, err = merkle.AddressWord(zero20)
+	require.NoError(t, err, "20 bytes with twelve leading zeros")
+
 	_, err = merkle.WordFromBytes(make([]byte, 31))
 	require.ErrorIs(t, err, merkle.ErrInvalidWord)
 	_, err = merkletest.WordFromHex("0x" + strings.Repeat("ab", 32))

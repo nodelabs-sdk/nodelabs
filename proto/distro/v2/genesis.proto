@@ -79,6 +79,7 @@ message GenesisState {
   repeated WalletHold wallet_holds = 22 [(gogoproto.nullable) = false];
   // wallet_hold_history is the wallet-hold history.
   repeated WalletHoldHistoryEntry wallet_hold_history = 23 [(gogoproto.nullable) = false];
-  // claim_bitmaps are the claim bitmaps.
-  repeated ClaimBitmapChunk claim_bitmaps = 24 [(gogoproto.nullable) = false];
+  // claim_chunks are the claim chunks, in key order: those of FINALIZED
+  // dates and those of CLOSED dates the block step has not pruned yet.
+  repeated ClaimChunk claim_chunks = 24 [(gogoproto.nullable) = false];
 }

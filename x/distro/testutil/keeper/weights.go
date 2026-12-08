@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"fmt"
 	"sort"
 
 	"cosmossdk.io/core/address"
@@ -23,6 +24,31 @@ type License struct {
 	Total         *uint64
 	Reads         int
 	SettingsReads int
+	// Released holds the released license holds, keyed by HoldKey; a hold
+	// not in it reads as not released. HoldReads counts HoldReleased calls,
+	// apart from Reads.
+	Released  map[string]int64
+	HoldReads int
+}
+
+// HoldKey is the key of a hold in License.Released.
+func HoldKey(holder, licenseType string, holdDay uint32) string {
+	return fmt.Sprintf("%s/%s/%d", holder, licenseType, holdDay)
+}
+
+// Release marks a hold released at height.
+func (l *License) Release(holder, licenseType string, holdDay uint32, height int64) {
+	if l.Released == nil {
+		l.Released = map[string]int64{}
+	}
+	l.Released[HoldKey(holder, licenseType, holdDay)] = height
+}
+
+// HoldReleased implements types.LicenseHoldKeeper.
+func (l *License) HoldReleased(_ context.Context, holder sdk.AccAddress, licenseType string, holdDay uint32) (bool, int64, error) {
+	l.HoldReads++
+	h, ok := l.Released[HoldKey(holder.String(), licenseType, holdDay)]
+	return ok, h, nil
 }
 
 var _ types.LicenseKeeper = (*License)(nil)

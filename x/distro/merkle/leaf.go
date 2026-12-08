@@ -78,9 +78,9 @@ type RewardLeaf struct {
 	// Amount is the reward in base units. It must be non-negative and below
 	// 2^256.
 	Amount *big.Int
-	// MetadataHash is MetadataHash of the reward type's metadata values in
+	// AttributesHash is AttributesHash of the reward type's attribute values in
 	// registered order, or ZeroWord when there are none.
-	MetadataHash Word
+	AttributesHash Word
 }
 
 // Encode returns the 288 leaf bytes.
@@ -98,7 +98,7 @@ func (l RewardLeaf) Encode() ([]byte, error) {
 		l.Recipient,
 		l.RewardTypeID,
 		amount,
-		l.MetadataHash,
+		l.AttributesHash,
 	}
 	return concatWords(words[:]), nil
 }
@@ -155,10 +155,10 @@ func (l SummaryLeaf) Encode() ([]byte, error) {
 	return concatWords(words[:]), nil
 }
 
-// MetadataHash returns SHA-256 of the metadata values, each already encoded
+// AttributesHash returns SHA-256 of the attribute values, each already encoded
 // as a 32-byte field, concatenated in the reward type's registered order; or
 // ZeroWord when there are no values (reward leaf field 9).
-func MetadataHash(values []Word) Word {
+func AttributesHash(values []Word) Word {
 	if len(values) == 0 {
 		return ZeroWord
 	}

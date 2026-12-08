@@ -40,6 +40,8 @@ var (
 	_ sdk.Msg = &MsgPauseDistributions{}
 	_ sdk.Msg = &MsgResumeDistributions{}
 	_ sdk.Msg = &MsgResetDistribution{}
+
+	_ sdk.Msg = &MsgClaim{}
 )
 
 // The fee-exempt figures (D-19, D-131, D-143): each message's MaxGas and

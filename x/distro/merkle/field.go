@@ -14,7 +14,7 @@ const WordSize = 32
 // Word is one 32-byte leaf field, a hash, or a tree root.
 type Word [WordSize]byte
 
-// ZeroWord is the all-zero word, used for an absent metadata hash or an empty
+// ZeroWord is the all-zero word, used for an absent attributes hash or an empty
 // list of reward-type totals.
 var ZeroWord Word
 
@@ -35,7 +35,7 @@ func (w Word) String() string { return w.Hex() }
 func (w Word) IsZero() bool { return w == ZeroWord }
 
 // WordFromBytes copies an exactly 32-byte slice into a word. It is the
-// encoding of a bytes32 metadata value and of any hash or root received from
+// encoding of a bytes32 attribute value and of any hash or root received from
 // outside.
 func WordFromBytes(b []byte) (Word, error) {
 	var w Word
@@ -94,23 +94,43 @@ const (
 )
 
 // AddressWord encodes raw address bytes left-padded to 32 bytes. The address
-// must be exactly 20 or 32 bytes.
+// must be exactly 20 or 32 bytes, and a 32-byte address must not start with
+// twelve zero bytes. Over the addresses it accepts, the encoding is one to
+// one: no two accepted addresses give the same word.
 //
-// Any other length is rejected because left-padding is not reversible: a
-// 19-byte address and the 20-byte address made of a zero byte followed by the
-// same 19 bytes pad to the same word. If both were accepted, a claim could
-// name the 19-byte address as recipient of the other's leaf, the proof would
-// verify, and the reward would be paid to the wrong address. With only these
-// two lengths, a collision needs a 32-byte address that starts with twelve
-// zero bytes, and 32-byte addresses are hashes. Decoding bech32 is the
-// caller's job.
+// Left-padding alone is not one to one. A 19-byte address and the 20-byte
+// address made of a zero byte and the same 19 bytes pad to the same word, and
+// so do a 20-byte address A and the 32-byte address of twelve zero bytes
+// followed by A. A claim names its recipient as text, anyone may claim for
+// anyone (D-68), and the payment goes to the address the claim names. If two
+// addresses shared a word, anyone could claim another wallet's leaf for the
+// other address, the proof would verify, and the reward would go to an address
+// nobody controls; the honest claim would then find the leaf paid. The
+// attacker never needs to control the colliding address, only to name it, so
+// it does not help that 32-byte addresses are hashes. Hence: only 20 and 32
+// bytes, and a 32-byte address whose first twelve bytes are zero is refused,
+// since its word is the word of a 20-byte address. The same rule applies to
+// address attributes. Decoding bech32 is the caller's job.
 func AddressWord(addr []byte) (Word, error) {
 	var w Word
 	if len(addr) != AddressLength20 && len(addr) != AddressLength32 {
 		return w, fmt.Errorf("%w: address of %d bytes, want %d or %d", ErrInvalidWord, len(addr), AddressLength20, AddressLength32)
 	}
+	if len(addr) == AddressLength32 && isZero(addr[:AddressLength32-AddressLength20]) {
+		return w, fmt.Errorf("%w: a 32-byte address must not start with %d zero bytes: its word would be that of a 20-byte address", ErrInvalidWord, AddressLength32-AddressLength20)
+	}
 	copy(w[WordSize-len(addr):], addr)
 	return w, nil
+}
+
+// isZero reports whether every byte of b is zero.
+func isZero(b []byte) bool {
+	for _, c := range b {
+		if c != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // HashBytes returns SHA-256 of b as a word. The chain ID hash and the

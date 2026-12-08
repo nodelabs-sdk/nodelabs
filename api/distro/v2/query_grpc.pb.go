@@ -53,6 +53,7 @@ const (
 	Query_Challenge_FullMethodName              = "/distro.v2.Query/Challenge"
 	Query_Challenges_FullMethodName             = "/distro.v2.Query/Challenges"
 	Query_ChallengeSupports_FullMethodName      = "/distro.v2.Query/ChallengeSupports"
+	Query_ClaimStatus_FullMethodName            = "/distro.v2.Query/ClaimStatus"
 )
 
 // QueryClient is the client API for Query service.
@@ -161,6 +162,10 @@ type QueryClient interface {
 	// ChallengeSupports returns a challenge's support records in supporter
 	// order, with the weights recorded when each supported.
 	ChallengeSupports(ctx context.Context, in *QueryChallengeSupportsRequest, opts ...grpc.CallOption) (*QueryChallengeSupportsResponse, error)
+	// ClaimStatus returns, for up to 100 leaf indexes of a distribution,
+	// whether each is claimed. Every leaf of a CLOSED distribution is claimed,
+	// whether or not its claim chunks have been pruned.
+	ClaimStatus(ctx context.Context, in *QueryClaimStatusRequest, opts ...grpc.CallOption) (*QueryClaimStatusResponse, error)
 }
 
 type queryClient struct {
@@ -477,6 +482,15 @@ func (c *queryClient) ChallengeSupports(ctx context.Context, in *QueryChallengeS
 	return out, nil
 }
 
+func (c *queryClient) ClaimStatus(ctx context.Context, in *QueryClaimStatusRequest, opts ...grpc.CallOption) (*QueryClaimStatusResponse, error) {
+	out := new(QueryClaimStatusResponse)
+	err := c.cc.Invoke(ctx, Query_ClaimStatus_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // QueryServer is the server API for Query service.
 // All implementations must embed UnimplementedQueryServer
 // for forward compatibility
@@ -583,6 +597,10 @@ type QueryServer interface {
 	// ChallengeSupports returns a challenge's support records in supporter
 	// order, with the weights recorded when each supported.
 	ChallengeSupports(context.Context, *QueryChallengeSupportsRequest) (*QueryChallengeSupportsResponse, error)
+	// ClaimStatus returns, for up to 100 leaf indexes of a distribution,
+	// whether each is claimed. Every leaf of a CLOSED distribution is claimed,
+	// whether or not its claim chunks have been pruned.
+	ClaimStatus(context.Context, *QueryClaimStatusRequest) (*QueryClaimStatusResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }
 
@@ -691,6 +709,9 @@ func (UnimplementedQueryServer) Challenges(context.Context, *QueryChallengesRequ
 }
 func (UnimplementedQueryServer) ChallengeSupports(context.Context, *QueryChallengeSupportsRequest) (*QueryChallengeSupportsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ChallengeSupports not implemented")
+}
+func (UnimplementedQueryServer) ClaimStatus(context.Context, *QueryClaimStatusRequest) (*QueryClaimStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClaimStatus not implemented")
 }
 func (UnimplementedQueryServer) mustEmbedUnimplementedQueryServer() {}
 
@@ -1317,6 +1338,24 @@ func _Query_ChallengeSupports_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_ClaimStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryClaimStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).ClaimStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_ClaimStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).ClaimStatus(ctx, req.(*QueryClaimStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Query_ServiceDesc is the grpc.ServiceDesc for Query service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1459,6 +1498,10 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ChallengeSupports",
 			Handler:    _Query_ChallengeSupports_Handler,
+		},
+		{
+			MethodName: "ClaimStatus",
+			Handler:    _Query_ClaimStatus_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

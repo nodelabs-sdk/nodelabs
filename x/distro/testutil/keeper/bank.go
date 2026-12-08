@@ -22,6 +22,11 @@ type Bank struct {
 	Blocked  map[string]bool
 	// Burned is the total burned.
 	Burned sdk.Coins
+	// Minted is the total minted; MintCalls counts MintCoins calls and
+	// Sends counts SendCoinsFromModuleToAccount calls.
+	Minted    sdk.Coins
+	MintCalls int
+	Sends     int
 	// accounts is what BurnCoins reads a module's permissions from, as the
 	// SDK's bank keeper reads its account keeper. NewAccounts sets it.
 	accounts *Accounts
@@ -36,6 +41,7 @@ func NewBank() *Bank {
 		Balances: map[string]sdk.Coins{},
 		Blocked:  map[string]bool{authtypes.NewModuleAddress(types.ModuleName).String(): true},
 		Burned:   sdk.NewCoins(),
+		Minted:   sdk.NewCoins(),
 	}
 }
 
@@ -68,10 +74,35 @@ func (b *Bank) send(from, to string, amt sdk.Coins) error {
 	return nil
 }
 
-// MintCoins implements types.BankKeeper.
+// MintCoins implements types.BankKeeper. Like the SDK's, it panics when the
+// module account has no Minter permission, read as BurnCoins reads Burner.
+// Minted counts the total minted and MintCalls the calls.
 func (b *Bank) MintCoins(_ context.Context, module string, amt sdk.Coins) error {
+	if !slices.Contains(b.permissions(module), authtypes.Minter) {
+		panic(sdkerrors.ErrUnauthorized.Wrapf("module account %s does not have permissions to mint tokens", module))
+	}
 	b.Fund(ModuleAddress(module).String(), amt...)
+	b.Minted = b.Minted.Add(amt...)
+	b.MintCalls++
 	return nil
+}
+
+// permissions are a module account's permissions: the stored account's,
+// or the app's from which the SDK would create it. A stored account that is
+// not a module account panics, as in the SDK.
+func (b *Bank) permissions(module string) []string {
+	if b.accounts == nil {
+		return []string{authtypes.Minter, authtypes.Burner}
+	}
+	perms := b.accounts.Permissions[module]
+	if acc, ok := b.accounts.Stored[ModuleAddress(module).String()]; ok {
+		macc, isModule := acc.(sdk.ModuleAccountI)
+		if !isModule {
+			panic("account is not a module account")
+		}
+		perms = macc.GetPermissions()
+	}
+	return perms
 }
 
 // BurnCoins implements types.BankKeeper. Like the SDK's, it panics when
@@ -106,6 +137,7 @@ func (b *Bank) BurnCoins(_ context.Context, module string, amt sdk.Coins) error 
 
 // SendCoinsFromModuleToAccount implements types.BankKeeper.
 func (b *Bank) SendCoinsFromModuleToAccount(_ context.Context, module string, to sdk.AccAddress, amt sdk.Coins) error {
+	b.Sends++
 	if b.Blocked[to.String()] {
 		return sdkerrors.ErrUnauthorized.Wrapf("%s is not allowed to receive funds", to)
 	}

@@ -57,6 +57,14 @@ type Fixture struct {
 
 	key        *storetypes.KVStoreKey
 	limitRules types.LimitRules
+	noLicense  bool
+}
+
+// DropLicense rebuilds the keeper with no license keeper, as on a chain
+// without the license module.
+func (f *Fixture) DropLicense() {
+	f.noLicense = true
+	f.Keeper = f.build()
 }
 
 // TestRewardDenom is the reward denom of TestConfig.
@@ -106,8 +114,12 @@ func (f *Fixture) build() keeper.Keeper {
 	if f.Pool != nil {
 		bonds.CommunityPool = f.Pool
 	}
+	var license types.LicenseKeeper = f.License
+	if f.noLicense {
+		license = nil
+	}
 	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewNopLogger(), f.Authority, f.Config, f.Types,
-		f.limitRules, f.Network, f.License, f.Staking, bonds)
+		f.limitRules, f.Network, license, f.Staking, bonds)
 	if f.FeeExempt != nil {
 		k.SetFeeExemptChecker(f.FeeExempt)
 	}

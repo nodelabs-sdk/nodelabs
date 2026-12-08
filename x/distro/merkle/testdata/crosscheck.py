@@ -53,6 +53,10 @@ def address_word(raw):
     # other lengths would let two different addresses share one word.
     if len(raw) not in (20, WORD):
         raise Rejected("invalid_address")
+    # A 32-byte address starting with twelve zero bytes would share the word
+    # of the 20-byte address that follows them.
+    if len(raw) == WORD and raw[:WORD - 20] == b"\x00" * (WORD - 20):
+        raise Rejected("invalid_address")
     return b"\x00" * (WORD - len(raw)) + raw
 
 
@@ -112,14 +116,19 @@ def metadata_hash(values_hex):
     return sha256(b"".join(bytes32_word(bytes.fromhex(v)) for v in values_hex))
 
 
-def reward_leaf(inp):
+def reward_leaf(inp, raw_recipient=False):
+    rb = bytes.fromhex(inp["recipient"])
+    # A forged-proof attempt may carry a recipient no claim can name (case C:
+    # the summary leaf's values); it goes in as the raw word so the proof
+    # check, not the address rule, is what rejects it.
+    recipient = bytes32_word(rb) if raw_recipient and len(rb) == WORD else address_word(rb)
     fields = [
         leaf_type_word(LEAF_REWARD, FORMAT_VERSION),
         id_word(inp["chain_id"]),
         id_word(inp["distribution_type"]),
         uint256(inp["day"]),
         uint256(inp["index"]),
-        address_word(bytes.fromhex(inp["recipient"])),
+        recipient,
         id_word(inp["reward_type"]),
         uint256(int(inp["amount"], 10)),
         metadata_hash(inp.get("metadata") or []),
@@ -223,14 +232,14 @@ def join(summary_root, rewards_root):
     return sha256(b"\x02", summary_root, rewards_root)
 
 
-def verify_reward(rewards_root, reward_count, leaf_input, aunts):
+def verify_reward(rewards_root, reward_count, leaf_input, aunts, raw_recipient=False):
     """A claim's check: position from the leaf's index, total from the stored
     reward count, leaf built from its fields."""
     index = leaf_input["index"]
     if reward_count == 0 or index >= reward_count:
         return False
     try:
-        got = root_from_path(index, reward_count, leaf_hash(reward_leaf(leaf_input)), aunts)
+        got = root_from_path(index, reward_count, leaf_hash(reward_leaf(leaf_input, raw_recipient)), aunts)
     except Rejected:
         return False
     return got == rewards_root
@@ -337,7 +346,7 @@ def run(v):
 
     for f in v["forged_proofs"]:
         accepted = verify_reward(bytes.fromhex(f["rewards_root"]), f["reward_count"], f["leaf"],
-                                 [bytes.fromhex(a) for a in f["aunts"]])
+                                 [bytes.fromhex(a) for a in f["aunts"]], raw_recipient=True)
         c.check("forged_proofs", f["name"], accepted == (f["expected"] == "accept"),
                 "accepted=%s expected=%s" % (accepted, f["expected"]))
 

@@ -23,8 +23,8 @@ import (
 // and the state. None is fee-exempt.
 
 // PauseDistributions pauses a type's dates from effective_day on, every date
-// when none is given (D-127). A pause blocks approval and finalization (and,
-// from stage 6, claims) of the dates it covers; voting, challenges and
+// when none is given (D-127). A pause blocks approval, finalization and
+// claims of the dates it covers; voting, challenges and
 // opening go on. An unpaused type is paused from the date. A paused type's
 // date may only move earlier, covering more (ErrAlreadyPaused otherwise); the
 // same date changes nothing and emits nothing. Signer must hold
@@ -146,7 +146,7 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 	var changed []types.Distribution
 	var extended []types.Distribution
 	// Moved to a date at or before the first unfinalized one, the resume
-	// releases only finalized dates (stage 6: their claims), and there is
+	// releases only finalized dates (their claims), and there is
 	// no time to move: the range would end before it starts.
 	skip := moved && to <= first
 	err = k.walkReleased(ctx, rng, skip, func(d types.Distribution) (bool, error) {
@@ -216,8 +216,9 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 // ResetDistribution returns a STALE date to WAITING (D-30, D-33, D-119,
 // D-140), checking in order: the date exists; it is not finalized
 // (ErrDistributionFinalized) and is STALE (ErrNotStale); no claim was paid,
-// leaves_claimed and amount_claimed both 0 (ErrClaimsPaid; the design's
-// third check, no claim chunk for the date, comes with claims in stage 6);
+// leaves_claimed and amount_claimed both 0 and no claim chunk for the date
+// (ErrClaimsPaid; the chunk check reads at most one key of the date's
+// range);
 // no challenge on it is OPEN or UNDER_REVIEW (ErrChallengesOpen); and its
 // current round record matches its key and was not reset already
 // (ErrRecordMismatch). Signer must hold distribution.reset for the type.
@@ -258,6 +259,11 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 	}
 	if d.LeavesClaimed != 0 || (!d.AmountClaimed.IsNil() && !d.AmountClaimed.IsZero()) {
 		return nil, types.ErrClaimsPaid.Wrapf("%s %s has %d leaves claimed, %s paid", msg.DistributionType, msg.Day, d.LeavesClaimed, d.AmountClaimed)
+	}
+	if has, err := k.hasClaimChunk(ctx, msg.DistributionType, day); err != nil {
+		return nil, err
+	} else if has {
+		return nil, types.ErrClaimsPaid.Wrapf("%s %s has a claim chunk", msg.DistributionType, msg.Day)
 	}
 	if d.OpenChallenges > 0 {
 		return nil, types.ErrChallengesOpen.Wrapf("%s %s has %d challenges OPEN or UNDER_REVIEW: each must be ruled on first",

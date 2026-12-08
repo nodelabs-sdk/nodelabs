@@ -1,0 +1,265 @@
+package types
+
+import (
+	"encoding/hex"
+	"math/big"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
+)
+
+// Claim chunks (D-75). Leaf i is in chunk i / ChunkLeaves at position
+// b = i % ChunkLeaves, and position b is bit b % 8, counting from the least
+// significant bit, of byte b / 8 of the chunk's ChunkBytes bits. A chunk
+// whose only claimed leaf is its first reads 01 00 ... 00.
+const (
+	ChunkLeaves = 256
+	ChunkBytes  = ChunkLeaves / 8
+)
+
+// MaxClaimsPerMsgBound is the most items a claim message may carry whatever
+// the coded configuration says: limits.max_claims_per_msg's upper bound.
+// MaxProofDepthBound is limits.max_proof_depth's upper bound. ValidateBasic
+// checks them; the handler checks the configured values.
+const (
+	MaxClaimsPerMsgBound = 500
+	MaxProofDepthBound   = 64
+)
+
+// MaxClaimStatusIndexes is the most indexes one ClaimStatus query asks
+// about (Technical reference section 9).
+const MaxClaimStatusIndexes = 100
+
+// ChunkOf returns the chunk holding leaf index, and the leaf's byte and bit
+// mask in the chunk's bits.
+func ChunkOf(index uint64) (chunk uint64, byteIdx int, mask byte) {
+	b := index % ChunkLeaves
+	return index / ChunkLeaves, int(b / 8), byte(1) << (b % 8)
+}
+
+// ChunkBitSet reports whether leaf index's bit is set in bits, the bits of
+// the chunk holding it. Bits of any other length read as unset; genesis and
+// the invariants refuse them.
+func ChunkBitSet(bits []byte, index uint64) bool {
+	_, i, mask := ChunkOf(index)
+	return len(bits) == ChunkBytes && bits[i]&mask != 0
+}
+
+// ChunkSetBits returns how many bits of a chunk are set.
+func ChunkSetBits(bits []byte) uint64 {
+	var n uint64
+	for _, b := range bits {
+		for ; b != 0; b &= b - 1 {
+			n++
+		}
+	}
+	return n
+}
+
+// ValidateBasic checks the claimer and the items' shape against the
+// absolute bounds: 1 to MaxClaimsPerMsgBound items (ErrTooManyClaims), each
+// with a valid type, date and reward type id, a canonical recipient, an
+// amount from 0 to 2^256 - 1, at most MaxAttributeFields attributes and at
+// most MaxProofDepthBound aunts of 32 bytes (ErrInvalidProof). The handler
+// checks the rest, against the coded configuration and type definitions
+// (CheckClaimItem), and again everything here.
+func (m *MsgClaim) ValidateBasic() error {
+	if err := ValidateAddress("claimer", m.Claimer); err != nil {
+		return err
+	}
+	if len(m.Items) == 0 {
+		return ErrTooManyClaims.Wrap("a claim needs at least one item")
+	}
+	if len(m.Items) > MaxClaimsPerMsgBound {
+		return ErrTooManyClaims.Wrapf("%d items, more than %d", len(m.Items), MaxClaimsPerMsgBound)
+	}
+	for i := range m.Items {
+		if _, err := m.Items[i].validateShape(i, MaxProofDepthBound); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateShape checks one item on its own, with maxProof the most aunts,
+// and returns its day.
+func (it *ClaimItem) validateShape(i int, maxProof uint32) (uint32, error) {
+	if err := ValidateDistributionTypeID(it.DistributionType); err != nil {
+		return 0, err
+	}
+	day, err := DayFromDate(it.Day)
+	if err != nil {
+		return 0, err
+	}
+	if err := ValidateRewardTypeID(it.RewardType); err != nil {
+		return 0, err
+	}
+	if err := ValidateAddress("recipient", it.Recipient); err != nil {
+		return 0, err
+	}
+	if !validUint256(it.Amount) {
+		return 0, ErrInvalidAttributes.Wrapf("item %d: amount must be from 0 to 2^256 - 1", i)
+	}
+	if len(it.Attributes) > MaxAttributeFields {
+		return 0, ErrInvalidAttributes.Wrapf("item %d: %d attributes, more than %d", i, len(it.Attributes), MaxAttributeFields)
+	}
+	if uint32(len(it.Proof)) > maxProof {
+		return 0, ErrInvalidProof.Wrapf("item %d: proof of %d aunts, more than %d", i, len(it.Proof), maxProof)
+	}
+	for j, a := range it.Proof {
+		if len(a) != merkle.WordSize {
+			return 0, ErrInvalidProof.Wrapf("item %d: aunt %d is %d bytes, not %d", i, j, len(a), merkle.WordSize)
+		}
+	}
+	return day, nil
+}
+
+// ClaimLeaf is one claim item after its stateless checks: its day, its
+// recipient's bytes, its reward type, and its leaf with every field but
+// none of the proof checked.
+type ClaimLeaf struct {
+	Day        uint32
+	Recipient  sdk.AccAddress
+	RewardType RewardType
+	Leaf       merkle.RewardLeaf
+	Aunts      []merkle.Word
+	// AttributeWords are the attribute values as leaf words, in registered
+	// order; nil for a leaf without attributes.
+	AttributeWords []merkle.Word
+}
+
+// CheckClaimItem makes an item's stateless checks (Technical reference 7.8,
+// step 1) against the coded configuration and the type definitions: its
+// shape, with at most maxProof aunts (ErrInvalidProof); its reward type
+// defined for its distribution type and usable on its date
+// (ErrUnknownRewardType); and its attributes, empty or one per registered
+// field in registered order, each in its canonical form
+// (ErrInvalidAttributes). It builds the item's reward leaf for chainID. It
+// reads no state.
+func CheckClaimItem(i int, it *ClaimItem, defs TypeDefinitions, maxProof uint32, chainID string) (ClaimLeaf, error) {
+	var c ClaimLeaf
+	day, err := it.validateShape(i, maxProof)
+	if err != nil {
+		return c, err
+	}
+	c.Day = day
+	if !defs.Has(it.DistributionType) {
+		return c, ErrUnknownDistributionType.Wrapf("item %d: %q", i, it.DistributionType)
+	}
+	if !defs.RewardTypeUsable(it.DistributionType, it.RewardType, day) {
+		return c, ErrUnknownRewardType.Wrapf("item %d: reward type %q is not one of %q's on %s", i, it.RewardType, it.DistributionType, it.Day)
+	}
+	rt, _, _ := defs.RewardType(it.RewardType)
+	c.RewardType = rt
+	if len(it.Attributes) != 0 {
+		if len(it.Attributes) != len(rt.AttributeFields) {
+			return c, ErrInvalidAttributes.Wrapf("item %d: %d attributes, reward type %q has %d fields", i, len(it.Attributes), rt.Id, len(rt.AttributeFields))
+		}
+		c.AttributeWords = make([]merkle.Word, len(it.Attributes))
+		for j, f := range rt.AttributeFields {
+			w, err := EncodeAttribute(f.Kind, it.Attributes[j])
+			if err != nil {
+				return c, ErrInvalidAttributes.Wrapf("item %d: attribute %q: %s", i, f.Name, err)
+			}
+			c.AttributeWords[j] = w
+		}
+	}
+	c.Recipient, err = sdk.AccAddressFromBech32(it.Recipient)
+	if err != nil {
+		return c, ErrInvalidAddress.Wrapf("item %d: recipient: %s", i, err)
+	}
+	recipient, err := merkle.AddressWord(c.Recipient)
+	if err != nil {
+		return c, ErrInvalidAddress.Wrapf("item %d: recipient: %s", i, err)
+	}
+	c.Aunts = make([]merkle.Word, len(it.Proof))
+	for j, a := range it.Proof {
+		copy(c.Aunts[j][:], a)
+	}
+	c.Leaf = merkle.RewardLeaf{
+		ChainIDHash:        HashID(chainID),
+		DistributionTypeID: HashID(it.DistributionType),
+		Day:                uint64(day),
+		Index:              it.Index,
+		Recipient:          recipient,
+		RewardTypeID:       HashID(it.RewardType),
+		Amount:             it.Amount.BigInt(),
+		AttributesHash:     merkle.AttributesHash(c.AttributeWords),
+	}
+	return c, nil
+}
+
+// EncodeAttribute encodes an attribute value as its leaf word (Tree format
+// section 6), accepting only the canonical text form: a date is YYYY-MM-DD
+// (its Unix day number); a uint is decimal without sign or leading zeros,
+// below 2^256; an address is canonical bech32 of 20 or 32 bytes, left-padded, and a
+// 32-byte address must not start with twelve zero bytes (merkle.AddressWord);
+// a bytes32 is 64 lowercase hex digits. One leaf has one encoding, so a
+// value never has two spellings that both verify.
+func EncodeAttribute(kind AttributeKind, value string) (merkle.Word, error) {
+	var w merkle.Word
+	switch kind {
+	case AttributeKind_ATTRIBUTE_KIND_DATE:
+		day, err := DayFromDate(value)
+		if err != nil {
+			return w, err
+		}
+		return merkle.Uint64Word(uint64(day)), nil
+	case AttributeKind_ATTRIBUTE_KIND_UINT:
+		if value == "" || len(value) > 78 || (len(value) > 1 && value[0] == '0') {
+			return w, ErrInvalidAttributes.Wrapf("%q is not a canonical decimal", value)
+		}
+		for _, c := range value {
+			if c < '0' || c > '9' {
+				return w, ErrInvalidAttributes.Wrapf("%q is not a canonical decimal", value)
+			}
+		}
+		v, ok := new(big.Int).SetString(value, 10)
+		if !ok || v.Cmp(maxUint256) > 0 {
+			return w, ErrInvalidAttributes.Wrapf("%q is not below 2^256", value)
+		}
+		return merkle.Uint256Word(v)
+	case AttributeKind_ATTRIBUTE_KIND_ADDRESS:
+		if err := ValidateAddress("address", value); err != nil {
+			return w, err
+		}
+		addr, err := sdk.AccAddressFromBech32(value)
+		if err != nil {
+			return w, ErrInvalidAddress.Wrap(err.Error())
+		}
+		w, err = merkle.AddressWord(addr)
+		if err != nil {
+			return w, ErrInvalidAddress.Wrap(err.Error())
+		}
+		return w, nil
+	case AttributeKind_ATTRIBUTE_KIND_BYTES32:
+		if len(value) != 2*merkle.WordSize {
+			return w, ErrInvalidAttributes.Wrapf("%q is not 64 hex digits", value)
+		}
+		for _, c := range value {
+			if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+				return w, ErrInvalidAttributes.Wrapf("%q is not lowercase hex", value)
+			}
+		}
+		b, err := hex.DecodeString(value)
+		if err != nil {
+			return w, ErrInvalidAttributes.Wrap(err.Error())
+		}
+		copy(w[:], b)
+		return w, nil
+	default:
+		return w, ErrInvalidAttributes.Wrapf("attribute kind %s", kind)
+	}
+}
+
+// AttributeIndex returns the position of the attribute field named name in
+// a reward type's fields, or -1.
+func AttributeIndex(rt RewardType, name string) int {
+	for i, f := range rt.AttributeFields {
+		if f.Name == name {
+			return i
+		}
+	}
+	return -1
+}

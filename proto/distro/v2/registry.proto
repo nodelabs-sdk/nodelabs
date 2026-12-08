@@ -114,6 +114,12 @@ message DistributionTypeState {
   // finalization, so a block with nothing to prune reads nothing more than
   // this record. Added by this plan; the design's record has no such field.
   uint32 votes_pruned_day = 5;
+  // closed_days_to_prune counts the type's CLOSED dates that still have claim
+  // chunks: the dates in the module's prune queue for the type. A claim that
+  // closes a date adds it; the block step's pruning removes the date once its
+  // chunks are gone. While it is 0 the pruning reads nothing more than this
+  // record. Added by this plan; the design's record has no such field.
+  uint32 closed_days_to_prune = 6;
 }
 
 // DistributionTypePause is a type's pause. A distribution is paused when its

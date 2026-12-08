@@ -25,7 +25,45 @@ func (k Keeper) CheckInvariants(ctx context.Context) error {
 		k.CheckRecordKeys(ctx),
 		k.CheckVotingRecords(ctx),
 		k.CheckChallenges(ctx),
+		k.CheckClaims(ctx),
 	)
+}
+
+// CheckClaims checks the claim state beyond what CheckVotingRecords'
+// genesis validation covers (validateClaims: chunks against their dates,
+// leaves_claimed against the bits, minted_total against amount_claimed,
+// closed_days_to_prune against the dates): each claim chunk is stored under
+// the key its fields give, and the prune queue holds exactly the CLOSED
+// dates that have a chunk, which genesis does not export.
+func (k Keeper) CheckClaims(ctx context.Context) error {
+	var errs []error
+	want := map[string]bool{}
+	closed := map[string]bool{}
+	if err := k.Distributions.Walk(ctx, nil, func(key collections.Pair[string, uint32], d types.Distribution) (bool, error) {
+		if d.Status == types.StatusClosed {
+			closed[claimWhere(key)] = true
+		}
+		return false, nil
+	}); err != nil {
+		return err
+	}
+	if err := k.ClaimChunks.Walk(ctx, nil, func(key collections.Triple[string, uint32, uint64], c types.ClaimChunk) (bool, error) {
+		if c.DistributionType != key.K1() || c.Day != key.K2() || c.Chunk != key.K3() {
+			errs = append(errs, types.ErrRecordMismatch.Wrapf("claim chunk under %s/%s/%d carries %s/%s/%d",
+				key.K1(), types.DateFromDay(key.K2()), key.K3(), c.DistributionType, types.DateFromDay(c.Day), c.Chunk))
+		}
+		if w := claimWhere(collections.Join(key.K1(), key.K2())); closed[w] {
+			want[w] = true
+		}
+		return false, nil
+	}); err != nil {
+		return err
+	}
+	more, err := compareKeySet(ctx, "prune queue", k.ClosedDaysToPrune, want, claimWhere)
+	if err != nil {
+		return err
+	}
+	return sortedJoin(append(errs, more...))
 }
 
 // CheckVotingIndexes rebuilds AgentsByOperator from the voting agents and

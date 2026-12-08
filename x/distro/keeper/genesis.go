@@ -110,6 +110,9 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 			return err
 		}
 	}
+	if err := k.initClaimChunks(ctx, gs); err != nil {
+		return err
+	}
 	if err := k.ChallengeSeq.Set(ctx, gs.ChallengeSeq); err != nil {
 		return err
 	}
@@ -192,7 +195,37 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	if gs.ChallengeSupports, err = values(ctx, k.ChallengeSupports); err != nil {
 		return nil, err
 	}
+	if gs.ClaimChunks, err = values(ctx, k.ClaimChunks); err != nil {
+		return nil, err
+	}
 	return gs, nil
+}
+
+// initClaimChunks imports the claim chunks and rebuilds the prune queue,
+// which is not exported: every CLOSED date with a chunk. Genesis validation
+// has checked that each type state's closed_days_to_prune counts them.
+func (k Keeper) initClaimChunks(ctx context.Context, gs *types.GenesisState) error {
+	type dateKey struct {
+		typ string
+		day uint32
+	}
+	closed := map[dateKey]bool{}
+	for _, d := range gs.Distributions {
+		if d.Status == types.StatusClosed {
+			closed[dateKey{d.DistributionType, d.Day}] = true
+		}
+	}
+	for _, c := range gs.ClaimChunks {
+		if err := k.ClaimChunks.Set(ctx, collections.Join3(c.DistributionType, c.Day, c.Chunk), c); err != nil {
+			return err
+		}
+		if closed[dateKey{c.DistributionType, c.Day}] {
+			if err := k.ClosedDaysToPrune.Set(ctx, collections.Join(c.DistributionType, c.Day)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // initChallenges imports the challenges, with their index, which is not
