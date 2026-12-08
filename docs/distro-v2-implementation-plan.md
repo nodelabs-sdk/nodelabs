@@ -1,6 +1,6 @@
 # Distro Module (`x/distro`) — implementation plan
 
-*Status: draft for review, revision 25, 2026-12-07. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Revision 23 records stage 4a part 2 and License part L2 as built and audited, and the fee-exemption additions as merged. Revision 24 records stage 4a part 3 as built and audited, which completes stage 4a. Revision 25 splits stage 5 into three parts and records the first, finalization, as built and audited. Nothing here is decided unless section 3 says so.*
+*Status: draft for review, revision 26, 2026-12-07. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Revision 23 records stage 4a part 2 and License part L2 as built and audited, and the fee-exemption additions as merged. Revision 24 records stage 4a part 3 as built and audited, which completes stage 4a. Revision 25 splits stage 5 into three parts and records the first, finalization, as built and audited. Revision 26 records the second, challenges. Nothing here is decided unless section 3 says so.*
 
 This is the build plan for the `distro` module in this repository: what is built, what has to change in it, the order the rest gets built in, what the other modules must provide, and the questions that need an answer before each stage.
 
@@ -673,7 +673,54 @@ For parts 2 and 3, from this part:
 - The round record could be read after the spacing check, which saves one read per block while a date waits only on spacing.
 - Reading the previous date's record for spacing and for the catch-up term does not check that record against its key.
 
-**`scripts/testnet.sh`: the module owner.** The script set the owner of the license, network and distro modules to a fixed address whose key it did not hold or fund, so nothing in its keyring could create a node type, issue a license or change a grant. The owner is now the script's `validator` key, and `LICENSES_OWNER` in the environment names another account. Checked on a local chain: the validator key created a node type, issued a license and made an owner-only grant.
+**Part 2: challenges.** As built (2026-12-07), then audited and fixed the same day:
+
+- **States.** A challenge is open, then under review, then upheld, rejected or closed.
+
+  | Message | Who may send it | Needs |
+  |---|---|---|
+  | File | Anyone | A voting, approved or stale date. A summary, and optionally an evidence link. |
+  | Add evidence | The challenger | The challenge open, and fewer additions than the limit |
+  | Support | Anyone with voting weight | The challenge open; once per account |
+  | Review | A holder of `challenge.review` for the type | The challenge open |
+  | Uphold, reject, close | A holder of `challenge.uphold`, `challenge.reject` or `challenge.close` for the type | The challenge under review, and a reason (D-145, D-126) |
+  | Extend | A holder of `challenge.extend` for the type | A voting, approved or stale date |
+
+  A review and a ruling may share a transaction. The action once named `challenge.dismiss` is `challenge.reject`.
+- **No limits** on challenges, per date or per challenger (D-138, D-144). Nothing is built against refiling after each rejection (Q-50).
+- **The bond.** Filing moves `challenges.bond` from the challenger to the module account, and fails while the parameter is unset. An uphold returns all of it. A rejection or a close sends the slashed fraction, rounded down, to the destination in force at the ruling and returns the rest. Every check is made before any coin moves.
+- **Slash destinations** (D-139): burn, the community pool, or a recipient. Each is checked when the parameters change, at genesis, and at a ruling that slashes, and fails with `ErrSlashDestinationUnavailable`: burn needs the burner permission on the module account as stored, the pool needs a pool keeper, a recipient must be an address the bank module will pay. `nodelabsd` supports all three. An app that does not declare the `distro` module account cannot be built.
+- **Holding back finalization.** Each date carries `open_challenges`, the count of its challenges that are open or under review. Filing adds one and a ruling removes one. The finalize pass reads it from the record it already holds, so a challenge costs it no read.
+- **The least time left** (D-52). A rejection or a close leaves the date at least `min_remaining` before it can finalize: 6 hours by default, between the configuration's `extensions.challenge` minimum and maximum. On an approved date that moves the challenge period's end later if less remains. On a date not yet approved it is stored as a minimum end, which approval applies. Repeated rulings do not add up. `MsgExtendChallengePeriod` does the same on its own, for any time up to the maximum. Each emits `challenge_period_extended` with its cause when something moved.
+- **Supporting** records the supporter's weight in each enabled voter group at that block. An account with no weight fails. Totals are summed when queried (D-29).
+- **Free text.** A summary or reason is valid UTF-8, holds no control character but line feed and no bidirectional override, and is empty (where optional) or has at least one visible character. Lengths are counted in bytes. Neither the design nor this plan had a rule; this one is this plan's.
+- **Queries:** a challenge, a date's challenges with a status filter, and a challenge's supports, all paged. **Events:** `challenge_filed`, `challenge_evidence_added`, `challenge_supported`, `challenge_under_review`, `challenge_resolved`, `challenge_period_extended`.
+- **Genesis** carries the challenges, their supports and the sequence, and rebuilds the index by date. Each date's `open_challenges` must equal its unresolved challenges, and the module account must hold at least the bonds of the unresolved ones. An invariant checks the same.
+- **Not fee-exempt.** Every challenge message pays a fee. The published figures for vote, authorise and revoke are unchanged.
+- **On a local chain,** through the CLI: a challenge filed, supported, reviewed and rejected with a 20% slash returned 800 of a 1,000 bond and sent 200 to the community pool; one was closed and one upheld; the module account ended empty.
+
+What the audit found and what changed (a read-only audit of the whole part, 2026-12-07). It found nothing that loses or strands funds, breaks the count of open challenges, or lets an account act without its grant.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | The burn destination was checked against the app's permission list, but the bank module checks the module account as stored. Where an earlier `distro` module account is stored without the burner permission, a slashing ruling panicked. Not reachable on `nodelabsd`. | The stored account is checked. A missing declaration stops the app being built. Section 10 says what a deploying upgrade must do. |
+| 2 | No test ran a challenge against the real bank, account and community-pool keepers. | An app test covers filing, the three destinations, a blocked recipient, an uphold, and finding 1. |
+| 3 | A genesis error named a different date on each call. | It walks the dates in order. |
+| 4 | A ruling moved coins before one of its checks. | Every check comes first. |
+| 5 | Free text accepted control and invisible characters; one zero-width space passed as a reason. | The text rule above. |
+| 6, 7 | Unused code; a test bank that did not behave like the real one where it mattered. | Removed; corrected. |
+| 8 | A support read every bonded validator. A filtered query read each match twice. | Each reads what it needs. |
+| 9 | Genesis accepted a challenge whose first evidence was not its filing, or filed before its round opened. | Both refused. |
+| 10 | The CLI accepted a negative time left. | Refused before it is sent. |
+
+Known limits, accepted for now:
+
+- **An upheld challenge does not yet stop its date finalizing.** Part 3 makes the date stale.
+- **No separation of duties.** A challenger or supporter who holds the grant can rule on its own challenge, and the reviewer may also rule. The design does not forbid it. To raise with its authors.
+- **A challenge's supports have no ceiling,** and their totals are summed when queried, with no cap on the page size. With the stakeholder group enabled a query can be made expensive. It does not affect consensus.
+- **A challenge imported at genesis whose challenger the bank module will not pay** can only be settled by a ruling that slashes the whole bond.
+
+**`scripts/testnet.sh`: the module owner.** The script set the owner of the license, network and distro modules to a fixed address whose key it did not hold or fund, so nothing in its keyring could create a node type, issue a license or change a grant. The owner is now the script's `validator` key, and `LICENSES_OWNER` in the environment names another account. Checked on a local chain: the validator key created a node type, issued a license and made an owner-only grant. With part 2 the script also grants the owner every distro action at genesis, for both types; checked the same way by filing, reviewing, rejecting and extending a challenge with no grant made first.
 
 ### Stage 6 — Claims and wallet holds
 
@@ -896,6 +943,8 @@ The design's scenarios become integration tests, named as the Scenarios document
 **Checks at start.** The coded types are checked against stored state after genesis and at the first block after each start (section 4.2). A node whose code and state disagree refuses to start, with an error that names the rule. A type's first date cannot change once the type has distributions. Until then an upgrade may move it, and the stored record follows (stage 4a part 2).
 
 **The deploying upgrade.** Some parameters have no usable default, so a default genesis is not a working configuration. The module exports one entry point, `ReplaceEarlierModule`, that deletes every key in the `distro` store, validates the genesis state it is given, and runs genesis with it. The chain's handler reads what it needs from the old module first, calls the entry point, and sets the module's entry in the version map itself. Store prefixes start at 1 and prefix 0 is never used, so an old entry left behind is never read as new state. A chain with no earlier `distro` module adds the store in its upgrade and may call the same entry point. This repository's app ships no handler (section 3).
+
+**The module account.** The app declares the `distro` module account with the burner permission if slashed bonds may be burned. Where an earlier module left an account stored at that address without it, the handler rewrites the stored account with the new permissions, keeping its number and balance, before the burn destination is set. Until it does, the burn destination is refused and a slashing ruling fails. An ordinary account at that address must be replaced by a module account, or filing a challenge fails.
 
 **Snapshots.** They run from the earliest type's first date (D-135). A type whose first date is the day after the upgrade needs none seeded, which is the case in the switch-over below. A type whose first date is in the past needs a snapshot for every date from it to yesterday: the handler seeds them with `SeedSnapshots`, or the genesis state carries them. A seed must run up to the day before the upgrade block, so the handler supplies a height for every date, including the days between the release being built and the upgrade running (P-26). The module cannot check that a seeded height is the last block before that midnight.
 
