@@ -46,3 +46,9 @@ func TallyWeightsForTest(ctx context.Context, k Keeper, voter string) (uint64, i
 func PruneVotesForTest(ctx context.Context, k Keeper, states []types.DistributionTypeState) error {
 	return k.prune(ctx, states)
 }
+
+// CheckStoredRewardTypesForTest runs the start-up walk over the stored
+// voted roots' reward types.
+func CheckStoredRewardTypesForTest(ctx context.Context, k Keeper) error {
+	return k.checkStoredRewardTypes(ctx)
+}

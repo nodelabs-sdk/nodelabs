@@ -205,9 +205,9 @@
       "error": "out_of_range"
     }
   ],
-  "metadata_hashes": [
+  "attributes_hashes": [
     {
-      "name": "no metadata gives zeros",
+      "name": "no attributes gives zeros",
       "values": [],
       "expected": "0000000000000000000000000000000000000000000000000000000000000000"
     },
@@ -229,7 +229,7 @@
   ],
   "reward_leaves": [
     {
-      "name": "network trust, 20-byte recipient, no metadata",
+      "name": "network trust, 20-byte recipient, no attributes",
       "input": {
         "chain_id": "example-chain-1",
         "distribution_type": "network",
@@ -238,13 +238,13 @@
         "recipient": "5b6b9b1a5e858216bd94dd864f7ca5008a98a1fc",
         "reward_type": "network.node.trust",
         "amount": "12345678900000000000",
-        "metadata": []
+        "attributes": []
       },
       "expected_leaf": "000000000000000000000000000000000000000000000000000000000000010112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd53009be769fb8f956e8413ee9f3e0836e34968bc40457d0a10c549d2edcf00cc10000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000000000000000000000000000000005b6b9b1a5e858216bd94dd864f7ca5008a98a1fc61e2c9d03c5eefea8c93a6967b3cd3ab9d3f819ad2d8c38c5f8f44c0e470a022000000000000000000000000000000000000000000000000ab54a98ca18908000000000000000000000000000000000000000000000000000000000000000000",
       "expected_leaf_hash": "1903fb836782c1961025c194f617377995722d47876eeb32cd322fd1d59cf98f"
     },
     {
-      "name": "network nano with issued date metadata",
+      "name": "network nano with issued date attribute",
       "input": {
         "chain_id": "example-chain-1",
         "distribution_type": "network",
@@ -253,7 +253,7 @@
         "recipient": "59ecb5eab6ec6b79170efc3e4b540ff6f0ff3f6f",
         "reward_type": "network.node.nano",
         "amount": "617284500000000000",
-        "metadata": [
+        "attributes": [
           "0000000000000000000000000000000000000000000000000000000000004ed0"
         ]
       },
@@ -270,7 +270,7 @@
         "recipient": "e79009ad8855bfcffb841c3eaee2fa8899ac62d8aac2bdca0bc9d818ffc51c59",
         "reward_type": "staking.validator",
         "amount": "1",
-        "metadata": []
+        "attributes": []
       },
       "expected_leaf": "000000000000000000000000000000000000000000000000000000000000010112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb60000000000000000000000000000000000000000000000000000000000000002e79009ad8855bfcffb841c3eaee2fa8899ac62d8aac2bdca0bc9d818ffc51c59d379c722e7a43cc23ca7aae7d1c6764a7d757a24b43fab9a45feefc1a0748a0f00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000",
       "expected_leaf_hash": "04eee62a3cf46e1b21629a8b9242b68cdb7670e1fc531d9327d94413499bf284"
@@ -285,7 +285,7 @@
         "recipient": "85c993fb0fe89d9ac39c7270ab71bf9270c31eaf",
         "reward_type": "staking.delegator",
         "amount": "0",
-        "metadata": []
+        "attributes": []
       },
       "expected_leaf": "000000000000000000000000000000000000000000000000000000000000010112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000001869f00000000000000000000000085c993fb0fe89d9ac39c7270ab71bf9270c31eafef028ec9d3f921d52aab7d47922d9c5f51444647bcec941aed5afcc36b4741fc00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
       "expected_leaf_hash": "932bd36ed488b491be639125053175bd1f082fcad459e9158f930d1f4a93a5a1"
@@ -1770,7 +1770,7 @@
           "recipient": "82625e597fe9d5f61af6c20802ad71db49e9655c",
           "reward_type": "staking.validator",
           "amount": "1000000000000000",
-          "metadata": []
+          "attributes": []
         },
         {
           "chain_id": "example-chain-1",
@@ -1780,7 +1780,7 @@
           "recipient": "63478a00601a0564dc9eb7dd4a076a418cbe0eec",
           "reward_type": "staking.validator",
           "amount": "2000000000000137",
-          "metadata": []
+          "attributes": []
         },
         {
           "chain_id": "example-chain-1",
@@ -1790,7 +1790,7 @@
           "recipient": "9035c5bce9e673cb15fb8e26089d80b4437a9d2bd4c5db1f0085ca7fa239ff35",
           "reward_type": "staking.validator",
           "amount": "3000000000000274",
-          "metadata": []
+          "attributes": []
         }
       ],
       "expected_summary_root": "c5a9f91a42fecaf9f062fdd7056f5eeaf3bd6ddfdad0c6df04fb13cc0173706c",
@@ -1853,7 +1853,7 @@
           "recipient": "82625e597fe9d5f61af6c20802ad71db49e9655c",
           "reward_type": "staking.validator",
           "amount": "1000000000000000",
-          "metadata": []
+          "attributes": []
         },
         {
           "chain_id": "example-chain-1",
@@ -1863,7 +1863,7 @@
           "recipient": "63478a00601a0564dc9eb7dd4a076a418cbe0eec",
           "reward_type": "staking.validator",
           "amount": "2000000000000137",
-          "metadata": []
+          "attributes": []
         },
         {
           "chain_id": "example-chain-1",
@@ -1873,7 +1873,7 @@
           "recipient": "9035c5bce9e673cb15fb8e26089d80b4437a9d2bd4c5db1f0085ca7fa239ff35",
           "reward_type": "staking.validator",
           "amount": "3000000000000274",
-          "metadata": []
+          "attributes": []
         }
       ],
       "expected_summary_root": "fa1441b425eceb9ce4c270f89150fce7ef4f44b034bc660ff0d6df967050487f",
@@ -1944,7 +1944,7 @@
         "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
         "reward_type": "network.node.trust",
         "amount": "3000000000000274",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
@@ -1966,7 +1966,7 @@
         "recipient": "d34eed36871ba542310b24dce2566efe5d96feaf",
         "reward_type": "network.node.trust",
         "amount": "5000000000000548",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "88eac8668bdb6c0ddd116fa801722fa84e15f2b6cc57ddf49e752b1b509a47d9"
@@ -1986,7 +1986,7 @@
         "recipient": "b6ba26cf3074336e6db4b4424eedb52784a9b63c",
         "reward_type": "network.node.nano",
         "amount": "2000000000000137",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
@@ -2007,7 +2007,7 @@
         "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
         "reward_type": "network.node.trust",
         "amount": "3000000000000274",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
@@ -2028,7 +2028,7 @@
         "recipient": "07419cb496da77d9f2f77367382e9a090ff8d0e4",
         "reward_type": "network.node.trust",
         "amount": "1000000000000000",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
@@ -2048,7 +2048,7 @@
         "recipient": "d34eed36871ba542310b24dce2566efe5d96feaf",
         "reward_type": "network.node.trust",
         "amount": "5000000000000548",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "88eac8668bdb6c0ddd116fa801722fa84e15f2b6cc57ddf49e752b1b509a47d9"
@@ -2068,7 +2068,7 @@
         "recipient": "0000000000000000000000000000000000000000000000000000000000000005",
         "reward_type": "network.node.trust",
         "amount": "15000000000001370",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "0ba2217fd882701b3161c4630a10bd80c7473cf0bb630b2859ba00537896d9b2"
@@ -2088,7 +2088,7 @@
         "recipient": "0000000000000000000000000000000000000000000000000000000000000005",
         "reward_type": "network.node.trust",
         "amount": "15000000000001370",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "0ba2217fd882701b3161c4630a10bd80c7473cf0bb630b2859ba00537896d9b2"
@@ -2108,7 +2108,7 @@
         "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
         "reward_type": "network.node.trust",
         "amount": "3000000000000274",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
@@ -2130,7 +2130,7 @@
         "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
         "reward_type": "network.node.trust",
         "amount": "3000000000000274",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
@@ -2153,7 +2153,7 @@
         "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
         "reward_type": "network.node.trust",
         "amount": "3000000000000274",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
@@ -2176,7 +2176,7 @@
         "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
         "reward_type": "network.node.trust",
         "amount": "3000000000000274",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "83b184930e0b71a746615732bea5162169de5860eea36d436495c170fb2f3173",
@@ -2198,7 +2198,7 @@
         "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
         "reward_type": "network.node.trust",
         "amount": "3000000000000274",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "83b184930e0b71a746615732bea5162169de5860eea36d436495c170fb2f3173",
@@ -2220,7 +2220,7 @@
         "recipient": "d34eed36871ba542310b24dce2566efe5d96feaf",
         "reward_type": "network.node.trust",
         "amount": "5000000000000548",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "88eac8668bdb6c0ddd116fa801722fa84e15f2b6cc57ddf49e752b1b509a47d9"
@@ -2240,7 +2240,7 @@
         "recipient": "07419cb496da77d9f2f77367382e9a090ff8d0e4",
         "reward_type": "network.node.trust",
         "amount": "1000000000000000",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [],
       "expected": "reject"
@@ -2258,7 +2258,7 @@
         "recipient": "8554ae407b018ae246c1c475d6b28715d17b1a7189a0671fa5a51e0ad2f53953",
         "reward_type": "network.node.trust",
         "amount": "3000000000000275",
-        "metadata": []
+        "attributes": []
       },
       "aunts": [
         "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",

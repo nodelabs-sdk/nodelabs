@@ -57,8 +57,10 @@ var (
 // The costliest vote (app/distro_vote_measure_test.go, TestDistroVoteMeasure)
 // carries the longest summary proof (MaxSummaryProofAunts aunts), the most
 // reward-type totals (MaxVoteRewardTypeTotals), each with a 64-byte reward
-// type id and an amount of (2^256 - 1) / 32, and a 32-byte reward
-// denomination, replacing the operator's earlier vote, to a distribution
+// type id and an amount of (2^256 - 1) / 32, a 32-byte reward
+// denomination, and the largest reward count any config accepts
+// (merkle.MaxProofLeaves, at limits.max_proof_depth 64; MsgVote.CheckLimits),
+// replacing the operator's earlier vote, to a distribution
 // whose stored limits and algorithm version records are at their largest.
 // It is sent by a 20-byte agent, the signer, for a 32-byte operator, whose
 // address the vote record stores.
@@ -79,8 +81,8 @@ var (
 // message from a multisig signer may exceed its transaction's fee-exempt
 // limit; it is then refused as a zero-fee transaction and must pay a fee.
 const (
-	voteGas   uint64 = 298_350
-	voteBytes uint64 = 6_255
+	voteGas   uint64 = 298_310
+	voteBytes uint64 = 6_254
 	// voteMaxPerTx is one vote per zero-fee transaction (D-131). A
 	// transaction that pays a fee may carry several (P-15).
 	voteMaxPerTx = 1

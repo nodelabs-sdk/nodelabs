@@ -40,7 +40,7 @@ type Vectors struct {
 	Version          int                    `json:"version"`
 	Notes            []string               `json:"notes"`
 	FieldEncodings   []FieldEncodingVector  `json:"field_encodings"`
-	AttributesHashes []AttributesHashVector `json:"metadata_hashes"`
+	AttributesHashes []AttributesHashVector `json:"attributes_hashes"`
 	RewardLeaves     []RewardLeafVector     `json:"reward_leaves"`
 	TotalsHashes     []TotalsHashVector     `json:"reward_type_totals_hashes"`
 	SummaryLeaves    []SummaryLeafVector    `json:"summary_leaves"`
@@ -82,7 +82,7 @@ type RewardLeafInput struct {
 	Recipient        string   `json:"recipient"`
 	RewardType       string   `json:"reward_type"`
 	Amount           string   `json:"amount"`
-	Metadata         []string `json:"metadata"`
+	Attributes       []string `json:"attributes"`
 }
 
 type RewardLeafVector struct {
@@ -134,7 +134,7 @@ type JoinVector struct {
 }
 
 // TreeVector is a rewards subtree of reward leaves. Every leaf shares the
-// chain ID, distribution type and day; its index is its position; metadata is
+// chain ID, distribution type and day; its index is its position; attributes are
 // empty.
 type TreeVector struct {
 	Name             string         `json:"name"`
@@ -235,7 +235,7 @@ func rewardLeaf(t testing.TB, in RewardLeafInput) merkle.RewardLeaf {
 		Recipient:          recipient,
 		RewardTypeID:       idWord(in.RewardType),
 		Amount:             mustBig(t, in.Amount),
-		AttributesHash:     merkle.AttributesHash(parseWords(t, in.Metadata)),
+		AttributesHash:     merkle.AttributesHash(parseWords(t, in.Attributes)),
 	}
 }
 
@@ -411,7 +411,7 @@ func inputs() Vectors {
 		}
 	}
 
-	issued := merkle.Uint64Word(20176).Hex() // a date metadata value: 2025-03-29
+	issued := merkle.Uint64Word(20176).Hex() // a date attribute value: 2025-03-29
 	nonce := hex.EncodeToString(sha256.New().Sum(nil))
 
 	v := Vectors{
@@ -462,27 +462,27 @@ func inputs() Vectors {
 			{Name: "reward denomination of 33 bytes is rejected", Kind: "reward_denom", Input: "ibc/0123456789abcdef0123456789abc"},
 		},
 		AttributesHashes: []AttributesHashVector{
-			{Name: "no metadata gives zeros", Values: []string{}},
+			{Name: "no attributes gives zeros", Values: []string{}},
 			{Name: "one date field (network.node.nano issued 2025-03-29)", Values: []string{issued}},
 			{Name: "two fields", Values: []string{issued, nonce}},
 		},
 		RewardLeaves: []RewardLeafVector{
-			{Name: "network trust, 20-byte recipient, no metadata", Input: RewardLeafInput{
+			{Name: "network trust, 20-byte recipient, no attributes", Input: RewardLeafInput{
 				ChainID: vChainID, DistributionType: "network", Day: 20406, Index: 0,
 				Recipient: recipient("alice", 20), RewardType: "network.node.trust",
-				Amount: "12345678900000000000", Metadata: []string{}}},
-			{Name: "network nano with issued date metadata", Input: RewardLeafInput{
+				Amount: "12345678900000000000", Attributes: []string{}}},
+			{Name: "network nano with issued date attribute", Input: RewardLeafInput{
 				ChainID: vChainID, DistributionType: "network", Day: 20406, Index: 7,
 				Recipient: recipient("bob", 20), RewardType: "network.node.nano",
-				Amount: "617284500000000000", Metadata: []string{issued}}},
+				Amount: "617284500000000000", Attributes: []string{issued}}},
 			{Name: "staking validator, 32-byte recipient", Input: RewardLeafInput{
 				ChainID: vChainID, DistributionType: "staking", Day: 20406, Index: 2,
 				Recipient: recipient("carol", 32), RewardType: "staking.validator",
-				Amount: "1", Metadata: []string{}}},
+				Amount: "1", Attributes: []string{}}},
 			{Name: "zero amount at a large index", Input: RewardLeafInput{
 				ChainID: vChainID, DistributionType: "staking", Day: 20406, Index: 99999,
 				Recipient: recipient("dave", 20), RewardType: "staking.delegator",
-				Amount: "0", Metadata: []string{}}},
+				Amount: "0", Attributes: []string{}}},
 		},
 		TotalsHashes: []TotalsHashVector{
 			{Name: "no totals gives zeros", Totals: []TotalInput{}},
@@ -514,7 +514,7 @@ func inputs() Vectors {
 	for i, l := range three.Leaves {
 		distLeaves = append(distLeaves, RewardLeafInput{
 			ChainID: vChainID, DistributionType: "staking", Day: 20406, Index: uint64(i),
-			Recipient: l.Recipient, RewardType: "staking.validator", Amount: l.Amount, Metadata: []string{},
+			Recipient: l.Recipient, RewardType: "staking.validator", Amount: l.Amount, Attributes: []string{},
 		})
 	}
 	extra1 := hex.EncodeToString([]byte("extra leaf one: application-defined bytes"))
@@ -580,7 +580,7 @@ func forged(t testing.TB) []ForgedProofVector {
 		return RewardLeafInput{
 			ChainID: tv.ChainID, DistributionType: tv.DistributionType, Day: tv.Day, Index: uint64(i),
 			Recipient: tv.Leaves[i].Recipient, RewardType: tv.Leaves[i].RewardType, Amount: tv.Leaves[i].Amount,
-			Metadata: []string{},
+			Attributes: []string{},
 		}
 	}
 	withIndex := func(r RewardLeafInput, idx uint64) RewardLeafInput { r.Index = idx; return r }
@@ -588,7 +588,7 @@ func forged(t testing.TB) []ForgedProofVector {
 	summaryAsReward := RewardLeafInput{
 		ChainID: vChainID, DistributionType: "network", Day: tv.Day, Index: 0,
 		Recipient: hex.EncodeToString(merkle.Uint64Word(5).Bytes()), RewardType: "network.node.trust",
-		Amount: "15000000000001370", Metadata: []string{},
+		Amount: "15000000000001370", Attributes: []string{},
 	}
 
 	rr := root.Hex()
@@ -781,7 +781,7 @@ func TestGoldenVectors(t *testing.T) {
 		}
 	})
 
-	t.Run("metadata hashes", func(t *testing.T) {
+	t.Run("attributes hashes", func(t *testing.T) {
 		for _, mv := range v.AttributesHashes {
 			require.Equal(t, mv.Expected, merkle.AttributesHash(parseWords(t, mv.Values)).Hex(), mv.Name)
 		}

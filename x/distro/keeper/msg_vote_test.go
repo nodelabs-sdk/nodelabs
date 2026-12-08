@@ -365,9 +365,8 @@ func TestVoteRules(t *testing.T) {
 		setDistribution(t, vf.Fixture, d)
 	}
 	staking := func(standard, extended math.Int) *types.MsgVote {
-		m := votetest.New(a.agent, "staking", voteDate, 1, 1, voteSnapshot, "s")
-		m.Summary.RewardTypeTotals = []types.RewardTypeAmount{{RewardType: "staking.standard", Amount: standard}, {RewardType: "staking.extended", Amount: extended}}
-		m.Summary.TotalAmount = standard.Add(extended)
+		m := votetest.New(a.agent, "staking", voteDate, 1, 1, voteSnapshot, "s",
+			types.RewardTypeAmount{RewardType: "staking.standard", Amount: standard}, types.RewardTypeAmount{RewardType: "staking.extended", Amount: extended})
 		return votetest.Seal(m, voteChain, 1)
 	}
 	stakingAlloc := distributionOf(t, vf.Fixture, "staking", voteDate).Allocation

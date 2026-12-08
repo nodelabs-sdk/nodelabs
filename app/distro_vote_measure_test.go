@@ -24,6 +24,7 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/feeexempt"
 	distrokeeper "github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 	licensetest "github.com/nodelabs-sdk/nodelabs/x/license/testutil/keeper"
@@ -87,6 +88,20 @@ func useMaxRewardDenom(t *testing.T) {
 	distroConfig = func() distrotypes.Config {
 		c := prev()
 		c.RewardDenom = maxRewardDenom
+		return c
+	}
+}
+
+// useMaxProofDepth sets limits.max_proof_depth to its upper bound, 64, for
+// the apps the test builds after it, so the largest vote carries the largest
+// reward count any network's config accepts, merkle.MaxProofLeaves.
+func useMaxProofDepth(t *testing.T) {
+	t.Helper()
+	prev := distroConfig
+	t.Cleanup(func() { distroConfig = prev })
+	distroConfig = func() distrotypes.Config {
+		c := prev()
+		c.Limits.MaxProofDepth = 64
 		return c
 	}
 }
@@ -171,7 +186,9 @@ func maxVote(t *testing.T, f *appFixture, agent sdk.AccAddress, label string) *d
 		totals[i] = distrotypes.RewardTypeAmount{RewardType: maxRewardTypeID(i), Amount: maxAmount()}
 	}
 	m := votetest.New(agent.String(), maxVoteType, voteDate, 1, maxUint32-1, math.MaxInt64, label, totals...)
-	m.Summary.RewardCount = math.MaxUint64
+	// The largest count a vote may state: the most leaves a proof is
+	// checked for (MsgVote.CheckLimits), at max_proof_depth 64.
+	m.Summary.RewardCount = merkle.MaxProofLeaves
 	m.Summary.RewardDenom = f.app.DistroKeeper.GetConfig().RewardDenom
 	require.Len(t, m.Summary.RewardDenom, distrotypes.MaxRewardDenomBytes)
 	m.Implementation = distrotypes.Implementation{Id: strings.Repeat("i", 64), Major: maxUint32, Minor: maxUint32, Patch: maxUint32}
@@ -233,6 +250,7 @@ func TestDistroVoteMeasure(t *testing.T) {
 	}
 	useMaxVoteType(t)
 	useMaxRewardDenom(t)
+	useMaxProofDepth(t)
 	f := newVotingAppFixture(t)
 	setMaxVoteState(t, f)
 	opts := f.app.FeeExemptGate.Options()

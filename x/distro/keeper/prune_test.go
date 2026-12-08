@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"cosmossdk.io/collections"
 
@@ -113,9 +115,13 @@ func TestPruningRemovesFinalizedVotesInBatches(t *testing.T) {
 	q := queryServer(lc.Fixture)
 	_, err := q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Day: "2026-11-14", Operator: lc.voters[0].operator})
 	require.ErrorContains(t, err, "pruned once it is finalized")
-	votes, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: "2026-11-14"})
+	// Votes answers as Vote does, not with an empty list.
+	_, err = q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: "2026-11-14"})
+	require.Equal(t, codes.NotFound, status.Code(err))
+	require.ErrorContains(t, err, "the votes on network 2026-11-14 are pruned once it is finalized")
+	votes, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: "2026-11-18"})
 	require.NoError(t, err)
-	require.Empty(t, votes.Votes)
+	require.Len(t, votes.Votes, 5, "a date not finalized lists its votes")
 	rounds, err := q.DistributionRounds(lc.Ctx, &types.QueryDistributionRoundsRequest{DistributionType: "network", Day: "2026-11-14"})
 	require.NoError(t, err)
 	require.Len(t, rounds.Rounds, 1)
@@ -148,6 +154,13 @@ func TestPruningRemovesFinalizedVotesInBatches(t *testing.T) {
 		require.ErrorContains(t, err, "pruned once it is finalized")
 	}
 	require.Equal(t, []int{2, 3}, []int{found, gone})
+	// Votes does not list the two left: the date is finalized.
+	_, err = q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: "2026-11-19"})
+	require.Equal(t, codes.NotFound, status.Code(err))
+	require.ErrorContains(t, err, "pruned once it is finalized")
+	votes, err = q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: "2026-11-20"})
+	require.NoError(t, err)
+	require.Len(t, votes.Votes, 5)
 	lc.blockAtString(t, "2026-11-26T00:30:00Z")
 	s = lc.state(t)
 	require.Equal(t, s.LastFinalizedDay, s.VotesPrunedDay)

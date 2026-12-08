@@ -101,8 +101,8 @@ func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.
 	if errors.Is(err, collections.ErrNotFound) {
 		// A finalized date's votes are pruned or being pruned (pruneVotes):
 		// say so rather than that the operator never voted.
-		if s, serr := q.Keeper.DistributionTypeStates.Get(ctx, req.DistributionType); serr == nil && day <= s.LastFinalizedDay {
-			return nil, status.Errorf(codes.NotFound, "the votes on %s %s are pruned once it is finalized", req.DistributionType, req.Day)
+		if err := q.votesPruned(ctx, req.DistributionType, req.Day, day); err != nil {
+			return nil, err
 		}
 		return nil, status.Errorf(codes.NotFound, "operator %s has not voted on %s %s", req.Operator, req.DistributionType, req.Day)
 	}
@@ -118,14 +118,37 @@ func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.
 	return &types.QueryVoteResponse{Vote: v, CurrentRound: d.Round, Counts: counts}, nil
 }
 
+// votesPruned returns a gRPC NotFound saying a date's votes are pruned when
+// the date is at or before its type's last finalized date: its votes are
+// pruned, or being pruned a few at a block (pruneVotes), so what is left
+// says nothing about who voted. It returns nil for a later date.
+func (q Querier) votesPruned(ctx context.Context, typeID, date string, day uint32) error {
+	s, err := q.Keeper.DistributionTypeStates.Get(ctx, typeID)
+	switch {
+	case errors.Is(err, collections.ErrNotFound):
+		return nil
+	case err != nil:
+		return err
+	case day <= s.LastFinalizedDay:
+		return status.Errorf(codes.NotFound, "the votes on %s %s are pruned once it is finalized", typeID, date)
+	}
+	return nil
+}
+
 // Votes returns a distribution's vote records in operator order, filtered by
-// round, root and implementation id when given.
+// round, root and implementation id when given. For a date at or before its
+// type's last finalized date it answers as Vote does when a vote is
+// missing, a gRPC NotFound saying the votes are pruned, rather than the
+// records pruning has left, which in the end are none.
 func (q Querier) Votes(ctx context.Context, req *types.QueryVotesRequest) (*types.QueryVotesResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
 	_, day, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
 	if err != nil {
+		return nil, err
+	}
+	if err := q.votesPruned(ctx, req.DistributionType, req.Day, day); err != nil {
 		return nil, err
 	}
 	filter := func(_ collections.Triple[string, uint32, string], v types.Vote) (bool, error) {

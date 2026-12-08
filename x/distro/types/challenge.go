@@ -297,7 +297,10 @@ func ValidateMinRemaining(d time.Duration, r ExtensionRange, ruling bool) error 
 // MaxEvidenceAdditionsCeiling added; a positive bond; review and ruling
 // fields set exactly as its status says; an OPEN or UNDER_REVIEW one only on
 // a date that can still be challenged, and each date's open_challenges equal
-// to its OPEN and UNDER_REVIEW challenges. Each support names a challenge,
+// to its OPEN and UNDER_REVIEW challenges; and the bonds of the OPEN and
+// UNDER_REVIEW challenges summing, denomination by denomination, to at most
+// 2^256 - 1, the most a coin amount holds, since InitGenesis adds them up to
+// check the module account holds them. Each support names a challenge,
 // once per supporter, from a canonical address with some weight, recorded no
 // earlier than the challenge was filed and, once it was reviewed, no later.
 //
@@ -327,6 +330,7 @@ func (gs GenesisState) validateChallengeRecords(rounds map[roundKey]Distribution
 		dists[distKey{d.DistributionType, d.Day}] = d
 	}
 	open := map[distKey]uint64{}
+	bonds := map[string]*big.Int{}
 	byID := make(map[uint64]Challenge, len(gs.Challenges))
 	for _, c := range gs.Challenges {
 		if c.ChallengeId == 0 || c.ChallengeId > gs.ChallengeSeq {
@@ -354,6 +358,15 @@ func (gs GenesisState) validateChallengeRecords(rounds map[roundKey]Distribution
 		}
 		if IsUnresolved(c.Status) {
 			open[distKey{c.DistributionType, c.Day}]++
+			sum, ok := bonds[c.Bond.Denom]
+			if !ok {
+				sum = new(big.Int)
+				bonds[c.Bond.Denom] = sum
+			}
+			if sum.Add(sum, c.Bond.Amount.BigInt()).BitLen() > math.MaxBitLen {
+				return fmt.Errorf("challenge %d: the bonds of the OPEN and UNDER_REVIEW challenges in %s add up to more than 2^%d - 1",
+					c.ChallengeId, c.Bond.Denom, math.MaxBitLen)
+			}
 		}
 	}
 	// In genesis order, not the map's, so the error names the same date

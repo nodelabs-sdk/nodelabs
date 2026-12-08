@@ -96,6 +96,18 @@ func VerifyVoteRoot(root, rewardsRoot Word, summary SummaryLeaf, aunts []Word) (
 	return summaryRoot, nil
 }
 
+// MaxProofLeaves is the largest subtree a proof is evaluated for: CometBFT's
+// proof holds the leaf's position and the subtree's size as int64.
+const MaxProofLeaves = math.MaxInt64
+
+// MaxAuntCount returns the most aunts a proof of any leaf of a subtree of
+// total leaves has: in the RFC 6962 tree the first leaf is among the
+// deepest, since the left part of every split is a full tree at least as
+// deep as the right, so it is AuntCount(0, total), ceil(log2(total)). It is
+// 0 for an empty or single-leaf tree. Proofs of a subtree larger than
+// MaxProofLeaves are not evaluated at all.
+func MaxAuntCount(total uint64) int { return AuntCount(0, total) }
+
 // rootFromProof returns the subtree root that leaf, at position index of a
 // subtree of total leaves, produces with the given aunts. It is the one place
 // proofs are evaluated: a claim compares the result with the stored rewards
@@ -106,7 +118,7 @@ func VerifyVoteRoot(root, rewardsRoot Word, summary SummaryLeaf, aunts []Word) (
 // an error this package raises, not one that depends on how the library
 // reports it.
 func rootFromProof(index, total uint64, leaf []byte, aunts []Word) (Word, error) {
-	if total == 0 || total > math.MaxInt64 || index >= total {
+	if total == 0 || total > MaxProofLeaves || index >= total {
 		return Word{}, fmt.Errorf("%w: index %d, total %d", ErrInvalidProof, index, total)
 	}
 	if want := AuntCount(index, total); len(aunts) != want {

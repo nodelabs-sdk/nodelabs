@@ -68,7 +68,8 @@ func (gs GenesisState) Validate() error { return gs.validate(nil) }
 // the snapshots (CheckStartDaysCovered, with the newest snapshot as the last
 // date known to have ended), that grants name defined types, and that voted
 // roots name reward types of their own distribution type usable on their
-// date. InitGenesis applies the rule for a first date in the past again,
+// date (the rule CheckStoredRewardType states for the start-up checks).
+// InitGenesis applies the rule for a first date in the past again,
 // against the genesis block's day.
 func (gs GenesisState) ValidateWithTypes(defs TypeDefinitions) error { return gs.validate(&defs) }
 
@@ -224,9 +225,12 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 	}
 	// A voted root's reward types are checked as the vote that wrote it
 	// was: defined for its type and usable on its date. Without the
-	// definitions only the id's prefix is known. CheckTypesAgainstState
-	// refuses a reward type's last date before its type's newest
-	// distribution, so a state the start-up checks accept passes this.
+	// definitions only the id's prefix is known. With them this is the
+	// start-up rule on reward types (CheckStoredRewardType), which the
+	// keeper applies to every stored voted root at the first block after
+	// each start, so a state the start-up checks accept passes this; it is
+	// not checked a second time. A distribution's own summary must equal its
+	// approved root's (validateTallies), so it is covered too.
 	rewardTypeOf := func(distributionType, rewardType string, _ uint32) bool {
 		return strings.HasPrefix(rewardType, distributionType+".")
 	}
@@ -723,8 +727,10 @@ func (gs GenesisState) validateRoundRecords(rounds map[roundKey]DistributionRoun
 // with the status); finalized at a height of at least 1, no earlier than
 // its challenge period ended. A FINALIZED date has leaves to pay and no
 // closed fields. A CLOSED date with nothing to pay closed in the block that
-// finalized it; one with leaves closed when its last leaf was paid, at or
-// after its finalization.
+// finalized it (the same height and time); one with leaves closed when its
+// last leaf was paid, at a height of at least 1 and a time at or after its
+// finalization. Its heights are not compared, for the reason
+// validateSnapshots gives.
 func validateFinalization(d Distribution) error {
 	switch d.Status {
 	case StatusFinalized, StatusClosed:
@@ -749,8 +755,11 @@ func validateFinalization(d Distribution) error {
 			}
 			return nil
 		}
-		if d.ClosedHeight < d.FinalizedHeight || d.ClosedTime.IsZero() || d.ClosedTime.Before(d.FinalizedTime) {
-			return fmt.Errorf("a CLOSED distribution closes at or after its finalization, with a closed_height and closed_time")
+		// Only the times are compared: a date finalized before a restart
+		// from an export and closed after it has a closed_height of the new
+		// chain, which may be below its finalized_height.
+		if d.ClosedHeight < 1 || d.ClosedTime.IsZero() || d.ClosedTime.Before(d.FinalizedTime) {
+			return fmt.Errorf("a CLOSED distribution closes at or after its finalization, with a closed_height of at least 1 and a closed_time")
 		}
 		return nil
 	default:

@@ -485,9 +485,9 @@ func TestGenesisClaimValidation(t *testing.T) {
 		"all paid but FINALIZED":    {func(gs *types.GenesisState) { d := dist(gs, "2026-11-15"); d.LeavesClaimed = d.Summary.RewardCount }, "the claim that pays the last leaf closes it"},
 		"CLOSED with a leaf unpaid": {func(gs *types.GenesisState) { dist(gs, "2026-11-16").LeavesClaimed = 2 }, "CLOSED with 2 of 3 leaves paid"},
 		"more leaves paid than R":   {func(gs *types.GenesisState) { d := dist(gs, "2026-11-15"); d.LeavesClaimed = d.Summary.RewardCount + 1 }, "is more than its 12 reward leaves"},
-		"closed a block before finalized": {func(gs *types.GenesisState) {
+		"closed at height 0": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-11-16")
-			d.ClosedHeight = d.FinalizedHeight - 1
+			d.ClosedHeight = 0
 		}, "closes at or after its finalization"},
 		"closed before finalized": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-11-16")
@@ -511,6 +511,13 @@ func TestGenesisClaimValidation(t *testing.T) {
 	}
 	gs.ClaimChunks = kept
 	gs.TypeStates[0].ClosedDaysToPrune = 0
+	require.NoError(t, gs.ValidateWithTypes(defs))
+	// A closed_height below the finalized_height is accepted: heights are
+	// not compared, since a date finalized before a restart from an export
+	// closes at a height of the new chain (TestCloseAfterRestartFromExport).
+	gs = cloneGenesis(t, rc.Fixture, base)
+	d := dist(gs, "2026-11-16")
+	d.ClosedHeight = d.FinalizedHeight - 1
 	require.NoError(t, gs.ValidateWithTypes(defs))
 	// Wallet holds are imported and validated (TestWalletHoldGenesis).
 	gs = cloneGenesis(t, rc.Fixture, base)

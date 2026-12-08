@@ -40,7 +40,10 @@ type voteTarget struct {
 }
 
 // checkVote makes the checks admission and the handler share, in the
-// Technical reference's order (D-16, D-20):
+// Technical reference's order (D-16, D-20), after the checks against the
+// coded limits, which read no state (MsgVote.CheckLimits: the
+// implementation id's length, ErrInvalidImplementation; a reward count
+// claims can prove, ErrInvalidVote):
 //
 //  1. the agent holds a grant (ErrNotVotingAgent), and is active in
 //     x/network under the grant's operator (ErrNodeNotActive);
@@ -57,6 +60,9 @@ type voteTarget struct {
 // It reads no weight. The vote must have passed Validate.
 func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, error) {
 	var t voteTarget
+	if err := msg.CheckLimits(k.config.Limits); err != nil {
+		return t, err
+	}
 	if err := k.requireNetwork(); err != nil {
 		return t, err
 	}

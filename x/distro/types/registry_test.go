@@ -206,12 +206,46 @@ func TestCheckTypesAgainstState(t *testing.T) {
 	onEnd := map[string]types.DayRange{"network": {First: 100, Last: 200}, "staking": {First: 100, Last: 150}}
 	require.NoError(t, types.CheckTypesAgainstState(defs, both, onEnd))
 
-	// A reward type's last date before its type's newest distribution;
-	// on it is fine (above, staking.delegator ends on 150).
-	rewardPast := map[string]types.DayRange{"network": {First: 100, Last: 200}, "staking": {First: 100, Last: 151}}
-	err = types.CheckTypesAgainstState(defs, both, rewardPast)
+	// A reward type's last date before its type's newest distribution is
+	// not this rule's: the type carries on after one of its reward types
+	// ends (staking.delegator ends on 150). CheckStoredRewardType is the
+	// rule on reward types.
+	rewardPast := map[string]types.DayRange{"network": {First: 100, Last: 200}, "staking": {First: 100, Last: 400}}
+	require.NoError(t, types.CheckTypesAgainstState(defs, both, rewardPast))
+}
+
+// TestCheckStoredRewardType: a reward type a stored summary names must be
+// usable on the summary's date under the code's definitions, the predicate
+// genesis validation applies to voted roots. Each refusal names the reward
+// type and the date.
+func TestCheckStoredRewardType(t *testing.T) {
+	defs, err := types.NewTypeDefinitions(codedTypes())
+	require.NoError(t, err)
+	// staking.delegator ends on 150 (1970-05-31).
+	for _, d := range []uint32{100, 149, 150} {
+		require.NoError(t, types.CheckStoredRewardType(defs, "staking", d, "staking.delegator"), d)
+	}
+	require.NoError(t, types.CheckStoredRewardType(defs, "staking", 5000, "staking.validator"), "no last date")
+
+	err = types.CheckStoredRewardType(defs, "staking", 151, "staking.delegator")
 	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
-	require.ErrorContains(t, err, `reward type "staking.delegator" has last date 1970-05-31 in code, before the newest distribution of "staking", 1970-06-01`)
+	require.ErrorContains(t, err, `reward type "staking.delegator" has last date 1970-05-31 in code, before 1970-06-01, whose stored summary of "staking" names it`)
+
+	err = types.CheckStoredRewardType(defs, "staking", 120, "staking.gone")
+	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorContains(t, err, `reward type "staking.gone" is not defined in code, but a stored summary of "staking" for 1970-05-01 names it`)
+
+	err = types.CheckStoredRewardType(defs, "staking", 120, "network.node")
+	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorContains(t, err, `reward type "network.node" belongs to "network" in code, but a stored summary of "staking" for 1970-05-01 names it`)
+
+	// The same predicate as genesis validation's.
+	for _, c := range []struct {
+		typ, rt string
+		day     uint32
+	}{{"staking", "staking.delegator", 150}, {"staking", "staking.delegator", 151}, {"staking", "staking.gone", 120}, {"staking", "network.node", 120}, {"network", "network.node", 200}} {
+		require.Equal(t, defs.RewardTypeUsable(c.typ, c.rt, c.day), types.CheckStoredRewardType(defs, c.typ, c.day, c.rt) == nil, c)
+	}
 }
 
 // TestCheckStartDaysCovered: a type whose first date has ended starts only

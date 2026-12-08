@@ -40,7 +40,13 @@ func CmdGrantAccess() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "grant-access [grantee] [actions] [scopes]",
 		Short: "Grant actions to an address (owner signs)",
-		Args:  cobra.ExactArgs(3),
+		Long: "Grant actions to an address. [actions] is a comma-separated list of actions, each granted for every " +
+			"distribution type in [scopes], a comma-separated list of types defined in code. The module-wide actions " +
+			"(wallet.hold, wallet.release) take \"-\", the empty scope, so they are granted in a command of their own. " +
+			"All are granted or none. The signer must be the module's owner.",
+		Example: `nodelabsd tx distro grant-access nodelabs1... challenge.review,challenge.reject network,staking --from validator
+nodelabsd tx distro grant-access nodelabs1... wallet.hold,wallet.release - --from validator`,
+		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
 			if err != nil {
@@ -66,7 +72,11 @@ func CmdRevokeAccess() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "revoke-access [grantee] [action[:scope] ...]",
 		Short: "Revoke (action, scope) pairs from a grantee (owner signs)",
-		Args:  cobra.MinimumNArgs(2),
+		Long: "Revoke actions from an address. Each argument after the grantee is an action and the distribution type " +
+			"it was granted for, as action:type; a module-wide action (wallet.hold, wallet.release) is given alone. " +
+			"Pairs the grantee does not hold are ignored. The signer must be the module's owner.",
+		Example: `nodelabsd tx distro revoke-access nodelabs1... challenge.review:network wallet.hold --from validator`,
+		Args:    cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
 			if err != nil {
@@ -132,7 +142,7 @@ func CmdClaim() *cobra.Command {
 			"(distribution_type, day YYYY-MM-DD, index, recipient, reward_type, amount in base units, attributes in the " +
 			"reward type's registered order or empty, and proof, the rewards-subtree aunts in base64). The distributor " +
 			"service gives each leaf and its proof. All items are paid or none. The claimer is the --from address.",
-		Example: `nodelabsd tx distro claim claim.json --from alice --fees 2000anodelabs
+		Example: `nodelabsd tx distro claim claim.json --from dev0 --gas auto --gas-adjustment 1.5 --gas-prices 10000000anodelabs
 
 where claim.json is
 {"items": [{"distribution_type": "network", "day": "2026-11-14", "index": "4117",

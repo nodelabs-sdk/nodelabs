@@ -19,20 +19,21 @@ import (
 // name and store key with this one, started from gs (Technical reference
 // 12, plan section 10):
 //
-//  1. it deletes every key in the distro store, whatever its prefix, those
-//     of collections this module uses included, and prefix 0, which this
-//     module never uses;
-//  2. it validates gs with the network's coded types (ValidateWithTypes);
-//  3. it runs InitGenesis with gs, which also runs the start-up checks and
-//     the checks that need other modules (the module account holds the open
-//     challenges' bonds, and the slash destination is available).
+//  1. it validates gs with the network's coded types (ValidateWithTypes),
+//     which reads no store, so an invalid genesis costs no walk of the old
+//     store;
+//  2. on a cached copy of the store, it deletes every key in the distro
+//     store, whatever its prefix, those of collections this module uses
+//     included, and prefix 0, which this module never uses;
+//  3. on the same copy, it runs InitGenesis with gs, which validates it
+//     again and also runs the start-up checks and the checks that need
+//     other modules (the module account holds the open challenges' bonds,
+//     and the slash destination is available).
 //
-// All three run on a cached copy of the store, which is written only when
-// every step succeeds. On any error nothing is written and nothing is
-// emitted: the earlier module's state is left exactly as it was, and the
-// error is returned for the handler to fail the upgrade with. gs is
-// validated before the copy is cleared, so an invalid genesis costs no walk
-// of the old store.
+// The copy is written only when steps 2 and 3 succeed. On any error nothing
+// is written and nothing is emitted: the earlier module's state is left
+// exactly as it was, and the error is returned for the handler to fail the
+// upgrade with.
 //
 // Clearing holds every key of the old store in memory at once: clearStore
 // lists them all before deleting any, and the cached copy then holds a

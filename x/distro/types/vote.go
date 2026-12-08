@@ -50,7 +50,9 @@ func validUint256(a math.Int) bool {
 
 // ValidateVoteSummary checks a vote's summary on its own: the total and every
 // reward-type total from 0 to 2^256 - 1, at most MaxVoteRewardTypeTotals
-// totals with valid and distinct reward type ids, a snapshot height of 0 or
+// totals with valid and distinct reward type ids, the total and every
+// reward-type total 0 when reward_count is 0 (the total is the sum of the
+// leaves' amounts, so a tree with no leaves pays nothing), a snapshot height of 0 or
 // more, a 32-byte input hash, at most MaxExtraLeafCount extra leaves, and a
 // reward denomination of 1 to MaxRewardDenomBytes bytes, the most a leaf
 // field holds (D-146). Errors wrap ErrInvalidVote. Whether the denomination
@@ -75,6 +77,16 @@ func ValidateVoteSummary(s VoteSummary) error {
 		seen[t.RewardType] = struct{}{}
 		if !validUint256(t.Amount) {
 			return ErrInvalidVote.Wrapf("reward type %q total must be from 0 to 2^256 - 1", t.RewardType)
+		}
+	}
+	if s.RewardCount == 0 {
+		if !s.TotalAmount.IsZero() {
+			return ErrInvalidVote.Wrapf("reward_count is 0, but total_amount is %s: a tree with no reward leaves pays nothing", s.TotalAmount)
+		}
+		for _, t := range s.RewardTypeTotals {
+			if !t.Amount.IsZero() {
+				return ErrInvalidVote.Wrapf("reward_count is 0, but reward type %q has total %s: a tree with no reward leaves pays nothing", t.RewardType, t.Amount)
+			}
 		}
 	}
 	if s.SnapshotHeight < 0 {
@@ -127,6 +139,31 @@ func (m *MsgVote) Validate() error {
 		}
 	}
 	return ValidateImplementation(m.Implementation)
+}
+
+// CheckLimits checks a vote against the coded limits, which read no state
+// and so cost no gas: an implementation id of at most
+// limits.max_text_bytes bytes (ErrInvalidImplementation), and a reward
+// count whose leaves claims can prove (ErrInvalidVote): every leaf of a
+// rewards subtree of reward_count leaves needs at most
+// limits.max_proof_depth aunts, the most a claim may carry, and the subtree
+// is one the proof code evaluates (merkle.MaxProofLeaves). A tree whose
+// leaves need deeper proofs could be approved and never fully paid, so its
+// date would never close. The bound is the merkle package's own aunt count
+// (merkle.MaxAuntCount): a count of up to 2^max_proof_depth leaves passes.
+func (m *MsgVote) CheckLimits(l LimitsConfig) error {
+	if n := len(m.Implementation.Id); n > int(l.MaxTextBytes) {
+		return ErrInvalidImplementation.Wrapf("implementation id is %d bytes, more than limits.max_text_bytes %d", n, l.MaxTextBytes)
+	}
+	c := m.Summary.RewardCount
+	if c > merkle.MaxProofLeaves {
+		return ErrInvalidVote.Wrapf("reward_count %d is more than %d, the largest tree whose proofs are checked", c, uint64(merkle.MaxProofLeaves))
+	}
+	if need := merkle.MaxAuntCount(c); need > int(l.MaxProofDepth) {
+		return ErrInvalidVote.Wrapf("reward_count %d: a leaf of a tree that size needs up to %d aunts, more than limits.max_proof_depth %d",
+			c, need, l.MaxProofDepth)
+	}
+	return nil
 }
 
 // ValidateBasic runs Validate.

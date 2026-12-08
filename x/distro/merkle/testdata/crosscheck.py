@@ -110,7 +110,7 @@ def encode_field(kind, value):
 LEAF_REWARD, LEAF_SUMMARY, FORMAT_VERSION = 1, 2, 1
 
 
-def metadata_hash(values_hex):
+def attributes_hash(values_hex):
     if not values_hex:
         return b"\x00" * WORD
     return sha256(b"".join(bytes32_word(bytes.fromhex(v)) for v in values_hex))
@@ -131,7 +131,7 @@ def reward_leaf(inp, raw_recipient=False):
         recipient,
         id_word(inp["reward_type"]),
         uint256(int(inp["amount"], 10)),
-        metadata_hash(inp.get("metadata") or []),
+        attributes_hash(inp.get("attributes") or []),
     ]
     out = b"".join(fields)
     assert len(out) == 288
@@ -274,8 +274,8 @@ def run(v):
                 got == f.get("expected", "") and err == f.get("error", ""),
                 "got %r/%r" % (got, err))
 
-    for m in v["metadata_hashes"]:
-        c.check("metadata_hashes", m["name"], H(metadata_hash(m["values"])) == m["expected"])
+    for m in v["attributes_hashes"]:
+        c.check("attributes_hashes", m["name"], H(attributes_hash(m["values"])) == m["expected"])
 
     for r in v["reward_leaves"]:
         leaf = reward_leaf(r["input"])
@@ -309,7 +309,7 @@ def run(v):
             leaves.append(reward_leaf({
                 "chain_id": t["chain_id"], "distribution_type": t["distribution_type"],
                 "day": t["day"], "index": i, "recipient": l["recipient"],
-                "reward_type": l["reward_type"], "amount": l["amount"], "metadata": [],
+                "reward_type": l["reward_type"], "amount": l["amount"], "attributes": [],
             }))
         root = mth(leaves)
         c.check("trees", t["name"] + " root", H(root) == t["expected_root"])

@@ -19,8 +19,13 @@ import (
 //
 //   - the rules that need state (types.CheckTypesAgainstState): every type
 //     with state is in code, and a type with distributions keeps its first
-//     date and has no last date, of its own or of a reward type, before its
-//     newest distribution;
+//     date and has no last date before its newest distribution;
+//   - every reward type a stored summary names is usable on that summary's
+//     date under the code's definitions (checkStoredRewardTypes,
+//     types.CheckStoredRewardType). This is the predicate genesis validation
+//     applies to the voted roots, so a state that passes these checks also
+//     passes genesis validation as far as the code's types are concerned,
+//     and a chain that starts can export and import;
 //   - the limit rules cover each type (checkLimitCoverage);
 //   - the fee-exemption checker the app gave the keeper lists every
 //     required message, the vote, as fee-exempt (checkFeeExemptGate, D-19;
@@ -65,12 +70,42 @@ func (k Keeper) runStartupChecks(ctx context.Context) error {
 	if err := types.CheckTypesAgainstState(k.defs, stateTypes, ranges); err != nil {
 		return err
 	}
+	if err := k.checkStoredRewardTypes(ctx); err != nil {
+		return err
+	}
 	for _, t := range k.defs.List() {
 		if err := k.checkLimitCoverage(ctx, t); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// checkStoredRewardTypes applies types.CheckStoredRewardType to every reward
+// type a stored summary names. The stored summaries are the voted roots':
+// every root voted for in every round, which are never pruned. A
+// distribution's own summary is its approved root's, copied at approval
+// (genesis validation and the invariants require the two to be equal), so
+// the voted roots cover it. Nothing else stored names a reward type that
+// genesis validation compares with the code: a distribution's reward-type
+// limits are checked only for their form.
+//
+// It is one pass over the voted roots in key order, so an error names the
+// earliest date that breaks the rule. Each record is decoded whole, as every
+// other read of it is. The type and date come from the key, which is what
+// the walk is ordered by; the invariants require a record's own fields to
+// match it. It runs once per process start and at InitGenesis, with no gas
+// limit, and only reads; its cost grows with the number of voted roots, a
+// few per date and type (TestStartupRewardTypeWalkCost measures it).
+func (k Keeper) checkStoredRewardTypes(ctx context.Context) error {
+	return k.VotedRoots.Walk(ctx, nil, func(key collections.Quad[string, uint32, uint32, []byte], r types.VotedRoot) (bool, error) {
+		for _, t := range r.Summary.RewardTypeTotals {
+			if err := types.CheckStoredRewardType(k.defs, key.K1(), key.K2(), t.RewardType); err != nil {
+				return true, err
+			}
+		}
+		return false, nil
+	})
 }
 
 // checkFeeExemptGate requires the object the app gave with

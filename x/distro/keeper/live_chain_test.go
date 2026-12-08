@@ -44,6 +44,10 @@ type liveChain struct {
 	// network: each such date is voted with its tree's root once it is
 	// VOTING, and no other date of those types is voted.
 	otherTrees []*rewardTree
+	// totals, when set, gives the reward-type totals the voters state for a
+	// network date without a tree; otherwise network.node.trust 700 and
+	// network.node.lite 300.
+	totals func(date string) []types.RewardTypeAmount
 }
 
 // newLiveChain starts the types on start, with voters each holding 1,000
@@ -151,8 +155,11 @@ func (lc *liveChain) vote(t testing.TB, ctx sdk.Context) {
 			if tr := lc.trees[date]; tr != nil {
 				m = tr.vote(v.agent, d.Round, s.Height)
 			} else {
-				m = votetest.Seal(votetest.New(v.agent, "network", date, d.Round, 1, s.Height, lc.rootOf(date, d.Round),
-					votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), voteChain, 3)
+				totals := []types.RewardTypeAmount{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
+				if lc.totals != nil {
+					totals = lc.totals(date)
+				}
+				m = votetest.Seal(votetest.New(v.agent, "network", date, d.Round, 1, s.Height, lc.rootOf(date, d.Round), totals...), voteChain, 3)
 			}
 			_, err = lc.ms.Vote(ctx, m)
 			require.NoError(t, err, key)

@@ -66,11 +66,6 @@ func TestStartupChecksAtRestart(t *testing.T) {
 			ts[0].EndDay = day(t, "2026-11-14")
 			f.SetTypes(ts...)
 		}, `distribution type "network" has last date 2026-11-14 in code, before its newest distribution 2026-11-15`},
-		"a reward type's last date before the newest distribution": {func(t *testing.T, f *keepertest.Fixture) {
-			ts := lifecycleTypes(t, "2026-11-14")
-			ts[1].RewardTypes[1].EndDay = day(t, "2026-11-14")
-			f.SetTypes(ts...)
-		}, `reward type "staking.extended" has last date 2026-11-14 in code, before the newest distribution of "staking", 2026-11-15`},
 		"limit rules no longer cover a type": {func(t *testing.T, f *keepertest.Fixture) {
 			delete(f.Rules.Types, "staking")
 			f.Rules.Uncovered["staking"] = true
@@ -173,28 +168,33 @@ func TestNewTypeStateSurvivesDiscardedFirstExecution(t *testing.T) {
 	require.Empty(t, eventsOf(next, types.EventTypeDistributionTypeAdded))
 }
 
-// A reward type's last date on its type's newest distribution is accepted
-// at the start, and the state then exports to a genesis that imports, with
-// its voted roots naming the reward type; one before the newest is
-// refused at the start and by genesis validation alike.
+// A reward type's last date may be before its type's newest distribution:
+// here on the date whose voted roots name it, the day before network's
+// newest date. The node starts and the state exports to a genesis that
+// imports. A reward type removed from code while those voted roots name it
+// is refused at the start and by genesis validation alike
+// (TestRestartRefusesRewardTypeAStoredSummaryNames has the last-date case).
 func TestRewardTypeLastDateRoundTrip(t *testing.T) {
 	vf, _, _, _ := votedFixture(t)
 	// Midnight: network and staking get 2026-11-15, their newest date.
 	vf.Ctx = block(t, vf.Fixture, 9_400_002, at(t, "2026-11-16T00:00:05Z"))
-	withEnd := func(end string) []types.DistributionType {
-		ts := append([]types.DistributionType(nil), vf.Types...)
+	original := vf.Types
+	edit := func(change func(rts []types.RewardType) []types.RewardType) []types.DistributionType {
+		ts := append([]types.DistributionType(nil), original...)
 		network := ts[0]
-		network.RewardTypes = append([]types.RewardType(nil), network.RewardTypes...)
 		require.Equal(t, "network.node.trust", network.RewardTypes[0].Id)
-		network.RewardTypes[0].EndDay = day(t, end)
+		network.RewardTypes = change(append([]types.RewardType(nil), network.RewardTypes...))
 		ts[0] = network
 		return ts
 	}
-	original := vf.Types
 
-	vf.SetTypes(withEnd("2026-11-15")...)
+	vf.SetTypes(edit(func(rts []types.RewardType) []types.RewardType {
+		rts[0].EndDay = day(t, voteDate)
+		return rts
+	})...)
 	vf.ms = newMsgServer(vf.Fixture)
 	vf.Ctx = block(t, vf.Fixture, 9_400_003, at(t, "2026-11-16T00:00:10Z"))
+	require.NoError(t, vf.Keeper.CheckInvariants(vf.Ctx))
 	exported, err := vf.Keeper.ExportGenesis(vf.Ctx)
 	require.NoError(t, err)
 	require.NotEmpty(t, exported.VotedRoots)
@@ -204,19 +204,20 @@ func TestRewardTypeLastDateRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, exported, again)
 
-	vf.SetTypes(withEnd("2026-11-14")...)
+	vf.SetTypes(edit(func(rts []types.RewardType) []types.RewardType { return rts[1:] })...)
 	err = vf.Keeper.BeginBlock(vf.Ctx.WithBlockHeight(9_400_004).WithBlockTime(at(t, "2026-11-16T00:00:15Z")))
 	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
-	require.ErrorContains(t, err, `reward type "network.node.trust" has last date 2026-11-14`)
+	require.ErrorContains(t, err, `reward type "network.node.trust" is not defined in code, but a stored summary of "network" for 2026-11-14 names it`)
 	err = exported.ValidateWithTypes(vf.Keeper.TypeDefinitions())
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
-	require.ErrorContains(t, err, `reward type "network.node.trust" has last date 2026-11-14`)
+	require.ErrorIs(t, err, types.ErrUnknownRewardType)
+	require.ErrorContains(t, err, `"network.node.trust"`)
 	vf.SetTypes(original...)
 }
 
 // The checks pass on an unchanged restart, and a restart that only adds a
-// type starting in the future, or gives a type or a reward type a last date
-// on or after the type's newest distribution, starts. A new type gets its state record and EventDistributionTypeAdded.
+// type starting in the future, gives a type a last date on or after its
+// newest distribution, or gives a reward type that no stored summary names
+// a last date, even before its type's newest distribution, starts. A new type gets its state record and EventDistributionTypeAdded.
 func TestStartupChecksAcceptValidChanges(t *testing.T) {
 	f := recorded(t)
 	f.SetTypes(lifecycleTypes(t, "2026-11-14")...)
@@ -225,7 +226,7 @@ func TestStartupChecksAcceptValidChanges(t *testing.T) {
 	f = recorded(t)
 	ts := lifecycleTypes(t, "2026-11-14")
 	ts[0].EndDay = day(t, "2026-11-15")
-	ts[1].RewardTypes[0].EndDay = day(t, "2026-11-15")
+	ts[1].RewardTypes[0].EndDay = day(t, "2026-11-14")
 	extra := tscType(t, "extra")
 	extra.StartDay = day(t, "2026-11-17")
 	extra.EndDay = day(t, "2026-12-31")

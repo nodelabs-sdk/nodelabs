@@ -16,7 +16,8 @@ const MaxPrecision = 18
 // and passed to the keeper when the app is built (D-136, D-137). They are
 // never stored and change only in a software upgrade. NewTypeDefinitions
 // checks them on their own; the keeper checks them against state after
-// genesis and at the first block after each start (CheckTypesAgainstState).
+// genesis and at the first block after each start (CheckTypesAgainstState,
+// CheckStoredRewardType).
 
 // TypeDefinitions is a network's distribution types, checked, with lookups
 // by id. The zero value has no types.

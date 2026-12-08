@@ -157,7 +157,7 @@ func TestLeafLayout(t *testing.T) {
 	require.Equal(t, r.Recipient.Bytes(), b[160:192])
 	require.Equal(t, r.RewardTypeID.Bytes(), b[192:224])
 	require.Equal(t, merkle.Uint64Word(1003).Bytes(), b[224:256])
-	require.Equal(t, make([]byte, 32), b[256:288], "no metadata gives zeros")
+	require.Equal(t, make([]byte, 32), b[256:288], "no attributes gives zeros")
 
 	r.Amount = big.NewInt(-5)
 	_, err = r.Encode()
@@ -390,6 +390,52 @@ func TestAuntCountMatchesBuiltProofs(t *testing.T) {
 			require.Equal(t, len(aunts), merkle.AuntCount(uint64(i), uint64(n)), "position %d of %d", i, n)
 		}
 	}
+}
+
+// MaxAuntCount is the deepest leaf's aunt count: the most over every
+// position, from built proofs and from AuntCount, and ceil(log2(n)) at and
+// around powers of two up to the largest tree a proof is checked for.
+func TestMaxAuntCount(t *testing.T) {
+	require.Equal(t, 0, merkle.MaxAuntCount(0))
+	require.Equal(t, 0, merkle.MaxAuntCount(1))
+	for n := 1; n <= 300; n++ {
+		most := 0
+		for i := 0; i < n; i++ {
+			most = max(most, merkle.AuntCount(uint64(i), uint64(n)))
+		}
+		require.Equal(t, most, merkle.MaxAuntCount(uint64(n)), "n %d", n)
+		if n <= 70 {
+			leaves := make([][]byte, n)
+			for i := range leaves {
+				leaves[i] = []byte{byte(i), byte(n)}
+			}
+			_, proofs := merkletest.SubtreeProofs(leaves)
+			built := 0
+			for _, aunts := range proofs {
+				built = max(built, len(aunts))
+			}
+			require.Equal(t, built, merkle.MaxAuntCount(uint64(n)), "built, n %d", n)
+		}
+	}
+	for d := 1; d <= 62; d++ {
+		p := uint64(1) << d
+		require.Equal(t, d, merkle.MaxAuntCount(p), "2^%d", d)
+		require.Equal(t, d+1, merkle.MaxAuntCount(p+1), "2^%d + 1", d)
+		if d > 1 {
+			require.Equal(t, d, merkle.MaxAuntCount(p-1), "2^%d - 1", d)
+		}
+	}
+	require.Equal(t, 63, merkle.MaxAuntCount(merkle.MaxProofLeaves))
+	require.Equal(t, uint64(1<<63-1), uint64(merkle.MaxProofLeaves))
+
+	// A proof of the largest tree is evaluated; one of a larger tree is not.
+	leaf := merkle.RewardLeaf{Index: 0, Amount: big.NewInt(1)}
+	err := merkle.VerifyRewardProof(merkle.Word{}, merkle.MaxProofLeaves, leaf, make([]merkle.Word, 63))
+	require.ErrorIs(t, err, merkle.ErrInvalidProof)
+	require.ErrorContains(t, err, "give root", "evaluated, wrong root")
+	err = merkle.VerifyRewardProof(merkle.Word{}, merkle.MaxProofLeaves+1, leaf, make([]merkle.Word, 63))
+	require.ErrorIs(t, err, merkle.ErrInvalidProof)
+	require.ErrorContains(t, err, "total", "not evaluated")
 }
 
 // A proof with too few or too many aunts is rejected by this package's own

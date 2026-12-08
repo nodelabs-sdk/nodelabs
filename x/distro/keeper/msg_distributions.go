@@ -338,10 +338,14 @@ func (k Keeper) typeStateFor(ctx context.Context, signer, action, typ string) (t
 // dates, unresolved ones included, are untouched and keep their dates'
 // open_challenges, which a reset requires to be 0 (D-140).
 //
-// The walk starts at the challenged date and stops at the first STALE date:
-// after one there is no VOTING or APPROVED date (this function makes every
-// later one stale, and the open walk never opens a date after a stale one),
-// so its reads are the dates from the challenged one to the first STALE date
+// The walk starts at the challenged date and stops at the first STALE date.
+// That misses nothing: after a STALE date there is no VOTING or APPROVED
+// date. The uphold that made a date stale made every later VOTING or
+// APPROVED date stale with it (this function); the open walk never opens a
+// date after a stale one, a date a reset made WAITING included; and approval
+// needs the date before to be APPROVED or later, which STALE is not. Genesis validation
+// and the invariants hold every state to the same rule (validateDateRuns).
+// So its reads are the dates from the challenged one to the first STALE date
 // or the type's newest, and one read past them. Every date it reads is
 // unfinalized, since the challenged one is and finalization is in date
 // order.
