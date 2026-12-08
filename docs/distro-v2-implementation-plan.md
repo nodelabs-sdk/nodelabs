@@ -1,6 +1,6 @@
 # Distro Module (`x/distro`) — implementation plan
 
-*Status: draft for review, revision 24, 2026-12-07. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Revision 23 records stage 4a part 2 and License part L2 as built and audited, and the fee-exemption additions as merged. Revision 24 records stage 4a part 3 as built and audited, which completes stage 4a. Nothing here is decided unless section 3 says so.*
+*Status: draft for review, revision 25, 2026-12-07. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Revision 23 records stage 4a part 2 and License part L2 as built and audited, and the fee-exemption additions as merged. Revision 24 records stage 4a part 3 as built and audited, which completes stage 4a. Revision 25 splits stage 5 into three parts and records the first, finalization, as built and audited. Nothing here is decided unless section 3 says so.*
 
 This is the build plan for the `distro` module in this repository: what is built, what has to change in it, the order the rest gets built in, what the other modules must provide, and the questions that need an answer before each stage.
 
@@ -617,7 +617,7 @@ Known limits, accepted for now:
 - **A zero-fee message that passes admission and then fails in its handler uses its slot.** For a vote, that is a wrong denomination, a wrong algorithm version or a root mismatch. The design fixes which checks admission makes.
 - **An operator at the daily limit cannot revoke until the next UTC day,** including an agent it no longer trusts. The design requires the limit to bind revokes.
 - **A message from a multisig signer may exceed the published size** and must then pay a fee.
-- **`make sh-testnet` alone cannot exercise voting:** the script's owner key is not in its keyring, so nothing can create a node type or issue a license. Stage 7 fixes the script.
+- **`make sh-testnet` alone could not exercise voting:** the script's owner key was not in its keyring. Fixed with stage 5 part 1.
 
 What the rewrite does not settle for this stage is in section 9: Q-48, Q-52, Q-53, and P-20 to P-24.
 
@@ -630,6 +630,50 @@ What the rewrite does not settle for this stage is in section 9: Q-48, Q-52, Q-5
 | Done when | These scenarios pass: "A challenge is filed, then rejected", with finalization six hours after the rejection; "An upheld challenge makes Nov 1–11 stale"; "Stale dates reset out of order"; "Pausing and resuming", parts (a), (b) and (d). A ruling with an empty reason fails. A ruling on a challenge that is not under review fails, and a review and a ruling in one transaction succeed. A reset with a challenge still open fails. A slash to a destination the chain lacks fails with its own error. |
 
 How a well-funded challenger is stopped from refiling after each rejection is open (Q-50). Nothing is built for it until it is answered.
+
+The stage is built in three parts, each built, audited and committed on its own, in this order. Each part leaves the module running on the local testnet with every earlier scenario passing.
+
+| Part | Scope | Done when |
+|---|---|---|
+| 1: finalization | The finalize pass: date order, the challenge period, its own spacing, the per-block limit, the check that the stored roots join to the approved root, and the over-allocation block with its event emitted once (P-13). The type's last finalized date moves. A date with nothing to pay closes when it is finalized. The notes from stage 4a part 2: the approve and open passes stop reading at the first date they cannot act on, the type-state step no longer costs a seek per finalized type, and the genesis rule on the last finalized date is rewritten. | An approved date finalizes only after its challenge period and the spacing, never ahead of an earlier date, and no more per block than the limit. An over-allocated date does not finalize and reports once. A block with no work due still writes nothing. Export then import gives identical state with finalized dates. |
+| 2: challenges | File, add evidence, support, review, uphold, reject, close and extend. Bond escrow, and slashing to the destination the parameters name. The least time left after a rejection or a close. An open or reviewed challenge holds back finalization. | The scenario "A challenge is filed, then rejected" passes, with finalization six hours after the rejection. A ruling with an empty reason fails. A ruling on a challenge that is not under review fails, and a review and a ruling in one transaction succeed. A slash to a destination the chain lacks fails with its own error. |
+| 3: pausing, staleness, reset and pruning | Pause from an effective date, moving it earlier, and resume in full or to a later date, with its extension. Staleness from an upheld challenge. Reset to waiting. Pruning in bounded batches. | The scenarios "An upheld challenge makes Nov 1–11 stale", "Stale dates reset out of order" and "Pausing and resuming", parts (a), (b) and (d), pass. A reset with a challenge still open fails. Pruning never removes a record a later rule reads. |
+
+**Part 1: finalization.** As built (2026-12-07), then audited and fixed the same day:
+
+- **The finalize pass** runs first of the three, so a date moves at most one step per block. For each type it walks the dates from the day after the last finalized date, in order, and finalizes at most `performance.max_finalizations_per_block` of them (100, per type). It stops at the first date that is missing, not approved, or not due.
+- **A date is due** when, checked in this order: the block's time is at or after the date's stored challenge-period end; the type is not paused for the date; no challenge holds it (part 2 fills this in); the date before it was finalized at least `finalization.min_interval` ago; and the checks at finalization pass. A type's first date, taken from code, has no date before it. With a challenge period of 0 a date finalizes in the block after the one that approved it.
+- **The challenge period ends at the stored end.** Approval stores it from the parameter in force then, and a later change to the parameter applies to dates approved after it, as the Technical reference has it (audit finding 2). The spacing is not stored: it is worked out each block from the current `finalization.min_interval`, so a change applies at once.
+- **The checks at finalization:** the round record is usable, the stored subtree roots join to the approved root, and the total is set and not over the allocation; a total equal to the allocation passes. A date that fails does not finalize and holds back the dates after it. It emits `finalization_blocked` once, with the reasons, when it first comes due; a flag on the distribution, `finalization_blocked`, remembers that (P-13).
+- **What finalizing writes:** the status, the finalized height and time, and the type's last finalized date, with `distribution_finalized`. A date with no rewards is closed in the same step, with `distribution_closed`.
+- **Reads.** The three passes share one read of each date. Finalized dates cost nothing. An idle block with two types reads 9 keys with one unfinalized date per type, 67 with 30 and 737 with 365, while those dates are voting; with a stale first date it reads 7 whatever follows. The open pass still looks past voting dates to find waiting ones, which the design accepts. An idle block writes nothing.
+- **A record under the wrong key.** A distribution whose own type or date differs from its key ends the type's walk for the block and is reported once with `record_mismatch` (audit finding 4).
+- **The type state** stores the type's first date, `start_day`. The type-state step compares it with the coded first date, so an unchanged type costs one read and no seek, and a moved first date is still found. The Technical reference does not have the field. A local chain built from an earlier commit of this branch has no value there and must be reset.
+- **Genesis.** A type's `start_day` equals the coded one. Every date up to the last finalized date exists and is finalized or closed, and no later date is. A finalized date has rewards and a closed one has none, until claims exist (stage 6). A finalized or closed date needs the same approving records an approved one does. Finalized times never go down from one date to the next.
+- **The `VotingDistributions` query** reads only unfinalized dates and pages exactly as it did.
+- **The scenario** "A backlog clears at the catch-up pace" now runs through finalization: each date 72 hours after its approval, in order, at least 12 hours apart.
+
+What the audit found and what changed (a read-only audit of the whole part, 2026-12-07). It found no fault a healthy chain can reach.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | The finalize pass took a type's first date from the stored `start_day`. A record written before that field existed reads as 0, and its type would never finalize. | The first date comes from code. No repair for an old record: nothing is released, and a local chain is reset. |
+| 2 | As first built, raising the challenge period moved the end of dates already approved, lazily and one way. A raise for one block held a type for the whole raised period. | Removed. The stored end is the end. |
+| 3 | A chain with a blocked date exports, and the export does not import. | Kept and documented: genesis accepts only states that pass the invariants, and voting and approval never write a blocked date. Until part 3 nothing clears one but an upgrade. |
+| 4 | A distribution stored under another date's key was finalized out of order with no report. | Checked against its key in the walk. |
+| 5 | Seven gaps in the tests, found by changing 44 lines and seeing which tests failed. | Tests added, each shown to fail when its line is changed. |
+| 6 | A test restored a swapped hook by a direct call. | It uses the test's cleanup. |
+| 7 | Four stale comments. | Corrected. |
+| 8 | The `VotingDistributions` query scanned every date of a type. | It starts after the last finalized date. |
+
+For parts 2 and 3, from this part:
+
+- Part 2 replaces the hook `challengesHoldFinalization` with a read of the date's open and reviewed challenges. `challenge_period_extended` is defined and nothing emits it yet.
+- Part 3 clears `finalization_blocked` when a date leaves the approved state, because genesis allows the flag only there.
+- The round record could be read after the spacing check, which saves one read per block while a date waits only on spacing.
+- Reading the previous date's record for spacing and for the catch-up term does not check that record against its key.
+
+**`scripts/testnet.sh`: the module owner.** The script set the owner of the license, network and distro modules to a fixed address whose key it did not hold or fund, so nothing in its keyring could create a node type, issue a license or change a grant. The owner is now the script's `validator` key, and `LICENSES_OWNER` in the environment names another account. Checked on a local chain: the validator key created a node type, issued a license and made an owner-only grant.
 
 ### Stage 6 — Claims and wallet holds
 
