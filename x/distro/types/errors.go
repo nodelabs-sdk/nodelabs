@@ -80,21 +80,30 @@ var (
 	// chain's reward denomination (D-146).
 	ErrRewardDenomMismatch = errors.Register(ModuleName, 1142, "reward denomination does not match the chain's")
 
-	// Challenges (D-42 to D-60).
-	ErrChallengeWindowClosed    = errors.Register(ModuleName, 1143, "challenge window closed")
-	ErrTooManyChallenges        = errors.Register(ModuleName, 1144, "too many open challenges")
-	ErrChallengerLimit          = errors.Register(ModuleName, 1145, "challenger limit reached")
-	ErrInsufficientBond         = errors.Register(ModuleName, 1146, "insufficient bond")
-	ErrInvalidChallenge         = errors.Register(ModuleName, 1147, "invalid challenge")
-	ErrInvalidEvidence          = errors.Register(ModuleName, 1148, "invalid evidence")
-	ErrNotChallenger            = errors.Register(ModuleName, 1149, "signer is not the challenger")
-	ErrTooManyEvidenceAdditions = errors.Register(ModuleName, 1150, "too many evidence additions")
-	ErrChallengeNotFound        = errors.Register(ModuleName, 1151, "challenge not found")
-	ErrChallengeNotOpen         = errors.Register(ModuleName, 1152, "challenge not open")
-	ErrChallengeResolved        = errors.Register(ModuleName, 1153, "challenge already resolved")
-	ErrAlreadySupported         = errors.Register(ModuleName, 1154, "challenge already supported")
-	ErrNoVotingWeight           = errors.Register(ModuleName, 1155, "no voting weight")
-	ErrInvalidSlashFraction     = errors.Register(ModuleName, 1156, "invalid slash fraction")
+	// Challenges (D-42 to D-60, D-138, D-139, D-141, D-144, D-145). There is
+	// no limit on challenges, so no error for one.
+	// ErrNotChallengeable: the distribution is WAITING, FINALIZED or CLOSED.
+	ErrNotChallengeable = errors.Register(ModuleName, 1143, "distribution cannot be challenged")
+	// ErrChallengeNotUnderReview: a ruling on a challenge that is OPEN; it
+	// must be moved to review first (D-145).
+	ErrChallengeNotUnderReview = errors.Register(ModuleName, 1144, "challenge not under review")
+	// ErrSlashDestinationUnavailable: challenges.slashing.destination needs
+	// something the chain does not provide (the Burner permission, a
+	// community pool, or a recipient the bank module lets receive coins).
+	// Refused when the parameters are written, and by a ruling whose slash
+	// cannot be paid, with the reason (D-139).
+	ErrSlashDestinationUnavailable = errors.Register(ModuleName, 1145, "slash destination unavailable")
+	ErrInsufficientBond            = errors.Register(ModuleName, 1146, "insufficient bond")
+	ErrInvalidChallenge            = errors.Register(ModuleName, 1147, "invalid challenge")
+	ErrInvalidEvidence             = errors.Register(ModuleName, 1148, "invalid evidence")
+	ErrNotChallenger               = errors.Register(ModuleName, 1149, "signer is not the challenger")
+	ErrTooManyEvidenceAdditions    = errors.Register(ModuleName, 1150, "too many evidence additions")
+	ErrChallengeNotFound           = errors.Register(ModuleName, 1151, "challenge not found")
+	ErrChallengeNotOpen            = errors.Register(ModuleName, 1152, "challenge not open")
+	ErrChallengeResolved           = errors.Register(ModuleName, 1153, "challenge already resolved")
+	ErrAlreadySupported            = errors.Register(ModuleName, 1154, "challenge already supported")
+	ErrNoVotingWeight              = errors.Register(ModuleName, 1155, "no voting weight")
+	ErrInvalidSlashFraction        = errors.Register(ModuleName, 1156, "invalid slash fraction")
 	// ErrBelowMinExtend: a challenge's minimum remaining time is below
 	// extensions.challenge.min. ErrInvalidDuration: a minimum remaining
 	// time or a resume extension is above its most (Technical reference 7.4,
@@ -152,4 +161,12 @@ var (
 	// a distribution; the finalize pass does not finalize one, and reports it
 	// with EventTypeFinalizationBlocked; claims (stage 6) will fail on it.
 	ErrApprovedRootMismatch = errors.Register(ModuleName, 1184, "subtree roots do not join to the approved root")
+	// ErrInvalidReason: a reason longer than limits.max_reason_bytes or not
+	// UTF-8 text, or one with no visible character on a ruling (D-126).
+	ErrInvalidReason = errors.Register(ModuleName, 1185, "invalid reason")
+	// ErrInvalidText: a summary or reason holds a character the text rule
+	// refuses: a control character other than line feed, or a bidirectional
+	// embedding, override or isolate control. The message names the field
+	// and the code point (types.ValidateText).
+	ErrInvalidText = errors.Register(ModuleName, 1186, "invalid text")
 )

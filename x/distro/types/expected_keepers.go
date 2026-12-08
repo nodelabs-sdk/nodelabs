@@ -83,26 +83,64 @@ type StakingKeeper interface {
 	IterateBondedValidatorsByPower(ctx context.Context, fn func(index int64, validator stakingtypes.ValidatorI) (stop bool)) error
 	IterateDelegations(ctx context.Context, delegator sdk.AccAddress, fn func(index int64, delegation stakingtypes.DelegationI) (stop bool)) error
 	TotalBondedTokens(ctx context.Context) (math.Int, error)
+	// GetValidator reads one validator, failing with
+	// stakingtypes.ErrNoValidatorFound for an address that has none. A
+	// challenge's support reads the validators of the supporter's own
+	// delegations with it, not every bonded validator.
+	GetValidator(ctx context.Context, addr sdk.ValAddress) (stakingtypes.Validator, error)
 }
 
-// BankKeeper mints on claim and escrows, returns and burns bonds.
+// BankKeeper holds challenge bonds in the module account, returns them and
+// burns slashed ones; from stage 6 it mints on claim. The SDK's bank keeper
+// has these methods as they are.
 type BankKeeper interface {
 	MintCoins(ctx context.Context, moduleName string, amt sdk.Coins) error
+	// BurnCoins panics, in the SDK's bank keeper, when the stored module
+	// account (or, before one is stored, the app's permission map) lacks the
+	// Burner permission: the keeper checks the same first (AccountKeeper).
 	BurnCoins(ctx context.Context, moduleName string, amt sdk.Coins) error
 	SendCoinsFromModuleToAccount(ctx context.Context, senderModule string, recipient sdk.AccAddress, amt sdk.Coins) error
 	SendCoinsFromAccountToModule(ctx context.Context, sender sdk.AccAddress, recipientModule string, amt sdk.Coins) error
 	// GetAllBalances is for the check that the module account holds at
-	// least the escrowed bonds: genesis validation and the bond invariant.
+	// least the bonds of the challenges not yet ruled on: InitGenesis and
+	// the challenge invariant.
 	GetAllBalances(ctx context.Context, addr sdk.AccAddress) sdk.Coins
+	// BlockedAddr reports whether the bank module refuses to send coins to
+	// an address, as it does to module accounts. A bond is never taken from
+	// a challenger it could not be returned to, and a blocked recipient
+	// cannot be the slash destination.
+	BlockedAddr(addr sdk.AccAddress) bool
 }
 
-// DistributionKeeper funds the community pool with slashed bonds.
-type DistributionKeeper interface {
+// CommunityPoolKeeper funds the community pool with slashed bonds (D-139).
+// x/distribution's keeper has this method, and so does x/protocolpool's.
+// It is optional: a chain without a community pool passes none, and then
+// SLASH_DESTINATION_COMMUNITY_POOL is refused.
+type CommunityPoolKeeper interface {
 	FundCommunityPool(ctx context.Context, amount sdk.Coins, sender sdk.AccAddress) error
 }
 
-// AccountKeeper gives the module account and the account address codec.
+// AccountKeeper gives the module account's address and the permissions the
+// app gives it, and reads the account stored at an address, without writing
+// anything. The SDK's account keeper has these methods as they are.
 type AccountKeeper interface {
-	GetModuleAddress(moduleName string) sdk.AccAddress
-	AddressCodec() address.Codec
+	// GetModuleAddressAndPermissions returns the address and permissions in
+	// the app's module account permission map, and a nil address for a
+	// module the map has no entry for. NewKeeper refuses to build without the
+	// entry.
+	GetModuleAddressAndPermissions(moduleName string) (addr sdk.AccAddress, permissions []string)
+	// GetAccount returns the account stored at addr, or nil. Unlike
+	// GetModuleAccount it never creates one. The bank keeper loads the stored
+	// module account, not the permission map, when it burns, so the slash
+	// destination check reads it.
+	GetAccount(ctx context.Context, addr sdk.AccAddress) sdk.AccountI
+}
+
+// BondKeepers are the keepers challenge bonds need: Bank and Account are
+// required, CommunityPool is optional (nil on a chain with no community
+// pool).
+type BondKeepers struct {
+	Bank          BankKeeper
+	Account       AccountKeeper
+	CommunityPool CommunityPoolKeeper
 }

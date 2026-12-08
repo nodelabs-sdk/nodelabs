@@ -55,14 +55,20 @@ type blockWeights struct {
 
 	eligible   *types.EligibleTotals
 	validators map[string]*bondedValidator
-	voters     map[string]*voterWeights
-	standing   map[validityKey]agentStanding
+	// lookupValidators is set for one voter's weights outside a tally (a
+	// challenge's support): validators starts empty and weights reads each
+	// validator a delegation names (bondedValidatorAt), instead of the tally
+	// reading every bonded validator first.
+	lookupValidators bool
+	voters           map[string]*voterWeights
+	standing         map[validityKey]agentStanding
 	// licenseWeight gives a holder's capped license weight. x/license reads
 	// its settings when it is built: once per block, the first time a tally
 	// needs a license weight, and never while the license group is disabled.
 	licenseWeight  func(ctx context.Context, holder string) (uint64, error)
 	validatorCodec interface {
 		BytesToString([]byte) (string, error)
+		StringToBytes(string) ([]byte, error)
 	}
 }
 
@@ -211,8 +217,14 @@ func (b *blockWeights) weights(ctx context.Context, operator string) (*voterWeig
 			if w.valoper, err = b.validatorCodec.BytesToString(acc); err != nil {
 				return nil, err
 			}
+			var lookupErr error
 			if err := sk.IterateDelegations(ctx, acc, func(_ int64, d stakingtypes.DelegationI) bool {
 				v, ok := b.validators[d.GetValidatorAddr()]
+				if !ok && b.lookupValidators {
+					if v, ok, lookupErr = b.bondedValidatorAt(ctx, d.GetValidatorAddr()); lookupErr != nil {
+						return true
+					}
+				}
 				if !ok {
 					// Delegations to validators that are not bonded count for
 					// no one, as in governance.
@@ -225,10 +237,38 @@ func (b *blockWeights) weights(ctx context.Context, operator string) (*voterWeig
 			}); err != nil {
 				return nil, err
 			}
+			if lookupErr != nil {
+				return nil, lookupErr
+			}
 		}
 	}
 	b.voters[operator] = w
 	return w, nil
+}
+
+// bondedValidatorAt reads the validator at valoper and keeps it in
+// b.validators when it is one a tally's IterateBondedValidatorsByPower
+// would give: bonded and not jailed (a jailed validator leaves the power
+// index at once and its bonded status at the next validator-set update). ok
+// is false for any other, and for an address with no validator.
+func (b *blockWeights) bondedValidatorAt(ctx context.Context, valoper string) (*bondedValidator, bool, error) {
+	bz, err := b.validatorCodec.StringToBytes(valoper)
+	if err != nil {
+		return nil, false, err
+	}
+	v, err := b.k.stakingKeeper.GetValidator(ctx, sdk.ValAddress(bz))
+	if errors.Is(err, stakingtypes.ErrNoValidatorFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if !v.IsBonded() || v.IsJailed() {
+		return nil, false, nil
+	}
+	bv := &bondedValidator{v: v}
+	b.validators[valoper] = bv
+	return bv, true, nil
 }
 
 // valid reports whether a vote still counts (voteStillValid), reading each

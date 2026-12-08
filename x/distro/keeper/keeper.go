@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"cosmossdk.io/collections"
 	storetypes "cosmossdk.io/core/store"
@@ -22,10 +23,10 @@ import (
 // definitions, the params, access, trusted members, emission settings,
 // module totals, the type states and algorithm versions,
 // snapshots and distributions, voting agents and votes, root tallies,
-// tally records and round records, the network's limit rules and the
-// x/network, x/license and x/staking keepers. Later stages add the other
-// lifecycle collections under the prefixes numbered in types/keys.go, and
-// the other modules' keepers declared in types/expected_keepers.go.
+// tally records and round records, challenges with their index and
+// supports, the network's limit rules, and the x/network, x/license,
+// x/staking, bank, account and community pool keepers. Later stages add the
+// other lifecycle collections under the prefixes numbered in types/keys.go.
 type Keeper struct {
 	cdc    codec.BinaryCodec
 	logger log.Logger
@@ -86,6 +87,14 @@ type Keeper struct {
 	// revocations on the UTC day of the last one (D-142).
 	GrantChangeCounters collections.Map[string, types.DailyCounter]
 
+	// Challenges is keyed by challenge id, from 1 (ChallengeSeq holds the
+	// last id given out). ChallengesByDistribution indexes (type, day, id)
+	// for every challenge, in every status: each write of a challenge keeps
+	// it. ChallengeSupports is keyed by (challenge id, supporter).
+	Challenges               collections.Map[uint64, types.Challenge]
+	ChallengesByDistribution collections.KeySet[collections.Triple[string, uint32, uint64]]
+	ChallengeSupports        collections.Map[collections.Pair[uint64, string], types.ChallengeSupport]
+
 	authority     string
 	config        types.Config
 	defs          types.TypeDefinitions
@@ -95,6 +104,7 @@ type Keeper struct {
 	networkKeeper types.NetworkKeeper
 	licenseKeeper types.LicenseKeeper
 	stakingKeeper types.StakingKeeper
+	bonds         types.BondKeepers
 }
 
 // startupState is shared by every copy of the keeper: whether the start-up
@@ -132,13 +142,28 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 // license keeper every license weight and the license group's eligible total
 // read zero, and without the staking keeper every validator and stake weight
 // and those groups' eligible totals read zero, so an enabled group that
-// depends on it is never met (D-7).
+// depends on it is never met (D-7). bonds are the bank and account keepers
+// challenge bonds need, both required (NewKeeper panics without them), and
+// an optional community pool keeper: without one, a slash to the community
+// pool is refused (D-139). The account keeper's module account permissions
+// must have an entry for the module (NewKeeper panics without one).
 func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string,
 	config types.Config, distTypes []types.DistributionType,
 	limitRules types.LimitRules, networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
+	bonds types.BondKeepers,
 ) Keeper {
 	if authority == "" {
 		authority = authtypes.NewModuleAddress(govtypes.ModuleName).String()
+	}
+	if bonds.Bank == nil || bonds.Account == nil {
+		panic("distro: the bank and account keepers are required for challenge bonds")
+	}
+	// The bank keeper panics on a module with no entry in the account
+	// keeper's permission map, so a missing entry would surface only when
+	// the first challenge is filed.
+	if addr, _ := bonds.Account.GetModuleAddressAndPermissions(types.ModuleName); addr == nil {
+		panic(fmt.Sprintf("distro: the account keeper has no module account permissions for %q: add it to the app's module account "+
+			"permissions (maccPerms), with %s if slashed bonds may be burned", types.ModuleName, authtypes.Burner))
 	}
 	if err := config.Validate(); err != nil {
 		panic(err)
@@ -195,6 +220,12 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		GrantChangeCounters: collections.NewMap(sb, types.GrantChangeCountersPrefix, "grant_change_counters", collections.StringKey,
 			codec.CollValue[types.DailyCounter](cdc)),
 
+		Challenges: collections.NewMap(sb, types.ChallengesPrefix, "challenges", collections.Uint64Key, codec.CollValue[types.Challenge](cdc)),
+		ChallengesByDistribution: collections.NewKeySet(sb, types.ChallengesByDistributionPrefix, "challenges_by_distribution",
+			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint64Key)),
+		ChallengeSupports: collections.NewMap(sb, types.ChallengeSupportsPrefix, "challenge_supports",
+			collections.PairKeyCodec(collections.Uint64Key, collections.StringKey), codec.CollValue[types.ChallengeSupport](cdc)),
+
 		authority:     authority,
 		config:        config,
 		defs:          defs,
@@ -204,6 +235,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		networkKeeper: networkKeeper,
 		licenseKeeper: licenseKeeper,
 		stakingKeeper: stakingKeeper,
+		bonds:         bonds,
 	}
 	schema, err := sb.Build()
 	if err != nil {

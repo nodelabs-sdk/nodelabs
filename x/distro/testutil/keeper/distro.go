@@ -44,8 +44,13 @@ type Fixture struct {
 	Network   *Network
 	License   *License
 	Staking   *Staking
-	Config    types.Config
-	Types     []types.DistributionType
+	// Bank, Accounts and Pool are the keepers challenge bonds use. Pool is
+	// nil after SetCommunityPool(nil): a chain with no community pool.
+	Bank     *Bank
+	Accounts *Accounts
+	Pool     *Pool
+	Config   types.Config
+	Types    []types.DistributionType
 	// FeeExempt is the fee-exemption gate the keeper is given: by default
 	// it exempts the required messages, so the start-up checks pass.
 	FeeExempt types.FeeExemptChecker
@@ -86,9 +91,23 @@ func (f *Fixture) SetFeeExempt(c types.FeeExemptChecker) {
 	f.Keeper = f.build()
 }
 
+// SetCommunityPool rebuilds the keeper with or without a community pool, as
+// SetTypes does.
+func (f *Fixture) SetCommunityPool(present bool) {
+	f.Pool = nil
+	if present {
+		f.Pool = &Pool{bank: f.Bank}
+	}
+	f.Keeper = f.build()
+}
+
 func (f *Fixture) build() keeper.Keeper {
+	bonds := types.BondKeepers{Bank: f.Bank, Account: f.Accounts}
+	if f.Pool != nil {
+		bonds.CommunityPool = f.Pool
+	}
 	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewNopLogger(), f.Authority, f.Config, f.Types,
-		f.limitRules, f.Network, f.License, f.Staking)
+		f.limitRules, f.Network, f.License, f.Staking, bonds)
 	if f.FeeExempt != nil {
 		k.SetFeeExemptChecker(f.FeeExempt)
 	}
@@ -195,8 +214,10 @@ func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
 	authority := sample.AccAddress()
 	network, license, staking := NewNetwork(), NewLicense(), NewStaking()
 	ctx := sdk.NewContext(ms, tmproto.Header{}, false, log.NewNopLogger())
+	bank := NewBank()
 	f := &Fixture{
 		Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms, Network: network, License: license, Staking: staking,
+		Bank: bank, Accounts: NewAccounts(bank), Pool: &Pool{bank: bank},
 		Config: TestConfig(), FeeExempt: RequiredFeeExempt(), key: key, limitRules: rules,
 	}
 	f.Keeper = f.build()

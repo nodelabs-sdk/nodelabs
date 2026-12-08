@@ -7,8 +7,6 @@ import (
 
 	"cosmossdk.io/math"
 
-	sdk "github.com/cosmos/cosmos-sdk/types"
-
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 )
 
@@ -24,7 +22,7 @@ func DefaultGenesis() *GenesisState {
 		TrustedMembers:   []string{},
 		Grants:           []accesstypes.Grant{},
 		EmissionSettings: DefaultEmissionSettings(),
-		ModuleTotals:     ModuleTotals{MintedTotal: math.ZeroInt(), EscrowedBonds: sdk.Coins{}},
+		ModuleTotals:     ModuleTotals{MintedTotal: math.ZeroInt()},
 	}
 }
 
@@ -32,7 +30,10 @@ func DefaultGenesis() *GenesisState {
 // definitions: params, trusted members, grants, emission settings, module
 // totals, type states, snapshots, distributions and their round records,
 // voting-agent grants, votes, voted roots and vote counters, root tallies
-// and tally records. A type's start
+// and tally records, challenges and their supports
+// (validateChallengeRecords). Whether the module account holds the bonds of
+// the challenges not yet ruled on needs the bank module: InitGenesis checks
+// it. A type's start
 // day is taken from its state's start_day. The checks that need the
 // definitions are made by ValidateWithTypes, which the module's genesis
 // validation and InitGenesis use.
@@ -78,9 +79,6 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 	}
 	if gs.ModuleTotals.MintedTotal.IsNil() || gs.ModuleTotals.MintedTotal.IsNegative() {
 		return fmt.Errorf("module_totals.minted_total must be >= 0")
-	}
-	if err := gs.ModuleTotals.EscrowedBonds.Validate(); err != nil {
-		return fmt.Errorf("module_totals.escrowed_bonds: %w", err)
 	}
 	if err := gs.EmissionSettings.ValidateAgainst(gs.ModuleTotals.MintedTotal); err != nil {
 		return err
@@ -233,6 +231,9 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 	if err := gs.validateTallies(rounds); err != nil {
 		return err
 	}
+	if err := gs.validateChallengeRecords(rounds); err != nil {
+		return err
+	}
 
 	// A slice, not a map: when several lists are non-empty the error always
 	// names the first in this order.
@@ -240,8 +241,7 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 		name string
 		n    int
 	}{
-		{"vote_limit_raises", len(gs.VoteLimitRaises)}, {"challenges", len(gs.Challenges)},
-		{"challenge_supports", len(gs.ChallengeSupports)}, {"wallet_holds", len(gs.WalletHolds)},
+		{"vote_limit_raises", len(gs.VoteLimitRaises)}, {"wallet_holds", len(gs.WalletHolds)},
 		{"wallet_hold_history", len(gs.WalletHoldHistory)}, {"claim_bitmaps", len(gs.ClaimBitmaps)},
 	} {
 		if c.n != 0 {
@@ -543,10 +543,18 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 	if err := validateFinalization(d); err != nil {
 		return err
 	}
-	// Set by challenges and claims, neither of which exists in this stage.
+	// A least end is set by a ruling or an extension once voting has opened
+	// (D-51, D-52), and applied at approval, which never leaves the end
+	// before it; later rulings move the end itself.
 	if !d.MinChallengePeriodEndTime.IsZero() {
-		return fmt.Errorf("carries challenge fields")
+		if d.Status == StatusWaiting {
+			return fmt.Errorf("a WAITING distribution carries min_challenge_period_end_time")
+		}
+		if approvedOrLater(d.Status) && d.ChallengePeriodEndTime.Before(d.MinChallengePeriodEndTime) {
+			return fmt.Errorf("challenge_period_end_time is before min_challenge_period_end_time, which approval applies")
+		}
 	}
+	// Set by claims, which do not exist in this stage.
 	if d.LeavesClaimed != 0 || !isNilOrZero(d.AmountClaimed) {
 		return fmt.Errorf("carries claim fields")
 	}

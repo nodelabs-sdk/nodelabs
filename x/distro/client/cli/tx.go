@@ -1,6 +1,7 @@
 // Package cli holds the distro commands autocli cannot express: the access
 // commands, whose repeated grant entries do not map to positional args, and
-// the vote, whose summary and proof are read from a JSON file.
+// the vote, whose summary and proof are read from a JSON file, and the
+// reject and close rulings, whose slash fraction is a decimal.
 package cli
 
 import (
@@ -27,7 +28,7 @@ func GetTxCmd() *cobra.Command {
 		SuggestionsMinimumDistance: 2,
 		RunE:                       client.ValidateCmd,
 	}
-	cmd.AddCommand(CmdGrantAccess(), CmdRevokeAccess(), CmdVote())
+	cmd.AddCommand(CmdGrantAccess(), CmdRevokeAccess(), CmdVote(), CmdRejectChallenge(), CmdCloseChallenge())
 	return cmd
 }
 

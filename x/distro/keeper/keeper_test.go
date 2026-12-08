@@ -355,7 +355,7 @@ func TestAuthorityDefault(t *testing.T) {
 	registry := codectypes.NewInterfaceRegistry()
 	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
 		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil),
-		keepertest.TestConfig(), nil, nil, nil, nil, nil)
+		keepertest.TestConfig(), nil, nil, nil, nil, nil, bondKeepers())
 	require.Equal(t, gov, defaulted.GetAuthority())
 }
 
@@ -679,9 +679,9 @@ func TestGenesisLifecycleErrorIsStable(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.ClaimBitmaps = []types.ClaimBitmapChunk{{}}
 	gs.WalletHolds = []types.WalletHold{{}}
-	gs.Challenges = []types.Challenge{{}}
+	gs.VoteLimitRaises = []types.VoteLimitRaise{{}}
 	for i := 0; i < 50; i++ {
-		require.ErrorContains(t, gs.Validate(), "genesis challenges:")
+		require.ErrorContains(t, gs.Validate(), "genesis vote_limit_raises:")
 	}
 }
 

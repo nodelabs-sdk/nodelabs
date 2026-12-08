@@ -3438,9 +3438,10 @@ const (
 // and so does the coded configuration. Params, the trusted members, access
 // grants, emission settings, module totals, the sequences, each type's
 // state, algorithm versions, snapshots, WAITING, VOTING and APPROVED
-// distributions with their votes, tallies and round records, voting agents
-// and the daily counts of grant changes are imported and exported; the other lifecycle lists
-// must be empty until the stage that owns them.
+// distributions with their votes, tallies and round records, voting agents,
+// the daily counts of grant changes, and challenges with their supports are
+// imported and exported; the other lifecycle lists must be empty until the
+// stage that owns them.
 type GenesisState struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -3488,11 +3489,15 @@ type GenesisState struct {
 	// grant_change_counters are the operators' daily counts of authorise and
 	// revoke messages (D-142).
 	GrantChangeCounters []*GrantChangeCounter `protobuf:"bytes,18,rep,name=grant_change_counters,json=grantChangeCounters,proto3" json:"grant_change_counters,omitempty"`
-	// challenges are every challenge.
+	// challenges are every challenge, in every status, in id order. Their
+	// index by distribution is not exported: import rebuilds it. The bonds of
+	// the OPEN and UNDER_REVIEW ones are in the module account's balance,
+	// which the bank module exports.
 	Challenges []*Challenge `protobuf:"bytes,19,rep,name=challenges,proto3" json:"challenges,omitempty"`
 	// challenge_supports are every support record.
 	ChallengeSupports []*ChallengeSupport `protobuf:"bytes,20,rep,name=challenge_supports,json=challengeSupports,proto3" json:"challenge_supports,omitempty"`
-	// challenge_seq is the next challenge id.
+	// challenge_seq is the last challenge id given out, 0 before the first:
+	// the next challenge is challenge_seq + 1. No challenge's id is above it.
 	ChallengeSeq uint64 `protobuf:"varint,21,opt,name=challenge_seq,json=challengeSeq,proto3" json:"challenge_seq,omitempty"`
 	// wallet_holds are the current wallet holds.
 	WalletHolds []*WalletHold `protobuf:"bytes,22,rep,name=wallet_holds,json=walletHolds,proto3" json:"wallet_holds,omitempty"`

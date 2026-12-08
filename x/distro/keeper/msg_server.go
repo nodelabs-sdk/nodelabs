@@ -27,8 +27,9 @@ func NewMsgServerImpl(k Keeper) types.MsgServer { return &msgServer{k: k} }
 
 // UpdateParams replaces every parameter except the owner, after validation
 // (D-121 for the voter groups: at least one group enabled, each enabled
-// group's threshold in range). Every check is repeated here, whatever
-// ValidateBasic did.
+// group's threshold in range), and the slash destination must be one this
+// app can send to (D-139, checkSlashDestination). Every check is repeated
+// here, whatever ValidateBasic did.
 //
 // The owner is left as stored, whatever the message carries. A params message
 // is a full replacement drafted ahead of time: if it also wrote the owner, a
@@ -46,6 +47,9 @@ func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams
 	updated := msg.Params
 	updated.Owner = old.Owner
 	if err := updated.Validate(); err != nil {
+		return nil, err
+	}
+	if err := ms.k.checkSlashDestination(ctx, updated.Challenges.Slashing); err != nil {
 		return nil, err
 	}
 	changes, err := ParamChanges(old, updated)

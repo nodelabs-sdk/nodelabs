@@ -18,9 +18,10 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // and so does the coded configuration. Params, the trusted members, access
 // grants, emission settings, module totals, the sequences, each type's
 // state, algorithm versions, snapshots, WAITING, VOTING and APPROVED
-// distributions with their votes, tallies and round records, voting agents
-// and the daily counts of grant changes are imported and exported; the other lifecycle lists
-// must be empty until the stage that owns them.
+// distributions with their votes, tallies and round records, voting agents,
+// the daily counts of grant changes, and challenges with their supports are
+// imported and exported; the other lifecycle lists must be empty until the
+// stage that owns them.
 message GenesisState {
   // params are the module parameters, including the owner.
   Params params = 1 [(gogoproto.nullable) = false];
@@ -64,11 +65,15 @@ message GenesisState {
   // grant_change_counters are the operators' daily counts of authorise and
   // revoke messages (D-142).
   repeated GrantChangeCounter grant_change_counters = 18 [(gogoproto.nullable) = false];
-  // challenges are every challenge.
+  // challenges are every challenge, in every status, in id order. Their
+  // index by distribution is not exported: import rebuilds it. The bonds of
+  // the OPEN and UNDER_REVIEW ones are in the module account's balance,
+  // which the bank module exports.
   repeated Challenge challenges = 19 [(gogoproto.nullable) = false];
   // challenge_supports are every support record.
   repeated ChallengeSupport challenge_supports = 20 [(gogoproto.nullable) = false];
-  // challenge_seq is the next challenge id.
+  // challenge_seq is the last challenge id given out, 0 before the first:
+  // the next challenge is challenge_seq + 1. No challenge's id is above it.
   uint64 challenge_seq = 21;
   // wallet_holds are the current wallet holds.
   repeated WalletHold wallet_holds = 22 [(gogoproto.nullable) = false];

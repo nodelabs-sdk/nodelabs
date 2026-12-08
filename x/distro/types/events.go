@@ -89,12 +89,38 @@ const (
 	// once: the date's finalization_blocked flag records that it was (P-13).
 	EventTypeFinalizationBlocked = "finalization_blocked"
 	// EventTypeChallengePeriodExtended is EventChallengePeriodExtended: a
-	// date's challenge_period_end_time moved later, with the new end, the
-	// cause and the signer (Technical reference 10). Nothing emits it in part
-	// 1 of stage 5: a stored end never moves when
-	// finalization.challenge_period changes. Part 2 emits it when a
-	// challenge period is extended by message.
+	// least time left was applied to a date and moved its challenge period's
+	// end later (D-50 to D-52). On an APPROVED date challenge_period_end_time
+	// is the new end. On a date not yet approved the end is not set yet:
+	// min_challenge_period_end_time is the new minimum, which approval
+	// applies, and challenge_period_end_time is empty. cause is extension,
+	// rejection or close; challenge_id is the ruled challenge, or empty for
+	// an extension. Not emitted when the time left was already at least the
+	// least time: nothing changes. A change to finalization.challenge_period
+	// never moves a stored end and emits nothing.
 	EventTypeChallengePeriodExtended = "challenge_period_extended"
+	// EventTypeChallengeFiled is EventChallengeFiled: the challenge id, the
+	// distribution, the challenger, the summary, the evidence link and the
+	// bond taken into the module account.
+	EventTypeChallengeFiled = "challenge_filed"
+	// EventTypeChallengeEvidenceAdded is EventChallengeEvidenceAdded: the
+	// challenge id, the entry's number (1 for the first addition), its
+	// summary and link.
+	EventTypeChallengeEvidenceAdded = "challenge_evidence_added"
+	// EventTypeChallengeSupported is EventChallengeSupported: the challenge
+	// id, the supporter and the weights recorded.
+	EventTypeChallengeSupported = "challenge_supported"
+	// EventTypeChallengeUnderReview is EventChallengeUnderReview: the
+	// challenge id, the signer and the reason given, if any.
+	EventTypeChallengeUnderReview = "challenge_under_review"
+	// EventTypeChallengeResolved is EventChallengeResolved: the challenge id,
+	// the outcome (upheld, rejected or closed), the signer, the reason, the
+	// slash fraction, the amount slashed and where it went, the amount
+	// returned to the challenger, and min_remaining as applied (empty for an
+	// uphold). For an uphold, stale_distributions lists the distributions it
+	// made stale as type/date/round, separated by commas: empty until stage 5
+	// part 3 builds staleness.
+	EventTypeChallengeResolved = "challenge_resolved"
 	// EventTypeRecordMismatch is EventRecordMismatch, a block-level event: a
 	// tally did not count a vote, or did not approve a root, or a date was
 	// not tallied, opened or finalized, because a stored record is missing,
@@ -215,8 +241,46 @@ const (
 	// finalization_blocked.
 	AttributeKeyReason = "reason"
 	// AttributeKeyCause is what moved a challenge period's end, on
-	// challenge_period_extended (part 2 of stage 5).
+	// challenge_period_extended: one of the Cause values below.
 	AttributeKeyCause = "cause"
+	// AttributeKeyMinChallengePeriodEnd is a date's
+	// min_challenge_period_end_time, the least end approval applies.
+	AttributeKeyMinChallengePeriodEnd = "min_challenge_period_end_time"
+	// AttributeKeyMinRemaining is a least time left, as a duration.
+	AttributeKeyMinRemaining = "min_remaining"
+
+	// Challenge attributes. Amounts are coins; weights whole numbers.
+	AttributeKeyChallengeID        = "challenge_id"
+	AttributeKeyChallenger         = "challenger"
+	AttributeKeySummary            = "summary"
+	AttributeKeyEvidenceURI        = "evidence_uri"
+	AttributeKeyBond               = "bond"
+	AttributeKeyEntry              = "entry"
+	AttributeKeySupporter          = "supporter"
+	AttributeKeyLicenseWeight      = "license_weight"
+	AttributeKeyValidatorPower     = "validator_power"
+	AttributeKeyStake              = "stake"
+	AttributeKeyTrusted            = "trusted"
+	AttributeKeyOutcome            = "outcome"
+	AttributeKeySlashFraction      = "slash_fraction"
+	AttributeKeyAmountSlashed      = "amount_slashed"
+	AttributeKeySlashDestination   = "slash_destination"
+	AttributeKeyAmountReturned     = "amount_returned"
+	AttributeKeyStaleDistributions = "stale_distributions"
+)
+
+// The causes on EventTypeChallengePeriodExtended.
+const (
+	CauseExtension = "extension"
+	CauseRejection = "rejection"
+	CauseClose     = "close"
+)
+
+// The outcomes on EventTypeChallengeResolved.
+const (
+	OutcomeUpheld   = "upheld"
+	OutcomeRejected = "rejected"
+	OutcomeClosed   = "closed"
 )
 
 // The reasons on EventTypeFinalizationBlocked.

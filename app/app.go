@@ -503,6 +503,10 @@ func NewApp(
 		app.NetworkKeeper,
 		app.LicenseKeeper,
 		app.StakingKeeper,
+		// Challenge bonds are held in the module account. A slash goes to
+		// x/distribution's community pool, is burned (the account has
+		// Burner) or goes to a recipient (D-139).
+		distrotypes.BondKeepers{Bank: app.BankKeeper, Account: app.AccountKeeper, CommunityPool: app.DistrKeeper},
 	)
 
 	// Fee exemption. Every module with fee-exempt msgs registers them here

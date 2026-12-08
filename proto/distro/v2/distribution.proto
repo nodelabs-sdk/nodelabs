@@ -2,7 +2,6 @@ syntax = "proto3";
 package distro.v2;
 
 import "amino/amino.proto";
-import "cosmos/base/v1beta1/coin.proto";
 import "cosmos_proto/cosmos.proto";
 import "distro/v2/params.proto";
 import "gogoproto/gogo.proto";
@@ -166,6 +165,14 @@ message Distribution {
   // finalizes. Set only on an APPROVED date. The design records no such
   // field; it is the stored marker its "emitted once" needs (P-13).
   bool finalization_blocked = 19;
+  // open_challenges is how many of its challenges are OPEN or UNDER_REVIEW.
+  // While it is above 0 the date is not finalized (D-49), and the dates
+  // after it wait behind it. Filing adds one and a ruling takes one away.
+  // The design walks the date's challenges at finalization; the count makes
+  // that check cost no read, however many challenges a date has had
+  // (D-138, D-144). An invariant and genesis validation check it against the
+  // challenges.
+  uint64 open_challenges = 20;
 }
 
 // DistributionRound is one round of a distribution (D-80). Key
@@ -318,10 +325,6 @@ message ModuleTotals {
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];
-  // escrowed_bonds are the bonds held for unresolved challenges.
-  repeated cosmos.base.v1beta1.Coin escrowed_bonds = 2 [
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true,
-    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
-  ];
+  // The bonds held for challenges are not kept here: they are the bonds of
+  // the OPEN and UNDER_REVIEW challenges, held in the module account.
 }

@@ -113,6 +113,9 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := k.ChallengeSeq.Set(ctx, gs.ChallengeSeq); err != nil {
 		return err
 	}
+	if err := k.initChallenges(ctx, gs); err != nil {
+		return err
+	}
 	if err := k.runStartupChecks(ctx); err != nil {
 		return err
 	}
@@ -183,7 +186,50 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	if gs.ChallengeSeq, err = k.ChallengeSeq.Peek(ctx); err != nil {
 		return nil, err
 	}
+	if gs.Challenges, err = values(ctx, k.Challenges); err != nil {
+		return nil, err
+	}
+	if gs.ChallengeSupports, err = values(ctx, k.ChallengeSupports); err != nil {
+		return nil, err
+	}
 	return gs, nil
+}
+
+// initChallenges imports the challenges, with their index, which is not
+// exported, and their supports. The slash destination must be one this app
+// can send to (checkSlashDestination), and the module account must hold at
+// least the bonds of the OPEN and UNDER_REVIEW challenges, denomination by
+// denomination: bank's genesis runs first. The bond is held in the module
+// account and nowhere else, so nothing else records it.
+func (k Keeper) initChallenges(ctx context.Context, gs *types.GenesisState) error {
+	if err := k.checkSlashDestination(ctx, gs.Params.Challenges.Slashing); err != nil {
+		return err
+	}
+	held := sdk.NewCoins()
+	for _, c := range gs.Challenges {
+		if err := k.setChallenge(ctx, c); err != nil {
+			return err
+		}
+		if types.IsUnresolved(c.Status) {
+			held = held.Add(c.Bond)
+		}
+	}
+	for _, s := range gs.ChallengeSupports {
+		if err := k.ChallengeSupports.Set(ctx, collections.Join(s.ChallengeId, s.Supporter), s); err != nil {
+			return err
+		}
+	}
+	return k.checkBondsHeld(ctx, held)
+}
+
+// checkBondsHeld fails unless the module account holds at least held.
+func (k Keeper) checkBondsHeld(ctx context.Context, held sdk.Coins) error {
+	balance := k.bonds.Bank.GetAllBalances(ctx, k.moduleAddress())
+	if !balance.IsAllGTE(held) {
+		return types.ErrRecordMismatch.Wrapf("the %s module account holds %s, less than the bonds of its open challenges, %s",
+			types.ModuleName, balance, held)
+	}
+	return nil
 }
 
 // values returns every value of a map in key order.

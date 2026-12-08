@@ -5,6 +5,7 @@ import "access/v1/access.proto";
 import "cosmos/base/query/v1beta1/pagination.proto";
 import "amino/amino.proto";
 import "cosmos_proto/cosmos.proto";
+import "distro/v2/challenge.proto";
 import "distro/v2/config.proto";
 import "distro/v2/distribution.proto";
 import "distro/v2/params.proto";
@@ -19,8 +20,8 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // configuration, trusted members, access, emission settings, the
 // distribution and reward types defined in code with each type's state,
 // algorithm versions, snapshots, distributions, allocations, voting agents,
-// votes, root summaries, vote allowances, root tallies and round records.
-// Later stages add theirs. Every day in a request is a YYYY-MM-DD date; records
+// votes, root summaries, vote allowances, root tallies, round records and
+// challenges. Later stages add theirs. Every day in a request is a YYYY-MM-DD date; records
 // in a response hold Unix day numbers (P-8).
 service Query {
   // Params queries the module parameters, including the owner.
@@ -207,6 +208,24 @@ service Query {
   // when it has them (D-80). The Technical reference calls it RoundHistory.
   rpc DistributionRounds(QueryDistributionRoundsRequest) returns (QueryDistributionRoundsResponse) {
     option (google.api.http).get = "/nodelabs/distro/distribution_rounds/{distribution_type}/{day}";
+  }
+
+  // Challenge returns a challenge with every evidence entry, and its support
+  // totals summed from its support records.
+  rpc Challenge(QueryChallengeRequest) returns (QueryChallengeResponse) {
+    option (google.api.http).get = "/nodelabs/distro/challenges/{challenge_id}";
+  }
+
+  // Challenges returns a distribution's challenges in id order, each with
+  // its support totals, filtered by status when given.
+  rpc Challenges(QueryChallengesRequest) returns (QueryChallengesResponse) {
+    option (google.api.http).get = "/nodelabs/distro/distribution_challenges/{distribution_type}/{day}";
+  }
+
+  // ChallengeSupports returns a challenge's support records in supporter
+  // order, with the weights recorded when each supported.
+  rpc ChallengeSupports(QueryChallengeSupportsRequest) returns (QueryChallengeSupportsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/challenges/{challenge_id}/supports";
   }
 }
 
@@ -734,4 +753,62 @@ message QueryDistributionRoundsRequest {
 message QueryDistributionRoundsResponse {
   // rounds are the round records, in round order.
   repeated DistributionRound rounds = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryChallengeRequest is the request type for Query/Challenge.
+message QueryChallengeRequest {
+  // challenge_id is the challenge.
+  uint64 challenge_id = 1;
+}
+
+// ChallengeWithSupport is a challenge with its support totals.
+message ChallengeWithSupport {
+  // challenge is the challenge record.
+  Challenge challenge = 1 [(gogoproto.nullable) = false];
+  // support is its support totals, summed from its support records.
+  ChallengeSupportTotals support = 2 [(gogoproto.nullable) = false];
+}
+
+// QueryChallengeResponse is the response type for Query/Challenge.
+message QueryChallengeResponse {
+  // challenge is the challenge with its support totals.
+  ChallengeWithSupport challenge = 1 [(gogoproto.nullable) = false];
+}
+
+// QueryChallengesRequest is the request type for Query/Challenges.
+message QueryChallengesRequest {
+  // distribution_type is the type.
+  string distribution_type = 1;
+  // day is the date, YYYY-MM-DD.
+  string day = 2;
+  // status filters by status when set.
+  ChallengeStatus status = 3;
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 4;
+}
+
+// QueryChallengesResponse is the response type for Query/Challenges.
+message QueryChallengesResponse {
+  // challenges are the distribution's challenges, in id order.
+  repeated ChallengeWithSupport challenges = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QueryChallengeSupportsRequest is the request type for
+// Query/ChallengeSupports.
+message QueryChallengeSupportsRequest {
+  // challenge_id is the challenge.
+  uint64 challenge_id = 1;
+  // pagination is the page request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 2;
+}
+
+// QueryChallengeSupportsResponse is the response type for
+// Query/ChallengeSupports.
+message QueryChallengeSupportsResponse {
+  // supports are the support records, in supporter order.
+  repeated ChallengeSupport supports = 1 [(gogoproto.nullable) = false];
+  // pagination is the page response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }

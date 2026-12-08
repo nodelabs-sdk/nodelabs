@@ -1,7 +1,10 @@
 package types
 
 import (
+	"time"
+
 	errorsmod "cosmossdk.io/errors"
+	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
@@ -24,6 +27,15 @@ var (
 	_ sdk.Msg = &MsgAuthorizeVotingAgent{}
 	_ sdk.Msg = &MsgRevokeVotingAgent{}
 	_ sdk.Msg = &MsgVote{}
+
+	_ sdk.Msg = &MsgFileChallenge{}
+	_ sdk.Msg = &MsgAddChallengeEvidence{}
+	_ sdk.Msg = &MsgSupportChallenge{}
+	_ sdk.Msg = &MsgReviewChallenge{}
+	_ sdk.Msg = &MsgUpholdChallenge{}
+	_ sdk.Msg = &MsgRejectChallenge{}
+	_ sdk.Msg = &MsgCloseChallenge{}
+	_ sdk.Msg = &MsgExtendChallengePeriod{}
 )
 
 // The fee-exempt figures (D-19, D-131, D-143): each message's MaxGas and
@@ -300,4 +312,118 @@ func (m *MsgRemoveAlgorithmVersion) ValidateBasic() error {
 		return sdkerrors.ErrInvalidRequest.Wrap("algorithm version must be at least 1")
 	}
 	return nil
+}
+
+// The challenge messages' ValidateBasic checks what needs no state and no
+// config: addresses, the date, the challenge id, a slash fraction's range,
+// that a least time left is not negative, and the text rule (CheckText) on
+// every summary and reason, required on a filing, an evidence addition and
+// a ruling. Each handler repeats them and checks the rest: lengths against
+// the configured limits, the evidence link, and the least time left against
+// extensions.challenge.
+
+// ValidateBasic checks the challenger, the date and the summary, which is
+// required.
+func (m *MsgFileChallenge) ValidateBasic() error {
+	if err := ValidateAddress("challenger", m.Challenger); err != nil {
+		return err
+	}
+	if _, err := DayFromDate(m.Day); err != nil {
+		return err
+	}
+	return CheckText("summary", m.Summary, true, ErrInvalidChallenge)
+}
+
+// ValidateBasic checks the challenger, the challenge id and the summary,
+// which is required.
+func (m *MsgAddChallengeEvidence) ValidateBasic() error {
+	if err := ValidateAddress("challenger", m.Challenger); err != nil {
+		return err
+	}
+	if err := validateChallengeID(m.ChallengeId); err != nil {
+		return err
+	}
+	return CheckText("summary", m.Summary, true, ErrInvalidEvidence)
+}
+
+// ValidateBasic checks the supporter and the challenge id.
+func (m *MsgSupportChallenge) ValidateBasic() error {
+	if err := ValidateAddress("supporter", m.Supporter); err != nil {
+		return err
+	}
+	return validateChallengeID(m.ChallengeId)
+}
+
+// ValidateBasic checks the signer, the challenge id and the optional
+// reason.
+func (m *MsgReviewChallenge) ValidateBasic() error {
+	if err := ValidateAddress("signer", m.Signer); err != nil {
+		return err
+	}
+	if err := validateChallengeID(m.ChallengeId); err != nil {
+		return err
+	}
+	return CheckText("reason", m.Reason, false, ErrInvalidReason)
+}
+
+// ValidateBasic checks the signer, the challenge id and the reason, which is
+// required (D-126).
+func (m *MsgUpholdChallenge) ValidateBasic() error {
+	return validateRuling(m.Signer, m.ChallengeId, m.Reason, math.LegacyDec{}, nil)
+}
+
+// ValidateBasic checks the signer, the challenge id, the slash fraction,
+// that min_remaining, when given, is not negative, and the reason, which is
+// required (D-126).
+func (m *MsgRejectChallenge) ValidateBasic() error {
+	return validateRuling(m.Signer, m.ChallengeId, m.Reason, m.SlashFraction, m.MinRemaining)
+}
+
+// ValidateBasic checks the signer, the challenge id, the slash fraction,
+// that min_remaining, when given, is not negative, and the reason, which is
+// required (D-126).
+func (m *MsgCloseChallenge) ValidateBasic() error {
+	return validateRuling(m.Signer, m.ChallengeId, m.Reason, m.SlashFraction, m.MinRemaining)
+}
+
+// ValidateBasic checks the signer, the date, that min_remaining is above 0
+// (a negative one included), and the optional reason.
+func (m *MsgExtendChallengePeriod) ValidateBasic() error {
+	if err := ValidateAddress("signer", m.Signer); err != nil {
+		return err
+	}
+	if _, err := DayFromDate(m.Day); err != nil {
+		return err
+	}
+	if m.MinRemaining <= 0 {
+		return ErrInvalidDuration.Wrapf("min_remaining %s must be above 0", m.MinRemaining)
+	}
+	return CheckText("reason", m.Reason, false, ErrInvalidReason)
+}
+
+func validateChallengeID(id uint64) error {
+	if id == 0 {
+		return ErrChallengeNotFound.Wrap("challenge ids start at 1")
+	}
+	return nil
+}
+
+// validateRuling checks a ruling's signer, challenge id, reason, slash
+// fraction and least time left. A negative min_remaining is refused here, so
+// the CLI refuses it before sending; the handler checks the rest of its
+// range against extensions.challenge.
+func validateRuling(signer string, id uint64, reason string, fraction math.LegacyDec, minRemaining *time.Duration) error {
+	if err := ValidateAddress("signer", signer); err != nil {
+		return err
+	}
+	if err := validateChallengeID(id); err != nil {
+		return err
+	}
+	if err := CheckText("reason", reason, true, ErrInvalidReason); err != nil {
+		return err
+	}
+	if minRemaining != nil && *minRemaining < 0 {
+		return ErrInvalidDuration.Wrapf("min_remaining %s must not be negative", *minRemaining)
+	}
+	return ValidateSlashFraction(fraction)
 }

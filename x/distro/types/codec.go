@@ -23,6 +23,14 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&MsgAuthorizeVotingAgent{}, "nodelabs/x/distro/MsgAuthorizeVotingAgent", nil)
 	cdc.RegisterConcrete(&MsgRevokeVotingAgent{}, "nodelabs/x/distro/MsgRevokeVotingAgent", nil)
 	cdc.RegisterConcrete(&MsgVote{}, "nodelabs/x/distro/MsgVote", nil)
+	cdc.RegisterConcrete(&MsgFileChallenge{}, "nodelabs/x/distro/MsgFileChallenge", nil)
+	cdc.RegisterConcrete(&MsgAddChallengeEvidence{}, "nodelabs/x/distro/MsgAddChallengeEvidence", nil)
+	cdc.RegisterConcrete(&MsgSupportChallenge{}, "nodelabs/x/distro/MsgSupportChallenge", nil)
+	cdc.RegisterConcrete(&MsgReviewChallenge{}, "nodelabs/x/distro/MsgReviewChallenge", nil)
+	cdc.RegisterConcrete(&MsgUpholdChallenge{}, "nodelabs/x/distro/MsgUpholdChallenge", nil)
+	cdc.RegisterConcrete(&MsgRejectChallenge{}, "nodelabs/x/distro/MsgRejectChallenge", nil)
+	cdc.RegisterConcrete(&MsgCloseChallenge{}, "nodelabs/x/distro/MsgCloseChallenge", nil)
+	cdc.RegisterConcrete(&MsgExtendChallengePeriod{}, "nodelabs/x/distro/MsgExtendChallengePeriod", nil)
 }
 
 // RegisterInterfaces registers the messages and the Msg service.
@@ -41,6 +49,14 @@ func RegisterInterfaces(registry cdctypes.InterfaceRegistry) {
 		&MsgAuthorizeVotingAgent{},
 		&MsgRevokeVotingAgent{},
 		&MsgVote{},
+		&MsgFileChallenge{},
+		&MsgAddChallengeEvidence{},
+		&MsgSupportChallenge{},
+		&MsgReviewChallenge{},
+		&MsgUpholdChallenge{},
+		&MsgRejectChallenge{},
+		&MsgCloseChallenge{},
+		&MsgExtendChallengePeriod{},
 	)
 	msgservice.RegisterMsgServiceDesc(registry, &_Msg_serviceDesc)
 }

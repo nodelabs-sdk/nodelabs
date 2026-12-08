@@ -11,7 +11,6 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
-	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
@@ -421,15 +420,19 @@ func TestFinalizationHeldBackByPauseStaleAndChallenge(t *testing.T) {
 		require.Equal(t, day(t, "2026-11-01"), lastFinalizedDay(t, f, "network"))
 	})
 	t.Run("challenge open or under review", func(t *testing.T) {
+		// The walk reads only the date's open_challenges count, which
+		// filing and the rulings keep (challenge_test.go files and rules
+		// real challenges).
 		f := setup(t)
-		held := day(t, "2026-11-02")
-		restore := keeper.HoldFinalizationForTest(func(d types.Distribution) bool { return d.Day == held })
-		// Restored however the test ends, so a failed assertion does not
-		// leave the stand-in in place for later tests.
-		t.Cleanup(restore)
+		setOpen := func(n uint64) {
+			d := distributionOf(t, f, "network", "2026-11-02")
+			d.OpenChallenges = n
+			setDistribution(t, f, d)
+		}
+		setOpen(2)
 		check(t, f, 101, "2026-11-10T01:00:00Z", fin, app, app)
 		check(t, f, 102, "2026-11-10T09:00:00Z", fin, app, app)
-		restore()
+		setOpen(0)
 		check(t, f, 103, "2026-11-10T09:00:01Z", fin, fin, fin)
 	})
 }

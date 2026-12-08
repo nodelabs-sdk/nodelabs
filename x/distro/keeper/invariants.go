@@ -9,6 +9,8 @@ import (
 
 	"cosmossdk.io/collections"
 
+	sdk "github.com/cosmos/cosmos-sdk/types"
+
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -22,6 +24,7 @@ func (k Keeper) CheckInvariants(ctx context.Context) error {
 		k.CheckVotingIndexes(ctx),
 		k.CheckRecordKeys(ctx),
 		k.CheckVotingRecords(ctx),
+		k.CheckChallenges(ctx),
 	)
 }
 
@@ -195,4 +198,85 @@ func sortedJoin(errs []error) error {
 	// report reads the same every time.
 	sort.Slice(errs, func(i, j int) bool { return errs[i].Error() < errs[j].Error() })
 	return errors.Join(errs...)
+}
+
+// CheckChallenges checks the challenges against their index, their dates
+// and the module account:
+//
+//   - each challenge is stored under its own id, at most challenge_seq, and
+//     ChallengesByDistribution holds exactly one (type, day, id) entry per
+//     challenge;
+//   - each challenge's date exists, and its open_challenges equals its OPEN
+//     and UNDER_REVIEW challenges, for every date;
+//   - each support is stored under its challenge id and supporter, and names
+//     a challenge;
+//   - the module account holds at least the bonds of the OPEN and
+//     UNDER_REVIEW challenges. It may hold more: anyone can send coins to
+//     it.
+func (k Keeper) CheckChallenges(ctx context.Context) error {
+	var errs []error
+	seq, err := k.ChallengeSeq.Peek(ctx)
+	if err != nil {
+		return err
+	}
+	index := map[string]bool{}
+	open := map[string]uint64{}
+	held := sdk.NewCoins()
+	if err := k.Challenges.Walk(ctx, nil, func(id uint64, c types.Challenge) (bool, error) {
+		if c.ChallengeId != id {
+			errs = append(errs, fmt.Errorf("challenge stored under %d has id %d", id, c.ChallengeId))
+		}
+		if id == 0 || id > seq {
+			errs = append(errs, fmt.Errorf("challenge %d: ids run from 1 to challenge_seq %d", id, seq))
+		}
+		dateKey := c.DistributionType + "/" + types.DateFromDay(c.Day)
+		index[fmt.Sprintf("%s/%d", dateKey, id)] = true
+		if has, err := k.Distributions.Has(ctx, collections.Join(c.DistributionType, c.Day)); err != nil {
+			return true, err
+		} else if !has {
+			errs = append(errs, fmt.Errorf("challenge %d: no distribution %s", id, dateKey))
+		}
+		if types.IsUnresolved(c.Status) {
+			open[dateKey]++
+			held = held.Add(c.Bond)
+		}
+		return false, nil
+	}); err != nil {
+		return err
+	}
+	idxErrs, err := compareKeySet(ctx, "challenge index", k.ChallengesByDistribution, index,
+		func(key collections.Triple[string, uint32, uint64]) string {
+			return fmt.Sprintf("%s/%s/%d", key.K1(), types.DateFromDay(key.K2()), key.K3())
+		})
+	if err != nil {
+		return err
+	}
+	errs = append(errs, idxErrs...)
+	if err := k.Distributions.Walk(ctx, nil, func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
+		dateKey := d.DistributionType + "/" + types.DateFromDay(d.Day)
+		if d.OpenChallenges != open[dateKey] {
+			errs = append(errs, fmt.Errorf("distribution %s has open_challenges %d, but %d of its challenges are OPEN or UNDER_REVIEW",
+				dateKey, d.OpenChallenges, open[dateKey]))
+		}
+		return false, nil
+	}); err != nil {
+		return err
+	}
+	if err := k.ChallengeSupports.Walk(ctx, nil, func(key collections.Pair[uint64, string], s types.ChallengeSupport) (bool, error) {
+		if s.ChallengeId != key.K1() || s.Supporter != key.K2() {
+			errs = append(errs, fmt.Errorf("support stored under %d/%s is %d/%s", key.K1(), key.K2(), s.ChallengeId, s.Supporter))
+		}
+		if has, err := k.Challenges.Has(ctx, key.K1()); err != nil {
+			return true, err
+		} else if !has {
+			errs = append(errs, fmt.Errorf("support %d/%s: no such challenge", key.K1(), key.K2()))
+		}
+		return false, nil
+	}); err != nil {
+		return err
+	}
+	if err := k.checkBondsHeld(ctx, held); err != nil {
+		errs = append(errs, err)
+	}
+	return sortedJoin(errs)
 }

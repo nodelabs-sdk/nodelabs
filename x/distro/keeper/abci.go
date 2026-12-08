@@ -391,19 +391,6 @@ func (k Keeper) previousFinalized(ctx context.Context, d types.Distribution) (*t
 // is not finalized in this block. It never leaves this file.
 var errHeldBack = errors.New("held back")
 
-// challengesHoldFinalization reports whether a challenge on d is OPEN or
-// UNDER_REVIEW, which holds back its finalization while its challenge period
-// keeps running (D-48, D-49; Technical reference 8.5).
-//
-// STAGE 5 PART 2 HOOK. Challenges do not exist yet, so no date is held back
-// by one. Part 2 replaces this with a walk of the date's challenges (usually
-// none). It is a variable only so a test can stand in for part 2 and prove
-// the finalize walk stops at a held date and holds back the dates after it;
-// nothing else sets it.
-var challengesHoldFinalization = func(context.Context, Keeper, types.Distribution) (bool, error) {
-	return false, nil
-}
-
 // finalizeIfDue finalizes an APPROVED date if it is due, and reports whether
 // it did (Technical reference 8.5). It is due when all of these hold, checked
 // in this order so that a date still in its challenge period costs no read:
@@ -412,11 +399,13 @@ var challengesHoldFinalization = func(context.Context, Keeper, types.Distributio
 //     when the date is approved, from finalization.challenge_period in force
 //     then (the approve walk; Technical reference 8.4), so a later change to
 //     the parameter applies to dates approved after it and never moves a
-//     stored end. Part 2 moves it later by extension and after a rejection
-//     or a close;
+//     stored end. An extension, a rejection and a close move it later
+//     (applyMinRemaining);
 //  2. it is not paused (its type's pause covers its day; D-127);
-//  3. no challenge on it is OPEN or UNDER_REVIEW (part 2,
-//     challengesHoldFinalization);
+//  3. no challenge on it is OPEN or UNDER_REVIEW (D-48, D-49): its
+//     open_challenges count, kept by filing and the rulings, is 0. The
+//     count is on the date the walk already holds, so this costs no read
+//     however many challenges there are;
 //  4. the date before it, if any, was finalized at least
 //     finalization.min_interval ago, with the value in force now: the
 //     spacing is worked out each block, not stored. The date before is the
@@ -448,9 +437,8 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 	if now.Before(d.ChallengePeriodEndTime) || types.IsPaused(s, d.Day) {
 		return false, nil
 	}
-	held, err := challengesHoldFinalization(ctx, k, *d)
-	if err != nil || held {
-		return false, err
+	if d.OpenChallenges > 0 {
+		return false, nil
 	}
 	round, roundFault, err := k.roundRecord(ctx, *d)
 	if err != nil {

@@ -50,6 +50,9 @@ const (
 	Query_VoteAllowance_FullMethodName          = "/distro.v2.Query/VoteAllowance"
 	Query_RootTallies_FullMethodName            = "/distro.v2.Query/RootTallies"
 	Query_DistributionRounds_FullMethodName     = "/distro.v2.Query/DistributionRounds"
+	Query_Challenge_FullMethodName              = "/distro.v2.Query/Challenge"
+	Query_Challenges_FullMethodName             = "/distro.v2.Query/Challenges"
+	Query_ChallengeSupports_FullMethodName      = "/distro.v2.Query/ChallengeSupports"
 )
 
 // QueryClient is the client API for Query service.
@@ -149,6 +152,15 @@ type QueryClient interface {
 	// round opened, the current one included, with its approval and reset
 	// when it has them (D-80). The Technical reference calls it RoundHistory.
 	DistributionRounds(ctx context.Context, in *QueryDistributionRoundsRequest, opts ...grpc.CallOption) (*QueryDistributionRoundsResponse, error)
+	// Challenge returns a challenge with every evidence entry, and its support
+	// totals summed from its support records.
+	Challenge(ctx context.Context, in *QueryChallengeRequest, opts ...grpc.CallOption) (*QueryChallengeResponse, error)
+	// Challenges returns a distribution's challenges in id order, each with
+	// its support totals, filtered by status when given.
+	Challenges(ctx context.Context, in *QueryChallengesRequest, opts ...grpc.CallOption) (*QueryChallengesResponse, error)
+	// ChallengeSupports returns a challenge's support records in supporter
+	// order, with the weights recorded when each supported.
+	ChallengeSupports(ctx context.Context, in *QueryChallengeSupportsRequest, opts ...grpc.CallOption) (*QueryChallengeSupportsResponse, error)
 }
 
 type queryClient struct {
@@ -438,6 +450,33 @@ func (c *queryClient) DistributionRounds(ctx context.Context, in *QueryDistribut
 	return out, nil
 }
 
+func (c *queryClient) Challenge(ctx context.Context, in *QueryChallengeRequest, opts ...grpc.CallOption) (*QueryChallengeResponse, error) {
+	out := new(QueryChallengeResponse)
+	err := c.cc.Invoke(ctx, Query_Challenge_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Challenges(ctx context.Context, in *QueryChallengesRequest, opts ...grpc.CallOption) (*QueryChallengesResponse, error) {
+	out := new(QueryChallengesResponse)
+	err := c.cc.Invoke(ctx, Query_Challenges_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) ChallengeSupports(ctx context.Context, in *QueryChallengeSupportsRequest, opts ...grpc.CallOption) (*QueryChallengeSupportsResponse, error) {
+	out := new(QueryChallengeSupportsResponse)
+	err := c.cc.Invoke(ctx, Query_ChallengeSupports_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // QueryServer is the server API for Query service.
 // All implementations must embed UnimplementedQueryServer
 // for forward compatibility
@@ -535,6 +574,15 @@ type QueryServer interface {
 	// round opened, the current one included, with its approval and reset
 	// when it has them (D-80). The Technical reference calls it RoundHistory.
 	DistributionRounds(context.Context, *QueryDistributionRoundsRequest) (*QueryDistributionRoundsResponse, error)
+	// Challenge returns a challenge with every evidence entry, and its support
+	// totals summed from its support records.
+	Challenge(context.Context, *QueryChallengeRequest) (*QueryChallengeResponse, error)
+	// Challenges returns a distribution's challenges in id order, each with
+	// its support totals, filtered by status when given.
+	Challenges(context.Context, *QueryChallengesRequest) (*QueryChallengesResponse, error)
+	// ChallengeSupports returns a challenge's support records in supporter
+	// order, with the weights recorded when each supported.
+	ChallengeSupports(context.Context, *QueryChallengeSupportsRequest) (*QueryChallengeSupportsResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }
 
@@ -634,6 +682,15 @@ func (UnimplementedQueryServer) RootTallies(context.Context, *QueryRootTalliesRe
 }
 func (UnimplementedQueryServer) DistributionRounds(context.Context, *QueryDistributionRoundsRequest) (*QueryDistributionRoundsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DistributionRounds not implemented")
+}
+func (UnimplementedQueryServer) Challenge(context.Context, *QueryChallengeRequest) (*QueryChallengeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Challenge not implemented")
+}
+func (UnimplementedQueryServer) Challenges(context.Context, *QueryChallengesRequest) (*QueryChallengesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Challenges not implemented")
+}
+func (UnimplementedQueryServer) ChallengeSupports(context.Context, *QueryChallengeSupportsRequest) (*QueryChallengeSupportsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ChallengeSupports not implemented")
 }
 func (UnimplementedQueryServer) mustEmbedUnimplementedQueryServer() {}
 
@@ -1206,6 +1263,60 @@ func _Query_DistributionRounds_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_Challenge_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryChallengeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Challenge(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Challenge_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Challenge(ctx, req.(*QueryChallengeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Challenges_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryChallengesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Challenges(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Challenges_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Challenges(ctx, req.(*QueryChallengesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_ChallengeSupports_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryChallengeSupportsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).ChallengeSupports(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_ChallengeSupports_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).ChallengeSupports(ctx, req.(*QueryChallengeSupportsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Query_ServiceDesc is the grpc.ServiceDesc for Query service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1336,6 +1447,18 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DistributionRounds",
 			Handler:    _Query_DistributionRounds_Handler,
+		},
+		{
+			MethodName: "Challenge",
+			Handler:    _Query_Challenge_Handler,
+		},
+		{
+			MethodName: "Challenges",
+			Handler:    _Query_Challenges_Handler,
+		},
+		{
+			MethodName: "ChallengeSupports",
+			Handler:    _Query_ChallengeSupports_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

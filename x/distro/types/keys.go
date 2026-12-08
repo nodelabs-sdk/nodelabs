@@ -25,7 +25,7 @@ const (
 	ActionDistributionVotesRaiseLimit = "distribution.votes.raise_limit"
 	ActionChallengeReview             = "challenge.review"
 	ActionChallengeUphold             = "challenge.uphold"
-	ActionChallengeDismiss            = "challenge.dismiss"
+	ActionChallengeReject             = "challenge.reject"
 	ActionChallengeClose              = "challenge.close"
 	ActionChallengeExtend             = "challenge.extend"
 
@@ -37,7 +37,7 @@ const (
 var ScopedActions = []string{
 	ActionDistributionPause, ActionDistributionResume,
 	ActionDistributionReset, ActionDistributionVotesRaiseLimit,
-	ActionChallengeReview, ActionChallengeUphold, ActionChallengeDismiss,
+	ActionChallengeReview, ActionChallengeUphold, ActionChallengeReject,
 	ActionChallengeClose, ActionChallengeExtend,
 }
 
@@ -101,7 +101,9 @@ var (
 	AgentsByOperatorPrefix    = collections.NewPrefix(16)
 	GrantChangeCountersPrefix = collections.NewPrefix(17)
 
-	// Challenges (2.7): used from stage 5.
+	// Challenges (2.7). Challenges is keyed by challenge id;
+	// ChallengesByDistribution is its index, (type, day, id), kept with each
+	// challenge it names; ChallengeSupports is keyed by (id, supporter).
 	ChallengesPrefix               = collections.NewPrefix(18)
 	ChallengesByDistributionPrefix = collections.NewPrefix(19)
 	ChallengeSupportsPrefix        = collections.NewPrefix(20)
@@ -129,4 +131,10 @@ const (
 	StatusStale     = DistributionStatus_DISTRIBUTION_STATUS_STALE
 	StatusFinalized = DistributionStatus_DISTRIBUTION_STATUS_FINALIZED
 	StatusClosed    = DistributionStatus_DISTRIBUTION_STATUS_CLOSED
+
+	ChallengeOpen        = ChallengeStatus_CHALLENGE_STATUS_OPEN
+	ChallengeUnderReview = ChallengeStatus_CHALLENGE_STATUS_UNDER_REVIEW
+	ChallengeUpheld      = ChallengeStatus_CHALLENGE_STATUS_UPHELD
+	ChallengeRejected    = ChallengeStatus_CHALLENGE_STATUS_REJECTED
+	ChallengeClosed      = ChallengeStatus_CHALLENGE_STATUS_CLOSED
 )

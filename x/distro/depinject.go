@@ -27,7 +27,8 @@ func init() {
 // any distribution type is defined. NetworkKeeper is
 // x/network's node registry, read by voting (D-16); without it voting-agent
 // grants and votes fail. LicenseKeeper and StakingKeeper are what the tally
-// reads weights from; without them those weights read zero.
+// reads weights from; without them those weights read zero. BankKeeper and
+// AccountKeeper hold challenge bonds and are required.
 //
 // The app builds its fee-exemption gate from the keeper's AdmitFeeExempt,
 // so the gate cannot be an input: the app passes it to the keeper with
@@ -45,6 +46,11 @@ type ModuleInputs struct {
 	NetworkKeeper types.NetworkKeeper `optional:"true"`
 	LicenseKeeper types.LicenseKeeper `optional:"true"`
 	StakingKeeper types.StakingKeeper `optional:"true"`
+	BankKeeper    types.BankKeeper
+	AccountKeeper types.AccountKeeper
+	// CommunityPoolKeeper is optional: without one, a slash to the
+	// community pool is refused (D-139).
+	CommunityPoolKeeper types.CommunityPoolKeeper `optional:"true"`
 }
 
 // ModuleOutputs are the depinject outputs.
@@ -62,7 +68,8 @@ type ModuleOutputs struct {
 // settings, and in x/license a hard-coded governance address.
 func ProvideModule(in ModuleInputs) ModuleOutputs {
 	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config),
-		in.Definitions.Config, in.Definitions.DistributionTypes, in.LimitRules, in.NetworkKeeper, in.LicenseKeeper, in.StakingKeeper)
+		in.Definitions.Config, in.Definitions.DistributionTypes, in.LimitRules, in.NetworkKeeper, in.LicenseKeeper, in.StakingKeeper,
+		types.BondKeepers{Bank: in.BankKeeper, Account: in.AccountKeeper, CommunityPool: in.CommunityPoolKeeper})
 	return ModuleOutputs{Module: NewAppModule(in.Cdc, k), Keeper: k}
 }
 

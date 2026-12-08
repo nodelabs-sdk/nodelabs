@@ -292,13 +292,19 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		"summary_root":         {func(gs *types.GenesisState) { gs.Distributions[0].SummaryRoot = make([]byte, 32) }, "carries approval fields"},
 		"rewards_root":         {func(gs *types.GenesisState) { gs.Distributions[0].RewardsRoot = make([]byte, 32) }, "carries approval fields"},
 		"challenge_period_end": {func(gs *types.GenesisState) { gs.Distributions[0].ChallengePeriodEndTime = set }, "carries approval fields"},
-		"min_challenge_period": {func(gs *types.GenesisState) { gs.Distributions[0].MinChallengePeriodEndTime = set }, "carries challenge fields"},
-		"finalized_height":     {func(gs *types.GenesisState) { gs.Distributions[0].FinalizedHeight = 1 }, "carries finalization fields"},
-		"finalized_time":       {func(gs *types.GenesisState) { gs.Distributions[0].FinalizedTime = set }, "carries finalization fields"},
-		"closed_height":        {func(gs *types.GenesisState) { gs.Distributions[0].ClosedHeight = 1 }, "carries finalization fields"},
-		"closed_time":          {func(gs *types.GenesisState) { gs.Distributions[0].ClosedTime = set }, "carries finalization fields"},
-		"leaves_claimed":       {func(gs *types.GenesisState) { gs.Distributions[0].LeavesClaimed = 1 }, "carries claim fields"},
-		"amount_claimed":       {func(gs *types.GenesisState) { gs.Distributions[0].AmountClaimed = math.OneInt() }, "carries claim fields"},
+		// A least end is allowed once voting has opened, not on a WAITING
+		// date (challenge_test.go covers it on later dates).
+		"min_challenge_period": {func(gs *types.GenesisState) {
+			gs.Distributions[0].MinChallengePeriodEndTime = set
+			gs.Distributions[0].Status = types.StatusWaiting
+			gs.Distributions[0].Round, gs.Distributions[0].NextTallyTime = 0, time.Time{}
+		}, "a WAITING distribution carries min_challenge_period_end_time"},
+		"finalized_height": {func(gs *types.GenesisState) { gs.Distributions[0].FinalizedHeight = 1 }, "carries finalization fields"},
+		"finalized_time":   {func(gs *types.GenesisState) { gs.Distributions[0].FinalizedTime = set }, "carries finalization fields"},
+		"closed_height":    {func(gs *types.GenesisState) { gs.Distributions[0].ClosedHeight = 1 }, "carries finalization fields"},
+		"closed_time":      {func(gs *types.GenesisState) { gs.Distributions[0].ClosedTime = set }, "carries finalization fields"},
+		"leaves_claimed":   {func(gs *types.GenesisState) { gs.Distributions[0].LeavesClaimed = 1 }, "carries claim fields"},
+		"amount_claimed":   {func(gs *types.GenesisState) { gs.Distributions[0].AmountClaimed = math.OneInt() }, "carries claim fields"},
 
 		// Each type's dates run unbroken from its start day, through
 		// the newest snapshot or its last date.

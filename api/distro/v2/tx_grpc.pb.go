@@ -32,6 +32,14 @@ const (
 	Msg_AuthorizeVotingAgent_FullMethodName     = "/distro.v2.Msg/AuthorizeVotingAgent"
 	Msg_RevokeVotingAgent_FullMethodName        = "/distro.v2.Msg/RevokeVotingAgent"
 	Msg_Vote_FullMethodName                     = "/distro.v2.Msg/Vote"
+	Msg_FileChallenge_FullMethodName            = "/distro.v2.Msg/FileChallenge"
+	Msg_AddChallengeEvidence_FullMethodName     = "/distro.v2.Msg/AddChallengeEvidence"
+	Msg_SupportChallenge_FullMethodName         = "/distro.v2.Msg/SupportChallenge"
+	Msg_ReviewChallenge_FullMethodName          = "/distro.v2.Msg/ReviewChallenge"
+	Msg_UpholdChallenge_FullMethodName          = "/distro.v2.Msg/UpholdChallenge"
+	Msg_RejectChallenge_FullMethodName          = "/distro.v2.Msg/RejectChallenge"
+	Msg_CloseChallenge_FullMethodName           = "/distro.v2.Msg/CloseChallenge"
+	Msg_ExtendChallengePeriod_FullMethodName    = "/distro.v2.Msg/ExtendChallengePeriod"
 )
 
 // MsgClient is the client API for Msg service.
@@ -99,6 +107,53 @@ type MsgClient interface {
 	// distribution and round (D-20) at admission. A paid transaction may carry
 	// several, each counted in the handler (D-142, P-15).
 	Vote(ctx context.Context, in *MsgVote, opts ...grpc.CallOption) (*MsgVoteResponse, error)
+	// FileChallenge challenges a VOTING, APPROVED or STALE distribution with a
+	// summary of what is wrong and an optional evidence link, and nothing else
+	// (D-141). Anyone may file who posts challenges.bond, which the module
+	// account holds until the ruling (D-43, D-44); no challenge can be filed
+	// while the bond is unset. There is no limit on challenges per
+	// distribution or per challenger (D-138, D-144). While it is OPEN or
+	// UNDER_REVIEW its date is not finalized. Every challenge message pays a
+	// normal fee.
+	FileChallenge(ctx context.Context, in *MsgFileChallenge, opts ...grpc.CallOption) (*MsgFileChallengeResponse, error)
+	// AddChallengeEvidence appends an evidence entry to an OPEN challenge, up
+	// to limits.max_evidence_additions entries after filing (D-59). Signer is
+	// the challenger.
+	AddChallengeEvidence(ctx context.Context, in *MsgAddChallengeEvidence, opts ...grpc.CallOption) (*MsgAddChallengeEvidenceResponse, error)
+	// SupportChallenge records the signer's support of an OPEN challenge, with
+	// its current weights in the enabled voter groups (D-29). The signer must
+	// have weight in one, and supports a challenge once. Support is a signal
+	// only: it triggers nothing.
+	SupportChallenge(ctx context.Context, in *MsgSupportChallenge, opts ...grpc.CallOption) (*MsgSupportChallengeResponse, error)
+	// ReviewChallenge moves an OPEN challenge to UNDER_REVIEW, which freezes
+	// its evidence and support (D-59). Signer holds challenge.review for the
+	// distribution's type.
+	ReviewChallenge(ctx context.Context, in *MsgReviewChallenge, opts ...grpc.CallOption) (*MsgReviewChallengeResponse, error)
+	// UpholdChallenge upholds a challenge UNDER_REVIEW and returns its bond
+	// (D-53, D-145). A review and a ruling can be sent in one transaction.
+	// Signer holds challenge.uphold for the distribution's type; the reason is
+	// required (D-126). Making the date and the later dates of its type stale
+	// is stage 5 part 3.
+	UpholdChallenge(ctx context.Context, in *MsgUpholdChallenge, opts ...grpc.CallOption) (*MsgUpholdChallengeResponse, error)
+	// RejectChallenge rejects a challenge UNDER_REVIEW, slashes slash_fraction
+	// of its bond to challenges.slashing.destination and returns the rest
+	// (D-54, D-139), and leaves at least min_remaining, or
+	// extensions.challenge.min, of the date's challenge period (D-51, D-52).
+	// Signer holds challenge.reject for the distribution's type; the reason is
+	// required (D-126).
+	RejectChallenge(ctx context.Context, in *MsgRejectChallenge, opts ...grpc.CallOption) (*MsgRejectChallengeResponse, error)
+	// CloseChallenge closes a challenge UNDER_REVIEW without upholding or
+	// rejecting it, for example as a duplicate: it never makes anything stale,
+	// returns the bond less slash_fraction of it (default 0), and leaves the
+	// same least time as a rejection (D-51, D-52, D-53). Signer holds
+	// challenge.close for the distribution's type; the reason is required
+	// (D-126).
+	CloseChallenge(ctx context.Context, in *MsgCloseChallenge, opts ...grpc.CallOption) (*MsgCloseChallengeResponse, error)
+	// ExtendChallengePeriod leaves at least min_remaining of a VOTING,
+	// APPROVED or STALE date's challenge period, counted from now (D-50). It
+	// never shortens the period, and extensions do not add up. Signer holds
+	// challenge.extend for the distribution's type.
+	ExtendChallengePeriod(ctx context.Context, in *MsgExtendChallengePeriod, opts ...grpc.CallOption) (*MsgExtendChallengePeriodResponse, error)
 }
 
 type msgClient struct {
@@ -226,6 +281,78 @@ func (c *msgClient) Vote(ctx context.Context, in *MsgVote, opts ...grpc.CallOpti
 	return out, nil
 }
 
+func (c *msgClient) FileChallenge(ctx context.Context, in *MsgFileChallenge, opts ...grpc.CallOption) (*MsgFileChallengeResponse, error) {
+	out := new(MsgFileChallengeResponse)
+	err := c.cc.Invoke(ctx, Msg_FileChallenge_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) AddChallengeEvidence(ctx context.Context, in *MsgAddChallengeEvidence, opts ...grpc.CallOption) (*MsgAddChallengeEvidenceResponse, error) {
+	out := new(MsgAddChallengeEvidenceResponse)
+	err := c.cc.Invoke(ctx, Msg_AddChallengeEvidence_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) SupportChallenge(ctx context.Context, in *MsgSupportChallenge, opts ...grpc.CallOption) (*MsgSupportChallengeResponse, error) {
+	out := new(MsgSupportChallengeResponse)
+	err := c.cc.Invoke(ctx, Msg_SupportChallenge_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) ReviewChallenge(ctx context.Context, in *MsgReviewChallenge, opts ...grpc.CallOption) (*MsgReviewChallengeResponse, error) {
+	out := new(MsgReviewChallengeResponse)
+	err := c.cc.Invoke(ctx, Msg_ReviewChallenge_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) UpholdChallenge(ctx context.Context, in *MsgUpholdChallenge, opts ...grpc.CallOption) (*MsgUpholdChallengeResponse, error) {
+	out := new(MsgUpholdChallengeResponse)
+	err := c.cc.Invoke(ctx, Msg_UpholdChallenge_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) RejectChallenge(ctx context.Context, in *MsgRejectChallenge, opts ...grpc.CallOption) (*MsgRejectChallengeResponse, error) {
+	out := new(MsgRejectChallengeResponse)
+	err := c.cc.Invoke(ctx, Msg_RejectChallenge_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) CloseChallenge(ctx context.Context, in *MsgCloseChallenge, opts ...grpc.CallOption) (*MsgCloseChallengeResponse, error) {
+	out := new(MsgCloseChallengeResponse)
+	err := c.cc.Invoke(ctx, Msg_CloseChallenge_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) ExtendChallengePeriod(ctx context.Context, in *MsgExtendChallengePeriod, opts ...grpc.CallOption) (*MsgExtendChallengePeriodResponse, error) {
+	out := new(MsgExtendChallengePeriodResponse)
+	err := c.cc.Invoke(ctx, Msg_ExtendChallengePeriod_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MsgServer is the server API for Msg service.
 // All implementations must embed UnimplementedMsgServer
 // for forward compatibility
@@ -291,6 +418,53 @@ type MsgServer interface {
 	// distribution and round (D-20) at admission. A paid transaction may carry
 	// several, each counted in the handler (D-142, P-15).
 	Vote(context.Context, *MsgVote) (*MsgVoteResponse, error)
+	// FileChallenge challenges a VOTING, APPROVED or STALE distribution with a
+	// summary of what is wrong and an optional evidence link, and nothing else
+	// (D-141). Anyone may file who posts challenges.bond, which the module
+	// account holds until the ruling (D-43, D-44); no challenge can be filed
+	// while the bond is unset. There is no limit on challenges per
+	// distribution or per challenger (D-138, D-144). While it is OPEN or
+	// UNDER_REVIEW its date is not finalized. Every challenge message pays a
+	// normal fee.
+	FileChallenge(context.Context, *MsgFileChallenge) (*MsgFileChallengeResponse, error)
+	// AddChallengeEvidence appends an evidence entry to an OPEN challenge, up
+	// to limits.max_evidence_additions entries after filing (D-59). Signer is
+	// the challenger.
+	AddChallengeEvidence(context.Context, *MsgAddChallengeEvidence) (*MsgAddChallengeEvidenceResponse, error)
+	// SupportChallenge records the signer's support of an OPEN challenge, with
+	// its current weights in the enabled voter groups (D-29). The signer must
+	// have weight in one, and supports a challenge once. Support is a signal
+	// only: it triggers nothing.
+	SupportChallenge(context.Context, *MsgSupportChallenge) (*MsgSupportChallengeResponse, error)
+	// ReviewChallenge moves an OPEN challenge to UNDER_REVIEW, which freezes
+	// its evidence and support (D-59). Signer holds challenge.review for the
+	// distribution's type.
+	ReviewChallenge(context.Context, *MsgReviewChallenge) (*MsgReviewChallengeResponse, error)
+	// UpholdChallenge upholds a challenge UNDER_REVIEW and returns its bond
+	// (D-53, D-145). A review and a ruling can be sent in one transaction.
+	// Signer holds challenge.uphold for the distribution's type; the reason is
+	// required (D-126). Making the date and the later dates of its type stale
+	// is stage 5 part 3.
+	UpholdChallenge(context.Context, *MsgUpholdChallenge) (*MsgUpholdChallengeResponse, error)
+	// RejectChallenge rejects a challenge UNDER_REVIEW, slashes slash_fraction
+	// of its bond to challenges.slashing.destination and returns the rest
+	// (D-54, D-139), and leaves at least min_remaining, or
+	// extensions.challenge.min, of the date's challenge period (D-51, D-52).
+	// Signer holds challenge.reject for the distribution's type; the reason is
+	// required (D-126).
+	RejectChallenge(context.Context, *MsgRejectChallenge) (*MsgRejectChallengeResponse, error)
+	// CloseChallenge closes a challenge UNDER_REVIEW without upholding or
+	// rejecting it, for example as a duplicate: it never makes anything stale,
+	// returns the bond less slash_fraction of it (default 0), and leaves the
+	// same least time as a rejection (D-51, D-52, D-53). Signer holds
+	// challenge.close for the distribution's type; the reason is required
+	// (D-126).
+	CloseChallenge(context.Context, *MsgCloseChallenge) (*MsgCloseChallengeResponse, error)
+	// ExtendChallengePeriod leaves at least min_remaining of a VOTING,
+	// APPROVED or STALE date's challenge period, counted from now (D-50). It
+	// never shortens the period, and extensions do not add up. Signer holds
+	// challenge.extend for the distribution's type.
+	ExtendChallengePeriod(context.Context, *MsgExtendChallengePeriod) (*MsgExtendChallengePeriodResponse, error)
 	mustEmbedUnimplementedMsgServer()
 }
 
@@ -336,6 +510,30 @@ func (UnimplementedMsgServer) RevokeVotingAgent(context.Context, *MsgRevokeVotin
 }
 func (UnimplementedMsgServer) Vote(context.Context, *MsgVote) (*MsgVoteResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Vote not implemented")
+}
+func (UnimplementedMsgServer) FileChallenge(context.Context, *MsgFileChallenge) (*MsgFileChallengeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FileChallenge not implemented")
+}
+func (UnimplementedMsgServer) AddChallengeEvidence(context.Context, *MsgAddChallengeEvidence) (*MsgAddChallengeEvidenceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddChallengeEvidence not implemented")
+}
+func (UnimplementedMsgServer) SupportChallenge(context.Context, *MsgSupportChallenge) (*MsgSupportChallengeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SupportChallenge not implemented")
+}
+func (UnimplementedMsgServer) ReviewChallenge(context.Context, *MsgReviewChallenge) (*MsgReviewChallengeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReviewChallenge not implemented")
+}
+func (UnimplementedMsgServer) UpholdChallenge(context.Context, *MsgUpholdChallenge) (*MsgUpholdChallengeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpholdChallenge not implemented")
+}
+func (UnimplementedMsgServer) RejectChallenge(context.Context, *MsgRejectChallenge) (*MsgRejectChallengeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RejectChallenge not implemented")
+}
+func (UnimplementedMsgServer) CloseChallenge(context.Context, *MsgCloseChallenge) (*MsgCloseChallengeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CloseChallenge not implemented")
+}
+func (UnimplementedMsgServer) ExtendChallengePeriod(context.Context, *MsgExtendChallengePeriod) (*MsgExtendChallengePeriodResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ExtendChallengePeriod not implemented")
 }
 func (UnimplementedMsgServer) mustEmbedUnimplementedMsgServer() {}
 
@@ -584,6 +782,150 @@ func _Msg_Vote_Handler(srv interface{}, ctx context.Context, dec func(interface{
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_FileChallenge_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgFileChallenge)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).FileChallenge(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_FileChallenge_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).FileChallenge(ctx, req.(*MsgFileChallenge))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_AddChallengeEvidence_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgAddChallengeEvidence)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).AddChallengeEvidence(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_AddChallengeEvidence_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).AddChallengeEvidence(ctx, req.(*MsgAddChallengeEvidence))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_SupportChallenge_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgSupportChallenge)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).SupportChallenge(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_SupportChallenge_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).SupportChallenge(ctx, req.(*MsgSupportChallenge))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_ReviewChallenge_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgReviewChallenge)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).ReviewChallenge(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_ReviewChallenge_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).ReviewChallenge(ctx, req.(*MsgReviewChallenge))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_UpholdChallenge_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgUpholdChallenge)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).UpholdChallenge(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_UpholdChallenge_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).UpholdChallenge(ctx, req.(*MsgUpholdChallenge))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_RejectChallenge_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgRejectChallenge)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).RejectChallenge(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_RejectChallenge_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).RejectChallenge(ctx, req.(*MsgRejectChallenge))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_CloseChallenge_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgCloseChallenge)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).CloseChallenge(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_CloseChallenge_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).CloseChallenge(ctx, req.(*MsgCloseChallenge))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_ExtendChallengePeriod_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgExtendChallengePeriod)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).ExtendChallengePeriod(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_ExtendChallengePeriod_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).ExtendChallengePeriod(ctx, req.(*MsgExtendChallengePeriod))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Msg_ServiceDesc is the grpc.ServiceDesc for Msg service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -642,6 +984,38 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Vote",
 			Handler:    _Msg_Vote_Handler,
+		},
+		{
+			MethodName: "FileChallenge",
+			Handler:    _Msg_FileChallenge_Handler,
+		},
+		{
+			MethodName: "AddChallengeEvidence",
+			Handler:    _Msg_AddChallengeEvidence_Handler,
+		},
+		{
+			MethodName: "SupportChallenge",
+			Handler:    _Msg_SupportChallenge_Handler,
+		},
+		{
+			MethodName: "ReviewChallenge",
+			Handler:    _Msg_ReviewChallenge_Handler,
+		},
+		{
+			MethodName: "UpholdChallenge",
+			Handler:    _Msg_UpholdChallenge_Handler,
+		},
+		{
+			MethodName: "RejectChallenge",
+			Handler:    _Msg_RejectChallenge_Handler,
+		},
+		{
+			MethodName: "CloseChallenge",
+			Handler:    _Msg_CloseChallenge_Handler,
+		},
+		{
+			MethodName: "ExtendChallengePeriod",
+			Handler:    _Msg_ExtendChallengePeriod_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

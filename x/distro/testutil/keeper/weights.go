@@ -76,7 +76,9 @@ type Staking struct {
 	TotalPower *math.Int
 	Bonded     *math.Int
 	Reads      int
-	codec      address.Codec
+	// BondedWalks counts the calls of IterateBondedValidatorsByPower.
+	BondedWalks int
+	codec       address.Codec
 }
 
 var _ types.StakingKeeper = (*Staking)(nil)
@@ -140,6 +142,7 @@ func (s *Staking) ValidatorAddressCodec() address.Codec { return s.codec }
 // IterateBondedValidatorsByPower implements types.StakingKeeper.
 func (s *Staking) IterateBondedValidatorsByPower(_ context.Context, fn func(int64, stakingtypes.ValidatorI) bool) error {
 	s.Reads++
+	s.BondedWalks++
 	var bonded []stakingtypes.Validator
 	for _, v := range s.Validators {
 		if v.IsBonded() {
@@ -159,6 +162,16 @@ func (s *Staking) IterateBondedValidatorsByPower(_ context.Context, fn func(int6
 		}
 	}
 	return nil
+}
+
+// GetValidator implements types.StakingKeeper.
+func (s *Staking) GetValidator(_ context.Context, addr sdk.ValAddress) (stakingtypes.Validator, error) {
+	s.Reads++
+	v, ok := s.Validators[addr.String()]
+	if !ok {
+		return v, stakingtypes.ErrNoValidatorFound
+	}
+	return v, nil
 }
 
 // IterateDelegations implements types.StakingKeeper.

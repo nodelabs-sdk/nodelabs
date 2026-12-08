@@ -31,66 +31,27 @@ var _ = time.Kitchen
 // proto package needs to be updated.
 const _ = proto.GoGoProtoPackageIsVersion3 // please upgrade the proto package
 
-// ChallengeSubject is what a challenge disputes (D-57).
-type ChallengeSubject int32
-
-const (
-	// CHALLENGE_SUBJECT_UNSPECIFIED is never valid.
-	ChallengeSubject_CHALLENGE_SUBJECT_UNSPECIFIED ChallengeSubject = 0
-	// CHALLENGE_SUBJECT_ROOT disputes the root.
-	ChallengeSubject_CHALLENGE_SUBJECT_ROOT ChallengeSubject = 1
-	// CHALLENGE_SUBJECT_SNAPSHOT_HEIGHT disputes the snapshot height.
-	ChallengeSubject_CHALLENGE_SUBJECT_SNAPSHOT_HEIGHT ChallengeSubject = 2
-	// CHALLENGE_SUBJECT_INPUT_DATA disputes the input data.
-	ChallengeSubject_CHALLENGE_SUBJECT_INPUT_DATA ChallengeSubject = 3
-	// CHALLENGE_SUBJECT_PARAMETERS disputes the parameters.
-	ChallengeSubject_CHALLENGE_SUBJECT_PARAMETERS ChallengeSubject = 4
-	// CHALLENGE_SUBJECT_OTHER is anything else.
-	ChallengeSubject_CHALLENGE_SUBJECT_OTHER ChallengeSubject = 5
-)
-
-var ChallengeSubject_name = map[int32]string{
-	0: "CHALLENGE_SUBJECT_UNSPECIFIED",
-	1: "CHALLENGE_SUBJECT_ROOT",
-	2: "CHALLENGE_SUBJECT_SNAPSHOT_HEIGHT",
-	3: "CHALLENGE_SUBJECT_INPUT_DATA",
-	4: "CHALLENGE_SUBJECT_PARAMETERS",
-	5: "CHALLENGE_SUBJECT_OTHER",
-}
-
-var ChallengeSubject_value = map[string]int32{
-	"CHALLENGE_SUBJECT_UNSPECIFIED":     0,
-	"CHALLENGE_SUBJECT_ROOT":            1,
-	"CHALLENGE_SUBJECT_SNAPSHOT_HEIGHT": 2,
-	"CHALLENGE_SUBJECT_INPUT_DATA":      3,
-	"CHALLENGE_SUBJECT_PARAMETERS":      4,
-	"CHALLENGE_SUBJECT_OTHER":           5,
-}
-
-func (x ChallengeSubject) String() string {
-	return proto.EnumName(ChallengeSubject_name, int32(x))
-}
-
-func (ChallengeSubject) EnumDescriptor() ([]byte, []int) {
-	return fileDescriptor_f398163341311520, []int{0}
-}
-
-// ChallengeStatus is a challenge's status (D-53). A ruling cannot be
-// changed (D-56).
+// ChallengeStatus is a challenge's status (Technical reference 6.3). A
+// challenge is ruled on only once it is under review (D-145), and a ruling
+// cannot be changed (D-56).
 type ChallengeStatus int32
 
 const (
-	// CHALLENGE_STATUS_UNSPECIFIED is never valid in state.
+	// CHALLENGE_STATUS_UNSPECIFIED is never stored.
 	ChallengeStatus_CHALLENGE_STATUS_UNSPECIFIED ChallengeStatus = 0
-	// CHALLENGE_STATUS_OPEN accepts evidence and support.
+	// CHALLENGE_STATUS_OPEN is filed: the challenger can add evidence and
+	// others can support it.
 	ChallengeStatus_CHALLENGE_STATUS_OPEN ChallengeStatus = 1
-	// CHALLENGE_STATUS_UNDER_REVIEW is frozen for a ruling.
+	// CHALLENGE_STATUS_UNDER_REVIEW is under review: the record and its
+	// support are frozen for a ruling (D-59).
 	ChallengeStatus_CHALLENGE_STATUS_UNDER_REVIEW ChallengeStatus = 2
-	// CHALLENGE_STATUS_UPHELD was upheld.
+	// CHALLENGE_STATUS_UPHELD was upheld: the bond was returned.
 	ChallengeStatus_CHALLENGE_STATUS_UPHELD ChallengeStatus = 3
-	// CHALLENGE_STATUS_DISMISSED was dismissed.
-	ChallengeStatus_CHALLENGE_STATUS_DISMISSED ChallengeStatus = 4
-	// CHALLENGE_STATUS_CLOSED was closed without a judgement.
+	// CHALLENGE_STATUS_REJECTED was rejected: part or all of the bond may have
+	// been slashed (D-54).
+	ChallengeStatus_CHALLENGE_STATUS_REJECTED ChallengeStatus = 4
+	// CHALLENGE_STATUS_CLOSED was closed without upholding or rejecting it,
+	// for example as a duplicate: the bond was returned or partly slashed.
 	ChallengeStatus_CHALLENGE_STATUS_CLOSED ChallengeStatus = 5
 )
 
@@ -99,7 +60,7 @@ var ChallengeStatus_name = map[int32]string{
 	1: "CHALLENGE_STATUS_OPEN",
 	2: "CHALLENGE_STATUS_UNDER_REVIEW",
 	3: "CHALLENGE_STATUS_UPHELD",
-	4: "CHALLENGE_STATUS_DISMISSED",
+	4: "CHALLENGE_STATUS_REJECTED",
 	5: "CHALLENGE_STATUS_CLOSED",
 }
 
@@ -108,7 +69,7 @@ var ChallengeStatus_value = map[string]int32{
 	"CHALLENGE_STATUS_OPEN":         1,
 	"CHALLENGE_STATUS_UNDER_REVIEW": 2,
 	"CHALLENGE_STATUS_UPHELD":       3,
-	"CHALLENGE_STATUS_DISMISSED":    4,
+	"CHALLENGE_STATUS_REJECTED":     4,
 	"CHALLENGE_STATUS_CLOSED":       5,
 }
 
@@ -117,18 +78,21 @@ func (x ChallengeStatus) String() string {
 }
 
 func (ChallengeStatus) EnumDescriptor() ([]byte, []int) {
-	return fileDescriptor_f398163341311520, []int{1}
+	return fileDescriptor_f398163341311520, []int{0}
 }
 
-// EvidenceEntry is one evidence entry; entry 0 is from filing (D-58, D-59).
+// EvidenceEntry is one entry of a challenge's case: entry 0 is the summary
+// and link given at filing, and each later entry was added by the challenger
+// while the challenge was open (D-58, D-59, D-141).
 type EvidenceEntry struct {
-	// summary is plain text, at most max_evidence_summary_bytes.
+	// summary is what is wrong and why, in the challenger's own words: plain
+	// text of at most limits.max_evidence_summary_bytes when it was added.
 	Summary string `protobuf:"bytes,1,opt,name=summary,proto3" json:"summary,omitempty"`
-	// evidence_uri is optional and ipfs:// only.
+	// evidence_uri is an ipfs:// link to a valid CID, or empty.
 	EvidenceUri string `protobuf:"bytes,2,opt,name=evidence_uri,json=evidenceUri,proto3" json:"evidence_uri,omitempty"`
-	// height is when the entry was added.
+	// height is the block that added it.
 	Height int64 `protobuf:"varint,3,opt,name=height,proto3" json:"height,omitempty"`
-	// time is when the entry was added.
+	// time is when it was added.
 	Time time.Time `protobuf:"bytes,4,opt,name=time,proto3,stdtime" json:"time"`
 }
 
@@ -193,59 +157,47 @@ func (m *EvidenceEntry) GetTime() time.Time {
 	return time.Time{}
 }
 
-// Challenge is a bonded dispute of one distribution (D-42, D-43, D-46). Key
-// challenge_id.
+// Challenge is a bonded challenge of one distribution (D-42, D-43). Key
+// challenge_id. It names no subject and no roots: what is wrong is in its
+// evidence (D-141). Its support is kept in ChallengeSupports, and totals are
+// summed by the queries, never stored (D-29).
 type Challenge struct {
-	// challenge_id is from ChallengeSeq.
+	// challenge_id is the challenge's id, from 1.
 	ChallengeId uint64 `protobuf:"varint,1,opt,name=challenge_id,json=challengeId,proto3" json:"challenge_id,omitempty"`
-	// distribution_type is the type's id.
+	// distribution_type is the challenged distribution's type.
 	DistributionType string `protobuf:"bytes,2,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
-	// day is the Unix day number.
+	// day is its date, as a Unix day number.
 	Day uint32 `protobuf:"varint,3,opt,name=day,proto3" json:"day,omitempty"`
-	// round is the distribution's round at filing.
+	// round is the distribution's round when it was filed.
 	Round uint32 `protobuf:"varint,4,opt,name=round,proto3" json:"round,omitempty"`
-	// challenger is the filer.
+	// challenger is the account that filed it and posted the bond (D-44).
 	Challenger string `protobuf:"bytes,5,opt,name=challenger,proto3" json:"challenger,omitempty"`
-	// subject is what is disputed.
-	Subject ChallengeSubject `protobuf:"varint,6,opt,name=subject,proto3,enum=distro.v2.ChallengeSubject" json:"subject,omitempty"`
-	// disputed_root is optional.
-	DisputedRoot []byte `protobuf:"bytes,7,opt,name=disputed_root,json=disputedRoot,proto3" json:"disputed_root,omitempty"`
-	// alternative_root is optional.
-	AlternativeRoot []byte `protobuf:"bytes,8,opt,name=alternative_root,json=alternativeRoot,proto3" json:"alternative_root,omitempty"`
-	// tree_uri is optional and not restricted to IPFS.
-	TreeUri string `protobuf:"bytes,9,opt,name=tree_uri,json=treeUri,proto3" json:"tree_uri,omitempty"`
-	// evidence are every entry, kept for the record.
-	Evidence []EvidenceEntry `protobuf:"bytes,10,rep,name=evidence,proto3" json:"evidence"`
-	// bond is the bond posted.
-	Bond types.Coin `protobuf:"bytes,11,opt,name=bond,proto3" json:"bond"`
+	// evidence is the summary given at filing, then each entry added.
+	Evidence []EvidenceEntry `protobuf:"bytes,6,rep,name=evidence,proto3" json:"evidence"`
+	// bond is the bond posted, challenges.bond when it was filed, held by the
+	// module account until the ruling.
+	Bond types.Coin `protobuf:"bytes,7,opt,name=bond,proto3" json:"bond"`
 	// status is the challenge's status.
-	Status ChallengeStatus `protobuf:"varint,12,opt,name=status,proto3,enum=distro.v2.ChallengeStatus" json:"status,omitempty"`
-	// filed_height is when it was filed.
-	FiledHeight int64 `protobuf:"varint,13,opt,name=filed_height,json=filedHeight,proto3" json:"filed_height,omitempty"`
+	Status ChallengeStatus `protobuf:"varint,8,opt,name=status,proto3,enum=distro.v2.ChallengeStatus" json:"status,omitempty"`
+	// filed_height is the block that filed it.
+	FiledHeight int64 `protobuf:"varint,9,opt,name=filed_height,json=filedHeight,proto3" json:"filed_height,omitempty"`
 	// filed_time is when it was filed.
-	FiledTime time.Time `protobuf:"bytes,14,opt,name=filed_time,json=filedTime,proto3,stdtime" json:"filed_time"`
-	// reviewed_height is when it moved to review.
-	ReviewedHeight int64 `protobuf:"varint,15,opt,name=reviewed_height,json=reviewedHeight,proto3" json:"reviewed_height,omitempty"`
-	// reviewed_time is when it moved to review.
-	ReviewedTime time.Time `protobuf:"bytes,16,opt,name=reviewed_time,json=reviewedTime,proto3,stdtime" json:"reviewed_time"`
-	// resolved_height is when it was ruled on.
-	ResolvedHeight int64 `protobuf:"varint,17,opt,name=resolved_height,json=resolvedHeight,proto3" json:"resolved_height,omitempty"`
+	FiledTime time.Time `protobuf:"bytes,10,opt,name=filed_time,json=filedTime,proto3,stdtime" json:"filed_time"`
+	// reviewed_height is the block that moved it to review, or 0.
+	ReviewedHeight int64 `protobuf:"varint,11,opt,name=reviewed_height,json=reviewedHeight,proto3" json:"reviewed_height,omitempty"`
+	// reviewed_time is when it was moved to review.
+	ReviewedTime time.Time `protobuf:"bytes,12,opt,name=reviewed_time,json=reviewedTime,proto3,stdtime" json:"reviewed_time"`
+	// resolved_height is the block that ruled on it, or 0.
+	ResolvedHeight int64 `protobuf:"varint,13,opt,name=resolved_height,json=resolvedHeight,proto3" json:"resolved_height,omitempty"`
 	// resolved_time is when it was ruled on.
-	ResolvedTime time.Time `protobuf:"bytes,18,opt,name=resolved_time,json=resolvedTime,proto3,stdtime" json:"resolved_time"`
-	// resolved_by is the ruling's signer.
-	ResolvedBy string `protobuf:"bytes,19,opt,name=resolved_by,json=resolvedBy,proto3" json:"resolved_by,omitempty"`
-	// ruling_reason is the ruling's reason.
-	RulingReason string `protobuf:"bytes,20,opt,name=ruling_reason,json=rulingReason,proto3" json:"ruling_reason,omitempty"`
-	// slash_fraction is the fraction of the bond slashed.
-	SlashFraction cosmossdk_io_math.LegacyDec `protobuf:"bytes,21,opt,name=slash_fraction,json=slashFraction,proto3,customtype=cosmossdk.io/math.LegacyDec" json:"slash_fraction"`
-	// supporters is the number of supporters.
-	Supporters uint64 `protobuf:"varint,22,opt,name=supporters,proto3" json:"supporters,omitempty"`
-	// license_units is the support total of license weight.
-	LicenseUnits cosmossdk_io_math.Int `protobuf:"bytes,23,opt,name=license_units,json=licenseUnits,proto3,customtype=cosmossdk.io/math.Int" json:"license_units"`
-	// validator_power is the support total of validator power.
-	ValidatorPower cosmossdk_io_math.Int `protobuf:"bytes,24,opt,name=validator_power,json=validatorPower,proto3,customtype=cosmossdk.io/math.Int" json:"validator_power"`
-	// stake is the support total of stake (D-122).
-	Stake cosmossdk_io_math.Int `protobuf:"bytes,25,opt,name=stake,proto3,customtype=cosmossdk.io/math.Int" json:"stake"`
+	ResolvedTime time.Time `protobuf:"bytes,14,opt,name=resolved_time,json=resolvedTime,proto3,stdtime" json:"resolved_time"`
+	// resolved_by is who ruled.
+	ResolvedBy string `protobuf:"bytes,15,opt,name=resolved_by,json=resolvedBy,proto3" json:"resolved_by,omitempty"`
+	// ruling_reason is what the ruling relied on (D-126).
+	RulingReason string `protobuf:"bytes,16,opt,name=ruling_reason,json=rulingReason,proto3" json:"ruling_reason,omitempty"`
+	// slash_fraction is the share of the bond slashed, 0 to 1: 0 for an
+	// upheld challenge and until a ruling.
+	SlashFraction cosmossdk_io_math.LegacyDec `protobuf:"bytes,17,opt,name=slash_fraction,json=slashFraction,proto3,customtype=cosmossdk.io/math.LegacyDec" json:"slash_fraction"`
 }
 
 func (m *Challenge) Reset()         { *m = Challenge{} }
@@ -312,34 +264,6 @@ func (m *Challenge) GetRound() uint32 {
 func (m *Challenge) GetChallenger() string {
 	if m != nil {
 		return m.Challenger
-	}
-	return ""
-}
-
-func (m *Challenge) GetSubject() ChallengeSubject {
-	if m != nil {
-		return m.Subject
-	}
-	return ChallengeSubject_CHALLENGE_SUBJECT_UNSPECIFIED
-}
-
-func (m *Challenge) GetDisputedRoot() []byte {
-	if m != nil {
-		return m.DisputedRoot
-	}
-	return nil
-}
-
-func (m *Challenge) GetAlternativeRoot() []byte {
-	if m != nil {
-		return m.AlternativeRoot
-	}
-	return nil
-}
-
-func (m *Challenge) GetTreeUri() string {
-	if m != nil {
-		return m.TreeUri
 	}
 	return ""
 }
@@ -421,30 +345,32 @@ func (m *Challenge) GetRulingReason() string {
 	return ""
 }
 
-func (m *Challenge) GetSupporters() uint64 {
-	if m != nil {
-		return m.Supporters
-	}
-	return 0
-}
-
-// ChallengeSupport is one supporter's support, with the current weights
-// recorded when it was processed (D-29). Key (challenge_id, supporter).
+// ChallengeSupport is one account's support of a challenge, with its
+// weights in the enabled voter groups when it supported, read as a tally
+// reads them (D-29). Support is a signal only. Key (challenge_id, supporter).
 type ChallengeSupport struct {
-	// challenge_id is the challenge.
+	// challenge_id is the challenge supported.
 	ChallengeId uint64 `protobuf:"varint,1,opt,name=challenge_id,json=challengeId,proto3" json:"challenge_id,omitempty"`
 	// supporter is the supporting account.
 	Supporter string `protobuf:"bytes,2,opt,name=supporter,proto3" json:"supporter,omitempty"`
-	// license_units is the supporter's license weight after caps.
-	LicenseUnits cosmossdk_io_math.Int `protobuf:"bytes,3,opt,name=license_units,json=licenseUnits,proto3,customtype=cosmossdk.io/math.Int" json:"license_units"`
-	// validator_power is the supporter's validator power.
-	ValidatorPower cosmossdk_io_math.Int `protobuf:"bytes,4,opt,name=validator_power,json=validatorPower,proto3,customtype=cosmossdk.io/math.Int" json:"validator_power"`
-	// stake is the supporter's stake (D-122).
+	// license_weight is its license vote weight after x/license's per-holder
+	// cap, a whole number (P-23); 0 while the license group is disabled.
+	LicenseWeight uint64 `protobuf:"varint,3,opt,name=license_weight,json=licenseWeight,proto3" json:"license_weight,omitempty"`
+	// validator_power is the last power of the validator it operates; 0 while
+	// the validator group is disabled.
+	ValidatorPower int64 `protobuf:"varint,4,opt,name=validator_power,json=validatorPower,proto3" json:"validator_power,omitempty"`
+	// stake is the tokens of its own delegations to bonded validators,
+	// truncated per delegation (P-4); 0 while the stakeholder group is
+	// disabled.
 	Stake cosmossdk_io_math.Int `protobuf:"bytes,5,opt,name=stake,proto3,customtype=cosmossdk.io/math.Int" json:"stake"`
-	// height is when the support was recorded.
-	Height int64 `protobuf:"varint,6,opt,name=height,proto3" json:"height,omitempty"`
-	// time is when the support was recorded.
-	Time time.Time `protobuf:"bytes,7,opt,name=time,proto3,stdtime" json:"time"`
+	// trusted is whether it was a trusted member while the trusted group was
+	// enabled. The Technical reference's record has no such field; without it
+	// a trusted member's support would show no weight.
+	Trusted bool `protobuf:"varint,6,opt,name=trusted,proto3" json:"trusted,omitempty"`
+	// height is the block that recorded it.
+	Height int64 `protobuf:"varint,7,opt,name=height,proto3" json:"height,omitempty"`
+	// time is when it was recorded.
+	Time time.Time `protobuf:"bytes,8,opt,name=time,proto3,stdtime" json:"time"`
 }
 
 func (m *ChallengeSupport) Reset()         { *m = ChallengeSupport{} }
@@ -494,6 +420,27 @@ func (m *ChallengeSupport) GetSupporter() string {
 	return ""
 }
 
+func (m *ChallengeSupport) GetLicenseWeight() uint64 {
+	if m != nil {
+		return m.LicenseWeight
+	}
+	return 0
+}
+
+func (m *ChallengeSupport) GetValidatorPower() int64 {
+	if m != nil {
+		return m.ValidatorPower
+	}
+	return 0
+}
+
+func (m *ChallengeSupport) GetTrusted() bool {
+	if m != nil {
+		return m.Trusted
+	}
+	return false
+}
+
 func (m *ChallengeSupport) GetHeight() int64 {
 	if m != nil {
 		return m.Height
@@ -508,88 +455,142 @@ func (m *ChallengeSupport) GetTime() time.Time {
 	return time.Time{}
 }
 
+// ChallengeSupportTotals sums a challenge's support records. It is worked
+// out by the queries and never stored (D-29).
+type ChallengeSupportTotals struct {
+	// supporters is the number of support records.
+	Supporters uint64 `protobuf:"varint,1,opt,name=supporters,proto3" json:"supporters,omitempty"`
+	// license_weight is the sum of their license weights.
+	LicenseWeight cosmossdk_io_math.Int `protobuf:"bytes,2,opt,name=license_weight,json=licenseWeight,proto3,customtype=cosmossdk.io/math.Int" json:"license_weight"`
+	// validator_power is the sum of their validator power.
+	ValidatorPower cosmossdk_io_math.Int `protobuf:"bytes,3,opt,name=validator_power,json=validatorPower,proto3,customtype=cosmossdk.io/math.Int" json:"validator_power"`
+	// stake is the sum of their stake.
+	Stake cosmossdk_io_math.Int `protobuf:"bytes,4,opt,name=stake,proto3,customtype=cosmossdk.io/math.Int" json:"stake"`
+	// trusted is how many were trusted members.
+	Trusted uint64 `protobuf:"varint,5,opt,name=trusted,proto3" json:"trusted,omitempty"`
+}
+
+func (m *ChallengeSupportTotals) Reset()         { *m = ChallengeSupportTotals{} }
+func (m *ChallengeSupportTotals) String() string { return proto.CompactTextString(m) }
+func (*ChallengeSupportTotals) ProtoMessage()    {}
+func (*ChallengeSupportTotals) Descriptor() ([]byte, []int) {
+	return fileDescriptor_f398163341311520, []int{3}
+}
+func (m *ChallengeSupportTotals) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *ChallengeSupportTotals) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_ChallengeSupportTotals.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *ChallengeSupportTotals) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_ChallengeSupportTotals.Merge(m, src)
+}
+func (m *ChallengeSupportTotals) XXX_Size() int {
+	return m.Size()
+}
+func (m *ChallengeSupportTotals) XXX_DiscardUnknown() {
+	xxx_messageInfo_ChallengeSupportTotals.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_ChallengeSupportTotals proto.InternalMessageInfo
+
+func (m *ChallengeSupportTotals) GetSupporters() uint64 {
+	if m != nil {
+		return m.Supporters
+	}
+	return 0
+}
+
+func (m *ChallengeSupportTotals) GetTrusted() uint64 {
+	if m != nil {
+		return m.Trusted
+	}
+	return 0
+}
+
 func init() {
-	proto.RegisterEnum("distro.v2.ChallengeSubject", ChallengeSubject_name, ChallengeSubject_value)
 	proto.RegisterEnum("distro.v2.ChallengeStatus", ChallengeStatus_name, ChallengeStatus_value)
 	proto.RegisterType((*EvidenceEntry)(nil), "distro.v2.EvidenceEntry")
 	proto.RegisterType((*Challenge)(nil), "distro.v2.Challenge")
 	proto.RegisterType((*ChallengeSupport)(nil), "distro.v2.ChallengeSupport")
+	proto.RegisterType((*ChallengeSupportTotals)(nil), "distro.v2.ChallengeSupportTotals")
 }
 
 func init() { proto.RegisterFile("distro/v2/challenge.proto", fileDescriptor_f398163341311520) }
 
 var fileDescriptor_f398163341311520 = []byte{
-	// 1112 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xb4, 0x56, 0xcf, 0x6f, 0xe3, 0xc4,
-	0x17, 0xaf, 0x9b, 0xa4, 0x6d, 0x26, 0x49, 0xeb, 0xce, 0xb7, 0xed, 0x3a, 0xe9, 0x97, 0x34, 0x2d,
-	0x42, 0x84, 0xa2, 0xda, 0x6c, 0x10, 0xab, 0x15, 0x12, 0x87, 0xfc, 0x70, 0x37, 0x41, 0xdd, 0x24,
-	0x72, 0x1c, 0x10, 0x48, 0xc8, 0x72, 0xe2, 0x69, 0x32, 0x34, 0xf1, 0x44, 0x9e, 0x49, 0x96, 0xfc,
-	0x17, 0xfb, 0x3f, 0x70, 0x80, 0x23, 0x87, 0x3d, 0x73, 0x5e, 0x89, 0xcb, 0x6a, 0x4f, 0xc0, 0x61,
-	0x41, 0xed, 0x81, 0x7f, 0x03, 0x79, 0xc6, 0x76, 0xb3, 0x4d, 0x85, 0xd8, 0x02, 0x97, 0x28, 0xef,
-	0xbd, 0xcf, 0x7b, 0x9f, 0xe7, 0xcf, 0x7b, 0x9e, 0x31, 0xc8, 0x3a, 0x98, 0x32, 0x8f, 0x68, 0xb3,
-	0x92, 0xd6, 0x1f, 0xda, 0xa3, 0x11, 0x72, 0x07, 0x48, 0x9d, 0x78, 0x84, 0x11, 0x98, 0x14, 0x21,
-	0x75, 0x56, 0xca, 0x6d, 0xdb, 0x63, 0xec, 0x12, 0x8d, 0xff, 0x8a, 0x68, 0x2e, 0xdf, 0x27, 0x74,
-	0x4c, 0xa8, 0xd6, 0xb3, 0x29, 0xd2, 0x66, 0xf7, 0x7b, 0x88, 0xd9, 0xf7, 0xb5, 0x3e, 0xc1, 0x6e,
-	0x10, 0xcf, 0x8a, 0xb8, 0xc5, 0x2d, 0x4d, 0x18, 0x41, 0x68, 0x67, 0x40, 0x06, 0x44, 0xf8, 0xfd,
-	0x7f, 0x81, 0xf7, 0x60, 0x40, 0xc8, 0x60, 0x84, 0x34, 0x6e, 0xf5, 0xa6, 0xe7, 0x1a, 0xc3, 0x63,
-	0x44, 0x99, 0x3d, 0x9e, 0x08, 0xc0, 0xd1, 0xb7, 0x12, 0xc8, 0xe8, 0x33, 0xec, 0x20, 0xb7, 0x8f,
-	0x74, 0x97, 0x79, 0x73, 0xa8, 0x80, 0x75, 0x3a, 0x1d, 0x8f, 0x6d, 0x6f, 0xae, 0x48, 0x05, 0xa9,
-	0x98, 0x34, 0x42, 0x13, 0x1e, 0x82, 0x34, 0x0a, 0xa0, 0xd6, 0xd4, 0xc3, 0xca, 0x2a, 0x0f, 0xa7,
-	0x42, 0x5f, 0xd7, 0xc3, 0x70, 0x0f, 0xac, 0x0d, 0x11, 0x1e, 0x0c, 0x99, 0x12, 0x2b, 0x48, 0xc5,
-	0x98, 0x11, 0x58, 0xf0, 0x13, 0x10, 0xf7, 0x99, 0x95, 0x78, 0x41, 0x2a, 0xa6, 0x4a, 0x39, 0x55,
-	0xb4, 0xa5, 0x86, 0x6d, 0xa9, 0x66, 0xd8, 0x56, 0x25, 0xf3, 0xfc, 0xd5, 0xc1, 0xca, 0xd3, 0xdf,
-	0x0e, 0xa4, 0xef, 0xff, 0xf8, 0xe1, 0x58, 0x32, 0x78, 0xda, 0xd1, 0x77, 0x00, 0x24, 0xab, 0xa1,
-	0x92, 0x7e, 0x1f, 0x91, 0xac, 0x16, 0x76, 0x78, 0x9b, 0x71, 0x23, 0x15, 0xf9, 0x1a, 0x0e, 0x7c,
-	0x1f, 0x6c, 0x73, 0xa1, 0x71, 0x6f, 0xca, 0x30, 0x71, 0x2d, 0x36, 0x9f, 0xa0, 0xa0, 0x5f, 0x79,
-	0x31, 0x60, 0xce, 0x27, 0x08, 0xca, 0x20, 0xe6, 0xd8, 0x73, 0xde, 0x71, 0xc6, 0xf0, 0xff, 0xc2,
-	0x1d, 0x90, 0xf0, 0xc8, 0xd4, 0x75, 0x78, 0xbf, 0x19, 0x43, 0x18, 0xf0, 0x21, 0x00, 0x11, 0x87,
-	0xa7, 0x24, 0xfc, 0x6a, 0x15, 0xe5, 0xe5, 0xb3, 0x93, 0x9d, 0x60, 0x10, 0x65, 0xc7, 0xf1, 0x10,
-	0xa5, 0x1d, 0xe6, 0x61, 0x77, 0x60, 0x2c, 0x60, 0xe1, 0x47, 0xbe, 0xa6, 0xbd, 0xaf, 0x51, 0x9f,
-	0x29, 0x6b, 0x05, 0xa9, 0xb8, 0x59, 0xda, 0x57, 0xa3, 0x3d, 0x50, 0xa3, 0x07, 0xeb, 0x08, 0x88,
-	0x11, 0x62, 0xe1, 0xdb, 0x20, 0xe3, 0x60, 0x3a, 0x99, 0x32, 0xe4, 0x58, 0x1e, 0x21, 0x4c, 0x59,
-	0x2f, 0x48, 0xc5, 0xb4, 0x91, 0x0e, 0x9d, 0x06, 0x21, 0x0c, 0xbe, 0x07, 0x64, 0x7b, 0xc4, 0x90,
-	0xe7, 0xda, 0x0c, 0xcf, 0x90, 0xc0, 0x6d, 0x70, 0xdc, 0xd6, 0x82, 0x9f, 0x43, 0xb3, 0x60, 0x83,
-	0x79, 0x48, 0x0c, 0x2f, 0x29, 0x66, 0xeb, 0xdb, 0xfe, 0xe0, 0x3e, 0x06, 0x1b, 0xe1, 0x1c, 0x15,
-	0x50, 0x88, 0x15, 0x53, 0x25, 0x65, 0xa1, 0xc5, 0xd7, 0x36, 0xa4, 0x12, 0xf7, 0x47, 0x64, 0x44,
-	0x78, 0xf8, 0x10, 0xc4, 0x7b, 0xc4, 0x75, 0x94, 0x14, 0x1f, 0x6e, 0x56, 0x0d, 0xe4, 0xf0, 0x97,
-	0x58, 0x0d, 0x96, 0x58, 0xad, 0x12, 0xec, 0x56, 0x92, 0x7e, 0x62, 0x30, 0x57, 0x3f, 0x03, 0x96,
-	0xc0, 0x1a, 0x65, 0x36, 0x9b, 0x52, 0x25, 0xcd, 0x65, 0xc9, 0xdd, 0x2a, 0x0b, 0x47, 0x18, 0x01,
-	0xd2, 0x9f, 0xfe, 0x39, 0x1e, 0x21, 0xc7, 0x0a, 0x16, 0x2d, 0xc3, 0x17, 0x2d, 0xc5, 0x7d, 0x75,
-	0xb1, 0x6d, 0x75, 0x00, 0x04, 0x84, 0xef, 0xdc, 0xe6, 0x9b, 0xee, 0x5c, 0x92, 0x27, 0xfb, 0x61,
-	0xf8, 0x2e, 0xd8, 0xf2, 0xd0, 0x0c, 0xa3, 0x27, 0xd7, 0x7c, 0x5b, 0x9c, 0x6f, 0x33, 0x74, 0x07,
-	0x94, 0x4d, 0x90, 0x89, 0x80, 0x9c, 0x55, 0x7e, 0x53, 0xd6, 0x74, 0x98, 0x7f, 0x4d, 0x4c, 0xc9,
-	0x68, 0x76, 0x4d, 0xbc, 0x1d, 0x12, 0x0b, 0xf7, 0x22, 0x71, 0x00, 0xe4, 0xc4, 0xf0, 0x0e, 0xc4,
-	0x22, 0x9f, 0x13, 0x1f, 0x80, 0x54, 0x54, 0xaf, 0x37, 0x57, 0xfe, 0xc7, 0xd7, 0x04, 0x84, 0xae,
-	0xca, 0xdc, 0x5f, 0x4a, 0x6f, 0x3a, 0xc2, 0xee, 0xc0, 0xf2, 0x90, 0x4d, 0x89, 0xab, 0xec, 0x70,
-	0x48, 0x5a, 0x38, 0x0d, 0xee, 0x83, 0x5f, 0x81, 0x4d, 0x3a, 0xb2, 0xe9, 0xd0, 0x3a, 0xf7, 0xec,
-	0xbe, 0xff, 0xa2, 0x29, 0xbb, 0xfc, 0x75, 0x79, 0xe0, 0x53, 0xff, 0xfa, 0xea, 0x60, 0x5f, 0xec,
-	0x08, 0x75, 0x2e, 0x54, 0x4c, 0xb4, 0xb1, 0xcd, 0x86, 0xea, 0x19, 0x1a, 0xd8, 0xfd, 0x79, 0x0d,
-	0xf5, 0x5f, 0x3e, 0x3b, 0x01, 0xc1, 0x0a, 0xd5, 0x50, 0x5f, 0xf4, 0x98, 0xe1, 0xd5, 0x4e, 0x83,
-	0x62, 0x30, 0x0f, 0x00, 0x9d, 0x4e, 0x26, 0xc4, 0x63, 0xc8, 0xa3, 0xca, 0x1e, 0x7f, 0xff, 0x17,
-	0x3c, 0xb0, 0x0b, 0x32, 0x23, 0xdc, 0x47, 0x2e, 0x45, 0xd6, 0xd4, 0xc5, 0x8c, 0x2a, 0xf7, 0x38,
-	0xfb, 0x07, 0x01, 0xfb, 0xee, 0x32, 0x7b, 0xc3, 0x65, 0x0b, 0xbc, 0x0d, 0x97, 0x05, 0xda, 0x04,
-	0x65, 0xba, 0x7e, 0x15, 0xf8, 0x05, 0xd8, 0x9a, 0xd9, 0x23, 0xec, 0xd8, 0x8c, 0x78, 0xd6, 0x84,
-	0x3c, 0x41, 0x9e, 0xa2, 0xdc, 0xb1, 0xf0, 0x66, 0x54, 0xa8, 0xed, 0xd7, 0x81, 0xa7, 0x20, 0x41,
-	0x99, 0x7d, 0x81, 0x94, 0xec, 0x1d, 0x0b, 0x8a, 0xf4, 0xa3, 0x1f, 0x63, 0x40, 0x5e, 0x38, 0x50,
-	0xb8, 0x22, 0x7f, 0xe7, 0xc0, 0x7c, 0x00, 0x92, 0x91, 0x7e, 0xe2, 0xa0, 0xfc, 0x8b, 0xa3, 0xed,
-	0x1a, 0xba, 0xac, 0x74, 0xec, 0xbf, 0x52, 0x3a, 0xfe, 0x6f, 0x2b, 0x9d, 0xf8, 0x47, 0x4a, 0x2f,
-	0x5c, 0x75, 0x6b, 0xb7, 0x5e, 0x75, 0xeb, 0x77, 0xba, 0xea, 0x8e, 0x7f, 0x91, 0x5e, 0x1b, 0xa0,
-	0xb8, 0x08, 0x0e, 0xc1, 0x5b, 0xd5, 0x7a, 0xf9, 0xec, 0x4c, 0x6f, 0x3e, 0xd2, 0xad, 0x4e, 0xb7,
-	0xf2, 0xa9, 0x5e, 0x35, 0xad, 0x6e, 0xb3, 0xd3, 0xd6, 0xab, 0x8d, 0xd3, 0x86, 0x5e, 0x93, 0x57,
-	0x60, 0x0e, 0xec, 0x2d, 0x43, 0x8c, 0x56, 0xcb, 0x94, 0x25, 0xf8, 0x0e, 0x38, 0x5c, 0x8e, 0x75,
-	0x9a, 0xe5, 0x76, 0xa7, 0xde, 0x32, 0xad, 0xba, 0xde, 0x78, 0x54, 0x37, 0xe5, 0x55, 0x58, 0x00,
-	0xff, 0x5f, 0x86, 0x35, 0x9a, 0xed, 0xae, 0x69, 0xd5, 0xca, 0x66, 0x59, 0x8e, 0xdd, 0x8e, 0x68,
-	0x97, 0x8d, 0xf2, 0x63, 0xdd, 0xd4, 0x8d, 0x8e, 0x1c, 0x87, 0xfb, 0xe0, 0xde, 0x32, 0xa2, 0x65,
-	0xd6, 0x75, 0x43, 0x4e, 0x1c, 0xff, 0x24, 0x81, 0xad, 0x1b, 0xc7, 0xfa, 0x8d, 0x92, 0x66, 0xd9,
-	0xec, 0x76, 0x6e, 0x3c, 0x59, 0x16, 0xec, 0x2e, 0x21, 0x5a, 0x6d, 0xbd, 0x29, 0x4b, 0x37, 0x74,
-	0x09, 0x93, 0x6b, 0xba, 0x61, 0x19, 0xfa, 0x67, 0x0d, 0xfd, 0x73, 0x79, 0xf5, 0x46, 0x43, 0x01,
-	0xa4, 0x5d, 0xd7, 0xcf, 0x6a, 0x72, 0x0c, 0xe6, 0x41, 0x6e, 0x29, 0x58, 0x6b, 0x74, 0x1e, 0x37,
-	0x3a, 0x1d, 0xbd, 0xb6, 0xf4, 0x34, 0x22, 0x5e, 0x3d, 0x6b, 0xf9, 0xc1, 0x44, 0xa5, 0xf1, 0xfc,
-	0x32, 0x2f, 0xbd, 0xb8, 0xcc, 0x4b, 0xbf, 0x5f, 0xe6, 0xa5, 0xa7, 0x57, 0xf9, 0x95, 0x17, 0x57,
-	0xf9, 0x95, 0x9f, 0xaf, 0xf2, 0x2b, 0x5f, 0x6a, 0x03, 0xcc, 0x86, 0xd3, 0x9e, 0xda, 0x27, 0x63,
-	0xcd, 0x25, 0x0e, 0x1a, 0xd9, 0x3d, 0x7a, 0x42, 0x9d, 0x8b, 0xc8, 0xd0, 0xbe, 0xd1, 0x82, 0x4f,
-	0x44, 0xff, 0xc3, 0x84, 0xf6, 0xd6, 0xf8, 0x76, 0x7c, 0xf8, 0x67, 0x00, 0x00, 0x00, 0xff, 0xff,
-	0x26, 0x27, 0x2e, 0x02, 0x39, 0x0a, 0x00, 0x00,
+	// 985 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xac, 0x56, 0xcd, 0x6e, 0xdb, 0x46,
+	0x10, 0x36, 0x2d, 0xf9, 0x47, 0x2b, 0x4b, 0xa6, 0x17, 0x4e, 0x4a, 0x3b, 0x8d, 0xac, 0xb8, 0x28,
+	0x22, 0xa4, 0x30, 0xd9, 0xa8, 0x40, 0x90, 0x16, 0xe8, 0xc1, 0x92, 0xe8, 0x5a, 0x85, 0xe0, 0x18,
+	0x94, 0x5c, 0xa3, 0x05, 0x0a, 0x82, 0x22, 0xd7, 0xd4, 0xc2, 0x14, 0x57, 0xe0, 0x2e, 0xe5, 0xea,
+	0x01, 0x7a, 0xcf, 0x3b, 0xf4, 0xd2, 0x63, 0x0f, 0x79, 0x88, 0xa0, 0x87, 0x22, 0xc8, 0xa9, 0xe8,
+	0x21, 0x2d, 0xec, 0x43, 0xdf, 0xa0, 0xe7, 0x82, 0xbb, 0x4b, 0x4a, 0xb5, 0xdc, 0x9f, 0x18, 0xbd,
+	0x18, 0x9a, 0x6f, 0xbe, 0xd9, 0x6f, 0xf4, 0xcd, 0xec, 0x5a, 0x60, 0xcb, 0xc3, 0x94, 0x45, 0xc4,
+	0x18, 0xd7, 0x0d, 0x77, 0xe0, 0x04, 0x01, 0x0a, 0x7d, 0xa4, 0x8f, 0x22, 0xc2, 0x08, 0x2c, 0x88,
+	0x94, 0x3e, 0xae, 0x6f, 0x6f, 0x38, 0x43, 0x1c, 0x12, 0x83, 0xff, 0x15, 0xd9, 0xed, 0x8a, 0x4b,
+	0xe8, 0x90, 0x50, 0xa3, 0xef, 0x50, 0x64, 0x8c, 0x1f, 0xf7, 0x11, 0x73, 0x1e, 0x1b, 0x2e, 0xc1,
+	0xa1, 0xcc, 0x6f, 0x89, 0xbc, 0xcd, 0x23, 0x43, 0x04, 0x32, 0xb5, 0xe9, 0x13, 0x9f, 0x08, 0x3c,
+	0xf9, 0x24, 0xd1, 0x1d, 0x9f, 0x10, 0x3f, 0x40, 0x06, 0x8f, 0xfa, 0xf1, 0x99, 0xc1, 0xf0, 0x10,
+	0x51, 0xe6, 0x0c, 0x47, 0x82, 0xb0, 0xfb, 0x9d, 0x02, 0x4a, 0xe6, 0x18, 0x7b, 0x28, 0x74, 0x91,
+	0x19, 0xb2, 0x68, 0x02, 0x35, 0xb0, 0x42, 0xe3, 0xe1, 0xd0, 0x89, 0x26, 0x9a, 0x52, 0x55, 0x6a,
+	0x05, 0x2b, 0x0d, 0xe1, 0x03, 0xb0, 0x86, 0x24, 0xd5, 0x8e, 0x23, 0xac, 0x2d, 0xf2, 0x74, 0x31,
+	0xc5, 0x4e, 0x22, 0x0c, 0xef, 0x82, 0xe5, 0x01, 0xc2, 0xfe, 0x80, 0x69, 0xb9, 0xaa, 0x52, 0xcb,
+	0x59, 0x32, 0x82, 0x9f, 0x82, 0x7c, 0xa2, 0xac, 0xe5, 0xab, 0x4a, 0xad, 0x58, 0xdf, 0xd6, 0x45,
+	0x5b, 0x7a, 0xda, 0x96, 0xde, 0x4b, 0xdb, 0x6a, 0x94, 0x5e, 0xbe, 0xd9, 0x59, 0x78, 0xfe, 0xeb,
+	0x8e, 0xf2, 0xfd, 0xef, 0x3f, 0x3c, 0x52, 0x2c, 0x5e, 0xb6, 0xfb, 0xed, 0x0a, 0x28, 0x34, 0x53,
+	0x27, 0x93, 0x3e, 0x32, 0x5b, 0x6d, 0xec, 0xf1, 0x36, 0xf3, 0x56, 0x31, 0xc3, 0xda, 0x1e, 0xfc,
+	0x00, 0x6c, 0x70, 0xa3, 0x71, 0x3f, 0x66, 0x98, 0x84, 0x36, 0x9b, 0x8c, 0x90, 0xec, 0x57, 0x9d,
+	0x4d, 0xf4, 0x26, 0x23, 0x04, 0x55, 0x90, 0xf3, 0x9c, 0x09, 0xef, 0xb8, 0x64, 0x25, 0x1f, 0xe1,
+	0x26, 0x58, 0x8a, 0x48, 0x1c, 0x7a, 0xbc, 0xdf, 0x92, 0x25, 0x02, 0xf8, 0x14, 0x80, 0x4c, 0x23,
+	0xd2, 0x96, 0x92, 0xd3, 0x1a, 0xda, 0xeb, 0x17, 0x7b, 0x9b, 0x72, 0x10, 0xfb, 0x9e, 0x17, 0x21,
+	0x4a, 0xbb, 0x2c, 0xc2, 0xa1, 0x6f, 0xcd, 0x70, 0xe1, 0x27, 0x60, 0x35, 0x75, 0x49, 0x5b, 0xae,
+	0xe6, 0x6a, 0xc5, 0xba, 0xa6, 0x67, 0x8b, 0xa0, 0xff, 0xc5, 0xff, 0x46, 0x3e, 0x31, 0xc0, 0xca,
+	0xf8, 0xf0, 0x29, 0xc8, 0xf7, 0x49, 0xe8, 0x69, 0x2b, 0xdc, 0xba, 0x2d, 0x5d, 0x8a, 0x25, 0x2b,
+	0xa2, 0xcb, 0x15, 0xd1, 0x9b, 0x04, 0x87, 0x8d, 0x42, 0x52, 0x28, 0x5d, 0x4b, 0x2a, 0x60, 0x1d,
+	0x2c, 0x53, 0xe6, 0xb0, 0x98, 0x6a, 0xab, 0x55, 0xa5, 0x56, 0xae, 0x6f, 0xcf, 0x68, 0x66, 0x6e,
+	0x76, 0x39, 0xc3, 0x92, 0xcc, 0xc4, 0xdb, 0x33, 0x1c, 0x20, 0xcf, 0x96, 0x63, 0x2c, 0xf0, 0x31,
+	0x16, 0x39, 0x76, 0x28, 0x66, 0x79, 0x08, 0x80, 0xa0, 0xf0, 0x89, 0x82, 0xb7, 0x9d, 0x68, 0x81,
+	0x17, 0x27, 0x69, 0xf8, 0x10, 0xac, 0x47, 0x68, 0x8c, 0xd1, 0xc5, 0x54, 0xaf, 0xc8, 0xf5, 0xca,
+	0x29, 0x2c, 0x25, 0x8f, 0x40, 0x29, 0x23, 0x72, 0xd5, 0xb5, 0xb7, 0x55, 0x5d, 0x4b, 0xeb, 0xa7,
+	0xc2, 0x94, 0x04, 0xe3, 0xa9, 0x70, 0x29, 0x15, 0x16, 0xf0, 0xac, 0xb0, 0x24, 0x72, 0xe1, 0xf2,
+	0x2d, 0x84, 0x45, 0x3d, 0x17, 0xfe, 0x18, 0x14, 0xb3, 0xf3, 0xfa, 0x13, 0x6d, 0xfd, 0xdf, 0x76,
+	0x28, 0x25, 0x37, 0x26, 0xf0, 0x3d, 0x50, 0x8a, 0xe2, 0x00, 0x87, 0xbe, 0x1d, 0x21, 0x87, 0x92,
+	0x50, 0x53, 0xf9, 0x3a, 0xaf, 0x09, 0xd0, 0xe2, 0x18, 0xfc, 0x1a, 0x94, 0x69, 0xe0, 0xd0, 0x81,
+	0x7d, 0x16, 0x39, 0x6e, 0xb2, 0xe0, 0xda, 0x06, 0x97, 0x78, 0x92, 0x34, 0xf5, 0xcb, 0x9b, 0x9d,
+	0x7b, 0x42, 0x86, 0x7a, 0xe7, 0x3a, 0x26, 0xc6, 0xd0, 0x61, 0x03, 0xbd, 0x83, 0x7c, 0xc7, 0x9d,
+	0xb4, 0x90, 0xfb, 0xfa, 0xc5, 0x1e, 0x90, 0x5d, 0xb4, 0x90, 0x2b, 0xba, 0x2f, 0xf1, 0xd3, 0x0e,
+	0xe4, 0x61, 0xbb, 0x7f, 0x2c, 0x02, 0x75, 0xba, 0x39, 0xf1, 0x68, 0x44, 0x22, 0xf6, 0x5f, 0xae,
+	0xe3, 0x13, 0x50, 0xa0, 0x82, 0x8d, 0x22, 0x71, 0x0d, 0xff, 0xe1, 0x4b, 0x4f, 0xa9, 0xf0, 0x7d,
+	0x50, 0x0e, 0xb0, 0x8b, 0x42, 0x8a, 0xec, 0x8b, 0xe9, 0xb3, 0x92, 0xb7, 0x4a, 0x12, 0x3d, 0x15,
+	0x53, 0x7a, 0x08, 0xd6, 0xc7, 0x4e, 0x80, 0x3d, 0x87, 0x91, 0xc8, 0x1e, 0x91, 0x0b, 0x14, 0xf1,
+	0x8b, 0x9b, 0xb3, 0xca, 0x19, 0x7c, 0x9c, 0xa0, 0xf0, 0x00, 0x2c, 0x51, 0xe6, 0x9c, 0x23, 0x79,
+	0x79, 0x3f, 0x94, 0xae, 0xdc, 0x99, 0x77, 0xa5, 0x1d, 0xb2, 0x19, 0x3f, 0xda, 0x21, 0x13, 0x7e,
+	0x88, 0xf2, 0xe4, 0x8d, 0x64, 0x51, 0x4c, 0x19, 0xf2, 0xb4, 0xe5, 0xaa, 0x52, 0x5b, 0xb5, 0xd2,
+	0x70, 0xe6, 0x01, 0x5c, 0xb9, 0xf1, 0x01, 0x5c, 0xbd, 0xdd, 0x03, 0xf8, 0xd3, 0x22, 0xb8, 0x7b,
+	0xdd, 0xf8, 0x1e, 0x61, 0x4e, 0x40, 0x61, 0x05, 0x80, 0xcc, 0x30, 0x2a, 0xcd, 0x9f, 0x41, 0xe0,
+	0xe9, 0x9c, 0x87, 0x8b, 0xb7, 0xfc, 0xf2, 0xd7, 0x5c, 0xff, 0x72, 0xde, 0xf5, 0xdc, 0x2d, 0x4f,
+	0xfe, 0xdb, 0x39, 0xe5, 0xff, 0xb7, 0x39, 0x2d, 0x71, 0x63, 0xd2, 0xf0, 0xd1, 0x8f, 0x0a, 0x58,
+	0xbf, 0xf6, 0x06, 0xc2, 0x2a, 0x78, 0xb7, 0x79, 0xb8, 0xdf, 0xe9, 0x98, 0x47, 0x9f, 0x99, 0x76,
+	0xb7, 0xb7, 0xdf, 0x3b, 0xe9, 0xda, 0x27, 0x47, 0xdd, 0x63, 0xb3, 0xd9, 0x3e, 0x68, 0x9b, 0x2d,
+	0x75, 0x01, 0x6e, 0x81, 0x3b, 0x73, 0x8c, 0x67, 0xc7, 0xe6, 0x91, 0xaa, 0xc0, 0x07, 0xe0, 0xfe,
+	0x0d, 0xc5, 0x2d, 0xd3, 0xb2, 0x2d, 0xf3, 0x8b, 0xb6, 0x79, 0xaa, 0x2e, 0xc2, 0x7b, 0xe0, 0x9d,
+	0x79, 0xca, 0xf1, 0xa1, 0xd9, 0x69, 0xa9, 0x39, 0x78, 0x1f, 0x6c, 0xcd, 0x25, 0x2d, 0xf3, 0x73,
+	0xb3, 0xd9, 0x33, 0x5b, 0x6a, 0xfe, 0xc6, 0xda, 0x66, 0xe7, 0x59, 0xd7, 0x6c, 0xa9, 0x4b, 0x8d,
+	0xf6, 0xcb, 0xcb, 0x8a, 0xf2, 0xea, 0xb2, 0xa2, 0xfc, 0x76, 0x59, 0x51, 0x9e, 0x5f, 0x55, 0x16,
+	0x5e, 0x5d, 0x55, 0x16, 0x7e, 0xbe, 0xaa, 0x2c, 0x7c, 0x65, 0xf8, 0x98, 0x0d, 0xe2, 0xbe, 0xee,
+	0x92, 0xa1, 0x11, 0x12, 0x0f, 0x05, 0x4e, 0x9f, 0xee, 0x51, 0xef, 0x3c, 0x0b, 0x8c, 0x6f, 0x0c,
+	0xf9, 0x63, 0x25, 0xf9, 0x17, 0x49, 0xfb, 0xcb, 0x7c, 0x23, 0x3f, 0xfa, 0x33, 0x00, 0x00, 0xff,
+	0xff, 0x3a, 0x2e, 0x0a, 0xc7, 0xc3, 0x08, 0x00, 0x00,
 }
 
 func (m *EvidenceEntry) Marshal() (dAtA []byte, err error) {
@@ -663,49 +664,6 @@ func (m *Challenge) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	var l int
 	_ = l
 	{
-		size := m.Stake.Size()
-		i -= size
-		if _, err := m.Stake.MarshalTo(dAtA[i:]); err != nil {
-			return 0, err
-		}
-		i = encodeVarintChallenge(dAtA, i, uint64(size))
-	}
-	i--
-	dAtA[i] = 0x1
-	i--
-	dAtA[i] = 0xca
-	{
-		size := m.ValidatorPower.Size()
-		i -= size
-		if _, err := m.ValidatorPower.MarshalTo(dAtA[i:]); err != nil {
-			return 0, err
-		}
-		i = encodeVarintChallenge(dAtA, i, uint64(size))
-	}
-	i--
-	dAtA[i] = 0x1
-	i--
-	dAtA[i] = 0xc2
-	{
-		size := m.LicenseUnits.Size()
-		i -= size
-		if _, err := m.LicenseUnits.MarshalTo(dAtA[i:]); err != nil {
-			return 0, err
-		}
-		i = encodeVarintChallenge(dAtA, i, uint64(size))
-	}
-	i--
-	dAtA[i] = 0x1
-	i--
-	dAtA[i] = 0xba
-	if m.Supporters != 0 {
-		i = encodeVarintChallenge(dAtA, i, uint64(m.Supporters))
-		i--
-		dAtA[i] = 0x1
-		i--
-		dAtA[i] = 0xb0
-	}
-	{
 		size := m.SlashFraction.Size()
 		i -= size
 		if _, err := m.SlashFraction.MarshalTo(dAtA[i:]); err != nil {
@@ -716,7 +674,7 @@ func (m *Challenge) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i--
 	dAtA[i] = 0x1
 	i--
-	dAtA[i] = 0xaa
+	dAtA[i] = 0x8a
 	if len(m.RulingReason) > 0 {
 		i -= len(m.RulingReason)
 		copy(dAtA[i:], m.RulingReason)
@@ -724,16 +682,14 @@ func (m *Challenge) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x1
 		i--
-		dAtA[i] = 0xa2
+		dAtA[i] = 0x82
 	}
 	if len(m.ResolvedBy) > 0 {
 		i -= len(m.ResolvedBy)
 		copy(dAtA[i:], m.ResolvedBy)
 		i = encodeVarintChallenge(dAtA, i, uint64(len(m.ResolvedBy)))
 		i--
-		dAtA[i] = 0x1
-		i--
-		dAtA[i] = 0x9a
+		dAtA[i] = 0x7a
 	}
 	n2, err2 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.ResolvedTime, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.ResolvedTime):])
 	if err2 != nil {
@@ -742,15 +698,11 @@ func (m *Challenge) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i -= n2
 	i = encodeVarintChallenge(dAtA, i, uint64(n2))
 	i--
-	dAtA[i] = 0x1
-	i--
-	dAtA[i] = 0x92
+	dAtA[i] = 0x72
 	if m.ResolvedHeight != 0 {
 		i = encodeVarintChallenge(dAtA, i, uint64(m.ResolvedHeight))
 		i--
-		dAtA[i] = 0x1
-		i--
-		dAtA[i] = 0x88
+		dAtA[i] = 0x68
 	}
 	n3, err3 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.ReviewedTime, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.ReviewedTime):])
 	if err3 != nil {
@@ -759,13 +711,11 @@ func (m *Challenge) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i -= n3
 	i = encodeVarintChallenge(dAtA, i, uint64(n3))
 	i--
-	dAtA[i] = 0x1
-	i--
-	dAtA[i] = 0x82
+	dAtA[i] = 0x62
 	if m.ReviewedHeight != 0 {
 		i = encodeVarintChallenge(dAtA, i, uint64(m.ReviewedHeight))
 		i--
-		dAtA[i] = 0x78
+		dAtA[i] = 0x58
 	}
 	n4, err4 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.FiledTime, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.FiledTime):])
 	if err4 != nil {
@@ -774,16 +724,16 @@ func (m *Challenge) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i -= n4
 	i = encodeVarintChallenge(dAtA, i, uint64(n4))
 	i--
-	dAtA[i] = 0x72
+	dAtA[i] = 0x52
 	if m.FiledHeight != 0 {
 		i = encodeVarintChallenge(dAtA, i, uint64(m.FiledHeight))
 		i--
-		dAtA[i] = 0x68
+		dAtA[i] = 0x48
 	}
 	if m.Status != 0 {
 		i = encodeVarintChallenge(dAtA, i, uint64(m.Status))
 		i--
-		dAtA[i] = 0x60
+		dAtA[i] = 0x40
 	}
 	{
 		size, err := m.Bond.MarshalToSizedBuffer(dAtA[:i])
@@ -794,7 +744,7 @@ func (m *Challenge) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i = encodeVarintChallenge(dAtA, i, uint64(size))
 	}
 	i--
-	dAtA[i] = 0x5a
+	dAtA[i] = 0x3a
 	if len(m.Evidence) > 0 {
 		for iNdEx := len(m.Evidence) - 1; iNdEx >= 0; iNdEx-- {
 			{
@@ -806,34 +756,8 @@ func (m *Challenge) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 				i = encodeVarintChallenge(dAtA, i, uint64(size))
 			}
 			i--
-			dAtA[i] = 0x52
+			dAtA[i] = 0x32
 		}
-	}
-	if len(m.TreeUri) > 0 {
-		i -= len(m.TreeUri)
-		copy(dAtA[i:], m.TreeUri)
-		i = encodeVarintChallenge(dAtA, i, uint64(len(m.TreeUri)))
-		i--
-		dAtA[i] = 0x4a
-	}
-	if len(m.AlternativeRoot) > 0 {
-		i -= len(m.AlternativeRoot)
-		copy(dAtA[i:], m.AlternativeRoot)
-		i = encodeVarintChallenge(dAtA, i, uint64(len(m.AlternativeRoot)))
-		i--
-		dAtA[i] = 0x42
-	}
-	if len(m.DisputedRoot) > 0 {
-		i -= len(m.DisputedRoot)
-		copy(dAtA[i:], m.DisputedRoot)
-		i = encodeVarintChallenge(dAtA, i, uint64(len(m.DisputedRoot)))
-		i--
-		dAtA[i] = 0x3a
-	}
-	if m.Subject != 0 {
-		i = encodeVarintChallenge(dAtA, i, uint64(m.Subject))
-		i--
-		dAtA[i] = 0x30
 	}
 	if len(m.Challenger) > 0 {
 		i -= len(m.Challenger)
@@ -894,9 +818,19 @@ func (m *ChallengeSupport) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i -= n6
 	i = encodeVarintChallenge(dAtA, i, uint64(n6))
 	i--
-	dAtA[i] = 0x3a
+	dAtA[i] = 0x42
 	if m.Height != 0 {
 		i = encodeVarintChallenge(dAtA, i, uint64(m.Height))
+		i--
+		dAtA[i] = 0x38
+	}
+	if m.Trusted {
+		i--
+		if m.Trusted {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
 		i--
 		dAtA[i] = 0x30
 	}
@@ -910,26 +844,16 @@ func (m *ChallengeSupport) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	}
 	i--
 	dAtA[i] = 0x2a
-	{
-		size := m.ValidatorPower.Size()
-		i -= size
-		if _, err := m.ValidatorPower.MarshalTo(dAtA[i:]); err != nil {
-			return 0, err
-		}
-		i = encodeVarintChallenge(dAtA, i, uint64(size))
+	if m.ValidatorPower != 0 {
+		i = encodeVarintChallenge(dAtA, i, uint64(m.ValidatorPower))
+		i--
+		dAtA[i] = 0x20
 	}
-	i--
-	dAtA[i] = 0x22
-	{
-		size := m.LicenseUnits.Size()
-		i -= size
-		if _, err := m.LicenseUnits.MarshalTo(dAtA[i:]); err != nil {
-			return 0, err
-		}
-		i = encodeVarintChallenge(dAtA, i, uint64(size))
+	if m.LicenseWeight != 0 {
+		i = encodeVarintChallenge(dAtA, i, uint64(m.LicenseWeight))
+		i--
+		dAtA[i] = 0x18
 	}
-	i--
-	dAtA[i] = 0x1a
 	if len(m.Supporter) > 0 {
 		i -= len(m.Supporter)
 		copy(dAtA[i:], m.Supporter)
@@ -939,6 +863,69 @@ func (m *ChallengeSupport) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	}
 	if m.ChallengeId != 0 {
 		i = encodeVarintChallenge(dAtA, i, uint64(m.ChallengeId))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *ChallengeSupportTotals) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *ChallengeSupportTotals) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *ChallengeSupportTotals) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Trusted != 0 {
+		i = encodeVarintChallenge(dAtA, i, uint64(m.Trusted))
+		i--
+		dAtA[i] = 0x28
+	}
+	{
+		size := m.Stake.Size()
+		i -= size
+		if _, err := m.Stake.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintChallenge(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x22
+	{
+		size := m.ValidatorPower.Size()
+		i -= size
+		if _, err := m.ValidatorPower.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintChallenge(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x1a
+	{
+		size := m.LicenseWeight.Size()
+		i -= size
+		if _, err := m.LicenseWeight.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintChallenge(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x12
+	if m.Supporters != 0 {
+		i = encodeVarintChallenge(dAtA, i, uint64(m.Supporters))
 		i--
 		dAtA[i] = 0x8
 	}
@@ -1001,21 +988,6 @@ func (m *Challenge) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovChallenge(uint64(l))
 	}
-	if m.Subject != 0 {
-		n += 1 + sovChallenge(uint64(m.Subject))
-	}
-	l = len(m.DisputedRoot)
-	if l > 0 {
-		n += 1 + l + sovChallenge(uint64(l))
-	}
-	l = len(m.AlternativeRoot)
-	if l > 0 {
-		n += 1 + l + sovChallenge(uint64(l))
-	}
-	l = len(m.TreeUri)
-	if l > 0 {
-		n += 1 + l + sovChallenge(uint64(l))
-	}
 	if len(m.Evidence) > 0 {
 		for _, e := range m.Evidence {
 			l = e.Size()
@@ -1036,30 +1008,21 @@ func (m *Challenge) Size() (n int) {
 		n += 1 + sovChallenge(uint64(m.ReviewedHeight))
 	}
 	l = github_com_cosmos_gogoproto_types.SizeOfStdTime(m.ReviewedTime)
-	n += 2 + l + sovChallenge(uint64(l))
+	n += 1 + l + sovChallenge(uint64(l))
 	if m.ResolvedHeight != 0 {
-		n += 2 + sovChallenge(uint64(m.ResolvedHeight))
+		n += 1 + sovChallenge(uint64(m.ResolvedHeight))
 	}
 	l = github_com_cosmos_gogoproto_types.SizeOfStdTime(m.ResolvedTime)
-	n += 2 + l + sovChallenge(uint64(l))
+	n += 1 + l + sovChallenge(uint64(l))
 	l = len(m.ResolvedBy)
 	if l > 0 {
-		n += 2 + l + sovChallenge(uint64(l))
+		n += 1 + l + sovChallenge(uint64(l))
 	}
 	l = len(m.RulingReason)
 	if l > 0 {
 		n += 2 + l + sovChallenge(uint64(l))
 	}
 	l = m.SlashFraction.Size()
-	n += 2 + l + sovChallenge(uint64(l))
-	if m.Supporters != 0 {
-		n += 2 + sovChallenge(uint64(m.Supporters))
-	}
-	l = m.LicenseUnits.Size()
-	n += 2 + l + sovChallenge(uint64(l))
-	l = m.ValidatorPower.Size()
-	n += 2 + l + sovChallenge(uint64(l))
-	l = m.Stake.Size()
 	n += 2 + l + sovChallenge(uint64(l))
 	return n
 }
@@ -1077,17 +1040,43 @@ func (m *ChallengeSupport) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovChallenge(uint64(l))
 	}
-	l = m.LicenseUnits.Size()
-	n += 1 + l + sovChallenge(uint64(l))
-	l = m.ValidatorPower.Size()
-	n += 1 + l + sovChallenge(uint64(l))
+	if m.LicenseWeight != 0 {
+		n += 1 + sovChallenge(uint64(m.LicenseWeight))
+	}
+	if m.ValidatorPower != 0 {
+		n += 1 + sovChallenge(uint64(m.ValidatorPower))
+	}
 	l = m.Stake.Size()
 	n += 1 + l + sovChallenge(uint64(l))
+	if m.Trusted {
+		n += 2
+	}
 	if m.Height != 0 {
 		n += 1 + sovChallenge(uint64(m.Height))
 	}
 	l = github_com_cosmos_gogoproto_types.SizeOfStdTime(m.Time)
 	n += 1 + l + sovChallenge(uint64(l))
+	return n
+}
+
+func (m *ChallengeSupportTotals) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Supporters != 0 {
+		n += 1 + sovChallenge(uint64(m.Supporters))
+	}
+	l = m.LicenseWeight.Size()
+	n += 1 + l + sovChallenge(uint64(l))
+	l = m.ValidatorPower.Size()
+	n += 1 + l + sovChallenge(uint64(l))
+	l = m.Stake.Size()
+	n += 1 + l + sovChallenge(uint64(l))
+	if m.Trusted != 0 {
+		n += 1 + sovChallenge(uint64(m.Trusted))
+	}
 	return n
 }
 
@@ -1414,125 +1403,6 @@ func (m *Challenge) Unmarshal(dAtA []byte) error {
 			m.Challenger = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 6:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Subject", wireType)
-			}
-			m.Subject = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowChallenge
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.Subject |= ChallengeSubject(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		case 7:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field DisputedRoot", wireType)
-			}
-			var byteLen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowChallenge
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				byteLen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if byteLen < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			postIndex := iNdEx + byteLen
-			if postIndex < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.DisputedRoot = append(m.DisputedRoot[:0], dAtA[iNdEx:postIndex]...)
-			if m.DisputedRoot == nil {
-				m.DisputedRoot = []byte{}
-			}
-			iNdEx = postIndex
-		case 8:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field AlternativeRoot", wireType)
-			}
-			var byteLen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowChallenge
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				byteLen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if byteLen < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			postIndex := iNdEx + byteLen
-			if postIndex < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.AlternativeRoot = append(m.AlternativeRoot[:0], dAtA[iNdEx:postIndex]...)
-			if m.AlternativeRoot == nil {
-				m.AlternativeRoot = []byte{}
-			}
-			iNdEx = postIndex
-		case 9:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field TreeUri", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowChallenge
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.TreeUri = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 10:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Evidence", wireType)
 			}
@@ -1566,7 +1436,7 @@ func (m *Challenge) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
-		case 11:
+		case 7:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Bond", wireType)
 			}
@@ -1599,7 +1469,7 @@ func (m *Challenge) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
-		case 12:
+		case 8:
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Status", wireType)
 			}
@@ -1618,7 +1488,7 @@ func (m *Challenge) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
-		case 13:
+		case 9:
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field FiledHeight", wireType)
 			}
@@ -1637,7 +1507,7 @@ func (m *Challenge) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
-		case 14:
+		case 10:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field FiledTime", wireType)
 			}
@@ -1670,7 +1540,7 @@ func (m *Challenge) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
-		case 15:
+		case 11:
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field ReviewedHeight", wireType)
 			}
@@ -1689,7 +1559,7 @@ func (m *Challenge) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
-		case 16:
+		case 12:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field ReviewedTime", wireType)
 			}
@@ -1722,7 +1592,7 @@ func (m *Challenge) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
-		case 17:
+		case 13:
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field ResolvedHeight", wireType)
 			}
@@ -1741,7 +1611,7 @@ func (m *Challenge) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
-		case 18:
+		case 14:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field ResolvedTime", wireType)
 			}
@@ -1774,7 +1644,7 @@ func (m *Challenge) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
-		case 19:
+		case 15:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field ResolvedBy", wireType)
 			}
@@ -1806,7 +1676,7 @@ func (m *Challenge) Unmarshal(dAtA []byte) error {
 			}
 			m.ResolvedBy = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 20:
+		case 16:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field RulingReason", wireType)
 			}
@@ -1838,7 +1708,7 @@ func (m *Challenge) Unmarshal(dAtA []byte) error {
 			}
 			m.RulingReason = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 21:
+		case 17:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field SlashFraction", wireType)
 			}
@@ -1869,127 +1739,6 @@ func (m *Challenge) Unmarshal(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if err := m.SlashFraction.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		case 22:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Supporters", wireType)
-			}
-			m.Supporters = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowChallenge
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.Supporters |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		case 23:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field LicenseUnits", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowChallenge
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if err := m.LicenseUnits.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		case 24:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ValidatorPower", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowChallenge
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if err := m.ValidatorPower.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		case 25:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Stake", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowChallenge
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if err := m.Stake.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -2095,10 +1844,10 @@ func (m *ChallengeSupport) Unmarshal(dAtA []byte) error {
 			m.Supporter = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 3:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field LicenseUnits", wireType)
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field LicenseWeight", wireType)
 			}
-			var stringLen uint64
+			m.LicenseWeight = 0
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return ErrIntOverflowChallenge
@@ -2108,31 +1857,16 @@ func (m *ChallengeSupport) Unmarshal(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
+				m.LicenseWeight |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if err := m.LicenseUnits.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
 		case 4:
-			if wireType != 2 {
+			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field ValidatorPower", wireType)
 			}
-			var stringLen uint64
+			m.ValidatorPower = 0
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return ErrIntOverflowChallenge
@@ -2142,26 +1876,11 @@ func (m *ChallengeSupport) Unmarshal(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
+				m.ValidatorPower |= int64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthChallenge
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if err := m.ValidatorPower.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
 		case 5:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Stake", wireType)
@@ -2198,6 +1917,26 @@ func (m *ChallengeSupport) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 6:
 			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Trusted", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowChallenge
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.Trusted = bool(v != 0)
+		case 7:
+			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Height", wireType)
 			}
 			m.Height = 0
@@ -2215,7 +1954,7 @@ func (m *ChallengeSupport) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
-		case 7:
+		case 8:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Time", wireType)
 			}
@@ -2248,6 +1987,196 @@ func (m *ChallengeSupport) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipChallenge(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthChallenge
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *ChallengeSupportTotals) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowChallenge
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: ChallengeSupportTotals: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: ChallengeSupportTotals: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Supporters", wireType)
+			}
+			m.Supporters = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowChallenge
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Supporters |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field LicenseWeight", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowChallenge
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthChallenge
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthChallenge
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.LicenseWeight.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ValidatorPower", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowChallenge
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthChallenge
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthChallenge
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.ValidatorPower.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Stake", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowChallenge
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthChallenge
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthChallenge
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Stake.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 5:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Trusted", wireType)
+			}
+			m.Trusted = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowChallenge
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Trusted |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := skipChallenge(dAtA[iNdEx:])
