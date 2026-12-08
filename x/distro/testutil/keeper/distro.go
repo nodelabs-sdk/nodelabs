@@ -109,6 +109,12 @@ func (f *Fixture) SetCommunityPool(present bool) {
 	f.Keeper = f.build()
 }
 
+// KVStore is the module's raw store under ctx, for tests that write or read
+// keys the keeper's collections do not name.
+func (f *Fixture) KVStore(ctx sdk.Context) storetypes.KVStore {
+	return ctx.KVStore(f.key)
+}
+
 func (f *Fixture) build() keeper.Keeper {
 	bonds := types.BondKeepers{Bank: f.Bank, Account: f.Accounts}
 	if f.Pool != nil {

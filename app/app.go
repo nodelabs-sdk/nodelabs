@@ -833,11 +833,12 @@ var beginBlockerOrder = []string{
 }
 
 // moduleAccountPermissions are the module account permissions: Cosmos EVM's,
-// and the distro module's Minter (rewards are minted on claim) and Burner
-// (a slashed challenge bond may be burned).
+// and the distro module's from its exported list: Minter (rewards are minted
+// on claim) and, since this app lets a slashed challenge bond be burned,
+// Burner.
 func moduleAccountPermissions() map[string][]string {
 	perms := evmconfig.GetMaccPerms()
-	perms[distrotypes.ModuleName] = []string{authtypes.Minter, authtypes.Burner}
+	perms[distrotypes.ModuleName] = distrotypes.ModuleAccountPermissions(true)
 	return perms
 }
 

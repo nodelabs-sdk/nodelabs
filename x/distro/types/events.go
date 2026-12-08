@@ -47,6 +47,11 @@ const (
 	// EventTypeSnapshotSeeded is EventSnapshotSeeded: a past date's snapshot
 	// is seeded by genesis or by an upgrade handler (SeedSnapshots, D-135).
 	EventTypeSnapshotSeeded = "snapshot_seeded"
+	// EventTypeSnapshotCorrected is EventSnapshotCorrected, which the
+	// Technical reference does not list: an upgrade handler rewrote a date's
+	// snapshot height (Keeper.CorrectSnapshot, plan P-10), with the new
+	// height and the one it replaced, previous_snapshot_height.
+	EventTypeSnapshotCorrected = "snapshot_corrected"
 	// EventTypeDistributionCreated is EventDistributionCreated, a block-level
 	// event: a new distribution, WAITING at round 0, with its allocation.
 	EventTypeDistributionCreated = "distribution_created"
@@ -222,6 +227,9 @@ const (
 	AttributeKeyDay = "day"
 	// AttributeKeySnapshotHeight is a snapshot's height.
 	AttributeKeySnapshotHeight = "snapshot_height"
+	// AttributeKeyPreviousSnapshotHeight is the height a correction
+	// replaced.
+	AttributeKeyPreviousSnapshotHeight = "previous_snapshot_height"
 	// AttributeKeyRound, AttributeKeyStatus, AttributeKeyNextTallyTime and
 	// AttributeKeyAllocation describe a distribution. Every event about a
 	// distribution carries its type, day and round.

@@ -167,7 +167,7 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 		groups = append(groups, e.group)
 	}
 	states := map[string]*types.DistributionTypeState{}
-	versions := map[uint32]bool{}
+	versions := map[uint32]struct{}{}
 	for _, g := range groups {
 		if err := k.claimDistribution(ctx, g, states, versions); err != nil {
 			return nil, err
@@ -346,9 +346,10 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 
 // claimDistribution makes a distribution group's checks (step 2), reading
 // the distribution, its current round record, its type's state the first
-// time the type is seen (states) and its algorithm version the first time
-// it is seen (versions).
-func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, states map[string]*types.DistributionTypeState, versions map[uint32]bool) error {
+// time the type is seen (states) and its algorithm version until it is
+// found supported (versions holds the supported versions already read; an
+// unsupported version fails the whole claim, so it is never read twice).
+func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, states map[string]*types.DistributionTypeState, versions map[uint32]struct{}) error {
 	typ, day := g.key.K1(), g.key.K2()
 	where := claimWhere(g.key)
 	d, err := k.getDistribution(ctx, typ, day)
@@ -393,7 +394,7 @@ func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, states
 		return types.ErrApprovedRootMismatch.Wrapf("%s: its summary and rewards roots do not join to round %d's approved root", where, d.Round)
 	}
 	v := d.Summary.AlgorithmVersion
-	if ok, seen := versions[v]; !seen {
+	if _, seen := versions[v]; !seen {
 		av, err := k.AlgorithmVersions.Get(ctx, v)
 		switch {
 		case errors.Is(err, collections.ErrNotFound):
@@ -401,12 +402,10 @@ func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, states
 		case err != nil:
 			return err
 		}
-		versions[v] = merkle.IsSupportedFormat(av.FormatVersion)
-		if !versions[v] {
+		if !merkle.IsSupportedFormat(av.FormatVersion) {
 			return types.ErrUnsupportedFormatVersion.Wrapf("%s: version %d names tree format version %d", where, v, av.FormatVersion)
 		}
-	} else if !ok {
-		return types.ErrUnsupportedFormatVersion.Wrapf("%s: version %d", where, v)
+		versions[v] = struct{}{}
 	}
 	r := d.Summary.RewardCount
 	for _, e := range g.entries {

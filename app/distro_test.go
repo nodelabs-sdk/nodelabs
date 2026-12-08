@@ -33,6 +33,7 @@ import (
 
 	feeexemptante "github.com/nodelabs-sdk/nodelabs/feeexempt/ante"
 	"github.com/nodelabs-sdk/nodelabs/x/distro"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
@@ -403,6 +404,16 @@ func TestDistroLimitRulesExample(t *testing.T) {
 	a, err := DistroLimitRules.Allocation(context.Background(), "staking", dayOf(t, "2026-11-14"), 8)
 	require.NoError(t, err)
 	require.Equal(t, "1437371663240000000000", a.String())
+}
+
+// This app's distribution types, limit rules and default distro genesis pass
+// the module's network test helper (limits.CheckNetwork): the rules cover
+// both types from their start, network's and staking's shares of the one
+// schedule cannot exceed it, staking's reward-type limits name only its
+// reward types, and the genesis's base_decimals and version fit the rules.
+func TestDistroNetworkCheck(t *testing.T) {
+	useDistroStartDate(t, testDistroStartDate)
+	require.NoError(t, limits.CheckNetwork(DistroTypes(), DistroLimitRules, DistroGenesis()))
 }
 
 // The node refuses to start when the fee-exemption gate leaves the vote

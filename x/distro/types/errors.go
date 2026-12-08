@@ -13,8 +13,10 @@ var (
 	ErrInvalidParams      = errors.Register(ModuleName, 1101, "invalid params")
 	ErrInvalidVoterGroups = errors.Register(ModuleName, 1102, "invalid voter groups")
 	ErrInvalidDate        = errors.Register(ModuleName, 1103, "invalid date")
-	// ErrInvalidAddress is added to the design's catalogue, which names no
-	// error for an address that is malformed or not in canonical form.
+	// ErrInvalidAddress: an address that is malformed or not in canonical
+	// form. The design's messages use it (Technical reference 7.9, the
+	// trusted members), but its error catalogue (section 11) does not list
+	// it.
 	ErrInvalidAddress = errors.Register(ModuleName, 1104, "invalid address")
 
 	// Coded configuration and trusted members.
@@ -193,4 +195,8 @@ var (
 	// the permission and NewKeeper checks the declaration, and a claim reads
 	// the stored account, as a burn reads it for Burner (stage 5 part 2).
 	ErrMinterUnavailable = errors.Register(ModuleName, 1189, "module account cannot mint")
+	// ErrInvalidSnapshotCorrection is added to the design's catalogue: an
+	// upgrade's correction of a recorded snapshot height breaks one of
+	// Keeper.CorrectSnapshot's rules (plan P-10).
+	ErrInvalidSnapshotCorrection = errors.Register(ModuleName, 1190, "invalid snapshot correction")
 )

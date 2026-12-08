@@ -25,8 +25,10 @@ import (
 //     the current round of a VOTING distribution, its next tally is after
 //     it;
 //   - every round that was approved, an ended one included, has its
-//     approving record, the voted root of its approved root, stating the
-//     date's recorded snapshot height, and repeats in its approved tally
+//     approving record and the voted root of its approved root, which
+//     states the date's recorded snapshot height while the approval stands
+//     (the current round of a date APPROVED or later), and repeats in its
+//     approved tally
 //     the approving record, the approved root's tally, which meets every
 //     enabled group (D-22), and the trusted members with those who voted
 //     for the root; a distribution that carries its current round's
@@ -135,8 +137,15 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 			}
 		}
 		// A root whose summary states another snapshot height never
-		// qualifies (D-5).
-		if s.Summary.SnapshotHeight != snapshotHeights[d.Day] {
+		// qualifies (D-5). Compared only for an approval that still stands,
+		// the current round of a date APPROVED or later: an upgrade may
+		// correct the snapshot of a STALE or WAITING date
+		// (Keeper.CorrectSnapshot), after which an approval the date's
+		// current round kept from before its uphold, or an ended round's,
+		// states the height it was approved at. Neither is paid: a STALE
+		// date pays nothing, and once reset it reopens in a new round,
+		// whose approval is compared again.
+		if r.Round == d.Round && approvedOrLater(d.Status) && s.Summary.SnapshotHeight != snapshotHeights[d.Day] {
 			return fmt.Errorf("%s states snapshot height %d, not the recorded %d", where, s.Summary.SnapshotHeight, snapshotHeights[d.Day])
 		}
 		t, ok := tallies[tallyKey{k, string(r.ApprovedRoot)}]

@@ -42,8 +42,9 @@ import (
 // first STALE date or its newest date (walkTypes). When a type's first
 // unfinalized date is APPROVED, past its challenge period, not paused and
 // not held by a challenge, and waits only on finalization.min_interval, the
-// block also reads that date's round record and the type's last finalized
-// date, which the type's first date in code does not have (finalizeIfDue);
+// block also reads the type's last finalized date, which the type's first
+// date in code does not have, and not the date's round record
+// (finalizeIfDue);
 // a date still in its challenge period costs no more read. It reads no other finalized date, and nothing more for a type with
 // finalized dates (addTypeStates). Pruning reads nothing more on a block
 // whose types' votes are pruned up to their last finalized dates and whose
@@ -376,21 +377,28 @@ func (k Keeper) finalizePass(ctx context.Context, s *types.DistributionTypeState
 }
 
 // previousFinalized returns the date before d when the walk starts at d: the
-// type's last finalized date, which must be FINALIZED or CLOSED. If it is
-// missing or is not, the state breaks the rule that every date to
-// last_finalized_day is finalized: it is reported with EventRecordMismatch,
-// and d is held back (a nil date and no error, see finalizeIfDue).
+// type's last finalized date, which must be FINALIZED or CLOSED and stored
+// under its own key. If it is missing, does not match its key, or is not
+// finalized, the state breaks the rule that every date to
+// last_finalized_day is finalized: it is reported with EventRecordMismatch
+// (fields "missing", the mismatched fields, or "status"), and d is held
+// back (errHeldBack, see finalizeIfDue).
 func (k Keeper) previousFinalized(ctx context.Context, d types.Distribution) (*types.Distribution, error) {
 	key := collections.Join(d.DistributionType, d.Day-1)
 	pd, err := k.Distributions.Get(ctx, key)
-	keyString := fmt.Sprintf("%s/%s", d.DistributionType, types.DateFromDay(d.Day-1))
+	keyString := distributionKeyString(key)
 	switch {
 	case errors.Is(err, collections.ErrNotFound):
 		emitRecordMismatch(sdk.UnwrapSDKContext(ctx), d, "distribution", keyString, "missing")
 		return nil, errHeldBack
 	case err != nil:
 		return nil, err
-	case !types.IsFinalized(pd):
+	}
+	if fields := distributionKeyMismatch(key, pd); fields != "" {
+		emitRecordMismatch(sdk.UnwrapSDKContext(ctx), d, "distribution", keyString, fields)
+		return nil, errHeldBack
+	}
+	if !types.IsFinalized(pd) {
 		emitRecordMismatch(sdk.UnwrapSDKContext(ctx), d, "distribution", keyString, "status")
 		return nil, errHeldBack
 	}
@@ -429,7 +437,9 @@ var errHeldBack = errors.New("held back")
 //     finds it emits EventFinalizationBlocked and sets
 //     finalization_blocked, so later blocks stay silent (P-13).
 //
-// Its round record is read after check 3, before the date before it.
+// The date before it is read after check 3, and its round record only
+// after check 4, so a date waiting only on the spacing costs the one read of
+// the date before it.
 //
 // Finalizing sets FINALIZED with finalized_height and finalized_time, clears
 // finalization_blocked, and emits EventDistributionFinalized; a date with
@@ -451,10 +461,6 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 	if d.OpenChallenges > 0 {
 		return false, nil
 	}
-	round, roundFault, err := k.roundRecord(ctx, *d)
-	if err != nil {
-		return false, err
-	}
 	pd, err := prev()
 	if errors.Is(err, errHeldBack) {
 		return false, nil
@@ -464,6 +470,10 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 	}
 	if pd != nil && now.Before(pd.FinalizedTime.Add(p.Finalization.MinInterval)) {
 		return false, nil
+	}
+	round, roundFault, err := k.roundRecord(ctx, *d)
+	if err != nil {
+		return false, err
 	}
 	if reasons := finalizationFaults(*d, round, roundFault); len(reasons) > 0 {
 		if d.FinalizationBlocked {
@@ -694,20 +704,27 @@ func roundKeyString(key collections.Triple[string, uint32, uint32]) string {
 // current round's record, and whether it is approved or later. prev is the
 // date before d in the walk, if any; when it is not the previous day, or d
 // is the first date in the walk, the previous day is read from the store.
-// usable is false when the previous date is approved or later and its round
-// record cannot be used (currentRound): the caller leaves d alone.
+// usable is false when the previous date read from the store does not match
+// its key, or is approved or later and its round record cannot be used
+// (currentRound); each is reported with EventRecordMismatch, and the caller
+// leaves d alone.
 func (k Keeper) previousApprovedTime(ctx context.Context, d types.Distribution, prev *types.Distribution) (approvedTime time.Time, approved, usable bool, err error) {
 	var pd types.Distribution
 	switch {
 	case prev != nil && prev.Day+1 == d.Day:
 		pd = *prev
 	case d.Day > 0 && (prev == nil || prev.Day+1 < d.Day):
-		pd, err = k.Distributions.Get(ctx, collections.Join(d.DistributionType, d.Day-1))
+		key := collections.Join(d.DistributionType, d.Day-1)
+		pd, err = k.Distributions.Get(ctx, key)
 		if errors.Is(err, collections.ErrNotFound) {
 			return time.Time{}, false, true, nil
 		}
 		if err != nil {
 			return time.Time{}, false, false, err
+		}
+		if fields := distributionKeyMismatch(key, pd); fields != "" {
+			emitRecordMismatch(sdk.UnwrapSDKContext(ctx), d, "distribution", distributionKeyString(key), fields)
+			return time.Time{}, false, false, nil
 		}
 	default:
 		return time.Time{}, false, true, nil

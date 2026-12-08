@@ -112,6 +112,10 @@ type Keeper struct {
 	// one; a release deletes it.
 	WalletHolds collections.Map[sdk.AccAddress, types.WalletHold]
 
+	// storeService opens the module's whole store, for ReplaceEarlierModule,
+	// which deletes every key in it, collections or not.
+	storeService storetypes.KVStoreService
+
 	authority     string
 	config        types.Config
 	defs          types.TypeDefinitions
@@ -181,7 +185,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 	addr, perms := bonds.Account.GetModuleAddressAndPermissions(types.ModuleName)
 	if addr == nil {
 		panic(fmt.Sprintf("distro: the account keeper has no module account permissions for %q: add it to the app's module account "+
-			"permissions (maccPerms), with %s, and %s if slashed bonds may be burned", types.ModuleName, authtypes.Minter, authtypes.Burner))
+			"permissions (maccPerms) with types.ModuleAccountPermissions: %s, and %s if slashed bonds may be burned", types.ModuleName, authtypes.Minter, authtypes.Burner))
 	}
 	// Claims mint what they pay (D-65, Technical reference 16): the app
 	// must give the module account the Minter permission. A claim also
@@ -258,6 +262,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key)),
 		WalletHolds: collections.NewMap(sb, types.WalletHoldsPrefix, "wallet_holds", sdk.AccAddressKey, codec.CollValue[types.WalletHold](cdc)),
 
+		storeService:  storeService,
 		authority:     authority,
 		config:        config,
 		defs:          defs,

@@ -1,0 +1,246 @@
+package keeper_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"cosmossdk.io/collections"
+	"cosmossdk.io/math"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// importGenesis imports gs into a fresh node of lc's chain whose module
+// account holds lc's module balance, as roundTrip does.
+func importGenesis(t *testing.T, lc *liveChain, gs *types.GenesisState) *keepertest.Fixture {
+	t.Helper()
+	f := keepertest.NewFixture(t)
+	f.Rules.BaseDecimals = lc.Rules.BaseDecimals
+	f.Rules.Types = lc.Rules.Types
+	f.SetTypes(lc.Types...)
+	f.Ctx = f.Ctx.WithChainID(voteChain)
+	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
+	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
+	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+	return f
+}
+
+// invariantCase breaks one invariant of Technical reference 13 in a node's
+// stored state.
+type invariantCase struct {
+	name string
+	// genesis reports whether genesis can express the broken state: if so,
+	// the export of the broken state must fail ValidateWithTypes.
+	genesis bool
+	// want is in the error CheckInvariants reports.
+	want    string
+	breakIt func(t *testing.T, f *keepertest.Fixture)
+}
+
+func getDist(t *testing.T, f *keepertest.Fixture, date string) types.Distribution {
+	t.Helper()
+	return distributionOf(t, f, "network", date)
+}
+
+func putDist(t *testing.T, f *keepertest.Fixture, d types.Distribution) {
+	t.Helper()
+	require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, collections.Join(d.DistributionType, d.Day), d))
+}
+
+// Each of the 14 invariants of Technical reference 13 has a check in
+// CheckInvariants: breaking exactly that invariant in stored state, from a
+// fully populated chain that passes them all, makes CheckInvariants report
+// it, and, where genesis can express the broken state, its export fails
+// genesis validation. Invariant 2 is broken on its own chain, as the
+// populated chain has no approved date whose previous date can be made
+// unapproved without breaking another.
+func TestEveryInvariantIsChecked(t *testing.T) {
+	p := populatedChain(t)
+	gs, err := p.Keeper.ExportGenesis(p.Ctx)
+	require.NoError(t, err)
+
+	cases := []invariantCase{
+		{name: "1 last_finalized_day run", genesis: true, want: "last_finalized_day",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
+				require.NoError(t, err)
+				s.LastFinalizedDay = day(t, "2026-11-14")
+				s.VotesPrunedDay = s.LastFinalizedDay
+				require.NoError(t, f.Keeper.DistributionTypeStates.Set(f.Ctx, "network", s))
+			}},
+		{name: "3 voting after stale", genesis: true, want: "after a STALE",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				d := getDist(t, f, "2026-11-18")
+				require.Equal(t, types.StatusStale, d.Status)
+				d.Status = types.StatusVoting
+				putDist(t, f, d)
+			}},
+		{name: "4 missing round record", genesis: true, want: "round",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				require.NoError(t, f.Keeper.DistributionRounds.Remove(f.Ctx, collections.Join3("network", day(t, "2026-11-16"), uint32(1))))
+			}},
+		{name: "4 round 0 that was opened", genesis: true, want: "round",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				d := getDist(t, f, "2026-11-20")
+				require.Equal(t, types.StatusWaiting, d.Status)
+				d.Round = 1
+				putDist(t, f, d)
+			}},
+		{name: "5 leaves_claimed against the bits", genesis: true, want: "leaves_claimed",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				d := getDist(t, f, "2026-11-15")
+				d.LeavesClaimed = 2
+				putDist(t, f, d)
+			}},
+		{name: "6 total_amount above allocation", genesis: true, want: "allocation",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				d := getDist(t, f, "2026-11-15")
+				d.Allocation = d.Summary.TotalAmount.SubRaw(1)
+				putDist(t, f, d)
+			}},
+		{name: "7 roots do not join to the approved root", genesis: true, want: "do not join to the approved root",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				d := getDist(t, f, "2026-11-16")
+				d.RewardsRoot = append([]byte(nil), d.RewardsRoot...)
+				d.RewardsRoot[0] ^= 1
+				putDist(t, f, d)
+			}},
+		{name: "8 approved tally below the thresholds", genesis: true, want: "does not meet every enabled group",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				key := collections.Join3("network", day(t, "2026-11-16"), uint32(2))
+				r, err := f.Keeper.DistributionRounds.Get(f.Ctx, key)
+				require.NoError(t, err)
+				rec, err := f.Keeper.TallyRecords.Get(f.Ctx, key)
+				require.NoError(t, err)
+				for _, x := range []*types.TallyRecord{&rec, &r.ApprovedTally.Tally} {
+					x.EligibleLicenseWeight = x.EligibleLicenseWeight.MulRaw(100)
+					x.EligibleValidatorPower = x.EligibleValidatorPower.MulRaw(100)
+				}
+				require.NoError(t, f.Keeper.TallyRecords.Set(f.Ctx, key, rec))
+				require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, key, r))
+			}},
+		{name: "9 voter-group rule", genesis: true, want: "no enabled voter group has a threshold above 0.5",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				ps, err := f.Keeper.Params.Get(f.Ctx)
+				require.NoError(t, err)
+				ps.Voting.Groups.License.Threshold = math.LegacyMustNewDecFromStr("0.5")
+				ps.Voting.Groups.Validator.Threshold = math.LegacyMustNewDecFromStr("0.5")
+				require.NoError(t, f.Keeper.Params.Set(f.Ctx, ps))
+			}},
+		{name: "10 bonds above the module balance", genesis: false, want: "bonds",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				require.NoError(t, f.Bank.SendCoinsFromModuleToAccount(f.Ctx, types.ModuleName,
+					sdk.MustAccAddressFromBech32(sample.AccAddress()), sdk.NewCoins(stake(1))))
+			}},
+		{name: "11 operator index", genesis: false, want: "operator agent index",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				require.NoError(t, f.Keeper.AgentsByOperator.Set(f.Ctx, collections.Join(sample.AccAddress(), sample.AccAddress())))
+			}},
+		{name: "12 a record under another key", genesis: false, want: "wallet hold under",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				var key sdk.AccAddress
+				var h types.WalletHold
+				require.NoError(t, f.Keeper.WalletHolds.Walk(f.Ctx, nil, func(k sdk.AccAddress, v types.WalletHold) (bool, error) {
+					key, h = k, v
+					return true, nil
+				}))
+				require.NoError(t, f.Keeper.WalletHolds.Remove(f.Ctx, key))
+				require.NoError(t, f.Keeper.WalletHolds.Set(f.Ctx, sdk.MustAccAddressFromBech32(sample.AccAddress()), h))
+			}},
+		{name: "12 a claim chunk under another key", genesis: false, want: "claim chunk under",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				key := collections.Join3("network", day(t, "2026-11-15"), uint64(0))
+				c, err := f.Keeper.ClaimChunks.Get(f.Ctx, key)
+				require.NoError(t, err)
+				require.NoError(t, f.Keeper.ClaimChunks.Remove(f.Ctx, key))
+				require.NoError(t, f.Keeper.ClaimChunks.Set(f.Ctx, collections.Join3("network", c.Day, uint64(1)), c))
+			}},
+		{name: "13 open challenge on a finalized date", genesis: true, want: "FINALIZED",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				id := p.challenges["review"]
+				c := challengeOf(t, f, id)
+				require.Equal(t, types.ChallengeUnderReview, c.Status)
+				from, to := getDist(t, f, "2026-11-17"), getDist(t, f, "2026-11-15")
+				require.NoError(t, f.Keeper.ChallengesByDistribution.Remove(f.Ctx, collections.Join3("network", c.Day, id)))
+				c.Day = to.Day
+				require.NoError(t, f.Keeper.Challenges.Set(f.Ctx, id, c))
+				require.NoError(t, f.Keeper.ChallengesByDistribution.Set(f.Ctx, collections.Join3("network", c.Day, id)))
+				from.OpenChallenges--
+				to.OpenChallenges++
+				putDist(t, f, from)
+				putDist(t, f, to)
+			}},
+		{name: "14 finalized with no finalized_height", genesis: true, want: "finalized_height",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				d := getDist(t, f, "2026-11-15")
+				d.FinalizedHeight = 0
+				putDist(t, f, d)
+			}},
+		{name: "14 approved with a finalized_height", genesis: true, want: "carries finalization fields",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				d := getDist(t, f, "2026-11-16")
+				require.Equal(t, types.StatusApproved, d.Status)
+				d.FinalizedHeight = 5
+				putDist(t, f, d)
+			}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := importGenesis(t, p.liveChain, gs)
+			tc.breakIt(t, f)
+			checkBroken(t, f, tc.genesis, tc.want)
+		})
+	}
+
+	t.Run("2 approved after an unapproved date", func(t *testing.T) {
+		lc := newLiveChain(t, "2026-11-14", 1)
+		lc.run(t, at(t, "2026-11-15T00:00:02Z"), at(t, "2026-11-19T01:00:00Z"), time.Hour, nil)
+		require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-15").Status)
+		ctx := lc.tx(t, "2026-11-19T01:00:00Z")
+		lc.uphold(t, ctx, lc.file(t, ctx, "2026-11-14"))
+		require.NoError(t, lc.reset(ctx, "2026-11-14", "fixed"))
+		require.Equal(t, types.StatusWaiting, lc.dist(t, "2026-11-14").Status)
+		require.Equal(t, types.StatusStale, lc.dist(t, "2026-11-15").Status)
+		require.NoError(t, lc.Keeper.CheckInvariants(lc.Ctx))
+		d := lc.dist(t, "2026-11-15")
+		d.Status = types.StatusApproved
+		putDist(t, lc.Fixture, d)
+		checkBroken(t, lc.Fixture, true, "approved but not the date before it")
+	})
+
+	t.Run("10 genesis with too little in the module account", func(t *testing.T) {
+		f := keepertest.NewFixture(t)
+		f.Rules.BaseDecimals = p.Rules.BaseDecimals
+		f.Rules.Types = p.Rules.Types
+		f.SetTypes(p.Types...)
+		f.Ctx = f.Ctx.WithChainID(voteChain)
+		bal := p.Bank.ModuleBalance()
+		f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), bal.Sub(stake(1))...)
+		require.ErrorContains(t, f.Keeper.InitGenesis(f.Ctx, gs), "bond")
+	})
+}
+
+// checkBroken asserts CheckInvariants reports want and, when the broken
+// state is expressible in genesis, that its export fails validation.
+func checkBroken(t *testing.T, f *keepertest.Fixture, inGenesis bool, want string) {
+	t.Helper()
+	err := f.Keeper.CheckInvariants(f.Ctx)
+	require.Error(t, err)
+	require.ErrorContains(t, err, want)
+	require.NotContains(t, err.Error(), "\n", "one problem: only that invariant is broken")
+	exported, err := f.Keeper.ExportGenesis(f.Ctx)
+	require.NoError(t, err)
+	verr := exported.ValidateWithTypes(f.Keeper.TypeDefinitions())
+	if inGenesis {
+		require.Error(t, verr, "genesis refuses the broken state")
+		require.ErrorContains(t, verr, want)
+	} else {
+		require.NoError(t, verr, "genesis cannot express this break")
+	}
+}
