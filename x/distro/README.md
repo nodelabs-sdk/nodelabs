@@ -524,8 +524,10 @@ call:
 - **`ReplaceEarlierModule(ctx, gs *types.GenesisState) error`** replaces an
   earlier module stored under the same name and store key. It validates `gs`
   against the types in code, then, on a cached copy of the store, deletes every
-  key in the `distro` store and runs `InitGenesis` with `gs`. Nothing is
-  written or emitted on error. The handler sets the module's entry in the
+  key in the `distro` store and runs `InitGenesis` with `gs`. The snapshots
+  in `gs` must meet `SeedSnapshots`' rules for a seed into an empty store
+  (below), or `ErrInvalidSeededSnapshot`. Nothing is written or emitted on
+  error. The handler sets the module's entry in the
   version map itself, and must rewrite the module account's permissions first
   where an earlier module left an account without `Minter`. Memory in the
   upgrade block grows with the size of the old store.
@@ -546,6 +548,30 @@ call:
   `snapshot_height_mismatch` events, the dates are challenged and upheld (so
   they are stale), the upgrade fixes the code and corrects the snapshot, and
   the dates are reset and voted again.
+
+#### First date before the upgrade day
+
+A deploying upgrade can start a type on a first date that has already ended
+and pay those dates in the same upgrade. For example, the types in code start
+on Jan 1 and the upgrade runs on Jan 9:
+
+1. The handler puts one snapshot per ended date in the genesis it passes to
+   `ReplaceEarlierModule`: Jan 1 to Jan 8, first date to yesterday, in date
+   order with no gap. With no snapshots, or a run that starts after the first
+   date, `InitGenesis` refuses the type with `ErrInvalidTypeConfig`.
+2. Each height is the last block before that date's midnight. The module
+   cannot check this: it only refuses heights that decrease or that are not
+   below the upgrade block's, dates that have not ended, and a run that stops
+   before yesterday (`ErrInvalidSeededSnapshot`). Votes at any other height
+   are flagged against the recorded one (`snapshot_height_mismatch`).
+3. The upgrade block's `BeginBlock` creates and opens every date from Jan 1 to
+   Jan 8 of each type, in date order, and nothing for Jan 9. The first block
+   after the next midnight records Jan 9 at the previous block's height and
+   creates it, as on any day.
+
+The chain must not have paid those dates another way, an earlier module for
+instance: the module mints what each date's claims pay, within its limit,
+and cannot see what was paid outside it.
 
 ### Wiring via depinject
 
@@ -1649,7 +1675,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1179 | `ErrWalletHoldNotFound` | Releasing, or querying, a wallet not on hold; one listed twice. |
 | 1180 | `ErrTooManyWallets` | No wallet, or more than `limits.max_wallets_per_hold_msg`. |
 | 1181 | `ErrInvalidVote` | A distribution summary out of shape, or stating a non-zero total with no reward leaves; a reward count whose leaves need more than `limits.max_proof_depth` aunts, or above 2^63 − 1. |
-| 1182 | `ErrInvalidSeededSnapshot` | `SeedSnapshots` refused. |
+| 1182 | `ErrInvalidSeededSnapshot` | `SeedSnapshots` refused, or `ReplaceEarlierModule` refused the genesis's snapshots. |
 | 1183 | `ErrRecordMismatch` | A stored record does not match its key or its date (state fault). |
 | 1184 | `ErrApprovedRootMismatch` | A date's roots do not join to its approved root. |
 | 1185 | `ErrInvalidReason` | A reason too long, missing where required, or without a visible character. |

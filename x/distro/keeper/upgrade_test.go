@@ -492,13 +492,16 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 
 // A chain keeps running after ReplaceEarlierModule: a live chain with
 // network Nov 14 finalized and one of its three claims paid is replaced, in
-// a transaction context, by its own export. The export afterwards equals
-// the one passed in; the chain then runs blocks across a midnight, pays the
-// two remaining claims, closes the date, and round-trips with every
-// invariant holding.
+// a transaction context, by its own export. A block runs on Nov 22 before
+// the claim, so the export's snapshots reach Nov 21, as ReplaceEarlierModule
+// requires (TestReplaceEarlierModuleBackfillRefusals). The export afterwards
+// equals the one passed in; the chain then runs blocks across a midnight,
+// pays the two remaining claims, closes the date, and round-trips with
+// every invariant holding.
 func TestChainRunsAfterReplaceEarlierModule(t *testing.T) {
 	a := keepertest.ModuleAddress("a").String()
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, a, "network.node.lite", 4))
+	lc.blockAtString(t, "2026-11-22T09:00:00Z")
 	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(a, 0))
 	require.NoError(t, err)
 	gs, err := lc.Keeper.ExportGenesis(lc.Ctx)

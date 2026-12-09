@@ -20,7 +20,10 @@ import (
 // 12, plan section 10):
 //
 //  1. it validates gs with the network's coded types (ValidateWithTypes),
-//     which reads no store, so an invalid genesis costs no walk of the old
+//     and gs's snapshots with SeedSnapshots' rules for a seed into an
+//     empty store: dates that have ended, in order with no gap, at heights
+//     below this block's and not decreasing, the last on yesterday. Neither
+//     reads the store, so an invalid genesis costs no walk of the old
 //     store;
 //  2. on a cached copy of the store, it deletes every key in the distro
 //     store, whatever its prefix, those of collections this module uses
@@ -57,6 +60,13 @@ func (k Keeper) ReplaceEarlierModule(ctx context.Context, gs *types.GenesisState
 		return err
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	if len(gs.Snapshots) > 0 {
+		// The store is empty once cleared, so gs's snapshots are a seed
+		// into an empty store (SeedSnapshots).
+		if err := checkSeed(sdkCtx, gs.Snapshots, types.SnapshotRun{}); err != nil {
+			return err
+		}
+	}
 	cacheCtx, write := sdkCtx.CacheContext()
 	if err := k.clearStore(cacheCtx); err != nil {
 		return err
