@@ -4,6 +4,7 @@ import (
 	"context"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 )
 
 // LicenseKeeper is the x/license keeper surface the network module consumes.
@@ -26,10 +27,16 @@ type LicenseKeeper interface {
 // create accounts for operator wallets, activation addresses, and node
 // addresses. Pubkeys are set lazily by the stock SetPubKeyDecorator on each
 // account's first signed tx, so accounts are created from the address only.
+//
+// GetModulePermissions is the app's module account permission map, by
+// module name, with each module account's address: no account is created at
+// one of those addresses (CreateAccountIfNotExists). The SDK's account keeper
+// has the method, so an app passes its keeper as it is.
 type AccountKeeper interface {
 	HasAccount(ctx context.Context, addr sdk.AccAddress) bool
 	NewAccountWithAddress(ctx context.Context, addr sdk.AccAddress) sdk.AccountI
 	SetAccount(ctx context.Context, acc sdk.AccountI)
+	GetModulePermissions() map[string]authtypes.PermissionsForAddress
 }
 
 // BankKeeper is the x/bank keeper surface the network module consumes to

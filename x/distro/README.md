@@ -169,6 +169,17 @@ send to it directly:
 blocked[authtypes.NewModuleAddress(distrotypes.ModuleName).String()] = true
 ```
 
+`InitGenesis` (and so `ReplaceEarlierModule`) stores the module account with
+these permissions when no account is stored at its address, so no ordinary
+account can be created there afterwards. An ordinary account at that address
+would make the bank keeper panic whenever the module mints, burns or takes a
+bond, so no claim or challenge would work. An account already stored there
+that is not the `distro` module account (an ordinary account, or another
+module's) makes `InitGenesis` fail with `ErrMinterUnavailable`, writing
+nothing; an upgrade handler rewrites it as the module account first. A stored
+`distro` module account is kept with the permissions it has; claims check for
+`Minter` when they mint.
+
 ### Config
 
 The config is code, not state. A change takes a software upgrade. Query it
@@ -529,7 +540,10 @@ call:
   (below), or `ErrInvalidSeededSnapshot`. Nothing is written or emitted on
   error. The handler sets the module's entry in the
   version map itself, and must rewrite the module account's permissions first
-  where an earlier module left an account without `Minter`. Memory in the
+  where an earlier module left an account without `Minter`, or an account
+  that is not the `distro` module account (refused with
+  `ErrMinterUnavailable`). With no account stored, the module account is
+  created. Memory in the
   upgrade block grows with the size of the old store.
 - **`SeedSnapshots(ctx, []types.Snapshot) error`** records past snapshots, for
   a type added in code whose first date has already ended. The snapshots must
@@ -1682,7 +1696,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1186 | `ErrInvalidText` | Text with a refused character. |
 | 1187 | `ErrChallengesOpen` | Resetting a date with an open challenge. |
 | 1188 | `ErrDuplicateClaim` | Two claim items for one leaf. |
-| 1189 | `ErrMinterUnavailable` | The stored module account cannot mint. |
+| 1189 | `ErrMinterUnavailable` | The stored module account cannot mint, or, at genesis, the account at the module address is not the `distro` module account. |
 | 1190 | `ErrInvalidSnapshotCorrection` | `CorrectSnapshot` refused. |
 | 1191 | `ErrUnsupportedAlgorithmVersion` | The limit rules do not support the date's algorithm version (a vote or the `limits` query). |
 | 1192 | `ErrLimitUnavailable` | The limit rules failed, panicked or gave an answer the module cannot use (a vote or the `limits` query). |
@@ -1728,6 +1742,9 @@ before the restart and closed after it has a `closed_height` below its
 `finalized_height`. `InitGenesis` also checks that the
 module account holds the bonds of open challenges (bank's genesis runs first)
 and that the slash destination is available, then runs the start-up checks.
+It refuses an account at the module address that is not the `distro` module
+account, and stores the module account when none is stored (see
+[Module account permissions and blocked address](#module-account-permissions-and-blocked-address)).
 
 The indexes `AgentsByOperator`, `ChallengesByDistribution` and
 `ClosedDaysToPrune` are not exported; import rebuilds them. A genesis may start
@@ -2029,7 +2046,9 @@ are never pruned. Pruning emits no event, and runs a little each block.
   before.
 - **The module account must have `Minter` in state.** A chain replacing an
   earlier module must rewrite the stored account's permissions in its upgrade
-  handler; a claim otherwise fails with `ErrMinterUnavailable`.
+  handler; a claim otherwise fails with `ErrMinterUnavailable`. An account at
+  the module address that is not the module account must be rewritten too, or
+  `ReplaceEarlierModule` refuses.
 - **Lowering `limits.max_proof_depth` in code** below the depth of a tree
   already approved leaves that tree's deeper leaves unclaimable: a claim
   carries at most `max_proof_depth` aunts, and the vote check only guards

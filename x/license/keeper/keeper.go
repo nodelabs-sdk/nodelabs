@@ -399,13 +399,26 @@ func (k *Keeper) ExportGenesis(ctx context.Context) *types.GenesisState {
 // createAccountIfNotExists creates a BaseAccount for addr if none exists,
 // so license holders can sign zero-fee transactions without a prior funding
 // transfer. Pubkeys are set lazily by
-// the stock SetPubKeyDecorator on the account's first signed tx.
-func (k Keeper) createAccountIfNotExists(ctx context.Context, addr sdk.AccAddress) {
+// the stock SetPubKeyDecorator on the account's first signed tx. An address
+// whose account exists is left as it is.
+//
+// It refuses, with ErrModuleAccountAddress, to create one at the address of
+// a module account in the app's permission map that has no account stored
+// yet: an ordinary account stored there would make the bank keeper panic
+// when the module first uses its account, until a software upgrade rewrote
+// it (security audit, finding 1).
+func (k Keeper) createAccountIfNotExists(ctx context.Context, addr sdk.AccAddress) error {
 	if k.accountKeeper.HasAccount(ctx, addr) {
-		return
+		return nil
+	}
+	for name, perms := range k.accountKeeper.GetModulePermissions() {
+		if perms.GetAddress().Equals(addr) {
+			return types.ErrModuleAccountAddress.Wrapf("%s is the address of the %s module account; no account is created there", addr, name)
+		}
 	}
 	acc := k.accountKeeper.NewAccountWithAddress(ctx, addr)
 	k.accountKeeper.SetAccount(ctx, acc)
+	return nil
 }
 
 // CountActiveLicenses returns the number of active licenses holder holds

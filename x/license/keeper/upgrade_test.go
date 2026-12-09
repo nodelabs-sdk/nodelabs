@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -203,6 +204,28 @@ func TestHoldExistingLicenseRefusals(t *testing.T) {
 		})
 	}
 	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+}
+
+// TestHoldExistingLicenseRefusesNonCanonicalHolder: a license whose stored
+// holder is another spelling of its address (upper case, as genesis
+// validation in v0.3.1 and earlier accepted) is refused with ErrEmptyHolder,
+// leaving the store and the events as they were: a hold keyed by that
+// spelling would never read as released through HoldReleased.
+func TestHoldExistingLicenseRefusesNonCanonicalHolder(t *testing.T) {
+	f := newHoldFixture(t, "node")
+	a := sample.AccAddress()
+	ids := f.issue(t, "node", a, 1)
+	l := f.license(t, ids[0])
+	l.Holder = strings.ToUpper(a)
+	require.NoError(t, f.Keeper.Licenses.Set(f.Ctx, l.Id, l))
+
+	before := f.state(t)
+	err := f.holdExisting(l.Id, holdDay1-1)
+	requireCode(t, err, types.ErrEmptyHolder)
+	require.ErrorContains(t, err, "its stored holder is not a canonical address")
+	require.Equal(t, before, f.state(t))
+	require.Empty(t, f.Ctx.EventManager().Events())
+	require.Zero(t, f.license(t, l.Id).HoldDay)
 }
 
 // TestHoldExistingLicenseReleaseAndClaimRead: HoldReleased reads a hold made

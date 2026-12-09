@@ -26,4 +26,5 @@ var (
 	ErrHoldCountMismatch    = errors.Register(ModuleName, 1126, "license hold count does not match the expected count")
 	ErrInvalidReleaseHeight = errors.Register(ModuleName, 1127, "invalid block height for a hold release")
 	ErrLicenseAlreadyHeld   = errors.Register(ModuleName, 1128, "license is already held")
+	ErrModuleAccountAddress = errors.Register(ModuleName, 1129, "address is a module account's address")
 )

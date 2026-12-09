@@ -286,13 +286,25 @@ func (k Keeper) EnsureOperatorLicensedForNodeType(ctx context.Context, operator,
 
 // CreateAccountIfNotExists creates a BaseAccount for addr if none exists.
 // Pubkeys are set lazily by the stock SetPubKeyDecorator on the account's
-// first signed tx.
-func (k Keeper) CreateAccountIfNotExists(ctx context.Context, addr sdk.AccAddress) {
+// first signed tx. An address whose account exists is left as it is.
+//
+// It refuses, with ErrModuleAccountAddress, to create one at the address of
+// a module account in the app's permission map that has no account stored
+// yet: an ordinary account stored there would make the bank keeper panic
+// when the module first uses its account, until a software upgrade rewrote
+// it (security audit, finding 1).
+func (k Keeper) CreateAccountIfNotExists(ctx context.Context, addr sdk.AccAddress) error {
 	if k.accountKeeper.HasAccount(ctx, addr) {
-		return
+		return nil
+	}
+	for name, perms := range k.accountKeeper.GetModulePermissions() {
+		if perms.GetAddress().Equals(addr) {
+			return types.ErrModuleAccountAddress.Wrapf("%s is the address of the %s module account; no account is created there", addr, name)
+		}
 	}
 	acc := k.accountKeeper.NewAccountWithAddress(ctx, addr)
 	k.accountKeeper.SetAccount(ctx, acc)
+	return nil
 }
 
 // can checks whether an address holds an action grant. This module's grants

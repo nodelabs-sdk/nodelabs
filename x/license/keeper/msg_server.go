@@ -237,7 +237,9 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 		if err != nil {
 			return nil, fmt.Errorf("invalid holder address %q: %w", entry.Holder, err)
 		}
-		ms.k.createAccountIfNotExists(ctx, holderAddr)
+		if err := ms.k.createAccountIfNotExists(ctx, holderAddr); err != nil {
+			return nil, err
+		}
 
 		// A held license carries its hold's day; with its holder and type that
 		// names the hold it was issued under.

@@ -137,7 +137,9 @@ func (ms msgServer) ActivateNode(ctx context.Context, msg *types.MsgActivateNode
 	if err != nil {
 		return nil, errorsmod.Wrapf(types.ErrInvalidSigner, "invalid node address %q: %s", msg.NodeAddress, err)
 	}
-	ms.k.CreateAccountIfNotExists(ctx, nodeAddr)
+	if err := ms.k.CreateAccountIfNotExists(ctx, nodeAddr); err != nil {
+		return nil, err
+	}
 
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(
 		types.EventTypeActivateNode,

@@ -25,8 +25,16 @@ import (
 // exported state is the state at each of those midnights. A genesis written
 // by hand with type states has the same shape and is accepted the same way;
 // without type states such a type is refused.
+//
+// It also stores the module account, with the app's permissions, when none
+// is stored. An account already stored at the module address must be this
+// module's account (checkStoredModuleAccount), checked before anything is
+// written; otherwise it returns ErrMinterUnavailable.
 func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := gs.ValidateWithTypes(k.defs); err != nil {
+		return err
+	}
+	if err := k.checkStoredModuleAccount(ctx); err != nil {
 		return err
 	}
 	if err := k.Params.Set(ctx, gs.Params); err != nil {
@@ -132,7 +140,38 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := k.runStartupChecks(ctx, true); err != nil {
 		return err
 	}
-	return k.addTypeStates(ctx)
+	if err := k.addTypeStates(ctx); err != nil {
+		return err
+	}
+	// Stored now, so that no other module can store an ordinary account at
+	// the address first (security audit, finding 1).
+	k.bonds.Account.GetModuleAccount(ctx, types.ModuleName)
+	return nil
+}
+
+// checkStoredModuleAccount refuses, with ErrMinterUnavailable, an account
+// stored at the module address that is not this module's account: claims
+// would fail on it (checkMinter), and filing a challenge would fail in the
+// bank keeper, which panics loading a module account that is not one. An
+// ordinary account can be stored there by any module that creates an
+// account at an address a message names, before the module account is
+// stored. With none stored it returns nil; InitGenesis then stores it with
+// the app's permissions, which NewKeeper checked give Minter. A stored
+// module account is accepted whatever its permissions, as before: a claim
+// checks Minter on it (checkMinter) and a burn checks Burner
+// (checkSlashDestination). It reads the account and writes nothing.
+func (k Keeper) checkStoredModuleAccount(ctx context.Context) error {
+	addr := k.moduleAddress()
+	stored := k.bonds.Account.GetAccount(ctx, addr)
+	if stored == nil {
+		return nil
+	}
+	macc, ok := stored.(sdk.ModuleAccountI)
+	if !ok || macc.GetName() != types.ModuleName {
+		return types.ErrMinterUnavailable.Wrapf("the account stored at the %s module address %s is not the %s module account but a %T: "+
+			"rewrite it as the module account (as an upgrade handler can) before starting the module", types.ModuleName, addr, types.ModuleName, stored)
+	}
+	return nil
 }
 
 // ExportGenesis exports the state.

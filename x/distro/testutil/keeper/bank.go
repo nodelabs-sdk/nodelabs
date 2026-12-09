@@ -194,6 +194,23 @@ func (a *Accounts) GetAccount(_ context.Context, addr sdk.AccAddress) sdk.Accoun
 	return a.Stored[addr.String()]
 }
 
+// GetModuleAccount implements types.AccountKeeper. Like the SDK's, it
+// stores the module account with the module's permissions when none is
+// stored, and panics when the stored account is not a module account.
+func (a *Accounts) GetModuleAccount(_ context.Context, module string) sdk.ModuleAccountI {
+	key := ModuleAddress(module).String()
+	if acc, ok := a.Stored[key]; ok {
+		macc, ok := acc.(sdk.ModuleAccountI)
+		if !ok {
+			panic("account is not a module account")
+		}
+		return macc
+	}
+	macc := authtypes.NewEmptyModuleAccount(module, a.Permissions[module]...)
+	a.Stored[key] = macc
+	return macc
+}
+
 // StoreModuleAccount stores the module account of module with perms, as a
 // chain that stored it earlier with other permissions would have it.
 func (a *Accounts) StoreModuleAccount(module string, perms ...string) {

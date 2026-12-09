@@ -7,6 +7,7 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/x/license/types"
 )
 
@@ -82,6 +83,10 @@ func (k Keeper) LicensesOfType(ctx context.Context, licenseType string) ([]types
 //     first (LicensesOfType returns both);
 //   - a license already held (hold_day not zero), with ErrLicenseAlreadyHeld,
 //     whatever day it is held on: a license is under one hold for good;
+//   - a license whose stored holder is not the canonical bech32 string of
+//     its address, with ErrEmptyHolder: HoldReleased reads holds by the
+//     canonical string, so a hold keyed by another spelling would never
+//     read as released;
 //   - a hold for the key that is already released, with
 //     ErrHoldAlreadyReleased, as a held issue on that day would be.
 //
@@ -115,6 +120,16 @@ func (k Keeper) HoldExistingLicense(ctx context.Context, licenseID uint64, holdD
 	}
 	if l.HoldDay != 0 {
 		return types.ErrLicenseAlreadyHeld.Wrapf("license %d is held under %s", licenseID, types.HoldKeyString(l.Holder, l.Type, l.HoldDay))
+	}
+
+	// The hold is keyed by the holder string as stored, and HoldReleased
+	// reads it by the canonical bech32 string: a hold under any other
+	// spelling would never read as released. Every issue path stores the
+	// canonical string, but genesis validation in v0.3.1 and earlier
+	// accepted any spelling that decodes, so a license imported then may
+	// carry another.
+	if err := accesstypes.ValidateCanonicalAddress("holder", l.Holder); err != nil {
+		return types.ErrEmptyHolder.Wrapf("license %d: its stored holder is not a canonical address, and a hold keyed by it could not be read: %s", licenseID, err)
 	}
 
 	e, err := k.readHoldToJoin(ctx, l.Holder, l.Type, holdDay)

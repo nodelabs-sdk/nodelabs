@@ -335,6 +335,7 @@ command reaches, and that check no signer or grant:
 | No license with that id | `ErrLicenseNotFound` |
 | The license is revoked | `ErrLicenseNotActive` |
 | The license is already held, on any day | `ErrLicenseAlreadyHeld` |
+| The license's stored holder is not the canonical bech32 form of its address (genesis validation in v0.3.1 and earlier accepted any spelling that decodes) | `ErrEmptyHolder` |
 | The hold for that key is already released | `ErrHoldAlreadyReleased` |
 
 A revoked license is refused rather than skipped, so a handler holding every
@@ -441,6 +442,12 @@ Issuance **creates the holder's account** if it does not exist, so a wallet
 holding only a license can sign a zero-fee transaction (e.g. the fee-exempt msgs
 in [`x/network`](../network/README.md)) without a prior funding transfer. Paid
 transactions, including authorizing an activation key, still need funds.
+Issuing to the address of a module account the app declares (its module
+account permissions) with no account stored there is refused with
+`ErrModuleAccountAddress` (code 1129), and nothing is issued: an ordinary
+account at a module's address would make the bank keeper panic when that
+module uses its account. Where an account already exists, it is left as it
+is.
 
 ### MsgRevokeLicenses
 Revoke licenses of one license type by id. Each id must be an active license

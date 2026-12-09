@@ -407,6 +407,9 @@ func TestSlashDestinations(t *testing.T) {
 
 	t.Run("burn", func(t *testing.T) {
 		cf := newChallengeFixture(t)
+		// With no module account stored, as on a chain that imported its
+		// genesis before InitGenesis stored it, the app's map decides.
+		delete(cf.Accounts.Stored, keepertest.ModuleAddress(types.ModuleName).String())
 		require.NoError(t, setDestination(t, cf, burn))
 		ctx, id := reviewed(t, cf)
 		cf.Accounts.Permissions[types.ModuleName] = nil

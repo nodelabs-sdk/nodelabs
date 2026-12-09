@@ -125,8 +125,8 @@ type CommunityPoolKeeper interface {
 }
 
 // AccountKeeper gives the module account's address and the permissions the
-// app gives it, and reads the account stored at an address, without writing
-// anything. The SDK's account keeper has these methods as they are.
+// app gives it, reads the account stored at an address, and stores the
+// module account. The SDK's account keeper has these methods as they are.
 type AccountKeeper interface {
 	// GetModuleAddressAndPermissions returns the address and permissions in
 	// the app's module account permission map, and a nil address for a
@@ -138,6 +138,11 @@ type AccountKeeper interface {
 	// module account, not the permission map, when it burns, so the slash
 	// destination check reads it.
 	GetAccount(ctx context.Context, addr sdk.AccAddress) sdk.AccountI
+	// GetModuleAccount returns the module account, storing it with the
+	// app's permissions when none is stored. It panics when the account
+	// stored at the address is not a module account, so InitGenesis checks
+	// the stored account (GetAccount) before calling it.
+	GetModuleAccount(ctx context.Context, moduleName string) sdk.ModuleAccountI
 }
 
 // BondKeepers are the keepers challenge bonds need: Bank and Account are

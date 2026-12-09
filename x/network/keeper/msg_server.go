@@ -48,7 +48,9 @@ func (ms msgServer) CreateOperatorAccount(ctx context.Context, msg *types.MsgCre
 		return nil, errorsmod.Wrapf(types.ErrAccountExists, "wallet %s", msg.Wallet)
 	}
 
-	ms.k.CreateAccountIfNotExists(ctx, wallet)
+	if err := ms.k.CreateAccountIfNotExists(ctx, wallet); err != nil {
+		return nil, err
+	}
 
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(
 		types.EventTypeCreateOperatorAccount,
@@ -114,7 +116,9 @@ func (ms msgServer) AuthorizeActivationKey(ctx context.Context, msg *types.MsgAu
 	if err != nil {
 		return nil, errorsmod.Wrapf(types.ErrInvalidSigner, "invalid activation address %q: %s", msg.ActivationAddress, err)
 	}
-	ms.k.CreateAccountIfNotExists(ctx, activationAddr)
+	if err := ms.k.CreateAccountIfNotExists(ctx, activationAddr); err != nil {
+		return nil, err
+	}
 
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(
 		types.EventTypeAuthorizeActivationKey,
