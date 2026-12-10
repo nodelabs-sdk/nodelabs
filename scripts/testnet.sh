@@ -316,8 +316,8 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
   # rule on challenges, extend a challenge period, pause, resume and reset a
   # type's dates, and hold and release wallets without a grant-access tx
   # first. The scoped actions are granted for each distribution type the
-  # binary defines (app/distro_types.go: network and staking); the two wallet
-  # actions are module-wide, so their scope is empty.
+  # binary defines (app/distro_types.go: network and staking); the wallet and
+  # trusted-members actions are module-wide, so their scope is empty.
   jq --arg owner "$LICENSES_OWNER" '
     .app_state["distro"]["grants"] = (
       [ ("network", "staking") as $type
@@ -325,7 +325,7 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
            "distribution.votes.raise_limit", "challenge.review", "challenge.uphold",
            "challenge.reject", "challenge.close", "challenge.extend") as $action
         | { grantee: $owner, action: $action, scope: $type } ]
-      + [ ("wallet.hold", "wallet.release") as $action
+      + [ ("wallet.hold", "wallet.release", "trusted.add", "trusted.remove") as $action
         | { grantee: $owner, action: $action, scope: "" } ]
     )
   ' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"

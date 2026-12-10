@@ -12,6 +12,7 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -247,7 +248,7 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 
 	t.Run("governance removes V5", func(t *testing.T) {
 		tf, vs := setup(t)
-		_, err := tf.ms.RemoveTrustedMembers(tf.Ctx, &types.MsgRemoveTrustedMembers{Authority: tf.Authority, Members: []string{vs[4].operator}})
+		_, err := tf.ms.RemoveTrustedMembers(tf.Ctx, &types.MsgRemoveTrustedMembers{Signer: tf.Authority, Members: []string{vs[4].operator}})
 		require.NoError(t, err)
 		tf.blockAt(t, "2026-11-18T01:00:02Z")
 		require.Equal(t, types.StatusApproved, distributionOf(t, tf.Fixture, "network", voteDate).Status)
@@ -256,6 +257,53 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		r := tf.roundRecord(t, "network", voteDate, 1)
 		require.Len(t, r.ApprovedTally.TrustedMembers, 4)
 		require.Len(t, r.ApprovedTally.TrustedVoters, 4)
+	})
+
+	// A member added by a holder of trusted.add, or removed by a holder of
+	// trusted.remove, is read at the next tally exactly as one governance
+	// adds or removes: the same tally either way.
+	t.Run("grantees change the group as governance does", func(t *testing.T) {
+		type outcome struct {
+			approved           bool
+			members, voters    int
+			counted, skipped   uint64
+			eligible           types.EligibleTotals
+			hasNew, hasRemoved bool
+		}
+		run := func(t *testing.T, byGrant bool) outcome {
+			tf, vs := setup(t)
+			adder, remover := tf.Authority, tf.Authority
+			if byGrant {
+				adder, remover = sample.AccAddress(), sample.AccAddress()
+				require.NoError(t, tf.Keeper.Grants.GrantTo(tf.Ctx, adder, []accesstypes.ActionScopes{{Action: types.ActionTrustedAdd}}))
+				require.NoError(t, tf.Keeper.Grants.GrantTo(tf.Ctx, remover, []accesstypes.ActionScopes{{Action: types.ActionTrustedRemove}}))
+			}
+			w := tf.voterWith(t, 0, 0)
+			tf.cast(t, w, "R20")
+			_, err := tf.ms.AddTrustedMembers(tf.Ctx, &types.MsgAddTrustedMembers{Signer: adder, Members: []string{w.operator}})
+			require.NoError(t, err)
+			_, err = tf.ms.RemoveTrustedMembers(tf.Ctx, &types.MsgRemoveTrustedMembers{Signer: remover, Members: []string{vs[4].operator}})
+			require.NoError(t, err)
+			tf.blockAt(t, "2026-11-18T01:00:02Z")
+			rec := tf.record(t, "network", voteDate, 1)
+			r := tf.roundRecord(t, "network", voteDate, 1)
+			o := outcome{approved: rec.Approved, counted: rec.VotesCounted, skipped: rec.VotesSkipped, eligible: rec.Eligible()}
+			if r.ApprovedTally != nil {
+				o.members, o.voters = len(r.ApprovedTally.TrustedMembers), len(r.ApprovedTally.TrustedVoters)
+				for _, m := range r.ApprovedTally.TrustedMembers {
+					o.hasNew = o.hasNew || m == w.operator
+					o.hasRemoved = o.hasRemoved || m == vs[4].operator
+				}
+			}
+			return o
+		}
+		gov := run(t, false)
+		require.True(t, gov.approved, "the four voters and the added member are every member")
+		require.Equal(t, 5, gov.members)
+		require.Equal(t, 5, gov.voters)
+		require.True(t, gov.hasNew)
+		require.False(t, gov.hasRemoved)
+		require.Equal(t, gov, run(t, true))
 	})
 
 	t.Run("an enabled group with no members is never met", func(t *testing.T) {

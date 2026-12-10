@@ -10,13 +10,13 @@ import (
 )
 
 // AddTrustedMembers adds members to the trusted voter group (D-25). Signer
-// must be the module authority. Fails, adding none, if any is already a
-// member.
+// is the module authority or holds trusted.add (requireTrustedSigner).
+// Fails, adding none, if any is already a member. Not fee-exempt.
 func (ms msgServer) AddTrustedMembers(ctx context.Context, msg *types.MsgAddTrustedMembers) (*types.MsgAddTrustedMembersResponse, error) {
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
-	if err := ms.requireAuthority(msg.Authority); err != nil {
+	if err := ms.requireTrustedSigner(ctx, msg.Signer, types.ActionTrustedAdd); err != nil {
 		return nil, err
 	}
 	for _, m := range msg.Members {
@@ -33,18 +33,19 @@ func (ms msgServer) AddTrustedMembers(ctx context.Context, msg *types.MsgAddTrus
 			return nil, err
 		}
 	}
-	emitTrustedMembersChanged(ctx, msg.Authority, msg.Members, nil)
+	emitTrustedMembersChanged(ctx, msg.Signer, msg.Members, nil)
 	return &types.MsgAddTrustedMembersResponse{}, nil
 }
 
 // RemoveTrustedMembers removes members from the trusted voter group.
-// Signer must be the module authority. Fails, removing none, if any is not a
-// member.
+// Signer is the module authority or holds trusted.remove
+// (requireTrustedSigner). Fails, removing none, if any is not a member. Not
+// fee-exempt.
 func (ms msgServer) RemoveTrustedMembers(ctx context.Context, msg *types.MsgRemoveTrustedMembers) (*types.MsgRemoveTrustedMembersResponse, error) {
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
-	if err := ms.requireAuthority(msg.Authority); err != nil {
+	if err := ms.requireTrustedSigner(ctx, msg.Signer, types.ActionTrustedRemove); err != nil {
 		return nil, err
 	}
 	for _, m := range msg.Members {
@@ -61,8 +62,27 @@ func (ms msgServer) RemoveTrustedMembers(ctx context.Context, msg *types.MsgRemo
 			return nil, err
 		}
 	}
-	emitTrustedMembersChanged(ctx, msg.Authority, nil, msg.Members)
+	emitTrustedMembersChanged(ctx, msg.Signer, nil, msg.Members)
 	return &types.MsgRemoveTrustedMembersResponse{}, nil
+}
+
+// requireTrustedSigner passes the module authority (governance), or a
+// signer holding action (trusted.add or trusted.remove, unscoped), and
+// fails anyone else with ErrUnauthorized. Grants are read at the time of the
+// message, so a revoked grant stops working at once. The owner has no
+// bypass: it must grant itself the action like any other account.
+func (ms msgServer) requireTrustedSigner(ctx context.Context, signer, action string) error {
+	if signer == ms.k.authority {
+		return nil
+	}
+	ok, err := ms.k.HasAction(ctx, signer, action, "")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return types.ErrUnauthorized.Wrapf("%s is not the module authority and does not hold %q", signer, action)
+	}
+	return nil
 }
 
 func emitTrustedMembersChanged(ctx context.Context, signer string, added, removed []string) {

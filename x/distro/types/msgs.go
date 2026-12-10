@@ -249,7 +249,7 @@ func (m *MsgRevokeAccess) ValidateBasic() error {
 // canonical address, none repeated. Whether each already is a member is the
 // handler's check.
 func (m *MsgAddTrustedMembers) ValidateBasic() error {
-	if err := ValidateAddress("authority", m.Authority); err != nil {
+	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
 	}
 	return validateMemberList(m.Members)
@@ -259,7 +259,7 @@ func (m *MsgAddTrustedMembers) ValidateBasic() error {
 // canonical address, none repeated. Whether each is a member is the
 // handler's check.
 func (m *MsgRemoveTrustedMembers) ValidateBasic() error {
-	if err := ValidateAddress("authority", m.Authority); err != nil {
+	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
 	}
 	return validateMemberList(m.Members)

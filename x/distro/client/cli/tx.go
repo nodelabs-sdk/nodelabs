@@ -35,17 +35,18 @@ func GetTxCmd() *cobra.Command {
 
 // CmdGrantAccess grants actions: grant-access [grantee] [actions] [scopes].
 // [scopes] is a comma-delimited list of distribution type ids, or "-" for
-// the module-wide wallet.* actions.
+// the module-wide wallet.* and trusted.* actions.
 func CmdGrantAccess() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "grant-access [grantee] [actions] [scopes]",
 		Short: "Grant actions to an address (owner signs)",
 		Long: "Grant actions to an address. [actions] is a comma-separated list of actions, each granted for every " +
 			"distribution type in [scopes], a comma-separated list of types defined in code. The module-wide actions " +
-			"(wallet.hold, wallet.release) take \"-\", the empty scope, so they are granted in a command of their own. " +
+			"(wallet.hold, wallet.release, trusted.add, trusted.remove) take \"-\", the empty scope, so they are granted in a command of their own. " +
 			"All are granted or none. The signer must be the module's owner.",
 		Example: `nodelabsd tx distro grant-access nodelabs1... challenge.review,challenge.reject network,staking --from validator
-nodelabsd tx distro grant-access nodelabs1... wallet.hold,wallet.release - --from validator`,
+nodelabsd tx distro grant-access nodelabs1... wallet.hold,wallet.release - --from validator
+nodelabsd tx distro grant-access nodelabs1... trusted.add,trusted.remove - --from validator`,
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
@@ -73,7 +74,7 @@ func CmdRevokeAccess() *cobra.Command {
 		Use:   "revoke-access [grantee] [action[:scope] ...]",
 		Short: "Revoke (action, scope) pairs from a grantee (owner signs)",
 		Long: "Revoke actions from an address. Each argument after the grantee is an action and the distribution type " +
-			"it was granted for, as action:type; a module-wide action (wallet.hold, wallet.release) is given alone. " +
+			"it was granted for, as action:type; a module-wide action (wallet.hold, wallet.release, trusted.add, trusted.remove) is given alone. " +
 			"Pairs the grantee does not hold are ignored. The signer must be the module's owner.",
 		Example: `nodelabsd tx distro revoke-access nodelabs1... challenge.review:network wallet.hold --from validator`,
 		Args:    cobra.MinimumNArgs(2),

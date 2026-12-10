@@ -130,7 +130,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 | `cdc` | The app codec. | |
 | `storeService` | The KV store service for `distro`. | |
 | `logger` | The app logger; the keeper logs under `x/distro`. | |
-| `authority` | The account that may send the authority messages (parameters, owner, trusted members, algorithm versions). | `""` means the gov module account. |
+| `authority` | The account that may send the authority messages (parameters, owner, algorithm versions), and the trusted-members messages, which holders of `trusted.add` and `trusted.remove` may also send. | `""` means the gov module account. |
 | `config` | The network's `types.Config` (below). | Panics if `config.Validate()` fails. |
 | `distTypes` | The network's distribution types (below). | Panics if `types.NewTypeDefinitions` refuses them (`ErrInvalidTypeConfig`). |
 | `limitRules` | The network's emission rules, a `types.LimitRules`. | May be nil only when no type is defined; otherwise panics. |
@@ -767,9 +767,11 @@ tallies and its tally record (eligible totals, groups in force, counts).
 
 ### Trusted members
 
-A list of accounts kept by the authority (`MsgAddTrustedMembers`,
-`MsgRemoveTrustedMembers`). They form the trusted group. An approval records
-the members and which of them voted for the root.
+A list of accounts kept by the authority (governance) and by holders of the
+unscoped actions `trusted.add` and `trusted.remove`, which the owner grants
+(`MsgAddTrustedMembers`, `MsgRemoveTrustedMembers`). They form the trusted
+group. A change applies at the next tally, whoever made it. An approval
+records the members and which of them voted for the root.
 
 ### Voting agents and the allowance
 
@@ -955,7 +957,8 @@ pass the cap fails with `ErrSupplyCapExceeded`.
 ### Ownership and access actions
 
 The owner is the `owner` parameter. It transfers ownership and grants and
-revokes actions; it holds no action itself. The authority (governance) sets
+revokes actions; it holds no action itself, so it must grant itself an
+action to use it. A revoked action stops working at once. The authority (governance) sets
 or clears the owner with `MsgSetOwner`.
 
 | Action | Scope | Allows |
@@ -971,6 +974,8 @@ or clears the owner with `MsgSetOwner`.
 | `challenge.extend` | type | `MsgExtendChallengePeriod` |
 | `wallet.hold` | none | `MsgHoldWallets` |
 | `wallet.release` | none | `MsgReleaseWallets` |
+| `trusted.add` | none | `MsgAddTrustedMembers` (the authority may send it too) |
+| `trusted.remove` | none | `MsgRemoveTrustedMembers` (the authority may send it too) |
 
 A scoped action is granted for a distribution type defined in code; an
 unscoped one with an empty scope. `scripts/testnet.sh` makes the `validator`
@@ -1003,8 +1008,6 @@ command; send them in a governance proposal. Find the authority with
 |---|---|---|---|
 | `MsgUpdateParams` | `authority`, `params` | Signer is the authority (`ErrUnauthorized`); the parameters, with `owner` ignored and kept, pass validation (`ErrInvalidVoterGroups`, `ErrInvalidParams`); the slash destination is available (`ErrSlashDestinationUnavailable`). | `params_updated` |
 | `MsgSetOwner` | `authority`, `owner` | Authority; `owner` empty (clears it) or a canonical address (`ErrInvalidAddress`). Grants are unchanged. | `transfer_ownership` |
-| `MsgAddTrustedMembers` | `authority`, `members` | At least one canonical address; authority; none already a member (`ErrAlreadyTrusted`). All or none are added. | `trusted_members_changed` |
-| `MsgRemoveTrustedMembers` | `authority`, `members` | At least one; authority; each is a member (`ErrNotTrusted`). All or none. | `trusted_members_changed` |
 | `MsgRegisterAlgorithmVersion` | `authority`, `version`, `effective_day` (`YYYY-MM-DD`), `precision`, `format_version` | Authority; a valid date (`ErrInvalidDate`); version at least 1; precision 0 to 18 (`ErrInvalidPrecision`); format at least 1 (`ErrInvalidRequest`), which this build need not support yet; precision at most `base_decimals` (`ErrInvalidPrecision`); effective date the block's date or later (`ErrInvalidEffectiveDay`); version above every registered one (`ErrAlgorithmVersionExists`); effective date after the latest version's (`ErrInvalidEffectiveDay`). | `algorithm_version_registered` |
 | `MsgUpdateAlgorithmVersion` | as register | Authority; a valid date; the version exists (`ErrAlgorithmVersionNotFound`) and is not in effect (`ErrAlgorithmVersionInEffect`); the new values pass registration's value rules; versions and effective dates still increase together and the first version still covers every type's first date (`ErrAlgorithmVersionExists`, `ErrInvalidEffectiveDay`). | `algorithm_version_updated` |
 | `MsgRemoveAlgorithmVersion` | `authority`, `version` | Authority; version at least 1; the version exists (`ErrAlgorithmVersionNotFound`) and is the latest (`ErrNotLatestAlgorithmVersion`); not in effect (`ErrAlgorithmVersionInEffect`); what remains still covers every type's first date (`ErrInvalidEffectiveDay`). | `algorithm_version_removed` |
@@ -1026,13 +1029,15 @@ the block's date is after it. `MsgUpdateParams` replaces every parameter except 
 | `voting.agents.max_votes_per_round` | 5 | 1 to 1000 |
 | `voting.groups.{license,validator,stakeholder,trusted}` | see [Voter groups](#voter-groups-and-thresholds) | `enabled`, `threshold` in (0.5, 1] |
 
-Example proposal (`proposal.json`):
+Example proposal (`proposal.json`), adding a trusted member (see
+[MsgAddTrustedMembers and MsgRemoveTrustedMembers](#msgaddtrustedmembers-and-msgremovetrustedmembers):
+in a proposal the gov module account is the `signer`):
 
 ```json
 {
   "messages": [{
     "@type": "/distro.v2.MsgAddTrustedMembers",
-    "authority": "<gov module address>",
+    "signer": "<gov module address>",
     "members": ["<address>"]
   }],
   "deposit": "10000000anodelabs",
@@ -1064,13 +1069,15 @@ unscoped action (`access` errors `ErrInvalidAction`, `ErrInvalidScope`). All
 or none are granted. Event: `grant_access`.
 
 The CLI takes comma-separated actions and comma-separated types; `-` means
-the empty scope of the `wallet.*` actions.
+the empty scope of the `wallet.*` and `trusted.*` actions.
 
 ```bash
 nodelabsd tx distro grant-access $(nodelabsd keys show dev1 -a --keyring-backend test) \
   challenge.review,challenge.reject network,staking --from validator $FLAGS
 nodelabsd tx distro grant-access $(nodelabsd keys show dev1 -a --keyring-backend test) \
   wallet.hold,wallet.release - --from validator $FLAGS
+nodelabsd tx distro grant-access $(nodelabsd keys show dev1 -a --keyring-backend test) \
+  trusted.add,trusted.remove - --from validator $FLAGS
 ```
 
 ### MsgRevokeAccess
@@ -1444,6 +1451,26 @@ nodelabsd tx distro hold-wallets $(nodelabsd keys show dev1 -a --keyring-backend
 nodelabsd tx distro release-wallets $(nodelabsd keys show dev1 -a --keyring-backend test) --reason "Ownership confirmed" --from validator $FLAGS
 ```
 
+### MsgAddTrustedMembers and MsgRemoveTrustedMembers
+
+Signer: the module authority (governance, by proposal) or a holder of
+`trusted.add` (to add) or `trusted.remove` (to remove), both unscoped. One
+action does not allow the other message, and the owner without a grant is
+refused like any other account. Fields: `signer`, `members`. Neither is
+fee-exempt.
+
+Checks: at least one member, each a canonical address listed once
+(`ErrInvalidAddress`, `ErrInvalidRequest`); the signer (`ErrUnauthorized`);
+then for an add, none already a member (`ErrAlreadyTrusted`), and for a
+removal, each a member (`ErrNotTrusted`). All or none. The change applies at
+the next tally. Event: `trusted_members_changed`, with `signer` the
+authority or the grantee.
+
+```bash
+nodelabsd tx distro add-trusted-members $(nodelabsd keys show dev0 -a --keyring-backend test) --from dev1 $FLAGS
+nodelabsd tx distro remove-trusted-members $(nodelabsd keys show dev0 -a --keyring-backend test) --from dev1 $FLAGS
+```
+
 ## Queries
 
 The module serves gRPC and REST queries. Only queries have REST routes: the
@@ -1567,7 +1594,7 @@ is the approved root in the same form.
 | Event | Attributes | Message |
 |---|---|---|
 | `params_updated` | `signer`, then `parameter`, `old_value`, `new_value` for each changed parameter (full path, JSON values) | `MsgUpdateParams` |
-| `trusted_members_changed` | `added`, `removed` (comma-joined), `signer` | add or remove trusted members |
+| `trusted_members_changed` | `added`, `removed` (comma-joined), `signer` (the authority or the holder of `trusted.add` or `trusted.remove`) | add or remove trusted members |
 | `algorithm_version_registered` / `_removed` | `version`, `effective_day`, `precision`, `format_version`, `signer` | register / remove |
 | `algorithm_version_updated` | as above, plus `previous_effective_day`, `previous_precision`, `previous_format_version` | update |
 | `transfer_ownership` | `module`, `owner` | `MsgSetOwner`, `MsgTransferOwnership` |

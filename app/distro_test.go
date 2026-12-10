@@ -420,6 +420,14 @@ func TestDistroNetworkCheck(t *testing.T) {
 	require.NoError(t, limits.CheckNetwork(DistroTypes(), DistroLimitRules, DistroGenesis()))
 }
 
+// The trusted-members messages pay a normal fee, whoever signs them: the
+// module authority or a holder of trusted.add or trusted.remove.
+func TestDistroTrustedMembersMessagesPayAFee(t *testing.T) {
+	app := newTestApp(t)
+	require.False(t, app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgAddTrustedMembers{})))
+	require.False(t, app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgRemoveTrustedMembers{})))
+}
+
 // The node refuses to start when the fee-exemption gate leaves the vote
 // out: distro's start-up checks, which InitGenesis and the first block after
 // a start run, read the gate the app gives the keeper (D-19). The app's own

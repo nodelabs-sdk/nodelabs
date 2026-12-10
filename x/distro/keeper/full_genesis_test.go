@@ -103,7 +103,7 @@ func populatedChain(t *testing.T) *populated {
 	_, err = lc.ms.PauseDistributions(ctx, &types.MsgPauseDistributions{Signer: lc.owner, DistributionType: "staking",
 		EffectiveDay: "2026-11-20", Reason: "endpoint misconfiguration"})
 	require.NoError(t, err)
-	_, err = lc.ms.AddTrustedMembers(ctx, &types.MsgAddTrustedMembers{Authority: lc.Authority,
+	_, err = lc.ms.AddTrustedMembers(ctx, &types.MsgAddTrustedMembers{Signer: lc.Authority,
 		Members: []string{sample.AccAddress(), sample.AccAddress()}})
 	require.NoError(t, err)
 	_, err = lc.ms.RegisterAlgorithmVersion(ctx, &types.MsgRegisterAlgorithmVersion{Authority: lc.Authority, Version: 2,

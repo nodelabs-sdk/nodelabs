@@ -69,9 +69,10 @@ service Msg {
     };
   }
 
-  // AddTrustedMembers adds accounts to the trusted group (D-25). Signer must
-  // be the module authority. Adding one that already is a member fails, and
-  // there is no upper limit. Applies at the next tally.
+  // AddTrustedMembers adds accounts to the trusted group (D-25). Signer is
+  // the module authority or holds trusted.add, which is unscoped. Adding one
+  // that already is a member fails, and there is no upper limit. Applies at
+  // the next tally. Pays a normal fee.
   rpc AddTrustedMembers(MsgAddTrustedMembers) returns (MsgAddTrustedMembersResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/add_trusted_members"
@@ -80,8 +81,9 @@ service Msg {
   }
 
   // RemoveTrustedMembers removes accounts from the trusted group (D-25).
-  // Signer must be the module authority. Removing one that is not a member
-  // fails. Applies at the next tally.
+  // Signer is the module authority or holds trusted.remove, which is
+  // unscoped. Removing one that is not a member fails. Applies at the next
+  // tally. Pays a normal fee.
   rpc RemoveTrustedMembers(MsgRemoveTrustedMembers) returns (MsgRemoveTrustedMembersResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/remove_trusted_members"
@@ -412,11 +414,12 @@ message MsgRevokeAccessResponse {}
 
 // MsgAddTrustedMembers is the Msg/AddTrustedMembers request type.
 message MsgAddTrustedMembers {
-  option (cosmos.msg.v1.signer) = "authority";
+  option (cosmos.msg.v1.signer) = "signer";
   option (amino.name) = "nodelabs/x/distro/MsgAddTrustedMembers";
 
-  // authority is the module authority (governance by default).
-  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // signer is the module authority (governance by default) or holds
+  // trusted.add.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // members are the accounts to add: at least one, canonical, none repeated
   // and none already a member.
   repeated string members = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
@@ -427,11 +430,12 @@ message MsgAddTrustedMembersResponse {}
 
 // MsgRemoveTrustedMembers is the Msg/RemoveTrustedMembers request type.
 message MsgRemoveTrustedMembers {
-  option (cosmos.msg.v1.signer) = "authority";
+  option (cosmos.msg.v1.signer) = "signer";
   option (amino.name) = "nodelabs/x/distro/MsgRemoveTrustedMembers";
 
-  // authority is the module authority (governance by default).
-  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // signer is the module authority (governance by default) or holds
+  // trusted.remove.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // members are the accounts to remove: at least one, canonical, none
   // repeated and each a member.
   repeated string members = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];

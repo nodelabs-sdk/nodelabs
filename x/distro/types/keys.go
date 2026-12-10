@@ -15,7 +15,8 @@ const (
 )
 
 // Actions (D-39). The first nine are scoped to a distribution type; the
-// last two are granted module-wide. A pause covers a type from a date
+// last four are granted module-wide. trusted.add and trusted.remove let a
+// grantee change the trusted voter group, as the module authority can. A pause covers a type from a date
 // onward, so one pair of actions pauses and resumes (D-127). There are no
 // operator power caps, so no cap actions (D-124).
 const (
@@ -31,6 +32,8 @@ const (
 
 	ActionWalletHold    = "wallet.hold"
 	ActionWalletRelease = "wallet.release"
+	ActionTrustedAdd    = "trusted.add"
+	ActionTrustedRemove = "trusted.remove"
 )
 
 // ScopedActions are scoped to a distribution type.
@@ -42,9 +45,9 @@ var ScopedActions = []string{
 }
 
 // UnscopedActions are granted module-wide (empty scope).
-var UnscopedActions = []string{ActionWalletHold, ActionWalletRelease}
+var UnscopedActions = []string{ActionWalletHold, ActionWalletRelease, ActionTrustedAdd, ActionTrustedRemove}
 
-// ValidActions is the full vocabulary: 11 actions.
+// ValidActions is the full vocabulary: 13 actions.
 var ValidActions = append(append([]string{}, ScopedActions...), UnscopedActions...)
 
 // Spec returns the module's access configuration. scopeExists resolves a

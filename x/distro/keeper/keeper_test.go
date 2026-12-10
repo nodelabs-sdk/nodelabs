@@ -297,8 +297,8 @@ func TestQueries(t *testing.T) {
 
 	a, err := q.Actions(f.Ctx, &types.QueryActionsRequest{})
 	require.NoError(t, err)
-	require.Len(t, a.Actions, 11)
-	require.Len(t, a.Unscoped, 2)
+	require.Len(t, a.Actions, 13)
+	require.Equal(t, []string{"trusted.add", "trusted.remove", "wallet.hold", "wallet.release"}, a.Unscoped)
 
 	can, err := q.Can(f.Ctx, &types.QueryCanRequest{Grantee: grantee, Action: types.ActionChallengeUphold, Scope: "staking"})
 	require.NoError(t, err)
@@ -697,10 +697,10 @@ func TestMessageAddressesUseOneError(t *testing.T) {
 		"grant grantee":              &types.MsgGrantAccess{Owner: good, Grantee: "nope"},
 		"revoke owner":               &types.MsgRevokeAccess{Owner: "nope", Grantee: good},
 		"revoke grantee":             &types.MsgRevokeAccess{Owner: good, Grantee: "nope"},
-		"add trusted authority":      &types.MsgAddTrustedMembers{Authority: "nope", Members: []string{good}},
-		"add trusted member":         &types.MsgAddTrustedMembers{Authority: good, Members: []string{"nope"}},
-		"remove trusted authority":   &types.MsgRemoveTrustedMembers{Authority: "nope", Members: []string{good}},
-		"remove trusted member":      &types.MsgRemoveTrustedMembers{Authority: good, Members: []string{"nope"}},
+		"add trusted signer":         &types.MsgAddTrustedMembers{Signer: "nope", Members: []string{good}},
+		"add trusted member":         &types.MsgAddTrustedMembers{Signer: good, Members: []string{"nope"}},
+		"remove trusted signer":      &types.MsgRemoveTrustedMembers{Signer: "nope", Members: []string{good}},
+		"remove trusted member":      &types.MsgRemoveTrustedMembers{Signer: good, Members: []string{"nope"}},
 		"register version authority": &types.MsgRegisterAlgorithmVersion{Authority: "nope"},
 	} {
 		requireRegistered(t, msg.ValidateBasic(), types.ErrInvalidAddress)

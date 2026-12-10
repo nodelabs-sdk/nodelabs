@@ -19,7 +19,8 @@ const (
 	// EventTypeParamsUpdated is EventParamsUpdated.
 	EventTypeParamsUpdated = "params_updated"
 	// EventTypeTrustedMembersChanged is EventTrustedMembersChanged: members
-	// added or removed, with the signer.
+	// added or removed, with the signer (the authority, or the holder of
+	// trusted.add or trusted.remove).
 	EventTypeTrustedMembersChanged = "trusted_members_changed"
 	// EventTypeDistributionTypeAdded is EventDistributionTypeAdded: the
 	// module first sees a type defined in code and writes its state record,

@@ -187,7 +187,7 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 	}
 	ctx = f.uncachedCtx()
 	_, err := distrokeeper.NewMsgServerImpl(f.app.DistroKeeper).AddTrustedMembers(ctx,
-		&distrotypes.MsgAddTrustedMembers{Authority: f.app.DistroKeeper.GetAuthority(), Members: members})
+		&distrotypes.MsgAddTrustedMembers{Signer: f.app.DistroKeeper.GetAuthority(), Members: members})
 	require.NoError(t, err)
 	f.setDistroParams(t, func(p *distrotypes.Params) {
 		p.Voting.Groups.Trusted = distrotypes.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}

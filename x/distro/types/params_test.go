@@ -342,11 +342,13 @@ func TestEmissionSettingRanges(t *testing.T) {
 }
 
 func TestActions(t *testing.T) {
-	require.Len(t, types.ValidActions, 11)
+	require.Len(t, types.ValidActions, 13)
 	require.Len(t, types.ScopedActions, 9)
-	require.Len(t, types.UnscopedActions, 2)
+	require.Equal(t, []string{"wallet.hold", "wallet.release", "trusted.add", "trusted.remove"}, types.UnscopedActions)
 	spec := types.Spec(func(_ context.Context, _ string) (bool, error) { return true, nil })
 	require.NoError(t, spec.Validate())
 	require.True(t, spec.IsUnscoped(types.ActionWalletHold))
+	require.True(t, spec.IsUnscoped(types.ActionTrustedAdd))
+	require.True(t, spec.IsUnscoped(types.ActionTrustedRemove))
 	require.False(t, spec.IsUnscoped(types.ActionDistributionReset))
 }
