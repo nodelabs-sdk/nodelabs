@@ -85,7 +85,7 @@ type QueryClient interface {
 	// passed to the keeper when it was built. They are never stored.
 	Config(ctx context.Context, in *QueryConfigRequest, opts ...grpc.CallOption) (*QueryConfigResponse, error)
 	// TrustedMembers queries the trusted group's members and their count
-	// (D-25). The count is the page response's total: given by default, and
+	// (D-154). The count is the page response's total: given by default, and
 	// on request (count_total) for a first page with a limit.
 	TrustedMembers(ctx context.Context, in *QueryTrustedMembersRequest, opts ...grpc.CallOption) (*QueryTrustedMembersResponse, error)
 	// DistributionType queries one distribution type: its definition from code
@@ -561,7 +561,7 @@ type QueryServer interface {
 	// passed to the keeper when it was built. They are never stored.
 	Config(context.Context, *QueryConfigRequest) (*QueryConfigResponse, error)
 	// TrustedMembers queries the trusted group's members and their count
-	// (D-25). The count is the page response's total: given by default, and
+	// (D-154). The count is the page response's total: given by default, and
 	// on request (count_total) for a first page with a limit.
 	TrustedMembers(context.Context, *QueryTrustedMembersRequest) (*QueryTrustedMembersResponse, error)
 	// DistributionType queries one distribution type: its definition from code

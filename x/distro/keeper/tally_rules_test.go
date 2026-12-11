@@ -88,7 +88,7 @@ func TestTallyUnbondedValidatorCountsNoStake(t *testing.T) {
 // record's trusted_voted, only while the trusted group is enabled. The
 // round record lists the trusted set, and the tally the trusted group's
 // eligible total, only while it is enabled too: while it is disabled the
-// members are not read, however many there are (D-25 sets no limit).
+// members are not read, however many there are (D-154 sets no limit).
 func TestTallyTrustedCountedOnlyWhileEnabled(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(map[bool]string{false: "disabled", true: "enabled"}[enabled], func(t *testing.T) {
@@ -96,7 +96,10 @@ func TestTallyTrustedCountedOnlyWhileEnabled(t *testing.T) {
 			a := tf.voterWith(t, 1000, 1000)
 			setTrusted(t, tf.Fixture, a.operator)
 			tf.govern(t, func(p *types.Params) {
-				p.Voting.Groups.Trusted = types.VoterGroup{Enabled: enabled, Threshold: math.LegacyOneDec()}
+				p.Voting.Groups.Trusted = types.VoterGroup{}
+				if enabled {
+					p.Voting.Groups.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+				}
 			})
 			tf.cast(t, a, "R")
 			ctx := tf.blockAt(t, firstTally)
@@ -145,7 +148,7 @@ func TestTallyDisabledTrustedGroupReadsNoMembers(t *testing.T) {
 	setTrusted(t, tf.Fixture, members...)
 	sort.Strings(members)
 	tf.govern(t, func(p *types.Params) {
-		p.Voting.Groups.Trusted = types.VoterGroup{Enabled: false, Threshold: math.LegacyOneDec()}
+		p.Voting.Groups.Trusted = types.VoterGroup{}
 	})
 	tf.cast(t, a, "R")
 
@@ -164,7 +167,9 @@ func TestTallyDisabledTrustedGroupReadsNoMembers(t *testing.T) {
 	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 
 	// Enabled, staking's next tally reads, counts and lists the members.
-	tf.govern(t, func(p *types.Params) { p.Voting.Groups.Trusted.Enabled = true })
+	tf.govern(t, func(p *types.Params) {
+		p.Voting.Groups.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+	})
 	for _, v := range vs {
 		tf.castMsg(t, votetest.Seal(votetest.New(v.agent, "staking", voteDate, 1, 1, voteSnapshot, "S",
 			votetest.Total("staking.standard", 100), votetest.Total("staking.extended", 100)), voteChain, 3))
@@ -363,7 +368,7 @@ func TestTallyLicenseReadsPerBlock(t *testing.T) {
 	setup := func(t *testing.T, license bool) *tallyFixture {
 		tf := newTallyFixture(t)
 		if !license {
-			tf.govern(t, func(p *types.Params) { p.Voting.Groups.License.Enabled = false })
+			tf.govern(t, func(p *types.Params) { p.Voting.Groups.License = types.VoterGroup{} })
 		}
 		for i := 0; i < 3; i++ {
 			v := tf.voterWith(t, 100, 100)

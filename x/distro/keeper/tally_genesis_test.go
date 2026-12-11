@@ -135,7 +135,7 @@ func (g *tallyGenesis) setTrusted(gs *types.GenesisState, members []string) {
 	a, rec := g.round(gs).ApprovedTally, g.record(gs, "network")
 	a.TrustedMembers = members
 	a.Tally.TrustedMemberCount, rec.TrustedMemberCount = uint64(len(members)), uint64(len(members))
-	a.Tally.Groups.TrustedGroup.Enabled, rec.Groups.TrustedGroup.Enabled = false, false
+	a.Tally.Groups.TrustedGroup, rec.Groups.TrustedGroup = types.VoterGroup{}, types.VoterGroup{}
 }
 
 // TestGenesisTallyValidation has one case for each rule of the tally state

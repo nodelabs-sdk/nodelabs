@@ -24,8 +24,36 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// ConsensusVersion is the module's state version.
+// ConsensusVersion is the module's own state version: the version of the
+// state layout this code writes. A migration of the module's state raises
+// it and registers a migration (registerMigrations).
 const ConsensusVersion = 1
+
+// ConsensusVersionOffset is added to ConsensusVersion in the version the
+// module reports to the app (AppModule.ConsensusVersion), and in every
+// migration it registers. A network sets it when the store name "distro"
+// already holds an earlier module whose stored version is at or above
+// ConsensusVersion, so the stored number never goes down: an offset of 2
+// reports 3, and the module's own migration from 1 to 2 is registered as
+// 3 to 4. It is app wiring, set once in code (WithConsensusVersionOffset,
+// or a ConsensusVersionOffset supplied to depinject), never a parameter.
+// The default, 0, reports ConsensusVersion itself.
+type ConsensusVersionOffset uint64
+
+// migration is one of the module's own state migrations, from its own
+// version From to From+1. Its handler is built from the module, so it can
+// use the keeper.
+type migration struct {
+	From    uint64
+	Handler func(am AppModule) module.MigrationHandler
+}
+
+// migrations are the module's state migrations, by its own version numbers
+// (ConsensusVersion's), in order. There are none at version 1. A migration
+// added here is registered by registerMigrations with the app's offset; never
+// call cfg.RegisterMigration for this module anywhere else, or a network with
+// an offset would register it at the wrong version.
+var migrations []migration
 
 var (
 	_ module.AppModuleBasic   = AppModuleBasic{}
@@ -45,11 +73,23 @@ type AppModuleBasic struct{ cdc codec.Codec }
 type AppModule struct {
 	AppModuleBasic
 	keeper keeper.Keeper
+	// versionOffset is the app's ConsensusVersionOffset, 0 unless set.
+	versionOffset uint64
 }
 
-// NewAppModule builds the module.
+// NewAppModule builds the module. It reports ConsensusVersion until
+// WithConsensusVersionOffset says otherwise.
 func NewAppModule(cdc codec.Codec, k keeper.Keeper) *AppModule {
 	return &AppModule{AppModuleBasic: AppModuleBasic{cdc: cdc}, keeper: k}
+}
+
+// WithConsensusVersionOffset sets the app's ConsensusVersionOffset and
+// returns the module. Set it before the module manager is built, and use
+// the same value for every node of a chain and every later release: it
+// decides the version stored for the module and which migrations run.
+func (am *AppModule) WithConsensusVersionOffset(offset ConsensusVersionOffset) *AppModule {
+	am.versionOffset = uint64(offset)
+	return am
 }
 
 // Name returns "distro".
@@ -127,10 +167,27 @@ func (am AppModule) ExportGenesis(ctx sdk.Context, cdc codec.JSONCodec) json.Raw
 	return cdc.MustMarshalJSON(gs)
 }
 
-// RegisterServices registers the Msg and Query servers.
+// RegisterServices registers the Msg and Query servers and the module's
+// migrations (registerMigrations).
 func (am AppModule) RegisterServices(cfg module.Configurator) {
 	types.RegisterMsgServer(cfg.MsgServer(), keeper.NewMsgServerImpl(am.keeper))
 	types.RegisterQueryServer(cfg.QueryServer(), keeper.NewQuerier(am.keeper))
+	if err := am.registerMigrations(cfg); err != nil {
+		panic(err)
+	}
+}
+
+// registerMigrations registers every migration in migrations from its own
+// version plus the app's offset, so a network with offset 2 runs the
+// module's migration from 1 to 2 as 3 to 4. It is the only place this
+// module registers a migration.
+func (am AppModule) registerMigrations(cfg module.Configurator) error {
+	for _, m := range migrations {
+		if err := cfg.RegisterMigration(types.ModuleName, m.From+am.versionOffset, m.Handler(am)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // BeginBlock runs the start-of-block step. Its position among the app's
@@ -139,8 +196,9 @@ func (am AppModule) BeginBlock(ctx context.Context) error {
 	return am.keeper.BeginBlock(ctx)
 }
 
-// ConsensusVersion returns the state version.
-func (AppModule) ConsensusVersion() uint64 { return ConsensusVersion }
+// ConsensusVersion returns the version the module reports: ConsensusVersion
+// plus the app's ConsensusVersionOffset (1 unless the app sets one).
+func (am AppModule) ConsensusVersion() uint64 { return ConsensusVersion + am.versionOffset }
 
 // IsAppModule implements appmodule.AppModule.
 func (AppModule) IsAppModule() {}

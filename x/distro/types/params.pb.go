@@ -72,7 +72,7 @@ func (SlashDestination) EnumDescriptor() ([]byte, []int) {
 }
 
 // VoterGroup is one voter group's parameters: the license group, the
-// validator group, the stakeholder group or the trusted group (D-23, D-25).
+// validator group, the stakeholder group or the trusted group (D-23, D-154).
 // Each tally reads the enabled groups and thresholds in force at that moment;
 // nothing is copied onto a distribution (D-120). The license group has no
 // weights or cap here: they are x/license's settings (this plan's working
@@ -80,9 +80,10 @@ func (SlashDestination) EnumDescriptor() ([]byte, []int) {
 type VoterGroup struct {
 	// enabled is whether a root must meet this group's threshold (D-22).
 	Enabled bool `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	// threshold is the share of the group's eligible total a root needs, a
-	// decimal in (0.5, 1], met at >= and compared exactly. It may be left
-	// unset only while the group is disabled.
+	// threshold is the share of the group's eligible total a root needs, met
+	// at >= and compared exactly: a decimal in (0.5, 1] while the group is
+	// enabled, and 0 (or unset) while it is disabled (D-156). A tally never
+	// counts an enabled group with any other threshold as met (D-155).
 	Threshold cosmossdk_io_math.LegacyDec `protobuf:"bytes,2,opt,name=threshold,proto3,customtype=cosmossdk.io/math.LegacyDec" json:"threshold"`
 }
 
@@ -578,7 +579,8 @@ func (m *VotingAgentParams) GetMaxVotesPerRound() uint32 {
 }
 
 // VoterGroups are the four voter groups. At least one is enabled, and at
-// least one enabled group's threshold is above 0.5 (D-121).
+// least one enabled group's threshold is above 0.5 (D-121); each enabled
+// group's threshold is in (0.5, 1] and each disabled group's is 0 (D-156).
 type VoterGroups struct {
 	// license is license holders, by license weight (D-22).
 	License VoterGroup `protobuf:"bytes,1,opt,name=license,proto3" json:"license"`
@@ -588,7 +590,7 @@ type VoterGroups struct {
 	// stakeholder is stakeholders, by their own bonded stake, tallied the way
 	// governance tallies a proposal (D-122, D-123).
 	Stakeholder VoterGroup `protobuf:"bytes,3,opt,name=stakeholder,proto3" json:"stakeholder"`
-	// trusted is the trusted members, kept in their own store (D-25). An
+	// trusted is the trusted members, kept in their own store (D-154). An
 	// enabled group with no members has no eligible weight and blocks
 	// approval (D-7).
 	Trusted VoterGroup `protobuf:"bytes,4,opt,name=trusted,proto3" json:"trusted"`

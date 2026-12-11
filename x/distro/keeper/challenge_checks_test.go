@@ -199,7 +199,7 @@ func TestSupportStakeReadsOnlyOwnValidators(t *testing.T) {
 	cf := newChallengeFixture(t)
 	p, err := cf.Keeper.GetParams(cf.Ctx)
 	require.NoError(t, err)
-	p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultStakeholderThreshold}
+	p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
 	require.NoError(t, cf.Keeper.Params.Set(cf.Ctx, p))
 
 	var vals []sdk.AccAddress

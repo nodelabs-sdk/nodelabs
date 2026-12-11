@@ -38,7 +38,7 @@ type Keeper struct {
 	EmissionSettings collections.Item[types.EmissionSettings]
 	ModuleTotals     collections.Item[types.ModuleTotals]
 	Grants           accesskeeper.Grants
-	// TrustedMembers is the trusted voter group's members (D-25), with no
+	// TrustedMembers is the trusted voter group's members (D-154), with no
 	// upper limit.
 	TrustedMembers collections.KeySet[string]
 

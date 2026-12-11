@@ -39,12 +39,12 @@ func DefaultConfig() Config {
 			MaxReasonBytes:           512,
 			MaxImplementationIdBytes: 32,
 			MaxUriBytes:              256,
-			MaxProofDepth:            40,
+			MaxProofDepth:            32,
 			MaxClaimsPerMsg:          50,
 			MaxWalletsPerHoldMsg:     100,
 		},
 		Performance: PerformanceConfig{
-			MaxFinalizationsPerBlock: 100,
+			MaxFinalizationsPerBlock: 10,
 			MaxPrunePerBlock:         500,
 		},
 	}

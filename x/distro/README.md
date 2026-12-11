@@ -197,10 +197,10 @@ with `nodelabsd query distro config`. Durations must be whole minutes.
 | `limits.max_reason_bytes` | 512 | 32 to 4096 |
 | `limits.max_implementation_id_bytes` | 32 | 16 to 64 |
 | `limits.max_uri_bytes` | 256 | 32 to 2048 |
-| `limits.max_proof_depth` | 40 | 1 to 64 |
+| `limits.max_proof_depth` | 32 (up to 2^32 leaves) | 1 to 64 |
 | `limits.max_claims_per_msg` | 50 | 1 to 500 |
 | `limits.max_wallets_per_hold_msg` | 100 | 1 to 1000 |
-| `performance.max_finalizations_per_block` | 100 | 1 to 1000 |
+| `performance.max_finalizations_per_block` | 10 | 1 to 1000 |
 | `performance.max_prune_per_block` | 500 | 0 to 10000; 0 turns pruning off |
 
 ```go
@@ -326,10 +326,25 @@ The [`limits`](limits) package builds an implementation, `limits.Rules`, from
 a decaying schedule:
 
 ```
-base(d) = trunc_p(cycle_amount × decay_numerator^n / (cycle_days × decay_denominator^n))
-n = floor((d − origin_day) / cycle_days)        (0 once n reaches 256)
+base(d) = trunc_p(cycle_amount × decay_numerator^n / (days_n × decay_denominator^n))
 allocation = base, then each share applied in order, truncated after each
 ```
+
+where n is the cycle `d` falls in, counted from 0 at `origin_day` (the base
+is 0 once n reaches 256), and `days_n` is that cycle's length. A schedule
+sets exactly one of two kinds of cycle:
+
+- **Fixed** (`CycleDays`): every cycle is `cycle_days` long, so
+  `n = floor((d − origin_day) / cycle_days)` and `days_n = cycle_days`.
+- **Calendar** (`CycleYears`, 1 to 1000): cycle n runs from the origin's month
+  and day in year `origin_year + n × cycle_years` to the day before the same
+  month and day `cycle_years` later, so each cycle emits its amount over its
+  own number of days. Four years from March 29 give 1,461 days with a leap
+  day and 1,460 without (2097-03-29 to 2101-03-28, as 2100 is not a leap
+  year). The origin must not be a February 29. `limits.Cycle` returns a
+  day's cycle, its first day and its length.
+
+The date arithmetic is integer-only and reads no clock.
 
 `trunc_p` truncates to the precision of the algorithm version in effect for
 the date. `limits.Rules` gives limits for every algorithm version.
@@ -427,9 +442,9 @@ app's fee-exemption gate (see [`feeexempt`](../../feeexempt/README.md)):
 
 | List | Message | Measured gas / bytes | Published `MaxGas` / `MaxBytes` | Per tx |
 |---|---|---|---|---|
-| `RequiredFeeExemptMessages()` | `MsgVote` | 258,237 / 6,254 | 323,000 / 7,872 | 1 |
-| `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,588 / 161 | 82,000 / 256 | 1 |
-| `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,967 / 158 | 15,000 / 256 | 1 |
+| `RequiredFeeExemptMessages()` | `MsgVote` | 258,258 / 6,254 | 323,000 / 7,872 | 1 |
+| `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,378 / 161 | 82,000 / 256 | 1 |
+| `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,862 / 158 | 15,000 / 256 | 1 |
 
 `FeeExemptMessages(withAgentChanges bool)` returns the required list, plus
 the optional list when `withAgentChanges` is true. This app registers the
@@ -587,6 +602,30 @@ The chain must not have paid those dates another way, an earlier module for
 instance: the module mints what each date's claims pay, within its limit,
 and cannot see what was paid outside it.
 
+### Consensus version offset
+
+The module reports `ConsensusVersion` (1) to the module manager unless the
+app sets an offset, which is added to it:
+
+```go
+distroModule := distro.NewAppModule(appCodec, app.DistroKeeper).
+    WithConsensusVersionOffset(2) // reports 3
+```
+
+A network sets one when the `distro` store already holds an earlier module
+whose stored version is at or above 1, so the stored number never goes down
+(TSC: the module it replaces is at 2 on mainnet, so it sets 2 and the module
+reports 3). The module's own migrations are registered with the same offset
+(`registerMigrations` in `module.go`, the only place the module registers
+one): with offset 2, a later migration of the module's own versions 1 to 2
+runs as 3 to 4. The offset is app wiring: keep it the same on every node and
+in every later release. With no offset, the module reports 1, as before. The
+upgrade handler that replaces an earlier module sets the module's entry in
+the version map to the version the module reports
+(`AppModule.ConsensusVersion()`), not to `ConsensusVersion`: with a target
+above 1 and another stored version, `RunMigrations` looks for a registered
+migration and fails without one.
+
 ### Wiring via depinject
 
 The module registers `distro.module.v2.Module` (field `authority`) with
@@ -598,6 +637,7 @@ The module registers `distro.module.v2.Module` (field `authority`) with
 | `types.Definitions{Config, DistributionTypes}` | yes |
 | `types.BankKeeper`, `types.AccountKeeper` | yes |
 | `types.LimitRules`, `types.NetworkKeeper`, `types.LicenseKeeper`, `types.StakingKeeper`, `types.CommunityPoolKeeper` | optional |
+| `distro.ConsensusVersionOffset` | optional (0) |
 
 `distro.Authority(cfg)` turns the configured authority into an address (empty
 means the gov module account). The gate cannot be an input; call
@@ -749,11 +789,17 @@ the parameters with a threshold in (0.5, 1]:
 
 A root meets a group when `total ≥ threshold × eligible`, compared exactly.
 A group whose eligible total is zero is never met. At least one group must be
-enabled and at least one enabled group's threshold must be above 0.5;
-otherwise parameters are refused, and a tally approves nothing.
+enabled and at least one enabled group's threshold must be above 0.5. Each
+enabled group's threshold is in (0.5, 1], and each disabled group's is 0
+(D-156): enabling a group sets its threshold and disabling it clears it, in
+the same change. Parameters that break any of this are refused with
+`ErrInvalidVoterGroups`, and while the parameters in force break it (only a
+faulty upgrade could store them) a tally approves nothing. An enabled group
+whose threshold is outside (0.5, 1], 0 included, is never met: it stays
+enabled and blocks approval (D-155).
 
 Defaults: `license` enabled at 0.667, `validator` enabled at 0.667,
-`stakeholder` disabled (0.667), `trusted` disabled (1.0).
+`stakeholder` disabled (0), `trusted` disabled (0).
 
 The approved root is the first, in byte order, that meets every enabled
 group and whose voted snapshot height equals the recorded one, if its total
@@ -767,10 +813,11 @@ tallies and its tally record (eligible totals, groups in force, counts).
 
 ### Trusted members
 
-A list of accounts kept by the authority (governance) and by holders of the
-unscoped actions `trusted.add` and `trusted.remove`, which the owner grants
-(`MsgAddTrustedMembers`, `MsgRemoveTrustedMembers`). They form the trusted
-group. A change applies at the next tally, whoever made it. An approval
+A list of accounts kept by holders of the unscoped actions `trusted.add`
+and `trusted.remove`, which the owner grants (`MsgAddTrustedMembers`,
+`MsgRemoveTrustedMembers`; D-154). The authority (governance) may also send
+both messages directly; the design leaves that open (Q-56), and this module
+keeps it. They form the trusted group, each member counted once. A change applies at the next tally, whoever made it. An approval
 records the members and which of them voted for the root.
 
 ### Voting agents and the allowance
@@ -1027,7 +1074,7 @@ the block's date is after it. `MsgUpdateParams` replaces every parameter except 
 | `voting.agents.max_per_operator` | 5 | 1 to 50 |
 | `voting.agents.max_changes_per_day` | 10 | 1 to 1000 |
 | `voting.agents.max_votes_per_round` | 5 | 1 to 1000 |
-| `voting.groups.{license,validator,stakeholder,trusted}` | see [Voter groups](#voter-groups-and-thresholds) | `enabled`, `threshold` in (0.5, 1] |
+| `voting.groups.{license,validator,stakeholder,trusted}` | see [Voter groups](#voter-groups-and-thresholds) | `enabled`; `threshold` in (0.5, 1] when enabled, 0 when disabled (D-156) |
 
 Example proposal (`proposal.json`), adding a trusted member (see
 [MsgAddTrustedMembers and MsgRemoveTrustedMembers](#msgaddtrustedmembers-and-msgremovetrustedmembers):
@@ -1636,7 +1683,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 |---|---|---|
 | 1100 | `ErrUnauthorized` | The signer is not the authority or owner, or lacks the action; a message given to `AdmitFeeExempt` is not one of the module's fee-exempt messages. |
 | 1101 | `ErrInvalidParams` | A parameter is out of range. |
-| 1102 | `ErrInvalidVoterGroups` | No group is enabled, or no enabled group's threshold is above 0.5. |
+| 1102 | `ErrInvalidVoterGroups` | No group is enabled, no enabled group's threshold is above 0.5, an enabled group's threshold is outside (0.5, 1], or a disabled group's is not 0. |
 | 1103 | `ErrInvalidDate` | A date is not canonical `YYYY-MM-DD`. |
 | 1104 | `ErrInvalidAddress` | An address is not canonical; a claim recipient the leaf cannot encode, or the bank module will not pay. |
 | 1105 | `ErrInvalidConfig` | The config is invalid; the start-up check finds the vote not fee-exempt; `ReplaceEarlierModule` gets no genesis. |
@@ -1820,8 +1867,9 @@ when it opened, its approved root and approval with the approving tally, and
 its reset.
 
 `keeper.CheckInvariants` runs the module's invariants: record keys, voting
-indexes, voting records (an export validated as genesis), challenges, claims
-and wallet holds. They are keeper methods, not registered SDK invariants.
+indexes, voting records (an export validated as genesis, which includes the
+parameters, so every enabled voter group's threshold is in (0.5, 1] and every
+disabled group's is 0), challenges, claims and wallet holds. They are keeper methods, not registered SDK invariants.
 
 ## Tree format
 
@@ -2096,7 +2144,8 @@ are never pruned. Pruning emits no event, and runs a little each block.
 ## Versioning
 
 The module is unreleased. Its `ConsensusVersion` is 1 and it has no
-migrations. Nothing under `x/distro` has been tagged; the repository's tags
+migrations. The version it reports is `ConsensusVersion` plus the app's
+offset (see [Consensus version offset](#consensus-version-offset)). Nothing under `x/distro` has been tagged; the repository's tags
 are `v0.4.0-alpha.2` and earlier, and module tags such as
 `x/license/v0.4.0-alpha.2` and `x/network/v0.4.0-alpha.1`. A release would be
 tagged `x/distro/vX.Y.Z`.

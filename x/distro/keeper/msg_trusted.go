@@ -9,8 +9,10 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// AddTrustedMembers adds members to the trusted voter group (D-25). Signer
-// is the module authority or holds trusted.add (requireTrustedSigner).
+// AddTrustedMembers adds members to the trusted voter group (D-154). Signer
+// holds trusted.add, or is the module authority (requireTrustedSigner); the
+// authority's direct route is this module's own decision, which the design
+// leaves open (Q-56).
 // Fails, adding none, if any is already a member. Not fee-exempt.
 func (ms msgServer) AddTrustedMembers(ctx context.Context, msg *types.MsgAddTrustedMembers) (*types.MsgAddTrustedMembersResponse, error) {
 	if err := msg.ValidateBasic(); err != nil {

@@ -54,7 +54,9 @@ import (
 //     reads, at their largest varints;
 //   - a reward denomination of 32 bytes, the longest (maxRewardDenom), in
 //     the chain's config and the vote's summary;
-//   - params with a long challenge bond denom (the trusted members have
+//   - params with a long challenge bond denom, and every voter group
+//     enabled at 1.0, the longest threshold encoding a valid group has
+//     (a disabled group's threshold is 0, D-156) (the trusted members have
 //     their own store and the reward denom is config, so neither is in
 //     params any more);
 //   - an operator with a 32-byte address and a node of a 64-character node
@@ -210,6 +212,9 @@ func setMaxVoteState(t *testing.T, f *appFixture) {
 	require.NoError(t, err)
 	p.Owner = sizedAddress(t, allowanceAddrLen).String()
 	p.Challenges.Bond = sdk.NewCoin(strings.Repeat("b", 128), maxAmount())
+	one := distrotypes.VoterGroup{Enabled: true, Threshold: sdkmath.LegacyOneDec()}
+	p.Voting.Groups = distrotypes.VoterGroups{License: one, Validator: one, Stakeholder: one, Trusted: one}
+	require.NoError(t, p.Validate())
 	require.NoError(t, k.Params.Set(ctx, p))
 	f.nextBlock(t)
 }

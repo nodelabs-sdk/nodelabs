@@ -144,9 +144,9 @@ func TestMsgVoteCheckLimits(t *testing.T) {
 		require.ErrorIs(t, err, types.ErrInvalidVote, depth)
 		require.ErrorContains(t, err, fmt.Sprintf("needs up to %d aunts, more than limits.max_proof_depth %d", depth+1, depth))
 	}
-	require.Equal(t, uint32(40), limits.MaxProofDepth, "the default")
-	require.NoError(t, vote(1<<40, "x").CheckLimits(limits))
-	require.ErrorIs(t, vote(1<<40+1, "x").CheckLimits(limits), types.ErrInvalidVote)
+	require.Equal(t, uint32(32), limits.MaxProofDepth, "the default")
+	require.NoError(t, vote(1<<32, "x").CheckLimits(limits))
+	require.ErrorIs(t, vote(1<<32+1, "x").CheckLimits(limits), types.ErrInvalidVote)
 	for _, count := range []uint64{0, 1, 2, 3} {
 		l := limits
 		l.MaxProofDepth = 1

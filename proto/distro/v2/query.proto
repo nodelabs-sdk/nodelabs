@@ -72,7 +72,7 @@ service Query {
   }
 
   // TrustedMembers queries the trusted group's members and their count
-  // (D-25). The count is the page response's total: given by default, and
+  // (D-154). The count is the page response's total: given by default, and
   // on request (count_total) for a first page with a limit.
   rpc TrustedMembers(QueryTrustedMembersRequest) returns (QueryTrustedMembersResponse) {
     option (google.api.http).get = "/nodelabs/distro/trusted_members";

@@ -64,28 +64,33 @@ func MeetsThreshold(total, eligible math.Int, threshold math.LegacyDec) bool {
 }
 
 // RootMeetsGroups reports whether a root's totals meet every enabled group's
-// threshold against the eligible totals (D-22). It does not look at the
-// snapshot height or at whether the groups are valid; the tally checks
+// threshold against the eligible totals (D-22). An enabled group whose
+// threshold is outside (0.5, 1], 0 included, is never met: it stays
+// enabled and blocks the root (D-155). It does not look at the snapshot
+// height or at whether the groups are otherwise valid; the tally checks
 // those first.
 func RootMeetsGroups(rt RootTally, eligible EligibleTotals, g VoterGroupsInForce) bool {
-	if g.LicenseGroup.Enabled && !MeetsThreshold(rt.LicenseWeight, eligible.LicenseWeight, g.LicenseGroup.Threshold) {
-		return false
+	return groupMet(g.LicenseGroup, rt.LicenseWeight, eligible.LicenseWeight) &&
+		groupMet(g.ValidatorGroup, rt.ValidatorPower, eligible.ValidatorPower) &&
+		groupMet(g.TrustedGroup, math.NewIntFromUint64(rt.TrustedVotes), math.NewIntFromUint64(eligible.TrustedMemberCount)) &&
+		groupMet(g.StakeholderGroup, rt.Stake, eligible.Stake)
+}
+
+// groupMet reports whether one group lets a root through: a disabled group
+// always does; an enabled one only with a threshold in (0.5, 1] (D-155) that
+// total meets against eligible.
+func groupMet(g VoterGroup, total, eligible math.Int) bool {
+	if !g.Enabled {
+		return true
 	}
-	if g.ValidatorGroup.Enabled && !MeetsThreshold(rt.ValidatorPower, eligible.ValidatorPower, g.ValidatorGroup.Threshold) {
-		return false
-	}
-	if g.TrustedGroup.Enabled && !MeetsThreshold(math.NewIntFromUint64(rt.TrustedVotes), math.NewIntFromUint64(eligible.TrustedMemberCount), g.TrustedGroup.Threshold) {
-		return false
-	}
-	if g.StakeholderGroup.Enabled && !MeetsThreshold(rt.Stake, eligible.Stake, g.StakeholderGroup.Threshold) {
-		return false
-	}
-	return true
+	return ThresholdInRange(g.Threshold) && MeetsThreshold(total, eligible, g.Threshold)
 }
 
 // ValidateGroupsInForce checks recorded groups as the parameters would have
-// had them: the voter-group rule and each threshold's range. The trusted
-// members are not part of the record.
+// had them: the voter-group rule and each group's threshold, in (0.5, 1]
+// while enabled and 0 while disabled (D-156). A tally records the result as
+// groups_valid, so the two agree. The trusted members are not part of the
+// record.
 func ValidateGroupsInForce(g VoterGroupsInForce) error {
 	return ValidateVoterGroupSettings(VoterGroups{
 		License: g.LicenseGroup, Validator: g.ValidatorGroup,

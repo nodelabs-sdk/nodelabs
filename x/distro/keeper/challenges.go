@@ -180,7 +180,7 @@ func (k Keeper) applyMinRemaining(ctx context.Context, d *types.Distribution, mi
 }
 
 // supporterWeights reads a supporter's weight in each enabled voter group,
-// as a tally in this block would (D-22 to D-25, D-122): the capped license
+// as a tally in this block would (D-22 to D-24, D-154, D-122): the capped license
 // weight, the last validator power, the stake delegated to bonded
 // validators (each delegation's tokens truncated), and trusted membership.
 // A disabled group's weight is not read and is zero. For the stakeholder

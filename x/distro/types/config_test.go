@@ -28,9 +28,9 @@ func TestDefaultConfig(t *testing.T) {
 	require.Equal(t, types.ExtensionRange{Min: 6 * time.Hour, Max: 30 * 24 * time.Hour}, c.Extensions.Resume)
 	require.Equal(t, types.LimitsConfig{
 		MaxEvidenceSummaryBytes: 1024, MaxEvidenceAdditions: 10, MaxReasonBytes: 512, MaxImplementationIdBytes: 32,
-		MaxUriBytes: 256, MaxProofDepth: 40, MaxClaimsPerMsg: 50, MaxWalletsPerHoldMsg: 100,
+		MaxUriBytes: 256, MaxProofDepth: 32, MaxClaimsPerMsg: 50, MaxWalletsPerHoldMsg: 100,
 	}, c.Limits)
-	require.Equal(t, types.PerformanceConfig{MaxFinalizationsPerBlock: 100, MaxPrunePerBlock: 500}, c.Performance)
+	require.Equal(t, types.PerformanceConfig{MaxFinalizationsPerBlock: 10, MaxPrunePerBlock: 500}, c.Performance)
 }
 
 // TestConfigValidation covers each config value at its bounds and outside

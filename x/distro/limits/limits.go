@@ -37,20 +37,114 @@ const (
 
 // Schedule is a base schedule:
 //
-//	base(d) = trunc_p(cycle_amount x decay_numerator^n / (cycle_days x decay_denominator^n)),
-//	n = floor((d - origin_day) / cycle_days),
+//	base(d) = trunc_p(cycle_amount x decay_numerator^n / (days_n x decay_denominator^n)),
 //
-// with integer division, and 0 once n reaches MaxCycles.
+// with integer division, and 0 once n reaches MaxCycles. n is the cycle d
+// falls in, counted from 0 at OriginDay, and days_n that cycle's length in
+// days. Cycles are of one of two kinds; exactly one of CycleDays and
+// CycleYears is set:
+//
+//   - fixed: every cycle is CycleDays days, so n = floor((d - origin_day) /
+//     cycle_days) and days_n = cycle_days;
+//   - calendar: cycle n runs from the origin's month and day in year
+//     origin_year + n x CycleYears to the day before the same month and day
+//     CycleYears years later, so days_n is that cycle's own length. Four
+//     years from March 29 give 1,461 days with a leap day and 1,460 without
+//     (2097-03-29 to 2101-03-28, since 2100 is not a leap year). Each cycle
+//     emits its full amount over its own days, less truncation.
 type Schedule struct {
-	// OriginDay is the Unix day the cycle count starts (n = 0).
+	// OriginDay is the Unix day the cycle count starts (n = 0). With
+	// CycleYears it must not be a February 29.
 	OriginDay uint32
 	// CycleAmount is the amount emitted over the first cycle, in base units.
 	CycleAmount math.Int
-	// CycleDays is the length of a cycle in days, at least 1.
+	// CycleDays is the length of every cycle in days, at least 1, or 0 when
+	// CycleYears is set.
 	CycleDays uint32
+	// CycleYears is the length of every cycle in calendar years, from 1 to
+	// MaxCycleYears, or 0 when CycleDays is set.
+	CycleYears uint32
 	// DecayNumerator and DecayDenominator are the factor applied each cycle,
 	// with 0 < numerator <= denominator.
 	DecayNumerator, DecayDenominator uint64
+}
+
+// MaxCycleYears is the longest calendar cycle.
+const MaxCycleYears = 1000
+
+// Cycle returns the cycle day falls in: its number n from 0, its first day
+// and its length in days. It is an error before OriginDay or for an invalid
+// schedule. A cycle at or beyond MaxCycles is still returned; its base
+// amount is 0.
+func Cycle(b Schedule, day uint32) (n, startDay, days uint32, err error) {
+	if err := validateSchedule(b); err != nil {
+		return 0, 0, 0, err
+	}
+	return cycle(b, day)
+}
+
+// cycle is Cycle for a validated schedule.
+func cycle(b Schedule, day uint32) (n, startDay, days uint32, err error) {
+	if day < b.OriginDay {
+		return 0, 0, 0, types.ErrInvalidLimitRule.Wrapf("day %d is before origin_day %d", day, b.OriginDay)
+	}
+	if b.CycleYears == 0 {
+		n = (day - b.OriginDay) / b.CycleDays
+		return n, b.OriginDay + n*b.CycleDays, b.CycleDays, nil
+	}
+	oy, om, od := civilFromDays(int64(b.OriginDay))
+	y, m, d := civilFromDays(int64(day))
+	years := y - oy
+	if m < om || (m == om && d < od) {
+		years--
+	}
+	k := years / int64(b.CycleYears)
+	start := daysFromCivil(oy+k*int64(b.CycleYears), om, od)
+	next := daysFromCivil(oy+(k+1)*int64(b.CycleYears), om, od)
+	// start <= day, and k <= years, so both fit a uint32, as does a cycle's
+	// length of at most MaxCycleYears x 366 days.
+	return uint32(k), uint32(start), uint32(next - start), nil
+}
+
+// daysFromCivil is the Unix day of a proleptic Gregorian date, in integers
+// only (H. Hinnant's days_from_civil).
+func daysFromCivil(y, m, d int64) int64 {
+	if m <= 2 {
+		y--
+	}
+	era := y / 400
+	if y < 0 && y%400 != 0 {
+		era--
+	}
+	yoe := y - era*400
+	mp := (m + 9) % 12
+	doy := (153*mp+2)/5 + d - 1
+	doe := yoe*365 + yoe/4 - yoe/100 + doy
+	return era*146097 + doe - 719468
+}
+
+// civilFromDays is the proleptic Gregorian date of a Unix day, the inverse
+// of daysFromCivil.
+func civilFromDays(z int64) (y, m, d int64) {
+	z += 719468
+	era := z / 146097
+	if z < 0 && z%146097 != 0 {
+		era--
+	}
+	doe := z - era*146097
+	yoe := (doe - doe/1460 + doe/36524 - doe/146096) / 365
+	y = yoe + era*400
+	doy := doe - (365*yoe + yoe/4 - yoe/100)
+	mp := (5*doy + 2) / 153
+	d = doy - (153*mp+2)/5 + 1
+	m = mp + 3
+	if m > 12 {
+		m -= 12
+	}
+	if m <= 2 {
+		y++
+	}
+	return y, m, d
 }
 
 // Rule is one distribution type's limits from FromDay on.
@@ -261,10 +355,10 @@ func BaseAmount(b Schedule, day, baseDecimals, precision uint32) (math.Int, erro
 // baseAmount is BaseAmount for a schedule the caller has already validated.
 // An unvalidated schedule can divide by zero here.
 func baseAmount(b Schedule, day, baseDecimals, precision uint32) (math.Int, error) {
-	if day < b.OriginDay {
-		return math.Int{}, types.ErrInvalidLimitRule.Wrapf("day %d is before origin_day %d", day, b.OriginDay)
+	n, _, days, err := cycle(b, day)
+	if err != nil {
+		return math.Int{}, err
 	}
-	n := (day - b.OriginDay) / b.CycleDays
 	if n >= MaxCycles {
 		return math.ZeroInt(), nil
 	}
@@ -272,7 +366,7 @@ func baseAmount(b Schedule, day, baseDecimals, precision uint32) (math.Int, erro
 	num := new(big.Int).Exp(new(big.Int).SetUint64(b.DecayNumerator), en, nil)
 	den := new(big.Int).Exp(new(big.Int).SetUint64(b.DecayDenominator), en, nil)
 	num.Mul(num, b.CycleAmount.BigInt())
-	den.Mul(den, big.NewInt(int64(b.CycleDays)))
+	den.Mul(den, big.NewInt(int64(days)))
 	v, err := TruncP(num.Quo(num, den), baseDecimals, precision)
 	if err != nil {
 		return math.Int{}, err
@@ -324,8 +418,17 @@ func Allocation(rule Rule, day, baseDecimals, precision uint32) (math.Int, error
 }
 
 func validateSchedule(b Schedule) error {
-	if b.CycleDays < 1 {
+	switch {
+	case b.CycleYears == 0 && b.CycleDays < 1:
 		return types.ErrInvalidLimitRule.Wrap("cycle_days must be at least 1")
+	case b.CycleYears != 0 && b.CycleDays != 0:
+		return types.ErrInvalidLimitRule.Wrapf("cycle_days %d and cycle_years %d are both set; a schedule has one", b.CycleDays, b.CycleYears)
+	case b.CycleYears > MaxCycleYears:
+		return types.ErrInvalidLimitRule.Wrapf("cycle_years %d is more than %d", b.CycleYears, MaxCycleYears)
+	case b.CycleYears != 0:
+		if _, m, d := civilFromDays(int64(b.OriginDay)); m == 2 && d == 29 {
+			return types.ErrInvalidLimitRule.Wrap("a calendar schedule's origin_day must not be a February 29")
+		}
 	}
 	if b.DecayNumerator == 0 || b.DecayNumerator > b.DecayDenominator {
 		return types.ErrInvalidLimitRule.Wrapf("decay %d/%d must satisfy 0 < numerator <= denominator", b.DecayNumerator, b.DecayDenominator)
@@ -443,5 +546,5 @@ func scheduleKey(b Schedule) string {
 	if !b.CycleAmount.IsNil() {
 		amt = b.CycleAmount.String()
 	}
-	return fmt.Sprintf("%d/%s/%d/%d/%d", b.OriginDay, amt, b.CycleDays, b.DecayNumerator, b.DecayDenominator)
+	return fmt.Sprintf("%d/%s/%d/%d/%d/%d", b.OriginDay, amt, b.CycleDays, b.CycleYears, b.DecayNumerator, b.DecayDenominator)
 }

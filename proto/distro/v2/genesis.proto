@@ -25,7 +25,7 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 message GenesisState {
   // params are the module parameters, including the owner.
   Params params = 1 [(gogoproto.nullable) = false];
-  // trusted_members are the trusted group's members (D-25): unique
+  // trusted_members are the trusted group's members (D-154): unique
   // canonical account addresses.
   repeated string trusted_members = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // grants are the module's access grants; scoped grants name a

@@ -48,8 +48,9 @@ func TestDefaultParams(t *testing.T) {
 	require.False(t, g.Stakeholder.Enabled || g.Trusted.Enabled)
 	require.Equal(t, "0.667000000000000000", g.License.Threshold.String())
 	require.Equal(t, "0.667000000000000000", g.Validator.Threshold.String())
-	require.Equal(t, "0.667000000000000000", g.Stakeholder.Threshold.String())
-	require.Equal(t, "1.000000000000000000", g.Trusted.Threshold.String())
+	// Disabled by default, so 0 (D-156).
+	require.True(t, g.Stakeholder.Threshold.IsZero())
+	require.True(t, g.Trusted.Threshold.IsZero())
 	require.Len(t, types.ParamUints(), 3)
 	require.Len(t, types.ParamDurations(), 5)
 }
@@ -174,6 +175,9 @@ func groupPtr(p *types.Params, name string) *types.VoterGroup {
 	panic("unknown group " + name)
 }
 
+// TestGroupThresholds: an enabled group's threshold is in (0.5, 1], a
+// disabled group's is 0, nil or zero (D-156). Every failure is
+// ErrInvalidVoterGroups and names the group.
 func TestGroupThresholds(t *testing.T) {
 	for _, g := range []string{"license", "validator", "trusted", "stakeholder"} {
 		set := func(enabled bool, th string) types.Params {
@@ -187,19 +191,48 @@ func TestGroupThresholds(t *testing.T) {
 		}
 		require.NoError(t, set(true, "0.500000000000000001").Validate(), g)
 		require.NoError(t, set(true, "1").Validate(), g)
-		require.ErrorIs(t, set(true, "").Validate(), types.ErrInvalidParams, g+" enabled without threshold")
-		require.ErrorIs(t, set(true, "0.5").Validate(), types.ErrInvalidParams, g+" 0.5")
+		require.NoError(t, set(true, "0.51").Validate(), g)
+		require.NoError(t, set(true, "0.75").Validate(), g)
+		require.ErrorIs(t, set(true, "").Validate(), types.ErrInvalidVoterGroups, g+" enabled without threshold")
+		require.ErrorIs(t, set(true, "0").Validate(), types.ErrInvalidVoterGroups, g+" enabled at 0")
+		require.ErrorIs(t, set(true, "0.5").Validate(), types.ErrInvalidVoterGroups, g+" 0.5")
 		require.ErrorContains(t, set(true, "0.5").Validate(), "voting.groups."+g+".threshold")
-		require.ErrorIs(t, set(true, "1.000000000000000001").Validate(), types.ErrInvalidParams, g+" over 1")
-		require.ErrorIs(t, set(false, "0.4").Validate(), types.ErrInvalidParams, g+" disabled but out of range")
-		require.NoError(t, set(false, "").Validate(), g+" disabled, no threshold")
+		require.ErrorIs(t, set(true, "1.000000000000000001").Validate(), types.ErrInvalidVoterGroups, g+" over 1")
+		// Disabled: only 0.
+		require.NoError(t, set(false, "").Validate(), g+" disabled, nil threshold")
+		require.NoError(t, set(false, "0").Validate(), g+" disabled, zero threshold")
+		for _, th := range []string{"0.4", "0.667", "1", "0.000000000000000001", "2"} {
+			err := set(false, th).Validate()
+			require.ErrorIs(t, err, types.ErrInvalidVoterGroups, g+" disabled at "+th)
+			require.ErrorContains(t, err, "voting.groups."+g+" is disabled", g)
+		}
 	}
 	// The stakeholder group alone satisfies the voter-group rule (D-121,
 	// D-122).
 	p := validParams()
-	p.Voting.Groups.License.Enabled, p.Voting.Groups.Validator.Enabled = false, false
+	p.Voting.Groups.License = types.VoterGroup{}
+	p.Voting.Groups.Validator = types.VoterGroup{}
 	p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: dec("0.7")}
 	require.NoError(t, p.Validate())
+
+	// Enabling a group needs its threshold in the same change; disabling one
+	// needs it cleared in the same change.
+	p = validParams()
+	p.Voting.Groups.Trusted.Enabled = true
+	require.ErrorIs(t, p.Validate(), types.ErrInvalidVoterGroups, "enabled without choosing a threshold")
+	p.Voting.Groups.Trusted.Threshold = dec("0.75")
+	require.NoError(t, p.Validate())
+	p.Voting.Groups.Trusted.Enabled = false
+	require.ErrorIs(t, p.Validate(), types.ErrInvalidVoterGroups, "disabled without clearing the threshold")
+	p.Voting.Groups.Trusted.Threshold = math.LegacyZeroDec()
+	require.NoError(t, p.Validate())
+
+	require.True(t, types.ThresholdInRange(dec("0.51")))
+	require.True(t, types.ThresholdInRange(dec("1")))
+	for _, th := range []string{"0", "0.5", "1.000000000000000001", "-1"} {
+		require.False(t, types.ThresholdInRange(dec(th)), th)
+	}
+	require.False(t, types.ThresholdInRange(math.LegacyDec{}))
 }
 
 // TestValidateTrustedMembers: trusted members are canonical account
@@ -276,10 +309,7 @@ func TestUnsetChallengeBond(t *testing.T) {
 func TestVoterGroupRule(t *testing.T) {
 	off := func() types.Params {
 		p := validParams()
-		p.Voting.Groups.License.Enabled = false
-		p.Voting.Groups.Validator.Enabled = false
-		p.Voting.Groups.Trusted.Enabled = false
-		p.Voting.Groups.Stakeholder.Enabled = false
+		p.Voting.Groups = types.VoterGroups{}
 		return p
 	}
 	require.ErrorIs(t, off().Validate(), types.ErrInvalidVoterGroups, "no group enabled")
@@ -295,25 +325,31 @@ func TestVoterGroupRule(t *testing.T) {
 	p = off()
 	p.Voting.Groups.License = types.VoterGroup{Enabled: true}
 	require.ErrorIs(t, p.Validate(), types.ErrInvalidVoterGroups, "enabled with no threshold")
-	// A disabled group's threshold does not count.
+	// A disabled group's threshold does not count toward the rule (and is
+	// itself invalid unless 0, D-156).
 	p = off()
 	p.Voting.Groups.License = types.VoterGroup{Enabled: true, Threshold: dec("0.5")}
 	p.Voting.Groups.Validator = types.VoterGroup{Enabled: false, Threshold: dec("0.9")}
-	require.ErrorIs(t, p.Validate(), types.ErrInvalidVoterGroups, "the threshold above 0.5 is on a disabled group")
+	require.ErrorIs(t, types.ValidateVoterGroups(p.Voting.Groups), types.ErrInvalidVoterGroups, "the threshold above 0.5 is on a disabled group")
+	require.ErrorIs(t, p.Validate(), types.ErrInvalidVoterGroups)
 
-	// Any single group enabled above 0.5 satisfies it.
+	// Any single group enabled above 0.5 satisfies it, the others disabled
+	// at 0.
 	for _, g := range []string{"license", "validator", "stakeholder", "trusted"} {
-		p = off()
-		groupPtr(&p, g).Enabled = true
+		p = validParams()
+		p.Voting.Groups = types.VoterGroups{}
+		*groupPtr(&p, g) = types.VoterGroup{Enabled: true, Threshold: dec("0.667")}
 		require.NoError(t, p.Validate(), g+" only")
 	}
 
 	// One enabled group above 0.5 satisfies the rule; another enabled group
-	// out of range is then a range error, not a voter-group error.
+	// out of range then fails its own threshold check, also
+	// ErrInvalidVoterGroups (D-156).
 	p = validParams()
 	p.Voting.Groups.Validator.Threshold = dec("0.5")
 	require.NoError(t, types.ValidateVoterGroups(p.Voting.Groups))
-	require.ErrorIs(t, p.Validate(), types.ErrInvalidParams)
+	require.ErrorIs(t, p.Validate(), types.ErrInvalidVoterGroups)
+	require.ErrorContains(t, p.Validate(), "voting.groups.validator.threshold")
 }
 
 func TestEmissionSettingRanges(t *testing.T) {

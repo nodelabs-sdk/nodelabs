@@ -265,8 +265,8 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 func testStakeholdersMatchGovernance(t *testing.T, f *appFixture, s *tallyState) {
 	const date = "2026-01-06"
 	f.setDistroParams(t, func(p *distrotypes.Params) {
-		p.Voting.Groups.Trusted.Enabled = false
-		p.Voting.Groups.Stakeholder = distrotypes.VoterGroup{Enabled: true, Threshold: distrotypes.DefaultStakeholderThreshold}
+		p.Voting.Groups.Trusted = distrotypes.VoterGroup{}
+		p.Voting.Groups.Stakeholder = distrotypes.VoterGroup{Enabled: true, Threshold: distrotypes.DefaultValidatorThreshold}
 	})
 	v1, v2, v3 := s.validators[0], s.validators[1], s.validators[2]
 	dee := f.newVoter(t, keyTypes[0], 1)

@@ -20,7 +20,7 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// The tally (D-6, D-22 to D-25, D-120 to D-123). A due VOTING date is
+// The tally (D-6, D-22 to D-24, D-154, D-120 to D-123). A due VOTING date is
 // tallied at the start of a block: every current-round vote that is still
 // valid counts for its root in every enabled voter group, with the voter's
 // weight in that group read from current state. A root that meets every
@@ -35,7 +35,7 @@ import (
 // them, and reused by every tally in the block. Nothing a tally writes is
 // read by these, so each type's figures are those of tallying it alone.
 //
-// The trusted set has no upper limit (D-25), so it is read only while the
+// The trusted set has no upper limit (D-154), so it is read only while the
 // trusted group is enabled. While it is disabled a tally does not walk the
 // members, its eligible trusted total is 0, and an approval records no
 // trusted set.
@@ -123,7 +123,7 @@ func newBlockWeights(k Keeper, p types.Params) *blockWeights {
 // eligibleTotals reads the eligible totals once per block (Q-12, Q-20): the
 // License Module's capped total (Q-6), the last total power (D-24, Q-19)
 // and the bonded pool's tokens (D-122), enabled or not, since each is one
-// read; and the number of trusted members (D-25) only while the trusted
+// read; and the number of trusted members (D-154) only while the trusted
 // group is enabled, since counting them walks every member. For an enabled
 // stakeholder group it also reads the bonded validators.
 func (b *blockWeights) eligibleTotals(ctx context.Context) (types.EligibleTotals, error) {

@@ -315,7 +315,7 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		require.True(t, rec.GroupsValid)
 		require.Zero(t, rec.TrustedMemberCount)
 
-		tf.govern(t, func(p *types.Params) { p.Voting.Groups.Trusted.Enabled = false })
+		tf.govern(t, func(p *types.Params) { p.Voting.Groups.Trusted = types.VoterGroup{} })
 		tf.blockAt(t, "2026-11-18T02:00:02Z")
 		require.True(t, tf.record(t, "network", voteDate, 1).Approved)
 		require.Equal(t, types.StatusApproved, distributionOf(t, tf.Fixture, "network", voteDate).Status)
@@ -384,7 +384,7 @@ func TestTallyNoLicenseWeightsNeverMet(t *testing.T) {
 	require.True(t, rec.EligibleLicenseWeight.IsZero())
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(a, "R")), 2, 0, 1000, 0, 0)
 
-	tf.govern(t, func(p *types.Params) { p.Voting.Groups.License.Enabled = false })
+	tf.govern(t, func(p *types.Params) { p.Voting.Groups.License = types.VoterGroup{} })
 	tf.blockAt(t, "2026-11-18T01:00:02Z")
 	require.True(t, tf.record(t, "network", voteDate, 1).Approved)
 }

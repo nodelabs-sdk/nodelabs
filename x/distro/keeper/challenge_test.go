@@ -586,7 +586,7 @@ func TestSupportChallenge(t *testing.T) {
 
 	p, err := cf.Keeper.GetParams(cf.Ctx)
 	require.NoError(t, err)
-	p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultStakeholderThreshold}
+	p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
 	p.Voting.Groups.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 	require.NoError(t, cf.Keeper.Params.Set(cf.Ctx, p))
 	require.NoError(t, support(ctx, delegator))

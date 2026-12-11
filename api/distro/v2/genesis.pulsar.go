@@ -3309,7 +3309,7 @@ type GenesisState struct {
 
 	// params are the module parameters, including the owner.
 	Params *Params `protobuf:"bytes,1,opt,name=params,proto3" json:"params,omitempty"`
-	// trusted_members are the trusted group's members (D-25): unique
+	// trusted_members are the trusted group's members (D-154): unique
 	// canonical account addresses.
 	TrustedMembers []string `protobuf:"bytes,2,rep,name=trusted_members,json=trustedMembers,proto3" json:"trusted_members,omitempty"`
 	// grants are the module's access grants; scoped grants name a

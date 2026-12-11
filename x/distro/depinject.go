@@ -51,6 +51,9 @@ type ModuleInputs struct {
 	// CommunityPoolKeeper is optional: without one, a slash to the
 	// community pool is refused (D-139).
 	CommunityPoolKeeper types.CommunityPoolKeeper `optional:"true"`
+	// ConsensusVersionOffset is optional: without one the module reports
+	// ConsensusVersion.
+	ConsensusVersionOffset ConsensusVersionOffset `optional:"true"`
 }
 
 // ModuleOutputs are the depinject outputs.
@@ -70,7 +73,7 @@ func ProvideModule(in ModuleInputs) ModuleOutputs {
 	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config),
 		in.Definitions.Config, in.Definitions.DistributionTypes, in.LimitRules, in.NetworkKeeper, in.LicenseKeeper, in.StakingKeeper,
 		types.BondKeepers{Bank: in.BankKeeper, Account: in.AccountKeeper, CommunityPool: in.CommunityPoolKeeper})
-	return ModuleOutputs{Module: NewAppModule(in.Cdc, k), Keeper: k}
+	return ModuleOutputs{Module: NewAppModule(in.Cdc, k).WithConsensusVersionOffset(in.ConsensusVersionOffset), Keeper: k}
 }
 
 // Authority returns the configured authority as an address, or "" when none

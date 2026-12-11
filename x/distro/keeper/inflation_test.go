@@ -256,8 +256,8 @@ func TestScenarioLicenseInflationVariants(t *testing.T) {
 
 	t.Run("license group alone", func(t *testing.T) {
 		ic := newInflationChain(t, func(p *types.Params) {
-			p.Voting.Groups.Validator.Enabled = false
-			p.Voting.Groups.Trusted.Enabled = false
+			p.Voting.Groups.Validator = types.VoterGroup{}
+			p.Voting.Groups.Trusted = types.VoterGroup{}
 		})
 		ic.run(t, "2026-11-23T00:00:02Z", "2026-11-26T10:00:00Z")
 		ic.issue(t, "2026-11-26T10:00:00Z", 500_000)

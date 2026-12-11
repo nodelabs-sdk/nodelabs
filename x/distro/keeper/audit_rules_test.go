@@ -136,19 +136,19 @@ func TestVoteCodedLimits(t *testing.T) {
 		require.ErrorIs(t, admitted, tc.want, name)
 	}
 
-	// The default limits: depth 40, so 2^40 leaves pass and 2^40 + 1 do
+	// The default limits: depth 32, so 2^32 leaves pass and 2^32 + 1 do
 	// not; ids up to 32 bytes.
 	c.Limits = types.DefaultConfig().Limits
 	vf.SetConfig(c)
 	vf.ms = newMsgServer(vf.Fixture)
 	ctx, _ := vf.Ctx.CacheContext()
-	_, err := vf.ms.Vote(ctx, vote(1<<40, strings.Repeat("a", 32)))
+	_, err := vf.ms.Vote(ctx, vote(1<<32, strings.Repeat("a", 32)))
 	require.NoError(t, err)
 	ctx, _ = vf.Ctx.CacheContext()
 	_, err = vf.ms.Vote(ctx, vote(2, strings.Repeat("a", 33)))
 	require.ErrorIs(t, err, types.ErrInvalidImplementation)
 	ctx, _ = vf.Ctx.CacheContext()
-	_, err = vf.ms.Vote(ctx, vote(1<<40+1, "nodelabs.distributor"))
+	_, err = vf.ms.Vote(ctx, vote(1<<32+1, "nodelabs.distributor"))
 	require.ErrorIs(t, err, types.ErrInvalidVote)
-	require.ErrorContains(t, err, "needs up to 41 aunts, more than limits.max_proof_depth 40")
+	require.ErrorContains(t, err, "needs up to 33 aunts, more than limits.max_proof_depth 32")
 }
