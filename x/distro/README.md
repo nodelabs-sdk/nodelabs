@@ -2143,12 +2143,13 @@ are never pruned. Pruning emits no event, and runs a little each block.
 
 ## Versioning
 
-The module is unreleased. Its `ConsensusVersion` is 1 and it has no
-migrations. The version it reports is `ConsensusVersion` plus the app's
-offset (see [Consensus version offset](#consensus-version-offset)). Nothing under `x/distro` has been tagged; the repository's tags
-are `v0.4.0-alpha.2` and earlier, and module tags such as
-`x/license/v0.4.0-alpha.2` and `x/network/v0.4.0-alpha.1`. A release would be
-tagged `x/distro/vX.Y.Z`.
+The module's first release is `x/distro/v0.4.3-alpha.1`, a pre-release. Its
+`ConsensusVersion` is 1 and it has no migrations. The version it reports is
+`ConsensusVersion` plus the app's offset (see
+[Consensus version offset](#consensus-version-offset)). Every Go module in
+the repository is tagged at the same version with its own prefix, such as
+`x/license/v0.4.3-alpha.1` and `feeexempt/v0.4.3-alpha.1`, and each module's
+`go.mod` requires the others at that version.
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the types, the limit rules, the fee-exempt figures, the tree format
