@@ -1,0 +1,103 @@
+package app
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"github.com/cosmos/cosmos-sdk/codec"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro"
+	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// DistroStartDate is the first date, YYYY-MM-DD UTC, of this app's
+// distribution types. It is code: changing it takes a software upgrade, and
+// once a type has distributions the node refuses to start with any other
+// (the distro module's start-up checks). A build may set it with the
+// linker, -X github.com/nodelabs-sdk/nodelabs/app.DistroStartDate=..., which
+// the Makefile does when DISTRO_START_DATE is set, so a local chain can
+// start its types on the day it is made (scripts/testnet.sh). Tests that
+// start a chain on another date set it before NewApp.
+var DistroStartDate = "2026-12-07"
+
+// DistroRewardDenom is the denom this app's distro module pays rewards in.
+const DistroRewardDenom = "anodelabs"
+
+// DistroConfig is this app's coded distro config (D-136): the module's
+// defaults with this app's reward denom. NewApp refuses to start if it is
+// invalid.
+func DistroConfig() distrotypes.Config {
+	c := distrotypes.DefaultConfig()
+	c.RewardDenom = DistroRewardDenom
+	return c
+}
+
+// distroConfig is what NewApp passes the distro keeper: DistroConfig. The
+// measurement tests replace it before NewApp to measure a vote with the
+// longest reward denomination.
+var distroConfig = DistroConfig
+
+// DistroTypes is this app's distribution types (D-137), both from
+// DistroStartDate with no last date: network, for node rewards, and
+// staking, for validator and delegator rewards. DistroLimitRules covers
+// both, and its staking reward-type limits name the staking reward types.
+func DistroTypes() []distrotypes.DistributionType {
+	start, err := distrotypes.DayFromDate(DistroStartDate)
+	if err != nil {
+		panic(fmt.Sprintf("invalid distro start date %q: %s", DistroStartDate, err))
+	}
+	none := distrotypes.ClaimRule{Kind: distrotypes.ClaimRuleKind_CLAIM_RULE_KIND_NONE}
+	rt := func(id, description string) distrotypes.RewardType {
+		return distrotypes.RewardType{Id: id, Description: description, ClaimRule: none}
+	}
+	return []distrotypes.DistributionType{
+		{
+			Id: "network", Description: "Node rewards", StartDay: start,
+			RewardTypes: []distrotypes.RewardType{
+				rt("network.node.lite", "Rewards for lite nodes"),
+				rt("network.node.trust", "Rewards for trust nodes"),
+			},
+		},
+		{
+			Id: "staking", Description: "Staking rewards", StartDay: start,
+			RewardTypes: []distrotypes.RewardType{
+				rt("staking.delegator", "Rewards for delegators"),
+				rt("staking.extended.delegator", "Rewards for extended delegators"),
+				rt("staking.validator", "Rewards for validators"),
+			},
+		},
+	}
+}
+
+// distroTypes is what NewApp passes the distro keeper: DistroTypes. Tests
+// that need a type of their own in code replace it before NewApp.
+var distroTypes = DistroTypes
+
+// DistroGenesis is this app's default distro genesis: the module's default
+// with base_decimals 18, the decimals DistroLimitRules is written in, and
+// algorithm version 1, at precision 8 and tree format version 1, in effect
+// from DistroStartDate, so the start-up checks pass for DistroTypes.
+func DistroGenesis() *distrotypes.GenesisState {
+	start, err := distrotypes.DayFromDate(DistroStartDate)
+	if err != nil {
+		panic(fmt.Sprintf("invalid distro start date %q: %s", DistroStartDate, err))
+	}
+	gs := distrotypes.DefaultGenesis()
+	gs.EmissionSettings.BaseDecimals = DistroLimitRules.BaseDecimals
+	gs.AlgorithmVersions = []distrotypes.AlgorithmVersion{{
+		Version: 1, EffectiveDay: start, Precision: 8, FormatVersion: 1,
+	}}
+	return gs
+}
+
+// distroModuleBasic is the distro module as the app's basic manager holds
+// it: the module, with DistroGenesis as its default genesis. The module's
+// own default has no algorithm version and base_decimals 0, which this
+// app's types and limit rules refuse, so `init`, and anything else that
+// asks the basic manager for a default, gets this app's instead.
+type distroModuleBasic struct{ *distro.AppModule }
+
+// DefaultGenesis returns DistroGenesis.
+func (distroModuleBasic) DefaultGenesis(cdc codec.JSONCodec) json.RawMessage {
+	return cdc.MustMarshalJSON(DistroGenesis())
+}

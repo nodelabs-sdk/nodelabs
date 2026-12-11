@@ -53,6 +53,11 @@ func TestMsgSignerAnnotations(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, [][]byte{want}, signers)
 
+	// UpdateVoteSettings signs as the governance authority too.
+	signers, err = registry.SigningContext().GetSigners(&licensev1.MsgUpdateVoteSettings{Authority: addr})
+	require.NoError(t, err)
+	require.Equal(t, [][]byte{want}, signers)
+
 	// The ownership and grant messages all sign as the current owner.
 	signers, err = registry.SigningContext().GetSigners(&licensev1.MsgTransferOwnership{Owner: addr})
 	require.NoError(t, err)
@@ -63,6 +68,11 @@ func TestMsgSignerAnnotations(t *testing.T) {
 	require.Equal(t, [][]byte{want}, signers)
 
 	signers, err = registry.SigningContext().GetSigners(&licensev1.MsgRevokeAccess{Owner: addr})
+	require.NoError(t, err)
+	require.Equal(t, [][]byte{want}, signers)
+
+	// ReleaseLicenseHold signs as the "releaser": the holder of hold.release.
+	signers, err = registry.SigningContext().GetSigners(&licensev1.MsgReleaseLicenseHold{Releaser: addr, Holder: sample.AccAddress()})
 	require.NoError(t, err)
 	require.Equal(t, [][]byte{want}, signers)
 }

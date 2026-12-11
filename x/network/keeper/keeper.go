@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"errors"
 
 	"github.com/cosmos/cosmos-sdk/codec"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -206,6 +207,37 @@ func (k Keeper) IsActiveNode(ctx context.Context, nodeAddr string) (types.Node, 
 	return node, node.Status == types.NodeActive, nil
 }
 
+// GetNodeOperator returns the operator a node was activated under, its node
+// type, whether it is active, and whether it was ever activated. It reads
+// the node record only: nothing about the operator's licenses, so its cost
+// does not depend on what the operator holds. x/distro uses it to check a
+// voting-agent grant.
+func (k Keeper) GetNodeOperator(ctx context.Context, node sdk.AccAddress) (sdk.AccAddress, string, bool, bool, error) {
+	n, err := k.Nodes.Get(ctx, node.String())
+	if errors.Is(err, collections.ErrNotFound) {
+		return nil, "", false, false, nil
+	}
+	if err != nil {
+		return nil, "", false, false, err
+	}
+	operator, err := sdk.AccAddressFromBech32(n.Operator)
+	if err != nil {
+		return nil, "", false, false, err
+	}
+	return operator, n.Type, n.Status == types.NodeActive, true, nil
+}
+
+// IsActiveNodeOf reports whether node is active and was activated under
+// operator. Like GetNodeOperator it reads the node record only. x/distro
+// uses it to check a vote's agent.
+func (k Keeper) IsActiveNodeOf(ctx context.Context, node, operator sdk.AccAddress) (bool, error) {
+	got, _, active, found, err := k.GetNodeOperator(ctx, node)
+	if err != nil || !found {
+		return false, err
+	}
+	return active && got.Equals(operator), nil
+}
+
 // EnsureOperatorLicensed rejects operators that hold no active license of any
 // license type backing a registered node type. It is the gate for actions that
 // name no node type. This module's own msgs all use the narrower
@@ -254,13 +286,25 @@ func (k Keeper) EnsureOperatorLicensedForNodeType(ctx context.Context, operator,
 
 // CreateAccountIfNotExists creates a BaseAccount for addr if none exists.
 // Pubkeys are set lazily by the stock SetPubKeyDecorator on the account's
-// first signed tx.
-func (k Keeper) CreateAccountIfNotExists(ctx context.Context, addr sdk.AccAddress) {
+// first signed tx. An address whose account exists is left as it is.
+//
+// It refuses, with ErrModuleAccountAddress, to create one at the address of
+// a module account in the app's permission map that has no account stored
+// yet: an ordinary account stored there would make the bank keeper panic
+// when the module first uses its account, until a software upgrade rewrote
+// it (security audit, finding 1).
+func (k Keeper) CreateAccountIfNotExists(ctx context.Context, addr sdk.AccAddress) error {
 	if k.accountKeeper.HasAccount(ctx, addr) {
-		return
+		return nil
+	}
+	for name, perms := range k.accountKeeper.GetModulePermissions() {
+		if perms.GetAddress().Equals(addr) {
+			return types.ErrModuleAccountAddress.Wrapf("%s is the address of the %s module account; no account is created there", addr, name)
+		}
 	}
 	acc := k.accountKeeper.NewAccountWithAddress(ctx, addr)
 	k.accountKeeper.SetAccount(ctx, acc)
+	return nil
 }
 
 // can checks whether an address holds an action grant. This module's grants

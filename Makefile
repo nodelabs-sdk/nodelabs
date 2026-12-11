@@ -7,7 +7,7 @@ BUILDDIR ?= $(CURDIR)/build
 # Every Go module in the repository, dependencies first. The go tool stops at
 # module boundaries, so ./... from the root covers only app and cmd; anything
 # meant to cover the whole repository loops over this list.
-MODULES := api access feeexempt x/license x/license/precompile x/network .
+MODULES := api access feeexempt x/license x/license/precompile x/network x/distro .
 
 # Build tags
 build_tags = netgo
@@ -19,6 +19,14 @@ ldflags = -X github.com/cosmos/cosmos-sdk/version.Name=nodelabs \
 	-X github.com/cosmos/cosmos-sdk/version.AppName=nodelabsd \
 	-X github.com/cosmos/cosmos-sdk/version.Version=$(shell git describe --tags --always 2>/dev/null || echo "dev") \
 	-X github.com/cosmos/cosmos-sdk/version.Commit=$(COMMIT)
+
+# DISTRO_START_DATE, when set (YYYY-MM-DD, UTC), is compiled in as the first
+# date of the app's distro types (app.DistroStartDate) by build and install.
+# Unset, the date in app/distro_types.go is used, so a plain build is the
+# same on any day. sh-testnet sets it to the day the local chain starts.
+ifneq ($(strip $(DISTRO_START_DATE)),)
+  ldflags += -X github.com/nodelabs-sdk/nodelabs/app.DistroStartDate=$(DISTRO_START_DATE)
+endif
 
 BUILD_FLAGS := -tags "$(build_tags)" -ldflags '$(ldflags)'
 
@@ -98,7 +106,18 @@ proto-lint:
 ###                            Local Testnet                                ###
 ###############################################################################
 
-sh-testnet: install
-	@./scripts/testnet.sh -y
+# sh-testnet installs nodelabsd and starts a fresh local chain whose distro
+# types start on the UTC date of its genesis. The time is read once, here,
+# and given to both the build (DISTRO_START_DATE) and the script
+# (GENESIS_TIME), so a run near midnight cannot build for one date and make
+# its genesis on the next. Either may be set to choose it; the script
+# refuses a combination the distro module would refuse.
+sh-testnet:
+	@genesis_time='$(GENESIS_TIME)'; \
+	if [ -z "$$genesis_time" ]; then genesis_time=$$(date -u +%Y-%m-%dT%H:%M:%SZ); fi; \
+	start_date='$(DISTRO_START_DATE)'; \
+	if [ -z "$$start_date" ]; then start_date=$${genesis_time%%T*}; fi; \
+	$(MAKE) install DISTRO_START_DATE="$$start_date" && \
+	DISTRO_START_DATE="$$start_date" GENESIS_TIME="$$genesis_time" ./scripts/testnet.sh -y
 
 .PHONY: all build install tidy test lint proto-all proto-gen proto-format proto-lint sh-testnet

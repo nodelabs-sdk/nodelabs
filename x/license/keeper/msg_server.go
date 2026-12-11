@@ -16,6 +16,12 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/license/types"
 )
 
+// holdRef names a hold within one issue message, whose held entries share
+// the block's hold day.
+type holdRef struct {
+	holder, typeID string
+}
+
 type msgServer struct {
 	k Keeper
 }
@@ -51,8 +57,13 @@ func (ms msgServer) CreateLicenseType(ctx context.Context, msg *types.MsgCreateL
 		return nil, err
 	}
 
-	_, err = ms.k.LicenseTypes.Get(ctx, msg.Id)
-	if err == nil {
+	// A read failure must fail the message: treating it as "absent" would
+	// overwrite an existing type.
+	_, exists, err := ms.k.GetLicenseType(ctx, msg.Id)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
 		return nil, errorsmod.Wrapf(types.ErrLicenseTypeExists, "license type %s already exists", msg.Id)
 	}
 
@@ -87,8 +98,11 @@ func (ms msgServer) UpdateLicenseType(ctx context.Context, msg *types.MsgUpdateL
 		return nil, err
 	}
 
-	lt, err := ms.k.LicenseTypes.Get(ctx, msg.Id)
+	lt, found, err := ms.k.GetLicenseType(ctx, msg.Id)
 	if err != nil {
+		return nil, err
+	}
+	if !found {
 		return nil, errorsmod.Wrapf(types.ErrLicenseTypeNotFound, "license type %s not found", msg.Id)
 	}
 
@@ -122,9 +136,18 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 		return nil, fmt.Errorf("entries length %d exceeds max batch size %d", len(msg.Entries), types.MaxIssueBatchSize)
 	}
 
+	// The hold day is the UTC day of the issuing block, the same for every
+	// held entry; it is computed only if some entry asks for a hold. Each
+	// distinct hold the message joins is read once, here, before anything is
+	// written, and the read is carried to the write below.
+	var holdDay uint32
+	holds := make(map[holdRef]heldEntryHold)
 	for i, entry := range msg.Entries {
-		if _, err := sdk.AccAddressFromBech32(entry.Holder); err != nil {
-			return nil, fmt.Errorf("entry %d: invalid holder address %q: %w", i, entry.Holder, err)
+		// Canonical, not merely decodable: holders are keyed by the address
+		// string, so an upper-case alias would give one account a second
+		// license index, count and vote weight, each under its own cap.
+		if err := accesstypes.ValidateCanonicalAddress("holder", entry.Holder); err != nil {
+			return nil, fmt.Errorf("entry %d: %w", i, err)
 		}
 		if err := types.ValidateDates(entry.StartDate, entry.EndDate); err != nil {
 			return nil, fmt.Errorf("entry %d: %w", i, err)
@@ -140,6 +163,24 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 		if !allowed {
 			return nil, errorsmod.Wrapf(types.ErrUnauthorized, "%s does not hold the issue grant for license type %s", msg.Issuer, entry.LicenseTypeId)
 		}
+
+		if entry.Hold {
+			if holdDay == 0 {
+				if holdDay, err = types.HoldDayOf(sdkCtx.BlockTime()); err != nil {
+					return nil, errorsmod.Wrapf(err, "entry %d", i)
+				}
+			}
+			// A released hold is final, so licenses cannot be held under it
+			// again. Checked before anything is issued.
+			ref := holdRef{entry.Holder, entry.LicenseTypeId}
+			if _, ok := holds[ref]; !ok {
+				e, err := ms.k.readHoldToJoin(ctx, entry.Holder, entry.LicenseTypeId, holdDay)
+				if err != nil {
+					return nil, errorsmod.Wrapf(err, "entry %d", i)
+				}
+				holds[ref] = e
+			}
+		}
 	}
 
 	// Check supply caps up front, aggregating requested counts per license
@@ -153,8 +194,11 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 	// exceed max_supply over time; it is deliberately not the cap.
 	totals := make(map[string]math.Int)
 	for i, entry := range msg.Entries {
-		lt, err := ms.k.LicenseTypes.Get(ctx, entry.LicenseTypeId)
+		lt, found, err := ms.k.GetLicenseType(ctx, entry.LicenseTypeId)
 		if err != nil {
+			return nil, err
+		}
+		if !found {
 			return nil, errorsmod.Wrapf(types.ErrLicenseTypeNotFound, "entry %d: license type %s not found", i, entry.LicenseTypeId)
 		}
 
@@ -168,6 +212,13 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 		if !lt.MaxSupply.IsZero() && lt.ActiveCount.Add(total).GT(lt.MaxSupply) {
 			return nil, errorsmod.Wrapf(types.ErrMaxSupplyReached, "entry %d: license type %s: issuing %d would exceed max supply of %s (outstanding: %s)", i, entry.LicenseTypeId, entry.Count, lt.MaxSupply.String(), lt.ActiveCount.String())
 		}
+	}
+
+	// Read once for every license this message issues: issuing never changes
+	// the settings.
+	voteSettings, err := ms.k.GetVoteSettings(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	ids := make([]uint64, 0, len(msg.Entries))
@@ -186,7 +237,16 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 		if err != nil {
 			return nil, fmt.Errorf("invalid holder address %q: %w", entry.Holder, err)
 		}
-		ms.k.createAccountIfNotExists(ctx, holderAddr)
+		if err := ms.k.createAccountIfNotExists(ctx, holderAddr); err != nil {
+			return nil, err
+		}
+
+		// A held license carries its hold's day; with its holder and type that
+		// names the hold it was issued under.
+		var licenseHoldDay uint32
+		if entry.Hold {
+			licenseHoldDay = holdDay
+		}
 
 		for j := uint64(0); j < entry.Count; j++ {
 			id, err := ms.k.nextLicenseID(ctx)
@@ -201,6 +261,7 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 				StartDate: entry.StartDate,
 				EndDate:   entry.EndDate,
 				Status:    types.StatusActive,
+				HoldDay:   licenseHoldDay,
 			}
 
 			if err := ms.k.Licenses.Set(ctx, id, license); err != nil {
@@ -211,7 +272,7 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 			if err := ms.k.LicensesByType.Set(ctx, collections.Join(entry.LicenseTypeId, id)); err != nil {
 				return nil, err
 			}
-			if err := ms.k.AddActiveLicense(ctx, entry.Holder, entry.LicenseTypeId, id); err != nil {
+			if err := ms.k.addActiveLicense(ctx, voteSettings, entry.Holder, entry.LicenseTypeId, id); err != nil {
 				return nil, err
 			}
 
@@ -224,12 +285,32 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 			return nil, err
 		}
 
+		// The entry's ids were taken from the sequence one after another with
+		// nothing in between, so they are the consecutive run ending at the
+		// last id appended. Naming the first and last keeps the event the
+		// same size however large count is.
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(
 			types.EventTypeIssueLicenses,
 			sdk.NewAttribute(types.AttributeKeyLicenseTypeID, entry.LicenseTypeId),
 			sdk.NewAttribute(types.AttributeKeyHolder, entry.Holder),
-			sdk.NewAttribute("count", fmt.Sprintf("%d", entry.Count)),
+			sdk.NewAttribute(types.AttributeKeyCount, fmt.Sprintf("%d", entry.Count)),
+			sdk.NewAttribute(types.AttributeKeyFirstLicenseID, fmt.Sprintf("%d", ids[len(ids)-int(entry.Count)])),
+			sdk.NewAttribute(types.AttributeKeyLastLicenseID, fmt.Sprintf("%d", ids[len(ids)-1])),
 		))
+
+		if entry.Hold {
+			// The entry's licenses join the hold for its key: created by the
+			// first held issue of the day, its count rising with each later
+			// one. One write per held entry, whatever its count; the hold was
+			// read in the checks above.
+			ref := holdRef{entry.Holder, entry.LicenseTypeId}
+			e, err := ms.k.addToHold(ctx, holds[ref], entry.Count)
+			if err != nil {
+				return nil, err
+			}
+			holds[ref] = e
+			emitPlaceLicenseHold(sdkCtx, e.hold, entry.Count, ids[len(ids)-int(entry.Count)], ids[len(ids)-1])
+		}
 	}
 
 	return &types.MsgIssueLicensesResponse{Ids: ids}, nil
@@ -283,8 +364,15 @@ func (ms msgServer) RevokeLicenses(ctx context.Context, msg *types.MsgRevokeLice
 		licenses = append(licenses, license)
 	}
 
+	// Read once for every license this message revokes.
+	voteSettings, err := ms.k.GetVoteSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	revokedDate := sdkCtx.BlockTime().Format("2006-01-02")
 	revokedIDs := make([]uint64, 0, len(licenses))
+	revokedHolders := make([]string, 0, len(licenses))
 
 	for _, license := range licenses {
 		// end_date is overwritten with the revocation date: it records when
@@ -296,11 +384,12 @@ func (ms msgServer) RevokeLicenses(ctx context.Context, msg *types.MsgRevokeLice
 		if err := ms.k.Licenses.Set(ctx, license.Id, license); err != nil {
 			return nil, err
 		}
-		if err := ms.k.removeActiveLicense(ctx, license.Holder, license.Type, license.Id); err != nil {
+		if err := ms.k.removeActiveLicense(ctx, voteSettings, license.Holder, license.Type, license.Id); err != nil {
 			return nil, err
 		}
 
 		revokedIDs = append(revokedIDs, license.Id)
+		revokedHolders = append(revokedHolders, license.Holder)
 	}
 
 	lt, err := ms.k.LicenseTypes.Get(ctx, msg.LicenseTypeId)
@@ -314,17 +403,66 @@ func (ms msgServer) RevokeLicenses(ctx context.Context, msg *types.MsgRevokeLice
 		return nil, err
 	}
 
+	// Each license_id is followed by its holder: the licenses in one message
+	// may belong to different holders. The message carries at most
+	// MaxRevokeBatchSize ids, which bounds the event's size.
 	event := sdk.NewEvent(
 		types.EventTypeRevokeLicenses,
 		sdk.NewAttribute(types.AttributeKeyLicenseTypeID, msg.LicenseTypeId),
-		sdk.NewAttribute("count", fmt.Sprintf("%d", len(revokedIDs))),
+		sdk.NewAttribute(types.AttributeKeyCount, fmt.Sprintf("%d", len(revokedIDs))),
 	)
-	for _, id := range revokedIDs {
-		event = event.AppendAttributes(sdk.NewAttribute(types.AttributeKeyLicenseID, fmt.Sprintf("%d", id)))
+	for i, id := range revokedIDs {
+		event = event.AppendAttributes(
+			sdk.NewAttribute(types.AttributeKeyLicenseID, fmt.Sprintf("%d", id)),
+			sdk.NewAttribute(types.AttributeKeyHolder, revokedHolders[i]),
+		)
 	}
 	sdkCtx.EventManager().EmitEvent(event)
 
 	return &types.MsgRevokeLicensesResponse{Ids: revokedIDs}, nil
+}
+
+// ReleaseLicenseHold releases the hold named by (holder, license type, hold
+// date) at the current block height. The signer must hold the "hold.release"
+// grant for the license type, exactly as issuing and revoking need their own
+// grants; owning the module is not enough. Releasing is final: an unknown hold
+// and one already released each fail with their own error, and a hold whose
+// count is not the message's expected_count fails with ErrHoldCountMismatch.
+func (ms msgServer) ReleaseLicenseHold(ctx context.Context, msg *types.MsgReleaseLicenseHold) (*types.MsgReleaseLicenseHoldResponse, error) {
+	allowed, err := ms.k.can(ctx, msg.Releaser, types.ActionReleaseHold, msg.LicenseTypeId)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, errorsmod.Wrapf(types.ErrUnauthorized, "%s does not hold the %s grant for license type %s", msg.Releaser, types.ActionReleaseHold, msg.LicenseTypeId)
+	}
+
+	// Holds are keyed by the canonical holder string, as licenses are; an
+	// alias would name a hold that cannot exist.
+	if err := accesstypes.ValidateCanonicalAddress("holder", msg.Holder); err != nil {
+		return nil, types.ErrEmptyHolder.Wrap(err.Error())
+	}
+	holdDay, err := types.ParseHoldDate(msg.HoldDate)
+	if err != nil {
+		return nil, err
+	}
+
+	h, err := ms.k.releaseHold(ctx, msg.Releaser, msg.Holder, msg.LicenseTypeId, holdDay, msg.ExpectedCount)
+	if err != nil {
+		return nil, err
+	}
+
+	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(
+		types.EventTypeReleaseLicenseHold,
+		sdk.NewAttribute(types.AttributeKeyLicenseTypeID, h.LicenseTypeId),
+		sdk.NewAttribute(types.AttributeKeyHolder, h.Holder),
+		sdk.NewAttribute(types.AttributeKeyHoldDate, types.HoldDate(h.HoldDay)),
+		sdk.NewAttribute(types.AttributeKeyHoldCount, fmt.Sprintf("%d", h.Count)),
+		sdk.NewAttribute(types.AttributeKeyHeight, fmt.Sprintf("%d", h.ReleasedHeight)),
+		sdk.NewAttribute(types.AttributeKeyReleaser, msg.Releaser),
+	))
+
+	return &types.MsgReleaseLicenseHoldResponse{ReleasedHeight: h.ReleasedHeight}, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -349,6 +487,32 @@ func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams
 	}
 
 	return &types.MsgUpdateParamsResponse{}, nil
+}
+
+// UpdateVoteSettings replaces the license vote weights and the per-holder cap.
+// The signer must be the module authority (governance). Every holder's vote
+// weight and the capped total are recomputed from the stored counts before the
+// message returns. Params, and so the module owner, are not touched.
+func (ms msgServer) UpdateVoteSettings(ctx context.Context, msg *types.MsgUpdateVoteSettings) (*types.MsgUpdateVoteSettingsResponse, error) {
+	if ms.k.authority != msg.Authority {
+		return nil, errorsmod.Wrapf(govtypes.ErrInvalidSigner, "invalid authority; expected %s, got %s", ms.k.authority, msg.Authority)
+	}
+
+	if err := ms.k.SetVoteSettings(ctx, msg.VoteSettings); err != nil {
+		return nil, err
+	}
+
+	total, err := ms.k.GetTotalCappedVoteWeight(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(
+		types.EventTypeUpdateVoteSettings,
+		sdk.NewAttribute(types.AttributeKeyMaxWeightPerHolder, fmt.Sprintf("%d", msg.VoteSettings.MaxWeightPerHolder)),
+		sdk.NewAttribute(types.AttributeKeyTotalCappedVoteWeight, fmt.Sprintf("%d", total)),
+	))
+
+	return &types.MsgUpdateVoteSettingsResponse{}, nil
 }
 
 // TransferOwnership hands the module to a new owner. The current owner signs.

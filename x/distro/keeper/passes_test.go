@@ -1,0 +1,253 @@
+package keeper_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"cosmossdk.io/collections"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// A date created in a block opens in it and is tallied in a later block,
+// even when it is due at once: with a one-hour voting period and a one-hour
+// tolerance, dates opened after a halt are due when they open, but the
+// approve pass runs before the open pass.
+func TestDateCreatedInBlockNotTalliedInIt(t *testing.T) {
+	f := lifecycle(t)
+	c := f.Config
+	c.Approval.VotingPeriodTolerance = time.Hour
+	f.SetConfig(c)
+	p := validParams()
+	p.Approval.VotingPeriod = time.Hour
+	_, err := newMsgServer(f).UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: p})
+	require.NoError(t, err)
+	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
+
+	restart := at(t, "2026-11-16T09:30:00Z")
+	ctx := block(t, f, 11, restart)
+	require.Len(t, eventsOf(ctx, types.EventTypeDistributionCreated), 4)
+	require.Len(t, eventsOf(ctx, types.EventTypeDistributionOpened), 4)
+	require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun), "created and opened in this block, so not tallied in it")
+	for _, typ := range []string{"network", "staking"} {
+		require.Equal(t, restart, distributionOf(t, f, typ, "2026-11-14").NextTallyTime, "due at once")
+	}
+
+	// The next block tallies the first date of each type, one per type.
+	ctx = block(t, f, 12, restart.Add(5*time.Second))
+	ran := eventsOf(ctx, types.EventTypeTallyRun)
+	require.Len(t, ran, 2)
+	for _, e := range ran {
+		require.Equal(t, "2026-11-14", attr(t, e, types.AttributeKeyDay))
+	}
+}
+
+// The minimum voting period is checked again before each tally with the
+// parameters in force: raising it holds back a date already voting, by
+// moving next_tally_time to opened_time + voting_period − tolerance; lowering
+// it does not bring one forward.
+func TestVotingPeriodChangeAppliesToVotingDate(t *testing.T) {
+	opened := at(t, "2026-11-15T00:00:02Z")
+
+	t.Run("raised", func(t *testing.T) {
+		tf := newTallyFixture(t)
+		require.Equal(t, at(t, "2026-11-18T00:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).NextTallyTime)
+		tf.govern(t, func(p *types.Params) { p.Approval.VotingPeriod = 96 * time.Hour })
+		held := opened.Add(96*time.Hour - 10*time.Minute)
+
+		ctx := tf.blockAt(t, firstTally)
+		require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun), "held back")
+		require.Equal(t, held, distributionOf(t, tf.Fixture, "network", voteDate).NextTallyTime)
+		require.Equal(t, held, distributionOf(t, tf.Fixture, "staking", voteDate).NextTallyTime)
+		// Held: the next blocks before it write nothing.
+		require.Empty(t, storeOps(t, tf.Fixture, func() { tf.blockAt(t, "2026-11-18T12:00:00Z") }))
+
+		ctx = tf.blockAtTime(t, held)
+		require.Len(t, eventsOf(ctx, types.EventTypeTallyRun), 2)
+	})
+
+	t.Run("lowered", func(t *testing.T) {
+		tf := newTallyFixture(t)
+		tf.govern(t, func(p *types.Params) { p.Approval.VotingPeriod = 24 * time.Hour })
+		// The new minimum, Nov 15 23:50:02, has passed, but next_tally_time
+		// is not brought forward.
+		ctx := tf.blockAt(t, "2026-11-17T00:00:02Z")
+		require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun))
+		require.Equal(t, at(t, "2026-11-18T00:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).NextTallyTime)
+		ctx = tf.blockAt(t, firstTally)
+		require.Len(t, eventsOf(ctx, types.EventTypeTallyRun), 2)
+	})
+}
+
+// The approval spacing is checked again before each tally too: raising
+// approval.min_interval after a date is approved holds back the next date.
+func TestMinIntervalChangeAppliesToNextDate(t *testing.T) {
+	tf := newTallyFixture(t)
+	a := tf.voterWith(t, 1000, 1000)
+	tf.cast(t, a, "R")
+	// A short voting period, so 2026-11-15 opens due at Nov 16 01:00 and only
+	// the spacing term holds it.
+	tf.govern(t, func(p *types.Params) { p.Approval.VotingPeriod = time.Hour })
+	tf.blockAt(t, "2026-11-16T00:00:02Z") // creates and opens 2026-11-15
+	require.Equal(t, at(t, "2026-11-16T01:00:00Z"), distributionOf(t, tf.Fixture, "network", "2026-11-15").NextTallyTime)
+	tf.blockAt(t, firstTally)
+	require.Equal(t, types.StatusApproved, distributionOf(t, tf.Fixture, "network", voteDate).Status)
+	approved := at(t, firstTally)
+	next := distributionOf(t, tf.Fixture, "network", "2026-11-15")
+	require.Equal(t, approved.Add(12*time.Hour), next.NextTallyTime, "now + min_interval")
+
+	tf.govern(t, func(p *types.Params) { p.Approval.MinInterval = 30 * time.Hour })
+	ctx := tf.blockAtTime(t, approved.Add(12*time.Hour))
+	for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
+		require.NotEqual(t, "network", attr(t, e, types.AttributeKeyDistributionType))
+	}
+	require.Equal(t, approved.Add(30*time.Hour), distributionOf(t, tf.Fixture, "network", "2026-11-15").NextTallyTime)
+}
+
+// A vote stored under a key its own fields do not give is not counted, and
+// is reported by EventRecordMismatch and by the invariant.
+func TestVoteUnderWrongKeyNotCounted(t *testing.T) {
+	tf := newTallyFixture(t)
+	a := tf.voterWith(t, 1000, 1000)
+	tf.cast(t, a, "R")
+	key := collections.Join3("network", day(t, voteDate), a.operator)
+	v, err := tf.Keeper.Votes.Get(tf.Ctx, key)
+	require.NoError(t, err)
+	wrong := collections.Join3("network", day(t, voteDate), sample.AccAddress())
+	require.NoError(t, tf.Keeper.Votes.Remove(tf.Ctx, key))
+	require.NoError(t, tf.Keeper.Votes.Set(tf.Ctx, wrong, v))
+	err = tf.Keeper.CheckRecordKeys(tf.Ctx)
+	require.ErrorIs(t, err, types.ErrRecordMismatch)
+	require.ErrorContains(t, err, "is stored under")
+
+	ctx := tf.blockAt(t, firstTally)
+	rec := tf.record(t, "network", voteDate, 1)
+	require.False(t, rec.Approved)
+	require.Zero(t, rec.VotesCounted)
+	require.Zero(t, rec.VotesSkipped)
+	require.Zero(t, rec.Roots)
+	ev := eventsOf(ctx, types.EventTypeRecordMismatch)
+	require.Len(t, ev, 1)
+	require.Equal(t, "vote", attr(t, ev[0], types.AttributeKeyRecord))
+	require.Equal(t, "network/"+voteDate+"/"+wrong.K3(), attr(t, ev[0], types.AttributeKeyKey))
+	require.Equal(t, "operator", attr(t, ev[0], types.AttributeKeyFields))
+	require.Equal(t, "network", attr(t, ev[0], types.AttributeKeyDistributionType))
+}
+
+// A root whose voted root does not join to it, or that has none, is not
+// approved however its votes stand, and is reported.
+func TestVotedRootMismatchNotApproved(t *testing.T) {
+	for name, c := range map[string]struct {
+		breakIt func(tf *tallyFixture, key collections.Quad[string, uint32, uint32, []byte])
+		fields  string
+	}{
+		"halves do not join": {func(tf *tallyFixture, key collections.Quad[string, uint32, uint32, []byte]) {
+			vr, err := tf.Keeper.VotedRoots.Get(tf.Ctx, key)
+			require.NoError(t, err)
+			vr.RewardsRoot = make([]byte, 32)
+			require.NoError(t, tf.Keeper.VotedRoots.Set(tf.Ctx, key, vr))
+		}, "join"},
+		"stored round differs": {func(tf *tallyFixture, key collections.Quad[string, uint32, uint32, []byte]) {
+			vr, err := tf.Keeper.VotedRoots.Get(tf.Ctx, key)
+			require.NoError(t, err)
+			vr.Round = 3
+			require.NoError(t, tf.Keeper.VotedRoots.Set(tf.Ctx, key, vr))
+		}, "round"},
+		"missing": {func(tf *tallyFixture, key collections.Quad[string, uint32, uint32, []byte]) {
+			require.NoError(t, tf.Keeper.VotedRoots.Remove(tf.Ctx, key))
+		}, "missing"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tf := newTallyFixture(t)
+			a := tf.voterWith(t, 1000, 1000)
+			tf.cast(t, a, "R")
+			key := collections.Join4("network", day(t, voteDate), uint32(1), rootOf(a, "R"))
+			c.breakIt(tf, key)
+			require.Error(t, tf.Keeper.CheckInvariants(tf.Ctx))
+
+			ctx := tf.blockAt(t, firstTally)
+			rec := tf.record(t, "network", voteDate, 1)
+			require.False(t, rec.Approved)
+			require.Equal(t, uint64(1), rec.VotesCounted, "the vote counts; the root cannot be approved")
+			require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", voteDate).Status)
+			ev := eventsOf(ctx, types.EventTypeRecordMismatch)
+			require.Len(t, ev, 1)
+			require.Equal(t, "voted_root", attr(t, ev[0], types.AttributeKeyRecord))
+			require.Equal(t, c.fields, attr(t, ev[0], types.AttributeKeyFields))
+		})
+	}
+}
+
+// A round record that is missing, or stored under a key its own fields do
+// not give, does not stop the chain: the date is not tallied, the record is
+// reported by EventRecordMismatch, and other dates and types carry on.
+func TestRoundRecordFaultSkipsDate(t *testing.T) {
+	key := collections.Join3("network", day(t, voteDate), uint32(1))
+	for name, c := range map[string]struct {
+		breakIt func(tf *tallyFixture)
+		fields  string
+	}{
+		"missing": {func(tf *tallyFixture) {
+			require.NoError(t, tf.Keeper.DistributionRounds.Remove(tf.Ctx, key))
+		}, "missing"},
+		"stored round differs": {func(tf *tallyFixture) {
+			r := tf.roundRecord(t, "network", voteDate, 1)
+			r.Round = 3
+			require.NoError(t, tf.Keeper.DistributionRounds.Set(tf.Ctx, key, r))
+		}, "round"},
+		"stored type and day differ": {func(tf *tallyFixture) {
+			r := tf.roundRecord(t, "network", voteDate, 1)
+			r.DistributionType, r.Day = "staking", r.Day+1
+			require.NoError(t, tf.Keeper.DistributionRounds.Set(tf.Ctx, key, r))
+		}, "distribution_type,day"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tf := newTallyFixture(t)
+			a := tf.voterWith(t, 1000, 1000)
+			tf.cast(t, a, "R")
+			c.breakIt(tf)
+			require.Error(t, tf.Keeper.CheckInvariants(tf.Ctx))
+
+			ctx := tf.blockAt(t, firstTally)
+			require.False(t, tf.hasRecord(t, "network", voteDate, 1), "not tallied")
+			require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", voteDate).Status)
+			ev := eventsOf(ctx, types.EventTypeRecordMismatch)
+			require.Len(t, ev, 1)
+			require.Equal(t, "round", attr(t, ev[0], types.AttributeKeyRecord))
+			require.Equal(t, "network/"+voteDate+"/1", attr(t, ev[0], types.AttributeKeyKey))
+			require.Equal(t, c.fields, attr(t, ev[0], types.AttributeKeyFields))
+			require.Equal(t, "network", attr(t, ev[0], types.AttributeKeyDistributionType))
+			// The other type is tallied, and the type's later dates open.
+			require.True(t, tf.hasRecord(t, "staking", voteDate, 1))
+			for _, date := range []string{"2026-11-15", "2026-11-16", "2026-11-17"} {
+				require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", date).Status, date)
+			}
+			// The next block reports it again and still does not tally it.
+			ctx = tf.blockAt(t, "2026-11-18T00:00:07Z")
+			require.Len(t, eventsOf(ctx, types.EventTypeRecordMismatch), 1)
+			require.False(t, tf.hasRecord(t, "network", voteDate, 1))
+		})
+	}
+}
+
+// The same when the faulty record is the previous date's, read for the
+// catch-up term at opening: the date is not opened, and the other type's
+// date opens.
+func TestPreviousRoundRecordMissingSkipsOpening(t *testing.T) {
+	f := lifecycle(t)
+	block(t, f, 10, at(t, "2026-11-14T12:00:00Z"))
+	setApprovedDate(t, f, "network", "2026-11-13", types.StatusApproved, at(t, "2026-11-14T20:00:00Z"))
+	require.NoError(t, f.Keeper.DistributionRounds.Remove(f.Ctx, collections.Join3("network", day(t, "2026-11-13"), uint32(1))))
+
+	ctx := block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
+	require.Equal(t, types.StatusWaiting, distributionOf(t, f, "network", "2026-11-14").Status)
+	require.Equal(t, types.StatusVoting, distributionOf(t, f, "staking", "2026-11-14").Status)
+	ev := eventsOf(ctx, types.EventTypeRecordMismatch)
+	require.Len(t, ev, 1)
+	require.Equal(t, "round", attr(t, ev[0], types.AttributeKeyRecord))
+	require.Equal(t, "network/2026-11-13/1", attr(t, ev[0], types.AttributeKeyKey))
+	require.Equal(t, "missing", attr(t, ev[0], types.AttributeKeyFields))
+}

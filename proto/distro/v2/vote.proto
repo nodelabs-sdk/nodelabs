@@ -1,0 +1,153 @@
+syntax = "proto3";
+package distro.v2;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "distro/v2/distribution.proto";
+import "gogoproto/gogo.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// Implementation identifies the app implementation behind a vote, as it
+// reports itself (Q-27). It is recorded, not checked against anything. A
+// vote may leave it out; if it sends one, id is required.
+message Implementation {
+  // id names the implementation: 1 to limits.max_implementation_id_bytes
+  // characters, each a lowercase letter, a digit, '.', '_' or '-'.
+  string id = 1;
+  // major is the major version; a missing number reads as 0.
+  uint32 major = 2;
+  // minor is the minor version.
+  uint32 minor = 3;
+  // patch is the patch version.
+  uint32 patch = 4;
+}
+
+// Vote is an operator's current vote (D-14, D-15). Key (distribution_type,
+// day, operator). It carries no weights: a tally reads them from current
+// state (D-6). A vote whose round is below its distribution's round no
+// longer counts. A vote counts at a tally only while its agent is a voting
+// agent of the vote's operator, authorized no later than the vote, and the
+// agent is an active node of the operator (P-20): revoking the agent and
+// authorizing it again does not bring the vote back. A vote's algorithm
+// version is in its root's VotedRoot record.
+message Vote {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // day is the Unix day number.
+  uint32 day = 2;
+  // operator is the principal the vote counts for.
+  string operator = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // agent is the node that sent it.
+  string agent = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // round is the round voted in.
+  uint32 round = 5;
+  // root is the voted root.
+  bytes root = 6;
+  // implementation is the app implementation and version, as the vote
+  // reported it; empty if the vote sent none.
+  Implementation implementation = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // height is when the vote was recorded.
+  int64 height = 8;
+  // time is when the vote was recorded.
+  google.protobuf.Timestamp time = 9 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// VotedRoot is a root voted for in a round, with its two halves and its
+// distribution summary values, written by the first vote for the root in the round,
+// so approval can copy them without anyone sending them again. The root
+// commits to the summary, so every vote for the root carries the same one.
+// Key (distribution_type, day, round, root). A tally does not approve a root
+// whose record does not match its key or does not join to it.
+message VotedRoot {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // day is the Unix day number.
+  uint32 day = 2;
+  // round is the round.
+  uint32 round = 3;
+  // root is the root.
+  bytes root = 4;
+  // summary_root is the summary subtree root.
+  bytes summary_root = 5;
+  // rewards_root is the rewards subtree root.
+  bytes rewards_root = 6;
+  // summary is the distribution summary values, the algorithm version
+  // included.
+  DistributionSummary summary = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// VoteCounter counts an agent's votes per distribution and round against
+// voting.agents.max_votes_per_round (D-20, D-142). Key (distribution_type,
+// day, round, agent). A zero-fee vote is counted at admission, and still
+// counts if it then fails; a paid vote is counted in its handler, and a paid
+// vote that fails counts nothing.
+message VoteCounter {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // day is the Unix day number.
+  uint32 day = 2;
+  // round is the round.
+  uint32 round = 3;
+  // agent is the voting node.
+  string agent = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // used is the votes counted so far.
+  uint32 used = 5;
+}
+
+// VoteLimitRaise is a raised vote limit for one agent or, with an empty
+// agent, all agents. Kept only if Q-26 keeps the raise.
+message VoteLimitRaise {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // day is the Unix day number.
+  uint32 day = 2;
+  // agent is the node, or empty for all agents.
+  string agent = 3;
+  // limit is the new absolute limit.
+  uint32 limit = 4;
+  // raised_by is the signer.
+  string raised_by = 5 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // raised_at is when it was raised.
+  google.protobuf.Timestamp raised_at = 6 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// VotingAgent is a voting agent and the operator it votes for (D-16). Key
+// agent. An agent has at most one operator. Revoking deletes the record;
+// past voting agents are in the authorize and revoke events. A voting agent
+// whose node was deactivated in x/network stays, and counts toward the
+// operator's voting.agents.max_per_operator, until it is revoked.
+message VotingAgent {
+  // agent is the voting node's address.
+  string agent = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // operator is the operator the agent votes for.
+  string operator = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // authorized_height is the block that authorized it.
+  int64 authorized_height = 3;
+  // authorized_time is when it was authorized. A vote counts only if its
+  // agent was authorized no later than the vote (P-20).
+  google.protobuf.Timestamp authorized_time = 4 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// DailyCounter counts actions per UTC day, for a daily limit. Before an
+// action is counted, a count whose last_time is on an earlier UTC day than
+// the block starts again at 0; the limit is checked; then count goes up by
+// one and last_time becomes the block time.
+message DailyCounter {
+  // count is the actions counted on the UTC day of last_time.
+  uint32 count = 1;
+  // last_time is when the last action was counted.
+  google.protobuf.Timestamp last_time = 2 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// AgentChangeCounter is an operator's daily count of authorize and revoke
+// messages, counted together against voting.agents.max_changes_per_day
+// whether or not a fee is paid (D-142), as genesis carries it. The store
+// keeps the DailyCounter under the operator.
+message AgentChangeCounter {
+  // operator is the operator.
+  string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // counter is its count.
+  DailyCounter counter = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

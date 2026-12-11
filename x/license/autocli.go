@@ -107,6 +107,49 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 						{ProtoField: "type_id"},
 					},
 				},
+				{
+					RpcMethod: "LicenseHold",
+					Use:       "license-hold [holder] [license-type-id] [hold-date]",
+					Short:     "Query one license hold",
+					Long:      "Query the hold on a holder's licenses of one type, issued on one day. hold-date is that day's UTC date as YYYY-MM-DD. The hold is shown as stored, with hold_day as a Unix day number (days since 1970-01-01).",
+					Example:   "nodelabsd query license license-hold nodelabs1abc... node.license 2026-12-01",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
+						{ProtoField: "holder"},
+						{ProtoField: "license_type_id"},
+						{ProtoField: "hold_date"},
+					},
+				},
+				{
+					RpcMethod: "LicenseHoldsByHolder",
+					Use:       "license-holds-by-holder [holder]",
+					Short:     "Query the license holds, released or not, on a holder's licenses",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
+						{ProtoField: "holder"},
+					},
+				},
+				{
+					RpcMethod: "UnreleasedLicenseHolds",
+					Use:       "unreleased-license-holds",
+					Short:     "Query the license holds not yet released, oldest first",
+				},
+				{
+					RpcMethod: "VoteSettings",
+					Use:       "vote-settings",
+					Short:     "Query the license vote weights and the per-holder cap",
+				},
+				{
+					RpcMethod: "HolderVoteWeight",
+					Use:       "holder-vote-weight [holder]",
+					Short:     "Query a holder's vote weight before and after the per-holder cap",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
+						{ProtoField: "holder"},
+					},
+				},
+				{
+					RpcMethod: "TotalCappedVoteWeight",
+					Use:       "total-capped-vote-weight",
+					Short:     "Query the sum over all holders of their capped vote weight",
+				},
 			},
 		},
 		Tx: &autocliv1.ServiceCommandDescriptor{
@@ -139,13 +182,23 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					},
 				},
 				{
-					RpcMethod: "RevokeLicenses",
-					Use:       "revoke-licenses [license-type-id] [license-ids...]",
-					Short:     "Revoke the licenses with the given ids",
+					RpcMethod: "ReleaseLicenseHold",
+					Use:       "release-license-hold [holder] [license-type-id] [hold-date] [expected-count]",
+					Short:     "Release a license hold",
+					Long:      "Release the hold on a holder's licenses of one type, issued on one day. The signer (--from) must hold the \"hold.release\" grant for the license type. hold-date is that day's UTC date as YYYY-MM-DD. expected-count is the hold's count as reviewed (the license-hold query shows it): the release fails unless the hold still has exactly that count, so licenses that joined it after the review are not released unseen. A release is final.",
+					Example:   "nodelabsd tx license release-license-hold nodelabs1abc... node.license 2026-12-01 3 --from admin",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
+						{ProtoField: "holder"},
 						{ProtoField: "license_type_id"},
-						{ProtoField: "license_ids", Varargs: true},
+						{ProtoField: "hold_date"},
+						{ProtoField: "expected_count"},
 					},
+				},
+				{
+					// Handled by the custom CmdRevokeLicenses command, which
+					// takes the ids comma-delimited.
+					RpcMethod: "RevokeLicenses",
+					Skip:      true,
 				},
 				{
 					RpcMethod: "TransferOwnership",
@@ -165,6 +218,11 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{
 					// Governance-gated; submitted via gov proposal, not the CLI.
 					RpcMethod: "UpdateParams",
+					Skip:      true,
+				},
+				{
+					// Governance-gated; submitted via gov proposal, not the CLI.
+					RpcMethod: "UpdateVoteSettings",
 					Skip:      true,
 				},
 				{

@@ -1,0 +1,274 @@
+package keeper
+
+import (
+	"bytes"
+	"context"
+	"errors"
+
+	"cosmossdk.io/collections"
+
+	"github.com/cosmos/cosmos-sdk/types/query"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// VotingAgent returns a voting agent and its operator, or
+// ErrVotingAgentNotFound.
+func (q Querier) VotingAgent(ctx context.Context, req *types.QueryVotingAgentRequest) (*types.QueryVotingAgentResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	g, err := q.Keeper.VotingAgents.Get(ctx, req.Agent)
+	if errors.Is(err, collections.ErrNotFound) {
+		return nil, types.ErrVotingAgentNotFound.Wrapf("agent %s is not a voting agent", req.Agent)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryVotingAgentResponse{VotingAgent: g}, nil
+}
+
+// VotingAgents returns an operator's voting agents, in agent order.
+func (q Querier) VotingAgents(ctx context.Context, req *types.QueryVotingAgentsRequest) (*types.QueryVotingAgentsResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	if err := types.ValidateAddress("operator", req.Operator); err != nil {
+		return nil, err
+	}
+	agents, page, err := query.CollectionPaginate(ctx, q.AgentsByOperator, req.Pagination,
+		func(key collections.Pair[string, string], _ collections.NoValue) (types.VotingAgent, error) {
+			return q.Keeper.VotingAgents.Get(ctx, key.K2())
+		}, query.WithCollectionPaginationPairPrefix[string, string](req.Operator))
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryVotingAgentsResponse{VotingAgents: agents, Pagination: page}, nil
+}
+
+// AgentChanges returns how many authorize and revoke messages an operator
+// has sent on the UTC day of the block, paid or not, and the daily limit
+// (D-142).
+func (q Querier) AgentChanges(ctx context.Context, req *types.QueryAgentChangesRequest) (*types.QueryAgentChangesResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	if err := types.ValidateAddress("operator", req.Operator); err != nil {
+		return nil, err
+	}
+	used, err := q.agentChangesUsed(ctx, req.Operator)
+	if err != nil {
+		return nil, err
+	}
+	p, err := q.GetParams(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryAgentChangesResponse{Used: used, Limit: p.Voting.Agents.MaxChangesPerDay}, nil
+}
+
+// queryDistribution returns the distribution a request names by type and
+// YYYY-MM-DD date.
+func (q Querier) queryDistribution(ctx context.Context, typ, date string) (types.Distribution, uint32, error) {
+	day, err := types.DayFromDate(date)
+	if err != nil {
+		return types.Distribution{}, 0, err
+	}
+	d, err := q.Keeper.Distributions.Get(ctx, collections.Join(typ, day))
+	if errors.Is(err, collections.ErrNotFound) {
+		return d, day, types.ErrDistributionNotFound.Wrapf("%s %s", typ, date)
+	}
+	return d, day, err
+}
+
+// Vote returns an operator's latest vote on a distribution, and whether it
+// would count at a tally now: it is from the distribution's current round
+// and still valid by the tally's rule (voteStillValid): its agent is a
+// voting agent of the operator, authorized no later than the vote, and is
+// an active node of the operator. An unknown distribution is
+// ErrDistributionNotFound; a distribution the operator has not voted on is
+// a gRPC NotFound of its own.
+func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.QueryVoteResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	d, day, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
+	if err != nil {
+		return nil, err
+	}
+	v, err := q.Keeper.Votes.Get(ctx, collections.Join3(req.DistributionType, day, req.Operator))
+	if errors.Is(err, collections.ErrNotFound) {
+		// A finalized date's votes are pruned or being pruned (pruneVotes):
+		// say so rather than that the operator never voted.
+		if err := q.votesPruned(ctx, req.DistributionType, req.Day, day); err != nil {
+			return nil, err
+		}
+		return nil, status.Errorf(codes.NotFound, "operator %s has not voted on %s %s", req.Operator, req.DistributionType, req.Day)
+	}
+	if err != nil {
+		return nil, err
+	}
+	counts := v.Round == d.Round
+	if counts {
+		if counts, err = q.Keeper.voteStillValid(ctx, v); err != nil {
+			return nil, err
+		}
+	}
+	return &types.QueryVoteResponse{Vote: v, CurrentRound: d.Round, Counts: counts}, nil
+}
+
+// votesPruned returns a gRPC NotFound saying a date's votes are pruned when
+// the date is at or before its type's last finalized date: its votes are
+// pruned, or being pruned a few at a block (pruneVotes), so what is left
+// says nothing about who voted. It returns nil for a later date.
+func (q Querier) votesPruned(ctx context.Context, typeID, date string, day uint32) error {
+	s, err := q.Keeper.DistributionTypeStates.Get(ctx, typeID)
+	switch {
+	case errors.Is(err, collections.ErrNotFound):
+		return nil
+	case err != nil:
+		return err
+	case day <= s.LastFinalizedDay:
+		return status.Errorf(codes.NotFound, "the votes on %s %s are pruned once it is finalized", typeID, date)
+	}
+	return nil
+}
+
+// Votes returns a distribution's vote records in operator order, filtered by
+// round, root and implementation id when given. For a date at or before its
+// type's last finalized date it answers as Vote does when a vote is
+// missing, a gRPC NotFound saying the votes are pruned, rather than the
+// records pruning has left, which in the end are none.
+func (q Querier) Votes(ctx context.Context, req *types.QueryVotesRequest) (*types.QueryVotesResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	_, day, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
+	if err != nil {
+		return nil, err
+	}
+	if err := q.votesPruned(ctx, req.DistributionType, req.Day, day); err != nil {
+		return nil, err
+	}
+	filter := func(_ collections.Triple[string, uint32, string], v types.Vote) (bool, error) {
+		return (req.Round == 0 || v.Round == req.Round) &&
+			(len(req.Root) == 0 || bytes.Equal(v.Root, req.Root)) &&
+			(req.ImplementationId == "" || v.Implementation.Id == req.ImplementationId), nil
+	}
+	votes, page, err := query.CollectionFilteredPaginate(ctx, q.Keeper.Votes, req.Pagination, filter,
+		func(_ collections.Triple[string, uint32, string], v types.Vote) (types.Vote, error) { return v, nil },
+		withPrefix(collections.TripleSuperPrefix[string, uint32, string](req.DistributionType, day)))
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryVotesResponse{Votes: votes, Pagination: page}, nil
+}
+
+// VotedRoots returns the roots voted for in a round of a distribution, with
+// their summaries, its current round when none is given, in root order.
+func (q Querier) VotedRoots(ctx context.Context, req *types.QueryVotedRootsRequest) (*types.QueryVotedRootsResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	d, day, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
+	if err != nil {
+		return nil, err
+	}
+	round := req.Round
+	if round == 0 {
+		round = d.Round
+	}
+	voted, page, err := query.CollectionPaginate(ctx, q.Keeper.VotedRoots, req.Pagination,
+		func(_ collections.Quad[string, uint32, uint32, []byte], r types.VotedRoot) (types.VotedRoot, error) {
+			return r, nil
+		},
+		withPrefix(collections.QuadSuperPrefix3[string, uint32, uint32, []byte](req.DistributionType, day, round)))
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryVotedRootsResponse{Round: round, VotedRoots: voted, Pagination: page}, nil
+}
+
+// VoteAllowance returns how much of its allowance an agent has used on a
+// distribution in its current round, zero-fee and paid votes together, and
+// the limit (D-20, D-142).
+func (q Querier) VoteAllowance(ctx context.Context, req *types.QueryVoteAllowanceRequest) (*types.QueryVoteAllowanceResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	d, day, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
+	if err != nil {
+		return nil, err
+	}
+	p, err := q.GetParams(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c, err := q.VoteCounters.Get(ctx, collections.Join4(req.DistributionType, day, d.Round, req.Agent))
+	if err != nil && !errors.Is(err, collections.ErrNotFound) {
+		return nil, err
+	}
+	return &types.QueryVoteAllowanceResponse{Round: d.Round, Used: c.Used, Limit: p.Voting.Agents.MaxVotesPerRound}, nil
+}
+
+// withPrefix limits a paginated query to the keys under a partial key.
+func withPrefix[K any](prefix K) func(*query.CollectionsPaginateOptions[K]) {
+	return func(o *query.CollectionsPaginateOptions[K]) { o.Prefix = &prefix }
+}
+
+// RootTallies returns a round's root tallies from its latest tally, in root
+// order, with that tally's record, for the distribution's current round when
+// none is given.
+func (q Querier) RootTallies(ctx context.Context, req *types.QueryRootTalliesRequest) (*types.QueryRootTalliesResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	d, day, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
+	if err != nil {
+		return nil, err
+	}
+	round := req.Round
+	if round == 0 {
+		round = d.Round
+	}
+	tallies, page, err := query.CollectionPaginate(ctx, q.Keeper.RootTallies, req.Pagination,
+		func(_ collections.Quad[string, uint32, uint32, []byte], t types.RootTally) (types.RootTally, error) {
+			return t, nil
+		},
+		withPrefix(collections.QuadSuperPrefix3[string, uint32, uint32, []byte](req.DistributionType, day, round)))
+	if err != nil {
+		return nil, err
+	}
+	res := &types.QueryRootTalliesResponse{Round: round, RootTallies: tallies, Pagination: page}
+	rec, err := q.TallyRecords.Get(ctx, collections.Join3(req.DistributionType, day, round))
+	switch {
+	case err == nil:
+		res.TallyRecord = &rec
+	case !errors.Is(err, collections.ErrNotFound):
+		return nil, err
+	}
+	return res, nil
+}
+
+// DistributionRounds returns a distribution's round records in round order.
+func (q Querier) DistributionRounds(ctx context.Context, req *types.QueryDistributionRoundsRequest) (*types.QueryDistributionRoundsResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	_, day, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
+	if err != nil {
+		return nil, err
+	}
+	rounds := []types.DistributionRound{}
+	err = q.Keeper.DistributionRounds.Walk(ctx, collections.NewSuperPrefixedTripleRange[string, uint32, uint32](req.DistributionType, day),
+		func(_ collections.Triple[string, uint32, uint32], r types.DistributionRound) (bool, error) {
+			rounds = append(rounds, r)
+			return false, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryDistributionRoundsResponse{Rounds: rounds}, nil
+}

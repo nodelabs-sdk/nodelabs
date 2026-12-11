@@ -1,0 +1,163 @@
+syntax = "proto3";
+package distro.v2;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// DistributionType is a distribution type as a network defines it in its
+// code (D-136, D-137). The app passes its types to the keeper when it is
+// built; they are never stored, and change only in a software upgrade. Its
+// emission limits are the network's limit rules (D-61).
+message DistributionType {
+  // id matches [a-z0-9_]{1,32}, for example "network".
+  string id = 1;
+  // description is free text.
+  string description = 2;
+  // start_day is the type's first date, as a Unix day number, 1 or later.
+  // It cannot change once the type has distributions.
+  uint32 start_day = 3;
+  // end_day, when not 0, is the type's last date: no distribution is created
+  // after it, and its existing dates carry on. At least start_day.
+  uint32 end_day = 4;
+  // reward_types are the type's reward types, at most 32.
+  repeated RewardType reward_types = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// AttributeKind is the kind of a reward type's attribute field (Tree format,
+// Attribute kinds).
+enum AttributeKind {
+  // ATTRIBUTE_KIND_UNSPECIFIED is never valid.
+  ATTRIBUTE_KIND_UNSPECIFIED = 0;
+  // ATTRIBUTE_KIND_DATE is YYYY-MM-DD, encoded as days since 1970-01-01.
+  ATTRIBUTE_KIND_DATE = 1;
+  // ATTRIBUTE_KIND_UINT is a decimal string, encoded as uint256.
+  ATTRIBUTE_KIND_UINT = 2;
+  // ATTRIBUTE_KIND_ADDRESS is bech32, encoded as left-padded bytes.
+  ATTRIBUTE_KIND_ADDRESS = 3;
+  // ATTRIBUTE_KIND_BYTES32 is hex, encoded as 32 bytes.
+  ATTRIBUTE_KIND_BYTES32 = 4;
+}
+
+// AttributeField is one attribute field of a reward type.
+message AttributeField {
+  // name is unique within the reward type.
+  string name = 1;
+  // kind is the field's kind.
+  AttributeKind kind = 2;
+}
+
+// ClaimRuleKind is the fixed set of claim rules (Q-34).
+enum ClaimRuleKind {
+  // CLAIM_RULE_KIND_UNSPECIFIED is never valid.
+  CLAIM_RULE_KIND_UNSPECIFIED = 0;
+  // CLAIM_RULE_KIND_NONE is always claimable.
+  CLAIM_RULE_KIND_NONE = 1;
+  // CLAIM_RULE_KIND_LICENSE_HOLD is claimable once x/license reports the hold
+  // (recipient, license_type, date_field value) released.
+  CLAIM_RULE_KIND_LICENSE_HOLD = 2;
+}
+
+// ClaimRule is a reward type's claim rule.
+message ClaimRule {
+  // kind is the rule.
+  ClaimRuleKind kind = 1;
+  // license_type is the LICENSE_HOLD rule's license type.
+  string license_type = 2;
+  // date_field is the LICENSE_HOLD rule's attribute field of kind date.
+  string date_field = 3;
+}
+
+// RewardType is a reward type as a network defines it in its code, within
+// its distribution type (D-4, D-137).
+message RewardType {
+  // id starts with its distribution type's id and a dot, and matches
+  // [a-z0-9._]{1,64}, for example "network.node.lite".
+  string id = 1;
+  // description is free text.
+  string description = 2;
+  // attribute_fields are the ordered attribute fields of its leaves.
+  repeated AttributeField attribute_fields = 3 [(gogoproto.nullable) = false];
+  // claim_rule is the claim rule.
+  ClaimRule claim_rule = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // end_day, when not 0, is the last date whose trees may include it.
+  uint32 end_day = 5;
+}
+
+// DistributionTypeState is what changes about a distribution type while the
+// chain runs: where its walk starts (D-125) and its pause (D-127). Key
+// distribution_type. It is written when the module first sees the type.
+message DistributionTypeState {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // last_finalized_day is the type's last finalized date. It starts at
+  // start_day - 1 and is set to each date as it is finalized. The block
+  // step walks the type's dates from the day after it. Every date from
+  // start_day to it is FINALIZED or CLOSED, and no later date is.
+  uint32 last_finalized_day = 2;
+  // pause is the type's current pause, unset when the type is not paused.
+  DistributionTypePause pause = 3;
+  // start_day is the type's first date in code when this record was
+  // written, or rewritten after the first date moved before the type had a
+  // distribution. While the chain runs it equals the first date in code. The
+  // block step compares the two to find a moved first date with one read
+  // per type, however many dates are finalized. Added by this plan; the
+  // design's record has no such field.
+  uint32 start_day = 4;
+  // votes_pruned_day is the last date whose votes the block step's pruning
+  // has removed (Technical reference 8.6): no date from start_day to it has a
+  // vote record. It starts at start_day - 1, never passes
+  // last_finalized_day, and moves forward as pruning catches up with
+  // finalization, so a block with nothing to prune reads nothing more than
+  // this record. Added by this plan; the design's record has no such field.
+  uint32 votes_pruned_day = 5;
+  // closed_days_to_prune counts the type's CLOSED dates that still have claim
+  // chunks: the dates in the module's prune queue for the type. A claim that
+  // closes a date adds it; the block step's pruning removes the date once its
+  // chunks are gone. While it is 0 the pruning reads nothing more than this
+  // record. Added by this plan; the design's record has no such field.
+  uint32 closed_days_to_prune = 6;
+}
+
+// DistributionTypePause is a type's pause. A distribution is paused when its
+// type's pause is set and its day is on or after from_day.
+message DistributionTypePause {
+  // from_day is the first date paused; 0 is every date.
+  uint32 from_day = 1;
+  // updated_height is the block that set the pause or last moved its date.
+  int64 updated_height = 2;
+  // updated_time is when.
+  google.protobuf.Timestamp updated_time = 3 [
+    (gogoproto.stdtime) = true,
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // updated_by is who.
+  string updated_by = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // reason is the reason given for that change, if any.
+  string reason = 5;
+}
+
+// AlgorithmVersion is a registered algorithm version (D-82, D-83, D-147).
+// Key version. Version N applies to the dates from its effective_day until
+// the next version's. It has no status. It can be updated or removed only
+// before it takes effect: while its effective_day is on or after the date of
+// the block. What the version changes, and why, is in the governance
+// proposal that registers it; who registered it and when is in its event.
+message AlgorithmVersion {
+  // version is greater than every earlier version.
+  uint32 version = 1;
+  // effective_day is the first Unix day the version applies to.
+  uint32 effective_day = 2;
+  // precision is p, the decimals amounts are truncated to: 0-18 and at most
+  // base_decimals.
+  uint32 precision = 3;
+  // format_version is the tree format version the version's trees use
+  // (Tree format, Versions; D-147), at least 1. The running code need not
+  // support it yet: until an upgrade adds it, votes and claims for the
+  // version's dates fail with ErrUnsupportedFormatVersion (D-151).
+  uint32 format_version = 4;
+}

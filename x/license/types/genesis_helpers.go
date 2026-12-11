@@ -2,11 +2,11 @@ package types
 
 import (
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"cosmossdk.io/math"
-
-	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 )
@@ -18,7 +18,15 @@ func DefaultGenesis() *GenesisState {
 		NextLicenseId: FirstLicenseID,
 		Params:        DefaultParams(),
 		Grants:        []accesstypes.Grant{},
+		VoteSettings:  DefaultVoteSettings(),
+		LicenseHolds:  []LicenseHold{},
 	}
+}
+
+// holdKey identifies a license hold.
+type holdKey struct {
+	holder, typeID string
+	day            uint32
 }
 
 func (gs GenesisState) Validate() error {
@@ -59,14 +67,18 @@ func (gs GenesisState) Validate() error {
 	// the highest id seen anywhere (for the sequence invariant below).
 	activeByType := make(map[string]uint64)
 	revokedByType := make(map[string]uint64)
+	heldByKey := make(map[holdKey]uint64)
 	var maxID uint64
 	for _, l := range gs.Licenses {
 		if _, exists := typeIDs[l.Type]; !exists {
 			return fmt.Errorf("license (type=%s, id=%d) references unknown license type", l.Type, l.Id)
 		}
 
-		if _, err := sdk.AccAddressFromBech32(l.Holder); err != nil {
-			return fmt.Errorf("license (type=%s, id=%d) has invalid holder address %q: %w", l.Type, l.Id, l.Holder, err)
+		// Canonical, not merely decodable: holders are keyed by the address
+		// string, so an alias would split one account into two holders, each
+		// with its own count, vote weight and cap.
+		if err := accesstypes.ValidateCanonicalAddress("holder", l.Holder); err != nil {
+			return fmt.Errorf("license (type=%s, id=%d): %w", l.Type, l.Id, err)
 		}
 
 		switch l.Status {
@@ -91,6 +103,10 @@ func (gs GenesisState) Validate() error {
 			}
 		default:
 			return fmt.Errorf("license (type=%s, id=%d) has invalid status %q", l.Type, l.Id, l.Status.String())
+		}
+
+		if l.HoldDay != 0 {
+			heldByKey[holdKey{l.Holder, l.Type, l.HoldDay}]++
 		}
 
 		if l.Id > maxID {
@@ -140,6 +156,94 @@ func (gs GenesisState) Validate() error {
 		}
 	}
 
+	// Pass 6: vote settings. Weighted license types must be declared above.
+	if err := gs.VoteSettings.Validate(); err != nil {
+		return fmt.Errorf("vote settings: %w", err)
+	}
+	for i, w := range gs.VoteSettings.Weights {
+		if _, exists := typeIDs[w.LicenseTypeId]; !exists {
+			return fmt.Errorf("vote settings: weight %d: %w", i, ErrLicenseTypeNotFound.Wrapf("license type %s is not declared in genesis", w.LicenseTypeId))
+		}
+	}
+
+	// Pass 7: license holds. Each must be well formed and count exactly the
+	// licenses carrying its key, and every held license must have its hold.
+	if err := validateLicenseHolds(gs.LicenseHolds, typeIDs, heldByKey); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// validateLicenseHolds checks the genesis holds against the license types and
+// the per-key tally of held licenses. heldByKey is consumed.
+func validateLicenseHolds(holds []LicenseHold, typeIDs map[string]struct{}, heldByKey map[holdKey]uint64) error {
+	seen := make(map[holdKey]struct{}, len(holds))
+	for i, h := range holds {
+		key := holdKey{h.Holder, h.LicenseTypeId, h.HoldDay}
+		if err := ValidateLicenseHold(h); err != nil {
+			return fmt.Errorf("license hold %d: %w", i, err)
+		}
+		if _, exists := typeIDs[h.LicenseTypeId]; !exists {
+			return fmt.Errorf("license hold %d: %w", i, ErrLicenseTypeNotFound.Wrapf("license type %s is not declared in genesis", h.LicenseTypeId))
+		}
+		if _, dup := seen[key]; dup {
+			return fmt.Errorf("license hold %d: duplicate hold %s", i, HoldKeyString(h.Holder, h.LicenseTypeId, h.HoldDay))
+		}
+		seen[key] = struct{}{}
+		if want := heldByKey[key]; h.Count != want {
+			return fmt.Errorf("license hold %d: count %d does not match %d license(s) in genesis held under %s", i, h.Count, want, HoldKeyString(h.Holder, h.LicenseTypeId, h.HoldDay))
+		}
+		delete(heldByKey, key)
+	}
+	if len(heldByKey) > 0 {
+		missing := make([]string, 0, len(heldByKey))
+		for k, n := range heldByKey {
+			missing = append(missing, fmt.Sprintf("%d license(s) held under %s", n, HoldKeyString(k.holder, k.typeID, k.day)))
+		}
+		sort.Strings(missing)
+		return fmt.Errorf("licenses reference holds missing from genesis: %s", strings.Join(missing, "; "))
+	}
+	return nil
+}
+
+// ValidateLicenseHold checks one hold record on its own: a canonical holder,
+// a license type, a hold day from 1 to MaxHoldDay, at least one license, and
+// release fields that agree with released, a release time being no earlier
+// than the start of the hold day.
+func ValidateLicenseHold(h LicenseHold) error {
+	if err := accesstypes.ValidateCanonicalAddress("holder", h.Holder); err != nil {
+		return err
+	}
+	if h.LicenseTypeId == "" {
+		return ErrEmptyLicenseTypeID
+	}
+	if h.HoldDay == 0 {
+		return ErrInvalidHoldDate.Wrap("hold_day must be at least 1")
+	}
+	if h.HoldDay > MaxHoldDay {
+		return ErrInvalidHoldDate.Wrapf("hold_day %d is after %d (%s)", h.HoldDay, MaxHoldDay, HoldDate(MaxHoldDay))
+	}
+	if h.Count == 0 {
+		return ErrInvalidCount.Wrap("a hold covers at least one license")
+	}
+	if h.Released {
+		if h.ReleasedHeight <= 0 {
+			return fmt.Errorf("released hold has released_height %d, want at least 1", h.ReleasedHeight)
+		}
+		// A hold is released no earlier than the day it was placed. The day
+		// is widened before multiplying: in uint32 the product overflows.
+		if dayStart := int64(h.HoldDay) * SecondsPerDay; h.ReleasedUnixTime < dayStart {
+			return fmt.Errorf("released hold has released_unix_time %d, before the start of its hold date %s (%d)", h.ReleasedUnixTime, HoldDate(h.HoldDay), dayStart)
+		}
+		if err := accesstypes.ValidateCanonicalAddress("released_by", h.ReleasedBy); err != nil {
+			return err
+		}
+		return nil
+	}
+	if h.ReleasedHeight != 0 || h.ReleasedUnixTime != 0 || h.ReleasedBy != "" {
+		return fmt.Errorf("unreleased hold carries release fields (height %d, unix time %d, by %q)", h.ReleasedHeight, h.ReleasedUnixTime, h.ReleasedBy)
+	}
 	return nil
 }
 

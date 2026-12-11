@@ -32,6 +32,12 @@ const (
 	Query_LicensesByType_FullMethodName          = "/license.v1.Query/LicensesByType"
 	Query_LicensesByHolder_FullMethodName        = "/license.v1.Query/LicensesByHolder"
 	Query_LicensesByHolderAndType_FullMethodName = "/license.v1.Query/LicensesByHolderAndType"
+	Query_LicenseHold_FullMethodName             = "/license.v1.Query/LicenseHold"
+	Query_LicenseHoldsByHolder_FullMethodName    = "/license.v1.Query/LicenseHoldsByHolder"
+	Query_UnreleasedLicenseHolds_FullMethodName  = "/license.v1.Query/UnreleasedLicenseHolds"
+	Query_VoteSettings_FullMethodName            = "/license.v1.Query/VoteSettings"
+	Query_HolderVoteWeight_FullMethodName        = "/license.v1.Query/HolderVoteWeight"
+	Query_TotalCappedVoteWeight_FullMethodName   = "/license.v1.Query/TotalCappedVoteWeight"
 )
 
 // QueryClient is the client API for Query service.
@@ -72,6 +78,23 @@ type QueryClient interface {
 	// address for a specific type. Revoked licenses are not indexed by holder;
 	// use License or LicensesByType to look them up.
 	LicensesByHolderAndType(ctx context.Context, in *QueryLicensesByHolderAndTypeRequest, opts ...grpc.CallOption) (*QueryLicensesByHolderAndTypeResponse, error)
+	// LicenseHold queries one hold by (holder, license type, hold date).
+	LicenseHold(ctx context.Context, in *QueryLicenseHoldRequest, opts ...grpc.CallOption) (*QueryLicenseHoldResponse, error)
+	// LicenseHoldsByHolder queries the holds, released or not, on licenses
+	// issued to a holder, ordered by license type and then hold day.
+	LicenseHoldsByHolder(ctx context.Context, in *QueryLicenseHoldsByHolderRequest, opts ...grpc.CallOption) (*QueryLicenseHoldsByHolderResponse, error)
+	// UnreleasedLicenseHolds queries the holds not yet released, oldest hold
+	// day first. It reads an index of unreleased holds, so it never walks
+	// released ones.
+	UnreleasedLicenseHolds(ctx context.Context, in *QueryUnreleasedLicenseHoldsRequest, opts ...grpc.CallOption) (*QueryUnreleasedLicenseHoldsResponse, error)
+	// VoteSettings queries the license vote weights and the per-holder cap.
+	VoteSettings(ctx context.Context, in *QueryVoteSettingsRequest, opts ...grpc.CallOption) (*QueryVoteSettingsResponse, error)
+	// HolderVoteWeight queries one holder's vote weight, before and after the
+	// per-holder cap.
+	HolderVoteWeight(ctx context.Context, in *QueryHolderVoteWeightRequest, opts ...grpc.CallOption) (*QueryHolderVoteWeightResponse, error)
+	// TotalCappedVoteWeight queries the sum over all holders of their capped
+	// vote weight.
+	TotalCappedVoteWeight(ctx context.Context, in *QueryTotalCappedVoteWeightRequest, opts ...grpc.CallOption) (*QueryTotalCappedVoteWeightResponse, error)
 }
 
 type queryClient struct {
@@ -199,6 +222,60 @@ func (c *queryClient) LicensesByHolderAndType(ctx context.Context, in *QueryLice
 	return out, nil
 }
 
+func (c *queryClient) LicenseHold(ctx context.Context, in *QueryLicenseHoldRequest, opts ...grpc.CallOption) (*QueryLicenseHoldResponse, error) {
+	out := new(QueryLicenseHoldResponse)
+	err := c.cc.Invoke(ctx, Query_LicenseHold_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) LicenseHoldsByHolder(ctx context.Context, in *QueryLicenseHoldsByHolderRequest, opts ...grpc.CallOption) (*QueryLicenseHoldsByHolderResponse, error) {
+	out := new(QueryLicenseHoldsByHolderResponse)
+	err := c.cc.Invoke(ctx, Query_LicenseHoldsByHolder_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) UnreleasedLicenseHolds(ctx context.Context, in *QueryUnreleasedLicenseHoldsRequest, opts ...grpc.CallOption) (*QueryUnreleasedLicenseHoldsResponse, error) {
+	out := new(QueryUnreleasedLicenseHoldsResponse)
+	err := c.cc.Invoke(ctx, Query_UnreleasedLicenseHolds_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) VoteSettings(ctx context.Context, in *QueryVoteSettingsRequest, opts ...grpc.CallOption) (*QueryVoteSettingsResponse, error) {
+	out := new(QueryVoteSettingsResponse)
+	err := c.cc.Invoke(ctx, Query_VoteSettings_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) HolderVoteWeight(ctx context.Context, in *QueryHolderVoteWeightRequest, opts ...grpc.CallOption) (*QueryHolderVoteWeightResponse, error) {
+	out := new(QueryHolderVoteWeightResponse)
+	err := c.cc.Invoke(ctx, Query_HolderVoteWeight_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) TotalCappedVoteWeight(ctx context.Context, in *QueryTotalCappedVoteWeightRequest, opts ...grpc.CallOption) (*QueryTotalCappedVoteWeightResponse, error) {
+	out := new(QueryTotalCappedVoteWeightResponse)
+	err := c.cc.Invoke(ctx, Query_TotalCappedVoteWeight_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // QueryServer is the server API for Query service.
 // All implementations must embed UnimplementedQueryServer
 // for forward compatibility
@@ -237,6 +314,23 @@ type QueryServer interface {
 	// address for a specific type. Revoked licenses are not indexed by holder;
 	// use License or LicensesByType to look them up.
 	LicensesByHolderAndType(context.Context, *QueryLicensesByHolderAndTypeRequest) (*QueryLicensesByHolderAndTypeResponse, error)
+	// LicenseHold queries one hold by (holder, license type, hold date).
+	LicenseHold(context.Context, *QueryLicenseHoldRequest) (*QueryLicenseHoldResponse, error)
+	// LicenseHoldsByHolder queries the holds, released or not, on licenses
+	// issued to a holder, ordered by license type and then hold day.
+	LicenseHoldsByHolder(context.Context, *QueryLicenseHoldsByHolderRequest) (*QueryLicenseHoldsByHolderResponse, error)
+	// UnreleasedLicenseHolds queries the holds not yet released, oldest hold
+	// day first. It reads an index of unreleased holds, so it never walks
+	// released ones.
+	UnreleasedLicenseHolds(context.Context, *QueryUnreleasedLicenseHoldsRequest) (*QueryUnreleasedLicenseHoldsResponse, error)
+	// VoteSettings queries the license vote weights and the per-holder cap.
+	VoteSettings(context.Context, *QueryVoteSettingsRequest) (*QueryVoteSettingsResponse, error)
+	// HolderVoteWeight queries one holder's vote weight, before and after the
+	// per-holder cap.
+	HolderVoteWeight(context.Context, *QueryHolderVoteWeightRequest) (*QueryHolderVoteWeightResponse, error)
+	// TotalCappedVoteWeight queries the sum over all holders of their capped
+	// vote weight.
+	TotalCappedVoteWeight(context.Context, *QueryTotalCappedVoteWeightRequest) (*QueryTotalCappedVoteWeightResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }
 
@@ -282,6 +376,24 @@ func (UnimplementedQueryServer) LicensesByHolder(context.Context, *QueryLicenses
 }
 func (UnimplementedQueryServer) LicensesByHolderAndType(context.Context, *QueryLicensesByHolderAndTypeRequest) (*QueryLicensesByHolderAndTypeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method LicensesByHolderAndType not implemented")
+}
+func (UnimplementedQueryServer) LicenseHold(context.Context, *QueryLicenseHoldRequest) (*QueryLicenseHoldResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method LicenseHold not implemented")
+}
+func (UnimplementedQueryServer) LicenseHoldsByHolder(context.Context, *QueryLicenseHoldsByHolderRequest) (*QueryLicenseHoldsByHolderResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method LicenseHoldsByHolder not implemented")
+}
+func (UnimplementedQueryServer) UnreleasedLicenseHolds(context.Context, *QueryUnreleasedLicenseHoldsRequest) (*QueryUnreleasedLicenseHoldsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UnreleasedLicenseHolds not implemented")
+}
+func (UnimplementedQueryServer) VoteSettings(context.Context, *QueryVoteSettingsRequest) (*QueryVoteSettingsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VoteSettings not implemented")
+}
+func (UnimplementedQueryServer) HolderVoteWeight(context.Context, *QueryHolderVoteWeightRequest) (*QueryHolderVoteWeightResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method HolderVoteWeight not implemented")
+}
+func (UnimplementedQueryServer) TotalCappedVoteWeight(context.Context, *QueryTotalCappedVoteWeightRequest) (*QueryTotalCappedVoteWeightResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TotalCappedVoteWeight not implemented")
 }
 func (UnimplementedQueryServer) mustEmbedUnimplementedQueryServer() {}
 
@@ -530,6 +642,114 @@ func _Query_LicensesByHolderAndType_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_LicenseHold_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryLicenseHoldRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).LicenseHold(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_LicenseHold_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).LicenseHold(ctx, req.(*QueryLicenseHoldRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_LicenseHoldsByHolder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryLicenseHoldsByHolderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).LicenseHoldsByHolder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_LicenseHoldsByHolder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).LicenseHoldsByHolder(ctx, req.(*QueryLicenseHoldsByHolderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_UnreleasedLicenseHolds_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryUnreleasedLicenseHoldsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).UnreleasedLicenseHolds(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_UnreleasedLicenseHolds_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).UnreleasedLicenseHolds(ctx, req.(*QueryUnreleasedLicenseHoldsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_VoteSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVoteSettingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).VoteSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_VoteSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).VoteSettings(ctx, req.(*QueryVoteSettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_HolderVoteWeight_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryHolderVoteWeightRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).HolderVoteWeight(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_HolderVoteWeight_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).HolderVoteWeight(ctx, req.(*QueryHolderVoteWeightRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_TotalCappedVoteWeight_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryTotalCappedVoteWeightRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).TotalCappedVoteWeight(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_TotalCappedVoteWeight_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).TotalCappedVoteWeight(ctx, req.(*QueryTotalCappedVoteWeightRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Query_ServiceDesc is the grpc.ServiceDesc for Query service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -588,6 +808,30 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "LicensesByHolderAndType",
 			Handler:    _Query_LicensesByHolderAndType_Handler,
+		},
+		{
+			MethodName: "LicenseHold",
+			Handler:    _Query_LicenseHold_Handler,
+		},
+		{
+			MethodName: "LicenseHoldsByHolder",
+			Handler:    _Query_LicenseHoldsByHolder_Handler,
+		},
+		{
+			MethodName: "UnreleasedLicenseHolds",
+			Handler:    _Query_UnreleasedLicenseHolds_Handler,
+		},
+		{
+			MethodName: "VoteSettings",
+			Handler:    _Query_VoteSettings_Handler,
+		},
+		{
+			MethodName: "HolderVoteWeight",
+			Handler:    _Query_HolderVoteWeight_Handler,
+		},
+		{
+			MethodName: "TotalCappedVoteWeight",
+			Handler:    _Query_TotalCappedVoteWeight_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

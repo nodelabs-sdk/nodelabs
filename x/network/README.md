@@ -412,6 +412,14 @@ This is a fallback: `x/license` already creates a holder's account on issuance,
 so it is only needed for wallets that predate that behaviour or hold no
 licenses yet.
 
+The three messages that create an account (`MsgCreateOperatorAccount`,
+`MsgAuthorizeActivationKey` and `MsgActivateNode`) refuse, with
+`ErrModuleAccountAddress` (code 1124), an address of a module account the app
+declares (its module account permissions) when no account is stored there:
+an ordinary account at a module's address would make the bank keeper panic
+when that module uses its account. Where an account already exists, they
+leave it as it is, as before.
+
 ```bash
 nodelabsd tx network create-operator-account nodelabs1wallet... --from admin
 ```

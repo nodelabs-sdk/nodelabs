@@ -44,8 +44,8 @@ func testAdmittedMarkReachesHandler(t *testing.T, f *appFixture) {
 	paid2, _ := f.activateMsg()
 	res := f.nextBlock(t,
 		f.signTxWith(t, signOpts{}, f.key, paidGas, f.paidFee(paidGas), paid1),
-		f.signTxWith(t, signOpts{seqAhead: 1}, f.key, f.gasLimit(t, free), nil, free),
-		f.signTxWith(t, signOpts{seqAhead: 2}, f.key, paidGas, f.paidFee(paidGas), paid2),
+		f.signTxWith(t, signOpts{seqOffset: 1}, f.key, f.gasLimit(t, free), nil, free),
+		f.signTxWith(t, signOpts{seqOffset: 2}, f.key, paidGas, f.paidFee(paidGas), paid2),
 	)
 	require.Len(t, res, 3)
 	for i, r := range res {

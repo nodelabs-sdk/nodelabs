@@ -1,0 +1,182 @@
+syntax = "proto3";
+package distro.v2;
+
+import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/protobuf/duration.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// SlashDestination is where the slashed part of a challenge bond goes, the
+// same for rejections and closes (D-139).
+enum SlashDestination {
+  // SLASH_DESTINATION_UNSPECIFIED is the zero value and never valid.
+  SLASH_DESTINATION_UNSPECIFIED = 0;
+  // SLASH_DESTINATION_BURN burns slashed bonds. It needs the module account's
+  // Burner permission.
+  SLASH_DESTINATION_BURN = 1;
+  // SLASH_DESTINATION_COMMUNITY_POOL sends slashed bonds to the community
+  // pool. It needs a community pool keeper. The default.
+  SLASH_DESTINATION_COMMUNITY_POOL = 2;
+  // SLASH_DESTINATION_RECIPIENT sends slashed bonds to
+  // challenges.slashing.recipient.
+  SLASH_DESTINATION_RECIPIENT = 3;
+}
+
+// VoterGroup is one voter group's parameters: the license group, the
+// validator group, the stakeholder group or the trusted group (D-23, D-154).
+// Each tally reads the enabled groups and thresholds in force at that moment;
+// nothing is copied onto a distribution (D-120). The license group has no
+// weights or cap here: they are x/license's settings (this plan's working
+// decision on Q-6).
+message VoterGroup {
+  // enabled is whether a root must meet this group's threshold (D-22).
+  bool enabled = 1;
+  // threshold is the share of the group's eligible total a root needs, met
+  // at >= and compared exactly: a decimal in (0.5, 1] while the group is
+  // enabled, and 0 (or unset) while it is disabled (D-156). A tally never
+  // counts an enabled group with any other threshold as met (D-155).
+  string threshold = 2 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// Params are the distro module's parameters, changed by governance through
+// MsgUpdateParams, grouped by area and referred to by their full path, for
+// example approval.voting_period. Every length of time is a duration in
+// whole minutes. The trusted members are not a parameter (they have their
+// own store and messages), and values that change only in a software upgrade
+// are the coded configuration (Config), not parameters.
+message Params {
+  // owner is the address allowed to grant and revoke this module's actions.
+  // Empty by default (D-41): nothing can be granted until a network sets it.
+  // Set in genesis, by MsgSetOwner (authority) or by MsgTransferOwnership
+  // (the current owner). MsgUpdateParams never changes it.
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // approval is voting and approval timing.
+  ApprovalParams approval = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // finalization is the challenge period and finalization spacing.
+  FinalizationParams finalization = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // challenges is the challenge bond and where slashed bonds go.
+  ChallengeParams challenges = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // voting is the voting-agent limits and the voter groups.
+  VotingParams voting = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// ApprovalParams are voting and approval timing.
+message ApprovalParams {
+  // voting_period is the voting time after a date ends, and the least time
+  // from opening before approval, less the configured
+  // approval.voting_period_tolerance (D-12). 1 hour to 30 days.
+  google.protobuf.Duration voting_period = 1
+      [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // min_interval spaces approvals of one type (D-13). A type approves at
+  // most one date per block, so with 0 the next date is tallied in the next
+  // block. 0 to 7 days.
+  google.protobuf.Duration min_interval = 2
+      [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // tally_interval is how long after a tally that approves nothing the next
+  // one runs (Q-13). 1 minute to 24 hours.
+  google.protobuf.Duration tally_interval = 3
+      [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// FinalizationParams are the challenge period and finalization spacing.
+message FinalizationParams {
+  // challenge_period is the least time from approval before finalization.
+  // 0 to 30 days: the minimum stays 0 so a local test chain can reach
+  // finalization quickly; a network sets 24 hours or more.
+  google.protobuf.Duration challenge_period = 1
+      [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // min_interval spaces finalizations of one type (D-13). 0 to 7 days.
+  google.protobuf.Duration min_interval = 2
+      [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// ChallengeParams are the challenge bond and where slashed bonds go.
+message ChallengeParams {
+  // bond is the fixed bond a challenger posts (D-43). It has no default and
+  // may be left unset (an empty coin); a challenge cannot be filed until it
+  // is set. When set it is a positive coin.
+  cosmos.base.v1beta1.Coin bond = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // slashing is where slashed bonds go.
+  Slashing slashing = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// Slashing is where slashed bonds go (D-139).
+message Slashing {
+  // destination is any value except SLASH_DESTINATION_UNSPECIFIED.
+  SlashDestination destination = 1;
+  // recipient is the recipient when destination is
+  // SLASH_DESTINATION_RECIPIENT, and empty otherwise.
+  string recipient = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// VotingParams are the voting-agent limits and the voter groups.
+message VotingParams {
+  // agents are the voting-agent limits.
+  VotingAgentParams agents = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // groups are the voter groups.
+  VoterGroups groups = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// VotingAgentParams are the voting-agent limits.
+message VotingAgentParams {
+  // max_per_operator is the most voting agents per operator (D-16). 1 to 50.
+  uint32 max_per_operator = 1;
+  // max_changes_per_day is authorize and revoke messages per operator per
+  // UTC day, counted together, whether or not a fee is paid (D-142). 1 to
+  // 1,000.
+  uint32 max_changes_per_day = 2;
+  // max_votes_per_round is votes per agent, per distribution and round
+  // (D-20). 1 to 1,000.
+  uint32 max_votes_per_round = 3;
+}
+
+// VoterGroups are the four voter groups. At least one is enabled, and at
+// least one enabled group's threshold is above 0.5 (D-121); each enabled
+// group's threshold is in (0.5, 1] and each disabled group's is 0 (D-156).
+message VoterGroups {
+  // license is license holders, by license weight (D-22).
+  VoterGroup license = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // validator is validators, by voting power, with every bonded validator in
+  // the eligible total (D-24).
+  VoterGroup validator = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // stakeholder is stakeholders, by their own bonded stake, tallied the way
+  // governance tallies a proposal (D-122, D-123).
+  VoterGroup stakeholder = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // trusted is the trusted members, kept in their own store (D-154). An
+  // enabled group with no members has no eligible weight and blocks
+  // approval (D-7).
+  VoterGroup trusted = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// EmissionSettings are the module-wide emission values a network sets at
+// genesis or in the upgrade that adds the module. No message changes them:
+// a limit must not change by a vote (D-61). How base precision is set is
+// Q-21, and what a switch-over needs is Q-7.
+message EmissionSettings {
+  // base_decimals is the number of decimals of the reward denom's base unit,
+  // from 0 to 36. No algorithm version's precision may exceed it.
+  uint32 base_decimals = 1;
+  // supply_cap, when set, bounds emitted_before + minted_total across every
+  // type, in base units. Unset means no cap.
+  string supply_cap = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = true
+  ];
+  // emitted_before is what was emitted outside this module, for example by a
+  // mechanism it replaced, in base units.
+  string emitted_before = 3 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}

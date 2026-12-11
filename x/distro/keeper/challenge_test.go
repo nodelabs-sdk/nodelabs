@@ -1,0 +1,1070 @@
+package keeper_test
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"cosmossdk.io/collections"
+	"cosmossdk.io/math"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	"github.com/cosmos/cosmos-sdk/types/query"
+
+	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// bondKeepers are bond keepers for a keeper built by hand.
+func bondKeepers() types.BondKeepers {
+	bank := keepertest.NewBank()
+	return types.BondKeepers{Bank: bank, Account: keepertest.NewAccounts(bank)}
+}
+
+// A valid CID v0 and v1 for evidence links.
+const (
+	cidV0 = "QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG"
+	cidV1 = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"
+)
+
+var challengeActions = []string{
+	types.ActionChallengeReview, types.ActionChallengeUphold, types.ActionChallengeReject,
+	types.ActionChallengeClose, types.ActionChallengeExtend,
+}
+
+// grantChallengeActions grants every challenge action for network.
+func grantChallengeActions(t testing.TB, f *keepertest.Fixture, grantee string) {
+	t.Helper()
+	var entries []accesstypes.ActionScopes
+	for _, a := range challengeActions {
+		entries = append(entries, accesstypes.ActionScopes{Action: a, Scopes: []string{"network"}})
+	}
+	require.NoError(t, f.Keeper.Grants.GrantTo(f.Ctx, grantee, entries))
+}
+
+func stake(n int64) sdk.Coin { return sdk.NewInt64Coin("stake", n) }
+
+func dec(s string) math.LegacyDec { return math.LegacyMustNewDecFromStr(s) }
+
+func dur(d time.Duration) *time.Duration { return &d }
+
+// challengeFixture is approvedChain with network Nov 1 to Nov 3 approved
+// at 2026-11-10 00:00:05, each challenge period ending at 01:00:00, and no
+// spacing. The challenger holds 10,000 stake (the bond is 1,000) and the
+// reviewer every challenge action for network.
+type challengeFixture struct {
+	*keepertest.Fixture
+	ms                   types.MsgServer
+	challenger, reviewer string
+	height               int64
+}
+
+func newChallengeFixture(t *testing.T) *challengeFixture {
+	t.Helper()
+	f := approvedChain(t, 0)
+	approved := at(t, "2026-11-10T00:00:05Z")
+	for _, date := range []string{"2026-11-01", "2026-11-02", "2026-11-03"} {
+		approveByHand(t, f, "network", date, approved, at(t, "2026-11-10T01:00:00Z"), 1)
+		// As if its tally were due then, so the state is valid genesis.
+		d := distributionOf(t, f, "network", date)
+		d.NextTallyTime = approved
+		setDistribution(t, f, d)
+	}
+	cf := &challengeFixture{Fixture: f, ms: newMsgServer(f), challenger: sample.AccAddress(), reviewer: sample.AccAddress(), height: 100}
+	f.Bank.Fund(cf.challenger, stake(10_000))
+	grantChallengeActions(t, f, cf.reviewer)
+	return cf
+}
+
+// tx is a context for messages in a new block at when, with no BeginBlock.
+func (cf *challengeFixture) tx(t testing.TB, when string) sdk.Context {
+	t.Helper()
+	cf.height++
+	return cf.Ctx.WithBlockHeight(cf.height).WithBlockTime(at(t, when)).WithEventManager(sdk.NewEventManager())
+}
+
+// block runs the start of a new block at when.
+func (cf *challengeFixture) block(t testing.TB, when string) sdk.Context {
+	t.Helper()
+	cf.height++
+	return block(t, cf.Fixture, cf.height, at(t, when))
+}
+
+func (cf *challengeFixture) file(t testing.TB, ctx sdk.Context, date string) uint64 {
+	t.Helper()
+	res, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Day: date,
+		Summary: "the rewards tree double counts a node", EvidenceUri: "ipfs://" + cidV1})
+	require.NoError(t, err)
+	return res.ChallengeId
+}
+
+func (cf *challengeFixture) review(t testing.TB, ctx sdk.Context, id uint64) {
+	t.Helper()
+	_, err := cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.reviewer, ChallengeId: id})
+	require.NoError(t, err)
+}
+
+func (cf *challengeFixture) reject(ctx sdk.Context, id uint64, fraction string, minRemaining *time.Duration) error {
+	_, err := cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id,
+		SlashFraction: dec(fraction), MinRemaining: minRemaining, Reason: "the tree is correct"})
+	return err
+}
+
+func challengeOf(t testing.TB, f *keepertest.Fixture, id uint64) types.Challenge {
+	t.Helper()
+	c, err := f.Keeper.Challenges.Get(f.Ctx, id)
+	require.NoError(t, err)
+	return c
+}
+
+// heldBonds sums the bonds of OPEN and UNDER_REVIEW challenges.
+func heldBonds(t testing.TB, f *keepertest.Fixture) sdk.Coins {
+	t.Helper()
+	held := sdk.NewCoins()
+	require.NoError(t, f.Keeper.Challenges.Walk(f.Ctx, nil, func(_ uint64, c types.Challenge) (bool, error) {
+		if types.IsUnresolved(c.Status) {
+			held = held.Add(c.Bond)
+		}
+		return false, nil
+	}))
+	return held
+}
+
+// requireBondsHeld checks the module account holds exactly the bonds of
+// the challenges not yet ruled on, and the challenge invariant. (The dates
+// newChallengeFixture approves by hand have no approving tally, so they
+// are not valid genesis and the full invariants are run only on chains
+// whose dates a tally approved.)
+func requireBondsHeld(t testing.TB, f *keepertest.Fixture) {
+	t.Helper()
+	require.True(t, f.Bank.ModuleBalance().Equal(heldBonds(t, f)), "module holds %s, bonds held %s", f.Bank.ModuleBalance(), heldBonds(t, f))
+	require.NoError(t, f.Keeper.CheckChallenges(f.Ctx))
+}
+
+// scenarioUntilReview is "A challenge is filed, then rejected" up to the
+// review: Network Nov 14 approved at Nov 18 00:00:02 by a tally, its
+// challenge period ending Nov 21 00:00:02; Nov 15 approved at Nov 19
+// 00:00:03, ending Nov 22 00:00:03; challenge 1 filed on Nov 14 at Nov 19
+// 08:00 with a 1,000 bond, evidence added at 15:00, two supporters with
+// license weight; neither date finalized while it is open; reviewed at
+// Nov 22 09:00.
+func scenarioUntilReview(t *testing.T) (*tallyFixture, string, string) {
+	tf := newTallyFixture(t)
+	a := tf.voterWith(t, 1000, 1000)
+	tf.cast(t, a, "R")
+	tf.blockAt(t, firstTally)
+	require.Equal(t, at(t, "2026-11-21T00:00:02Z"), distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
+	tf.blockAt(t, "2026-11-19T00:00:03Z")
+	approveByHand(t, tf.Fixture, "network", "2026-11-15", at(t, "2026-11-19T00:00:03Z"), at(t, "2026-11-22T00:00:03Z"), 1)
+
+	challenger, reviewer := sample.AccAddress(), sample.AccAddress()
+	tf.Bank.Fund(challenger, stake(5_000))
+	grantChallengeActions(t, tf.Fixture, reviewer)
+	ms := tf.ms
+
+	ctx := tf.blockAt(t, "2026-11-19T08:00:00Z")
+	res, err := ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: challenger, DistributionType: "network", Day: voteDate,
+		Summary: "node X is paid twice", EvidenceUri: "ipfs://" + cidV0})
+	require.NoError(t, err)
+	require.Equal(t, uint64(1), res.ChallengeId)
+	filed := eventsOf(ctx, types.EventTypeChallengeFiled)
+	require.Len(t, filed, 1)
+	require.Equal(t, "1", attr(t, filed[0], types.AttributeKeyChallengeID))
+	require.Equal(t, "1000stake", attr(t, filed[0], types.AttributeKeyBond))
+	require.Equal(t, challenger, attr(t, filed[0], types.AttributeKeyChallenger))
+	require.Equal(t, stake(4_000), tf.Bank.Balance(challenger, "stake"))
+	require.Equal(t, sdk.NewCoins(stake(1_000)), tf.Bank.ModuleBalance())
+	require.Equal(t, uint64(1), distributionOf(t, tf.Fixture, "network", voteDate).OpenChallenges)
+
+	ctx = tf.blockAt(t, "2026-11-19T15:00:00Z")
+	ev, err := ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: challenger, ChallengeId: 1,
+		Summary: "node X appears under two operators", EvidenceUri: "ipfs://" + cidV1 + "/report.pdf"})
+	require.NoError(t, err)
+	require.Equal(t, uint32(1), ev.Entry)
+
+	s1, s2 := sample.AccAddress(), sample.AccAddress()
+	tf.License.Set(s1, 400)
+	tf.License.Set(s2, 250)
+	ctx = tf.blockAt(t, "2026-11-19T20:00:00Z")
+	_, err = ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: s1, ChallengeId: 1})
+	require.NoError(t, err)
+	ctx = tf.blockAt(t, "2026-11-20T10:00:00Z")
+	_, err = ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: s2, ChallengeId: 1})
+	require.NoError(t, err)
+
+	ctx = tf.blockAt(t, "2026-11-21T00:00:02Z")
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized), "challenge open")
+	ctx = tf.blockAt(t, "2026-11-22T00:00:03Z")
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized), "Nov 15 waits on Nov 14")
+	require.Equal(t, types.StatusApproved, statusOf(t, tf.Fixture, "network", "2026-11-15"))
+
+	ctx = tf.blockAt(t, "2026-11-22T09:00:00Z")
+	_, err = ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: reviewer, ChallengeId: 1, Reason: "checking the tree"})
+	require.NoError(t, err)
+	require.Len(t, eventsOf(ctx, types.EventTypeChallengeUnderReview), 1)
+	tf.blockAt(t, "2026-11-22T10:00:00Z")
+	require.Empty(t, eventsOf(tf.Ctx, types.EventTypeDistributionFinalized), "under review")
+
+	q := queryServer(tf.Fixture)
+	got, err := q.Challenge(tf.Ctx, &types.QueryChallengeRequest{ChallengeId: 1})
+	require.NoError(t, err)
+	require.Equal(t, types.ChallengeUnderReview, got.Challenge.Challenge.Status)
+	require.Len(t, got.Challenge.Challenge.Evidence, 2)
+	require.Equal(t, uint64(2), got.Challenge.Support.Supporters)
+	require.Equal(t, math.NewInt(650), got.Challenge.Support.LicenseWeight)
+	// Nov 15 is approved by hand, without an approving tally, so only the
+	// challenge invariant is run on this chain.
+	require.NoError(t, tf.Keeper.CheckChallenges(tf.Ctx))
+	return tf, challenger, reviewer
+}
+
+// "A challenge is filed, then rejected": rejected at Nov 22 15:00 with a
+// 20% slash, 200 goes to the community pool and 800 back; Nov 14 finalizes
+// 6 hours later, at the first block from Nov 22 21:00, and Nov 15 12 hours
+// after that (finalization.min_interval).
+func TestScenarioChallengeFiledThenRejected(t *testing.T) {
+	tf, challenger, reviewer := scenarioUntilReview(t)
+	ctx := tf.blockAt(t, "2026-11-22T15:00:00Z")
+	_, err := tf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: reviewer, ChallengeId: 1,
+		SlashFraction: dec("0.2"), Reason: "the tree pays node X once"})
+	require.NoError(t, err)
+	require.Equal(t, stake(4_800), tf.Bank.Balance(challenger, "stake"))
+	require.Equal(t, sdk.NewCoins(stake(200)), tf.Pool.Balance())
+	require.True(t, tf.Bank.ModuleBalance().IsZero())
+
+	resolved := eventsOf(ctx, types.EventTypeChallengeResolved)
+	require.Len(t, resolved, 1)
+	require.Equal(t, types.OutcomeRejected, attr(t, resolved[0], types.AttributeKeyOutcome))
+	require.Equal(t, "200stake", attr(t, resolved[0], types.AttributeKeyAmountSlashed))
+	require.Equal(t, "800stake", attr(t, resolved[0], types.AttributeKeyAmountReturned))
+	require.Equal(t, types.SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL.String(), attr(t, resolved[0], types.AttributeKeySlashDestination))
+	require.Equal(t, "6h0m0s", attr(t, resolved[0], types.AttributeKeyMinRemaining))
+	extended := eventsOf(ctx, types.EventTypeChallengePeriodExtended)
+	require.Len(t, extended, 1)
+	require.Equal(t, types.CauseRejection, attr(t, extended[0], types.AttributeKeyCause))
+	require.Equal(t, "1", attr(t, extended[0], types.AttributeKeyChallengeID))
+	require.Equal(t, reviewer, attr(t, extended[0], types.AttributeKeySigner))
+	require.Equal(t, "2026-11-22T21:00:00Z", attr(t, extended[0], types.AttributeKeyChallengePeriodEnd))
+
+	d := distributionOf(t, tf.Fixture, "network", voteDate)
+	require.Equal(t, at(t, "2026-11-22T21:00:00Z"), d.ChallengePeriodEndTime)
+	require.Zero(t, d.OpenChallenges)
+	c := challengeOf(t, tf.Fixture, 1)
+	require.Equal(t, types.ChallengeRejected, c.Status)
+	require.Equal(t, reviewer, c.ResolvedBy)
+	require.Equal(t, dec("0.2"), c.SlashFraction)
+
+	ctx = tf.blockAt(t, "2026-11-22T20:59:59Z")
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized))
+	ctx = tf.blockAt(t, "2026-11-22T21:00:03Z")
+	require.Equal(t, []string{"network/" + voteDate}, eventDays(t, eventsOf(ctx, types.EventTypeDistributionFinalized)))
+	ctx = tf.blockAt(t, "2026-11-23T09:00:02Z")
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized), "spacing")
+	ctx = tf.blockAt(t, "2026-11-23T09:00:03Z")
+	require.Equal(t, []string{"network/2026-11-15"}, eventDays(t, eventsOf(ctx, types.EventTypeDistributionFinalized)))
+	requireBondsHeld(t, tf.Fixture)
+}
+
+// The alternative: a rejection leaving 24 hours ends Nov 14's period at
+// Nov 23 15:00. A second challenge rejected an hour later with 24 hours
+// moves it to Nov 23 16:00, not 24 hours more: least times do not add up.
+// One with 6 hours left moves nothing and emits nothing.
+func TestScenarioRejectionLeastTimeDoesNotAddUp(t *testing.T) {
+	tf, challenger, reviewer := scenarioUntilReview(t)
+	ctx := tf.blockAt(t, "2026-11-22T15:00:00Z")
+	_, err := tf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: reviewer, ChallengeId: 1,
+		MinRemaining: dur(24 * time.Hour), Reason: "no fault found"})
+	require.NoError(t, err)
+	require.Equal(t, at(t, "2026-11-23T15:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
+	require.Equal(t, stake(5_000), tf.Bank.Balance(challenger, "stake"), "no slash fraction slashes nothing")
+
+	fileReview := func(when string) uint64 {
+		ctx := tf.blockAt(t, when)
+		res, err := tf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: challenger, DistributionType: "network", Day: voteDate,
+			Summary: "again"})
+		require.NoError(t, err, "refiling is allowed")
+		_, err = tf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: reviewer, ChallengeId: res.ChallengeId})
+		require.NoError(t, err)
+		return res.ChallengeId
+	}
+	second := fileReview("2026-11-22T15:30:00Z")
+	ctx = tf.blockAt(t, "2026-11-22T16:00:00Z")
+	_, err = tf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: reviewer, ChallengeId: second,
+		MinRemaining: dur(24 * time.Hour), Reason: "duplicate"})
+	require.NoError(t, err)
+	require.Equal(t, at(t, "2026-11-23T16:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
+	require.Equal(t, types.CauseClose, attr(t, eventsOf(ctx, types.EventTypeChallengePeriodExtended)[0], types.AttributeKeyCause))
+
+	third := fileReview("2026-11-22T16:30:00Z")
+	ctx = tf.blockAt(t, "2026-11-22T17:00:00Z")
+	require.NoError(t, tf.ms2reject(ctx, reviewer, third))
+	require.Empty(t, eventsOf(ctx, types.EventTypeChallengePeriodExtended))
+	require.Equal(t, at(t, "2026-11-23T16:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
+	requireBondsHeld(t, tf.Fixture)
+}
+
+func (tf *tallyFixture) ms2reject(ctx sdk.Context, reviewer string, id uint64) error {
+	_, err := tf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: reviewer, ChallengeId: id, Reason: "nothing new"})
+	return err
+}
+
+// A ruling needs a reason, and a challenge under review; review and ruling
+// in one transaction succeed. Each state and signer refusal has its error.
+func TestChallengeRulingRules(t *testing.T) {
+	cf := newChallengeFixture(t)
+	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+	id := cf.file(t, ctx, "2026-11-02")
+
+	uphold := func(ctx sdk.Context, signer string, id uint64, reason string) error {
+		_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: signer, ChallengeId: id, Reason: reason})
+		return err
+	}
+	closeIt := func(ctx sdk.Context, signer string, id uint64, reason string) error {
+		_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: signer, ChallengeId: id, Reason: reason})
+		return err
+	}
+	reject := func(ctx sdk.Context, signer string, id uint64, reason string) error {
+		_, err := cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: signer, ChallengeId: id, Reason: reason})
+		return err
+	}
+	rulings := map[string]func(sdk.Context, string, uint64, string) error{"uphold": uphold, "reject": reject, "close": closeIt}
+
+	for name, rule := range rulings {
+		require.ErrorIs(t, rule(ctx, cf.reviewer, id, ""), types.ErrInvalidReason, name)
+		require.ErrorIs(t, rule(ctx, cf.reviewer, id, "  \n"), types.ErrInvalidReason, name)
+		require.ErrorIs(t, rule(ctx, cf.reviewer, id, "fine"), types.ErrChallengeNotUnderReview, name+" while OPEN")
+		require.ErrorIs(t, rule(ctx, cf.reviewer, 99, "fine"), types.ErrChallengeNotFound, name)
+		require.ErrorIs(t, rule(ctx, cf.challenger, id, "fine"), types.ErrUnauthorized, name)
+	}
+	_, err := cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.challenger, ChallengeId: id})
+	require.ErrorIs(t, err, types.ErrUnauthorized)
+	// A grant for another type does not reach network.
+	other := sample.AccAddress()
+	require.NoError(t, cf.Keeper.Grants.GrantTo(cf.Ctx, other, []accesstypes.ActionScopes{
+		{Action: types.ActionChallengeReview, Scopes: []string{"staking"}}}))
+	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: other, ChallengeId: id})
+	require.ErrorIs(t, err, types.ErrUnauthorized)
+
+	// Review and ruling in one transaction.
+	txCtx, write := ctx.CacheContext()
+	cf.review(t, txCtx, id)
+	require.NoError(t, closeIt(txCtx, cf.reviewer, id, "withdrawn"))
+	write()
+	c := challengeOf(t, cf.Fixture, id)
+	require.Equal(t, types.ChallengeClosed, c.Status)
+	require.Equal(t, c.ReviewedTime, c.ResolvedTime)
+
+	for name, rule := range rulings {
+		require.ErrorIs(t, rule(ctx, cf.reviewer, id, "again"), types.ErrChallengeResolved, name)
+	}
+	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.reviewer, ChallengeId: id})
+	require.ErrorIs(t, err, types.ErrChallengeResolved)
+
+	// Reviewing twice, and evidence or support once under review.
+	id2 := cf.file(t, ctx, "2026-11-02")
+	cf.review(t, ctx, id2)
+	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.reviewer, ChallengeId: id2})
+	require.ErrorIs(t, err, types.ErrChallengeNotOpen)
+	_, err = cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: id2, Summary: "late"})
+	require.ErrorIs(t, err, types.ErrChallengeNotOpen)
+	cf.License.Set(other, 5)
+	_, err = cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: other, ChallengeId: id2})
+	require.ErrorIs(t, err, types.ErrChallengeNotOpen)
+
+	// Slash fraction and least time ranges.
+	require.ErrorIs(t, cf.reject(ctx, id2, "1.01", nil), types.ErrInvalidSlashFraction)
+	require.ErrorIs(t, cf.reject(ctx, id2, "-0.1", nil), types.ErrInvalidSlashFraction)
+	require.ErrorIs(t, cf.reject(ctx, id2, "0", dur(6*time.Hour-time.Second)), types.ErrBelowMinExtend)
+	require.ErrorIs(t, cf.reject(ctx, id2, "0", dur(30*24*time.Hour+time.Second)), types.ErrInvalidDuration)
+	require.NoError(t, cf.reject(ctx, id2, "1", dur(30*24*time.Hour)))
+	requireBondsHeld(t, cf.Fixture)
+}
+
+// A slash to a destination the app cannot send to fails, for each
+// destination, at the ruling and when the settings are changed; with the
+// destination available it arrives.
+func TestSlashDestinations(t *testing.T) {
+	setDestination := func(t *testing.T, cf *challengeFixture, s types.Slashing) error {
+		p, err := cf.Keeper.GetParams(cf.Ctx)
+		require.NoError(t, err)
+		p.Challenges.Slashing = s
+		_, err = cf.ms.UpdateParams(cf.Ctx, &types.MsgUpdateParams{Authority: cf.Authority, Params: p})
+		return err
+	}
+	reviewed := func(t *testing.T, cf *challengeFixture) (sdk.Context, uint64) {
+		ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+		id := cf.file(t, ctx, "2026-11-02")
+		cf.review(t, ctx, id)
+		return ctx, id
+	}
+	burn := types.Slashing{Destination: types.SlashDestination_SLASH_DESTINATION_BURN}
+	pool := types.Slashing{Destination: types.SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL}
+
+	t.Run("burn", func(t *testing.T) {
+		cf := newChallengeFixture(t)
+		// With no module account stored, as on a chain that imported its
+		// genesis before InitGenesis stored it, the app's map decides.
+		delete(cf.Accounts.Stored, keepertest.ModuleAddress(types.ModuleName).String())
+		require.NoError(t, setDestination(t, cf, burn))
+		ctx, id := reviewed(t, cf)
+		cf.Accounts.Permissions[types.ModuleName] = nil
+		require.ErrorIs(t, cf.reject(ctx, id, "0.5", nil), types.ErrSlashDestinationUnavailable)
+		require.ErrorIs(t, setDestination(t, cf, burn), types.ErrSlashDestinationUnavailable)
+		requireBondsHeld(t, cf.Fixture)
+		cf.Accounts.Permissions[types.ModuleName] = []string{"burner"}
+		require.NoError(t, cf.reject(ctx, id, "0.5", nil))
+		require.Equal(t, sdk.NewCoins(stake(500)), cf.Bank.Burned)
+		require.Equal(t, stake(9_500), cf.Bank.Balance(cf.challenger, "stake"))
+		requireBondsHeld(t, cf.Fixture)
+	})
+	t.Run("community pool", func(t *testing.T) {
+		cf := newChallengeFixture(t)
+		ctx, id := reviewed(t, cf)
+		cf.SetCommunityPool(false)
+		cf.ms = newMsgServer(cf.Fixture)
+		require.ErrorIs(t, cf.reject(ctx, id, "0.5", nil), types.ErrSlashDestinationUnavailable)
+		require.ErrorIs(t, setDestination(t, cf, pool), types.ErrSlashDestinationUnavailable)
+		// Without a slash nothing goes to the destination, so the ruling
+		// goes through.
+		require.NoError(t, cf.reject(ctx, id, "0", nil))
+		require.Equal(t, stake(10_000), cf.Bank.Balance(cf.challenger, "stake"))
+		cf.SetCommunityPool(true)
+		cf.ms = newMsgServer(cf.Fixture)
+		ctx, id = reviewed(t, cf)
+		_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id,
+			SlashFraction: dec("0.333"), Reason: "withdrawn"})
+		require.NoError(t, err)
+		require.Equal(t, sdk.NewCoins(stake(333)), cf.Pool.Balance())
+		requireBondsHeld(t, cf.Fixture)
+	})
+	t.Run("recipient", func(t *testing.T) {
+		cf := newChallengeFixture(t)
+		recipient := sample.AccAddress()
+		to := types.Slashing{Destination: types.SlashDestination_SLASH_DESTINATION_RECIPIENT, Recipient: recipient}
+		require.NoError(t, setDestination(t, cf, to))
+		ctx, id := reviewed(t, cf)
+		cf.Bank.Blocked[recipient] = true
+		require.ErrorIs(t, cf.reject(ctx, id, "1", nil), types.ErrSlashDestinationUnavailable)
+		require.ErrorIs(t, setDestination(t, cf, to), types.ErrSlashDestinationUnavailable)
+		module := keepertest.ModuleAddress(types.ModuleName).String()
+		require.ErrorIs(t, setDestination(t, cf, types.Slashing{Destination: types.SlashDestination_SLASH_DESTINATION_RECIPIENT,
+			Recipient: module}), types.ErrSlashDestinationUnavailable)
+		delete(cf.Bank.Blocked, recipient)
+		require.NoError(t, cf.reject(ctx, id, "1", nil))
+		require.Equal(t, stake(1_000), cf.Bank.Balance(recipient, "stake"))
+		require.Equal(t, stake(9_000), cf.Bank.Balance(cf.challenger, "stake"))
+		requireBondsHeld(t, cf.Fixture)
+	})
+	t.Run("genesis", func(t *testing.T) {
+		f := keepertest.NewFixture(t)
+		f.SetCommunityPool(false)
+		gs := types.DefaultGenesis()
+		gs.Params = validParams()
+		withTypes(f, gs, distType("network"))
+		require.ErrorIs(t, f.Keeper.InitGenesis(f.Ctx, gs), types.ErrSlashDestinationUnavailable)
+		gs.Params.Challenges.Slashing = burn
+		require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
+	})
+}
+
+// Only a VOTING, APPROVED or STALE date can be challenged or have its
+// challenge period extended.
+func TestNotChallengeable(t *testing.T) {
+	cf := newChallengeFixture(t)
+	cf.block(t, "2026-11-10T01:00:00Z")
+	require.Equal(t, types.StatusFinalized, statusOf(t, cf.Fixture, "network", "2026-11-01"))
+	closed := distributionOf(t, cf.Fixture, "network", "2026-11-02")
+	closed.Status = types.StatusClosed
+	setDistribution(t, cf.Fixture, closed)
+	stale := distributionOf(t, cf.Fixture, "network", "2026-11-03")
+	stale.Status = types.StatusStale
+	setDistribution(t, cf.Fixture, stale)
+	waiting := distributionOf(t, cf.Fixture, "network", "2026-11-04")
+	waiting.Status = types.StatusWaiting
+	setDistribution(t, cf.Fixture, waiting)
+
+	ctx := cf.tx(t, "2026-11-10T02:00:00Z")
+	file := func(date string) error {
+		_, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Day: date, Summary: "x"})
+		return err
+	}
+	extend := func(date string) error {
+		_, err := cf.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: cf.reviewer, DistributionType: "network", Day: date,
+			MinRemaining: time.Hour})
+		return err
+	}
+	for _, date := range []string{"2026-11-01", "2026-11-02", "2026-11-04"} {
+		require.ErrorIs(t, file(date), types.ErrNotChallengeable, date)
+		require.ErrorIs(t, extend(date), types.ErrNotChallengeable, date)
+	}
+	require.Equal(t, stake(10_000), cf.Bank.Balance(cf.challenger, "stake"))
+	require.NoError(t, file("2026-11-03"), "STALE")
+	require.NoError(t, file("2026-11-05"), "VOTING")
+	require.Equal(t, types.StatusVoting, statusOf(t, cf.Fixture, "network", "2026-11-05"))
+	require.ErrorIs(t, file("2026-12-30"), types.ErrDistributionNotFound)
+	_, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "nope", Day: "2026-11-05", Summary: "x"})
+	require.ErrorIs(t, err, types.ErrUnknownDistributionType)
+}
+
+// An open or under-review challenge holds back its date and the dates after
+// it; after a rejection the date finalizes once the least time has passed.
+// The finalize pass reads the same keys however many challenges a date
+// has.
+func TestChallengeHoldsFinalization(t *testing.T) {
+	cf := newChallengeFixture(t)
+	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+	id := cf.file(t, ctx, "2026-11-02")
+	fin, app := types.StatusFinalized, types.StatusApproved
+	check := func(when string, want ...types.DistributionStatus) {
+		t.Helper()
+		cf.block(t, when)
+		for i, date := range []string{"2026-11-01", "2026-11-02", "2026-11-03"} {
+			require.Equal(t, want[i], statusOf(t, cf.Fixture, "network", date), date)
+		}
+	}
+	check("2026-11-10T01:00:00Z", fin, app, app)
+	cf.review(t, cf.tx(t, "2026-11-10T02:00:00Z"), id)
+	check("2026-11-10T03:00:00Z", fin, app, app)
+	require.NoError(t, cf.reject(cf.tx(t, "2026-11-10T04:00:00Z"), id, "0", nil))
+	require.Equal(t, at(t, "2026-11-10T10:00:00Z"), distributionOf(t, cf.Fixture, "network", "2026-11-02").ChallengePeriodEndTime)
+	check("2026-11-10T09:59:59Z", fin, app, app)
+	// Nov 3's period ended long ago; it follows Nov 2 in the same block.
+	check("2026-11-10T10:00:00Z", fin, fin, fin)
+
+	reads := func(n int) readCount {
+		cf := newChallengeFixture(t)
+		cf.Bank.Fund(cf.challenger, stake(int64(n)*1_000))
+		ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+		for i := 0; i < n; i++ {
+			cf.file(t, ctx, "2026-11-02")
+		}
+		cf.block(t, "2026-11-10T01:00:00Z")
+		var c readCount
+		c = storeReads(t, cf.Fixture, func() { cf.block(t, "2026-11-10T02:00:00Z") })
+		require.Equal(t, types.StatusApproved, statusOf(t, cf.Fixture, "network", "2026-11-02"))
+		return c
+	}
+	one, many := reads(1), reads(40)
+	require.Equal(t, one, many, "1 challenge: %s; 40: %s", one, many)
+	require.Zero(t, one.Writes)
+}
+
+// A supporter needs weight in an enabled voter group, and its weights are
+// those of the block it supports in; support is once per account.
+func TestSupportChallenge(t *testing.T) {
+	cf := newChallengeFixture(t)
+	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+	id := cf.file(t, ctx, "2026-11-02")
+	support := func(ctx sdk.Context, who string) error {
+		_, err := cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: who, ChallengeId: id})
+		return err
+	}
+	nobody := sample.AccAddress()
+	require.ErrorIs(t, support(ctx, nobody), types.ErrNoVotingWeight)
+
+	// Stake and trusted count only while their groups are enabled.
+	val, delegator, trusted := sample.AccAddress(), sample.AccAddress(), sample.AccAddress()
+	valAcc := sdk.MustAccAddressFromBech32(val)
+	cf.Staking.SetValidator(valAcc, math.NewInt(700), math.LegacyNewDec(700), 7, true)
+	cf.Staking.Delegate(sdk.MustAccAddressFromBech32(delegator), valAcc, math.LegacyNewDec(300))
+	setTrusted(t, cf.Fixture, trusted)
+	require.ErrorIs(t, support(ctx, delegator), types.ErrNoVotingWeight)
+	require.ErrorIs(t, support(ctx, trusted), types.ErrNoVotingWeight)
+
+	holder := sample.AccAddress()
+	cf.License.Set(holder, 40)
+	ctx = cf.tx(t, "2026-11-10T00:40:00Z")
+	require.NoError(t, support(ctx, holder))
+	require.ErrorIs(t, support(ctx, holder), types.ErrAlreadySupported)
+	cf.License.Set(holder, 99)
+	require.NoError(t, support(ctx, val))
+
+	p, err := cf.Keeper.GetParams(cf.Ctx)
+	require.NoError(t, err)
+	p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+	p.Voting.Groups.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+	require.NoError(t, cf.Keeper.Params.Set(cf.Ctx, p))
+	require.NoError(t, support(ctx, delegator))
+	require.NoError(t, support(ctx, trusted))
+	ev := eventsOf(ctx, types.EventTypeChallengeSupported)
+	require.Len(t, ev, 4)
+	require.Equal(t, "40", attr(t, ev[0], types.AttributeKeyLicenseWeight))
+
+	res, err := queryServer(cf.Fixture).ChallengeSupports(cf.Ctx, &types.QueryChallengeSupportsRequest{ChallengeId: id})
+	require.NoError(t, err)
+	by := map[string]types.ChallengeSupport{}
+	for _, s := range res.Supports {
+		by[s.Supporter] = s
+	}
+	require.Equal(t, uint64(40), by[holder].LicenseWeight, "weight at the block it supported in")
+	require.Equal(t, int64(7), by[val].ValidatorPower)
+	require.Equal(t, math.NewInt(300), by[delegator].Stake)
+	require.True(t, by[trusted].Trusted)
+	require.Equal(t, int64(cf.height), by[trusted].Height)
+	page, err := queryServer(cf.Fixture).ChallengeSupports(cf.Ctx, &types.QueryChallengeSupportsRequest{ChallengeId: id,
+		Pagination: &query.PageRequest{Limit: 3, CountTotal: true}})
+	require.NoError(t, err)
+	require.Len(t, page.Supports, 3)
+	require.Equal(t, uint64(4), page.Pagination.Total)
+	got, err := queryServer(cf.Fixture).Challenge(cf.Ctx, &types.QueryChallengeRequest{ChallengeId: id})
+	require.NoError(t, err)
+	tot := got.Challenge.Support
+	require.Equal(t, uint64(4), tot.Supporters)
+	require.Equal(t, math.NewInt(40), tot.LicenseWeight)
+	require.Equal(t, math.NewInt(7), tot.ValidatorPower)
+	require.Equal(t, math.NewInt(300), tot.Stake)
+	require.Equal(t, uint64(1), tot.Trusted)
+	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
+}
+
+// The bond is taken into the module account on filing, the module account
+// holds exactly the bonds of the challenges not ruled on after any
+// sequence of rulings, and no coin is made or lost. With no bond set,
+// filing fails and takes nothing.
+func TestChallengeBondEscrow(t *testing.T) {
+	cf := newChallengeFixture(t)
+	recipient := sample.AccAddress()
+	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+	poor := sample.AccAddress()
+	cf.Bank.Fund(poor, stake(999))
+	_, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: poor, DistributionType: "network", Day: "2026-11-02", Summary: "x"})
+	require.ErrorIs(t, err, types.ErrInsufficientBond)
+	require.Equal(t, stake(999), cf.Bank.Balance(poor, "stake"))
+	module := keepertest.ModuleAddress(types.ModuleName).String()
+	cf.Bank.Fund(module, stake(1)) // a module account cannot file: its bond could not be returned
+	_, err = cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: module, DistributionType: "network", Day: "2026-11-02", Summary: "x"})
+	require.ErrorIs(t, err, types.ErrInvalidChallenge)
+	delete(cf.Bank.Balances, module)
+
+	total := func() math.Int {
+		sum := cf.Bank.Burned.AmountOf("stake")
+		for _, b := range cf.Bank.Balances {
+			sum = sum.Add(b.AmountOf("stake"))
+		}
+		return sum
+	}
+	start := total()
+	var ids []uint64
+	for i := 0; i < 6; i++ {
+		ids = append(ids, cf.file(t, ctx, []string{"2026-11-01", "2026-11-02", "2026-11-03"}[i%3]))
+		requireBondsHeld(t, cf.Fixture)
+	}
+	require.Equal(t, sdk.NewCoins(stake(6_000)), cf.Bank.ModuleBalance())
+	require.Equal(t, uint64(2), distributionOf(t, cf.Fixture, "network", "2026-11-02").OpenChallenges)
+
+	// The bond is the one in force at filing: a raised bond leaves earlier
+	// challenges' as they were.
+	p, err := cf.Keeper.GetParams(cf.Ctx)
+	require.NoError(t, err)
+	p.Challenges.Bond = stake(1_500)
+	p.Challenges.Slashing = types.Slashing{Destination: types.SlashDestination_SLASH_DESTINATION_RECIPIENT, Recipient: recipient}
+	_, err = cf.ms.UpdateParams(cf.Ctx, &types.MsgUpdateParams{Authority: cf.Authority, Params: p})
+	require.NoError(t, err)
+	ids = append(ids, cf.file(t, ctx, "2026-11-02"))
+	require.Equal(t, stake(1_500), challengeOf(t, cf.Fixture, ids[6]).Bond)
+
+	steps := []func(id uint64) error{
+		func(id uint64) error { return cf.reject(ctx, id, "0.25", nil) },
+		func(id uint64) error {
+			_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: "found"})
+			return err
+		},
+		func(id uint64) error {
+			_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, SlashFraction: dec("0.1"), Reason: "closed"})
+			return err
+		},
+		func(id uint64) error { return cf.reject(ctx, id, "1", nil) },
+		func(id uint64) error { return nil }, // left under review
+		func(id uint64) error { return cf.reject(ctx, id, "0.333333333333333333", nil) },
+		func(id uint64) error { return cf.reject(ctx, id, "0", nil) },
+	}
+	for i, id := range ids {
+		cf.review(t, ctx, id)
+		require.NoError(t, steps[i](id))
+		requireBondsHeld(t, cf.Fixture)
+		require.Equal(t, start, total(), "no coin made or lost")
+	}
+	// 250 + 100 + 1000 + 333 (truncated) + 0 slashed to the recipient.
+	require.Equal(t, stake(1_683), cf.Bank.Balance(recipient, "stake"))
+	require.Equal(t, sdk.NewCoins(stake(1_000)), cf.Bank.ModuleBalance(), "the one under review")
+
+	// No bond set: filing fails and takes nothing.
+	p.Challenges.Bond = sdk.Coin{}
+	_, err = cf.ms.UpdateParams(cf.Ctx, &types.MsgUpdateParams{Authority: cf.Authority, Params: p})
+	require.NoError(t, err)
+	before := cf.Bank.Balance(cf.challenger, "stake")
+	_, err = cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Day: "2026-11-02", Summary: "x"})
+	require.ErrorIs(t, err, types.ErrInvalidChallenge)
+	require.Equal(t, before, cf.Bank.Balance(cf.challenger, "stake"))
+	requireBondsHeld(t, cf.Fixture)
+
+	// More in the module account than the bonds is allowed; less is not.
+	cf.Bank.Fund(module, stake(5))
+	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
+	cf.Bank.Balances[module] = sdk.NewCoins(stake(999))
+	require.ErrorIs(t, cf.Keeper.CheckChallenges(cf.Ctx), types.ErrRecordMismatch)
+}
+
+// Each size limit is enforced at its boundary: the summary
+// (limits.max_evidence_summary_bytes), the evidence link
+// (limits.max_uri_bytes), the reason (limits.max_reason_bytes) and the
+// number of evidence additions (limits.max_evidence_additions).
+func TestChallengeSizeLimits(t *testing.T) {
+	cf := newChallengeFixture(t)
+	lim := cf.Config.Limits
+	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+	file := func(summary, uri string) error {
+		_, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Day: "2026-11-02",
+			Summary: summary, EvidenceUri: uri})
+		return err
+	}
+	uri := func(n int) string {
+		base := "ipfs://" + cidV0 + "/"
+		return base + strings.Repeat("a", n-len(base))
+	}
+	require.ErrorIs(t, file(strings.Repeat("s", int(lim.MaxEvidenceSummaryBytes)+1), ""), types.ErrInvalidChallenge)
+	require.NoError(t, file(strings.Repeat("s", int(lim.MaxEvidenceSummaryBytes)), ""))
+	require.ErrorIs(t, file("s", uri(int(lim.MaxUriBytes)+1)), types.ErrInvalidChallenge)
+	require.NoError(t, file("s", uri(int(lim.MaxUriBytes))))
+	require.ErrorIs(t, file("s", "https://example.com/x"), types.ErrInvalidChallenge)
+	require.ErrorIs(t, file("s", "ipfs://Qmnotacid"), types.ErrInvalidChallenge)
+	require.ErrorIs(t, file("s", "ipfs://"+cidV1+"/a b"), types.ErrInvalidChallenge)
+	require.ErrorIs(t, file("\xff", ""), types.ErrInvalidChallenge)
+
+	id := cf.file(t, ctx, "2026-11-02")
+	add := func(summary, uri string) error {
+		_, err := cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: id,
+			Summary: summary, EvidenceUri: uri})
+		return err
+	}
+	require.ErrorIs(t, add(strings.Repeat("s", int(lim.MaxEvidenceSummaryBytes)+1), ""), types.ErrInvalidEvidence)
+	require.ErrorIs(t, add("s", uri(int(lim.MaxUriBytes)+1)), types.ErrInvalidEvidence)
+	_, err := cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.reviewer, ChallengeId: id, Summary: "s"})
+	require.ErrorIs(t, err, types.ErrNotChallenger)
+	for i := uint32(0); i < lim.MaxEvidenceAdditions; i++ {
+		require.NoError(t, add(strings.Repeat("s", int(lim.MaxEvidenceSummaryBytes)), uri(int(lim.MaxUriBytes))))
+	}
+	require.ErrorIs(t, add("s", ""), types.ErrTooManyEvidenceAdditions)
+	require.Len(t, challengeOf(t, cf.Fixture, id).Evidence, int(lim.MaxEvidenceAdditions)+1)
+
+	reason := func(n uint32) string { return strings.Repeat("r", int(n)) }
+	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: reason(lim.MaxReasonBytes + 1)})
+	require.ErrorIs(t, err, types.ErrInvalidReason)
+	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: reason(lim.MaxReasonBytes)})
+	require.NoError(t, err)
+	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: reason(lim.MaxReasonBytes + 1)})
+	require.ErrorIs(t, err, types.ErrInvalidReason)
+	_, err = cf.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: cf.reviewer, DistributionType: "network", Day: "2026-11-03",
+		MinRemaining: time.Hour, Reason: reason(lim.MaxReasonBytes + 1)})
+	require.ErrorIs(t, err, types.ErrInvalidReason)
+	_, err = cf.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: cf.reviewer, DistributionType: "network", Day: "2026-11-03",
+		MinRemaining: time.Hour, Reason: reason(lim.MaxReasonBytes)})
+	require.NoError(t, err)
+	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: reason(lim.MaxReasonBytes)})
+	require.NoError(t, err)
+}
+
+// An extension leaves at least min_remaining of an APPROVED date's period,
+// or sets the minimum a VOTING date's approval applies; it is limited by
+// extensions.challenge.max and emits challenge_period_extended with its
+// cause and signer only when something moved.
+func TestExtendChallengePeriod(t *testing.T) {
+	cf := newChallengeFixture(t)
+	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+	extend := func(date string, d time.Duration) error {
+		_, err := cf.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: cf.reviewer, DistributionType: "network", Day: date,
+			MinRemaining: d, Reason: "more time"})
+		return err
+	}
+	require.ErrorIs(t, extend("2026-11-02", 30*24*time.Hour+time.Second), types.ErrInvalidDuration)
+	require.ErrorIs(t, extend("2026-11-02", 0), types.ErrInvalidDuration)
+	_, err := cf.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: cf.challenger, DistributionType: "network",
+		Day: "2026-11-02", MinRemaining: time.Hour})
+	require.ErrorIs(t, err, types.ErrUnauthorized)
+
+	require.NoError(t, extend("2026-11-02", 10*time.Minute), "below the 6h ruling minimum is allowed for an extension")
+	require.Empty(t, eventsOf(ctx, types.EventTypeChallengePeriodExtended), "30 minutes were left")
+	require.NoError(t, extend("2026-11-02", 48*time.Hour))
+	ev := eventsOf(ctx, types.EventTypeChallengePeriodExtended)
+	require.Len(t, ev, 1)
+	require.Equal(t, types.CauseExtension, attr(t, ev[0], types.AttributeKeyCause))
+	require.Equal(t, cf.reviewer, attr(t, ev[0], types.AttributeKeySigner))
+	require.Equal(t, "", attr(t, ev[0], types.AttributeKeyChallengeID))
+	require.Equal(t, "2026-11-12T00:30:00Z", attr(t, ev[0], types.AttributeKeyChallengePeriodEnd))
+	require.Equal(t, at(t, "2026-11-12T00:30:00Z"), distributionOf(t, cf.Fixture, "network", "2026-11-02").ChallengePeriodEndTime)
+
+	require.NoError(t, extend("2026-11-05", 100*time.Hour))
+	d := distributionOf(t, cf.Fixture, "network", "2026-11-05")
+	require.Equal(t, types.StatusVoting, d.Status)
+	require.Equal(t, at(t, "2026-11-14T04:30:00Z"), d.MinChallengePeriodEndTime)
+	ev = eventsOf(ctx, types.EventTypeChallengePeriodExtended)
+	require.Equal(t, "", attr(t, ev[1], types.AttributeKeyChallengePeriodEnd))
+	require.Equal(t, "2026-11-14T04:30:00Z", attr(t, ev[1], types.AttributeKeyMinChallengePeriodEnd))
+	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
+}
+
+// An uphold records the ruling, returns the whole bond and makes the
+// challenged date and every later VOTING or APPROVED date of its type STALE,
+// clearing finalization_blocked; the date before it is untouched.
+func TestUpholdReturnsBondAndMakesDatesStale(t *testing.T) {
+	cf := newChallengeFixture(t)
+	// Nov 3 blocked, as if a finalization check had failed.
+	d3 := distributionOf(t, cf.Fixture, "network", "2026-11-03")
+	d3.FinalizationBlocked = true
+	setDistribution(t, cf.Fixture, d3)
+	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+	id := cf.file(t, ctx, "2026-11-02")
+	cf.review(t, ctx, id)
+	_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: "double counted"})
+	require.NoError(t, err)
+	want := []string{}
+	for _, date := range []string{"2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08", "2026-11-09"} {
+		want = append(want, "network/"+date+"/1")
+		d := distributionOf(t, cf.Fixture, "network", date)
+		require.Equal(t, types.StatusStale, d.Status, date)
+		require.False(t, d.FinalizationBlocked, date)
+		require.Equal(t, uint32(1), d.Round, date)
+	}
+	require.Equal(t, types.StatusApproved, statusOf(t, cf.Fixture, "network", "2026-11-01"))
+	// The approval and challenge period stay until a reset.
+	d2 := distributionOf(t, cf.Fixture, "network", "2026-11-02")
+	require.Equal(t, at(t, "2026-11-10T01:00:00Z"), d2.ChallengePeriodEndTime)
+	require.NotEmpty(t, d2.SummaryRoot)
+	require.Zero(t, d2.OpenChallenges)
+
+	ev := eventsOf(ctx, types.EventTypeChallengeResolved)
+	require.Equal(t, types.OutcomeUpheld, attr(t, ev[0], types.AttributeKeyOutcome))
+	require.Equal(t, strings.Join(want, ","), attr(t, ev[0], types.AttributeKeyStaleDistributions))
+	require.Equal(t, "1000stake", attr(t, ev[0], types.AttributeKeyAmountReturned))
+	require.Equal(t, "0stake", attr(t, ev[0], types.AttributeKeyAmountSlashed))
+	ms := eventsOf(ctx, types.EventTypeDistributionsMarkedStale)
+	require.Len(t, ms, 1)
+	require.Equal(t, strconv.FormatUint(id, 10), attr(t, ms[0], types.AttributeKeyChallengeID))
+	require.Equal(t, "2026-11-02", attr(t, ms[0], types.AttributeKeyDay))
+	require.Equal(t, strings.Join(want, ","), attr(t, ms[0], types.AttributeKeyStaleDistributions))
+	require.Empty(t, eventsOf(ctx, types.EventTypeChallengePeriodExtended))
+	require.Equal(t, stake(10_000), cf.Bank.Balance(cf.challenger, "stake"))
+	c := challengeOf(t, cf.Fixture, id)
+	require.Equal(t, types.ChallengeUpheld, c.Status)
+	require.Equal(t, "double counted", c.RulingReason)
+	requireBondsHeld(t, cf.Fixture)
+	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
+
+	// A second uphold on a date already stale makes nothing more stale.
+	ctx = cf.tx(t, "2026-11-10T01:30:00Z")
+	id2 := cf.file(t, ctx, "2026-11-03")
+	cf.review(t, ctx, id2)
+	_, err = cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id2, Reason: "same fault"})
+	require.NoError(t, err)
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionsMarkedStale))
+	require.Equal(t, "", attr(t, eventsOf(ctx, types.EventTypeChallengeResolved)[0], types.AttributeKeyStaleDistributions))
+}
+
+// The Challenges query lists a distribution's challenges in id order,
+// filtered by status, paginated.
+func TestChallengesQuery(t *testing.T) {
+	cf := newChallengeFixture(t)
+	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+	var ids []uint64
+	for i := 0; i < 5; i++ {
+		ids = append(ids, cf.file(t, ctx, "2026-11-02"))
+	}
+	cf.file(t, ctx, "2026-11-03")
+	cf.review(t, ctx, ids[1])
+	cf.review(t, ctx, ids[3])
+	q := queryServer(cf.Fixture)
+	res, err := q.Challenges(cf.Ctx, &types.QueryChallengesRequest{DistributionType: "network", Day: "2026-11-02"})
+	require.NoError(t, err)
+	require.Len(t, res.Challenges, 5)
+	for i, c := range res.Challenges {
+		require.Equal(t, ids[i], c.Challenge.ChallengeId)
+	}
+	res, err = q.Challenges(cf.Ctx, &types.QueryChallengesRequest{DistributionType: "network", Day: "2026-11-02",
+		Status: types.ChallengeUnderReview})
+	require.NoError(t, err)
+	require.Len(t, res.Challenges, 2)
+	require.Equal(t, ids[3], res.Challenges[1].Challenge.ChallengeId)
+	res, err = q.Challenges(cf.Ctx, &types.QueryChallengesRequest{DistributionType: "network", Day: "2026-11-02",
+		Pagination: &query.PageRequest{Limit: 2}})
+	require.NoError(t, err)
+	require.Len(t, res.Challenges, 2)
+	res, err = q.Challenges(cf.Ctx, &types.QueryChallengesRequest{DistributionType: "network", Day: "2026-11-02",
+		Pagination: &query.PageRequest{Key: res.Pagination.NextKey, Limit: 10}})
+	require.NoError(t, err)
+	require.Len(t, res.Challenges, 3)
+	require.Equal(t, ids[2], res.Challenges[0].Challenge.ChallengeId)
+	_, err = q.Challenge(cf.Ctx, &types.QueryChallengeRequest{ChallengeId: 77})
+	require.ErrorIs(t, err, types.ErrChallengeNotFound)
+	_, err = q.Challenges(cf.Ctx, &types.QueryChallengesRequest{DistributionType: "network", Day: "2026-12-30"})
+	require.ErrorIs(t, err, types.ErrDistributionNotFound)
+	_, err = q.ChallengeSupports(cf.Ctx, &types.QueryChallengeSupportsRequest{ChallengeId: 77})
+	require.ErrorIs(t, err, types.ErrChallengeNotFound)
+}
+
+// challengesInEveryState has challenges OPEN, UNDER_REVIEW, UPHELD,
+// REJECTED and CLOSED, with supports and evidence, on network Nov 14,
+// approved by a tally at Nov 18 00:00:02, and Nov 15, VOTING; the state
+// is valid genesis.
+func challengesInEveryState(t *testing.T) *challengeFixture {
+	tf := newTallyFixture(t)
+	tf.cast(t, tf.voterWith(t, 1000, 1000), "R")
+	tf.blockAt(t, firstTally)
+	require.Equal(t, types.StatusApproved, statusOf(t, tf.Fixture, "network", voteDate))
+	require.Equal(t, types.StatusVoting, statusOf(t, tf.Fixture, "network", "2026-11-15"))
+	cf := &challengeFixture{Fixture: tf.Fixture, ms: tf.ms, challenger: sample.AccAddress(), reviewer: sample.AccAddress(), height: tf.height}
+	cf.Bank.Fund(cf.challenger, stake(10_000))
+	grantChallengeActions(t, cf.Fixture, cf.reviewer)
+	ctx := cf.tx(t, "2026-11-18T00:30:00Z")
+	supporter := sample.AccAddress()
+	cf.License.Set(supporter, 12)
+	ids := make([]uint64, 5)
+	for i := range ids {
+		ids[i] = cf.file(t, ctx, []string{voteDate, "2026-11-15"}[i%2])
+		_, err := cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: supporter, ChallengeId: ids[i]})
+		require.NoError(t, err)
+	}
+	_, err := cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: ids[0], Summary: "more"})
+	require.NoError(t, err)
+	ctx = cf.tx(t, "2026-11-18T00:40:00Z")
+	for _, id := range ids[1:] {
+		cf.review(t, ctx, id)
+	}
+	ctx = cf.tx(t, "2026-11-18T00:50:00Z")
+	_, err = cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: ids[2], Reason: "found"})
+	require.NoError(t, err)
+	require.NoError(t, cf.reject(ctx, ids[3], "0.5", nil))
+	_, err = cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: ids[4], Reason: "closed"})
+	require.NoError(t, err)
+	requireBondsHeld(t, cf.Fixture)
+	require.NoError(t, cf.Keeper.CheckInvariants(cf.Ctx))
+	return cf
+}
+
+// importChallenges imports gs into a fresh fixture with cf's rules and
+// types, its module account funded with funds, as bank's genesis would.
+func importChallenges(t *testing.T, cf *challengeFixture, gs *types.GenesisState, funds sdk.Coins) (*keepertest.Fixture, error) {
+	t.Helper()
+	f := keepertest.NewFixture(t)
+	f.Rules.BaseDecimals = cf.Rules.BaseDecimals
+	f.Rules.Types = cf.Rules.Types
+	f.SetTypes(cf.Types...)
+	f.Ctx = f.Ctx.WithChainID(voteChain)
+	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), funds...)
+	return f, f.Keeper.InitGenesis(f.Ctx, gs)
+}
+
+// Export then import gives identical state with challenges in every state,
+// the index rebuilt, and the invariants hold.
+func TestGenesisRoundTripWithChallenges(t *testing.T) {
+	cf := challengesInEveryState(t)
+	exported, err := cf.Keeper.ExportGenesis(cf.Ctx)
+	require.NoError(t, err)
+	require.Len(t, exported.Challenges, 5)
+	require.Len(t, exported.ChallengeSupports, 5)
+	require.Equal(t, uint64(5), exported.ChallengeSeq)
+	statuses := map[types.ChallengeStatus]bool{}
+	for _, c := range exported.Challenges {
+		statuses[c.Status] = true
+	}
+	require.Len(t, statuses, 5)
+	require.NoError(t, exported.Validate())
+
+	held := cf.Bank.ModuleBalance()
+	_, err = importChallenges(t, cf, exported, held.Sub(stake(1)))
+	require.ErrorIs(t, err, types.ErrRecordMismatch, "the module account must hold the bonds")
+	f, err := importChallenges(t, cf, exported, held)
+	require.NoError(t, err)
+	again, err := f.Keeper.ExportGenesis(f.Ctx)
+	require.NoError(t, err)
+	require.Equal(t, exported, again)
+	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+	n := 0
+	require.NoError(t, f.Keeper.ChallengesByDistribution.Walk(f.Ctx, nil, func(collections.Triple[string, uint32, uint64]) (bool, error) {
+		n++
+		return false, nil
+	}))
+	require.Equal(t, 5, n)
+	// The next id follows the imported sequence.
+	ms := newMsgServer(f)
+	challenger := sample.AccAddress()
+	f.Bank.Fund(challenger, stake(1_000))
+	ctx := f.Ctx.WithBlockHeight(cf.height + 1).WithBlockTime(at(t, "2026-11-18T01:30:00Z"))
+	res, err := ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: challenger, DistributionType: "network", Day: voteDate, Summary: "x"})
+	require.NoError(t, err)
+	require.Equal(t, uint64(6), res.ChallengeId)
+}
+
+// Genesis refuses challenge records that break the rules.
+func TestGenesisChallengeValidation(t *testing.T) {
+	cf := challengesInEveryState(t)
+	base, err := cf.Keeper.ExportGenesis(cf.Ctx)
+	require.NoError(t, err)
+	byStatus := func(gs *types.GenesisState, s types.ChallengeStatus) *types.Challenge {
+		for i := range gs.Challenges {
+			if gs.Challenges[i].Status == s {
+				return &gs.Challenges[i]
+			}
+		}
+		t.Fatalf("no %s challenge", s)
+		return nil
+	}
+	dist := func(gs *types.GenesisState, date string) *types.Distribution {
+		for i := range gs.Distributions {
+			if gs.Distributions[i].DistributionType == "network" && gs.Distributions[i].Day == day(t, date) {
+				return &gs.Distributions[i]
+			}
+		}
+		t.Fatalf("no %s", date)
+		return nil
+	}
+	cases := map[string]func(gs *types.GenesisState){
+		"id above seq":           func(gs *types.GenesisState) { gs.ChallengeSeq = 4 },
+		"duplicate id":           func(gs *types.GenesisState) { gs.Challenges[1].ChallengeId = gs.Challenges[0].ChallengeId },
+		"no distribution":        func(gs *types.GenesisState) { gs.Challenges[0].Day = day(t, "2027-01-01") },
+		"open count":             func(gs *types.GenesisState) { dist(gs, voteDate).OpenChallenges++ },
+		"open on waiting date":   func(gs *types.GenesisState) { dist(gs, "2026-11-15").Status = types.StatusWaiting },
+		"no evidence":            func(gs *types.GenesisState) { gs.Challenges[0].Evidence = nil },
+		"no bond":                func(gs *types.GenesisState) { gs.Challenges[0].Bond = sdk.Coin{} },
+		"open with ruling":       func(gs *types.GenesisState) { byStatus(gs, types.ChallengeOpen).RulingReason = "x" },
+		"ruled with no reason":   func(gs *types.GenesisState) { byStatus(gs, types.ChallengeRejected).RulingReason = "" },
+		"upheld with slash":      func(gs *types.GenesisState) { byStatus(gs, types.ChallengeUpheld).SlashFraction = dec("0.1") },
+		"support of nothing":     func(gs *types.GenesisState) { gs.ChallengeSupports[0].ChallengeId = 9 },
+		"support twice":          func(gs *types.GenesisState) { gs.ChallengeSupports[1] = gs.ChallengeSupports[0] },
+		"support with no weight": func(gs *types.GenesisState) { gs.ChallengeSupports[0].LicenseWeight = 0 },
+		"bad evidence link":      func(gs *types.GenesisState) { gs.Challenges[0].Evidence[0].EvidenceUri = "http://x" },
+	}
+	for name, edit := range cases {
+		t.Run(name, func(t *testing.T) {
+			exported, err := cf.Keeper.ExportGenesis(cf.Ctx)
+			require.NoError(t, err)
+			edit(exported)
+			require.Error(t, exported.Validate())
+		})
+	}
+	require.NoError(t, base.Validate())
+}
+
+// The challenge invariant finds a broken index, a wrong open count and a
+// support for a missing challenge.
+func TestChallengeInvariants(t *testing.T) {
+	cf := challengesInEveryState(t)
+	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
+	require.NoError(t, cf.Keeper.ChallengesByDistribution.Remove(cf.Ctx, collections.Join3("network", day(t, voteDate), uint64(1))))
+	require.ErrorContains(t, cf.Keeper.CheckChallenges(cf.Ctx), "challenge index")
+
+	cf = challengesInEveryState(t)
+	d := distributionOf(t, cf.Fixture, "network", "2026-11-15")
+	d.OpenChallenges = 7
+	setDistribution(t, cf.Fixture, d)
+	require.ErrorContains(t, cf.Keeper.CheckChallenges(cf.Ctx), "open_challenges")
+
+	cf = challengesInEveryState(t)
+	require.NoError(t, cf.Keeper.ChallengeSupports.Set(cf.Ctx, collections.Join(uint64(42), cf.challenger),
+		types.ChallengeSupport{ChallengeId: 42, Supporter: cf.challenger, LicenseWeight: 1, Stake: math.ZeroInt()}))
+	require.ErrorContains(t, cf.Keeper.CheckChallenges(cf.Ctx), "no such challenge")
+}

@@ -3,6 +3,60 @@
 # Single-node local testnet for nodelabsd.
 # Usage: ./scripts/testnet.sh [-y]
 #   -y   Overwrite existing chain data without prompt
+#
+# Environment:
+#   GENESIS_TIME  Optional RFC 3339 UTC time ending in Z, e.g.
+#                 2026-12-07T23:59:50Z, for the chain's genesis and so its
+#                 first block. Unset, it is now. Its UTC date must not be
+#                 after the distro start date compiled into the binary: a
+#                 genesis with no snapshots cannot start a type whose first
+#                 date has already ended, so the module refuses it. A date before
+#                 the start date is accepted, and the types then have no
+#                 distribution until it. A time before the last midnight
+#                 makes the second block cross it, and the distro module
+#                 then records those days, creates their distributions and
+#                 opens them for voting at once, as after a halt, instead of
+#                 at the next real midnight UTC.
+#   DISTRO_START_DATE
+#                 Optional YYYY-MM-DD, the first date of the distro types.
+#                 It is code (app.DistroStartDate), compiled into the binary
+#                 by `make install DISTRO_START_DATE=...`, so it must be the
+#                 binary's date: the script reads that from the genesis
+#                 `init` writes, and refuses any other.
+#
+#                 `make sh-testnet` reads the time once, builds and installs
+#                 the binary with its UTC date and passes both here, so the
+#                 types' first date is the genesis date whatever the day,
+#                 and a run near midnight cannot build for one date and make
+#                 its genesis on the next. It passes on GENESIS_TIME and
+#                 DISTRO_START_DATE when they are set.
+#   DISTRO_VOTING_PERIOD_HOURS, DISTRO_TALLY_INTERVAL_MINUTES
+#                 Optional distro voting period (params approval.
+#                 voting_period, 1-720 hours, default 72) and tally interval
+#                 (approval.tally_interval, 1-1440 minutes, default 60).
+#                 With 1 and 10 and a GENESIS_TIME days back (make
+#                 sh-testnet GENESIS_TIME=...), the past days'
+#                 distributions are tallied from their opening and every ten
+#                 minutes after, so a date can be voted to approval within
+#                 the hour. The voting-period tolerance, once the margin
+#                 DISTRO_MIN_VOTING_MARGIN_MINUTES set, is now config
+#                 compiled into the binary (approval.voting_period_tolerance,
+#                 default 10 minutes) and cannot be set here; the variable
+#                 is refused.
+#   LICENSES_OWNER
+#                 Optional bech32 address made the owner of the license,
+#                 network and distro modules at genesis, and given the
+#                 genesis grants. Unset, it is the `validator` key this
+#                 script adds to the test keyring, so a fresh testnet can
+#                 send every owner and granted transaction with
+#                 `--from validator`. Set it to use another account; the
+#                 script neither funds that account nor holds its key.
+#
+# Tallies (distro stage 4) count license weight and validator power. The
+# license weights are set here: each nodelabs.node license weighs 1. An
+# operator votes through a voting agent, one of its active nodes, so a
+# validator votes only once its operator account holds a license, has
+# activated a node and has authorized it (MsgAuthorizeVotingAgent).
 
 set -e
 
@@ -20,10 +74,12 @@ BASEFEE=10000000
 # (see config/config.go); declared here so the script and downstream tooling agree
 # on it. Update both this var AND the Go side if the prefix ever changes.
 BECH32_PREFIX="nodelabs"
-# Bech32 address set as the owner of the x/license and x/network modules at
-# genesis. The owner is the only signer allowed to grant and revoke access
-# within a module, or to hand it over.
-LICENSES_OWNER="nodelabs1trg2p4ugswx8p0ywqpg2wrhgddknh0jqse4eys"
+# Bech32 address set as the owner of the x/license, x/network and x/distro
+# modules at genesis. The owner is the only signer allowed to grant and revoke
+# access within a module, or to hand it over. Left empty here, it becomes the
+# validator key's address once that key is in the keyring (see below), so the
+# owner's key is one this script holds and funds.
+LICENSES_OWNER="${LICENSES_OWNER:-}"
 
 CONFIG_TOML="$CHAINDIR/config/config.toml"
 APP_TOML="$CHAINDIR/config/app.toml"
@@ -51,6 +107,20 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Checked before any chain data is removed.
+if [ -n "$DISTRO_START_DATE" ] && ! [[ "$DISTRO_START_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+  echo >&2 "DISTRO_START_DATE must be a date, YYYY-MM-DD; got '$DISTRO_START_DATE'."
+  exit 1
+fi
+if [ -n "$GENESIS_TIME" ] && ! [[ "$GENESIS_TIME" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$ ]]; then
+  echo >&2 "GENESIS_TIME must be an RFC 3339 time in UTC, e.g. 2026-12-07T23:59:50Z; got '$GENESIS_TIME'."
+  exit 1
+fi
+if [ -n "$DISTRO_MIN_VOTING_MARGIN_MINUTES" ]; then
+  echo >&2 "DISTRO_MIN_VOTING_MARGIN_MINUTES is no longer a parameter: the voting-period tolerance is config compiled into the binary."
+  exit 1
+fi
+
 # Prompt if data dir already exists and no flag was given
 if [[ -z "$overwrite" ]]; then
   if [ -d "$CHAINDIR" ]; then
@@ -76,6 +146,15 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
 
   echo "==> Adding validator key..."
   echo "$VAL_MNEMONIC" | $BINARY keys add "$VAL_KEY" --recover --keyring-backend "$KEYRING" --algo "$KEYALGO" --home "$CHAINDIR"
+
+  # ---------- Module owner ----------
+  # The validator key, unless the environment names another account.
+  if [[ -z "$LICENSES_OWNER" ]]; then
+    LICENSES_OWNER="$($BINARY keys show "$VAL_KEY" -a --keyring-backend "$KEYRING" --home "$CHAINDIR")"
+    echo "==> Module owner: $LICENSES_OWNER (the $VAL_KEY key)"
+  else
+    echo "==> Module owner: $LICENSES_OWNER (from LICENSES_OWNER; not funded, key not held here)"
+  fi
 
   # ---------- Dev accounts ----------
   DEV0_MNEMONIC="copper push brief egg scan entry inform record adjust fossil boss egg comic alien upon aspect dry avoid interest fury window hint race symptom"
@@ -168,6 +247,13 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
     "revoked_count": "0"
   }]' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
+  # License vote weights, read by the distro tally's license group: each
+  # nodelabs.node license weighs 1 and there is no per-holder cap.
+  jq '.app_state["license"]["vote_settings"]={
+    "weights": [{"license_type_id": "nodelabs.node", "weight": "1"}],
+    "max_weight_per_holder": "0"
+  }' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+
   # Grant the owner issue+revoke over nodelabs.node so the testnet can mint and
   # revoke licenses from genesis without an extra grant-access tx. The scoped
   # grants reference the license type seeded above; both live in this module's
@@ -189,13 +275,77 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
     { "grantee": "'"$LICENSES_OWNER"'", "action": "nodetype.create", "scope": "" }
   ]' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
+  # Distro V2. The distribution types (network and staking, with their
+  # reward types), their start date and the reward denom are code in the
+  # binary (app/distro_types.go). `init` wrote the app's distro genesis:
+  # base_decimals 18, the decimals the limit rules (app/distro_limits.go)
+  # are written in, and algorithm version 1 in effect from the binary's
+  # start date, which is read from it here. This sets the owner and the
+  # challenge bond (unset by default) and checks the genesis time against
+  # the start date. Each type gets a distribution for every UTC day from the
+  # start date on, created in the first block after the day ends and opened
+  # for voting in the same block.
+  BINARY_START_DATE=$(jq -r '.app_state.distro.algorithm_versions[0].effective_day // empty | tonumber * 86400 | todate | .[0:10]' "$GENESIS")
+  if [ -z "$BINARY_START_DATE" ]; then
+    echo >&2 "The genesis $BINARY init wrote has no distro algorithm version, so its distro start date is unknown: build it from this repository (make install)."
+    exit 1
+  fi
+  if [ -n "$DISTRO_START_DATE" ] && [ "$DISTRO_START_DATE" != "$BINARY_START_DATE" ]; then
+    echo >&2 "DISTRO_START_DATE is $DISTRO_START_DATE, but $BINARY ($(command -v "$BINARY")) was built with distro start date $BINARY_START_DATE. Build it with: make install DISTRO_START_DATE=$DISTRO_START_DATE"
+    exit 1
+  fi
+  if [ -n "$GENESIS_TIME" ]; then
+    jq --arg t "$GENESIS_TIME" '.genesis_time=$t' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  fi
+  GENESIS_TIME_VALUE=$(jq -r '.genesis_time' "$GENESIS")
+  GENESIS_DATE="${GENESIS_TIME_VALUE%%T*}"
+  if [[ "$GENESIS_DATE" > "$BINARY_START_DATE" ]]; then
+    echo >&2 "Genesis time $GENESIS_TIME_VALUE is after $BINARY_START_DATE, the distro start date compiled into $BINARY. A genesis with no snapshots cannot start a distro type whose first date has already ended: no snapshot was recorded for its dates, so the module refuses it. Use a GENESIS_TIME on $BINARY_START_DATE or earlier, or build for the genesis date: make install DISTRO_START_DATE=$GENESIS_DATE (make sh-testnet does both)."
+    exit 1
+  fi
+  if [[ "$GENESIS_DATE" < "$BINARY_START_DATE" ]]; then
+    echo "Note: the distro types start on $BINARY_START_DATE, after the genesis date $GENESIS_DATE; they have no distribution before it."
+  fi
+  echo "Distro start date $BINARY_START_DATE, genesis time $GENESIS_TIME_VALUE."
+  jq --arg owner "$LICENSES_OWNER" --arg denom "$DENOM" '
+    .app_state["distro"]["params"]["owner"] = $owner
+    | .app_state["distro"]["params"]["challenges"]["bond"] = {"denom": $denom, "amount": "1000000000000000000000"}
+  ' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+
+  # Grant the owner every distro action, so a fresh testnet can review and
+  # rule on challenges, extend a challenge period, pause, resume and reset a
+  # type's dates, and hold and release wallets without a grant-access tx
+  # first. The scoped actions are granted for each distribution type the
+  # binary defines (app/distro_types.go: network and staking); the wallet and
+  # trusted-members actions are module-wide, so their scope is empty.
+  jq --arg owner "$LICENSES_OWNER" '
+    .app_state["distro"]["grants"] = (
+      [ ("network", "staking") as $type
+        | ("distribution.pause", "distribution.resume", "distribution.reset",
+           "distribution.votes.raise_limit", "challenge.review", "challenge.uphold",
+           "challenge.reject", "challenge.close", "challenge.extend") as $action
+        | { grantee: $owner, action: $action, scope: $type } ]
+      + [ ("wallet.hold", "wallet.release", "trusted.add", "trusted.remove") as $action
+        | { grantee: $owner, action: $action, scope: "" } ]
+    )
+  ' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  if [ -n "$DISTRO_VOTING_PERIOD_HOURS" ]; then
+    jq --arg d "$((DISTRO_VOTING_PERIOD_HOURS * 3600))s" '.app_state["distro"]["params"]["approval"]["voting_period"]=$d' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  fi
+  if [ -n "$DISTRO_TALLY_INTERVAL_MINUTES" ]; then
+    jq --arg d "$((DISTRO_TALLY_INTERVAL_MINUTES * 60))s" '.app_state["distro"]["params"]["approval"]["tally_interval"]=$d' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  fi
+
   # Block gas limit
   jq '.consensus.params.block.max_gas="10000000"' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
-  # Shorten gov voting periods for testing
-  sed -i.bak 's/"max_deposit_period": "172800s"/"max_deposit_period": "30s"/g' "$GENESIS"
-  sed -i.bak 's/"voting_period": "172800s"/"voting_period": "30s"/g' "$GENESIS"
-  sed -i.bak 's/"expedited_voting_period": "86400s"/"expedited_voting_period": "15s"/g' "$GENESIS"
+  # Shorten gov voting periods for testing. Set on gov's params alone: a
+  # text replacement over the whole genesis would also change any other
+  # module's period that happens to have the same value, such as distro's
+  # approval.voting_period.
+  jq '.app_state.gov.params.max_deposit_period = "30s"
+    | .app_state.gov.params.voting_period = "30s"
+    | .app_state.gov.params.expedited_voting_period = "15s"' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
   # ---------- Fund accounts ----------
   echo "==> Funding genesis accounts..."

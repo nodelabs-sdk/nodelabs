@@ -1,0 +1,372 @@
+package keeper_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"math/big"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"cosmossdk.io/collections"
+	"cosmossdk.io/math"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// Tests added after the stage 6 part 1 mutation pass, one for each
+// surviving mutation that was a real gap.
+
+// rawReads runs fn with the store traced and counts every get, per store
+// prefix byte, repeats included (prefixOps counts distinct keys).
+func rawReads(t testing.TB, f *keepertest.Fixture, fn func()) map[byte]int {
+	t.Helper()
+	var trace bytes.Buffer
+	f.Store.SetTracer(&trace)
+	fn()
+	f.Store.SetTracer(nil)
+	out := map[byte]int{}
+	dec := json.NewDecoder(&trace)
+	for dec.More() {
+		var o struct {
+			Operation string `json:"operation"`
+			Key       []byte `json:"key"`
+		}
+		require.NoError(t, dec.Decode(&o))
+		if o.Operation == "read" && len(o.Key) > 0 {
+			out[o.Key[0]]++
+		}
+	}
+	return out
+}
+
+// One message closes two dates of one type: the type's state is read once
+// and written once, with closed_days_to_prune raised by 2; the algorithm
+// version is read once. Events come in message order, name the claimer,
+// and each distribution_closed carries its leaves_claimed; the response is
+// the message's own total, not the module's minted total.
+func TestClaimClosesTwoDatesOfOneType(t *testing.T) {
+	a, b, service := sample.AccAddress(), sample.AccAddress(), sample.AccAddress()
+	lc := newLiveChain(t, "2026-11-14", 1)
+	defs := lc.Keeper.TypeDefinitions()
+	t15 := newRewardTree(t, defs, "network", "2026-11-15", []leafSpec{
+		{recipient: a, rewardType: "network.node.lite", amount: math.NewInt(10)},
+		{recipient: b, rewardType: "network.node.lite", amount: math.NewInt(20)},
+	})
+	t16 := newRewardTree(t, defs, "network", "2026-11-16", []leafSpec{
+		{recipient: a, rewardType: "network.node.trust", amount: math.NewInt(30)},
+		{recipient: b, rewardType: "network.node.trust", amount: math.NewInt(40)},
+	})
+	lc.trees["2026-11-15"], lc.trees["2026-11-16"] = t15, t16
+	finalizeOn(t, lc, "2026-11-16")
+	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-15").Status)
+	before := lc.state(t).ClosedDaysToPrune
+
+	_, err := lc.claim(t, "2026-11-25T10:00:00Z", t15.claim(a, 0))
+	require.NoError(t, err)
+
+	// Out of sorted order on purpose.
+	m := claimOf(service, t16.item(1), t15.item(1), t16.item(0))
+	ctx := lc.tx(t, "2026-11-25T11:00:00Z")
+	var res *types.MsgClaimResponse
+	var ops map[string][2]int
+	ops = prefixOps(t, lc.Fixture, func() { res, err = lc.ms.Claim(ctx, m) })
+	require.NoError(t, err)
+	require.Equal(t, math.NewInt(90), res.Amount, "the message's total")
+	require.Equal(t, types.StatusClosed, lc.dist(t, "2026-11-15").Status)
+	require.Equal(t, types.StatusClosed, lc.dist(t, "2026-11-16").Status)
+	require.Equal(t, before+2, lc.state(t).ClosedDaysToPrune)
+	require.Equal(t, 1, ops["type states"][1], "the type state written once")
+	ev := eventsOf(ctx, types.EventTypeRewardClaimed)
+	require.Len(t, ev, 3)
+	for i, want := range []struct{ date, index string }{{"2026-11-16", "1"}, {"2026-11-15", "1"}, {"2026-11-16", "0"}} {
+		require.Equal(t, want.date, attr(t, ev[i], types.AttributeKeyDay), i)
+		require.Equal(t, want.index, attr(t, ev[i], types.AttributeKeyIndex), i)
+		require.Equal(t, service, attr(t, ev[i], types.AttributeKeyClaimer), i)
+	}
+	closed := eventsOf(ctx, types.EventTypeDistributionClosed)
+	require.Len(t, closed, 2)
+	for _, e := range closed {
+		require.Equal(t, "2", attr(t, e, types.AttributeKeyLeavesClaimed))
+	}
+	lc.roundTrip(t)
+}
+
+// Every get a claim of two dates makes, repeats included: the type state
+// and the algorithm version once each.
+func TestClaimReadsTypeStateAndVersionOnce(t *testing.T) {
+	a := sample.AccAddress()
+	lc := newLiveChain(t, "2026-11-14", 1)
+	defs := lc.Keeper.TypeDefinitions()
+	t15 := newRewardTree(t, defs, "network", "2026-11-15", fill(3, a, "network.node.lite", 1))
+	t16 := newRewardTree(t, defs, "network", "2026-11-16", fill(3, a, "network.node.lite", 1))
+	lc.trees["2026-11-15"], lc.trees["2026-11-16"] = t15, t16
+	finalizeOn(t, lc, "2026-11-16")
+	ctx := lc.tx(t, "2026-11-25T10:00:00Z")
+	var err error
+	raw := rawReads(t, lc.Fixture, func() {
+		_, err = lc.ms.Claim(ctx, claimOf(a, t15.item(0), t16.item(0)))
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, raw[types.DistributionTypeStatesPrefix[0]], "type state")
+	require.Equal(t, 1, raw[types.AlgorithmVersionsPrefix[0]], "algorithm version")
+	require.Equal(t, 2, raw[types.DistributionsPrefix[0]], "one get per distribution")
+}
+
+// The supply cap: emitted_before + minted_total may reach the cap but not
+// pass it; with no cap, minted_total may not pass 2^256 - 1.
+func TestClaimMintBounds(t *testing.T) {
+	r := sample.AccAddress()
+	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 5))
+	es, err := lc.Keeper.GetEmissionSettings(lc.Ctx)
+	require.NoError(t, err)
+	setCap := func(emittedBefore int64, capv math.Int) {
+		e := es
+		e.EmittedBefore = math.NewInt(emittedBefore)
+		e.SupplyCap = &capv
+		require.NoError(t, lc.Keeper.EmissionSettings.Set(lc.Ctx, e))
+	}
+	minted := mintedTotal(t, lc.Fixture)
+	// Exactly at the cap: accepted.
+	setCap(1000, minted.AddRaw(1000+5))
+	_, err = lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
+	require.NoError(t, err)
+	// One over: refused.
+	minted = mintedTotal(t, lc.Fixture)
+	setCap(1000, minted.AddRaw(1000+5-1))
+	_, err = lc.claim(t, "2026-11-22T10:01:00Z", tr.claim(r, 1))
+	require.ErrorIs(t, err, types.ErrSupplyCapExceeded)
+	// No cap, minted_total at 2^256 - 1: refused.
+	e := es
+	e.SupplyCap = nil
+	require.NoError(t, lc.Keeper.EmissionSettings.Set(lc.Ctx, e))
+	mt, err := lc.Keeper.GetModuleTotals(lc.Ctx)
+	require.NoError(t, err)
+	max := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
+	mt.MintedTotal = math.NewIntFromBigInt(max)
+	require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, mt))
+	_, err = lc.claim(t, "2026-11-22T10:02:00Z", tr.claim(r, 1))
+	require.ErrorIs(t, err, types.ErrSupplyCapExceeded)
+	require.ErrorContains(t, err, "2^256")
+}
+
+// Stored records the module never writes but the claim still checks: an
+// amount_claimed that leaves less of the summary total than the leaf, an
+// algorithm version naming a tree format this build does not support, and a
+// claim chunk that does not
+// match its key or is not 32 bytes. Each fails the claim; the claim pays
+// once the record is put back.
+func TestClaimStoredRecordFaults(t *testing.T) {
+	r := sample.AccAddress()
+	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(2, r, "network.node.lite", 5))
+	d := lc.dist(t, "2026-11-14")
+	key := collections.Join3("network", d.Day, uint64(0))
+
+	low := d
+	low.AmountClaimed = d.Summary.RewardTotal.SubRaw(4)
+	setDistribution(t, lc.Fixture, low)
+	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
+	require.ErrorIs(t, err, types.ErrClaimExceedsTotal)
+	setDistribution(t, lc.Fixture, d)
+
+	v := d.Summary.AlgorithmVersion
+	av, err := lc.Keeper.AlgorithmVersions.Get(lc.Ctx, v)
+	require.NoError(t, err)
+	bad := av
+	bad.FormatVersion = 99
+	require.NoError(t, lc.Keeper.AlgorithmVersions.Set(lc.Ctx, v, bad))
+	_, err = lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
+	require.ErrorIs(t, err, types.ErrUnsupportedFormatVersion)
+	require.NoError(t, lc.Keeper.AlgorithmVersions.Set(lc.Ctx, v, av))
+
+	for name, c := range map[string]types.ClaimChunk{
+		"other day":   {DistributionType: "network", Day: d.Day + 1, Chunk: 0, Bits: make([]byte, 32)},
+		"other type":  {DistributionType: "staking", Day: d.Day, Chunk: 0, Bits: make([]byte, 32)},
+		"other chunk": {DistributionType: "network", Day: d.Day, Chunk: 1, Bits: make([]byte, 32)},
+		"31 bytes":    {DistributionType: "network", Day: d.Day, Chunk: 0, Bits: make([]byte, 31)},
+	} {
+		require.NoError(t, lc.Keeper.ClaimChunks.Set(lc.Ctx, key, c))
+		_, err = lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 1))
+		require.ErrorIs(t, err, types.ErrRecordMismatch, name)
+	}
+	require.NoError(t, lc.Keeper.ClaimChunks.Remove(lc.Ctx, key))
+	_, err = lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
+	require.NoError(t, err)
+	require.Equal(t, math.NewInt(5), balance(lc.Fixture, r))
+}
+
+// A message paying one recipient and giving another a 0 leaf mints once
+// and sends once: no transfer of nothing. A message of only 0 leaves reads
+// no emission settings and writes no module totals.
+func TestClaimZeroLeafSendsNothing(t *testing.T) {
+	a, b := sample.AccAddress(), sample.AccAddress()
+	specs := []leafSpec{
+		{recipient: a, rewardType: "network.node.lite", amount: math.NewInt(5)},
+		{recipient: b, rewardType: "network.node.lite", amount: math.ZeroInt()},
+		{recipient: b, rewardType: "network.node.lite", amount: math.ZeroInt()},
+	}
+	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", specs)
+	mints, sends := lc.Bank.MintCalls, lc.Bank.Sends
+	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(a, 0, 1))
+	require.NoError(t, err)
+	require.Equal(t, mints+1, lc.Bank.MintCalls)
+	require.Equal(t, sends+1, lc.Bank.Sends, "only a is sent anything")
+
+	ctx := lc.tx(t, "2026-11-22T10:01:00Z")
+	ops := prefixOps(t, lc.Fixture, func() { _, err = lc.ms.Claim(ctx, tr.claim(a, 2)) })
+	require.NoError(t, err)
+	_, read := ops["emission settings"]
+	require.False(t, read, "no mint, so no supply cap to check: %v", ops)
+	require.Zero(t, ops["module totals"][1], "minted_total unchanged, not written")
+	require.Equal(t, mints+1, lc.Bank.MintCalls)
+}
+
+// taggedTypes are heldTypes with network.node.tagged: a reward type with an
+// attribute and claim rule NONE.
+func taggedTypes(t testing.TB, start string) []types.DistributionType {
+	ts := heldTypes(t, start)
+	ts[0].RewardTypes = append(ts[0].RewardTypes, types.RewardType{
+		Id:              "network.node.tagged",
+		AttributeFields: []types.AttributeField{{Name: "serial", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}},
+		ClaimRule:       types.ClaimRule{Kind: types.ClaimRuleKind_CLAIM_RULE_KIND_NONE},
+	})
+	return ts
+}
+
+// Claim rules within one message. A NONE rule pays a leaf with attributes.
+// LICENSE_HOLD reads each (holder, license type, date) once, and one
+// released hold does not release another date's or another holder's.
+func TestClaimRulesInOneMessage(t *testing.T) {
+	b, c := sample.AccAddress(), sample.AccAddress()
+	nano := func(r, date string) leafSpec {
+		return leafSpec{recipient: r, rewardType: "network.node.nano", amount: math.NewInt(7), attrs: []string{date}}
+	}
+	specs := []leafSpec{
+		nano(b, "2026-10-21"), nano(b, "2026-10-21"), nano(b, "2026-10-31"), nano(c, "2026-10-21"),
+		{recipient: c, rewardType: "network.node.tagged", amount: math.NewInt(3), attrs: []string{"7"}},
+	}
+	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", specs, taggedTypes(t, "2026-11-14")...)
+
+	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(c, 4))
+	require.NoError(t, err, "NONE with attributes")
+	require.Equal(t, math.NewInt(3), balance(lc.Fixture, c))
+
+	lc.License.Release(b, "nano", day(t, "2026-10-21"), 1)
+	_, err = lc.claim(t, "2026-11-22T10:01:00Z", tr.claim(b, 1, 2))
+	require.ErrorIs(t, err, types.ErrClaimRuleNotMet, "b's 2026-10-31 hold is not released")
+	_, err = lc.claim(t, "2026-11-22T10:02:00Z", tr.claim(b, 1, 3))
+	require.ErrorIs(t, err, types.ErrClaimRuleNotMet, "c's 2026-10-21 hold is not released")
+	require.True(t, balance(lc.Fixture, b).IsZero())
+
+	reads := lc.License.HoldReads
+	_, err = lc.claim(t, "2026-11-22T10:03:00Z", tr.claim(b, 0, 1))
+	require.NoError(t, err)
+	require.Equal(t, reads+1, lc.License.HoldReads, "one read for the two items")
+	require.Equal(t, math.NewInt(14), balance(lc.Fixture, b))
+}
+
+// A chain without the license module refuses a held leaf with a date, and
+// still pays one without.
+func TestClaimRuleWithoutLicenseModule(t *testing.T) {
+	b := sample.AccAddress()
+	specs := []leafSpec{
+		{recipient: b, rewardType: "network.node.nano", amount: math.NewInt(7), attrs: []string{"2026-10-21"}},
+		{recipient: b, rewardType: "network.node.nano", amount: math.NewInt(8)},
+	}
+	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", specs, heldTypes(t, "2026-11-14")...)
+	lc.License.Release(b, "nano", day(t, "2026-10-21"), 1)
+	lc.DropLicense()
+	lc.ms = keeper.NewMsgServerImpl(lc.Keeper)
+	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(b, 0))
+	require.ErrorIs(t, err, types.ErrClaimRuleNotMet)
+	require.ErrorContains(t, err, "no license module")
+	_, err = lc.claim(t, "2026-11-22T10:01:00Z", tr.claim(b, 1))
+	require.NoError(t, err)
+}
+
+// ClaimStatus takes exactly MaxClaimStatusIndexes indexes, and reads each
+// chunk it needs once, however many indexes fall in it.
+func TestClaimStatusLimitsAndReads(t *testing.T) {
+	r := sample.AccAddress()
+	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(300, r, "network.node.lite", 1))
+	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 1, 299))
+	require.NoError(t, err)
+	idx := make([]uint64, types.MaxClaimStatusIndexes)
+	for i := range idx {
+		idx[i] = uint64(i)
+	}
+	q := queryServer(lc.Fixture)
+	res, err := q.ClaimStatus(lc.Ctx, &types.QueryClaimStatusRequest{DistributionType: "network", Day: "2026-11-14", Indexes: idx})
+	require.NoError(t, err)
+	require.Len(t, res.Claims, types.MaxClaimStatusIndexes)
+	require.True(t, res.Claims[1].Claimed)
+	require.False(t, res.Claims[2].Claimed)
+	raw := rawReads(t, lc.Fixture, func() {
+		_, err = q.ClaimStatus(lc.Ctx, &types.QueryClaimStatusRequest{DistributionType: "network", Day: "2026-11-14", Indexes: []uint64{0, 1, 2, 299, 298}})
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, raw[types.ClaimChunksPrefix[0]], "chunks 0 and 1, once each")
+}
+
+// Pruning reads no more than it deletes: with a budget of 2, network's
+// queue has Nov 2 (2 chunks), Nov 3 and Nov 4 (1 each), staking's Nov 2
+// (1). The block reads two queue entries and two chunks, deletes Nov 2's
+// chunks, and reads nothing of Nov 3, Nov 4 or staking.
+func TestPruneClaimChunksReadsOnlyWhatItDeletes(t *testing.T) {
+	f := lifecycleFrom(t, "2026-11-01")
+	f.SetConfig(func() types.Config { c := f.Config; c.Performance.MaxPrunePerBlock = 2; return c }())
+	ctx := f.Ctx
+	bits := func() []byte { b := make([]byte, 32); b[0] = 1; return b }
+	put := func(typ, date string, chunks ...uint64) {
+		for _, c := range chunks {
+			require.NoError(t, f.Keeper.ClaimChunks.Set(ctx, collections.Join3(typ, day(t, date), c),
+				types.ClaimChunk{DistributionType: typ, Day: day(t, date), Chunk: c, Bits: bits()}))
+		}
+		require.NoError(t, f.Keeper.ClosedDaysToPrune.Set(ctx, collections.Join(typ, day(t, date))))
+	}
+	put("network", "2026-11-02", 0, 1)
+	put("network", "2026-11-03", 0)
+	put("network", "2026-11-04", 0)
+	put("staking", "2026-11-02", 0)
+	var states []types.DistributionTypeState
+	require.NoError(t, f.Keeper.DistributionTypeStates.Walk(ctx, nil, func(_ string, s types.DistributionTypeState) (bool, error) {
+		s.ClosedDaysToPrune = map[string]uint32{"network": 3, "staking": 1}[s.DistributionType]
+		require.NoError(t, f.Keeper.DistributionTypeStates.Set(ctx, s.DistributionType, s))
+		states = append(states, s)
+		return false, nil
+	}))
+	ops := prefixOps(t, f, func() { require.NoError(t, keeper.PruneVotesForTest(ctx, f.Keeper, states)) })
+	require.Equal(t, [2]int{2, 2}, ops["chunks"], "Nov 2's two chunks read and deleted, nothing more read")
+	require.Equal(t, [2]int{2, 1}, ops["prune queue"], "network's first two entries read, Nov 2's removed")
+}
+
+// A block whose budget ends inside a date leaves that date queued and its
+// type's state unwritten: nothing about the state changed.
+func TestPruneClaimChunksPartDateWritesNoState(t *testing.T) {
+	f := lifecycleFrom(t, "2026-11-01")
+	f.SetConfig(func() types.Config { c := f.Config; c.Performance.MaxPrunePerBlock = 1; return c }())
+	ctx := f.Ctx
+	for _, c := range []uint64{0, 1} {
+		b := make([]byte, 32)
+		b[0] = 1
+		require.NoError(t, f.Keeper.ClaimChunks.Set(ctx, collections.Join3("network", day(t, "2026-11-02"), c),
+			types.ClaimChunk{DistributionType: "network", Day: day(t, "2026-11-02"), Chunk: c, Bits: b}))
+	}
+	require.NoError(t, f.Keeper.ClosedDaysToPrune.Set(ctx, collections.Join("network", day(t, "2026-11-02"))))
+	s, err := f.Keeper.DistributionTypeStates.Get(ctx, "network")
+	require.NoError(t, err)
+	s.ClosedDaysToPrune = 1
+	require.NoError(t, f.Keeper.DistributionTypeStates.Set(ctx, "network", s))
+	var states []types.DistributionTypeState
+	require.NoError(t, f.Keeper.DistributionTypeStates.Walk(ctx, nil, func(_ string, s types.DistributionTypeState) (bool, error) {
+		states = append(states, s)
+		return false, nil
+	}))
+	ops := prefixOps(t, f, func() { require.NoError(t, keeper.PruneVotesForTest(ctx, f.Keeper, states)) })
+	require.Equal(t, 1, ops["chunks"][1], "one chunk deleted")
+	require.Zero(t, ops["type states"][1], "no state written")
+	require.Zero(t, ops["prune queue"][1], "the date stays queued")
+}

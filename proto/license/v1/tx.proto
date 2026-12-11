@@ -8,6 +8,7 @@ import "cosmos_proto/cosmos.proto";
 import "gogoproto/gogo.proto";
 import "google/api/annotations.proto";
 import "license/v1/license.proto";
+import "license/v1/vote.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/license/types";
 
@@ -31,6 +32,17 @@ service Msg {
   rpc IssueLicenses(MsgIssueLicenses) returns (MsgIssueLicensesResponse) {
     option (google.api.http) = {
       post: "/nodelabs/license/tx/issue_licenses"
+      body: "*"
+    };
+  }
+
+  // ReleaseLicenseHold releases the hold named by (holder, license type, hold
+  // date) at the current block height, if its count is the expected count.
+  // Signer must have the "hold.release" grant for the license type. A release
+  // is final.
+  rpc ReleaseLicenseHold(MsgReleaseLicenseHold) returns (MsgReleaseLicenseHoldResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/license/tx/release_license_hold"
       body: "*"
     };
   }
@@ -59,6 +71,17 @@ service Msg {
   rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse) {
     option (google.api.http) = {
       post: "/nodelabs/license/tx/update_params"
+      body: "*"
+    };
+  }
+
+  // UpdateVoteSettings replaces the license vote weights and the per-holder
+  // cap. Signer must be the module authority (governance). Every holder's vote
+  // weight and the capped total are recomputed in the same transaction. The
+  // module owner is not touched.
+  rpc UpdateVoteSettings(MsgUpdateVoteSettings) returns (MsgUpdateVoteSettingsResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/license/tx/update_vote_settings"
       body: "*"
     };
   }
@@ -124,6 +147,12 @@ message IssueLicenseEntry {
   string start_date = 3;
   string end_date = 4;
   uint64 count = 5;
+  // hold puts the licenses of this entry on hold: they are recorded under the
+  // LicenseHold for (holder, license_type_id, the UTC day of the issuing
+  // block), which is created if absent and whose count rises by count. The
+  // entry fails if that hold has already been released. Without it the
+  // licenses are issued with no hold.
+  bool hold = 6;
 }
 
 // MsgIssueLicenses is the Msg/IssueLicenses request type.
@@ -140,6 +169,32 @@ message MsgIssueLicenses {
 // chain-wide, so each one identifies its license without its type.
 message MsgIssueLicensesResponse {
   repeated uint64 ids = 1;
+}
+
+// MsgReleaseLicenseHold is the Msg/ReleaseLicenseHold request type.
+message MsgReleaseLicenseHold {
+  option (cosmos.msg.v1.signer) = "releaser";
+  option (amino.name) = "nodelabs/x/license/MsgReleaseLicenseHold";
+
+  // releaser is the signer and must hold the "hold.release" grant for
+  // license_type_id.
+  string releaser = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // holder is the held licenses' holder, in canonical form.
+  string holder = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string license_type_id = 3;
+  // hold_date is the hold's date, the UTC day of the block that issued the
+  // held licenses, as YYYY-MM-DD.
+  string hold_date = 4;
+  // expected_count is the hold's count the releaser reviewed, at least 1. The
+  // release fails unless the hold's stored count equals it, so licenses that
+  // joined the hold after the review are not released unseen.
+  uint64 expected_count = 5;
+}
+
+// MsgReleaseLicenseHoldResponse is the Msg/ReleaseLicenseHold response type.
+message MsgReleaseLicenseHoldResponse {
+  // released_height is the block height recorded as the release height.
+  int64 released_height = 1;
 }
 
 // MsgRevokeLicenses is the Msg/RevokeLicenses request type.
@@ -192,6 +247,24 @@ message MsgUpdateParams {
 
 // MsgUpdateParamsResponse is the Msg/UpdateParams response type.
 message MsgUpdateParamsResponse {}
+
+// MsgUpdateVoteSettings is the Msg/UpdateVoteSettings request type.
+message MsgUpdateVoteSettings {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/license/MsgUpdateVoteSettings";
+
+  // authority is the address that controls the module (defaults to x/gov).
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // vote_settings replace the stored ones in full: weights for license types
+  // not listed drop to 0.
+  VoteSettings vote_settings = 2 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// MsgUpdateVoteSettingsResponse is the Msg/UpdateVoteSettings response type.
+message MsgUpdateVoteSettingsResponse {}
 
 // MsgTransferOwnership is the Msg/TransferOwnership request type. It is the
 // only message that lets a non-authority signer write a parameter, and it

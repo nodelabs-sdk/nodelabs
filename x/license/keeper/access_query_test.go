@@ -39,7 +39,7 @@ func TestQueryActions(t *testing.T) {
 
 	res, err := q.Actions(f.Ctx, &types.QueryActionsRequest{})
 	require.NoError(t, err)
-	require.Equal(t, []string{types.ActionIssue, types.ActionRevoke, types.ActionCreateType}, res.Actions)
+	require.Equal(t, []string{types.ActionReleaseHold, types.ActionIssue, types.ActionRevoke, types.ActionCreateType}, res.Actions)
 	require.Equal(t, []string{types.ActionCreateType}, res.Unscoped)
 }
 

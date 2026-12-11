@@ -1,0 +1,88 @@
+syntax = "proto3";
+package distro.v2;
+
+import "access/v1/access.proto";
+import "cosmos_proto/cosmos.proto";
+import "distro/v2/challenge.proto";
+import "distro/v2/claim.proto";
+import "distro/v2/distribution.proto";
+import "distro/v2/params.proto";
+import "distro/v2/registry.proto";
+import "distro/v2/vote.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// GenesisState is the distro module's genesis state. The distribution types
+// and reward types are not in it: they come from the network's code (D-137),
+// and so does the coded configuration. Params, the trusted members, access
+// grants, emission settings, module totals, the sequences, each type's
+// state, algorithm versions, snapshots, distributions in every status with
+// their votes, tallies and round records, voting agents, the daily counts of
+// voting-agent changes, challenges with their supports, claim chunks and wallet
+// holds are imported and exported; vote_limit_raises must be empty until
+// the stage that owns it.
+message GenesisState {
+  // params are the module parameters, including the owner.
+  Params params = 1 [(gogoproto.nullable) = false];
+  // trusted_members are the trusted group's members (D-154): unique
+  // canonical account addresses.
+  repeated string trusted_members = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // grants are the module's access grants; scoped grants name a
+  // distribution type defined in code.
+  repeated access.v1.Grant grants = 3 [(gogoproto.nullable) = false];
+  // emission_settings are the emission settings.
+  EmissionSettings emission_settings = 4 [(gogoproto.nullable) = false];
+  // module_totals are the running totals.
+  ModuleTotals module_totals = 5 [(gogoproto.nullable) = false];
+  // type_states are the states of the types the module has seen. A type
+  // defined in code with no state here gets one at import.
+  repeated DistributionTypeState type_states = 6 [(gogoproto.nullable) = false];
+  // algorithm_versions are the registered algorithm versions.
+  repeated AlgorithmVersion algorithm_versions = 7 [(gogoproto.nullable) = false];
+  // snapshots are the snapshot records: an unbroken run of dates. A type
+  // whose first date has passed needs a snapshot for each of its dates; a
+  // genesis may carry them (D-135).
+  repeated Snapshot snapshots = 8 [(gogoproto.nullable) = false];
+  // distributions are every distribution.
+  repeated Distribution distributions = 9 [(gogoproto.nullable) = false];
+  // distribution_rounds are every round record.
+  repeated DistributionRound distribution_rounds = 10 [(gogoproto.nullable) = false];
+  // votes are the vote records.
+  repeated Vote votes = 11 [(gogoproto.nullable) = false];
+  // voted_roots are the roots voted for, with their summaries.
+  repeated VotedRoot voted_roots = 12 [(gogoproto.nullable) = false];
+  // root_tallies are the root tallies.
+  repeated RootTally root_tallies = 13 [(gogoproto.nullable) = false];
+  // tally_records are the latest tally of each round tallied.
+  repeated TallyRecord tally_records = 14 [(gogoproto.nullable) = false];
+  // vote_counters are the per-round vote counters.
+  repeated VoteCounter vote_counters = 15 [(gogoproto.nullable) = false];
+  // vote_limit_raises are the vote-limit raises.
+  repeated VoteLimitRaise vote_limit_raises = 16 [(gogoproto.nullable) = false];
+  // voting_agents are the voting agents, one record per agent (D-16).
+  repeated VotingAgent voting_agents = 17 [(gogoproto.nullable) = false];
+  // agent_change_counters are the operators' daily counts of authorize and
+  // revoke messages (D-142).
+  repeated AgentChangeCounter agent_change_counters = 18 [(gogoproto.nullable) = false];
+  // challenges are every challenge, in every status, in id order. Their
+  // index by distribution is not exported: import rebuilds it. The bonds of
+  // the OPEN and UNDER_REVIEW ones are in the module account's balance,
+  // which the bank module exports.
+  repeated Challenge challenges = 19 [(gogoproto.nullable) = false];
+  // challenge_supports are every support record.
+  repeated ChallengeSupport challenge_supports = 20 [(gogoproto.nullable) = false];
+  // challenge_seq is the last challenge id given out, 0 before the first:
+  // the next challenge is challenge_seq + 1. No challenge's id is above it.
+  uint64 challenge_seq = 21;
+  // wallet_holds are the wallets on hold, in key order (the wallet's
+  // bytes), one each, each stored under its own wallet.
+  repeated WalletHold wallet_holds = 22 [(gogoproto.nullable) = false];
+  // 23 held wallet_hold_history. No history of holds is stored: the hold and
+  // release events are the history.
+  reserved 23;
+  reserved "wallet_hold_history";
+  // claim_chunks are the claim chunks, in key order: those of FINALIZED
+  // dates and those of CLOSED dates the block step has not pruned yet.
+  repeated ClaimChunk claim_chunks = 24 [(gogoproto.nullable) = false];
+}

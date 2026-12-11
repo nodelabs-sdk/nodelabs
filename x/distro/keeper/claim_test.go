@@ -1,0 +1,199 @@
+package keeper_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"cosmossdk.io/collections"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// addr32 is a 32-byte account address.
+func addr32(label string) string {
+	b := make([]byte, 32)
+	copy(b, label)
+	b[31] = 1
+	return sdk.AccAddress(b).String()
+}
+
+// claimChain is a live chain from start whose network date date is voted
+// with tree specs, run hourly until it is FINALIZED. It returns the chain
+// and the tree.
+func claimChain(t *testing.T, start, date string, specs []leafSpec, ts ...types.DistributionType) (*liveChain, *rewardTree) {
+	t.Helper()
+	if len(ts) == 0 {
+		ts = lifecycleTypes(t, start)
+	}
+	lc := newLiveChainWith(t, start, 1, ts)
+	tr := newRewardTree(t, lc.Keeper.TypeDefinitions(), "network", date, specs)
+	lc.trees[date] = tr
+	finalizeOn(t, lc, date)
+	return lc, tr
+}
+
+// finalizeOn runs the chain hourly, from the first block after its last,
+// until date is FINALIZED, and returns the time of the block that finalized
+// it.
+func finalizeOn(t *testing.T, lc *liveChain, date string) time.Time {
+	t.Helper()
+	now := lc.Ctx.BlockTime()
+	if now.IsZero() || now.Before(types.StartOfDay(day(t, date)+1)) {
+		now = types.StartOfDay(day(t, date) + 1).Add(2 * time.Second)
+	} else {
+		now = now.Add(time.Hour)
+	}
+	for i := 0; i < 24*14; i++ {
+		lc.blockAt(t, now)
+		if lc.dist(t, date).Status == types.StatusFinalized {
+			return now
+		}
+		now = now.Add(time.Hour)
+	}
+	t.Fatalf("%s not finalized by %s", date, now)
+	return now
+}
+
+func (lc *liveChain) claim(t testing.TB, when string, m *types.MsgClaim) (*types.MsgClaimResponse, error) {
+	t.Helper()
+	return lc.ms.Claim(lc.tx(t, when), m)
+}
+
+func chunkOf(t testing.TB, lc *liveChain, typ, date string, chunk uint64) (types.ClaimChunk, bool) {
+	t.Helper()
+	c, err := lc.Keeper.ClaimChunks.Get(lc.Ctx, collections.Join3(typ, day(t, date), chunk))
+	if err != nil {
+		return c, false
+	}
+	return c, true
+}
+
+func claimStatus(t testing.TB, lc *liveChain, date string, idx ...uint64) []bool {
+	t.Helper()
+	res, err := queryServer(lc.Fixture).ClaimStatus(lc.Ctx, &types.QueryClaimStatusRequest{DistributionType: "network", Day: date, Indexes: idx})
+	require.NoError(t, err)
+	out := make([]bool, len(res.Claims))
+	for i, c := range res.Claims {
+		require.Equal(t, idx[i], c.Index)
+		out[i] = c.Claimed
+	}
+	return out
+}
+
+// "A normal day, end to end", through claims and closing. Network Nov 14
+// is approved at Nov 18 00:00:02 and finalized at Nov 21 00:00:04 (the
+// first block after its challenge period). Then recipients and a claim
+// service claim with proofs: each claim sets a bit and mints its amount;
+// the last leaf closes the date, with closed_height, closed_time and
+// distribution_closed; a later claim fails on status alone; the next
+// block prunes the date's chunks; queries, genesis and invariants hold at
+// every step, and the mint and supply add up.
+func TestScenarioNormalDayClaims(t *testing.T) {
+	alice, bob, service := sample.AccAddress(), sample.AccAddress(), sample.AccAddress()
+	carol := addr32("carol")
+	specs := []leafSpec{
+		{recipient: alice, rewardType: "network.node.trust", amount: tokens(t, "7.00000001")},
+		{recipient: bob, rewardType: "network.node.lite", amount: tokens(t, "3.5")},
+		{recipient: carol, rewardType: "network.node.lite", amount: tokens(t, "1.25")},
+		{recipient: bob, rewardType: "network.node.trust", amount: tokens(t, "0.00000001")},
+		{recipient: alice, rewardType: "network.node.lite", amount: tokens(t, "2")},
+	}
+	lc := newLiveChainWith(t, "2026-11-14", 1, lifecycleTypes(t, "2026-11-14"))
+	tr := newRewardTree(t, lc.Keeper.TypeDefinitions(), "network", "2026-11-14", specs)
+	lc.trees["2026-11-14"] = tr
+	lc.run(t, at(t, "2026-11-15T00:00:02Z"), at(t, "2026-11-21T00:00:00Z"), time.Hour, nil)
+	d := lc.dist(t, "2026-11-14")
+	require.Equal(t, types.StatusApproved, d.Status)
+	require.Equal(t, at(t, "2026-11-21T00:00:02Z"), d.ChallengePeriodEndTime)
+	// Not claimable before it is finalized.
+	_, err := lc.claim(t, "2026-11-20T23:59:59Z", tr.claim(alice, 0))
+	require.ErrorIs(t, err, types.ErrDistributionNotFinalized)
+	ctx := lc.blockAtString(t, "2026-11-21T00:00:04Z")
+	require.Len(t, eventsOf(ctx, types.EventTypeDistributionFinalized), 1)
+	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
+	require.Equal(t, []bool{false, false, false, false, false}, claimStatus(t, lc, "2026-11-14", 0, 1, 2, 3, 4))
+
+	// Alice claims her first leaf.
+	res, err := lc.claim(t, "2026-11-21T10:00:00Z", tr.claim(alice, 0))
+	require.NoError(t, err)
+	require.Equal(t, specs[0].amount, res.Amount)
+	require.Equal(t, specs[0].amount, balance(lc.Fixture, alice))
+	c, ok := chunkOf(t, lc, "network", "2026-11-14", 0)
+	require.True(t, ok)
+	want := make([]byte, 32)
+	want[0] = 0x01
+	require.Equal(t, want, c.Bits, "a chunk with only its first leaf claimed is 01 00 ... 00")
+	ev := eventsOf(lc.Ctx, types.EventTypeRewardClaimed)
+	require.Len(t, ev, 1)
+	require.Equal(t, "0", attr(t, ev[0], types.AttributeKeyIndex))
+	require.Equal(t, alice, attr(t, ev[0], types.AttributeKeyRecipient))
+	require.Equal(t, alice, attr(t, ev[0], types.AttributeKeyClaimer))
+	require.Equal(t, "network.node.trust", attr(t, ev[0], types.AttributeKeyRewardType))
+	require.Equal(t, specs[0].amount.String(), attr(t, ev[0], types.AttributeKeyAmount))
+	require.Equal(t, "2026-11-14", attr(t, ev[0], types.AttributeKeyDay))
+	lc.roundTrip(t)
+
+	// A claim service claims three leaves for others; each goes to its
+	// leaf's recipient, nothing to the service.
+	_, err = lc.claim(t, "2026-11-21T11:00:00Z", tr.claim(service, 3, 1, 2))
+	require.NoError(t, err)
+	require.True(t, balance(lc.Fixture, service).IsZero())
+	require.Equal(t, specs[1].amount.Add(specs[3].amount), balance(lc.Fixture, bob))
+	require.Equal(t, specs[2].amount, balance(lc.Fixture, carol))
+	require.Len(t, eventsOf(lc.Ctx, types.EventTypeRewardClaimed), 3)
+	require.Equal(t, []bool{true, true, true, true, false}, claimStatus(t, lc, "2026-11-14", 0, 1, 2, 3, 4))
+	d = lc.dist(t, "2026-11-14")
+	require.Equal(t, uint64(4), d.LeavesClaimed)
+	require.Equal(t, types.StatusFinalized, d.Status)
+	lc.roundTrip(t)
+
+	// The last leaf closes the date.
+	_, err = lc.claim(t, "2026-11-22T09:30:00Z", tr.claim(bob, 4))
+	require.NoError(t, err)
+	d = lc.dist(t, "2026-11-14")
+	require.Equal(t, types.StatusClosed, d.Status)
+	require.Equal(t, uint64(5), d.LeavesClaimed)
+	require.Equal(t, tr.total(), d.AmountClaimed)
+	require.Equal(t, lc.Ctx.BlockHeight(), d.ClosedHeight)
+	require.Equal(t, at(t, "2026-11-22T09:30:00Z"), d.ClosedTime)
+	closed := eventsOf(lc.Ctx, types.EventTypeDistributionClosed)
+	require.Len(t, closed, 1)
+	require.Equal(t, "5", attr(t, closed[0], types.AttributeKeyRewardCount))
+	require.Equal(t, tr.total().String(), attr(t, closed[0], types.AttributeKeyAmountClaimed))
+	require.Equal(t, uint32(1), lc.state(t).ClosedDaysToPrune)
+	require.Equal(t, specs[0].amount.Add(specs[4].amount), balance(lc.Fixture, alice))
+
+	// The mint adds up: minted_total, the bank's mint, and nothing left in
+	// the module account.
+	require.Equal(t, tr.total(), mintedTotal(t, lc.Fixture))
+	require.Equal(t, tr.total(), lc.Bank.Minted.AmountOf("atoken"))
+	require.True(t, lc.Bank.ModuleBalance().AmountOf("atoken").IsZero())
+	lc.roundTrip(t)
+
+	// Further claims fail on status alone.
+	_, err = lc.claim(t, "2026-11-22T09:31:00Z", tr.claim(bob, 4))
+	require.ErrorIs(t, err, types.ErrDistributionClosed)
+
+	// The next block prunes the chunks; the date still answers as claimed.
+	lc.noVotes = true
+	lc.blockAtString(t, "2026-11-22T10:00:00Z")
+	_, ok = chunkOf(t, lc, "network", "2026-11-14", 0)
+	require.False(t, ok, "pruned")
+	require.Zero(t, lc.state(t).ClosedDaysToPrune)
+	has, err := lc.Keeper.ClosedDaysToPrune.Has(lc.Ctx, collections.Join("network", day(t, "2026-11-14")))
+	require.NoError(t, err)
+	require.False(t, has)
+	require.Equal(t, []bool{true, true, true, true, true}, claimStatus(t, lc, "2026-11-14", 0, 1, 2, 3, 4))
+	_, err = lc.claim(t, "2026-11-22T10:01:00Z", tr.claim(bob, 4))
+	require.ErrorIs(t, err, types.ErrDistributionClosed)
+	lc.roundTrip(t)
+	// An idle block writes nothing.
+	r := storeReads(t, lc.Fixture, func() { lc.blockAtString(t, "2026-11-22T10:00:05Z") })
+	require.Zero(t, r.Writes)
+	require.Equal(t, tr.total(), mintedTotal(t, lc.Fixture))
+}

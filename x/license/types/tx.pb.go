@@ -144,6 +144,12 @@ type IssueLicenseEntry struct {
 	StartDate     string `protobuf:"bytes,3,opt,name=start_date,json=startDate,proto3" json:"start_date,omitempty"`
 	EndDate       string `protobuf:"bytes,4,opt,name=end_date,json=endDate,proto3" json:"end_date,omitempty"`
 	Count         uint64 `protobuf:"varint,5,opt,name=count,proto3" json:"count,omitempty"`
+	// hold puts the licenses of this entry on hold: they are recorded under the
+	// LicenseHold for (holder, license_type_id, the UTC day of the issuing
+	// block), which is created if absent and whose count rises by count. The
+	// entry fails if that hold has already been released. Without it the
+	// licenses are issued with no hold.
+	Hold bool `protobuf:"varint,6,opt,name=hold,proto3" json:"hold,omitempty"`
 }
 
 func (m *IssueLicenseEntry) Reset()         { *m = IssueLicenseEntry{} }
@@ -212,6 +218,13 @@ func (m *IssueLicenseEntry) GetCount() uint64 {
 		return m.Count
 	}
 	return 0
+}
+
+func (m *IssueLicenseEntry) GetHold() bool {
+	if m != nil {
+		return m.Hold
+	}
+	return false
 }
 
 // MsgIssueLicenses is the Msg/IssueLicenses request type.
@@ -314,6 +327,137 @@ func (m *MsgIssueLicensesResponse) GetIds() []uint64 {
 	return nil
 }
 
+// MsgReleaseLicenseHold is the Msg/ReleaseLicenseHold request type.
+type MsgReleaseLicenseHold struct {
+	// releaser is the signer and must hold the "hold.release" grant for
+	// license_type_id.
+	Releaser string `protobuf:"bytes,1,opt,name=releaser,proto3" json:"releaser,omitempty"`
+	// holder is the held licenses' holder, in canonical form.
+	Holder        string `protobuf:"bytes,2,opt,name=holder,proto3" json:"holder,omitempty"`
+	LicenseTypeId string `protobuf:"bytes,3,opt,name=license_type_id,json=licenseTypeId,proto3" json:"license_type_id,omitempty"`
+	// hold_date is the hold's date, the UTC day of the block that issued the
+	// held licenses, as YYYY-MM-DD.
+	HoldDate string `protobuf:"bytes,4,opt,name=hold_date,json=holdDate,proto3" json:"hold_date,omitempty"`
+	// expected_count is the hold's count the releaser reviewed, at least 1. The
+	// release fails unless the hold's stored count equals it, so licenses that
+	// joined the hold after the review are not released unseen.
+	ExpectedCount uint64 `protobuf:"varint,5,opt,name=expected_count,json=expectedCount,proto3" json:"expected_count,omitempty"`
+}
+
+func (m *MsgReleaseLicenseHold) Reset()         { *m = MsgReleaseLicenseHold{} }
+func (m *MsgReleaseLicenseHold) String() string { return proto.CompactTextString(m) }
+func (*MsgReleaseLicenseHold) ProtoMessage()    {}
+func (*MsgReleaseLicenseHold) Descriptor() ([]byte, []int) {
+	return fileDescriptor_a0e5374caad6ac35, []int{5}
+}
+func (m *MsgReleaseLicenseHold) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgReleaseLicenseHold) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgReleaseLicenseHold.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgReleaseLicenseHold) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgReleaseLicenseHold.Merge(m, src)
+}
+func (m *MsgReleaseLicenseHold) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgReleaseLicenseHold) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgReleaseLicenseHold.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgReleaseLicenseHold proto.InternalMessageInfo
+
+func (m *MsgReleaseLicenseHold) GetReleaser() string {
+	if m != nil {
+		return m.Releaser
+	}
+	return ""
+}
+
+func (m *MsgReleaseLicenseHold) GetHolder() string {
+	if m != nil {
+		return m.Holder
+	}
+	return ""
+}
+
+func (m *MsgReleaseLicenseHold) GetLicenseTypeId() string {
+	if m != nil {
+		return m.LicenseTypeId
+	}
+	return ""
+}
+
+func (m *MsgReleaseLicenseHold) GetHoldDate() string {
+	if m != nil {
+		return m.HoldDate
+	}
+	return ""
+}
+
+func (m *MsgReleaseLicenseHold) GetExpectedCount() uint64 {
+	if m != nil {
+		return m.ExpectedCount
+	}
+	return 0
+}
+
+// MsgReleaseLicenseHoldResponse is the Msg/ReleaseLicenseHold response type.
+type MsgReleaseLicenseHoldResponse struct {
+	// released_height is the block height recorded as the release height.
+	ReleasedHeight int64 `protobuf:"varint,1,opt,name=released_height,json=releasedHeight,proto3" json:"released_height,omitempty"`
+}
+
+func (m *MsgReleaseLicenseHoldResponse) Reset()         { *m = MsgReleaseLicenseHoldResponse{} }
+func (m *MsgReleaseLicenseHoldResponse) String() string { return proto.CompactTextString(m) }
+func (*MsgReleaseLicenseHoldResponse) ProtoMessage()    {}
+func (*MsgReleaseLicenseHoldResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_a0e5374caad6ac35, []int{6}
+}
+func (m *MsgReleaseLicenseHoldResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgReleaseLicenseHoldResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgReleaseLicenseHoldResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgReleaseLicenseHoldResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgReleaseLicenseHoldResponse.Merge(m, src)
+}
+func (m *MsgReleaseLicenseHoldResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgReleaseLicenseHoldResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgReleaseLicenseHoldResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgReleaseLicenseHoldResponse proto.InternalMessageInfo
+
+func (m *MsgReleaseLicenseHoldResponse) GetReleasedHeight() int64 {
+	if m != nil {
+		return m.ReleasedHeight
+	}
+	return 0
+}
+
 // MsgRevokeLicenses is the Msg/RevokeLicenses request type.
 type MsgRevokeLicenses struct {
 	Revoker       string `protobuf:"bytes,1,opt,name=revoker,proto3" json:"revoker,omitempty"`
@@ -327,7 +471,7 @@ func (m *MsgRevokeLicenses) Reset()         { *m = MsgRevokeLicenses{} }
 func (m *MsgRevokeLicenses) String() string { return proto.CompactTextString(m) }
 func (*MsgRevokeLicenses) ProtoMessage()    {}
 func (*MsgRevokeLicenses) Descriptor() ([]byte, []int) {
-	return fileDescriptor_a0e5374caad6ac35, []int{5}
+	return fileDescriptor_a0e5374caad6ac35, []int{7}
 }
 func (m *MsgRevokeLicenses) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -388,7 +532,7 @@ func (m *MsgRevokeLicensesResponse) Reset()         { *m = MsgRevokeLicensesResp
 func (m *MsgRevokeLicensesResponse) String() string { return proto.CompactTextString(m) }
 func (*MsgRevokeLicensesResponse) ProtoMessage()    {}
 func (*MsgRevokeLicensesResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_a0e5374caad6ac35, []int{6}
+	return fileDescriptor_a0e5374caad6ac35, []int{8}
 }
 func (m *MsgRevokeLicensesResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -436,7 +580,7 @@ func (m *MsgUpdateLicenseType) Reset()         { *m = MsgUpdateLicenseType{} }
 func (m *MsgUpdateLicenseType) String() string { return proto.CompactTextString(m) }
 func (*MsgUpdateLicenseType) ProtoMessage()    {}
 func (*MsgUpdateLicenseType) Descriptor() ([]byte, []int) {
-	return fileDescriptor_a0e5374caad6ac35, []int{7}
+	return fileDescriptor_a0e5374caad6ac35, []int{9}
 }
 func (m *MsgUpdateLicenseType) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -494,7 +638,7 @@ func (m *MsgUpdateLicenseTypeResponse) Reset()         { *m = MsgUpdateLicenseTy
 func (m *MsgUpdateLicenseTypeResponse) String() string { return proto.CompactTextString(m) }
 func (*MsgUpdateLicenseTypeResponse) ProtoMessage()    {}
 func (*MsgUpdateLicenseTypeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_a0e5374caad6ac35, []int{8}
+	return fileDescriptor_a0e5374caad6ac35, []int{10}
 }
 func (m *MsgUpdateLicenseTypeResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -536,7 +680,7 @@ func (m *MsgUpdateParams) Reset()         { *m = MsgUpdateParams{} }
 func (m *MsgUpdateParams) String() string { return proto.CompactTextString(m) }
 func (*MsgUpdateParams) ProtoMessage()    {}
 func (*MsgUpdateParams) Descriptor() ([]byte, []int) {
-	return fileDescriptor_a0e5374caad6ac35, []int{9}
+	return fileDescriptor_a0e5374caad6ac35, []int{11}
 }
 func (m *MsgUpdateParams) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -587,7 +731,7 @@ func (m *MsgUpdateParamsResponse) Reset()         { *m = MsgUpdateParamsResponse
 func (m *MsgUpdateParamsResponse) String() string { return proto.CompactTextString(m) }
 func (*MsgUpdateParamsResponse) ProtoMessage()    {}
 func (*MsgUpdateParamsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_a0e5374caad6ac35, []int{10}
+	return fileDescriptor_a0e5374caad6ac35, []int{12}
 }
 func (m *MsgUpdateParamsResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -616,6 +760,99 @@ func (m *MsgUpdateParamsResponse) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_MsgUpdateParamsResponse proto.InternalMessageInfo
 
+// MsgUpdateVoteSettings is the Msg/UpdateVoteSettings request type.
+type MsgUpdateVoteSettings struct {
+	// authority is the address that controls the module (defaults to x/gov).
+	Authority string `protobuf:"bytes,1,opt,name=authority,proto3" json:"authority,omitempty"`
+	// vote_settings replace the stored ones in full: weights for license types
+	// not listed drop to 0.
+	VoteSettings VoteSettings `protobuf:"bytes,2,opt,name=vote_settings,json=voteSettings,proto3" json:"vote_settings"`
+}
+
+func (m *MsgUpdateVoteSettings) Reset()         { *m = MsgUpdateVoteSettings{} }
+func (m *MsgUpdateVoteSettings) String() string { return proto.CompactTextString(m) }
+func (*MsgUpdateVoteSettings) ProtoMessage()    {}
+func (*MsgUpdateVoteSettings) Descriptor() ([]byte, []int) {
+	return fileDescriptor_a0e5374caad6ac35, []int{13}
+}
+func (m *MsgUpdateVoteSettings) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgUpdateVoteSettings) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgUpdateVoteSettings.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgUpdateVoteSettings) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgUpdateVoteSettings.Merge(m, src)
+}
+func (m *MsgUpdateVoteSettings) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgUpdateVoteSettings) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgUpdateVoteSettings.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgUpdateVoteSettings proto.InternalMessageInfo
+
+func (m *MsgUpdateVoteSettings) GetAuthority() string {
+	if m != nil {
+		return m.Authority
+	}
+	return ""
+}
+
+func (m *MsgUpdateVoteSettings) GetVoteSettings() VoteSettings {
+	if m != nil {
+		return m.VoteSettings
+	}
+	return VoteSettings{}
+}
+
+// MsgUpdateVoteSettingsResponse is the Msg/UpdateVoteSettings response type.
+type MsgUpdateVoteSettingsResponse struct {
+}
+
+func (m *MsgUpdateVoteSettingsResponse) Reset()         { *m = MsgUpdateVoteSettingsResponse{} }
+func (m *MsgUpdateVoteSettingsResponse) String() string { return proto.CompactTextString(m) }
+func (*MsgUpdateVoteSettingsResponse) ProtoMessage()    {}
+func (*MsgUpdateVoteSettingsResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_a0e5374caad6ac35, []int{14}
+}
+func (m *MsgUpdateVoteSettingsResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgUpdateVoteSettingsResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgUpdateVoteSettingsResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgUpdateVoteSettingsResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgUpdateVoteSettingsResponse.Merge(m, src)
+}
+func (m *MsgUpdateVoteSettingsResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgUpdateVoteSettingsResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgUpdateVoteSettingsResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgUpdateVoteSettingsResponse proto.InternalMessageInfo
+
 // MsgTransferOwnership is the Msg/TransferOwnership request type. It is the
 // only message that lets a non-authority signer write a parameter, and it
 // writes just the one: the rest of the parameter set is read back and
@@ -631,7 +868,7 @@ func (m *MsgTransferOwnership) Reset()         { *m = MsgTransferOwnership{} }
 func (m *MsgTransferOwnership) String() string { return proto.CompactTextString(m) }
 func (*MsgTransferOwnership) ProtoMessage()    {}
 func (*MsgTransferOwnership) Descriptor() ([]byte, []int) {
-	return fileDescriptor_a0e5374caad6ac35, []int{11}
+	return fileDescriptor_a0e5374caad6ac35, []int{15}
 }
 func (m *MsgTransferOwnership) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -682,7 +919,7 @@ func (m *MsgTransferOwnershipResponse) Reset()         { *m = MsgTransferOwnersh
 func (m *MsgTransferOwnershipResponse) String() string { return proto.CompactTextString(m) }
 func (*MsgTransferOwnershipResponse) ProtoMessage()    {}
 func (*MsgTransferOwnershipResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_a0e5374caad6ac35, []int{12}
+	return fileDescriptor_a0e5374caad6ac35, []int{16}
 }
 func (m *MsgTransferOwnershipResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -727,7 +964,7 @@ func (m *MsgGrantAccess) Reset()         { *m = MsgGrantAccess{} }
 func (m *MsgGrantAccess) String() string { return proto.CompactTextString(m) }
 func (*MsgGrantAccess) ProtoMessage()    {}
 func (*MsgGrantAccess) Descriptor() ([]byte, []int) {
-	return fileDescriptor_a0e5374caad6ac35, []int{13}
+	return fileDescriptor_a0e5374caad6ac35, []int{17}
 }
 func (m *MsgGrantAccess) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -785,7 +1022,7 @@ func (m *MsgGrantAccessResponse) Reset()         { *m = MsgGrantAccessResponse{}
 func (m *MsgGrantAccessResponse) String() string { return proto.CompactTextString(m) }
 func (*MsgGrantAccessResponse) ProtoMessage()    {}
 func (*MsgGrantAccessResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_a0e5374caad6ac35, []int{14}
+	return fileDescriptor_a0e5374caad6ac35, []int{18}
 }
 func (m *MsgGrantAccessResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -829,7 +1066,7 @@ func (m *MsgRevokeAccess) Reset()         { *m = MsgRevokeAccess{} }
 func (m *MsgRevokeAccess) String() string { return proto.CompactTextString(m) }
 func (*MsgRevokeAccess) ProtoMessage()    {}
 func (*MsgRevokeAccess) Descriptor() ([]byte, []int) {
-	return fileDescriptor_a0e5374caad6ac35, []int{15}
+	return fileDescriptor_a0e5374caad6ac35, []int{19}
 }
 func (m *MsgRevokeAccess) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -887,7 +1124,7 @@ func (m *MsgRevokeAccessResponse) Reset()         { *m = MsgRevokeAccessResponse
 func (m *MsgRevokeAccessResponse) String() string { return proto.CompactTextString(m) }
 func (*MsgRevokeAccessResponse) ProtoMessage()    {}
 func (*MsgRevokeAccessResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_a0e5374caad6ac35, []int{16}
+	return fileDescriptor_a0e5374caad6ac35, []int{20}
 }
 func (m *MsgRevokeAccessResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -922,12 +1159,16 @@ func init() {
 	proto.RegisterType((*IssueLicenseEntry)(nil), "license.v1.IssueLicenseEntry")
 	proto.RegisterType((*MsgIssueLicenses)(nil), "license.v1.MsgIssueLicenses")
 	proto.RegisterType((*MsgIssueLicensesResponse)(nil), "license.v1.MsgIssueLicensesResponse")
+	proto.RegisterType((*MsgReleaseLicenseHold)(nil), "license.v1.MsgReleaseLicenseHold")
+	proto.RegisterType((*MsgReleaseLicenseHoldResponse)(nil), "license.v1.MsgReleaseLicenseHoldResponse")
 	proto.RegisterType((*MsgRevokeLicenses)(nil), "license.v1.MsgRevokeLicenses")
 	proto.RegisterType((*MsgRevokeLicensesResponse)(nil), "license.v1.MsgRevokeLicensesResponse")
 	proto.RegisterType((*MsgUpdateLicenseType)(nil), "license.v1.MsgUpdateLicenseType")
 	proto.RegisterType((*MsgUpdateLicenseTypeResponse)(nil), "license.v1.MsgUpdateLicenseTypeResponse")
 	proto.RegisterType((*MsgUpdateParams)(nil), "license.v1.MsgUpdateParams")
 	proto.RegisterType((*MsgUpdateParamsResponse)(nil), "license.v1.MsgUpdateParamsResponse")
+	proto.RegisterType((*MsgUpdateVoteSettings)(nil), "license.v1.MsgUpdateVoteSettings")
+	proto.RegisterType((*MsgUpdateVoteSettingsResponse)(nil), "license.v1.MsgUpdateVoteSettingsResponse")
 	proto.RegisterType((*MsgTransferOwnership)(nil), "license.v1.MsgTransferOwnership")
 	proto.RegisterType((*MsgTransferOwnershipResponse)(nil), "license.v1.MsgTransferOwnershipResponse")
 	proto.RegisterType((*MsgGrantAccess)(nil), "license.v1.MsgGrantAccess")
@@ -939,81 +1180,96 @@ func init() {
 func init() { proto.RegisterFile("license/v1/tx.proto", fileDescriptor_a0e5374caad6ac35) }
 
 var fileDescriptor_a0e5374caad6ac35 = []byte{
-	// 1178 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xbc, 0x57, 0xcf, 0x4f, 0xe3, 0x46,
-	0x14, 0xc6, 0x09, 0x10, 0x32, 0x14, 0x76, 0x71, 0x29, 0x98, 0x2c, 0x84, 0xac, 0xa1, 0x4b, 0x8a,
-	0x88, 0x0d, 0x41, 0xa0, 0x2a, 0x52, 0x0f, 0xd0, 0x56, 0x15, 0x55, 0xd1, 0x56, 0x66, 0x7b, 0xe9,
-	0x25, 0x32, 0xf1, 0xd4, 0x58, 0x24, 0x1e, 0xcb, 0x33, 0x01, 0xa2, 0x1e, 0x5a, 0x6d, 0x0f, 0x95,
-	0xda, 0x4b, 0xa5, 0xed, 0x1f, 0xd1, 0x23, 0x07, 0xaa, 0xf6, 0xd2, 0x73, 0xf7, 0xb8, 0xda, 0x5e,
-	0xaa, 0x4a, 0xdd, 0xae, 0xa0, 0x12, 0xff, 0x46, 0x35, 0x3f, 0xec, 0xc4, 0xb1, 0x71, 0xd8, 0x1e,
-	0xf6, 0x82, 0xec, 0xf7, 0x9e, 0xdf, 0x7c, 0xdf, 0xfb, 0xde, 0xbc, 0x47, 0xc0, 0x9b, 0x4d, 0xa7,
-	0x01, 0x5d, 0x0c, 0xf5, 0x93, 0x0d, 0x9d, 0x9c, 0x69, 0x9e, 0x8f, 0x08, 0x92, 0x81, 0x30, 0x6a,
-	0x27, 0x1b, 0x85, 0x19, 0xb3, 0xd1, 0x80, 0x18, 0x53, 0x3f, 0x7f, 0xe2, 0x31, 0x85, 0x29, 0xb3,
-	0xe5, 0xb8, 0x48, 0x67, 0x7f, 0x85, 0x69, 0xb6, 0x81, 0x70, 0x0b, 0x61, 0xbd, 0x85, 0x6d, 0x1a,
-	0xde, 0xc2, 0xb6, 0x70, 0xcc, 0x71, 0x47, 0x9d, 0xbd, 0xe9, 0xfc, 0x45, 0xb8, 0xa6, 0x6d, 0x64,
-	0x23, 0x6e, 0xa7, 0x4f, 0xc2, 0x3a, 0x6f, 0x23, 0x64, 0x37, 0xa1, 0x6e, 0x7a, 0x8e, 0x6e, 0xba,
-	0x2e, 0x22, 0x26, 0x71, 0x90, 0x1b, 0x7c, 0xa3, 0xf4, 0x60, 0x0e, 0x90, 0x32, 0x8f, 0xfa, 0x7d,
-	0x06, 0x4c, 0xef, 0x63, 0xfb, 0x7d, 0x1f, 0x9a, 0x04, 0x7e, 0xc2, 0x5d, 0x8f, 0x3a, 0x1e, 0x94,
-	0xab, 0x20, 0xd7, 0xa0, 0x46, 0xe4, 0x2b, 0x52, 0x49, 0x2a, 0xe7, 0x77, 0x95, 0xe7, 0x17, 0x95,
-	0x69, 0x81, 0x64, 0xc7, 0xb2, 0x7c, 0x88, 0xf1, 0x01, 0xf1, 0x1d, 0xd7, 0x36, 0x82, 0x40, 0x79,
-	0x12, 0x64, 0x1c, 0x4b, 0xc9, 0xd0, 0x70, 0x23, 0xe3, 0x58, 0xf2, 0x32, 0x98, 0x20, 0xbe, 0xe9,
-	0xe2, 0x2f, 0xa0, 0xef, 0x9b, 0x87, 0x4d, 0xa8, 0x64, 0x4b, 0x52, 0x79, 0xcc, 0x88, 0x1a, 0xe5,
-	0x87, 0x00, 0xb4, 0xcc, 0xb3, 0x3a, 0x6e, 0x7b, 0x5e, 0xb3, 0xa3, 0x0c, 0xb3, 0xc3, 0xd6, 0x9f,
-	0xbe, 0x58, 0x1c, 0xfa, 0xeb, 0xc5, 0xe2, 0x5b, 0xfc, 0x40, 0x6c, 0x1d, 0x6b, 0x0e, 0xd2, 0x5b,
-	0x26, 0x39, 0xd2, 0xf6, 0x5c, 0xf2, 0xfc, 0xa2, 0x02, 0x04, 0x92, 0x3d, 0x97, 0xfc, 0x74, 0x7d,
-	0xbe, 0x2a, 0x19, 0xf9, 0x96, 0x79, 0x76, 0xc0, 0x52, 0xd4, 0xde, 0x7d, 0x7c, 0x7d, 0xbe, 0x1a,
-	0x80, 0xfa, 0xee, 0xfa, 0x7c, 0x75, 0xc5, 0x45, 0x16, 0x6c, 0x9a, 0x87, 0x58, 0x3f, 0x0b, 0xe8,
-	0xeb, 0x49, 0xa4, 0xd5, 0x22, 0x98, 0x4f, 0xb2, 0x1b, 0x10, 0x7b, 0xc8, 0xc5, 0x50, 0xfd, 0x4d,
-	0x02, 0x53, 0x7b, 0x18, 0xb7, 0x03, 0xe7, 0x87, 0x2e, 0xf1, 0x3b, 0xf2, 0x03, 0x70, 0x47, 0x64,
-	0xad, 0x93, 0x8e, 0x07, 0xeb, 0x8e, 0xc5, 0x4b, 0x66, 0x4c, 0x34, 0xbb, 0x39, 0xf6, 0x2c, 0x79,
-	0x1d, 0x8c, 0x1e, 0xa1, 0xa6, 0x05, 0x7d, 0x5e, 0xa2, 0x94, 0x8a, 0x8a, 0x38, 0x79, 0x01, 0x00,
-	0x4c, 0x4c, 0x9f, 0xd4, 0x2d, 0x93, 0xf0, 0xea, 0xe5, 0x8d, 0x3c, 0xb3, 0x7c, 0x60, 0x12, 0x28,
-	0xcf, 0x81, 0x31, 0xe8, 0x5a, 0xdc, 0xc9, 0xea, 0x66, 0xe4, 0xa0, 0x6b, 0x31, 0xd7, 0x34, 0x18,
-	0x69, 0xa0, 0xb6, 0x4b, 0x94, 0x91, 0x92, 0x54, 0x1e, 0x36, 0xf8, 0x8b, 0xfa, 0xab, 0x04, 0xee,
-	0xee, 0x63, 0xbb, 0x97, 0x02, 0xa6, 0xb0, 0x1c, 0x6a, 0x18, 0x2c, 0xb4, 0x88, 0x93, 0xdf, 0x03,
-	0x39, 0xe8, 0x12, 0xdf, 0x81, 0x58, 0xc9, 0x94, 0xb2, 0xe5, 0xf1, 0xea, 0x82, 0xd6, 0xed, 0x7f,
-	0x2d, 0x56, 0xa0, 0xdd, 0x61, 0xaa, 0xa6, 0x11, 0x7c, 0x53, 0xdb, 0xa4, 0xfa, 0x88, 0x5c, 0x54,
-	0x9e, 0xa5, 0x64, 0x79, 0x22, 0x28, 0xd5, 0x35, 0xa0, 0xf4, 0xdb, 0x02, 0x59, 0xe4, 0xbb, 0x20,
-	0xeb, 0x58, 0x58, 0x91, 0x4a, 0xd9, 0xf2, 0xb0, 0x41, 0x1f, 0xd5, 0xdf, 0x25, 0x30, 0xb5, 0x8f,
-	0x6d, 0x03, 0x9e, 0xa0, 0xe3, 0x2e, 0xd3, 0x2a, 0xc8, 0xf9, 0xcc, 0x72, 0x8b, 0x9e, 0x16, 0x81,
-	0x49, 0xe2, 0x66, 0x92, 0xc4, 0x5d, 0x04, 0xe3, 0x41, 0x1c, 0xc5, 0x92, 0x65, 0x58, 0x82, 0xb1,
-	0xb0, 0x67, 0xe1, 0xda, 0x16, 0xeb, 0x4a, 0x91, 0x96, 0xd2, 0x5e, 0x4e, 0xa6, 0x1d, 0xc5, 0xac,
-	0x56, 0xc0, 0x5c, 0xcc, 0x98, 0x42, 0xfc, 0x42, 0x62, 0xf7, 0xf9, 0x33, 0xcf, 0xea, 0xbb, 0xcf,
-	0x1a, 0x18, 0x41, 0xa7, 0xee, 0x2d, 0x98, 0xf3, 0xb0, 0xff, 0x77, 0x97, 0x6b, 0xdb, 0x94, 0x24,
-	0xcf, 0x90, 0x72, 0xf1, 0x62, 0xe8, 0xc4, 0xc5, 0x8b, 0xd9, 0xc3, 0x8b, 0xf7, 0x8b, 0x04, 0xee,
-	0x84, 0x01, 0x9f, 0x9a, 0xbe, 0xd9, 0xc2, 0xf2, 0x36, 0xc8, 0x9b, 0x6d, 0x72, 0x84, 0x7c, 0x87,
-	0x74, 0x06, 0xb2, 0xea, 0x86, 0xca, 0x5b, 0x60, 0xd4, 0x63, 0x19, 0x18, 0xbb, 0xf1, 0xaa, 0xdc,
-	0xdb, 0xbc, 0x3c, 0xf7, 0x6e, 0x9e, 0x76, 0x2c, 0x1f, 0x2c, 0x22, 0x98, 0xeb, 0xd7, 0x4d, 0x43,
-	0xe9, 0xa9, 0x69, 0xf4, 0x78, 0x26, 0x75, 0x0e, 0xcc, 0xf6, 0x99, 0x42, 0x52, 0x3f, 0x73, 0xad,
-	0x1e, 0x89, 0x0a, 0x3e, 0xa4, 0x55, 0xc3, 0x47, 0x8e, 0xf7, 0xca, 0x5a, 0x6d, 0x81, 0xbc, 0x0b,
-	0x4f, 0xeb, 0xfc, 0x9b, 0x41, 0xb3, 0x65, 0xcc, 0x85, 0xa7, 0xec, 0xa8, 0x5b, 0x8a, 0x15, 0x83,
-	0x27, 0xc4, 0x8a, 0xd9, 0x43, 0x5e, 0x7f, 0x4b, 0x60, 0x72, 0x1f, 0xdb, 0x1f, 0xf9, 0xa6, 0x4b,
-	0x76, 0xd8, 0x06, 0x7c, 0x65, 0x46, 0x55, 0x90, 0xb3, 0xe9, 0xe7, 0x10, 0x0e, 0xe4, 0x13, 0x04,
-	0x52, 0x5d, 0xd9, 0x23, 0xbf, 0x7c, 0xe3, 0xd5, 0x59, 0x4d, 0xac, 0xdf, 0x93, 0x0d, 0x6d, 0xa7,
-	0x41, 0xd7, 0xe1, 0x41, 0x03, 0x79, 0x10, 0x8b, 0x71, 0x24, 0x82, 0x6b, 0xeb, 0xd1, 0x2a, 0xdc,
-	0x4f, 0xae, 0x42, 0x0f, 0x19, 0x55, 0x01, 0x33, 0x51, 0x4b, 0xc8, 0xfc, 0x25, 0x6f, 0x53, 0x7e,
-	0x5b, 0x5f, 0x23, 0xf5, 0x6d, 0x90, 0x33, 0x19, 0xc3, 0x80, 0xfb, 0x4c, 0x32, 0xf7, 0x60, 0x12,
-	0x8b, 0xe0, 0xda, 0x46, 0x94, 0xbb, 0x9a, 0x36, 0x91, 0x04, 0x79, 0xde, 0xcf, 0xbd, 0xa6, 0x80,
-	0x7d, 0xf5, 0x9f, 0x31, 0x90, 0xdd, 0xc7, 0xb6, 0xfc, 0xa3, 0x04, 0xa6, 0xe2, 0xff, 0x50, 0x94,
-	0x7a, 0xaf, 0x59, 0xd2, 0x96, 0x2d, 0x94, 0x07, 0x45, 0x84, 0x75, 0xde, 0x7c, 0xfc, 0xc7, 0xbf,
-	0x4f, 0x32, 0x95, 0x9a, 0xb4, 0xaa, 0x96, 0xf5, 0x10, 0x74, 0x00, 0x99, 0x9c, 0xe9, 0x6c, 0xf9,
-	0xc3, 0x7a, 0xef, 0xe4, 0x96, 0xbf, 0x91, 0xc0, 0x44, 0x74, 0xf3, 0xcd, 0xf7, 0x1d, 0x18, 0xf1,
-	0x16, 0x96, 0xd3, 0xbc, 0x21, 0x14, 0x8d, 0x41, 0x29, 0x53, 0x28, 0x4b, 0x89, 0x50, 0xd8, 0x9e,
-	0x0b, 0x90, 0x60, 0xf9, 0x5b, 0x09, 0x4c, 0xf6, 0xad, 0xa5, 0x85, 0xbe, 0x83, 0xa2, 0xee, 0xc2,
-	0xdb, 0xa9, 0xee, 0x10, 0x88, 0xce, 0x80, 0xbc, 0x43, 0x81, 0x2c, 0x27, 0x02, 0xe1, 0xab, 0xa7,
-	0x8b, 0x84, 0xca, 0x14, 0xdf, 0x13, 0xfd, 0x32, 0xc5, 0x22, 0x62, 0x32, 0xdd, 0x3c, 0xb5, 0x07,
-	0xca, 0xd4, 0x66, 0x9f, 0x46, 0x65, 0xfa, 0x0a, 0xbc, 0x11, 0x19, 0xf3, 0xf7, 0x12, 0x8f, 0xe3,
-	0xce, 0xc2, 0x52, 0x8a, 0x33, 0x84, 0x51, 0x61, 0x30, 0x56, 0x28, 0x0c, 0x35, 0x0d, 0x06, 0x1f,
-	0xf4, 0xf2, 0x13, 0x09, 0x4c, 0xc5, 0x67, 0x72, 0x7f, 0x5d, 0x62, 0x11, 0xb1, 0xba, 0xdc, 0x3c,
-	0x20, 0xab, 0x0c, 0xd0, 0x1a, 0x05, 0xb4, 0x92, 0x08, 0x28, 0x58, 0xaa, 0x7c, 0xa4, 0xb3, 0xf3,
-	0xbf, 0x04, 0xe3, 0xbd, 0x03, 0xb5, 0xd0, 0x77, 0x58, 0x8f, 0xaf, 0xa0, 0xde, 0xec, 0x0b, 0x21,
-	0xac, 0x31, 0x08, 0x0f, 0x28, 0x84, 0xfb, 0x89, 0x10, 0xd8, 0x68, 0xa9, 0xf3, 0x29, 0x42, 0x35,
-	0x89, 0xcc, 0xb4, 0x7b, 0x89, 0x2d, 0x29, 0x8e, 0x5f, 0x4a, 0x71, 0xde, 0x5e, 0x13, 0xd1, 0xad,
-	0x1c, 0x40, 0x61, 0xe4, 0x6b, 0xba, 0x8b, 0x77, 0x3f, 0x7e, 0x7a, 0x59, 0x94, 0x9e, 0x5d, 0x16,
-	0xa5, 0x97, 0x97, 0x45, 0xe9, 0x87, 0xab, 0xe2, 0xd0, 0xb3, 0xab, 0xe2, 0xd0, 0x9f, 0x57, 0xc5,
-	0xa1, 0xcf, 0xd7, 0x6d, 0x87, 0x1c, 0xb5, 0x0f, 0xb5, 0x06, 0x6a, 0x85, 0xe9, 0x2a, 0xd8, 0x3a,
-	0xd6, 0x13, 0x46, 0x1a, 0x6d, 0x33, 0x7c, 0x38, 0xca, 0x7e, 0x00, 0x6d, 0xfe, 0x17, 0x00, 0x00,
-	0xff, 0xff, 0x54, 0xbf, 0xe2, 0x61, 0xd0, 0x0d, 0x00, 0x00,
+	// 1420 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xbc, 0x58, 0x4f, 0x6f, 0xdc, 0x54,
+	0x10, 0x8f, 0x77, 0xf3, 0x6f, 0x27, 0x4d, 0xda, 0x98, 0xb4, 0x75, 0xb6, 0xcd, 0x26, 0x71, 0xd2,
+	0x66, 0x1b, 0x35, 0x76, 0xb2, 0xfd, 0x23, 0xb4, 0x88, 0x43, 0x53, 0x10, 0x09, 0x22, 0x2a, 0x72,
+	0x0a, 0x07, 0x2e, 0x2b, 0x67, 0xfd, 0xf0, 0x5a, 0xdd, 0xf5, 0xb3, 0xfc, 0x5e, 0xd2, 0x44, 0x1c,
+	0x40, 0xe5, 0x80, 0x04, 0x17, 0xa4, 0x82, 0xc4, 0x37, 0x80, 0x63, 0x0f, 0x45, 0xf0, 0x0d, 0xe8,
+	0xb1, 0x14, 0x09, 0x21, 0x24, 0xaa, 0xaa, 0x45, 0xea, 0xd7, 0x40, 0xef, 0x8f, 0x1d, 0xef, 0xda,
+	0xf1, 0xa6, 0x3d, 0x70, 0x89, 0xbc, 0x33, 0xf3, 0xe6, 0xfd, 0x7e, 0x33, 0xf3, 0x66, 0x46, 0x81,
+	0x37, 0xda, 0x5e, 0x13, 0xf9, 0x04, 0x99, 0x7b, 0x6b, 0x26, 0xdd, 0x37, 0x82, 0x10, 0x53, 0xac,
+	0x82, 0x14, 0x1a, 0x7b, 0x6b, 0xe5, 0x33, 0x76, 0xb3, 0x89, 0x08, 0x61, 0x7a, 0xf1, 0x25, 0x6c,
+	0xca, 0x93, 0x76, 0xc7, 0xf3, 0xb1, 0xc9, 0xff, 0x4a, 0xd1, 0xd9, 0x26, 0x26, 0x1d, 0x4c, 0xcc,
+	0x0e, 0x71, 0x99, 0x79, 0x87, 0xb8, 0x52, 0x31, 0x2d, 0x14, 0x0d, 0xfe, 0xcb, 0x14, 0x3f, 0xa4,
+	0x6a, 0xca, 0xc5, 0x2e, 0x16, 0x72, 0xf6, 0x25, 0xa5, 0xe7, 0x5d, 0x8c, 0xdd, 0x36, 0x32, 0xed,
+	0xc0, 0x33, 0x6d, 0xdf, 0xc7, 0xd4, 0xa6, 0x1e, 0xf6, 0xa3, 0x33, 0x5a, 0x02, 0x73, 0x84, 0x54,
+	0x68, 0x4e, 0x27, 0x34, 0x7b, 0x98, 0x4a, 0xb1, 0xfe, 0x4d, 0x01, 0xa6, 0xb6, 0x88, 0x7b, 0x33,
+	0x44, 0x36, 0x45, 0x1f, 0x08, 0x93, 0xdb, 0x07, 0x01, 0x52, 0x6b, 0x30, 0xd2, 0x64, 0x42, 0x1c,
+	0x6a, 0xca, 0x9c, 0x52, 0x2d, 0xad, 0x6b, 0x4f, 0x1e, 0xae, 0x4c, 0x49, 0x80, 0x37, 0x1c, 0x27,
+	0x44, 0x84, 0x6c, 0xd3, 0xd0, 0xf3, 0x5d, 0x2b, 0x32, 0x54, 0x27, 0xa0, 0xe0, 0x39, 0x5a, 0x81,
+	0x99, 0x5b, 0x05, 0xcf, 0x51, 0x17, 0x61, 0x9c, 0x86, 0xb6, 0x4f, 0x3e, 0x45, 0x61, 0x68, 0xef,
+	0xb4, 0x91, 0x56, 0x9c, 0x53, 0xaa, 0xa3, 0x56, 0xb7, 0x50, 0xbd, 0x05, 0xd0, 0xb1, 0xf7, 0x1b,
+	0x64, 0x37, 0x08, 0xda, 0x07, 0xda, 0x20, 0xbf, 0x6c, 0xf5, 0xd1, 0xd3, 0xd9, 0x81, 0xbf, 0x9f,
+	0xce, 0x9e, 0x16, 0x17, 0x12, 0xe7, 0x8e, 0xe1, 0x61, 0xb3, 0x63, 0xd3, 0x96, 0xb1, 0xe9, 0xd3,
+	0x27, 0x0f, 0x57, 0x40, 0x22, 0xd9, 0xf4, 0xe9, 0x4f, 0x2f, 0x1f, 0x2c, 0x2b, 0x56, 0xa9, 0x63,
+	0xef, 0x6f, 0x73, 0x17, 0xf5, 0x37, 0xef, 0xbd, 0x7c, 0xb0, 0x1c, 0x81, 0xfa, 0xfa, 0xe5, 0x83,
+	0xe5, 0x25, 0x1f, 0x3b, 0xa8, 0x6d, 0xef, 0x10, 0x73, 0x3f, 0x8a, 0x8a, 0x99, 0x45, 0x5a, 0xaf,
+	0xc0, 0xf9, 0x2c, 0xb9, 0x85, 0x48, 0x80, 0x7d, 0x82, 0xf4, 0xdf, 0x15, 0x98, 0xdc, 0x24, 0x64,
+	0x37, 0x52, 0xbe, 0xeb, 0xd3, 0xf0, 0x40, 0xbd, 0x08, 0x27, 0xa5, 0xd7, 0x06, 0x3d, 0x08, 0x50,
+	0xc3, 0x73, 0x44, 0xc8, 0xac, 0xf1, 0xf6, 0xa1, 0x8f, 0x4d, 0x47, 0x5d, 0x85, 0xe1, 0x16, 0x6e,
+	0x3b, 0x28, 0x14, 0x21, 0xca, 0x89, 0xa8, 0xb4, 0x53, 0x67, 0x00, 0x08, 0xb5, 0x43, 0xda, 0x70,
+	0x6c, 0x2a, 0xa2, 0x57, 0xb2, 0x4a, 0x5c, 0xf2, 0x8e, 0x4d, 0x91, 0x3a, 0x0d, 0xa3, 0xc8, 0x77,
+	0x84, 0x92, 0xc7, 0xcd, 0x1a, 0x41, 0xbe, 0xc3, 0x55, 0x53, 0x30, 0xd4, 0xc4, 0xbb, 0x3e, 0xd5,
+	0x86, 0xe6, 0x94, 0xea, 0xa0, 0x25, 0x7e, 0xa8, 0x2a, 0x0c, 0x32, 0xcf, 0xda, 0x30, 0xcf, 0x03,
+	0xff, 0xd6, 0x7f, 0x55, 0xe0, 0xd4, 0x16, 0x71, 0x93, 0xb4, 0x08, 0x83, 0xea, 0x31, 0x41, 0xff,
+	0xe4, 0x4b, 0x3b, 0xf5, 0x6d, 0x18, 0x41, 0x3e, 0x0d, 0x3d, 0x44, 0xb4, 0xc2, 0x5c, 0xb1, 0x3a,
+	0x56, 0x9b, 0x31, 0x0e, 0x9f, 0x8a, 0x91, 0x0a, 0xda, 0xfa, 0x20, 0xcb, 0xb0, 0x15, 0x9d, 0xa9,
+	0x5f, 0x61, 0x39, 0x93, 0xbe, 0x58, 0xca, 0x16, 0xb2, 0x53, 0xd6, 0x85, 0x52, 0xbf, 0x0c, 0x5a,
+	0xaf, 0x2c, 0x4a, 0x95, 0x7a, 0x0a, 0x8a, 0x9e, 0x43, 0x34, 0x65, 0xae, 0x58, 0x1d, 0xb4, 0xd8,
+	0xa7, 0xfe, 0x63, 0x01, 0x4e, 0x6f, 0x11, 0xd7, 0x42, 0x6d, 0x64, 0x93, 0xe8, 0xc0, 0x06, 0x6e,
+	0x3b, 0xea, 0x55, 0x18, 0x0d, 0x85, 0xb4, 0x3f, 0xdf, 0xd8, 0xf2, 0x35, 0xd2, 0x99, 0x51, 0x28,
+	0xc5, 0xac, 0x42, 0x39, 0x07, 0x25, 0x76, 0x22, 0x99, 0xd8, 0x51, 0x26, 0xe0, 0x99, 0xbd, 0x00,
+	0x13, 0x68, 0x3f, 0x40, 0x4d, 0x8a, 0x9c, 0x46, 0x32, 0xc5, 0xe3, 0x91, 0xf4, 0x26, 0x13, 0xd6,
+	0xeb, 0x2c, 0xa0, 0x31, 0x58, 0x16, 0xd2, 0x6a, 0x76, 0x48, 0xd3, 0xf1, 0xd0, 0x37, 0x60, 0x26,
+	0x53, 0x11, 0x07, 0x77, 0x09, 0x4e, 0x4a, 0xcf, 0x4e, 0xa3, 0x85, 0x3c, 0xb7, 0x45, 0x79, 0xdc,
+	0x8a, 0xd6, 0x44, 0x24, 0xde, 0xe0, 0x52, 0xfd, 0x37, 0x05, 0x26, 0xb9, 0xab, 0x3d, 0x7c, 0xe7,
+	0xb0, 0xba, 0x6a, 0x30, 0x12, 0x72, 0xc9, 0x31, 0x7a, 0x8b, 0x34, 0xcc, 0x8a, 0x5d, 0x21, 0x2b,
+	0x76, 0xb3, 0x30, 0x16, 0xd9, 0xb1, 0xfc, 0x17, 0x79, 0xfe, 0xa3, 0xae, 0xbd, 0xe9, 0x90, 0xfa,
+	0x35, 0xde, 0x1d, 0xa4, 0x5b, 0x16, 0x97, 0xc5, 0xa3, 0xe2, 0x92, 0xc4, 0xac, 0xaf, 0xc0, 0x74,
+	0x4a, 0x98, 0x53, 0x6c, 0x0f, 0x15, 0xde, 0x57, 0x3f, 0x0a, 0x9c, 0x9e, 0xbe, 0x6a, 0xc0, 0x10,
+	0xbe, 0xeb, 0x1f, 0x83, 0xb9, 0x30, 0x7b, 0xbd, 0x9e, 0x5a, 0xbf, 0xce, 0x48, 0x0a, 0x0f, 0x39,
+	0x0d, 0x30, 0x85, 0x4e, 0x36, 0xc0, 0x94, 0x3c, 0x6e, 0x80, 0xbf, 0x28, 0x70, 0x32, 0x36, 0xf8,
+	0xd0, 0x0e, 0xed, 0x0e, 0x51, 0xaf, 0x43, 0xc9, 0xde, 0xa5, 0x2d, 0x1c, 0x7a, 0xf4, 0xa0, 0x2f,
+	0xab, 0x43, 0x53, 0xf5, 0x1a, 0x0c, 0x07, 0xdc, 0x03, 0x67, 0x37, 0x56, 0x53, 0x93, 0x0d, 0x43,
+	0xf8, 0x5e, 0x2f, 0xb1, 0x2e, 0x21, 0x1a, 0xbc, 0x34, 0x16, 0xf9, 0x3b, 0x74, 0xc3, 0xe8, 0xe9,
+	0x79, 0xf4, 0x84, 0x27, 0x7d, 0x1a, 0xce, 0xf6, 0x88, 0x62, 0x52, 0x7f, 0x2a, 0xbc, 0x31, 0x08,
+	0xdd, 0xc7, 0x98, 0xa2, 0x6d, 0x44, 0xa9, 0xe7, 0xbb, 0xaf, 0x4f, 0x6d, 0x03, 0xc6, 0xd9, 0x8c,
+	0x6d, 0x10, 0xe9, 0x48, 0x32, 0xd4, 0x92, 0x0c, 0x93, 0x17, 0x25, 0x79, 0x9e, 0xd8, 0x4b, 0x28,
+	0xea, 0x6f, 0xa5, 0xd9, 0x56, 0xf3, 0xd8, 0x26, 0xbd, 0xea, 0xb3, 0xfc, 0x1d, 0xa7, 0x15, 0x31,
+	0xf3, 0x9f, 0x45, 0x95, 0xde, 0x96, 0xb5, 0x73, 0x8b, 0xd5, 0x0b, 0x69, 0x79, 0xc1, 0x2b, 0x57,
+	0xe9, 0x35, 0x28, 0xf9, 0xe8, 0x6e, 0x43, 0x9c, 0xe9, 0xd7, 0x0e, 0x47, 0x7d, 0x74, 0x97, 0x5f,
+	0x75, 0xcc, 0x32, 0x4d, 0xc1, 0x93, 0x65, 0x9a, 0x92, 0xc7, 0xbc, 0xfe, 0x51, 0x60, 0x62, 0x8b,
+	0xb8, 0xef, 0x85, 0xb6, 0x4f, 0x6f, 0xf0, 0xd5, 0xec, 0x95, 0x19, 0xd5, 0x60, 0xc4, 0x65, 0xc7,
+	0x11, 0xea, 0xcb, 0x27, 0x32, 0x64, 0x15, 0xcd, 0x3f, 0x45, 0xdb, 0x19, 0xab, 0x9d, 0x35, 0xe4,
+	0x5e, 0xb8, 0xb7, 0x66, 0xdc, 0x68, 0xb2, 0x3d, 0x6d, 0xbb, 0x89, 0x03, 0x44, 0xe4, 0xf0, 0x93,
+	0xc6, 0xf5, 0xd5, 0xee, 0x28, 0xcc, 0x67, 0x47, 0x21, 0x41, 0x46, 0xd7, 0xe0, 0x4c, 0xb7, 0x24,
+	0x66, 0xfe, 0x4c, 0x3c, 0x50, 0xd1, 0xa7, 0xfe, 0x47, 0xea, 0xd7, 0x61, 0xc4, 0xe6, 0x0c, 0x23,
+	0xee, 0x67, 0xb2, 0xb9, 0x47, 0x73, 0x5f, 0x1a, 0xd7, 0xd7, 0xba, 0xb9, 0xeb, 0x79, 0xbd, 0x58,
+	0x92, 0x17, 0x2f, 0x39, 0x29, 0x8a, 0xd8, 0xd7, 0xbe, 0x1f, 0x83, 0xe2, 0x16, 0x71, 0xd5, 0xef,
+	0x14, 0x98, 0x4c, 0xaf, 0xb4, 0x73, 0xc9, 0xe7, 0x97, 0xb5, 0xe7, 0x95, 0xab, 0xfd, 0x2c, 0xe2,
+	0x38, 0x5f, 0xb9, 0xf7, 0xc7, 0xbf, 0xf7, 0x0b, 0x2b, 0x75, 0x65, 0x59, 0xaf, 0x9a, 0x31, 0xe8,
+	0x08, 0x32, 0xdd, 0x37, 0xf9, 0xfa, 0x89, 0x1a, 0xc9, 0x99, 0xa5, 0x7e, 0xa9, 0xc0, 0x78, 0xf7,
+	0x9e, 0x75, 0xbe, 0xe7, 0xc2, 0x2e, 0x6d, 0x79, 0x31, 0x4f, 0x1b, 0x43, 0x31, 0x38, 0x94, 0x2a,
+	0x83, 0xb2, 0x90, 0x09, 0x85, 0x6f, 0x55, 0x11, 0x12, 0xa2, 0xfe, 0xa0, 0x80, 0x9a, 0xb1, 0x04,
+	0xcd, 0xf7, 0x5c, 0x96, 0x36, 0x29, 0x5f, 0xea, 0x6b, 0x12, 0x83, 0xba, 0xca, 0x41, 0x19, 0x0c,
+	0xd4, 0xa5, 0x4c, 0x50, 0x72, 0x51, 0x88, 0x03, 0xc4, 0xf6, 0x1b, 0xf5, 0x2b, 0x05, 0x26, 0x7a,
+	0x76, 0x85, 0x99, 0xd4, 0x9d, 0x49, 0x75, 0xf9, 0x42, 0xae, 0x3a, 0x86, 0x63, 0x72, 0x38, 0x97,
+	0x18, 0x9c, 0xc5, 0x23, 0xe0, 0xb0, 0x73, 0x87, 0x41, 0x62, 0x15, 0x94, 0x1e, 0xde, 0xbd, 0x15,
+	0x94, 0xb2, 0x48, 0x55, 0xd0, 0xd1, 0xa3, 0xb4, 0x6f, 0x05, 0xed, 0xf2, 0xa3, 0xdd, 0x15, 0xf4,
+	0x39, 0x9c, 0xe8, 0x9a, 0xbd, 0xe7, 0x32, 0xaf, 0x13, 0xca, 0xf2, 0x42, 0x8e, 0x32, 0x86, 0xb1,
+	0xc2, 0x61, 0x2c, 0x31, 0x18, 0x7a, 0x1e, 0x0c, 0x31, 0x7d, 0x79, 0xf1, 0x64, 0x0c, 0xca, 0xf9,
+	0xcc, 0xab, 0x92, 0x26, 0xa9, 0xe2, 0xc9, 0x19, 0x4b, 0x7d, 0x8b, 0x47, 0x62, 0xea, 0x9a, 0xb1,
+	0xea, 0x7d, 0x05, 0x26, 0xd3, 0x93, 0xac, 0x37, 0x65, 0x29, 0x8b, 0x54, 0xca, 0x8e, 0x1e, 0x2b,
+	0x35, 0x8e, 0xeb, 0x32, 0xc3, 0xb5, 0x94, 0x89, 0x2b, 0x5a, 0xc2, 0xc4, 0x20, 0xe4, 0xf7, 0x7f,
+	0x06, 0x63, 0xc9, 0x31, 0x54, 0xee, 0xb9, 0x2c, 0xa1, 0x2b, 0xeb, 0x47, 0xeb, 0x62, 0x08, 0x97,
+	0x39, 0x84, 0x8b, 0x0c, 0xc2, 0x7c, 0x26, 0x04, 0xde, 0x90, 0x1b, 0xa2, 0xf7, 0xb2, 0x72, 0xe9,
+	0x9a, 0x04, 0xe7, 0x32, 0x5f, 0x8b, 0xbc, 0x7e, 0x21, 0x47, 0x79, 0xfc, 0x72, 0x91, 0x0f, 0x49,
+	0x00, 0x28, 0x0f, 0x7d, 0xc1, 0x76, 0x9a, 0xf5, 0xf7, 0x1f, 0x3d, 0xaf, 0x28, 0x8f, 0x9f, 0x57,
+	0x94, 0x67, 0xcf, 0x2b, 0xca, 0xb7, 0x2f, 0x2a, 0x03, 0x8f, 0x5f, 0x54, 0x06, 0xfe, 0x7a, 0x51,
+	0x19, 0xf8, 0x64, 0xd5, 0xf5, 0x68, 0x6b, 0x77, 0xc7, 0x68, 0xe2, 0x4e, 0xec, 0x6e, 0x85, 0x38,
+	0x77, 0xcc, 0x8c, 0x41, 0xc0, 0x5e, 0x00, 0xd9, 0x19, 0xe6, 0xff, 0xb8, 0xb8, 0xf2, 0x5f, 0x00,
+	0x00, 0x00, 0xff, 0xff, 0x9c, 0x20, 0x75, 0xaf, 0x9f, 0x11, 0x00, 0x00,
 }
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -1034,6 +1290,11 @@ type MsgClient interface {
 	CreateLicenseType(ctx context.Context, in *MsgCreateLicenseType, opts ...grpc.CallOption) (*MsgCreateLicenseTypeResponse, error)
 	// IssueLicenses issues one or more licenses. Signer must have the "issue" grant for the license type.
 	IssueLicenses(ctx context.Context, in *MsgIssueLicenses, opts ...grpc.CallOption) (*MsgIssueLicensesResponse, error)
+	// ReleaseLicenseHold releases the hold named by (holder, license type, hold
+	// date) at the current block height, if its count is the expected count.
+	// Signer must have the "hold.release" grant for the license type. A release
+	// is final.
+	ReleaseLicenseHold(ctx context.Context, in *MsgReleaseLicenseHold, opts ...grpc.CallOption) (*MsgReleaseLicenseHoldResponse, error)
 	// RevokeLicenses revokes the licenses with the given ids.
 	// Signer must have the "revoke" grant for the license type.
 	RevokeLicenses(ctx context.Context, in *MsgRevokeLicenses, opts ...grpc.CallOption) (*MsgRevokeLicensesResponse, error)
@@ -1044,6 +1305,11 @@ type MsgClient interface {
 	// first established outside genesis, and how a lost or compromised owner key
 	// is recovered without its cooperation.
 	UpdateParams(ctx context.Context, in *MsgUpdateParams, opts ...grpc.CallOption) (*MsgUpdateParamsResponse, error)
+	// UpdateVoteSettings replaces the license vote weights and the per-holder
+	// cap. Signer must be the module authority (governance). Every holder's vote
+	// weight and the capped total are recomputed in the same transaction. The
+	// module owner is not touched.
+	UpdateVoteSettings(ctx context.Context, in *MsgUpdateVoteSettings, opts ...grpc.CallOption) (*MsgUpdateVoteSettingsResponse, error)
 	// TransferOwnership hands the module to a new owner. Signer must be the
 	// current owner. It writes only the owner parameter, leaving every other
 	// parameter untouched.
@@ -1084,6 +1350,15 @@ func (c *msgClient) IssueLicenses(ctx context.Context, in *MsgIssueLicenses, opt
 	return out, nil
 }
 
+func (c *msgClient) ReleaseLicenseHold(ctx context.Context, in *MsgReleaseLicenseHold, opts ...grpc.CallOption) (*MsgReleaseLicenseHoldResponse, error) {
+	out := new(MsgReleaseLicenseHoldResponse)
+	err := c.cc.Invoke(ctx, "/license.v1.Msg/ReleaseLicenseHold", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *msgClient) RevokeLicenses(ctx context.Context, in *MsgRevokeLicenses, opts ...grpc.CallOption) (*MsgRevokeLicensesResponse, error) {
 	out := new(MsgRevokeLicensesResponse)
 	err := c.cc.Invoke(ctx, "/license.v1.Msg/RevokeLicenses", in, out, opts...)
@@ -1105,6 +1380,15 @@ func (c *msgClient) UpdateLicenseType(ctx context.Context, in *MsgUpdateLicenseT
 func (c *msgClient) UpdateParams(ctx context.Context, in *MsgUpdateParams, opts ...grpc.CallOption) (*MsgUpdateParamsResponse, error) {
 	out := new(MsgUpdateParamsResponse)
 	err := c.cc.Invoke(ctx, "/license.v1.Msg/UpdateParams", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) UpdateVoteSettings(ctx context.Context, in *MsgUpdateVoteSettings, opts ...grpc.CallOption) (*MsgUpdateVoteSettingsResponse, error) {
+	out := new(MsgUpdateVoteSettingsResponse)
+	err := c.cc.Invoke(ctx, "/license.v1.Msg/UpdateVoteSettings", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1146,6 +1430,11 @@ type MsgServer interface {
 	CreateLicenseType(context.Context, *MsgCreateLicenseType) (*MsgCreateLicenseTypeResponse, error)
 	// IssueLicenses issues one or more licenses. Signer must have the "issue" grant for the license type.
 	IssueLicenses(context.Context, *MsgIssueLicenses) (*MsgIssueLicensesResponse, error)
+	// ReleaseLicenseHold releases the hold named by (holder, license type, hold
+	// date) at the current block height, if its count is the expected count.
+	// Signer must have the "hold.release" grant for the license type. A release
+	// is final.
+	ReleaseLicenseHold(context.Context, *MsgReleaseLicenseHold) (*MsgReleaseLicenseHoldResponse, error)
 	// RevokeLicenses revokes the licenses with the given ids.
 	// Signer must have the "revoke" grant for the license type.
 	RevokeLicenses(context.Context, *MsgRevokeLicenses) (*MsgRevokeLicensesResponse, error)
@@ -1156,6 +1445,11 @@ type MsgServer interface {
 	// first established outside genesis, and how a lost or compromised owner key
 	// is recovered without its cooperation.
 	UpdateParams(context.Context, *MsgUpdateParams) (*MsgUpdateParamsResponse, error)
+	// UpdateVoteSettings replaces the license vote weights and the per-holder
+	// cap. Signer must be the module authority (governance). Every holder's vote
+	// weight and the capped total are recomputed in the same transaction. The
+	// module owner is not touched.
+	UpdateVoteSettings(context.Context, *MsgUpdateVoteSettings) (*MsgUpdateVoteSettingsResponse, error)
 	// TransferOwnership hands the module to a new owner. Signer must be the
 	// current owner. It writes only the owner parameter, leaving every other
 	// parameter untouched.
@@ -1180,6 +1474,9 @@ func (*UnimplementedMsgServer) CreateLicenseType(ctx context.Context, req *MsgCr
 func (*UnimplementedMsgServer) IssueLicenses(ctx context.Context, req *MsgIssueLicenses) (*MsgIssueLicensesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method IssueLicenses not implemented")
 }
+func (*UnimplementedMsgServer) ReleaseLicenseHold(ctx context.Context, req *MsgReleaseLicenseHold) (*MsgReleaseLicenseHoldResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReleaseLicenseHold not implemented")
+}
 func (*UnimplementedMsgServer) RevokeLicenses(ctx context.Context, req *MsgRevokeLicenses) (*MsgRevokeLicensesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RevokeLicenses not implemented")
 }
@@ -1188,6 +1485,9 @@ func (*UnimplementedMsgServer) UpdateLicenseType(ctx context.Context, req *MsgUp
 }
 func (*UnimplementedMsgServer) UpdateParams(ctx context.Context, req *MsgUpdateParams) (*MsgUpdateParamsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateParams not implemented")
+}
+func (*UnimplementedMsgServer) UpdateVoteSettings(ctx context.Context, req *MsgUpdateVoteSettings) (*MsgUpdateVoteSettingsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateVoteSettings not implemented")
 }
 func (*UnimplementedMsgServer) TransferOwnership(ctx context.Context, req *MsgTransferOwnership) (*MsgTransferOwnershipResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TransferOwnership not implemented")
@@ -1235,6 +1535,24 @@ func _Msg_IssueLicenses_Handler(srv interface{}, ctx context.Context, dec func(i
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(MsgServer).IssueLicenses(ctx, req.(*MsgIssueLicenses))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_ReleaseLicenseHold_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgReleaseLicenseHold)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).ReleaseLicenseHold(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/license.v1.Msg/ReleaseLicenseHold",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).ReleaseLicenseHold(ctx, req.(*MsgReleaseLicenseHold))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1289,6 +1607,24 @@ func _Msg_UpdateParams_Handler(srv interface{}, ctx context.Context, dec func(in
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(MsgServer).UpdateParams(ctx, req.(*MsgUpdateParams))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_UpdateVoteSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgUpdateVoteSettings)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).UpdateVoteSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/license.v1.Msg/UpdateVoteSettings",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).UpdateVoteSettings(ctx, req.(*MsgUpdateVoteSettings))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1360,6 +1696,10 @@ var _Msg_serviceDesc = grpc.ServiceDesc{
 			Handler:    _Msg_IssueLicenses_Handler,
 		},
 		{
+			MethodName: "ReleaseLicenseHold",
+			Handler:    _Msg_ReleaseLicenseHold_Handler,
+		},
+		{
 			MethodName: "RevokeLicenses",
 			Handler:    _Msg_RevokeLicenses_Handler,
 		},
@@ -1370,6 +1710,10 @@ var _Msg_serviceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateParams",
 			Handler:    _Msg_UpdateParams_Handler,
+		},
+		{
+			MethodName: "UpdateVoteSettings",
+			Handler:    _Msg_UpdateVoteSettings_Handler,
 		},
 		{
 			MethodName: "TransferOwnership",
@@ -1488,6 +1832,16 @@ func (m *IssueLicenseEntry) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
+	if m.Hold {
+		i--
+		if m.Hold {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x30
+	}
 	if m.Count != 0 {
 		i = encodeVarintTx(dAtA, i, uint64(m.Count))
 		i--
@@ -1605,6 +1959,90 @@ func (m *MsgIssueLicensesResponse) MarshalToSizedBuffer(dAtA []byte) (int, error
 		i = encodeVarintTx(dAtA, i, uint64(j1))
 		i--
 		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgReleaseLicenseHold) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgReleaseLicenseHold) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgReleaseLicenseHold) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.ExpectedCount != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.ExpectedCount))
+		i--
+		dAtA[i] = 0x28
+	}
+	if len(m.HoldDate) > 0 {
+		i -= len(m.HoldDate)
+		copy(dAtA[i:], m.HoldDate)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.HoldDate)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.LicenseTypeId) > 0 {
+		i -= len(m.LicenseTypeId)
+		copy(dAtA[i:], m.LicenseTypeId)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.LicenseTypeId)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if len(m.Holder) > 0 {
+		i -= len(m.Holder)
+		copy(dAtA[i:], m.Holder)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.Holder)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.Releaser) > 0 {
+		i -= len(m.Releaser)
+		copy(dAtA[i:], m.Releaser)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.Releaser)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgReleaseLicenseHoldResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgReleaseLicenseHoldResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgReleaseLicenseHoldResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.ReleasedHeight != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.ReleasedHeight))
+		i--
+		dAtA[i] = 0x8
 	}
 	return len(dAtA) - i, nil
 }
@@ -1831,6 +2269,69 @@ func (m *MsgUpdateParamsResponse) MarshalTo(dAtA []byte) (int, error) {
 }
 
 func (m *MsgUpdateParamsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgUpdateVoteSettings) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgUpdateVoteSettings) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgUpdateVoteSettings) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.VoteSettings.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintTx(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x12
+	if len(m.Authority) > 0 {
+		i -= len(m.Authority)
+		copy(dAtA[i:], m.Authority)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.Authority)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgUpdateVoteSettingsResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgUpdateVoteSettingsResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgUpdateVoteSettingsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
@@ -2113,6 +2614,9 @@ func (m *IssueLicenseEntry) Size() (n int) {
 	if m.Count != 0 {
 		n += 1 + sovTx(uint64(m.Count))
 	}
+	if m.Hold {
+		n += 2
+	}
 	return n
 }
 
@@ -2147,6 +2651,46 @@ func (m *MsgIssueLicensesResponse) Size() (n int) {
 			l += sovTx(uint64(e))
 		}
 		n += 1 + sovTx(uint64(l)) + l
+	}
+	return n
+}
+
+func (m *MsgReleaseLicenseHold) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Releaser)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	l = len(m.Holder)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	l = len(m.LicenseTypeId)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	l = len(m.HoldDate)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.ExpectedCount != 0 {
+		n += 1 + sovTx(uint64(m.ExpectedCount))
+	}
+	return n
+}
+
+func (m *MsgReleaseLicenseHoldResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.ReleasedHeight != 0 {
+		n += 1 + sovTx(uint64(m.ReleasedHeight))
 	}
 	return n
 }
@@ -2236,6 +2780,30 @@ func (m *MsgUpdateParams) Size() (n int) {
 }
 
 func (m *MsgUpdateParamsResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	return n
+}
+
+func (m *MsgUpdateVoteSettings) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Authority)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	l = m.VoteSettings.Size()
+	n += 1 + l + sovTx(uint64(l))
+	return n
+}
+
+func (m *MsgUpdateVoteSettingsResponse) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -2734,6 +3302,26 @@ func (m *IssueLicenseEntry) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
+		case 6:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Hold", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.Hold = bool(v != 0)
 		default:
 			iNdEx = preIndex
 			skippy, err := skipTx(dAtA[iNdEx:])
@@ -2975,6 +3563,272 @@ func (m *MsgIssueLicensesResponse) Unmarshal(dAtA []byte) error {
 				}
 			} else {
 				return fmt.Errorf("proto: wrong wireType = %d for field Ids", wireType)
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgReleaseLicenseHold) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgReleaseLicenseHold: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgReleaseLicenseHold: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Releaser", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Releaser = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Holder", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Holder = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field LicenseTypeId", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.LicenseTypeId = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field HoldDate", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.HoldDate = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 5:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ExpectedCount", wireType)
+			}
+			m.ExpectedCount = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.ExpectedCount |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgReleaseLicenseHoldResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgReleaseLicenseHoldResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgReleaseLicenseHoldResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ReleasedHeight", wireType)
+			}
+			m.ReleasedHeight = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.ReleasedHeight |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
 			}
 		default:
 			iNdEx = preIndex
@@ -3639,6 +4493,171 @@ func (m *MsgUpdateParamsResponse) Unmarshal(dAtA []byte) error {
 		}
 		if fieldNum <= 0 {
 			return fmt.Errorf("proto: MsgUpdateParamsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgUpdateVoteSettings) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgUpdateVoteSettings: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgUpdateVoteSettings: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Authority", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Authority = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field VoteSettings", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.VoteSettings.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgUpdateVoteSettingsResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgUpdateVoteSettingsResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgUpdateVoteSettingsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		default:

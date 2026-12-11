@@ -26,6 +26,6 @@ func TestDefaultGenesisJSONRoundTrip(t *testing.T) {
 	am := license.AppModuleBasic{}
 	raw := am.DefaultGenesis(cdc)
 
-	require.JSONEq(t, `{"license_types":[],"licenses":[],"next_license_id":"1","params":{"owner":""},"grants":[]}`, string(raw))
+	require.JSONEq(t, `{"license_types":[],"licenses":[],"next_license_id":"1","params":{"owner":""},"grants":[],"vote_settings":{"weights":[],"max_weight_per_holder":"0"},"license_holds":[]}`, string(raw))
 	require.NoError(t, am.ValidateGenesis(cdc, nil, raw))
 }

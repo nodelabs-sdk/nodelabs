@@ -1,0 +1,882 @@
+syntax = "proto3";
+package distro.v2;
+
+import "access/v1/access.proto";
+import "amino/amino.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+import "distro/v2/distribution.proto";
+import "distro/v2/params.proto";
+import "distro/v2/vote.proto";
+import "gogoproto/gogo.proto";
+import "google/api/annotations.proto";
+import "google/protobuf/duration.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// Msg is the distro module's Msg service: parameters, ownership, access,
+// trusted members, algorithm versions, voting agents, votes, challenges,
+// pauses, resumes and resets, claims, and wallet holds. Distribution types
+// and reward types have no messages: each network defines them in its code
+// (D-137).
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // UpdateParams replaces every parameter except the owner, after validation.
+  // Signer must be the module authority. The owner is left as it is stored,
+  // whatever the message carries: see SetOwner.
+  rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/update_params"
+      body: "*"
+    };
+  }
+
+  // SetOwner sets or clears the owner. Signer must be the module authority.
+  // It is how an owner is first set outside genesis, and how governance
+  // takes the module over (D-41, Q-47).
+  rpc SetOwner(MsgSetOwner) returns (MsgSetOwnerResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/set_owner"
+      body: "*"
+    };
+  }
+
+  // TransferOwnership replaces only the owner. Signer must be the current
+  // owner.
+  rpc TransferOwnership(MsgTransferOwnership) returns (MsgTransferOwnershipResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/transfer_ownership"
+      body: "*"
+    };
+  }
+
+  // GrantAccess merges (action, scope) pairs into a grantee's grants. Signer
+  // must be the owner; rejected while no owner is set (D-39, D-41).
+  rpc GrantAccess(MsgGrantAccess) returns (MsgGrantAccessResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/grant_access"
+      body: "*"
+    };
+  }
+
+  // RevokeAccess removes (action, scope) pairs, ignoring pairs not held.
+  // Signer must be the owner.
+  rpc RevokeAccess(MsgRevokeAccess) returns (MsgRevokeAccessResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/revoke_access"
+      body: "*"
+    };
+  }
+
+  // AddTrustedMembers adds accounts to the trusted group (D-154). Signer is
+  // the module authority or holds trusted.add, which is unscoped. Adding one
+  // that already is a member fails, and there is no upper limit. Applies at
+  // the next tally. Pays a normal fee.
+  rpc AddTrustedMembers(MsgAddTrustedMembers) returns (MsgAddTrustedMembersResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/add_trusted_members"
+      body: "*"
+    };
+  }
+
+  // RemoveTrustedMembers removes accounts from the trusted group (D-154).
+  // Signer is the module authority or holds trusted.remove, which is
+  // unscoped. Removing one that is not a member fails. Applies at the next
+  // tally. Pays a normal fee.
+  rpc RemoveTrustedMembers(MsgRemoveTrustedMembers) returns (MsgRemoveTrustedMembersResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/remove_trusted_members"
+      body: "*"
+    };
+  }
+
+  // RegisterAlgorithmVersion records an algorithm version: a number above
+  // every registered one, an effective date on or after the date of the
+  // block and after the previous version's, a precision and a tree format
+  // version of at least 1, which the running code need not support yet
+  // (D-82, D-83, D-151). Signer must be the module authority.
+  rpc RegisterAlgorithmVersion(MsgRegisterAlgorithmVersion) returns (MsgRegisterAlgorithmVersionResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/register_algorithm_version"
+      body: "*"
+    };
+  }
+
+  // UpdateAlgorithmVersion changes the effective date, precision and tree
+  // format version of a version that has not taken effect: its effective
+  // date is on or after the date of the block. Signer must be the module
+  // authority.
+  rpc UpdateAlgorithmVersion(MsgUpdateAlgorithmVersion) returns (MsgUpdateAlgorithmVersionResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/update_algorithm_version"
+      body: "*"
+    };
+  }
+
+  // RemoveAlgorithmVersion removes the latest version, if it has not taken
+  // effect; the version before it carries on. Signer must be the module
+  // authority.
+  rpc RemoveAlgorithmVersion(MsgRemoveAlgorithmVersion) returns (MsgRemoveAlgorithmVersionResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/remove_algorithm_version"
+      body: "*"
+    };
+  }
+
+  // AuthorizeVotingAgent authorizes one of the operator's own active nodes to
+  // vote for it (D-16, D-17). Signer is the operator; a validator signs with
+  // its own operator account. It counts against the operator's
+  // voting.agents.max_changes_per_day whether or not it pays a fee (D-142).
+  // A network may make it fee-exempt (D-143); nodelabsd does not.
+  rpc AuthorizeVotingAgent(MsgAuthorizeVotingAgent) returns (MsgAuthorizeVotingAgentResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/authorize_voting_agent"
+      body: "*"
+    };
+  }
+
+  // RevokeVotingAgent removes one of the operator's voting agents. A vote
+  // the agent already cast is kept, but counts at a tally only while its
+  // agent is a voting agent of the operator, authorized no later than the
+  // vote (P-20). So it no longer counts, and authorizing the agent again in
+  // a later block does not bring it back. Authorizing it again in the block
+  // the vote was cast in does: the new authorization's time is then the
+  // vote's. Signer is the
+  // operator. It counts against voting.agents.max_changes_per_day as
+  // authorizing does.
+  rpc RevokeVotingAgent(MsgRevokeVotingAgent) returns (MsgRevokeVotingAgentResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/revoke_voting_agent"
+      body: "*"
+    };
+  }
+
+  // Vote records the operator's vote for a root, sent by one of its voting
+  // agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction
+  // may carry one vote, counted against the agent's allowance for the
+  // distribution and round (D-20) at admission. A paid transaction may carry
+  // several, each counted in the handler (D-142, P-15).
+  rpc Vote(MsgVote) returns (MsgVoteResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/vote"
+      body: "*"
+    };
+  }
+  // FileChallenge challenges a VOTING, APPROVED or STALE distribution with a
+  // summary of what is wrong and an optional evidence link, and nothing else
+  // (D-141). Anyone may file who posts challenges.bond, which the module
+  // account holds until the ruling (D-43, D-44); no challenge can be filed
+  // while the bond is unset. There is no limit on challenges per
+  // distribution or per challenger (D-138, D-144). While it is OPEN or
+  // UNDER_REVIEW its date is not finalized. Every challenge message pays a
+  // normal fee.
+  rpc FileChallenge(MsgFileChallenge) returns (MsgFileChallengeResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/file_challenge"
+      body: "*"
+    };
+  }
+
+  // AddChallengeEvidence appends an evidence entry to an OPEN challenge, up
+  // to limits.max_evidence_additions entries after filing (D-59). Signer is
+  // the challenger.
+  rpc AddChallengeEvidence(MsgAddChallengeEvidence) returns (MsgAddChallengeEvidenceResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/add_challenge_evidence"
+      body: "*"
+    };
+  }
+
+  // SupportChallenge records the signer's support of an OPEN challenge, with
+  // its current weights in the enabled voter groups (D-29). The signer must
+  // have weight in one, and supports a challenge once. Support is a signal
+  // only: it triggers nothing.
+  rpc SupportChallenge(MsgSupportChallenge) returns (MsgSupportChallengeResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/support_challenge"
+      body: "*"
+    };
+  }
+
+  // ReviewChallenge moves an OPEN challenge to UNDER_REVIEW, which freezes
+  // its evidence and support (D-59). Signer holds challenge.review for the
+  // distribution's type.
+  rpc ReviewChallenge(MsgReviewChallenge) returns (MsgReviewChallengeResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/review_challenge"
+      body: "*"
+    };
+  }
+
+  // UpholdChallenge upholds a challenge UNDER_REVIEW and returns its bond
+  // (D-53, D-145). A review and a ruling can be sent in one transaction.
+  // Signer holds challenge.uphold for the distribution's type; the reason is
+  // required (D-126). The challenged date, if VOTING or APPROVED, and every
+  // later VOTING or APPROVED date of its type become STALE (D-32, D-116);
+  // later WAITING dates stay waiting, and nothing is reset (D-33).
+  rpc UpholdChallenge(MsgUpholdChallenge) returns (MsgUpholdChallengeResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/uphold_challenge"
+      body: "*"
+    };
+  }
+
+  // RejectChallenge rejects a challenge UNDER_REVIEW, slashes slash_fraction
+  // of its bond to challenges.slashing.destination and returns the rest
+  // (D-54, D-139), and leaves at least min_remaining, or
+  // extensions.challenge.min, of the date's challenge period (D-51, D-52).
+  // Signer holds challenge.reject for the distribution's type; the reason is
+  // required (D-126).
+  rpc RejectChallenge(MsgRejectChallenge) returns (MsgRejectChallengeResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/reject_challenge"
+      body: "*"
+    };
+  }
+
+  // CloseChallenge closes a challenge UNDER_REVIEW without upholding or
+  // rejecting it, for example as a duplicate: it never makes anything stale,
+  // returns the bond less slash_fraction of it (default 0), and leaves the
+  // same least time as a rejection (D-51, D-52, D-53). Signer holds
+  // challenge.close for the distribution's type; the reason is required
+  // (D-126).
+  rpc CloseChallenge(MsgCloseChallenge) returns (MsgCloseChallengeResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/close_challenge"
+      body: "*"
+    };
+  }
+
+  // ExtendChallengePeriod leaves at least min_remaining of a VOTING,
+  // APPROVED or STALE date's challenge period, counted from now (D-50). It
+  // never shortens the period, and extensions do not add up. Signer holds
+  // challenge.extend for the distribution's type.
+  rpc ExtendChallengePeriod(MsgExtendChallengePeriod) returns (MsgExtendChallengePeriodResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/extend_challenge_period"
+      body: "*"
+    };
+  }
+
+  // PauseDistributions pauses a distribution type from an effective date
+  // onward, dates not yet created included, or moves the effective date of
+  // its pause earlier (D-127). A paused date is not approved or finalized;
+  // voting, opening and challenges continue. A pause with the date already
+  // in force succeeds and changes nothing; one with a later date fails:
+  // releasing dates is a resume. Signer holds distribution.pause for the
+  // type. Pays a normal fee.
+  rpc PauseDistributions(MsgPauseDistributions) returns (MsgPauseDistributionsResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/pause_distributions"
+      body: "*"
+    };
+  }
+
+  // ResumeDistributions lifts a type's pause, or moves its effective date
+  // later, releasing the dates before it (D-37, D-127). Each released date
+  // still VOTING or APPROVED is held at least MAX(extend,
+  // extensions.resume.min) from now before its next approval or
+  // finalization (D-38, D-52); the extension is applied, not stored. Signer
+  // holds distribution.resume for the type. Pays a normal fee.
+  rpc ResumeDistributions(MsgResumeDistributions) returns (MsgResumeDistributionsResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/resume_distributions"
+      body: "*"
+    };
+  }
+
+  // ResetDistribution ends the current round of a STALE distribution and
+  // returns it to WAITING, round unchanged (D-30, D-119). It reopens in the
+  // next round once no earlier date of its type is STALE. Refused while a
+  // challenge on the date is OPEN or UNDER_REVIEW, or once a claim has been
+  // paid (D-140). Signer holds distribution.reset for the type. Pays a
+  // normal fee.
+  rpc ResetDistribution(MsgResetDistribution) returns (MsgResetDistributionResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/reset_distribution"
+      body: "*"
+    };
+  }
+
+  // Claim pays finalized rewards: each item is one leaf of a FINALIZED
+  // distribution's rewards subtree, proved against its rewards root. Anyone
+  // can claim; each reward goes to its leaf's recipient (D-68). All items or
+  // none (D-69). The module mints what it pays (D-65), and a distribution
+  // whose every leaf is paid closes (D-67). Pays a normal fee (D-70).
+  rpc Claim(MsgClaim) returns (MsgClaimResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/claim"
+      body: "*"
+    };
+  }
+
+  // HoldWallets puts wallets on hold (D-78): while held, a wallet's claims
+  // fail in every distribution of every type. No distribution's status
+  // changes: a date with a leaf for a held wallet stays FINALIZED. Every
+  // wallet is held or none; one already on hold fails the message. Signer
+  // holds wallet.hold, which is unscoped. Pays a normal fee.
+  rpc HoldWallets(MsgHoldWallets) returns (MsgHoldWalletsResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/hold_wallets"
+      body: "*"
+    };
+  }
+
+  // ReleaseWallets releases wallets' holds, deleting them: their claims pay
+  // again. Every wallet is released or none; one not on hold fails the
+  // message. Signer holds wallet.release, which is unscoped. Pays a normal
+  // fee.
+  rpc ReleaseWallets(MsgReleaseWallets) returns (MsgReleaseWalletsResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/distro/tx/release_wallets"
+      body: "*"
+    };
+  }
+}
+
+// MsgUpdateParams is the Msg/UpdateParams request type.
+message MsgUpdateParams {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgUpdateParams";
+
+  // authority is the module authority (governance by default).
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // params is the complete parameter set. Its owner field is ignored: a
+  // settings change drafted before an ownership transfer must not undo the
+  // transfer when it executes. SetOwner changes the owner.
+  Params params = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// MsgUpdateParamsResponse is the Msg/UpdateParams response type.
+message MsgUpdateParamsResponse {}
+
+// MsgSetOwner is the Msg/SetOwner request type.
+message MsgSetOwner {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgSetOwner";
+
+  // authority is the module authority (governance by default).
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // owner is the new owner, or empty to leave the module with no owner.
+  string owner = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// MsgSetOwnerResponse is the Msg/SetOwner response type.
+message MsgSetOwnerResponse {}
+
+// MsgTransferOwnership is the Msg/TransferOwnership request type.
+message MsgTransferOwnership {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "nodelabs/x/distro/MsgTransferOwnership";
+
+  // owner is the current owner.
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // new_owner is the address to hand the module to.
+  string new_owner = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// MsgTransferOwnershipResponse is the Msg/TransferOwnership response type.
+message MsgTransferOwnershipResponse {}
+
+// MsgGrantAccess is the Msg/GrantAccess request type.
+message MsgGrantAccess {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "nodelabs/x/distro/MsgGrantAccess";
+
+  // owner is the current owner.
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // grantee is the address receiving the grants.
+  string grantee = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // grants are the actions with their scopes. Scoped actions name one or more
+  // distribution types defined in code; wallet.* take none.
+  repeated access.v1.ActionScopes grants = 3 [(gogoproto.nullable) = false];
+}
+
+// MsgGrantAccessResponse is the Msg/GrantAccess response type.
+message MsgGrantAccessResponse {}
+
+// MsgRevokeAccess is the Msg/RevokeAccess request type.
+message MsgRevokeAccess {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "nodelabs/x/distro/MsgRevokeAccess";
+
+  // owner is the current owner.
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // grantee is the address to remove grants from.
+  string grantee = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // actions are the (action, scope) pairs to remove.
+  repeated access.v1.ActionScope actions = 3 [(gogoproto.nullable) = false];
+}
+
+// MsgRevokeAccessResponse is the Msg/RevokeAccess response type.
+message MsgRevokeAccessResponse {}
+
+// MsgAddTrustedMembers is the Msg/AddTrustedMembers request type.
+message MsgAddTrustedMembers {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgAddTrustedMembers";
+
+  // signer is the module authority (governance by default) or holds
+  // trusted.add.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // members are the accounts to add: at least one, canonical, none repeated
+  // and none already a member.
+  repeated string members = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// MsgAddTrustedMembersResponse is the Msg/AddTrustedMembers response type.
+message MsgAddTrustedMembersResponse {}
+
+// MsgRemoveTrustedMembers is the Msg/RemoveTrustedMembers request type.
+message MsgRemoveTrustedMembers {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgRemoveTrustedMembers";
+
+  // signer is the module authority (governance by default) or holds
+  // trusted.remove.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // members are the accounts to remove: at least one, canonical, none
+  // repeated and each a member.
+  repeated string members = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// MsgRemoveTrustedMembersResponse is the Msg/RemoveTrustedMembers response type.
+message MsgRemoveTrustedMembersResponse {}
+
+// MsgRegisterAlgorithmVersion is the Msg/RegisterAlgorithmVersion request type.
+message MsgRegisterAlgorithmVersion {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgRegisterAlgorithmVersion";
+
+  // authority is the module authority.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // version is greater than every registered version.
+  uint32 version = 2;
+  // effective_day is the first date the version applies to, YYYY-MM-DD, on
+  // or after the date of the block and after the previous version's.
+  string effective_day = 3;
+  // precision is p, 0-18 and at most base_decimals.
+  uint32 precision = 4;
+  // format_version is the tree format version its trees use, at least 1.
+  // The running code need not support it yet (D-151).
+  uint32 format_version = 5;
+}
+
+// MsgRegisterAlgorithmVersionResponse is the Msg/RegisterAlgorithmVersion response type.
+message MsgRegisterAlgorithmVersionResponse {}
+
+// MsgUpdateAlgorithmVersion is the Msg/UpdateAlgorithmVersion request type.
+message MsgUpdateAlgorithmVersion {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgUpdateAlgorithmVersion";
+
+  // authority is the module authority.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // version is the version to change. Its effective date must be on or
+  // after the date of the block.
+  uint32 version = 2;
+  // effective_day is its new first date, YYYY-MM-DD: on or after the date of
+  // the block, after the previous version's and before the next one's.
+  string effective_day = 3;
+  // precision is its new precision, 0-18 and at most base_decimals.
+  uint32 precision = 4;
+  // format_version is its new tree format version, at least 1. The running
+  // code need not support it yet (D-151).
+  uint32 format_version = 5;
+}
+
+// MsgUpdateAlgorithmVersionResponse is the Msg/UpdateAlgorithmVersion response type.
+message MsgUpdateAlgorithmVersionResponse {}
+
+// MsgRemoveAlgorithmVersion is the Msg/RemoveAlgorithmVersion request type.
+message MsgRemoveAlgorithmVersion {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "nodelabs/x/distro/MsgRemoveAlgorithmVersion";
+
+  // authority is the module authority.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // version is the version to remove: the latest, with an effective date on
+  // or after the date of the block.
+  uint32 version = 2;
+}
+
+// MsgRemoveAlgorithmVersionResponse is the Msg/RemoveAlgorithmVersion response type.
+message MsgRemoveAlgorithmVersionResponse {}
+
+// MsgAuthorizeVotingAgent is the Msg/AuthorizeVotingAgent request type.
+message MsgAuthorizeVotingAgent {
+  option (cosmos.msg.v1.signer) = "operator";
+  option (amino.name) = "nodelabs/x/distro/MsgAuthorizeVotingAgent";
+
+  // operator is the operator the agent votes for.
+  string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // agent is a node active in x/network under operator, not already a
+  // voting agent of any operator.
+  string agent = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// MsgAuthorizeVotingAgentResponse is the Msg/AuthorizeVotingAgent response type.
+message MsgAuthorizeVotingAgentResponse {}
+
+// MsgRevokeVotingAgent is the Msg/RevokeVotingAgent request type.
+message MsgRevokeVotingAgent {
+  option (cosmos.msg.v1.signer) = "operator";
+  option (amino.name) = "nodelabs/x/distro/MsgRevokeVotingAgent";
+
+  // operator is the voting agent's operator.
+  string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // agent is the voting agent to revoke.
+  string agent = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// MsgRevokeVotingAgentResponse is the Msg/RevokeVotingAgent response type.
+message MsgRevokeVotingAgentResponse {}
+
+// MsgVote is the Msg/Vote request type (D-21). The summary, the chain ID,
+// the distribution type and the day rebuild the distribution summary leaf; with summary_proof it gives the summary root, and
+// SHA-256(0x02 || summary root || rewards_root) must equal root.
+message MsgVote {
+  option (cosmos.msg.v1.signer) = "agent";
+  option (amino.name) = "nodelabs/x/distro/MsgVote";
+
+  // agent is the voting node, a voting agent of its operator; it signs with
+  // the node key.
+  string agent = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // distribution_type is the type's id.
+  string distribution_type = 2;
+  // day is the distribution's date, YYYY-MM-DD.
+  string day = 3;
+  // round is the distribution's current round.
+  uint32 round = 4;
+  // root is the voted root, 32 bytes.
+  bytes root = 5;
+  // rewards_root is the rewards subtree root, 32 bytes.
+  bytes rewards_root = 6;
+  // summary is the distribution summary values, exactly as stored. Its
+  // algorithm_version must be the version active for the day (D-82).
+  DistributionSummary summary = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // summary_proof is the distribution summary leaf's aunts, 32 bytes each,
+  // at position 0 of a summary subtree of summary.summary_leaf_count leaves,
+  // from the leaf's level up.
+  repeated bytes summary_proof = 8;
+  // implementation is the app implementation and version that calculated
+  // the root, as it reports itself (Q-27). Optional; if set, its id is
+  // required.
+  Implementation implementation = 9;
+}
+
+// MsgVoteResponse is the Msg/Vote response type.
+message MsgVoteResponse {}
+
+// MsgFileChallenge is the Msg/FileChallenge request type.
+message MsgFileChallenge {
+  option (cosmos.msg.v1.signer) = "challenger";
+  option (amino.name) = "nodelabs/x/distro/MsgFileChallenge";
+
+  // challenger posts the bond.
+  string challenger = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // distribution_type is the challenged distribution's type.
+  string distribution_type = 2;
+  // day is its date, YYYY-MM-DD.
+  string day = 3;
+  // summary is what is wrong, in the challenger's own words: required, at
+  // most limits.max_evidence_summary_bytes of UTF-8 text.
+  string summary = 4;
+  // evidence_uri is optional: ipfs:// followed by a valid CID, at most
+  // limits.max_uri_bytes.
+  string evidence_uri = 5;
+}
+
+// MsgFileChallengeResponse is the Msg/FileChallenge response type.
+message MsgFileChallengeResponse {
+  // challenge_id is the new challenge's id.
+  uint64 challenge_id = 1;
+}
+
+// MsgAddChallengeEvidence is the Msg/AddChallengeEvidence request type.
+message MsgAddChallengeEvidence {
+  option (cosmos.msg.v1.signer) = "challenger";
+  option (amino.name) = "nodelabs/x/distro/MsgAddChallengeEvidence";
+
+  // challenger is the challenge's own challenger.
+  string challenger = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // challenge_id is the challenge.
+  uint64 challenge_id = 2;
+  // summary is the further findings: required, at most
+  // limits.max_evidence_summary_bytes of UTF-8 text.
+  string summary = 3;
+  // evidence_uri is optional, as at filing.
+  string evidence_uri = 4;
+}
+
+// MsgAddChallengeEvidenceResponse is the Msg/AddChallengeEvidence response type.
+message MsgAddChallengeEvidenceResponse {
+  // entry is the new entry's number: 0 is the filing, 1 the first addition.
+  uint32 entry = 1;
+}
+
+// MsgSupportChallenge is the Msg/SupportChallenge request type. There is no
+// comment field (D-126).
+message MsgSupportChallenge {
+  option (cosmos.msg.v1.signer) = "supporter";
+  option (amino.name) = "nodelabs/x/distro/MsgSupportChallenge";
+
+  // supporter has current weight in an enabled voter group.
+  string supporter = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // challenge_id is the challenge supported.
+  uint64 challenge_id = 2;
+}
+
+// MsgSupportChallengeResponse is the Msg/SupportChallenge response type.
+message MsgSupportChallengeResponse {}
+
+// MsgReviewChallenge is the Msg/ReviewChallenge request type.
+message MsgReviewChallenge {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgReviewChallenge";
+
+  // signer holds challenge.review for the distribution's type.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // challenge_id is the challenge.
+  uint64 challenge_id = 2;
+  // reason is why, at most limits.max_reason_bytes. Optional.
+  string reason = 3;
+}
+
+// MsgReviewChallengeResponse is the Msg/ReviewChallenge response type.
+message MsgReviewChallengeResponse {}
+
+// MsgUpholdChallenge is the Msg/UpholdChallenge request type.
+message MsgUpholdChallenge {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgUpholdChallenge";
+
+  // signer holds challenge.uphold for the distribution's type.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // challenge_id is the challenge, UNDER_REVIEW.
+  uint64 challenge_id = 2;
+  // reason is what the ruling relied on: required, at most
+  // limits.max_reason_bytes (D-126).
+  string reason = 3;
+}
+
+// MsgUpholdChallengeResponse is the Msg/UpholdChallenge response type.
+message MsgUpholdChallengeResponse {}
+
+// MsgRejectChallenge is the Msg/RejectChallenge request type.
+message MsgRejectChallenge {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgRejectChallenge";
+
+  // signer holds challenge.reject for the distribution's type.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // challenge_id is the challenge, UNDER_REVIEW.
+  uint64 challenge_id = 2;
+  // slash_fraction is the share of the bond slashed, 0 to 1; empty means 0
+  // (D-54).
+  string slash_fraction = 3 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // min_remaining is the least challenge time left, counted from now:
+  // optional, at least extensions.challenge.min and at most
+  // extensions.challenge.max. Absent means extensions.challenge.min.
+  google.protobuf.Duration min_remaining = 4 [(gogoproto.stdduration) = true];
+  // reason is what the ruling relied on: required, at most
+  // limits.max_reason_bytes (D-126).
+  string reason = 5;
+}
+
+// MsgRejectChallengeResponse is the Msg/RejectChallenge response type.
+message MsgRejectChallengeResponse {}
+
+// MsgCloseChallenge is the Msg/CloseChallenge request type.
+message MsgCloseChallenge {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgCloseChallenge";
+
+  // signer holds challenge.close for the distribution's type.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // challenge_id is the challenge, UNDER_REVIEW.
+  uint64 challenge_id = 2;
+  // slash_fraction is the share of the bond slashed, 0 to 1; empty means 0.
+  string slash_fraction = 3 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // min_remaining is as for a rejection.
+  google.protobuf.Duration min_remaining = 4 [(gogoproto.stdduration) = true];
+  // reason is what the ruling relied on: required, at most
+  // limits.max_reason_bytes (D-126).
+  string reason = 5;
+}
+
+// MsgCloseChallengeResponse is the Msg/CloseChallenge response type.
+message MsgCloseChallengeResponse {}
+
+// MsgExtendChallengePeriod is the Msg/ExtendChallengePeriod request type.
+message MsgExtendChallengePeriod {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgExtendChallengePeriod";
+
+  // signer holds challenge.extend for the distribution's type.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // distribution_type is the distribution's type.
+  string distribution_type = 2;
+  // day is its date, YYYY-MM-DD.
+  string day = 3;
+  // min_remaining is the least challenge time left, counted from now:
+  // required, above 0 and at most extensions.challenge.max.
+  google.protobuf.Duration min_remaining = 4 [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // reason is why, at most limits.max_reason_bytes. Optional.
+  string reason = 5;
+}
+
+// MsgExtendChallengePeriodResponse is the Msg/ExtendChallengePeriod response type.
+message MsgExtendChallengePeriodResponse {}
+
+// MsgPauseDistributions is the Msg/PauseDistributions request type.
+message MsgPauseDistributions {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgPauseDistributions";
+
+  // signer holds distribution.pause for the type.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // distribution_type is the type paused.
+  string distribution_type = 2;
+  // effective_day is the first date paused, YYYY-MM-DD. Empty pauses every
+  // date of the type.
+  string effective_day = 3;
+  // reason is why, at most limits.max_reason_bytes. Optional.
+  string reason = 4;
+}
+
+// MsgPauseDistributionsResponse is the Msg/PauseDistributions response type.
+message MsgPauseDistributionsResponse {}
+
+// MsgResumeDistributions is the Msg/ResumeDistributions request type.
+message MsgResumeDistributions {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgResumeDistributions";
+
+  // signer holds distribution.resume for the type.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // distribution_type is the type resumed.
+  string distribution_type = 2;
+  // effective_day, YYYY-MM-DD, moves the pause to this later date instead of
+  // lifting it, releasing the dates before it. Empty lifts the pause.
+  string effective_day = 3;
+  // extend is how long, from now, each released VOTING or APPROVED date is
+  // held before its next approval or finalization, at least
+  // extensions.resume.min whatever is given: 0 or more, at most
+  // extensions.resume.max (D-38, D-52). Applied, not stored.
+  google.protobuf.Duration extend = 4 [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // reason is why, at most limits.max_reason_bytes. Optional.
+  string reason = 5;
+}
+
+// MsgResumeDistributionsResponse is the Msg/ResumeDistributions response type.
+message MsgResumeDistributionsResponse {}
+
+// MsgResetDistribution is the Msg/ResetDistribution request type.
+message MsgResetDistribution {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgResetDistribution";
+
+  // signer holds distribution.reset for the type.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // distribution_type is the distribution's type.
+  string distribution_type = 2;
+  // day is its date, YYYY-MM-DD.
+  string day = 3;
+  // reason is why, at most limits.max_reason_bytes. Optional; it can cite
+  // the upheld challenges behind the reset.
+  string reason = 4;
+}
+
+// MsgResetDistributionResponse is the Msg/ResetDistribution response type.
+message MsgResetDistributionResponse {}
+
+// MsgClaim is the Msg/Claim request type.
+message MsgClaim {
+  option (cosmos.msg.v1.signer) = "claimer";
+  option (amino.name) = "nodelabs/x/distro/MsgClaim";
+
+  // claimer is any account. Rewards always go to each leaf's recipient.
+  string claimer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // items are the leaves claimed: 1 to limits.max_claims_per_msg, no two for
+  // the same (type, date, index).
+  repeated ClaimItem items = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// ClaimItem is one leaf claimed: the leaf's fields and its proof. The chain
+// builds the leaf from them (D-77).
+message ClaimItem {
+  // distribution_type is the distribution's type.
+  string distribution_type = 1;
+  // day is the distribution's date, YYYY-MM-DD.
+  string day = 2;
+  // index is the leaf's position in the rewards subtree, 0 to R - 1.
+  uint64 index = 3;
+  // recipient is who the reward is paid to: an account address, 20 or 32
+  // bytes, in its canonical bech32 form.
+  string recipient = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // reward_type is the reward type's id.
+  string reward_type = 5;
+  // amount is the amount, in base units of the reward denomination, from 0
+  // to 2^256 - 1.
+  string amount = 6 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // attributes are the leaf's attribute values in the reward type's
+  // registered order, each in its canonical text form, or empty for a leaf
+  // without attributes.
+  repeated string attributes = 7;
+  // proof is the rewards-subtree aunts, 32 bytes each, at most
+  // limits.max_proof_depth.
+  repeated bytes proof = 8;
+}
+
+// MsgClaimResponse is the Msg/Claim response type.
+message MsgClaimResponse {
+  // amount is the message's total, paid in the reward denomination.
+  string amount = 1 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// MsgHoldWallets is the Msg/HoldWallets request type.
+message MsgHoldWallets {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgHoldWallets";
+
+  // signer holds wallet.hold.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // wallets are the wallets held: 1 to limits.max_wallets_per_hold_msg,
+  // each an account address of 20 or 32 bytes in its canonical bech32
+  // form, none on hold already and none listed twice.
+  repeated string wallets = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // reason is why, at most limits.max_reason_bytes. Optional.
+  string reason = 3;
+}
+
+// MsgHoldWalletsResponse is the Msg/HoldWallets response type.
+message MsgHoldWalletsResponse {}
+
+// MsgReleaseWallets is the Msg/ReleaseWallets request type.
+message MsgReleaseWallets {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "nodelabs/x/distro/MsgReleaseWallets";
+
+  // signer holds wallet.release.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // wallets are the wallets released: 1 to
+  // limits.max_wallets_per_hold_msg, each on hold and none listed twice.
+  repeated string wallets = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // reason is why, at most limits.max_reason_bytes. Optional.
+  string reason = 3;
+}
+
+// MsgReleaseWalletsResponse is the Msg/ReleaseWallets response type.
+message MsgReleaseWalletsResponse {}

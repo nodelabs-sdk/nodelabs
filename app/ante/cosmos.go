@@ -9,6 +9,8 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/x/auth/ante"
 	sdkvesting "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
+
+	distroante "github.com/nodelabs-sdk/nodelabs/x/distro/ante"
 )
 
 // newCosmosAnteHandler creates the default ante handler for Cosmos
@@ -18,6 +20,11 @@ import (
 //     (quantity per message type, message size, declared gas, tx size)
 //     before SetUpContextDecorator hands out a gas meter;
 //   - MinGasPriceDecorator is skipped for zero-fee txs;
+//   - the distro memo decorator refuses a memo on a tx carrying distro msgs
+//     other than claims. A refused vote uses no allowance because an ante
+//     failure discards every write the ante chain made, not because of
+//     where the decorator sits; it runs early, beside the SDK's memo check,
+//     only so the refusal is cheap;
 //   - the TxFeeChecker clears zero-fee txs at zero fee and delegates paid
 //     txs to the dynamic fee checker;
 //   - the admission decorator, after signature verification, checks signer
@@ -52,6 +59,7 @@ func CosmosDecorators(ctx sdk.Context, options HandlerOptions) []sdk.AnteDecorat
 		ante.NewValidateBasicDecorator(),
 		ante.NewTxTimeoutHeightDecorator(),
 		ante.NewValidateMemoDecorator(options.AccountKeeper),
+		distroante.NewMemoDecorator(), // no memo with distro msgs other than claims
 		options.FeeExempt.SkipIfZeroFee(cosmosante.NewMinGasPriceDecorator(&feemarketParams)),
 		ante.NewConsumeGasForTxSizeDecorator(options.AccountKeeper),
 		ante.NewDeductFeeDecorator(options.AccountKeeper, options.BankKeeper, options.FeegrantKeeper, txFeeChecker),

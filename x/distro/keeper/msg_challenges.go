@@ -1,0 +1,476 @@
+package keeper
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
+	errorsmod "cosmossdk.io/errors"
+	sdkmath "cosmossdk.io/math"
+
+	"cosmossdk.io/collections"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// The challenge messages. Each handler repeats ValidateBasic's checks and
+// then checks, in order, the text against the configured limits, the
+// challenge or date, the signer's grant (rulings and extensions, scoped to
+// the date's distribution type) and the status. None is fee-exempt.
+
+// FileChallenge opens a challenge on a VOTING, APPROVED or STALE date
+// (D-45, D-47, D-141) with a summary and an optional evidence link, taking
+// challenges.bond from the challenger into the module account (D-138). A
+// challenge cannot be filed while challenges.bond is unset (plan section 3),
+// so filing never takes nothing. There is no limit on challenges per date
+// or per account, and none on filing again (D-144, Q-50).
+func (ms msgServer) FileChallenge(ctx context.Context, msg *types.MsgFileChallenge) (*types.MsgFileChallengeResponse, error) {
+	if err := msg.ValidateBasic(); err != nil {
+		return nil, err
+	}
+	k := ms.k
+	if err := k.checkEvidence(msg.Summary, msg.EvidenceUri, types.ErrInvalidChallenge); err != nil {
+		return nil, err
+	}
+	day, _ := types.DayFromDate(msg.Day)
+	d, err := k.getDistribution(ctx, msg.DistributionType, day)
+	if err != nil {
+		return nil, err
+	}
+	if !types.IsChallengeable(d.Status) {
+		return nil, types.ErrNotChallengeable.Wrapf("%s %s is %s: only a VOTING, APPROVED or STALE date can be challenged",
+			msg.DistributionType, msg.Day, d.Status)
+	}
+	p, err := k.GetParams(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if p.ChallengeBondUnset() {
+		return nil, types.ErrInvalidChallenge.Wrap("challenges.bond is unset: no challenge can be filed until it is set")
+	}
+	challenger := sdk.MustAccAddressFromBech32(msg.Challenger)
+	if k.bonds.Bank.BlockedAddr(challenger) {
+		return nil, types.ErrInvalidChallenge.Wrapf("the bank module does not send to %s, so its bond could not be returned", msg.Challenger)
+	}
+	bond := p.Challenges.Bond
+	if err := k.bonds.Bank.SendCoinsFromAccountToModule(ctx, challenger, types.ModuleName, sdk.NewCoins(bond)); err != nil {
+		if errors.Is(err, sdkerrors.ErrInsufficientFunds) {
+			return nil, types.ErrInsufficientBond.Wrapf("%s cannot pay the bond of %s: %s", msg.Challenger, bond, err)
+		}
+		return nil, err
+	}
+	last, err := k.ChallengeSeq.Next(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	now := sdkCtx.BlockTime().UTC()
+	c := types.Challenge{
+		ChallengeId: last + 1, DistributionType: msg.DistributionType, Day: day, Round: d.Round,
+		Challenger: msg.Challenger,
+		Evidence: []types.EvidenceEntry{{
+			Summary: msg.Summary, EvidenceUri: msg.EvidenceUri, Height: sdkCtx.BlockHeight(), Time: now,
+		}},
+		Bond: bond, Status: types.ChallengeOpen, FiledHeight: sdkCtx.BlockHeight(), FiledTime: now,
+		SlashFraction: sdkmath.LegacyZeroDec(),
+	}
+	if err := k.setChallenge(ctx, c); err != nil {
+		return nil, err
+	}
+	d.OpenChallenges++
+	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
+		return nil, err
+	}
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengeFiled, append(challengeAttrs(c),
+		sdk.NewAttribute(types.AttributeKeyChallenger, c.Challenger),
+		sdk.NewAttribute(types.AttributeKeySummary, msg.Summary),
+		sdk.NewAttribute(types.AttributeKeyEvidenceURI, msg.EvidenceUri),
+		sdk.NewAttribute(types.AttributeKeyBond, bond.String()))...))
+	return &types.MsgFileChallengeResponse{ChallengeId: c.ChallengeId}, nil
+}
+
+// checkEvidence checks a summary against limits.max_evidence_summary_bytes
+// and the text rule (types.ValidateText), and an optional evidence link
+// against limits.max_uri_bytes.
+func (k Keeper) checkEvidence(summary, uri string, registered *errorsmod.Error) error {
+	if err := types.ValidateText("summary", summary, k.config.Limits.MaxEvidenceSummaryBytes, true, registered); err != nil {
+		return err
+	}
+	if err := types.ValidateEvidenceURI(uri, k.config.Limits.MaxUriBytes); err != nil {
+		return registered.Wrap(err.Error())
+	}
+	return nil
+}
+
+// AddChallengeEvidence adds an evidence entry to an OPEN challenge: only its
+// challenger, and at most limits.max_evidence_additions times.
+func (ms msgServer) AddChallengeEvidence(ctx context.Context, msg *types.MsgAddChallengeEvidence) (*types.MsgAddChallengeEvidenceResponse, error) {
+	if err := msg.ValidateBasic(); err != nil {
+		return nil, err
+	}
+	k := ms.k
+	if err := k.checkEvidence(msg.Summary, msg.EvidenceUri, types.ErrInvalidEvidence); err != nil {
+		return nil, err
+	}
+	c, err := k.getChallenge(ctx, msg.ChallengeId)
+	if err != nil {
+		return nil, err
+	}
+	if c.Challenger != msg.Challenger {
+		return nil, types.ErrNotChallenger.Wrapf("challenge %d was filed by %s", c.ChallengeId, c.Challenger)
+	}
+	if err := requireOpen(c); err != nil {
+		return nil, err
+	}
+	if added := uint32(len(c.Evidence) - 1); added >= k.config.Limits.MaxEvidenceAdditions {
+		return nil, types.ErrTooManyEvidenceAdditions.Wrapf("challenge %d has %d added entries, the most limits.max_evidence_additions allows",
+			c.ChallengeId, added)
+	}
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	c.Evidence = append(c.Evidence, types.EvidenceEntry{
+		Summary: msg.Summary, EvidenceUri: msg.EvidenceUri, Height: sdkCtx.BlockHeight(), Time: sdkCtx.BlockTime().UTC(),
+	})
+	if err := k.Challenges.Set(ctx, c.ChallengeId, c); err != nil {
+		return nil, err
+	}
+	entry := uint32(len(c.Evidence) - 1)
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengeEvidenceAdded, append(challengeAttrs(c),
+		sdk.NewAttribute(types.AttributeKeyChallenger, c.Challenger),
+		sdk.NewAttribute(types.AttributeKeyEntry, strconv.FormatUint(uint64(entry), 10)),
+		sdk.NewAttribute(types.AttributeKeySummary, msg.Summary),
+		sdk.NewAttribute(types.AttributeKeyEvidenceURI, msg.EvidenceUri))...))
+	return &types.MsgAddChallengeEvidenceResponse{Entry: entry}, nil
+}
+
+// requireOpen fails unless the challenge is OPEN: ErrChallengeNotOpen while
+// it is under review, ErrChallengeResolved once ruled on.
+func requireOpen(c types.Challenge) error {
+	switch {
+	case c.Status == types.ChallengeOpen:
+		return nil
+	case types.IsResolved(c.Status):
+		return types.ErrChallengeResolved.Wrapf("challenge %d is %s", c.ChallengeId, c.Status)
+	default:
+		return types.ErrChallengeNotOpen.Wrapf("challenge %d is %s", c.ChallengeId, c.Status)
+	}
+}
+
+// requireUnderReview fails unless the challenge is UNDER_REVIEW (D-145):
+// ErrChallengeNotUnderReview while it is OPEN, ErrChallengeResolved once
+// ruled on.
+func requireUnderReview(c types.Challenge) error {
+	switch {
+	case c.Status == types.ChallengeUnderReview:
+		return nil
+	case types.IsResolved(c.Status):
+		return types.ErrChallengeResolved.Wrapf("challenge %d is %s", c.ChallengeId, c.Status)
+	default:
+		return types.ErrChallengeNotUnderReview.Wrapf("challenge %d is %s: review it first", c.ChallengeId, c.Status)
+	}
+}
+
+// SupportChallenge records an account's support of an OPEN challenge, once
+// per account, with its weight in each enabled voter group read at this
+// block (supporterWeights). An account with no weight in any enabled group
+// fails with ErrNoVotingWeight. Support is a signal for reviewers: it
+// changes no status and no time.
+func (ms msgServer) SupportChallenge(ctx context.Context, msg *types.MsgSupportChallenge) (*types.MsgSupportChallengeResponse, error) {
+	if err := msg.ValidateBasic(); err != nil {
+		return nil, err
+	}
+	k := ms.k
+	c, err := k.getChallenge(ctx, msg.ChallengeId)
+	if err != nil {
+		return nil, err
+	}
+	if err := requireOpen(c); err != nil {
+		return nil, err
+	}
+	key := collections.Join(c.ChallengeId, msg.Supporter)
+	if has, err := k.ChallengeSupports.Has(ctx, key); err != nil {
+		return nil, err
+	} else if has {
+		return nil, types.ErrAlreadySupported.Wrapf("%s already supports challenge %d", msg.Supporter, c.ChallengeId)
+	}
+	p, err := k.GetParams(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s, err := k.supporterWeights(ctx, p, msg.Supporter)
+	if err != nil {
+		return nil, err
+	}
+	if s.LicenseWeight == 0 && s.ValidatorPower == 0 && !s.Stake.IsPositive() && !s.Trusted {
+		return nil, types.ErrNoVotingWeight.Wrapf("%s has no weight in any enabled voter group", msg.Supporter)
+	}
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	s.ChallengeId, s.Height, s.Time = c.ChallengeId, sdkCtx.BlockHeight(), sdkCtx.BlockTime().UTC()
+	if err := k.ChallengeSupports.Set(ctx, key, s); err != nil {
+		return nil, err
+	}
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengeSupported, append(challengeAttrs(c),
+		sdk.NewAttribute(types.AttributeKeySupporter, s.Supporter),
+		sdk.NewAttribute(types.AttributeKeyLicenseWeight, strconv.FormatUint(s.LicenseWeight, 10)),
+		sdk.NewAttribute(types.AttributeKeyValidatorPower, strconv.FormatInt(s.ValidatorPower, 10)),
+		sdk.NewAttribute(types.AttributeKeyStake, s.Stake.String()),
+		sdk.NewAttribute(types.AttributeKeyTrusted, strconv.FormatBool(s.Trusted)))...))
+	return &types.MsgSupportChallengeResponse{}, nil
+}
+
+// ReviewChallenge moves an OPEN challenge to UNDER_REVIEW. Signer must hold
+// challenge.review for the date's distribution type. The reason is
+// optional. Evidence and support close with the review.
+func (ms msgServer) ReviewChallenge(ctx context.Context, msg *types.MsgReviewChallenge) (*types.MsgReviewChallengeResponse, error) {
+	if err := msg.ValidateBasic(); err != nil {
+		return nil, err
+	}
+	k := ms.k
+	if err := types.ValidateReason(msg.Reason, k.config.Limits.MaxReasonBytes, false); err != nil {
+		return nil, err
+	}
+	c, err := k.getChallenge(ctx, msg.ChallengeId)
+	if err != nil {
+		return nil, err
+	}
+	if err := k.RequireAction(ctx, msg.Signer, types.ActionChallengeReview, c.DistributionType); err != nil {
+		return nil, err
+	}
+	if err := requireOpen(c); err != nil {
+		return nil, err
+	}
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	c.Status = types.ChallengeUnderReview
+	c.ReviewedHeight, c.ReviewedTime = sdkCtx.BlockHeight(), sdkCtx.BlockTime().UTC()
+	if err := k.Challenges.Set(ctx, c.ChallengeId, c); err != nil {
+		return nil, err
+	}
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengeUnderReview, append(challengeAttrs(c),
+		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer),
+		sdk.NewAttribute(types.AttributeKeyReason, msg.Reason))...))
+	return &types.MsgReviewChallengeResponse{}, nil
+}
+
+// UpholdChallenge rules a challenge under review upheld (D-145): it records
+// the ruling, returns the whole bond, takes the challenge off its date's
+// open count, and makes the date, if VOTING or APPROVED, and every later
+// VOTING or APPROVED date of its type STALE (markStale; D-32, D-116).
+// Signer must hold challenge.uphold for the date's type.
+func (ms msgServer) UpholdChallenge(ctx context.Context, msg *types.MsgUpholdChallenge) (*types.MsgUpholdChallengeResponse, error) {
+	if err := msg.ValidateBasic(); err != nil {
+		return nil, err
+	}
+	_, err := ms.k.rule(ctx, ruling{
+		signer: msg.Signer, id: msg.ChallengeId, reason: msg.Reason, action: types.ActionChallengeUphold,
+		status: types.ChallengeUpheld, outcome: types.OutcomeUpheld,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &types.MsgUpholdChallengeResponse{}, nil
+}
+
+// RejectChallenge rules a challenge under review rejected (D-145): it
+// slashes slash_fraction of the bond to the slash destination, returns the
+// rest, takes the challenge off its date's open count, and leaves at least
+// min_remaining of the date's challenge period (D-52), by default
+// extensions.challenge.min. Signer must hold challenge.reject for the
+// date's type.
+func (ms msgServer) RejectChallenge(ctx context.Context, msg *types.MsgRejectChallenge) (*types.MsgRejectChallengeResponse, error) {
+	if err := msg.ValidateBasic(); err != nil {
+		return nil, err
+	}
+	_, err := ms.k.rule(ctx, ruling{
+		signer: msg.Signer, id: msg.ChallengeId, reason: msg.Reason, action: types.ActionChallengeReject,
+		status: types.ChallengeRejected, outcome: types.OutcomeRejected, cause: types.CauseRejection,
+		fraction: msg.SlashFraction, minRemaining: msg.MinRemaining,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &types.MsgRejectChallengeResponse{}, nil
+}
+
+// CloseChallenge closes a challenge under review without a finding (D-145),
+// as RejectChallenge does: slash, return, least time left. Signer must hold
+// challenge.close for the date's type.
+func (ms msgServer) CloseChallenge(ctx context.Context, msg *types.MsgCloseChallenge) (*types.MsgCloseChallengeResponse, error) {
+	if err := msg.ValidateBasic(); err != nil {
+		return nil, err
+	}
+	_, err := ms.k.rule(ctx, ruling{
+		signer: msg.Signer, id: msg.ChallengeId, reason: msg.Reason, action: types.ActionChallengeClose,
+		status: types.ChallengeClosed, outcome: types.OutcomeClosed, cause: types.CauseClose,
+		fraction: msg.SlashFraction, minRemaining: msg.MinRemaining,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &types.MsgCloseChallengeResponse{}, nil
+}
+
+// ruling is one ruling on a challenge. cause is empty for an uphold, which
+// applies no least time.
+type ruling struct {
+	signer, reason, action, outcome, cause string
+	id                                     uint64
+	status                                 types.ChallengeStatus
+	fraction                               sdkmath.LegacyDec
+	minRemaining                           *time.Duration
+}
+
+// rule makes a ruling, checking in order: the reason against
+// limits.max_reason_bytes, required (ErrInvalidReason); the slash fraction
+// (ErrInvalidSlashFraction); min_remaining against extensions.challenge
+// (ErrBelowMinExtend, ErrInvalidDuration); the challenge (ErrChallengeNotFound);
+// the signer's grant for the date's type (ErrUnauthorized); that the
+// challenge is under review (ErrChallengeNotUnderReview,
+// ErrChallengeResolved); that its date counts it open and is VOTING,
+// APPROVED or STALE (ErrRecordMismatch);
+// and, for a slash above nothing, the slash destination
+// (checkSlashDestination, ErrSlashDestinationUnavailable). Only then does it
+// pay out the bond (settleBond), record the ruling, take the challenge off
+// its date's open count, and apply the least time left (reject and close)
+// or the staleness (uphold, markStale), so a refused ruling moves no coin.
+func (k Keeper) rule(ctx context.Context, r ruling) (types.Challenge, error) {
+	if err := types.ValidateReason(r.reason, k.config.Limits.MaxReasonBytes, true); err != nil {
+		return types.Challenge{}, err
+	}
+	if err := types.ValidateSlashFraction(r.fraction); err != nil {
+		return types.Challenge{}, err
+	}
+	fraction := sdkmath.LegacyZeroDec()
+	if !r.fraction.IsNil() {
+		fraction = r.fraction
+	}
+	minRemaining := k.config.Extensions.Challenge.Min
+	if r.minRemaining != nil {
+		minRemaining = *r.minRemaining
+	}
+	if r.cause != "" {
+		if err := types.ValidateMinRemaining(minRemaining, k.config.Extensions.Challenge, true); err != nil {
+			return types.Challenge{}, err
+		}
+	}
+	c, err := k.getChallenge(ctx, r.id)
+	if err != nil {
+		return c, err
+	}
+	if err := k.RequireAction(ctx, r.signer, r.action, c.DistributionType); err != nil {
+		return c, err
+	}
+	if err := requireUnderReview(c); err != nil {
+		return c, err
+	}
+	d, err := k.getDistribution(ctx, c.DistributionType, c.Day)
+	if err != nil {
+		return c, err
+	}
+	if d.OpenChallenges == 0 {
+		return c, types.ErrRecordMismatch.Wrapf("%s %s counts no open challenge, but challenge %d is %s",
+			d.DistributionType, types.DateFromDay(d.Day), c.ChallengeId, types.ChallengeUnderReview)
+	}
+	// An unresolved challenge holds back finalization and a reset, so its
+	// date is VOTING, APPROVED or STALE; anything else is a state fault.
+	if !types.IsChallengeable(d.Status) {
+		return c, types.ErrRecordMismatch.Wrapf("%s %s is %s, but challenge %d on it is %s",
+			d.DistributionType, types.DateFromDay(d.Day), d.Status, c.ChallengeId, types.ChallengeUnderReview)
+	}
+	p, err := k.GetParams(ctx)
+	if err != nil {
+		return c, err
+	}
+	slashed, returned := bondSplit(c, fraction)
+	if slashed.IsPositive() {
+		if err := k.checkSlashDestination(ctx, p.Challenges.Slashing); err != nil {
+			return c, err
+		}
+	}
+	// Every check is above: from here on nothing refuses the ruling.
+	if err := k.settleBond(ctx, c, slashed, returned, p.Challenges.Slashing); err != nil {
+		return c, err
+	}
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	c.Status = r.status
+	c.ResolvedHeight, c.ResolvedTime = sdkCtx.BlockHeight(), sdkCtx.BlockTime().UTC()
+	c.ResolvedBy, c.RulingReason, c.SlashFraction = r.signer, r.reason, fraction
+	if err := k.Challenges.Set(ctx, c.ChallengeId, c); err != nil {
+		return c, err
+	}
+	d.OpenChallenges--
+	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
+		return c, err
+	}
+	id := strconv.FormatUint(c.ChallengeId, 10)
+	var stale []string
+	minAttr := ""
+	if r.cause != "" {
+		minAttr = minRemaining.String()
+		if _, err := k.applyMinRemaining(ctx, &d, minRemaining, r.cause, id, r.signer); err != nil {
+			return c, err
+		}
+	} else {
+		if stale, err = k.markStale(ctx, c); err != nil {
+			return c, err
+		}
+	}
+	destination := ""
+	if slashed.IsPositive() {
+		destination = p.Challenges.Slashing.Destination.String()
+		if p.Challenges.Slashing.Destination == types.SlashDestination_SLASH_DESTINATION_RECIPIENT {
+			destination += ":" + p.Challenges.Slashing.Recipient
+		}
+	}
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengeResolved, append(challengeAttrs(c),
+		sdk.NewAttribute(types.AttributeKeyOutcome, r.outcome),
+		sdk.NewAttribute(types.AttributeKeySigner, r.signer),
+		sdk.NewAttribute(types.AttributeKeyReason, r.reason),
+		sdk.NewAttribute(types.AttributeKeySlashFraction, fraction.String()),
+		sdk.NewAttribute(types.AttributeKeyAmountSlashed, slashed.String()),
+		sdk.NewAttribute(types.AttributeKeySlashDestination, destination),
+		sdk.NewAttribute(types.AttributeKeyAmountReturned, returned.String()),
+		sdk.NewAttribute(types.AttributeKeyMinRemaining, minAttr),
+		sdk.NewAttribute(types.AttributeKeyStaleDistributions, strings.Join(stale, ",")))...))
+	return c, nil
+}
+
+// ExtendChallengePeriod leaves at least min_remaining of a VOTING, APPROVED
+// or STALE date's challenge period (D-50, D-51): above 0 and at most
+// extensions.challenge.max. Signer must hold challenge.extend for the
+// date's type. A time left already at least min_remaining changes nothing
+// and emits nothing.
+func (ms msgServer) ExtendChallengePeriod(ctx context.Context, msg *types.MsgExtendChallengePeriod) (*types.MsgExtendChallengePeriodResponse, error) {
+	if err := msg.ValidateBasic(); err != nil {
+		return nil, err
+	}
+	k := ms.k
+	if err := types.ValidateReason(msg.Reason, k.config.Limits.MaxReasonBytes, false); err != nil {
+		return nil, err
+	}
+	if err := types.ValidateMinRemaining(msg.MinRemaining, k.config.Extensions.Challenge, false); err != nil {
+		return nil, err
+	}
+	day, _ := types.DayFromDate(msg.Day)
+	if !k.defs.Has(msg.DistributionType) {
+		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", msg.DistributionType)
+	}
+	if err := k.RequireAction(ctx, msg.Signer, types.ActionChallengeExtend, msg.DistributionType); err != nil {
+		return nil, err
+	}
+	d, err := k.getDistribution(ctx, msg.DistributionType, day)
+	if err != nil {
+		return nil, err
+	}
+	if !types.IsChallengeable(d.Status) {
+		return nil, types.ErrNotChallengeable.Wrapf("%s %s is %s: only a VOTING, APPROVED or STALE date's challenge period can be extended",
+			msg.DistributionType, msg.Day, d.Status)
+	}
+	if _, err := k.applyMinRemaining(ctx, &d, msg.MinRemaining, types.CauseExtension, "", msg.Signer); err != nil {
+		return nil, err
+	}
+	return &types.MsgExtendChallengePeriodResponse{}, nil
+}

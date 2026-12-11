@@ -1,0 +1,413 @@
+package types
+
+// Attribute events: type = the catalogue name in snake_case without the
+// Event prefix, with snake_case attribute keys. Days are YYYY-MM-DD dates
+// and times RFC 3339 in UTC. Every state change emits an event, whatever its
+// source (D-79); events from the start of a block have no transaction.
+// Access events come from the access library.
+//
+// The two use counters, an agent's vote allowance (VoteCounters) and an
+// operator's daily voting-agent changes (AgentChangeCounters), have no event of
+// their own: the Technical reference's catalogue lists none. They are read
+// by query (vote-allowance, agent-changes) and implied by the events of the
+// messages that use them: each recorded vote (EventTypeVote) used one
+// allowance, and each authorization or revocation
+// (EventTypeVotingAgentAuthorized, EventTypeVotingAgentRevoked) one change.
+// The one silent case: a zero-fee message that passes admission and then
+// fails in its handler keeps the use admission counted, with no event.
+const (
+	// EventTypeParamsUpdated is EventParamsUpdated.
+	EventTypeParamsUpdated = "params_updated"
+	// EventTypeTrustedMembersChanged is EventTrustedMembersChanged: members
+	// added or removed, with the signer (the authority, or the holder of
+	// trusted.add or trusted.remove).
+	EventTypeTrustedMembersChanged = "trusted_members_changed"
+	// EventTypeDistributionTypeAdded is EventDistributionTypeAdded: the
+	// module first sees a type defined in code and writes its state record,
+	// after genesis or at the first block after a start.
+	EventTypeDistributionTypeAdded = "distribution_type_added"
+	// EventTypeDistributionTypeStartMoved is EventDistributionTypeStartMoved,
+	// a block-level event: a type with a state record and no distributions
+	// has a different start day in code, and its record is rewritten to it,
+	// with the start day it had before.
+	EventTypeDistributionTypeStartMoved = "distribution_type_start_moved"
+	// EventTypeAlgorithmVersionRegistered is EventAlgorithmVersionRegistered:
+	// the version, its effective date, precision and tree format version,
+	// and the signer.
+	EventTypeAlgorithmVersionRegistered = "algorithm_version_registered"
+	// EventTypeAlgorithmVersionUpdated is EventAlgorithmVersionUpdated: the
+	// version, its new values and the values it had before (previous_*),
+	// and the signer.
+	EventTypeAlgorithmVersionUpdated = "algorithm_version_updated"
+	// EventTypeAlgorithmVersionRemoved is EventAlgorithmVersionRemoved: the
+	// version, the values it had, and the signer.
+	EventTypeAlgorithmVersionRemoved = "algorithm_version_removed"
+	// EventTypeSnapshotRecorded is EventSnapshotRecorded, a block-level
+	// event: a date's snapshot, the previous block's height, is written.
+	EventTypeSnapshotRecorded = "snapshot_recorded"
+	// EventTypeSnapshotSeeded is EventSnapshotSeeded: a past date's snapshot
+	// is seeded by genesis or by an upgrade handler (SeedSnapshots, D-135).
+	EventTypeSnapshotSeeded = "snapshot_seeded"
+	// EventTypeSnapshotCorrected is EventSnapshotCorrected, which the
+	// Technical reference does not list: an upgrade handler rewrote a date's
+	// snapshot height (Keeper.CorrectSnapshot, plan P-10), with the new
+	// height and the one it replaced, previous_snapshot_height.
+	EventTypeSnapshotCorrected = "snapshot_corrected"
+	// EventTypeDistributionCreated is EventDistributionCreated, a block-level
+	// event: a new distribution, WAITING at round 0. No limit is read or
+	// stored when a distribution is created (D-148).
+	EventTypeDistributionCreated = "distribution_created"
+	// EventTypeDistributionOpened is EventDistributionOpened, a block-level
+	// event: voting opened, with the new round and next_tally_time.
+	EventTypeDistributionOpened = "distribution_opened"
+	// EventTypeVote is EventVote: a vote is recorded, with the operator's
+	// previous root in the same distribution, if any.
+	EventTypeVote = "vote"
+	// EventTypeSnapshotHeightMismatch is EventSnapshotHeightMismatch: a
+	// recorded vote states a snapshot height other than the recorded one, so
+	// its root can never be approved (D-5).
+	EventTypeSnapshotHeightMismatch = "snapshot_height_mismatch"
+	// EventTypeTallyRun is EventTallyRun, a block-level event at every
+	// tally: the top roots' totals (the rest summed), the eligible totals,
+	// the groups and thresholds used, the votes counted and skipped, and the
+	// outcome.
+	EventTypeTallyRun = "tally_run"
+	// EventTypeDistributionApproved is EventDistributionApproved, a
+	// block-level event: the approved root with its summary values and its
+	// totals per group, the eligible totals, the number of roots, the top
+	// roots (the rest summed), the trusted set and who of it voted for the
+	// root, the end of the challenge period (D-81), and the limits the
+	// approving tally read (allocation, reward_type_limits and the
+	// algorithm_version they were read for; D-148).
+	EventTypeDistributionApproved = "distribution_approved"
+	// EventTypeDistributionFinalized is EventDistributionFinalized, a
+	// block-level event: an APPROVED date is finalized and its claims open,
+	// with its reward count and total and the limits it was checked against
+	// (D-148).
+	EventTypeDistributionFinalized = "distribution_finalized"
+	// EventTypeDistributionClosed is EventDistributionClosed: a date is
+	// CLOSED, with its reward count. A date with nothing to pay
+	// (reward_count 0) closes in the block that finalizes it, a block-level
+	// event; any other closes in the claim that pays its last leaf (D-67),
+	// with leaves_claimed and amount_claimed.
+	EventTypeDistributionClosed = "distribution_closed"
+	// EventTypeRewardClaimed is EventRewardClaimed: one per claimed leaf,
+	// with the distribution's attributes, the index, recipient, reward type,
+	// amount (in base units of the reward denomination) and claimer.
+	EventTypeRewardClaimed = "reward_claimed"
+	// EventTypeFinalizationBlocked is EventFinalizationBlocked, a
+	// block-level event: an APPROVED date otherwise due to finalize fails a
+	// check made at finalization (Technical reference 8.5). reason lists the
+	// checks that failed, separated by commas: round_record (its round's
+	// record is missing or under the wrong key), approved_root_mismatch (its
+	// subtree roots do not join to its round's approved root),
+	// allocation_exceeded (its total, or a reward-type group's, is over the
+	// limits the network's code gives for the date now) and
+	// limit_unavailable (those limits cannot be read; limit_reason and
+	// limit_detail say why, as on EventLimitUnavailable). It carries the
+	// reward total and, when they were read, the limits. It is emitted once:
+	// the date's finalization_blocked flag records that it was (P-13). The
+	// date stays APPROVED and is checked again in later blocks (D-150).
+	EventTypeFinalizationBlocked = "finalization_blocked"
+	// EventTypeLimitUnavailable is EventLimitUnavailable, a block-level
+	// event: a tally found a root to approve but could not read the date's
+	// limits, so it approved nothing and tallies again after
+	// approval.tally_interval (D-150). reason is unsupported_version,
+	// error or panic, and detail the version number, the error's message,
+	// or empty for a panic.
+	EventTypeLimitUnavailable = "limit_unavailable"
+	// EventTypeChallengePeriodExtended is EventChallengePeriodExtended: a
+	// least time left was applied to a date and moved its challenge period's
+	// end later (D-50 to D-52). On an APPROVED date challenge_period_end_time
+	// is the new end. On a date not yet approved the end is not set yet:
+	// min_challenge_period_end_time is the new minimum, which approval
+	// applies, and challenge_period_end_time is empty. cause is extension,
+	// rejection or close; challenge_id is the ruled challenge, or empty for
+	// an extension. Not emitted when the time left was already at least the
+	// least time: nothing changes. A change to finalization.challenge_period
+	// never moves a stored end and emits nothing.
+	EventTypeChallengePeriodExtended = "challenge_period_extended"
+	// EventTypeChallengeFiled is EventChallengeFiled: the challenge id, the
+	// distribution, the challenger, the summary, the evidence link and the
+	// bond taken into the module account.
+	EventTypeChallengeFiled = "challenge_filed"
+	// EventTypeChallengeEvidenceAdded is EventChallengeEvidenceAdded: the
+	// challenge id, the entry's number (1 for the first addition), its
+	// summary and link.
+	EventTypeChallengeEvidenceAdded = "challenge_evidence_added"
+	// EventTypeChallengeSupported is EventChallengeSupported: the challenge
+	// id, the supporter and the weights recorded.
+	EventTypeChallengeSupported = "challenge_supported"
+	// EventTypeChallengeUnderReview is EventChallengeUnderReview: the
+	// challenge id, the signer and the reason given, if any.
+	EventTypeChallengeUnderReview = "challenge_under_review"
+	// EventTypeChallengeResolved is EventChallengeResolved: the challenge id,
+	// the outcome (upheld, rejected or closed), the signer, the reason, the
+	// slash fraction, the amount slashed and where it went, the amount
+	// returned to the challenger, and min_remaining as applied (empty for an
+	// uphold). For an uphold, stale_distributions lists the distributions it
+	// made stale as type/date/round, separated by commas, in date order, as
+	// distributions_marked_stale does; empty for every other ruling.
+	EventTypeChallengeResolved = "challenge_resolved"
+	// EventTypeDistributionsMarkedStale is EventDistributionsMarkedStale: an
+	// uphold made dates stale (D-32, D-116). distribution_type, day and round
+	// are the upheld challenge's date and round, challenge_id the challenge,
+	// and stale_distributions each date it made stale as type/date/round,
+	// separated by commas, in date order. Not emitted when the uphold made
+	// nothing stale (its date was already STALE and no later date was VOTING
+	// or APPROVED).
+	EventTypeDistributionsMarkedStale = "distributions_marked_stale"
+	// EventTypeDistributionReset is EventDistributionReset: a STALE date
+	// returned to WAITING. round is the round it ended, which stays its
+	// round until it reopens; root is that round's approved root in hex, or
+	// empty if it was not approved; with the signer and the reason given.
+	EventTypeDistributionReset = "distribution_reset"
+	// EventTypeDistributionsPaused is EventDistributionsPaused: a type's
+	// pause started or moved earlier (D-127). effective_day is the first date
+	// paused, empty for every date; previous_effective_day the pause's date
+	// before, empty when the type was not paused (a pause of every date can
+	// only stay as it is, which emits nothing). With the signer and reason.
+	EventTypeDistributionsPaused = "distributions_paused"
+	// EventTypeDistributionsResumed is EventDistributionsResumed: a type's
+	// pause was lifted (lifted true, effective_day empty) or moved later to
+	// effective_day. released_from and released_to are the first and last
+	// dates released, released_from empty for every date before the new one
+	// and released_to empty for every date after the old one. extend is the
+	// extension asked for; held_until the time released VOTING and APPROVED
+	// dates were held to, MAX(extend, extensions.resume.min) from now (D-38,
+	// D-52); times_moved each date whose time moved, as
+	// date:next_tally_time=time for a VOTING date and
+	// date:challenge_period_end_time=time for an APPROVED one, separated by
+	// commas. With the signer and reason.
+	EventTypeDistributionsResumed = "distributions_resumed"
+	// EventTypeRecordMismatch is EventRecordMismatch, a block-level event: a
+	// tally did not count a vote, or did not approve a root, or a date was
+	// not tallied, opened or finalized, because a stored record is missing,
+	// does not match the key it is stored under or does not join to its
+	// root. The block's walk emits it for a distribution record that does
+	// not match the key it is read from, which ends the type's walk in that
+	// block, and the finalize pass for a type whose last finalized date is
+	// missing or not finalized, which holds the type's next date back. The
+	// CheckRecordKeys invariant reports the records under a wrong key, and
+	// genesis validation (CheckVotingRecords) the missing ones.
+	EventTypeRecordMismatch = "record_mismatch"
+	// EventTypeVotingAgentAuthorized is EventVotingAgentAuthorized: the
+	// operator and the agent.
+	EventTypeVotingAgentAuthorized = "voting_agent_authorized"
+	// EventTypeVotingAgentRevoked is EventVotingAgentRevoked: the operator
+	// and the agent. The voting agent is deleted.
+	EventTypeVotingAgentRevoked = "voting_agent_revoked"
+	// EventTypeWalletHeld is EventWalletHeld: one per wallet a hold
+	// message puts on hold (D-78), in message order, with the wallet, the
+	// reason and the signer.
+	EventTypeWalletHeld = "wallet_held"
+	// EventTypeWalletReleased is EventWalletReleased: one per wallet a
+	// release message releases, in message order, with the wallet, the
+	// release's reason and its signer. With wallet_held, the history of
+	// holds: no other record of a released hold is kept.
+	EventTypeWalletReleased = "wallet_released"
+
+	// AttributeKeySigner is the message signer.
+	AttributeKeySigner = "signer"
+	// AttributeKeyParameter, AttributeKeyOldValue and AttributeKeyNewValue
+	// are repeated once per changed parameter, in that order. A parameter is
+	// named by its full path, for example approval.voting_period.
+	AttributeKeyParameter = "parameter"
+	AttributeKeyOldValue  = "old_value"
+	AttributeKeyNewValue  = "new_value"
+	// AttributeKeyID is a distribution type's id, on distribution_type_added
+	// and distribution_type_start_moved.
+	AttributeKeyID = "id"
+	// AttributeKeyStartDay and AttributeKeyEndDay are a type's first date
+	// and its last date, empty when it has none. AttributeKeyPreviousStartDay
+	// is the first date its state record held before a move.
+	AttributeKeyStartDay         = "start_day"
+	AttributeKeyEndDay           = "end_day"
+	AttributeKeyPreviousStartDay = "previous_start_day"
+	// AttributeKeyAdded and AttributeKeyRemoved are the trusted members
+	// added and removed, separated by commas.
+	AttributeKeyAdded   = "added"
+	AttributeKeyRemoved = "removed"
+	// AttributeKeyDistributionType is a distribution type's id.
+	AttributeKeyDistributionType = "distribution_type"
+	// AttributeKeyVersion, AttributeKeyEffectiveDay, AttributeKeyPrecision
+	// and AttributeKeyFormatVersion describe an algorithm version; the
+	// previous_ keys are a version's values before an update.
+	AttributeKeyVersion               = "version"
+	AttributeKeyEffectiveDay          = "effective_day"
+	AttributeKeyPrecision             = "precision"
+	AttributeKeyFormatVersion         = "format_version"
+	AttributeKeyPreviousEffectiveDay  = "previous_effective_day"
+	AttributeKeyPreviousPrecision     = "previous_precision"
+	AttributeKeyPreviousFormatVersion = "previous_format_version"
+	// AttributeKeyDay is a date.
+	AttributeKeyDay = "day"
+	// AttributeKeySnapshotHeight is a snapshot's height.
+	AttributeKeySnapshotHeight = "snapshot_height"
+	// AttributeKeyPreviousSnapshotHeight is the height a correction
+	// replaced.
+	AttributeKeyPreviousSnapshotHeight = "previous_snapshot_height"
+	// AttributeKeyRound, AttributeKeyStatus and AttributeKeyNextTallyTime
+	// describe a distribution. Every event about a distribution carries its
+	// type, day and round.
+	AttributeKeyRound         = "round"
+	AttributeKeyStatus        = "status"
+	AttributeKeyNextTallyTime = "next_tally_time"
+	// AttributeKeyAllocation and AttributeKeyRewardTypeLimits are the limits
+	// read from the network's code (D-148): the maximum, and each
+	// reward-type group as id:amount separated by ";" (Limits). With them,
+	// algorithm_version is the version they were read for.
+	AttributeKeyAllocation       = "allocation"
+	AttributeKeyRewardTypeLimits = "reward_type_limits"
+	// AttributeKeyDetail is a limit failure's detail on limit_unavailable;
+	// AttributeKeyLimitReason and AttributeKeyLimitDetail are the same on
+	// finalization_blocked, whose reason attribute lists its checks.
+	AttributeKeyDetail      = "detail"
+	AttributeKeyLimitReason = "limit_reason"
+	AttributeKeyLimitDetail = "limit_detail"
+	// AttributeKeyLimitCheck is on tally_run: empty when the tally read no
+	// limits (no root met every group with the recorded snapshot height),
+	// else within, over or unavailable, for the root in limit_root. A root
+	// over the limits, or whose limits cannot be read, is not approved.
+	AttributeKeyLimitCheck = "limit_check"
+	AttributeKeyLimitRoot  = "limit_root"
+	// AttributeKeyRecord, AttributeKeyKey and AttributeKeyFields describe a
+	// record mismatch: the record's kind (vote, voted_root, round or
+	// distribution), the key it is stored under, and the fields that do not
+	// match, separated by commas, or "missing" when there is no record under
+	// the key. The finalize pass gives "status" for a type's last finalized
+	// date that is not FINALIZED or CLOSED.
+	AttributeKeyRecord = "record"
+	AttributeKeyKey    = "key"
+	AttributeKeyFields = "fields"
+	// AttributeKeyOperator and AttributeKeyAgent are addresses: the operator
+	// a vote or voting agent is for, and the agent that sent the vote or
+	// that was authorized or revoked.
+	AttributeKeyOperator = "operator"
+	AttributeKeyAgent    = "agent"
+	// AttributeKeyRoot and AttributeKeyPreviousRoot are roots in hex. The
+	// previous root is empty on an operator's first vote in a distribution.
+	AttributeKeyRoot         = "root"
+	AttributeKeyPreviousRoot = "previous_root"
+	// AttributeKeyAlgorithmVersion is the version a vote states.
+	AttributeKeyAlgorithmVersion = "algorithm_version"
+	// AttributeKeyImplementationID and AttributeKeyImplementationVersion are
+	// a vote's implementation: its id, and major.minor.patch.
+	AttributeKeyImplementationID      = "implementation_id"
+	AttributeKeyImplementationVersion = "implementation_version"
+	// AttributeKeyVoteSnapshotHeight is the snapshot height a vote states;
+	// AttributeKeySnapshotHeight is the recorded one.
+	AttributeKeyVoteSnapshotHeight = "vote_snapshot_height"
+
+	// Tally and approval attributes. A group's setting is its threshold
+	// when enabled, "disabled" otherwise. Eligible totals are whole numbers.
+	AttributeKeyApproved               = "approved"
+	AttributeKeyGroupsValid            = "groups_valid"
+	AttributeKeyLicenseGroup           = "license_group"
+	AttributeKeyValidatorGroup         = "validator_group"
+	AttributeKeyTrustedGroup           = "trusted_group"
+	AttributeKeyStakeholderGroup       = "stakeholder_group"
+	AttributeKeyEligibleLicenseWeight  = "eligible_license_weight"
+	AttributeKeyEligibleValidatorPower = "eligible_validator_power"
+	AttributeKeyTrustedMemberCount     = "trusted_member_count"
+	AttributeKeyEligibleStake          = "eligible_stake"
+	AttributeKeyRoots                  = "roots"
+	AttributeKeyVotesCounted           = "votes_counted"
+	AttributeKeyVotesSkipped           = "votes_skipped"
+	AttributeKeyTopRoots               = "top_roots"
+	AttributeKeyOtherRoots             = "other_roots"
+	AttributeKeySummaryRoot            = "summary_root"
+	AttributeKeyRewardsRoot            = "rewards_root"
+	AttributeKeyRewardTotal            = "reward_total"
+	AttributeKeyRewardCount            = "reward_count"
+	AttributeKeyRootTotals             = "root_totals"
+	AttributeKeyTrustedMembers         = "trusted_members"
+	AttributeKeyTrustedVoters          = "trusted_voters"
+	AttributeKeyChallengePeriodEnd     = "challenge_period_end_time"
+
+	// AttributeKeyReason is why finalization is blocked, on
+	// finalization_blocked, and the reason a message gave, on the events of
+	// messages that carry one.
+	AttributeKeyReason = "reason"
+	// Claim attributes (7.8). AttributeKeyAmount is in base units of the
+	// reward denomination, AttributeKeyDenom.
+	AttributeKeyIndex         = "index"
+	AttributeKeyRecipient     = "recipient"
+	AttributeKeyRewardType    = "reward_type"
+	AttributeKeyAmount        = "amount"
+	AttributeKeyDenom         = "denom"
+	AttributeKeyClaimer       = "claimer"
+	AttributeKeyLeavesClaimed = "leaves_claimed"
+	AttributeKeyAmountClaimed = "amount_claimed"
+	// AttributeKeyWallet is a held or released wallet.
+	AttributeKeyWallet = "wallet"
+	// AttributeKeyCause is what moved a challenge period's end, on
+	// challenge_period_extended: one of the Cause values below.
+	AttributeKeyCause = "cause"
+	// AttributeKeyMinChallengePeriodEnd is a date's
+	// min_challenge_period_end_time, the least end approval applies.
+	AttributeKeyMinChallengePeriodEnd = "min_challenge_period_end_time"
+	// AttributeKeyMinRemaining is a least time left, as a duration.
+	AttributeKeyMinRemaining = "min_remaining"
+
+	// Challenge attributes. Amounts are coins; weights whole numbers.
+	AttributeKeyChallengeID        = "challenge_id"
+	AttributeKeyChallenger         = "challenger"
+	AttributeKeySummary            = "summary"
+	AttributeKeyEvidenceURI        = "evidence_uri"
+	AttributeKeyBond               = "bond"
+	AttributeKeyEntry              = "entry"
+	AttributeKeySupporter          = "supporter"
+	AttributeKeyLicenseWeight      = "license_weight"
+	AttributeKeyValidatorPower     = "validator_power"
+	AttributeKeyStake              = "stake"
+	AttributeKeyTrusted            = "trusted"
+	AttributeKeyOutcome            = "outcome"
+	AttributeKeySlashFraction      = "slash_fraction"
+	AttributeKeyAmountSlashed      = "amount_slashed"
+	AttributeKeySlashDestination   = "slash_destination"
+	AttributeKeyAmountReturned     = "amount_returned"
+	AttributeKeyStaleDistributions = "stale_distributions"
+
+	// Pause and resume attributes. Dates are YYYY-MM-DD, empty for "every
+	// date" as each event says.
+	AttributeKeyLifted       = "lifted"
+	AttributeKeyReleasedFrom = "released_from"
+	AttributeKeyReleasedTo   = "released_to"
+	AttributeKeyExtend       = "extend"
+	AttributeKeyHeldUntil    = "held_until"
+	AttributeKeyTimesMoved   = "times_moved"
+)
+
+// The causes on EventTypeChallengePeriodExtended.
+const (
+	CauseExtension = "extension"
+	CauseRejection = "rejection"
+	CauseClose     = "close"
+	// CauseResume: a resume held a released APPROVED date until now +
+	// MAX(extend, extensions.resume.min), given as min_remaining; no
+	// challenge id (D-38, D-52).
+	CauseResume = "resume"
+)
+
+// The outcomes on EventTypeChallengeResolved.
+const (
+	OutcomeUpheld   = "upheld"
+	OutcomeRejected = "rejected"
+	OutcomeClosed   = "closed"
+)
+
+// The reasons on EventTypeFinalizationBlocked.
+const (
+	BlockedRoundRecord          = "round_record"
+	BlockedApprovedRootMismatch = "approved_root_mismatch"
+	BlockedAllocationExceeded   = "allocation_exceeded"
+	BlockedLimitUnavailable     = "limit_unavailable"
+)
+
+// The values of AttributeKeyLimitCheck on EventTypeTallyRun.
+const (
+	LimitCheckWithin      = "within"
+	LimitCheckOver        = "over"
+	LimitCheckUnavailable = "unavailable"
+)

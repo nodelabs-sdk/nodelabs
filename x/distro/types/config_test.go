@@ -1,0 +1,105 @@
+package types_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+func validConfig() types.Config {
+	c := types.DefaultConfig()
+	c.RewardDenom = "atoken"
+	return c
+}
+
+// TestDefaultConfig: the defaults are the Technical reference's; without a
+// reward denom the config is invalid.
+func TestDefaultConfig(t *testing.T) {
+	c := types.DefaultConfig()
+	require.ErrorIs(t, c.Validate(), types.ErrInvalidConfig, "reward_denom has no default")
+	require.NoError(t, validConfig().Validate())
+	require.Equal(t, 10*time.Minute, c.Approval.VotingPeriodTolerance)
+	require.False(t, c.Approval.Lockstep)
+	require.Equal(t, types.ExtensionRange{Min: 6 * time.Hour, Max: 30 * 24 * time.Hour}, c.Extensions.Challenge)
+	require.Equal(t, types.ExtensionRange{Min: 6 * time.Hour, Max: 30 * 24 * time.Hour}, c.Extensions.Resume)
+	require.Equal(t, types.LimitsConfig{
+		MaxEvidenceSummaryBytes: 1024, MaxEvidenceAdditions: 10, MaxReasonBytes: 512, MaxImplementationIdBytes: 32,
+		MaxUriBytes: 256, MaxProofDepth: 32, MaxClaimsPerMsg: 50, MaxWalletsPerHoldMsg: 100,
+	}, c.Limits)
+	require.Equal(t, types.PerformanceConfig{MaxFinalizationsPerBlock: 10, MaxPrunePerBlock: 500}, c.Performance)
+}
+
+// TestConfigValidation covers each config value at its bounds and outside
+// them.
+func TestConfigValidation(t *testing.T) {
+	type mutate func(*types.Config)
+	ok := map[string]mutate{
+		"denom of 32 bytes":     func(c *types.Config) { c.RewardDenom = "a" + strings.Repeat("b", 31) },
+		"tolerance 0":           func(c *types.Config) { c.Approval.VotingPeriodTolerance = 0 },
+		"tolerance 1h":          func(c *types.Config) { c.Approval.VotingPeriodTolerance = time.Hour },
+		"challenge 0 to 90d":    func(c *types.Config) { c.Extensions.Challenge = types.ExtensionRange{Min: 0, Max: 90 * types.Day} },
+		"resume min equals max": func(c *types.Config) { c.Extensions.Resume = types.ExtensionRange{Min: time.Hour, Max: time.Hour} },
+		"evidence summary 64":   func(c *types.Config) { c.Limits.MaxEvidenceSummaryBytes = 64 },
+		"evidence summary 4096": func(c *types.Config) { c.Limits.MaxEvidenceSummaryBytes = 4096 },
+		"evidence additions 0":  func(c *types.Config) { c.Limits.MaxEvidenceAdditions = 0 },
+		"evidence additions 50": func(c *types.Config) { c.Limits.MaxEvidenceAdditions = 50 },
+		"reason 32":             func(c *types.Config) { c.Limits.MaxReasonBytes = 32 },
+		"reason 4096":           func(c *types.Config) { c.Limits.MaxReasonBytes = 4096 },
+		"implementation id 16":  func(c *types.Config) { c.Limits.MaxImplementationIdBytes = 16 },
+		"implementation id 64":  func(c *types.Config) { c.Limits.MaxImplementationIdBytes = 64 },
+		"uri 2048":              func(c *types.Config) { c.Limits.MaxUriBytes = 2048 },
+		"proof depth 1":         func(c *types.Config) { c.Limits.MaxProofDepth = 1 },
+		"proof depth 64":        func(c *types.Config) { c.Limits.MaxProofDepth = 64 },
+		"claims 500":            func(c *types.Config) { c.Limits.MaxClaimsPerMsg = 500 },
+		"wallets 1000":          func(c *types.Config) { c.Limits.MaxWalletsPerHoldMsg = 1000 },
+		"finalizations 1000":    func(c *types.Config) { c.Performance.MaxFinalizationsPerBlock = 1000 },
+		"prune 0":               func(c *types.Config) { c.Performance.MaxPrunePerBlock = 0 },
+		"prune 10000":           func(c *types.Config) { c.Performance.MaxPrunePerBlock = 10000 },
+	}
+	for name, m := range ok {
+		c := validConfig()
+		m(&c)
+		require.NoError(t, c.Validate(), name)
+	}
+	bad := map[string]mutate{
+		"denom unset":            func(c *types.Config) { c.RewardDenom = "" },
+		"denom of 33 bytes":      func(c *types.Config) { c.RewardDenom = "a" + strings.Repeat("b", 32) },
+		"denom invalid":          func(c *types.Config) { c.RewardDenom = "1x" },
+		"tolerance over 1h":      func(c *types.Config) { c.Approval.VotingPeriodTolerance = time.Hour + time.Minute },
+		"tolerance negative":     func(c *types.Config) { c.Approval.VotingPeriodTolerance = -time.Minute },
+		"tolerance not minutes":  func(c *types.Config) { c.Approval.VotingPeriodTolerance = 90 * time.Second },
+		"lockstep":               func(c *types.Config) { c.Approval.Lockstep = true },
+		"challenge max over 90d": func(c *types.Config) { c.Extensions.Challenge.Max = 90*types.Day + time.Minute },
+		"challenge min over max": func(c *types.Config) {
+			c.Extensions.Challenge = types.ExtensionRange{Min: 2 * time.Hour, Max: time.Hour}
+		},
+		"resume min over max":   func(c *types.Config) { c.Extensions.Resume = types.ExtensionRange{Min: 2 * time.Hour, Max: time.Hour} },
+		"resume not minutes":    func(c *types.Config) { c.Extensions.Resume.Min = time.Second },
+		"evidence summary 63":   func(c *types.Config) { c.Limits.MaxEvidenceSummaryBytes = 63 },
+		"evidence summary 4097": func(c *types.Config) { c.Limits.MaxEvidenceSummaryBytes = 4097 },
+		"evidence additions 51": func(c *types.Config) { c.Limits.MaxEvidenceAdditions = 51 },
+		"reason 31":             func(c *types.Config) { c.Limits.MaxReasonBytes = 31 },
+		"reason 4097":           func(c *types.Config) { c.Limits.MaxReasonBytes = 4097 },
+		"implementation id 15":  func(c *types.Config) { c.Limits.MaxImplementationIdBytes = 15 },
+		"implementation id 65":  func(c *types.Config) { c.Limits.MaxImplementationIdBytes = 65 },
+		"uri 2049":              func(c *types.Config) { c.Limits.MaxUriBytes = 2049 },
+		"proof depth 0":         func(c *types.Config) { c.Limits.MaxProofDepth = 0 },
+		"proof depth 65":        func(c *types.Config) { c.Limits.MaxProofDepth = 65 },
+		"claims 0":              func(c *types.Config) { c.Limits.MaxClaimsPerMsg = 0 },
+		"claims 501":            func(c *types.Config) { c.Limits.MaxClaimsPerMsg = 501 },
+		"wallets 0":             func(c *types.Config) { c.Limits.MaxWalletsPerHoldMsg = 0 },
+		"wallets 1001":          func(c *types.Config) { c.Limits.MaxWalletsPerHoldMsg = 1001 },
+		"finalizations 0":       func(c *types.Config) { c.Performance.MaxFinalizationsPerBlock = 0 },
+		"finalizations 1001":    func(c *types.Config) { c.Performance.MaxFinalizationsPerBlock = 1001 },
+		"prune 10001":           func(c *types.Config) { c.Performance.MaxPrunePerBlock = 10001 },
+	}
+	for name, m := range bad {
+		c := validConfig()
+		m(&c)
+		require.ErrorIs(t, c.Validate(), types.ErrInvalidConfig, name)
+	}
+}

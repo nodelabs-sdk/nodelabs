@@ -27,4 +27,5 @@ var (
 	ErrLicenseTypeNotFound   = errors.Register(ModuleName, 1121, "license type not found")
 	ErrLicenseTypeBound      = errors.Register(ModuleName, 1122, "license type already backs a node type")
 	ErrOwnerNotSet           = errors.Register(ModuleName, 1123, "module owner is not set")
+	ErrModuleAccountAddress  = errors.Register(ModuleName, 1124, "address is a module account's address")
 )

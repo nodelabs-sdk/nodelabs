@@ -1,0 +1,276 @@
+// Package keeper builds a distro keeper on an in-memory store for tests.
+package keeper
+
+import (
+	"bytes"
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"cosmossdk.io/log"
+	"cosmossdk.io/math"
+	"cosmossdk.io/store"
+	"cosmossdk.io/store/metrics"
+	storetypes "cosmossdk.io/store/types"
+	dbm "github.com/cosmos/cosmos-db"
+
+	tmproto "github.com/cometbft/cometbft/proto/tendermint/types"
+
+	"github.com/cosmos/cosmos-sdk/codec"
+	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
+	"github.com/cosmos/cosmos-sdk/runtime"
+	sdk "github.com/cosmos/cosmos-sdk/types"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// Fixture is a distro keeper with a fresh authority. No owner is set. Store
+// is the multistore under Ctx, for tests that trace store access. Rules is
+// the limit rules the keeper was given; a test may change them. Network is
+// the node registry the keeper reads for voting; License and Staking are
+// the weights the tally reads. Config and Types are the coded config and
+// distribution types the keeper was built with; SetTypes rebuilds the keeper
+// with others over the same store, as a software upgrade would.
+type Fixture struct {
+	Keeper    keeper.Keeper
+	Ctx       sdk.Context
+	Authority string
+	Cdc       codec.Codec
+	Store     storetypes.CommitMultiStore
+	Rules     *Rules
+	Network   *Network
+	License   *License
+	Staking   *Staking
+	// Bank, Accounts and Pool are the keepers challenge bonds use. Pool is
+	// nil after SetCommunityPool(nil): a chain with no community pool.
+	Bank     *Bank
+	Accounts *Accounts
+	Pool     *Pool
+	Config   types.Config
+	Types    []types.DistributionType
+	// FeeExempt is the fee-exemption gate the keeper is given: by default
+	// it exempts the required messages, so the start-up checks pass.
+	FeeExempt types.FeeExemptChecker
+	// Logs holds what the keeper logs, as JSON lines.
+	Logs *bytes.Buffer
+
+	key        *storetypes.KVStoreKey
+	limitRules types.LimitRules
+	noLicense  bool
+}
+
+// DropLicense rebuilds the keeper with no license keeper, as on a chain
+// without the license module.
+func (f *Fixture) DropLicense() {
+	f.noLicense = true
+	f.Keeper = f.build()
+}
+
+// TestRewardDenom is the reward denom of TestConfig.
+const TestRewardDenom = "atoken"
+
+// TestConfig is the default config with TestRewardDenom.
+func TestConfig() types.Config {
+	c := types.DefaultConfig()
+	c.RewardDenom = TestRewardDenom
+	return c
+}
+
+// SetTypes rebuilds the keeper with the given distribution types and the
+// fixture's config, rules and other keepers, over the same store. The new
+// keeper has not run its start-up checks: its first BeginBlock runs them,
+// as after a restart.
+func (f *Fixture) SetTypes(ts ...types.DistributionType) {
+	f.Types = ts
+	f.Keeper = f.build()
+}
+
+// SetConfig rebuilds the keeper with the given config, as SetTypes does.
+func (f *Fixture) SetConfig(c types.Config) {
+	f.Config = c
+	f.Keeper = f.build()
+}
+
+// SetFeeExempt rebuilds the keeper with the given fee-exemption gate, as
+// SetTypes does. nil gives the keeper none.
+func (f *Fixture) SetFeeExempt(c types.FeeExemptChecker) {
+	f.FeeExempt = c
+	f.Keeper = f.build()
+}
+
+// SetCommunityPool rebuilds the keeper with or without a community pool, as
+// SetTypes does.
+func (f *Fixture) SetCommunityPool(present bool) {
+	f.Pool = nil
+	if present {
+		f.Pool = &Pool{bank: f.Bank}
+	}
+	f.Keeper = f.build()
+}
+
+// KVStore is the module's raw store under ctx, for tests that write or read
+// keys the keeper's collections do not name.
+func (f *Fixture) KVStore(ctx sdk.Context) storetypes.KVStore {
+	return ctx.KVStore(f.key)
+}
+
+func (f *Fixture) build() keeper.Keeper {
+	bonds := types.BondKeepers{Bank: f.Bank, Account: f.Accounts}
+	if f.Pool != nil {
+		bonds.CommunityPool = f.Pool
+	}
+	var license types.LicenseKeeper = f.License
+	if f.noLicense {
+		license = nil
+	}
+	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewLogger(f.Logs, log.OutputJSONOption()), f.Authority, f.Config, f.Types,
+		f.limitRules, f.Network, license, f.Staking, bonds)
+	if f.FeeExempt != nil {
+		k.SetFeeExemptChecker(f.FeeExempt)
+	}
+	return k
+}
+
+// FeeExemptList is a fee-exemption gate for tests: the type URLs it
+// exempts.
+type FeeExemptList map[string]bool
+
+// IsFeeExempt reports whether the list exempts typeURL.
+func (l FeeExemptList) IsFeeExempt(typeURL string) bool { return l[typeURL] }
+
+// RequiredFeeExempt returns a list that exempts the module's required
+// fee-exempt messages.
+func RequiredFeeExempt() FeeExemptList {
+	l := FeeExemptList{}
+	for _, m := range types.RequiredFeeExemptMessages() {
+		l[m.TypeURL] = true
+	}
+	return l
+}
+
+// DefaultCycleAmount is the cycle amount of DefaultRule: 365,000 base units
+// over a 365-day cycle, so 1,000 a day in the first cycle at any precision
+// of 0 base decimals.
+var DefaultCycleAmount = math.NewInt(365_000)
+
+// DefaultRule covers every day from 1970-01-02: 1,000 base units a day,
+// halving every 365 days from that origin, with one share of 1.
+func DefaultRule() limits.Rule {
+	return limits.Rule{
+		FromDay: 1,
+		Base: limits.Schedule{
+			OriginDay: 1, CycleAmount: DefaultCycleAmount, CycleDays: 365, DecayNumerator: 1, DecayDenominator: 2,
+		},
+		Shares: []math.LegacyDec{math.LegacyOneDec()},
+	}
+}
+
+// Rules is the fixture's limit rules. A type named in Types uses its rules;
+// every other type uses DefaultRule, unless it is in Uncovered, which no rule
+// covers. BaseDecimals is 0, the default emission setting. Before, when set,
+// runs first on every call to Allocation and RewardTypeLimits: a test makes
+// the rules fail, panic or write state with it, and its error is returned.
+// Override, when set, answers all three methods after Before: a test gives
+// the keeper other rules, such as a limits.Versioned, without rebuilding it.
+type Rules struct {
+	limits.Rules
+	Uncovered map[string]bool
+	Before    func(ctx context.Context, id string, day uint32, version types.AlgorithmVersion) error
+	Override  types.LimitRules
+}
+
+// Decimals implements types.LimitRules.
+func (r *Rules) Decimals() uint32 {
+	if r.Override != nil {
+		return r.Override.Decimals()
+	}
+	return r.Rules.Decimals()
+}
+
+var _ types.LimitRules = (*Rules)(nil)
+
+// NewRules returns rules that cover every type with DefaultRule.
+func NewRules() *Rules {
+	return &Rules{Rules: limits.Rules{Types: map[string][]limits.Rule{}}, Uncovered: map[string]bool{}}
+}
+
+func (r *Rules) forType(id string) limits.Rules {
+	if _, ok := r.Types[id]; ok || r.Uncovered[id] {
+		return r.Rules
+	}
+	return limits.Rules{BaseDecimals: r.BaseDecimals, Types: map[string][]limits.Rule{id: {DefaultRule()}}}
+}
+
+// Allocation implements types.LimitRules.
+func (r *Rules) Allocation(ctx context.Context, id string, day uint32, version types.AlgorithmVersion) (math.Int, error) {
+	if r.Before != nil {
+		if err := r.Before(ctx, id, day, version); err != nil {
+			return math.Int{}, err
+		}
+	}
+	if r.Override != nil {
+		return r.Override.Allocation(ctx, id, day, version)
+	}
+	return r.forType(id).Allocation(ctx, id, day, version)
+}
+
+// RewardTypeLimits implements types.LimitRules.
+func (r *Rules) RewardTypeLimits(ctx context.Context, id string, day uint32, version types.AlgorithmVersion) ([]types.RewardTypeLimit, error) {
+	if r.Before != nil {
+		if err := r.Before(ctx, id, day, version); err != nil {
+			return nil, err
+		}
+	}
+	if r.Override != nil {
+		return r.Override.RewardTypeLimits(ctx, id, day, version)
+	}
+	return r.forType(id).RewardTypeLimits(ctx, id, day, version)
+}
+
+// NewFixture builds the fixture with rules that cover every type.
+func NewFixture(t testing.TB) *Fixture {
+	t.Helper()
+	rules := NewRules()
+	f := NewFixtureWithRules(t, rules)
+	f.Rules = rules
+	return f
+}
+
+// NewFixtureWithTypes builds the fixture with rules that cover every type
+// and the given distribution types.
+func NewFixtureWithTypes(t testing.TB, ts ...types.DistributionType) *Fixture {
+	t.Helper()
+	f := NewFixture(t)
+	f.SetTypes(ts...)
+	return f
+}
+
+// NewFixtureWithRules builds the fixture with the given limit rules, which
+// may be nil, and no distribution types. Rules is left nil.
+func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
+	t.Helper()
+	key := storetypes.NewKVStoreKey(types.StoreKey)
+	db := dbm.NewMemDB()
+	ms := store.NewCommitMultiStore(db, log.NewNopLogger(), metrics.NewNoOpMetrics())
+	ms.MountStoreWithDB(key, storetypes.StoreTypeIAVL, db)
+	require.NoError(t, ms.LoadLatestVersion())
+
+	registry := codectypes.NewInterfaceRegistry()
+	types.RegisterInterfaces(registry)
+	cdc := codec.NewProtoCodec(registry)
+	authority := sample.AccAddress()
+	network, license, staking := NewNetwork(), NewLicense(), NewStaking()
+	ctx := sdk.NewContext(ms, tmproto.Header{}, false, log.NewNopLogger())
+	bank := NewBank()
+	f := &Fixture{
+		Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms, Network: network, License: license, Staking: staking,
+		Bank: bank, Accounts: NewAccounts(bank), Pool: &Pool{bank: bank},
+		Config: TestConfig(), FeeExempt: RequiredFeeExempt(), Logs: new(bytes.Buffer), key: key, limitRules: rules,
+	}
+	f.Keeper = f.build()
+	return f
+}

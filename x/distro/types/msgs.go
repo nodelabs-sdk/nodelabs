@@ -1,0 +1,522 @@
+package types
+
+import (
+	"time"
+
+	errorsmod "cosmossdk.io/errors"
+	"cosmossdk.io/math"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+
+	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt"
+)
+
+var (
+	_ sdk.Msg = &MsgUpdateParams{}
+	_ sdk.Msg = &MsgSetOwner{}
+	_ sdk.Msg = &MsgTransferOwnership{}
+	_ sdk.Msg = &MsgGrantAccess{}
+	_ sdk.Msg = &MsgRevokeAccess{}
+	_ sdk.Msg = &MsgAddTrustedMembers{}
+	_ sdk.Msg = &MsgRemoveTrustedMembers{}
+	_ sdk.Msg = &MsgRegisterAlgorithmVersion{}
+	_ sdk.Msg = &MsgUpdateAlgorithmVersion{}
+	_ sdk.Msg = &MsgRemoveAlgorithmVersion{}
+	_ sdk.Msg = &MsgAuthorizeVotingAgent{}
+	_ sdk.Msg = &MsgRevokeVotingAgent{}
+	_ sdk.Msg = &MsgVote{}
+
+	_ sdk.Msg = &MsgFileChallenge{}
+	_ sdk.Msg = &MsgAddChallengeEvidence{}
+	_ sdk.Msg = &MsgSupportChallenge{}
+	_ sdk.Msg = &MsgReviewChallenge{}
+	_ sdk.Msg = &MsgUpholdChallenge{}
+	_ sdk.Msg = &MsgRejectChallenge{}
+	_ sdk.Msg = &MsgCloseChallenge{}
+	_ sdk.Msg = &MsgExtendChallengePeriod{}
+
+	_ sdk.Msg = &MsgPauseDistributions{}
+	_ sdk.Msg = &MsgResumeDistributions{}
+	_ sdk.Msg = &MsgResetDistribution{}
+
+	_ sdk.Msg = &MsgClaim{}
+
+	_ sdk.Msg = &MsgHoldWallets{}
+	_ sdk.Msg = &MsgReleaseWallets{}
+)
+
+// The fee-exempt figures (D-19, D-131, D-143): each message's MaxGas and
+// MaxBytes are its costliest valid transaction, measured in a real block by
+// the app's measurement tests, less the measured base figures
+// (feeexempt.MeasuredBaseGas, feeexempt.MeasuredBaseTxBytes), plus the
+// headroom rule (feeexempt.WithHeadroom). The figures are consensus rules:
+// changing one takes a coordinated chain upgrade (D-130).
+//
+// The costliest vote (app/distro_vote_measure_test.go, TestDistroVoteMeasure)
+// carries the longest summary proof (MaxSummaryProofAunts aunts), the most
+// reward-type totals (MaxVoteRewardTypeTotals), each with a 64-byte reward
+// type id and an amount of (2^256 - 1) / 32, a 32-byte reward
+// denomination, and the largest reward count any config accepts
+// (merkle.MaxProofLeaves, at limits.max_proof_depth 64; MsgVote.CheckLimits),
+// and the longest implementation id (MaxImplementationIDBytes, at
+// limits.max_implementation_id_bytes 64), replacing the operator's earlier
+// vote, to a distribution whose limits, read from the network's rules at
+// the vote (D-148), are an allocation of 2^256 - 1 with the most reward-type
+// limits, and whose emission settings and algorithm version records are at
+// their largest.
+// It is sent by a 20-byte agent, the signer, for a 32-byte operator, whose
+// address the vote record stores.
+//
+// The costliest authorization and revocation
+// (app/distro_agents_measure_test.go, TestDistroAgentsMeasure) come from a
+// 20-byte operator, the signer, that already has
+// voting.agents.max_per_operator - 1 agents (the count walks
+// AgentsByOperator), with the most a parameter allows, naming a 32-byte
+// agent, and a daily counter already written.
+//
+// Each is measured with a signer of every single-key type the app's ante
+// chain accepts, secp256k1 and eth_secp256k1 (its signature gas consumer,
+// cosmos/evm's SigVerificationGasConsumer, refuses ed25519 and every other
+// single-key type), whose addresses are 20 bytes. A multisig signer cannot
+// be covered: its transaction grows with its keys and signatures and costs
+// gas for each signature verified, so it can be larger than any figure. A
+// message from a multisig signer may exceed its transaction's fee-exempt
+// limit; it is then refused as a zero-fee transaction and must pay a fee.
+const (
+	voteGas   uint64 = 258_258
+	voteBytes uint64 = 6_254
+	// voteMaxPerTx is one vote per zero-fee transaction (D-131). A
+	// transaction that pays a fee may carry several (P-15).
+	voteMaxPerTx = 1
+
+	authorizeGas   uint64 = 65_378
+	authorizeBytes uint64 = 161
+	revokeGas      uint64 = 11_862
+	revokeBytes    uint64 = 158
+	// agentChangeMaxPerTx is one authorization or revocation per zero-fee
+	// transaction, when a network makes them fee-exempt.
+	agentChangeMaxPerTx = 1
+)
+
+// The measurements behind the figures, for the measurement tests to compare
+// with.
+const (
+	MeasuredVoteGas        = voteGas
+	MeasuredVoteBytes      = voteBytes
+	MeasuredAuthorizeGas   = authorizeGas
+	MeasuredAuthorizeBytes = authorizeBytes
+	MeasuredRevokeGas      = revokeGas
+	MeasuredRevokeBytes    = revokeBytes
+)
+
+func feeExemptMessage(msg sdk.Msg, gas, bytes, perTx uint64) feeexempt.Message {
+	return feeexempt.Message{
+		TypeURL:  sdk.MsgTypeURL(msg),
+		MaxGas:   feeexempt.WithHeadroom(gas, feeexempt.GasUnit),
+		MaxBytes: feeexempt.WithHeadroom(bytes, feeexempt.BytesUnit),
+		MaxPerTx: perTx,
+	}
+}
+
+// RequiredFeeExemptMessages returns the messages every network must make
+// fee-exempt: MsgVote (D-19). The keeper refuses to start if the app's gate
+// does not exempt them (Keeper.SetFeeExemptChecker).
+func RequiredFeeExemptMessages() []feeexempt.Message {
+	return []feeexempt.Message{feeExemptMessage(&MsgVote{}, voteGas, voteBytes, voteMaxPerTx)}
+}
+
+// OptionalFeeExemptMessages returns the messages a network may make
+// fee-exempt: MsgAuthorizeVotingAgent and MsgRevokeVotingAgent (D-143). The
+// daily limit on voting-agent changes applies either way (D-142); when they are
+// exempt, admission counts a zero-fee one and the handler a paid one.
+// nodelabsd does not make them exempt (P-22).
+func OptionalFeeExemptMessages() []feeexempt.Message {
+	return []feeexempt.Message{
+		feeExemptMessage(&MsgAuthorizeVotingAgent{}, authorizeGas, authorizeBytes, agentChangeMaxPerTx),
+		feeExemptMessage(&MsgRevokeVotingAgent{}, revokeGas, revokeBytes, agentChangeMaxPerTx),
+	}
+}
+
+// FeeExemptMessages returns this module's fee-exempt messages, for building
+// an app's fee-exemption gate together with Keeper.AdmitFeeExempt: the
+// required list, and the optional list when withAgentChanges is set.
+//
+// Integrating them. The keeper's start-up check (Keeper.SetFeeExemptChecker)
+// proves only that the checker the app gives it lists the vote as
+// fee-exempt. An app must also do three things the module cannot check:
+//
+//  1. Install that same gate in its Cosmos ante chain: its caps decorator,
+//     its fee checker, its zero-fee skip of the minimum gas price, and its
+//     admission decorator after signature verification. A gate the keeper
+//     is given but the ante chain does not use exempts nothing.
+//  2. Register these messages with the distro keeper as their admission
+//     check: feeexemptante.Registration{Messages: FeeExemptMessages(...),
+//     Admission: distroKeeper}. AdmitFeeExempt makes the vote's checks and
+//     counts its allowance, and makes an authorization's or revocation's
+//     checks and counts the operator's daily changes. Another admission
+//     check would let zero-fee messages through uncounted, because the
+//     handlers count nothing for a transaction the gate admitted
+//     (feeexempt.Admitted).
+//  3. Never make fee-exempt a message type that carries other messages,
+//     such as authz's MsgExec or group's MsgExec. A vote or voting-agent
+//     change nested in one admitted as zero-fee would be counted nowhere:
+//     admission sees only the outer message, and the nested handler sees
+//     the transaction marked admitted and counts nothing.
+func FeeExemptMessages(withAgentChanges bool) []feeexempt.Message {
+	out := RequiredFeeExemptMessages()
+	if withAgentChanges {
+		out = append(out, OptionalFeeExemptMessages()...)
+	}
+	return out
+}
+
+// ValidateBasic checks both addresses.
+func (m *MsgAuthorizeVotingAgent) ValidateBasic() error {
+	return validateAgentPair(m.Operator, m.Agent)
+}
+
+// ValidateBasic checks both addresses.
+func (m *MsgRevokeVotingAgent) ValidateBasic() error {
+	return validateAgentPair(m.Operator, m.Agent)
+}
+
+func validateAgentPair(operator, agent string) error {
+	if err := ValidateAddress("operator", operator); err != nil {
+		return err
+	}
+	return ValidateAddress("agent", agent)
+}
+
+// ValidateBasic checks the signer and the params.
+func (m *MsgUpdateParams) ValidateBasic() error {
+	if err := ValidateAddress("authority", m.Authority); err != nil {
+		return err
+	}
+	return m.Params.Validate()
+}
+
+// ValidateBasic checks the signer and, when one is given, the new owner. An
+// empty owner clears it.
+func (m *MsgSetOwner) ValidateBasic() error {
+	if err := ValidateAddress("authority", m.Authority); err != nil {
+		return err
+	}
+	if m.Owner == "" {
+		return nil
+	}
+	return ValidateAddress("owner", m.Owner)
+}
+
+// ValidateBasic checks both addresses are canonical.
+func (m *MsgTransferOwnership) ValidateBasic() error {
+	if err := ValidateAddress("owner", m.Owner); err != nil {
+		return err
+	}
+	return ValidateAddress("new owner", m.NewOwner)
+}
+
+// ValidateBasic checks the addresses and the grant entries' shape.
+func (m *MsgGrantAccess) ValidateBasic() error {
+	if err := ValidateAddress("owner", m.Owner); err != nil {
+		return err
+	}
+	if err := ValidateAddress("grantee", m.Grantee); err != nil {
+		return err
+	}
+	if err := accesstypes.ValidateGrantEntries(m.Grants); err != nil {
+		return sdkerrors.ErrInvalidRequest.Wrap(err.Error())
+	}
+	return nil
+}
+
+// ValidateBasic checks the addresses and the pairs' shape.
+func (m *MsgRevokeAccess) ValidateBasic() error {
+	if err := ValidateAddress("owner", m.Owner); err != nil {
+		return err
+	}
+	if err := ValidateAddress("grantee", m.Grantee); err != nil {
+		return err
+	}
+	if err := accesstypes.ValidateRevokePairs(m.Actions); err != nil {
+		return sdkerrors.ErrInvalidRequest.Wrap(err.Error())
+	}
+	return nil
+}
+
+// ValidateBasic checks the signer and the members: at least one, each a
+// canonical address, none repeated. Whether each already is a member is the
+// handler's check.
+func (m *MsgAddTrustedMembers) ValidateBasic() error {
+	if err := ValidateAddress("signer", m.Signer); err != nil {
+		return err
+	}
+	return validateMemberList(m.Members)
+}
+
+// ValidateBasic checks the signer and the members: at least one, each a
+// canonical address, none repeated. Whether each is a member is the
+// handler's check.
+func (m *MsgRemoveTrustedMembers) ValidateBasic() error {
+	if err := ValidateAddress("signer", m.Signer); err != nil {
+		return err
+	}
+	return validateMemberList(m.Members)
+}
+
+// validateMemberList is the stateless rule for a trusted-members message.
+func validateMemberList(members []string) error {
+	if len(members) == 0 {
+		return sdkerrors.ErrInvalidRequest.Wrap("members must name at least one account")
+	}
+	return ValidateTrustedMembers(members)
+}
+
+// algorithmVersion builds a version record from a message's fields, with
+// its effective date converted. A malformed date is ErrInvalidDate.
+func algorithmVersion(version uint32, effectiveDay string, precision, format uint32) (AlgorithmVersion, error) {
+	day, err := DayFromDate(effectiveDay)
+	if err != nil {
+		return AlgorithmVersion{}, errorsmod.Wrap(err, "effective_day")
+	}
+	return AlgorithmVersion{Version: version, EffectiveDay: day, Precision: precision, FormatVersion: format}, nil
+}
+
+// AlgorithmVersion returns the record the message registers.
+func (m *MsgRegisterAlgorithmVersion) AlgorithmVersion() (AlgorithmVersion, error) {
+	return algorithmVersion(m.Version, m.EffectiveDay, m.Precision, m.FormatVersion)
+}
+
+// ValidateBasic checks the signer and the version on its own.
+func (m *MsgRegisterAlgorithmVersion) ValidateBasic() error {
+	if err := ValidateAddress("authority", m.Authority); err != nil {
+		return err
+	}
+	v, err := m.AlgorithmVersion()
+	if err != nil {
+		return err
+	}
+	return ValidateAlgorithmVersion(v)
+}
+
+// AlgorithmVersion returns the record the message leaves in place of the
+// version it names.
+func (m *MsgUpdateAlgorithmVersion) AlgorithmVersion() (AlgorithmVersion, error) {
+	return algorithmVersion(m.Version, m.EffectiveDay, m.Precision, m.FormatVersion)
+}
+
+// ValidateBasic checks the signer and the new values on their own.
+func (m *MsgUpdateAlgorithmVersion) ValidateBasic() error {
+	if err := ValidateAddress("authority", m.Authority); err != nil {
+		return err
+	}
+	v, err := m.AlgorithmVersion()
+	if err != nil {
+		return err
+	}
+	return ValidateAlgorithmVersion(v)
+}
+
+// ValidateBasic checks the signer and that a version is named.
+func (m *MsgRemoveAlgorithmVersion) ValidateBasic() error {
+	if err := ValidateAddress("authority", m.Authority); err != nil {
+		return err
+	}
+	if m.Version == 0 {
+		return sdkerrors.ErrInvalidRequest.Wrap("algorithm version must be at least 1")
+	}
+	return nil
+}
+
+// The challenge messages' ValidateBasic checks what needs no state and no
+// config: addresses, the date, the challenge id, a slash fraction's range,
+// that a least time left is not negative, and the text rule (CheckText) on
+// every summary and reason, required on a filing, an evidence addition and
+// a ruling. Each handler repeats them and checks the rest: lengths against
+// the configured limits, the evidence link, and the least time left against
+// extensions.challenge.
+
+// ValidateBasic checks the challenger, the date and the summary, which is
+// required.
+func (m *MsgFileChallenge) ValidateBasic() error {
+	if err := ValidateAddress("challenger", m.Challenger); err != nil {
+		return err
+	}
+	if _, err := DayFromDate(m.Day); err != nil {
+		return err
+	}
+	return CheckText("summary", m.Summary, true, ErrInvalidChallenge)
+}
+
+// ValidateBasic checks the challenger, the challenge id and the summary,
+// which is required.
+func (m *MsgAddChallengeEvidence) ValidateBasic() error {
+	if err := ValidateAddress("challenger", m.Challenger); err != nil {
+		return err
+	}
+	if err := validateChallengeID(m.ChallengeId); err != nil {
+		return err
+	}
+	return CheckText("summary", m.Summary, true, ErrInvalidEvidence)
+}
+
+// ValidateBasic checks the supporter and the challenge id.
+func (m *MsgSupportChallenge) ValidateBasic() error {
+	if err := ValidateAddress("supporter", m.Supporter); err != nil {
+		return err
+	}
+	return validateChallengeID(m.ChallengeId)
+}
+
+// ValidateBasic checks the signer, the challenge id and the optional
+// reason.
+func (m *MsgReviewChallenge) ValidateBasic() error {
+	if err := ValidateAddress("signer", m.Signer); err != nil {
+		return err
+	}
+	if err := validateChallengeID(m.ChallengeId); err != nil {
+		return err
+	}
+	return CheckText("reason", m.Reason, false, ErrInvalidReason)
+}
+
+// ValidateBasic checks the signer, the challenge id and the reason, which is
+// required (D-126).
+func (m *MsgUpholdChallenge) ValidateBasic() error {
+	return validateRuling(m.Signer, m.ChallengeId, m.Reason, math.LegacyDec{}, nil)
+}
+
+// ValidateBasic checks the signer, the challenge id, the slash fraction,
+// that min_remaining, when given, is not negative, and the reason, which is
+// required (D-126).
+func (m *MsgRejectChallenge) ValidateBasic() error {
+	return validateRuling(m.Signer, m.ChallengeId, m.Reason, m.SlashFraction, m.MinRemaining)
+}
+
+// ValidateBasic checks the signer, the challenge id, the slash fraction,
+// that min_remaining, when given, is not negative, and the reason, which is
+// required (D-126).
+func (m *MsgCloseChallenge) ValidateBasic() error {
+	return validateRuling(m.Signer, m.ChallengeId, m.Reason, m.SlashFraction, m.MinRemaining)
+}
+
+// ValidateBasic checks the signer, the date, that min_remaining is above 0
+// (a negative one included), and the optional reason.
+func (m *MsgExtendChallengePeriod) ValidateBasic() error {
+	if err := ValidateAddress("signer", m.Signer); err != nil {
+		return err
+	}
+	if _, err := DayFromDate(m.Day); err != nil {
+		return err
+	}
+	if m.MinRemaining <= 0 {
+		return ErrInvalidDuration.Wrapf("min_remaining %s must be above 0", m.MinRemaining)
+	}
+	return CheckText("reason", m.Reason, false, ErrInvalidReason)
+}
+
+func validateChallengeID(id uint64) error {
+	if id == 0 {
+		return ErrChallengeNotFound.Wrap("challenge ids start at 1")
+	}
+	return nil
+}
+
+// validateRuling checks a ruling's signer, challenge id, reason, slash
+// fraction and least time left. A negative min_remaining is refused here, so
+// the CLI refuses it before sending; the handler checks the rest of its
+// range against extensions.challenge.
+func validateRuling(signer string, id uint64, reason string, fraction math.LegacyDec, minRemaining *time.Duration) error {
+	if err := ValidateAddress("signer", signer); err != nil {
+		return err
+	}
+	if err := validateChallengeID(id); err != nil {
+		return err
+	}
+	if err := CheckText("reason", reason, true, ErrInvalidReason); err != nil {
+		return err
+	}
+	if minRemaining != nil && *minRemaining < 0 {
+		return ErrInvalidDuration.Wrapf("min_remaining %s must not be negative", *minRemaining)
+	}
+	return ValidateSlashFraction(fraction)
+}
+
+// The pause, resume and reset messages' ValidateBasic checks what needs no
+// state and no config: the signer, the type's id, the dates, that a resume's
+// extension is not negative, and the text rule (CheckText) on the optional
+// reason. Each handler repeats them and checks the rest: the reason's length
+// against limits.max_reason_bytes and the extension against
+// extensions.resume.max.
+
+// FromDay returns the pause's first date: 0, every date, when none is
+// given.
+func (m *MsgPauseDistributions) FromDay() (uint32, error) {
+	return optionalDay("effective_day", m.EffectiveDay)
+}
+
+// ValidateBasic checks the signer, the type, the optional effective date and
+// the optional reason.
+func (m *MsgPauseDistributions) ValidateBasic() error {
+	return validatePauseFields(m.Signer, m.DistributionType, m.EffectiveDay, m.Reason)
+}
+
+// ToDay returns the date the resume moves the pause to, and whether one is
+// given: none lifts the pause.
+func (m *MsgResumeDistributions) ToDay() (uint32, bool, error) {
+	d, err := optionalDay("effective_day", m.EffectiveDay)
+	return d, m.EffectiveDay != "", err
+}
+
+// ValidateBasic checks the signer, the type, the optional effective date,
+// that extend is not negative, and the optional reason.
+func (m *MsgResumeDistributions) ValidateBasic() error {
+	if err := validatePauseFields(m.Signer, m.DistributionType, m.EffectiveDay, m.Reason); err != nil {
+		return err
+	}
+	if m.Extend < 0 {
+		return ErrInvalidDuration.Wrapf("extend %s must not be negative", m.Extend)
+	}
+	return nil
+}
+
+// ValidateBasic checks the signer, the type, the date and the optional
+// reason.
+func (m *MsgResetDistribution) ValidateBasic() error {
+	if err := ValidateAddress("signer", m.Signer); err != nil {
+		return err
+	}
+	if err := ValidateDistributionTypeID(m.DistributionType); err != nil {
+		return err
+	}
+	if _, err := DayFromDate(m.Day); err != nil {
+		return err
+	}
+	return CheckText("reason", m.Reason, false, ErrInvalidReason)
+}
+
+func validatePauseFields(signer, distributionType, effectiveDay, reason string) error {
+	if err := ValidateAddress("signer", signer); err != nil {
+		return err
+	}
+	if err := ValidateDistributionTypeID(distributionType); err != nil {
+		return err
+	}
+	if _, err := optionalDay("effective_day", effectiveDay); err != nil {
+		return err
+	}
+	return CheckText("reason", reason, false, ErrInvalidReason)
+}
+
+// optionalDay converts an optional YYYY-MM-DD date: empty is 0.
+func optionalDay(name, date string) (uint32, error) {
+	if date == "" {
+		return 0, nil
+	}
+	d, err := DayFromDate(date)
+	if err != nil {
+		return 0, errorsmod.Wrap(err, name)
+	}
+	return d, nil
+}

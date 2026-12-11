@@ -441,6 +441,7 @@ var (
 	fd_License_start_date protoreflect.FieldDescriptor
 	fd_License_end_date   protoreflect.FieldDescriptor
 	fd_License_status     protoreflect.FieldDescriptor
+	fd_License_hold_day   protoreflect.FieldDescriptor
 )
 
 func init() {
@@ -452,6 +453,7 @@ func init() {
 	fd_License_start_date = md_License.Fields().ByName("start_date")
 	fd_License_end_date = md_License.Fields().ByName("end_date")
 	fd_License_status = md_License.Fields().ByName("status")
+	fd_License_hold_day = md_License.Fields().ByName("hold_day")
 }
 
 var _ protoreflect.Message = (*fastReflection_License)(nil)
@@ -555,6 +557,12 @@ func (x *fastReflection_License) Range(f func(protoreflect.FieldDescriptor, prot
 			return
 		}
 	}
+	if x.HoldDay != uint32(0) {
+		value := protoreflect.ValueOfUint32(x.HoldDay)
+		if !f(fd_License_hold_day, value) {
+			return
+		}
+	}
 }
 
 // Has reports whether a field is populated.
@@ -582,6 +590,8 @@ func (x *fastReflection_License) Has(fd protoreflect.FieldDescriptor) bool {
 		return x.EndDate != ""
 	case "license.v1.License.status":
 		return x.Status != 0
+	case "license.v1.License.hold_day":
+		return x.HoldDay != uint32(0)
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.License"))
@@ -610,6 +620,8 @@ func (x *fastReflection_License) Clear(fd protoreflect.FieldDescriptor) {
 		x.EndDate = ""
 	case "license.v1.License.status":
 		x.Status = 0
+	case "license.v1.License.hold_day":
+		x.HoldDay = uint32(0)
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.License"))
@@ -644,6 +656,9 @@ func (x *fastReflection_License) Get(descriptor protoreflect.FieldDescriptor) pr
 	case "license.v1.License.status":
 		value := x.Status
 		return protoreflect.ValueOfEnum((protoreflect.EnumNumber)(value))
+	case "license.v1.License.hold_day":
+		value := x.HoldDay
+		return protoreflect.ValueOfUint32(value)
 	default:
 		if descriptor.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.License"))
@@ -676,6 +691,8 @@ func (x *fastReflection_License) Set(fd protoreflect.FieldDescriptor, value prot
 		x.EndDate = value.Interface().(string)
 	case "license.v1.License.status":
 		x.Status = (LicenseStatus)(value.Enum())
+	case "license.v1.License.hold_day":
+		x.HoldDay = uint32(value.Uint())
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.License"))
@@ -708,6 +725,8 @@ func (x *fastReflection_License) Mutable(fd protoreflect.FieldDescriptor) protor
 		panic(fmt.Errorf("field end_date of message license.v1.License is not mutable"))
 	case "license.v1.License.status":
 		panic(fmt.Errorf("field status of message license.v1.License is not mutable"))
+	case "license.v1.License.hold_day":
+		panic(fmt.Errorf("field hold_day of message license.v1.License is not mutable"))
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.License"))
@@ -733,6 +752,8 @@ func (x *fastReflection_License) NewField(fd protoreflect.FieldDescriptor) proto
 		return protoreflect.ValueOfString("")
 	case "license.v1.License.status":
 		return protoreflect.ValueOfEnum(0)
+	case "license.v1.License.hold_day":
+		return protoreflect.ValueOfUint32(uint32(0))
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.License"))
@@ -824,6 +845,9 @@ func (x *fastReflection_License) ProtoMethods() *protoiface.Methods {
 		if x.Status != 0 {
 			n += 1 + runtime.Sov(uint64(x.Status))
 		}
+		if x.HoldDay != 0 {
+			n += 1 + runtime.Sov(uint64(x.HoldDay))
+		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
 		}
@@ -852,6 +876,11 @@ func (x *fastReflection_License) ProtoMethods() *protoiface.Methods {
 		if x.unknownFields != nil {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
+		}
+		if x.HoldDay != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.HoldDay))
+			i--
+			dAtA[i] = 0x38
 		}
 		if x.Status != 0 {
 			i = runtime.EncodeVarint(dAtA, i, uint64(x.Status))
@@ -1106,6 +1135,819 @@ func (x *fastReflection_License) ProtoMethods() *protoiface.Methods {
 						break
 					}
 				}
+			case 7:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field HoldDay", wireType)
+				}
+				x.HoldDay = 0
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					x.HoldDay |= uint32(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+			default:
+				iNdEx = preIndex
+				skippy, err := runtime.Skip(dAtA[iNdEx:])
+				if err != nil {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
+				}
+				if (skippy < 0) || (iNdEx+skippy) < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if (iNdEx + skippy) > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				if !options.DiscardUnknown {
+					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
+				}
+				iNdEx += skippy
+			}
+		}
+
+		if iNdEx > l {
+			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+		}
+		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
+	}
+	return &protoiface.Methods{
+		NoUnkeyedLiterals: struct{}{},
+		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
+		Size:              size,
+		Marshal:           marshal,
+		Unmarshal:         unmarshal,
+		Merge:             nil,
+		CheckInitialized:  nil,
+	}
+}
+
+var (
+	md_LicenseHold                    protoreflect.MessageDescriptor
+	fd_LicenseHold_holder             protoreflect.FieldDescriptor
+	fd_LicenseHold_license_type_id    protoreflect.FieldDescriptor
+	fd_LicenseHold_hold_day           protoreflect.FieldDescriptor
+	fd_LicenseHold_count              protoreflect.FieldDescriptor
+	fd_LicenseHold_released           protoreflect.FieldDescriptor
+	fd_LicenseHold_released_height    protoreflect.FieldDescriptor
+	fd_LicenseHold_released_unix_time protoreflect.FieldDescriptor
+	fd_LicenseHold_released_by        protoreflect.FieldDescriptor
+)
+
+func init() {
+	file_license_v1_license_proto_init()
+	md_LicenseHold = File_license_v1_license_proto.Messages().ByName("LicenseHold")
+	fd_LicenseHold_holder = md_LicenseHold.Fields().ByName("holder")
+	fd_LicenseHold_license_type_id = md_LicenseHold.Fields().ByName("license_type_id")
+	fd_LicenseHold_hold_day = md_LicenseHold.Fields().ByName("hold_day")
+	fd_LicenseHold_count = md_LicenseHold.Fields().ByName("count")
+	fd_LicenseHold_released = md_LicenseHold.Fields().ByName("released")
+	fd_LicenseHold_released_height = md_LicenseHold.Fields().ByName("released_height")
+	fd_LicenseHold_released_unix_time = md_LicenseHold.Fields().ByName("released_unix_time")
+	fd_LicenseHold_released_by = md_LicenseHold.Fields().ByName("released_by")
+}
+
+var _ protoreflect.Message = (*fastReflection_LicenseHold)(nil)
+
+type fastReflection_LicenseHold LicenseHold
+
+func (x *LicenseHold) ProtoReflect() protoreflect.Message {
+	return (*fastReflection_LicenseHold)(x)
+}
+
+func (x *LicenseHold) slowProtoReflect() protoreflect.Message {
+	mi := &file_license_v1_license_proto_msgTypes[2]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+var _fastReflection_LicenseHold_messageType fastReflection_LicenseHold_messageType
+var _ protoreflect.MessageType = fastReflection_LicenseHold_messageType{}
+
+type fastReflection_LicenseHold_messageType struct{}
+
+func (x fastReflection_LicenseHold_messageType) Zero() protoreflect.Message {
+	return (*fastReflection_LicenseHold)(nil)
+}
+func (x fastReflection_LicenseHold_messageType) New() protoreflect.Message {
+	return new(fastReflection_LicenseHold)
+}
+func (x fastReflection_LicenseHold_messageType) Descriptor() protoreflect.MessageDescriptor {
+	return md_LicenseHold
+}
+
+// Descriptor returns message descriptor, which contains only the protobuf
+// type information for the message.
+func (x *fastReflection_LicenseHold) Descriptor() protoreflect.MessageDescriptor {
+	return md_LicenseHold
+}
+
+// Type returns the message type, which encapsulates both Go and protobuf
+// type information. If the Go type information is not needed,
+// it is recommended that the message descriptor be used instead.
+func (x *fastReflection_LicenseHold) Type() protoreflect.MessageType {
+	return _fastReflection_LicenseHold_messageType
+}
+
+// New returns a newly allocated and mutable empty message.
+func (x *fastReflection_LicenseHold) New() protoreflect.Message {
+	return new(fastReflection_LicenseHold)
+}
+
+// Interface unwraps the message reflection interface and
+// returns the underlying ProtoMessage interface.
+func (x *fastReflection_LicenseHold) Interface() protoreflect.ProtoMessage {
+	return (*LicenseHold)(x)
+}
+
+// Range iterates over every populated field in an undefined order,
+// calling f for each field descriptor and value encountered.
+// Range returns immediately if f returns false.
+// While iterating, mutating operations may only be performed
+// on the current field descriptor.
+func (x *fastReflection_LicenseHold) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
+	if x.Holder != "" {
+		value := protoreflect.ValueOfString(x.Holder)
+		if !f(fd_LicenseHold_holder, value) {
+			return
+		}
+	}
+	if x.LicenseTypeId != "" {
+		value := protoreflect.ValueOfString(x.LicenseTypeId)
+		if !f(fd_LicenseHold_license_type_id, value) {
+			return
+		}
+	}
+	if x.HoldDay != uint32(0) {
+		value := protoreflect.ValueOfUint32(x.HoldDay)
+		if !f(fd_LicenseHold_hold_day, value) {
+			return
+		}
+	}
+	if x.Count != uint64(0) {
+		value := protoreflect.ValueOfUint64(x.Count)
+		if !f(fd_LicenseHold_count, value) {
+			return
+		}
+	}
+	if x.Released != false {
+		value := protoreflect.ValueOfBool(x.Released)
+		if !f(fd_LicenseHold_released, value) {
+			return
+		}
+	}
+	if x.ReleasedHeight != int64(0) {
+		value := protoreflect.ValueOfInt64(x.ReleasedHeight)
+		if !f(fd_LicenseHold_released_height, value) {
+			return
+		}
+	}
+	if x.ReleasedUnixTime != int64(0) {
+		value := protoreflect.ValueOfInt64(x.ReleasedUnixTime)
+		if !f(fd_LicenseHold_released_unix_time, value) {
+			return
+		}
+	}
+	if x.ReleasedBy != "" {
+		value := protoreflect.ValueOfString(x.ReleasedBy)
+		if !f(fd_LicenseHold_released_by, value) {
+			return
+		}
+	}
+}
+
+// Has reports whether a field is populated.
+//
+// Some fields have the property of nullability where it is possible to
+// distinguish between the default value of a field and whether the field
+// was explicitly populated with the default value. Singular message fields,
+// member fields of a oneof, and proto2 scalar fields are nullable. Such
+// fields are populated only if explicitly set.
+//
+// In other cases (aside from the nullable cases above),
+// a proto3 scalar field is populated if it contains a non-zero value, and
+// a repeated field is populated if it is non-empty.
+func (x *fastReflection_LicenseHold) Has(fd protoreflect.FieldDescriptor) bool {
+	switch fd.FullName() {
+	case "license.v1.LicenseHold.holder":
+		return x.Holder != ""
+	case "license.v1.LicenseHold.license_type_id":
+		return x.LicenseTypeId != ""
+	case "license.v1.LicenseHold.hold_day":
+		return x.HoldDay != uint32(0)
+	case "license.v1.LicenseHold.count":
+		return x.Count != uint64(0)
+	case "license.v1.LicenseHold.released":
+		return x.Released != false
+	case "license.v1.LicenseHold.released_height":
+		return x.ReleasedHeight != int64(0)
+	case "license.v1.LicenseHold.released_unix_time":
+		return x.ReleasedUnixTime != int64(0)
+	case "license.v1.LicenseHold.released_by":
+		return x.ReleasedBy != ""
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.LicenseHold"))
+		}
+		panic(fmt.Errorf("message license.v1.LicenseHold does not contain field %s", fd.FullName()))
+	}
+}
+
+// Clear clears the field such that a subsequent Has call reports false.
+//
+// Clearing an extension field clears both the extension type and value
+// associated with the given field number.
+//
+// Clear is a mutating operation and unsafe for concurrent use.
+func (x *fastReflection_LicenseHold) Clear(fd protoreflect.FieldDescriptor) {
+	switch fd.FullName() {
+	case "license.v1.LicenseHold.holder":
+		x.Holder = ""
+	case "license.v1.LicenseHold.license_type_id":
+		x.LicenseTypeId = ""
+	case "license.v1.LicenseHold.hold_day":
+		x.HoldDay = uint32(0)
+	case "license.v1.LicenseHold.count":
+		x.Count = uint64(0)
+	case "license.v1.LicenseHold.released":
+		x.Released = false
+	case "license.v1.LicenseHold.released_height":
+		x.ReleasedHeight = int64(0)
+	case "license.v1.LicenseHold.released_unix_time":
+		x.ReleasedUnixTime = int64(0)
+	case "license.v1.LicenseHold.released_by":
+		x.ReleasedBy = ""
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.LicenseHold"))
+		}
+		panic(fmt.Errorf("message license.v1.LicenseHold does not contain field %s", fd.FullName()))
+	}
+}
+
+// Get retrieves the value for a field.
+//
+// For unpopulated scalars, it returns the default value, where
+// the default value of a bytes scalar is guaranteed to be a copy.
+// For unpopulated composite types, it returns an empty, read-only view
+// of the value; to obtain a mutable reference, use Mutable.
+func (x *fastReflection_LicenseHold) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
+	switch descriptor.FullName() {
+	case "license.v1.LicenseHold.holder":
+		value := x.Holder
+		return protoreflect.ValueOfString(value)
+	case "license.v1.LicenseHold.license_type_id":
+		value := x.LicenseTypeId
+		return protoreflect.ValueOfString(value)
+	case "license.v1.LicenseHold.hold_day":
+		value := x.HoldDay
+		return protoreflect.ValueOfUint32(value)
+	case "license.v1.LicenseHold.count":
+		value := x.Count
+		return protoreflect.ValueOfUint64(value)
+	case "license.v1.LicenseHold.released":
+		value := x.Released
+		return protoreflect.ValueOfBool(value)
+	case "license.v1.LicenseHold.released_height":
+		value := x.ReleasedHeight
+		return protoreflect.ValueOfInt64(value)
+	case "license.v1.LicenseHold.released_unix_time":
+		value := x.ReleasedUnixTime
+		return protoreflect.ValueOfInt64(value)
+	case "license.v1.LicenseHold.released_by":
+		value := x.ReleasedBy
+		return protoreflect.ValueOfString(value)
+	default:
+		if descriptor.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.LicenseHold"))
+		}
+		panic(fmt.Errorf("message license.v1.LicenseHold does not contain field %s", descriptor.FullName()))
+	}
+}
+
+// Set stores the value for a field.
+//
+// For a field belonging to a oneof, it implicitly clears any other field
+// that may be currently set within the same oneof.
+// For extension fields, it implicitly stores the provided ExtensionType.
+// When setting a composite type, it is unspecified whether the stored value
+// aliases the source's memory in any way. If the composite value is an
+// empty, read-only value, then it panics.
+//
+// Set is a mutating operation and unsafe for concurrent use.
+func (x *fastReflection_LicenseHold) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
+	switch fd.FullName() {
+	case "license.v1.LicenseHold.holder":
+		x.Holder = value.Interface().(string)
+	case "license.v1.LicenseHold.license_type_id":
+		x.LicenseTypeId = value.Interface().(string)
+	case "license.v1.LicenseHold.hold_day":
+		x.HoldDay = uint32(value.Uint())
+	case "license.v1.LicenseHold.count":
+		x.Count = value.Uint()
+	case "license.v1.LicenseHold.released":
+		x.Released = value.Bool()
+	case "license.v1.LicenseHold.released_height":
+		x.ReleasedHeight = value.Int()
+	case "license.v1.LicenseHold.released_unix_time":
+		x.ReleasedUnixTime = value.Int()
+	case "license.v1.LicenseHold.released_by":
+		x.ReleasedBy = value.Interface().(string)
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.LicenseHold"))
+		}
+		panic(fmt.Errorf("message license.v1.LicenseHold does not contain field %s", fd.FullName()))
+	}
+}
+
+// Mutable returns a mutable reference to a composite type.
+//
+// If the field is unpopulated, it may allocate a composite value.
+// For a field belonging to a oneof, it implicitly clears any other field
+// that may be currently set within the same oneof.
+// For extension fields, it implicitly stores the provided ExtensionType
+// if not already stored.
+// It panics if the field does not contain a composite type.
+//
+// Mutable is a mutating operation and unsafe for concurrent use.
+func (x *fastReflection_LicenseHold) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
+	switch fd.FullName() {
+	case "license.v1.LicenseHold.holder":
+		panic(fmt.Errorf("field holder of message license.v1.LicenseHold is not mutable"))
+	case "license.v1.LicenseHold.license_type_id":
+		panic(fmt.Errorf("field license_type_id of message license.v1.LicenseHold is not mutable"))
+	case "license.v1.LicenseHold.hold_day":
+		panic(fmt.Errorf("field hold_day of message license.v1.LicenseHold is not mutable"))
+	case "license.v1.LicenseHold.count":
+		panic(fmt.Errorf("field count of message license.v1.LicenseHold is not mutable"))
+	case "license.v1.LicenseHold.released":
+		panic(fmt.Errorf("field released of message license.v1.LicenseHold is not mutable"))
+	case "license.v1.LicenseHold.released_height":
+		panic(fmt.Errorf("field released_height of message license.v1.LicenseHold is not mutable"))
+	case "license.v1.LicenseHold.released_unix_time":
+		panic(fmt.Errorf("field released_unix_time of message license.v1.LicenseHold is not mutable"))
+	case "license.v1.LicenseHold.released_by":
+		panic(fmt.Errorf("field released_by of message license.v1.LicenseHold is not mutable"))
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.LicenseHold"))
+		}
+		panic(fmt.Errorf("message license.v1.LicenseHold does not contain field %s", fd.FullName()))
+	}
+}
+
+// NewField returns a new value that is assignable to the field
+// for the given descriptor. For scalars, this returns the default value.
+// For lists, maps, and messages, this returns a new, empty, mutable value.
+func (x *fastReflection_LicenseHold) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
+	switch fd.FullName() {
+	case "license.v1.LicenseHold.holder":
+		return protoreflect.ValueOfString("")
+	case "license.v1.LicenseHold.license_type_id":
+		return protoreflect.ValueOfString("")
+	case "license.v1.LicenseHold.hold_day":
+		return protoreflect.ValueOfUint32(uint32(0))
+	case "license.v1.LicenseHold.count":
+		return protoreflect.ValueOfUint64(uint64(0))
+	case "license.v1.LicenseHold.released":
+		return protoreflect.ValueOfBool(false)
+	case "license.v1.LicenseHold.released_height":
+		return protoreflect.ValueOfInt64(int64(0))
+	case "license.v1.LicenseHold.released_unix_time":
+		return protoreflect.ValueOfInt64(int64(0))
+	case "license.v1.LicenseHold.released_by":
+		return protoreflect.ValueOfString("")
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: license.v1.LicenseHold"))
+		}
+		panic(fmt.Errorf("message license.v1.LicenseHold does not contain field %s", fd.FullName()))
+	}
+}
+
+// WhichOneof reports which field within the oneof is populated,
+// returning nil if none are populated.
+// It panics if the oneof descriptor does not belong to this message.
+func (x *fastReflection_LicenseHold) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
+	switch d.FullName() {
+	default:
+		panic(fmt.Errorf("%s is not a oneof field in license.v1.LicenseHold", d.FullName()))
+	}
+	panic("unreachable")
+}
+
+// GetUnknown retrieves the entire list of unknown fields.
+// The caller may only mutate the contents of the RawFields
+// if the mutated bytes are stored back into the message with SetUnknown.
+func (x *fastReflection_LicenseHold) GetUnknown() protoreflect.RawFields {
+	return x.unknownFields
+}
+
+// SetUnknown stores an entire list of unknown fields.
+// The raw fields must be syntactically valid according to the wire format.
+// An implementation may panic if this is not the case.
+// Once stored, the caller must not mutate the content of the RawFields.
+// An empty RawFields may be passed to clear the fields.
+//
+// SetUnknown is a mutating operation and unsafe for concurrent use.
+func (x *fastReflection_LicenseHold) SetUnknown(fields protoreflect.RawFields) {
+	x.unknownFields = fields
+}
+
+// IsValid reports whether the message is valid.
+//
+// An invalid message is an empty, read-only value.
+//
+// An invalid message often corresponds to a nil pointer of the concrete
+// message type, but the details are implementation dependent.
+// Validity is not part of the protobuf data model, and may not
+// be preserved in marshaling or other operations.
+func (x *fastReflection_LicenseHold) IsValid() bool {
+	return x != nil
+}
+
+// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
+// This method may return nil.
+//
+// The returned methods type is identical to
+// "google.golang.org/protobuf/runtime/protoiface".Methods.
+// Consult the protoiface package documentation for details.
+func (x *fastReflection_LicenseHold) ProtoMethods() *protoiface.Methods {
+	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
+		x := input.Message.Interface().(*LicenseHold)
+		if x == nil {
+			return protoiface.SizeOutput{
+				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+				Size:              0,
+			}
+		}
+		options := runtime.SizeInputToOptions(input)
+		_ = options
+		var n int
+		var l int
+		_ = l
+		l = len(x.Holder)
+		if l > 0 {
+			n += 1 + l + runtime.Sov(uint64(l))
+		}
+		l = len(x.LicenseTypeId)
+		if l > 0 {
+			n += 1 + l + runtime.Sov(uint64(l))
+		}
+		if x.HoldDay != 0 {
+			n += 1 + runtime.Sov(uint64(x.HoldDay))
+		}
+		if x.Count != 0 {
+			n += 1 + runtime.Sov(uint64(x.Count))
+		}
+		if x.Released {
+			n += 2
+		}
+		if x.ReleasedHeight != 0 {
+			n += 1 + runtime.Sov(uint64(x.ReleasedHeight))
+		}
+		if x.ReleasedUnixTime != 0 {
+			n += 1 + runtime.Sov(uint64(x.ReleasedUnixTime))
+		}
+		l = len(x.ReleasedBy)
+		if l > 0 {
+			n += 1 + l + runtime.Sov(uint64(l))
+		}
+		if x.unknownFields != nil {
+			n += len(x.unknownFields)
+		}
+		return protoiface.SizeOutput{
+			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+			Size:              n,
+		}
+	}
+
+	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
+		x := input.Message.Interface().(*LicenseHold)
+		if x == nil {
+			return protoiface.MarshalOutput{
+				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+				Buf:               input.Buf,
+			}, nil
+		}
+		options := runtime.MarshalInputToOptions(input)
+		_ = options
+		size := options.Size(x)
+		dAtA := make([]byte, size)
+		i := len(dAtA)
+		_ = i
+		var l int
+		_ = l
+		if x.unknownFields != nil {
+			i -= len(x.unknownFields)
+			copy(dAtA[i:], x.unknownFields)
+		}
+		if len(x.ReleasedBy) > 0 {
+			i -= len(x.ReleasedBy)
+			copy(dAtA[i:], x.ReleasedBy)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.ReleasedBy)))
+			i--
+			dAtA[i] = 0x42
+		}
+		if x.ReleasedUnixTime != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.ReleasedUnixTime))
+			i--
+			dAtA[i] = 0x38
+		}
+		if x.ReleasedHeight != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.ReleasedHeight))
+			i--
+			dAtA[i] = 0x30
+		}
+		if x.Released {
+			i--
+			if x.Released {
+				dAtA[i] = 1
+			} else {
+				dAtA[i] = 0
+			}
+			i--
+			dAtA[i] = 0x28
+		}
+		if x.Count != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.Count))
+			i--
+			dAtA[i] = 0x20
+		}
+		if x.HoldDay != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.HoldDay))
+			i--
+			dAtA[i] = 0x18
+		}
+		if len(x.LicenseTypeId) > 0 {
+			i -= len(x.LicenseTypeId)
+			copy(dAtA[i:], x.LicenseTypeId)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.LicenseTypeId)))
+			i--
+			dAtA[i] = 0x12
+		}
+		if len(x.Holder) > 0 {
+			i -= len(x.Holder)
+			copy(dAtA[i:], x.Holder)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Holder)))
+			i--
+			dAtA[i] = 0xa
+		}
+		if input.Buf != nil {
+			input.Buf = append(input.Buf, dAtA...)
+		} else {
+			input.Buf = dAtA
+		}
+		return protoiface.MarshalOutput{
+			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+			Buf:               input.Buf,
+		}, nil
+	}
+	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
+		x := input.Message.Interface().(*LicenseHold)
+		if x == nil {
+			return protoiface.UnmarshalOutput{
+				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+				Flags:             input.Flags,
+			}, nil
+		}
+		options := runtime.UnmarshalInputToOptions(input)
+		_ = options
+		dAtA := input.Buf
+		l := len(dAtA)
+		iNdEx := 0
+		for iNdEx < l {
+			preIndex := iNdEx
+			var wire uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				wire |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			fieldNum := int32(wire >> 3)
+			wireType := int(wire & 0x7)
+			if wireType == 4 {
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: LicenseHold: wiretype end group for non-group")
+			}
+			if fieldNum <= 0 {
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: LicenseHold: illegal tag %d (wire type %d)", fieldNum, wire)
+			}
+			switch fieldNum {
+			case 1:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Holder", wireType)
+				}
+				var stringLen uint64
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					stringLen |= uint64(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				intStringLen := int(stringLen)
+				if intStringLen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + intStringLen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.Holder = string(dAtA[iNdEx:postIndex])
+				iNdEx = postIndex
+			case 2:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field LicenseTypeId", wireType)
+				}
+				var stringLen uint64
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					stringLen |= uint64(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				intStringLen := int(stringLen)
+				if intStringLen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + intStringLen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.LicenseTypeId = string(dAtA[iNdEx:postIndex])
+				iNdEx = postIndex
+			case 3:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field HoldDay", wireType)
+				}
+				x.HoldDay = 0
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					x.HoldDay |= uint32(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+			case 4:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Count", wireType)
+				}
+				x.Count = 0
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					x.Count |= uint64(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+			case 5:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Released", wireType)
+				}
+				var v int
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					v |= int(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				x.Released = bool(v != 0)
+			case 6:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ReleasedHeight", wireType)
+				}
+				x.ReleasedHeight = 0
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					x.ReleasedHeight |= int64(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+			case 7:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ReleasedUnixTime", wireType)
+				}
+				x.ReleasedUnixTime = 0
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					x.ReleasedUnixTime |= int64(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+			case 8:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ReleasedBy", wireType)
+				}
+				var stringLen uint64
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					stringLen |= uint64(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				intStringLen := int(stringLen)
+				if intStringLen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + intStringLen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.ReleasedBy = string(dAtA[iNdEx:postIndex])
+				iNdEx = postIndex
 			default:
 				iNdEx = preIndex
 				skippy, err := runtime.Skip(dAtA[iNdEx:])
@@ -1270,6 +2112,11 @@ type License struct {
 	EndDate string `protobuf:"bytes,5,opt,name=end_date,json=endDate,proto3" json:"end_date,omitempty"`
 	// status is the license lifecycle state.
 	Status LicenseStatus `protobuf:"varint,6,opt,name=status,proto3,enum=license.v1.LicenseStatus" json:"status,omitempty"`
+	// hold_day is the Unix day (days since 1970-01-01, UTC) of the hold this
+	// license was issued under, or 0 if it was issued without a hold. With the
+	// holder and type it names the license's LicenseHold. It is set at issue
+	// and never changes, so a revoked license keeps it.
+	HoldDay uint32 `protobuf:"varint,7,opt,name=hold_day,json=holdDay,proto3" json:"hold_day,omitempty"`
 }
 
 func (x *License) Reset() {
@@ -1334,6 +2181,122 @@ func (x *License) GetStatus() LicenseStatus {
 	return LicenseStatus_LICENSE_STATUS_UNSPECIFIED
 }
 
+func (x *License) GetHoldDay() uint32 {
+	if x != nil {
+		return x.HoldDay
+	}
+	return 0
+}
+
+// LicenseHold is a hold placed on licenses when they were issued, keyed by
+// (holder, license type, hold day). Rewards for held licenses are calculated
+// as usual but cannot be claimed until the hold is released. A hold never
+// expires: it ends only when it is released, and a release is final.
+type LicenseHold struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	// holder is the address the held licenses were issued to, in canonical form.
+	Holder string `protobuf:"bytes,1,opt,name=holder,proto3" json:"holder,omitempty"`
+	// license_type_id is the type of the held licenses.
+	LicenseTypeId string `protobuf:"bytes,2,opt,name=license_type_id,json=licenseTypeId,proto3" json:"license_type_id,omitempty"`
+	// hold_day is the Unix day (days since 1970-01-01, UTC) of the block that
+	// issued the held licenses. Always at least 1.
+	HoldDay uint32 `protobuf:"varint,3,opt,name=hold_day,json=holdDay,proto3" json:"hold_day,omitempty"`
+	// count is the number of licenses issued under this hold. It only rises:
+	// revoking a held license leaves the hold and its count unchanged.
+	Count uint64 `protobuf:"varint,4,opt,name=count,proto3" json:"count,omitempty"`
+	// released reports whether the hold has been released.
+	Released bool `protobuf:"varint,5,opt,name=released,proto3" json:"released,omitempty"`
+	// released_height is the block height of the release, 0 while held. It is
+	// the height on the chain that executed the release: after a genesis export
+	// and restart it is carried over unchanged and may exceed the new chain's
+	// height, so it must not be compared with the current height.
+	ReleasedHeight int64 `protobuf:"varint,6,opt,name=released_height,json=releasedHeight,proto3" json:"released_height,omitempty"`
+	// released_unix_time is the block time of the release in Unix seconds, 0
+	// while held. It is never before the start of the hold day.
+	ReleasedUnixTime int64 `protobuf:"varint,7,opt,name=released_unix_time,json=releasedUnixTime,proto3" json:"released_unix_time,omitempty"`
+	// released_by is the address that signed the release, empty while held.
+	ReleasedBy string `protobuf:"bytes,8,opt,name=released_by,json=releasedBy,proto3" json:"released_by,omitempty"`
+}
+
+func (x *LicenseHold) Reset() {
+	*x = LicenseHold{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_license_v1_license_proto_msgTypes[2]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *LicenseHold) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LicenseHold) ProtoMessage() {}
+
+// Deprecated: Use LicenseHold.ProtoReflect.Descriptor instead.
+func (*LicenseHold) Descriptor() ([]byte, []int) {
+	return file_license_v1_license_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *LicenseHold) GetHolder() string {
+	if x != nil {
+		return x.Holder
+	}
+	return ""
+}
+
+func (x *LicenseHold) GetLicenseTypeId() string {
+	if x != nil {
+		return x.LicenseTypeId
+	}
+	return ""
+}
+
+func (x *LicenseHold) GetHoldDay() uint32 {
+	if x != nil {
+		return x.HoldDay
+	}
+	return 0
+}
+
+func (x *LicenseHold) GetCount() uint64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *LicenseHold) GetReleased() bool {
+	if x != nil {
+		return x.Released
+	}
+	return false
+}
+
+func (x *LicenseHold) GetReleasedHeight() int64 {
+	if x != nil {
+		return x.ReleasedHeight
+	}
+	return 0
+}
+
+func (x *LicenseHold) GetReleasedUnixTime() int64 {
+	if x != nil {
+		return x.ReleasedUnixTime
+	}
+	return 0
+}
+
+func (x *LicenseHold) GetReleasedBy() string {
+	if x != nil {
+		return x.ReleasedBy
+	}
+	return ""
+}
+
 var File_license_v1_license_proto protoreflect.FileDescriptor
 
 var file_license_v1_license_proto_rawDesc = []byte{
@@ -1344,7 +2307,7 @@ var file_license_v1_license_proto_rawDesc = []byte{
 	0x6f, 0x22, 0x38, 0x0a, 0x06, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x12, 0x2e, 0x0a, 0x05, 0x6f,
 	0x77, 0x6e, 0x65, 0x72, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14,
 	0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74,
-	0x72, 0x69, 0x6e, 0x67, 0x52, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x22, 0xcc, 0x01, 0x0a, 0x07,
+	0x72, 0x69, 0x6e, 0x67, 0x52, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x22, 0xe7, 0x01, 0x0a, 0x07,
 	0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x12, 0x0e, 0x0a, 0x02, 0x69, 0x64, 0x18, 0x01, 0x20,
 	0x01, 0x28, 0x04, 0x52, 0x02, 0x69, 0x64, 0x12, 0x12, 0x0a, 0x04, 0x74, 0x79, 0x70, 0x65, 0x18,
 	0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x74, 0x79, 0x70, 0x65, 0x12, 0x30, 0x0a, 0x06, 0x68,
@@ -1357,24 +2320,47 @@ var file_license_v1_license_proto_rawDesc = []byte{
 	0x65, 0x6e, 0x64, 0x44, 0x61, 0x74, 0x65, 0x12, 0x31, 0x0a, 0x06, 0x73, 0x74, 0x61, 0x74, 0x75,
 	0x73, 0x18, 0x06, 0x20, 0x01, 0x28, 0x0e, 0x32, 0x19, 0x2e, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73,
 	0x65, 0x2e, 0x76, 0x31, 0x2e, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x53, 0x74, 0x61, 0x74,
-	0x75, 0x73, 0x52, 0x06, 0x73, 0x74, 0x61, 0x74, 0x75, 0x73, 0x2a, 0x66, 0x0a, 0x0d, 0x4c, 0x69,
-	0x63, 0x65, 0x6e, 0x73, 0x65, 0x53, 0x74, 0x61, 0x74, 0x75, 0x73, 0x12, 0x1e, 0x0a, 0x1a, 0x4c,
-	0x49, 0x43, 0x45, 0x4e, 0x53, 0x45, 0x5f, 0x53, 0x54, 0x41, 0x54, 0x55, 0x53, 0x5f, 0x55, 0x4e,
-	0x53, 0x50, 0x45, 0x43, 0x49, 0x46, 0x49, 0x45, 0x44, 0x10, 0x00, 0x12, 0x19, 0x0a, 0x15, 0x4c,
-	0x49, 0x43, 0x45, 0x4e, 0x53, 0x45, 0x5f, 0x53, 0x54, 0x41, 0x54, 0x55, 0x53, 0x5f, 0x41, 0x43,
-	0x54, 0x49, 0x56, 0x45, 0x10, 0x01, 0x12, 0x1a, 0x0a, 0x16, 0x4c, 0x49, 0x43, 0x45, 0x4e, 0x53,
-	0x45, 0x5f, 0x53, 0x54, 0x41, 0x54, 0x55, 0x53, 0x5f, 0x52, 0x45, 0x56, 0x4f, 0x4b, 0x45, 0x44,
-	0x10, 0x02, 0x42, 0xa2, 0x01, 0x0a, 0x0e, 0x63, 0x6f, 0x6d, 0x2e, 0x6c, 0x69, 0x63, 0x65, 0x6e,
-	0x73, 0x65, 0x2e, 0x76, 0x31, 0x42, 0x0c, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x50, 0x72,
-	0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x39, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f,
-	0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e,
-	0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x6c, 0x69, 0x63, 0x65,
-	0x6e, 0x73, 0x65, 0x2f, 0x76, 0x31, 0x3b, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x76, 0x31,
-	0xa2, 0x02, 0x03, 0x4c, 0x58, 0x58, 0xaa, 0x02, 0x0a, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65,
-	0x2e, 0x56, 0x31, 0xca, 0x02, 0x0a, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x5c, 0x56, 0x31,
-	0xe2, 0x02, 0x16, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x5c, 0x56, 0x31, 0x5c, 0x47, 0x50,
-	0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0b, 0x4c, 0x69, 0x63, 0x65,
-	0x6e, 0x73, 0x65, 0x3a, 0x3a, 0x56, 0x31, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x75, 0x73, 0x52, 0x06, 0x73, 0x74, 0x61, 0x74, 0x75, 0x73, 0x12, 0x19, 0x0a, 0x08, 0x68, 0x6f,
+	0x6c, 0x64, 0x5f, 0x64, 0x61, 0x79, 0x18, 0x07, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x07, 0x68, 0x6f,
+	0x6c, 0x64, 0x44, 0x61, 0x79, 0x22, 0xc6, 0x02, 0x0a, 0x0b, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73,
+	0x65, 0x48, 0x6f, 0x6c, 0x64, 0x12, 0x30, 0x0a, 0x06, 0x68, 0x6f, 0x6c, 0x64, 0x65, 0x72, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f,
+	0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52,
+	0x06, 0x68, 0x6f, 0x6c, 0x64, 0x65, 0x72, 0x12, 0x26, 0x0a, 0x0f, 0x6c, 0x69, 0x63, 0x65, 0x6e,
+	0x73, 0x65, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x5f, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09,
+	0x52, 0x0d, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x54, 0x79, 0x70, 0x65, 0x49, 0x64, 0x12,
+	0x19, 0x0a, 0x08, 0x68, 0x6f, 0x6c, 0x64, 0x5f, 0x64, 0x61, 0x79, 0x18, 0x03, 0x20, 0x01, 0x28,
+	0x0d, 0x52, 0x07, 0x68, 0x6f, 0x6c, 0x64, 0x44, 0x61, 0x79, 0x12, 0x14, 0x0a, 0x05, 0x63, 0x6f,
+	0x75, 0x6e, 0x74, 0x18, 0x04, 0x20, 0x01, 0x28, 0x04, 0x52, 0x05, 0x63, 0x6f, 0x75, 0x6e, 0x74,
+	0x12, 0x1a, 0x0a, 0x08, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x64, 0x18, 0x05, 0x20, 0x01,
+	0x28, 0x08, 0x52, 0x08, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x64, 0x12, 0x27, 0x0a, 0x0f,
+	0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x64, 0x5f, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x18,
+	0x06, 0x20, 0x01, 0x28, 0x03, 0x52, 0x0e, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x64, 0x48,
+	0x65, 0x69, 0x67, 0x68, 0x74, 0x12, 0x2c, 0x0a, 0x12, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65,
+	0x64, 0x5f, 0x75, 0x6e, 0x69, 0x78, 0x5f, 0x74, 0x69, 0x6d, 0x65, 0x18, 0x07, 0x20, 0x01, 0x28,
+	0x03, 0x52, 0x10, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x64, 0x55, 0x6e, 0x69, 0x78, 0x54,
+	0x69, 0x6d, 0x65, 0x12, 0x39, 0x0a, 0x0b, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x64, 0x5f,
+	0x62, 0x79, 0x18, 0x08, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f,
+	0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69,
+	0x6e, 0x67, 0x52, 0x0a, 0x72, 0x65, 0x6c, 0x65, 0x61, 0x73, 0x65, 0x64, 0x42, 0x79, 0x2a, 0x66,
+	0x0a, 0x0d, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x53, 0x74, 0x61, 0x74, 0x75, 0x73, 0x12,
+	0x1e, 0x0a, 0x1a, 0x4c, 0x49, 0x43, 0x45, 0x4e, 0x53, 0x45, 0x5f, 0x53, 0x54, 0x41, 0x54, 0x55,
+	0x53, 0x5f, 0x55, 0x4e, 0x53, 0x50, 0x45, 0x43, 0x49, 0x46, 0x49, 0x45, 0x44, 0x10, 0x00, 0x12,
+	0x19, 0x0a, 0x15, 0x4c, 0x49, 0x43, 0x45, 0x4e, 0x53, 0x45, 0x5f, 0x53, 0x54, 0x41, 0x54, 0x55,
+	0x53, 0x5f, 0x41, 0x43, 0x54, 0x49, 0x56, 0x45, 0x10, 0x01, 0x12, 0x1a, 0x0a, 0x16, 0x4c, 0x49,
+	0x43, 0x45, 0x4e, 0x53, 0x45, 0x5f, 0x53, 0x54, 0x41, 0x54, 0x55, 0x53, 0x5f, 0x52, 0x45, 0x56,
+	0x4f, 0x4b, 0x45, 0x44, 0x10, 0x02, 0x42, 0xa2, 0x01, 0x0a, 0x0e, 0x63, 0x6f, 0x6d, 0x2e, 0x6c,
+	0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x2e, 0x76, 0x31, 0x42, 0x0c, 0x4c, 0x69, 0x63, 0x65, 0x6e,
+	0x73, 0x65, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x39, 0x67, 0x69, 0x74, 0x68, 0x75,
+	0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73,
+	0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f,
+	0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x2f, 0x76, 0x31, 0x3b, 0x6c, 0x69, 0x63, 0x65, 0x6e,
+	0x73, 0x65, 0x76, 0x31, 0xa2, 0x02, 0x03, 0x4c, 0x58, 0x58, 0xaa, 0x02, 0x0a, 0x4c, 0x69, 0x63,
+	0x65, 0x6e, 0x73, 0x65, 0x2e, 0x56, 0x31, 0xca, 0x02, 0x0a, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73,
+	0x65, 0x5c, 0x56, 0x31, 0xe2, 0x02, 0x16, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x5c, 0x56,
+	0x31, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0b,
+	0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x3a, 0x3a, 0x56, 0x31, 0x62, 0x06, 0x70, 0x72, 0x6f,
+	0x74, 0x6f, 0x33,
 }
 
 var (
@@ -1390,11 +2376,12 @@ func file_license_v1_license_proto_rawDescGZIP() []byte {
 }
 
 var file_license_v1_license_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_license_v1_license_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_license_v1_license_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_license_v1_license_proto_goTypes = []interface{}{
-	(LicenseStatus)(0), // 0: license.v1.LicenseStatus
-	(*Params)(nil),     // 1: license.v1.Params
-	(*License)(nil),    // 2: license.v1.License
+	(LicenseStatus)(0),  // 0: license.v1.LicenseStatus
+	(*Params)(nil),      // 1: license.v1.Params
+	(*License)(nil),     // 2: license.v1.License
+	(*LicenseHold)(nil), // 3: license.v1.LicenseHold
 }
 var file_license_v1_license_proto_depIdxs = []int32{
 	0, // 0: license.v1.License.status:type_name -> license.v1.LicenseStatus
@@ -1435,6 +2422,18 @@ func file_license_v1_license_proto_init() {
 				return nil
 			}
 		}
+		file_license_v1_license_proto_msgTypes[2].Exporter = func(v interface{}, i int) interface{} {
+			switch v := v.(*LicenseHold); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1442,7 +2441,7 @@ func file_license_v1_license_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_license_v1_license_proto_rawDesc,
 			NumEnums:      1,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

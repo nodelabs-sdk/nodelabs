@@ -1,0 +1,46 @@
+syntax = "proto3";
+package distro.v2;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// ClaimChunk is the claim bits of 256 leaves of a distribution (D-75). Key
+// (distribution_type, day, chunk). Leaf i is in chunk i / 256 at position
+// b = i % 256, and position b is bit b % 8, counting from the least
+// significant bit, of byte b / 8 of bits: a chunk whose only claimed leaf is
+// its first reads 01 00 ... 00. A chunk exists only once one of its leaves is
+// claimed. Chunks of a CLOSED date are pruned by the block step (Technical
+// reference 8.6).
+message ClaimChunk {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // day is the Unix day number.
+  uint32 day = 2;
+  // chunk is index / 256.
+  uint64 chunk = 3;
+  // bits is the 32-byte word.
+  bytes bits = 4;
+}
+
+// WalletHold is a wallet on hold (D-78): no claim pays it, in any
+// distribution of any type, until the hold is released. Key wallet, as the
+// address's bytes. A release deletes the hold; no history is stored: the
+// wallet_held and wallet_released events are the history (Technical
+// reference 9).
+message WalletHold {
+  // wallet is the held wallet: an account address of 20 or 32 bytes, in its
+  // canonical bech32 form, that can be a reward leaf's recipient.
+  string wallet = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // reason is why the wallet is held, as the hold's message gave it.
+  string reason = 2;
+  // held_by is the signer of the hold.
+  string held_by = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // height is the block that held it.
+  int64 height = 4;
+  // time is that block's time.
+  google.protobuf.Timestamp time = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

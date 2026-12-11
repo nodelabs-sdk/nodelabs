@@ -1,0 +1,133 @@
+syntax = "proto3";
+package distro.v2;
+
+import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// ChallengeStatus is a challenge's status (Technical reference 6.3). A
+// challenge is ruled on only once it is under review (D-145), and a ruling
+// cannot be changed (D-56).
+enum ChallengeStatus {
+  // CHALLENGE_STATUS_UNSPECIFIED is never stored.
+  CHALLENGE_STATUS_UNSPECIFIED = 0;
+  // CHALLENGE_STATUS_OPEN is filed: the challenger can add evidence and
+  // others can support it.
+  CHALLENGE_STATUS_OPEN = 1;
+  // CHALLENGE_STATUS_UNDER_REVIEW is under review: the record and its
+  // support are frozen for a ruling (D-59).
+  CHALLENGE_STATUS_UNDER_REVIEW = 2;
+  // CHALLENGE_STATUS_UPHELD was upheld: the bond was returned.
+  CHALLENGE_STATUS_UPHELD = 3;
+  // CHALLENGE_STATUS_REJECTED was rejected: part or all of the bond may have
+  // been slashed (D-54).
+  CHALLENGE_STATUS_REJECTED = 4;
+  // CHALLENGE_STATUS_CLOSED was closed without upholding or rejecting it,
+  // for example as a duplicate: the bond was returned or partly slashed.
+  CHALLENGE_STATUS_CLOSED = 5;
+}
+
+// EvidenceEntry is one entry of a challenge's case: entry 0 is the summary
+// and link given at filing, and each later entry was added by the challenger
+// while the challenge was open (D-58, D-59, D-141).
+message EvidenceEntry {
+  // summary is what is wrong and why, in the challenger's own words: plain
+  // text of at most limits.max_evidence_summary_bytes when it was added.
+  string summary = 1;
+  // evidence_uri is an ipfs:// link to a valid CID, or empty.
+  string evidence_uri = 2;
+  // height is the block that added it.
+  int64 height = 3;
+  // time is when it was added.
+  google.protobuf.Timestamp time = 4 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// Challenge is a bonded challenge of one distribution (D-42, D-43). Key
+// challenge_id. It names no subject and no roots: what is wrong is in its
+// evidence (D-141). Its support is kept in ChallengeSupports, and totals are
+// summed by the queries, never stored (D-29).
+message Challenge {
+  // challenge_id is the challenge's id, from 1.
+  uint64 challenge_id = 1;
+  // distribution_type is the challenged distribution's type.
+  string distribution_type = 2;
+  // day is its date, as a Unix day number.
+  uint32 day = 3;
+  // round is the distribution's round when it was filed.
+  uint32 round = 4;
+  // challenger is the account that filed it and posted the bond (D-44).
+  string challenger = 5 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // evidence is the summary given at filing, then each entry added.
+  repeated EvidenceEntry evidence = 6 [(gogoproto.nullable) = false];
+  // bond is the bond posted, challenges.bond when it was filed, held by the
+  // module account until the ruling.
+  cosmos.base.v1beta1.Coin bond = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // status is the challenge's status.
+  ChallengeStatus status = 8;
+  // filed_height is the block that filed it.
+  int64 filed_height = 9;
+  // filed_time is when it was filed.
+  google.protobuf.Timestamp filed_time = 10 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // reviewed_height is the block that moved it to review, or 0.
+  int64 reviewed_height = 11;
+  // reviewed_time is when it was moved to review.
+  google.protobuf.Timestamp reviewed_time = 12 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // resolved_height is the block that ruled on it, or 0.
+  int64 resolved_height = 13;
+  // resolved_time is when it was ruled on.
+  google.protobuf.Timestamp resolved_time = 14 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // resolved_by is who ruled.
+  string resolved_by = 15 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // ruling_reason is what the ruling relied on (D-126).
+  string ruling_reason = 16;
+  // slash_fraction is the share of the bond slashed, 0 to 1: 0 for an
+  // upheld challenge and until a ruling.
+  string slash_fraction = 17 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// ChallengeSupport is one account's support of a challenge, with its
+// weights in the enabled voter groups when it supported, read as a tally
+// reads them (D-29). Support is a signal only. Key (challenge_id, supporter).
+message ChallengeSupport {
+  // challenge_id is the challenge supported.
+  uint64 challenge_id = 1;
+  // supporter is the supporting account.
+  string supporter = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // license_weight is its license vote weight after x/license's per-holder
+  // cap, a whole number (P-23); 0 while the license group is disabled.
+  uint64 license_weight = 3;
+  // validator_power is the last power of the validator it operates; 0 while
+  // the validator group is disabled.
+  int64 validator_power = 4;
+  // stake is the tokens of its own delegations to bonded validators,
+  // truncated per delegation (P-4); 0 while the stakeholder group is
+  // disabled.
+  string stake = 5 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // trusted is whether it was a trusted member while the trusted group was
+  // enabled. The Technical reference's record has no such field; without it
+  // a trusted member's support would show no weight.
+  bool trusted = 6;
+  // height is the block that recorded it.
+  int64 height = 7;
+  // time is when it was recorded.
+  google.protobuf.Timestamp time = 8 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// ChallengeSupportTotals sums a challenge's support records. It is worked
+// out by the queries and never stored (D-29).
+message ChallengeSupportTotals {
+  // supporters is the number of support records.
+  uint64 supporters = 1;
+  // license_weight is the sum of their license weights.
+  string license_weight = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // validator_power is the sum of their validator power.
+  string validator_power = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // stake is the sum of their stake.
+  string stake = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // trusted is how many were trusted members.
+  uint64 trusted = 5;
+}

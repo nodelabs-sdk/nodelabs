@@ -1,0 +1,151 @@
+package types
+
+import (
+	"fmt"
+	"time"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+)
+
+// The coded configuration (Technical reference section 5): values that
+// change only through a software upgrade. A network's app starts from
+// DefaultConfig, sets what has no default (reward_denom) and passes the
+// result to the keeper, which validates it and panics with ErrInvalidConfig
+// on an invalid value, so the node stops before it processes a block. Every
+// node of a chain must use the same values, so they are compiled in, never
+// read from a node's own files. They are never stored, exported or
+// imported; the Config query returns them.
+
+// MaxRewardDenomBytes is the longest reward denomination: the summary leaf
+// holds it as text of at most 32 bytes padded with zeros (D-146).
+const MaxRewardDenomBytes = 32
+
+// DefaultConfig returns the SDK's defaults (Q-48). reward_denom has no
+// default: a network sets it, and a config without it is invalid.
+func DefaultConfig() Config {
+	return Config{
+		RewardDenom: "",
+		Approval: ApprovalConfig{
+			VotingPeriodTolerance: 10 * time.Minute,
+			Lockstep:              false,
+		},
+		Extensions: ExtensionsConfig{
+			Challenge: ExtensionRange{Min: 6 * time.Hour, Max: 30 * Day},
+			Resume:    ExtensionRange{Min: 6 * time.Hour, Max: 30 * Day},
+		},
+		Limits: LimitsConfig{
+			MaxEvidenceSummaryBytes:  1024,
+			MaxEvidenceAdditions:     10,
+			MaxReasonBytes:           512,
+			MaxImplementationIdBytes: 32,
+			MaxUriBytes:              256,
+			MaxProofDepth:            32,
+			MaxClaimsPerMsg:          50,
+			MaxWalletsPerHoldMsg:     100,
+		},
+		Performance: PerformanceConfig{
+			MaxFinalizationsPerBlock: 10,
+			MaxPrunePerBlock:         500,
+		},
+	}
+}
+
+// Day is 24 hours, for writing durations in days.
+const Day = 24 * time.Hour
+
+// configUint is one uint32 config value's inclusive range.
+type configUint struct {
+	name     string
+	min, max uint32
+	get      func(c Config) uint32
+}
+
+// configUints lists every uint32 config value with its range (Technical
+// reference 5.2).
+var configUints = []configUint{
+	{"limits.max_evidence_summary_bytes", 64, 4096, func(c Config) uint32 { return c.Limits.MaxEvidenceSummaryBytes }},
+	{"limits.max_evidence_additions", 0, 50, func(c Config) uint32 { return c.Limits.MaxEvidenceAdditions }},
+	{"limits.max_reason_bytes", 32, MaxReasonBytesCeiling, func(c Config) uint32 { return c.Limits.MaxReasonBytes }},
+	{"limits.max_implementation_id_bytes", 16, MaxImplementationIDBytes, func(c Config) uint32 { return c.Limits.MaxImplementationIdBytes }},
+	{"limits.max_uri_bytes", 32, 2048, func(c Config) uint32 { return c.Limits.MaxUriBytes }},
+	{"limits.max_proof_depth", 1, 64, func(c Config) uint32 { return c.Limits.MaxProofDepth }},
+	{"limits.max_claims_per_msg", 1, 500, func(c Config) uint32 { return c.Limits.MaxClaimsPerMsg }},
+	{"limits.max_wallets_per_hold_msg", 1, MaxWalletsPerHoldMsgBound, func(c Config) uint32 { return c.Limits.MaxWalletsPerHoldMsg }},
+	{"performance.max_finalizations_per_block", 1, 1000, func(c Config) uint32 { return c.Performance.MaxFinalizationsPerBlock }},
+	{"performance.max_prune_per_block", 0, 10000, func(c Config) uint32 { return c.Performance.MaxPrunePerBlock }},
+}
+
+// configDuration is one duration config value's inclusive range.
+type configDuration struct {
+	name     string
+	min, max time.Duration
+	get      func(c Config) time.Duration
+}
+
+// configDurations lists every duration config value with its fixed range.
+// Each extension's minimum is also checked against its maximum.
+var configDurations = []configDuration{
+	{"approval.voting_period_tolerance", 0, time.Hour, func(c Config) time.Duration { return c.Approval.VotingPeriodTolerance }},
+	{"extensions.challenge.min", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Challenge.Min }},
+	{"extensions.challenge.max", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Challenge.Max }},
+	{"extensions.resume.min", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Resume.Min }},
+	{"extensions.resume.max", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Resume.Max }},
+}
+
+// Validate checks every config value against its range: reward_denom set,
+// a valid denomination of at most 32 bytes; every duration whole minutes
+// and in range; each extension's minimum no more than its maximum; lockstep
+// false, since it is deferred (Q-4). Every error wraps ErrInvalidConfig and
+// names the value.
+func (c Config) Validate() error {
+	switch {
+	case c.RewardDenom == "":
+		return ErrInvalidConfig.Wrap("reward_denom is required")
+	case len(c.RewardDenom) > MaxRewardDenomBytes:
+		return ErrInvalidConfig.Wrapf("reward_denom is %d bytes, more than %d", len(c.RewardDenom), MaxRewardDenomBytes)
+	}
+	if err := sdk.ValidateDenom(c.RewardDenom); err != nil {
+		return ErrInvalidConfig.Wrapf("reward_denom: %v", err)
+	}
+	for _, d := range configDurations {
+		if err := checkDuration(d.name, d.get(c), d.min, d.max); err != nil {
+			return ErrInvalidConfig.Wrap(err.Error())
+		}
+	}
+	if c.Extensions.Challenge.Min > c.Extensions.Challenge.Max {
+		return ErrInvalidConfig.Wrapf("extensions.challenge.min %s is more than extensions.challenge.max %s",
+			c.Extensions.Challenge.Min, c.Extensions.Challenge.Max)
+	}
+	if c.Extensions.Resume.Min > c.Extensions.Resume.Max {
+		return ErrInvalidConfig.Wrapf("extensions.resume.min %s is more than extensions.resume.max %s",
+			c.Extensions.Resume.Min, c.Extensions.Resume.Max)
+	}
+	if c.Approval.Lockstep {
+		return ErrInvalidConfig.Wrap("approval.lockstep is deferred (Q-4) and must be false")
+	}
+	for _, u := range configUints {
+		if v := u.get(c); v < u.min || v > u.max {
+			return ErrInvalidConfig.Wrapf("%s %d outside %d-%d", u.name, v, u.min, u.max)
+		}
+	}
+	return nil
+}
+
+// checkDuration checks a duration is whole minutes and within [lo, hi]. It is
+// the one duration rule for parameters and config values.
+func checkDuration(name string, d, lo, hi time.Duration) error {
+	if d%time.Minute != 0 {
+		return fmt.Errorf("%s %s is not a whole number of minutes", name, d)
+	}
+	if d < lo || d > hi {
+		return fmt.Errorf("%s %s outside %s-%s", name, d, lo, hi)
+	}
+	return nil
+}
+
+// Definitions is what a network's code gives the module through depinject:
+// its config and its distribution types.
+type Definitions struct {
+	Config            Config
+	DistributionTypes []DistributionType
+}
