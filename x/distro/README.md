@@ -2295,12 +2295,13 @@ counters, in key order, then claim chunks.
 
 ## Versioning
 
-The module's first release is `x/distro/v0.4.3-alpha.1`, a pre-release. Its
+The module's first release was `x/distro/v0.4.3-alpha.1`; this code is
+released as `x/distro/v0.4.3-alpha.2`. Both are pre-releases. Its
 `ConsensusVersion` is 1 and it has no migrations. The version it reports is
 `ConsensusVersion` plus the app's offset (see
 [Consensus version offset](#consensus-version-offset)). Every Go module in
 the repository is tagged at the same version with its own prefix, such as
-`x/license/v0.4.3-alpha.1` and `feeexempt/v0.4.3-alpha.1`, and each module's
+`x/license/v0.4.3-alpha.2` and `feeexempt/v0.4.3-alpha.2`, and each module's
 `go.mod` requires the others at that version.
 
 State written by `v0.4.3-alpha.1` is not readable by this code: there is no
