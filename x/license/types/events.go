@@ -29,6 +29,11 @@ const (
 	AttributeKeyHeight    = "height"
 	AttributeKeyReleaser  = "releaser"
 
+	// AttributeKeyHoldDays is a license type's hold period in days, on
+	// create_license_type and on the update_license_type an upgrade handler's
+	// SetLicenseTypeHoldDays emits.
+	AttributeKeyHoldDays = "hold_days"
+
 	AttributeKeyMaxWeightPerHolder    = "max_weight_per_holder"
 	AttributeKeyTotalCappedVoteWeight = "total_capped_vote_weight"
 )

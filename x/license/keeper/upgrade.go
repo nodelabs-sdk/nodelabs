@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"strconv"
 
 	"cosmossdk.io/collections"
 
@@ -70,11 +71,12 @@ func (k Keeper) LicensesOfType(ctx context.Context, licenseType string) ([]types
 //
 // It refuses, writing nothing and emitting nothing:
 //
-//   - holdDay 0 (no hold), after MaxHoldDay, or after the current block's UTC
-//     day, with ErrInvalidHoldDate. A held issue's day is never after its
-//     block's day, and genesis refuses a released hold whose release time is
-//     before its hold day, so a hold dated in the future could be released
-//     into a state that no longer exports;
+//   - holdDay 0 (no hold) or after MaxHoldDay, with ErrInvalidHoldDate.
+//     holdDay may be after the current block's UTC day, as a held issue's
+//     day is for a type with a hold period (HoldDayForStart dates a license
+//     that way): the hold then cannot be released before that day
+//     (ErrHoldNotReleasable), so it is never released before its hold day,
+//     which genesis requires of a released hold;
 //   - an unknown license id, with ErrLicenseNotFound;
 //   - a license that is not active, with ErrLicenseNotActive. A revoked
 //     license is refused rather than skipped or held, so a caller cannot hold
@@ -99,13 +101,6 @@ func (k Keeper) HoldExistingLicense(ctx context.Context, licenseID uint64, holdD
 	}
 	if holdDay > types.MaxHoldDay {
 		return types.ErrInvalidHoldDate.Wrapf("hold day %d is after %d (%s)", holdDay, types.MaxHoldDay, types.HoldDate(types.MaxHoldDay))
-	}
-	today, err := types.HoldDayOf(sdkCtx.BlockTime())
-	if err != nil {
-		return err
-	}
-	if holdDay > today {
-		return types.ErrInvalidHoldDate.Wrapf("hold date %s is after the block's date %s", types.HoldDate(holdDay), types.HoldDate(today))
 	}
 
 	l, found, err := k.GetLicense(ctx, licenseID)
@@ -145,5 +140,57 @@ func (k Keeper) HoldExistingLicense(ctx context.Context, licenseID uint64, holdD
 		return err
 	}
 	emitPlaceLicenseHold(sdkCtx, e.hold, 1, l.Id, l.Id)
+	return nil
+}
+
+// HoldDayForStart returns the hold day a license of licenseType starting on
+// startDate is issued under: the day of startDate plus the type's hold_days
+// (types.HoldDayFromStart), with the same checks a held issue makes. An
+// upgrade handler holding existing licenses (HoldExistingLicense) uses it to
+// date them as new issues are dated. It fails for an unknown type
+// (ErrLicenseTypeNotFound), a type with no hold period
+// (ErrInvalidHoldDays: its licenses are dated by the issuing block, not by
+// their start date), a start_date that is not a canonical date on or after
+// 1970-01-01, and a day after MaxHoldDay (ErrInvalidHoldDate). It reads one
+// license type and writes nothing.
+func (k Keeper) HoldDayForStart(ctx context.Context, licenseType, startDate string) (uint32, error) {
+	lt, found, err := k.GetLicenseType(ctx, licenseType)
+	if err != nil {
+		return 0, err
+	}
+	if !found {
+		return 0, types.ErrLicenseTypeNotFound.Wrapf("license type %s not found", licenseType)
+	}
+	return types.HoldDayFromStart(startDate, lt.HoldDays)
+}
+
+// SetLicenseTypeHoldDays sets an existing license type's hold period, for an
+// upgrade handler: no message changes hold_days after the type is created.
+// It changes only how licenses issued afterwards are dated. Licenses already
+// issued, and their holds, keep their hold day, and a license issued without
+// a hold stays unheld (HoldExistingLicense holds one). It refuses an unknown
+// type (ErrLicenseTypeNotFound) and a value above MaxHoldDays
+// (ErrInvalidHoldDays), writing nothing, and otherwise writes the type and
+// emits update_license_type with hold_days.
+func (k Keeper) SetLicenseTypeHoldDays(ctx context.Context, licenseType string, holdDays uint32) error {
+	if err := types.ValidateHoldDays(holdDays); err != nil {
+		return err
+	}
+	lt, found, err := k.GetLicenseType(ctx, licenseType)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return types.ErrLicenseTypeNotFound.Wrapf("license type %s not found", licenseType)
+	}
+	lt.HoldDays = holdDays
+	if err := k.LicenseTypes.Set(ctx, licenseType, lt); err != nil {
+		return err
+	}
+	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(
+		types.EventTypeUpdateLicenseType,
+		sdk.NewAttribute(types.AttributeKeyLicenseTypeID, licenseType),
+		sdk.NewAttribute(types.AttributeKeyHoldDays, strconv.FormatUint(uint64(holdDays), 10)),
+	))
 	return nil
 }

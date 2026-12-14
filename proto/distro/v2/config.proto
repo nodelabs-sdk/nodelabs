@@ -2,6 +2,7 @@ syntax = "proto3";
 package distro.v2;
 
 import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
 import "gogoproto/gogo.proto";
 import "google/protobuf/duration.proto";
 
@@ -26,6 +27,8 @@ message Config {
   LimitsConfig limits = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // performance are limits on work per block.
   PerformanceConfig performance = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // supply is the supply check at each claim (D-164).
+  SupplyConfig supply = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
 // ApprovalConfig is the voting-period tolerance and lockstep.
@@ -88,4 +91,22 @@ message PerformanceConfig {
   uint32 max_finalizations_per_block = 1;
   // max_prune_per_block is records pruned in one block; 0 disables pruning.
   uint32 max_prune_per_block = 2;
+}
+
+// SupplyConfig is the supply check at each claim (D-164).
+message SupplyConfig {
+  // check is whether each claim checks the reward coin's total supply, plus
+  // what the claim pays, against base plus the schedule's total emission
+  // through the day before the block's date (ErrSupplyExceedsSchedule).
+  // Turn it on only where nothing else mints the reward coin. Default false.
+  bool check = 1;
+  // base is the supply the schedule starts from, in base units: any supply
+  // of the reward coin the schedule's totals do not include, such as a
+  // genesis supply; 0 if they include all of it. At least 0; default 0.
+  string base = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
 }

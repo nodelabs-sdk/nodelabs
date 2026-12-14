@@ -414,7 +414,9 @@ func TestLimitRulesFailing(t *testing.T) {
 			}
 			blocked := lc.runCollect(t, "2026-11-18T02:00:02Z", "2026-11-21T05:00:02Z", types.EventTypeFinalizationBlocked, "2026-11-14")
 			require.Len(t, blocked, 1, "reported once")
-			require.Equal(t, types.BlockedLimitUnavailable, attr(t, blocked[0], types.AttributeKeyReason))
+			// The schedule is read through the same rules: when they cannot
+			// answer it either, schedule_unavailable is listed too (D-165).
+			require.Contains(t, strings.Split(attr(t, blocked[0], types.AttributeKeyReason), ","), types.BlockedLimitUnavailable)
 			require.Equal(t, c.reason, attr(t, blocked[0], types.AttributeKeyLimitReason))
 			require.Equal(t, c.detail, attr(t, blocked[0], types.AttributeKeyLimitDetail))
 			_, hasAllocation := blocked[0].GetAttribute(types.AttributeKeyAllocation)
@@ -507,7 +509,7 @@ func TestUnsupportedFormatVersion(t *testing.T) {
 	lc.noVotes = true
 	ctx := lc.tx(t, "2026-11-15T06:00:00Z")
 	_, err := lc.ms.RegisterAlgorithmVersion(ctx, &types.MsgRegisterAlgorithmVersion{Authority: lc.Authority, Version: 2,
-		Precision: 8, EffectiveDay: "2026-11-16", FormatVersion: 2})
+		EffectiveDay: "2026-11-16", FormatVersion: 2})
 	require.NoError(t, err)
 	lc.run(t, at(t, "2026-11-15T07:00:02Z"), at(t, "2026-11-17T01:00:02Z"), time.Hour, nil)
 	require.Equal(t, types.StatusVoting, lc.dist(t, "2026-11-16").Status)
@@ -571,7 +573,7 @@ func TestSupportedAlgorithmVersionsAndLimits(t *testing.T) {
 		from            string
 	}{{2, 1, "2026-11-20"}, {3, 2, "2026-11-25"}, {4, 1, "2026-11-28"}, {5, 1, "2026-12-01"}} {
 		_, err := ms.RegisterAlgorithmVersion(f.Ctx, &types.MsgRegisterAlgorithmVersion{Authority: f.Authority, Version: v.version,
-			Precision: 8, EffectiveDay: v.from, FormatVersion: v.format})
+			EffectiveDay: v.from, FormatVersion: v.format})
 		require.NoError(t, err)
 	}
 	f.Rules.Before = func(_ context.Context, id string, _ uint32, v types.AlgorithmVersion) error {
@@ -666,6 +668,7 @@ func TestStartupLimitCoverage(t *testing.T) {
 	require.Greater(t, len(gs.Distributions), 10)
 	f := keepertest.NewFixture(t)
 	f.Rules.BaseDecimals = lc.Rules.BaseDecimals
+	f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
 	f.Rules.Types = lc.Rules.Types
 	var asked []string
 	f.Rules.Before = func(_ context.Context, id string, d uint32, _ types.AlgorithmVersion) error {
@@ -704,7 +707,7 @@ func TestStartupLimitCoverageWithNoVersion(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: 8, EffectiveDay: day(t, "2026-12-31"), FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-12-31"), FormatVersion: 1}}
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	block(t, f, 1, at(t, "2026-11-14T10:00:00Z"))
 	asked := 0
@@ -1064,6 +1067,7 @@ func TestLimitRulesRefusedAtGenesis(t *testing.T) {
 			c.set(lc)
 			f := keepertest.NewFixture(t)
 			f.Rules.BaseDecimals = lc.Rules.BaseDecimals
+			f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
 			f.Rules.Types = lc.Rules.Types
 			f.Rules.Before, f.Rules.Override = lc.Rules.Before, lc.Rules.Override
 			f.SetTypes(lc.Types...)

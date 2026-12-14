@@ -16,7 +16,11 @@ import (
 //     set (its leaves are all paid);
 //   - module_totals.minted_total is the sum of every distribution's
 //     amount_claimed: claims are the only mint (D-65), and pruning keeps the
-//     distributions;
+//     distributions; module_totals.finalized_total is the sum of the
+//     summary.reward_total of every FINALIZED or CLOSED distribution, which
+//     finalization adds (D-166). Nothing prunes a distribution, so both hold
+//     with equality (the design states them "while nothing has been
+//     pruned"); minted_total <= finalized_total is checked by validate;
 //   - each type state's closed_days_to_prune is the number of its CLOSED
 //     dates that still have a chunk, the dates the prune queue holds.
 //
@@ -27,15 +31,22 @@ func (gs GenesisState) validateClaims() error {
 		day uint32
 	}
 	dists := make(map[dk]Distribution, len(gs.Distributions))
-	minted := new(big.Int)
+	minted, finalized := new(big.Int), new(big.Int)
 	for _, d := range gs.Distributions {
 		dists[dk{d.DistributionType, d.Day}] = d
 		if !d.AmountClaimed.IsNil() {
 			minted.Add(minted, d.AmountClaimed.BigInt())
 		}
+		if (d.Status == StatusFinalized || d.Status == StatusClosed) && !d.Summary.RewardTotal.IsNil() {
+			finalized.Add(finalized, d.Summary.RewardTotal.BigInt())
+		}
 	}
 	if minted.Cmp(gs.ModuleTotals.MintedTotal.BigInt()) != 0 {
 		return fmt.Errorf("module_totals.minted_total %s is not the sum of the distributions' amount_claimed, %s", gs.ModuleTotals.MintedTotal, minted)
+	}
+	if finalized.Cmp(gs.ModuleTotals.FinalizedTotal.BigInt()) != 0 {
+		return fmt.Errorf("module_totals.finalized_total %s is not the sum of the finalized distributions' reward_total, %s",
+			gs.ModuleTotals.FinalizedTotal, finalized)
 	}
 
 	type ck struct {

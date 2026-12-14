@@ -22,12 +22,12 @@ func tscTypes() []types.DistributionType {
 	}
 }
 
-// tscGenesis is a genesis for tscTypes: base_decimals 18 and version 1 at
-// precision 8 from their start day.
+// tscGenesis is a genesis for tscTypes: base_decimals 18 and version 1
+// from their start day.
 func tscGenesis() *types.GenesisState {
 	gs := types.DefaultGenesis()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20406, Precision: 8, FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20406, FormatVersion: 1}}
 	return gs
 }
 
@@ -37,8 +37,9 @@ func tscGenesis() *types.GenesisState {
 // cover, or cover only from after its start; rules for a type not in code; a
 // reward-type limit naming another type's reward type, in a later rule too;
 // types the module refuses; and, with a genesis, base_decimals other than
-// the rules', no version by a type's start, a precision above
-// base_decimals, and an invalid genesis. A rule after a type's end_day is
+// the rules', no version by a type's start, and an invalid genesis; and in
+// the rules, a precision step above base_decimals and types whose
+// allocations together pass the scheduled emission (D-165, D-170). A rule after a type's end_day is
 // not checked against it.
 func TestCheckNetwork(t *testing.T) {
 	require.NoError(t, limits.CheckNetwork(tscTypes(), tscRules(), tscGenesis()))
@@ -89,17 +90,28 @@ func TestCheckNetwork(t *testing.T) {
 		}, "distribution types"},
 		"base_decimals differ": {func(ts []types.DistributionType, _ *limits.Rules, gs *types.GenesisState) []types.DistributionType {
 			gs.EmissionSettings.BaseDecimals = 6
-			gs.AlgorithmVersions[0].Precision = 6
 			return ts
 		}, "the limit rules are written for 18 base decimals, genesis has base_decimals 6"},
 		"no version by a type's start": {func(ts []types.DistributionType, _ *limits.Rules, gs *types.GenesisState) []types.DistributionType {
 			gs.AlgorithmVersions[0].EffectiveDay = 20407
 			return ts
 		}, `no algorithm version takes effect by distribution type "network"'s start_day`},
-		"a precision above base_decimals": {func(ts []types.DistributionType, _ *limits.Rules, gs *types.GenesisState) []types.DistributionType {
-			gs.AlgorithmVersions = append(gs.AlgorithmVersions, types.AlgorithmVersion{Version: 2, EffectiveDay: 20500, Precision: 19, FormatVersion: 1})
+		"a precision step above base_decimals": {func(ts []types.DistributionType, r *limits.Rules, _ *types.GenesisState) []types.DistributionType {
+			r.Precision = append(r.Precision, limits.PrecisionStep{FromDay: 20500, Decimals: 19})
 			return ts
-		}, "precision 19 exceeds base_decimals 18"},
+		}, "precision step 1 has 19 decimal places, more than base_decimals 18"},
+		"allocations over the scheduled emission": {func(ts []types.DistributionType, r *limits.Rules, _ *types.GenesisState) []types.DistributionType {
+			r.Emission.CycleAmount = r.Emission.CycleAmount.QuoRaw(2)
+			return ts
+		}, "are over the scheduled emission"},
+		"a later rule over the scheduled emission": {func(ts []types.DistributionType, r *limits.Rules, _ *types.GenesisState) []types.DistributionType {
+			// A rule on another schedule escapes CheckShares; the schedule
+			// check still finds it.
+			s := later(r.Types["staking"][0], 21000)
+			s.Base.CycleAmount = s.Base.CycleAmount.MulRaw(2)
+			r.Types["staking"] = append(r.Types["staking"], s)
+			return ts
+		}, "on 2027-07-01 the types' allocations together"},
 		"an invalid genesis": {func(ts []types.DistributionType, _ *limits.Rules, gs *types.GenesisState) []types.DistributionType {
 			gs.Params.Voting.Groups.License.Enabled = false
 			gs.Params.Voting.Groups.Validator.Enabled = false

@@ -2,7 +2,6 @@ package types
 
 import (
 	"context"
-	"math/big"
 	"regexp"
 
 	"cosmossdk.io/math"
@@ -17,7 +16,14 @@ import (
 // is cast, at the tally that would approve a root, and at finalization
 // (D-148). A software upgrade that changes the rules therefore changes the
 // limits of every date not yet finalized. After finalization the approved
-// total is the only limit on claims.
+// total is the only limit on a distribution's claims; the schedule bounds
+// what the module mints in all (D-164 to D-166). It asks for the schedule at
+// each finalization (ScheduledEmission, D-165) and at each claim that pays
+// (ScheduledEmissionThrough, D-164, D-166).
+//
+// The precision amounts are truncated to is part of the rules, not of the
+// chain (D-170): the rules truncate what they return, and the module never
+// truncates or checks precision.
 //
 // The rules may depend only on the distribution type, the date and the
 // algorithm version in effect for that date, which the module passes in
@@ -50,16 +56,29 @@ type LimitRules interface {
 	// an amount written for other decimals is a different amount of tokens.
 	Decimals() uint32
 	// Allocation returns the maximum for one distribution type on one date,
-	// in base units of Decimals decimals, already truncated to
-	// version.Precision. version is the algorithm version in effect for day.
+	// in base units of Decimals decimals, already truncated to the precision
+	// the network's algorithm sets for day. version is the algorithm version
+	// in effect for day.
 	Allocation(ctx context.Context, distributionType string, day uint32, version AlgorithmVersion) (math.Int, error)
 	// RewardTypeLimits returns the optional limits on groups of reward types
 	// within the type, as shares of the allocation. None is an empty list.
+	// The module works out each group's amount as allocation x share,
+	// floored to a whole base unit (no further truncation, D-170).
 	RewardTypeLimits(ctx context.Context, distributionType string, day uint32, version AlgorithmVersion) ([]RewardTypeLimit, error)
+	// ScheduledEmission returns the schedule's emission for one date, every
+	// distribution type together, in base units of Decimals decimals (D-165).
+	// Must not read state.
+	ScheduledEmission(ctx context.Context, day uint32) (math.Int, error)
+	// ScheduledEmissionThrough returns the schedule's total emission from its
+	// first date through day, inclusive (D-164, D-166): 0 before the first
+	// date. It is asked at every claim that pays, so it must be cheap for any
+	// day: no loop over days. Must not read state.
+	ScheduledEmissionThrough(ctx context.Context, day uint32) (math.Int, error)
 }
 
 // RewardTypeLimit caps the sum of some reward types' summary totals at
-// trunc_p(allocation x share).
+// floor(allocation x share), to a whole base unit, with no truncation to a
+// precision (D-170).
 type RewardTypeLimit struct {
 	// ID names the limit, for example "standard".
 	ID string
@@ -204,19 +223,13 @@ func (n limitNames) check(id string, rewardTypes []string) error {
 	return nil
 }
 
-// ValidateAllocation checks an allocation a network's rules returned: set,
-// not negative, and a whole multiple of 10^(base_decimals - precision), that
-// is, already truncated to the precision. Errors wrap ErrInvalidLimitRule.
-func ValidateAllocation(a math.Int, baseDecimals, precision uint32) error {
+// ValidateAllocation checks an amount a network's rules returned, an
+// allocation or a scheduled emission: set and not negative. Its precision is
+// the rules' own and is not checked (D-170). Errors wrap
+// ErrInvalidLimitRule.
+func ValidateAllocation(a math.Int) error {
 	if a.IsNil() || a.IsNegative() {
-		return ErrInvalidLimitRule.Wrap("the allocation must be >= 0")
-	}
-	if precision > baseDecimals {
-		return ErrInvalidPrecision.Wrapf("precision %d exceeds base_decimals %d", precision, baseDecimals)
-	}
-	unit := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(baseDecimals-precision)), nil)
-	if new(big.Int).Rem(a.BigInt(), unit).Sign() != 0 {
-		return ErrInvalidLimitRule.Wrapf("allocation %s is not truncated to precision %d of %d base decimals", a, precision, baseDecimals)
+		return ErrInvalidLimitRule.Wrap("the amount must be >= 0")
 	}
 	return nil
 }

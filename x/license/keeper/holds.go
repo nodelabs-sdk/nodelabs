@@ -127,8 +127,11 @@ func emitPlaceLicenseHold(sdkCtx sdk.Context, h types.LicenseHold, count, firstI
 
 // releaseHold marks the hold released at the current block's height and time,
 // by releaser, and drops it from the unreleased index. An unknown hold fails
-// with ErrHoldNotFound, a released one with ErrHoldAlreadyReleased, and one
-// whose count is not expectedCount with ErrHoldCountMismatch.
+// with ErrHoldNotFound, a released one with ErrHoldAlreadyReleased, one whose
+// hold day is after the block's UTC day with ErrHoldNotReleasable (a hold
+// is released on or after its hold day, which for a type with a hold period
+// may be in the future), and one whose count is not expectedCount with
+// ErrHoldCountMismatch.
 func (k Keeper) releaseHold(ctx context.Context, releaser, holder, typeID string, holdDay uint32, expectedCount uint64) (types.LicenseHold, error) {
 	h, found, err := k.GetLicenseHold(ctx, holder, typeID, holdDay)
 	if err != nil {
@@ -140,13 +143,21 @@ func (k Keeper) releaseHold(ctx context.Context, releaser, holder, typeID string
 	if h.Released {
 		return types.LicenseHold{}, types.ErrHoldAlreadyReleased.Wrapf("hold %s was released at height %d", types.HoldKeyString(holder, typeID, holdDay), h.ReleasedHeight)
 	}
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	today, err := types.HoldDayOf(sdkCtx.BlockTime())
+	if err != nil {
+		return types.LicenseHold{}, err
+	}
+	if today < h.HoldDay {
+		return types.LicenseHold{}, types.ErrHoldNotReleasable.Wrapf("hold %s cannot be released before %s; the block's date is %s",
+			types.HoldKeyString(holder, typeID, holdDay), types.HoldDate(h.HoldDay), types.HoldDate(today))
+	}
 	// The releaser names the count it reviewed, so licenses that joined the
 	// hold since are not released with it unseen.
 	if h.Count != expectedCount {
 		return types.LicenseHold{}, types.ErrHoldCountMismatch.Wrapf("hold %s: expected count %d, stored count %d", types.HoldKeyString(holder, typeID, holdDay), expectedCount, h.Count)
 	}
 
-	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	// Height 0 is what HoldReleased reports for a hold not released, so a
 	// release must record a real block height.
 	if sdkCtx.BlockHeight() < 1 {

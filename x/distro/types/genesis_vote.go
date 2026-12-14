@@ -10,15 +10,20 @@ import (
 // validateVoting checks the voting agents, the daily counts of
 // voting-agent changes, votes, voted roots and vote counters: exactly what stages 3 to 5
 // can produce. Votes, voted roots and counters belong to a round from 1 to
-// their distribution's current one: a reset keeps the ended round's records
-// (Q-46), and a distribution not yet reopened, WAITING, keeps its ended
-// round's. Every check a vote's handler makes on what it stores holds for
-// them. A vote is no earlier than its round opened, and one in a round that
-// was approved was recorded before the block that approved it, since votes
-// are refused from that block on; one in a round that was reset was
-// recorded no later than the reset, since a STALE date refuses votes. No
-// vote is left for a date up to its type's votes_pruned_day: pruning
-// removed them once the date was finalized (Technical reference 8.6).
+// their distribution's current one: votes are kept per round (D-168), a
+// reset keeps the ended round's records until the date is finalized
+// (D-169), and a distribution not yet reopened, WAITING, keeps its ended
+// round's. An operator has at most one vote in each round. Every check a
+// vote's handler makes on what it stores holds for them. A vote is no
+// earlier than its round opened, and one in a round that was approved was
+// recorded before the block that approved it, since votes are refused from
+// that block on; one in a round that was reset was recorded no later than
+// the reset, since a STALE date refuses votes. No vote and no vote counter,
+// of any round, is left for a date up to its type's votes_pruned_day:
+// pruning removed them once the date was finalized (Technical reference
+// 8.6, D-169). A date after it may have been pruned in part: pruning works
+// in batches, so a finalized date's records may be any subset of what it
+// had.
 func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, rewardType string, day uint32) bool, rounds map[roundKey]DistributionRound,
 	states map[string]DistributionTypeState,
 ) error {
@@ -63,15 +68,15 @@ func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, reward
 	}
 
 	type voteKey struct {
-		typ      string
-		day      uint32
-		operator string
+		typ        string
+		day, round uint32
+		operator   string
 	}
 	votes := make(map[voteKey]struct{}, len(gs.Votes))
 	for _, v := range gs.Votes {
-		k := voteKey{v.DistributionType, v.Day, v.Operator}
+		k := voteKey{v.DistributionType, v.Day, v.Round, v.Operator}
 		if _, dup := votes[k]; dup {
-			return fmt.Errorf("vote of %s on %s %s listed twice", v.Operator, v.DistributionType, DateFromDay(v.Day))
+			return fmt.Errorf("vote of %s on %s %s round %d listed twice", v.Operator, v.DistributionType, DateFromDay(v.Day), v.Round)
 		}
 		votes[k] = struct{}{}
 		d, err := voting("vote", v.DistributionType, v.Day, v.Round)
@@ -104,6 +109,10 @@ func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, reward
 		counters[k] = struct{}{}
 		if _, err := voting("vote counter", c.DistributionType, c.Day, c.Round); err != nil {
 			return err
+		}
+		if c.Day <= states[c.DistributionType].VotesPrunedDay {
+			return fmt.Errorf("vote counter of %s on %s %s: its type's votes and counters are pruned to %s", c.Agent, c.DistributionType,
+				DateFromDay(c.Day), DateFromDay(states[c.DistributionType].VotesPrunedDay))
 		}
 		if err := ValidateAddress("vote counter agent", c.Agent); err != nil {
 			return err

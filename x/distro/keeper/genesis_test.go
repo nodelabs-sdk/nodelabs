@@ -392,7 +392,7 @@ func TestInitGenesisStartDayAgainstBlockTime(t *testing.T) {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
 		gs.EmissionSettings.BaseDecimals = 18
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: 8, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
+		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
 		dt := tscType(t, "network")
 		dt.StartDay = day(t, start)
 		f.SetTypes(dt)

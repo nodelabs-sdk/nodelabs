@@ -244,6 +244,7 @@ func (lc *liveChain) roundTrip(t testing.TB) *types.GenesisState {
 	require.NoError(t, exported.ValidateWithTypes(lc.Keeper.TypeDefinitions()))
 	f := keepertest.NewFixture(t)
 	f.Rules.BaseDecimals = lc.Rules.BaseDecimals
+	f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
 	f.Rules.Types = lc.Rules.Types
 	f.SetTypes(lc.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
@@ -260,8 +261,8 @@ func (lc *liveChain) roundTrip(t testing.TB) *types.GenesisState {
 func (lc *liveChain) votesOn(t testing.TB, date string) int {
 	t.Helper()
 	n := 0
-	require.NoError(t, lc.Keeper.Votes.Walk(lc.Ctx, collections.NewSuperPrefixedTripleRange[string, uint32, string]("network", day(t, date)),
-		func(collections.Triple[string, uint32, string], types.Vote) (bool, error) {
+	require.NoError(t, lc.Keeper.Votes.Walk(lc.Ctx, collections.NewSuperPrefixedQuadRange[string, uint32, uint32, string]("network", day(t, date)),
+		func(collections.Quad[string, uint32, uint32, string], types.Vote) (bool, error) {
 			n++
 			return false, nil
 		}))

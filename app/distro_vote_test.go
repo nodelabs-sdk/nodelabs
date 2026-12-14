@@ -153,10 +153,10 @@ func (f *appFixture) used(t *testing.T, v appVoter, date string) uint32 {
 	return res.Used
 }
 
-// currentVote is v's operator's vote on network date.
+// currentVote is v's operator's vote on network date in its current round.
 func (f *appFixture) currentVote(t *testing.T, v appVoter, date string) distrotypes.Vote {
 	t.Helper()
-	got, err := f.app.DistroKeeper.Votes.Get(f.queryCtx(), collections.Join3("network", dayOf(t, date), v.operator.addr.String()))
+	got, err := f.app.DistroKeeper.Votes.Get(f.queryCtx(), collections.Join4("network", dayOf(t, date), f.distribution(t, "network", date).Round, v.operator.addr.String()))
 	require.NoError(t, err)
 	return got
 }
@@ -287,7 +287,7 @@ func testAdmittedThenFailedUsesAllowance(t *testing.T, f *appFixture) {
 	res := f.zeroFee(t, v.agent, bad)
 	requireCode(t, distrotypes.ErrRootMismatch, res.Code, res.Codespace, res.Log)
 	require.Equal(t, uint32(1), f.used(t, v, voteDate))
-	has, err := f.app.DistroKeeper.Votes.Has(f.queryCtx(), collections.Join3("network", dayOf(t, voteDate), v.operator.addr.String()))
+	has, err := f.app.DistroKeeper.Votes.Has(f.queryCtx(), collections.Join4("network", dayOf(t, voteDate), f.distribution(t, "network", voteDate).Round, v.operator.addr.String()))
 	require.NoError(t, err)
 	require.False(t, has)
 }
@@ -381,7 +381,7 @@ func testWrongDenominationRejected(t *testing.T, f *appFixture) {
 	requireCode(t, distrotypes.ErrRewardDenomMismatch, res.Code, res.Codespace, res.Log)
 	res = f.paid(t, v.agent, wrong())
 	requireCode(t, distrotypes.ErrRewardDenomMismatch, res.Code, res.Codespace, res.Log)
-	has, err := f.app.DistroKeeper.Votes.Has(f.queryCtx(), collections.Join3("network", dayOf(t, voteDate), v.operator.addr.String()))
+	has, err := f.app.DistroKeeper.Votes.Has(f.queryCtx(), collections.Join4("network", dayOf(t, voteDate), f.distribution(t, "network", voteDate).Round, v.operator.addr.String()))
 	require.NoError(t, err)
 	require.False(t, has)
 }
@@ -474,7 +474,13 @@ func testWaitingStaleAndWrongRoundRejected(t *testing.T, f *appFixture) {
 		requireCode(t, c.want, ct.Code, ct.Codespace, c.name+": "+ct.Log)
 		res := f.nextBlock(t, bz)[0]
 		requireCode(t, c.want, res.Code, res.Codespace, c.name+": "+res.Log)
-		require.Zero(t, f.used(t, v, c.date), c.name)
+		// The crafted dates are before the type's start, so the
+		// VoteAllowance query answers them as pruned (D-169): read the
+		// counters themselves.
+		has, err := f.app.DistroKeeper.VoteCounters.Has(f.queryCtx(),
+			collections.Join4("network", dayOf(t, c.date), f.distribution(t, "network", c.date).Round, v.agent.addr.String()))
+		require.NoError(t, err)
+		require.False(t, has, c.name)
 	}
 }
 

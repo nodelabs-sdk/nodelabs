@@ -130,6 +130,7 @@ func TestRestartRefusesRewardTypeAStoredSummaryNames(t *testing.T) {
 			require.ErrorContains(t, keeper.CheckStoredRewardTypesForTest(lc.Ctx, lc.Keeper), c.want)
 			f := keepertest.NewFixture(t)
 			f.Rules.BaseDecimals = lc.Rules.BaseDecimals
+			f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
 			f.Rules.Types = lc.Rules.Types
 			f.SetTypes(ts...)
 			f.Ctx = f.Ctx.WithChainID(voteChain)

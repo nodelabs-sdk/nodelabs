@@ -22,6 +22,7 @@ func importGenesis(t *testing.T, lc *liveChain, gs *types.GenesisState) *keepert
 	t.Helper()
 	f := keepertest.NewFixture(t)
 	f.Rules.BaseDecimals = lc.Rules.BaseDecimals
+	f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
 	f.Rules.Types = lc.Rules.Types
 	f.SetTypes(lc.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
@@ -217,6 +218,7 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 	t.Run("10 genesis with too little in the module account", func(t *testing.T) {
 		f := keepertest.NewFixture(t)
 		f.Rules.BaseDecimals = p.Rules.BaseDecimals
+		f.Rules.Precision, f.Rules.Emission = p.Rules.Precision, p.Rules.Emission
 		f.Rules.Types = p.Rules.Types
 		f.SetTypes(p.Types...)
 		f.Ctx = f.Ctx.WithChainID(voteChain)

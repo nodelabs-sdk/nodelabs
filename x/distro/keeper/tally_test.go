@@ -653,7 +653,7 @@ func TestTallyVoteMustStillBeValid(t *testing.T) {
 		require.Equal(t, uint64(1), rec.VotesSkipped)
 		require.Equal(t, "1000", rec.EligibleLicenseWeight.String(), "eligible totals are unaffected")
 		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(big, "R")), 2, 600, 600, 0, 0)
-		_, err := tf.Keeper.Votes.Get(tf.Ctx, collections.Join3("network", day(t, voteDate), big.operator))
+		_, err := tf.Keeper.Votes.Get(tf.Ctx, collections.Join4("network", day(t, voteDate), uint32(1), big.operator))
 		require.NoError(t, err, "the vote record is kept")
 	}
 	t.Run("agent revoked", func(t *testing.T) {
@@ -738,7 +738,7 @@ func TestDuplicateOnlyWhileStandingVoteCounts(t *testing.T) {
 			_, err = tf.ms.Vote(ctx, m)
 			require.NoError(t, err)
 			require.Equal(t, uint32(1), used(t, tf, n2))
-			got, err := tf.Keeper.Votes.Get(tf.Ctx, collections.Join3("network", day(t, voteDate), n1.operator))
+			got, err := tf.Keeper.Votes.Get(tf.Ctx, collections.Join4("network", day(t, voteDate), uint32(1), n1.operator))
 			require.NoError(t, err)
 			require.Equal(t, n2.agent, got.Agent)
 		})

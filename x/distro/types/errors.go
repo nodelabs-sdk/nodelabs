@@ -4,9 +4,9 @@ import "cosmossdk.io/errors"
 
 // The error catalogue, registered with fixed codes and grouped by the area
 // that owns each error, so later stages never renumber. Which errors are
-// needed is Q-17; the names follow the Technical reference. Nothing is
-// deployed yet, so the codes run without gaps; once released, a code is
-// never reused.
+// needed is Q-17; the names follow the Technical reference. A code that was
+// released (v0.4.3-alpha.1) and then retired is never reused: 1114 and
+// 1169 are left empty.
 var (
 	// Settings, access and input.
 	ErrUnauthorized       = errors.Register(ModuleName, 1100, "unauthorized")
@@ -35,8 +35,9 @@ var (
 	ErrAlgorithmVersionExists   = errors.Register(ModuleName, 1111, "algorithm version not greater than every existing version")
 	ErrAlgorithmVersionNotFound = errors.Register(ModuleName, 1112, "algorithm version not found")
 	ErrInvalidEffectiveDay      = errors.Register(ModuleName, 1113, "invalid effective day")
-	ErrInvalidPrecision         = errors.Register(ModuleName, 1114, "invalid precision")
-	ErrWrongAlgorithmVersion    = errors.Register(ModuleName, 1115, "algorithm version is not the one active for the day")
+	// 1114 was ErrInvalidPrecision. Precision left the chain (D-170): the
+	// module never records or checks it. Never reuse the code.
+	ErrWrongAlgorithmVersion = errors.Register(ModuleName, 1115, "algorithm version is not the one active for the day")
 	// A version that has taken effect is fixed: it cannot be updated or
 	// removed (D-83). Only the latest version can be removed.
 	ErrAlgorithmVersionInEffect  = errors.Register(ModuleName, 1116, "algorithm version already in effect")
@@ -138,13 +139,14 @@ var (
 	ErrDistributionNotFinalized = errors.Register(ModuleName, 1166, "distribution not finalized")
 	ErrDistributionClosed       = errors.Register(ModuleName, 1167, "distribution closed")
 	ErrIndexOutOfRange          = errors.Register(ModuleName, 1168, "index out of range")
-	ErrAlreadyClaimed           = errors.Register(ModuleName, 1169, "already claimed")
-	ErrInvalidAttributes        = errors.Register(ModuleName, 1170, "invalid attributes")
-	ErrInvalidProof             = errors.Register(ModuleName, 1171, "invalid proof")
-	ErrClaimRuleNotMet          = errors.Register(ModuleName, 1172, "claim rule not met")
-	ErrClaimExceedsTotal        = errors.Register(ModuleName, 1173, "claim exceeds the committed total")
-	ErrSupplyCapExceeded        = errors.Register(ModuleName, 1174, "supply cap exceeded")
-	ErrTooManyClaims            = errors.Register(ModuleName, 1175, "too many claims")
+	// 1169 was ErrAlreadyClaimed. Claims are idempotent (D-162): an item
+	// already claimed is skipped, not refused. Never reuse the code.
+	ErrInvalidAttributes = errors.Register(ModuleName, 1170, "invalid attributes")
+	ErrInvalidProof      = errors.Register(ModuleName, 1171, "invalid proof")
+	ErrClaimRuleNotMet   = errors.Register(ModuleName, 1172, "claim rule not met")
+	ErrClaimExceedsTotal = errors.Register(ModuleName, 1173, "claim exceeds the committed total")
+	ErrSupplyCapExceeded = errors.Register(ModuleName, 1174, "supply cap exceeded")
+	ErrTooManyClaims     = errors.Register(ModuleName, 1175, "too many claims")
 	// ErrFeeExemptClaimForOthers and ErrClaimQuotaExceeded are used only if
 	// self-claims become zero-fee (Q-33). Claims pay a fee in the first
 	// release (D-70).
@@ -214,4 +216,15 @@ var (
 	// reason, panicked, or gave an answer the module cannot use. Handled as
 	// ErrUnsupportedAlgorithmVersion is (D-150).
 	ErrLimitUnavailable = errors.Register(ModuleName, 1192, "limits unavailable")
+
+	// Emission to date (D-164 to D-166). ErrMintExceedsFinalized: a claim
+	// would take the module's minted total past its finalized total.
+	// ErrMintExceedsSchedule: past the schedule's emission from the earliest
+	// type's start date through the day before the block's date.
+	// ErrSupplyExceedsSchedule: where supply.check is on, the reward coin's
+	// total supply past supply.base plus the schedule's total through that
+	// day.
+	ErrMintExceedsFinalized  = errors.Register(ModuleName, 1193, "minted total would exceed the finalized total")
+	ErrMintExceedsSchedule   = errors.Register(ModuleName, 1194, "minted total would exceed the schedule's emission")
+	ErrSupplyExceedsSchedule = errors.Register(ModuleName, 1195, "supply would exceed the schedule's total")
 )

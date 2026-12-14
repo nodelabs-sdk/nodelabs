@@ -55,12 +55,14 @@ func tscType(t testing.TB, id string) types.DistributionType {
 // network type 0.80 of the base schedule and staking 0.20.
 func tscRules(f *keepertest.Fixture) {
 	f.Rules.BaseDecimals = 18
+	f.Rules.Precision = limits.FixedPrecision(8)
+	f.Rules.Emission = tscRule("1").Base
 	f.Rules.Types["network"] = []limits.Rule{tscRule("0.8")}
 	f.Rules.Types["staking"] = []limits.Rule{tscRule("0.2")}
 }
 
 // lifecycle returns a fixture configured as TSC is: base_decimals 18,
-// version 1 at precision 8 from 2026-10-01, and the network (0.80) and
+// precision 8 in the rules, version 1 from 2026-10-01, and the network (0.80) and
 // staking (0.20) types from 2026-11-14, the day most tests run their first
 // block on. No block has run; genesis runs at time zero. A first block on a
 // later day records the dates from the start day as after a halt.
@@ -105,7 +107,7 @@ func lifecycleFromTypes(t testing.TB, ts []types.DistributionType) *keepertest.F
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: 8, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
 	withTypes(f, gs, ts...)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	return f
@@ -498,7 +500,7 @@ func TestLastDateAndStartDay(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: 8, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
 	// Network starts on the first block's day, so its first distribution
 	// is its start day and the restart below passes the start-up checks.
 	network := tscType(t, "network")
@@ -616,10 +618,13 @@ func TestPausedAndDisabledDatesStillOpen(t *testing.T) {
 	resp, err = q.Distribution(f.Ctx, &types.QueryDistributionRequest{DistributionType: "staking", Day: "2026-11-14"})
 	require.NoError(t, err)
 	require.False(t, resp.Paused)
-	voting, err := q.VotingDistributions(f.Ctx, &types.QueryVotingDistributionsRequest{DistributionType: "network"})
+	unfinalized, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network"})
 	require.NoError(t, err)
-	require.Len(t, voting.Distributions, 1)
-	require.True(t, voting.Distributions[0].Paused)
+	require.Len(t, unfinalized.Types, 1)
+	require.NotNil(t, unfinalized.Types[0].Pause)
+	require.Len(t, unfinalized.Types[0].Distributions, 1)
+	require.Equal(t, types.StatusVoting, unfinalized.Types[0].Distributions[0].Status)
+	require.True(t, unfinalized.Types[0].Distributions[0].Paused)
 
 	// A type at its last date: a WAITING date it already has still opens.
 	ts := lifecycleTypes(t, "2026-11-14")
@@ -631,7 +636,7 @@ func TestPausedAndDisabledDatesStillOpen(t *testing.T) {
 	require.Equal(t, types.StatusVoting, distributionOf(t, f, "staking", "2026-11-15").Status)
 }
 
-// The limits use the precision of the version in effect for the date, and
+// The limits use the precision the rules set for the date (D-170), and
 // are read from the rules each time they are asked for (D-148): a later
 // software version that changes the rules changes the limits of every date,
 // created or not. The Limits query reads them as a check would.
@@ -644,9 +649,10 @@ func TestLimitsPrecisionAndReadNow(t *testing.T) {
 		{ID: "extended", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"staking.extended"}},
 	}
 	f.Rules.Types["staking"] = []limits.Rule{split}
+	f.Rules.Precision = []limits.PrecisionStep{{FromDay: 0, Decimals: 8}, {FromDay: day(t, "2026-11-15"), Decimals: 2}}
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
 	_, err := ms.RegisterAlgorithmVersion(f.Ctx, &types.MsgRegisterAlgorithmVersion{Authority: f.Authority, Version: 2,
-		Precision: 2, EffectiveDay: "2026-11-15", FormatVersion: 1})
+		EffectiveDay: "2026-11-15", FormatVersion: 1})
 	require.NoError(t, err)
 	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
 	block(t, f, 12, at(t, "2026-11-16T00:00:01Z"))

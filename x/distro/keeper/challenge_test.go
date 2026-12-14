@@ -951,6 +951,7 @@ func importChallenges(t *testing.T, cf *challengeFixture, gs *types.GenesisState
 	t.Helper()
 	f := keepertest.NewFixture(t)
 	f.Rules.BaseDecimals = cf.Rules.BaseDecimals
+	f.Rules.Precision, f.Rules.Emission = cf.Rules.Precision, cf.Rules.Emission
 	f.Rules.Types = cf.Rules.Types
 	f.SetTypes(cf.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)

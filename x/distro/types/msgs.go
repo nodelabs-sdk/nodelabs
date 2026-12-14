@@ -85,7 +85,7 @@ var (
 // message from a multisig signer may exceed its transaction's fee-exempt
 // limit; it is then refused as a zero-fee transaction and must pay a fee.
 const (
-	voteGas   uint64 = 258_258
+	voteGas   uint64 = 258_390
 	voteBytes uint64 = 6_254
 	// voteMaxPerTx is one vote per zero-fee transaction (D-131). A
 	// transaction that pays a fee may carry several (P-15).
@@ -275,17 +275,17 @@ func validateMemberList(members []string) error {
 
 // algorithmVersion builds a version record from a message's fields, with
 // its effective date converted. A malformed date is ErrInvalidDate.
-func algorithmVersion(version uint32, effectiveDay string, precision, format uint32) (AlgorithmVersion, error) {
+func algorithmVersion(version uint32, effectiveDay string, format uint32) (AlgorithmVersion, error) {
 	day, err := DayFromDate(effectiveDay)
 	if err != nil {
 		return AlgorithmVersion{}, errorsmod.Wrap(err, "effective_day")
 	}
-	return AlgorithmVersion{Version: version, EffectiveDay: day, Precision: precision, FormatVersion: format}, nil
+	return AlgorithmVersion{Version: version, EffectiveDay: day, FormatVersion: format}, nil
 }
 
 // AlgorithmVersion returns the record the message registers.
 func (m *MsgRegisterAlgorithmVersion) AlgorithmVersion() (AlgorithmVersion, error) {
-	return algorithmVersion(m.Version, m.EffectiveDay, m.Precision, m.FormatVersion)
+	return algorithmVersion(m.Version, m.EffectiveDay, m.FormatVersion)
 }
 
 // ValidateBasic checks the signer and the version on its own.
@@ -303,7 +303,7 @@ func (m *MsgRegisterAlgorithmVersion) ValidateBasic() error {
 // AlgorithmVersion returns the record the message leaves in place of the
 // version it names.
 func (m *MsgUpdateAlgorithmVersion) AlgorithmVersion() (AlgorithmVersion, error) {
-	return algorithmVersion(m.Version, m.EffectiveDay, m.Precision, m.FormatVersion)
+	return algorithmVersion(m.Version, m.EffectiveDay, m.FormatVersion)
 }
 
 // ValidateBasic checks the signer and the new values on their own.

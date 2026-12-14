@@ -67,6 +67,44 @@ func HoldDayOf(t time.Time) (uint32, error) {
 	return uint32(day), nil
 }
 
+// MaxHoldDays is the longest hold period a license type can have, in days:
+// about one hundred years.
+const MaxHoldDays uint32 = 36_500
+
+// ValidateHoldDays checks a license type's hold_days: from 0 (no hold
+// period) to MaxHoldDays. Anything else is ErrInvalidHoldDays.
+func ValidateHoldDays(holdDays uint32) error {
+	if holdDays > MaxHoldDays {
+		return ErrInvalidHoldDays.Wrapf("hold_days %d is above %d", holdDays, MaxHoldDays)
+	}
+	return nil
+}
+
+// HoldDayFromStart returns the hold day of a license of a type with a hold
+// period: the Unix day of its start_date plus holdDays. holdDays must be
+// from 1 to MaxHoldDays (ErrInvalidHoldDays: 0 means the type has no hold
+// period, and its licenses are dated by the issuing block instead), and
+// startDate a canonical YYYY-MM-DD date on or after 1970-01-01
+// (ErrInvalidHoldDate). A result after MaxHoldDay is ErrInvalidHoldDate. The
+// day may be after the current block's day.
+func HoldDayFromStart(startDate string, holdDays uint32) (uint32, error) {
+	if holdDays == 0 {
+		return 0, ErrInvalidHoldDays.Wrap("hold_days 0 is no hold period")
+	}
+	if err := ValidateHoldDays(holdDays); err != nil {
+		return 0, err
+	}
+	start, err := HoldDayFromDate(startDate)
+	if err != nil {
+		return 0, ErrInvalidHoldDate.Wrapf("start_date: %s", err)
+	}
+	day := uint64(start) + uint64(holdDays)
+	if day > uint64(MaxHoldDay) {
+		return 0, ErrInvalidHoldDate.Wrapf("start_date %s plus %d hold days is after %s", startDate, holdDays, HoldDate(MaxHoldDay))
+	}
+	return uint32(day), nil
+}
+
 // HoldKeyString renders a hold key for error messages.
 func HoldKeyString(holder, typeID string, day uint32) string {
 	return fmt.Sprintf("(holder %s, license type %s, hold date %s)", holder, typeID, HoldDate(day))

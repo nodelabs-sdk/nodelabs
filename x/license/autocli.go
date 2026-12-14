@@ -111,7 +111,7 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					RpcMethod: "LicenseHold",
 					Use:       "license-hold [holder] [license-type-id] [hold-date]",
 					Short:     "Query one license hold",
-					Long:      "Query the hold on a holder's licenses of one type, issued on one day. hold-date is that day's UTC date as YYYY-MM-DD. The hold is shown as stored, with hold_day as a Unix day number (days since 1970-01-01).",
+					Long:      "Query the hold on a holder's licenses of one type, issued on one day. hold-date is the hold's date as YYYY-MM-DD: the issuing block's UTC date, or for a license type with a hold period the licenses' start date plus hold_days. The hold is shown as stored, with hold_day as a Unix day number (days since 1970-01-01).",
 					Example:   "nodelabsd query license license-hold nodelabs1abc... node.license 2026-12-01",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
 						{ProtoField: "holder"},
@@ -160,14 +160,15 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					RpcMethod: "CreateLicenseType",
 					Use:       "create-license-type [id] [transferrable]",
 					Short:     "Create a new license type",
-					Long:      "Create a new license type. The signer must hold the module-wide \"type.create\" grant; owning the module is not sufficient on its own. Use --max-supply to limit the number of licenses (default 0 = unlimited).",
-					Example:   "nodelabsd tx license create-license-type node.license true --max-supply 1000 --from admin",
+					Long:      "Create a new license type. The signer must hold the module-wide \"type.create\" grant; owning the module is not sufficient on its own. Use --max-supply to limit the number of licenses (default 0 = unlimited). Use --hold-days to give the type a hold period (default 0 = none, at most 36500): every license of such a type is issued on hold until its start date plus that many days, whatever --hold says. hold-days cannot be changed later by any message.",
+					Example:   "nodelabsd tx license create-license-type node.license true --max-supply 1000 --hold-days 90 --from admin",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
 						{ProtoField: "id"},
 						{ProtoField: "transferrable"},
 					},
 					FlagOptions: map[string]*autocliv1.FlagOptions{
 						"max_supply": {Name: "max-supply", DefaultValue: "0", Usage: "maximum number of licenses that can be issued (0 = unlimited)"},
+						"hold_days":  {Name: "hold-days", DefaultValue: "0", Usage: "hold period in days: every license is held until its start date plus this many days (0 = none, at most 36500)"},
 					},
 				},
 				{
@@ -185,7 +186,7 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					RpcMethod: "ReleaseLicenseHold",
 					Use:       "release-license-hold [holder] [license-type-id] [hold-date] [expected-count]",
 					Short:     "Release a license hold",
-					Long:      "Release the hold on a holder's licenses of one type, issued on one day. The signer (--from) must hold the \"hold.release\" grant for the license type. hold-date is that day's UTC date as YYYY-MM-DD. expected-count is the hold's count as reviewed (the license-hold query shows it): the release fails unless the hold still has exactly that count, so licenses that joined it after the review are not released unseen. A release is final.",
+					Long:      "Release the hold on a holder's licenses of one type, issued on one day. The signer (--from) must hold the \"hold.release\" grant for the license type. hold-date is the hold's date as YYYY-MM-DD: the issuing block's UTC date, or for a license type with a hold period the licenses' start date plus hold_days. The release fails before that date. expected-count is the hold's count as reviewed (the license-hold query shows it): the release fails unless the hold still has exactly that count, so licenses that joined it after the review are not released unseen. A release is final.",
 					Example:   "nodelabsd tx license release-license-hold nodelabs1abc... node.license 2026-12-01 3 --from admin",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{
 						{ProtoField: "holder"},

@@ -44,17 +44,16 @@ func TestFeeExemptLists(t *testing.T) {
 // The algorithm-version messages check their fields on their own.
 func TestAlgorithmVersionMsgsValidateBasic(t *testing.T) {
 	authority := sdk.AccAddress(make([]byte, 20)).String()
-	ok := &types.MsgRegisterAlgorithmVersion{Authority: authority, Version: 2, EffectiveDay: "2026-12-10", Precision: 8, FormatVersion: 1}
+	ok := &types.MsgRegisterAlgorithmVersion{Authority: authority, Version: 2, EffectiveDay: "2026-12-10", FormatVersion: 1}
 	require.NoError(t, ok.ValidateBasic())
 	// A format this code does not support is accepted (D-151).
-	future := &types.MsgRegisterAlgorithmVersion{Authority: authority, Version: 2, EffectiveDay: "2026-12-10", Precision: 8, FormatVersion: 2}
+	future := &types.MsgRegisterAlgorithmVersion{Authority: authority, Version: 2, EffectiveDay: "2026-12-10", FormatVersion: 2}
 	require.NoError(t, future.ValidateBasic())
 	for name, c := range map[string]struct {
 		msg  sdk.HasValidateBasic
 		want error
 	}{
 		"register bad date":    {&types.MsgRegisterAlgorithmVersion{Authority: authority, Version: 2, EffectiveDay: "x", FormatVersion: 1}, types.ErrInvalidDate},
-		"register precision":   {&types.MsgRegisterAlgorithmVersion{Authority: authority, Version: 2, EffectiveDay: "2026-12-10", Precision: 19, FormatVersion: 1}, types.ErrInvalidPrecision},
 		"update format 0":      {&types.MsgUpdateAlgorithmVersion{Authority: authority, Version: 2, EffectiveDay: "2026-12-10"}, sdkerrors.ErrInvalidRequest},
 		"register format 0":    {&types.MsgRegisterAlgorithmVersion{Authority: authority, Version: 2, EffectiveDay: "2026-12-10"}, sdkerrors.ErrInvalidRequest},
 		"update bad date":      {&types.MsgUpdateAlgorithmVersion{Authority: authority, Version: 2, EffectiveDay: "2026/12/10", FormatVersion: 1}, types.ErrInvalidDate},

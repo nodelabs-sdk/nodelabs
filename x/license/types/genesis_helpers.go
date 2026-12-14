@@ -40,6 +40,9 @@ func (gs GenesisState) Validate() error {
 		if err := ValidateMaxSupply(lt.MaxSupply); err != nil {
 			return fmt.Errorf("license type %s: %w", lt.Id, err)
 		}
+		if err := ValidateHoldDays(lt.HoldDays); err != nil {
+			return fmt.Errorf("license type %s: %w", lt.Id, err)
+		}
 		if err := validateNonNegativeCounter(lt.IssuedCount, "issued_count"); err != nil {
 			return fmt.Errorf("license type %s: %w", lt.Id, err)
 		}
@@ -231,8 +234,11 @@ func ValidateLicenseHold(h LicenseHold) error {
 		if h.ReleasedHeight <= 0 {
 			return fmt.Errorf("released hold has released_height %d, want at least 1", h.ReleasedHeight)
 		}
-		// A hold is released no earlier than the day it was placed. The day
-		// is widened before multiplying: in uint32 the product overflows.
+		// A hold is released no earlier than its hold day (a release before
+		// it is refused, and for a type with a hold period that day may be
+		// after the issue). An unreleased hold may be dated in the future.
+		// The day is widened before multiplying: in uint32 the product
+		// overflows.
 		if dayStart := int64(h.HoldDay) * SecondsPerDay; h.ReleasedUnixTime < dayStart {
 			return fmt.Errorf("released hold has released_unix_time %d, before the start of its hold date %s (%d)", h.ReleasedUnixTime, HoldDate(h.HoldDay), dayStart)
 		}

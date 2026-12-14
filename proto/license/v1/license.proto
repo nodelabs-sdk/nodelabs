@@ -59,8 +59,11 @@ message LicenseHold {
   string holder = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // license_type_id is the type of the held licenses.
   string license_type_id = 2;
-  // hold_day is the Unix day (days since 1970-01-01, UTC) of the block that
-  // issued the held licenses. Always at least 1.
+  // hold_day is the Unix day (days since 1970-01-01, UTC) of the hold: the
+  // day of the block that issued the held licenses, or, for a license type
+  // with a hold period, their start_date plus the type's hold_days, which may
+  // be after the issuing block's day. Always at least 1. The hold cannot be
+  // released before this day.
   uint32 hold_day = 3;
   // count is the number of licenses issued under this hold. It only rises:
   // revoking a held license leaves the hold and its count unchanged.

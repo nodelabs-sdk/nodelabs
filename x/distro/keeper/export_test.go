@@ -5,18 +5,8 @@ import (
 
 	sdkmath "cosmossdk.io/math"
 
-	"github.com/cosmos/cosmos-sdk/types/query"
-
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
-
-// VotingByFullScanForTest pages through the VOTING distributions as
-// VotingDistributions did before it skipped finalized dates: a filtered
-// scan of every date of the type, or of every type. A test compares the two.
-func VotingByFullScanForTest(ctx context.Context, q Querier, distributionType string, pageReq *query.PageRequest) ([]types.Distribution, *query.PageResponse, error) {
-	return paginateDistributions(ctx, q, distributionType, types.StatusVoting, dayRange{}, pageReq,
-		func(d types.Distribution) (types.Distribution, error) { return d, nil })
-}
 
 // TallyWeightsForTest returns voter's weights as a tally in this block reads
 // them, every bonded validator read first: license weight, validator power

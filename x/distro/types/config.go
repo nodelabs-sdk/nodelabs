@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"time"
 
+	"cosmossdk.io/math"
+
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
@@ -47,6 +49,8 @@ func DefaultConfig() Config {
 			MaxFinalizationsPerBlock: 10,
 			MaxPrunePerBlock:         500,
 		},
+		// Each network decides whether to check supply (D-164).
+		Supply: SupplyConfig{Check: false, Base: math.ZeroInt()},
 	}
 }
 
@@ -95,8 +99,9 @@ var configDurations = []configDuration{
 // Validate checks every config value against its range: reward_denom set,
 // a valid denomination of at most 32 bytes; every duration whole minutes
 // and in range; each extension's minimum no more than its maximum; lockstep
-// false, since it is deferred (Q-4). Every error wraps ErrInvalidConfig and
-// names the value.
+// false, since it is deferred (Q-4); supply.base set and at least 0, whether
+// or not supply.check is on. Every error wraps ErrInvalidConfig and names
+// the value.
 func (c Config) Validate() error {
 	switch {
 	case c.RewardDenom == "":
@@ -122,6 +127,9 @@ func (c Config) Validate() error {
 	}
 	if c.Approval.Lockstep {
 		return ErrInvalidConfig.Wrap("approval.lockstep is deferred (Q-4) and must be false")
+	}
+	if c.Supply.Base.IsNil() || c.Supply.Base.IsNegative() {
+		return ErrInvalidConfig.Wrap("supply.base must be set and at least 0")
 	}
 	for _, u := range configUints {
 		if v := u.get(c); v < u.min || v > u.max {

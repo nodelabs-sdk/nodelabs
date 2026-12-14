@@ -58,10 +58,11 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 	s := lc.state(t)
 	require.Equal(t, day(t, "2026-11-20"), s.Pause.FromDay)
 	require.Equal(t, kim, s.Pause.UpdatedBy)
-	res, err := queryServer(lc.Fixture).VotingDistributions(lc.Ctx, &types.QueryVotingDistributionsRequest{DistributionType: "network"})
+	res, err := queryServer(lc.Fixture).UnfinalizedDistributions(lc.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network"})
 	require.NoError(t, err)
-	for _, v := range res.Distributions {
-		require.Equal(t, v.Distribution.Day >= day(t, "2026-11-20"), v.Paused, types.DateFromDay(v.Distribution.Day))
+	require.Equal(t, day(t, "2026-11-20"), res.Types[0].Pause.FromDay)
+	for _, v := range res.Types[0].Distributions {
+		require.Equal(t, v.Day >= day(t, "2026-11-20"), v.Paused, types.DateFromDay(v.Day))
 	}
 
 	ctx := lc.blockAtString(t, "2026-11-24T00:00:02Z")

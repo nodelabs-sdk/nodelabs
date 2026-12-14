@@ -354,9 +354,13 @@ func TestVoteQueryCountsIsTallyValidity(t *testing.T) {
 	d := distributionOf(t, tf.Fixture, "network", voteDate)
 	d.Round = 2
 	require.NoError(t, tf.Keeper.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d))
-	res, err := queryServer(tf.Fixture).Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: earlier.operator})
+	_, err = queryServer(tf.Fixture).Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: earlier.operator})
+	require.Error(t, err, "no vote in the current round, 2 (D-168)")
+	res, err := queryServer(tf.Fixture).Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: earlier.operator, Round: 1})
 	require.NoError(t, err)
 	require.False(t, res.Counts, "earlier round")
+	require.True(t, res.Reset_, "an earlier round was reset")
+	require.Equal(t, uint32(1), res.Round)
 	require.Equal(t, uint32(2), res.CurrentRound)
 }
 

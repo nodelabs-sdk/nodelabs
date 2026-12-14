@@ -121,7 +121,7 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	// Alice claims her first leaf.
 	res, err := lc.claim(t, "2026-11-21T10:00:00Z", tr.claim(alice, 0))
 	require.NoError(t, err)
-	require.Equal(t, specs[0].amount, res.Amount)
+	require.Equal(t, specs[0].amount, res.AmountClaimed.Amount)
 	require.Equal(t, specs[0].amount, balance(lc.Fixture, alice))
 	c, ok := chunkOf(t, lc, "network", "2026-11-14", 0)
 	require.True(t, ok)

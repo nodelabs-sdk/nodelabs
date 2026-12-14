@@ -101,6 +101,9 @@ func (msg *MsgCreateLicenseType) ValidateBasic() error {
 	if msg.Id == "" {
 		return ErrEmptyLicenseTypeID
 	}
+	if err := ValidateHoldDays(msg.HoldDays); err != nil {
+		return err
+	}
 	return ValidateMaxSupply(msg.MaxSupply)
 }
 

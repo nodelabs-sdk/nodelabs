@@ -39,8 +39,16 @@ import (
 // distribution, its round record, its type's state the first time, its
 // algorithm version the first time), one read per chunk named, and a fixed
 // number of reads for the message (emission settings, module totals, the
-// module account), so at most 5 × items + 3 reads and 2 × items + 3
+// module account, the supply when supply.check is on) and the schedule's
+// answers (at most three), so at most 5 × items + 4 reads and 2 × items + 3
 // writes.
+//
+// A claim is idempotent (D-162): an item whose bit is already set is
+// checked like any other, its proof and claim rule included, and then
+// skipped: not paid, not counted, no event. Any other failure still fails
+// the whole message. A message whose every item is skipped succeeds, pays
+// nothing and mints nothing, so a wallet may resend a claim whose first
+// send it never saw confirmed.
 
 // claimEntry is one item while the message is processed.
 type claimEntry struct {
@@ -48,13 +56,15 @@ type claimEntry struct {
 	item  *types.ClaimItem
 	leaf  types.ClaimLeaf
 	group *claimDistGroup
+	// skip is set when the item's bit is already set (D-162).
+	skip bool
 }
 
 // claimChunkGroup is one claim chunk and the entries whose bits are in it.
 type claimChunkGroup struct {
 	key     collections.Triple[string, uint32, uint64]
 	chunk   types.ClaimChunk
-	entries []*claimEntry
+	entries []*claimEntry // the entries whose bits this claim sets
 }
 
 // claimDistGroup is one distribution and its entries, sorted by index.
@@ -64,7 +74,8 @@ type claimDistGroup struct {
 	root    merkle.Word
 	entries []*claimEntry
 	chunks  []*claimChunkGroup
-	total   *big.Int
+	total   *big.Int // the paid (not skipped) entries' amounts
+	paid    uint64   // the number of paid entries
 	closes  bool
 }
 
@@ -89,28 +100,36 @@ type claimDistGroup struct {
 //     (ErrIndexOutOfRange);
 //  3. once per recipient: not on a wallet hold (recipientOnHold,
 //     ErrWalletOnHold), and one the bank sends to;
-//  4. once per claim chunk: its key fields match (ErrRecordMismatch), and
-//     every item's bit is unset (ErrAlreadyClaimed);
+//  4. once per claim chunk: its key fields match (ErrRecordMismatch); an
+//     item whose bit is set is marked skipped (D-162), and takes every
+//     other check;
 //  5. each item's proof against its distribution's rewards root with
 //     total R (ErrInvalidProof);
-//  6. once per distribution: amount_claimed plus its items' total is within
+//  6. once per distribution: amount_claimed plus its paid items' total is within
 //     summary.reward_total (ErrClaimExceedsTotal). After finalization the
 //     approved total is the only limit: the limit rules are not asked
 //     (D-148), so a later change to them never stops a claim;
 //  7. each item's claim rule (claimRuleMet, ErrClaimRuleNotMet);
-//  8. once per message: the total keeps the module's mint within the
-//     supply cap when one is set (ErrSupplyCapExceeded), and the stored
-//     module account can mint (checkMinter, ErrMinterUnavailable).
+//  8. once per message, when it pays anything: the minted total stays
+//     within the finalized total and the schedule, and the supply within
+//     supply.base and the schedule when supply.check is on
+//     (checkMintLimits: ErrMintExceedsFinalized, ErrMintExceedsSchedule,
+//     ErrSupplyExceedsSchedule, ErrLimitUnavailable), the module's mint
+//     within the supply cap when one is set (ErrSupplyCapExceeded), and
+//     the stored module account can mint (checkMinter,
+//     ErrMinterUnavailable).
 //
 // Status is checked before the record and denomination checks, which the
 // reference's per-item list puts first: a date not finalized has no
 // approved summary or round to compare, and its error must say so.
 //
-// Then it writes each chunk once, each distribution once (closing it when
-// leaves_claimed reaches R, D-67), the module totals once, mints the total
-// once, sends each recipient its sum once, and emits one EventRewardClaimed
-// per item, in message order, then EventDistributionClosed for each date
-// closed.
+// Then it writes each chunk with a bit set once, each distribution with a
+// paid item once (closing it when leaves_claimed reaches R, D-67), the
+// module totals once, mints the total once, sends each recipient its sum
+// once, and emits one EventRewardClaimed per paid item, in message order,
+// then EventDistributionClosed for each date closed. The response lists
+// the paid and the skipped items, each in message order, and the amount
+// paid.
 func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgClaimResponse, error) {
 	k := ms.k
 	if err := types.ValidateAddress("claimer", msg.Claimer); err != nil {
@@ -177,7 +196,8 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 		}
 	}
 
-	// 3. By recipient, in address-byte order.
+	// 3. By recipient, in address-byte order. A skipped item's recipient is
+	// checked too: a skipped item takes every check.
 	sums := map[string]*big.Int{}
 	var recipients []sdk.AccAddress
 	for _, e := range entries {
@@ -186,7 +206,6 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 			sums[key] = new(big.Int)
 			recipients = append(recipients, e.leaf.Recipient)
 		}
-		sums[key].Add(sums[key], e.leaf.Leaf.Amount)
 	}
 	slices.SortFunc(recipients, func(a, b sdk.AccAddress) int { return bytes.Compare(a, b) })
 	for _, r := range recipients {
@@ -215,7 +234,12 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 			case err != nil:
 				return nil, types.ErrInvalidProof.Wrapf("item %d: %s", e.pos, err)
 			}
+			if e.skip {
+				continue
+			}
 			g.total.Add(g.total, e.leaf.Leaf.Amount)
+			g.paid++
+			sums[string(e.leaf.Recipient)].Add(sums[string(e.leaf.Recipient)], e.leaf.Leaf.Amount)
 		}
 		claimed := new(big.Int)
 		if !g.d.AmountClaimed.IsNil() {
@@ -237,7 +261,9 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 		}
 	}
 
-	// 8. The message's total against the supply cap, and the minter.
+	// 8. The message's total against the finalized total, the schedule,
+	// the supply and the supply cap, and the minter. A message that pays
+	// nothing mints nothing, so it is not checked.
 	msgTotal := new(big.Int)
 	for _, g := range groups {
 		msgTotal.Add(msgTotal, g.total)
@@ -248,12 +274,15 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 	}
 	minted := new(big.Int).Add(totals.MintedTotal.BigInt(), msgTotal)
 	if msgTotal.Sign() > 0 {
+		if minted.BitLen() > 256 {
+			return nil, types.ErrSupplyCapExceeded.Wrap("the module's minted total would exceed 2^256 - 1")
+		}
+		if err := k.checkMintLimits(ctx, totals, msgTotal, minted); err != nil {
+			return nil, err
+		}
 		es, err := k.GetEmissionSettings(ctx)
 		if err != nil {
 			return nil, err
-		}
-		if minted.BitLen() > 256 {
-			return nil, types.ErrSupplyCapExceeded.Wrap("the module's minted total would exceed 2^256 - 1")
 		}
 		if es.SupplyCap != nil && !es.SupplyCap.IsNil() {
 			need := new(big.Int).Add(es.EmittedBefore.BigInt(), minted)
@@ -271,11 +300,17 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 	var closedTypes []string
 	for _, g := range groups {
 		for _, c := range g.chunks {
+			if len(c.entries) == 0 {
+				continue // no bit changed
+			}
 			if err := k.ClaimChunks.Set(ctx, c.key, c.chunk); err != nil {
 				return nil, err
 			}
 		}
-		g.d.LeavesClaimed += uint64(len(g.entries))
+		if g.paid == 0 {
+			continue // nothing changed
+		}
+		g.d.LeavesClaimed += g.paid
 		claimed := math.ZeroInt()
 		if !g.d.AmountClaimed.IsNil() {
 			claimed = g.d.AmountClaimed
@@ -326,7 +361,18 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 		}
 	}
 
+	resp := &types.MsgClaimResponse{
+		Claimed:       []types.ClaimedItem{},
+		Skipped:       []types.ClaimedItem{},
+		AmountClaimed: sdk.NewCoin(k.config.RewardDenom, math.NewIntFromBigInt(msgTotal)),
+	}
 	for _, e := range entries {
+		ci := types.ClaimedItem{DistributionType: e.item.DistributionType, Day: e.item.Day, Index: e.item.Index}
+		if e.skip {
+			resp.Skipped = append(resp.Skipped, ci)
+			continue
+		}
+		resp.Claimed = append(resp.Claimed, ci)
 		g := e.group
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeRewardClaimed, append(distributionAttrs(g.d),
 			sdk.NewAttribute(types.AttributeKeyIndex, strconv.FormatUint(e.item.Index, 10)),
@@ -344,7 +390,78 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 				sdk.NewAttribute(types.AttributeKeyAmountClaimed, g.d.AmountClaimed.String()))...))
 		}
 	}
-	return &types.MsgClaimResponse{Amount: math.NewIntFromBigInt(msgTotal)}, nil
+	return resp, nil
+}
+
+// checkMintLimits makes a paying claim's checks against what the module may
+// mint (D-164, D-166), with t the message's total and minted the minted
+// total after it. With Y the day before the block's UTC date:
+//
+//   - minted is within the finalized total, every FINALIZED or CLOSED
+//     date's reward_total (ErrMintExceedsFinalized);
+//   - minted is within the schedule's emission from the earliest type's
+//     start date through Y (scheduleSince, ErrMintExceedsSchedule);
+//   - when supply.check is on, the reward coin's supply plus t is within
+//     supply.base plus the schedule's total through Y
+//     (ErrSupplyExceedsSchedule).
+//
+// A schedule the rules cannot answer fails the claim with the
+// *types.LimitError wrapping ErrLimitUnavailable, as limits do.
+func (k Keeper) checkMintLimits(ctx context.Context, totals types.ModuleTotals, t, minted *big.Int) error {
+	finalized := new(big.Int)
+	if !totals.FinalizedTotal.IsNil() {
+		finalized = totals.FinalizedTotal.BigInt()
+	}
+	if minted.Cmp(finalized) > 0 {
+		return types.ErrMintExceedsFinalized.Wrapf("minted_total would be %s, the finalized total is %s", minted, finalized)
+	}
+	y := lastEndedDay(ctx)
+	if y > int64(^uint32(0)) {
+		y = int64(^uint32(0))
+	}
+	scheduled := math.ZeroInt()
+	if start, ok := k.defs.EarliestStartDay(); ok && y >= int64(start) {
+		s, err := k.scheduleSince(ctx, start, uint32(y))
+		if err != nil {
+			return err
+		}
+		scheduled = s
+	}
+	if minted.Cmp(scheduled.BigInt()) > 0 {
+		return types.ErrMintExceedsSchedule.Wrapf("minted_total would be %s, the schedule's emission through %s is %s",
+			minted, dateOrNone(y), scheduled)
+	}
+	sc := k.config.Supply
+	if !sc.Check {
+		return nil
+	}
+	through := math.ZeroInt()
+	if y >= 0 {
+		s, err := k.readSchedule(ctx, uint32(y), true)
+		if err != nil {
+			return err
+		}
+		through = s
+	}
+	limit := new(big.Int).Add(sc.Base.BigInt(), through.BigInt())
+	supply := k.bonds.Bank.GetSupply(ctx, k.config.RewardDenom).Amount
+	after := new(big.Int).Set(t)
+	if !supply.IsNil() {
+		after.Add(after, supply.BigInt())
+	}
+	if after.Cmp(limit) > 0 {
+		return types.ErrSupplyExceedsSchedule.Wrapf("the supply would be %s, supply.base plus the schedule's total through %s is %s",
+			after, dateOrNone(y), limit)
+	}
+	return nil
+}
+
+// dateOrNone formats a day that may be before the epoch.
+func dateOrNone(day int64) string {
+	if day < 0 {
+		return "(before 1970-01-01)"
+	}
+	return types.DateFromDay(uint32(day))
 }
 
 // claimDistribution makes a distribution group's checks (step 2), reading
@@ -424,8 +541,9 @@ func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, states
 // claimChunks makes a distribution group's chunk checks (step 4): its
 // entries, sorted by index, are split by chunk; each chunk is read once and,
 // if stored, must carry its key's fields and 32 bytes of bits
-// (ErrRecordMismatch); each entry's bit must be unset (ErrAlreadyClaimed).
-// The bits are set in the group's copy, written only after every check.
+// (ErrRecordMismatch). An entry whose bit is set is marked skipped (D-162).
+// The other entries' bits are set in the group's copy, written only after
+// every check, and only for a chunk with a bit set.
 func (k Keeper) claimChunks(ctx context.Context, g *claimDistGroup) error {
 	where := claimWhere(g.key)
 	for _, e := range g.entries {
@@ -449,7 +567,8 @@ func (k Keeper) claimChunks(ctx context.Context, g *claimDistGroup) error {
 		}
 		cg := g.chunks[n-1]
 		if cg.chunk.Bits[byteIdx]&mask != 0 {
-			return types.ErrAlreadyClaimed.Wrapf("item %d: %s index %d", e.pos, where, e.item.Index)
+			e.skip = true
+			continue
 		}
 		cg.chunk.Bits[byteIdx] |= mask
 		cg.entries = append(cg.entries, e)

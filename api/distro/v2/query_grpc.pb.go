@@ -26,6 +26,7 @@ const (
 	Query_GrantsByScope_FullMethodName              = "/distro.v2.Query/GrantsByScope"
 	Query_Can_FullMethodName                        = "/distro.v2.Query/Can"
 	Query_EmissionSettings_FullMethodName           = "/distro.v2.Query/EmissionSettings"
+	Query_Totals_FullMethodName                     = "/distro.v2.Query/Totals"
 	Query_Config_FullMethodName                     = "/distro.v2.Query/Config"
 	Query_TrustedMembers_FullMethodName             = "/distro.v2.Query/TrustedMembers"
 	Query_DistributionType_FullMethodName           = "/distro.v2.Query/DistributionType"
@@ -41,7 +42,7 @@ const (
 	Query_Snapshots_FullMethodName                  = "/distro.v2.Query/Snapshots"
 	Query_Distribution_FullMethodName               = "/distro.v2.Query/Distribution"
 	Query_Distributions_FullMethodName              = "/distro.v2.Query/Distributions"
-	Query_VotingDistributions_FullMethodName        = "/distro.v2.Query/VotingDistributions"
+	Query_UnfinalizedDistributions_FullMethodName   = "/distro.v2.Query/UnfinalizedDistributions"
 	Query_VotingAgent_FullMethodName                = "/distro.v2.Query/VotingAgent"
 	Query_VotingAgents_FullMethodName               = "/distro.v2.Query/VotingAgents"
 	Query_AgentChanges_FullMethodName               = "/distro.v2.Query/AgentChanges"
@@ -81,6 +82,12 @@ type QueryClient interface {
 	Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error)
 	// EmissionSettings queries the emission settings.
 	EmissionSettings(ctx context.Context, in *QueryEmissionSettingsRequest, opts ...grpc.CallOption) (*QueryEmissionSettingsResponse, error)
+	// Totals queries the module's running totals, minted_total and
+	// finalized_total (D-166), the schedule's emission from the earliest
+	// type's start date through yesterday, and, when supply.check is on, the
+	// reward coin's supply and its limit through yesterday (D-164): the
+	// figures each claim is checked against.
+	Totals(ctx context.Context, in *QueryTotalsRequest, opts ...grpc.CallOption) (*QueryTotalsResponse, error)
 	// Config queries the coded configuration in force: the values the app
 	// passed to the keeper when it was built. They are never stored.
 	Config(ctx context.Context, in *QueryConfigRequest, opts ...grpc.CallOption) (*QueryConfigResponse, error)
@@ -128,9 +135,14 @@ type QueryClient interface {
 	// range. A status filter scans the dates; there is no status index
 	// (D-125).
 	Distributions(ctx context.Context, in *QueryDistributionsRequest, opts ...grpc.CallOption) (*QueryDistributionsResponse, error)
-	// VotingDistributions queries every VOTING distribution, optionally of one
-	// type, with its snapshot height and whether it is paused.
-	VotingDistributions(ctx context.Context, in *QueryVotingDistributionsRequest, opts ...grpc.CallOption) (*QueryVotingDistributionsResponse, error)
+	// UnfinalizedDistributions queries, for each type or the one named, its
+	// last_finalized_day, its pause, and every distribution after
+	// last_finalized_day with its status, round, snapshot height,
+	// next_tally_time, approved root if approved, and
+	// challenge_period_end_time. Dates finalize in order, so these are every
+	// distribution that can still change. Apps poll it instead of one query
+	// per type and date.
+	UnfinalizedDistributions(ctx context.Context, in *QueryUnfinalizedDistributionsRequest, opts ...grpc.CallOption) (*QueryUnfinalizedDistributionsResponse, error)
 	// VotingAgent queries a voting agent and its operator (D-16).
 	VotingAgent(ctx context.Context, in *QueryVotingAgentRequest, opts ...grpc.CallOption) (*QueryVotingAgentResponse, error)
 	// VotingAgents queries an operator's voting agents, in agent order. A
@@ -140,13 +152,16 @@ type QueryClient interface {
 	// has sent today (UTC), paid or not, and the daily limit,
 	// voting.agents.max_changes_per_day (D-142).
 	AgentChanges(ctx context.Context, in *QueryAgentChangesRequest, opts ...grpc.CallOption) (*QueryAgentChangesResponse, error)
-	// Vote queries an operator's vote on a distribution, and whether it would
-	// count at a tally now: it is from the current round, its agent is a
-	// voting agent of the operator, authorized no later than the vote, and the
-	// agent is an active node of the operator.
+	// Vote queries an operator's vote on a distribution in its current round,
+	// or in the round named (D-168), whether that round is stale or was reset,
+	// and whether the vote would count at a tally now: it is in the current
+	// round, which is neither stale nor reset, its agent is a voting agent of
+	// the operator, authorized no later than the vote, and the agent is an
+	// active node of the operator.
 	Vote(ctx context.Context, in *QueryVoteRequest, opts ...grpc.CallOption) (*QueryVoteResponse, error)
-	// Votes queries the full vote records of a distribution, optionally of one
-	// round, root or implementation id, for analysis off chain. A vote's
+	// Votes queries the full vote records of a distribution, every round's
+	// until it is finalized (D-169), optionally of one round, root or
+	// implementation id, for analysis off chain. A vote's
 	// algorithm version is in its root's VotedRoot record (VotedRoots).
 	Votes(ctx context.Context, in *QueryVotesRequest, opts ...grpc.CallOption) (*QueryVotesResponse, error)
 	// VotedRoots queries the roots voted for on a distribution in a round,
@@ -250,6 +265,15 @@ func (c *queryClient) Can(ctx context.Context, in *QueryCanRequest, opts ...grpc
 func (c *queryClient) EmissionSettings(ctx context.Context, in *QueryEmissionSettingsRequest, opts ...grpc.CallOption) (*QueryEmissionSettingsResponse, error) {
 	out := new(QueryEmissionSettingsResponse)
 	err := c.cc.Invoke(ctx, Query_EmissionSettings_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Totals(ctx context.Context, in *QueryTotalsRequest, opts ...grpc.CallOption) (*QueryTotalsResponse, error) {
+	out := new(QueryTotalsResponse)
+	err := c.cc.Invoke(ctx, Query_Totals_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -391,9 +415,9 @@ func (c *queryClient) Distributions(ctx context.Context, in *QueryDistributionsR
 	return out, nil
 }
 
-func (c *queryClient) VotingDistributions(ctx context.Context, in *QueryVotingDistributionsRequest, opts ...grpc.CallOption) (*QueryVotingDistributionsResponse, error) {
-	out := new(QueryVotingDistributionsResponse)
-	err := c.cc.Invoke(ctx, Query_VotingDistributions_FullMethodName, in, out, opts...)
+func (c *queryClient) UnfinalizedDistributions(ctx context.Context, in *QueryUnfinalizedDistributionsRequest, opts ...grpc.CallOption) (*QueryUnfinalizedDistributionsResponse, error) {
+	out := new(QueryUnfinalizedDistributionsResponse)
+	err := c.cc.Invoke(ctx, Query_UnfinalizedDistributions_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -557,6 +581,12 @@ type QueryServer interface {
 	Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error)
 	// EmissionSettings queries the emission settings.
 	EmissionSettings(context.Context, *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error)
+	// Totals queries the module's running totals, minted_total and
+	// finalized_total (D-166), the schedule's emission from the earliest
+	// type's start date through yesterday, and, when supply.check is on, the
+	// reward coin's supply and its limit through yesterday (D-164): the
+	// figures each claim is checked against.
+	Totals(context.Context, *QueryTotalsRequest) (*QueryTotalsResponse, error)
 	// Config queries the coded configuration in force: the values the app
 	// passed to the keeper when it was built. They are never stored.
 	Config(context.Context, *QueryConfigRequest) (*QueryConfigResponse, error)
@@ -604,9 +634,14 @@ type QueryServer interface {
 	// range. A status filter scans the dates; there is no status index
 	// (D-125).
 	Distributions(context.Context, *QueryDistributionsRequest) (*QueryDistributionsResponse, error)
-	// VotingDistributions queries every VOTING distribution, optionally of one
-	// type, with its snapshot height and whether it is paused.
-	VotingDistributions(context.Context, *QueryVotingDistributionsRequest) (*QueryVotingDistributionsResponse, error)
+	// UnfinalizedDistributions queries, for each type or the one named, its
+	// last_finalized_day, its pause, and every distribution after
+	// last_finalized_day with its status, round, snapshot height,
+	// next_tally_time, approved root if approved, and
+	// challenge_period_end_time. Dates finalize in order, so these are every
+	// distribution that can still change. Apps poll it instead of one query
+	// per type and date.
+	UnfinalizedDistributions(context.Context, *QueryUnfinalizedDistributionsRequest) (*QueryUnfinalizedDistributionsResponse, error)
 	// VotingAgent queries a voting agent and its operator (D-16).
 	VotingAgent(context.Context, *QueryVotingAgentRequest) (*QueryVotingAgentResponse, error)
 	// VotingAgents queries an operator's voting agents, in agent order. A
@@ -616,13 +651,16 @@ type QueryServer interface {
 	// has sent today (UTC), paid or not, and the daily limit,
 	// voting.agents.max_changes_per_day (D-142).
 	AgentChanges(context.Context, *QueryAgentChangesRequest) (*QueryAgentChangesResponse, error)
-	// Vote queries an operator's vote on a distribution, and whether it would
-	// count at a tally now: it is from the current round, its agent is a
-	// voting agent of the operator, authorized no later than the vote, and the
-	// agent is an active node of the operator.
+	// Vote queries an operator's vote on a distribution in its current round,
+	// or in the round named (D-168), whether that round is stale or was reset,
+	// and whether the vote would count at a tally now: it is in the current
+	// round, which is neither stale nor reset, its agent is a voting agent of
+	// the operator, authorized no later than the vote, and the agent is an
+	// active node of the operator.
 	Vote(context.Context, *QueryVoteRequest) (*QueryVoteResponse, error)
-	// Votes queries the full vote records of a distribution, optionally of one
-	// round, root or implementation id, for analysis off chain. A vote's
+	// Votes queries the full vote records of a distribution, every round's
+	// until it is finalized (D-169), optionally of one round, root or
+	// implementation id, for analysis off chain. A vote's
 	// algorithm version is in its root's VotedRoot record (VotedRoots).
 	Votes(context.Context, *QueryVotesRequest) (*QueryVotesResponse, error)
 	// VotedRoots queries the roots voted for on a distribution in a round,
@@ -687,6 +725,9 @@ func (UnimplementedQueryServer) Can(context.Context, *QueryCanRequest) (*QueryCa
 func (UnimplementedQueryServer) EmissionSettings(context.Context, *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method EmissionSettings not implemented")
 }
+func (UnimplementedQueryServer) Totals(context.Context, *QueryTotalsRequest) (*QueryTotalsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Totals not implemented")
+}
 func (UnimplementedQueryServer) Config(context.Context, *QueryConfigRequest) (*QueryConfigResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Config not implemented")
 }
@@ -732,8 +773,8 @@ func (UnimplementedQueryServer) Distribution(context.Context, *QueryDistribution
 func (UnimplementedQueryServer) Distributions(context.Context, *QueryDistributionsRequest) (*QueryDistributionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Distributions not implemented")
 }
-func (UnimplementedQueryServer) VotingDistributions(context.Context, *QueryVotingDistributionsRequest) (*QueryVotingDistributionsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method VotingDistributions not implemented")
+func (UnimplementedQueryServer) UnfinalizedDistributions(context.Context, *QueryUnfinalizedDistributionsRequest) (*QueryUnfinalizedDistributionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UnfinalizedDistributions not implemented")
 }
 func (UnimplementedQueryServer) VotingAgent(context.Context, *QueryVotingAgentRequest) (*QueryVotingAgentResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method VotingAgent not implemented")
@@ -915,6 +956,24 @@ func _Query_EmissionSettings_Handler(srv interface{}, ctx context.Context, dec f
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(QueryServer).EmissionSettings(ctx, req.(*QueryEmissionSettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Totals_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryTotalsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Totals(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Totals_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Totals(ctx, req.(*QueryTotalsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1189,20 +1248,20 @@ func _Query_Distributions_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_VotingDistributions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryVotingDistributionsRequest)
+func _Query_UnfinalizedDistributions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryUnfinalizedDistributionsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).VotingDistributions(ctx, in)
+		return srv.(QueryServer).UnfinalizedDistributions(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_VotingDistributions_FullMethodName,
+		FullMethod: Query_UnfinalizedDistributions_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).VotingDistributions(ctx, req.(*QueryVotingDistributionsRequest))
+		return srv.(QueryServer).UnfinalizedDistributions(ctx, req.(*QueryUnfinalizedDistributionsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1513,6 +1572,10 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_EmissionSettings_Handler,
 		},
 		{
+			MethodName: "Totals",
+			Handler:    _Query_Totals_Handler,
+		},
+		{
 			MethodName: "Config",
 			Handler:    _Query_Config_Handler,
 		},
@@ -1573,8 +1636,8 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_Distributions_Handler,
 		},
 		{
-			MethodName: "VotingDistributions",
-			Handler:    _Query_VotingDistributions_Handler,
+			MethodName: "UnfinalizedDistributions",
+			Handler:    _Query_UnfinalizedDistributions_Handler,
 		},
 		{
 			MethodName: "VotingAgent",

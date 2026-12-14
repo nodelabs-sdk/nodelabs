@@ -268,7 +268,7 @@ func TestVoteRecorded(t *testing.T) {
 	_, err = vf.ms.Vote(ctx, same)
 	require.NoError(t, err)
 
-	key := collections.Join3("network", day(t, voteDate), a.operator)
+	key := collections.Join4("network", day(t, voteDate), uint32(1), a.operator)
 	got, err := vf.Keeper.Votes.Get(ctx, key)
 	require.NoError(t, err)
 	require.Equal(t, types.Vote{DistributionType: "network", Day: day(t, voteDate), Operator: a.operator, Agent: a.agent,
@@ -336,7 +336,7 @@ func TestVoteSnapshotHeightMismatch(t *testing.T) {
 		votetest.Total("network.node.trust", 1)), voteChain, 0)
 	_, err := vf.ms.Vote(ctx, m)
 	require.NoError(t, err)
-	has, err := vf.Keeper.Votes.Has(ctx, collections.Join3("network", day(t, voteDate), a.operator))
+	has, err := vf.Keeper.Votes.Has(ctx, collections.Join4("network", day(t, voteDate), uint32(1), a.operator))
 	require.NoError(t, err)
 	require.True(t, has)
 	flagged := eventsOf(ctx, types.EventTypeSnapshotHeightMismatch)
@@ -701,7 +701,7 @@ func TestVoteImplementationOptional(t *testing.T) {
 	noneRoot := m.Root
 	_, err := vf.ms.Vote(ctx, m)
 	require.NoError(t, err)
-	got, err := vf.Keeper.Votes.Get(ctx, collections.Join3("network", day(t, voteDate), a.operator))
+	got, err := vf.Keeper.Votes.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), a.operator))
 	require.NoError(t, err)
 	require.Equal(t, types.Implementation{}, got.Implementation)
 	votes := eventsOf(ctx, types.EventTypeVote)
@@ -729,7 +729,7 @@ func TestVoteImplementationOptional(t *testing.T) {
 			_, err := vf.ms.Vote(ctx, m)
 			require.ErrorIs(t, err, types.ErrInvalidImplementation)
 			require.ErrorContains(t, err, c.want)
-			got, err := vf.Keeper.Votes.Get(ctx, collections.Join3("network", day(t, voteDate), a.operator))
+			got, err := vf.Keeper.Votes.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), a.operator))
 			require.NoError(t, err)
 			require.Equal(t, noneRoot, got.Root, "the failed vote is not recorded")
 		})

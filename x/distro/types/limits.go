@@ -20,7 +20,8 @@ type Limits struct {
 	// Allocation is the maximum, in base units.
 	Allocation math.Int
 	// RewardTypeLimits are the reward-type groups within it, with their
-	// amounts, trunc_p(allocation x share).
+	// amounts, floor(allocation x share) to a whole base unit, with no
+	// truncation to a precision (D-170).
 	RewardTypeLimits []RewardTypeLimitAmount
 }
 

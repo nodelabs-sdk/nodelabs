@@ -169,18 +169,32 @@ func DefaultRule() limits.Rule {
 	}
 }
 
+// DefaultEmission is the fixture's schedule: DefaultRule's shape at
+// MaxDistributionTypes times its amount, so every type at DefaultRule's
+// allocation together stays within it (D-165).
+func DefaultEmission() limits.Schedule {
+	return limits.Schedule{
+		OriginDay: 1, CycleAmount: DefaultCycleAmount.MulRaw(types.MaxDistributionTypes), CycleDays: 365,
+		DecayNumerator: 1, DecayDenominator: 2,
+	}
+}
+
 // Rules is the fixture's limit rules. A type named in Types uses its rules;
 // every other type uses DefaultRule, unless it is in Uncovered, which no rule
-// covers. BaseDecimals is 0, the default emission setting. Before, when set,
-// runs first on every call to Allocation and RewardTypeLimits: a test makes
-// the rules fail, panic or write state with it, and its error is returned.
-// Override, when set, answers all three methods after Before: a test gives
-// the keeper other rules, such as a limits.Versioned, without rebuilding it.
+// covers. BaseDecimals is 0, the default emission setting, with precision 0
+// and DefaultEmission as the schedule. Before, when set, runs first on every
+// call to Allocation and RewardTypeLimits: a test makes the rules fail,
+// panic or write state with it, and its error is returned. BeforeSchedule
+// does the same for ScheduledEmission (through false) and
+// ScheduledEmissionThrough (through true). Override, when set, answers
+// every method after Before or BeforeSchedule: a test gives the keeper
+// other rules, such as a limits.Versioned, without rebuilding it.
 type Rules struct {
 	limits.Rules
-	Uncovered map[string]bool
-	Before    func(ctx context.Context, id string, day uint32, version types.AlgorithmVersion) error
-	Override  types.LimitRules
+	Uncovered      map[string]bool
+	Before         func(ctx context.Context, id string, day uint32, version types.AlgorithmVersion) error
+	BeforeSchedule func(ctx context.Context, day uint32, through bool) error
+	Override       types.LimitRules
 }
 
 // Decimals implements types.LimitRules.
@@ -195,14 +209,43 @@ var _ types.LimitRules = (*Rules)(nil)
 
 // NewRules returns rules that cover every type with DefaultRule.
 func NewRules() *Rules {
-	return &Rules{Rules: limits.Rules{Types: map[string][]limits.Rule{}}, Uncovered: map[string]bool{}}
+	return &Rules{Rules: limits.Rules{
+		Types: map[string][]limits.Rule{}, Precision: limits.FixedPrecision(0), Emission: DefaultEmission(),
+	}, Uncovered: map[string]bool{}}
 }
 
 func (r *Rules) forType(id string) limits.Rules {
 	if _, ok := r.Types[id]; ok || r.Uncovered[id] {
 		return r.Rules
 	}
-	return limits.Rules{BaseDecimals: r.BaseDecimals, Types: map[string][]limits.Rule{id: {DefaultRule()}}}
+	return limits.Rules{BaseDecimals: r.BaseDecimals, Precision: r.Precision, Emission: r.Emission,
+		Types: map[string][]limits.Rule{id: {DefaultRule()}}}
+}
+
+// ScheduledEmission implements types.LimitRules.
+func (r *Rules) ScheduledEmission(ctx context.Context, day uint32) (math.Int, error) {
+	if r.BeforeSchedule != nil {
+		if err := r.BeforeSchedule(ctx, day, false); err != nil {
+			return math.Int{}, err
+		}
+	}
+	if r.Override != nil {
+		return r.Override.ScheduledEmission(ctx, day)
+	}
+	return r.Rules.ScheduledEmission(ctx, day)
+}
+
+// ScheduledEmissionThrough implements types.LimitRules.
+func (r *Rules) ScheduledEmissionThrough(ctx context.Context, day uint32) (math.Int, error) {
+	if r.BeforeSchedule != nil {
+		if err := r.BeforeSchedule(ctx, day, true); err != nil {
+			return math.Int{}, err
+		}
+	}
+	if r.Override != nil {
+		return r.Override.ScheduledEmissionThrough(ctx, day)
+	}
+	return r.Rules.ScheduledEmissionThrough(ctx, day)
 }
 
 // Allocation implements types.LimitRules.

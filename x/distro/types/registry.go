@@ -7,9 +7,6 @@ import (
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 )
 
-// MaxPrecision is the largest algorithm-version precision.
-const MaxPrecision = 18
-
 // Distribution types and reward types are defined in each network's code
 // and passed to the keeper when the app is built (D-136, D-137). They are
 // never stored and change only in a software upgrade. NewTypeDefinitions
@@ -96,6 +93,20 @@ func (td TypeDefinitions) StartDay(id string) (uint32, bool) {
 		return 0, false
 	}
 	return td.list[i].StartDay, true
+}
+
+// EarliestStartDay returns the earliest first date of any type, and false
+// when the network defines none. The minted total is checked against the
+// schedule from this date (D-166).
+func (td TypeDefinitions) EarliestStartDay() (uint32, bool) {
+	if len(td.list) == 0 {
+		return 0, false
+	}
+	first := td.list[0].StartDay
+	for _, t := range td.list[1:] {
+		first = min(first, t.StartDay)
+	}
+	return first, true
 }
 
 // RewardType returns a copy of a reward type with the id of the distribution
@@ -251,7 +262,8 @@ func validateClaimRule(id string, r ClaimRule, kinds map[string]AttributeKind) e
 }
 
 // ValidateAlgorithmVersion checks one version on its own: a version of at
-// least 1, precision 0-18 and a tree format version of at least 1. The
+// least 1 and a tree format version of at least 1. It has no precision:
+// that is part of the algorithm, in the network's code (D-170). The
 // running code need not support the format version yet: registration,
 // genesis and the start-up checks accept it, and votes and claims for the
 // version's dates fail with ErrUnsupportedFormatVersion until an upgrade
@@ -259,9 +271,6 @@ func validateClaimRule(id string, r ClaimRule, kinds map[string]AttributeKind) e
 func ValidateAlgorithmVersion(v AlgorithmVersion) error {
 	if v.Version == 0 {
 		return sdkerrors.ErrInvalidRequest.Wrap("algorithm version must be at least 1")
-	}
-	if v.Precision > MaxPrecision {
-		return ErrInvalidPrecision.Wrapf("version %d precision %d outside 0-%d", v.Version, v.Precision, MaxPrecision)
 	}
 	if v.FormatVersion == 0 {
 		return sdkerrors.ErrInvalidRequest.Wrapf("version %d: format_version must be at least 1", v.Version)
@@ -298,17 +307,6 @@ func CheckVersionsCoverTypes(vs []AlgorithmVersion, types []DistributionType) er
 			return ErrInvalidEffectiveDay.Wrapf("no algorithm version takes effect by distribution type %q's start_day %s",
 				t.Id, DateFromDay(t.StartDay))
 		}
-	}
-	return nil
-}
-
-// ValidatePrecisionFits rejects an algorithm version whose precision exceeds
-// base_decimals: no allocation for a day it covers could be truncated to it. No message
-// can change base_decimals, so this is checked wherever a version enters
-// state: genesis and registration by message.
-func ValidatePrecisionFits(v AlgorithmVersion, es EmissionSettings) error {
-	if v.Precision > es.BaseDecimals {
-		return ErrInvalidPrecision.Wrapf("version %d precision %d exceeds base_decimals %d", v.Version, v.Precision, es.BaseDecimals)
 	}
 	return nil
 }

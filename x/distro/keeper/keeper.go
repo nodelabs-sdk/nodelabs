@@ -59,10 +59,12 @@ type Keeper struct {
 	// finalized date (D-125), and queries by status scan a type's dates.
 	Distributions collections.Map[collections.Pair[string, uint32], types.Distribution]
 
-	// Votes is keyed by (type, day, operator): one vote per operator per
-	// distribution, replaced by its next (D-14, D-15), and pruned once the
-	// distribution is finalized (pruneVotes; Technical reference 8.6).
-	Votes collections.Map[collections.Triple[string, uint32, string], types.Vote]
+	// Votes is keyed by (type, day, round, operator) (D-168): one vote per
+	// operator per round, replaced by its next vote in the same round
+	// (D-14, D-15); a new round leaves earlier rounds' votes in place. They
+	// are pruned, every round's, once the distribution is finalized, and
+	// never before (pruneVotes, D-169).
+	Votes collections.Map[collections.Quad[string, uint32, uint32, string], types.Vote]
 	// VotedRoots is keyed by (type, day, round, root): each root voted for,
 	// with its halves and summary.
 	VotedRoots collections.Map[collections.Quad[string, uint32, uint32, []byte], types.VotedRoot]
@@ -232,7 +234,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key), codec.CollValue[types.Distribution](cdc)),
 
 		Votes: collections.NewMap(sb, types.VotesPrefix, "votes",
-			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.StringKey), codec.CollValue[types.Vote](cdc)),
+			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.StringKey), codec.CollValue[types.Vote](cdc)),
 		VotedRoots: collections.NewMap(sb, types.VotedRootsPrefix, "voted_roots",
 			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.BytesKey), codec.CollValue[types.VotedRoot](cdc)),
 		VoteCounters: collections.NewMap(sb, types.VoteCountersPrefix, "vote_counters",

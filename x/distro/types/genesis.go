@@ -22,7 +22,7 @@ func DefaultGenesis() *GenesisState {
 		TrustedMembers:   []string{},
 		Grants:           []accesstypes.Grant{},
 		EmissionSettings: DefaultEmissionSettings(),
-		ModuleTotals:     ModuleTotals{MintedTotal: math.ZeroInt()},
+		ModuleTotals:     ModuleTotals{MintedTotal: math.ZeroInt(), FinalizedTotal: math.ZeroInt()},
 	}
 }
 
@@ -83,16 +83,18 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 	if gs.ModuleTotals.MintedTotal.IsNil() || gs.ModuleTotals.MintedTotal.IsNegative() {
 		return fmt.Errorf("module_totals.minted_total must be >= 0")
 	}
+	if gs.ModuleTotals.FinalizedTotal.IsNil() || gs.ModuleTotals.FinalizedTotal.IsNegative() {
+		return fmt.Errorf("module_totals.finalized_total must be >= 0")
+	}
+	if gs.ModuleTotals.MintedTotal.GT(gs.ModuleTotals.FinalizedTotal) {
+		return fmt.Errorf("module_totals.minted_total %s is above finalized_total %s (D-166)",
+			gs.ModuleTotals.MintedTotal, gs.ModuleTotals.FinalizedTotal)
+	}
 	if err := gs.EmissionSettings.ValidateAgainst(gs.ModuleTotals.MintedTotal); err != nil {
 		return err
 	}
 	if err := ValidateAlgorithmVersions(gs.AlgorithmVersions); err != nil {
 		return err
-	}
-	for _, v := range gs.AlgorithmVersions {
-		if err := ValidatePrecisionFits(v, gs.EmissionSettings); err != nil {
-			return err
-		}
 	}
 
 	if len(gs.TypeStates) > MaxDistributionTypes {
@@ -119,7 +121,7 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 		for _, t := range defs.List() {
 			typesByID[t.Id] = t
 			// A type's start day must be covered by an algorithm version, or
-			// its first distribution would have no precision. Versions are in
+			// its first distribution would have no version. Versions are in
 			// effective-date order, so the first covers every later day too.
 			if len(gs.AlgorithmVersions) == 0 || gs.AlgorithmVersions[0].EffectiveDay > t.StartDay {
 				return ErrAlgorithmVersionNotFound.Wrapf("no algorithm version covers distribution type %q start day %s", t.Id, DateFromDay(t.StartDay))
@@ -263,8 +265,8 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 // height of at least 1, and a reason that passes the text rule. from_day 0
 // pauses every date, and any from_day is accepted: a pause may name a date
 // with no distribution yet. Its last_finalized_day is checked against its
-// dates by validateDateRuns, and its votes_pruned_day against the votes by
-// validateVoting.
+// dates by validateDateRuns, and its votes_pruned_day against the votes and
+// vote counters by validateVoting.
 func validateTypeState(s DistributionTypeState) error {
 	if s.StartDay == 0 {
 		return fmt.Errorf("type state for %q has no start_day", s.DistributionType)

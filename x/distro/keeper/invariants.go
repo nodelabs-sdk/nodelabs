@@ -49,7 +49,8 @@ func (k Keeper) CheckWalletHolds(ctx context.Context) error {
 
 // CheckClaims checks the claim state beyond what CheckVotingRecords'
 // genesis validation covers (validateClaims: chunks against their dates,
-// leaves_claimed against the bits, minted_total against amount_claimed,
+// leaves_claimed against the bits, minted_total and finalized_total against
+// the distributions,
 // closed_days_to_prune against the dates): each claim chunk is stored under
 // the key its fields give, and the prune queue holds exactly the CLOSED
 // dates that have a chunk, which genesis does not export.
@@ -169,9 +170,9 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	if err := k.Votes.Walk(ctx, nil, func(key collections.Triple[string, uint32, string], v types.Vote) (bool, error) {
+	if err := k.Votes.Walk(ctx, nil, func(key collections.Quad[string, uint32, uint32, string], v types.Vote) (bool, error) {
 		if fields := voteKeyMismatch(key, v); fields != "" {
-			mismatch("vote of %s on %s/%d is stored under %s/%d/%s (%s)", v.Operator, v.DistributionType, v.Day, key.K1(), key.K2(), key.K3(), fields)
+			mismatch("vote of %s on %s/%d round %d is stored under %s (%s)", v.Operator, v.DistributionType, v.Day, v.Round, voteKeyString(key), fields)
 		}
 		return false, nil
 	}); err != nil {

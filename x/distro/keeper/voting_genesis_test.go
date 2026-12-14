@@ -44,6 +44,7 @@ func importInto(t *testing.T, vf *votingFixture, gs *types.GenesisState) *keeper
 	t.Helper()
 	f := keepertest.NewFixture(t)
 	f.Rules.BaseDecimals = vf.Rules.BaseDecimals
+	f.Rules.Precision, f.Rules.Emission = vf.Rules.Precision, vf.Rules.Emission
 	f.Rules.Types = vf.Rules.Types
 	f.SetTypes(vf.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
@@ -277,17 +278,17 @@ func TestVotingInvariants(t *testing.T) {
 			require.NoError(t, vf.Keeper.VotingAgents.Set(vf.Ctx, sample.AccAddress(), g))
 		}, "is stored under"},
 		"vote under another key": {func(t *testing.T, vf *votingFixture, a, b voter) {
-			v, err := vf.Keeper.Votes.Get(vf.Ctx, collections.Join3("network", day(t, voteDate), a.operator))
+			v, err := vf.Keeper.Votes.Get(vf.Ctx, collections.Join4("network", day(t, voteDate), uint32(1), a.operator))
 			require.NoError(t, err)
-			require.NoError(t, vf.Keeper.Votes.Set(vf.Ctx, collections.Join3("network", day(t, voteDate), sample.AccAddress()), v))
+			require.NoError(t, vf.Keeper.Votes.Set(vf.Ctx, collections.Join4("network", day(t, voteDate), uint32(1), sample.AccAddress()), v))
 		}, "is stored under"},
 		"vote without voted root": {func(t *testing.T, vf *votingFixture, a, _ voter) {
-			v, err := vf.Keeper.Votes.Get(vf.Ctx, collections.Join3("network", day(t, voteDate), a.operator))
+			v, err := vf.Keeper.Votes.Get(vf.Ctx, collections.Join4("network", day(t, voteDate), uint32(1), a.operator))
 			require.NoError(t, err)
 			require.NoError(t, vf.Keeper.VotedRoots.Remove(vf.Ctx, collections.Join4("network", v.Day, v.Round, v.Root)))
 		}, "no voted root"},
 		"vote from another round": {func(t *testing.T, vf *votingFixture, a, _ voter) {
-			key := collections.Join3("network", day(t, voteDate), a.operator)
+			key := collections.Join4("network", day(t, voteDate), uint32(1), a.operator)
 			v, err := vf.Keeper.Votes.Get(vf.Ctx, key)
 			require.NoError(t, err)
 			v.Round = 0
