@@ -94,6 +94,10 @@ proto-gen:
 	@$(protoImage) sh ./scripts/protocgen.sh
 	@$(MAKE) tidy
 
+proto-swagger-gen:
+	@echo "Generating OpenAPI file"
+	@$(protoImage) sh ./scripts/protoc-swagger-gen.sh
+
 proto-format:
 	@echo "Formatting Protobuf files"
 	@$(protoImage) find ./ -name "*.proto" -exec clang-format -i {} \;
@@ -120,4 +124,4 @@ sh-testnet:
 	$(MAKE) install DISTRO_START_DATE="$$start_date" && \
 	DISTRO_START_DATE="$$start_date" GENESIS_TIME="$$genesis_time" ./scripts/testnet.sh -y
 
-.PHONY: all build install tidy test lint proto-all proto-gen proto-format proto-lint sh-testnet
+.PHONY: all build install tidy test lint proto-all proto-gen proto-swagger-gen proto-format proto-lint sh-testnet

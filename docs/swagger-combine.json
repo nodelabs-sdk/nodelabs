@@ -1,0 +1,87 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "Nodelabs Chain - HTTP API Console",
+    "description": "REST API for the Nodelabs chain custom modules",
+    "version": "version not set"
+  },
+  "consumes": [
+    "application/json"
+  ],
+  "produces": [
+    "application/json"
+  ],
+  "apis": [
+    {
+      "url": "./tmp-swagger-gen/license/v1/query.swagger.json",
+      "operationIds": {
+        "rename": {
+          "Query_Params": "License_Query_Params",
+          "Query_Actions": "License_Query_Actions",
+          "Query_Grants": "License_Query_Grants",
+          "Query_GrantsByGrantee": "License_Query_GrantsByGrantee",
+          "Query_GrantsByScope": "License_Query_GrantsByScope",
+          "Query_Can": "License_Query_Can"
+        }
+      }
+    },
+    {
+      "url": "./tmp-swagger-gen/license/v1/tx.swagger.json",
+      "operationIds": {
+        "rename": {
+          "Msg_UpdateParams": "License_Msg_UpdateParams",
+          "Msg_TransferOwnership": "License_Msg_TransferOwnership",
+          "Msg_GrantAccess": "License_Msg_GrantAccess",
+          "Msg_RevokeAccess": "License_Msg_RevokeAccess"
+        }
+      }
+    },
+    {
+      "url": "./tmp-swagger-gen/network/v1/query.swagger.json",
+      "operationIds": {
+        "rename": {
+          "Query_Params": "Network_Query_Params",
+          "Query_Actions": "Network_Query_Actions",
+          "Query_Grants": "Network_Query_Grants",
+          "Query_GrantsByGrantee": "Network_Query_GrantsByGrantee",
+          "Query_Can": "Network_Query_Can"
+        }
+      }
+    },
+    {
+      "url": "./tmp-swagger-gen/network/v1/tx.swagger.json",
+      "operationIds": {
+        "rename": {
+          "Msg_UpdateParams": "Network_Msg_UpdateParams",
+          "Msg_TransferOwnership": "Network_Msg_TransferOwnership",
+          "Msg_GrantAccess": "Network_Msg_GrantAccess",
+          "Msg_RevokeAccess": "Network_Msg_RevokeAccess"
+        }
+      }
+    },
+    {
+      "url": "./tmp-swagger-gen/distro/v2/query.swagger.json",
+      "operationIds": {
+        "rename": {
+          "Query_Params": "Distro_Query_Params",
+          "Query_Actions": "Distro_Query_Actions",
+          "Query_Grants": "Distro_Query_Grants",
+          "Query_GrantsByGrantee": "Distro_Query_GrantsByGrantee",
+          "Query_GrantsByScope": "Distro_Query_GrantsByScope",
+          "Query_Can": "Distro_Query_Can"
+        }
+      }
+    },
+    {
+      "url": "./tmp-swagger-gen/distro/v2/tx.swagger.json",
+      "operationIds": {
+        "rename": {
+          "Msg_UpdateParams": "Distro_Msg_UpdateParams",
+          "Msg_TransferOwnership": "Distro_Msg_TransferOwnership",
+          "Msg_GrantAccess": "Distro_Msg_GrantAccess",
+          "Msg_RevokeAccess": "Distro_Msg_RevokeAccess"
+        }
+      }
+    }
+  ]
+}
