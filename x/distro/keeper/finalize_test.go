@@ -871,6 +871,7 @@ func TestBlockedDateExportsAndDoesNotImport(t *testing.T) {
 			}
 			f := keepertest.NewFixture(t)
 			f.Rules.BaseDecimals = tf.Rules.BaseDecimals
+			f.Rules.Precision, f.Rules.Emission = tf.Rules.Precision, tf.Rules.Emission
 			f.Rules.Types = tf.Rules.Types
 			f.SetTypes(tf.Types...)
 			f.Ctx = f.Ctx.WithChainID(voteChain)

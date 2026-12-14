@@ -251,8 +251,8 @@ func ValidateTrustedMembers(members []string) error {
 }
 
 // DefaultEmissionSettings has no supply cap and nothing emitted before.
-// base_decimals has no default: a network sets it in genesis. Until it does,
-// only precision 0 fits.
+// base_decimals has no default: a network sets it in genesis, equal to the
+// decimals its limit rules are written in.
 func DefaultEmissionSettings() EmissionSettings {
 	return EmissionSettings{BaseDecimals: 0, SupplyCap: nil, EmittedBefore: math.ZeroInt()}
 }

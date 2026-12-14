@@ -124,6 +124,7 @@ A license type is a template with:
 | `issued_count` | Lifetime licenses issued. May exceed `max_supply`, since revoking frees a slot |
 | `active_count` | Currently active licenses. This is what `max_supply` caps |
 | `revoked_count` | Licenses revoked to date |
+| `hold_days` | The type's hold period in days, from 0 to 36,500. `0` (the default) = none. Above 0, every license of the type is issued on hold until its `start_date` plus `hold_days` (see [Hold period](#hold-period)). Set at creation (`--hold-days`); no message changes it, and `MsgUpdateLicenseType` leaves it alone |
 
 The address that created a type is **not recorded**. The `type.create` grant is
 the whole authorization for creating one, and it confers no continuing
@@ -219,12 +220,15 @@ The arithmetic is checked anyway: an overflow fails the transaction with
 
 An issuer can put the licenses it issues **on hold**. Rewards for a held
 license are calculated as usual (by `x/distro`, which keeps them in its
-reward tree) but cannot be claimed until the hold is released. Not every
-license of a type is held: the issuer chooses per issue entry, with `hold`.
+reward tree) but cannot be claimed until the hold is released. For a type
+with no hold period not every license is held: the issuer chooses per issue
+entry, with `hold`. For a type with one, every license is held (see
+[Hold period](#hold-period)).
 
 A hold is identified by **(holder, license type, hold day)**. The hold day is
 the Unix day (days since 1970-01-01, UTC) of the block that issued the held
-licenses; `x/distro` uses the same day numbers, and a reward's tree leaf
+licenses, or, for a type with a hold period, the licenses' `start_date` plus
+`hold_days`; `x/distro` uses the same day numbers, and a reward's tree leaf
 carries the hold's date.
 
 The module follows `x/distro`'s convention for dates: a day is a **Unix day
@@ -247,7 +251,7 @@ Each hold is a `LicenseHold` record:
 |-------|-------------|
 | `holder` | The held licenses' holder, canonical |
 | `license_type_id` | Their license type |
-| `hold_day` | The Unix day of the issuing block (or the day an upgrade handler chose, below), from 1 (1970-01-02) to 2,932,896 (9999-12-31) |
+| `hold_day` | The Unix day of the issuing block, the licenses' start date plus their type's `hold_days`, or the day an upgrade handler chose (below), from 1 (1970-01-02) to 2,932,896 (9999-12-31). It may be after the current day |
 | `count` | Licenses issued under the hold. It only rises: revoking a held license does not lower it |
 | `released` | Whether the hold has been released |
 | `released_height` | Block height of the release on the chain that executed it; 0 while held. A genesis export and restart carries it over unchanged, so it may be above the new chain's height: do not compare it with the current height |
@@ -264,6 +268,13 @@ The rules:
   final: a released hold cannot be released again
   (`ErrHoldAlreadyReleased`), and releasing a hold that does not exist fails
   with `ErrHoldNotFound`.
+- **A hold is not released before its hold day.** While the block's UTC day
+  is before the hold's day, `MsgReleaseLicenseHold` fails with
+  `ErrHoldNotReleasable`, writing nothing; on that day and after it works as
+  above. A hold dated by its issuing block is never in the future, so this
+  only matters for a type with a hold period and for a day an upgrade
+  handler chose. It keeps genesis's rule that a released hold's release time
+  is never before its hold day.
 - **A release names the count it expects.** `MsgReleaseLicenseHold` carries
   `expected_count`, the hold's count as the releaser reviewed it, and fails
   with `ErrHoldCountMismatch` (giving both counts) unless the stored count is
@@ -287,8 +298,9 @@ The rules:
 - **Revoking a held license** leaves its hold as it was: the record, its
   `count` and its release state. Rewards already calculated for the license
   are still governed by the hold, and the hold can still be released.
-- **Updating a license type** (its transferability) does not touch its holds.
-  The module has no way to disable or delete a license type.
+- **Updating a license type** (its transferability) does not touch its holds
+  or its `hold_days`. The module has no way to disable or delete a license
+  type.
 - **Holds change nothing else.** A held license counts toward its holder's
   active count and vote weight exactly as any other license does.
 - **Block time before 1970-01-02 or after 9999-12-31.** The day before would
@@ -308,6 +320,41 @@ adds only its `hold_day` field (a few bytes) to the license record it writes
 anyway. None of this depends on how many holds exist. A release is one read,
 one write and one index delete, plus the grant check.
 
+#### Hold period
+
+A license type created with `hold_days` above 0 has a **hold period**. Every
+license issued of it is held, whether or not its entry sets `hold` (`hold`
+true is accepted and means the same): an unheld license of such a type would
+earn rewards whose `available_date` no hold could ever match, so they could
+never be claimed. Each license's hold day is the Unix day of its
+`start_date` plus `hold_days`, which may be in the future or the past.
+Entries of one message may so name different holds, each read once before
+anything is written; an entry naming a released hold fails as above. An entry
+whose `start_date` is before 1970-01-01, or whose hold day would be after
+9999-12-31, fails with `ErrInvalidHoldDate`, and the message issues nothing.
+
+The hold cannot be released before its hold day (`ErrHoldNotReleasable`).
+The first network's design puts an attribute `available_date` = `start_date`
++ 90 days on each reward of such a type, and `x/distro`'s claim rule
+`LICENSE_HOLD` looks up the hold (recipient, license type, that date) with
+`HoldReleased`: a license type with `hold_days` 90 writes exactly that hold.
+
+For a type with `hold_days` 0 nothing changes: `hold` decides, and the day is
+the issuing block's.
+
+`hold_days` is set by `MsgCreateLicenseType` (`--hold-days` in the CLI) and no
+message changes it: `MsgUpdateLicenseType` has no field presence, so an older
+client would reset it. An upgrade handler can set it on an existing type with
+**`SetLicenseTypeHoldDays(ctx, licenseType, holdDays) error`** (refusing an
+unknown type with `ErrLicenseTypeNotFound` and a value above 36,500 with
+`ErrInvalidHoldDays`; it emits `update_license_type` with `hold_days`). That
+changes only how licenses issued afterwards are dated: issued licenses and
+their holds keep their hold day, and a license issued unheld stays unheld
+until `HoldExistingLicense` holds it.
+
+**Cost.** Each issue entry reads its license type once more, to find its
+hold period.
+
 #### Holding licenses issued before holds
 
 A network that issued licenses before holds existed can put them on hold in
@@ -320,7 +367,7 @@ command reaches, and that check no signer or grant:
   with `ErrLicenseTypeNotFound`.
 - **`HoldExistingLicense(ctx, licenseID, holdDay) error`** puts one issued
   license on hold for `holdDay`, a Unix day the handler chooses (for example
-  from the license's `start_date`). The license ends as if it had been issued
+  from the license's `start_date`). It may be after the current day. The license ends as if it had been issued
   held on that day: it joins the hold (its holder, its type, `holdDay`),
   created if there is none, through the same code a held issue uses, so the
   count rises by one and a new hold is indexed as unreleased; its `hold_day`
@@ -331,7 +378,7 @@ command reaches, and that check no signer or grant:
 
 | Case | Error |
 |------|-------|
-| `holdDay` is 0, after 9999-12-31, or after the current block's UTC day | `ErrInvalidHoldDate` |
+| `holdDay` is 0 or after 9999-12-31 | `ErrInvalidHoldDate` |
 | No license with that id | `ErrLicenseNotFound` |
 | The license is revoked | `ErrLicenseNotActive` |
 | The license is already held, on any day | `ErrLicenseAlreadyHeld` |
@@ -340,8 +387,18 @@ command reaches, and that check no signer or grant:
 
 A revoked license is refused rather than skipped, so a handler holding every
 active license of a type filters the revoked ones out of `LicensesOfType`'s
-result. A day after the block's own is refused because a held issue never
-has one and genesis refuses a hold released before its day. A hold created
+result. A day after the block's own is accepted: the hold then cannot be
+released before that day, as for a type with a hold period, so it is never
+released before its day, which genesis requires. A third method dates a
+license as a held issue of its type would be:
+
+- **`HoldDayForStart(ctx, licenseType, startDate) (uint32, error)`** is the
+  day of `startDate` plus the type's `hold_days`. It fails for an unknown
+  type (`ErrLicenseTypeNotFound`), a type with no hold period
+  (`ErrInvalidHoldDays`: its licenses are dated by the issuing block), and a
+  start before 1970-01-01 or a day after 9999-12-31 (`ErrInvalidHoldDate`).
+
+A hold created
 this way is an ordinary hold: it is released with `MsgReleaseLicenseHold`
 and its `expected_count`, read by `HoldReleased`, checked by the hold
 invariants and carried by genesis like any other. No stored format changes,
@@ -397,11 +454,17 @@ nodelabsd tx license grant-access nodelabs1admin... type.create - --from owner
 
 # max_supply is a flag, not a positional arg; it defaults to 0 (unlimited).
 nodelabsd tx license create-license-type node.license true --max-supply 1000 --from admin
+
+# hold_days gives the type a hold period (default 0 = none, at most 36500).
+nodelabsd tx license create-license-type node.license true --hold-days 90 --from admin
 ```
 
+`hold_days` above 36,500 fails with `ErrInvalidHoldDays` (code 1130). It
+cannot be changed by any message afterwards; see [Hold period](#hold-period).
+
 ### MsgUpdateLicenseType
-Update an existing license type's `transferrable` flag. `max_supply` is fixed
-at creation and cannot be changed. The flag is declarative
+Update an existing license type's `transferrable` flag. `max_supply` and
+`hold_days` are fixed at creation and cannot be changed by a message. The flag is declarative
 — this module has no transfer message — so changing it signals intent to
 consumers rather than altering any on-chain behaviour.
 
@@ -427,7 +490,9 @@ carries at most `MaxIssueBatchSize` (100) entries.
 
 An entry with `hold: true` puts its licenses on hold under the hold for
 (holder, license type, the issuing block's UTC day); see
-[License holds](#license-holds). From the CLI, `--hold` sets it on every
+[License holds](#license-holds). An entry of a type with a hold period is
+held whatever `hold` says, under its `start_date` plus `hold_days`; see
+[Hold period](#hold-period). From the CLI, `--hold` sets it on every
 entry of the command:
 
 ```bash
@@ -484,7 +549,8 @@ Rejected with `ErrUnauthorized` without the grant, `ErrEmptyHolder` for a
 holder not in canonical form, `ErrInvalidHoldDate` for a malformed date or
 1970-01-01, `ErrInvalidCount` for an `expected_count` of 0 (in
 `ValidateBasic`), `ErrHoldNotFound` for a hold that does not exist,
-`ErrHoldAlreadyReleased` for one already released, and
+`ErrHoldAlreadyReleased` for one already released, `ErrHoldNotReleasable`
+(code 1131) while the block's UTC day is before the hold's day, and
 `ErrHoldCountMismatch` when the hold's count is not `expected_count`. Like
 the module's other messages it pays a fee; it is not fee-exempt.
 
@@ -746,8 +812,8 @@ Every state-changing message except `MsgUpdateParams` emits an event:
 
 | Event | Attributes |
 |-------|------------|
-| `create_license_type` | `license_type_id` |
-| `update_license_type` | `license_type_id` |
+| `create_license_type` | `license_type_id`, `hold_days` |
+| `update_license_type` | `license_type_id` (from `MsgUpdateLicenseType`); `license_type_id`, `hold_days` (from an upgrade handler's `SetLicenseTypeHoldDays`) |
 | `issue_licenses` | `license_type_id`, `holder`, `count`, `first_license_id`, `last_license_id` (one event per entry) |
 | `revoke_licenses` | `license_type_id`, `count`, then for each revoked license `license_id` followed by its `holder` |
 | `update_vote_settings` | `max_weight_per_holder`, `total_capped_vote_weight` (after the rebuild) |
@@ -798,6 +864,10 @@ total to zero and leaves every existing record as it is.
 The 3→4 migration introduces license holds. A version 3 store has none: every
 license reads with `hold_day` 0 (no hold), and the holds and their index start
 empty, so it computes and rewrites nothing.
+The license type's `hold_days` field came without a migration and without a
+new version: a type stored before it existed reads `hold_days` 0, no hold
+period, and every rule for such a type is as before. No other stored format
+changed.
 
 `CheckInvariants` runs `CheckActiveLicenseCounts` (the counts agree with
 `ActiveLicensesByHolder`), `CheckVoteWeights` (every stored holder weight

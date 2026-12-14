@@ -32,7 +32,7 @@ func tscBase() limits.Schedule {
 }
 
 func tscRules() limits.Rules {
-	return limits.Rules{BaseDecimals: 18, Types: map[string][]limits.Rule{
+	return limits.Rules{BaseDecimals: 18, Precision: limits.FixedPrecision(8), Emission: tscBase(), Types: map[string][]limits.Rule{
 		"network": {{FromDay: 20176, Base: tscBase(), Shares: []math.LegacyDec{dec("0.80")}}},
 		"staking": {{FromDay: 20176, Base: tscBase(), Shares: []math.LegacyDec{dec("0.20")},
 			RewardTypeLimits: []types.RewardTypeLimit{
@@ -88,9 +88,10 @@ func TestTSCAllocationsThroughLimitRules(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, none)
 		// Every allocation is a multiple of 10^10 base units: truncated to 8
-		// of 18 decimals.
-		require.NoError(t, types.ValidateAllocation(n, 18, 8))
-		require.NoError(t, types.ValidateAllocation(s, 18, 8))
+		// of 18 decimals by the rules (D-170).
+		require.NoError(t, types.ValidateAllocation(n))
+		require.True(t, n.ModRaw(1e10).IsZero())
+		require.True(t, s.ModRaw(1e10).IsZero())
 	}
 
 	// A third type with 0.10 on the same schedule is rejected.
@@ -117,7 +118,7 @@ func bBase() limits.Schedule {
 }
 
 func bRules() limits.Rules {
-	return limits.Rules{BaseDecimals: 6, Types: map[string][]limits.Rule{
+	return limits.Rules{BaseDecimals: 6, Precision: limits.FixedPrecision(4), Emission: bBase(), Types: map[string][]limits.Rule{
 		"operators": {
 			{FromDay: 20454, Base: bBase(), Shares: []math.LegacyDec{dec("0.6")}},
 			{FromDay: 21000, Base: bBase(), Shares: []math.LegacyDec{dec("0.55")}},
@@ -190,7 +191,7 @@ func TestTruncP(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "5", v.String())
 	_, err = limits.TruncP(amt("5").BigInt(), 6, 8)
-	require.ErrorIs(t, err, types.ErrInvalidPrecision)
+	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
 }
 
 // One test per rule condition.
@@ -346,10 +347,12 @@ func TestInvalidScheduleIsAnErrorNotAPanic(t *testing.T) {
 	})
 }
 
-// atPrecision is an algorithm version with precision p, as the module passes
-// one to the rules.
+// atPrecision is algorithm version 1, as the module passes one to the
+// rules. A version has no precision (D-170): p only records the precision
+// the rules' own steps give the day, for the reader.
 func atPrecision(p uint32) types.AlgorithmVersion {
-	return types.AlgorithmVersion{Version: 1, EffectiveDay: 1, FormatVersion: 1, Precision: p}
+	_ = p
+	return types.AlgorithmVersion{Version: 1, EffectiveDay: 1, FormatVersion: 1}
 }
 
 // Versioned answers each version from its own entry, and an unknown version
@@ -364,7 +367,7 @@ func TestVersionedRules(t *testing.T) {
 	require.Equal(t, uint32(18), v.Decimals())
 
 	at := func(n uint32) types.AlgorithmVersion {
-		return types.AlgorithmVersion{Version: n, EffectiveDay: 1, FormatVersion: 1, Precision: 8}
+		return types.AlgorithmVersion{Version: n, EffectiveDay: 1, FormatVersion: 1}
 	}
 	a1, err := v.Allocation(ctx, "network", 20176, at(1))
 	require.NoError(t, err)
@@ -413,17 +416,21 @@ func TestVersionedRulesValidate(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrUnsupportedAlgorithmVersion)
 }
 
-// Plain Rules support every version: the version's precision is the only
-// thing they use.
+// Plain Rules support every version, and give the same answer for each:
+// the precision is the rules' own, by date (D-170).
 func TestRulesSupportEveryVersion(t *testing.T) {
 	ctx := context.Background()
 	lr := tscRules()
 	for _, n := range []uint32{1, 2, 77} {
-		a, err := lr.Allocation(ctx, "network", 20176, types.AlgorithmVersion{Version: n, Precision: 8})
+		a, err := lr.Allocation(ctx, "network", 20176, types.AlgorithmVersion{Version: n})
 		require.NoError(t, err)
 		require.Equal(t, "5749486652970000000000", a.String())
 	}
-	a, err := lr.Allocation(ctx, "network", 20176, types.AlgorithmVersion{Version: 1, Precision: 2})
+	lr.Precision = []limits.PrecisionStep{{FromDay: 0, Decimals: 8}, {FromDay: 20177, Decimals: 2}}
+	a, err := lr.Allocation(ctx, "network", 20176, types.AlgorithmVersion{Version: 1})
 	require.NoError(t, err)
-	require.Equal(t, "5749480000000000000000", a.String())
+	require.Equal(t, "5749486652970000000000", a.String(), "8 places on the day before the step")
+	a, err = lr.Allocation(ctx, "network", 20177, types.AlgorithmVersion{Version: 1})
+	require.NoError(t, err)
+	require.Equal(t, "5749480000000000000000", a.String(), "2 places from the step")
 }

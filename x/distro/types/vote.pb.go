@@ -105,10 +105,13 @@ func (m *Implementation) GetPatch() uint32 {
 	return 0
 }
 
-// Vote is an operator's current vote (D-14, D-15). Key (distribution_type,
-// day, operator). It carries no weights: a tally reads them from current
-// state (D-6). A vote whose round is below its distribution's round no
-// longer counts. A vote counts at a tally only while its agent is a voting
+// Vote is an operator's current vote in one round of a distribution (D-14,
+// D-15, D-168). Key (distribution_type, day, round, operator): within a
+// round a new vote replaces the operator's earlier one, and a new round
+// writes new records, so earlier rounds' votes stay until the distribution
+// is finalized and pruned (D-169). It carries no weights: a tally reads them
+// from current state (D-6), and reads only the current round's votes. A
+// vote counts at a tally only while its agent is a voting
 // agent of the vote's operator, authorized no later than the vote, and the
 // agent is an active node of the operator (P-20): revoking the agent and
 // authorizing it again does not bring the vote back. A vote's algorithm

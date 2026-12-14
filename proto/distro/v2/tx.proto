@@ -3,6 +3,7 @@ package distro.v2;
 
 import "access/v1/access.proto";
 import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
 import "cosmos/msg/v1/msg.proto";
 import "cosmos_proto/cosmos.proto";
 import "distro/v2/distribution.proto";
@@ -456,8 +457,9 @@ message MsgRegisterAlgorithmVersion {
   // effective_day is the first date the version applies to, YYYY-MM-DD, on
   // or after the date of the block and after the previous version's.
   string effective_day = 3;
-  // precision is p, 0-18 and at most base_decimals.
-  uint32 precision = 4;
+  // 4 held precision, which is now in the network's code (D-170).
+  reserved 4;
+  reserved "precision";
   // format_version is the tree format version its trees use, at least 1.
   // The running code need not support it yet (D-151).
   uint32 format_version = 5;
@@ -479,8 +481,9 @@ message MsgUpdateAlgorithmVersion {
   // effective_day is its new first date, YYYY-MM-DD: on or after the date of
   // the block, after the previous version's and before the next one's.
   string effective_day = 3;
-  // precision is its new precision, 0-18 and at most base_decimals.
-  uint32 precision = 4;
+  // 4 held precision, which is now in the network's code (D-170).
+  reserved 4;
+  reserved "precision";
   // format_version is its new tree format version, at least 1. The running
   // code need not support it yet (D-151).
   uint32 format_version = 5;
@@ -835,15 +838,34 @@ message ClaimItem {
   repeated bytes proof = 8;
 }
 
-// MsgClaimResponse is the Msg/Claim response type.
+// MsgClaimResponse is the Msg/Claim response type (D-162): the items the
+// message paid, the items it skipped because they were already claimed, and
+// the total it paid. Both lists are in the message's order.
 message MsgClaimResponse {
-  // amount is the message's total, paid in the reward denomination.
-  string amount = 1 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
+  // 1 held amount, the message's total as a bare integer. amount_claimed
+  // replaces it.
+  reserved 1;
+  reserved "amount";
+  // claimed are the items this message paid. Only they emit
+  // EventRewardClaimed.
+  repeated ClaimedItem claimed = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // skipped are the items already claimed before this message, which it
+  // skipped: not paid, not counted, no event.
+  repeated ClaimedItem skipped = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // amount_claimed is the total this message paid, in the reward
+  // denomination: 0 when every item was skipped.
+  cosmos.base.v1beta1.Coin amount_claimed = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// ClaimedItem names one item of a claim message in its response: the leaf's
+// distribution type, date and index.
+message ClaimedItem {
+  // distribution_type is the distribution's type.
+  string distribution_type = 1;
+  // day is the distribution's date, YYYY-MM-DD, as the item gave it.
+  string day = 2;
+  // index is the leaf's position in the rewards subtree.
+  uint64 index = 3;
 }
 
 // MsgHoldWallets is the Msg/HoldWallets request type.

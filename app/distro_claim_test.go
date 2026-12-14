@@ -167,13 +167,14 @@ func TestDistroClaims(t *testing.T) {
 	require.Equal(t, s1.Add(sum), supply())
 	t.Logf("gas used: claim of 1 item %d, of 50 items %d", one.GasUsed, fifty.GasUsed)
 
-	// Two transactions for one leaf in one block: the second fails.
+	// Two transactions for one leaf in one block: the second succeeds and
+	// is skipped (D-162), paying and minting nothing.
 	s2 := supply()
 	results := f.nextBlock(t,
 		f.signTx(t, claimer, paidGas, f.paidFee(paidGas), tr.claim(claimer.addr, 60)),
 		f.signTx(t, other, paidGas, f.paidFee(paidGas), tr.claim(other.addr, 60)))
 	check(txResult{results[0].Code, results[0].Log}, 60)
-	requireCode(t, distrotypes.ErrAlreadyClaimed, results[1].Code, results[1].Codespace, results[1].Log)
+	require.Zero(t, results[1].Code, results[1].Log)
 	require.Equal(t, s2.Add(tr.amounts[60]), supply())
 
 	// The rest, 50 a message: the last closes the date.

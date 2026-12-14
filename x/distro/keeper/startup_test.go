@@ -389,6 +389,7 @@ func TestSeedSnapshotsStartsPastType(t *testing.T) {
 	require.NoError(t, err)
 	g := keepertest.NewFixture(t)
 	g.Rules.BaseDecimals = f.Rules.BaseDecimals
+	g.Rules.Precision, g.Rules.Emission = f.Rules.Precision, f.Rules.Emission
 	g.Rules.Types = f.Rules.Types
 	g.SetTypes(f.Types...)
 	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, gs))

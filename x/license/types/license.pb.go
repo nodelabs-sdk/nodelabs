@@ -221,8 +221,11 @@ type LicenseHold struct {
 	Holder string `protobuf:"bytes,1,opt,name=holder,proto3" json:"holder,omitempty"`
 	// license_type_id is the type of the held licenses.
 	LicenseTypeId string `protobuf:"bytes,2,opt,name=license_type_id,json=licenseTypeId,proto3" json:"license_type_id,omitempty"`
-	// hold_day is the Unix day (days since 1970-01-01, UTC) of the block that
-	// issued the held licenses. Always at least 1.
+	// hold_day is the Unix day (days since 1970-01-01, UTC) of the hold: the
+	// day of the block that issued the held licenses, or, for a license type
+	// with a hold period, their start_date plus the type's hold_days, which may
+	// be after the issuing block's day. Always at least 1. The hold cannot be
+	// released before this day.
 	HoldDay uint32 `protobuf:"varint,3,opt,name=hold_day,json=holdDay,proto3" json:"hold_day,omitempty"`
 	// count is the number of licenses issued under this hold. It only rises:
 	// revoking a held license leaves the hold and its count unchanged.

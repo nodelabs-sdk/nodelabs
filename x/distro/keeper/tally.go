@@ -413,14 +413,12 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 	deductions := map[string]sdkmath.LegacyDec{}
 	stake := b.groups.StakeholderGroup.Enabled
 
-	err = k.Votes.Walk(ctx, collections.NewSuperPrefixedTripleRange[string, uint32, string](d.DistributionType, d.Day),
-		func(key collections.Triple[string, uint32, string], v types.Vote) (bool, error) {
+	// Only the current round's range is read (D-168): earlier rounds' votes
+	// no longer count and are not visited.
+	err = k.Votes.Walk(ctx, collections.NewSuperPrefixedQuadRange3[string, uint32, uint32, string](d.DistributionType, d.Day, d.Round),
+		func(key collections.Quad[string, uint32, uint32, string], v types.Vote) (bool, error) {
 			if fields := voteKeyMismatch(key, v); fields != "" {
-				emitRecordMismatch(sdkCtx, d, "vote", fmt.Sprintf("%s/%s/%s", key.K1(), types.DateFromDay(key.K2()), key.K3()), fields)
-				return false, nil
-			}
-			if v.Round != d.Round {
-				// From an earlier round: it no longer counts.
+				emitRecordMismatch(sdkCtx, d, "vote", voteKeyString(key), fields)
 				return false, nil
 			}
 			ok, err := b.valid(ctx, v)
@@ -546,7 +544,7 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 
 // voteKeyMismatch names the fields of a vote that differ from the key it is
 // stored under, or returns "".
-func voteKeyMismatch(key collections.Triple[string, uint32, string], v types.Vote) string {
+func voteKeyMismatch(key collections.Quad[string, uint32, uint32, string], v types.Vote) string {
 	var fields []string
 	if v.DistributionType != key.K1() {
 		fields = append(fields, "distribution_type")
@@ -554,10 +552,17 @@ func voteKeyMismatch(key collections.Triple[string, uint32, string], v types.Vot
 	if v.Day != key.K2() {
 		fields = append(fields, "day")
 	}
-	if v.Operator != key.K3() {
+	if v.Round != key.K3() {
+		fields = append(fields, "round")
+	}
+	if v.Operator != key.K4() {
 		fields = append(fields, "operator")
 	}
 	return strings.Join(fields, ",")
+}
+
+func voteKeyString(key collections.Quad[string, uint32, uint32, string]) string {
+	return fmt.Sprintf("%s/%s/%d/%s", key.K1(), types.DateFromDay(key.K2()), key.K3(), key.K4())
 }
 
 func votedRootKeyString(key collections.Quad[string, uint32, uint32, []byte]) string {

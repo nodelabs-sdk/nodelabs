@@ -7,8 +7,9 @@ approves the root that enough voters agree on, holds it open to challenge,
 finalizes it, and then pays each reward when someone claims it with a Merkle
 proof. It mints what it pays, within limits the network writes in code.
 
-The module is unreleased. Its state version is 1, and nothing in it has been
-tagged yet (see [Versioning](#versioning)).
+Its state version is 1. The first release, `v0.4.3-alpha.1`, is a
+pre-release, and its state is not readable by this code (see
+[Versioning](#versioning)).
 
 ## Contents
 
@@ -61,7 +62,9 @@ tagged yet (see [Versioning](#versioning)).
   within it, come from rules the network writes with the
   [`limits`](limits) package. Nothing about them is stored: the module reads
   a date's limits from the rules each time it checks them, until the date is
-  finalized. A supply cap is set at genesis.
+  finalized. The rules also give the network's whole schedule, which bounds
+  each date's types together at finalization and what the module has minted
+  at each claim. A supply cap is set at genesis.
 - **Ownership and access** follow the shared [`access`](../../access)
   library: an owner grants actions to accounts; nobody, the owner included,
   holds an action by default.
@@ -202,6 +205,8 @@ with `nodelabsd query distro config`. Durations must be whole minutes.
 | `limits.max_wallets_per_hold_msg` | 100 | 1 to 1000 |
 | `performance.max_finalizations_per_block` | 10 | 1 to 1000 |
 | `performance.max_prune_per_block` | 500 | 0 to 10000; 0 turns pruning off |
+| `supply.check` | false | true or false; when on, each claim checks the reward coin's supply against the schedule (turn it on only where nothing else mints the coin) |
+| `supply.base` | 0 | at least 0, whether or not `supply.check` is on |
 
 ```go
 func DistroConfig() distrotypes.Config {
@@ -277,6 +282,8 @@ type LimitRules interface {
     Decimals() uint32
     Allocation(ctx context.Context, distributionType string, day uint32, version AlgorithmVersion) (math.Int, error)
     RewardTypeLimits(ctx context.Context, distributionType string, day uint32, version AlgorithmVersion) ([]RewardTypeLimit, error)
+    ScheduledEmission(ctx context.Context, day uint32) (math.Int, error)
+    ScheduledEmissionThrough(ctx context.Context, day uint32) (math.Int, error)
 }
 ```
 
@@ -284,8 +291,21 @@ Nothing about the limits is stored. The module reads a date's limits from
 the rules each time it checks them: when a vote is cast, at the tally that
 would approve a root, and at finalization. A software upgrade that changes
 the rules therefore changes the limits of every date not yet finalized.
-After finalization the approved total is the only limit on claims, and the
-rules are not asked.
+After finalization the approved total is the only limit on a distribution's
+claims, and its type's limits are not asked again.
+
+`ScheduledEmission` is the schedule's emission for one date, every type
+together. `ScheduledEmissionThrough` is its total from the schedule's first
+date through a date, inclusive, and 0 before the first date. Neither may read
+state, and `ScheduledEmissionThrough` must be a cheap closed form, with no
+loop over days. The module asks `ScheduledEmission` at each finalization
+(see [Finalization](#finalization)), and `ScheduledEmissionThrough` at each
+claim that pays (see [Emission limits and the supply cap](#emission-limits-and-the-supply-cap))
+and in the `Totals` query.
+
+The precision amounts are truncated to belongs to the rules, not to the
+chain. The rules truncate what they return; the module never truncates or
+checks precision.
 
 `version` is the algorithm version in effect for the date. The rules may
 depend only on the type, the date and that version, and must not read or
@@ -300,8 +320,8 @@ never halts the chain:
 - the rules return an error that `errors.Is` `ErrUnsupportedAlgorithmVersion`:
   the reason is `unsupported_version`, with the version number;
 - any other error, or an answer the module cannot use (rules written for
-  other decimals than `base_decimals`, a nil or negative allocation, one not
-  truncated to the version's precision, reward-type limits outside the list
+  other decimals than `base_decimals`, a nil or negative allocation or
+  scheduled emission, reward-type limits outside the list
   bounds or naming a reward type that is not the type's own), or no
   algorithm version covering the date: the reason is `error`, with the
   message, cut to 256 bytes on a UTF-8 boundary;
@@ -346,18 +366,40 @@ sets exactly one of two kinds of cycle:
 
 The date arithmetic is integer-only and reads no clock.
 
-`trunc_p` truncates to the precision of the algorithm version in effect for
-the date. `limits.Rules` gives limits for every algorithm version.
+`trunc_p` truncates to the date's precision, from the rules' `Precision`:
+ordered steps (`limits.PrecisionStep`, a `FromDay` and a number of
+`Decimals`), each in force until the next step's `FromDay`. Two helpers
+build them: `limits.FixedPrecision(d)` is one precision for every date, and
+`limits.PrecisionByCycles(schedule, first, every, max)` gives `first`
+decimal places for the schedule's first `every` cycles, then one more at the
+start of every `every`-th cycle after, up to `max`. `Validate` checks that
+the steps are in increasing `FromDay` order, that each is at most
+`BaseDecimals`, and that the first covers the first date the rules give an
+amount for. A date before the first step has no precision, and its limits
+cannot be read.
+
+`Emission` is the network's whole schedule, every type together.
+`ScheduledEmission` is its amount for a date, truncated to the date's
+precision, and `ScheduledEmissionThrough` the sum of those amounts from
+`Emission.OriginDay`, worked out in a bounded number of steps.
+
+`limits.Rules` gives limits for every algorithm version.
 `limits.Versioned` ties rules to versions: a map from version number to the
 rules for it, which answers a version with no entry with
-`ErrUnsupportedAlgorithmVersion`, a nil entry included; its `Validate`
-checks each entry and that all are written in the same decimals. This app's
-rules
-(`app/distro_limits.go`), plain `limits.Rules`:
+`ErrUnsupportedAlgorithmVersion`, a nil entry included. The schedule belongs
+to the network, not to a version: the lowest-numbered entry that is not nil
+answers `ScheduledEmission` and `ScheduledEmissionThrough`, as it answers
+`Decimals()`. Its `Validate` checks each entry, that all are written in the
+same decimals, that every `limits.Rules` entry has the same `Emission` and
+`Precision`, and probes other entries for the same schedule answers. This
+app's rules (`app/distro_limits.go`), plain `limits.Rules`, give 8 decimal
+places in cycles 1 to 3, one more every 3 cycles after, up to 18:
 
 ```go
 var DistroLimitRules = limits.Rules{
     BaseDecimals: 18,
+    Precision:    mustPrecision(limits.PrecisionByCycles(tscSchedule, 8, 3, 18)),
+    Emission:     tscSchedule,
     Types: map[string][]limits.Rule{
         "network": {{FromDay: 20176, Base: tscSchedule, Shares: []math.LegacyDec{math.LegacyMustNewDecFromStr("0.80")}}},
         "staking": {{FromDay: 20176, Base: tscSchedule, Shares: []math.LegacyDec{math.LegacyMustNewDecFromStr("0.20")},
@@ -376,7 +418,13 @@ var tscSchedule = limits.Schedule{
 
 `Decimals()` must equal the genesis emission setting `base_decimals`. A
 reward-type limit caps the sum of some reward types' totals at
-`trunc_p(allocation × share)`; its reward types must be the type's own. The
+`floor(allocation × share)`, to a whole base unit, with no further
+truncation; its reward types must be the type's own. A network whose
+algorithm truncates its group pools to its precision therefore gets a
+module cap that can be up to one precision unit above its own pool, and
+never below it: the cap still holds every distribution the algorithm can
+produce, and the algorithm, not the module, keeps each pool to its
+precision. The
 `Limits` query reads a date's limits as a check would, and
 `SupportedAlgorithmVersions` says, for each version, whether the rules
 support it.
@@ -405,8 +453,9 @@ never together exceed it), that every type has rules from its first date and
 every rule names a type in code, that reward-type limits name only the type's
 own reward types, and, with a genesis, that the genesis is valid for the types,
 the decimals match, the first algorithm version covers every type's first
-date, and the rules give a valid allocation on each date a rule or version
-takes effect.
+date, and the rules give a valid allocation on each date a rule, version or
+precision step takes effect, with the allocations of the types that have a
+date that day together within its scheduled emission.
 
 ### BeginBlock
 
@@ -442,7 +491,7 @@ app's fee-exemption gate (see [`feeexempt`](../../feeexempt/README.md)):
 
 | List | Message | Measured gas / bytes | Published `MaxGas` / `MaxBytes` | Per tx |
 |---|---|---|---|---|
-| `RequiredFeeExemptMessages()` | `MsgVote` | 258,258 / 6,254 | 323,000 / 7,872 | 1 |
+| `RequiredFeeExemptMessages()` | `MsgVote` | 258,390 / 6,254 | 323,000 / 7,872 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,378 / 161 | 82,000 / 256 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,862 / 158 | 15,000 / 256 | 1 |
 
@@ -648,8 +697,7 @@ means the gov module account). The gate cannot be an input; call
 The module's own default genesis has no algorithm version and
 `base_decimals` 0, which a network with types refuses. An app overrides it.
 This app's basic manager uses `DistroGenesis()`: `base_decimals` 18 and
-algorithm version 1, at precision 8 and tree format 1, effective from
-`DistroStartDate`.
+algorithm version 1, at tree format 1, effective from `DistroStartDate`.
 
 The default parameters (`types.DefaultParams()`) send slashed bonds to the
 community pool: `challenges.slashing.destination` is
@@ -684,9 +732,10 @@ approved.
 
 ### Algorithm versions
 
-An algorithm version (`version`, `effective_day`, `precision`,
-`format_version`) says how trees are computed from a date on: the precision
-amounts are truncated to and the tree format. The version active for a date is
+An algorithm version (`version`, `effective_day`, `format_version`) says how
+trees are computed from a date on, and the tree format. The precision amounts
+are truncated to is not part of it: it is the network's, in its limit rules
+(see [Limit rules](#limit-rules)). The version active for a date is
 the one with the latest `effective_day` on or before it. A vote must name it.
 Versions are added, changed and removed by the authority; a version whose
 effective date has passed is fixed.
@@ -747,7 +796,7 @@ Each `BeginBlock`, in order:
    - **tally** at most one date: the first that is not `APPROVED`, if it is
      `VOTING`, due and not paused;
    - **open** each `WAITING` date, stopping at the first `STALE` one.
-5. **Prune** the votes of finalized dates, then the claim chunks of closed
+5. **Prune** the votes and vote counters of finalized dates, then the claim chunks of closed
    dates, at most `performance.max_prune_per_block` in all.
 
 On a block with nothing due, the step writes nothing.
@@ -772,8 +821,11 @@ approval, the next `VOTING` date's tally is no earlier than
 `approval.min_interval` later. So dates of a type are approved in date order,
 at most one per block.
 
-Votes from an ended round no longer count. A reset ends a round; the date
-reopens in the next round with a full voting period.
+Votes are kept per round, keyed (type, date, round, operator). A tally reads
+only the current round's votes, so votes from an ended round no longer count,
+but they are kept until the date is finalized. A reset ends a round and
+deletes nothing; the date reopens in the next round with a full voting
+period.
 
 ### Voter groups and thresholds
 
@@ -829,13 +881,14 @@ its operator, up to `voting.agents.max_per_operator` agents (default 5).
 against `voting.agents.max_changes_per_day` (default 10) for the operator, per
 UTC day; revocations count too.
 
-An operator has one vote per date; a new vote replaces the old one, whichever
-of its agents sends it. Each agent may send at most
+An operator has one vote per date and round; within a round a new vote
+replaces the old one, whichever of its agents sends it. A new round leaves
+the earlier rounds' votes as they were. Each agent may send at most
 `voting.agents.max_votes_per_round` votes (default 5) per date and round, paid
 and zero-fee together: its *allowance*. A zero-fee vote uses the allowance at
 admission, so its use stays even if the vote then fails in the block. A vote
-for the root the operator already has, while that vote still counts, is
-refused (`ErrDuplicateVote`) and uses nothing.
+for the root the operator already has in this round, while that vote still
+counts, is refused (`ErrDuplicateVote`) and uses nothing.
 
 A validator votes through nodes activated under its own operator account,
 which `x/network` activates only for a licensed account.
@@ -925,17 +978,23 @@ when all of these hold:
    `finalization.min_interval` earlier;
 5. its round record is usable, its roots join to the approved root, and its
    total and each reward-type group are within the date's limits read from
-   the rules in that block.
+   the rules in that block;
+6. across every type of the date, with S the date's `ScheduledEmission`:
+   the sum of the allocations of every type with a distribution that date,
+   and the sum of the `reward_total` of every `APPROVED`, `FINALIZED` or
+   `CLOSED` distribution that date (this one included), are each at most S.
 
-If check 5 fails, or the limits cannot be read, the date is not finalized,
-stays `APPROVED` and holds back the dates after it; the first block that
-finds it emits `finalization_blocked` and sets `finalization_blocked` on the
-date. It is checked again in every later block in which it is otherwise due:
-rules that work again, or a raised limit, let it finalize with no reset. A
-date blocked by a lowered limit stays blocked until a challenge on it is
-upheld and the date reset, after which a root within the new limit can be
-voted and approved. `distribution_finalized` carries the limits used. A date
-with no reward leaves is closed at once.
+If check 5 or 6 fails, or the limits, the schedule or another type's limits
+that date cannot be read, the date is not finalized, stays `APPROVED` and
+holds back the dates after it; the first block that finds it emits
+`finalization_blocked` and sets `finalization_blocked` on the date. It is
+checked again in every later block in which it is otherwise due: rules that
+work again, or a raised limit, let it finalize with no reset. A date blocked
+by a lowered limit stays blocked until a challenge on it is upheld and the
+date reset, after which a root within the new limit can be voted and
+approved. Finalization adds the date's `reward_total` to `finalized_total`.
+`distribution_finalized` carries the limits used. A date with no reward
+leaves is closed at once.
 
 ### Claims and claim chunks
 
@@ -947,6 +1006,8 @@ reward count.
 
 The module mints what a claim pays into its own account and sends each
 recipient its sum. A leaf that pays 0 is marked claimed without a mint or send.
+A leaf already claimed is skipped, not refused, so a resent claim succeeds
+and pays nothing twice (see [MsgClaim](#msgclaim)).
 
 ### Claim rules and license holds
 
@@ -972,14 +1033,18 @@ claims for others. The hold and release events are the only history.
 
 The block step deletes:
 
-- the vote records of finalized dates, in type, date and operator order;
+- the votes and vote counters of every round of finalized dates: within a
+  type, the votes in key order (date, round, operator), then the counters in
+  key order (date, round, agent);
 - the claim chunks of closed dates, with what is left of the budget.
 
-Both share `performance.max_prune_per_block`, votes first. A type's state
-records how far its votes are pruned (`votes_pruned_day`) and how many closed
-dates still have chunks (`closed_days_to_prune`). Voted roots, root tallies,
-tally records, vote counters and round records are kept. Pruning emits no
-event.
+All share `performance.max_prune_per_block` (default 500), votes first. A
+type's state records how far its votes and counters are pruned
+(`votes_pruned_day`, one cursor for both) and how many closed dates still
+have chunks (`closed_days_to_prune`). Nothing is pruned when a date goes
+stale, is reset or reopens: only finalization makes a date's votes and
+counters prunable. Voted roots, root tallies, tally records and round
+records are kept for good. Pruning emits no event.
 
 ### Emission limits and the supply cap
 
@@ -987,19 +1052,44 @@ A date's limits are read from the rules, never stored (see
 [Limit rules](#limit-rules)). A vote's total must be within the allocation,
 and each reward-type limit's reward types within their amount
 (`ErrAllocationExceeded`), as read when the vote is cast; the approving tally
-and finalization check the same against the limits read then. Claims are
-bound only by the approved `reward_total`.
+and finalization check the same against the limits read then. Finalization
+also checks the date's types together against the date's scheduled emission
+(see [Finalization](#finalization)). A distribution's claims are bound by its
+approved `reward_total`; the module's mints in all are bound by the totals
+and the schedule below.
 
 `EmissionSettings` are set at genesis and no message changes them:
 
 | Field | Meaning |
 |---|---|
-| `base_decimals` | Decimals of the base unit, 0 to 36. Must equal the limit rules' `Decimals()`, and be at least every algorithm version's precision. |
+| `base_decimals` | Decimals of the base unit, 0 to 36. Must equal the limit rules' `Decimals()`. |
 | `supply_cap` | Optional. When set, `emitted_before + minted_total` may never pass it. |
 | `emitted_before` | What was emitted before this module, for the cap. |
 
-`ModuleTotals.minted_total` is what the module has minted. A claim that would
-pass the cap fails with `ErrSupplyCapExceeded`.
+`ModuleTotals` holds two totals:
+
+| Field | Meaning |
+|---|---|
+| `minted_total` | What the module's claims have minted: the sum of every date's `amount_claimed`. |
+| `finalized_total` | The sum of the `reward_total` of every `FINALIZED` or `CLOSED` date, added at finalization. |
+
+`minted_total` never passes `finalized_total`. Each claim that pays T > 0
+checks, with Y the day before the block's UTC date:
+
+| Check | Error |
+|---|---|
+| `minted_total` + T ≤ `finalized_total` | `ErrMintExceedsFinalized` |
+| `minted_total` + T ≤ the schedule's emission from the earliest type's `start_day` through Y | `ErrMintExceedsSchedule` |
+| when `supply.check` is on: the reward coin's supply + T ≤ `supply.base` + the schedule's total through Y | `ErrSupplyExceedsSchedule` |
+| when `supply_cap` is set: `emitted_before` + `minted_total` + T ≤ `supply_cap` | `ErrSupplyCapExceeded` |
+
+The schedule is read with `ScheduledEmissionThrough`; one the rules cannot
+answer fails the claim with `ErrLimitUnavailable`. `supply.check` and
+`supply.base` are coded config (see [Config](#config)). `supply.base` is any
+supply of the reward coin the schedule's totals do not include, such as a
+genesis supply. Turn the check on only where nothing else mints the reward
+coin. The `Totals` query
+shows the totals and these limits.
 
 ### Ownership and access actions
 
@@ -1055,7 +1145,7 @@ command; send them in a governance proposal. Find the authority with
 |---|---|---|---|
 | `MsgUpdateParams` | `authority`, `params` | Signer is the authority (`ErrUnauthorized`); the parameters, with `owner` ignored and kept, pass validation (`ErrInvalidVoterGroups`, `ErrInvalidParams`); the slash destination is available (`ErrSlashDestinationUnavailable`). | `params_updated` |
 | `MsgSetOwner` | `authority`, `owner` | Authority; `owner` empty (clears it) or a canonical address (`ErrInvalidAddress`). Grants are unchanged. | `transfer_ownership` |
-| `MsgRegisterAlgorithmVersion` | `authority`, `version`, `effective_day` (`YYYY-MM-DD`), `precision`, `format_version` | Authority; a valid date (`ErrInvalidDate`); version at least 1; precision 0 to 18 (`ErrInvalidPrecision`); format at least 1 (`ErrInvalidRequest`), which this build need not support yet; precision at most `base_decimals` (`ErrInvalidPrecision`); effective date the block's date or later (`ErrInvalidEffectiveDay`); version above every registered one (`ErrAlgorithmVersionExists`); effective date after the latest version's (`ErrInvalidEffectiveDay`). | `algorithm_version_registered` |
+| `MsgRegisterAlgorithmVersion` | `authority`, `version`, `effective_day` (`YYYY-MM-DD`), `format_version` | Authority; a valid date (`ErrInvalidDate`); version at least 1; format at least 1 (`ErrInvalidRequest`), which this build need not support yet; effective date the block's date or later (`ErrInvalidEffectiveDay`); version above every registered one (`ErrAlgorithmVersionExists`); effective date after the latest version's (`ErrInvalidEffectiveDay`). | `algorithm_version_registered` |
 | `MsgUpdateAlgorithmVersion` | as register | Authority; a valid date; the version exists (`ErrAlgorithmVersionNotFound`) and is not in effect (`ErrAlgorithmVersionInEffect`); the new values pass registration's value rules; versions and effective dates still increase together and the first version still covers every type's first date (`ErrAlgorithmVersionExists`, `ErrInvalidEffectiveDay`). | `algorithm_version_updated` |
 | `MsgRemoveAlgorithmVersion` | `authority`, `version` | Authority; version at least 1; the version exists (`ErrAlgorithmVersionNotFound`) and is the latest (`ErrNotLatestAlgorithmVersion`); not in effect (`ErrAlgorithmVersionInEffect`); what remains still covers every type's first date (`ErrInvalidEffectiveDay`). | `algorithm_version_removed` |
 
@@ -1434,8 +1524,19 @@ Signer: anyone. **May carry a memo.** Fields: `claimer`, `items`. Each
 `ClaimItem` has `distribution_type`, `day`, `index`, `recipient`,
 `reward_type`, `amount` (base units), `attributes` (empty, or every field in
 the reward type's order, as text) and `proof` (the rewards-subtree aunts).
-Response: `amount`, the total paid. The reward goes to each leaf's
-`recipient`, whoever claims.
+Response: `claimed`, the items paid, and `skipped`, the items already
+claimed, each a list of `ClaimedItem` (`distribution_type`, `day` as
+`YYYY-MM-DD` as in the item, `index`) in message order; and
+`amount_claimed`, the total paid, a coin of the reward denom (0 when every
+item was skipped). The reward goes to each leaf's `recipient`, whoever
+claims.
+
+A claim is idempotent. An item whose leaf is already claimed takes every
+other check (its proof, claim rule, hold and the rest) and is then skipped:
+not paid, not counted, no `reward_claimed` event. A message whose every item
+is skipped succeeds and mints nothing, so a wallet may resend a claim whose
+first send it never saw confirmed. A `CLOSED` date is not skipped: it still
+fails with `ErrDistributionClosed`.
 
 Checks, all before any write, in this order:
 
@@ -1456,16 +1557,26 @@ Checks, all before any write, in this order:
    the reward count (`ErrIndexOutOfRange`).
 3. Each recipient: not on hold (`ErrWalletOnHold`); one the bank sends to
    (`ErrInvalidAddress`).
-4. Each leaf not yet claimed (`ErrAlreadyClaimed`).
+4. Each claim chunk's key fields match (`ErrRecordMismatch`); an item whose
+   bit is already set is marked skipped, and takes the remaining checks.
 5. Each proof against the rewards root (`ErrInvalidProof`).
-6. Each date's claimed amount stays within its approved `reward_total`
-   (`ErrClaimExceedsTotal`); the limits are not read.
+6. Each date's claimed amount plus its paid items stays within its approved
+   `reward_total` (`ErrClaimExceedsTotal`); the type's limits are not read.
 7. Each claim rule (`ErrClaimRuleNotMet`).
-8. The supply cap (`ErrSupplyCapExceeded`), and the module account can mint
-   (`ErrMinterUnavailable`).
+8. Once, when the message pays anything (T > 0), with Y the day before the
+   block's UTC date: `minted_total` + T within `finalized_total`
+   (`ErrMintExceedsFinalized`); `minted_total` + T within the schedule's
+   emission from the earliest type's `start_day` through Y
+   (`ErrMintExceedsSchedule`); when `supply.check` is on, the reward coin's
+   supply + T within `supply.base` + the schedule's total through Y
+   (`ErrSupplyExceedsSchedule`); a schedule the rules cannot answer
+   (`ErrLimitUnavailable`); the supply cap (`ErrSupplyCapExceeded`); and the
+   module account can mint (`ErrMinterUnavailable`).
 
-One bad item fails the whole message. Events: one `reward_claimed` per item,
-in message order, then `distribution_closed` for each date closed.
+Any failing item fails the whole message; only an already claimed item is
+skipped. A claim chunk is written only if a bit in it changed. Events: one
+`reward_claimed` per paid item, in message order, then `distribution_closed`
+for each date closed.
 
 ```bash
 nodelabsd tx distro claim claim.json --from dev1 $FLAGS
@@ -1535,6 +1646,7 @@ base64 or a file.
 | `GrantsByScope` | `grants-by-scope --scope --action` | `/nodelabs/distro/grants_by_scope` |
 | `Can` | `can [grantee] [action] --scope` | `/nodelabs/distro/can/{grantee}/{action}` |
 | `EmissionSettings` | `emission-settings` | `/nodelabs/distro/emission_settings` |
+| `Totals` | `totals` | `/nodelabs/distro/totals` |
 | `Config` | `config` | `/nodelabs/distro/config` |
 | `TrustedMembers` | `trusted-members` | `/nodelabs/distro/trusted_members` |
 | `DistributionType` (with its state) | `distribution-type [id]` | `/nodelabs/distro/distribution_types/{id}` |
@@ -1550,11 +1662,11 @@ base64 or a file.
 | `Snapshots` | `snapshots --from-day --to-day` | `/nodelabs/distro/snapshots` |
 | `Distribution` (with `paused` and the current round record) | `distribution [distribution-type] [day]` | `/nodelabs/distro/distributions/{distribution_type}/{day}` |
 | `Distributions` | `distributions --distribution-type --status --from-day --to-day` | `/nodelabs/distro/distributions` |
-| `VotingDistributions` | `voting-distributions --distribution-type` | `/nodelabs/distro/voting_distributions` |
+| `UnfinalizedDistributions` | `unfinalized-distributions --distribution-type` | `/nodelabs/distro/unfinalized_distributions` |
 | `VotingAgent` | `voting-agent [agent]` | `/nodelabs/distro/voting_agents/{agent}` |
 | `VotingAgents` | `voting-agents [operator]` | `/nodelabs/distro/operators/{operator}/voting_agents` |
 | `AgentChanges` | `agent-changes [operator]` | `/nodelabs/distro/operators/{operator}/agent_changes` |
-| `Vote` (and whether it counts) | `vote [distribution-type] [day] [operator]` | `/nodelabs/distro/votes/{distribution_type}/{day}/{operator}` |
+| `Vote` (and whether it counts) | `vote [distribution-type] [day] [operator] --round` | `/nodelabs/distro/votes/{distribution_type}/{day}/{operator}` |
 | `Votes` | `votes [distribution-type] [day] --round --root --implementation-id` | `/nodelabs/distro/votes/{distribution_type}/{day}` |
 | `VotedRoots` | `voted-roots [distribution-type] [day] --round` | `/nodelabs/distro/voted_roots/{distribution_type}/{day}` |
 | `VoteAllowance` | `vote-allowance [distribution-type] [day] [agent]` | `/nodelabs/distro/vote_allowance/{distribution_type}/{day}/{agent}` |
@@ -1569,8 +1681,25 @@ base64 or a file.
 
 `--status` takes `waiting`, `voting`, `approved`, `stale`, `finalized`,
 `closed` for distributions, and `open`, `under-review`, `upheld`, `rejected`,
-`closed` for challenges. `voted-roots` and `root-tallies` answer for the
-current round unless `--round` is given.
+`closed` for challenges. `vote`, `voted-roots` and `root-tallies` answer for
+the current round unless `--round` is given; `votes` lists every round's
+votes, in (round, operator) order, unless `--round` is given.
+
+`unfinalized-distributions` lists each type, in id order, with its
+`last_finalized_day`, its pause, and every distribution after
+`last_finalized_day` with its `day`, `status`, `round`, `snapshot_height`,
+`next_tally_time`, `approved_root` (when `APPROVED`),
+`challenge_period_end_time` and `paused`. It pages over the distributions
+by key and limit (default 100, at most 1,000) and `count_total`; `offset`
+and `reverse` are refused.
+
+`totals` returns `minted_total`, `finalized_total`, `through_day`
+(yesterday), `start_day` (the earliest type's first date),
+`scheduled_emission` (the schedule's emission from `start_day` through
+`through_day`, which `minted_total` may not pass), `supply_check`, and, when
+it is on, `supply` and `supply_limit` (`supply.base` plus the schedule's
+total through `through_day`). `schedule_error` says why the schedule cannot
+be read, when it cannot; a claim then fails with `ErrLimitUnavailable`.
 
 `limits` reads a date's limits from the rules now, under the algorithm
 version active for it, for any date in the type's range in code, created or
@@ -1582,16 +1711,20 @@ the rules answer for it (`limits_supported`): it asks the rules for each type's 
 the version covers, and a version the rules refuse carries the reason, the
 detail, the type and the date of the first refusal.
 
-`vote` returns the operator's latest vote on a date with `current_round` and
-`counts`. `counts` says whether the vote is of the date's current round and
-still valid by the tally's rule (its agent is a voting agent of the operator,
+`vote` returns the operator's latest vote in a round of a date (`--round`, 0
+or absent for the current one) with `current_round`, `round` (the round
+queried), `stale` (the round is the current one and the date is `STALE`),
+`reset` (the round was reset) and `counts`. `counts` says whether the vote is
+of the date's current round, which is neither stale nor reset, and still
+valid by the tally's rule (its agent is a voting agent of the operator,
 authorized no later than the vote, and an active node of the operator). It does
 not say that a tally will run: whether one will is the date's status, and
 only a `VOTING` date is tallied. For a date at or before its type's last
-finalized date, `vote` (when the operator's vote is gone) and `votes` (always)
-answer `NotFound` with "the votes on ... are pruned once it is finalized":
-the votes of a finalized date are pruned a few at a block, so what is left
-says nothing about who voted. A vote record does not carry an algorithm
+finalized date, `vote` (when the operator's vote is gone), `votes` and
+`vote-allowance` (always) answer `NotFound` with "the votes on ... are pruned
+once it is finalized": the votes and vote counters of a finalized date are
+pruned a few at a block, so what is left says nothing about who voted. A
+vote record does not carry an algorithm
 version: a vote's algorithm version is in its root's distribution summary, in
 the `VotedRoots` record.
 
@@ -1625,7 +1758,7 @@ RFC 3339 in UTC. An empty value means "none".
 | `distribution_approved` | distribution, `root`, `summary_root`, `rewards_root`, `reward_total`, `reward_count`, `root_totals`, `roots`, `top_roots`, `other_roots`, `trusted_members`, `trusted_voters`, `challenge_period_end_time`, `algorithm_version`, `allocation`, `reward_type_limits`, groups | A tally approves a root, with the limits it checked. |
 | `distribution_finalized` | distribution, `reward_count`, `reward_total`, `algorithm_version`, `allocation`, `reward_type_limits` | A date is finalized, with the limits it checked. |
 | `distribution_closed` | distribution, `reward_count` (`0`) | A date with no leaves is closed at finalization. |
-| `finalization_blocked` | distribution, `reason`, `reward_total`, `root`, `summary_root`, `rewards_root`, then `algorithm_version`, `allocation`, `reward_type_limits` or, if the limits could not be read, `limit_reason`, `limit_detail` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. `reason` lists `round_record`, `approved_root_mismatch`, `allocation_exceeded`, `limit_unavailable`. |
+| `finalization_blocked` | distribution, `reason`, `reward_total`, `root`, `summary_root`, `rewards_root`, then `algorithm_version`, `allocation`, `reward_type_limits` or, if the limits could not be read, `limit_reason`, `limit_detail`; then `scheduled_emission` (when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the schedule or another type's limits could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. `reason` lists `round_record`, `approved_root_mismatch`, `allocation_exceeded`, `limit_unavailable`, `scheduled_emission_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its scheduled emission; a sum that would not fit in 256 bits counts as over), `schedule_unavailable` and `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped). |
 | `record_mismatch` | distribution, `record`, `key`, `fields` | A tally finds a record not matching its key (`vote`, `voted_root`, `round`, `distribution`). Never expected. |
 
 *Groups* are `groups_valid`, `license_group`, `validator_group`,
@@ -1642,8 +1775,8 @@ is the approved root in the same form.
 |---|---|---|
 | `params_updated` | `signer`, then `parameter`, `old_value`, `new_value` for each changed parameter (full path, JSON values) | `MsgUpdateParams` |
 | `trusted_members_changed` | `added`, `removed` (comma-joined), `signer` (the authority or the holder of `trusted.add` or `trusted.remove`) | add or remove trusted members |
-| `algorithm_version_registered` / `_removed` | `version`, `effective_day`, `precision`, `format_version`, `signer` | register / remove |
-| `algorithm_version_updated` | as above, plus `previous_effective_day`, `previous_precision`, `previous_format_version` | update |
+| `algorithm_version_registered` / `_removed` | `version`, `effective_day`, `format_version`, `signer` | register / remove |
+| `algorithm_version_updated` | as above, plus `previous_effective_day`, `previous_format_version` | update |
 | `transfer_ownership` | `module`, `owner` | `MsgSetOwner`, `MsgTransferOwnership` |
 | `grant_access` | `module`, `grantee`, `actions`, `scopes` | `MsgGrantAccess` |
 | `revoke_access` | `module`, `grantee`, `actions`, `scopes` | `MsgRevokeAccess` |
@@ -1660,7 +1793,7 @@ is the approved root in the same form.
 | `distributions_paused` | `distribution_type`, `effective_day`, `previous_effective_day`, `signer`, `reason` | pause |
 | `distributions_resumed` | `distribution_type`, `effective_day`, `lifted`, `released_from`, `released_to`, `extend`, `held_until`, `times_moved`, `signer`, `reason` | resume |
 | `distribution_reset` | distribution, `root` (the ended round's approved root), `signer`, `reason` | reset |
-| `reward_claimed` | distribution, `index`, `recipient`, `reward_type`, `amount`, `denom`, `claimer` | `MsgClaim`, one per item |
+| `reward_claimed` | distribution, `index`, `recipient`, `reward_type`, `amount`, `denom`, `claimer` | `MsgClaim`, one per paid item; a skipped item emits none |
 | `distribution_closed` | distribution, `reward_count`, `leaves_claimed`, `amount_claimed` | `MsgClaim` that pays a date's last leaf |
 | `wallet_held` / `wallet_released` | `wallet`, `reason`, `signer` | hold / release, one per wallet |
 
@@ -1695,7 +1828,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1111 | `ErrAlgorithmVersionExists` | A new version is not above every existing one. |
 | 1112 | `ErrAlgorithmVersionNotFound` | A version does not exist. |
 | 1113 | `ErrInvalidEffectiveDay` | An effective date that has ended, out of order, or not covering a type's first date. |
-| 1114 | `ErrInvalidPrecision` | Precision above 18 or above `base_decimals`. |
+| 1114 | (retired) | Was `ErrInvalidPrecision`. Precision left the chain; the code is never reused. |
 | 1115 | `ErrWrongAlgorithmVersion` | A vote names a version not active for its date. |
 | 1116 | `ErrAlgorithmVersionInEffect` | Changing or removing a version whose effective date has ended. |
 | 1117 | `ErrNotLatestAlgorithmVersion` | Removing a version that is not the latest. |
@@ -1715,7 +1848,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1131 | `ErrNotVotingAgentOperator` | The voting agent belongs to another operator. |
 | 1132 | `ErrVotingAgentChangeLimit` | The operator's daily voting-agent changes are used up. |
 | 1133 | `ErrWrongRound` | A vote names another round. |
-| 1134 | `ErrDuplicateVote` | The operator's counting vote is already for this root. |
+| 1134 | `ErrDuplicateVote` | The operator's counting vote in this round is already for this root. |
 | 1135 | `ErrVoteLimitReached` | The agent's allowance for the round is used up. |
 | 1136 | `ErrInvalidImplementation` | A sent implementation's id is not 1 to 64 characters from `[a-z0-9._-]`, or is longer than `limits.max_implementation_id_bytes`. |
 | 1137 | `ErrInvalidSummaryProof` | The summary proof has the wrong shape or does not verify, or `summary_leaf_count` is 0. |
@@ -1750,7 +1883,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1166 | `ErrDistributionNotFinalized` | Claiming on a date not yet finalized. |
 | 1167 | `ErrDistributionClosed` | Claiming on a closed date. |
 | 1168 | `ErrIndexOutOfRange` | A leaf index at or above the reward count. |
-| 1169 | `ErrAlreadyClaimed` | The leaf is already paid. |
+| 1169 | (retired) | Was `ErrAlreadyClaimed`. An already claimed leaf is now skipped, not refused; the code is never reused. |
 | 1170 | `ErrInvalidAttributes` | Attributes not empty and not complete, not canonical, too many; an amount out of range. |
 | 1171 | `ErrInvalidProof` | A proof too long, with aunts not 32 bytes, or not verifying. |
 | 1172 | `ErrClaimRuleNotMet` | The license hold is not released, or the chain has no license module. |
@@ -1773,7 +1906,10 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1189 | `ErrMinterUnavailable` | The stored module account cannot mint, or, at genesis, the account at the module address is not the `distro` module account. |
 | 1190 | `ErrInvalidSnapshotCorrection` | `CorrectSnapshot` refused. |
 | 1191 | `ErrUnsupportedAlgorithmVersion` | The limit rules do not support the date's algorithm version (a vote or the `limits` query). |
-| 1192 | `ErrLimitUnavailable` | The limit rules failed, panicked or gave an answer the module cannot use (a vote or the `limits` query). |
+| 1192 | `ErrLimitUnavailable` | The limit rules failed, panicked or gave an answer the module cannot use: a vote or the `limits` query, or a claim that pays, whose schedule read (`ScheduledEmissionThrough`) failed. At finalization an unreadable schedule or limits blocks the date instead (`finalization_blocked`). |
+| 1193 | `ErrMintExceedsFinalized` | A claim would take `minted_total` past `finalized_total`. |
+| 1194 | `ErrMintExceedsSchedule` | A claim would take `minted_total` past the schedule's emission from the earliest type's first date through yesterday. |
+| 1195 | `ErrSupplyExceedsSchedule` | With `supply.check` on, a claim would take the reward coin's supply past `supply.base` plus the schedule's total through yesterday. |
 
 Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
 
@@ -1785,9 +1921,9 @@ Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
   "trusted_members": [],
   "grants": [],
   "emission_settings": {"base_decimals": 18, "supply_cap": null, "emitted_before": "0"},
-  "module_totals": {"minted_total": "0"},
+  "module_totals": {"minted_total": "0", "finalized_total": "0"},
   "type_states": [],
-  "algorithm_versions": [{"version": 1, "effective_day": 20794, "precision": 8, "format_version": 1}],
+  "algorithm_versions": [{"version": 1, "effective_day": 20794, "format_version": 1}],
   "snapshots": [],
   "distributions": [],
   "distribution_rounds": [],
@@ -1802,10 +1938,14 @@ Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
 
 Validation (`GenesisState.ValidateWithTypes`, which the module's genesis
 validation and `InitGenesis` use) checks every record on its own and against
-the others and the types in code: every vote has its voted root and is in its
-date's current round; every approved date has its tally and a round record
+the others and the types in code: every vote has its voted root and is in a
+round from 1 to its date's current one, at most one per operator and round;
+no vote or counter is left for a date up to its type's `votes_pruned_day`;
+every approved date has its tally and a round record
 whose root met the thresholds in force; claim chunks agree with
-`leaves_claimed`; `minted_total` is the sum of `amount_claimed`; each type's
+`leaves_claimed`; `minted_total` is the sum of `amount_claimed`,
+`finalized_total` the sum of `reward_total` over `FINALIZED` and `CLOSED`
+dates, and `minted_total` is at most `finalized_total`; each type's
 `closed_days_to_prune` counts its closed dates with chunks; the bonds of the
 `OPEN` and `UNDER_REVIEW` challenges add up to at most 2^256 − 1 in each
 denomination; every voted root's reward types are usable on its date under
@@ -1840,7 +1980,7 @@ are free.
 | 7 | `Snapshots` | day | `Snapshot` |
 | 8 | `Distributions` | (type, day) | `Distribution` |
 | 9 | `DistributionRounds` | (type, day, round) | `DistributionRound` |
-| 10 | `Votes` | (type, day, operator) | `Vote` |
+| 10 | `Votes` | (type, day, round, operator) | `Vote` |
 | 11 | `VotedRoots` | (type, day, round, root) | `VotedRoot` |
 | 12 | `RootTallies` | (type, day, round, root) | `RootTally` |
 | 13 | `TallyRecords` | (type, day, round) | `TallyRecord` |
@@ -1982,8 +2122,11 @@ one canonical form only:
 5. **Send** with enough gas. Measured on this app with a tree of 120 leaves:
    one item 148,535 gas, 50 items 343,767; each recipient adds about 1,060.
    Proofs are longer on larger trees. Use `--gas auto` or simulate.
-6. **Read the result.** One `reward_claimed` per item; `distribution_closed`
-   when a date's last leaf is paid.
+6. **Read the result.** The response lists the `claimed` and the `skipped`
+   items and `amount_claimed`. One `reward_claimed` per paid item;
+   `distribution_closed` when a date's last leaf is paid. If you never saw a
+   send confirmed, resend it: items already claimed are skipped, not paid
+   twice, and do not fail the message.
 
 Anyone may claim for anyone; each reward goes to the leaf's `recipient`, not
 the claimer. A claim may carry a memo; no other distro message may.
@@ -2007,10 +2150,13 @@ reward count is `InvalidArgument`.
 ### When a claim fails
 
 The whole message fails; nothing is paid. Fix or drop the item and resend.
+An item whose leaf someone already claimed does not fail the message: it is
+skipped and listed in the response's `skipped` (the recipient was paid
+earlier). A resend of a whole claim is therefore safe while its date is
+`FINALIZED`; once the date is `CLOSED`, it fails with `ErrDistributionClosed`.
 
 | Error | Meaning | What to do |
 |---|---|---|
-| `ErrAlreadyClaimed` (1169) | Someone already claimed the leaf. The recipient was paid. | Drop the item. Check `claim-status` before batching. |
 | `ErrDistributionClosed` (1167) | Every leaf of the date is paid. | Drop the date's items. |
 | `ErrDistributionNotFinalized` (1166) | The date is not finalized yet. | Wait for `distribution_finalized`. |
 | `ErrDistributionPaused` (1162) | The type is paused from on or before this date. | Wait for `distributions_resumed`; the `distribution` query shows `paused`. |
@@ -2020,6 +2166,8 @@ The whole message fails; nothing is paid. Fix or drop the item and resend.
 | `ErrInvalidAttributes` (1170) | Attributes not empty and not complete, or not canonical; or an amount out of range. | Send the reward type's fields in order and in canonical text. |
 | `ErrClaimExceedsTotal` (1173) | The date's paid amount would pass its committed total: the tree's leaves add up to more than it. | Report it; the date cannot close. |
 | `ErrSupplyCapExceeded` (1174) | The mint would pass the supply cap. | Report it. |
+| `ErrMintExceedsFinalized` (1193) / `ErrMintExceedsSchedule` (1194) / `ErrSupplyExceedsSchedule` (1195) | The mint would pass the finalized total, the schedule's emission to yesterday, or the supply the schedule allows. | Report it; the `totals` query shows the figures. |
+| `ErrLimitUnavailable` (1192) | The network's rules could not give the schedule. | Report it; `totals` shows `schedule_error`. |
 | `ErrInvalidAddress` (1104) | A recipient the bank module will not pay, or an address the leaf cannot encode. | The leaf cannot be paid. |
 | `ErrDuplicateClaim` (1188) | Two items name one leaf. | Remove the duplicate. |
 | `ErrTooManyClaims` (1175) | No items, or too many. | Split the batch. |
@@ -2050,26 +2198,30 @@ date ends.
 ### Rounds and resets
 
 A date's `round` starts at 0 when created and goes up by one each time it
-opens. Every distribution event carries the round. A vote from an earlier
-round stays in `Votes` (keyed by operator, not round) until the operator votes
-again or the date is finalized, but it no longer counts. `distribution_reset`
-carries the ended round and its approved root; the next
-`distribution_opened` carries the new round. Root tallies, tally records,
-voted roots and round records are kept for every round: query them with
-`--round`.
+opens. Every distribution event carries the round. Votes are kept per round
+(keyed by round and operator): a new round leaves the earlier rounds' votes
+as they were, and they stay until the date is finalized, but they no longer
+count. `distribution_reset` carries the ended round and its approved root and
+deletes nothing; the next `distribution_opened` carries the new round. Votes,
+root tallies, tally records, voted roots and round records can be queried
+for any round with `--round`; `vote` says whether a round is `stale` or
+`reset`.
 
 ### What is pruned
 
-- **Votes of finalized dates.** `votes` answers `NotFound` with "the votes
-  on ... are pruned once it is finalized" for any date at or before its
-  type's last finalized date, even while some of its votes are left; `vote`
-  gives the same answer once the operator's vote is gone. Keep vote history
-  from the `vote` events.
+- **Votes and vote counters of finalized dates, every round's.** `votes` and
+  `vote-allowance` answer `NotFound` with "the votes on ... are pruned once
+  it is finalized" for any date at or before its type's last finalized date,
+  even while some of its votes are left; `vote` gives the same answer once
+  the operator's vote is gone. Keep vote history from the `vote` events.
 - **Claim chunks of closed dates.** `claim-status` still answers every leaf
   of a closed date as claimed.
 
-Voted roots, root tallies, tally records, vote counters and round records
-are never pruned. Pruning emits no event, and runs a little each block.
+Nothing is pruned when a date goes stale, is reset or reopens. Voted roots,
+root tallies, tally records and round records are never pruned. Pruning
+emits no event, and runs a little each block, at most
+`performance.max_prune_per_block` (default 500) records: votes first, then
+counters, in key order, then claim chunks.
 
 ### Other notes
 
@@ -2110,7 +2262,7 @@ are never pruned. Pruning emits no event, and runs a little each block.
 - **The address rule** narrows the tree format: a 32-byte address starting
   with twelve zero bytes cannot appear in a leaf.
 - **Chunk pruning waits behind vote pruning** when the budget is spent on
-  votes.
+  votes and vote counters.
 - **Each wallet event repeats the reason**: up to about 51 kB of events per
   hold message at the defaults.
 - **A blocked date** keeps its approval when made stale, so an export of it
@@ -2150,6 +2302,9 @@ The module's first release is `x/distro/v0.4.3-alpha.1`, a pre-release. Its
 the repository is tagged at the same version with its own prefix, such as
 `x/license/v0.4.3-alpha.1` and `feeexempt/v0.4.3-alpha.1`, and each module's
 `go.mod` requires the others at that version.
+
+State written by `v0.4.3-alpha.1` is not readable by this code: there is no
+migration, and `ConsensusVersion` is unchanged.
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the types, the limit rules, the fee-exempt figures, the tree format

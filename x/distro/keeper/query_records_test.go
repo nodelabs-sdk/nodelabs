@@ -59,7 +59,7 @@ func TestRecordQueries(t *testing.T) {
 
 	av, err := q.AlgorithmVersion(f.Ctx, &types.QueryAlgorithmVersionRequest{Version: 1})
 	require.NoError(t, err)
-	require.Equal(t, uint32(8), av.AlgorithmVersion.Precision)
+	require.Equal(t, uint32(1), av.AlgorithmVersion.FormatVersion)
 	_, err = q.AlgorithmVersion(f.Ctx, &types.QueryAlgorithmVersionRequest{Version: 2})
 	requireRegistered(t, err, types.ErrAlgorithmVersionNotFound)
 	avs, err := q.AlgorithmVersions(f.Ctx, &types.QueryAlgorithmVersionsRequest{})
@@ -115,24 +115,44 @@ func TestRecordQueries(t *testing.T) {
 	require.Equal(t, 2, count(&types.QueryDistributionsRequest{FromDay: "2026-11-16"}))
 	require.Equal(t, 1, count(&types.QueryDistributionsRequest{DistributionType: "network", Status: types.StatusVoting, ToDay: "2026-11-15"}))
 
-	vd, err := q.VotingDistributions(f.Ctx, &types.QueryVotingDistributionsRequest{})
+	ud, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{})
 	require.NoError(t, err)
-	require.Len(t, vd.Distributions, 5)
-	vd, err = q.VotingDistributions(f.Ctx, &types.QueryVotingDistributionsRequest{DistributionType: "network"})
+	n := 0
+	for _, ut := range ud.Types {
+		n += len(ut.Distributions)
+	}
+	require.Equal(t, 6, n, "every date not finalized, whatever its status")
+	ud, err = q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network"})
 	require.NoError(t, err)
-	require.Len(t, vd.Distributions, 2)
-	require.Equal(t, "2026-11-15", types.DateFromDay(vd.Distributions[0].Distribution.Day))
-	require.Equal(t, int64(11), vd.Distributions[0].SnapshotHeight)
+	require.Len(t, ud.Types, 1)
+	nd := ud.Types[0].Distributions
+	require.Len(t, nd, 3)
+	var votingDay uint32
+	for _, u := range nd {
+		if u.Status == types.StatusVoting {
+			votingDay = u.Day
+			break
+		}
+	}
+	require.Equal(t, "2026-11-15", types.DateFromDay(votingDay))
+	require.Equal(t, int64(11), nd[1].SnapshotHeight)
+	for _, u := range nd {
+		if u.Status != types.StatusApproved {
+			require.Empty(t, u.ApprovedRoot, "only an approved date carries its approved root")
+		}
+	}
 	// Paged one at a time.
-	page, err := q.VotingDistributions(f.Ctx, &types.QueryVotingDistributionsRequest{DistributionType: "network",
+	page, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network",
 		Pagination: &query.PageRequest{Limit: 1}})
 	require.NoError(t, err)
-	require.Len(t, page.Distributions, 1)
-	page, err = q.VotingDistributions(f.Ctx, &types.QueryVotingDistributionsRequest{DistributionType: "network",
-		Pagination: &query.PageRequest{Limit: 1, Key: page.Pagination.NextKey}})
-	require.NoError(t, err)
-	require.Len(t, page.Distributions, 1)
-	require.Equal(t, "2026-11-16", types.DateFromDay(page.Distributions[0].Distribution.Day))
+	require.Len(t, page.Types[0].Distributions, 1)
+	for i := 1; i < 3; i++ {
+		page, err = q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network",
+			Pagination: &query.PageRequest{Limit: 1, Key: page.Pagination.NextKey}})
+		require.NoError(t, err)
+		require.Len(t, page.Types[0].Distributions, 1)
+		require.Equal(t, nd[i].Day, page.Types[0].Distributions[0].Day)
+	}
 	require.Empty(t, page.Pagination.NextKey)
 
 	// Every handler that reads its request refuses a nil one.
@@ -149,11 +169,11 @@ func TestRecordQueries(t *testing.T) {
 			_, err := q.SupportedAlgorithmVersions(f.Ctx, nil)
 			return err
 		},
-		"Snapshot":            func() error { _, err := q.Snapshot(f.Ctx, nil); return err },
-		"Snapshots":           func() error { _, err := q.Snapshots(f.Ctx, nil); return err },
-		"Distribution":        func() error { _, err := q.Distribution(f.Ctx, nil); return err },
-		"Distributions":       func() error { _, err := q.Distributions(f.Ctx, nil); return err },
-		"VotingDistributions": func() error { _, err := q.VotingDistributions(f.Ctx, nil); return err },
+		"Snapshot":                 func() error { _, err := q.Snapshot(f.Ctx, nil); return err },
+		"Snapshots":                func() error { _, err := q.Snapshots(f.Ctx, nil); return err },
+		"Distribution":             func() error { _, err := q.Distribution(f.Ctx, nil); return err },
+		"Distributions":            func() error { _, err := q.Distributions(f.Ctx, nil); return err },
+		"UnfinalizedDistributions": func() error { _, err := q.UnfinalizedDistributions(f.Ctx, nil); return err },
 	} {
 		require.Equal(t, codes.InvalidArgument, status.Code(call()), name)
 	}

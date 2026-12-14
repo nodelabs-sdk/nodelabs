@@ -387,7 +387,7 @@ func TestPruneCapAcrossTypes(t *testing.T) {
 	put := func(typ string, n int) {
 		for i := 0; i < n; i++ {
 			op := sample.AccAddress()
-			require.NoError(t, lc.Keeper.Votes.Set(lc.Ctx, collections.Join3(typ, d, op),
+			require.NoError(t, lc.Keeper.Votes.Set(lc.Ctx, collections.Join4(typ, d, uint32(1), op),
 				types.Vote{DistributionType: typ, Day: d, Operator: op, Round: 1}))
 		}
 	}
@@ -395,7 +395,7 @@ func TestPruneCapAcrossTypes(t *testing.T) {
 	put("b", 3)
 	require.NoError(t, keeper.PruneVotesForTest(lc.Ctx, lc.Keeper, states))
 	left := map[string]int{}
-	require.NoError(t, lc.Keeper.Votes.Walk(lc.Ctx, nil, func(k collections.Triple[string, uint32, string], _ types.Vote) (bool, error) {
+	require.NoError(t, lc.Keeper.Votes.Walk(lc.Ctx, nil, func(k collections.Quad[string, uint32, uint32, string], _ types.Vote) (bool, error) {
 		left[k.K1()]++
 		return false, nil
 	}))

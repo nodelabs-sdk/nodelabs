@@ -27,6 +27,8 @@ type Bank struct {
 	Minted    sdk.Coins
 	MintCalls int
 	Sends     int
+	// ExtraSupply is added to the summed balances by GetSupply.
+	ExtraSupply sdk.Coins
 	// accounts is what BurnCoins reads a module's permissions from, as the
 	// SDK's bank keeper reads its account keeper. NewAccounts sets it.
 	accounts *Accounts
@@ -156,6 +158,16 @@ func (b *Bank) GetAllBalances(_ context.Context, addr sdk.AccAddress) sdk.Coins 
 
 // BlockedAddr implements types.BankKeeper.
 func (b *Bank) BlockedAddr(addr sdk.AccAddress) bool { return b.Blocked[addr.String()] }
+
+// GetSupply implements types.BankKeeper: every balance of the denomination,
+// summed, plus ExtraSupply, which a test sets for coins held elsewhere.
+func (b *Bank) GetSupply(_ context.Context, denom string) sdk.Coin {
+	total := b.ExtraSupply.AmountOf(denom)
+	for _, bal := range b.Balances {
+		total = total.Add(bal.AmountOf(denom))
+	}
+	return sdk.NewCoin(denom, total)
+}
 
 // Accounts gives module account permissions, the app's map: by default the
 // distro module's are Minter and Burner, as in the app. Stored is the

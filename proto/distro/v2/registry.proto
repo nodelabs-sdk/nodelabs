@@ -107,12 +107,14 @@ message DistributionTypeState {
   // per type, however many dates are finalized. Added by this plan; the
   // design's record has no such field.
   uint32 start_day = 4;
-  // votes_pruned_day is the last date whose votes the block step's pruning
-  // has removed (Technical reference 8.6): no date from start_day to it has a
-  // vote record. It starts at start_day - 1, never passes
-  // last_finalized_day, and moves forward as pruning catches up with
-  // finalization, so a block with nothing to prune reads nothing more than
-  // this record. Added by this plan; the design's record has no such field.
+  // votes_pruned_day is the last date whose votes and vote counters, of
+  // every round, the block step's pruning has removed (Technical reference
+  // 8.6, D-169): no date from start_day to it has a vote or a vote counter.
+  // It starts at start_day - 1, never passes last_finalized_day, and moves
+  // forward as pruning catches up with finalization, so a block with nothing
+  // to prune reads nothing more than this record. Nothing is pruned before a
+  // date is finalized. Added by this plan; the design's record has no such
+  // field.
   uint32 votes_pruned_day = 5;
   // closed_days_to_prune counts the type's CLOSED dates that still have claim
   // chunks: the dates in the module's prune queue for the type. A claim that
@@ -141,7 +143,8 @@ message DistributionTypePause {
   string reason = 5;
 }
 
-// AlgorithmVersion is a registered algorithm version (D-82, D-83, D-147).
+// AlgorithmVersion is a registered algorithm version (D-82, D-83, D-147,
+// D-170): a number, an effective date and a tree format version.
 // Key version. Version N applies to the dates from its effective_day until
 // the next version's. It has no status. It can be updated or removed only
 // before it takes effect: while its effective_day is on or after the date of
@@ -152,9 +155,11 @@ message AlgorithmVersion {
   uint32 version = 1;
   // effective_day is the first Unix day the version applies to.
   uint32 effective_day = 2;
-  // precision is p, the decimals amounts are truncated to: 0-18 and at most
-  // base_decimals.
-  uint32 precision = 3;
+  // 3 held precision. The precision an algorithm truncates to is part of
+  // the algorithm, in the network's code, and may change by date: the
+  // module never records or checks it (D-170).
+  reserved 3;
+  reserved "precision";
   // format_version is the tree format version the version's trees use
   // (Tree format, Versions; D-147), at least 1. The running code need not
   // support it yet: until an upgrade adds it, votes and claims for the

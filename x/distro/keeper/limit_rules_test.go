@@ -21,7 +21,7 @@ func decimalsGenesis(t *testing.T, f *keepertest.Fixture, stored, precision uint
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = stored
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: precision, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
 	if withType {
 		f.SetTypes(tscType(t, "network"))
 	}
@@ -133,6 +133,15 @@ func (r *misbehavingRules) Allocation(context.Context, string, uint32, types.Alg
 	return a, err
 }
 
+// ScheduledEmission is a schedule far above any allocation: 10^30 a day.
+func (r *misbehavingRules) ScheduledEmission(context.Context, uint32) (math.Int, error) {
+	return math.NewIntWithDecimal(1, 30), nil
+}
+
+func (r *misbehavingRules) ScheduledEmissionThrough(_ context.Context, day uint32) (math.Int, error) {
+	return math.NewIntWithDecimal(1, 30).MulRaw(int64(day) + 1), nil
+}
+
 func (r *misbehavingRules) RewardTypeLimits(context.Context, string, uint32, types.AlgorithmVersion) ([]types.RewardTypeLimit, error) {
 	if r.bad == nil {
 		return nil, nil
@@ -154,10 +163,7 @@ func TestMisbehavingLimitRules(t *testing.T) {
 	for name, bad := range map[string]func() (math.Int, []types.RewardTypeLimit, error){
 		"negative allocation": func() (math.Int, []types.RewardTypeLimit, error) { return math.NewInt(-1), nil, nil },
 		"nil allocation":      func() (math.Int, []types.RewardTypeLimit, error) { return math.Int{}, nil, nil },
-		"untruncated allocation": func() (math.Int, []types.RewardTypeLimit, error) {
-			return good.AddRaw(1), nil, nil
-		},
-		"allocation error": func() (math.Int, []types.RewardTypeLimit, error) { return math.Int{}, nil, errors.New("no figure") },
+		"allocation error":    func() (math.Int, []types.RewardTypeLimit, error) { return math.Int{}, nil, errors.New("no figure") },
 		"share over 1": func() (math.Int, []types.RewardTypeLimit, error) {
 			return good, []types.RewardTypeLimit{limit("a", math.LegacyMustNewDecFromStr("1.5"), "network.a")}, nil
 		},
@@ -200,7 +206,7 @@ func TestMisbehavingLimitRules(t *testing.T) {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
 		gs.EmissionSettings.BaseDecimals = 18
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, Precision: 8, EffectiveDay: day(t, "2026-11-01"), FormatVersion: 1}}
+		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-11-01"), FormatVersion: 1}}
 		requireRegistered(t, f.Keeper.InitGenesis(f.Ctx, gs), types.ErrInvalidTypeConfig)
 
 		// A restart that adds the types logs it, and the block runs.

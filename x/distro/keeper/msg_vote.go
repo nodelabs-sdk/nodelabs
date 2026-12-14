@@ -16,9 +16,11 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// Votes (D-14 to D-21). A vote is sent by a voting agent and counts for the
-// agent's operator: one vote per operator per distribution, which the next
-// replaces (D-15). Nothing about the operator's weight is read or stored, so
+// Votes (D-14 to D-21, D-168). A vote is sent by a voting agent and counts
+// for the agent's operator: one vote per operator per round of a
+// distribution, which the operator's next vote in the round replaces
+// (D-15). A new round's votes are new records: earlier rounds' votes stay
+// until the distribution is finalized (D-168, D-169). Nothing about the operator's weight is read or stored, so
 // a vote costs the same gas whatever the operator holds (D-6).
 //
 // The checks run in two places. A zero-fee vote's admission (AdmitFeeExempt)
@@ -29,12 +31,13 @@ import (
 // a paid one may carry several, each counted (P-15).
 
 // voteTarget is what checkVote found: the agent's voting-agent record, the
-// distribution and its key, and the operator's current vote, if any.
+// distribution, the vote's key, and the operator's vote in this round, if
+// any.
 type voteTarget struct {
 	day     uint32
 	agent   types.VotingAgent
 	dist    types.Distribution
-	key     collections.Triple[string, uint32, string]
+	key     collections.Quad[string, uint32, uint32, string]
 	prev    types.Vote
 	hasPrev bool
 }
@@ -50,9 +53,10 @@ type voteTarget struct {
 //  2. the distribution exists and is VOTING (WAITING or STALE:
 //     ErrDistributionNotVoting; APPROVED or later: ErrDistributionApproved);
 //  3. the vote names the current round (ErrWrongRound);
-//  4. it is not the operator's current vote again, same round and root,
+//  4. it is not the same root as the operator's vote in this round,
 //     whichever of its agents sent it, while that vote still counts
-//     (ErrDuplicateVote). A standing vote that no longer counts at a tally
+//     (ErrDuplicateVote); it uses no allowance, since admission and the
+//     handler both count the allowance only after this. A standing vote that no longer counts at a tally
 //     (P-20: its agent was revoked, even if authorized again in a later
 //     block, or is no longer an active node) is replaced by a vote for the
 //     same root.
@@ -108,12 +112,12 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 		return t, types.ErrWrongRound.Wrapf("%s %s is in round %d, not %d", msg.DistributionType, msg.Day, t.dist.Round, msg.Round)
 	}
 
-	t.key = collections.Join3(msg.DistributionType, day, t.agent.Operator)
+	t.key = collections.Join4(msg.DistributionType, day, msg.Round, t.agent.Operator)
 	t.prev, err = k.Votes.Get(ctx, t.key)
 	switch {
 	case err == nil:
 		t.hasPrev = true
-		if t.prev.Round == msg.Round && bytes.Equal(t.prev.Root, msg.Root) {
+		if bytes.Equal(t.prev.Root, msg.Root) {
 			standing, err := k.standingVoteCounts(ctx, t)
 			if err != nil {
 				return t, err
@@ -192,7 +196,8 @@ func (k Keeper) useVoteAllowance(ctx context.Context, msg *types.MsgVote, t vote
 //
 // A vote whose snapshot height differs from the recorded one is recorded,
 // with EventSnapshotHeightMismatch; its root can never be approved (D-5).
-// The vote replaces the operator's earlier one, and the root's summary, as
+// The vote replaces the operator's earlier one in the round, leaving its
+// votes in earlier rounds in place (D-168), and the root's summary, as
 // the vote sent it, is stored by the first vote for it in the round. A vote
 // that sent no implementation is stored with an empty one. No weight is read and no
 // tally changes (D-6, D-15).
@@ -286,10 +291,10 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 		}
 	}
 
-	// previous_root is the operator's standing vote in this round. A vote
-	// left from a round a reset ended is not one: the event reports none.
+	// previous_root is the operator's earlier vote in this round. Its votes
+	// in earlier rounds are other records: the event reports none.
 	var prevRoot string
-	if t.hasPrev && t.prev.Round == msg.Round {
+	if t.hasPrev {
 		prevRoot = hex.EncodeToString(t.prev.Root)
 	}
 	common := []sdk.Attribute{

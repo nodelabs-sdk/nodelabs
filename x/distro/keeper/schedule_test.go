@@ -1,0 +1,250 @@
+package keeper_test
+
+import (
+	"context"
+	"errors"
+	"math/big"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"cosmossdk.io/math"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// Claims are idempotent (D-162). A message mixing a claimed and an
+// unclaimed item pays the unclaimed one, lists both, and emits one event; a
+// resend of a message whose every item is claimed succeeds, pays nothing,
+// mints nothing and writes nothing.
+func TestClaimSkipsClaimedItems(t *testing.T) {
+	rc := newRulesChain(t) // Nov 15's leaf 11 is claimed
+	minted, sends := rc.Bank.Minted, rc.Bank.Sends
+	totals0, err := rc.Keeper.GetModuleTotals(rc.Ctx)
+	require.NoError(t, err)
+
+	ctx := rc.tx(t, "2026-11-25T01:00:00Z")
+	res, err := rc.ms.Claim(ctx, claimOf(sample.AccAddress(), rc.tr15.item(11), rc.tr15.item(10)))
+	require.NoError(t, err)
+	require.Equal(t, []types.ClaimedItem{{DistributionType: "network", Day: "2026-11-15", Index: 10}}, res.Claimed)
+	require.Equal(t, []types.ClaimedItem{{DistributionType: "network", Day: "2026-11-15", Index: 11}}, res.Skipped)
+	require.Equal(t, sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(1010)), res.AmountClaimed)
+	require.Len(t, eventsOf(ctx, types.EventTypeRewardClaimed), 1, "no event for the skipped item")
+	require.Equal(t, "10", attr(t, eventsOf(ctx, types.EventTypeRewardClaimed)[0], types.AttributeKeyIndex))
+	require.Equal(t, minted.Add(sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(1010))), rc.Bank.Minted)
+	require.Equal(t, sends+1, rc.Bank.Sends)
+	d := rc.dist(t, "2026-11-15")
+	require.Equal(t, uint64(2), d.LeavesClaimed)
+	totals1, err := rc.Keeper.GetModuleTotals(rc.Ctx)
+	require.NoError(t, err)
+	require.Equal(t, totals0.MintedTotal.AddRaw(1010), totals1.MintedTotal)
+
+	// The same message again: both skipped. Nothing is written, minted or
+	// sent, and no event is emitted.
+	minted, sends = rc.Bank.Minted, rc.Bank.Sends
+	ctx = rc.tx(t, "2026-11-25T02:00:00Z")
+	writes := storeOps(t, rc.Fixture, func() {
+		res, err = rc.ms.Claim(ctx, claimOf(sample.AccAddress(), rc.tr15.item(11), rc.tr15.item(10)))
+	})
+	require.NoError(t, err)
+	require.Empty(t, res.Claimed)
+	require.Len(t, res.Skipped, 2)
+	require.True(t, res.AmountClaimed.Amount.IsZero())
+	require.Equal(t, rc.Config.RewardDenom, res.AmountClaimed.Denom)
+	require.Empty(t, writes, "no chunk, distribution or total is written")
+	require.Empty(t, ctx.EventManager().Events())
+	require.Equal(t, minted, rc.Bank.Minted)
+	require.Equal(t, sends, rc.Bank.Sends)
+
+	// An all-skipped message is not checked against the schedule: it mints
+	// nothing, so even an unreadable schedule does not fail it.
+	rc.Rules.BeforeSchedule = func(context.Context, uint32, bool) error { return errors.New("no schedule") }
+	_, err = rc.claim(t, "2026-11-25T03:00:00Z", claimOf(sample.AccAddress(), rc.tr15.item(11)))
+	require.NoError(t, err)
+	_, err = rc.claim(t, "2026-11-25T03:00:00Z", claimOf(sample.AccAddress(), rc.tr15.item(9)))
+	require.ErrorIs(t, err, types.ErrLimitUnavailable, "a paying claim reads the schedule")
+	rc.Rules.BeforeSchedule = nil
+	rc.roundTrip(t)
+}
+
+// The Totals query reports the module's totals and the limits a claim
+// checks them against (D-164, D-166).
+func TestTotalsQuery(t *testing.T) {
+	rc := newRulesChain(t)
+	q := queryServer(rc.Fixture)
+	res, err := q.Totals(rc.Ctx, &types.QueryTotalsRequest{})
+	require.NoError(t, err)
+	totals, err := rc.Keeper.GetModuleTotals(rc.Ctx)
+	require.NoError(t, err)
+	require.Equal(t, totals.MintedTotal, res.MintedTotal)
+	require.Equal(t, totals.FinalizedTotal, res.FinalizedTotal)
+	require.True(t, res.FinalizedTotal.GTE(res.MintedTotal))
+	require.Positive(t, res.MintedTotal.Int64(), "leaf 11 was paid")
+	require.Equal(t, "2026-11-14", res.StartDay)
+	require.Equal(t, types.DateFromDay(uint32(types.DayOf(rc.Ctx.BlockTime())-1)), res.ThroughDay)
+	require.NotNil(t, res.ScheduledEmission)
+	require.True(t, res.ScheduledEmission.IsPositive())
+	require.False(t, res.SupplyCheck)
+	require.Nil(t, res.Supply)
+	require.Nil(t, res.SupplyLimit)
+	require.Empty(t, res.ScheduleError)
+
+	// With supply.check on, the supply and its limit; with the schedule
+	// unreadable, the error and no amounts.
+	rc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Check: true, Base: math.NewInt(5)} })
+	q = queryServer(rc.Fixture)
+	res, err = q.Totals(rc.Ctx, &types.QueryTotalsRequest{})
+	require.NoError(t, err)
+	require.True(t, res.SupplyCheck)
+	require.NotNil(t, res.Supply)
+	require.NotNil(t, res.SupplyLimit)
+	through, err := rc.Rules.ScheduledEmissionThrough(rc.Ctx, day(t, res.ThroughDay))
+	require.NoError(t, err)
+	require.Equal(t, through.AddRaw(5), *res.SupplyLimit)
+	rc.Rules.BeforeSchedule = func(context.Context, uint32, bool) error { return errors.New("no schedule") }
+	res, err = q.Totals(rc.Ctx, &types.QueryTotalsRequest{})
+	require.NoError(t, err)
+	require.Contains(t, res.ScheduleError, "no schedule")
+	require.Nil(t, res.ScheduledEmission)
+	require.Nil(t, res.SupplyLimit)
+	rc.Rules.BeforeSchedule = nil
+
+	// supply.base plus the schedule's total past 2^256 - 1 leaves the
+	// limit unset rather than panicking: no supply can pass it.
+	maxAmount := math.NewIntFromBigInt(new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1)))
+	rc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Check: true, Base: maxAmount} })
+	q = queryServer(rc.Fixture)
+	res, err = q.Totals(rc.Ctx, &types.QueryTotalsRequest{})
+	require.NoError(t, err)
+	require.NotNil(t, res.ScheduledEmission)
+	require.NotNil(t, res.Supply)
+	require.Nil(t, res.SupplyLimit)
+	require.Empty(t, res.ScheduleError)
+}
+
+// At finalization a date's types are checked together against the date's
+// scheduled emission (D-165): the allocations of every type with a
+// distribution that day, and the reward totals of the approved, finalized
+// and closed ones. A failure, or a schedule that cannot be read, leaves the
+// date APPROVED with one EventFinalizationBlocked; once it clears, the date
+// finalizes with no reset and its reward_total is added to the finalized
+// total. Sums that would not fit in 256 bits block the date and never panic:
+// two allocations that each fit but together pass 2^256 - 1 are over the
+// schedule, and a finalized total that would pass 2^256 - 1 is
+// finalized_total_overflow.
+func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
+	maxUint256 := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
+	half := math.NewIntFromBigInt(new(big.Int).Lsh(big.NewInt(1), 255))
+	scheduled := func(lc *liveChain, date string) math.Int {
+		s, err := lc.Rules.ScheduledEmission(lc.Ctx, day(t, date))
+		require.NoError(t, err)
+		return s
+	}
+	for name, c := range map[string]struct {
+		block  func(lc *liveChain) func()
+		reason string
+		read   bool        // the scheduled emission was read
+		attrs  [][2]string // further attributes the event carries
+	}{
+		"allocations together past 2^256 - 1": {func(lc *liveChain) func() {
+			inner := *lc.Rules
+			lc.Rules.Override = &allocationRules{LimitRules: &inner, allocation: half}
+			return func() { lc.Rules.Override = nil }
+		}, types.BlockedScheduledEmissionExceeded, true, [][2]string{
+			{types.AttributeKeyAllocationsTotal, new(big.Int).Lsh(big.NewInt(1), 256).String()},
+		}},
+		"finalized total past 2^256 - 1": {func(lc *liveChain) func() {
+			totals, err := lc.Keeper.GetModuleTotals(lc.Ctx)
+			require.NoError(t, err)
+			saved := totals
+			totals.FinalizedTotal = math.NewIntFromBigInt(maxUint256)
+			require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, totals))
+			return func() { require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, saved)) }
+		}, types.BlockedFinalizedTotalOverflow, true, [][2]string{
+			{types.AttributeKeyFinalizedTotal, maxUint256.String()},
+		}},
+		"allocations over the schedule": {func(lc *liveChain) func() {
+			saved := lc.Rules.Emission
+			lc.Rules.Emission.CycleAmount = saved.CycleAmount.QuoRaw(10)
+			return func() { lc.Rules.Emission = saved }
+		}, types.BlockedScheduledEmissionExceeded, true, nil},
+		"approved totals over the schedule": {func(lc *liveChain) func() {
+			d := distributionOf(t, lc.Fixture, "staking", "2026-11-14")
+			saved := d
+			d.Status = types.StatusApproved
+			d.Summary.RewardTotal = scheduled(lc, "2026-11-14")
+			setDistribution(t, lc.Fixture, d)
+			return func() { setDistribution(t, lc.Fixture, saved) }
+		}, types.BlockedScheduledEmissionExceeded, true, nil},
+		"schedule unreadable": {func(lc *liveChain) func() {
+			lc.Rules.BeforeSchedule = func(context.Context, uint32, bool) error { return errors.New("no schedule") }
+			return func() { lc.Rules.BeforeSchedule = nil }
+		}, types.BlockedScheduleUnavailable, false, nil},
+		"schedule panics": {func(lc *liveChain) func() {
+			lc.Rules.BeforeSchedule = func(context.Context, uint32, bool) error { panic("schedule") }
+			return func() { lc.Rules.BeforeSchedule = nil }
+		}, types.BlockedScheduleUnavailable, false, nil},
+		"another type's limits unreadable": {func(lc *liveChain) func() {
+			lc.Rules.Before = func(_ context.Context, id string, _ uint32, _ types.AlgorithmVersion) error {
+				if id == "staking" {
+					return errors.New("no staking limits")
+				}
+				return nil
+			}
+			return func() { lc.Rules.Before = nil }
+		}, types.BlockedScheduleUnavailable, true, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lc := limitChain(t, 10)
+			lc.run(t, at(t, "2026-11-15T00:00:02Z"), at(t, "2026-11-18T02:00:00Z"), time.Hour, nil)
+			require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
+			restore := c.block(lc)
+			blocked := lc.runCollect(t, "2026-11-18T02:00:02Z", "2026-11-21T05:00:02Z", types.EventTypeFinalizationBlocked, "2026-11-14")
+			require.Len(t, blocked, 1, "reported once")
+			require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
+			require.Contains(t, strings.Split(attr(t, blocked[0], types.AttributeKeyReason), ","), c.reason)
+			_, hasScheduled := blocked[0].GetAttribute(types.AttributeKeyScheduledEmission)
+			require.Equal(t, c.read, hasScheduled)
+			_, hasApproved := blocked[0].GetAttribute(types.AttributeKeyApprovedTotal)
+			require.True(t, hasApproved)
+			if c.reason == types.BlockedScheduleUnavailable {
+				_, hasReason := blocked[0].GetAttribute(types.AttributeKeyScheduleReason)
+				require.True(t, hasReason)
+			}
+			for _, a := range c.attrs {
+				require.Equal(t, a[1], attr(t, blocked[0], a[0]), a[0])
+			}
+
+			restore()
+			before, err := lc.Keeper.GetModuleTotals(lc.Ctx)
+			require.NoError(t, err)
+			ctx := lc.blockAtString(t, "2026-11-21T06:00:02Z")
+			require.Len(t, eventsFor(t, ctx, types.EventTypeDistributionFinalized, "2026-11-14"), 1)
+			d := lc.dist(t, "2026-11-14")
+			require.Equal(t, types.StatusFinalized, d.Status)
+			require.Equal(t, uint32(1), d.Round, "no reset")
+			after, err := lc.Keeper.GetModuleTotals(lc.Ctx)
+			require.NoError(t, err)
+			require.True(t, after.FinalizedTotal.GTE(before.FinalizedTotal.Add(d.Summary.RewardTotal)))
+			lc.roundTrip(t)
+		})
+	}
+}
+
+// allocationRules answers every type's allocation with allocation and
+// everything else from LimitRules.
+type allocationRules struct {
+	types.LimitRules
+	allocation math.Int
+}
+
+func (r *allocationRules) Allocation(context.Context, string, uint32, types.AlgorithmVersion) (math.Int, error) {
+	return r.allocation, nil
+}
+
+var _ types.LimitRules = (*allocationRules)(nil)

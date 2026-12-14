@@ -27,4 +27,6 @@ var (
 	ErrInvalidReleaseHeight = errors.Register(ModuleName, 1127, "invalid block height for a hold release")
 	ErrLicenseAlreadyHeld   = errors.Register(ModuleName, 1128, "license is already held")
 	ErrModuleAccountAddress = errors.Register(ModuleName, 1129, "address is a module account's address")
+	ErrInvalidHoldDays      = errors.Register(ModuleName, 1130, "invalid hold_days")
+	ErrHoldNotReleasable    = errors.Register(ModuleName, 1131, "license hold cannot be released before its hold date")
 )

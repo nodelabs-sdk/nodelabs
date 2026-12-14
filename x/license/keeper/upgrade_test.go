@@ -192,7 +192,6 @@ func TestHoldExistingLicenseRefusals(t *testing.T) {
 		{"held at issue", heldAtIssue[0], holdDay1 - 1, types.ErrLicenseAlreadyHeld},
 		{"day 0", ids[3], 0, types.ErrInvalidHoldDate},
 		{"after MaxHoldDay", ids[3], types.MaxHoldDay + 1, types.ErrInvalidHoldDate},
-		{"after the block's day", ids[3], holdDay1 + 1, types.ErrInvalidHoldDate},
 		{"hold already released", ids[3], holdDay1 - 9, types.ErrHoldAlreadyReleased},
 	} {
 		t.Run(c.name, func(t *testing.T) {

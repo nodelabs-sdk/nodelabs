@@ -9,9 +9,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
 
-	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -165,16 +165,14 @@ func TestIdleBlockReads(t *testing.T) {
 	require.Equal(t, staleReads[0], staleReads[2], "dates after a stale one cost no read")
 }
 
-// The VotingDistributions query reads only the dates after each type's
-// last_finalized_day: a finalized or closed date is never VOTING. Its
-// answers are those of the filtered scan of every date it replaced, for any
-// page request: results, next_key, total and errors, by offset and by key,
-// in both directions, for one type, for all and for an unknown one. The
-// SDK's offset counts store entries, not results, and the query keeps that.
-func TestVotingDistributionsReadsNoFinalizedDate(t *testing.T) {
+// The UnfinalizedDistributions query reads only the dates after each
+// type's last_finalized_day, and lists every one of them, whatever its
+// status, with its type's last_finalized_day and pause. Paged by key, the
+// pages join to the whole list, and count_total counts it; offset and
+// reverse are refused.
+func TestUnfinalizedDistributionsReadsNoFinalizedDate(t *testing.T) {
 	f, _ := idleChain(t, 30, 6, nil)
 	first := day(t, "2027-11-10") - 6
-	// Unfinalized dates that are not VOTING, so the filter matters.
 	d := distributionOf(t, f, "network", types.DateFromDay(first+1))
 	d.Status = types.StatusApproved
 	setDistribution(t, f, d)
@@ -183,79 +181,85 @@ func TestVotingDistributionsReadsNoFinalizedDate(t *testing.T) {
 	setDistribution(t, f, d)
 	q := queryServer(f)
 
-	var res *types.QueryVotingDistributionsResponse
+	var res *types.QueryUnfinalizedDistributionsResponse
 	r := storeReads(t, f, func() {
 		var err error
-		res, err = q.VotingDistributions(f.Ctx, &types.QueryVotingDistributionsRequest{})
+		res, err = q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{})
 		require.NoError(t, err)
 	})
-	require.Len(t, res.Distributions, 10)
 	require.Equal(t, 12, r.DistributionsIterated, "the 6 unfinalized dates of each type, and no finalized one")
-	full := storeReads(t, f, func() {
-		_, _, err := keeper.VotingByFullScanForTest(f.Ctx, q, "", nil)
+	require.Len(t, res.Types, 2)
+	type entry struct {
+		typ string
+		day uint32
+	}
+	var all []entry
+	for _, ut := range res.Types {
+		s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, ut.DistributionType)
 		require.NoError(t, err)
-	})
-	require.Equal(t, 72, full.DistributionsIterated, "the scan it replaced read every date")
-	r = storeReads(t, f, func() {
-		_, err := q.VotingDistributions(f.Ctx, &types.QueryVotingDistributionsRequest{DistributionType: "staking",
-			Pagination: &query.PageRequest{Offset: 31, Limit: 2, CountTotal: true}})
-		require.NoError(t, err)
-	})
-	require.Equal(t, 6, r.DistributionsIterated, "an offset past the finalized dates reads only the unfinalized ones")
+		require.Equal(t, s.LastFinalizedDay, ut.LastFinalizedDay)
+		require.Len(t, ut.Distributions, 6)
+		for i, u := range ut.Distributions {
+			require.Equal(t, s.LastFinalizedDay+1+uint32(i), u.Day)
+			stored := distributionOf(t, f, ut.DistributionType, types.DateFromDay(u.Day))
+			require.Equal(t, stored.Status, u.Status)
+			require.Equal(t, stored.Round, u.Round)
+			require.Equal(t, stored.NextTallyTime, u.NextTallyTime)
+			all = append(all, entry{ut.DistributionType, u.Day})
+		}
+	}
+	require.Equal(t, types.StatusApproved, res.Types[0].Distributions[1].Status)
+	require.Equal(t, types.StatusWaiting, res.Types[1].Distributions[3].Status)
 
-	clone := func(p *query.PageRequest) *query.PageRequest {
-		if p == nil {
-			return nil
-		}
-		c := *p
-		c.Key = append([]byte(nil), p.Key...)
-		return &c
-	}
-	compare := func(typ string, p *query.PageRequest) *query.PageResponse {
-		t.Helper()
-		want, wantPage, wantErr := keeper.VotingByFullScanForTest(f.Ctx, q, typ, clone(p))
-		got, err := q.VotingDistributions(f.Ctx, &types.QueryVotingDistributionsRequest{DistributionType: typ, Pagination: clone(p)})
-		if wantErr != nil {
-			require.EqualError(t, err, wantErr.Error(), "%q %+v", typ, p)
-			return nil
-		}
-		require.NoError(t, err, "%q %+v", typ, p)
-		gotDs := make([]types.Distribution, 0, len(got.Distributions))
-		for _, vd := range got.Distributions {
-			gotDs = append(gotDs, vd.Distribution)
-		}
-		require.Equal(t, len(want), len(gotDs), "%q %+v", typ, p)
-		for i := range want {
-			require.Equal(t, want[i], gotDs[i], "%q %+v", typ, p)
-		}
-		require.Equal(t, wantPage == nil, got.Pagination == nil, "%q %+v", typ, p)
-		if wantPage != nil {
-			require.True(t, bytes.Equal(wantPage.NextKey, got.Pagination.NextKey), "%q %+v: next_key %x, want %x", typ, p, got.Pagination.NextKey, wantPage.NextKey)
-			require.Equal(t, wantPage.Total, got.Pagination.Total, "%q %+v", typ, p)
-		}
-		return wantPage
-	}
-	typesToTry := []string{"", "network", "staking", "unknown"}
-	for _, typ := range typesToTry {
-		compare(typ, nil)
-		compare(typ, &query.PageRequest{Offset: 1, Key: []byte{1}})
-		for _, reverse := range []bool{false, true} {
-			for _, countTotal := range []bool{false, true} {
-				for _, limit := range []uint64{0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 100} {
-					for _, offset := range []uint64{0, 1, 2, 5, 6, 29, 30, 31, 35, 36, 37, 40, 66, 71, 72, 73, 100} {
-						compare(typ, &query.PageRequest{Offset: offset, Limit: limit, CountTotal: countTotal, Reverse: reverse})
-					}
-					// By key, following next_key to the end.
-					p := &query.PageRequest{Limit: limit, Reverse: reverse, CountTotal: countTotal}
-					for i := 0; i < 100; i++ {
-						page := compare(typ, p)
-						if page == nil || len(page.NextKey) == 0 {
-							break
-						}
-						p = &query.PageRequest{Key: page.NextKey, Limit: limit, Reverse: reverse, CountTotal: countTotal}
-					}
+	// Paged by key, for every limit, the pages join to the whole list.
+	for limit := uint64(1); limit <= 13; limit++ {
+		var got []entry
+		var key []byte
+		for pages := 0; ; pages++ {
+			require.Less(t, pages, 20)
+			page, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{
+				Pagination: &query.PageRequest{Key: key, Limit: limit, CountTotal: key == nil}})
+			require.NoError(t, err)
+			if key == nil {
+				require.Equal(t, uint64(12), page.Pagination.Total, "count_total")
+			}
+			for _, ut := range page.Types {
+				for _, u := range ut.Distributions {
+					got = append(got, entry{ut.DistributionType, u.Day})
 				}
 			}
+			if len(page.Pagination.NextKey) == 0 {
+				break
+			}
+			key = page.Pagination.NextKey
 		}
+		require.Equal(t, all, got, "limit %d", limit)
+	}
+	one, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "staking"})
+	require.NoError(t, err)
+	require.Len(t, one.Types, 1)
+	require.Equal(t, "staking", one.Types[0].DistributionType)
+	none, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "unknown"})
+	require.NoError(t, err)
+	require.Empty(t, none.Types)
+
+	for name, p := range map[string]*query.PageRequest{
+		"offset":    {Offset: 1},
+		"reverse":   {Reverse: true},
+		"limit":     {Limit: 1001},
+		"bad key":   {Key: []byte{0xff}},
+		"other key": {Key: one.Pagination.NextKey},
+	} {
+		if name == "other key" {
+			page, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network",
+				Pagination: &query.PageRequest{Limit: 1}})
+			require.NoError(t, err)
+			_, err = q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "staking",
+				Pagination: &query.PageRequest{Key: page.Pagination.NextKey}})
+			require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, name)
+			continue
+		}
+		_, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{Pagination: p})
+		require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, name)
 	}
 }

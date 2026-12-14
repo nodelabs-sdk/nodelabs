@@ -1,8 +1,10 @@
 // Package limits is the emission arithmetic a network's code uses to give
 // the distro module its limits (D-61, D-62): a base amount from a schedule
-// that decays each cycle, shares applied to it in order, and optional
-// reward-type limits within it. Rules implements types.LimitRules from rules
-// written in code.
+// that decays each cycle, shares applied to it in order, optional
+// reward-type limits within it, the precision amounts are truncated to,
+// which may change by date (D-170), and the network's whole schedule, every
+// type together, for the module's checks of emission to date (D-164 to
+// D-166). Rules implements types.LimitRules from rules written in code.
 //
 // Every function here is pure: it reads no state and uses exact integer
 // arithmetic. The module stores nothing it is given: it asks for a date's
@@ -161,12 +163,29 @@ type Rule struct {
 }
 
 // Rules is a network's limit rules written in code: each distribution type's
-// rules in increasing FromDay order. It implements types.LimitRules.
+// rules in increasing FromDay order, the precision amounts are truncated to
+// on each date, and the network's emission schedule, every type together.
+// It implements types.LimitRules.
 type Rules struct {
 	// BaseDecimals is the number of decimals of the reward denom's base unit
 	// that the schedules' amounts are written in. The module refuses the
 	// rules unless it equals its emission setting base_decimals.
 	BaseDecimals uint32
+	// Precision is the decimal places amounts are truncated to, by date
+	// (D-170): ordered steps, each from its FromDay until the next step's.
+	// Build it with FixedPrecision or PrecisionByCycles. A date before the
+	// first step has no precision, and its limits and schedule cannot be
+	// read.
+	Precision []PrecisionStep
+	// Emission is the network's emission schedule, every distribution type
+	// together (D-165): ScheduledEmission is its amount for one date,
+	// truncated to that date's precision, and ScheduledEmissionThrough the
+	// sum of those amounts from Emission.OriginDay, its first date. The
+	// types' own rules may use it as their Base with shares summing to at
+	// most 1 (CheckShares), or another schedule; either way the module
+	// checks at each finalization that the types' allocations on the date
+	// together stay within it.
+	Emission Schedule
 	// Types maps a distribution type id to its rules.
 	Types map[string][]Rule
 }
@@ -178,14 +197,57 @@ var _ types.LimitRules = Rules{}
 func (r Rules) Decimals() uint32 { return r.BaseDecimals }
 
 // Allocation implements types.LimitRules: the base amount of the type's rule
-// for day, then each share in order, truncating to version.Precision after
-// each. It gives limits for every algorithm version.
-func (r Rules) Allocation(_ context.Context, distributionType string, day uint32, version types.AlgorithmVersion) (math.Int, error) {
+// for day, then each share in order, truncating after each to the precision
+// of day (Precision). It gives limits for every algorithm version.
+func (r Rules) Allocation(_ context.Context, distributionType string, day uint32, _ types.AlgorithmVersion) (math.Int, error) {
 	rule, err := r.rule(distributionType, day)
 	if err != nil {
 		return math.Int{}, err
 	}
-	return Allocation(rule, day, r.BaseDecimals, version.Precision)
+	p, err := r.precisionOn(day)
+	if err != nil {
+		return math.Int{}, err
+	}
+	return Allocation(rule, day, r.BaseDecimals, p)
+}
+
+// ScheduledEmission implements types.LimitRules: Emission's amount for day,
+// truncated to day's precision, every type together; 0 before
+// Emission.OriginDay.
+func (r Rules) ScheduledEmission(_ context.Context, day uint32) (math.Int, error) {
+	if err := validateSchedule(r.Emission); err != nil {
+		return math.Int{}, fmt.Errorf("emission schedule: %w", err)
+	}
+	if day < r.Emission.OriginDay {
+		return math.ZeroInt(), nil
+	}
+	p, err := r.precisionOn(day)
+	if err != nil {
+		return math.Int{}, err
+	}
+	return baseAmount(r.Emission, day, r.BaseDecimals, p)
+}
+
+// ScheduledEmissionThrough implements types.LimitRules: the sum of
+// ScheduledEmission from Emission.OriginDay through day, inclusive; 0 before
+// Emission.OriginDay (EmissionThrough). It reads no state and takes a
+// bounded number of steps, whatever the day.
+func (r Rules) ScheduledEmissionThrough(_ context.Context, day uint32) (math.Int, error) {
+	if err := validateSchedule(r.Emission); err != nil {
+		return math.Int{}, fmt.Errorf("emission schedule: %w", err)
+	}
+	return EmissionThrough(r.Emission, r.Precision, day, r.BaseDecimals)
+}
+
+func (r Rules) precisionOn(day uint32) (uint32, error) {
+	p, ok := PrecisionOn(r.Precision, day)
+	if !ok {
+		return 0, types.ErrInvalidLimitRule.Wrapf("no precision step covers %s", types.DateFromDay(day))
+	}
+	if p > r.BaseDecimals {
+		return 0, types.ErrInvalidLimitRule.Wrapf("precision %d on %s exceeds base_decimals %d", p, types.DateFromDay(day), r.BaseDecimals)
+	}
+	return p, nil
 }
 
 // RewardTypeLimits implements types.LimitRules: the reward-type limits of the
@@ -214,11 +276,19 @@ func (r Rules) rule(distributionType string, day uint32) (Rule, error) {
 	return rule, nil
 }
 
-// Validate checks every type's rules and that types sharing a base schedule
-// can never together exceed it (CheckShares). An app calls it when it is
+// Validate checks the emission schedule, every type's rules, that types
+// sharing a base schedule can never together exceed it (CheckShares), and
+// the precision steps (ValidatePrecision): in increasing FromDay order, each
+// at most BaseDecimals, and the first on or before the emission schedule's
+// first date and every rule's FromDay, so every date the rules or the
+// schedule give an amount for has a precision. An app calls it when it is
 // built, before giving the rules to the module, and refuses to start on an
 // error.
 func (r Rules) Validate() error {
+	if err := validateSchedule(r.Emission); err != nil {
+		return fmt.Errorf("emission schedule: %w", err)
+	}
+	first := r.Emission.OriginDay
 	ids := make([]string, 0, len(r.Types))
 	for id := range r.Types {
 		ids = append(ids, id)
@@ -231,6 +301,12 @@ func (r Rules) Validate() error {
 		if err := ValidateRules(r.Types[id]); err != nil {
 			return fmt.Errorf("distribution type %q: %w", id, err)
 		}
+		if rs := r.Types[id]; rs[0].FromDay < first {
+			first = rs[0].FromDay
+		}
+	}
+	if err := ValidatePrecision(r.Precision, r.BaseDecimals, first); err != nil {
+		return err
 	}
 	return CheckShares(r.Types)
 }
@@ -241,6 +317,13 @@ func (r Rules) Validate() error {
 // the module reports apart from other failures. A network that changes its
 // limits for a new algorithm version adds an entry in the upgrade that
 // registers it.
+//
+// The schedule, ScheduledEmission and ScheduledEmissionThrough, belongs to
+// the network, not to a version: the module asks for it with no version
+// and the answer may not read state, so Versioned cannot pick the entry of
+// the version in effect. The lowest-numbered entry that is not nil answers
+// both, as it answers Decimals, and Validate refuses entries that would
+// answer differently, as far as it can tell (Validate).
 //
 // CheckNetwork takes a Rules: a network using Versioned runs it on each
 // version's Rules. Entries keyed under the wrong version numbers are not
@@ -283,6 +366,37 @@ func (v Versioned) RewardTypeLimits(ctx context.Context, distributionType string
 	return r.RewardTypeLimits(ctx, distributionType, day, version)
 }
 
+// ScheduledEmission implements types.LimitRules: the lowest-numbered entry
+// that is not nil answers (Versioned).
+func (v Versioned) ScheduledEmission(ctx context.Context, day uint32) (math.Int, error) {
+	r, err := v.scheduleEntry()
+	if err != nil {
+		return math.Int{}, err
+	}
+	return r.ScheduledEmission(ctx, day)
+}
+
+// ScheduledEmissionThrough implements types.LimitRules: the lowest-numbered
+// entry that is not nil answers (Versioned).
+func (v Versioned) ScheduledEmissionThrough(ctx context.Context, day uint32) (math.Int, error) {
+	r, err := v.scheduleEntry()
+	if err != nil {
+		return math.Int{}, err
+	}
+	return r.ScheduledEmissionThrough(ctx, day)
+}
+
+// scheduleEntry is the entry that answers for the schedule: the
+// lowest-numbered one that is not nil.
+func (v Versioned) scheduleEntry() (types.LimitRules, error) {
+	for _, n := range v.versions() {
+		if v[n] != nil {
+			return v[n], nil
+		}
+	}
+	return nil, types.ErrInvalidLimitRule.Wrap("versioned limit rules have no entry to give the schedule")
+}
+
 func (v Versioned) entry(version types.AlgorithmVersion) (types.LimitRules, error) {
 	r, ok := v[version.Version]
 	if !ok || r == nil {
@@ -300,15 +414,24 @@ func (v Versioned) versions() []uint32 {
 	return out
 }
 
-// Validate checks every entry, with its own Validate when it has one, and
-// that all entries give amounts in the same decimals, since the module
-// checks one Decimals answer against base_decimals. An app calls it when it
-// is built and refuses to start on an error.
+// Validate checks every entry, with its own Validate when it has one, that
+// all entries give amounts in the same decimals, since the module checks
+// one Decimals answer against base_decimals, and that every entry gives the
+// schedule the lowest-numbered entry gives, since that entry answers for all
+// (Versioned): entries that are Rules must have the same Emission and
+// Precision as each other; an entry of another kind must give the same
+// ScheduledEmission and ScheduledEmissionThrough on every day where a Rules
+// entry's schedule or precision changes, and the day before. With no Rules
+// entry there is nothing to probe, and only the entries' own Validate
+// applies. An app calls it when it is built and refuses to start on an
+// error.
 func (v Versioned) Validate() error {
 	if len(v) == 0 {
 		return fmt.Errorf("versioned limit rules have no entries")
 	}
 	var decimals uint32
+	var ref *Rules
+	var refVersion uint32
 	for i, n := range v.versions() {
 		r := v[n]
 		if r == nil {
@@ -324,6 +447,112 @@ func (v Versioned) Validate() error {
 		} else if r.Decimals() != decimals {
 			return fmt.Errorf("algorithm version %d: limit rules in %d decimals, other versions' in %d", n, r.Decimals(), decimals)
 		}
+		if rr, ok := asRules(r); ok {
+			if ref == nil {
+				ref, refVersion = &rr, n
+			} else if !sameSchedule(*ref, rr) {
+				return fmt.Errorf("algorithm version %d: its emission schedule or precision differs from version %d's; every version must give the network's one schedule",
+					n, refVersion)
+			}
+		}
+	}
+	if ref == nil {
+		return nil
+	}
+	answer, err := v.scheduleEntry()
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	for _, n := range v.versions() {
+		if _, ok := asRules(v[n]); ok {
+			continue
+		}
+		for _, d := range scheduleProbeDays(*ref) {
+			if err := sameAnswers(ctx, answer, v[n], d); err != nil {
+				return fmt.Errorf("algorithm version %d: %w", n, err)
+			}
+		}
+	}
+	return nil
+}
+
+// asRules returns r as a Rules when it is one, by value or by pointer.
+func asRules(r types.LimitRules) (Rules, bool) {
+	switch x := r.(type) {
+	case Rules:
+		return x, true
+	case *Rules:
+		if x != nil {
+			return *x, true
+		}
+	}
+	return Rules{}, false
+}
+
+// sameSchedule reports whether two Rules give the same schedule: the same
+// emission schedule and the same precision steps.
+func sameSchedule(a, b Rules) bool {
+	if scheduleKey(a.Emission) != scheduleKey(b.Emission) || len(a.Precision) != len(b.Precision) {
+		return false
+	}
+	for i := range a.Precision {
+		if a.Precision[i] != b.Precision[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// maxProbeDays bounds the days Versioned.Validate compares answers on.
+const maxProbeDays = 1024
+
+// scheduleProbeDays are the days on which r's schedule or precision changes,
+// and the day before each, in order, at most maxProbeDays.
+func scheduleProbeDays(r Rules) []uint32 {
+	set := map[uint32]bool{}
+	add := func(d uint64) {
+		if d <= math32 {
+			set[uint32(d)] = true
+			if d > 0 {
+				set[uint32(d-1)] = true
+			}
+		}
+	}
+	for _, s := range r.Precision {
+		add(uint64(s.FromDay))
+	}
+	if validateSchedule(r.Emission) == nil {
+		for n := uint32(0); n <= MaxCycles; n++ {
+			start, ok := cycleStart(r.Emission, n)
+			if !ok {
+				break
+			}
+			add(start)
+		}
+	}
+	out := make([]uint32, 0, len(set))
+	for d := range set {
+		out = append(out, d)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	if len(out) > maxProbeDays {
+		out = out[:maxProbeDays]
+	}
+	return out
+}
+
+// sameAnswers compares two entries' schedule answers on one day.
+func sameAnswers(ctx context.Context, a, b types.LimitRules, day uint32) error {
+	ea, errA := a.ScheduledEmission(ctx, day)
+	eb, errB := b.ScheduledEmission(ctx, day)
+	if (errA == nil) != (errB == nil) || (errA == nil && !ea.Equal(eb)) {
+		return fmt.Errorf("its scheduled emission on %s differs from the schedule the versioned rules give", types.DateFromDay(day))
+	}
+	ta, errA := a.ScheduledEmissionThrough(ctx, day)
+	tb, errB := b.ScheduledEmissionThrough(ctx, day)
+	if (errA == nil) != (errB == nil) || (errA == nil && !ta.Equal(tb)) {
+		return fmt.Errorf("its scheduled emission through %s differs from the schedule the versioned rules give", types.DateFromDay(day))
 	}
 	return nil
 }
@@ -334,7 +563,7 @@ var decScale = new(big.Int).Exp(big.NewInt(10), big.NewInt(math.LegacyPrecision)
 // for x >= 0. A precision above base_decimals is an error.
 func TruncP(x *big.Int, baseDecimals, precision uint32) (*big.Int, error) {
 	if precision > baseDecimals {
-		return nil, types.ErrInvalidPrecision.Wrapf("precision %d exceeds base_decimals %d", precision, baseDecimals)
+		return nil, types.ErrInvalidLimitRule.Wrapf("precision %d exceeds base_decimals %d", precision, baseDecimals)
 	}
 	if x.Sign() < 0 {
 		return nil, fmt.Errorf("trunc_p of a negative amount %s", x)
@@ -359,19 +588,188 @@ func baseAmount(b Schedule, day, baseDecimals, precision uint32) (math.Int, erro
 	if err != nil {
 		return math.Int{}, err
 	}
+	v, err := cycleDailyAmount(b, n, days, baseDecimals, precision)
+	if err != nil {
+		return math.Int{}, err
+	}
+	return math.NewIntFromBigInt(v), nil
+}
+
+// cycleDailyAmount is the base amount of every day of cycle n, days days
+// long, at one precision: trunc_p(cycle_amount x num^n / (days x den^n)),
+// and 0 from MaxCycles on. It is the same for every day of the cycle, which
+// is what lets EmissionThrough sum a run of days in one step.
+func cycleDailyAmount(b Schedule, n, days, baseDecimals, precision uint32) (*big.Int, error) {
 	if n >= MaxCycles {
-		return math.ZeroInt(), nil
+		return TruncP(new(big.Int), baseDecimals, precision)
 	}
 	en := big.NewInt(int64(n))
 	num := new(big.Int).Exp(new(big.Int).SetUint64(b.DecayNumerator), en, nil)
 	den := new(big.Int).Exp(new(big.Int).SetUint64(b.DecayDenominator), en, nil)
 	num.Mul(num, b.CycleAmount.BigInt())
 	den.Mul(den, big.NewInt(int64(days)))
-	v, err := TruncP(num.Quo(num, den), baseDecimals, precision)
-	if err != nil {
+	return TruncP(num.Quo(num, den), baseDecimals, precision)
+}
+
+// math32 is the largest day number.
+const math32 = uint64(^uint32(0))
+
+// cycleStart returns the first day of cycle n of a validated schedule, and
+// false when it is past the largest day number.
+func cycleStart(b Schedule, n uint32) (uint64, bool) {
+	var start uint64
+	if b.CycleYears == 0 {
+		start = uint64(b.OriginDay) + uint64(n)*uint64(b.CycleDays)
+	} else {
+		oy, om, od := civilFromDays(int64(b.OriginDay))
+		d := daysFromCivil(oy+int64(n)*int64(b.CycleYears), om, od)
+		if d < 0 {
+			return 0, false
+		}
+		start = uint64(d)
+	}
+	return start, start <= math32
+}
+
+// EmissionThrough is the sum of the schedule's daily amounts from its
+// OriginDay through day, inclusive, each truncated to its date's precision
+// (steps): 0 before OriginDay. It never loops over days. A run of days in
+// one cycle at one precision has a constant daily amount, so each run is
+// summed in one multiplication: the runs end at each cycle's last day and
+// before each precision step, and from MaxCycles on the amount is 0. So it
+// takes at most MaxCycles + len(steps) + 1 steps, for any day. A day of the
+// schedule with no precision step covering it is an error.
+func EmissionThrough(b Schedule, steps []PrecisionStep, day, baseDecimals uint32) (math.Int, error) {
+	if err := validateSchedule(b); err != nil {
 		return math.Int{}, err
 	}
-	return math.NewIntFromBigInt(v), nil
+	total := new(big.Int)
+	if day < b.OriginDay {
+		return math.ZeroInt(), nil
+	}
+	end := uint64(day)
+	for d := uint64(b.OriginDay); d <= end; {
+		n, start, days, err := cycle(b, uint32(d))
+		if err != nil {
+			return math.Int{}, err
+		}
+		if n >= MaxCycles {
+			break
+		}
+		i, ok := precisionIndex(steps, uint32(d))
+		if !ok {
+			return math.Int{}, types.ErrInvalidLimitRule.Wrapf("no precision step covers %s", types.DateFromDay(uint32(d)))
+		}
+		runEnd := uint64(start) + uint64(days) - 1
+		if i+1 < len(steps) && uint64(steps[i+1].FromDay)-1 < runEnd {
+			runEnd = uint64(steps[i+1].FromDay) - 1
+		}
+		if runEnd > end {
+			runEnd = end
+		}
+		amount, err := cycleDailyAmount(b, n, days, baseDecimals, steps[i].Decimals)
+		if err != nil {
+			return math.Int{}, err
+		}
+		total.Add(total, amount.Mul(amount, new(big.Int).SetUint64(runEnd-d+1)))
+		d = runEnd + 1
+	}
+	if total.BitLen() > math.MaxBitLen {
+		return math.Int{}, types.ErrInvalidLimitRule.Wrap("the schedule's total emission exceeds 2^256 - 1")
+	}
+	return math.NewIntFromBigInt(total), nil
+}
+
+// PrecisionStep is the precision amounts are truncated to from FromDay on:
+// Decimals decimal places of the reward coin, until the next step's FromDay
+// (D-170).
+type PrecisionStep struct {
+	// FromDay is the first Unix day the step applies to.
+	FromDay uint32
+	// Decimals is the number of decimal places, at most the rules'
+	// BaseDecimals.
+	Decimals uint32
+}
+
+// MaxPrecisionSteps bounds a network's precision steps.
+const MaxPrecisionSteps = 256
+
+// FixedPrecision is one precision for every date.
+func FixedPrecision(decimals uint32) []PrecisionStep {
+	return []PrecisionStep{{FromDay: 0, Decimals: decimals}}
+}
+
+// PrecisionByCycles is a precision that follows schedule b's cycles: first
+// decimal places for its first every cycles, from day 0 on, then one more
+// decimal place at the start of every every-th cycle after, up to max. For
+// example, 8 decimal places for cycles 1 to 3, then one more every 3 cycles,
+// up to 18, is PrecisionByCycles(b, 8, 3, 18): 8 from day 0, 9 from the
+// first day of cycle 4 (n = 3), and so on, 18 from cycle 31 (n = 30) on.
+// Cycles from MaxCycles on emit nothing, so no step is made for them.
+func PrecisionByCycles(b Schedule, first, every, max uint32) ([]PrecisionStep, error) {
+	if err := validateSchedule(b); err != nil {
+		return nil, err
+	}
+	if every == 0 {
+		return nil, types.ErrInvalidLimitRule.Wrap("precision steps need at least 1 cycle each")
+	}
+	if first > max {
+		return nil, types.ErrInvalidLimitRule.Wrapf("first precision %d is above the most, %d", first, max)
+	}
+	steps := []PrecisionStep{{FromDay: 0, Decimals: first}}
+	for dec, n := first+1, uint64(every); dec <= max && n < MaxCycles; dec, n = dec+1, n+uint64(every) {
+		start, ok := cycleStart(b, uint32(n))
+		if !ok {
+			break
+		}
+		steps = append(steps, PrecisionStep{FromDay: uint32(start), Decimals: dec})
+	}
+	return steps, nil
+}
+
+// PrecisionOn returns the precision of day: the Decimals of the last step
+// whose FromDay is on or before it, and false when there is none. Steps are
+// in increasing FromDay order (ValidatePrecision).
+func PrecisionOn(steps []PrecisionStep, day uint32) (uint32, bool) {
+	i, ok := precisionIndex(steps, day)
+	if !ok {
+		return 0, false
+	}
+	return steps[i].Decimals, true
+}
+
+func precisionIndex(steps []PrecisionStep, day uint32) (int, bool) {
+	i := sort.Search(len(steps), func(i int) bool { return steps[i].FromDay > day })
+	if i == 0 {
+		return 0, false
+	}
+	return i - 1, true
+}
+
+// ValidatePrecision checks precision steps: 1 to MaxPrecisionSteps, FromDay
+// strictly increasing, each Decimals at most baseDecimals, and the first
+// step's FromDay on or before firstDay, the earliest date the rules give an
+// amount for.
+func ValidatePrecision(steps []PrecisionStep, baseDecimals, firstDay uint32) error {
+	if len(steps) == 0 {
+		return types.ErrInvalidLimitRule.Wrap("the rules need at least one precision step")
+	}
+	if len(steps) > MaxPrecisionSteps {
+		return types.ErrInvalidLimitRule.Wrapf("%d precision steps, more than %d", len(steps), MaxPrecisionSteps)
+	}
+	for i, s := range steps {
+		if i > 0 && s.FromDay <= steps[i-1].FromDay {
+			return types.ErrInvalidLimitRule.Wrapf("precision step %d from_day %d is not after the previous step's %d", i, s.FromDay, steps[i-1].FromDay)
+		}
+		if s.Decimals > baseDecimals {
+			return types.ErrInvalidLimitRule.Wrapf("precision step %d has %d decimal places, more than base_decimals %d", i, s.Decimals, baseDecimals)
+		}
+	}
+	if steps[0].FromDay > firstDay {
+		return types.ErrInvalidLimitRule.Wrapf("the first precision step starts on %s, after %s, the first date the rules give an amount for",
+			types.DateFromDay(steps[0].FromDay), types.DateFromDay(firstDay))
+	}
+	return nil
 }
 
 // ApplyShare returns trunc_p(amount x share), share a decimal. It is exact:

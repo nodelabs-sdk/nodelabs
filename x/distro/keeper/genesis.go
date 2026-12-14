@@ -89,7 +89,7 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 		}
 	}
 	for _, v := range gs.Votes {
-		if err := k.Votes.Set(ctx, collections.Join3(v.DistributionType, v.Day, v.Operator), v); err != nil {
+		if err := k.Votes.Set(ctx, collections.Join4(v.DistributionType, v.Day, v.Round, v.Operator), v); err != nil {
 			return err
 		}
 	}

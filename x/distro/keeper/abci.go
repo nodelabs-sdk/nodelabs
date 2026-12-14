@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/big"
 	"strconv"
 	"strings"
 	"time"
@@ -400,7 +401,16 @@ var errHeldBack = errors.New("held back")
 //     a raised limit, let it finalize with no reset. A lowered limit keeps
 //     it blocked until a challenge is upheld and the date reset. The first
 //     block that finds it emits EventFinalizationBlocked and sets
-//     finalization_blocked, so later blocks stay silent (P-13).
+//     finalization_blocked, so later blocks stay silent (P-13);
+//  6. the date's checks across every type (scheduleFaults, D-165): the
+//     allocations of every type with a distribution on the day, and the
+//     reward_total of every APPROVED, FINALIZED or CLOSED distribution on
+//     the day, this one included, are each within the day's scheduled
+//     emission. A failure, or a schedule or another type's limits that
+//     cannot be read, blocks it as check 5 does;
+//  7. the module's finalized total with its reward_total added fits in 256
+//     bits (finalizedTotalAfter); one that would not blocks it as check 5
+//     does, with finalized_total_overflow.
 //
 // The date before it is read after check 3, and its round record only
 // after check 4, so a date waiting only on the spacing costs the one read of
@@ -445,7 +455,20 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 	if limErr != nil && !isLimitErr {
 		return false, limErr
 	}
-	if reasons := finalizationFaults(*d, round, roundFault, lim, limFault); len(reasons) > 0 {
+	reasons := finalizationFaults(*d, round, roundFault, lim, limFault)
+	sched, err := k.scheduleFaults(ctx, *d, lim, limFault)
+	if err != nil {
+		return false, err
+	}
+	reasons = append(reasons, sched.reasons...)
+	finalized, err := k.finalizedTotalAfter(ctx, *d)
+	if err != nil {
+		return false, err
+	}
+	if finalized == nil {
+		reasons = append(reasons, types.BlockedFinalizedTotalOverflow)
+	}
+	if len(reasons) > 0 {
 		if d.FinalizationBlocked {
 			return false, nil
 		}
@@ -466,10 +489,37 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 		} else {
 			attrs = append(attrs, limitAttrs(lim)...)
 		}
+		attrs = append(attrs, sched.attrs()...)
+		if finalized == nil {
+			attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyFinalizedTotal, k.finalizedTotalString(ctx)))
+		}
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeFinalizationBlocked, attrs...))
 		return false, nil
 	}
-	return true, k.finalize(ctx, d, lim)
+	return true, k.finalize(ctx, d, lim, sdkmath.NewIntFromBigInt(finalized))
+}
+
+// finalizedTotalAfter is the module's finalized total with d's reward_total
+// added, worked out in big.Int, or nil when it would not fit in 256 bits
+// (BlockedFinalizedTotalOverflow): each term fits, but their sum need not,
+// and math.Int's Add would panic and halt the chain. A total that would not
+// fit blocks the date's finalization; it is never wrapped or capped.
+func (k Keeper) finalizedTotalAfter(ctx context.Context, d types.Distribution) (*big.Int, error) {
+	totals, err := k.GetModuleTotals(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sum := new(big.Int)
+	if !totals.FinalizedTotal.IsNil() {
+		sum.Set(totals.FinalizedTotal.BigInt())
+	}
+	if !d.Summary.RewardTotal.IsNil() {
+		sum.Add(sum, d.Summary.RewardTotal.BigInt())
+	}
+	if sum.BitLen() > sdkmath.MaxBitLen {
+		return nil, nil
+	}
+	return sum, nil
 }
 
 // finalizationFaults returns the checks at finalization an APPROVED date
@@ -513,12 +563,152 @@ func finalizationFaults(d types.Distribution, round types.DistributionRound, rou
 	return reasons
 }
 
+// scheduleCheck is what scheduleFaults found for a date: the reasons it
+// blocks finalization, and the values the event reports.
+type scheduleCheck struct {
+	reasons     []string
+	scheduled   *big.Int // the day's scheduled emission, when read
+	allocations *big.Int // the allocations' sum, when every one was read
+	approved    *big.Int // the approved, finalized and closed reward_totals' sum
+	fault       *types.LimitError
+}
+
+// attrs are the check's values for EventFinalizationBlocked, whatever
+// blocked the date: the scheduled emission and the allocations' sum when
+// they were worked out, the approved totals' sum, and why the schedule or
+// another type's limits could not be read.
+func (c scheduleCheck) attrs() []sdk.Attribute {
+	var attrs []sdk.Attribute
+	if c.scheduled != nil {
+		attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyScheduledEmission, c.scheduled.String()))
+	}
+	if c.allocations != nil {
+		attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyAllocationsTotal, c.allocations.String()))
+	}
+	attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyApprovedTotal, c.approved.String()))
+	if c.fault != nil {
+		attrs = append(attrs,
+			sdk.NewAttribute(types.AttributeKeyScheduleReason, c.fault.Reason),
+			sdk.NewAttribute(types.AttributeKeyScheduleDetail, c.fault.Detail))
+	}
+	return attrs
+}
+
+// scheduleFaults makes the date's checks across every type at finalization
+// (D-165): with S the day's scheduled emission (ScheduledEmission), the sum
+// of the allocations of every defined type with a distribution on the day,
+// and the sum of the reward_total of every APPROVED, FINALIZED or CLOSED
+// distribution on the day, this one included, must each be at most S
+// (BlockedScheduledEmissionExceeded). A schedule, or another type's limits,
+// that cannot be read is BlockedScheduleUnavailable. This date's own limits
+// are lim, already read; when they could not be read (limFault) the date is
+// blocked by check 5 and the allocations' sum is not worked out.
+//
+// It reads one distribution record per defined type, and the limits of each
+// other type with a distribution on the day, at each finalization check.
+// Amounts are exact integers. The sums are worked out and compared in
+// big.Int, never math.Int: each term fits in 256 bits but a sum of several
+// need not, and math.Int's Add would panic in the block step. A sum that
+// would not fit is simply over the scheduled emission, which does fit.
+func (k Keeper) scheduleFaults(ctx context.Context, d types.Distribution, lim types.Limits, limFault *types.LimitError) (scheduleCheck, error) {
+	c := scheduleCheck{approved: new(big.Int)}
+	allocations := new(big.Int)
+	allocationsKnown := limFault == nil
+	for _, t := range k.defs.List() {
+		other := d
+		if t.Id != d.DistributionType {
+			o, err := k.Distributions.Get(ctx, collections.Join(t.Id, d.Day))
+			if errors.Is(err, collections.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return c, err
+			}
+			other = o
+		}
+		if approvedOrLater(other.Status) && !other.Summary.RewardTotal.IsNil() {
+			c.approved.Add(c.approved, other.Summary.RewardTotal.BigInt())
+		}
+		if !allocationsKnown {
+			continue
+		}
+		if t.Id == d.DistributionType {
+			addAmount(allocations, lim.Allocation)
+			continue
+		}
+		ol, err := k.readLimits(ctx, t.Id, d.Day)
+		if err != nil {
+			lf, ok := types.AsLimitError(err)
+			if !ok {
+				return c, err
+			}
+			allocationsKnown = false
+			if c.fault == nil {
+				c.fault = lf
+			}
+			continue
+		}
+		addAmount(allocations, ol.Allocation)
+	}
+	if allocationsKnown {
+		c.allocations = allocations
+	}
+	s, err := k.readSchedule(ctx, d.Day, false)
+	if err != nil {
+		lf, ok := types.AsLimitError(err)
+		if !ok {
+			return c, err
+		}
+		c.fault = lf
+		c.reasons = append(c.reasons, types.BlockedScheduleUnavailable)
+		return c, nil
+	}
+	c.scheduled = s.BigInt()
+	if c.fault != nil {
+		c.reasons = append(c.reasons, types.BlockedScheduleUnavailable)
+	}
+	if (c.allocations != nil && c.allocations.Cmp(c.scheduled) > 0) || c.approved.Cmp(c.scheduled) > 0 {
+		c.reasons = append(c.reasons, types.BlockedScheduledEmissionExceeded)
+	}
+	return c, nil
+}
+
+// finalizedTotalString is the module's finalized total for an event, "0"
+// when unset. A failed read gives "": the event is emitted either way.
+func (k Keeper) finalizedTotalString(ctx context.Context) string {
+	t, err := k.GetModuleTotals(ctx)
+	if err != nil {
+		return ""
+	}
+	if t.FinalizedTotal.IsNil() {
+		return "0"
+	}
+	return t.FinalizedTotal.String()
+}
+
+// addAmount adds a, which may be nil (unset), to sum.
+func addAmount(sum *big.Int, a sdkmath.Int) {
+	if !a.IsNil() {
+		sum.Add(sum, a.BigInt())
+	}
+}
+
 // finalize finalizes a due date (finalizeIfDue) with the limits it was
 // checked against: FINALIZED, finalized in this block, finalization_blocked
-// cleared, EventDistributionFinalized with the limits; and with no reward
-// leaves, CLOSED in this block too, with EventDistributionClosed.
-func (k Keeper) finalize(ctx context.Context, d *types.Distribution, lim types.Limits) error {
+// cleared, the module's finalized total set to finalized, the total with
+// its reward_total added (finalizedTotalAfter, D-166),
+// EventDistributionFinalized with the limits; and with no reward leaves,
+// CLOSED in this block too, with EventDistributionClosed.
+func (k Keeper) finalize(ctx context.Context, d *types.Distribution, lim types.Limits, finalized sdkmath.Int) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	totals, err := k.GetModuleTotals(ctx)
+	if err != nil {
+		return err
+	}
+	totals.FinalizedTotal = finalized
+	if err := k.ModuleTotals.Set(ctx, totals); err != nil {
+		return err
+	}
 	now := sdkCtx.BlockTime().UTC()
 	d.Status = types.StatusFinalized
 	d.FinalizedHeight, d.FinalizedTime = sdkCtx.BlockHeight(), now

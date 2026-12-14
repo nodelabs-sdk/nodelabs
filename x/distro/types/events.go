@@ -32,8 +32,8 @@ const (
 	// with the start day it had before.
 	EventTypeDistributionTypeStartMoved = "distribution_type_start_moved"
 	// EventTypeAlgorithmVersionRegistered is EventAlgorithmVersionRegistered:
-	// the version, its effective date, precision and tree format version,
-	// and the signer.
+	// the version, its effective date and tree format version, and the
+	// signer. A version has no precision (D-170).
 	EventTypeAlgorithmVersionRegistered = "algorithm_version_registered"
 	// EventTypeAlgorithmVersionUpdated is EventAlgorithmVersionUpdated: the
 	// version, its new values and the values it had before (previous_*),
@@ -91,9 +91,10 @@ const (
 	// event; any other closes in the claim that pays its last leaf (D-67),
 	// with leaves_claimed and amount_claimed.
 	EventTypeDistributionClosed = "distribution_closed"
-	// EventTypeRewardClaimed is EventRewardClaimed: one per claimed leaf,
-	// with the distribution's attributes, the index, recipient, reward type,
-	// amount (in base units of the reward denomination) and claimer.
+	// EventTypeRewardClaimed is EventRewardClaimed: one per leaf a claim
+	// pays, with the distribution's attributes, the index, recipient, reward
+	// type, amount (in base units of the reward denomination) and claimer.
+	// An item already claimed is skipped and emits nothing (D-162).
 	EventTypeRewardClaimed = "reward_claimed"
 	// EventTypeFinalizationBlocked is EventFinalizationBlocked, a
 	// block-level event: an APPROVED date otherwise due to finalize fails a
@@ -102,10 +103,20 @@ const (
 	// record is missing or under the wrong key), approved_root_mismatch (its
 	// subtree roots do not join to its round's approved root),
 	// allocation_exceeded (its total, or a reward-type group's, is over the
-	// limits the network's code gives for the date now) and
-	// limit_unavailable (those limits cannot be read; limit_reason and
-	// limit_detail say why, as on EventLimitUnavailable). It carries the
-	// reward total and, when they were read, the limits. It is emitted once:
+	// limits the network's code gives for the date now), limit_unavailable
+	// (those limits cannot be read; limit_reason and limit_detail say why,
+	// as on EventLimitUnavailable), scheduled_emission_exceeded (D-165: for
+	// the date, the allocations of every type with a distribution that date
+	// together, or the reward totals of every APPROVED, FINALIZED or CLOSED
+	// distribution that date together, this one included, are over the
+	// date's scheduled emission; allocations_total and approved_total are
+	// the two sums) and schedule_unavailable (the date's scheduled emission,
+	// or another type's limits that date, cannot be read; schedule_reason
+	// and schedule_detail say why), and finalized_total_overflow (the
+	// module's finalized total with this date's reward_total added would not
+	// fit in 256 bits; finalized_total is the total before it). It carries
+	// the reward total and, when
+	// they were read, the limits and the scheduled emission. It is emitted once:
 	// the date's finalization_blocked flag records that it was (P-13). The
 	// date stays APPROVED and is checked again in later blocks (D-150).
 	EventTypeFinalizationBlocked = "finalization_blocked"
@@ -230,15 +241,13 @@ const (
 	AttributeKeyRemoved = "removed"
 	// AttributeKeyDistributionType is a distribution type's id.
 	AttributeKeyDistributionType = "distribution_type"
-	// AttributeKeyVersion, AttributeKeyEffectiveDay, AttributeKeyPrecision
-	// and AttributeKeyFormatVersion describe an algorithm version; the
-	// previous_ keys are a version's values before an update.
+	// AttributeKeyVersion, AttributeKeyEffectiveDay and
+	// AttributeKeyFormatVersion describe an algorithm version; the previous_
+	// keys are a version's values before an update.
 	AttributeKeyVersion               = "version"
 	AttributeKeyEffectiveDay          = "effective_day"
-	AttributeKeyPrecision             = "precision"
 	AttributeKeyFormatVersion         = "format_version"
 	AttributeKeyPreviousEffectiveDay  = "previous_effective_day"
-	AttributeKeyPreviousPrecision     = "previous_precision"
 	AttributeKeyPreviousFormatVersion = "previous_format_version"
 	// AttributeKeyDay is a date.
 	AttributeKeyDay = "day"
@@ -265,6 +274,19 @@ const (
 	AttributeKeyDetail      = "detail"
 	AttributeKeyLimitReason = "limit_reason"
 	AttributeKeyLimitDetail = "limit_detail"
+	// AttributeKeyScheduledEmission is a date's scheduled emission, every
+	// type together (D-165); AttributeKeyAllocationsTotal and
+	// AttributeKeyApprovedTotal are the sums checked against it at
+	// finalization; AttributeKeyScheduleReason and AttributeKeyScheduleDetail
+	// say why the schedule could not be read.
+	AttributeKeyScheduledEmission = "scheduled_emission"
+	AttributeKeyAllocationsTotal  = "allocations_total"
+	AttributeKeyApprovedTotal     = "approved_total"
+	AttributeKeyScheduleReason    = "schedule_reason"
+	AttributeKeyScheduleDetail    = "schedule_detail"
+	// AttributeKeyFinalizedTotal is the module's finalized total, on
+	// finalization_blocked when the reason includes finalized_total_overflow.
+	AttributeKeyFinalizedTotal = "finalized_total"
 	// AttributeKeyLimitCheck is on tally_run: empty when the tally read no
 	// limits (no root met every group with the recorded snapshot height),
 	// else within, over or unavailable, for the root in limit_root. A root
@@ -403,6 +425,15 @@ const (
 	BlockedApprovedRootMismatch = "approved_root_mismatch"
 	BlockedAllocationExceeded   = "allocation_exceeded"
 	BlockedLimitUnavailable     = "limit_unavailable"
+	// BlockedScheduledEmissionExceeded and BlockedScheduleUnavailable are
+	// the check across every type of the date (D-165).
+	BlockedScheduledEmissionExceeded = "scheduled_emission_exceeded"
+	BlockedScheduleUnavailable       = "schedule_unavailable"
+	// BlockedFinalizedTotalOverflow: the module's finalized total with the
+	// date's reward_total added would not fit in 256 bits (D-166). It is
+	// never wrapped or capped; finalized_total on the event is the total
+	// before the date.
+	BlockedFinalizedTotalOverflow = "finalized_total_overflow"
 )
 
 // The values of AttributeKeyLimitCheck on EventTypeTallyRun.

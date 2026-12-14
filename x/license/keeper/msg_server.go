@@ -16,10 +16,12 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/license/types"
 )
 
-// holdRef names a hold within one issue message, whose held entries share
-// the block's hold day.
+// holdRef names a hold within one issue message. Held entries of a type
+// with no hold period share the block's hold day; those of a type with one
+// are dated by their start_date, so one message may name several days.
 type holdRef struct {
 	holder, typeID string
+	day            uint32
 }
 
 type msgServer struct {
@@ -56,6 +58,9 @@ func (ms msgServer) CreateLicenseType(ctx context.Context, msg *types.MsgCreateL
 	if err := types.ValidateMaxSupply(msg.MaxSupply); err != nil {
 		return nil, err
 	}
+	if err := types.ValidateHoldDays(msg.HoldDays); err != nil {
+		return nil, err
+	}
 
 	// A read failure must fail the message: treating it as "absent" would
 	// overwrite an existing type.
@@ -74,6 +79,7 @@ func (ms msgServer) CreateLicenseType(ctx context.Context, msg *types.MsgCreateL
 		Id:            msg.Id,
 		Transferrable: msg.Transferrable,
 		MaxSupply:     msg.MaxSupply,
+		HoldDays:      msg.HoldDays,
 		IssuedCount:   math.ZeroInt(),
 		ActiveCount:   math.ZeroInt(),
 		RevokedCount:  math.ZeroInt(),
@@ -86,6 +92,7 @@ func (ms msgServer) CreateLicenseType(ctx context.Context, msg *types.MsgCreateL
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(
 		types.EventTypeCreateLicenseType,
 		sdk.NewAttribute(types.AttributeKeyLicenseTypeID, msg.Id),
+		sdk.NewAttribute(types.AttributeKeyHoldDays, fmt.Sprintf("%d", msg.HoldDays)),
 	))
 
 	return &types.MsgCreateLicenseTypeResponse{}, nil
@@ -106,7 +113,9 @@ func (ms msgServer) UpdateLicenseType(ctx context.Context, msg *types.MsgUpdateL
 		return nil, errorsmod.Wrapf(types.ErrLicenseTypeNotFound, "license type %s not found", msg.Id)
 	}
 
-	// Only transferrability is updatable; max_supply is fixed at creation.
+	// Only transferrability is updatable; max_supply and hold_days are fixed
+	// at creation. hold_days is not in this message: it has no field
+	// presence, so a client that does not know the field would reset it.
 	lt.Transferrable = msg.Transferrable
 
 	if err := ms.k.LicenseTypes.Set(ctx, msg.Id, lt); err != nil {
@@ -126,6 +135,11 @@ func (ms msgServer) UpdateLicenseType(ctx context.Context, msg *types.MsgUpdateL
 // the "issue" grant for every referenced license type. All entries are
 // validated before any license is issued, and the returned ids are flattened
 // in entry order.
+//
+// An entry is held when its license type has a hold period (hold_days above
+// 0), whatever its hold flag, under the day of its start_date plus
+// hold_days; otherwise when its hold flag is set, under the issuing block's
+// UTC day (entryHoldDay).
 func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicenses) (*types.MsgIssueLicensesResponse, error) {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 
@@ -136,11 +150,11 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 		return nil, fmt.Errorf("entries length %d exceeds max batch size %d", len(msg.Entries), types.MaxIssueBatchSize)
 	}
 
-	// The hold day is the UTC day of the issuing block, the same for every
-	// held entry; it is computed only if some entry asks for a hold. Each
-	// distinct hold the message joins is read once, here, before anything is
-	// written, and the read is carried to the write below.
-	var holdDay uint32
+	// Each held entry's hold day is worked out here (0 for an entry not
+	// held). Each distinct hold the message joins is read once, here, before
+	// anything is written, and the read is carried to the write below.
+	var blockDay uint32
+	entryDays := make([]uint32, len(msg.Entries))
 	holds := make(map[holdRef]heldEntryHold)
 	for i, entry := range msg.Entries {
 		// Canonical, not merely decodable: holders are keyed by the address
@@ -164,17 +178,17 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 			return nil, errorsmod.Wrapf(types.ErrUnauthorized, "%s does not hold the issue grant for license type %s", msg.Issuer, entry.LicenseTypeId)
 		}
 
-		if entry.Hold {
-			if holdDay == 0 {
-				if holdDay, err = types.HoldDayOf(sdkCtx.BlockTime()); err != nil {
-					return nil, errorsmod.Wrapf(err, "entry %d", i)
-				}
-			}
+		day, err := ms.k.entryHoldDay(ctx, entry, &blockDay)
+		if err != nil {
+			return nil, errorsmod.Wrapf(err, "entry %d", i)
+		}
+		entryDays[i] = day
+		if day != 0 {
 			// A released hold is final, so licenses cannot be held under it
 			// again. Checked before anything is issued.
-			ref := holdRef{entry.Holder, entry.LicenseTypeId}
+			ref := holdRef{entry.Holder, entry.LicenseTypeId, day}
 			if _, ok := holds[ref]; !ok {
-				e, err := ms.k.readHoldToJoin(ctx, entry.Holder, entry.LicenseTypeId, holdDay)
+				e, err := ms.k.readHoldToJoin(ctx, entry.Holder, entry.LicenseTypeId, day)
 				if err != nil {
 					return nil, errorsmod.Wrapf(err, "entry %d", i)
 				}
@@ -222,7 +236,7 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 	}
 
 	ids := make([]uint64, 0, len(msg.Entries))
-	for _, entry := range msg.Entries {
+	for i, entry := range msg.Entries {
 		// Re-read the license type each entry so counts accumulate correctly
 		// when multiple entries reference the same type.
 		lt, err := ms.k.LicenseTypes.Get(ctx, entry.LicenseTypeId)
@@ -243,10 +257,7 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 
 		// A held license carries its hold's day; with its holder and type that
 		// names the hold it was issued under.
-		var licenseHoldDay uint32
-		if entry.Hold {
-			licenseHoldDay = holdDay
-		}
+		licenseHoldDay := entryDays[i]
 
 		for j := uint64(0); j < entry.Count; j++ {
 			id, err := ms.k.nextLicenseID(ctx)
@@ -298,12 +309,12 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 			sdk.NewAttribute(types.AttributeKeyLastLicenseID, fmt.Sprintf("%d", ids[len(ids)-1])),
 		))
 
-		if entry.Hold {
+		if licenseHoldDay != 0 {
 			// The entry's licenses join the hold for its key: created by the
-			// first held issue of the day, its count rising with each later
+			// first held issue for that key, its count rising with each later
 			// one. One write per held entry, whatever its count; the hold was
 			// read in the checks above.
-			ref := holdRef{entry.Holder, entry.LicenseTypeId}
+			ref := holdRef{entry.Holder, entry.LicenseTypeId, licenseHoldDay}
 			e, err := ms.k.addToHold(ctx, holds[ref], entry.Count)
 			if err != nil {
 				return nil, err
@@ -314,6 +325,35 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 	}
 
 	return &types.MsgIssueLicensesResponse{Ids: ids}, nil
+}
+
+// entryHoldDay returns the hold day of an issue entry's licenses, 0 for
+// licenses not held. A license type with a hold period holds every license,
+// under its start_date plus hold_days (types.HoldDayFromStart), which may be
+// after the block's day; a start_date before 1970-01-01 or a day after
+// MaxHoldDay fails the entry. Otherwise the hold flag decides, and the day
+// is the issuing block's UTC day, worked out once per message into
+// *blockDay. An unknown license type is left to the supply check, which
+// refuses it: its entry is treated as having no hold period here.
+func (k Keeper) entryHoldDay(ctx context.Context, entry types.IssueLicenseEntry, blockDay *uint32) (uint32, error) {
+	lt, found, err := k.GetLicenseType(ctx, entry.LicenseTypeId)
+	if err != nil {
+		return 0, err
+	}
+	if found && lt.HoldDays > 0 {
+		return types.HoldDayFromStart(entry.StartDate, lt.HoldDays)
+	}
+	if !entry.Hold {
+		return 0, nil
+	}
+	if *blockDay == 0 {
+		d, err := types.HoldDayOf(sdk.UnwrapSDKContext(ctx).BlockTime())
+		if err != nil {
+			return 0, err
+		}
+		*blockDay = d
+	}
+	return *blockDay, nil
 }
 
 // RevokeLicenses revokes the licenses named by id in the message. Each id

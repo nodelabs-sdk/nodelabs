@@ -2,6 +2,7 @@ package keeper_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -21,6 +22,7 @@ import (
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -147,7 +149,20 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		{"amount negative", item16(0, func(it *types.ClaimItem) { it.Amount = math.NewInt(-1) }), nil, types.ErrInvalidAttributes},
 		{"bad proof", item16(0, func(it *types.ClaimItem) { it.Amount = it.Amount.AddRaw(1) }), nil, types.ErrInvalidProof},
 		{"proof too long", item16(0, func(it *types.ClaimItem) { it.Proof = make([][]byte, 41); fillWords(it.Proof) }), nil, types.ErrInvalidProof},
-		{"already claimed", rc.tr15.item(11), nil, types.ErrAlreadyClaimed},
+		// An item already claimed is skipped (D-162), but only after every
+		// other check: its bad proof still fails the message.
+		{"already claimed, with a bad proof", func() types.ClaimItem {
+			it := rc.tr15.item(11)
+			it.Amount = it.Amount.AddRaw(1)
+			return it
+		}(), nil, types.ErrInvalidProof},
+		{"already claimed, for a held recipient", rc.tr15.item(11), func() func() {
+			require.NoError(t, rc.Keeper.WalletHolds.Set(rc.Ctx, sdk.MustAccAddressFromBech32(rc.recipients[2]),
+				types.WalletHold{Wallet: rc.recipients[2], HeldBy: rc.Authority, Height: 1, Time: at(t, "2026-11-25T00:00:00Z")}))
+			return func() {
+				require.NoError(t, rc.Keeper.WalletHolds.Remove(rc.Ctx, sdk.MustAccAddressFromBech32(rc.recipients[2])))
+			}
+		}, types.ErrWalletOnHold},
 		{"duplicate item", rc.tr15.item(4), nil, types.ErrDuplicateClaim},
 		{"claim rule not met", item16(1, nil), nil, types.ErrClaimRuleNotMet},
 		{"over the summary's total", item16(0, nil), func() func() {
@@ -162,6 +177,37 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 			require.NoError(t, rc.Keeper.EmissionSettings.Set(rc.Ctx, capped))
 			return func() { require.NoError(t, rc.Keeper.EmissionSettings.Set(rc.Ctx, es)) }
 		}, types.ErrSupplyCapExceeded},
+		{"minted past the finalized total", item16(0, nil), func() func() {
+			totals, err := rc.Keeper.GetModuleTotals(rc.Ctx)
+			require.NoError(t, err)
+			low := totals
+			low.FinalizedTotal = totals.MintedTotal.AddRaw(100)
+			require.NoError(t, rc.Keeper.ModuleTotals.Set(rc.Ctx, low))
+			return func() { require.NoError(t, rc.Keeper.ModuleTotals.Set(rc.Ctx, totals)) }
+		}, types.ErrMintExceedsFinalized},
+		{"minted past the schedule", item16(0, nil), func() func() {
+			saved := rc.Rules.Emission
+			rc.Rules.Emission = limits.Schedule{OriginDay: saved.OriginDay, CycleAmount: math.NewInt(1461), CycleDays: 1461,
+				DecayNumerator: 1, DecayDenominator: 2}
+			return func() { rc.Rules.Emission = saved }
+		}, types.ErrMintExceedsSchedule},
+		{"schedule unreadable", item16(0, nil), func() func() {
+			rc.Rules.BeforeSchedule = func(context.Context, uint32, bool) error { return fmt.Errorf("no schedule") }
+			return func() { rc.Rules.BeforeSchedule = nil }
+		}, types.ErrLimitUnavailable},
+		{"schedule panics", item16(0, nil), func() func() {
+			rc.Rules.BeforeSchedule = func(context.Context, uint32, bool) error { panic("schedule") }
+			return func() { rc.Rules.BeforeSchedule = nil }
+		}, types.ErrLimitUnavailable},
+		{"supply past the schedule", item16(0, nil), func() func() {
+			rc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Check: true, Base: math.ZeroInt()} })
+			saved := rc.Bank.ExtraSupply
+			rc.Bank.ExtraSupply = sdk.NewCoins(sdk.NewCoin(rc.Config.RewardDenom, math.NewIntWithDecimal(1, 40)))
+			return func() {
+				rc.Bank.ExtraSupply = saved
+				rc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Base: math.ZeroInt()} })
+			}
+		}, types.ErrSupplyExceedsSchedule},
 		{"recipient the bank refuses", item16(2, nil), func() func() {
 			rc.Bank.Blocked[rc.blocked] = true
 			return func() { delete(rc.Bank.Blocked, rc.blocked) }
@@ -316,7 +362,7 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 
 	// The same items, one a message, on a copy of the state before.
 	f := keepertest.NewFixture(t)
-	f.Rules.BaseDecimals, f.Rules.Types = lc.Rules.BaseDecimals, lc.Rules.Types
+	f.Rules.Rules = lc.Rules.Rules
 	f.SetTypes(lc.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
 	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
@@ -477,7 +523,23 @@ func TestGenesisClaimValidation(t *testing.T) {
 		"bits and count disagree": {func(gs *types.GenesisState) { dist(gs, "2026-11-15").LeavesClaimed++ }, "its claim chunks have"},
 		"closed date leaf unpaid": {func(gs *types.GenesisState) { chunk(gs, "2026-11-16").Bits[0] = 0x05 }, "unpaid in a CLOSED distribution"},
 		"minted total":            {func(gs *types.GenesisState) { gs.ModuleTotals.MintedTotal = gs.ModuleTotals.MintedTotal.AddRaw(1) }, "minted_total"},
-		"closed_days_to_prune":    {func(gs *types.GenesisState) { gs.TypeStates[0].ClosedDaysToPrune = 0 }, "closed_days_to_prune"},
+		"finalized total": {func(gs *types.GenesisState) {
+			gs.ModuleTotals.FinalizedTotal = gs.ModuleTotals.FinalizedTotal.AddRaw(1)
+		}, "finalized_total"},
+		"finalized total unset": {func(gs *types.GenesisState) { gs.ModuleTotals.FinalizedTotal = math.Int{} }, "finalized_total"},
+		"finalized total negative": {func(gs *types.GenesisState) {
+			gs.ModuleTotals.FinalizedTotal = math.NewInt(-1)
+		}, "finalized_total"},
+		"minted above finalized": {func(gs *types.GenesisState) {
+			// Both sums still match their distributions only if a
+			// distribution claims more than its reward_total, which is
+			// refused too; the order check is the first to fire here.
+			gs.ModuleTotals.MintedTotal = gs.ModuleTotals.FinalizedTotal.AddRaw(1)
+		}, "minted_total"},
+		"a voting date's reward_total counted": {func(gs *types.GenesisState) {
+			gs.ModuleTotals.FinalizedTotal = gs.ModuleTotals.FinalizedTotal.Add(dist(gs, "2026-11-17").Summary.RewardTotal).AddRaw(1)
+		}, "finalized_total"},
+		"closed_days_to_prune": {func(gs *types.GenesisState) { gs.TypeStates[0].ClosedDaysToPrune = 0 }, "closed_days_to_prune"},
 		"claimed over the total": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-11-15")
 			d.AmountClaimed = d.Summary.RewardTotal.AddRaw(1)

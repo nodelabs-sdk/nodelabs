@@ -107,7 +107,7 @@ func populatedChain(t *testing.T) *populated {
 		Members: []string{sample.AccAddress(), sample.AccAddress()}})
 	require.NoError(t, err)
 	_, err = lc.ms.RegisterAlgorithmVersion(ctx, &types.MsgRegisterAlgorithmVersion{Authority: lc.Authority, Version: 2,
-		Precision: 6, EffectiveDay: "2026-12-01", FormatVersion: 1})
+		EffectiveDay: "2026-12-01", FormatVersion: 1})
 	require.NoError(t, err)
 
 	lc.run(t, at(t, "2026-11-19T11:00:02Z"), at(t, "2026-11-23T01:00:00Z"), time.Hour, nil)

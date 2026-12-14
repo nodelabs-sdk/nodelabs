@@ -1,14 +1,11 @@
 package keeper
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"sort"
 
 	"cosmossdk.io/collections"
-	storetypes "cosmossdk.io/store/types"
 
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
@@ -344,301 +341,170 @@ func (q Querier) Distributions(ctx context.Context, req *types.QueryDistribution
 	return &types.QueryDistributionsResponse{Distributions: ds, Pagination: page}, nil
 }
 
-// VotingDistributions returns every VOTING distribution, optionally of one
-// type, with its round, snapshot height, next_tally_time and whether it is
-// paused. It reads each type's dates from the day after its
-// last_finalized_day only, since a finalized or closed date is never
-// VOTING, and pages as a scan of every date would (votingPage).
-func (q Querier) VotingDistributions(ctx context.Context, req *types.QueryVotingDistributionsRequest) (*types.QueryVotingDistributionsResponse, error) {
+// maxUnfinalizedLimit is the most distributions one page of
+// Query/UnfinalizedDistributions returns.
+const maxUnfinalizedLimit = 1000
+
+// UnfinalizedDistributions returns, for each type or the one named, its
+// last_finalized_day, its pause, and every distribution after
+// last_finalized_day with its status, round, snapshot height,
+// next_tally_time, approved root and challenge period end. Dates finalize in
+// order, so these are every distribution that can still change; no date to
+// a type's last_finalized_day is read.
+//
+// The page runs over the distributions in (type, day) order. Its key is a
+// distribution's store key, as next_key gives it; limit defaults to 100
+// and may not pass 1,000; count_total counts every distribution the query
+// selects. offset and reverse are refused. A type the page reaches is listed
+// even with no distribution on it.
+func (q Querier) UnfinalizedDistributions(ctx context.Context, req *types.QueryUnfinalizedDistributionsRequest) (*types.QueryUnfinalizedDistributionsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	vds, page, err := votingPage(ctx, q, req.DistributionType, req.Pagination,
-		func(d types.Distribution) (types.VotingDistribution, error) {
-			s, err := q.Keeper.Snapshots.Get(ctx, d.Day)
-			if err != nil {
-				return types.VotingDistribution{}, err
-			}
-			paused, err := q.isPaused(ctx, d)
-			if err != nil {
-				return types.VotingDistribution{}, err
-			}
-			return types.VotingDistribution{Distribution: d, SnapshotHeight: s.Height, Paused: paused}, nil
-		})
-	if err != nil {
-		return nil, err
+	page := query.PageRequest{}
+	if req.Pagination != nil {
+		page = *req.Pagination
 	}
-	return &types.QueryVotingDistributionsResponse{Distributions: vds, Pagination: page}, nil
-}
-
-// votingPage pages through the VOTING distributions of one type, or of all
-// types, without reading any date to a type's last_finalized_day. For any
-// page request it gives the same results, next_key, total and errors as
-// paginateDistributions with status VOTING, which scans every date: the
-// SDK's filtered pagination (query.CollectionFilteredPaginate) with the
-// type as the key prefix.
-//
-// Every date from a type's first date in code to its last_finalized_day is
-// FINALIZED or CLOSED and stored (the walk keeps them so; genesis
-// validation and the invariants check it), so none is VOTING and each one's
-// key is known without a read. They are still visited, unread, where the
-// full scan would meet them, because that pagination's offset counts store
-// entries, not results, and its next_key can be the key of any entry after
-// a full page (or, with count_total, the last entry it met): an offset
-// counts the finalized dates as it did, and a next_key can name one.
-func votingPage[T any](ctx context.Context, q Querier, typeID string, pageReq *query.PageRequest,
-	transform func(types.Distribution) (T, error),
-) ([]T, *query.PageResponse, error) {
-	// The SDK's defaults (initPageRequestDefaults).
-	req := query.PageRequest{}
-	if pageReq != nil {
-		req = *pageReq
+	if page.Offset != 0 || page.Reverse {
+		return nil, sdkerrors.ErrInvalidRequest.Wrap("offset and reverse are not supported")
 	}
-	if len(req.Key) == 0 {
-		req.Key = nil
+	if page.Limit == 0 {
+		page.Limit = query.DefaultLimit
 	}
-	if req.Limit == 0 {
-		req.Limit = query.DefaultLimit
-		req.CountTotal = true
-	}
-	if req.Offset > 0 && req.Key != nil {
-		return nil, nil, fmt.Errorf("invalid request, either offset or key is expected, got both")
+	if page.Limit > maxUnfinalizedLimit {
+		return nil, sdkerrors.ErrInvalidRequest.Wrapf("limit %d is above %d", page.Limit, maxUnfinalizedLimit)
 	}
 	codec := q.Keeper.Distributions.KeyCodec()
-	encode := func(k collections.Pair[string, uint32]) ([]byte, error) {
-		buf := make([]byte, codec.Size(k))
-		_, err := codec.Encode(buf, k)
-		return buf, err
+	var from []byte
+	if len(page.Key) != 0 {
+		n, k, err := codec.Decode(page.Key)
+		if err != nil || n != len(page.Key) {
+			return nil, sdkerrors.ErrInvalidRequest.Wrap("invalid pagination key")
+		}
+		if req.DistributionType != "" && k.K1() != req.DistributionType {
+			return nil, sdkerrors.ErrInvalidRequest.Wrap("pagination key is of another type")
+		}
+		from = page.Key
 	}
 
-	var prefix []byte
 	var states []types.DistributionTypeState
-	if typeID != "" {
-		var err error
-		if prefix, err = encode(collections.PairPrefix[string, uint32](typeID)); err != nil {
-			return nil, nil, err
-		}
-		s, err := q.Keeper.DistributionTypeStates.Get(ctx, typeID)
+	if req.DistributionType != "" {
+		s, err := q.Keeper.DistributionTypeStates.Get(ctx, req.DistributionType)
 		switch {
 		case errors.Is(err, collections.ErrNotFound):
 		case err != nil:
-			return nil, nil, err
+			return nil, err
 		default:
 			states = append(states, s)
 		}
 	} else {
 		var err error
 		if states, err = values(ctx, q.Keeper.DistributionTypeStates); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 
-	// The keys the full scan iterates: [lower, upper), nil for no bound.
-	lower, upper := prefix, storetypes.PrefixEndBytes(prefix)
-	if req.Key != nil {
-		full := append(append([]byte{}, prefix...), req.Key...)
-		if req.Reverse {
-			upper = storetypes.PrefixEndBytes(full)
-		} else {
-			lower = full
-		}
-	}
-
-	// Each type's dates in key order: the finalized ones (skipped), then the
-	// rest (read).
-	type segment struct {
-		typ                  string
-		typePrefix, from, to []byte // [from, to) is the range read; from is nil when none is
-		skipFirst, skipLast  uint32 // the dates skipped, when hasSkipped
-		hasSkipped           bool
-	}
-	segs := make([]segment, 0, len(states))
-	for _, s := range states {
-		tp, err := encode(collections.PairPrefix[string, uint32](s.DistributionType))
-		if err != nil {
-			return nil, nil, err
-		}
-		first, ok := q.defs.StartDay(s.DistributionType)
-		if !ok {
-			first = s.StartDay
-		}
-		seg := segment{typ: s.DistributionType, typePrefix: tp, to: storetypes.PrefixEndBytes(tp)}
-		if s.LastFinalizedDay >= first {
-			seg.skipFirst, seg.skipLast, seg.hasSkipped = first, s.LastFinalizedDay, true
-		}
-		if s.LastFinalizedDay != ^uint32(0) {
-			if seg.from, err = encode(collections.Join(s.DistributionType, s.LastFinalizedDay+1)); err != nil {
-				return nil, nil, err
-			}
-		}
-		segs = append(segs, seg)
-	}
-	sort.Slice(segs, func(i, j int) bool { return bytes.Compare(segs[i].typePrefix, segs[j].typePrefix) < 0 })
-	if req.Reverse {
-		for i, j := 0, len(segs)-1; i < j; i, j = i+1, j-1 {
-			segs[i], segs[j] = segs[j], segs[i]
-		}
-	}
-
-	// scan calls fn with each key in the full scan's order, and the date
-	// when it is read (nil for a skipped one), until fn says stop. Skipped
-	// dates are visited only when withSkipped is set: only an offset and a
-	// next_key without a request key can involve them.
-	scan := func(withSkipped bool, fn func(key []byte, d *types.Distribution) (bool, error)) error {
-		visitSkipped := func(seg segment) (bool, error) {
-			if !withSkipped || !seg.hasSkipped {
-				return false, nil
-			}
-			for n := uint64(0); n <= uint64(seg.skipLast-seg.skipFirst); n++ {
-				day := seg.skipFirst + uint32(n)
-				if req.Reverse {
-					day = seg.skipLast - uint32(n)
-				}
-				key, err := encode(collections.Join(seg.typ, day))
-				if err != nil {
-					return false, err
-				}
-				if stop, err := fn(key, nil); err != nil || stop {
-					return true, err
-				}
-			}
-			return false, nil
-		}
-		visitRead := func(seg segment) (bool, error) {
-			if seg.from == nil {
-				return false, nil
-			}
-			from, to := seg.from, seg.to
-			if lower != nil && bytes.Compare(lower, from) > 0 {
-				from = lower
-			}
-			if upper != nil && (to == nil || bytes.Compare(upper, to) < 0) {
-				to = upper
-			}
-			if to != nil && bytes.Compare(from, to) >= 0 {
-				return false, nil
-			}
-			order := collections.OrderAscending
-			if req.Reverse {
-				order = collections.OrderDescending
-			}
-			it, err := q.Keeper.Distributions.IterateRaw(ctx, from, to, order)
-			if err != nil {
-				return false, err
-			}
-			defer it.Close()
-			for ; it.Valid(); it.Next() {
-				kv, err := it.KeyValue()
-				if err != nil {
-					return false, err
-				}
-				key, err := encode(kv.Key)
-				if err != nil {
-					return false, err
-				}
-				d := kv.Value
-				if stop, err := fn(key, &d); err != nil || stop {
-					return true, err
-				}
-			}
-			return false, nil
-		}
-		for _, seg := range segs {
-			first, second := visitSkipped, visitRead
-			if req.Reverse {
-				first, second = visitRead, visitSkipped
-			}
-			if stop, err := first(seg); err != nil || stop {
-				return err
-			}
-			if stop, err := second(seg); err != nil || stop {
-				return err
-			}
-		}
-		return nil
-	}
-	voting := func(d *types.Distribution) bool { return d != nil && d.Status == types.StatusVoting }
-
+	resp := &types.QueryUnfinalizedDistributionsResponse{}
 	var (
-		results []T
 		count   uint64
 		nextKey []byte
+		full    bool
 	)
-	if req.Key != nil {
-		// As the SDK's collFilteredPaginateByKey: a match is transformed
-		// before the limit is checked, and next_key is the first match after
-		// the page.
-		err := scan(false, func(key []byte, d *types.Distribution) (bool, error) {
-			if !voting(d) {
-				return false, nil
-			}
-			tr, err := transform(*d)
-			if err != nil {
-				return false, err
-			}
-			if count == req.Limit {
-				nextKey = key
-				return true, nil
-			}
-			results = append(results, tr)
-			count++
-			return false, nil
-		})
-		if err != nil {
-			return nil, nil, err
+	for _, s := range states {
+		if s.LastFinalizedDay == ^uint32(0) {
+			continue
 		}
-	} else {
-		// As the SDK's collFilteredPaginateNoKey: the offset skips entries,
-		// matching or not; after a full page next_key is the next entry and,
-		// with count_total, every later entry is visited to count the matches,
-		// next_key moving on until one matches.
-		var skippedForOffset uint64
-		err := scan(true, func(key []byte, d *types.Distribution) (bool, error) {
-			if skippedForOffset < req.Offset {
-				skippedForOffset++
-				return false, nil
+		startDay := s.LastFinalizedDay + 1
+		if from != nil {
+			_, k, _ := codec.Decode(from)
+			if k.K1() > s.DistributionType {
+				continue
 			}
-			switch {
-			case count < req.Limit:
-				if voting(d) {
-					tr, err := transform(*d)
-					if err != nil {
-						return false, err
+			if k.K1() == s.DistributionType && k.K2() > startDay {
+				startDay = k.K2()
+			}
+		}
+		rng := collections.NewPrefixedPairRange[string, uint32](s.DistributionType).StartInclusive(startDay)
+		var entry *types.UnfinalizedType
+		if !full {
+			resp.Types = append(resp.Types, types.UnfinalizedType{
+				DistributionType: s.DistributionType,
+				LastFinalizedDay: s.LastFinalizedDay,
+				Pause:            s.Pause,
+				Distributions:    []types.UnfinalizedDistribution{},
+			})
+			entry = &resp.Types[len(resp.Types)-1]
+		}
+		err := q.Keeper.Distributions.Walk(ctx, rng, func(k collections.Pair[string, uint32], d types.Distribution) (bool, error) {
+			if full {
+				if nextKey == nil {
+					buf := make([]byte, codec.Size(k))
+					if _, err := codec.Encode(buf, k); err != nil {
+						return true, err
 					}
-					results = append(results, tr)
-					count++
+					nextKey = buf
 				}
-			case count == req.Limit:
-				nextKey = key
-				if !req.CountTotal {
+				if !page.CountTotal {
 					return true, nil
 				}
-				if voting(d) {
-					count++
-				}
-			default:
-				if voting(d) {
-					count++
-				}
+				count++
+				return false, nil
+			}
+			u, err := q.unfinalized(ctx, s, d)
+			if err != nil {
+				return true, err
+			}
+			entry.Distributions = append(entry.Distributions, u)
+			count++
+			if count == page.Limit {
+				full = true
 			}
 			return false, nil
 		})
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		if skippedForOffset < req.Offset {
-			// An offset past the last entry: the SDK answers with nothing.
-			return nil, new(query.PageResponse), nil
+		if full && nextKey != nil && !page.CountTotal {
+			break
 		}
 	}
-	page := &query.PageResponse{NextKey: nextKey}
-	if req.Key == nil && req.CountTotal {
-		page.Total = count + req.Offset
+	resp.Pagination = &query.PageResponse{NextKey: nextKey}
+	if page.CountTotal {
+		resp.Pagination.Total = count
+		if from != nil {
+			// As the SDK's key pagination: no total after a key.
+			resp.Pagination.Total = 0
+		}
 	}
-	if len(page.NextKey) != 0 && prefix != nil {
-		page.NextKey = page.NextKey[len(prefix):]
+	return resp, nil
+}
+
+// unfinalized is one distribution's entry in Query/UnfinalizedDistributions.
+func (q Querier) unfinalized(ctx context.Context, s types.DistributionTypeState, d types.Distribution) (types.UnfinalizedDistribution, error) {
+	u := types.UnfinalizedDistribution{
+		Day:                    d.Day,
+		Status:                 d.Status,
+		Round:                  d.Round,
+		NextTallyTime:          d.NextTallyTime,
+		ChallengePeriodEndTime: d.ChallengePeriodEndTime,
+		Paused:                 types.IsPaused(s, d.Day),
 	}
-	return results, page, nil
+	snap, err := q.Keeper.Snapshots.Get(ctx, d.Day)
+	switch {
+	case errors.Is(err, collections.ErrNotFound):
+	case err != nil:
+		return u, err
+	default:
+		u.SnapshotHeight = snap.Height
+	}
+	if d.Round > 0 && (d.Status == types.StatusApproved) {
+		r, err := q.Keeper.DistributionRounds.Get(ctx, collections.Join3(d.DistributionType, d.Day, d.Round))
+		if err != nil && !errors.Is(err, collections.ErrNotFound) {
+			return u, err
+		}
+		u.ApprovedRoot = r.ApprovedRoot
+	}
+	return u, nil
 }
 
 // paginateDistributions pages through the distributions of one type, or of

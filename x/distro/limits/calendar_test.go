@@ -27,6 +27,7 @@ func calendarRules() limits.Rules {
 		rs[0].Base = calendarBase()
 		r.Types[id] = rs
 	}
+	r.Emission = calendarBase()
 	return r
 }
 

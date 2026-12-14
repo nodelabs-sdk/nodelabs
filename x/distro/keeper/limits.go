@@ -19,8 +19,8 @@ import (
 // readLimits reads a date's limits now (D-148): it finds the algorithm
 // version in effect for day, asks the network's limit rules for the
 // allocation and the reward-type limits for that version (D-149), and
-// returns the allocation and each group's amount, trunc_p(allocation x
-// share). It is the only caller of the rules: the vote handler, the
+// returns the allocation and each group's amount, floor(allocation x
+// share) to a whole base unit, with no truncation to a precision. It is the only caller of the rules: the vote handler, the
 // approving tally, finalization, the start-up checks and the queries all
 // read limits through it, so they agree.
 //
@@ -38,8 +38,9 @@ import (
 //     detail the version number, wrapping ErrUnsupportedAlgorithmVersion;
 //   - the rules returned any other error, or an answer the module cannot
 //     use (rules written for other decimals than base_decimals, a nil or
-//     negative allocation or one not truncated to the version's precision
-//     (a math.Int cannot exceed 2^256 - 1, so no range check is needed),
+//     negative allocation (a math.Int cannot exceed 2^256 - 1, so no range
+//     check is needed; its precision is the rules' own and is not checked,
+//     D-170),
 //     reward-type limits outside the list bounds or naming a reward type
 //     that is not the type's, a share that cannot be applied), or no
 //     algorithm version covers day: reason error, detail the message,
@@ -112,6 +113,7 @@ type ruleAnswer struct {
 
 // askLimitRules asks the rules for the decimals, the allocation and the
 // reward-type limits, checks the answer and computes the groups' amounts,
+// floor(allocation x share) with no truncation to a precision (D-170),
 // all under guardRules and with the rules given a cached context that is
 // dropped (readLimits). No method of the rules, or of a value they
 // returned, is called outside it: the result holds copies.
@@ -139,7 +141,7 @@ func (k Keeper) askLimitRules(ctx context.Context, typeID string, day uint32, ve
 			fail(err)
 			return
 		}
-		if err := types.ValidateAllocation(alloc, baseDecimals, version.Precision); err != nil {
+		if err := types.ValidateAllocation(alloc); err != nil {
 			fail(err)
 			return
 		}
@@ -156,7 +158,10 @@ func (k Keeper) askLimitRules(ctx context.Context, typeID string, day uint32, ve
 					return
 				}
 			}
-			amount, err := limits.ApplyShare(alloc, l.Share, baseDecimals, version.Precision)
+			// The module never truncates to a precision (D-170): with the
+			// precision equal to base_decimals, ApplyShare only floors to a
+			// whole base unit.
+			amount, err := limits.ApplyShare(alloc, l.Share, baseDecimals, baseDecimals)
 			if err != nil {
 				fail(fmt.Errorf("reward-type limit %q: %w", l.ID, err))
 				return
@@ -172,6 +177,92 @@ func (k Keeper) askLimitRules(ctx context.Context, typeID string, day uint32, ve
 		return ruleAnswer{panicked: true}
 	}
 	return a
+}
+
+// readSchedule reads the network's schedule (D-164 to D-166) as readLimits
+// reads limits: under guardRules, in a cached context that is never written
+// back, after checking the rules are written for base_decimals (the
+// schedule's amounts are in base units of those decimals). through selects
+// ScheduledEmissionThrough(day), the total from the schedule's first date
+// through day; otherwise ScheduledEmission(day), the one date's emission. A
+// failure is a *types.LimitError wrapping ErrLimitUnavailable: reason error
+// with the message, also for an answer that is nil or negative, or panic
+// with no detail. There is no unsupported version: the schedule is not
+// asked for by version. An out-of-gas panic is passed on when the gas meter
+// has a limit, as in readLimits. Any other error is a failed store read.
+func (k Keeper) readSchedule(ctx context.Context, day uint32, through bool) (sdkmath.Int, error) {
+	es, err := k.GetEmissionSettings(ctx)
+	if err != nil {
+		return sdkmath.Int{}, err
+	}
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	what := "the scheduled emission on " + types.DateFromDay(day)
+	if through {
+		what = "the scheduled emission through " + types.DateFromDay(day)
+	}
+	var out sdkmath.Int
+	var failure string
+	panicked := guardRules(sdkCtx, func() {
+		if err := k.checkRuleDecimalsUnguarded(es.BaseDecimals); err != nil {
+			failure = types.CutLimitDetail(err.Error())
+			return
+		}
+		cached, _ := sdkCtx.CacheContext() // never written back
+		var v sdkmath.Int
+		var err error
+		if through {
+			v, err = k.limitRules.ScheduledEmissionThrough(cached, day)
+		} else {
+			v, err = k.limitRules.ScheduledEmission(cached, day)
+		}
+		if err == nil {
+			err = types.ValidateAllocation(v)
+		}
+		if err != nil {
+			failure = types.CutLimitDetail(err.Error())
+			return
+		}
+		out = sdkmath.NewIntFromBigInt(v.BigInt())
+	})
+	switch {
+	case panicked:
+		return sdkmath.Int{}, types.NewLimitError(types.LimitReasonPanic, "", what)
+	case failure != "":
+		return sdkmath.Int{}, types.NewLimitError(types.LimitReasonError, failure, what)
+	}
+	return out, nil
+}
+
+// scheduleSince is the schedule's emission from startDay through day,
+// inclusive: ScheduledEmissionThrough(day) less ScheduledEmissionThrough(
+// startDay - 1), and 0 when day is before startDay. Each claim checks the
+// module's minted total against it, from the earliest type's start date
+// (D-166), so a schedule whose first date is earlier, as when an earlier
+// mechanism paid its first years, does not count what this module never
+// minted. A schedule whose total falls from one day to a later one is an
+// answer the module cannot use (ErrLimitUnavailable).
+func (k Keeper) scheduleSince(ctx context.Context, startDay, day uint32) (sdkmath.Int, error) {
+	if day < startDay {
+		return sdkmath.ZeroInt(), nil
+	}
+	to, err := k.readSchedule(ctx, day, true)
+	if err != nil {
+		return sdkmath.Int{}, err
+	}
+	if startDay == 0 {
+		return to, nil
+	}
+	before, err := k.readSchedule(ctx, startDay-1, true)
+	if err != nil {
+		return sdkmath.Int{}, err
+	}
+	if before.GT(to) {
+		return sdkmath.Int{}, types.NewLimitError(types.LimitReasonError,
+			fmt.Sprintf("the schedule's total through %s, %s, is more than through %s, %s", types.DateFromDay(startDay-1), before,
+				types.DateFromDay(day), to),
+			"the scheduled emission from "+types.DateFromDay(startDay))
+	}
+	return to.Sub(before), nil
 }
 
 // guardRules runs f, which calls the limit rules or a method of a value

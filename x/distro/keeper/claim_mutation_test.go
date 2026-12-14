@@ -11,6 +11,8 @@ import (
 	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
 
+	sdk "github.com/cosmos/cosmos-sdk/types"
+
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
@@ -75,7 +77,7 @@ func TestClaimClosesTwoDatesOfOneType(t *testing.T) {
 	var ops map[string][2]int
 	ops = prefixOps(t, lc.Fixture, func() { res, err = lc.ms.Claim(ctx, m) })
 	require.NoError(t, err)
-	require.Equal(t, math.NewInt(90), res.Amount, "the message's total")
+	require.Equal(t, math.NewInt(90), res.AmountClaimed.Amount, "the message's total")
 	require.Equal(t, types.StatusClosed, lc.dist(t, "2026-11-15").Status)
 	require.Equal(t, types.StatusClosed, lc.dist(t, "2026-11-16").Status)
 	require.Equal(t, before+2, lc.state(t).ClosedDaysToPrune)
@@ -151,6 +153,77 @@ func TestClaimMintBounds(t *testing.T) {
 	_, err = lc.claim(t, "2026-11-22T10:02:00Z", tr.claim(r, 1))
 	require.ErrorIs(t, err, types.ErrSupplyCapExceeded)
 	require.ErrorContains(t, err, "2^256")
+}
+
+// The mint checks at each claim (D-166, D-164) take their limits exactly:
+// minted_total may reach the finalized total, the schedule's emission
+// since the first type's start date, and, with supply.check on, the supply
+// may reach supply.base plus the schedule's total; one base unit more is
+// refused, with nothing paid or written.
+func TestClaimMintLimitsExact(t *testing.T) {
+	r := sample.AccAddress()
+	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(6, r, "network.node.lite", 5))
+	when := "2026-11-22T10:00:00Z"
+	refused := func(t *testing.T, i int, want error) {
+		t.Helper()
+		minted := lc.Bank.Minted
+		ctx := lc.tx(t, when)
+		var err error
+		writes := storeOps(t, lc.Fixture, func() { _, err = lc.ms.Claim(ctx, tr.claim(r, i)) })
+		require.ErrorIs(t, err, want)
+		require.Empty(t, writes)
+		require.Empty(t, ctx.EventManager().Events())
+		require.Equal(t, minted, lc.Bank.Minted)
+	}
+
+	// The finalized total.
+	totals, err := lc.Keeper.GetModuleTotals(lc.Ctx)
+	require.NoError(t, err)
+	saved := totals
+	totals.FinalizedTotal = totals.MintedTotal.AddRaw(4)
+	require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, totals))
+	refused(t, 0, types.ErrMintExceedsFinalized)
+	totals.FinalizedTotal = totals.MintedTotal.AddRaw(5)
+	require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, totals))
+	_, err = lc.claim(t, when, tr.claim(r, 0))
+	require.NoError(t, err, "exactly at the finalized total")
+	saved.MintedTotal = saved.MintedTotal.AddRaw(5)
+	require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, saved))
+
+	// The schedule: from the earliest start date (2026-11-14) through the
+	// day before the block's date (2026-11-21), with the minted total set
+	// so the next leaf lands exactly on it.
+	start, through := day(t, "2026-11-14"), day(t, "2026-11-21")
+	upTo, err := lc.Rules.ScheduledEmissionThrough(lc.Ctx, through)
+	require.NoError(t, err)
+	before, err := lc.Rules.ScheduledEmissionThrough(lc.Ctx, start-1)
+	require.NoError(t, err)
+	since := upTo.Sub(before)
+	high := saved
+	high.MintedTotal = since.SubRaw(4)
+	high.FinalizedTotal = since.MulRaw(2)
+	require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, high))
+	refused(t, 1, types.ErrMintExceedsSchedule)
+	high.MintedTotal = since.SubRaw(5)
+	require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, high))
+	_, err = lc.claim(t, when, tr.claim(r, 1))
+	require.NoError(t, err, "exactly at the schedule")
+	require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, saved))
+
+	// The supply, with supply.check on and supply.base 7: coins held
+	// elsewhere bring the supply to just below the limit.
+	lc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Check: true, Base: math.NewInt(7)} })
+	setSupply := func(total math.Int) {
+		lc.Bank.ExtraSupply = nil
+		held := lc.Bank.GetSupply(lc.Ctx, lc.Config.RewardDenom).Amount
+		lc.Bank.ExtraSupply = sdk.NewCoins(sdk.NewCoin(lc.Config.RewardDenom, total.Sub(held)))
+	}
+	setSupply(upTo.AddRaw(7 - 4))
+	refused(t, 2, types.ErrSupplyExceedsSchedule)
+	setSupply(upTo.AddRaw(7 - 5))
+	_, err = lc.claim(t, when, tr.claim(r, 2))
+	require.NoError(t, err, "exactly at supply.base plus the schedule")
+	lc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Base: math.ZeroInt()} })
 }
 
 // Stored records the module never writes but the claim still checks: an

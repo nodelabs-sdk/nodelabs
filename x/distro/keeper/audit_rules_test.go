@@ -25,6 +25,7 @@ func importLive(t *testing.T, lc *liveChain, gs *types.GenesisState) *liveChain 
 	t.Helper()
 	f := keepertest.NewFixture(t)
 	f.Rules.BaseDecimals = lc.Rules.BaseDecimals
+	f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
 	f.Rules.Types = lc.Rules.Types
 	f.SetTypes(lc.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
@@ -87,6 +88,7 @@ func TestGenesisRefusesBondsPastMaxAmount(t *testing.T) {
 	require.ErrorContains(t, err, "challenge 2: the bonds of the OPEN and UNDER_REVIEW challenges in "+exported.Challenges[0].Bond.Denom+" add up to more than 2^256 - 1")
 	f := keepertest.NewFixture(t)
 	f.Rules.BaseDecimals = lc.Rules.BaseDecimals
+	f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
 	f.Rules.Types = lc.Rules.Types
 	f.SetTypes(lc.Types...)
 	require.NotPanics(t, func() { require.Error(t, f.Keeper.InitGenesis(f.Ctx, exported)) })

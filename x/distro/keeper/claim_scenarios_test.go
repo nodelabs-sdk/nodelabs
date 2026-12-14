@@ -161,15 +161,22 @@ func TestScenarioDoubleClaim(t *testing.T) {
 	require.Equal(t, want, chunk.Bits)
 	require.Equal(t, []bool{false, true, false}, claimStatus(t, lc, "2026-11-14", 4116, 4117, 4118))
 
-	_, err = lc.claim(t, "2026-11-22T10:05:00Z", tr.claim(sample.AccAddress(), 4117))
-	require.ErrorIs(t, err, types.ErrAlreadyClaimed)
+	// A resend is skipped (D-162): it succeeds, pays nothing, mints nothing.
+	minted := lc.Bank.Minted
+	res, err := lc.claim(t, "2026-11-22T10:05:00Z", tr.claim(sample.AccAddress(), 4117))
+	require.NoError(t, err)
+	require.Empty(t, res.Claimed)
+	require.Equal(t, []types.ClaimedItem{{DistributionType: "network", Day: "2026-11-14", Index: 4117}}, res.Skipped)
+	require.True(t, res.AmountClaimed.Amount.IsZero())
+	require.Equal(t, minted, lc.Bank.Minted)
 	require.Equal(t, specs[4117].amount, balance(lc.Fixture, b))
 
 	ctx := lc.tx(t, "2026-11-22T10:10:00Z")
 	_, err = lc.ms.Claim(ctx, tr.claim(c, 7002))
 	require.NoError(t, err, "the first copy")
-	_, err = lc.ms.Claim(ctx, tr.claim(sample.AccAddress(), 7002))
-	require.ErrorIs(t, err, types.ErrAlreadyClaimed, "the second copy, in the same block")
+	res, err = lc.ms.Claim(ctx, tr.claim(sample.AccAddress(), 7002))
+	require.NoError(t, err, "the second copy, in the same block, is skipped")
+	require.Len(t, res.Skipped, 1)
 	require.Equal(t, specs[7002].amount, balance(lc.Fixture, c))
 
 	_, err = lc.claim(t, "2026-11-22T10:11:00Z", tr.claim(c, 9000, 9001, 9000))

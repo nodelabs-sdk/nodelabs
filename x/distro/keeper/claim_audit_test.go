@@ -122,7 +122,7 @@ func TestScenarioZeroAmountTree(t *testing.T) {
 
 	res, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(b, 0, 2))
 	require.NoError(t, err)
-	require.True(t, res.Amount.IsZero())
+	require.True(t, res.AmountClaimed.Amount.IsZero())
 	require.Equal(t, []bool{true, false, true}, claimStatus(t, lc, "2026-11-14", 0, 1, 2))
 	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
 	lc.roundTrip(t)

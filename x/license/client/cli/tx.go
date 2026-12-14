@@ -59,7 +59,9 @@ The end_date is optional. If omitted, the license has no expiry.
 With --hold, every entry's licenses are put on hold under the hold for
 (holder, license type, the UTC day of the issuing block). A held license's
 rewards cannot be claimed until that hold is released with
-release-license-hold.
+release-license-hold. For a license type with a hold period (hold_days
+above 0), every license is held whatever --hold says, under its start_date
+plus hold_days, and that hold cannot be released before that date.
 
 Example:
   nodelabsd tx license issue-licenses \

@@ -307,10 +307,24 @@ message Snapshot {
   int64 height = 2;
 }
 
-// ModuleTotals are the module-wide running totals.
+// ModuleTotals are the module-wide running totals, MintedTotal and
+// FinalizedTotal of Technical reference 2.1, kept in one record.
 message ModuleTotals {
-  // minted_total is every reward minted by claims, in base units (D-65).
+  // minted_total is everything the module's claims have minted, in base
+  // units of the reward denomination (D-65, D-166). It starts at 0 with the
+  // module, so it counts only this module's mints, not any pre-mint. Each
+  // claim adds what it pays.
   string minted_total = 1 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // finalized_total is every finalized distribution's summary.reward_total,
+  // summed, in base units (D-166). It starts at 0 with the module, and each
+  // finalization adds the distribution's total. A claim fails if
+  // minted_total would pass it.
+  string finalized_total = 2 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
     (gogoproto.nullable) = false,

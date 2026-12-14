@@ -173,16 +173,27 @@ func maxAllocation() sdkmath.Int {
 	return sdkmath.NewIntFromBigInt(new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1)))
 }
 
-// maxAmount is (2^256 - 1) / 32: 32 of them add up to less than 2^256, and
-// each is a 1/32 reward-type limit of maxAllocation.
+// maxAmount is the date's allocation over 32: 32 of them add up to less
+// than 2^256, and each is within a 1/32 reward-type limit. The allocation
+// is 2^256 - 1 truncated by the app's rules to their precision on voteDate
+// (D-170).
 func maxAmount() sdkmath.Int {
-	return maxAllocation().QuoRaw(32)
+	vday, err := distrotypes.DayFromDate(voteDate)
+	if err != nil {
+		panic(err)
+	}
+	p, ok := limits.PrecisionOn(DistroLimitRules.Precision, vday)
+	if !ok {
+		panic("no precision step covers voteDate")
+	}
+	unit := sdkmath.NewIntWithDecimal(1, int(DistroLimitRules.BaseDecimals-p))
+	return maxAllocation().Quo(unit).Mul(unit).QuoRaw(32)
 }
 
 // maxVersion is an algorithm version record at its largest: every field a
 // varint, each at its widest the rules allow.
 func maxVersion(version, effectiveDay uint32) distrotypes.AlgorithmVersion {
-	return distrotypes.AlgorithmVersion{Version: version, EffectiveDay: effectiveDay, Precision: distrotypes.MaxPrecision, FormatVersion: 1}
+	return distrotypes.AlgorithmVersion{Version: version, EffectiveDay: effectiveDay, FormatVersion: 1}
 }
 
 // setMaxVoteState writes the stored state described above, for voteDate.

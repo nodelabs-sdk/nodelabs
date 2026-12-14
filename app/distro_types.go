@@ -75,7 +75,7 @@ var distroTypes = DistroTypes
 
 // DistroGenesis is this app's default distro genesis: the module's default
 // with base_decimals 18, the decimals DistroLimitRules is written in, and
-// algorithm version 1, at precision 8 and tree format version 1, in effect
+// algorithm version 1, with tree format version 1, in effect
 // from DistroStartDate, so the start-up checks pass for DistroTypes.
 func DistroGenesis() *distrotypes.GenesisState {
 	start, err := distrotypes.DayFromDate(DistroStartDate)
@@ -85,7 +85,7 @@ func DistroGenesis() *distrotypes.GenesisState {
 	gs := distrotypes.DefaultGenesis()
 	gs.EmissionSettings.BaseDecimals = DistroLimitRules.BaseDecimals
 	gs.AlgorithmVersions = []distrotypes.AlgorithmVersion{{
-		Version: 1, EffectiveDay: start, Precision: 8, FormatVersion: 1,
+		Version: 1, EffectiveDay: start, FormatVersion: 1,
 	}}
 	return gs
 }

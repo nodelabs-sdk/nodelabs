@@ -551,21 +551,18 @@ func TestGenesisValidation(t *testing.T) {
 	}
 	require.NoError(t, base().Validate())
 
-	// base_decimals has a range, and no version's precision may exceed it.
+	// base_decimals has a range; a version has no precision to compare with
+	// it (D-170).
 	gs := base()
 	gs.EmissionSettings.BaseDecimals = types.MaxBaseDecimals + 1
 	require.ErrorIs(t, gs.Validate(), types.ErrInvalidEmissionSettings)
 
-	version := types.AlgorithmVersion{Version: 1, EffectiveDay: 20500, FormatVersion: 1, Precision: 8}
+	version := types.AlgorithmVersion{Version: 1, EffectiveDay: 20500, FormatVersion: 1}
 	gs = base()
 	gs.AlgorithmVersions = []types.AlgorithmVersion{version}
 	require.NoError(t, gs.Validate())
-	gs.EmissionSettings.BaseDecimals = 8
-	require.NoError(t, gs.Validate(), "precision equal to base_decimals")
-	gs.EmissionSettings.BaseDecimals = 7
-	require.ErrorIs(t, gs.Validate(), types.ErrInvalidPrecision)
 	gs.EmissionSettings.BaseDecimals = 0
-	require.ErrorIs(t, gs.Validate(), types.ErrInvalidPrecision, "base_decimals left at its default")
+	require.NoError(t, gs.Validate(), "base_decimals left at its default")
 
 }
 
