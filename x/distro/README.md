@@ -7,9 +7,9 @@ approves the root that enough voters agree on, holds it open to challenge,
 finalizes it, and then pays each reward when someone claims it with a Merkle
 proof. It mints what it pays, within limits the network writes in code.
 
-Its state version is 1. The earlier releases, `v0.4.3-alpha.1` and
-`v0.4.3-alpha.2`, are pre-releases, and their state is not readable by this
-code (see [Versioning](#versioning)).
+Its state version is 1. The releases `v0.4.3-alpha.1` and
+`v0.4.3-alpha.2` are pre-releases whose state is not readable by this code
+(see [Versioning](#versioning)).
 
 ## Contents
 
@@ -2551,14 +2551,16 @@ counters, in key order, then claim chunks.
 
 ## Versioning
 
-The module's earlier releases were `x/distro/v0.4.3-alpha.1` and
-`x/distro/v0.4.3-alpha.2`; this code is released as
-`x/distro/v0.4.3-alpha.3`. All three are pre-releases. Its
+The module's earlier releases were `x/distro/v0.4.3-alpha.1`,
+`x/distro/v0.4.3-alpha.2` and `x/distro/v0.4.3-alpha.3`; this code is
+released as `x/distro/v0.4.3-alpha.4`. All four are pre-releases.
+`v0.4.3-alpha.3` is the same code as this release, tagged before it was
+merged into `main`; `v0.4.3-alpha.4` is tagged on `main`. Its
 `ConsensusVersion` is 1 and it has no migrations. The version it reports is
 `ConsensusVersion` plus the app's offset (see
 [Consensus version offset](#consensus-version-offset)). Every Go module in
 the repository is tagged at the same version with its own prefix, such as
-`x/license/v0.4.3-alpha.3` and `feeexempt/v0.4.3-alpha.3`, and each module's
+`x/license/v0.4.3-alpha.4` and `feeexempt/v0.4.3-alpha.4`, and each module's
 `go.mod` requires the others at that version.
 
 State written by `v0.4.3-alpha.1` or `v0.4.3-alpha.2` is not readable by
