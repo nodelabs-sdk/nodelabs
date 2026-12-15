@@ -497,39 +497,49 @@ func TestLimitRulesOutOfGasInVotePropagates(t *testing.T) {
 	}
 }
 
-// An algorithm version naming a tree format this code does not support
-// (D-151): registration succeeds, the node keeps running and restarts,
-// genesis exports, validates and imports, the date under it is created,
-// opened and tallied with nothing built for it, and a vote naming the
-// version fails with ErrUnsupportedFormatVersion after the active-version
-// check. (A claim under it fails the same way: TestClaimStoredRecordFaults.)
+// A date whose SDK Tree Format version under the network's code is one
+// this code does not support (D-151, D-173): the node keeps running and
+// restarts, genesis exports, validates and imports, the date is created,
+// opened and tallied with nothing built for it, and a vote for it fails
+// with ErrUnsupportedFormatVersion after the active-version check, while a
+// vote stating another version fails with ErrWrongFormatVersion. (A claim
+// under a stored version it does not support fails the same way:
+// TestClaimStoredRecordFaults.)
 func TestUnsupportedFormatVersion(t *testing.T) {
 	lc := limitChain(t, 10)
 	lc.blockAtString(t, "2026-11-15T00:00:02Z")
 	lc.noVotes = true
-	ctx := lc.tx(t, "2026-11-15T06:00:00Z")
-	_, err := lc.ms.RegisterAlgorithmVersion(ctx, &types.MsgRegisterAlgorithmVersion{Authority: lc.Authority, Version: 2,
-		EffectiveDay: "2026-11-16", FormatVersion: 2})
-	require.NoError(t, err)
+	lc.tx(t, "2026-11-15T06:00:00Z")
+	// An upgrade schedules version 2 from Nov 16, which this code does not
+	// support.
+	lc.Formats.Override = types.TreeFormatSchedule{{FirstDay: 0, Version: 1}, {FirstDay: day(t, "2026-11-16"), Version: 2}}
+	lc.SetTypes(lc.Types...)
+	lc.ms = newMsgServer(lc.Fixture)
 	lc.run(t, at(t, "2026-11-15T07:00:02Z"), at(t, "2026-11-17T01:00:02Z"), time.Hour, nil)
 	require.Equal(t, types.StatusVoting, lc.dist(t, "2026-11-16").Status)
 
-	vote := func(version uint32) error {
+	vote := func(version, format uint32) error {
 		v := lc.voters[0]
-		m := votetest.Seal(votetest.New(v.agent, "network", "2026-11-16", 1, version, snapshotOf(t, lc.Fixture, "2026-11-16").Height, "f",
-			totalsOf(7, 3)...), voteChain, 3)
-		_, err := lc.ms.Vote(lc.Ctx, m)
+		m := votetest.New(v.agent, "network", "2026-11-16", 1, version, snapshotOf(t, lc.Fixture, "2026-11-16").Height, "f",
+			totalsOf(7, 3)...)
+		m.Summary.TreeFormatVersion = format
+		_, err := lc.ms.Vote(lc.Ctx, votetest.Seal(m, voteChain, 3))
 		return err
 	}
-	require.ErrorIs(t, vote(1), types.ErrWrongAlgorithmVersion, "the active-version check comes first")
-	require.ErrorIs(t, vote(2), types.ErrUnsupportedFormatVersion)
+	require.ErrorIs(t, vote(2, 2), types.ErrWrongAlgorithmVersion, "the active-version check comes first")
+	require.ErrorIs(t, vote(1, 1), types.ErrWrongFormatVersion)
+	// A summary in version 2 cannot even be built by this code, and the
+	// vote fails before it would be.
+	require.ErrorIs(t, vote(1, 2), types.ErrUnsupportedFormatVersion)
 
-	s, err := queryServer(lc.Fixture).SupportedAlgorithmVersions(lc.Ctx, &types.QuerySupportedAlgorithmVersionsRequest{})
+	q := queryServer(lc.Fixture)
+	tf, err := q.TreeFormatVersion(lc.Ctx, &types.QueryTreeFormatVersionRequest{Day: "2026-11-16"})
 	require.NoError(t, err)
-	require.Len(t, s.Versions, 2)
-	require.True(t, s.Versions[0].FormatSupported)
-	require.False(t, s.Versions[1].FormatSupported)
-	require.True(t, s.Versions[1].LimitsSupported)
+	require.Equal(t, &types.QueryTreeFormatVersionResponse{TreeFormatVersion: 2, Supported: false}, tf)
+	inUse, err := q.TreeFormatVersionsInUse(lc.Ctx, &types.QueryTreeFormatVersionsInUseRequest{})
+	require.NoError(t, err)
+	require.Equal(t, []types.TreeFormatVersionInUse{{TreeFormatVersion: 1, Supported: true}, {TreeFormatVersion: 2, Supported: false}},
+		inUse.Versions)
 
 	// Tallies of the date and the rest of the chain carry on; Nov 14 and
 	// Nov 15, under version 1, finalize, and Nov 16 is tallied after them.
@@ -569,11 +579,11 @@ func TestSupportedAlgorithmVersionsAndLimits(t *testing.T) {
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
 	ms := newMsgServer(f)
 	for _, v := range []struct {
-		version, format uint32
-		from            string
-	}{{2, 1, "2026-11-20"}, {3, 2, "2026-11-25"}, {4, 1, "2026-11-28"}, {5, 1, "2026-12-01"}} {
+		version uint32
+		from    string
+	}{{2, "2026-11-20"}, {3, "2026-11-25"}, {4, "2026-11-28"}, {5, "2026-12-01"}} {
 		_, err := ms.RegisterAlgorithmVersion(f.Ctx, &types.MsgRegisterAlgorithmVersion{Authority: f.Authority, Version: v.version,
-			EffectiveDay: v.from, FormatVersion: v.format})
+			EffectiveDay: v.from})
 		require.NoError(t, err)
 	}
 	f.Rules.Before = func(_ context.Context, id string, _ uint32, v types.AlgorithmVersion) error {
@@ -594,20 +604,20 @@ func TestSupportedAlgorithmVersionsAndLimits(t *testing.T) {
 	require.NoError(t, err)
 	type row struct {
 		version        uint32
-		format, limits bool
+		limits         bool
 		reason, detail string
 		typ, date      string
 	}
 	var got []row
 	for _, s := range res.Versions {
-		got = append(got, row{s.AlgorithmVersion.Version, s.FormatSupported, s.LimitsSupported, s.LimitsReason, s.LimitsDetail, s.LimitsDistributionType, s.LimitsDay})
+		got = append(got, row{s.AlgorithmVersion.Version, s.LimitsSupported, s.LimitsReason, s.LimitsDetail, s.LimitsDistributionType, s.LimitsDay})
 	}
 	require.Equal(t, []row{
-		{1, true, true, "", "", "", ""},
-		{2, true, false, types.LimitReasonPanic, "", "staking", "2026-11-20"},
-		{3, false, false, types.LimitReasonUnsupportedVersion, "3", "network", "2026-11-25"},
-		{4, true, false, types.LimitReasonError, "network broke", "network", "2026-11-28"},
-		{5, true, true, "", "", "", ""},
+		{1, true, "", "", "", ""},
+		{2, false, types.LimitReasonPanic, "", "staking", "2026-11-20"},
+		{3, false, types.LimitReasonUnsupportedVersion, "3", "network", "2026-11-25"},
+		{4, false, types.LimitReasonError, "network broke", "network", "2026-11-28"},
+		{5, true, "", "", "", ""},
 	}, got)
 
 	page, err := q.SupportedAlgorithmVersions(f.Ctx, &types.QuerySupportedAlgorithmVersionsRequest{Pagination: &query.PageRequest{Limit: 2}})
@@ -707,7 +717,7 @@ func TestStartupLimitCoverageWithNoVersion(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-12-31"), FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-12-31")}}
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	block(t, f, 1, at(t, "2026-11-14T10:00:00Z"))
 	asked := 0

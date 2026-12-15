@@ -143,8 +143,9 @@ message DistributionTypePause {
   string reason = 5;
 }
 
-// AlgorithmVersion is a registered algorithm version (D-82, D-83, D-147,
-// D-170): a number, an effective date and a tree format version.
+// AlgorithmVersion is a registered algorithm version (D-82, D-83, D-170,
+// D-173): a number and an effective date. It names no tree format: each
+// network's code sets which SDK Tree Format version a date uses.
 // Key version. Version N applies to the dates from its effective_day until
 // the next version's. It has no status. It can be updated or removed only
 // before it takes effect: while its effective_day is on or after the date of
@@ -160,9 +161,8 @@ message AlgorithmVersion {
   // module never records or checks it (D-170).
   reserved 3;
   reserved "precision";
-  // format_version is the tree format version the version's trees use
-  // (Tree format, Versions; D-147), at least 1. The running code need not
-  // support it yet: until an upgrade adds it, votes and claims for the
-  // version's dates fail with ErrUnsupportedFormatVersion (D-151).
-  uint32 format_version = 4;
+  // 4 held format_version. Which SDK Tree Format version a date uses is set
+  // in each network's code, separately from algorithm versions (D-173).
+  reserved 4;
+  reserved "format_version";
 }

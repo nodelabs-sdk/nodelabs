@@ -55,7 +55,7 @@ func withTypes(f *keepertest.Fixture, gs *types.GenesisState, ts ...types.Distri
 		gs.TypeStates = append(gs.TypeStates, types.DistributionTypeState{DistributionType: t.Id, StartDay: t.StartDay, LastFinalizedDay: t.StartDay - 1, VotesPrunedDay: t.StartDay - 1})
 	}
 	if len(gs.AlgorithmVersions) == 0 {
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000, FormatVersion: 1}}
+		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000}}
 	}
 }
 
@@ -355,7 +355,7 @@ func TestAuthorityDefault(t *testing.T) {
 	registry := codectypes.NewInterfaceRegistry()
 	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
 		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil),
-		keepertest.TestConfig(), nil, nil, nil, nil, nil, bondKeepers())
+		keepertest.TestConfig(), nil, nil, types.OneTreeFormat(1), nil, nil, nil, bondKeepers())
 	require.Equal(t, gov, defaulted.GetAuthority())
 }
 
@@ -557,7 +557,7 @@ func TestGenesisValidation(t *testing.T) {
 	gs.EmissionSettings.BaseDecimals = types.MaxBaseDecimals + 1
 	require.ErrorIs(t, gs.Validate(), types.ErrInvalidEmissionSettings)
 
-	version := types.AlgorithmVersion{Version: 1, EffectiveDay: 20500, FormatVersion: 1}
+	version := types.AlgorithmVersion{Version: 1, EffectiveDay: 20500}
 	gs = base()
 	gs.AlgorithmVersions = []types.AlgorithmVersion{version}
 	require.NoError(t, gs.Validate())
@@ -573,7 +573,7 @@ func TestGenesisLimitRulesCoverage(t *testing.T) {
 	gs := func() *types.GenesisState {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000, FormatVersion: 1}}
+		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000}}
 		return gs
 	}
 	trust := types.RewardType{Id: "network.node.trust", ClaimRule: noneRule()}

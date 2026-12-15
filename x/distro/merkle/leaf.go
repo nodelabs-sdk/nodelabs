@@ -7,23 +7,36 @@ import (
 	"sort"
 )
 
-// Leaf types and format version (D-74). Types 3 and above are reserved for
-// further summary leaves. FormatVersion is the only tree format version this
-// package builds: format version 1, whose distribution summary leaf has 12
-// fields (D-146).
+// Leaf types (D-172). The first field of every leaf holds only its type, in
+// byte 31; bytes 0 to 30 are reserved and zero. The types and their place
+// are permanent: no later format version changes them. Commitment leaves
+// (type 3) are further summary leaves the module only counts, never builds
+// or reads; types 4 and above are reserved.
 const (
-	LeafTypeReward  uint8 = 1
-	LeafTypeSummary uint8 = 2
-	FormatVersion   uint8 = 1
+	LeafTypeReward     uint8 = 1
+	LeafTypeSummary    uint8 = 2
+	LeafTypeCommitment uint8 = 3
 )
 
-// SupportedFormatVersions are the tree format versions this package can
-// build and check. An algorithm version names one of them (D-147); a node
-// whose state holds an algorithm version naming another does not start.
-var SupportedFormatVersions = []uint32{uint32(FormatVersion)}
+// TreeFormatVersion1 is SDK Tree Format version 1, the format this package
+// builds and checks: the 9-field reward leaf and the 12-field distribution
+// summary leaf below.
+const TreeFormatVersion1 uint32 = 1
+
+// SupportedFormatVersions are the SDK Tree Format versions this code
+// supports: the one list the module consults. Which version a date uses is
+// set by each network's code (D-173), and the version a tree uses is stated
+// once, in its distribution summary leaf (D-172). A version not listed here
+// fails the votes and claims that need it, never the node's start-up
+// (D-151). Only tests change this list.
+var SupportedFormatVersions = []uint32{TreeFormatVersion1}
 
 // IsSupportedFormat reports whether v is one of SupportedFormatVersions.
+// Version 0 is never supported.
 func IsSupportedFormat(v uint32) bool {
+	if v == 0 {
+		return false
+	}
 	for _, s := range SupportedFormatVersions {
 		if s == v {
 			return true
@@ -46,7 +59,7 @@ const (
 const MaxDenomBytes = WordSize
 
 // DenomWord encodes a reward denomination as the summary leaf's field at
-// offset 160: its UTF-8 bytes, right-padded with zeros to 32 bytes. A
+// offset 224: its UTF-8 bytes, right-padded with zeros to 32 bytes. A
 // denomination longer than 32 bytes is ErrValueOutOfRange.
 func DenomWord(denom string) (Word, error) {
 	var w Word
@@ -57,10 +70,13 @@ func DenomWord(denom string) (Word, error) {
 	return w, nil
 }
 
-// RewardLeaf holds the fields of a reward leaf (D-74, D-75; Technical
-// reference section 13.3). The leaf type and version are not fields: Encode always writes
-// leaf type 1, format version 1, so a reward leaf can never be built with the
-// summary leaf's type (forged-proof case C).
+// RewardLeaf holds the fields of a reward leaf (D-172, D-75; Tree Format
+// section 4), in SDK Tree Format version 1. The leaf type is not a field:
+// Encode always writes leaf type 1, so a reward leaf can never be built with
+// the summary leaf's type (forged-proof case C). A reward leaf carries no
+// format version: the tree's version is stated once, in its summary leaf
+// (D-172), and a caller checks that it is supported (IsSupportedFormat)
+// before it builds a leaf for that tree.
 type RewardLeaf struct {
 	// ChainIDHash is SHA-256 of the UTF-8 chain ID.
 	ChainIDHash Word
@@ -90,7 +106,7 @@ func (l RewardLeaf) Encode() ([]byte, error) {
 		return nil, fmt.Errorf("reward leaf amount: %w", err)
 	}
 	words := [RewardLeafFields]Word{
-		LeafTypeWord(LeafTypeReward, FormatVersion),
+		LeafTypeWord(LeafTypeReward),
 		l.ChainIDHash,
 		l.DistributionTypeID,
 		Uint64Word(l.Day),
@@ -104,57 +120,65 @@ func (l RewardLeaf) Encode() ([]byte, error) {
 }
 
 // SummaryLeaf holds the fields of the distribution summary leaf (D-76,
-// D-146; Tree Format section 5), in the leaf's order. Encode always writes
-// leaf type 2, format version 1.
+// D-146, D-172; Tree Format section 5), in the leaf's order. The leaf type
+// is not a field: Encode always writes leaf type 2.
 type SummaryLeaf struct {
+	// TreeFormatVersion is the SDK Tree Format version of the whole tree,
+	// always the second field (D-172). Encode refuses a version this code
+	// does not support (ErrUnsupportedFormatVersion).
+	TreeFormatVersion uint32
 	// ChainIDHash is SHA-256 of the UTF-8 chain ID.
 	ChainIDHash Word
 	// DistributionTypeID is SHA-256 of the UTF-8 distribution type ID.
 	DistributionTypeID Word
 	// Day is the Unix day number of the distribution's date.
 	Day uint64
-	// RewardCount is R, the number of reward leaves.
-	RewardCount uint64
+	// AlgorithmVersion is the algorithm version the tree was calculated with.
+	AlgorithmVersion uint64
+	// SnapshotHeight is the height the tree was calculated at.
+	SnapshotHeight uint64
 	// RewardDenom is the reward denomination as DenomWord encodes it.
 	RewardDenom Word
+	// RewardCount is R, the number of reward leaves.
+	RewardCount uint64
 	// RewardTotal is the sum of every reward leaf's amount, in base units.
 	RewardTotal *big.Int
 	// RewardTypeTotalsHash is RewardTypeTotalsHash of the summary's totals
 	// per reward type.
 	RewardTypeTotalsHash Word
-	// AlgorithmVersion is the algorithm version the tree was calculated with.
-	AlgorithmVersion uint64
-	// SnapshotHeight is the height the tree was calculated at.
-	SnapshotHeight uint64
-	// SourceDataHash is the hash of the source data.
-	SourceDataHash Word
 	// SummaryLeafCount is the number of leaves in the summary subtree, this
 	// one included, so at least 1. The distribution summary is at position 0.
 	SummaryLeafCount uint64
 }
 
 // Encode returns the 384 leaf bytes, at the offsets of Tree Format section
-// 5: 0 leaf type and version, 32 chain ID hash, 64 distribution type ID, 96
-// date, 128 reward count, 160 reward denomination, 192 reward total, 224
-// reward-type totals hash, 256 algorithm version, 288 snapshot height, 320
-// source data hash, 352 summary leaf count.
+// 5: 0 leaf type, 32 SDK Tree Format version, 64 chain ID hash, 96
+// distribution type ID, 128 date, 160 algorithm version, 192 snapshot
+// height, 224 reward denomination, 256 reward count, 288 reward total, 320
+// reward-type totals hash, 352 summary leaf count. A tree format version
+// this code does not support is ErrUnsupportedFormatVersion: this package
+// knows one layout, and would otherwise write another version's number on
+// it.
 func (l SummaryLeaf) Encode() ([]byte, error) {
+	if !IsSupportedFormat(l.TreeFormatVersion) {
+		return nil, fmt.Errorf("%w: summary leaf states version %d", ErrUnsupportedFormatVersion, l.TreeFormatVersion)
+	}
 	total, err := Uint256Word(l.RewardTotal)
 	if err != nil {
 		return nil, fmt.Errorf("summary leaf reward total: %w", err)
 	}
 	words := [SummaryLeafFields]Word{
-		LeafTypeWord(LeafTypeSummary, FormatVersion),
+		LeafTypeWord(LeafTypeSummary),
+		Uint64Word(uint64(l.TreeFormatVersion)),
 		l.ChainIDHash,
 		l.DistributionTypeID,
 		Uint64Word(l.Day),
-		Uint64Word(l.RewardCount),
-		l.RewardDenom,
-		total,
-		l.RewardTypeTotalsHash,
 		Uint64Word(l.AlgorithmVersion),
 		Uint64Word(l.SnapshotHeight),
-		l.SourceDataHash,
+		l.RewardDenom,
+		Uint64Word(l.RewardCount),
+		total,
+		l.RewardTypeTotalsHash,
 		Uint64Word(l.SummaryLeafCount),
 	}
 	return concatWords(words[:]), nil

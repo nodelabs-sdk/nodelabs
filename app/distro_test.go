@@ -76,7 +76,7 @@ func distroGenesis(start uint32) *distrotypes.GenesisState {
 	gs := distrotypes.DefaultGenesis()
 	gs.Params.Challenges.Bond = sdk.NewInt64Coin("stake", 1000)
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []distrotypes.AlgorithmVersion{{Version: 1, EffectiveDay: start, FormatVersion: 1}}
+	gs.AlgorithmVersions = []distrotypes.AlgorithmVersion{{Version: 1, EffectiveDay: start}}
 	return gs
 }
 
@@ -405,7 +405,7 @@ func TestDistroV2UpgradeAddsInertModule(t *testing.T) {
 func TestDistroLimitRulesExample(t *testing.T) {
 	require.NoError(t, DistroLimitRules.Validate())
 	a, err := DistroLimitRules.Allocation(context.Background(), "staking", dayOf(t, "2026-11-14"),
-		distrotypes.AlgorithmVersion{Version: 1, EffectiveDay: dayOf(t, "2026-11-14"), FormatVersion: 1})
+		distrotypes.AlgorithmVersion{Version: 1, EffectiveDay: dayOf(t, "2026-11-14")})
 	require.NoError(t, err)
 	require.Equal(t, "1437371663240000000000", a.String())
 }

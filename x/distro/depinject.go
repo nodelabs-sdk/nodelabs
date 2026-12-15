@@ -24,7 +24,9 @@ func init() {
 // config and distribution types, which the app supplies (D-136, D-137); an
 // invalid one stops the app being built. LimitRules is the network's
 // emission limits, which the app supplies (D-61, D-62); it is required when
-// any distribution type is defined. NetworkKeeper is
+// any distribution type is defined. TreeFormats is the network's SDK Tree
+// Format version for each date (D-173), which the app supplies; it is
+// required. NetworkKeeper is
 // x/network's node registry, read by voting (D-16); without it voting-agent
 // authorizations and votes fail. LicenseKeeper and StakingKeeper are what the tally
 // reads weights from; without them those weights read zero. BankKeeper and
@@ -42,7 +44,8 @@ type ModuleInputs struct {
 	StoreService  store.KVStoreService
 	Logger        log.Logger
 	Definitions   types.Definitions
-	LimitRules    types.LimitRules    `optional:"true"`
+	LimitRules    types.LimitRules `optional:"true"`
+	TreeFormats   types.TreeFormats
 	NetworkKeeper types.NetworkKeeper `optional:"true"`
 	LicenseKeeper types.LicenseKeeper `optional:"true"`
 	StakingKeeper types.StakingKeeper `optional:"true"`
@@ -65,13 +68,13 @@ type ModuleOutputs struct {
 }
 
 // ProvideModule builds the module with the app's logger, the configured
-// authority, the network's definitions and limit rules and x/network's
+// authority, the network's definitions, limit rules and tree formats and x/network's
 // keeper. Two gaps in the sibling modules' depinject are not repeated
 // here: a logger of their own on stderr, which ignores the node's log
 // settings, and in x/license a hard-coded governance address.
 func ProvideModule(in ModuleInputs) ModuleOutputs {
 	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config),
-		in.Definitions.Config, in.Definitions.DistributionTypes, in.LimitRules, in.NetworkKeeper, in.LicenseKeeper, in.StakingKeeper,
+		in.Definitions.Config, in.Definitions.DistributionTypes, in.LimitRules, in.TreeFormats, in.NetworkKeeper, in.LicenseKeeper, in.StakingKeeper,
 		types.BondKeepers{Bank: in.BankKeeper, Account: in.AccountKeeper, CommunityPool: in.CommunityPoolKeeper})
 	return ModuleOutputs{Module: NewAppModule(in.Cdc, k).WithConsensusVersionOffset(in.ConsensusVersionOffset), Keeper: k}
 }

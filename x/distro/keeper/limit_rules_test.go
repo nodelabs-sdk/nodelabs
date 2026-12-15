@@ -21,7 +21,7 @@ func decimalsGenesis(t *testing.T, f *keepertest.Fixture, stored, precision uint
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = stored
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01")}}
 	if withType {
 		f.SetTypes(tscType(t, "network"))
 	}
@@ -206,7 +206,7 @@ func TestMisbehavingLimitRules(t *testing.T) {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
 		gs.EmissionSettings.BaseDecimals = 18
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-11-01"), FormatVersion: 1}}
+		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-11-01")}}
 		requireRegistered(t, f.Keeper.InitGenesis(f.Ctx, gs), types.ErrInvalidTypeConfig)
 
 		// A restart that adds the types logs it, and the block runs.

@@ -181,11 +181,14 @@ func (k Keeper) useVoteAllowance(ctx context.Context, msg *types.MsgVote, t vote
 // Vote records the operator's vote. After checkVote it counts a paid vote
 // against the agent's allowance (useVoteAllowance; admission counted a
 // zero-fee one), then checks, in the Technical reference's order (D-21,
-// D-64, D-82, D-146, D-147): the summary's reward denomination is the
+// D-64, D-82, D-146, D-151, D-173): the summary's reward denomination is the
 // chain's (ErrRewardDenomMismatch); the summary's algorithm version is the
-// one active for the day (ErrWrongAlgorithmVersion) and names a tree format
-// this code supports (ErrUnsupportedFormatVersion); the distribution summary
-// leaf and its proof give a summary root (ErrInvalidSummaryProof) whose join
+// one active for the day (ErrWrongAlgorithmVersion); its tree format
+// version is the date's version under the running code
+// (ErrWrongFormatVersion), and the running code supports that version
+// (ErrUnsupportedFormatVersion; also when the network's code gives the date
+// no usable version, treeFormatVersion); the distribution summary leaf,
+// built in that version, and its proof give a summary root (ErrInvalidSummaryProof) whose join
 // with the rewards root is the root (ErrRootMismatch); the reward-type totals
 // add up to the reward total (ErrSummaryTotalsMismatch); every reward type is one of
 // the distribution type's in code, usable on the day (ErrUnknownRewardType); and the
@@ -228,8 +231,8 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 	if !ok {
 		return nil, types.ErrWrongAlgorithmVersion.Wrapf("version %d is not the one active for %s", msg.Summary.AlgorithmVersion, msg.Day)
 	}
-	if !merkle.IsSupportedFormat(version.FormatVersion) {
-		return nil, types.ErrUnsupportedFormatVersion.Wrapf("version %d names tree format version %d", version.Version, version.FormatVersion)
+	if err := k.checkVoteFormatVersion(msg.Summary.TreeFormatVersion, t.day); err != nil {
+		return nil, err
 	}
 
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
@@ -240,6 +243,10 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 	root, rewardsRoot, aunts := msg.Words()
 	summaryRoot, err := merkle.VerifyVoteRoot(root, rewardsRoot, leaf, aunts)
 	switch {
+	case errors.Is(err, merkle.ErrUnsupportedFormatVersion):
+		// checkVoteFormatVersion has already refused it; kept so the
+		// error stays the design's if the two ever disagree.
+		return nil, types.ErrUnsupportedFormatVersion.Wrap(err.Error())
 	case errors.Is(err, merkle.ErrRootMismatch):
 		return nil, types.ErrRootMismatch.Wrap(err.Error())
 	case err != nil:
@@ -321,4 +328,25 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 			sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(snapshot.Height, 10)))...))
 	}
 	return &types.MsgVoteResponse{}, nil
+}
+
+// checkVoteFormatVersion is the vote's tree format check (D-173, D-151): the
+// summary's SDK Tree Format version must be the date's version under the
+// running code (ErrWrongFormatVersion), and the running code must support
+// it (ErrUnsupportedFormatVersion). A date for which the network's code
+// gives no usable version (0, or a panic) fails with
+// ErrUnsupportedFormatVersion whatever the summary states: no version can
+// be right for it.
+func (k Keeper) checkVoteFormatVersion(stated, day uint32) error {
+	want := k.treeFormatVersion(day)
+	if want == 0 {
+		return types.ErrUnsupportedFormatVersion.Wrapf("the network's code gives %s no usable tree format version", types.DateFromDay(day))
+	}
+	if stated != want {
+		return types.ErrWrongFormatVersion.Wrapf("summary states tree format version %d, %s's version is %d", stated, types.DateFromDay(day), want)
+	}
+	if !merkle.IsSupportedFormat(want) {
+		return types.ErrUnsupportedFormatVersion.Wrapf("%s's tree format version %d is not supported by the running code", types.DateFromDay(day), want)
+	}
+	return nil
 }

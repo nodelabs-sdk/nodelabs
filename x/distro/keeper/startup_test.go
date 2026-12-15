@@ -11,10 +11,10 @@ import (
 	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -667,21 +667,55 @@ func TestStartupRequiresVoteFeeExempt(t *testing.T) {
 	require.NoError(t, restart(t, f))
 }
 
-// An algorithm version naming a tree format this code does not support
-// does not stop the node, and genesis accepts it (D-151): votes and claims
-// under it fail until an upgrade adds the format (TestUnsupportedFormat).
+// SDK Tree Format versions are never a start-up check (D-151): a node
+// whose state holds approved summaries in a version this code does not
+// support, and whose network code gives dates a version it does not
+// support, no usable version (0) or panics, starts and runs; genesis
+// exports, validates and imports such a state. Votes and claims that need
+// the version fail instead (TestUnsupportedFormatVersion,
+// TestClaimUnderUnsupportedStoredFormat).
 func TestStartupAcceptsUnsupportedFormat(t *testing.T) {
-	f := recorded(t)
-	v, err := f.Keeper.AlgorithmVersions.Get(f.Ctx, 1)
-	require.NoError(t, err)
-	v.FormatVersion = 2
-	require.NoError(t, f.Keeper.AlgorithmVersions.Set(f.Ctx, 1, v))
-	f.SetTypes(f.Types...)
-	require.NoError(t, restart(t, f))
+	r := sample.AccAddress()
+	lc, _ := claimChain(t, "2026-11-14", "2026-11-14", fill(2, r, "network.node.lite", 5))
+	d := lc.dist(t, "2026-11-14")
+	require.Equal(t, types.StatusFinalized, d.Status)
+	require.Equal(t, uint32(1), d.Summary.TreeFormatVersion)
+	d.Summary.TreeFormatVersion = 7
+	setDistribution(t, lc.Fixture, d)
+	// Its voted root, if still stored, states the same summary, as genesis
+	// requires.
+	require.NoError(t, lc.Keeper.VotedRoots.Walk(lc.Ctx, nil,
+		func(k collections.Quad[string, uint32, uint32, []byte], vr types.VotedRoot) (bool, error) {
+			if k.K1() == "network" && k.K2() == d.Day {
+				vr.Summary.TreeFormatVersion = 7
+				require.NoError(t, lc.Keeper.VotedRoots.Set(lc.Ctx, k, vr))
+			}
+			return false, nil
+		}))
+	lc.noVotes = true
 
-	gs := types.DefaultGenesis()
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000, FormatVersion: 2}}
-	require.NoError(t, gs.Validate())
-	gs.AlgorithmVersions[0].FormatVersion = 0
-	require.ErrorIs(t, gs.Validate(), sdkerrors.ErrInvalidRequest)
+	for name, change := range map[string]func(){
+		"unsupported version": func() { lc.Formats.Default = 9 },
+		"no usable version":   func() { lc.Formats.Default = 0 },
+		"panic":               func() { lc.Formats.Before = func(uint32) { panic("the network's formats broke") } },
+	} {
+		t.Run(name, func(t *testing.T) {
+			change()
+			lc.SetTypes(lc.Types...)
+			lc.ms = newMsgServer(lc.Fixture)
+			require.NotPanics(t, func() { lc.blockAt(t, lc.Ctx.BlockTime().Add(time.Hour)) })
+			require.NoError(t, lc.Keeper.CheckInvariants(lc.Ctx))
+			lc.Formats.Default, lc.Formats.Before = 1, nil
+		})
+	}
+	lc.Formats.Default = 9
+	exported := lc.roundTrip(t)
+	var found bool
+	for _, e := range exported.Distributions {
+		if e.DistributionType == "network" && e.Day == d.Day {
+			require.Equal(t, uint32(7), e.Summary.TreeFormatVersion)
+			found = true
+		}
+	}
+	require.True(t, found)
 }

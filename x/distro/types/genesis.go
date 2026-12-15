@@ -819,7 +819,7 @@ func validateApproval(d Distribution, r DistributionRound) error {
 // field zero, reward_total zero or unset, no reward denomination.
 func summaryUnset(s DistributionSummary) bool {
 	return s.RewardCount == 0 && s.RewardDenom == "" && isNilOrZero(s.RewardTotal) && len(s.RewardTypeTotals) == 0 &&
-		s.AlgorithmVersion == 0 && s.SnapshotHeight == 0 && len(s.SourceDataHash) == 0 && s.SummaryLeafCount == 0
+		s.AlgorithmVersion == 0 && s.SnapshotHeight == 0 && s.TreeFormatVersion == 0 && s.SummaryLeafCount == 0
 }
 
 func isNilOrZero(a math.Int) bool { return a.IsNil() || a.IsZero() }

@@ -193,7 +193,7 @@ func maxAmount() sdkmath.Int {
 // maxVersion is an algorithm version record at its largest: every field a
 // varint, each at its widest the rules allow.
 func maxVersion(version, effectiveDay uint32) distrotypes.AlgorithmVersion {
-	return distrotypes.AlgorithmVersion{Version: version, EffectiveDay: effectiveDay, FormatVersion: 1}
+	return distrotypes.AlgorithmVersion{Version: version, EffectiveDay: effectiveDay}
 }
 
 // setMaxVoteState writes the stored state described above, for voteDate.

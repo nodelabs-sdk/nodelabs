@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Independent cross-check of the Distro V2 golden vectors (vectors.json).
 
-This is a second implementation of the Distro V2 tree and leaf format, written
-from the format's description only: RFC 6962 section 2.1 for the trees and
-proofs, and the Distro Module Tree Format document for the leaves.
+This is a second implementation of SDK Tree Format version 1, written from
+the format's description only: RFC 6962 section 2.1 for the trees and
+proofs, and the "SDK Tree Format, version 1" document for the leaves.
 It uses nothing but the Python standard library (hashlib), and no code from
 the nodelabs repository or from CometBFT, so a vector that both this script
 and x/distro/merkle accept was produced the same way by two implementations.
@@ -43,9 +43,14 @@ def uint256(n):
     return n.to_bytes(WORD, "big")
 
 
-def leaf_type_word(leaf_type, version):
-    # uint256(leaf_type * 256 + format_version)
-    return uint256(leaf_type * 256 + version)
+def leaf_type_word(leaf_type):
+    # uint256(leaf_type): byte 31 holds the type, bytes 0 to 30 are zero
+    # (D-172). No format version is in the leaf.
+    if not 1 <= leaf_type <= 255:
+        raise Rejected("out_of_range")
+    out = uint256(leaf_type)
+    assert out[:31] == b"\x00" * 31 and out[31] == leaf_type
+    return out
 
 
 def address_word(raw):
@@ -90,8 +95,7 @@ def encode_field(kind, value):
     if kind == "uint256":
         return uint256(int(value, 10))
     if kind == "leaf_type":
-        t, v = value.split(":")
-        return leaf_type_word(int(t), int(v))
+        return leaf_type_word(int(value, 10))
     if kind == "address":
         return address_word(bytes.fromhex(value))
     if kind == "bytes32":
@@ -107,7 +111,9 @@ def encode_field(kind, value):
 
 # --- Leaves (Tree Format sections 4 and 5) -----------------------------------
 
-LEAF_REWARD, LEAF_SUMMARY, FORMAT_VERSION = 1, 2, 1
+LEAF_REWARD, LEAF_SUMMARY = 1, 2
+TREE_FORMAT_VERSION = 1
+ATTRIBUTE_KINDS = ("date", "uint256", "address", "bytes32")
 
 
 def attributes_hash(values_hex):
@@ -123,7 +129,7 @@ def reward_leaf(inp, raw_recipient=False):
     # check, not the address rule, is what rejects it.
     recipient = bytes32_word(rb) if raw_recipient and len(rb) == WORD else address_word(rb)
     fields = [
-        leaf_type_word(LEAF_REWARD, FORMAT_VERSION),
+        leaf_type_word(LEAF_REWARD),
         id_word(inp["chain_id"]),
         id_word(inp["distribution_type"]),
         uint256(inp["day"]),
@@ -154,19 +160,24 @@ def totals_hash(totals):
 
 
 def summary_leaf(inp):
-    # The distribution summary leaf, at offsets 0, 32, ..., 352.
+    # The distribution summary leaf, at offsets 0, 32, ..., 352 (D-172,
+    # FB-2; no source data hash, FB-5).
+    if inp["tree_format_version"] != TREE_FORMAT_VERSION:
+        raise Rejected("unsupported_format_version")
+    if "source_data_hash" in inp:
+        raise Rejected("source_data_hash is not a field of format 1")
     fields = [
-        leaf_type_word(LEAF_SUMMARY, FORMAT_VERSION),        # 0
-        id_word(inp["chain_id"]),                             # 32
-        id_word(inp["distribution_type"]),                    # 64
-        uint256(inp["day"]),                                  # 96
-        uint256(inp["reward_count"]),                         # 128
-        denom_word(inp["reward_denom"]),                      # 160
-        uint256(int(inp["reward_total"], 10)),                # 192
-        totals_hash(inp.get("reward_type_totals") or []),     # 224
-        uint256(inp["algorithm_version"]),                    # 256
-        uint256(inp["snapshot_height"]),                      # 288
-        bytes32_word(bytes.fromhex(inp["source_data_hash"])),  # 320
+        leaf_type_word(LEAF_SUMMARY),                         # 0
+        uint256(inp["tree_format_version"]),                  # 32
+        id_word(inp["chain_id"]),                             # 64
+        id_word(inp["distribution_type"]),                    # 96
+        uint256(inp["day"]),                                  # 128
+        uint256(inp["algorithm_version"]),                    # 160
+        uint256(inp["snapshot_height"]),                      # 192
+        denom_word(inp["reward_denom"]),                      # 224
+        uint256(inp["reward_count"]),                         # 256
+        uint256(int(inp["reward_total"], 10)),                # 288
+        totals_hash(inp.get("reward_type_totals") or []),     # 320
         uint256(inp["summary_leaf_count"]),                   # 352
     ]
     out = b"".join(fields)
@@ -281,6 +292,14 @@ def run(v):
         c.check("attributes_hashes", m["name"], H(attributes_hash(m["values"])) == m["expected"])
 
     for r in v["reward_leaves"]:
+        av = r["input"].get("attribute_values")
+        if av is not None:
+            try:
+                enc = [H(encode_field(a["kind"], a["input"])) for a in av]
+                ok = all(a["kind"] in ATTRIBUTE_KINDS for a in av) and enc == r["input"]["attributes"]
+            except Rejected:
+                ok = False
+            c.check("reward_leaves", r["name"] + " attribute values", ok)
         leaf = reward_leaf(r["input"])
         c.check("reward_leaves", r["name"],
                 H(leaf) == r["expected_leaf"] and H(leaf_hash(leaf)) == r["expected_leaf_hash"])

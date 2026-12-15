@@ -69,13 +69,20 @@ func DistroTypes() []distrotypes.DistributionType {
 	}
 }
 
+// DistroTreeFormats is this app's SDK Tree Format version for each date
+// (D-173): version 1 for every date, the only version the module supports
+// today. Which version a date uses is in each network's code and changes
+// only with a software upgrade; an upgrade that schedules a new version
+// should start it far enough ahead for operators to update their apps.
+var DistroTreeFormats = distrotypes.OneTreeFormat(1)
+
 // distroTypes is what NewApp passes the distro keeper: DistroTypes. Tests
 // that need a type of their own in code replace it before NewApp.
 var distroTypes = DistroTypes
 
 // DistroGenesis is this app's default distro genesis: the module's default
 // with base_decimals 18, the decimals DistroLimitRules is written in, and
-// algorithm version 1, with tree format version 1, in effect
+// algorithm version 1 in effect
 // from DistroStartDate, so the start-up checks pass for DistroTypes.
 func DistroGenesis() *distrotypes.GenesisState {
 	start, err := distrotypes.DayFromDate(DistroStartDate)
@@ -85,7 +92,7 @@ func DistroGenesis() *distrotypes.GenesisState {
 	gs := distrotypes.DefaultGenesis()
 	gs.EmissionSettings.BaseDecimals = DistroLimitRules.BaseDecimals
 	gs.AlgorithmVersions = []distrotypes.AlgorithmVersion{{
-		Version: 1, EffectiveDay: start, FormatVersion: 1,
+		Version: 1, EffectiveDay: start,
 	}}
 	return gs
 }

@@ -501,6 +501,9 @@ func NewApp(
 		distroConfig(),
 		distroTypes(),
 		DistroLimitRules,
+		// Each date's SDK Tree Format version (D-173): version 1 for every
+		// date. NewKeeper validates it.
+		DistroTreeFormats,
 		app.NetworkKeeper,
 		app.LicenseKeeper,
 		app.StakingKeeper,

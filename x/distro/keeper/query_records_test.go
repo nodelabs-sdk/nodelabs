@@ -59,7 +59,7 @@ func TestRecordQueries(t *testing.T) {
 
 	av, err := q.AlgorithmVersion(f.Ctx, &types.QueryAlgorithmVersionRequest{Version: 1})
 	require.NoError(t, err)
-	require.Equal(t, uint32(1), av.AlgorithmVersion.FormatVersion)
+	require.Equal(t, uint32(1), av.AlgorithmVersion.Version)
 	_, err = q.AlgorithmVersion(f.Ctx, &types.QueryAlgorithmVersionRequest{Version: 2})
 	requireRegistered(t, err, types.ErrAlgorithmVersionNotFound)
 	avs, err := q.AlgorithmVersions(f.Ctx, &types.QueryAlgorithmVersionsRequest{})
@@ -169,6 +169,7 @@ func TestRecordQueries(t *testing.T) {
 			_, err := q.SupportedAlgorithmVersions(f.Ctx, nil)
 			return err
 		},
+		"TreeFormatVersion":        func() error { _, err := q.TreeFormatVersion(f.Ctx, nil); return err },
 		"Snapshot":                 func() error { _, err := q.Snapshot(f.Ctx, nil); return err },
 		"Snapshots":                func() error { _, err := q.Snapshots(f.Ctx, nil); return err },
 		"Distribution":             func() error { _, err := q.Distribution(f.Ctx, nil); return err },

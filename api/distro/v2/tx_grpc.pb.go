@@ -80,15 +80,14 @@ type MsgClient interface {
 	// tally. Pays a normal fee.
 	RemoveTrustedMembers(ctx context.Context, in *MsgRemoveTrustedMembers, opts ...grpc.CallOption) (*MsgRemoveTrustedMembersResponse, error)
 	// RegisterAlgorithmVersion records an algorithm version: a number above
-	// every registered one, an effective date on or after the date of the
-	// block and after the previous version's, a precision and a tree format
-	// version of at least 1, which the running code need not support yet
-	// (D-82, D-83, D-151). Signer must be the module authority.
+	// every registered one and an effective date on or after the date of the
+	// block and after the previous version's (D-82, D-83). It names no
+	// precision (D-170) and no tree format, which each network's code sets by
+	// date (D-173). Signer must be the module authority.
 	RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error)
-	// UpdateAlgorithmVersion changes the effective date, precision and tree
-	// format version of a version that has not taken effect: its effective
-	// date is on or after the date of the block. Signer must be the module
-	// authority.
+	// UpdateAlgorithmVersion changes the effective date of a version that has
+	// not taken effect: its effective date is on or after the date of the
+	// block. Signer must be the module authority.
 	UpdateAlgorithmVersion(ctx context.Context, in *MsgUpdateAlgorithmVersion, opts ...grpc.CallOption) (*MsgUpdateAlgorithmVersionResponse, error)
 	// RemoveAlgorithmVersion removes the latest version, if it has not taken
 	// effect; the version before it carries on. Signer must be the module
@@ -488,15 +487,14 @@ type MsgServer interface {
 	// tally. Pays a normal fee.
 	RemoveTrustedMembers(context.Context, *MsgRemoveTrustedMembers) (*MsgRemoveTrustedMembersResponse, error)
 	// RegisterAlgorithmVersion records an algorithm version: a number above
-	// every registered one, an effective date on or after the date of the
-	// block and after the previous version's, a precision and a tree format
-	// version of at least 1, which the running code need not support yet
-	// (D-82, D-83, D-151). Signer must be the module authority.
+	// every registered one and an effective date on or after the date of the
+	// block and after the previous version's (D-82, D-83). It names no
+	// precision (D-170) and no tree format, which each network's code sets by
+	// date (D-173). Signer must be the module authority.
 	RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error)
-	// UpdateAlgorithmVersion changes the effective date, precision and tree
-	// format version of a version that has not taken effect: its effective
-	// date is on or after the date of the block. Signer must be the module
-	// authority.
+	// UpdateAlgorithmVersion changes the effective date of a version that has
+	// not taken effect: its effective date is on or after the date of the
+	// block. Signer must be the module authority.
 	UpdateAlgorithmVersion(context.Context, *MsgUpdateAlgorithmVersion) (*MsgUpdateAlgorithmVersionResponse, error)
 	// RemoveAlgorithmVersion removes the latest version, if it has not taken
 	// effect; the version before it carries on. Signer must be the module

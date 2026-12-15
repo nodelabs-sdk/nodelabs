@@ -137,9 +137,9 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		{"roots do not join to the approved root", item16(0, nil), func() func() {
 			return editDist("2026-11-16", func(d *types.Distribution) { d.SummaryRoot = bytes.Repeat([]byte{7}, 32) })
 		}, types.ErrApprovedRootMismatch},
-		{"algorithm version missing", item16(0, nil), func() func() {
-			return editDist("2026-11-16", func(d *types.Distribution) { d.Summary.AlgorithmVersion = 9 })
-		}, types.ErrAlgorithmVersionNotFound},
+		{"stored tree format version unsupported", item16(0, nil), func() func() {
+			return editDist("2026-11-16", func(d *types.Distribution) { d.Summary.TreeFormatVersion = 9 })
+		}, types.ErrUnsupportedFormatVersion},
 		{"index beyond R", item16(0, func(it *types.ClaimItem) { it.Index = 3 }), nil, types.ErrIndexOutOfRange},
 		{"unknown reward type", item16(0, func(it *types.ClaimItem) { it.RewardType = "network.node.none" }), nil, types.ErrUnknownRewardType},
 		{"attributes on a plain leaf", item16(0, func(it *types.ClaimItem) { it.Attributes = []string{"1"} }), nil, types.ErrInvalidAttributes},
@@ -348,12 +348,12 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 	require.Equal(t, [2]int{3, 3}, ops["distributions"], "each distribution read and written once")
 	require.Equal(t, [2]int{3, 0}, ops["rounds"])
 	require.Equal(t, [2]int{1, 0}, ops["type states"])
-	require.Equal(t, [2]int{1, 0}, ops["algorithm versions"])
+	require.NotContains(t, ops, "algorithm versions", "a claim reads no algorithm version (D-173)")
 	require.Equal(t, [2]int{5, 5}, ops["chunks"], "each chunk read and written once")
 	require.Equal(t, [2]int{1, 1}, ops["module totals"])
 	require.Equal(t, [2]int{1, 0}, ops["emission settings"])
 	require.Equal(t, [2]int{4, 0}, ops["wallet holds"], "each recipient's hold read once")
-	require.Len(t, ops, 8, "nothing else: %v", ops)
+	require.Len(t, ops, 7, "nothing else: %v", ops)
 	require.Equal(t, 1, lc.Bank.MintCalls)
 	require.Equal(t, 4, lc.Bank.Sends, "one transfer per recipient")
 	require.Len(t, ctx.EventManager().Events(), 50, "one reward_claimed per item")
@@ -612,7 +612,7 @@ func TestNewKeeperNeedsMinter(t *testing.T) {
 	}()
 	registry := codectypes.NewInterfaceRegistry()
 	keeper.NewKeeper(codec.NewProtoCodec(registry), runtime.NewKVStoreService(storetypes.NewKVStoreKey("minter")), log.NewNopLogger(), "",
-		keepertest.TestConfig(), nil, nil, nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts})
+		keepertest.TestConfig(), nil, nil, types.OneTreeFormat(1), nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts})
 }
 
 // ClaimStatus: 1 to 100 indexes, each below R once the date is finalized;

@@ -107,7 +107,7 @@ func populatedChain(t *testing.T) *populated {
 		Members: []string{sample.AccAddress(), sample.AccAddress()}})
 	require.NoError(t, err)
 	_, err = lc.ms.RegisterAlgorithmVersion(ctx, &types.MsgRegisterAlgorithmVersion{Authority: lc.Authority, Version: 2,
-		EffectiveDay: "2026-12-01", FormatVersion: 1})
+		EffectiveDay: "2026-12-01"})
 	require.NoError(t, err)
 
 	lc.run(t, at(t, "2026-11-19T11:00:02Z"), at(t, "2026-11-23T01:00:00Z"), time.Hour, nil)
@@ -216,4 +216,17 @@ func TestGenesisRoundTripFullyPopulated(t *testing.T) {
 		}
 	}
 	require.True(t, paused, "staking is paused")
+	// Every approved summary, and every voted root's summary, carries its
+	// SDK Tree Format version through the round trip.
+	var summaries int
+	for _, d := range exported.Distributions {
+		if len(d.SummaryRoot) != 0 {
+			require.Equal(t, uint32(1), d.Summary.TreeFormatVersion, "%s %d", d.DistributionType, d.Day)
+			summaries++
+		}
+	}
+	require.NotZero(t, summaries)
+	for _, vr := range exported.VotedRoots {
+		require.Equal(t, uint32(1), vr.Summary.TreeFormatVersion)
+	}
 }

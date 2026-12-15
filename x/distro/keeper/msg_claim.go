@@ -25,7 +25,7 @@ import (
 // A claim message carries up to limits.max_claims_per_msg items, each one
 // leaf of a FINALIZED distribution's rewards subtree with its proof. The
 // handler groups the work so that each distribution, its round record, its
-// type's state, each algorithm version and each claim chunk is read once,
+// type's state and each claim chunk is read once,
 // and each chunk and distribution written at most once, whatever the number
 // of items. All checks run before any write, so one bad item fails the
 // message with nothing paid and nothing written (D-69). Groups are taken in
@@ -35,13 +35,14 @@ import (
 // The work of a message is bounded by its size: an item's proof has at most
 // limits.max_proof_depth aunts of 32 bytes, all carried in the transaction,
 // and verifying it hashes one 288-byte leaf and one 65-byte node per aunt.
-// The store work is at most 4 reads per distribution named (the
-// distribution, its round record, its type's state the first time, its
-// algorithm version the first time), one read per chunk named, and a fixed
-// number of reads for the message (emission settings, module totals, the
-// module account, the supply when supply.check is on) and the schedule's
-// answers (at most three), so at most 5 × items + 4 reads and 2 × items + 3
-// writes.
+// The store work is at most 3 reads per distribution named (the
+// distribution, its round record, its type's state the first time), one
+// read per chunk named, and a fixed number of reads for the message
+// (emission settings, module totals, the module account, the supply when
+// supply.check is on) and the schedule's answers (at most three), so at
+// most 4 × items + 4 reads and 2 × items + 3 writes. No algorithm version
+// is read: a claim builds its leaves in the tree format version stored with
+// the approved summary (D-173).
 //
 // A claim is idempotent (D-162): an item whose bit is already set is
 // checked like any other, its proof and claim rule included, and then
@@ -93,10 +94,12 @@ type claimDistGroup struct {
 //     and not paused (ErrDistributionPaused); it and its current round
 //     record match their keys and its round (ErrRecordMismatch); it pays in
 //     the chain's denomination (ErrRewardDenomMismatch); its roots join to
-//     the approved root (ErrApprovedRootMismatch); its algorithm version
-//     names a tree format this code supports (ErrUnsupportedFormatVersion,
-//     D-151), so no leaf is built for a format it does not know; every
-//     index is below R
+//     the approved root (ErrApprovedRootMismatch); the tree format version
+//     stored with its approved summary is one this code supports
+//     (ErrUnsupportedFormatVersion, D-151, D-173), so no leaf is built for
+//     a format it does not know, and never the network's current answer
+//     for the date, which an upgrade may have changed; every index is
+//     below R
 //     (ErrIndexOutOfRange);
 //  3. once per recipient: not on a wallet hold (recipientOnHold,
 //     ErrWalletOnHold), and one the bank sends to;
@@ -189,9 +192,8 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 		groups = append(groups, e.group)
 	}
 	states := map[string]*types.DistributionTypeState{}
-	versions := map[uint32]struct{}{}
 	for _, g := range groups {
-		if err := k.claimDistribution(ctx, g, states, versions); err != nil {
+		if err := k.claimDistribution(ctx, g, states); err != nil {
 			return nil, err
 		}
 	}
@@ -465,11 +467,9 @@ func dateOrNone(day int64) string {
 }
 
 // claimDistribution makes a distribution group's checks (step 2), reading
-// the distribution, its current round record, its type's state the first
-// time the type is seen (states) and its algorithm version until it is
-// found supported (versions holds the supported versions already read; an
-// unsupported version fails the whole claim, so it is never read twice).
-func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, states map[string]*types.DistributionTypeState, versions map[uint32]struct{}) error {
+// the distribution, its current round record and its type's state the
+// first time the type is seen (states).
+func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, states map[string]*types.DistributionTypeState) error {
 	typ, day := g.key.K1(), g.key.K2()
 	where := claimWhere(g.key)
 	d, err := k.getDistribution(ctx, typ, day)
@@ -513,19 +513,8 @@ func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, states
 	if err1 != nil || err2 != nil || !bytes.Equal(merkle.Join(summaryRoot, rewardsRoot).Bytes(), round.ApprovedRoot) {
 		return types.ErrApprovedRootMismatch.Wrapf("%s: its summary and rewards roots do not join to round %d's approved root", where, d.Round)
 	}
-	v := d.Summary.AlgorithmVersion
-	if _, seen := versions[v]; !seen {
-		av, err := k.AlgorithmVersions.Get(ctx, v)
-		switch {
-		case errors.Is(err, collections.ErrNotFound):
-			return types.ErrAlgorithmVersionNotFound.Wrapf("%s: version %d", where, v)
-		case err != nil:
-			return err
-		}
-		if !merkle.IsSupportedFormat(av.FormatVersion) {
-			return types.ErrUnsupportedFormatVersion.Wrapf("%s: version %d names tree format version %d", where, v, av.FormatVersion)
-		}
-		versions[v] = struct{}{}
+	if v := d.Summary.TreeFormatVersion; !merkle.IsSupportedFormat(v) {
+		return types.ErrUnsupportedFormatVersion.Wrapf("%s: its approved summary's tree format version %d is not supported by the running code", where, v)
 	}
 	r := d.Summary.RewardCount
 	for _, e := range g.entries {

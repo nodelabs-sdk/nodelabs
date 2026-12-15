@@ -8,7 +8,7 @@ import (
 	"math/big"
 )
 
-// WordSize is the size in bytes of every leaf field (D-74).
+// WordSize is the size in bytes of every leaf field (D-172).
 const WordSize = 32
 
 // Word is one 32-byte leaf field, a hash, or a tree root.
@@ -77,17 +77,16 @@ func Uint256Word(v *big.Int) (Word, error) {
 	return w, nil
 }
 
-// LeafTypeWord encodes a leaf's type and format version as
-// uint256(leaf_type × 256 + format_version): byte 30 holds the type and byte
-// 31 the version (Technical reference section 13.2).
-func LeafTypeWord(leafType, version uint8) Word {
+// LeafTypeWord encodes a leaf's first field, its type alone, as
+// uint256(leaf_type): byte 31 holds the type and bytes 0 to 30 are reserved
+// and zero (D-172; Tree Format section 3).
+func LeafTypeWord(leafType uint8) Word {
 	var w Word
-	w[30] = leafType
-	w[31] = version
+	w[31] = leafType
 	return w
 }
 
-// Address lengths a leaf accepts (Technical reference section 13.2).
+// Address lengths a leaf accepts (Tree Format section 3).
 const (
 	AddressLength20 = 20
 	AddressLength32 = WordSize
@@ -135,7 +134,8 @@ func isZero(b []byte) bool {
 
 // HashBytes returns SHA-256 of b as a word. The chain ID hash and the
 // distribution and reward type IDs in a leaf are HashBytes of the UTF-8
-// string (D-74); the caller converts the string to bytes.
+// string (D-172; Tree Format section 3); the caller converts the string to
+// bytes.
 func HashBytes(b []byte) Word {
 	return sha256.Sum256(b)
 }
@@ -159,4 +159,8 @@ var (
 	// ErrRootMismatch is returned when SHA-256(0x02 ‖ summaryRoot ‖
 	// rewardsRoot) is not the expected root.
 	ErrRootMismatch = errors.New("root mismatch")
+	// ErrUnsupportedFormatVersion is returned when a summary leaf states an
+	// SDK Tree Format version this code does not support
+	// (SupportedFormatVersions).
+	ErrUnsupportedFormatVersion = errors.New("unsupported tree format version")
 )

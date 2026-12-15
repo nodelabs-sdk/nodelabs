@@ -32,7 +32,8 @@ import (
 // is the multistore under Ctx, for tests that trace store access. Rules is
 // the limit rules the keeper was given; a test may change them. Network is
 // the node registry the keeper reads for voting; License and Staking are
-// the weights the tally reads. Config and Types are the coded config and
+// the weights the tally reads. Formats is the tree formats the keeper was
+// given; a test may change them. Config and Types are the coded config and
 // distribution types the keeper was built with; SetTypes rebuilds the keeper
 // with others over the same store, as a software upgrade would.
 type Fixture struct {
@@ -42,6 +43,7 @@ type Fixture struct {
 	Cdc       codec.Codec
 	Store     storetypes.CommitMultiStore
 	Rules     *Rules
+	Formats   *Formats
 	Network   *Network
 	License   *License
 	Staking   *Staking
@@ -128,11 +130,47 @@ func (f *Fixture) build() keeper.Keeper {
 		license = nil
 	}
 	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewLogger(f.Logs, log.OutputJSONOption()), f.Authority, f.Config, f.Types,
-		f.limitRules, f.Network, license, f.Staking, bonds)
+		f.limitRules, f.Formats, f.Network, license, f.Staking, bonds)
 	if f.FeeExempt != nil {
 		k.SetFeeExemptChecker(f.FeeExempt)
 	}
 	return k
+}
+
+// Formats is the fixture's tree formats (types.TreeFormats): Default for
+// every date, unless ByDay names the date. Before, when set, runs first on
+// every call: a test makes the method panic with it. Override, when set,
+// answers after Before: a test gives the keeper other formats, such as a
+// types.TreeFormatSchedule. A test changes them
+// without rebuilding the keeper, as an upgrade that changes a date's
+// version would.
+type Formats struct {
+	Default  uint32
+	ByDay    map[uint32]uint32
+	Before   func(day uint32)
+	Override types.TreeFormats
+	// Calls counts the calls.
+	Calls int
+}
+
+var _ types.TreeFormats = (*Formats)(nil)
+
+// NewFormats returns tree formats that give version 1 for every date.
+func NewFormats() *Formats { return &Formats{Default: 1, ByDay: map[uint32]uint32{}} }
+
+// TreeFormatVersionForDate implements types.TreeFormats.
+func (f *Formats) TreeFormatVersionForDate(day uint32) uint32 {
+	f.Calls++
+	if f.Before != nil {
+		f.Before(day)
+	}
+	if f.Override != nil {
+		return f.Override.TreeFormatVersionForDate(day)
+	}
+	if v, ok := f.ByDay[day]; ok {
+		return v
+	}
+	return f.Default
 }
 
 // FeeExemptList is a fee-exemption gate for tests: the type URLs it
@@ -313,6 +351,7 @@ func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
 		Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms, Network: network, License: license, Staking: staking,
 		Bank: bank, Accounts: NewAccounts(bank), Pool: &Pool{bank: bank},
 		Config: TestConfig(), FeeExempt: RequiredFeeExempt(), Logs: new(bytes.Buffer), key: key, limitRules: rules,
+		Formats: NewFormats(),
 	}
 	f.Keeper = f.build()
 	return f

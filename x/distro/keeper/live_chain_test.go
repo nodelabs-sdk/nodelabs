@@ -48,6 +48,17 @@ type liveChain struct {
 	// network date without a tree; otherwise network.node.trust 700 and
 	// network.node.lite 300.
 	totals func(date string) []types.RewardTypeAmount
+	// format, when set, is the SDK Tree Format version the voters' summaries
+	// state; otherwise version 1.
+	format uint32
+}
+
+// formatVersion is the SDK Tree Format version the voters state.
+func (lc *liveChain) formatVersion() uint32 {
+	if lc.format != 0 {
+		return lc.format
+	}
+	return 1
 }
 
 // newLiveChain starts the types on start, with voters each holding 1,000
@@ -153,13 +164,15 @@ func (lc *liveChain) vote(t testing.TB, ctx sdk.Context) {
 			require.NoError(t, err)
 			var m *types.MsgVote
 			if tr := lc.trees[date]; tr != nil {
-				m = tr.vote(v.agent, d.Round, s.Height)
+				m = tr.voteIn(v.agent, d.Round, s.Height, lc.formatVersion())
 			} else {
 				totals := []types.RewardTypeAmount{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
 				if lc.totals != nil {
 					totals = lc.totals(date)
 				}
-				m = votetest.Seal(votetest.New(v.agent, "network", date, d.Round, 1, s.Height, lc.rootOf(date, d.Round), totals...), voteChain, 3)
+				m = votetest.New(v.agent, "network", date, d.Round, 1, s.Height, lc.rootOf(date, d.Round), totals...)
+				m.Summary.TreeFormatVersion = lc.formatVersion()
+				m = votetest.Seal(m, voteChain, 3)
 			}
 			_, err = lc.ms.Vote(ctx, m)
 			require.NoError(t, err, key)
@@ -178,7 +191,7 @@ func (lc *liveChain) vote(t testing.TB, ctx sdk.Context) {
 			if lc.voted[key] {
 				continue
 			}
-			_, err = lc.ms.Vote(ctx, tr.vote(v.agent, d.Round, s.Height))
+			_, err = lc.ms.Vote(ctx, tr.voteIn(v.agent, d.Round, s.Height, lc.formatVersion()))
 			require.NoError(t, err, key)
 			lc.voted[key] = true
 		}

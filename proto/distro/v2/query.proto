@@ -21,7 +21,8 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // Query is the distro module's query service: params, the coded
 // configuration, trusted members, access, emission settings, the
 // distribution and reward types defined in code with each type's state,
-// algorithm versions and whether this code supports them, snapshots,
+// algorithm versions and whether this code supports them, the SDK Tree
+// Format version of a date and those in use, snapshots,
 // distributions, the limits the network's code gives a date, voting agents,
 // votes, root summaries, vote allowances, root tallies, round records,
 // challenges, claim status and wallet holds. Every day in a request is a YYYY-MM-DD date; records
@@ -122,17 +123,28 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/algorithm_versions";
   }
 
-  // ActiveAlgorithmVersion queries the version active for a day, with its
-  // precision and tree format version (D-82, D-147).
+  // ActiveAlgorithmVersion queries the version active for a day (D-82).
   rpc ActiveAlgorithmVersion(QueryActiveAlgorithmVersionRequest) returns (QueryActiveAlgorithmVersionResponse) {
     option (google.api.http).get = "/nodelabs/distro/active_algorithm_version/{day}";
   }
 
   // SupportedAlgorithmVersions queries, for each registered algorithm
-  // version, whether the running code supports its tree format version
-  // (D-151) and whether the network's limit rules support it (D-150).
+  // version, whether the network's limit rules support it (D-150).
   rpc SupportedAlgorithmVersions(QuerySupportedAlgorithmVersionsRequest) returns (QuerySupportedAlgorithmVersionsResponse) {
     option (google.api.http).get = "/nodelabs/distro/supported_algorithm_versions";
+  }
+
+  // TreeFormatVersion queries the SDK Tree Format version the network's code
+  // gives a date, and whether the running code supports it (D-173).
+  rpc TreeFormatVersion(QueryTreeFormatVersionRequest) returns (QueryTreeFormatVersionResponse) {
+    option (google.api.http).get = "/nodelabs/distro/tree_format_version/{day}";
+  }
+
+  // TreeFormatVersionsInUse queries the SDK Tree Format versions used by
+  // distributions that are not closed, and whether the running code
+  // supports each, so a release can be checked before it drops one (D-151).
+  rpc TreeFormatVersionsInUse(QueryTreeFormatVersionsInUseRequest) returns (QueryTreeFormatVersionsInUseResponse) {
+    option (google.api.http).get = "/nodelabs/distro/tree_format_versions_in_use";
   }
 
   // Limits queries the limits the network's code gives a type's date now:
@@ -548,9 +560,9 @@ message QueryActiveAlgorithmVersionRequest {
 }
 
 // QueryActiveAlgorithmVersionResponse is the response type for
-// Query/ActiveAlgorithmVersion: the version active for the day, whose
-// format_version is the tree format its trees use. Its precision is in the
-// network's code, not on chain (D-170).
+// Query/ActiveAlgorithmVersion: the version active for the day. Its
+// precision is in the network's code, not on chain (D-170), and so is the
+// date's tree format version (Query/TreeFormatVersion, D-173).
 message QueryActiveAlgorithmVersionResponse {
   // algorithm_version is the active version's record.
   AlgorithmVersion algorithm_version = 1 [(gogoproto.nullable) = false];
@@ -577,10 +589,11 @@ message QuerySupportedAlgorithmVersionsResponse {
 message AlgorithmVersionSupport {
   // algorithm_version is the registered record.
   AlgorithmVersion algorithm_version = 1 [(gogoproto.nullable) = false];
-  // format_supported is whether this code builds and checks trees of the
-  // version's tree format version. While it is false, votes and claims for
-  // its dates fail with ErrUnsupportedFormatVersion (D-151).
-  bool format_supported = 2;
+  // 2 held format_supported. Algorithm versions no longer name a tree
+  // format (D-173): Query/TreeFormatVersion and
+  // Query/TreeFormatVersionsInUse report support for tree formats.
+  reserved 2;
+  reserved "format_supported";
   // limits_supported is whether the network's limit rules give limits for
   // the version. They are read, as a vote reads them, for each
   // distribution type on the first date the type has under the version; a
@@ -599,6 +612,52 @@ message AlgorithmVersionSupport {
   string limits_distribution_type = 6;
   // limits_day is a YYYY-MM-DD date.
   string limits_day = 7;
+}
+
+// QueryTreeFormatVersionRequest is the request type for
+// Query/TreeFormatVersion.
+message QueryTreeFormatVersionRequest {
+  // day is the date, YYYY-MM-DD.
+  string day = 1;
+}
+
+// QueryTreeFormatVersionResponse is the response type for
+// Query/TreeFormatVersion.
+message QueryTreeFormatVersionResponse {
+  // tree_format_version is the SDK Tree Format version the network's code
+  // gives the date (D-173). It is 0 when the network's code gives no usable
+  // version for the date: it answered 0 or panicked.
+  uint32 tree_format_version = 1;
+  // supported is whether the running code builds and checks trees of that
+  // version. While it is false, votes for the date fail with
+  // ErrUnsupportedFormatVersion (D-151).
+  bool supported = 2;
+}
+
+// QueryTreeFormatVersionsInUseRequest is the request type for
+// Query/TreeFormatVersionsInUse.
+message QueryTreeFormatVersionsInUseRequest {}
+
+// QueryTreeFormatVersionsInUseResponse is the response type for
+// Query/TreeFormatVersionsInUse.
+message QueryTreeFormatVersionsInUseResponse {
+  // versions are the versions in use, each once, in ascending order. A
+  // distribution that is not closed counts under the version stored with
+  // its approved summary, or, while it has none, under the version the
+  // network's code gives its date. A date for which the network's code
+  // gives no usable version counts under 0.
+  repeated TreeFormatVersionInUse versions = 1 [(gogoproto.nullable) = false];
+}
+
+// TreeFormatVersionInUse is one SDK Tree Format version used by
+// distributions that are not closed.
+message TreeFormatVersionInUse {
+  // tree_format_version is the version.
+  uint32 tree_format_version = 1;
+  // supported is whether the running code builds and checks trees of the
+  // version. While it is false, votes and claims that need it fail with
+  // ErrUnsupportedFormatVersion (D-151).
+  bool supported = 2;
 }
 
 // QueryLimitsRequest is the request type for Query/Limits.

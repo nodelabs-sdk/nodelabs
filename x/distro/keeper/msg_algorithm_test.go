@@ -46,7 +46,7 @@ func configuredWith(t *testing.T, f *keepertest.Fixture) *keepertest.Fixture {
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-11-01"), FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-11-01")}}
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	f.Ctx = block(t, f, 100, at(t, "2026-11-14T10:00:00Z"))
 	return f
@@ -60,7 +60,7 @@ func TestRegisterAlgorithmVersion(t *testing.T) {
 	f := configured(t)
 	ms := newMsgServer(f)
 	msg := func(v uint32, precision uint32, effective string) *types.MsgRegisterAlgorithmVersion {
-		return &types.MsgRegisterAlgorithmVersion{Authority: f.Authority, Version: v, EffectiveDay: effective, FormatVersion: 1}
+		return &types.MsgRegisterAlgorithmVersion{Authority: f.Authority, Version: v, EffectiveDay: effective}
 	}
 	// An effective day that has ended is refused. Version 1 takes effect on
 	// 2026-11-01, so only the ended-day rule (the last date that has ended
@@ -74,14 +74,14 @@ func TestRegisterAlgorithmVersion(t *testing.T) {
 	require.NoError(t, err)
 	got, err := f.Keeper.AlgorithmVersions.Get(f.Ctx, 2)
 	require.NoError(t, err)
-	require.Equal(t, types.AlgorithmVersion{Version: 2, EffectiveDay: day(t, "2026-11-20"), FormatVersion: 1}, got)
+	require.Equal(t, types.AlgorithmVersion{Version: 2, EffectiveDay: day(t, "2026-11-20")}, got)
 	ev := eventsOf(ctx, types.EventTypeAlgorithmVersionRegistered)
 	require.Len(t, ev, 1)
 	require.Equal(t, "2", attr(t, ev[0], types.AttributeKeyVersion))
 	require.Equal(t, "2026-11-20", attr(t, ev[0], types.AttributeKeyEffectiveDay))
-	require.Equal(t, "1", attr(t, ev[0], types.AttributeKeyFormatVersion))
 	for _, a := range ev[0].Attributes {
 		require.NotEqual(t, "precision", a.Key, "a version has no precision (D-170)")
+		require.NotEqual(t, "format_version", a.Key, "a version names no tree format (D-173)")
 	}
 	require.Equal(t, f.Authority, attr(t, ev[0], types.AttributeKeySigner))
 
@@ -98,11 +98,6 @@ func TestRegisterAlgorithmVersion(t *testing.T) {
 		"not after previous": {msg(3, 8, "2026-11-20"), types.ErrInvalidEffectiveDay},
 		"malformed date":     {msg(3, 8, "2026/11/25"), types.ErrInvalidDate},
 		"version 0":          {msg(0, 8, "2026-11-25"), sdkerrors.ErrInvalidRequest},
-		"format 0": {func() *types.MsgRegisterAlgorithmVersion {
-			m := msg(3, 8, "2026-11-25")
-			m.FormatVersion = 0
-			return m
-		}(), sdkerrors.ErrInvalidRequest},
 		"not the authority": {func() *types.MsgRegisterAlgorithmVersion {
 			m := msg(3, 8, "2026-11-25")
 			m.Authority = sample.AccAddress()
@@ -117,7 +112,7 @@ func TestRegisterAlgorithmVersion(t *testing.T) {
 	// base_decimals no longer bounds a version: it has no precision (D-170).
 	g := keepertest.NewFixture(t)
 	_, err = newMsgServer(g).RegisterAlgorithmVersion(g.Ctx, &types.MsgRegisterAlgorithmVersion{Authority: g.Authority, Version: 1,
-		EffectiveDay: "2026-11-25", FormatVersion: 1})
+		EffectiveDay: "2026-11-25"})
 	require.NoError(t, err)
 }
 
@@ -129,12 +124,12 @@ func TestUpdateAndRemoveAlgorithmVersion(t *testing.T) {
 	register := func(v uint32, effective string) {
 		t.Helper()
 		_, err := ms.RegisterAlgorithmVersion(f.Ctx, &types.MsgRegisterAlgorithmVersion{Authority: f.Authority, Version: v,
-			EffectiveDay: effective, FormatVersion: 1})
+			EffectiveDay: effective})
 		require.NoError(t, err)
 	}
 	update := func(ctx sdk.Context, v uint32, effective string, precision uint32) error {
 		_, err := ms.UpdateAlgorithmVersion(ctx, &types.MsgUpdateAlgorithmVersion{Authority: f.Authority, Version: v,
-			EffectiveDay: effective, FormatVersion: 1})
+			EffectiveDay: effective})
 		return err
 	}
 	remove := func(ctx sdk.Context, v uint32) error {
@@ -153,11 +148,14 @@ func TestUpdateAndRemoveAlgorithmVersion(t *testing.T) {
 	require.NoError(t, update(ctx, 2, "2026-11-22", 6))
 	got, err := f.Keeper.AlgorithmVersions.Get(f.Ctx, 2)
 	require.NoError(t, err)
-	require.Equal(t, types.AlgorithmVersion{Version: 2, EffectiveDay: day(t, "2026-11-22"), FormatVersion: 1}, got)
+	require.Equal(t, types.AlgorithmVersion{Version: 2, EffectiveDay: day(t, "2026-11-22")}, got)
 	ev := eventsOf(ctx, types.EventTypeAlgorithmVersionUpdated)
 	require.Len(t, ev, 1)
 	require.Equal(t, "2026-11-22", attr(t, ev[0], types.AttributeKeyEffectiveDay))
 	require.Equal(t, "2026-11-20", attr(t, ev[0], types.AttributeKeyPreviousEffectiveDay))
+	for _, a := range ev[0].Attributes {
+		require.NotContains(t, a.Key, "format_version", "a version names no tree format (D-173)")
+	}
 	require.Equal(t, f.Authority, attr(t, ev[0], types.AttributeKeySigner))
 
 	for name, c := range map[string]struct {
@@ -171,17 +169,13 @@ func TestUpdateAndRemoveAlgorithmVersion(t *testing.T) {
 		"remove one not the latest": {remove(f.Ctx, 2), types.ErrNotLatestAlgorithmVersion},
 		"remove an unknown version": {remove(f.Ctx, 9), types.ErrAlgorithmVersionNotFound},
 		"update by another": {func() error {
-			_, err := ms.UpdateAlgorithmVersion(f.Ctx, &types.MsgUpdateAlgorithmVersion{Authority: sample.AccAddress(), Version: 2, EffectiveDay: "2026-11-22", FormatVersion: 1})
+			_, err := ms.UpdateAlgorithmVersion(f.Ctx, &types.MsgUpdateAlgorithmVersion{Authority: sample.AccAddress(), Version: 2, EffectiveDay: "2026-11-22"})
 			return err
 		}(), types.ErrUnauthorized},
 		"remove by another": {func() error {
 			_, err := ms.RemoveAlgorithmVersion(f.Ctx, &types.MsgRemoveAlgorithmVersion{Authority: sample.AccAddress(), Version: 3})
 			return err
 		}(), types.ErrUnauthorized},
-		"update to format 0": {func() error {
-			_, err := ms.UpdateAlgorithmVersion(f.Ctx, &types.MsgUpdateAlgorithmVersion{Authority: f.Authority, Version: 2, EffectiveDay: "2026-11-22"})
-			return err
-		}(), sdkerrors.ErrInvalidRequest},
 	} {
 		t.Run(name, func(t *testing.T) { requireRegistered(t, c.err, c.want) })
 	}
@@ -220,16 +214,16 @@ func TestAlgorithmVersionKeepsTypesCovered(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-11-20"), FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-11-20")}}
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	f.Ctx = block(t, f, 100, at(t, "2026-11-14T10:00:00Z"))
 	ms := newMsgServer(f)
 
 	_, err := ms.UpdateAlgorithmVersion(f.Ctx, &types.MsgUpdateAlgorithmVersion{Authority: f.Authority, Version: 1,
-		EffectiveDay: "2026-12-02", FormatVersion: 1})
+		EffectiveDay: "2026-12-02"})
 	requireRegistered(t, err, types.ErrInvalidEffectiveDay)
 	_, err = ms.UpdateAlgorithmVersion(f.Ctx, &types.MsgUpdateAlgorithmVersion{Authority: f.Authority, Version: 1,
-		EffectiveDay: "2026-12-01", FormatVersion: 1})
+		EffectiveDay: "2026-12-01"})
 	require.NoError(t, err)
 	_, err = ms.RemoveAlgorithmVersion(f.Ctx, &types.MsgRemoveAlgorithmVersion{Authority: f.Authority, Version: 1})
 	requireRegistered(t, err, types.ErrInvalidEffectiveDay)

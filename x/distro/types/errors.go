@@ -42,10 +42,13 @@ var (
 	// removed (D-83). Only the latest version can be removed.
 	ErrAlgorithmVersionInEffect  = errors.Register(ModuleName, 1116, "algorithm version already in effect")
 	ErrNotLatestAlgorithmVersion = errors.Register(ModuleName, 1117, "only the latest algorithm version can be removed")
-	// ErrUnsupportedFormatVersion: the tree format version of a date's
-	// algorithm version is not one this build implements. Votes and claims
-	// for its dates fail until an upgrade adds it; registration, genesis and
-	// the start-up checks accept it (D-151).
+	// ErrUnsupportedFormatVersion: the running code does not support the SDK
+	// Tree Format version needed: the date's version under the running code
+	// for votes, or the version stored with the approved summary for
+	// claims. Votes and claims for that date fail until an upgrade adds it;
+	// it never stops a node from starting (D-151). A date for which the
+	// network's code gives no usable version (TreeFormats answers 0 or
+	// panics) is treated the same way.
 	ErrUnsupportedFormatVersion = errors.Register(ModuleName, 1118, "unsupported tree format version")
 
 	// Emission limits (D-61 to D-64, D-148 to D-150). ErrInvalidLimitRule is
@@ -227,4 +230,8 @@ var (
 	ErrMintExceedsFinalized  = errors.Register(ModuleName, 1193, "minted total would exceed the finalized total")
 	ErrMintExceedsSchedule   = errors.Register(ModuleName, 1194, "minted total would exceed the schedule's emission")
 	ErrSupplyExceedsSchedule = errors.Register(ModuleName, 1195, "supply would exceed the schedule's total")
+
+	// ErrWrongFormatVersion: a vote's summary states an SDK Tree Format
+	// version other than the date's version under the running code (D-173).
+	ErrWrongFormatVersion = errors.Register(ModuleName, 1196, "tree format version is not the date's version")
 )

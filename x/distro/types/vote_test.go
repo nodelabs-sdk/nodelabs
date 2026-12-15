@@ -68,7 +68,7 @@ func TestMsgVoteValidate(t *testing.T) {
 		"total nil": {func(m *types.MsgVote) { m.Summary.RewardTypeTotals[0].Amount = math.Int{} },
 			`reward type "network.node.trust" total must be from 0 to 2^256 - 1`},
 		"negative snapshot height": {func(m *types.MsgVote) { m.Summary.SnapshotHeight = -1 }, "snapshot_height -1 is negative"},
-		"short source data hash":   {func(m *types.MsgVote) { m.Summary.SourceDataHash = m.Summary.SourceDataHash[:31] }, "source_data_hash is 31 bytes, not 32"},
+		"tree format version 0":    {func(m *types.MsgVote) { m.Summary.TreeFormatVersion = 0 }, "tree_format_version must be at least 1"},
 		"summary leaf count 0": {func(m *types.MsgVote) { m.Summary.SummaryLeafCount = 0; m.SummaryProof = nil },
 			"summary_leaf_count is 0: the summary subtree holds at least the distribution summary"},
 		"summary leaf count 0 with aunts": {func(m *types.MsgVote) { m.Summary.SummaryLeafCount = 0 },
@@ -103,7 +103,7 @@ func TestMsgVoteValidate(t *testing.T) {
 func TestDistributionSummaryNoLeavesPaysNothing(t *testing.T) {
 	summary := func(total int64, totals ...types.RewardTypeAmount) types.DistributionSummary {
 		return types.DistributionSummary{RewardCount: 0, RewardTotal: math.NewInt(total), RewardTypeTotals: totals,
-			SourceDataHash: votetest.Word("i"), RewardDenom: votetest.RewardDenom, SummaryLeafCount: 1}
+			TreeFormatVersion: 1, RewardDenom: votetest.RewardDenom, SummaryLeafCount: 1}
 	}
 	require.NoError(t, types.ValidateDistributionSummary(summary(0)))
 	require.NoError(t, types.ValidateDistributionSummary(summary(0, votetest.Total("network.node.trust", 0))))

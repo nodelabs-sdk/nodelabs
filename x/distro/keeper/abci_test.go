@@ -107,7 +107,7 @@ func lifecycleFromTypes(t testing.TB, ts []types.DistributionType) *keepertest.F
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01")}}
 	withTypes(f, gs, ts...)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	return f
@@ -500,7 +500,7 @@ func TestLastDateAndStartDay(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01")}}
 	// Network starts on the first block's day, so its first distribution
 	// is its start day and the restart below passes the start-up checks.
 	network := tscType(t, "network")
@@ -652,7 +652,7 @@ func TestLimitsPrecisionAndReadNow(t *testing.T) {
 	f.Rules.Precision = []limits.PrecisionStep{{FromDay: 0, Decimals: 8}, {FromDay: day(t, "2026-11-15"), Decimals: 2}}
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
 	_, err := ms.RegisterAlgorithmVersion(f.Ctx, &types.MsgRegisterAlgorithmVersion{Authority: f.Authority, Version: 2,
-		EffectiveDay: "2026-11-15", FormatVersion: 1})
+		EffectiveDay: "2026-11-15"})
 	require.NoError(t, err)
 	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
 	block(t, f, 12, at(t, "2026-11-16T00:00:01Z"))

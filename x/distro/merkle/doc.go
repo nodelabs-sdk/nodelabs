@@ -1,4 +1,4 @@
-// Package merkle is the tree and leaf format of Distro V2: the bytes
+// Package merkle is the SDK Tree Format, version 1: the tree and leaf format
 // every vote and claim is checked against, which the module and the
 // Distributor App SDK must reproduce byte for byte.
 //
@@ -10,7 +10,8 @@
 // golden vectors (testdata/vectors.json) valid for this package and for the
 // SDK.
 //
-// Format, from the Tree Format document (D-71 to D-76, D-146, D-147):
+// Format, from the Tree Format document (D-71 to D-73, D-75, D-76, D-146,
+// D-172):
 //
 //   - Hash: SHA-256. Each subtree is an RFC 6962 tree built by CometBFT's
 //     crypto/merkle: leaf = SHA-256(0x00 ‖ leaf), inner = SHA-256(0x01 ‖ left
@@ -21,11 +22,19 @@
 //     uint256 big-endian, addresses are left-padded raw bytes, IDs are
 //     SHA-256 of the UTF-8 string, and the reward denomination is its UTF-8
 //     bytes right-padded with zeros (at most 32 bytes; DenomWord).
+//   - Every leaf's first field is its leaf type alone, uint256(leaf_type):
+//     byte 31 holds the type, bytes 0 to 30 are zero (LeafTypeWord).
 //   - Reward leaf: 9 fields, 288 bytes, leaf type 1. Distribution summary
-//     leaf: 12 fields, 384 bytes, leaf type 2 (SummaryLeaf.Encode gives the
-//     offsets). Format version 1, the only one supported
-//     (SupportedFormatVersions). Types 3 and above are reserved for further
-//     summary leaves.
+//     leaf: 12 fields, 384 bytes, leaf type 2, whose second field is the SDK
+//     Tree Format version of the whole tree (SummaryLeaf.Encode gives the
+//     offsets). No other leaf carries the version. Type 3 is a commitment,
+//     a further summary leaf the module only counts; types 4 and above are
+//     reserved.
+//
+// Which version a date uses is set by each network's code, not by this
+// package (D-173). SupportedFormatVersions lists the versions this code
+// supports, now version 1 only. A version not in it fails the votes and
+// claims that need it; it never stops a node from starting (D-151).
 //
 // The package only verifies. Nothing in consensus builds a tree; the builders
 // that tests and tools need are in the merkletest subpackage.

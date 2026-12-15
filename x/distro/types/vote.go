@@ -27,8 +27,7 @@ const (
 	// limits.max_implementation_id_bytes's range. The configured limit is
 	// checked by MsgVote.CheckLimits.
 	MaxImplementationIDBytes = 64
-	// HashBytes is the length of a root, a subtree root, an aunt and a
-	// source data hash.
+	// HashBytes is the length of a root, a subtree root and an aunt.
 	HashBytes = 32
 )
 
@@ -77,13 +76,15 @@ func validUint256(a math.Int) bool {
 // totals with valid and distinct reward type ids, the reward total and
 // every reward-type total 0 when reward_count is 0 (the total is the sum of
 // the leaves' amounts, so a tree with no leaves pays nothing), a snapshot
-// height of 0 or more, a 32-byte source data hash, and a reward
+// height of 0 or more, a tree format version of at least 1, and a reward
 // denomination of 1 to MaxRewardDenomBytes bytes, the most a leaf field
 // holds (D-146); these errors wrap ErrInvalidVote. A summary_leaf_count of 0
 // is ErrInvalidSummaryProof: the summary subtree holds at least the
 // distribution summary. Whether the denomination is the chain's is the
 // handler's check (ErrRewardDenomMismatch), and so is whether the algorithm
-// version is the one active for the date (ErrWrongAlgorithmVersion).
+// version is the one active for the date (ErrWrongAlgorithmVersion), and
+// whether the tree format version is the date's under the running code
+// (ErrWrongFormatVersion) and supported (ErrUnsupportedFormatVersion).
 // Whether the totals add up, and whether each reward type is one of the
 // distribution type's in code, are CheckSummaryAmounts's checks.
 func ValidateDistributionSummary(s DistributionSummary) error {
@@ -119,8 +120,8 @@ func ValidateDistributionSummary(s DistributionSummary) error {
 	if s.SnapshotHeight < 0 {
 		return ErrInvalidVote.Wrapf("snapshot_height %d is negative", s.SnapshotHeight)
 	}
-	if len(s.SourceDataHash) != HashBytes {
-		return ErrInvalidVote.Wrapf("source_data_hash is %d bytes, not %d", len(s.SourceDataHash), HashBytes)
+	if s.TreeFormatVersion == 0 {
+		return ErrInvalidVote.Wrap("tree_format_version must be at least 1")
 	}
 	if s.SummaryLeafCount == 0 {
 		return ErrInvalidSummaryProof.Wrap("summary_leaf_count is 0: the summary subtree holds at least the distribution summary")
@@ -200,14 +201,16 @@ func (m *MsgVote) CheckLimits(l LimitsConfig) error {
 func (m *MsgVote) ValidateBasic() error { return m.Validate() }
 
 // HashID returns SHA-256 of a UTF-8 id: a chain ID, a distribution type ID or
-// a reward type ID as a leaf field (D-74).
+// a reward type ID as a leaf field (Tree Format section 3).
 func HashID(id string) merkle.Word { return sha256.Sum256([]byte(id)) }
 
 // SummaryLeaf rebuilds the distribution summary leaf the vote commits to:
-// the chain ID, the vote's type and day, and its summary (Tree Format
-// section 5, D-76, D-146). The reward-type totals are hashed in the byte
-// order of their reward type ID strings. The vote must have passed
-// Validate.
+// the chain ID, the vote's type and day, and its summary, built in the
+// summary's tree format version (Tree Format section 5, D-76, D-146,
+// D-172). The reward-type totals are hashed in the byte order of their
+// reward type ID strings. The vote must have passed Validate; whether its
+// tree format version is supported is the caller's check, and encoding the
+// leaf refuses one that is not.
 func (m *MsgVote) SummaryLeaf(chainID string, day uint32) (merkle.SummaryLeaf, error) {
 	totals := make([]merkle.RewardTypeTotal, len(m.Summary.RewardTypeTotals))
 	for i, t := range m.Summary.RewardTypeTotals {
@@ -217,23 +220,21 @@ func (m *MsgVote) SummaryLeaf(chainID string, day uint32) (merkle.SummaryLeaf, e
 	if err != nil {
 		return merkle.SummaryLeaf{}, ErrInvalidVote.Wrap(err.Error())
 	}
-	var source merkle.Word
-	copy(source[:], m.Summary.SourceDataHash)
 	denom, err := merkle.DenomWord(m.Summary.RewardDenom)
 	if err != nil {
 		return merkle.SummaryLeaf{}, ErrInvalidVote.Wrap(err.Error())
 	}
 	return merkle.SummaryLeaf{
+		TreeFormatVersion:    m.Summary.TreeFormatVersion,
 		ChainIDHash:          HashID(chainID),
 		DistributionTypeID:   HashID(m.DistributionType),
 		Day:                  uint64(day),
-		RewardCount:          m.Summary.RewardCount,
-		RewardDenom:          denom,
-		RewardTotal:          m.Summary.RewardTotal.BigInt(),
-		RewardTypeTotalsHash: totalsHash,
 		AlgorithmVersion:     uint64(m.Summary.AlgorithmVersion),
 		SnapshotHeight:       uint64(m.Summary.SnapshotHeight),
-		SourceDataHash:       source,
+		RewardDenom:          denom,
+		RewardCount:          m.Summary.RewardCount,
+		RewardTotal:          m.Summary.RewardTotal.BigInt(),
+		RewardTypeTotalsHash: totalsHash,
 		SummaryLeafCount:     uint64(m.Summary.SummaryLeafCount),
 	}, nil
 }

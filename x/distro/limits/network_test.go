@@ -27,7 +27,7 @@ func tscTypes() []types.DistributionType {
 func tscGenesis() *types.GenesisState {
 	gs := types.DefaultGenesis()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20406, FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20406}}
 	return gs
 }
 

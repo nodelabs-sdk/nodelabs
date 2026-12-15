@@ -84,8 +84,14 @@ func (tr *rewardTree) total() math.Int {
 	return sum
 }
 
-// vote is agent's vote for the tree in round, at the snapshot height.
+// vote is agent's vote for the tree in round, at the snapshot height, in
+// SDK Tree Format version 1.
 func (tr *rewardTree) vote(agent string, round uint32, height int64) *types.MsgVote {
+	return tr.voteIn(agent, round, height, merkle.TreeFormatVersion1)
+}
+
+// voteIn is vote with the summary in the given SDK Tree Format version.
+func (tr *rewardTree) voteIn(agent string, round uint32, height int64, format uint32) *types.MsgVote {
 	byType := map[string]math.Int{}
 	for _, s := range tr.specs {
 		if a, ok := byType[s.rewardType]; ok {
@@ -107,6 +113,7 @@ func (tr *rewardTree) vote(agent string, round uint32, height int64) *types.MsgV
 	m.Summary.RewardDenom = keepertest.TestRewardDenom
 	m.RewardsRoot = tr.root.Bytes()
 	m.Summary.RewardCount = uint64(len(tr.specs))
+	m.Summary.TreeFormatVersion = format
 	return votetest.Seal(m, voteChain, 3)
 }
 

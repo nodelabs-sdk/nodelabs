@@ -109,6 +109,7 @@ app.DistroKeeper = distrokeeper.NewKeeper(
     DistroConfig(),    // types.Config, in code
     DistroTypes(),     // []types.DistributionType, in code
     DistroLimitRules,  // types.LimitRules, in code
+    DistroTreeFormats, // types.TreeFormats, in code
     app.NetworkKeeper,
     app.LicenseKeeper,
     app.StakingKeeper,
@@ -124,7 +125,8 @@ and distribution keepers, and before the fee-exemption gate (below).
 ```go
 func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string,
     config types.Config, distTypes []types.DistributionType,
-    limitRules types.LimitRules, networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
+    limitRules types.LimitRules, treeFormats types.TreeFormats,
+    networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
     bonds types.BondKeepers) Keeper
 ```
 
@@ -137,6 +139,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 | `config` | The network's `types.Config` (below). | Panics if `config.Validate()` fails. |
 | `distTypes` | The network's distribution types (below). | Panics if `types.NewTypeDefinitions` refuses them (`ErrInvalidTypeConfig`). |
 | `limitRules` | The network's emission rules, a `types.LimitRules`. | May be nil only when no type is defined; otherwise panics. |
+| `treeFormats` | The network's SDK Tree Format version for each date, a `types.TreeFormats` (see [Tree formats](#tree-formats)). | Required, even with no type defined: nil panics. A value with a `Validate() error` method that fails, such as an invalid `types.TreeFormatSchedule`, panics. |
 | `networkKeeper` | `x/network`: `GetNodeOperator`, `IsActiveNodeOf`. | May be nil only on a chain with no voting: authorizing a voting agent and voting fail with a logic error, and a tally counts no vote. |
 | `licenseKeeper` | `x/license`: `CappedVoteWeightReader`, `GetTotalCappedVoteWeight`, `HoldReleased`. | Nil makes every license weight and the license group's eligible total read zero, so an enabled license group is never met; a claim under a license-hold rule fails with `ErrClaimRuleNotMet`. |
 | `stakingKeeper` | `x/staking`: `GetLastValidatorPower`, `GetLastTotalPower`, `ValidatorAddressCodec`, `IterateBondedValidatorsByPower`, `IterateDelegations`, `TotalBondedTokens`, `GetValidator`. | Nil makes validator power and stake read zero, so an enabled validator or stakeholder group is never met. |
@@ -457,6 +460,63 @@ date, and the rules give a valid allocation on each date a rule, version or
 precision step takes effect, with the allocations of the types that have a
 date that day together within its scheduled emission.
 
+### Tree formats
+
+`types.TreeFormats` is an interface, like `types.LimitRules`:
+
+```go
+type TreeFormats interface {
+    // TreeFormatVersionForDate returns the SDK Tree Format version for day.
+    // Must not read state.
+    TreeFormatVersionForDate(day uint32) uint32
+}
+```
+
+It says which SDK Tree Format version (see [Tree format](#tree-format)) each
+date's trees use. It is in the network's code and changes only with a
+software upgrade, separately from algorithm versions, which name no format.
+The module asks it:
+
+- at each vote: the summary's `tree_format_version` must be the date's
+  version (`ErrWrongFormatVersion`), and this build must support that version
+  (`ErrUnsupportedFormatVersion`);
+- at each tally: a root whose summary states another version never
+  qualifies, so after an upgrade that changes a date's version the dates not
+  yet approved are voted again in the new one;
+- in the `tree-format-version` and `tree-format-versions-in-use` queries.
+
+Claims never ask it: they use the version stored with the approved summary,
+so an upgrade cannot change how an approved root is checked. A claim under a
+stored version this build does not support fails with
+`ErrUnsupportedFormatVersion`. Nothing about it is checked at start-up or
+genesis.
+
+The interface has no error return. This module's own rule (not the
+design's): an answer of 0, or a panic in the method, means the date has no
+usable version. Votes for it fail with `ErrUnsupportedFormatVersion`, its
+tallies approve nothing, and the queries report version 0, not supported.
+The panic is recovered, as a limit rule's is, so it never halts the chain. A
+version the network gives but this build does not support is treated the
+same way at a tally: nothing is approved, since its claims could not be
+checked.
+
+`types.TreeFormatSchedule` is a ready-made implementation: a list of
+`{FirstDay, Version}` steps in strictly increasing `FirstDay` order (Unix
+day numbers), each version at least 1. A date gets the version of the last
+step on or before it, and 0 before the first step. `NewKeeper` validates it.
+`types.OneTreeFormat(v)` is one step from day 0. This app uses version 1 for
+every date (`app/distro_types.go`):
+
+```go
+var DistroTreeFormats = distrotypes.OneTreeFormat(1)
+```
+
+This build supports SDK Tree Format version 1 only
+(`merkle.SupportedFormatVersions`). An upgrade that schedules a new version
+for later dates should start it far enough ahead for apps to update; before
+it, `tree-format-versions-in-use` shows the versions every date not yet
+closed still needs.
+
 ### BeginBlock
 
 ```go
@@ -491,7 +551,7 @@ app's fee-exemption gate (see [`feeexempt`](../../feeexempt/README.md)):
 
 | List | Message | Measured gas / bytes | Published `MaxGas` / `MaxBytes` | Per tx |
 |---|---|---|---|---|
-| `RequiredFeeExemptMessages()` | `MsgVote` | 258,390 / 6,254 | 323,000 / 7,872 | 1 |
+| `RequiredFeeExemptMessages()` | `MsgVote` | 257,098 / 6,222 | 322,000 / 7,808 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,378 / 161 | 82,000 / 256 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,862 / 158 | 15,000 / 256 | 1 |
 
@@ -525,8 +585,8 @@ The app must also:
    group `MsgExec`).
 
 With this app's base figures (80,000 gas, 256 bytes), a zero-fee transaction
-with one vote may declare at most 80,000 + 323,000 = **403,000 gas** and be at
-most 256 + 7,872 = **8,128 bytes**, signature included. A vote that pays a fee
+with one vote may declare at most 80,000 + 322,000 = **402,000 gas** and be at
+most 256 + 7,808 = **8,064 bytes**, signature included. A vote that pays a fee
 has no such limit, and a paid transaction may carry several votes.
 
 ### Start-up checks
@@ -581,9 +641,11 @@ upgrade fixes the rules. A failed store read is not a rule failure and still
 fails the block. `ReplaceEarlierModule`, which runs `InitGenesis` in an
 upgrade block, refuses as genesis import does.
 
-An algorithm version whose tree format this build does not support does not
-stop a node: votes and claims under it fail with
-`ErrUnsupportedFormatVersion` until an upgrade adds the format.
+There is no start-up check on SDK Tree Format versions. A stored summary in a
+version this build does not support, or a date whose version the network's
+code gives as one this build does not support (or as none), does not stop a
+node: the claims or votes that need it fail with
+`ErrUnsupportedFormatVersion`, and such a date is not approved.
 
 Every block also gives each type in code a state record. A new type gets one
 (`distribution_type_added`); a type with no distributions whose first date
@@ -684,6 +746,7 @@ The module registers `distro.module.v2.Module` (field `authority`) with
 |---|---|
 | `*modulev2.Module`, `codec.Codec`, `store.KVStoreService`, `log.Logger` | yes |
 | `types.Definitions{Config, DistributionTypes}` | yes |
+| `types.TreeFormats` | yes |
 | `types.BankKeeper`, `types.AccountKeeper` | yes |
 | `types.LimitRules`, `types.NetworkKeeper`, `types.LicenseKeeper`, `types.StakingKeeper`, `types.CommunityPoolKeeper` | optional |
 | `distro.ConsensusVersionOffset` | optional (0) |
@@ -697,7 +760,9 @@ means the gov module account). The gate cannot be an input; call
 The module's own default genesis has no algorithm version and
 `base_decimals` 0, which a network with types refuses. An app overrides it.
 This app's basic manager uses `DistroGenesis()`: `base_decimals` 18 and
-algorithm version 1, at tree format 1, effective from `DistroStartDate`.
+algorithm version 1, effective from `DistroStartDate`. The SDK Tree Format
+version is not in genesis: `DistroTreeFormats` gives version 1 for every
+date.
 
 The default parameters (`types.DefaultParams()`) send slashed bonds to the
 community pool: `challenges.slashing.destination` is
@@ -732,8 +797,10 @@ approved.
 
 ### Algorithm versions
 
-An algorithm version (`version`, `effective_day`, `format_version`) says how
-trees are computed from a date on, and the tree format. The precision amounts
+An algorithm version (`version`, `effective_day`) says how trees are
+computed from a date on. It names no tree format: the SDK Tree Format version
+of each date is the network's, in its code (see [Tree formats](#tree-formats)).
+The precision amounts
 are truncated to is not part of it: it is the network's, in its limit rules
 (see [Limit rules](#limit-rules)). The version active for a date is
 the one with the latest `effective_day` on or before it. A vote must name it.
@@ -1145,8 +1212,8 @@ command; send them in a governance proposal. Find the authority with
 |---|---|---|---|
 | `MsgUpdateParams` | `authority`, `params` | Signer is the authority (`ErrUnauthorized`); the parameters, with `owner` ignored and kept, pass validation (`ErrInvalidVoterGroups`, `ErrInvalidParams`); the slash destination is available (`ErrSlashDestinationUnavailable`). | `params_updated` |
 | `MsgSetOwner` | `authority`, `owner` | Authority; `owner` empty (clears it) or a canonical address (`ErrInvalidAddress`). Grants are unchanged. | `transfer_ownership` |
-| `MsgRegisterAlgorithmVersion` | `authority`, `version`, `effective_day` (`YYYY-MM-DD`), `format_version` | Authority; a valid date (`ErrInvalidDate`); version at least 1; format at least 1 (`ErrInvalidRequest`), which this build need not support yet; effective date the block's date or later (`ErrInvalidEffectiveDay`); version above every registered one (`ErrAlgorithmVersionExists`); effective date after the latest version's (`ErrInvalidEffectiveDay`). | `algorithm_version_registered` |
-| `MsgUpdateAlgorithmVersion` | as register | Authority; a valid date; the version exists (`ErrAlgorithmVersionNotFound`) and is not in effect (`ErrAlgorithmVersionInEffect`); the new values pass registration's value rules; versions and effective dates still increase together and the first version still covers every type's first date (`ErrAlgorithmVersionExists`, `ErrInvalidEffectiveDay`). | `algorithm_version_updated` |
+| `MsgRegisterAlgorithmVersion` | `authority`, `version`, `effective_day` (`YYYY-MM-DD`) | Authority; a valid date (`ErrInvalidDate`); version at least 1 (`ErrInvalidRequest`); effective date the block's date or later (`ErrInvalidEffectiveDay`); version above every registered one (`ErrAlgorithmVersionExists`); effective date after the latest version's (`ErrInvalidEffectiveDay`). | `algorithm_version_registered` |
+| `MsgUpdateAlgorithmVersion` | as register | Changes only the effective date. Authority; a valid date; the version exists (`ErrAlgorithmVersionNotFound`) and is not in effect (`ErrAlgorithmVersionInEffect`); the new values pass registration's value rules; versions and effective dates still increase together and the first version still covers every type's first date (`ErrAlgorithmVersionExists`, `ErrInvalidEffectiveDay`). | `algorithm_version_updated` |
 | `MsgRemoveAlgorithmVersion` | `authority`, `version` | Authority; version at least 1; the version exists (`ErrAlgorithmVersionNotFound`) and is the latest (`ErrNotLatestAlgorithmVersion`); not in effect (`ErrAlgorithmVersionInEffect`); what remains still covers every type's first date (`ErrInvalidEffectiveDay`). | `algorithm_version_removed` |
 
 A version is *in effect* once its effective date has ended, that is, once
@@ -1276,14 +1343,14 @@ transaction.
 | `round` | Its current round. |
 | `root` | The 32-byte root: `SHA-256(0x02 ‖ summary_root ‖ rewards_root)`. |
 | `rewards_root` | The 32-byte rewards subtree root. |
-| `summary` | The `DistributionSummary`, exactly as stored: `reward_count`, `reward_denom`, `reward_total`, `reward_type_totals` (`reward_type`, `amount`, in any order), `algorithm_version` (the version active for the date), `snapshot_height`, `source_data_hash` (32 bytes), `summary_leaf_count` (the summary subtree's leaves, the distribution summary included, at least 1). |
+| `summary` | The `DistributionSummary`, exactly as stored: `reward_count`, `reward_denom`, `reward_total`, `reward_type_totals` (`reward_type`, `amount`, in any order), `algorithm_version` (the version active for the date), `snapshot_height`, `summary_leaf_count` (the summary subtree's leaves, the distribution summary included, at least 1), `tree_format_version` (the date's SDK Tree Format version, at least 1). |
 | `summary_proof` | The aunts of the distribution summary leaf, at position 0 of a summary subtree of `summary_leaf_count` leaves (at most 32). |
 | `implementation` | Optional. If sent: `id` (required, 1 to `limits.max_implementation_id_bytes` characters from `[a-z0-9._-]`), `major`, `minor`, `patch` of the software that calculated the tree. |
 
 Checks, in order:
 
-1. Shape: canonical agent, type id, date, 32-byte roots and source data
-   hash, amounts from 0 to 2^256 − 1, at most 32 reward-type totals with
+1. Shape: canonical agent, type id, date, 32-byte roots,
+   `tree_format_version` at least 1, amounts from 0 to 2^256 − 1, at most 32 reward-type totals with
    distinct ids, `reward_total` and every reward-type total 0 when
    `reward_count` is 0 (a tree with no leaves pays nothing), a denom of 1 to
    32 bytes (`ErrInvalidVote`); `summary_leaf_count` at least 1 and as many
@@ -1310,8 +1377,11 @@ Checks, in order:
    zero-fee vote used it at admission, where checks 1 to 6 also ran.
 8. `summary.reward_denom` is the chain's (`ErrRewardDenomMismatch`).
 9. `summary.algorithm_version` is the one active for the date
-   (`ErrWrongAlgorithmVersion`), and this build supports its format
-   (`ErrUnsupportedFormatVersion`).
+   (`ErrWrongAlgorithmVersion`). Then the date's SDK Tree Format version, from
+   the network's code: none usable (0, or a panic) is
+   `ErrUnsupportedFormatVersion`; `summary.tree_format_version` other than it
+   is `ErrWrongFormatVersion`; a version this build does not support is
+   `ErrUnsupportedFormatVersion`.
 10. The distribution summary leaf and proof give a summary root
     (`ErrInvalidSummaryProof`)
     that joins with `rewards_root` to `root` (`ErrRootMismatch`).
@@ -1348,8 +1418,8 @@ strings); the agent is the `--from` key:
     "reward_type_totals": [{"reward_type": "network.node.lite", "amount": "5749486652970000000000"}],
     "algorithm_version": 1,
     "snapshot_height": "1234",
-    "source_data_hash": "<base64 32 bytes>",
-    "summary_leaf_count": 1
+    "summary_leaf_count": 1,
+    "tree_format_version": 1
   },
   "summary_proof": [],
   "implementation": {"id": "distributor", "major": 1, "minor": 0, "patch": 0}
@@ -1357,7 +1427,7 @@ strings); the agent is the `--from` key:
 ```
 
 ```bash
-# zero-fee: no fee, at most 403,000 gas, no memo
+# zero-fee: no fee, at most 402,000 gas, no memo
 nodelabsd tx distro vote vote.json --from dev0 --chain-id nodelabs --keyring-backend test --gas 400000 -y
 ```
 
@@ -1553,7 +1623,9 @@ Checks, all before any write, in this order:
    `ErrDistributionNotFinalized` before); not paused
    (`ErrDistributionPaused`); records match (`ErrRecordMismatch`); pays in the
    chain's denom (`ErrRewardDenomMismatch`); its roots join to the approved
-   root (`ErrApprovedRootMismatch`); its format supported; every index below
+   root (`ErrApprovedRootMismatch`); the SDK Tree Format version stored with
+   its summary supported by this build (`ErrUnsupportedFormatVersion`; the
+   network's code is not asked); every index below
    the reward count (`ErrIndexOutOfRange`).
 3. Each recipient: not on hold (`ErrWalletOnHold`); one the bank sends to
    (`ErrInvalidAddress`).
@@ -1658,6 +1730,8 @@ base64 or a file.
 | `ActiveAlgorithmVersion` | `active-algorithm-version [day]` | `/nodelabs/distro/active_algorithm_version/{day}` |
 | `Limits` | `limits [distribution-type] [day]` | `/nodelabs/distro/limits/{distribution_type}/{day}` |
 | `SupportedAlgorithmVersions` | `supported-algorithm-versions` | `/nodelabs/distro/supported_algorithm_versions` |
+| `TreeFormatVersion` | `tree-format-version [day]` | `/nodelabs/distro/tree_format_version/{day}` |
+| `TreeFormatVersionsInUse` | `tree-format-versions-in-use` | `/nodelabs/distro/tree_format_versions_in_use` |
 | `Snapshot` | `snapshot [day]` | `/nodelabs/distro/snapshots/{day}` |
 | `Snapshots` | `snapshots --from-day --to-day` | `/nodelabs/distro/snapshots` |
 | `Distribution` (with `paused` and the current round record) | `distribution [distribution-type] [day]` | `/nodelabs/distro/distributions/{distribution_type}/{day}` |
@@ -1706,10 +1780,19 @@ version active for it, for any date in the type's range in code, created or
 not: the version, the allocation and each reward-type limit with its amount.
 It fails with `ErrUnsupportedAlgorithmVersion` or `ErrLimitUnavailable` as a
 vote would. `supported-algorithm-versions` lists each registered version with
-whether this build supports its tree format (`format_supported`) and whether
-the rules answer for it (`limits_supported`): it asks the rules for each type's first date
+whether the rules answer for it (`limits_supported`): it asks the rules for each type's first date
 the version covers, and a version the rules refuse carries the reason, the
 detail, the type and the date of the first refusal.
+
+`tree-format-version` returns the SDK Tree Format version the network's code
+gives a date (`tree_format_version`) and whether this build supports it
+(`supported`); a date with no usable version reads 0, not supported.
+`tree-format-versions-in-use` lists, once each and ascending, the versions of
+the distributions that are not `CLOSED`, with `supported`: the version
+stored with the summary once one is approved (claims use it), otherwise the
+version the network's code gives the date (votes need it). It walks every
+distribution and stores nothing; it is meant for release checks, before an
+upgrade that drops a version.
 
 `vote` returns the operator's latest vote in a round of a date (`--round`, 0
 or absent for the current one) with `current_round`, `round` (the round
@@ -1775,8 +1858,8 @@ is the approved root in the same form.
 |---|---|---|
 | `params_updated` | `signer`, then `parameter`, `old_value`, `new_value` for each changed parameter (full path, JSON values) | `MsgUpdateParams` |
 | `trusted_members_changed` | `added`, `removed` (comma-joined), `signer` (the authority or the holder of `trusted.add` or `trusted.remove`) | add or remove trusted members |
-| `algorithm_version_registered` / `_removed` | `version`, `effective_day`, `format_version`, `signer` | register / remove |
-| `algorithm_version_updated` | as above, plus `previous_effective_day`, `previous_format_version` | update |
+| `algorithm_version_registered` / `_removed` | `version`, `effective_day`, `signer` | register / remove |
+| `algorithm_version_updated` | as above, plus `previous_effective_day` | update |
 | `transfer_ownership` | `module`, `owner` | `MsgSetOwner`, `MsgTransferOwnership` |
 | `grant_access` | `module`, `grantee`, `actions`, `scopes` | `MsgGrantAccess` |
 | `revoke_access` | `module`, `grantee`, `actions`, `scopes` | `MsgRevokeAccess` |
@@ -1832,7 +1915,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1115 | `ErrWrongAlgorithmVersion` | A vote names a version not active for its date. |
 | 1116 | `ErrAlgorithmVersionInEffect` | Changing or removing a version whose effective date has ended. |
 | 1117 | `ErrNotLatestAlgorithmVersion` | Removing a version that is not the latest. |
-| 1118 | `ErrUnsupportedFormatVersion` | A vote or claim under a version whose tree format this build does not support. Registration, update, genesis and start-up do not check it. |
+| 1118 | `ErrUnsupportedFormatVersion` | The SDK Tree Format version needed is not supported by this build: for a vote, the date's version from the network's code (or none usable: 0, or a panic); for a claim, the version stored with the approved summary. Genesis and start-up do not check whether a version is supported. |
 | 1119 | `ErrInvalidLimitRule` | Limit rules are invalid or give an invalid figure, or their decimals differ from `base_decimals` or cannot be read. |
 | 1120 | `ErrInvalidEmissionSettings` | Emission settings out of range at genesis. |
 | 1121 | `ErrAllocationExceeded` | A vote's total or a reward-type group is over the date's limits read now. |
@@ -1910,6 +1993,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1193 | `ErrMintExceedsFinalized` | A claim would take `minted_total` past `finalized_total`. |
 | 1194 | `ErrMintExceedsSchedule` | A claim would take `minted_total` past the schedule's emission from the earliest type's first date through yesterday. |
 | 1195 | `ErrSupplyExceedsSchedule` | With `supply.check` on, a claim would take the reward coin's supply past `supply.base` plus the schedule's total through yesterday. |
+| 1196 | `ErrWrongFormatVersion` | A vote's summary states an SDK Tree Format version other than the date's version from the network's code. |
 
 Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
 
@@ -1923,7 +2007,7 @@ Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
   "emission_settings": {"base_decimals": 18, "supply_cap": null, "emitted_before": "0"},
   "module_totals": {"minted_total": "0", "finalized_total": "0"},
   "type_states": [],
-  "algorithm_versions": [{"version": 1, "effective_day": 20794, "format_version": 1}],
+  "algorithm_versions": [{"version": 1, "effective_day": 20794}],
   "snapshots": [],
   "distributions": [],
   "distribution_rounds": [],
@@ -2017,10 +2101,12 @@ The bytes every vote and claim is checked against. The
 [`merkle`](merkle) package verifies them; [`merkle/merkletest`](merkle/merkletest)
 builds trees for tests and tools. Golden vectors are in
 [`merkle/testdata/vectors.json`](merkle/testdata/vectors.json), checked by an
-independent script. An algorithm version's `format_version` names the format;
-this build supports format 1. A version of another format can be registered
-and imported, and a node starts with it; votes and claims under it fail with
-`ErrUnsupportedFormatVersion` until an upgrade adds the format:
+independent script. This is SDK Tree Format version 1, the only version this
+build supports. Which version a date uses is the network's, in its code (see
+[Tree formats](#tree-formats)); a distribution summary states it in its
+`tree_format_version` and in its leaf. A summary stored in another version
+can be imported, and a node starts with it; claims under it fail with
+`ErrUnsupportedFormatVersion` until an upgrade adds the version:
 
 ```bash
 python3 -I x/distro/merkle/testdata/crosscheck.py x/distro/merkle/testdata/vectors.json
@@ -2048,7 +2134,7 @@ python3 -I x/distro/merkle/testdata/crosscheck.py x/distro/merkle/testdata/vecto
 
 | # | Field | Encoding |
 |---|---|---|
-| 1 | leaf type and format | `uint256(1 × 256 + 1)`: byte 30 is 1, byte 31 is 1 |
+| 1 | leaf type | `uint256(1)`: byte 31 is 1, the rest zero |
 | 2 | chain id | `SHA-256("nodelabs")` on this chain |
 | 3 | distribution type | `SHA-256(type id)` |
 | 4 | day | Unix day number |
@@ -2062,23 +2148,26 @@ python3 -I x/distro/merkle/testdata/crosscheck.py x/distro/merkle/testdata/vecto
 
 | # | Offset | Field | Encoding |
 |---|---|---|---|
-| 1 | 0 | leaf type and format | `uint256(2 × 256 + 1)` |
-| 2 | 32 | chain id | `SHA-256(chain id)` |
-| 3 | 64 | distribution type | `SHA-256(type id)` |
-| 4 | 96 | day | Unix day number |
-| 5 | 128 | reward count | R |
-| 6 | 160 | reward denom | UTF-8 bytes, right-padded with zeros (at most 32 bytes) |
-| 7 | 192 | reward total | sum of all reward amounts |
-| 8 | 224 | reward-type totals hash | `SHA-256` over `(SHA-256(reward type id) ‖ uint256 amount)` pairs, sorted by the reward type id strings' UTF-8 bytes, unsigned, ascending (not by the hashed id); a reward type at most once; 32 zero bytes when there are none |
-| 9 | 256 | algorithm version | |
-| 10 | 288 | snapshot height | |
-| 11 | 320 | source data hash | 32 bytes |
+| 1 | 0 | leaf type | `uint256(2)` |
+| 2 | 32 | SDK Tree Format version | `uint256(tree_format_version)`: 1 |
+| 3 | 64 | chain id | `SHA-256(chain id)` |
+| 4 | 96 | distribution type | `SHA-256(type id)` |
+| 5 | 128 | day | Unix day number |
+| 6 | 160 | algorithm version | |
+| 7 | 192 | snapshot height | |
+| 8 | 224 | reward denom | UTF-8 bytes, right-padded with zeros (at most 32 bytes) |
+| 9 | 256 | reward count | R |
+| 10 | 288 | reward total | sum of all reward amounts |
+| 11 | 320 | reward-type totals hash | `SHA-256` over `(SHA-256(reward type id) ‖ uint256 amount)` pairs, sorted by the reward type id strings' UTF-8 bytes, unsigned, ascending (not by the hashed id); a reward type at most once; 32 zero bytes when there are none |
 | 12 | 352 | summary leaf count | the summary subtree's leaves, this leaf included: at least 1 |
 
 A vote may list its reward-type totals in any order; the chain sorts them
 before hashing.
 
-Format version 1 is the only one. Leaf types 3 and above are reserved.
+The leaf type is the whole first field: 1 is a reward leaf, 2 the
+distribution summary leaf, 3 a commitment leaf (reserved; the module reads
+none), and 4 and above are reserved. Only the distribution summary leaf
+carries the SDK Tree Format version; a reward leaf has no version field.
 
 ### Addresses
 
@@ -2168,6 +2257,7 @@ earlier). A resend of a whole claim is therefore safe while its date is
 | `ErrSupplyCapExceeded` (1174) | The mint would pass the supply cap. | Report it. |
 | `ErrMintExceedsFinalized` (1193) / `ErrMintExceedsSchedule` (1194) / `ErrSupplyExceedsSchedule` (1195) | The mint would pass the finalized total, the schedule's emission to yesterday, or the supply the schedule allows. | Report it; the `totals` query shows the figures. |
 | `ErrLimitUnavailable` (1192) | The network's rules could not give the schedule. | Report it; `totals` shows `schedule_error`. |
+| `ErrUnsupportedFormatVersion` (1118) | This node does not support the SDK Tree Format version stored with the date's summary. | Wait for an upgrade that supports it; `tree-format-versions-in-use` shows it. |
 | `ErrInvalidAddress` (1104) | A recipient the bank module will not pay, or an address the leaf cannot encode. | The leaf cannot be paid. |
 | `ErrDuplicateClaim` (1188) | Two items name one leaf. | Remove the duplicate. |
 | `ErrTooManyClaims` (1175) | No items, or too many. | Split the batch. |
@@ -2286,6 +2376,10 @@ counters, in key order, then claim chunks.
 - **A failing limit rule halts only the dates it fails for**: their tally
   tries again every `approval.tally_interval` and their finalization is
   checked again every block, at the cost of one rule call each time.
+- **A change of a date's SDK Tree Format version** in an upgrade applies to
+  dates not yet approved: votes already cast in the old version stop
+  counting, and those dates are voted again in the new one. Approved dates
+  keep the version stored with their summary.
 - **A version no limit rule supports** registers and takes effect; votes on
   its dates fail with `ErrUnsupportedAlgorithmVersion` until an upgrade adds
   it. `supported-algorithm-versions` shows it ahead of time.

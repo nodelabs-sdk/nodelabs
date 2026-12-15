@@ -37,6 +37,8 @@ const (
 	Query_AlgorithmVersions_FullMethodName          = "/distro.v2.Query/AlgorithmVersions"
 	Query_ActiveAlgorithmVersion_FullMethodName     = "/distro.v2.Query/ActiveAlgorithmVersion"
 	Query_SupportedAlgorithmVersions_FullMethodName = "/distro.v2.Query/SupportedAlgorithmVersions"
+	Query_TreeFormatVersion_FullMethodName          = "/distro.v2.Query/TreeFormatVersion"
+	Query_TreeFormatVersionsInUse_FullMethodName    = "/distro.v2.Query/TreeFormatVersionsInUse"
 	Query_Limits_FullMethodName                     = "/distro.v2.Query/Limits"
 	Query_Snapshot_FullMethodName                   = "/distro.v2.Query/Snapshot"
 	Query_Snapshots_FullMethodName                  = "/distro.v2.Query/Snapshots"
@@ -111,13 +113,18 @@ type QueryClient interface {
 	AlgorithmVersion(ctx context.Context, in *QueryAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionResponse, error)
 	// AlgorithmVersions queries every algorithm version.
 	AlgorithmVersions(ctx context.Context, in *QueryAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsResponse, error)
-	// ActiveAlgorithmVersion queries the version active for a day, with its
-	// precision and tree format version (D-82, D-147).
+	// ActiveAlgorithmVersion queries the version active for a day (D-82).
 	ActiveAlgorithmVersion(ctx context.Context, in *QueryActiveAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmVersionResponse, error)
 	// SupportedAlgorithmVersions queries, for each registered algorithm
-	// version, whether the running code supports its tree format version
-	// (D-151) and whether the network's limit rules support it (D-150).
+	// version, whether the network's limit rules support it (D-150).
 	SupportedAlgorithmVersions(ctx context.Context, in *QuerySupportedAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QuerySupportedAlgorithmVersionsResponse, error)
+	// TreeFormatVersion queries the SDK Tree Format version the network's code
+	// gives a date, and whether the running code supports it (D-173).
+	TreeFormatVersion(ctx context.Context, in *QueryTreeFormatVersionRequest, opts ...grpc.CallOption) (*QueryTreeFormatVersionResponse, error)
+	// TreeFormatVersionsInUse queries the SDK Tree Format versions used by
+	// distributions that are not closed, and whether the running code
+	// supports each, so a release can be checked before it drops one (D-151).
+	TreeFormatVersionsInUse(ctx context.Context, in *QueryTreeFormatVersionsInUseRequest, opts ...grpc.CallOption) (*QueryTreeFormatVersionsInUseResponse, error)
 	// Limits queries the limits the network's code gives a type's date now:
 	// the maximum and each reward-type group (D-148). Nothing about them is
 	// stored. It fails with ErrUnsupportedAlgorithmVersion or
@@ -370,6 +377,24 @@ func (c *queryClient) SupportedAlgorithmVersions(ctx context.Context, in *QueryS
 	return out, nil
 }
 
+func (c *queryClient) TreeFormatVersion(ctx context.Context, in *QueryTreeFormatVersionRequest, opts ...grpc.CallOption) (*QueryTreeFormatVersionResponse, error) {
+	out := new(QueryTreeFormatVersionResponse)
+	err := c.cc.Invoke(ctx, Query_TreeFormatVersion_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) TreeFormatVersionsInUse(ctx context.Context, in *QueryTreeFormatVersionsInUseRequest, opts ...grpc.CallOption) (*QueryTreeFormatVersionsInUseResponse, error) {
+	out := new(QueryTreeFormatVersionsInUseResponse)
+	err := c.cc.Invoke(ctx, Query_TreeFormatVersionsInUse_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *queryClient) Limits(ctx context.Context, in *QueryLimitsRequest, opts ...grpc.CallOption) (*QueryLimitsResponse, error) {
 	out := new(QueryLimitsResponse)
 	err := c.cc.Invoke(ctx, Query_Limits_FullMethodName, in, out, opts...)
@@ -610,13 +635,18 @@ type QueryServer interface {
 	AlgorithmVersion(context.Context, *QueryAlgorithmVersionRequest) (*QueryAlgorithmVersionResponse, error)
 	// AlgorithmVersions queries every algorithm version.
 	AlgorithmVersions(context.Context, *QueryAlgorithmVersionsRequest) (*QueryAlgorithmVersionsResponse, error)
-	// ActiveAlgorithmVersion queries the version active for a day, with its
-	// precision and tree format version (D-82, D-147).
+	// ActiveAlgorithmVersion queries the version active for a day (D-82).
 	ActiveAlgorithmVersion(context.Context, *QueryActiveAlgorithmVersionRequest) (*QueryActiveAlgorithmVersionResponse, error)
 	// SupportedAlgorithmVersions queries, for each registered algorithm
-	// version, whether the running code supports its tree format version
-	// (D-151) and whether the network's limit rules support it (D-150).
+	// version, whether the network's limit rules support it (D-150).
 	SupportedAlgorithmVersions(context.Context, *QuerySupportedAlgorithmVersionsRequest) (*QuerySupportedAlgorithmVersionsResponse, error)
+	// TreeFormatVersion queries the SDK Tree Format version the network's code
+	// gives a date, and whether the running code supports it (D-173).
+	TreeFormatVersion(context.Context, *QueryTreeFormatVersionRequest) (*QueryTreeFormatVersionResponse, error)
+	// TreeFormatVersionsInUse queries the SDK Tree Format versions used by
+	// distributions that are not closed, and whether the running code
+	// supports each, so a release can be checked before it drops one (D-151).
+	TreeFormatVersionsInUse(context.Context, *QueryTreeFormatVersionsInUseRequest) (*QueryTreeFormatVersionsInUseResponse, error)
 	// Limits queries the limits the network's code gives a type's date now:
 	// the maximum and each reward-type group (D-148). Nothing about them is
 	// stored. It fails with ErrUnsupportedAlgorithmVersion or
@@ -757,6 +787,12 @@ func (UnimplementedQueryServer) ActiveAlgorithmVersion(context.Context, *QueryAc
 }
 func (UnimplementedQueryServer) SupportedAlgorithmVersions(context.Context, *QuerySupportedAlgorithmVersionsRequest) (*QuerySupportedAlgorithmVersionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SupportedAlgorithmVersions not implemented")
+}
+func (UnimplementedQueryServer) TreeFormatVersion(context.Context, *QueryTreeFormatVersionRequest) (*QueryTreeFormatVersionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TreeFormatVersion not implemented")
+}
+func (UnimplementedQueryServer) TreeFormatVersionsInUse(context.Context, *QueryTreeFormatVersionsInUseRequest) (*QueryTreeFormatVersionsInUseResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TreeFormatVersionsInUse not implemented")
 }
 func (UnimplementedQueryServer) Limits(context.Context, *QueryLimitsRequest) (*QueryLimitsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Limits not implemented")
@@ -1154,6 +1190,42 @@ func _Query_SupportedAlgorithmVersions_Handler(srv interface{}, ctx context.Cont
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(QueryServer).SupportedAlgorithmVersions(ctx, req.(*QuerySupportedAlgorithmVersionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_TreeFormatVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryTreeFormatVersionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).TreeFormatVersion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_TreeFormatVersion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).TreeFormatVersion(ctx, req.(*QueryTreeFormatVersionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_TreeFormatVersionsInUse_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryTreeFormatVersionsInUseRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).TreeFormatVersionsInUse(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_TreeFormatVersionsInUse_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).TreeFormatVersionsInUse(ctx, req.(*QueryTreeFormatVersionsInUseRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1614,6 +1686,14 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SupportedAlgorithmVersions",
 			Handler:    _Query_SupportedAlgorithmVersions_Handler,
+		},
+		{
+			MethodName: "TreeFormatVersion",
+			Handler:    _Query_TreeFormatVersion_Handler,
+		},
+		{
+			MethodName: "TreeFormatVersionsInUse",
+			Handler:    _Query_TreeFormatVersionsInUse_Handler,
 		},
 		{
 			MethodName: "Limits",

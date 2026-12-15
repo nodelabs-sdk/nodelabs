@@ -62,9 +62,10 @@ func TestFieldEncoding(t *testing.T) {
 		require.Equal(t, byte(0xff), b)
 	}
 
-	lt := merkle.LeafTypeWord(merkle.LeafTypeReward, merkle.FormatVersion)
-	require.Equal(t, merkle.Uint64Word(1*256+1), lt)
-	require.Equal(t, merkle.Uint64Word(2*256+1), merkle.LeafTypeWord(merkle.LeafTypeSummary, merkle.FormatVersion))
+	// The first field holds the leaf type alone, in byte 31 (D-172).
+	require.Equal(t, merkle.Uint64Word(1), merkle.LeafTypeWord(merkle.LeafTypeReward))
+	require.Equal(t, merkle.Uint64Word(2), merkle.LeafTypeWord(merkle.LeafTypeSummary))
+	require.Equal(t, merkle.Uint64Word(3), merkle.LeafTypeWord(merkle.LeafTypeCommitment))
 
 	a20 := make([]byte, 20)
 	a20[0], a20[19] = 0xaa, 0xbb
@@ -151,7 +152,7 @@ func TestLeafLayout(t *testing.T) {
 	b, err := r.Encode()
 	require.NoError(t, err)
 	require.Len(t, b, 288)
-	require.Equal(t, merkle.LeafTypeWord(1, 1).Bytes(), b[0:32])
+	require.Equal(t, merkle.LeafTypeWord(1).Bytes(), b[0:32])
 	require.Equal(t, r.ChainIDHash.Bytes(), b[32:64])
 	require.Equal(t, r.DistributionTypeID.Bytes(), b[64:96])
 	require.Equal(t, merkle.Uint64Word(20406).Bytes(), b[96:128])
@@ -166,31 +167,51 @@ func TestLeafLayout(t *testing.T) {
 	require.ErrorIs(t, err, merkle.ErrValueOutOfRange)
 
 	s := merkle.SummaryLeaf{
-		ChainIDHash: merkle.HashBytes([]byte("c")), DistributionTypeID: merkle.HashBytes([]byte("network")),
-		Day: 20406, RewardCount: 9, RewardDenom: mustDenom(t, "utsc"), RewardTotal: big.NewInt(77),
-		RewardTypeTotalsHash: merkle.HashBytes([]byte("totals")), AlgorithmVersion: 4, SnapshotHeight: 9400000,
-		SourceDataHash: merkle.HashBytes([]byte("in")), SummaryLeafCount: 3,
+		TreeFormatVersion: 1,
+		ChainIDHash:       merkle.HashBytes([]byte("c")), DistributionTypeID: merkle.HashBytes([]byte("network")),
+		Day: 20406, AlgorithmVersion: 4, SnapshotHeight: 9400000, RewardDenom: mustDenom(t, "utsc"),
+		RewardCount: 9, RewardTotal: big.NewInt(77), RewardTypeTotalsHash: merkle.HashBytes([]byte("totals")),
+		SummaryLeafCount: 3,
 	}
 	sb, err := s.Encode()
 	require.NoError(t, err)
 	require.Len(t, sb, 384)
-	// The offsets of Tree Format section 5.
-	require.Equal(t, merkle.LeafTypeWord(2, 1).Bytes(), sb[0:32])
-	require.Equal(t, s.ChainIDHash.Bytes(), sb[32:64])
-	require.Equal(t, s.DistributionTypeID.Bytes(), sb[64:96])
-	require.Equal(t, merkle.Uint64Word(20406).Bytes(), sb[96:128])
-	require.Equal(t, merkle.Uint64Word(9).Bytes(), sb[128:160])
-	require.Equal(t, append([]byte("utsc"), make([]byte, 28)...), sb[160:192], "the denomination, right-padded")
-	require.Equal(t, merkle.Uint64Word(77).Bytes(), sb[192:224])
-	require.Equal(t, s.RewardTypeTotalsHash.Bytes(), sb[224:256])
-	require.Equal(t, merkle.Uint64Word(4).Bytes(), sb[256:288])
-	require.Equal(t, merkle.Uint64Word(9400000).Bytes(), sb[288:320])
-	require.Equal(t, s.SourceDataHash.Bytes(), sb[320:352])
+	// The offsets of Tree Format section 5 (D-172, FB-2).
+	require.Equal(t, merkle.LeafTypeWord(2).Bytes(), sb[0:32])
+	require.Equal(t, merkle.Uint64Word(1).Bytes(), sb[32:64], "the SDK Tree Format version")
+	require.Equal(t, s.ChainIDHash.Bytes(), sb[64:96])
+	require.Equal(t, s.DistributionTypeID.Bytes(), sb[96:128])
+	require.Equal(t, merkle.Uint64Word(20406).Bytes(), sb[128:160])
+	require.Equal(t, merkle.Uint64Word(4).Bytes(), sb[160:192], "the algorithm version")
+	require.Equal(t, merkle.Uint64Word(9400000).Bytes(), sb[192:224], "the snapshot height")
+	require.Equal(t, append([]byte("utsc"), make([]byte, 28)...), sb[224:256], "the denomination, right-padded")
+	require.Equal(t, merkle.Uint64Word(9).Bytes(), sb[256:288], "the reward count")
+	require.Equal(t, merkle.Uint64Word(77).Bytes(), sb[288:320], "the reward total")
+	require.Equal(t, s.RewardTypeTotalsHash.Bytes(), sb[320:352])
 	require.Equal(t, merkle.Uint64Word(3).Bytes(), sb[352:384], "the summary leaf count")
 
 	s.RewardTotal = nil
 	_, err = s.Encode()
 	require.ErrorIs(t, err, merkle.ErrValueOutOfRange)
+
+	// A version this code does not support, 0 included, is refused, and so
+	// is a summary root computed from such a leaf.
+	for _, v := range []uint32{0, 2} {
+		s.RewardTotal = big.NewInt(77)
+		s.TreeFormatVersion = v
+		_, err = s.Encode()
+		require.ErrorIs(t, err, merkle.ErrUnsupportedFormatVersion, "version %d", v)
+		_, err = merkle.ComputeSummaryRoot(s, make([]merkle.Word, merkle.AuntCount(0, 3)))
+		require.ErrorIs(t, err, merkle.ErrUnsupportedFormatVersion, "version %d", v)
+	}
+}
+
+// The list of supported versions is the one the package consults.
+func TestSupportedFormatVersions(t *testing.T) {
+	require.Equal(t, []uint32{merkle.TreeFormatVersion1}, merkle.SupportedFormatVersions)
+	require.True(t, merkle.IsSupportedFormat(1))
+	require.False(t, merkle.IsSupportedFormat(0))
+	require.False(t, merkle.IsSupportedFormat(2))
 }
 
 func mustDenom(t *testing.T, denom string) merkle.Word {
@@ -209,9 +230,6 @@ func TestDenomWord(t *testing.T) {
 	require.Equal(t, []byte(full), mustDenom(t, full).Bytes())
 	_, err := merkle.DenomWord(full + "6")
 	require.ErrorIs(t, err, merkle.ErrValueOutOfRange)
-	require.True(t, merkle.IsSupportedFormat(1))
-	require.False(t, merkle.IsSupportedFormat(0))
-	require.False(t, merkle.IsSupportedFormat(2))
 }
 
 // The pairs are concatenated in ascending byte order of the reward type ID
@@ -320,7 +338,7 @@ func TestForgedProofs(t *testing.T) {
 	// always builds a type-1 leaf, so the summary leaf's proof cannot verify.
 	summary := merkle.SummaryLeaf{
 		ChainIDHash: leaves[0].ChainIDHash, DistributionTypeID: leaves[0].DistributionTypeID, Day: 20406,
-		RewardCount: 5, RewardTotal: big.NewInt(5010), SourceDataHash: merkle.Word{1}, SummaryLeafCount: 1,
+		RewardCount: 5, RewardTotal: big.NewInt(5010), TreeFormatVersion: 1, SummaryLeafCount: 1,
 	}
 	summaryRoot, summaryAunts, err := merkletest.SummaryTree(summary, nil)
 	require.NoError(t, err)
@@ -358,7 +376,7 @@ func TestVoteRoot(t *testing.T) {
 	summary := merkle.SummaryLeaf{
 		ChainIDHash: leaves[0].ChainIDHash, DistributionTypeID: leaves[0].DistributionTypeID, Day: 20406,
 		RewardCount: 3, RewardTotal: big.NewInt(3003), AlgorithmVersion: 1,
-		SnapshotHeight: 100, SourceDataHash: merkle.Word{9}, SummaryLeafCount: 4,
+		SnapshotHeight: 100, TreeFormatVersion: 1, SummaryLeafCount: 4,
 	}
 	extra := [][]byte{[]byte("x"), []byte("y"), []byte("z")}
 	summaryRoot, aunts, err := merkletest.SummaryTree(summary, extra)
@@ -507,7 +525,7 @@ func TestWrongAuntCountIsRejected(t *testing.T) {
 	require.NoError(t, merkle.VerifyRewardProof(oneRoot, 1, one, nil))
 	require.ErrorIs(t, merkle.VerifyRewardProof(oneRoot, 1, one, []merkle.Word{{1}}), merkle.ErrInvalidProof)
 
-	summary := merkle.SummaryLeaf{RewardCount: 5, RewardTotal: big.NewInt(15), SummaryLeafCount: 3}
+	summary := merkle.SummaryLeaf{TreeFormatVersion: 1, RewardCount: 5, RewardTotal: big.NewInt(15), SummaryLeafCount: 3}
 	summaryRoot, aunts, err := merkletest.SummaryTree(summary, [][]byte{{1}, {2}})
 	require.NoError(t, err)
 	got, err := merkle.ComputeSummaryRoot(summary, aunts)

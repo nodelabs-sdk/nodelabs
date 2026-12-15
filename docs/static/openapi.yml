@@ -5804,9 +5804,7 @@ paths:
         - Query
   /nodelabs/distro/active_algorithm_version/{day}:
     get:
-      summary: |-
-        ActiveAlgorithmVersion queries the version active for a day, with its
-        precision and tree format version (D-82, D-147).
+      summary: ActiveAlgorithmVersion queries the version active for a day (D-82).
       operationId: Query_ActiveAlgorithmVersion
       responses:
         '200':
@@ -5828,31 +5826,15 @@ paths:
                     description: >-
                       effective_day is the first Unix day the version applies
                       to.
-                  format_version:
-                    type: integer
-                    format: int64
-                    description: >-
-                      format_version is the tree format version the version's
-                      trees use
-
-                      (Tree format, Versions; D-147), at least 1. The running
-                      code need not
-
-                      support it yet: until an upgrade adds it, votes and claims
-                      for the
-
-                      version's dates fail with ErrUnsupportedFormatVersion
-                      (D-151).
             description: >-
               QueryActiveAlgorithmVersionResponse is the response type for
 
-              Query/ActiveAlgorithmVersion: the version active for the day,
-              whose
+              Query/ActiveAlgorithmVersion: the version active for the day. Its
 
-              format_version is the tree format its trees use. Its precision is
-              in the
+              precision is in the network's code, not on chain (D-170), and so
+              is the
 
-              network's code, not on chain (D-170).
+              date's tree format version (Query/TreeFormatVersion, D-173).
         default:
           description: An unexpected error response.
           schema:
@@ -5908,27 +5890,15 @@ paths:
                       description: >-
                         effective_day is the first Unix day the version applies
                         to.
-                    format_version:
-                      type: integer
-                      format: int64
-                      description: >-
-                        format_version is the tree format version the version's
-                        trees use
-
-                        (Tree format, Versions; D-147), at least 1. The running
-                        code need not
-
-                        support it yet: until an upgrade adds it, votes and
-                        claims for the
-
-                        version's dates fail with ErrUnsupportedFormatVersion
-                        (D-151).
                   description: >-
                     AlgorithmVersion is a registered algorithm version (D-82,
-                    D-83, D-147,
+                    D-83, D-170,
 
-                    D-170): a number, an effective date and a tree format
-                    version.
+                    D-173): a number and an effective date. It names no tree
+                    format: each
+
+                    network's code sets which SDK Tree Format version a date
+                    uses.
 
                     Key version. Version N applies to the dates from its
                     effective_day until
@@ -6068,26 +6038,14 @@ paths:
                     description: >-
                       effective_day is the first Unix day the version applies
                       to.
-                  format_version:
-                    type: integer
-                    format: int64
-                    description: >-
-                      format_version is the tree format version the version's
-                      trees use
-
-                      (Tree format, Versions; D-147), at least 1. The running
-                      code need not
-
-                      support it yet: until an upgrade adds it, votes and claims
-                      for the
-
-                      version's dates fail with ErrUnsupportedFormatVersion
-                      (D-151).
                 description: >-
                   AlgorithmVersion is a registered algorithm version (D-82,
-                  D-83, D-147,
+                  D-83, D-170,
 
-                  D-170): a number, an effective date and a tree format version.
+                  D-173): a number and an effective date. It names no tree
+                  format: each
+
+                  network's code sets which SDK Tree Format version a date uses.
 
                   Key version. Version N applies to the dates from its
                   effective_day until
@@ -8198,6 +8156,20 @@ paths:
                         values.
                       type: object
                       properties:
+                        tree_format_version:
+                          type: integer
+                          format: int64
+                          description: >-
+                            tree_format_version is the SDK Tree Format version
+                            the tree uses (D-172,
+
+                            D-173), at least 1. A vote's must be the date's
+                            version under the
+
+                            running code; claims build leaves in the one stored
+                            with the approved
+
+                            summary.
                         reward_count:
                           type: string
                           format: uint64
@@ -8258,14 +8230,6 @@ paths:
                             recorded and flagged by
 
                             an event; its root can never be approved (D-5).
-                        source_data_hash:
-                          type: string
-                          format: byte
-                          description: >-
-                            source_data_hash is a hash of the source data, 32
-                            bytes, computed as the
-
-                            algorithm version specifies.
                         summary_leaf_count:
                           type: integer
                           format: int64
@@ -8644,6 +8608,20 @@ paths:
                       values.
                     type: object
                     properties:
+                      tree_format_version:
+                        type: integer
+                        format: int64
+                        description: >-
+                          tree_format_version is the SDK Tree Format version the
+                          tree uses (D-172,
+
+                          D-173), at least 1. A vote's must be the date's
+                          version under the
+
+                          running code; claims build leaves in the one stored
+                          with the approved
+
+                          summary.
                       reward_count:
                         type: string
                         format: uint64
@@ -8704,14 +8682,6 @@ paths:
                           recorded and flagged by
 
                           an event; its root can never be approved (D-5).
-                      source_data_hash:
-                        type: string
-                        format: byte
-                        description: >-
-                          source_data_hash is a hash of the source data, 32
-                          bytes, computed as the
-
-                          algorithm version specifies.
                       summary_leaf_count:
                         type: integer
                         format: int64
@@ -11163,8 +11133,7 @@ paths:
     get:
       summary: |-
         SupportedAlgorithmVersions queries, for each registered algorithm
-        version, whether the running code supports its tree format version
-        (D-151) and whether the network's limit rules support it (D-150).
+        version, whether the network's limit rules support it (D-150).
       operationId: Query_SupportedAlgorithmVersions
       responses:
         '200':
@@ -11190,27 +11159,15 @@ paths:
                           description: >-
                             effective_day is the first Unix day the version
                             applies to.
-                        format_version:
-                          type: integer
-                          format: int64
-                          description: >-
-                            format_version is the tree format version the
-                            version's trees use
-
-                            (Tree format, Versions; D-147), at least 1. The
-                            running code need not
-
-                            support it yet: until an upgrade adds it, votes and
-                            claims for the
-
-                            version's dates fail with
-                            ErrUnsupportedFormatVersion (D-151).
                       description: >-
                         AlgorithmVersion is a registered algorithm version
-                        (D-82, D-83, D-147,
+                        (D-82, D-83, D-170,
 
-                        D-170): a number, an effective date and a tree format
-                        version.
+                        D-173): a number and an effective date. It names no tree
+                        format: each
+
+                        network's code sets which SDK Tree Format version a date
+                        uses.
 
                         Key version. Version N applies to the dates from its
                         effective_day until
@@ -11226,16 +11183,6 @@ paths:
 
                         proposal that registers it; who registered it and when
                         is in its event.
-                    format_supported:
-                      type: boolean
-                      description: >-
-                        format_supported is whether this code builds and checks
-                        trees of the
-
-                        version's tree format version. While it is false, votes
-                        and claims for
-
-                        its dates fail with ErrUnsupportedFormatVersion (D-151).
                     limits_supported:
                       type: boolean
                       description: >-
@@ -11463,6 +11410,149 @@ paths:
               in that
 
               block is checked through.
+        default:
+          description: An unexpected error response.
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+              code:
+                type: integer
+                format: int32
+              message:
+                type: string
+              details:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    type_url:
+                      type: string
+                    value:
+                      type: string
+                      format: byte
+      tags:
+        - Query
+  /nodelabs/distro/tree_format_version/{day}:
+    get:
+      summary: |-
+        TreeFormatVersion queries the SDK Tree Format version the network's code
+        gives a date, and whether the running code supports it (D-173).
+      operationId: Query_TreeFormatVersion
+      responses:
+        '200':
+          description: A successful response.
+          schema:
+            type: object
+            properties:
+              tree_format_version:
+                type: integer
+                format: int64
+                description: >-
+                  tree_format_version is the SDK Tree Format version the
+                  network's code
+
+                  gives the date (D-173). It is 0 when the network's code gives
+                  no usable
+
+                  version for the date: it answered 0 or panicked.
+              supported:
+                type: boolean
+                description: >-
+                  supported is whether the running code builds and checks trees
+                  of that
+
+                  version. While it is false, votes for the date fail with
+
+                  ErrUnsupportedFormatVersion (D-151).
+            description: |-
+              QueryTreeFormatVersionResponse is the response type for
+              Query/TreeFormatVersion.
+        default:
+          description: An unexpected error response.
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+              code:
+                type: integer
+                format: int32
+              message:
+                type: string
+              details:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    type_url:
+                      type: string
+                    value:
+                      type: string
+                      format: byte
+      parameters:
+        - name: day
+          description: day is the date, YYYY-MM-DD.
+          in: path
+          required: true
+          type: string
+      tags:
+        - Query
+  /nodelabs/distro/tree_format_versions_in_use:
+    get:
+      summary: |-
+        TreeFormatVersionsInUse queries the SDK Tree Format versions used by
+        distributions that are not closed, and whether the running code
+        supports each, so a release can be checked before it drops one (D-151).
+      operationId: Query_TreeFormatVersionsInUse
+      responses:
+        '200':
+          description: A successful response.
+          schema:
+            type: object
+            properties:
+              versions:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    tree_format_version:
+                      type: integer
+                      format: int64
+                      description: tree_format_version is the version.
+                    supported:
+                      type: boolean
+                      description: >-
+                        supported is whether the running code builds and checks
+                        trees of the
+
+                        version. While it is false, votes and claims that need
+                        it fail with
+
+                        ErrUnsupportedFormatVersion (D-151).
+                  description: >-
+                    TreeFormatVersionInUse is one SDK Tree Format version used
+                    by
+
+                    distributions that are not closed.
+                description: >-
+                  versions are the versions in use, each once, in ascending
+                  order. A
+
+                  distribution that is not closed counts under the version
+                  stored with
+
+                  its approved summary, or, while it has none, under the version
+                  the
+
+                  network's code gives its date. A date for which the network's
+                  code
+
+                  gives no usable version counts under 0.
+            description: |-
+              QueryTreeFormatVersionsInUseResponse is the response type for
+              Query/TreeFormatVersionsInUse.
         default:
           description: An unexpected error response.
           schema:
@@ -11984,6 +12074,20 @@ paths:
                         included.
                       type: object
                       properties:
+                        tree_format_version:
+                          type: integer
+                          format: int64
+                          description: >-
+                            tree_format_version is the SDK Tree Format version
+                            the tree uses (D-172,
+
+                            D-173), at least 1. A vote's must be the date's
+                            version under the
+
+                            running code; claims build leaves in the one stored
+                            with the approved
+
+                            summary.
                         reward_count:
                           type: string
                           format: uint64
@@ -12044,14 +12148,6 @@ paths:
                             recorded and flagged by
 
                             an event; its root can never be approved (D-5).
-                        source_data_hash:
-                          type: string
-                          format: byte
-                          description: >-
-                            source_data_hash is a hash of the source data, 32
-                            bytes, computed as the
-
-                            algorithm version specifies.
                         summary_leaf_count:
                           type: integer
                           format: int64
@@ -13781,10 +13877,10 @@ paths:
     post:
       summary: |-
         RegisterAlgorithmVersion records an algorithm version: a number above
-        every registered one, an effective date on or after the date of the
-        block and after the previous version's, a precision and a tree format
-        version of at least 1, which the running code need not support yet
-        (D-82, D-83, D-151). Signer must be the module authority.
+        every registered one and an effective date on or after the date of the
+        block and after the previous version's (D-82, D-83). It names no
+        precision (D-170) and no tree format, which each network's code sets by
+        date (D-173). Signer must be the module authority.
       operationId: Msg_RegisterAlgorithmVersion
       responses:
         '200':
@@ -13838,14 +13934,6 @@ paths:
 
                   or after the date of the block and after the previous
                   version's.
-              format_version:
-                type: integer
-                format: int64
-                description: >-
-                  format_version is the tree format version its trees use, at
-                  least 1.
-
-                  The running code need not support it yet (D-151).
             description: >-
               MsgRegisterAlgorithmVersion is the Msg/RegisterAlgorithmVersion
               request type.
@@ -14611,10 +14699,9 @@ paths:
   /nodelabs/distro/tx/update_algorithm_version:
     post:
       summary: |-
-        UpdateAlgorithmVersion changes the effective date, precision and tree
-        format version of a version that has not taken effect: its effective
-        date is on or after the date of the block. Signer must be the module
-        authority.
+        UpdateAlgorithmVersion changes the effective date of a version that has
+        not taken effect: its effective date is on or after the date of the
+        block. Signer must be the module authority.
       operationId: Msg_UpdateAlgorithmVersion
       responses:
         '200':
@@ -14672,14 +14759,6 @@ paths:
 
                   the block, after the previous version's and before the next
                   one's.
-              format_version:
-                type: integer
-                format: int64
-                description: >-
-                  format_version is its new tree format version, at least 1. The
-                  running
-
-                  code need not support it yet (D-151).
             description: >-
               MsgUpdateAlgorithmVersion is the Msg/UpdateAlgorithmVersion
               request type.
@@ -15139,6 +15218,20 @@ paths:
                   (D-82).
                 type: object
                 properties:
+                  tree_format_version:
+                    type: integer
+                    format: int64
+                    description: >-
+                      tree_format_version is the SDK Tree Format version the
+                      tree uses (D-172,
+
+                      D-173), at least 1. A vote's must be the date's version
+                      under the
+
+                      running code; claims build leaves in the one stored with
+                      the approved
+
+                      summary.
                   reward_count:
                     type: string
                     format: uint64
@@ -15199,14 +15292,6 @@ paths:
                       and flagged by
 
                       an event; its root can never be approved (D-5).
-                  source_data_hash:
-                    type: string
-                    format: byte
-                    description: >-
-                      source_data_hash is a hash of the source data, 32 bytes,
-                      computed as the
-
-                      algorithm version specifies.
                   summary_leaf_count:
                     type: integer
                     format: int64
@@ -18665,17 +18750,10 @@ definitions:
         type: integer
         format: int64
         description: effective_day is the first Unix day the version applies to.
-      format_version:
-        type: integer
-        format: int64
-        description: |-
-          format_version is the tree format version the version's trees use
-          (Tree format, Versions; D-147), at least 1. The running code need not
-          support it yet: until an upgrade adds it, votes and claims for the
-          version's dates fail with ErrUnsupportedFormatVersion (D-151).
     description: |-
-      AlgorithmVersion is a registered algorithm version (D-82, D-83, D-147,
-      D-170): a number, an effective date and a tree format version.
+      AlgorithmVersion is a registered algorithm version (D-82, D-83, D-170,
+      D-173): a number and an effective date. It names no tree format: each
+      network's code sets which SDK Tree Format version a date uses.
       Key version. Version N applies to the dates from its effective_day until
       the next version's. It has no status. It can be updated or removed only
       before it takes effect: while its effective_day is on or after the date of
@@ -18695,22 +18773,12 @@ definitions:
             type: integer
             format: int64
             description: effective_day is the first Unix day the version applies to.
-          format_version:
-            type: integer
-            format: int64
-            description: >-
-              format_version is the tree format version the version's trees use
-
-              (Tree format, Versions; D-147), at least 1. The running code need
-              not
-
-              support it yet: until an upgrade adds it, votes and claims for the
-
-              version's dates fail with ErrUnsupportedFormatVersion (D-151).
         description: >-
-          AlgorithmVersion is a registered algorithm version (D-82, D-83, D-147,
+          AlgorithmVersion is a registered algorithm version (D-82, D-83, D-170,
 
-          D-170): a number, an effective date and a tree format version.
+          D-173): a number and an effective date. It names no tree format: each
+
+          network's code sets which SDK Tree Format version a date uses.
 
           Key version. Version N applies to the dates from its effective_day
           until
@@ -18725,12 +18793,6 @@ definitions:
 
           proposal that registers it; who registered it and when is in its
           event.
-      format_supported:
-        type: boolean
-        description: |-
-          format_supported is whether this code builds and checks trees of the
-          version's tree format version. While it is false, votes and claims for
-          its dates fail with ErrUnsupportedFormatVersion (D-151).
       limits_supported:
         type: boolean
         description: |-
@@ -19727,6 +19789,19 @@ definitions:
         description: summary is the approved root's distribution summary values.
         type: object
         properties:
+          tree_format_version:
+            type: integer
+            format: int64
+            description: >-
+              tree_format_version is the SDK Tree Format version the tree uses
+              (D-172,
+
+              D-173), at least 1. A vote's must be the date's version under the
+
+              running code; claims build leaves in the one stored with the
+              approved
+
+              summary.
           reward_count:
             type: string
             format: uint64
@@ -19783,14 +19858,6 @@ definitions:
               flagged by
 
               an event; its root can never be approved (D-5).
-          source_data_hash:
-            type: string
-            format: byte
-            description: >-
-              source_data_hash is a hash of the source data, 32 bytes, computed
-              as the
-
-              algorithm version specifies.
           summary_leaf_count:
             type: integer
             format: int64
@@ -20242,6 +20309,18 @@ definitions:
   distro.v2.DistributionSummary:
     type: object
     properties:
+      tree_format_version:
+        type: integer
+        format: int64
+        description: >-
+          tree_format_version is the SDK Tree Format version the tree uses
+          (D-172,
+
+          D-173), at least 1. A vote's must be the date's version under the
+
+          running code; claims build leaves in the one stored with the approved
+
+          summary.
       reward_count:
         type: string
         format: uint64
@@ -20290,14 +20369,6 @@ definitions:
           snapshot_height is the height the tree was calculated at. A vote that
           states a height other than the recorded one is recorded and flagged by
           an event; its root can never be approved (D-5).
-      source_data_hash:
-        type: string
-        format: byte
-        description: >-
-          source_data_hash is a hash of the source data, 32 bytes, computed as
-          the
-
-          algorithm version specifies.
       summary_leaf_count:
         type: integer
         format: int64
@@ -20306,9 +20377,13 @@ definitions:
           distribution summary included: at least 1.
     description: |-
       DistributionSummary is the values of a tree's distribution summary leaf
-      (D-76; Tree Format section 5), in the leaf's order after the fields the
-      chain supplies (the chain ID, the distribution type and the date). It is
-      also MsgVote's summary: a vote sends exactly the values that are stored.
+      (D-76, D-172; Tree Format section 5) other than the leaf type and the
+      fields the chain supplies (the chain ID, the distribution type and the
+      date). The leaf's order is not the field numbers' order: the leaf holds
+      tree_format_version, then the chain's fields, then algorithm_version,
+      snapshot_height, reward_denom, reward_count, reward_total, the hash of
+      reward_type_totals and summary_leaf_count. It is also MsgVote's summary:
+      a vote sends exactly the values that are stored.
   distro.v2.DistributionType:
     type: object
     properties:
@@ -21210,23 +21285,11 @@ definitions:
             type: integer
             format: int64
             description: effective_day is the first Unix day the version applies to.
-          format_version:
-            type: integer
-            format: int64
-            description: >-
-              format_version is the tree format version the version's trees use
-
-              (Tree format, Versions; D-147), at least 1. The running code need
-              not
-
-              support it yet: until an upgrade adds it, votes and claims for the
-
-              version's dates fail with ErrUnsupportedFormatVersion (D-151).
     description: |-
       QueryActiveAlgorithmVersionResponse is the response type for
-      Query/ActiveAlgorithmVersion: the version active for the day, whose
-      format_version is the tree format its trees use. Its precision is in the
-      network's code, not on chain (D-170).
+      Query/ActiveAlgorithmVersion: the version active for the day. Its
+      precision is in the network's code, not on chain (D-170), and so is the
+      date's tree format version (Query/TreeFormatVersion, D-173).
   distro.v2.QueryAgentChangesResponse:
     type: object
     properties:
@@ -21257,22 +21320,12 @@ definitions:
             type: integer
             format: int64
             description: effective_day is the first Unix day the version applies to.
-          format_version:
-            type: integer
-            format: int64
-            description: >-
-              format_version is the tree format version the version's trees use
-
-              (Tree format, Versions; D-147), at least 1. The running code need
-              not
-
-              support it yet: until an upgrade adds it, votes and claims for the
-
-              version's dates fail with ErrUnsupportedFormatVersion (D-151).
         description: >-
-          AlgorithmVersion is a registered algorithm version (D-82, D-83, D-147,
+          AlgorithmVersion is a registered algorithm version (D-82, D-83, D-170,
 
-          D-170): a number, an effective date and a tree format version.
+          D-173): a number and an effective date. It names no tree format: each
+
+          network's code sets which SDK Tree Format version a date uses.
 
           Key version. Version N applies to the dates from its effective_day
           until
@@ -21306,25 +21359,14 @@ definitions:
               type: integer
               format: int64
               description: effective_day is the first Unix day the version applies to.
-            format_version:
-              type: integer
-              format: int64
-              description: >-
-                format_version is the tree format version the version's trees
-                use
-
-                (Tree format, Versions; D-147), at least 1. The running code
-                need not
-
-                support it yet: until an upgrade adds it, votes and claims for
-                the
-
-                version's dates fail with ErrUnsupportedFormatVersion (D-151).
           description: >-
             AlgorithmVersion is a registered algorithm version (D-82, D-83,
-            D-147,
+            D-170,
 
-            D-170): a number, an effective date and a tree format version.
+            D-173): a number and an effective date. It names no tree format:
+            each
+
+            network's code sets which SDK Tree Format version a date uses.
 
             Key version. Version N applies to the dates from its effective_day
             until
@@ -22047,6 +22089,20 @@ definitions:
             description: summary is the approved root's distribution summary values.
             type: object
             properties:
+              tree_format_version:
+                type: integer
+                format: int64
+                description: >-
+                  tree_format_version is the SDK Tree Format version the tree
+                  uses (D-172,
+
+                  D-173), at least 1. A vote's must be the date's version under
+                  the
+
+                  running code; claims build leaves in the one stored with the
+                  approved
+
+                  summary.
               reward_count:
                 type: string
                 format: uint64
@@ -22105,14 +22161,6 @@ definitions:
                   flagged by
 
                   an event; its root can never be approved (D-5).
-              source_data_hash:
-                type: string
-                format: byte
-                description: >-
-                  source_data_hash is a hash of the source data, 32 bytes,
-                  computed as the
-
-                  algorithm version specifies.
               summary_leaf_count:
                 type: integer
                 format: int64
@@ -23431,6 +23479,20 @@ definitions:
               description: summary is the approved root's distribution summary values.
               type: object
               properties:
+                tree_format_version:
+                  type: integer
+                  format: int64
+                  description: >-
+                    tree_format_version is the SDK Tree Format version the tree
+                    uses (D-172,
+
+                    D-173), at least 1. A vote's must be the date's version
+                    under the
+
+                    running code; claims build leaves in the one stored with the
+                    approved
+
+                    summary.
                 reward_count:
                   type: string
                   format: uint64
@@ -23489,14 +23551,6 @@ definitions:
                     flagged by
 
                     an event; its root can never be approved (D-5).
-                source_data_hash:
-                  type: string
-                  format: byte
-                  description: >-
-                    source_data_hash is a hash of the source data, 32 bytes,
-                    computed as the
-
-                    algorithm version specifies.
                 summary_leaf_count:
                   type: integer
                   format: int64
@@ -24650,26 +24704,14 @@ definitions:
                   type: integer
                   format: int64
                   description: effective_day is the first Unix day the version applies to.
-                format_version:
-                  type: integer
-                  format: int64
-                  description: >-
-                    format_version is the tree format version the version's
-                    trees use
-
-                    (Tree format, Versions; D-147), at least 1. The running code
-                    need not
-
-                    support it yet: until an upgrade adds it, votes and claims
-                    for the
-
-                    version's dates fail with ErrUnsupportedFormatVersion
-                    (D-151).
               description: >-
                 AlgorithmVersion is a registered algorithm version (D-82, D-83,
-                D-147,
+                D-170,
 
-                D-170): a number, an effective date and a tree format version.
+                D-173): a number and an effective date. It names no tree format:
+                each
+
+                network's code sets which SDK Tree Format version a date uses.
 
                 Key version. Version N applies to the dates from its
                 effective_day until
@@ -24685,16 +24727,6 @@ definitions:
 
                 proposal that registers it; who registered it and when is in its
                 event.
-            format_supported:
-              type: boolean
-              description: >-
-                format_supported is whether this code builds and checks trees of
-                the
-
-                version's tree format version. While it is false, votes and
-                claims for
-
-                its dates fail with ErrUnsupportedFormatVersion (D-151).
             limits_supported:
               type: boolean
               description: >-
@@ -24815,6 +24847,62 @@ definitions:
       QueryTotalsResponse is the response type for Query/Totals. "Yesterday" is
       the day before the queried block's UTC date, the last day a claim in that
       block is checked through.
+  distro.v2.QueryTreeFormatVersionResponse:
+    type: object
+    properties:
+      tree_format_version:
+        type: integer
+        format: int64
+        description: >-
+          tree_format_version is the SDK Tree Format version the network's code
+
+          gives the date (D-173). It is 0 when the network's code gives no
+          usable
+
+          version for the date: it answered 0 or panicked.
+      supported:
+        type: boolean
+        description: |-
+          supported is whether the running code builds and checks trees of that
+          version. While it is false, votes for the date fail with
+          ErrUnsupportedFormatVersion (D-151).
+    description: |-
+      QueryTreeFormatVersionResponse is the response type for
+      Query/TreeFormatVersion.
+  distro.v2.QueryTreeFormatVersionsInUseResponse:
+    type: object
+    properties:
+      versions:
+        type: array
+        items:
+          type: object
+          properties:
+            tree_format_version:
+              type: integer
+              format: int64
+              description: tree_format_version is the version.
+            supported:
+              type: boolean
+              description: >-
+                supported is whether the running code builds and checks trees of
+                the
+
+                version. While it is false, votes and claims that need it fail
+                with
+
+                ErrUnsupportedFormatVersion (D-151).
+          description: |-
+            TreeFormatVersionInUse is one SDK Tree Format version used by
+            distributions that are not closed.
+        description: |-
+          versions are the versions in use, each once, in ascending order. A
+          distribution that is not closed counts under the version stored with
+          its approved summary, or, while it has none, under the version the
+          network's code gives its date. A date for which the network's code
+          gives no usable version counts under 0.
+    description: |-
+      QueryTreeFormatVersionsInUseResponse is the response type for
+      Query/TreeFormatVersionsInUse.
   distro.v2.QueryTrustedMembersResponse:
     type: object
     properties:
@@ -25180,6 +25268,20 @@ definitions:
                 included.
               type: object
               properties:
+                tree_format_version:
+                  type: integer
+                  format: int64
+                  description: >-
+                    tree_format_version is the SDK Tree Format version the tree
+                    uses (D-172,
+
+                    D-173), at least 1. A vote's must be the date's version
+                    under the
+
+                    running code; claims build leaves in the one stored with the
+                    approved
+
+                    summary.
                 reward_count:
                   type: string
                   format: uint64
@@ -25238,14 +25340,6 @@ definitions:
                     flagged by
 
                     an event; its root can never be approved (D-5).
-                source_data_hash:
-                  type: string
-                  format: byte
-                  description: >-
-                    source_data_hash is a hash of the source data, 32 bytes,
-                    computed as the
-
-                    algorithm version specifies.
                 summary_leaf_count:
                   type: integer
                   format: int64
@@ -25990,6 +26084,22 @@ definitions:
       TallyRecord is the latest tally of a round (Q-12, Q-20). Key
       (distribution_type, day, round). Rewritten by each tally of the round.
       Which root it approved is in the round record.
+  distro.v2.TreeFormatVersionInUse:
+    type: object
+    properties:
+      tree_format_version:
+        type: integer
+        format: int64
+        description: tree_format_version is the version.
+      supported:
+        type: boolean
+        description: |-
+          supported is whether the running code builds and checks trees of the
+          version. While it is false, votes and claims that need it fail with
+          ErrUnsupportedFormatVersion (D-151).
+    description: |-
+      TreeFormatVersionInUse is one SDK Tree Format version used by
+      distributions that are not closed.
   distro.v2.UnfinalizedDistribution:
     type: object
     properties:
@@ -26241,6 +26351,19 @@ definitions:
           included.
         type: object
         properties:
+          tree_format_version:
+            type: integer
+            format: int64
+            description: >-
+              tree_format_version is the SDK Tree Format version the tree uses
+              (D-172,
+
+              D-173), at least 1. A vote's must be the date's version under the
+
+              running code; claims build leaves in the one stored with the
+              approved
+
+              summary.
           reward_count:
             type: string
             format: uint64
@@ -26297,14 +26420,6 @@ definitions:
               flagged by
 
               an event; its root can never be approved (D-5).
-          source_data_hash:
-            type: string
-            format: byte
-            description: >-
-              source_data_hash is a hash of the source data, 32 bytes, computed
-              as the
-
-              algorithm version specifies.
           summary_leaf_count:
             type: integer
             format: int64
@@ -27192,12 +27307,6 @@ definitions:
         description: |-
           effective_day is the first date the version applies to, YYYY-MM-DD, on
           or after the date of the block and after the previous version's.
-      format_version:
-        type: integer
-        format: int64
-        description: |-
-          format_version is the tree format version its trees use, at least 1.
-          The running code need not support it yet (D-151).
     description: >-
       MsgRegisterAlgorithmVersion is the Msg/RegisterAlgorithmVersion request
       type.
@@ -27469,12 +27578,6 @@ definitions:
           of
 
           the block, after the previous version's and before the next one's.
-      format_version:
-        type: integer
-        format: int64
-        description: |-
-          format_version is its new tree format version, at least 1. The running
-          code need not support it yet (D-151).
     description: MsgUpdateAlgorithmVersion is the Msg/UpdateAlgorithmVersion request type.
   distro.v2.MsgUpdateAlgorithmVersionResponse:
     type: object
@@ -27796,6 +27899,19 @@ definitions:
           algorithm_version must be the version active for the day (D-82).
         type: object
         properties:
+          tree_format_version:
+            type: integer
+            format: int64
+            description: >-
+              tree_format_version is the SDK Tree Format version the tree uses
+              (D-172,
+
+              D-173), at least 1. A vote's must be the date's version under the
+
+              running code; claims build leaves in the one stored with the
+              approved
+
+              summary.
           reward_count:
             type: string
             format: uint64
@@ -27852,14 +27968,6 @@ definitions:
               flagged by
 
               an event; its root can never be approved (D-5).
-          source_data_hash:
-            type: string
-            format: byte
-            description: >-
-              source_data_hash is a hash of the source data, 32 bytes, computed
-              as the
-
-              algorithm version specifies.
           summary_leaf_count:
             type: integer
             format: int64

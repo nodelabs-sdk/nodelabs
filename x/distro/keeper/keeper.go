@@ -124,6 +124,7 @@ type Keeper struct {
 	startup       *startupState
 	wiring        *wiring
 	limitRules    types.LimitRules
+	treeFormats   types.TreeFormats
 	networkKeeper types.NetworkKeeper
 	licenseKeeper types.LicenseKeeper
 	stakingKeeper types.StakingKeeper
@@ -157,7 +158,10 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 // D-137); NewKeeper panics if either is invalid, so an app with a bad
 // definition is never built. limitRules is the network's emission limits
 // (D-61, D-62). It may be nil only on a network that defines no type:
-// NewKeeper panics otherwise. networkKeeper is x/network's
+// NewKeeper panics otherwise. treeFormats is the network's SDK Tree Format
+// version for each date (D-173); it is required, and NewKeeper panics
+// without it, or if it has a Validate method (as types.TreeFormatSchedule
+// does) that refuses it. networkKeeper is x/network's
 // keeper. It may be nil only on a chain with no voting: authorizing a voting
 // agent and voting fail without it, and a tally counts no vote.
 // licenseKeeper and stakingKeeper are what the tally reads weights from
@@ -172,7 +176,8 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 // must have an entry for the module (NewKeeper panics without one).
 func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string,
 	config types.Config, distTypes []types.DistributionType,
-	limitRules types.LimitRules, networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
+	limitRules types.LimitRules, treeFormats types.TreeFormats,
+	networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
 	bonds types.BondKeepers,
 ) Keeper {
 	if authority == "" {
@@ -206,6 +211,15 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 	}
 	if defs.Len() > 0 && limitRules == nil {
 		panic(types.ErrInvalidTypeConfig.Wrap("distribution types are defined but no limit rules are given"))
+	}
+	if treeFormats == nil {
+		panic("distro: the network's tree formats (types.TreeFormats) are required: they give each date's SDK Tree Format version; " +
+			"use types.OneTreeFormat(1) for version 1 on every date")
+	}
+	if v, ok := treeFormats.(interface{ Validate() error }); ok {
+		if err := v.Validate(); err != nil {
+			panic(fmt.Sprintf("distro: invalid tree formats: %s", err))
+		}
 	}
 	sb := collections.NewSchemaBuilder(storeService)
 
@@ -271,6 +285,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		startup:       &startupState{},
 		wiring:        &wiring{},
 		limitRules:    limitRules,
+		treeFormats:   treeFormats,
 		networkKeeper: networkKeeper,
 		licenseKeeper: licenseKeeper,
 		stakingKeeper: stakingKeeper,

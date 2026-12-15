@@ -10,7 +10,6 @@ import (
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
 
-	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -127,8 +126,8 @@ func (q Querier) AlgorithmVersions(ctx context.Context, req *types.QueryAlgorith
 	return &types.QueryAlgorithmVersionsResponse{AlgorithmVersions: vs, Pagination: page}, nil
 }
 
-// ActiveAlgorithmVersion returns the version active for a day, with its
-// precision; ErrAlgorithmVersionNotFound when none covers it.
+// ActiveAlgorithmVersion returns the version active for a day;
+// ErrAlgorithmVersionNotFound when none covers it.
 func (q Querier) ActiveAlgorithmVersion(ctx context.Context, req *types.QueryActiveAlgorithmVersionRequest) (*types.QueryActiveAlgorithmVersionResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -179,8 +178,9 @@ func (q Querier) Limits(ctx context.Context, req *types.QueryLimitsRequest) (*ty
 }
 
 // SupportedAlgorithmVersions returns, for each registered algorithm version,
-// whether this code supports its tree format (D-151) and whether the
-// network's limit rules support it (D-149). The rules are asked through
+// whether the network's limit rules support it (D-149, D-150). An
+// algorithm version names no tree format (D-173): TreeFormatVersion and
+// TreeFormatVersionsInUse report on those. The rules are asked through
 // readLimitsAt, as a vote would ask them, for each type, in id order, on the
 // first date that type has under the version: the later of the version's
 // effective day and the type's first date, if it is before the next
@@ -209,7 +209,7 @@ func (q Querier) SupportedAlgorithmVersions(ctx context.Context, req *types.Quer
 
 // versionSupport is one entry of SupportedAlgorithmVersions.
 func (q Querier) versionSupport(ctx context.Context, v types.AlgorithmVersion, es types.EmissionSettings) (types.AlgorithmVersionSupport, error) {
-	s := types.AlgorithmVersionSupport{AlgorithmVersion: v, FormatSupported: merkle.IsSupportedFormat(v.FormatVersion), LimitsSupported: true}
+	s := types.AlgorithmVersionSupport{AlgorithmVersion: v, LimitsSupported: true}
 	// The day the next version takes effect, which ends this one's dates.
 	var nextDay uint32
 	hasNext := false

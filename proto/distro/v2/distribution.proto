@@ -49,10 +49,19 @@ message RewardTypeAmount {
 }
 
 // DistributionSummary is the values of a tree's distribution summary leaf
-// (D-76; Tree Format section 5), in the leaf's order after the fields the
-// chain supplies (the chain ID, the distribution type and the date). It is
-// also MsgVote's summary: a vote sends exactly the values that are stored.
+// (D-76, D-172; Tree Format section 5) other than the leaf type and the
+// fields the chain supplies (the chain ID, the distribution type and the
+// date). The leaf's order is not the field numbers' order: the leaf holds
+// tree_format_version, then the chain's fields, then algorithm_version,
+// snapshot_height, reward_denom, reward_count, reward_total, the hash of
+// reward_type_totals and summary_leaf_count. It is also MsgVote's summary:
+// a vote sends exactly the values that are stored.
 message DistributionSummary {
+  // tree_format_version is the SDK Tree Format version the tree uses (D-172,
+  // D-173), at least 1. A vote's must be the date's version under the
+  // running code; claims build leaves in the one stored with the approved
+  // summary.
+  uint32 tree_format_version = 9;
   // reward_count is R, the number of reward leaves.
   uint64 reward_count = 1;
   // reward_denom is the denomination the rewards are paid in, at most 32
@@ -77,9 +86,10 @@ message DistributionSummary {
   // states a height other than the recorded one is recorded and flagged by
   // an event; its root can never be approved (D-5).
   int64 snapshot_height = 6;
-  // source_data_hash is a hash of the source data, 32 bytes, computed as the
-  // algorithm version specifies.
-  bytes source_data_hash = 7;
+  // 7 held source_data_hash. Nothing defined it from the algorithm's inputs,
+  // so the summary no longer holds it (FB-5).
+  reserved 7;
+  reserved "source_data_hash";
   // summary_leaf_count is the number of leaves in the summary subtree, the
   // distribution summary included: at least 1.
   uint32 summary_leaf_count = 8;

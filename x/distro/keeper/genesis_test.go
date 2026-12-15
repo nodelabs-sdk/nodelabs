@@ -232,12 +232,12 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 			gs.DistributionRounds = append(gs.DistributionRounds, r)
 		}, "round 2: the distribution is in round 1"},
 		// Fields only a later stage sets.
-		"summary reward_count":       {func(gs *types.GenesisState) { gs.Distributions[0].Summary.RewardCount = 1 }, "carries summary fields"},
-		"summary summary_leaf_count": {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SummaryLeafCount = 1 }, "carries summary fields"},
-		"summary reward_total":       {func(gs *types.GenesisState) { gs.Distributions[0].Summary.RewardTotal = math.OneInt() }, "carries summary fields"},
-		"summary algorithm_version":  {func(gs *types.GenesisState) { gs.Distributions[0].Summary.AlgorithmVersion = 1 }, "carries summary fields"},
-		"summary snapshot_height":    {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SnapshotHeight = 1 }, "carries summary fields"},
-		"summary source_data_hash":   {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SourceDataHash = []byte{1} }, "carries summary fields"},
+		"summary reward_count":        {func(gs *types.GenesisState) { gs.Distributions[0].Summary.RewardCount = 1 }, "carries summary fields"},
+		"summary summary_leaf_count":  {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SummaryLeafCount = 1 }, "carries summary fields"},
+		"summary reward_total":        {func(gs *types.GenesisState) { gs.Distributions[0].Summary.RewardTotal = math.OneInt() }, "carries summary fields"},
+		"summary algorithm_version":   {func(gs *types.GenesisState) { gs.Distributions[0].Summary.AlgorithmVersion = 1 }, "carries summary fields"},
+		"summary snapshot_height":     {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SnapshotHeight = 1 }, "carries summary fields"},
+		"summary tree_format_version": {func(gs *types.GenesisState) { gs.Distributions[0].Summary.TreeFormatVersion = 1 }, "carries summary fields"},
 		"summary reward_type_totals": {func(gs *types.GenesisState) {
 			gs.Distributions[0].Summary.RewardTypeTotals = []types.RewardTypeAmount{{RewardType: "network.a", Amount: math.ZeroInt()}}
 		}, "carries summary fields"},
@@ -392,7 +392,7 @@ func TestInitGenesisStartDayAgainstBlockTime(t *testing.T) {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
 		gs.EmissionSettings.BaseDecimals = 18
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
+		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01")}}
 		dt := tscType(t, "network")
 		dt.StartDay = day(t, start)
 		f.SetTypes(dt)

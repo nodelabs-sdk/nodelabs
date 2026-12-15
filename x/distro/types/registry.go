@@ -262,18 +262,12 @@ func validateClaimRule(id string, r ClaimRule, kinds map[string]AttributeKind) e
 }
 
 // ValidateAlgorithmVersion checks one version on its own: a version of at
-// least 1 and a tree format version of at least 1. It has no precision:
-// that is part of the algorithm, in the network's code (D-170). The
-// running code need not support the format version yet: registration,
-// genesis and the start-up checks accept it, and votes and claims for the
-// version's dates fail with ErrUnsupportedFormatVersion until an upgrade
-// adds it (D-151).
+// least 1. It has no precision: that is part of the algorithm, in the
+// network's code (D-170). Nor does it name a tree format: each network's
+// code sets which SDK Tree Format version a date uses (D-173, TreeFormats).
 func ValidateAlgorithmVersion(v AlgorithmVersion) error {
 	if v.Version == 0 {
 		return sdkerrors.ErrInvalidRequest.Wrap("algorithm version must be at least 1")
-	}
-	if v.FormatVersion == 0 {
-		return sdkerrors.ErrInvalidRequest.Wrapf("version %d: format_version must be at least 1", v.Version)
 	}
 	return nil
 }

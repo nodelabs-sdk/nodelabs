@@ -35,9 +35,11 @@ import (
 //     required message, the vote, as fee-exempt (checkFeeExemptGate, D-19;
 //     it does not prove the app's ante chain uses that gate).
 //
-// An algorithm version whose tree format this code does not support does
-// not stop a node (D-151): votes and claims under it fail with
-// ErrUnsupportedFormatVersion until an upgrade adds the format.
+// Nothing about SDK Tree Format versions is checked (D-151, D-173): a
+// stored summary whose version this code does not support, or a date whose
+// version under the network's code it does not support, never stops a
+// node. Votes and claims that need such a version fail with
+// ErrUnsupportedFormatVersion until an upgrade adds it.
 //
 // It only reads, and what it reads is the code and the state at the start
 // of the block, never the block's header, so every execution of the same

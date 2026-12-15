@@ -223,7 +223,7 @@ func walkFixture(t testing.TB, dates int) (*keepertest.Fixture, collections.Quad
 						{RewardType: typ.RewardTypes[0].Id, Amount: math.NewInt(700_000_000_000)},
 						{RewardType: typ.RewardTypes[1].Id, Amount: math.NewInt(300_000_000_000)},
 					},
-					AlgorithmVersion: 1, SnapshotHeight: 100, SourceDataHash: votetest.Word("i"), RewardDenom: votetest.RewardDenom,
+					AlgorithmVersion: 1, SnapshotHeight: 100, TreeFormatVersion: 1, RewardDenom: votetest.RewardDenom,
 					SummaryLeafCount: 1,
 				},
 			}))

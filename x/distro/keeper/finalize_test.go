@@ -57,7 +57,7 @@ func approveByHand(t *testing.T, f *keepertest.Fixture, typ, date string, approv
 	d.Status = types.StatusApproved
 	d.SummaryRoot, d.RewardsRoot = sr.Bytes(), rr.Bytes()
 	d.Summary = types.DistributionSummary{RewardCount: rewards, RewardTotal: math.NewInt(int64(rewards) * 100), RewardDenom: keepertest.TestRewardDenom,
-		AlgorithmVersion: 1, SourceDataHash: votetest.Word("input/" + date), SummaryLeafCount: 1}
+		AlgorithmVersion: 1, TreeFormatVersion: 1, SummaryLeafCount: 1}
 	d.ChallengePeriodEndTime = end
 	setDistribution(t, f, d)
 	r := roundOf(t, f, typ, date, 1)

@@ -17,6 +17,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -25,7 +26,8 @@ import (
 // valid counts for its root in every enabled voter group, with the voter's
 // weight in that group read from current state. A root that meets every
 // enabled threshold, against eligible totals read at the same time, and
-// whose summary states the recorded snapshot height, is approved if it is
+// whose summary states the recorded snapshot height and the date's SDK Tree
+// Format version under the running code (D-173), is approved if it is
 // within the date's limits read from the network's code at that tally
 // (D-148).
 //
@@ -370,7 +372,8 @@ type tallyResult struct {
 	approved      types.RootTally
 	approvedVoted types.VotedRoot
 	// limitCheck is empty when no root met every group with the recorded
-	// snapshot height, so no limits were read; otherwise the outcome for
+	// snapshot height and the date's tree format version, so no limits were
+	// read; otherwise the outcome for
 	// limitRoot: within (approved, with limits), over, or unavailable (with
 	// limitFault).
 	limitCheck string
@@ -489,7 +492,8 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 
 	// Deciding. Nothing is approved while the groups are invalid (D-121). A
 	// root qualifies if its summary states the recorded snapshot height
-	// (D-5) and it meets every enabled group (D-22); a group with no
+	// (D-5) and the date's SDK Tree Format version under the running code
+	// (D-173), and it meets every enabled group (D-22); a group with no
 	// eligible weight is never met (D-7). At most one root can, because at
 	// least one enabled threshold is above half (D-121); roots are tried in
 	// byte order all the same. A root that qualifies is approved only if its
@@ -500,6 +504,14 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 	if !b.groupsValid {
 		return res, nil
 	}
+	// The date's version is asked once per tally. After an upgrade that
+	// changes it, roots voted in the old version never qualify, and apps
+	// vote again in the new one. A date with no usable version (0, or a
+	// panic in the network's code, treeFormatVersion), or one the running
+	// code does not support, has no root that qualifies: the second is this
+	// module's choice, since claims could not be checked in it.
+	formatVersion := k.treeFormatVersion(d.Day)
+	formatUsable := merkle.IsSupportedFormat(formatVersion)
 	for _, rt := range res.tallies {
 		if !types.RootMeetsGroups(rt, eligible, b.groups) {
 			continue
@@ -518,6 +530,9 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 			continue
 		}
 		if vr.Summary.SnapshotHeight != snapshotHeight {
+			continue
+		}
+		if !formatUsable || vr.Summary.TreeFormatVersion != formatVersion {
 			continue
 		}
 		res.limitRoot = rt.Root
