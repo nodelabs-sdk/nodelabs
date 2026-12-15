@@ -83,6 +83,12 @@ message LimitsConfig {
   // max_wallets_per_hold_msg is the most wallets in one MsgHoldWallets or
   // MsgReleaseWallets.
   uint32 max_wallets_per_hold_msg = 8;
+  // allow_long_reward_type_ids is whether the network's reward type ids may
+  // be longer than 32 bytes, up to 64 (FB-4). Default false: every reward
+  // type id is at most 32 bytes, so every leaf holds it as plain text. A
+  // longer id is held in a leaf as its SHA-256. The design does not name
+  // this value; the name is this module's.
+  bool allow_long_reward_type_ids = 9;
 }
 
 // PerformanceConfig are limits on work per block.

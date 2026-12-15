@@ -299,7 +299,7 @@ func TestClaimZeroLeafSendsNothing(t *testing.T) {
 
 // taggedTypes are heldTypes with network.node.tagged: a reward type with an
 // attribute and claim rule NONE.
-func taggedTypes(t testing.TB, start string) []types.DistributionType {
+func taggedTypes(t testing.TB, start string) []keepertest.Type {
 	ts := heldTypes(t, start)
 	ts[0].RewardTypes = append(ts[0].RewardTypes, types.RewardType{
 		Id:              "network.node.tagged",

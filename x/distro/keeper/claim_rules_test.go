@@ -612,7 +612,7 @@ func TestNewKeeperNeedsMinter(t *testing.T) {
 	}()
 	registry := codectypes.NewInterfaceRegistry()
 	keeper.NewKeeper(codec.NewProtoCodec(registry), runtime.NewKVStoreService(storetypes.NewKVStoreKey("minter")), log.NewNopLogger(), "",
-		keepertest.TestConfig(), nil, nil, types.OneTreeFormat(1), nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts})
+		keepertest.TestConfig(), nil, nil, nil, types.OneTreeFormat(1), nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts})
 }
 
 // ClaimStatus: 1 to 100 indexes, each below R once the date is finalized;

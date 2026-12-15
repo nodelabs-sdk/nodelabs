@@ -34,8 +34,13 @@ import (
 // the node registry the keeper reads for voting; License and Staking are
 // the weights the tally reads. Formats is the tree formats the keeper was
 // given; a test may change them. Config and Types are the coded config and
-// distribution types the keeper was built with; SetTypes rebuilds the keeper
-// with others over the same store, as a software upgrade would.
+// distribution types the keeper was built with, each type with the reward
+// types the fixture's algorithm versions give it; SetTypes rebuilds the
+// keeper with others over the same store, as a software upgrade would.
+// Versions, when not nil, are the algorithm version definitions the keeper
+// is built with (SetVersions); while it is nil the keeper is built with
+// DefaultVersions, versions 1 to FixtureVersions, each giving every type
+// the reward types its Type lists.
 type Fixture struct {
 	Keeper    keeper.Keeper
 	Ctx       sdk.Context
@@ -53,7 +58,8 @@ type Fixture struct {
 	Accounts *Accounts
 	Pool     *Pool
 	Config   types.Config
-	Types    []types.DistributionType
+	Types    []Type
+	Versions []types.AlgorithmVersionDefinition
 	// FeeExempt is the fee-exemption gate the keeper is given: by default
 	// it exempts the required messages, so the start-up checks pass.
 	FeeExempt types.FeeExemptChecker
@@ -82,12 +88,94 @@ func TestConfig() types.Config {
 	return c
 }
 
+// Type is a distribution type as a test defines it: the type in code and
+// the reward types the fixture's default algorithm versions give it
+// (DefaultVersions). The module itself keeps reward types per algorithm
+// version (FB-6); this pairing is the tests' shorthand for a network whose
+// every version lists the same reward types.
+type Type struct {
+	types.DistributionType
+	RewardTypes []types.RewardType
+}
+
+// NewType returns a Type with the given reward types.
+func NewType(t types.DistributionType, rts ...types.RewardType) Type {
+	return Type{DistributionType: t, RewardTypes: rts}
+}
+
+// FixtureVersions is the highest algorithm version DefaultVersions defines.
+const FixtureVersions = 16
+
+// DistributionTypes returns the types in code, without their reward types.
+func DistributionTypes(ts []Type) []types.DistributionType {
+	out := make([]types.DistributionType, len(ts))
+	for i, t := range ts {
+		out[i] = t.DistributionType
+	}
+	return out
+}
+
+// Version returns algorithm version v's definition giving each type the
+// reward types its Type lists.
+func Version(v uint32, ts ...Type) types.AlgorithmVersionDefinition {
+	def := types.AlgorithmVersionDefinition{Version: v}
+	for _, t := range ts {
+		def.DistributionTypes = append(def.DistributionTypes, types.VersionRewardTypes{
+			DistributionType: t.Id, RewardTypes: append([]types.RewardType(nil), t.RewardTypes...),
+		})
+	}
+	return def
+}
+
+// DefaultVersions returns versions 1 to FixtureVersions, each giving each
+// type the reward types its Type lists.
+func DefaultVersions(ts []Type) []types.AlgorithmVersionDefinition {
+	out := make([]types.AlgorithmVersionDefinition, 0, FixtureVersions)
+	for v := uint32(1); v <= FixtureVersions; v++ {
+		out = append(out, Version(v, ts...))
+	}
+	return out
+}
+
+// Definitions returns what the keeper is built with: the config, the types
+// in code and the algorithm version definitions, Versions or, while it is
+// nil, DefaultVersions.
+func (f *Fixture) Definitions() types.Definitions {
+	vs := f.Versions
+	if vs == nil {
+		vs = DefaultVersions(f.Types)
+	}
+	return types.Definitions{Config: f.Config, DistributionTypes: DistributionTypes(f.Types), AlgorithmVersions: vs}
+}
+
+// TypeDefinitions returns the checked definitions Definitions gives, or the
+// error the keeper would panic with.
+func (f *Fixture) TypeDefinitions() (types.TypeDefinitions, error) {
+	d := f.Definitions()
+	return types.NewTypeDefinitions(d.DistributionTypes, d.AlgorithmVersions, d.Config.Limits.AllowLongRewardTypeIds)
+}
+
 // SetTypes rebuilds the keeper with the given distribution types and the
-// fixture's config, rules and other keepers, over the same store. The new
-// keeper has not run its start-up checks: its first BeginBlock runs them,
-// as after a restart.
-func (f *Fixture) SetTypes(ts ...types.DistributionType) {
+// fixture's config, versions, rules and other keepers, over the same store.
+// The new keeper has not run its start-up checks: its first BeginBlock runs
+// them, as after a restart.
+func (f *Fixture) SetTypes(ts ...Type) {
 	f.Types = ts
+	f.Keeper = f.build()
+}
+
+// SetVersions rebuilds the keeper with the given algorithm version
+// definitions in place of DefaultVersions, as SetTypes does. With none the
+// code defines no version.
+func (f *Fixture) SetVersions(vs ...types.AlgorithmVersionDefinition) {
+	f.Versions = append([]types.AlgorithmVersionDefinition{}, vs...)
+	f.Keeper = f.build()
+}
+
+// UseDefaultVersions rebuilds the keeper with DefaultVersions, as SetTypes
+// does.
+func (f *Fixture) UseDefaultVersions() {
+	f.Versions = nil
 	f.Keeper = f.build()
 }
 
@@ -129,8 +217,9 @@ func (f *Fixture) build() keeper.Keeper {
 	if f.noLicense {
 		license = nil
 	}
-	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewLogger(f.Logs, log.OutputJSONOption()), f.Authority, f.Config, f.Types,
-		f.limitRules, f.Formats, f.Network, license, f.Staking, bonds)
+	d := f.Definitions()
+	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewLogger(f.Logs, log.OutputJSONOption()), f.Authority, f.Config,
+		d.DistributionTypes, d.AlgorithmVersions, f.limitRules, f.Formats, f.Network, license, f.Staking, bonds)
 	if f.FeeExempt != nil {
 		k.SetFeeExemptChecker(f.FeeExempt)
 	}
@@ -323,7 +412,7 @@ func NewFixture(t testing.TB) *Fixture {
 
 // NewFixtureWithTypes builds the fixture with rules that cover every type
 // and the given distribution types.
-func NewFixtureWithTypes(t testing.TB, ts ...types.DistributionType) *Fixture {
+func NewFixtureWithTypes(t testing.TB, ts ...Type) *Fixture {
 	t.Helper()
 	f := NewFixture(t)
 	f.SetTypes(ts...)

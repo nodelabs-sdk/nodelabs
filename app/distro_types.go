@@ -39,34 +39,48 @@ var distroConfig = DistroConfig
 
 // DistroTypes is this app's distribution types (D-137), both from
 // DistroStartDate with no last date: network, for node rewards, and
-// staking, for validator and delegator rewards. DistroLimitRules covers
-// both, and its staking reward-type limits name the staking reward types.
+// staking, for validator and delegator rewards. Their reward types are
+// defined per algorithm version (DistroAlgorithmVersions). DistroLimitRules
+// covers both, and its staking reward-type limits name the staking reward
+// types.
 func DistroTypes() []distrotypes.DistributionType {
 	start, err := distrotypes.DayFromDate(DistroStartDate)
 	if err != nil {
 		panic(fmt.Sprintf("invalid distro start date %q: %s", DistroStartDate, err))
 	}
+	return []distrotypes.DistributionType{
+		{Id: "network", Description: "Node rewards", StartDay: start},
+		{Id: "staking", Description: "Staking rewards", StartDay: start},
+	}
+}
+
+// DistroAlgorithmVersions is the reward types of each algorithm version
+// this app defines (FB-6): version 1, which DistroGenesis registers, gives
+// network the lite and trust node rewards and staking the delegator,
+// extended delegator and validator rewards, each with no attribute fields
+// and the NONE claim rule. A registered version's definitions must never
+// change: a change takes a new version number, defined here beside the old
+// one, which stays while any distribution under it is not closed.
+// TestDistroAlgorithmVersionFingerprints pins each version's fingerprint.
+func DistroAlgorithmVersions() []distrotypes.AlgorithmVersionDefinition {
 	none := distrotypes.ClaimRule{Kind: distrotypes.ClaimRuleKind_CLAIM_RULE_KIND_NONE}
 	rt := func(id, description string) distrotypes.RewardType {
 		return distrotypes.RewardType{Id: id, Description: description, ClaimRule: none}
 	}
-	return []distrotypes.DistributionType{
-		{
-			Id: "network", Description: "Node rewards", StartDay: start,
-			RewardTypes: []distrotypes.RewardType{
+	return []distrotypes.AlgorithmVersionDefinition{{
+		Version: 1,
+		DistributionTypes: []distrotypes.VersionRewardTypes{
+			{DistributionType: "network", RewardTypes: []distrotypes.RewardType{
 				rt("network.node.lite", "Rewards for lite nodes"),
 				rt("network.node.trust", "Rewards for trust nodes"),
-			},
-		},
-		{
-			Id: "staking", Description: "Staking rewards", StartDay: start,
-			RewardTypes: []distrotypes.RewardType{
+			}},
+			{DistributionType: "staking", RewardTypes: []distrotypes.RewardType{
 				rt("staking.delegator", "Rewards for delegators"),
 				rt("staking.extended.delegator", "Rewards for extended delegators"),
 				rt("staking.validator", "Rewards for validators"),
-			},
+			}},
 		},
-	}
+	}}
 }
 
 // DistroTreeFormats is this app's SDK Tree Format version for each date
@@ -80,10 +94,16 @@ var DistroTreeFormats = distrotypes.OneTreeFormat(1)
 // that need a type of their own in code replace it before NewApp.
 var distroTypes = DistroTypes
 
+// distroAlgorithmVersions is what NewApp passes the distro keeper:
+// DistroAlgorithmVersions. Tests that need reward types of their own in
+// code replace it before NewApp.
+var distroAlgorithmVersions = DistroAlgorithmVersions
+
 // DistroGenesis is this app's default distro genesis: the module's default
 // with base_decimals 18, the decimals DistroLimitRules is written in, and
 // algorithm version 1 in effect
-// from DistroStartDate, so the start-up checks pass for DistroTypes.
+// from DistroStartDate, so the start-up checks pass for DistroTypes and
+// DistroAlgorithmVersions.
 func DistroGenesis() *distrotypes.GenesisState {
 	start, err := distrotypes.DayFromDate(DistroStartDate)
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle/merkletest"
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -313,7 +314,7 @@ func fillWords(p [][]byte) {
 // heldTypes are the lifecycle types with a third network reward type,
 // network.node.nano, whose leaves carry an issued date and are claimable
 // once the recipient's nano license hold for that date is released.
-func heldTypes(t testing.TB, start string) []types.DistributionType {
+func heldTypes(t testing.TB, start string) []keepertest.Type {
 	ts := lifecycleTypes(t, start)
 	ts[0].RewardTypes = append(ts[0].RewardTypes, types.RewardType{
 		Id:              "network.node.nano",

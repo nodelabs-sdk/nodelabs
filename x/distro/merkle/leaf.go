@@ -80,7 +80,8 @@ func DenomWord(denom string) (Word, error) {
 type RewardLeaf struct {
 	// ChainIDHash is SHA-256 of the UTF-8 chain ID.
 	ChainIDHash Word
-	// DistributionTypeID is SHA-256 of the UTF-8 distribution type ID.
+	// DistributionTypeID is the distribution type ID as TypeIDWord encodes
+	// it.
 	DistributionTypeID Word
 	// Day is the Unix day number of the distribution's date.
 	Day uint64
@@ -89,7 +90,7 @@ type RewardLeaf struct {
 	Index uint64
 	// Recipient is the recipient's raw address bytes, left-padded.
 	Recipient Word
-	// RewardTypeID is SHA-256 of the UTF-8 reward type ID.
+	// RewardTypeID is the reward type ID as TypeIDWord encodes it.
 	RewardTypeID Word
 	// Amount is the reward in base units. It must be non-negative and below
 	// 2^256.
@@ -129,7 +130,8 @@ type SummaryLeaf struct {
 	TreeFormatVersion uint32
 	// ChainIDHash is SHA-256 of the UTF-8 chain ID.
 	ChainIDHash Word
-	// DistributionTypeID is SHA-256 of the UTF-8 distribution type ID.
+	// DistributionTypeID is the distribution type ID as TypeIDWord encodes
+	// it.
 	DistributionTypeID Word
 	// Day is the Unix day number of the distribution's date.
 	Day uint64
@@ -196,16 +198,17 @@ func AttributesHash(values []Word) Word {
 
 // RewardTypeTotal is one entry of a summary's reward-type totals.
 type RewardTypeTotal struct {
-	// RewardTypeID is the reward type ID as its UTF-8 string, not hashed:
-	// the totals are sorted by it, and the pair holds its SHA-256.
+	// RewardTypeID is the reward type ID as its UTF-8 string, not encoded:
+	// the totals are sorted by it, and the pair holds its TypeIDWord.
 	RewardTypeID string
 	// Amount is the total for that reward type, in base units.
 	Amount *big.Int
 }
 
 // RewardTypeTotalsHash returns the summary leaf's reward-type totals hash
-// (Tree Format section 5, D-76): SHA-256 of one 64-byte pair per reward
-// type, SHA-256(UTF-8 reward type ID) ‖ uint256 amount, concatenated in
+// (Tree Format section 5, D-76, FB-4): SHA-256 of one 64-byte pair per
+// reward type, the encoded reward type ID (TypeIDWord: plain text up to 32
+// bytes, SHA-256 above) ‖ uint256 amount, concatenated in
 // ascending byte order of the reward type ID strings (their UTF-8 bytes,
 // compared as unsigned bytes, a shorter string before a longer one it
 // starts); or ZeroWord when there are none.
@@ -231,7 +234,7 @@ func RewardTypeTotalsHash(totals []RewardTypeTotal) (Word, error) {
 		if err != nil {
 			return ZeroWord, fmt.Errorf("reward type %q total: %w", t.RewardTypeID, err)
 		}
-		id := HashBytes([]byte(t.RewardTypeID))
+		id := TypeIDWord(t.RewardTypeID)
 		buf = append(buf, id[:]...)
 		buf = append(buf, amount[:]...)
 	}

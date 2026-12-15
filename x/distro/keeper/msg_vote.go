@@ -183,15 +183,16 @@ func (k Keeper) useVoteAllowance(ctx context.Context, msg *types.MsgVote, t vote
 // zero-fee one), then checks, in the Technical reference's order (D-21,
 // D-64, D-82, D-146, D-151, D-173): the summary's reward denomination is the
 // chain's (ErrRewardDenomMismatch); the summary's algorithm version is the
-// one active for the day (ErrWrongAlgorithmVersion); its tree format
+// one active for the day (ErrWrongAlgorithmVersion), and the running code
+// defines its reward types (ErrUnsupportedAlgorithmVersion, FB-6); its tree format
 // version is the date's version under the running code
 // (ErrWrongFormatVersion), and the running code supports that version
 // (ErrUnsupportedFormatVersion; also when the network's code gives the date
 // no usable version, treeFormatVersion); the distribution summary leaf,
 // built in that version, and its proof give a summary root (ErrInvalidSummaryProof) whose join
 // with the rewards root is the root (ErrRootMismatch); the reward-type totals
-// add up to the reward total (ErrSummaryTotalsMismatch); every reward type is one of
-// the distribution type's in code, usable on the day (ErrUnknownRewardType); and the
+// add up to the reward total (ErrSummaryTotalsMismatch); every reward type is in
+// that algorithm version's list for the distribution type (ErrUnknownRewardType); and the
 // total and each reward-type group are within the date's limits, read from
 // the network's code now (readLimits, D-148; ErrAllocationExceeded). Limits
 // that cannot be read fail the vote with ErrUnsupportedAlgorithmVersion when
@@ -231,6 +232,9 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 	if !ok {
 		return nil, types.ErrWrongAlgorithmVersion.Wrapf("version %d is not the one active for %s", msg.Summary.AlgorithmVersion, msg.Day)
 	}
+	if !k.defs.HasVersion(version.Version) {
+		return nil, types.ErrUnsupportedAlgorithmVersion.Wrapf("the running code does not define algorithm version %d's reward types", version.Version)
+	}
 	if err := k.checkVoteFormatVersion(msg.Summary.TreeFormatVersion, t.day); err != nil {
 		return nil, err
 	}
@@ -255,7 +259,8 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 
 	if err := types.CheckSummaryAmounts(msg.DistributionType, msg.Summary.RewardTotal, msg.Summary.RewardTypeTotals,
 		func(rewardType string) (bool, error) {
-			return k.defs.RewardTypeUsable(msg.DistributionType, rewardType, t.day), nil
+			_, ok := k.defs.RewardTypeOf(version.Version, msg.DistributionType, rewardType)
+			return ok, nil
 		}); err != nil {
 		return nil, err
 	}

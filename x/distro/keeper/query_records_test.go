@@ -10,6 +10,7 @@ import (
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
 
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -39,23 +40,32 @@ func TestRecordQueries(t *testing.T) {
 	require.Equal(t, "network", dts.Entries[0].DistributionType.Id)
 	require.Equal(t, "staking", dts.Entries[1].DistributionType.Id)
 
-	rt, err := q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Id: "network.node.trust"})
+	fp, ok := f.Keeper.TypeDefinitions().Fingerprint(1)
+	require.True(t, ok)
+	rt, err := q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{AlgorithmVersion: 1, Id: "network.node.trust"})
 	require.NoError(t, err)
 	require.Equal(t, "network", rt.DistributionType)
 	require.Equal(t, "network.node.trust", rt.RewardType.Id)
-	_, err = q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Id: "x"})
+	require.Equal(t, fp[:], rt.Fingerprint)
+	_, err = q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{AlgorithmVersion: 1, Id: "x"})
 	requireRegistered(t, err, types.ErrUnknownRewardType)
-	rts, err := q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{DistributionType: "staking"})
+	rts, err := q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{AlgorithmVersion: 1, DistributionType: "staking"})
 	require.NoError(t, err)
 	require.Len(t, rts.RewardTypes, 2)
-	rts, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{})
+	require.Equal(t, fp[:], rts.Fingerprint)
+	rts, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{AlgorithmVersion: 1})
 	require.NoError(t, err)
 	require.Len(t, rts.RewardTypes, 4)
 	for i := 1; i < len(rts.RewardTypes); i++ {
 		require.Less(t, rts.RewardTypes[i-1].Id, rts.RewardTypes[i].Id, "sorted")
 	}
-	_, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{DistributionType: "other"})
+	_, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{AlgorithmVersion: 1, DistributionType: "other"})
 	requireRegistered(t, err, types.ErrUnknownDistributionType)
+	// The version is required, and must be one the code defines.
+	_, err = q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Id: "network.node.trust"})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest)
+	_, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{AlgorithmVersion: keepertest.FixtureVersions + 1})
+	requireRegistered(t, err, types.ErrUnsupportedAlgorithmVersion)
 
 	av, err := q.AlgorithmVersion(f.Ctx, &types.QueryAlgorithmVersionRequest{Version: 1})
 	require.NoError(t, err)

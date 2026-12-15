@@ -32,8 +32,9 @@ pre-release, and its state is not readable by this code (see
 ## Overview
 
 - **Distribution types** are written in the network's code, not voted on. Each
-  has an id (`network`, `staking`), a first date, an optional last date, and
-  its reward types (`network.node.lite`, `staking.delegator`, ...). The module
+  has an id (`network`, `staking`), a first date and an optional last date.
+  Its reward types (`network.node.lite`, `staking.delegator`, ...) are
+  defined in code for each algorithm version. The module
   creates one *distribution* per type per UTC date, from the type's first
   date on.
 - **Snapshots.** After each UTC midnight, the first block records the height
@@ -124,7 +125,7 @@ and distribution keepers, and before the fee-exemption gate (below).
 
 ```go
 func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string,
-    config types.Config, distTypes []types.DistributionType,
+    config types.Config, distTypes []types.DistributionType, versions []types.AlgorithmVersionDefinition,
     limitRules types.LimitRules, treeFormats types.TreeFormats,
     networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
     bonds types.BondKeepers) Keeper
@@ -138,6 +139,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 | `authority` | The account that may send the authority messages (parameters, owner, algorithm versions), and the trusted-members messages, which holders of `trusted.add` and `trusted.remove` may also send. | `""` means the gov module account. |
 | `config` | The network's `types.Config` (below). | Panics if `config.Validate()` fails. |
 | `distTypes` | The network's distribution types (below). | Panics if `types.NewTypeDefinitions` refuses them (`ErrInvalidTypeConfig`). |
+| `versions` | The reward types of each algorithm version the network defines (below). | Panics if `types.NewTypeDefinitions` refuses them (`ErrInvalidTypeConfig`). Nil defines no version: no version can be registered, and every vote and claim fails with `ErrUnsupportedAlgorithmVersion`. |
 | `limitRules` | The network's emission rules, a `types.LimitRules`. | May be nil only when no type is defined; otherwise panics. |
 | `treeFormats` | The network's SDK Tree Format version for each date, a `types.TreeFormats` (see [Tree formats](#tree-formats)). | Required, even with no type defined: nil panics. A value with a `Validate() error` method that fails, such as an invalid `types.TreeFormatSchedule`, panics. |
 | `networkKeeper` | `x/network`: `GetNodeOperator`, `IsActiveNodeOf`. | May be nil only on a chain with no voting: authorizing a voting agent and voting fail with a logic error, and a tally counts no vote. |
@@ -206,6 +208,7 @@ with `nodelabsd query distro config`. Durations must be whole minutes.
 | `limits.max_proof_depth` | 32 (up to 2^32 leaves) | 1 to 64 |
 | `limits.max_claims_per_msg` | 50 | 1 to 500 |
 | `limits.max_wallets_per_hold_msg` | 100 | 1 to 1000 |
+| `limits.allow_long_reward_type_ids` | false | true or false; see [Reward type ids in the leaves](#reward-type-ids-in-the-leaves) |
 | `performance.max_finalizations_per_block` | 10 | 1 to 1000 |
 | `performance.max_prune_per_block` | 500 | 0 to 10000; 0 turns pruning off |
 | `supply.check` | false | true or false; when on, each claim checks the reward coin's supply against the schedule (turn it on only where nothing else mints the coin) |
@@ -222,31 +225,138 @@ func DistroConfig() distrotypes.Config {
 ### Distribution types and reward types
 
 Types are code too. `types.DistributionType` has `id`, `description`,
-`start_day` and `end_day` (Unix day numbers; 0 means no last date) and
-`reward_types`. `types.RewardType` has `id`, `description`,
-`attribute_fields`, `claim_rule` and `end_day`.
+`start_day` and `end_day` (Unix day numbers; 0 means no last date). Its
+reward types are not part of it: they belong to an algorithm version.
 
 ```go
 start, _ := distrotypes.DayFromDate("2026-12-07")
+types := []distrotypes.DistributionType{
+    {Id: "network", Description: "Node rewards", StartDay: start},
+}
+```
+
+#### Reward types per algorithm version
+
+The network defines the reward types of each algorithm version in code, as
+a list of `types.AlgorithmVersionDefinition`. Nothing about them is kept in
+state. Each definition has a `Version` number and, for each distribution
+type, the reward types that version gives it. `types.RewardType` has `id`,
+`description`, `attribute_fields` and `claim_rule`.
+
+```go
 none := distrotypes.ClaimRule{Kind: distrotypes.ClaimRuleKind_CLAIM_RULE_KIND_NONE}
-types := []distrotypes.DistributionType{{
-    Id: "network", Description: "Node rewards", StartDay: start,
-    RewardTypes: []distrotypes.RewardType{
-        {Id: "network.node.lite", Description: "Rewards for lite nodes", ClaimRule: none},
-        {Id: "network.node.trust", Description: "Rewards for trust nodes", ClaimRule: none},
-    },
+versions := []distrotypes.AlgorithmVersionDefinition{{
+    Version: 1,
+    DistributionTypes: []distrotypes.VersionRewardTypes{{
+        DistributionType: "network",
+        RewardTypes: []distrotypes.RewardType{
+            {Id: "network.node.lite", Description: "Rewards for lite nodes", ClaimRule: none},
+            {Id: "network.node.trust", Description: "Rewards for trust nodes", ClaimRule: none},
+        },
+    }},
 }}
 ```
 
-The rules (`types.ValidateTypeDefinitions`):
+The versions in code and the versions registered on chain
+(`MsgRegisterAlgorithmVersion`) are separate lists. A version must be in
+code before it can be registered. The code may define versions that are not
+registered yet, so a release can carry the next version before the
+authority registers it.
+
+How the module uses the definitions:
+
+- A vote is checked against the version active for its date. Its summary's
+  reward types must all be in that version's list for the distribution type
+  (`ErrUnknownRewardType`).
+- A claim is checked against the version stored with its distribution's
+  approved summary, not the version active today. That version's list must
+  hold the claimed reward type (`ErrUnknownRewardType`). Its attribute
+  fields encode the leaf, and its claim rule decides whether the leaf is
+  paid now.
+- If the code does not define the version a vote or a claim needs, it fails
+  with `ErrUnsupportedAlgorithmVersion`.
+
+A registered version's definitions must never change, because votes and
+claims on its dates rely on them. To change a reward type, add a new
+version number beside the old one, with the new definitions, and register
+it with an effective date. Keep the old version in code while any
+distribution under it is not closed: `AlgorithmVersionsInUse` lists those
+versions.
+
+What happens if a release drops or changes a version anyway:
+
+- **A version dropped from code.** No node stops. A restarted node logs it
+  once, at error level, if the version is active on a type's next date (see
+  [Start-up checks](#start-up-checks)). Votes and claims under that version
+  fail with `ErrUnsupportedAlgorithmVersion` until a release defines it
+  again. Genesis import refuses a state whose next date needs it.
+- **A reward type dropped from a version.** No node stops, and nothing is
+  logged. Votes may no longer name it, and claims of it on that version's
+  dates fail with `ErrUnknownRewardType`, until a release defines it again.
+- **A field or claim rule changed in place.** Nothing detects it on chain.
+  Leaves built with the old fields no longer match their proofs, so their
+  claims fail; a changed claim rule pays leaves the old rule held, or holds
+  leaves it paid. The fingerprint test below catches this before release.
+
+#### The fingerprint
+
+`types.AlgorithmVersionFingerprint(def)` is a SHA-256 hash of one version's
+definitions. It changes with the version number, with any reward type added,
+removed, renamed or moved to another distribution type, and with any field's
+name, kind or order or any part of a claim rule. It does not change with
+descriptions, or with the order in which the code lists the types and reward
+types. The `RewardType` and `RewardTypes` queries return it.
+
+The hash input is this module's own encoding. Each `u32` is 4 bytes,
+big-endian. Each `str` is a `u32` byte length followed by the bytes:
+
+```
+u32(version)
+u32(number of distribution types with at least one reward type)
+for each such type, in id byte order:
+    str(type id)
+    u32(number of reward types)
+    for each reward type, in id byte order:
+        str(reward type id)
+        u32(number of attribute fields)
+        for each field, in the order declared:
+            str(name)  u32(kind)
+        u32(claim rule kind)  str(license_type)  str(date_field)
+```
+
+Kinds are the proto enum numbers. A type listed twice in one version is
+merged; a type listed with no reward types is left out.
+
+A network pins each version's fingerprint in a test, so any change to a
+registered version fails the build. This repository's app does it in
+`TestDistroAlgorithmVersionFingerprints`:
+
+```go
+func TestDistroAlgorithmVersionFingerprints(t *testing.T) {
+    pinned := map[uint32]string{
+        1: "ebe9bbb74ace505b134ac506fbbb99401f3db0d9288a6ec94ba4766c021cb333",
+    }
+    ...
+}
+```
+
+If that test fails, do not update the hex. Add a new version number
+instead.
+
+#### The rules
+
+`types.ValidateTypeDefinitions` checks the types and the versions:
 
 - At most 32 types. A type id matches `[a-z0-9_]{1,32}` and is unique.
 - `start_day` is at least 1 (1970-01-02); `end_day`, when set, is not before
   it. Descriptions are at most 1024 bytes.
-- At most 32 reward types per type. A reward type id matches
-  `[a-z0-9._]{1,64}`, starts with its type's id and a dot, and is unique
-  across all types. Its `end_day`, when set, is not before its type's
-  `start_day`; after it, the reward type may not appear in a tree.
+- Version numbers are at least 1 and unique. Each version names only types in
+  code, each at most once.
+- At most 32 reward types per type in each version. A reward type id
+  matches `[a-z0-9._]{1,64}`, starts with its type's id and a dot, and
+  appears once in a version. By default it is at most 32 bytes (below).
+- A reward type id belongs to one type in every version, and has the same
+  description in every version that lists it.
 - At most 16 attribute fields, with distinct names of at most 64 bytes, each
   of kind `ATTRIBUTE_KIND_DATE`, `ATTRIBUTE_KIND_UINT`,
   `ATTRIBUTE_KIND_ADDRESS` or `ATTRIBUTE_KIND_BYTES32`.
@@ -259,19 +369,27 @@ distributions, its first date cannot move and its last date cannot be set
 before its newest distribution: the node refuses to start. A type with state
 may not be removed from code.
 
-A reward type's last date does not stop its type: the type keeps getting
-dates, and votes for them cannot name the ended reward type. What a reward
-type may not do is disappear from under a stored summary. Every reward type
-that a stored summary (a voted root's, kept for every date and round) names
-must be usable on that summary's date under the code
-(`types.CheckStoredRewardType`): it cannot be removed from code, or moved to
-another type, while a stored summary names it, and its last date cannot be
-moved before a date whose stored summary names it. A reward type that no
-stored summary names after its last date, or at all, may end or be removed.
+#### Reward type ids in the leaves
 
-This repository's app defines `network` (`network.node.lite`,
-`network.node.trust`) and `staking` (`staking.delegator`,
-`staking.extended.delegator`, `staking.validator`), both from
+A tree leaf holds each type id in one 32-byte word. An id of at most 32
+bytes goes in as its UTF-8 bytes, padded on the right with zero bytes. A
+longer id goes in as its SHA-256. This applies to the reward leaf's
+distribution type and reward type, the summary leaf's distribution type, and
+the reward-type ids in the summary's totals hash. The chain ID is always
+hashed.
+
+Distribution type ids are at most 32 bytes, so they are always plain. Reward
+type ids may be up to 64 bytes, but the config value
+`limits.allow_long_reward_type_ids` is false by default, and then the module
+refuses any reward type id over 32 bytes when the keeper is built. Every
+reward type id is then plain text in the leaves. A network that needs longer
+ids sets the value to true; those ids go into the leaves hashed.
+
+This repository's app defines `network` and `staking`, and algorithm
+version 1 (`app.DistroAlgorithmVersions`), which gives `network`
+`network.node.lite` and `network.node.trust`, and `staking`
+`staking.delegator`, `staking.extended.delegator` and
+`staking.validator`. Both types start from
 `app.DistroStartDate` (default `2026-12-07`; a build may set it with
 `-X github.com/nodelabs-sdk/nodelabs/app.DistroStartDate=...`, which the
 Makefile does from `DISTRO_START_DATE`).
@@ -441,7 +559,9 @@ every problem, not just the first:
 
 ```go
 func TestDistroNetworkCheck(t *testing.T) {
-    require.NoError(t, limits.CheckNetwork(DistroTypes(), DistroLimitRules, DistroGenesis()))
+    network := distrotypes.Definitions{Config: DistroConfig(), DistributionTypes: DistroTypes(),
+        AlgorithmVersions: DistroAlgorithmVersions()}
+    require.NoError(t, limits.CheckNetwork(network, DistroLimitRules, DistroGenesis()))
 }
 ```
 
@@ -451,14 +571,17 @@ numbers are not caught there or at start-up: `SupportedAlgorithmVersions`
 reports those versions with `limits_supported: false`, and votes on their
 dates fail with `ErrUnsupportedAlgorithmVersion`.
 
-It checks the types, the rules (including that types sharing a schedule
-never together exceed it), that every type has rules from its first date and
-every rule names a type in code, that reward-type limits name only the type's
-own reward types, and, with a genesis, that the genesis is valid for the types,
+It checks the config, the types and versions, the rules (including that
+types sharing a schedule never together exceed it), that every type has
+rules from its first date and every rule names a type in code, and that
+reward-type limits name only reward types some version in code gives the
+type. With a genesis it also checks that the genesis is valid for the types,
 the decimals match, the first algorithm version covers every type's first
-date, and the rules give a valid allocation on each date a rule, version or
-precision step takes effect, with the allocations of the types that have a
-date that day together within its scheduled emission.
+date, the code defines every version the genesis registers, and the rules
+give a valid allocation on each date a rule, version or precision step takes
+effect, with the allocations of the types that have a date that day together
+within its scheduled emission, and reward-type limits naming only reward
+types the version in effect that day gives the type.
 
 ### Tree formats
 
@@ -600,18 +723,12 @@ when:
 - a type with state is no longer in code, a type with distributions has a
   different first date, or a type's last date is before its newest
   distribution (`ErrInvalidTypeConfig`);
-- a reward type named in a stored summary is not usable on that summary's
-  date under the code: removed from code, moved to another type, or given a
-  last date before that date (`ErrInvalidTypeConfig`, naming the reward type
-  and the date; at `InitGenesis`, genesis validation refuses it first, with
-  `ErrUnknownRewardType`). This walks every stored voted root once per
-  process start, decoding each record; 2,000 voted roots take about 2.3 ms
-  in the keeper's benchmark (`BenchmarkStartupRewardTypeWalk`, in-memory
-  store). It is the rule genesis validation applies to voted roots, so a
-  chain that starts can export, and the export imports.
+- nothing about reward types: no node stops over the reward type
+  definitions (see [Reward types per algorithm version](#reward-types-per-algorithm-version)).
 
-Two checks on the network's limit rules refuse **only at `InitGenesis`**,
-and at the first block after a restart are **only logged**:
+Three checks refuse **only at `InitGenesis`**, and at the first block after
+a restart are **only logged**. Two are on the network's limit rules, and one
+on its algorithm versions:
 
 - the limit rules' `Decimals()` differ from `base_decimals`, or panic, when
   a type is defined (`ErrInvalidLimitRule`);
@@ -626,13 +743,20 @@ and at the first block after a restart are **only logged**:
   date's limits again, so a network may drop finalized dates from its rules
   in an upgrade; the date checked is the next one to be voted, approved and
   finalized.
+- for a type: the code does not define the algorithm version active on that
+  same first date not yet finalized (`ErrUnsupportedAlgorithmVersion` at
+  `InitGenesis`). A type with no version active on that date yet, or whose
+  last date is before it, is skipped. The design does not ask for this
+  check; the module adds it so a release that drops a version still in use
+  is caught early.
 
 Every node imports a genesis in the same block, so a refusal there stops
 them all together, before the chain has run. After that, rules that fail
 must not stop a node or the chain: only a restarted node runs the start-up
 checks, and refusing would leave it stopped while the others carry on. A
 restarted node therefore logs each failure once, at error level, with the
-type, the date, the reason and the bounded detail, and goes on. It writes
+type, the date, the reason and the bounded detail (for a version, the type,
+the date and the version), and goes on. It writes
 no state and emits no event for it, so it stays in step with nodes that did
 not restart. The chain meets the same failure where every node does, in the
 blocks and votes that read the limits (see [Limit rules](#limit-rules)):
@@ -745,7 +869,7 @@ The module registers `distro.module.v2.Module` (field `authority`) with
 | Input | Required |
 |---|---|
 | `*modulev2.Module`, `codec.Codec`, `store.KVStoreService`, `log.Logger` | yes |
-| `types.Definitions{Config, DistributionTypes}` | yes |
+| `types.Definitions{Config, DistributionTypes, AlgorithmVersions}` | yes |
 | `types.TreeFormats` | yes |
 | `types.BankKeeper`, `types.AccountKeeper` | yes |
 | `types.LimitRules`, `types.NetworkKeeper`, `types.LicenseKeeper`, `types.StakingKeeper`, `types.CommunityPoolKeeper` | optional |
@@ -805,7 +929,9 @@ are truncated to is not part of it: it is the network's, in its limit rules
 (see [Limit rules](#limit-rules)). The version active for a date is
 the one with the latest `effective_day` on or before it. A vote must name it.
 Versions are added, changed and removed by the authority; a version whose
-effective date has passed is fixed.
+effective date has passed is fixed. A version can only be registered if the
+code defines its reward types (see
+[Reward types per algorithm version](#reward-types-per-algorithm-version)).
 
 ### Lifecycle of a distribution
 
@@ -1385,9 +1511,10 @@ Checks, in order:
 10. The distribution summary leaf and proof give a summary root
     (`ErrInvalidSummaryProof`)
     that joins with `rewards_root` to `root` (`ErrRootMismatch`).
-11. The reward-type totals add up to `reward_total`
-    (`ErrSummaryTotalsMismatch`), each reward type is the type's own and
-    usable on the date (`ErrUnknownRewardType`), and the total and each
+11. The code defines the vote's algorithm version
+    (`ErrUnsupportedAlgorithmVersion`). The reward-type totals add up to
+    `reward_total` (`ErrSummaryTotalsMismatch`), each reward type is in that
+    version's list for the type (`ErrUnknownRewardType`), and the total and each
     reward-type limit are within the date's limits, read from the rules
     for the vote's version when the vote is cast (`ErrAllocationExceeded`;
     `ErrUnsupportedAlgorithmVersion` if the rules do not support the
@@ -1613,20 +1740,21 @@ Checks, all before any write, in this order:
 1. 1 to `limits.max_claims_per_msg` items (`ErrTooManyClaims`). Each item:
    valid ids, date and canonical recipient, an amount from 0 to 2^256 − 1
    (`ErrInvalidAttributes`), at most `limits.max_proof_depth` aunts of 32 bytes
-   (`ErrInvalidProof`); the type in code and the reward type its own and
-   usable on the date (`ErrUnknownDistributionType`, `ErrUnknownRewardType`);
-   attributes empty or complete and in canonical form
-   (`ErrInvalidAttributes`); a recipient the leaf can encode
-   (`ErrInvalidAddress`). No two items for the same leaf
-   (`ErrDuplicateClaim`).
+   (`ErrInvalidProof`); the type in code (`ErrUnknownDistributionType`); a
+   recipient the leaf can encode (`ErrInvalidAddress`). No two items for the
+   same leaf (`ErrDuplicateClaim`).
 2. Each date: exists; `FINALIZED` (`ErrDistributionClosed` if `CLOSED`,
    `ErrDistributionNotFinalized` before); not paused
    (`ErrDistributionPaused`); records match (`ErrRecordMismatch`); pays in the
    chain's denom (`ErrRewardDenomMismatch`); its roots join to the approved
    root (`ErrApprovedRootMismatch`); the SDK Tree Format version stored with
    its summary supported by this build (`ErrUnsupportedFormatVersion`; the
-   network's code is not asked); every index below
-   the reward count (`ErrIndexOutOfRange`).
+   network's code is not asked); the algorithm version stored with its
+   summary defined by the code (`ErrUnsupportedAlgorithmVersion`); every index
+   below the reward count (`ErrIndexOutOfRange`). Then each item of the date:
+   its reward type in that version's list for the type
+   (`ErrUnknownRewardType`), and its attributes empty or complete for that
+   version's fields and in canonical form (`ErrInvalidAttributes`).
 3. Each recipient: not on hold (`ErrWalletOnHold`); one the bank sends to
    (`ErrInvalidAddress`).
 4. Each claim chunk's key fields match (`ErrRecordMismatch`); an item whose
@@ -1723,8 +1851,8 @@ base64 or a file.
 | `TrustedMembers` | `trusted-members` | `/nodelabs/distro/trusted_members` |
 | `DistributionType` (with its state) | `distribution-type [id]` | `/nodelabs/distro/distribution_types/{id}` |
 | `DistributionTypes` | `distribution-types` | `/nodelabs/distro/distribution_types` |
-| `RewardType` | `reward-type [id]` | `/nodelabs/distro/reward_types/{id}` |
-| `RewardTypes` | `reward-types --distribution-type` | `/nodelabs/distro/reward_types` |
+| `RewardType` (with the version's fingerprint) | `reward-type [algorithm-version] [id]` | `/nodelabs/distro/reward_types/{algorithm_version}/{id}` |
+| `RewardTypes` (with the version's fingerprint) | `reward-types [algorithm-version] --distribution-type` | `/nodelabs/distro/reward_types/{algorithm_version}` |
 | `AlgorithmVersion` | `algorithm-version [version]` | `/nodelabs/distro/algorithm_versions/{version}` |
 | `AlgorithmVersions` | `algorithm-versions` | `/nodelabs/distro/algorithm_versions` |
 | `ActiveAlgorithmVersion` | `active-algorithm-version [day]` | `/nodelabs/distro/active_algorithm_version/{day}` |
@@ -1732,6 +1860,7 @@ base64 or a file.
 | `SupportedAlgorithmVersions` | `supported-algorithm-versions` | `/nodelabs/distro/supported_algorithm_versions` |
 | `TreeFormatVersion` | `tree-format-version [day]` | `/nodelabs/distro/tree_format_version/{day}` |
 | `TreeFormatVersionsInUse` | `tree-format-versions-in-use` | `/nodelabs/distro/tree_format_versions_in_use` |
+| `AlgorithmVersionsInUse` | `algorithm-versions-in-use` | `/nodelabs/distro/algorithm_versions_in_use` |
 | `Snapshot` | `snapshot [day]` | `/nodelabs/distro/snapshots/{day}` |
 | `Snapshots` | `snapshots --from-day --to-day` | `/nodelabs/distro/snapshots` |
 | `Distribution` (with `paused` and the current round record) | `distribution [distribution-type] [day]` | `/nodelabs/distro/distributions/{distribution_type}/{day}` |
@@ -1782,7 +1911,29 @@ It fails with `ErrUnsupportedAlgorithmVersion` or `ErrLimitUnavailable` as a
 vote would. `supported-algorithm-versions` lists each registered version with
 whether the rules answer for it (`limits_supported`): it asks the rules for each type's first date
 the version covers, and a version the rules refuse carries the reason, the
-detail, the type and the date of the first refusal.
+detail, the type and the date of the first refusal. Each entry also says
+whether the running code defines the version's reward types
+(`reward_types_defined`).
+
+`reward-type` and `reward-types` read the running code, not state. Both need
+an algorithm version: 0 is an invalid request, and a version the code does
+not define fails with `ErrUnsupportedAlgorithmVersion`. The version need not
+be registered on chain. `reward-type` returns the reward type as that version
+defines it and its distribution type (`ErrUnknownRewardType` if the version
+does not list it). `reward-types` returns the version's reward types in id
+order, of one distribution type with `--distribution-type`
+(`ErrUnknownDistributionType` for a type not in code). Both return the
+version's `fingerprint` (see [The fingerprint](#the-fingerprint)).
+`distribution-type` and `distribution-types` no longer return reward types.
+
+`algorithm-versions-in-use` lists, once each and ascending, the algorithm
+versions of the distributions that are not `CLOSED`, and whether the running
+code defines each (`defined`). A distribution with an approved summary counts
+under the version stored with it, which its claims use; one without counts
+under the version active for its date, which its votes use. Before a release
+drops a version, check that it is not listed here. It walks every
+distribution, as `tree-format-versions-in-use` does, so it is meant for
+release checks, not for apps to poll.
 
 `tree-format-version` returns the SDK Tree Format version the network's code
 gives a date (`tree_format_version`) and whether this build supports it
@@ -1821,6 +1972,10 @@ curl -s http://localhost:1317/nodelabs/distro/distributions/network/$DAY
 ```
 
 ## Events
+
+No event is emitted about the reward type definitions of algorithm versions:
+they are code, and a version the code does not define is only logged (see
+[Start-up checks](#start-up-checks)).
 
 Every event about a distribution carries `distribution_type`, `day`
 (`YYYY-MM-DD`) and `round`; every challenge event carries `challenge_id`,
@@ -1907,7 +2062,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1107 | `ErrNotTrusted` | Removing an account that is not one. |
 | 1108 | `ErrUnknownDistributionType` | A type id is malformed or not in code. |
 | 1109 | `ErrInvalidTypeConfig` | Type definitions are invalid; start-up checks on types, and on the reward types stored summaries name; a date with no snapshot; types without limit rules; limit rules that fail on a type's first date not yet finalized at genesis import for any reason but an unsupported version (a restart logs it). |
-| 1110 | `ErrUnknownRewardType` | A reward type is malformed, not the type's, or past its last date. |
+| 1110 | `ErrUnknownRewardType` | A reward type is malformed or not in the algorithm version's list for the distribution type: for a vote, the version active for its date; for a claim, the version stored with its distribution's summary. |
 | 1111 | `ErrAlgorithmVersionExists` | A new version is not above every existing one. |
 | 1112 | `ErrAlgorithmVersionNotFound` | A version does not exist. |
 | 1113 | `ErrInvalidEffectiveDay` | An effective date that has ended, out of order, or not covering a type's first date. |
@@ -1988,7 +2143,7 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1188 | `ErrDuplicateClaim` | Two claim items for one leaf. |
 | 1189 | `ErrMinterUnavailable` | The stored module account cannot mint, or, at genesis, the account at the module address is not the `distro` module account. |
 | 1190 | `ErrInvalidSnapshotCorrection` | `CorrectSnapshot` refused. |
-| 1191 | `ErrUnsupportedAlgorithmVersion` | The limit rules do not support the date's algorithm version (a vote or the `limits` query). |
+| 1191 | `ErrUnsupportedAlgorithmVersion` | The running code does not support an algorithm version: the limit rules do not support it (a vote or the `limits` query), or the code does not define its reward types (registering it, a vote or a claim under it, the `reward-type` and `reward-types` queries, and genesis import when it is active on a type's next date). |
 | 1192 | `ErrLimitUnavailable` | The limit rules failed, panicked or gave an answer the module cannot use: a vote or the `limits` query, or a claim that pays, whose schedule read (`ScheduledEmissionThrough`) failed. At finalization an unreadable schedule or limits blocks the date instead (`finalization_blocked`). |
 | 1193 | `ErrMintExceedsFinalized` | A claim would take `minted_total` past `finalized_total`. |
 | 1194 | `ErrMintExceedsSchedule` | A claim would take `minted_total` past the schedule's emission from the earliest type's first date through yesterday. |
@@ -2114,8 +2269,12 @@ python3 -I x/distro/merkle/testdata/crosscheck.py x/distro/merkle/testdata/vecto
 
 ### Hashing
 
-- Every field is 32 bytes. Integers are uint256, big-endian. IDs (the chain
-  ID, the type id, the reward type id) are `SHA-256` of the UTF-8 string.
+- Every field is 32 bytes. Integers are uint256, big-endian. The chain ID is
+  `SHA-256` of its UTF-8 string. A type id (distribution type or reward
+  type) of at most 32 bytes is its UTF-8 bytes, right-padded with zeros; a
+  longer one is `SHA-256` of the string (see
+  [Reward type ids in the leaves](#reward-type-ids-in-the-leaves)). Call this
+  `id(x)` below.
 - Each subtree is an RFC 6962 tree as CometBFT's `crypto/merkle` builds it:
   leaf hash `SHA-256(0x00 ‖ leaf)`, inner `SHA-256(0x01 ‖ left ‖ right)`,
   split at the largest power of two below n; an empty tree's root is
@@ -2136,11 +2295,11 @@ python3 -I x/distro/merkle/testdata/crosscheck.py x/distro/merkle/testdata/vecto
 |---|---|---|
 | 1 | leaf type | `uint256(1)`: byte 31 is 1, the rest zero |
 | 2 | chain id | `SHA-256("nodelabs")` on this chain |
-| 3 | distribution type | `SHA-256(type id)` |
+| 3 | distribution type | `id(type id)` |
 | 4 | day | Unix day number |
 | 5 | index | the leaf's position, 0 to R − 1 |
 | 6 | recipient | raw address bytes, left-padded with zeros |
-| 7 | reward type | `SHA-256(reward type id)` |
+| 7 | reward type | `id(reward type id)` |
 | 8 | amount | base units, below 2^256 |
 | 9 | attributes hash | see below |
 
@@ -2151,14 +2310,14 @@ python3 -I x/distro/merkle/testdata/crosscheck.py x/distro/merkle/testdata/vecto
 | 1 | 0 | leaf type | `uint256(2)` |
 | 2 | 32 | SDK Tree Format version | `uint256(tree_format_version)`: 1 |
 | 3 | 64 | chain id | `SHA-256(chain id)` |
-| 4 | 96 | distribution type | `SHA-256(type id)` |
+| 4 | 96 | distribution type | `id(type id)` |
 | 5 | 128 | day | Unix day number |
 | 6 | 160 | algorithm version | |
 | 7 | 192 | snapshot height | |
 | 8 | 224 | reward denom | UTF-8 bytes, right-padded with zeros (at most 32 bytes) |
 | 9 | 256 | reward count | R |
 | 10 | 288 | reward total | sum of all reward amounts |
-| 11 | 320 | reward-type totals hash | `SHA-256` over `(SHA-256(reward type id) ‖ uint256 amount)` pairs, sorted by the reward type id strings' UTF-8 bytes, unsigned, ascending (not by the hashed id); a reward type at most once; 32 zero bytes when there are none |
+| 11 | 320 | reward-type totals hash | `SHA-256` over `(id(reward type id) ‖ uint256 amount)` pairs, sorted by the reward type id strings' UTF-8 bytes, unsigned, ascending (not by the hashed id); a reward type at most once; 32 zero bytes when there are none |
 | 12 | 352 | summary leaf count | the summary subtree's leaves, this leaf included: at least 1 |
 
 A vote may list its reward-type totals in any order; the chain sorts them
@@ -2226,7 +2385,10 @@ Send `attributes` either empty or with every field of the reward type, in the
 reward type's order, each in the canonical text above. The tree commits to
 one form: a leaf built with no attributes has a zero attributes hash and must
 be claimed with none; a leaf built with them must be claimed with the same
-values. Find the fields with `nodelabsd query distro reward-type <id>`.
+values. The fields are those of the algorithm version stored with the
+distribution's summary (`algorithm_version` in `nodelabsd query distro
+distribution`). Find them with `nodelabsd query distro reward-type <version>
+<id>`.
 
 ### ClaimStatus
 

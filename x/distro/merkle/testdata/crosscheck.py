@@ -72,8 +72,22 @@ def bytes32_word(raw):
 
 
 def id_word(s):
-    # Chain ID, distribution type ID and reward type ID: SHA-256 of UTF-8.
+    # The chain ID: SHA-256 of UTF-8. It has no length limit, so it is always
+    # hashed.
     return sha256(s.encode("utf-8"))
+
+
+def type_id_word(s):
+    # A distribution type ID or reward type ID (FB-4): up to 32 bytes, the
+    # UTF-8 string right-padded with zeros to 32; longer, SHA-256 of the UTF-8
+    # string, as the reward denomination's long case is (D-146). IDs never
+    # contain a zero byte, so the padding is never ambiguous.
+    raw = s.encode("utf-8")
+    if b"\x00" in raw:
+        raise ValueError("a type ID never contains a zero byte")
+    if len(raw) <= WORD:
+        return raw + b"\x00" * (WORD - len(raw))
+    return sha256(raw)
 
 
 def date_word(s):
@@ -102,6 +116,8 @@ def encode_field(kind, value):
         return bytes32_word(bytes.fromhex(value))
     if kind == "string_id":
         return id_word(value)
+    if kind == "type_id":
+        return type_id_word(value)
     if kind == "date":
         return date_word(value)
     if kind == "reward_denom":
@@ -131,11 +147,11 @@ def reward_leaf(inp, raw_recipient=False):
     fields = [
         leaf_type_word(LEAF_REWARD),
         id_word(inp["chain_id"]),
-        id_word(inp["distribution_type"]),
+        type_id_word(inp["distribution_type"]),
         uint256(inp["day"]),
         uint256(inp["index"]),
         recipient,
-        id_word(inp["reward_type"]),
+        type_id_word(inp["reward_type"]),
         uint256(int(inp["amount"], 10)),
         attributes_hash(inp.get("attributes") or []),
     ]
@@ -145,10 +161,11 @@ def reward_leaf(inp, raw_recipient=False):
 
 
 def totals_hash(totals):
-    """SHA-256 of one 64-byte pair per reward type, SHA-256(UTF-8 reward type
-    ID) || uint256 amount, concatenated in ascending byte order of the reward
-    type ID strings (their UTF-8 bytes); zeros when there are none; a
-    repeated reward type is rejected."""
+    """SHA-256 of one 64-byte pair per reward type, the reward type ID encoded
+    as in a leaf (type_id_word: plain up to 32 bytes, SHA-256 above, FB-4) ||
+    uint256 amount, concatenated in ascending byte order of the reward type ID
+    strings (their UTF-8 bytes); zeros when there are none; a repeated reward
+    type is rejected."""
     if not totals:
         return b"\x00" * WORD
     # Python compares bytes objects as unsigned bytes, a prefix first.
@@ -156,7 +173,7 @@ def totals_hash(totals):
     for a, b in zip(keyed, keyed[1:]):
         if a[0] == b[0]:
             raise Rejected("duplicate_reward_type")
-    return sha256(b"".join(sha256(raw) + uint256(amount) for raw, amount in keyed))
+    return sha256(b"".join(type_id_word(raw.decode("utf-8")) + uint256(amount) for raw, amount in keyed))
 
 
 def summary_leaf(inp):
@@ -170,7 +187,7 @@ def summary_leaf(inp):
         leaf_type_word(LEAF_SUMMARY),                         # 0
         uint256(inp["tree_format_version"]),                  # 32
         id_word(inp["chain_id"]),                             # 64
-        id_word(inp["distribution_type"]),                    # 96
+        type_id_word(inp["distribution_type"]),               # 96
         uint256(inp["day"]),                                  # 128
         uint256(inp["algorithm_version"]),                    # 160
         uint256(inp["snapshot_height"]),                      # 192

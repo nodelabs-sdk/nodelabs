@@ -287,37 +287,36 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 	}
 
 	for name, c := range map[string]struct {
-		mutate func(gs *types.GenesisState, ts []types.DistributionType) []types.DistributionType
+		mutate func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type
 		want   string
 	}{
-		"type at its last date missing it": {func(gs *types.GenesisState, ts []types.DistributionType) []types.DistributionType {
+		"type at its last date missing it": {func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
 			ts[0].EndDay = day(t, "2026-11-15")
 			without(gs, "network", "2026-11-15")
 			return ts
 		}, `distribution type "network" has 1 distributions; it needs one for each day from its start day 2026-11-14 to 2026-11-15`},
-		"last date before the newest distribution": {func(gs *types.GenesisState, ts []types.DistributionType) []types.DistributionType {
+		"last date before the newest distribution": {func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
 			ts[0].EndDay = day(t, "2026-11-14")
 			return ts
 		}, "before its newest distribution"},
-		"start day moved": {func(gs *types.GenesisState, ts []types.DistributionType) []types.DistributionType {
+		"start day moved": {func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
 			ts[0].StartDay = day(t, "2026-11-13")
 			gs.TypeStates[0].StartDay = day(t, "2026-11-13")
 			gs.TypeStates[0].LastFinalizedDay = day(t, "2026-11-12")
 			gs.TypeStates[0].VotesPrunedDay = day(t, "2026-11-12")
 			return ts
 		}, `distribution type "network" starts on 2026-11-13 in code, but its first distribution is for 2026-11-14`},
-		"type state's start day not the code's": {func(gs *types.GenesisState, ts []types.DistributionType) []types.DistributionType {
+		"type state's start day not the code's": {func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
 			ts[0].StartDay = day(t, "2026-11-13")
 			return ts
 		}, `type state for "network" has start_day 2026-11-14; the type starts on 2026-11-13 in code`},
-		"type with state missing from code": {func(gs *types.GenesisState, ts []types.DistributionType) []types.DistributionType {
+		"type with state missing from code": {func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
 			return ts[1:]
 		}, `type state for "network": the type is not defined in code`},
 	} {
 		gs := exportedAfterTwoDays(t)
 		ts := c.mutate(gs, lifecycleTypes(t, "2026-11-14"))
-		d, err := types.NewTypeDefinitions(ts)
-		require.NoError(t, err, name)
+		d := typeDefs(t, ts...)
 		require.ErrorContains(t, gs.ValidateWithTypes(d), c.want, name)
 	}
 
@@ -343,32 +342,31 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		require.NoError(t, gs.ValidateWithTypes(defs), name)
 	}
 
-	for name, mutate := range map[string]func(gs *types.GenesisState, ts []types.DistributionType) []types.DistributionType{
+	for name, mutate := range map[string]func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type{
 		// A type whose last date has passed stops on it.
-		"type stopped at its last date": func(gs *types.GenesisState, ts []types.DistributionType) []types.DistributionType {
+		"type stopped at its last date": func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
 			ts[0].EndDay = day(t, "2026-11-14")
 			without(gs, "network", "2026-11-15")
 			return ts
 		},
 		// A type whose start day has not been recorded has no dates, and
 		// needs no state record: InitGenesis creates it.
-		"type starting after the newest snapshot": func(gs *types.GenesisState, ts []types.DistributionType) []types.DistributionType {
-			return append(ts, types.DistributionType{Id: "later", StartDay: day(t, "2026-11-16")})
+		"type starting after the newest snapshot": func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
+			return append(ts, keepertest.Type{DistributionType: types.DistributionType{Id: "later", StartDay: day(t, "2026-11-16")}})
 		},
-		"type starting after the newest snapshot, with its state": func(gs *types.GenesisState, ts []types.DistributionType) []types.DistributionType {
+		"type starting after the newest snapshot, with its state": func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
 			gs.TypeStates = append(gs.TypeStates, types.DistributionTypeState{DistributionType: "later", StartDay: day(t, "2026-11-16"), LastFinalizedDay: day(t, "2026-11-15"), VotesPrunedDay: day(t, "2026-11-15")})
-			return append(ts, types.DistributionType{Id: "later", StartDay: day(t, "2026-11-16")})
+			return append(ts, keepertest.Type{DistributionType: types.DistributionType{Id: "later", StartDay: day(t, "2026-11-16")}})
 		},
 		// A type new in code whose start day has a snapshot: the next block
 		// creates its dates.
-		"new type starting on a recorded date": func(gs *types.GenesisState, ts []types.DistributionType) []types.DistributionType {
-			return append(ts, types.DistributionType{Id: "later", StartDay: day(t, "2026-11-15")})
+		"new type starting on a recorded date": func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
+			return append(ts, keepertest.Type{DistributionType: types.DistributionType{Id: "later", StartDay: day(t, "2026-11-15")}})
 		},
 	} {
 		gs := exportedAfterTwoDays(t)
 		ts := mutate(gs, lifecycleTypes(t, "2026-11-14"))
-		d, err := types.NewTypeDefinitions(ts)
-		require.NoError(t, err, name)
+		d := typeDefs(t, ts...)
 		require.NoError(t, gs.ValidateWithTypes(d), name)
 	}
 }

@@ -44,6 +44,9 @@ func DefaultConfig() Config {
 			MaxProofDepth:            32,
 			MaxClaimsPerMsg:          50,
 			MaxWalletsPerHoldMsg:     100,
+			// Reward type ids are limited to 32 bytes, so every leaf holds
+			// them as plain text (FB-4).
+			AllowLongRewardTypeIds: false,
 		},
 		Performance: PerformanceConfig{
 			MaxFinalizationsPerBlock: 10,
@@ -101,7 +104,10 @@ var configDurations = []configDuration{
 // and in range; each extension's minimum no more than its maximum; lockstep
 // false, since it is deferred (Q-4); supply.base set and at least 0, whether
 // or not supply.check is on. Every error wraps ErrInvalidConfig and names
-// the value.
+// the value. limits.allow_long_reward_type_ids may take either value on its
+// own; NewKeeper checks it against the network's reward types
+// (NewTypeDefinitions), which refuse a reward type id longer than 32 bytes
+// while it is false (FB-4).
 func (c Config) Validate() error {
 	switch {
 	case c.RewardDenom == "":
@@ -152,8 +158,10 @@ func checkDuration(name string, d, lo, hi time.Duration) error {
 }
 
 // Definitions is what a network's code gives the module through depinject:
-// its config and its distribution types.
+// its config, its distribution types, and the reward types each algorithm
+// version defines (FB-6).
 type Definitions struct {
 	Config            Config
 	DistributionTypes []DistributionType
+	AlgorithmVersions []AlgorithmVersionDefinition
 }

@@ -88,7 +88,9 @@ func versionAttributes(v types.AlgorithmVersion) []sdk.Attribute {
 // RegisterAlgorithmVersion records a version: greater than every registered
 // version (ErrAlgorithmVersionExists), with an effective date on or after
 // the date of the block and after the previous version's
-// (ErrInvalidEffectiveDay).
+// (ErrInvalidEffectiveDay), and defined in the running code
+// (ErrUnsupportedAlgorithmVersion, FB-6). Nothing about its reward types is
+// recorded: votes and claims under it read them from code.
 func (ms msgServer) RegisterAlgorithmVersion(ctx context.Context, msg *types.MsgRegisterAlgorithmVersion) (*types.MsgRegisterAlgorithmVersionResponse, error) {
 	if err := ms.requireAuthority(msg.Authority); err != nil {
 		return nil, err
@@ -114,6 +116,9 @@ func (ms msgServer) RegisterAlgorithmVersion(ctx context.Context, msg *types.Msg
 	if latest != nil && v.EffectiveDay <= latest.EffectiveDay {
 		return nil, types.ErrInvalidEffectiveDay.Wrapf("effective_day %s is not after version %d's, %s",
 			types.DateFromDay(v.EffectiveDay), latest.Version, types.DateFromDay(latest.EffectiveDay))
+	}
+	if !ms.k.defs.HasVersion(v.Version) {
+		return nil, types.ErrUnsupportedAlgorithmVersion.Wrapf("the running code does not define algorithm version %d's reward types", v.Version)
 	}
 	if err := ms.k.AlgorithmVersions.Set(ctx, v.Version, v); err != nil {
 		return nil, err

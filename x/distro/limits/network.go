@@ -12,45 +12,53 @@ import (
 )
 
 // CheckNetwork is the test helper of Technical reference 12: a network calls
-// it from its own tests with its coded distribution types, its limit rules
-// and, optionally, its genesis, so a mistake the module would refuse at
+// it from its own tests with its coded definitions (its config, its
+// distribution types and the reward types of each algorithm version it
+// defines), its limit rules and, optionally, its genesis, so a mistake the module would refuse at
 // start-up, or meet only on a later date, where it would fail votes and
 // hold back approval and finalization until an upgrade fixed the rules
 // (D-150), is caught before release. It reports every problem it finds,
 // not just the first:
 //
-//   - the types pass the module's own checks (types.NewTypeDefinitions);
+//   - the definitions pass the module's own checks (Config.Validate,
+//     types.NewTypeDefinitions);
 //   - the rules are valid, types sharing a base schedule can never
 //     together exceed it, and their precision covers every date they give
 //     an amount for (Rules.Validate, CheckShares, ValidatePrecision);
 //   - every type has rules that apply from its start_day, and every type the
 //     rules name is a type in code, since a rule for no type is never used;
-//   - every reward-type limit of every rule a type uses names only that
-//     type's own reward types, as the start-up check requires on the start
-//     date, here for every rule, not only the first.
+//   - every reward-type limit of every rule a type uses names only reward
+//     types some algorithm version in code gives that type (FB-6).
 //
 // With a genesis (gs not nil) it also checks, as InitGenesis and the
 // start-up checks would:
 //
 //   - gs is valid for the types (GenesisState.ValidateWithTypes);
 //   - the rules are written for gs's base_decimals;
-//   - the first algorithm version takes effect by every type's start_day;
+//   - the first algorithm version takes effect by every type's start_day,
+//     and the code defines every algorithm version gs registers, so none
+//     would fail the votes and claims under it (FB-6);
 //   - the rules give a valid allocation and reward-type limits for each
 //     type on its start_day and on each later day a rule, a version or a
 //     precision step takes effect, up to the type's end_day if it has one,
 //     for the version in effect that day, as the module reads them at each
-//     check (D-148);
+//     check (D-148), with each reward-type limit naming only reward types
+//     that version gives the type;
 //   - on each of those days, the allocations of the types with a
 //     distribution that day together are within the day's scheduled
 //     emission, the check the module makes at each finalization (D-165).
 //
 // It reads no state; a chain's own state can hold more than its genesis
 // (later versions, distributions), which the module checks at start-up.
-func CheckNetwork(distTypes []types.DistributionType, rules Rules, gs *types.GenesisState) error {
+func CheckNetwork(network types.Definitions, rules Rules, gs *types.GenesisState) error {
 	var errs []error
-	defs, err := types.NewTypeDefinitions(distTypes)
+	distTypes := network.DistributionTypes
+	if err := network.Config.Validate(); err != nil {
+		errs = append(errs, fmt.Errorf("config: %w", err))
+	}
+	defs, err := types.NewTypeDefinitions(distTypes, network.AlgorithmVersions, network.Config.Limits.AllowLongRewardTypeIds)
 	if err != nil {
-		errs = append(errs, fmt.Errorf("distribution types: %w", err))
+		errs = append(errs, fmt.Errorf("type definitions: %w", err))
 	}
 	if err := rules.Validate(); err != nil {
 		errs = append(errs, fmt.Errorf("limit rules: %w", err))
@@ -58,7 +66,7 @@ func CheckNetwork(distTypes []types.DistributionType, rules Rules, gs *types.Gen
 	defined := make(map[string]bool, len(distTypes))
 	for _, t := range distTypes {
 		defined[t.Id] = true
-		errs = append(errs, checkTypeRules(t, rules.Types[t.Id])...)
+		errs = append(errs, checkTypeRules(t, network.AlgorithmVersions, rules.Types[t.Id])...)
 	}
 	ruleTypes := make([]string, 0, len(rules.Types))
 	for id := range rules.Types {
@@ -77,15 +85,24 @@ func CheckNetwork(distTypes []types.DistributionType, rules Rules, gs *types.Gen
 }
 
 // checkTypeRules checks one type's rules against the type: they apply from
-// its start_day, and each limit of each rule it uses names only its reward
-// types.
-func checkTypeRules(t types.DistributionType, rs []Rule) []error {
+// its start_day, and each limit of each rule it uses names only reward
+// types some algorithm version in versions gives it. Which version a rule
+// is used with depends on the registered versions' dates, which only a
+// genesis gives (checkNetworkGenesis).
+func checkTypeRules(t types.DistributionType, versions []types.AlgorithmVersionDefinition, rs []Rule) []error {
 	if _, ok := RuleForDay(rs, t.StartDay); !ok {
 		return []error{fmt.Errorf("distribution type %q: no limit rule applies on its start_day %s", t.Id, types.DateFromDay(t.StartDay))}
 	}
-	own := make(map[string]bool, len(t.RewardTypes))
-	for _, rt := range t.RewardTypes {
-		own[rt.Id] = true
+	own := map[string]bool{}
+	for _, v := range versions {
+		for _, g := range v.DistributionTypes {
+			if g.DistributionType != t.Id {
+				continue
+			}
+			for _, rt := range g.RewardTypes {
+				own[rt.Id] = true
+			}
+		}
 	}
 	var errs []error
 	for i, r := range rs {
@@ -98,7 +115,7 @@ func checkTypeRules(t types.DistributionType, rs []Rule) []error {
 		for _, l := range r.RewardTypeLimits {
 			for _, id := range l.RewardTypes {
 				if !own[id] {
-					errs = append(errs, fmt.Errorf("distribution type %q: the rule from %s has reward-type limit %q naming %q, which is not one of its reward types",
+					errs = append(errs, fmt.Errorf("distribution type %q: the rule from %s has reward-type limit %q naming %q, which no algorithm version in code gives it",
 						t.Id, types.DateFromDay(r.FromDay), l.ID, id))
 				}
 			}
@@ -126,6 +143,13 @@ func checkNetworkGenesis(distTypes []types.DistributionType, defs types.TypeDefi
 	if err := types.CheckVersionsCoverTypes(vs, distTypes); err != nil {
 		errs = append(errs, err)
 	}
+	if defsOK {
+		for _, v := range vs {
+			if !defs.HasVersion(v.Version) {
+				errs = append(errs, fmt.Errorf("genesis registers algorithm version %d, which the code does not define: votes and claims under it would fail (FB-6)", v.Version))
+			}
+		}
+	}
 	allDays := map[uint32]bool{}
 	for _, t := range distTypes {
 		rs := rules.Types[t.Id]
@@ -134,7 +158,8 @@ func checkNetworkGenesis(distTypes []types.DistributionType, defs types.TypeDefi
 		}
 		for _, d := range checkDays(t, rs, vs, rules.Precision) {
 			allDays[d] = true
-			if _, ok := versionOn(vs, d); !ok {
+			v, ok := versionOn(vs, d)
+			if !ok {
 				continue // reported by CheckVersionsCoverTypes
 			}
 			p, ok := PrecisionOn(rules.Precision, d)
@@ -143,6 +168,9 @@ func checkNetworkGenesis(distTypes []types.DistributionType, defs types.TypeDefi
 			}
 			if err := checkAllocationOn(t.Id, rs, d, es.BaseDecimals, p); err != nil {
 				errs = append(errs, err)
+			}
+			if defsOK && defs.HasVersion(v.Version) {
+				errs = append(errs, checkLimitNamesOn(defs, t.Id, rs, d, v.Version)...)
 			}
 		}
 	}
@@ -251,4 +279,25 @@ func checkAllocationOn(id string, rs []Rule, day, baseDecimals, precision uint32
 		}
 	}
 	return nil
+}
+
+// checkLimitNamesOn checks that the reward-type limits of the rule a type
+// uses on day name only reward types that version, the one in effect that
+// day, gives the type, as the module checks them when it reads the limits
+// (FB-6).
+func checkLimitNamesOn(defs types.TypeDefinitions, id string, rs []Rule, day, version uint32) []error {
+	r, ok := RuleForDay(rs, day)
+	if !ok {
+		return nil // reported by checkAllocationOn
+	}
+	var errs []error
+	for _, l := range r.RewardTypeLimits {
+		for _, rt := range l.RewardTypes {
+			if _, ok := defs.RewardTypeOf(version, id, rt); !ok {
+				errs = append(errs, fmt.Errorf("distribution type %q on %s: reward-type limit %q names %q, which algorithm version %d does not give it",
+					id, types.DateFromDay(day), l.ID, rt, version))
+			}
+		}
+	}
+	return errs
 }

@@ -63,7 +63,7 @@ func ChunkSetBits(bits []byte) uint64 {
 // amount from 0 to 2^256 - 1, at most MaxAttributeFields attributes and at
 // most MaxProofDepthBound aunts of 32 bytes (ErrInvalidProof). The handler
 // checks the rest, against the coded configuration and type definitions
-// (CheckClaimItem), and again everything here.
+// (CheckClaimItem, ClaimLeaf.Build), and again everything here.
 func (m *MsgClaim) ValidateBasic() error {
 	if err := ValidateAddress("claimer", m.Claimer); err != nil {
 		return err
@@ -115,29 +115,29 @@ func (it *ClaimItem) validateShape(i int, maxProof uint32) (uint32, error) {
 	return day, nil
 }
 
-// ClaimLeaf is one claim item after its stateless checks: its day, its
-// recipient's bytes, its reward type, and its leaf with every field but
-// none of the proof checked.
+// ClaimLeaf is one claim item after its checks: its day, its recipient's
+// bytes and its proof's aunts after the stateless checks (CheckClaimItem),
+// then its reward type as its distribution's algorithm version defines it
+// and its leaf with every field but none of the proof checked (Build).
 type ClaimLeaf struct {
 	Day        uint32
 	Recipient  sdk.AccAddress
 	RewardType RewardType
 	Leaf       merkle.RewardLeaf
 	Aunts      []merkle.Word
-	// AttributeWords are the attribute values as leaf words, in registered
-	// order; nil for a leaf without attributes.
+	// AttributeWords are the attribute values as leaf words, in the order
+	// of the version's attribute fields; nil for a leaf without attributes.
 	AttributeWords []merkle.Word
 }
 
 // CheckClaimItem makes an item's stateless checks (Technical reference 7.8,
-// step 1) against the coded configuration and the type definitions: its
-// shape, with at most maxProof aunts (ErrInvalidProof); its reward type
-// defined for its distribution type and usable on its date
-// (ErrUnknownRewardType); and its attributes, empty or one per registered
-// field in registered order, each in its canonical form
-// (ErrInvalidAttributes). It builds the item's reward leaf for chainID. It
-// reads no state.
-func CheckClaimItem(i int, it *ClaimItem, defs TypeDefinitions, maxProof uint32, chainID string) (ClaimLeaf, error) {
+// step 1) against the coded configuration and the distribution types: its
+// shape, with at most maxProof aunts (ErrInvalidProof), its distribution
+// type defined (ErrUnknownDistributionType) and its recipient. It reads no
+// state. Its reward type and attributes depend on the algorithm version
+// stored with its distribution's approved summary (FB-6), so they are
+// checked once the distribution is read (Build).
+func CheckClaimItem(i int, it *ClaimItem, defs TypeDefinitions, maxProof uint32) (ClaimLeaf, error) {
 	var c ClaimLeaf
 	day, err := it.validateShape(i, maxProof)
 	if err != nil {
@@ -147,47 +147,68 @@ func CheckClaimItem(i int, it *ClaimItem, defs TypeDefinitions, maxProof uint32,
 	if !defs.Has(it.DistributionType) {
 		return c, ErrUnknownDistributionType.Wrapf("item %d: %q", i, it.DistributionType)
 	}
-	if !defs.RewardTypeUsable(it.DistributionType, it.RewardType, day) {
-		return c, ErrUnknownRewardType.Wrapf("item %d: reward type %q is not one of %q's on %s", i, it.RewardType, it.DistributionType, it.Day)
-	}
-	rt, _, _ := defs.RewardType(it.RewardType)
-	c.RewardType = rt
-	if len(it.Attributes) != 0 {
-		if len(it.Attributes) != len(rt.AttributeFields) {
-			return c, ErrInvalidAttributes.Wrapf("item %d: %d attributes, reward type %q has %d fields", i, len(it.Attributes), rt.Id, len(rt.AttributeFields))
-		}
-		c.AttributeWords = make([]merkle.Word, len(it.Attributes))
-		for j, f := range rt.AttributeFields {
-			w, err := EncodeAttribute(f.Kind, it.Attributes[j])
-			if err != nil {
-				return c, ErrInvalidAttributes.Wrapf("item %d: attribute %q: %s", i, f.Name, err)
-			}
-			c.AttributeWords[j] = w
-		}
-	}
 	c.Recipient, err = sdk.AccAddressFromBech32(it.Recipient)
 	if err != nil {
 		return c, ErrInvalidAddress.Wrapf("item %d: recipient: %s", i, err)
 	}
-	recipient, err := merkle.AddressWord(c.Recipient)
-	if err != nil {
+	if _, err := merkle.AddressWord(c.Recipient); err != nil {
 		return c, ErrInvalidAddress.Wrapf("item %d: recipient: %s", i, err)
 	}
 	c.Aunts = make([]merkle.Word, len(it.Proof))
 	for j, a := range it.Proof {
 		copy(c.Aunts[j][:], a)
 	}
+	return c, nil
+}
+
+// Build makes the item's checks against algorithm version version, the one
+// stored with its distribution's approved summary, never the version active
+// for the date now (FB-6): its reward type is in the version's list for its
+// distribution type (ErrUnknownRewardType), and its attributes are empty or
+// one per field of the version's reward type, in the version's field
+// order, each in its canonical form (ErrInvalidAttributes). It then builds
+// the item's reward leaf for chainID, with the attributes hash in the
+// version's field order. c must have passed CheckClaimItem. It reads no
+// state; whether the code defines the version is the caller's check
+// (ErrUnsupportedAlgorithmVersion), and a version it does not define lists
+// no reward type.
+func (c *ClaimLeaf) Build(i int, it *ClaimItem, defs TypeDefinitions, version uint32, chainID string) error {
+	rt, ok := defs.RewardTypeOf(version, it.DistributionType, it.RewardType)
+	if !ok {
+		return ErrUnknownRewardType.Wrapf("item %d: reward type %q is not one of %q's in algorithm version %d, the version of %s's approved summary",
+			i, it.RewardType, it.DistributionType, version, it.Day)
+	}
+	c.RewardType = rt
+	c.AttributeWords = nil
+	if len(it.Attributes) != 0 {
+		if len(it.Attributes) != len(rt.AttributeFields) {
+			return ErrInvalidAttributes.Wrapf("item %d: %d attributes, reward type %q has %d fields in algorithm version %d",
+				i, len(it.Attributes), rt.Id, len(rt.AttributeFields), version)
+		}
+		c.AttributeWords = make([]merkle.Word, len(it.Attributes))
+		for j, f := range rt.AttributeFields {
+			w, err := EncodeAttribute(f.Kind, it.Attributes[j])
+			if err != nil {
+				return ErrInvalidAttributes.Wrapf("item %d: attribute %q: %s", i, f.Name, err)
+			}
+			c.AttributeWords[j] = w
+		}
+	}
+	recipient, err := merkle.AddressWord(c.Recipient)
+	if err != nil {
+		return ErrInvalidAddress.Wrapf("item %d: recipient: %s", i, err)
+	}
 	c.Leaf = merkle.RewardLeaf{
-		ChainIDHash:        HashID(chainID),
-		DistributionTypeID: HashID(it.DistributionType),
-		Day:                uint64(day),
+		ChainIDHash:        ChainIDHash(chainID),
+		DistributionTypeID: merkle.TypeIDWord(it.DistributionType),
+		Day:                uint64(c.Day),
 		Index:              it.Index,
 		Recipient:          recipient,
-		RewardTypeID:       HashID(it.RewardType),
+		RewardTypeID:       merkle.TypeIDWord(it.RewardType),
 		Amount:             it.Amount.BigInt(),
 		AttributesHash:     merkle.AttributesHash(c.AttributeWords),
 	}
-	return c, nil
+	return nil
 }
 
 // EncodeAttribute encodes an attribute value as its leaf word (Tree format

@@ -21,16 +21,13 @@ import (
 //   - the rules that need state (types.CheckTypesAgainstState): every type
 //     with state is in code, and a type with distributions keeps its first
 //     date and has no last date before its newest distribution;
-//   - every reward type a stored summary names is usable on that summary's
-//     date under the code's definitions (checkStoredRewardTypes,
-//     types.CheckStoredRewardType). This is the predicate genesis validation
-//     applies to the voted roots, so a state that passes these checks also
-//     passes genesis validation as far as the code's types are concerned,
-//     and a chain that starts can export and import;
 //   - the limit rules are written for the stored base_decimals
 //     (checkRuleDecimals), and give usable limits for each type on its first
 //     date not yet finalized (checkLimitCoverage); at a restart a failure
 //     is logged, not returned;
+//   - the code defines the algorithm version active on each type's first
+//     date not yet finalized (checkVersionCoverage, FB-6); at a restart a
+//     failure is logged, not returned, as for the limit rules;
 //   - the fee-exemption checker the app gave the keeper lists every
 //     required message, the vote, as fee-exempt (checkFeeExemptGate, D-19;
 //     it does not prove the app's ante chain uses that gate).
@@ -39,7 +36,12 @@ import (
 // stored summary whose version this code does not support, or a date whose
 // version under the network's code it does not support, never stops a
 // node. Votes and claims that need such a version fail with
-// ErrUnsupportedFormatVersion until an upgrade adds it.
+// ErrUnsupportedFormatVersion until an upgrade adds it. Nor is any reward
+// type a stored summary names checked against the code (FB-6): a summary
+// whose algorithm version the code no longer defines fails the claims on
+// its distribution with ErrUnsupportedAlgorithmVersion, and one whose
+// reward type the version no longer lists fails them with
+// ErrUnknownRewardType, until an upgrade restores the definitions.
 //
 // It only reads, and what it reads is the code and the state at the start
 // of the block, never the block's header, so every execution of the same
@@ -75,10 +77,68 @@ func (k Keeper) runStartupChecks(ctx context.Context, atGenesis bool) error {
 	if err := types.CheckTypesAgainstState(k.defs, stateTypes, ranges); err != nil {
 		return err
 	}
-	if err := k.checkStoredRewardTypes(ctx); err != nil {
+	if err := k.checkLimitRules(ctx, atGenesis); err != nil {
 		return err
 	}
-	return k.checkLimitRules(ctx, atGenesis)
+	return k.checkVersionCoverage(ctx, atGenesis)
+}
+
+// checkVersionCoverage checks that the running code defines the reward
+// types of the algorithm version active on each type's first date not yet
+// finalized (firstOpenDay), the next date to be voted (FB-6). A type whose
+// last date in code is before that date, or whose date no version covers
+// yet, is skipped. A failure is treated as checkLimitRules treats one: at
+// genesis import it refuses with ErrUnsupportedAlgorithmVersion; at the
+// first block after a process start it is only logged, once, at error
+// level, naming the type, the date and the version, and nothing is written
+// or emitted. What it means for the chain is what the design says of a
+// version dropped from code: votes and claims under it fail, and nothing
+// else does. The design asks for no such check; this rule is ours, in the
+// spirit of the limit rules' coverage check. A failed store read is
+// returned either way.
+func (k Keeper) checkVersionCoverage(ctx context.Context, atGenesis bool) error {
+	for _, t := range k.defs.List() {
+		day, open, err := k.firstOpenDay(ctx, t)
+		if err != nil {
+			return err
+		}
+		if !open {
+			continue
+		}
+		v, found, err := k.activeAlgorithmVersion(ctx, day)
+		if err != nil {
+			return err
+		}
+		if !found || k.defs.HasVersion(v.Version) {
+			continue
+		}
+		if atGenesis {
+			return types.ErrUnsupportedAlgorithmVersion.Wrapf("the running code does not define algorithm version %d, active for distribution type %q on its first date not yet finalized, %s",
+				v.Version, t.Id, types.DateFromDay(day))
+		}
+		k.logger.Error("the running code does not define the algorithm version active for a distribution type's next date: votes and claims under it fail until an upgrade defines it",
+			"distribution_type", t.Id, "day", types.DateFromDay(day), "algorithm_version", v.Version)
+	}
+	return nil
+}
+
+// firstOpenDay returns a type's first date not yet finalized: the day
+// after its last_finalized_day, or its first date in code when it has no
+// state record yet. open is false when its last date in code is before that
+// date, so it has no date left to vote. err is a failed store read only.
+func (k Keeper) firstOpenDay(ctx context.Context, t types.DistributionType) (day uint32, open bool, err error) {
+	day = t.StartDay
+	s, err := k.DistributionTypeStates.Get(ctx, t.Id)
+	switch {
+	case err == nil:
+		day = s.LastFinalizedDay + 1
+	case !errors.Is(err, collections.ErrNotFound):
+		return day, false, err
+	}
+	if t.EndDay != 0 && day > t.EndDay {
+		return day, false, nil
+	}
+	return day, true, nil
 }
 
 // checkLimitRules checks the network's limit rules: their decimals
@@ -124,33 +184,6 @@ func (k Keeper) checkLimitRules(ctx context.Context, atGenesis bool) error {
 			"distribution_type", t.Id, "day", types.DateFromDay(day), "reason", le.Reason, "detail", le.Detail)
 	}
 	return nil
-}
-
-// checkStoredRewardTypes applies types.CheckStoredRewardType to every reward
-// type a stored summary names. The stored summaries are the voted roots':
-// every root voted for in every round, which are never pruned. A
-// distribution's own summary is its approved root's, copied at approval
-// (genesis validation and the invariants require the two to be equal), so
-// the voted roots cover it. Nothing else stored names a reward type that
-// genesis validation compares with the code: a distribution's reward-type
-// limits are checked only for their form.
-//
-// It is one pass over the voted roots in key order, so an error names the
-// earliest date that breaks the rule. Each record is decoded whole, as every
-// other read of it is. The type and date come from the key, which is what
-// the walk is ordered by; the invariants require a record's own fields to
-// match it. It runs once per process start and at InitGenesis, with no gas
-// limit, and only reads; its cost grows with the number of voted roots, a
-// few per date and type (TestStartupRewardTypeWalkCost measures it).
-func (k Keeper) checkStoredRewardTypes(ctx context.Context) error {
-	return k.VotedRoots.Walk(ctx, nil, func(key collections.Quad[string, uint32, uint32, []byte], r types.VotedRoot) (bool, error) {
-		for _, t := range r.Summary.RewardTypeTotals {
-			if err := types.CheckStoredRewardType(k.defs, key.K1(), key.K2(), t.RewardType); err != nil {
-				return true, err
-			}
-		}
-		return false, nil
-	})
 }
 
 // checkFeeExemptGate requires the object the app gave with
@@ -251,19 +284,13 @@ func (k Keeper) edgeDistributionDay(ctx context.Context, typeID string, descendi
 // panic included, is rules that cannot work, returned as the date and its
 // *types.LimitError for checkLimitRules to refuse or log. readLimits checks
 // the answer: the decimals, the allocation, the reward-type limits' form,
-// and that every reward type a limit names is one of the type's own in code.
+// and that every reward type a limit names is one the version gives the
+// type, when the code defines the version (FB-6).
 // err is a failed store read only.
 func (k Keeper) checkLimitCoverage(ctx context.Context, t types.DistributionType) (day uint32, fault *types.LimitError, err error) {
-	day = t.StartDay
-	s, err := k.DistributionTypeStates.Get(ctx, t.Id)
-	switch {
-	case err == nil:
-		day = s.LastFinalizedDay + 1
-	case !errors.Is(err, collections.ErrNotFound):
+	day, open, err := k.firstOpenDay(ctx, t)
+	if err != nil || !open {
 		return day, nil, err
-	}
-	if t.EndDay != 0 && day > t.EndDay {
-		return day, nil, nil
 	}
 	_, found, err := k.activeAlgorithmVersion(ctx, day)
 	if err != nil || !found {

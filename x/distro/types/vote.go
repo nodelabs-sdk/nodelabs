@@ -200,9 +200,10 @@ func (m *MsgVote) CheckLimits(l LimitsConfig) error {
 // ValidateBasic runs Validate.
 func (m *MsgVote) ValidateBasic() error { return m.Validate() }
 
-// HashID returns SHA-256 of a UTF-8 id: a chain ID, a distribution type ID or
-// a reward type ID as a leaf field (Tree Format section 3).
-func HashID(id string) merkle.Word { return sha256.Sum256([]byte(id)) }
+// ChainIDHash returns SHA-256 of a UTF-8 chain ID, the chain ID's leaf field
+// (Tree Format section 3). A distribution or reward type ID is encoded by
+// merkle.TypeIDWord instead: plain text up to 32 bytes (FB-4).
+func ChainIDHash(chainID string) merkle.Word { return sha256.Sum256([]byte(chainID)) }
 
 // SummaryLeaf rebuilds the distribution summary leaf the vote commits to:
 // the chain ID, the vote's type and day, and its summary, built in the
@@ -226,8 +227,8 @@ func (m *MsgVote) SummaryLeaf(chainID string, day uint32) (merkle.SummaryLeaf, e
 	}
 	return merkle.SummaryLeaf{
 		TreeFormatVersion:    m.Summary.TreeFormatVersion,
-		ChainIDHash:          HashID(chainID),
-		DistributionTypeID:   HashID(m.DistributionType),
+		ChainIDHash:          ChainIDHash(chainID),
+		DistributionTypeID:   merkle.TypeIDWord(m.DistributionType),
 		Day:                  uint64(day),
 		AlgorithmVersion:     uint64(m.Summary.AlgorithmVersion),
 		SnapshotHeight:       uint64(m.Summary.SnapshotHeight),
@@ -282,7 +283,9 @@ func VersionActiveFor(v AlgorithmVersion, next *AlgorithmVersion, day uint32) bo
 // type, the one rule for the vote handler and for genesis validation: the
 // reward-type totals add up to the total (ErrSummaryTotalsMismatch), and
 // every reward type is one the distribution type can use, as usable says
-// (ErrUnknownRewardType). The limits are a separate check
+// (ErrUnknownRewardType): for a vote, one the summary's algorithm version
+// lists for the type in the running code (FB-6); in genesis, one whose id
+// starts with the type's. The limits are a separate check
 // (CheckWithinLimits), against what the network's code gives now.
 func CheckSummaryAmounts(distributionType string, total math.Int, totals []RewardTypeAmount,
 	usable func(rewardType string) (bool, error),
@@ -296,7 +299,7 @@ func CheckSummaryAmounts(distributionType string, total math.Int, totals []Rewar
 			return err
 		}
 		if !ok {
-			return ErrUnknownRewardType.Wrapf("reward type %q is not one of %q's reward types for this date", t.RewardType, distributionType)
+			return ErrUnknownRewardType.Wrapf("reward type %q is not one of %q's reward types", t.RewardType, distributionType)
 		}
 	}
 	return nil

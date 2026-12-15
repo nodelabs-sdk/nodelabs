@@ -41,8 +41,10 @@ import (
 // (emission settings, module totals, the module account, the supply when
 // supply.check is on) and the schedule's answers (at most three), so at
 // most 4 × items + 4 reads and 2 × items + 3 writes. No algorithm version
-// is read: a claim builds its leaves in the tree format version stored with
-// the approved summary (D-173).
+// record is read: a claim builds its leaves in the tree format version
+// stored with the approved summary (D-173), with the reward type
+// definitions of the algorithm version stored with it (FB-6), which the
+// running code holds.
 //
 // A claim is idempotent (D-162): an item whose bit is already set is
 // checked like any other, its proof and claim rule included, and then
@@ -85,10 +87,9 @@ type claimDistGroup struct {
 //
 //  1. each item on its own, reading nothing (CheckClaimItem): 1 to
 //     limits.max_claims_per_msg items (ErrTooManyClaims), field shapes,
-//     reward type defined and usable for the date (ErrUnknownRewardType),
-//     attributes empty or complete and canonical (ErrInvalidAttributes),
-//     proof at most limits.max_proof_depth aunts (ErrInvalidProof); and no
-//     two items for the same leaf (ErrDuplicateClaim);
+//     distribution type defined (ErrUnknownDistributionType), proof at
+//     most limits.max_proof_depth aunts (ErrInvalidProof); and no two items
+//     for the same leaf (ErrDuplicateClaim);
 //  2. once per distribution (claimDistribution): it exists, is FINALIZED
 //     (CLOSED: ErrDistributionClosed; earlier: ErrDistributionNotFinalized)
 //     and not paused (ErrDistributionPaused); it and its current round
@@ -98,9 +99,15 @@ type claimDistGroup struct {
 //     stored with its approved summary is one this code supports
 //     (ErrUnsupportedFormatVersion, D-151, D-173), so no leaf is built for
 //     a format it does not know, and never the network's current answer
-//     for the date, which an upgrade may have changed; every index is
-//     below R
-//     (ErrIndexOutOfRange);
+//     for the date, which an upgrade may have changed; the running code
+//     defines the algorithm version stored with its approved summary
+//     (ErrUnsupportedAlgorithmVersion, FB-6), never the version active for
+//     the date now; every index is below R (ErrIndexOutOfRange); and each
+//     item against that version (ClaimLeaf.Build): its reward type in the
+//     version's list for the type (ErrUnknownRewardType), its attributes
+//     empty or one per field of the version's reward type, in the
+//     version's order, each canonical (ErrInvalidAttributes), and its leaf
+//     built with the attributes hash in that order;
 //  3. once per recipient: not on a wallet hold (recipientOnHold,
 //     ErrWalletOnHold), and one the bank sends to;
 //  4. once per claim chunk: its key fields match (ErrRecordMismatch); an
@@ -112,7 +119,9 @@ type claimDistGroup struct {
 //     summary.reward_total (ErrClaimExceedsTotal). After finalization the
 //     approved total is the only limit: the limit rules are not asked
 //     (D-148), so a later change to them never stops a claim;
-//  7. each item's claim rule (claimRuleMet, ErrClaimRuleNotMet);
+//  7. each item's claim rule, as the version stored with its
+//     distribution's approved summary defines it (claimRuleMet,
+//     ErrClaimRuleNotMet);
 //  8. once per message, when it pays anything: the minted total stays
 //     within the finalized total and the schedule, and the supply within
 //     supply.base and the schedule when supply.check is on
@@ -157,7 +166,7 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 	seen := make(map[leafKey]int, len(msg.Items))
 	for i := range msg.Items {
 		it := &msg.Items[i]
-		leaf, err := types.CheckClaimItem(i, it, k.defs, limits.MaxProofDepth, sdkCtx.ChainID())
+		leaf, err := types.CheckClaimItem(i, it, k.defs, limits.MaxProofDepth)
 		if err != nil {
 			return nil, err
 		}
@@ -468,7 +477,8 @@ func dateOrNone(day int64) string {
 
 // claimDistribution makes a distribution group's checks (step 2), reading
 // the distribution, its current round record and its type's state the
-// first time the type is seen (states).
+// first time the type is seen (states), and builds each entry's leaf under
+// the algorithm version stored with the approved summary.
 func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, states map[string]*types.DistributionTypeState) error {
 	typ, day := g.key.K1(), g.key.K2()
 	where := claimWhere(g.key)
@@ -516,10 +526,22 @@ func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, states
 	if v := d.Summary.TreeFormatVersion; !merkle.IsSupportedFormat(v) {
 		return types.ErrUnsupportedFormatVersion.Wrapf("%s: its approved summary's tree format version %d is not supported by the running code", where, v)
 	}
+	// The definitions are those of the version stored with the approved
+	// summary, never of the version active for the date now (FB-6).
+	version := d.Summary.AlgorithmVersion
+	if !k.defs.HasVersion(version) {
+		return types.ErrUnsupportedAlgorithmVersion.Wrapf("%s: the running code does not define algorithm version %d, its approved summary's", where, version)
+	}
 	r := d.Summary.RewardCount
 	for _, e := range g.entries {
 		if e.item.Index >= r {
 			return types.ErrIndexOutOfRange.Wrapf("item %d: index %d, %s has %d reward leaves", e.pos, e.item.Index, where, r)
+		}
+	}
+	chainID := sdk.UnwrapSDKContext(ctx).ChainID()
+	for _, e := range g.entries {
+		if err := e.leaf.Build(e.pos, e.item, k.defs, version, chainID); err != nil {
+			return err
 		}
 	}
 	g.d = d

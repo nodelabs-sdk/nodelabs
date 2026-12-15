@@ -483,9 +483,10 @@ func NewApp(
 	// and votes, and is built before the fee-exemption gate, which takes it
 	// as the admission check of its zero-fee votes. Its module
 	// account (Minter, Burner) is declared in moduleAccountPermissions. It
-	// takes this app's coded config and distribution types (DistroConfig,
-	// DistroTypes), which NewKeeper checks, refusing to build the app if
-	// either is invalid, and its emission limits, DistroLimitRules, validated
+	// takes this app's coded config, distribution types and the reward types
+	// of each algorithm version (DistroConfig, DistroTypes,
+	// DistroAlgorithmVersions), which NewKeeper checks, refusing to build
+	// the app if any is invalid, and its emission limits, DistroLimitRules, validated
 	// here in full: the module asks the rules only for the dates it checks,
 	// so an invalid later rule would otherwise be found when its first date
 	// is voted on, and hold back votes, approval and finalization of that
@@ -500,6 +501,7 @@ func NewApp(
 		authAddr,
 		distroConfig(),
 		distroTypes(),
+		distroAlgorithmVersions(),
 		DistroLimitRules,
 		// Each date's SDK Tree Format version (D-173): version 1 for every
 		// date. NewKeeper validates it.

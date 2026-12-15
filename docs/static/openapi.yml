@@ -6095,6 +6095,80 @@ paths:
           format: int64
       tags:
         - Query
+  /nodelabs/distro/algorithm_versions_in_use:
+    get:
+      summary: |-
+        AlgorithmVersionsInUse queries the algorithm versions used by
+        distributions that are not closed, and whether the running code defines
+        each, so a release can be checked before it drops one (FB-6).
+      operationId: Query_AlgorithmVersionsInUse
+      responses:
+        '200':
+          description: A successful response.
+          schema:
+            type: object
+            properties:
+              versions:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    algorithm_version:
+                      type: integer
+                      format: int64
+                      description: algorithm_version is the version number.
+                    defined:
+                      type: boolean
+                      description: >-
+                        defined is whether the running code defines the
+                        version's reward types.
+
+                        While it is false, votes and claims under it fail with
+
+                        ErrUnsupportedAlgorithmVersion (FB-6).
+                  description: >-
+                    AlgorithmVersionInUse is one algorithm version used by
+                    distributions that
+
+                    are not closed.
+                description: >-
+                  versions are the versions in use, each once, in ascending
+                  order. A
+
+                  distribution that is not closed counts under the algorithm
+                  version
+
+                  stored with its approved summary, or, while it has none, under
+                  the
+
+                  version active for its date, if one is.
+            description: |-
+              QueryAlgorithmVersionsInUseResponse is the response type for
+              Query/AlgorithmVersionsInUse.
+        default:
+          description: An unexpected error response.
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+              code:
+                type: integer
+                format: int32
+              message:
+                type: string
+              details:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    type_url:
+                      type: string
+                    value:
+                      type: string
+                      format: byte
+      tags:
+        - Query
   /nodelabs/distro/can/{grantee}/{action}:
     get:
       summary: Can reports whether a grantee holds an (action, scope) grant.
@@ -6762,6 +6836,22 @@ paths:
                           MsgHoldWallets or
 
                           MsgReleaseWallets.
+                      allow_long_reward_type_ids:
+                        type: boolean
+                        description: >-
+                          allow_long_reward_type_ids is whether the network's
+                          reward type ids may
+
+                          be longer than 32 bytes, up to 64 (FB-4). Default
+                          false: every reward
+
+                          type id is at most 32 bytes, so every leaf holds it as
+                          plain text. A
+
+                          longer id is held in a leaf as its SHA-256. The design
+                          does not name
+
+                          this value; the name is this module's.
                   performance:
                     description: performance are limits on work per block.
                     type: object
@@ -7532,9 +7622,7 @@ paths:
                   type: object
                   properties:
                     distribution_type:
-                      description: >-
-                        distribution_type is the definition from code, with its
-                        reward types.
+                      description: distribution_type is the definition from code.
                       type: object
                       properties:
                         id:
@@ -7560,82 +7648,6 @@ paths:
 
                             after it, and its existing dates carry on. At least
                             start_day.
-                        reward_types:
-                          type: array
-                          items:
-                            type: object
-                            properties:
-                              id:
-                                type: string
-                                description: >-
-                                  id starts with its distribution type's id and
-                                  a dot, and matches
-
-                                  [a-z0-9._]{1,64}, for example
-                                  "network.node.lite".
-                              description:
-                                type: string
-                                description: description is free text.
-                              attribute_fields:
-                                type: array
-                                items:
-                                  type: object
-                                  properties:
-                                    name:
-                                      type: string
-                                      description: name is unique within the reward type.
-                                    kind:
-                                      description: kind is the field's kind.
-                                      type: string
-                                      enum:
-                                        - ATTRIBUTE_KIND_UNSPECIFIED
-                                        - ATTRIBUTE_KIND_DATE
-                                        - ATTRIBUTE_KIND_UINT
-                                        - ATTRIBUTE_KIND_ADDRESS
-                                        - ATTRIBUTE_KIND_BYTES32
-                                      default: ATTRIBUTE_KIND_UNSPECIFIED
-                                  description: >-
-                                    AttributeField is one attribute field of a
-                                    reward type.
-                                description: >-
-                                  attribute_fields are the ordered attribute
-                                  fields of its leaves.
-                              claim_rule:
-                                description: claim_rule is the claim rule.
-                                type: object
-                                properties:
-                                  kind:
-                                    description: kind is the rule.
-                                    type: string
-                                    enum:
-                                      - CLAIM_RULE_KIND_UNSPECIFIED
-                                      - CLAIM_RULE_KIND_NONE
-                                      - CLAIM_RULE_KIND_LICENSE_HOLD
-                                    default: CLAIM_RULE_KIND_UNSPECIFIED
-                                  license_type:
-                                    type: string
-                                    description: >-
-                                      license_type is the LICENSE_HOLD rule's
-                                      license type.
-                                  date_field:
-                                    type: string
-                                    description: >-
-                                      date_field is the LICENSE_HOLD rule's
-                                      attribute field of kind date.
-                              end_day:
-                                type: integer
-                                format: int64
-                                description: >-
-                                  end_day, when not 0, is the last date whose
-                                  trees may include it.
-                            description: >-
-                              RewardType is a reward type as a network defines
-                              it in its code, within
-
-                              its distribution type (D-4, D-137).
-                          description: >-
-                            reward_types are the type's reward types, at most
-                            32.
                     state:
                       description: >-
                         state is the type's state: the last finalized date and
@@ -7797,8 +7809,9 @@ paths:
     get:
       summary: |-
         DistributionType queries one distribution type: its definition from code
-        (first and last dates, reward types) and its state (the last finalized
-        date and the pause).
+        (first and last dates) and its state (the last finalized date and the
+        pause). Its reward types are defined per algorithm version
+        (Query/RewardTypes).
       operationId: Query_DistributionType
       responses:
         '200':
@@ -7810,9 +7823,7 @@ paths:
                 type: object
                 properties:
                   distribution_type:
-                    description: >-
-                      distribution_type is the definition from code, with its
-                      reward types.
+                    description: distribution_type is the definition from code.
                     type: object
                     properties:
                       id:
@@ -7838,80 +7849,6 @@ paths:
 
                           after it, and its existing dates carry on. At least
                           start_day.
-                      reward_types:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            id:
-                              type: string
-                              description: >-
-                                id starts with its distribution type's id and a
-                                dot, and matches
-
-                                [a-z0-9._]{1,64}, for example
-                                "network.node.lite".
-                            description:
-                              type: string
-                              description: description is free text.
-                            attribute_fields:
-                              type: array
-                              items:
-                                type: object
-                                properties:
-                                  name:
-                                    type: string
-                                    description: name is unique within the reward type.
-                                  kind:
-                                    description: kind is the field's kind.
-                                    type: string
-                                    enum:
-                                      - ATTRIBUTE_KIND_UNSPECIFIED
-                                      - ATTRIBUTE_KIND_DATE
-                                      - ATTRIBUTE_KIND_UINT
-                                      - ATTRIBUTE_KIND_ADDRESS
-                                      - ATTRIBUTE_KIND_BYTES32
-                                    default: ATTRIBUTE_KIND_UNSPECIFIED
-                                description: >-
-                                  AttributeField is one attribute field of a
-                                  reward type.
-                              description: >-
-                                attribute_fields are the ordered attribute
-                                fields of its leaves.
-                            claim_rule:
-                              description: claim_rule is the claim rule.
-                              type: object
-                              properties:
-                                kind:
-                                  description: kind is the rule.
-                                  type: string
-                                  enum:
-                                    - CLAIM_RULE_KIND_UNSPECIFIED
-                                    - CLAIM_RULE_KIND_NONE
-                                    - CLAIM_RULE_KIND_LICENSE_HOLD
-                                  default: CLAIM_RULE_KIND_UNSPECIFIED
-                                license_type:
-                                  type: string
-                                  description: >-
-                                    license_type is the LICENSE_HOLD rule's
-                                    license type.
-                                date_field:
-                                  type: string
-                                  description: >-
-                                    date_field is the LICENSE_HOLD rule's
-                                    attribute field of kind date.
-                            end_day:
-                              type: integer
-                              format: int64
-                              description: >-
-                                end_day, when not 0, is the last date whose
-                                trees may include it.
-                          description: >-
-                            RewardType is a reward type as a network defines it
-                            in its code, within
-
-                            its distribution type (D-4, D-137).
-                        description: reward_types are the type's reward types, at most 32.
                   state:
                     description: >-
                       state is the type's state: the last finalized date and the
@@ -10313,11 +10250,11 @@ paths:
                       format: byte
       tags:
         - Query
-  /nodelabs/distro/reward_types:
+  /nodelabs/distro/reward_types/{algorithm_version}:
     get:
       summary: |-
-        RewardTypes queries the reward types defined in code, optionally of one
-        distribution type.
+        RewardTypes queries the reward types an algorithm version defines in the
+        running code, optionally of one distribution type (FB-6).
       operationId: Query_RewardTypes
       responses:
         '200':
@@ -10336,7 +10273,12 @@ paths:
                         id starts with its distribution type's id and a dot, and
                         matches
 
-                        [a-z0-9._]{1,64}, for example "network.node.lite".
+                        [a-z0-9._]{1,64}, for example "network.node.lite". It is
+                        at most 32
+
+                        bytes unless the network's config allows longer ones
+
+                        (limits.allow_long_reward_type_ids).
                     description:
                       type: string
                       description: description is free text.
@@ -10386,22 +10328,35 @@ paths:
                           description: >-
                             date_field is the LICENSE_HOLD rule's attribute
                             field of kind date.
-                    end_day:
-                      type: integer
-                      format: int64
-                      description: >-
-                        end_day, when not 0, is the last date whose trees may
-                        include it.
                   description: >-
-                    RewardType is a reward type as a network defines it in its
-                    code, within
+                    RewardType is a reward type as one algorithm version defines
+                    it in a
 
-                    its distribution type (D-4, D-137).
+                    network's code, within its distribution type (D-4, D-137,
+                    FB-6). Its id
+
+                    and description are the same in every version that lists it;
+                    a later
+
+                    version may give it other attribute fields or another claim
+                    rule. It
+
+                    applies on the dates whose algorithm version lists it.
                 description: >-
-                  reward_types are the definitions, in id order. The list is
-                  fixed in
+                  reward_types are the version's definitions, in id order. The
+                  list is
 
-                  code and bounded, so it is not paginated.
+                  fixed in code and bounded, so it is not paginated.
+              fingerprint:
+                type: string
+                format: byte
+                description: >-
+                  fingerprint is the version's fingerprint, of every
+                  distribution type's
+
+                  reward types whatever distribution_type selects
+
+                  (types.AlgorithmVersionFingerprint).
             description: >-
               QueryRewardTypesResponse is the response type for
               Query/RewardTypes.
@@ -10428,6 +10383,19 @@ paths:
                       type: string
                       format: byte
       parameters:
+        - name: algorithm_version
+          description: >-
+            algorithm_version is the algorithm version whose definitions are
+            read.
+
+            Required: 0 is an invalid request. The version need not be
+            registered
+
+            on chain: the answer is from the running code.
+          in: path
+          required: true
+          type: integer
+          format: int64
         - name: distribution_type
           description: distribution_type, when set, selects that type's reward types.
           in: query
@@ -10435,9 +10403,11 @@ paths:
           type: string
       tags:
         - Query
-  /nodelabs/distro/reward_types/{id}:
+  /nodelabs/distro/reward_types/{algorithm_version}/{id}:
     get:
-      summary: RewardType queries one reward type as defined in code.
+      summary: |-
+        RewardType queries one reward type as an algorithm version defines it
+        in the running code (FB-6).
       operationId: Query_RewardType
       responses:
         '200':
@@ -10459,7 +10429,12 @@ paths:
                       id starts with its distribution type's id and a dot, and
                       matches
 
-                      [a-z0-9._]{1,64}, for example "network.node.lite".
+                      [a-z0-9._]{1,64}, for example "network.node.lite". It is
+                      at most 32
+
+                      bytes unless the network's config allows longer ones
+
+                      (limits.allow_long_reward_type_ids).
                   description:
                     type: string
                     description: description is free text.
@@ -10505,17 +10480,29 @@ paths:
                         description: >-
                           date_field is the LICENSE_HOLD rule's attribute field
                           of kind date.
-                  end_day:
-                    type: integer
-                    format: int64
-                    description: >-
-                      end_day, when not 0, is the last date whose trees may
-                      include it.
                 description: >-
-                  RewardType is a reward type as a network defines it in its
-                  code, within
+                  RewardType is a reward type as one algorithm version defines
+                  it in a
 
-                  its distribution type (D-4, D-137).
+                  network's code, within its distribution type (D-4, D-137,
+                  FB-6). Its id
+
+                  and description are the same in every version that lists it; a
+                  later
+
+                  version may give it other attribute fields or another claim
+                  rule. It
+
+                  applies on the dates whose algorithm version lists it.
+              fingerprint:
+                type: string
+                format: byte
+                description: >-
+                  fingerprint is the version's fingerprint: SHA-256 of its
+                  reward types,
+
+                  attribute fields and claim rules
+                  (types.AlgorithmVersionFingerprint).
             description: QueryRewardTypeResponse is the response type for Query/RewardType.
         default:
           description: An unexpected error response.
@@ -10540,6 +10527,19 @@ paths:
                       type: string
                       format: byte
       parameters:
+        - name: algorithm_version
+          description: >-
+            algorithm_version is the algorithm version whose definitions are
+            read.
+
+            Required: 0 is an invalid request. The version need not be
+            registered
+
+            on chain: the answer is from the running code.
+          in: path
+          required: true
+          type: integer
+          format: int64
         - name: id
           description: id is the reward type.
           in: path
@@ -11133,7 +11133,8 @@ paths:
     get:
       summary: |-
         SupportedAlgorithmVersions queries, for each registered algorithm
-        version, whether the network's limit rules support it (D-150).
+        version, whether the network's limit rules support it (D-150) and
+        whether the running code defines its reward types (FB-6).
       operationId: Query_SupportedAlgorithmVersions
       responses:
         '200':
@@ -11226,6 +11227,17 @@ paths:
                     limits_day:
                       type: string
                       description: limits_day is a YYYY-MM-DD date.
+                    reward_types_defined:
+                      type: boolean
+                      description: >-
+                        reward_types_defined is whether the running code defines
+                        the version's
+
+                        reward types. While it is false, registering the
+                        version, and votes and
+
+                        claims under it, fail with
+                        ErrUnsupportedAlgorithmVersion (FB-6).
                   description: >-
                     AlgorithmVersionSupport says whether the running code
                     supports one
@@ -13880,7 +13892,9 @@ paths:
         every registered one and an effective date on or after the date of the
         block and after the previous version's (D-82, D-83). It names no
         precision (D-170) and no tree format, which each network's code sets by
-        date (D-173). Signer must be the module authority.
+        date (D-173). The running code must define the version's reward types
+        (FB-6, ErrUnsupportedAlgorithmVersion); nothing about them is recorded.
+        Signer must be the module authority.
       operationId: Msg_RegisterAlgorithmVersion
       responses:
         '200':
@@ -18759,6 +18773,25 @@ definitions:
       before it takes effect: while its effective_day is on or after the date of
       the block. What the version changes, and why, is in the governance
       proposal that registers it; who registered it and when is in its event.
+  distro.v2.AlgorithmVersionInUse:
+    type: object
+    properties:
+      algorithm_version:
+        type: integer
+        format: int64
+        description: algorithm_version is the version number.
+      defined:
+        type: boolean
+        description: >-
+          defined is whether the running code defines the version's reward
+          types.
+
+          While it is false, votes and claims under it fail with
+
+          ErrUnsupportedAlgorithmVersion (FB-6).
+    description: |-
+      AlgorithmVersionInUse is one algorithm version used by distributions that
+      are not closed.
   distro.v2.AlgorithmVersionSupport:
     type: object
     properties:
@@ -18820,6 +18853,15 @@ definitions:
       limits_day:
         type: string
         description: limits_day is a YYYY-MM-DD date.
+      reward_types_defined:
+        type: boolean
+        description: >-
+          reward_types_defined is whether the running code defines the version's
+
+          reward types. While it is false, registering the version, and votes
+          and
+
+          claims under it, fail with ErrUnsupportedAlgorithmVersion (FB-6).
     description: |-
       AlgorithmVersionSupport says whether the running code supports one
       registered algorithm version.
@@ -19684,6 +19726,22 @@ definitions:
               or
 
               MsgReleaseWallets.
+          allow_long_reward_type_ids:
+            type: boolean
+            description: >-
+              allow_long_reward_type_ids is whether the network's reward type
+              ids may
+
+              be longer than 32 bytes, up to 64 (FB-4). Default false: every
+              reward
+
+              type id is at most 32 bytes, so every leaf holds it as plain text.
+              A
+
+              longer id is held in a leaf as its SHA-256. The design does not
+              name
+
+              this value; the name is this module's.
       performance:
         description: performance are limits on work per block.
         type: object
@@ -20407,81 +20465,18 @@ definitions:
           created
 
           after it, and its existing dates carry on. At least start_day.
-      reward_types:
-        type: array
-        items:
-          type: object
-          properties:
-            id:
-              type: string
-              description: |-
-                id starts with its distribution type's id and a dot, and matches
-                [a-z0-9._]{1,64}, for example "network.node.lite".
-            description:
-              type: string
-              description: description is free text.
-            attribute_fields:
-              type: array
-              items:
-                type: object
-                properties:
-                  name:
-                    type: string
-                    description: name is unique within the reward type.
-                  kind:
-                    description: kind is the field's kind.
-                    type: string
-                    enum:
-                      - ATTRIBUTE_KIND_UNSPECIFIED
-                      - ATTRIBUTE_KIND_DATE
-                      - ATTRIBUTE_KIND_UINT
-                      - ATTRIBUTE_KIND_ADDRESS
-                      - ATTRIBUTE_KIND_BYTES32
-                    default: ATTRIBUTE_KIND_UNSPECIFIED
-                description: AttributeField is one attribute field of a reward type.
-              description: attribute_fields are the ordered attribute fields of its leaves.
-            claim_rule:
-              description: claim_rule is the claim rule.
-              type: object
-              properties:
-                kind:
-                  description: kind is the rule.
-                  type: string
-                  enum:
-                    - CLAIM_RULE_KIND_UNSPECIFIED
-                    - CLAIM_RULE_KIND_NONE
-                    - CLAIM_RULE_KIND_LICENSE_HOLD
-                  default: CLAIM_RULE_KIND_UNSPECIFIED
-                license_type:
-                  type: string
-                  description: license_type is the LICENSE_HOLD rule's license type.
-                date_field:
-                  type: string
-                  description: >-
-                    date_field is the LICENSE_HOLD rule's attribute field of
-                    kind date.
-            end_day:
-              type: integer
-              format: int64
-              description: >-
-                end_day, when not 0, is the last date whose trees may include
-                it.
-          description: >-
-            RewardType is a reward type as a network defines it in its code,
-            within
-
-            its distribution type (D-4, D-137).
-        description: reward_types are the type's reward types, at most 32.
     description: |-
       DistributionType is a distribution type as a network defines it in its
       code (D-136, D-137). The app passes its types to the keeper when it is
       built; they are never stored, and change only in a software upgrade. Its
-      emission limits are the network's limit rules (D-61).
+      emission limits are the network's limit rules (D-61). Its reward types are
+      not part of it: each algorithm version the network's code defines lists
+      the reward types of each distribution type (FB-6).
   distro.v2.DistributionTypeEntry:
     type: object
     properties:
       distribution_type:
-        description: distribution_type is the definition from code, with its reward types.
+        description: distribution_type is the definition from code.
         type: object
         properties:
           id:
@@ -20506,75 +20501,6 @@ definitions:
               created
 
               after it, and its existing dates carry on. At least start_day.
-          reward_types:
-            type: array
-            items:
-              type: object
-              properties:
-                id:
-                  type: string
-                  description: >-
-                    id starts with its distribution type's id and a dot, and
-                    matches
-
-                    [a-z0-9._]{1,64}, for example "network.node.lite".
-                description:
-                  type: string
-                  description: description is free text.
-                attribute_fields:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      name:
-                        type: string
-                        description: name is unique within the reward type.
-                      kind:
-                        description: kind is the field's kind.
-                        type: string
-                        enum:
-                          - ATTRIBUTE_KIND_UNSPECIFIED
-                          - ATTRIBUTE_KIND_DATE
-                          - ATTRIBUTE_KIND_UINT
-                          - ATTRIBUTE_KIND_ADDRESS
-                          - ATTRIBUTE_KIND_BYTES32
-                        default: ATTRIBUTE_KIND_UNSPECIFIED
-                    description: AttributeField is one attribute field of a reward type.
-                  description: >-
-                    attribute_fields are the ordered attribute fields of its
-                    leaves.
-                claim_rule:
-                  description: claim_rule is the claim rule.
-                  type: object
-                  properties:
-                    kind:
-                      description: kind is the rule.
-                      type: string
-                      enum:
-                        - CLAIM_RULE_KIND_UNSPECIFIED
-                        - CLAIM_RULE_KIND_NONE
-                        - CLAIM_RULE_KIND_LICENSE_HOLD
-                      default: CLAIM_RULE_KIND_UNSPECIFIED
-                    license_type:
-                      type: string
-                      description: license_type is the LICENSE_HOLD rule's license type.
-                    date_field:
-                      type: string
-                      description: >-
-                        date_field is the LICENSE_HOLD rule's attribute field of
-                        kind date.
-                end_day:
-                  type: integer
-                  format: int64
-                  description: >-
-                    end_day, when not 0, is the last date whose trees may
-                    include it.
-              description: >-
-                RewardType is a reward type as a network defines it in its code,
-                within
-
-                its distribution type (D-4, D-137).
-            description: reward_types are the type's reward types, at most 32.
       state:
         description: >-
           state is the type's state: the last finalized date and the pause. It
@@ -20990,6 +20916,19 @@ definitions:
         description: |-
           max_wallets_per_hold_msg is the most wallets in one MsgHoldWallets or
           MsgReleaseWallets.
+      allow_long_reward_type_ids:
+        type: boolean
+        description: >-
+          allow_long_reward_type_ids is whether the network's reward type ids
+          may
+
+          be longer than 32 bytes, up to 64 (FB-4). Default false: every reward
+
+          type id is at most 32 bytes, so every leaf holds it as plain text. A
+
+          longer id is held in a leaf as its SHA-256. The design does not name
+
+          this value; the name is this module's.
     description: LimitsConfig are size and count limits on messages.
   distro.v2.Params:
     type: object
@@ -21343,6 +21282,40 @@ definitions:
     description: >-
       QueryAlgorithmVersionResponse is the response type for
       Query/AlgorithmVersion.
+  distro.v2.QueryAlgorithmVersionsInUseResponse:
+    type: object
+    properties:
+      versions:
+        type: array
+        items:
+          type: object
+          properties:
+            algorithm_version:
+              type: integer
+              format: int64
+              description: algorithm_version is the version number.
+            defined:
+              type: boolean
+              description: >-
+                defined is whether the running code defines the version's reward
+                types.
+
+                While it is false, votes and claims under it fail with
+
+                ErrUnsupportedAlgorithmVersion (FB-6).
+          description: >-
+            AlgorithmVersionInUse is one algorithm version used by distributions
+            that
+
+            are not closed.
+        description: |-
+          versions are the versions in use, each once, in ascending order. A
+          distribution that is not closed counts under the algorithm version
+          stored with its approved summary, or, while it has none, under the
+          version active for its date, if one is.
+    description: |-
+      QueryAlgorithmVersionsInUseResponse is the response type for
+      Query/AlgorithmVersionsInUse.
   distro.v2.QueryAlgorithmVersionsResponse:
     type: object
     properties:
@@ -21974,6 +21947,22 @@ definitions:
                   MsgHoldWallets or
 
                   MsgReleaseWallets.
+              allow_long_reward_type_ids:
+                type: boolean
+                description: >-
+                  allow_long_reward_type_ids is whether the network's reward
+                  type ids may
+
+                  be longer than 32 bytes, up to 64 (FB-4). Default false: every
+                  reward
+
+                  type id is at most 32 bytes, so every leaf holds it as plain
+                  text. A
+
+                  longer id is held in a leaf as its SHA-256. The design does
+                  not name
+
+                  this value; the name is this module's.
           performance:
             description: performance are limits on work per block.
             type: object
@@ -22947,9 +22936,7 @@ definitions:
         type: object
         properties:
           distribution_type:
-            description: >-
-              distribution_type is the definition from code, with its reward
-              types.
+            description: distribution_type is the definition from code.
             type: object
             properties:
               id:
@@ -22974,79 +22961,6 @@ definitions:
                   is created
 
                   after it, and its existing dates carry on. At least start_day.
-              reward_types:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    id:
-                      type: string
-                      description: >-
-                        id starts with its distribution type's id and a dot, and
-                        matches
-
-                        [a-z0-9._]{1,64}, for example "network.node.lite".
-                    description:
-                      type: string
-                      description: description is free text.
-                    attribute_fields:
-                      type: array
-                      items:
-                        type: object
-                        properties:
-                          name:
-                            type: string
-                            description: name is unique within the reward type.
-                          kind:
-                            description: kind is the field's kind.
-                            type: string
-                            enum:
-                              - ATTRIBUTE_KIND_UNSPECIFIED
-                              - ATTRIBUTE_KIND_DATE
-                              - ATTRIBUTE_KIND_UINT
-                              - ATTRIBUTE_KIND_ADDRESS
-                              - ATTRIBUTE_KIND_BYTES32
-                            default: ATTRIBUTE_KIND_UNSPECIFIED
-                        description: >-
-                          AttributeField is one attribute field of a reward
-                          type.
-                      description: >-
-                        attribute_fields are the ordered attribute fields of its
-                        leaves.
-                    claim_rule:
-                      description: claim_rule is the claim rule.
-                      type: object
-                      properties:
-                        kind:
-                          description: kind is the rule.
-                          type: string
-                          enum:
-                            - CLAIM_RULE_KIND_UNSPECIFIED
-                            - CLAIM_RULE_KIND_NONE
-                            - CLAIM_RULE_KIND_LICENSE_HOLD
-                          default: CLAIM_RULE_KIND_UNSPECIFIED
-                        license_type:
-                          type: string
-                          description: >-
-                            license_type is the LICENSE_HOLD rule's license
-                            type.
-                        date_field:
-                          type: string
-                          description: >-
-                            date_field is the LICENSE_HOLD rule's attribute
-                            field of kind date.
-                    end_day:
-                      type: integer
-                      format: int64
-                      description: >-
-                        end_day, when not 0, is the last date whose trees may
-                        include it.
-                  description: >-
-                    RewardType is a reward type as a network defines it in its
-                    code, within
-
-                    its distribution type (D-4, D-137).
-                description: reward_types are the type's reward types, at most 32.
           state:
             description: >-
               state is the type's state: the last finalized date and the pause.
@@ -23179,9 +23093,7 @@ definitions:
           type: object
           properties:
             distribution_type:
-              description: >-
-                distribution_type is the definition from code, with its reward
-                types.
+              description: distribution_type is the definition from code.
               type: object
               properties:
                 id:
@@ -23207,79 +23119,6 @@ definitions:
 
                     after it, and its existing dates carry on. At least
                     start_day.
-                reward_types:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      id:
-                        type: string
-                        description: >-
-                          id starts with its distribution type's id and a dot,
-                          and matches
-
-                          [a-z0-9._]{1,64}, for example "network.node.lite".
-                      description:
-                        type: string
-                        description: description is free text.
-                      attribute_fields:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            name:
-                              type: string
-                              description: name is unique within the reward type.
-                            kind:
-                              description: kind is the field's kind.
-                              type: string
-                              enum:
-                                - ATTRIBUTE_KIND_UNSPECIFIED
-                                - ATTRIBUTE_KIND_DATE
-                                - ATTRIBUTE_KIND_UINT
-                                - ATTRIBUTE_KIND_ADDRESS
-                                - ATTRIBUTE_KIND_BYTES32
-                              default: ATTRIBUTE_KIND_UNSPECIFIED
-                          description: >-
-                            AttributeField is one attribute field of a reward
-                            type.
-                        description: >-
-                          attribute_fields are the ordered attribute fields of
-                          its leaves.
-                      claim_rule:
-                        description: claim_rule is the claim rule.
-                        type: object
-                        properties:
-                          kind:
-                            description: kind is the rule.
-                            type: string
-                            enum:
-                              - CLAIM_RULE_KIND_UNSPECIFIED
-                              - CLAIM_RULE_KIND_NONE
-                              - CLAIM_RULE_KIND_LICENSE_HOLD
-                            default: CLAIM_RULE_KIND_UNSPECIFIED
-                          license_type:
-                            type: string
-                            description: >-
-                              license_type is the LICENSE_HOLD rule's license
-                              type.
-                          date_field:
-                            type: string
-                            description: >-
-                              date_field is the LICENSE_HOLD rule's attribute
-                              field of kind date.
-                      end_day:
-                        type: integer
-                        format: int64
-                        description: >-
-                          end_day, when not 0, is the last date whose trees may
-                          include it.
-                    description: >-
-                      RewardType is a reward type as a network defines it in its
-                      code, within
-
-                      its distribution type (D-4, D-137).
-                  description: reward_types are the type's reward types, at most 32.
             state:
               description: >-
                 state is the type's state: the last finalized date and the
@@ -24222,9 +24061,15 @@ definitions:
         properties:
           id:
             type: string
-            description: |-
+            description: >-
               id starts with its distribution type's id and a dot, and matches
-              [a-z0-9._]{1,64}, for example "network.node.lite".
+
+              [a-z0-9._]{1,64}, for example "network.node.lite". It is at most
+              32
+
+              bytes unless the network's config allows longer ones
+
+              (limits.allow_long_reward_type_ids).
           description:
             type: string
             description: description is free text.
@@ -24268,15 +24113,23 @@ definitions:
                 description: >-
                   date_field is the LICENSE_HOLD rule's attribute field of kind
                   date.
-          end_day:
-            type: integer
-            format: int64
-            description: end_day, when not 0, is the last date whose trees may include it.
         description: >-
-          RewardType is a reward type as a network defines it in its code,
-          within
+          RewardType is a reward type as one algorithm version defines it in a
 
-          its distribution type (D-4, D-137).
+          network's code, within its distribution type (D-4, D-137, FB-6). Its
+          id
+
+          and description are the same in every version that lists it; a later
+
+          version may give it other attribute fields or another claim rule. It
+
+          applies on the dates whose algorithm version lists it.
+      fingerprint:
+        type: string
+        format: byte
+        description: |-
+          fingerprint is the version's fingerprint: SHA-256 of its reward types,
+          attribute fields and claim rules (types.AlgorithmVersionFingerprint).
     description: QueryRewardTypeResponse is the response type for Query/RewardType.
   distro.v2.QueryRewardTypesResponse:
     type: object
@@ -24288,9 +24141,15 @@ definitions:
           properties:
             id:
               type: string
-              description: |-
+              description: >-
                 id starts with its distribution type's id and a dot, and matches
-                [a-z0-9._]{1,64}, for example "network.node.lite".
+
+                [a-z0-9._]{1,64}, for example "network.node.lite". It is at most
+                32
+
+                bytes unless the network's config allows longer ones
+
+                (limits.allow_long_reward_type_ids).
             description:
               type: string
               description: description is free text.
@@ -24334,20 +24193,27 @@ definitions:
                   description: >-
                     date_field is the LICENSE_HOLD rule's attribute field of
                     kind date.
-            end_day:
-              type: integer
-              format: int64
-              description: >-
-                end_day, when not 0, is the last date whose trees may include
-                it.
           description: >-
-            RewardType is a reward type as a network defines it in its code,
-            within
+            RewardType is a reward type as one algorithm version defines it in a
 
-            its distribution type (D-4, D-137).
+            network's code, within its distribution type (D-4, D-137, FB-6). Its
+            id
+
+            and description are the same in every version that lists it; a later
+
+            version may give it other attribute fields or another claim rule. It
+
+            applies on the dates whose algorithm version lists it.
         description: |-
-          reward_types are the definitions, in id order. The list is fixed in
-          code and bounded, so it is not paginated.
+          reward_types are the version's definitions, in id order. The list is
+          fixed in code and bounded, so it is not paginated.
+      fingerprint:
+        type: string
+        format: byte
+        description: |-
+          fingerprint is the version's fingerprint, of every distribution type's
+          reward types whatever distribution_type selects
+          (types.AlgorithmVersionFingerprint).
     description: QueryRewardTypesResponse is the response type for Query/RewardTypes.
   distro.v2.QueryRootTalliesResponse:
     type: object
@@ -24767,6 +24633,17 @@ definitions:
             limits_day:
               type: string
               description: limits_day is a YYYY-MM-DD date.
+            reward_types_defined:
+              type: boolean
+              description: >-
+                reward_types_defined is whether the running code defines the
+                version's
+
+                reward types. While it is false, registering the version, and
+                votes and
+
+                claims under it, fail with ErrUnsupportedAlgorithmVersion
+                (FB-6).
           description: |-
             AlgorithmVersionSupport says whether the running code supports one
             registered algorithm version.
@@ -25710,7 +25587,9 @@ definitions:
         type: string
         description: |-
           id starts with its distribution type's id and a dot, and matches
-          [a-z0-9._]{1,64}, for example "network.node.lite".
+          [a-z0-9._]{1,64}, for example "network.node.lite". It is at most 32
+          bytes unless the network's config allows longer ones
+          (limits.allow_long_reward_type_ids).
       description:
         type: string
         description: description is free text.
@@ -25754,13 +25633,12 @@ definitions:
             description: >-
               date_field is the LICENSE_HOLD rule's attribute field of kind
               date.
-      end_day:
-        type: integer
-        format: int64
-        description: end_day, when not 0, is the last date whose trees may include it.
     description: |-
-      RewardType is a reward type as a network defines it in its code, within
-      its distribution type (D-4, D-137).
+      RewardType is a reward type as one algorithm version defines it in a
+      network's code, within its distribution type (D-4, D-137, FB-6). Its id
+      and description are the same in every version that lists it; a later
+      version may give it other attribute fields or another claim rule. It
+      applies on the dates whose algorithm version lists it.
   distro.v2.RewardTypeAmount:
     type: object
     properties:

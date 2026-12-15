@@ -18,11 +18,9 @@ type DayRange struct {
 //   - A type with distributions has no last date (end_day) before its newest
 //     one: a last date cannot remove a date that exists.
 //
-// A reward type's last date is not held to its type's newest date: the type
-// keeps getting dates after one of its reward types ends, and votes for
-// them simply cannot name it (TypeDefinitions.RewardTypeUsable). The rule
-// on reward types is CheckStoredRewardType, applied to the reward types the
-// stored summaries name.
+// Nothing about reward types is checked against state (FB-6): they are
+// defined per algorithm version, and a version the code no longer defines
+// fails the votes and claims under it and never stops a node.
 //
 // distributions gives each type's first and last date; a type absent from
 // it has none. A first date in the past is CheckStartDaysCovered's rule.
@@ -53,40 +51,6 @@ func CheckTypesAgainstState(defs TypeDefinitions, stateTypes []string, distribut
 		}
 	}
 	return nil
-}
-
-// CheckStoredRewardType is the start-up rule on reward types: a reward type
-// a stored summary names, for distributionType on day, must be usable there
-// under the code's definitions (TypeDefinitions.RewardTypeUsable). So a
-// reward type cannot be removed from code, or moved to another type, while a
-// stored summary names it, and its last date cannot be moved before a date
-// whose stored summary names it. One that no stored summary names after its
-// last date, or at all, may end or be removed. The stored summaries are
-// those of the voted roots, which are never pruned; a distribution's own
-// summary is a copy of its approved root's.
-//
-// It is the predicate genesis validation applies to each voted root's
-// reward types (validateVotedRoot), so a state that passes the start-up
-// checks passes genesis validation as far as the code's reward types are
-// concerned: a chain that starts can export, and its export imports. The
-// keeper applies it at InitGenesis and at the first block after each start
-// (Keeper.runStartupChecks); genesis validation needs no second check.
-func CheckStoredRewardType(defs TypeDefinitions, distributionType string, day uint32, rewardType string) error {
-	if defs.RewardTypeUsable(distributionType, rewardType, day) {
-		return nil
-	}
-	rt, owner, ok := defs.RewardType(rewardType)
-	switch {
-	case !ok:
-		return ErrInvalidTypeConfig.Wrapf("reward type %q is not defined in code, but a stored summary of %q for %s names it",
-			rewardType, distributionType, DateFromDay(day))
-	case owner != distributionType:
-		return ErrInvalidTypeConfig.Wrapf("reward type %q belongs to %q in code, but a stored summary of %q for %s names it",
-			rewardType, owner, distributionType, DateFromDay(day))
-	default:
-		return ErrInvalidTypeConfig.Wrapf("reward type %q has last date %s in code, before %s, whose stored summary of %q names it",
-			rewardType, DateFromDay(rt.EndDay), DateFromDay(day), distributionType)
-	}
 }
 
 // SnapshotRun describes the snapshot records, which are always one unbroken

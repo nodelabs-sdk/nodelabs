@@ -83,7 +83,9 @@ type MsgClient interface {
 	// every registered one and an effective date on or after the date of the
 	// block and after the previous version's (D-82, D-83). It names no
 	// precision (D-170) and no tree format, which each network's code sets by
-	// date (D-173). Signer must be the module authority.
+	// date (D-173). The running code must define the version's reward types
+	// (FB-6, ErrUnsupportedAlgorithmVersion); nothing about them is recorded.
+	// Signer must be the module authority.
 	RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error)
 	// UpdateAlgorithmVersion changes the effective date of a version that has
 	// not taken effect: its effective date is on or after the date of the
@@ -490,7 +492,9 @@ type MsgServer interface {
 	// every registered one and an effective date on or after the date of the
 	// block and after the previous version's (D-82, D-83). It names no
 	// precision (D-170) and no tree format, which each network's code sets by
-	// date (D-173). Signer must be the module authority.
+	// date (D-173). The running code must define the version's reward types
+	// (FB-6, ErrUnsupportedAlgorithmVersion); nothing about them is recorded.
+	// Signer must be the module authority.
 	RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error)
 	// UpdateAlgorithmVersion changes the effective date of a version that has
 	// not taken effect: its effective date is on or after the date of the

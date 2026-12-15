@@ -41,14 +41,14 @@ func validParams() types.Params {
 
 // distType is a type starting on day 20500. The fixture's limit rules cover
 // every type unless a test says otherwise.
-func distType(id string) types.DistributionType {
-	return types.DistributionType{Id: id, StartDay: 20500}
+func distType(id string) keepertest.Type {
+	return keepertest.Type{DistributionType: types.DistributionType{Id: id, StartDay: 20500}}
 }
 
 // withTypes rebuilds the fixture's keeper with the given types defined in
 // code, sets the state record each has in genesis and, when genesis has
 // none, an algorithm version covering their start days.
-func withTypes(f *keepertest.Fixture, gs *types.GenesisState, ts ...types.DistributionType) {
+func withTypes(f *keepertest.Fixture, gs *types.GenesisState, ts ...keepertest.Type) {
 	f.SetTypes(ts...)
 	gs.TypeStates = nil
 	for _, t := range ts {
@@ -355,7 +355,7 @@ func TestAuthorityDefault(t *testing.T) {
 	registry := codectypes.NewInterfaceRegistry()
 	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
 		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil),
-		keepertest.TestConfig(), nil, nil, types.OneTreeFormat(1), nil, nil, nil, bondKeepers())
+		keepertest.TestConfig(), nil, nil, nil, types.OneTreeFormat(1), nil, nil, nil, bondKeepers())
 	require.Equal(t, gov, defaulted.GetAuthority())
 }
 

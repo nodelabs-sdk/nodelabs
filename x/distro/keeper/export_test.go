@@ -37,8 +37,9 @@ func PruneVotesForTest(ctx context.Context, k Keeper, states []types.Distributio
 	return k.prune(ctx, states)
 }
 
-// CheckStoredRewardTypesForTest runs the start-up walk over the stored
-// voted roots' reward types.
-func CheckStoredRewardTypesForTest(ctx context.Context, k Keeper) error {
-	return k.checkStoredRewardTypes(ctx)
+// RunStartupChecksForTest runs the start-up checks as InitGenesis
+// (atGenesis true) or the first block after a process start (false) runs
+// them.
+func RunStartupChecksForTest(ctx context.Context, k Keeper, atGenesis bool) error {
+	return k.runStartupChecks(ctx, atGenesis)
 }

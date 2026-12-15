@@ -194,56 +194,50 @@ func TestNewTypeStateSurvivesDiscardedFirstExecution(t *testing.T) {
 	require.Empty(t, eventsOf(next, types.EventTypeDistributionTypeAdded))
 }
 
-// A reward type's last date may be before its type's newest distribution:
-// here on the date whose voted roots name it, the day before network's
-// newest date. The node starts and the state exports to a genesis that
-// imports. A reward type removed from code while those voted roots name it
-// is refused at the start and by genesis validation alike
-// (TestRestartRefusesRewardTypeAStoredSummaryNames has the last-date case).
-func TestRewardTypeLastDateRoundTrip(t *testing.T) {
+// A reward type dropped from code while voted roots of its type name it
+// stops nothing (FB-6): the node starts, the invariants pass, and the state
+// exports to a genesis that validates with the new code and imports. Claims
+// on those dates fail until the definitions come back
+// (TestClaimUnderDroppedRewardType). This replaces the rule that refused a
+// stored summary's reward type missing from code, and the test of a reward
+// type's last date, which FB-6 removed.
+func TestRewardTypeDroppedFromCodeRoundTrip(t *testing.T) {
 	vf, _, _, _ := votedFixture(t)
 	// Midnight: network and staking get 2026-11-15, their newest date.
 	vf.Ctx = block(t, vf.Fixture, 9_400_002, at(t, "2026-11-16T00:00:05Z"))
 	original := vf.Types
-	edit := func(change func(rts []types.RewardType) []types.RewardType) []types.DistributionType {
-		ts := append([]types.DistributionType(nil), original...)
-		network := ts[0]
-		require.Equal(t, "network.node.trust", network.RewardTypes[0].Id)
-		network.RewardTypes = change(append([]types.RewardType(nil), network.RewardTypes...))
-		ts[0] = network
-		return ts
-	}
+	ts := append([]keepertest.Type(nil), original...)
+	network := ts[0]
+	require.Equal(t, "network.node.trust", network.RewardTypes[0].Id)
+	network.RewardTypes = append([]types.RewardType(nil), network.RewardTypes[1:]...)
+	ts[0] = network
 
-	vf.SetTypes(edit(func(rts []types.RewardType) []types.RewardType {
-		rts[0].EndDay = day(t, voteDate)
-		return rts
-	})...)
+	vf.SetTypes(ts...)
 	vf.ms = newMsgServer(vf.Fixture)
 	vf.Ctx = block(t, vf.Fixture, 9_400_003, at(t, "2026-11-16T00:00:10Z"))
 	require.NoError(t, vf.Keeper.CheckInvariants(vf.Ctx))
 	exported, err := vf.Keeper.ExportGenesis(vf.Ctx)
 	require.NoError(t, err)
 	require.NotEmpty(t, exported.VotedRoots)
+	named := false
+	for _, r := range exported.VotedRoots {
+		for _, tt := range r.Summary.RewardTypeTotals {
+			named = named || tt.RewardType == "network.node.trust"
+		}
+	}
+	require.True(t, named, "a voted root still names the dropped reward type")
 	require.NoError(t, exported.ValidateWithTypes(vf.Keeper.TypeDefinitions()))
 	g := importInto(t, vf, exported)
 	again, err := g.Keeper.ExportGenesis(g.Ctx)
 	require.NoError(t, err)
 	require.Equal(t, exported, again)
-
-	vf.SetTypes(edit(func(rts []types.RewardType) []types.RewardType { return rts[1:] })...)
-	err = vf.Keeper.BeginBlock(vf.Ctx.WithBlockHeight(9_400_004).WithBlockTime(at(t, "2026-11-16T00:00:15Z")))
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
-	require.ErrorContains(t, err, `reward type "network.node.trust" is not defined in code, but a stored summary of "network" for 2026-11-14 names it`)
-	err = exported.ValidateWithTypes(vf.Keeper.TypeDefinitions())
-	require.ErrorIs(t, err, types.ErrUnknownRewardType)
-	require.ErrorContains(t, err, `"network.node.trust"`)
 	vf.SetTypes(original...)
 }
 
 // The checks pass on an unchanged restart, and a restart that only adds a
 // type starting in the future, gives a type a last date on or after its
-// newest distribution, or gives a reward type that no stored summary names
-// a last date, even before its type's newest distribution, starts. A new type gets its state record and EventDistributionTypeAdded.
+// newest distribution, or drops a reward type, starts. A new type gets its
+// state record and EventDistributionTypeAdded.
 func TestStartupChecksAcceptValidChanges(t *testing.T) {
 	f := recorded(t)
 	f.SetTypes(lifecycleTypes(t, "2026-11-14")...)
@@ -252,7 +246,7 @@ func TestStartupChecksAcceptValidChanges(t *testing.T) {
 	f = recorded(t)
 	ts := lifecycleTypes(t, "2026-11-14")
 	ts[0].EndDay = day(t, "2026-11-15")
-	ts[1].RewardTypes[0].EndDay = day(t, "2026-11-14")
+	ts[1].RewardTypes = ts[1].RewardTypes[1:]
 	extra := tscType(t, "extra")
 	extra.StartDay = day(t, "2026-11-17")
 	extra.EndDay = day(t, "2026-12-31")
@@ -280,14 +274,16 @@ func TestStartupChecksAcceptValidChanges(t *testing.T) {
 // IDs malformed or repeated, and types without limit rules, stop the
 // keeper being built, so the app is never built.
 func TestKeeperRefusesBadTypes(t *testing.T) {
-	bad := map[string][]types.DistributionType{
-		"malformed type id":       {{Id: "Network", StartDay: day(t, "2026-11-14")}},
+	network := types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14")}
+	bad := map[string][]keepertest.Type{
+		"malformed type id":       {keepertest.NewType(types.DistributionType{Id: "Network", StartDay: day(t, "2026-11-14")})},
 		"repeated type id":        {tscType(t, "network"), tscType(t, "network")},
-		"malformed reward id":     {{Id: "network", StartDay: day(t, "2026-11-14"), RewardTypes: []types.RewardType{{Id: "network.Node", ClaimRule: noneRule()}}}},
-		"reward id of other type": {{Id: "network", StartDay: day(t, "2026-11-14"), RewardTypes: []types.RewardType{{Id: "staking.x", ClaimRule: noneRule()}}}},
-		"repeated reward id": {{Id: "network", StartDay: day(t, "2026-11-14"), RewardTypes: []types.RewardType{
-			{Id: "network.a", ClaimRule: noneRule()}, {Id: "network.a", ClaimRule: noneRule()}}}},
-		"no start date": {{Id: "network"}},
+		"malformed reward id":     {keepertest.NewType(network, types.RewardType{Id: "network.Node", ClaimRule: noneRule()})},
+		"reward id of other type": {keepertest.NewType(network, types.RewardType{Id: "staking.x", ClaimRule: noneRule()})},
+		"repeated reward id": {keepertest.NewType(network,
+			types.RewardType{Id: "network.a", ClaimRule: noneRule()}, types.RewardType{Id: "network.a", ClaimRule: noneRule()})},
+		"reward id over 32 bytes": {keepertest.NewType(network, types.RewardType{Id: "network.node.thirty_three_bytes_x", ClaimRule: noneRule()})},
+		"no start date":           {keepertest.NewType(types.DistributionType{Id: "network"})},
 	}
 	for name, ts := range bad {
 		f := keepertest.NewFixture(t)

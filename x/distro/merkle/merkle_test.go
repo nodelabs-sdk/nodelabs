@@ -135,14 +135,39 @@ func TestFieldEncoding(t *testing.T) {
 	require.Equal(t, merkle.Word(sha256.Sum256([]byte("network"))), merkle.HashBytes([]byte("network")))
 }
 
+// A type ID of up to 32 bytes is its UTF-8 bytes right-padded with zeros; a
+// longer one is SHA-256 of them (FB-4).
+func TestTypeIDWord(t *testing.T) {
+	pad := func(s string) merkle.Word {
+		var w merkle.Word
+		copy(w[:], s)
+		return w
+	}
+	for _, n := range []int{1, 7, 31, 32} {
+		id := strings.Repeat("a", n)
+		if n > len("network.") {
+			id = "network." + strings.Repeat("x", n-len("network."))
+		}
+		require.Len(t, id, n)
+		require.Equal(t, pad(id), merkle.TypeIDWord(id), "%d bytes: plain", n)
+	}
+	for _, n := range []int{33, 64} {
+		id := "network." + strings.Repeat("x", n-len("network."))
+		require.Len(t, id, n)
+		require.Equal(t, merkle.HashBytes([]byte(id)), merkle.TypeIDWord(id), "%d bytes: hashed", n)
+	}
+	require.Equal(t, append([]byte("network"), make([]byte, 25)...), merkle.TypeIDWord("network").Bytes())
+	require.Equal(t, merkle.MaxPlainTypeIDBytes, merkle.WordSize)
+}
+
 func sampleReward(i uint64) merkle.RewardLeaf {
 	return merkle.RewardLeaf{
 		ChainIDHash:        merkle.HashBytes([]byte("c")),
-		DistributionTypeID: merkle.HashBytes([]byte("network")),
+		DistributionTypeID: merkle.TypeIDWord("network"),
 		Day:                20406,
 		Index:              i,
 		Recipient:          merkle.HashBytes([]byte{byte(i)}),
-		RewardTypeID:       merkle.HashBytes([]byte("network.node.trust")),
+		RewardTypeID:       merkle.TypeIDWord("network.node.trust"),
 		Amount:             big.NewInt(int64(1000 + i)),
 	}
 }
@@ -168,7 +193,7 @@ func TestLeafLayout(t *testing.T) {
 
 	s := merkle.SummaryLeaf{
 		TreeFormatVersion: 1,
-		ChainIDHash:       merkle.HashBytes([]byte("c")), DistributionTypeID: merkle.HashBytes([]byte("network")),
+		ChainIDHash:       merkle.HashBytes([]byte("c")), DistributionTypeID: merkle.TypeIDWord("network"),
 		Day: 20406, AlgorithmVersion: 4, SnapshotHeight: 9400000, RewardDenom: mustDenom(t, "utsc"),
 		RewardCount: 9, RewardTotal: big.NewInt(77), RewardTypeTotalsHash: merkle.HashBytes([]byte("totals")),
 		SummaryLeafCount: 3,
@@ -233,14 +258,20 @@ func TestDenomWord(t *testing.T) {
 }
 
 // The pairs are concatenated in ascending byte order of the reward type ID
-// strings, not of their hashes (Tree Format section 5).
+// strings, not of their encoded words (Tree Format section 5). Each pair
+// holds the ID as TypeIDWord encodes it (FB-4). The IDs here are longer than
+// 32 bytes, so their words are hashes, which sort otherwise.
 func TestRewardTypeTotalsHashSortRule(t *testing.T) {
-	// "a.b" < "a.bc" < "a.é" by their bytes: a prefix first, and the
+	// "…x.b" < "…x.bc" < "…x.é" by their bytes: a prefix first, and the
 	// two-byte UTF-8 é (0xc3 0xa9) after every ASCII byte, as an unsigned
 	// comparison has it.
-	a := merkle.RewardTypeTotal{RewardTypeID: "a.b", Amount: big.NewInt(5)}
-	b := merkle.RewardTypeTotal{RewardTypeID: "a.bc", Amount: big.NewInt(6)}
-	c := merkle.RewardTypeTotal{RewardTypeID: "a.é", Amount: big.NewInt(7)}
+	const long = "network.node.with_a_long_name_"
+	a := merkle.RewardTypeTotal{RewardTypeID: long + "x.b", Amount: big.NewInt(5)}
+	b := merkle.RewardTypeTotal{RewardTypeID: long + "x.bc", Amount: big.NewInt(6)}
+	c := merkle.RewardTypeTotal{RewardTypeID: long + "x.é", Amount: big.NewInt(7)}
+	for _, x := range []merkle.RewardTypeTotal{a, b, c} {
+		require.Greater(t, len(x.RewardTypeID), merkle.MaxPlainTypeIDBytes, "hashed IDs")
+	}
 
 	in := []merkle.RewardTypeTotal{c, a, b}
 	h, err := merkle.RewardTypeTotalsHash(in)
@@ -250,7 +281,7 @@ func TestRewardTypeTotalsHashSortRule(t *testing.T) {
 	pairs := func(order ...merkle.RewardTypeTotal) merkle.Word {
 		var buf []byte
 		for _, x := range order {
-			id := merkle.HashBytes([]byte(x.RewardTypeID))
+			id := merkle.TypeIDWord(x.RewardTypeID)
 			amt, _ := merkle.Uint256Word(x.Amount)
 			buf = append(buf, id[:]...)
 			buf = append(buf, amt[:]...)
@@ -258,12 +289,20 @@ func TestRewardTypeTotalsHashSortRule(t *testing.T) {
 		return sha256.Sum256(buf)
 	}
 	require.Equal(t, pairs(a, b, c), h)
+	// A pair holds the hash of an ID over 32 bytes, not its text.
+	require.NotEqual(t, func() merkle.Word {
+		amt, _ := merkle.Uint256Word(a.Amount)
+		var buf []byte
+		buf = append(buf, a.RewardTypeID[:32]...)
+		buf = append(buf, amt[:]...)
+		return sha256.Sum256(buf)
+	}(), func() merkle.Word { h, _ := merkle.RewardTypeTotalsHash([]merkle.RewardTypeTotal{a}); return h }())
 
 	// The hashes of the IDs sort otherwise, so sorting by them gives another
 	// hash: the rule is pinned to the strings.
 	byHash := []merkle.RewardTypeTotal{a, b, c}
 	sort.Slice(byHash, func(i, j int) bool {
-		hi, hj := merkle.HashBytes([]byte(byHash[i].RewardTypeID)), merkle.HashBytes([]byte(byHash[j].RewardTypeID))
+		hi, hj := merkle.TypeIDWord(byHash[i].RewardTypeID), merkle.TypeIDWord(byHash[j].RewardTypeID)
 		return bytes.Compare(hi[:], hj[:]) < 0
 	})
 	require.NotEqual(t, []merkle.RewardTypeTotal{a, b, c}, byHash, "the test needs IDs whose hashes sort otherwise")
@@ -277,6 +316,21 @@ func TestRewardTypeTotalsHashSortRule(t *testing.T) {
 
 	_, err = merkle.RewardTypeTotalsHash([]merkle.RewardTypeTotal{a, b, {RewardTypeID: a.RewardTypeID, Amount: big.NewInt(0)}})
 	require.ErrorIs(t, err, merkle.ErrDuplicateRewardType)
+
+	// IDs of at most 32 bytes go into the pairs as their text, right-padded:
+	// "a.b" < "a.bc" by the strings and by the padded words alike.
+	sa := merkle.RewardTypeTotal{RewardTypeID: "a.b", Amount: big.NewInt(5)}
+	sb := merkle.RewardTypeTotal{RewardTypeID: "a.bc", Amount: big.NewInt(6)}
+	got, err := merkle.RewardTypeTotalsHash([]merkle.RewardTypeTotal{sb, sa})
+	require.NoError(t, err)
+	var plain []byte
+	for _, x := range []merkle.RewardTypeTotal{sa, sb} {
+		id := make([]byte, 32)
+		copy(id, x.RewardTypeID)
+		amt, _ := merkle.Uint256Word(x.Amount)
+		plain = append(append(plain, id...), amt[:]...)
+	}
+	require.Equal(t, merkle.Word(sha256.Sum256(plain)), got)
 
 	zero, err := merkle.RewardTypeTotalsHash(nil)
 	require.NoError(t, err)

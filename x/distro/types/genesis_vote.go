@@ -3,6 +3,7 @@ package types
 import (
 	"bytes"
 	"fmt"
+	"strings"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 )
@@ -24,9 +25,7 @@ import (
 // 8.6, D-169). A date after it may have been pruned in part: pruning works
 // in batches, so a finalized date's records may be any subset of what it
 // had.
-func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, rewardType string, day uint32) bool, rounds map[roundKey]DistributionRound,
-	states map[string]DistributionTypeState,
-) error {
+func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound, states map[string]DistributionTypeState) error {
 	if err := gs.validateVotingAgents(); err != nil {
 		return err
 	}
@@ -62,7 +61,7 @@ func (gs GenesisState) validateVoting(rewardTypeOf func(distributionType, reward
 		if err != nil {
 			return err
 		}
-		if err := gs.validateVotedRoot(r, d, rewardTypeOf); err != nil {
+		if err := gs.validateVotedRoot(r, d); err != nil {
 			return fmt.Errorf("voted root %s %s root %X: %w", r.DistributionType, DateFromDay(r.Day), r.Root, err)
 		}
 	}
@@ -216,13 +215,14 @@ func (gs GenesisState) validateVote(v Vote, _ Distribution, round DistributionRo
 
 // validateVotedRoot checks a voted root as the vote that wrote it was
 // checked: 32-byte roots whose join is the root, a valid summary for the
-// version active for the day, totals that add up, reward types of the
-// distribution's type usable on its date (with the definitions: defined for
-// it and not past their last date; without them, only named for it). The
-// limits are not checked: they are not stored, and import never calls the
+// version active for the day, totals that add up, and reward types named
+// for the distribution's type (their ids start with its id and a dot). The
+// reward types are not checked against the code's definitions, with or
+// without them (FB-6): a version the code no longer defines fails the votes
+// and claims under it, never the import. The limits are not checked: they are not stored, and import never calls the
 // network's limit rules (D-148). The summary root cannot be rebuilt without
 // the vote's proof.
-func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution, rewardTypeOf func(distributionType, rewardType string, day uint32) bool) error {
+func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution) error {
 	if len(r.Root) != HashBytes || len(r.SummaryRoot) != HashBytes || len(r.RewardsRoot) != HashBytes {
 		return fmt.Errorf("root, summary_root and rewards_root must be %d bytes", HashBytes)
 	}
@@ -240,7 +240,9 @@ func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution, rewardType
 		return ErrWrongAlgorithmVersion.Wrapf("version %d is not the one active for its day", s.AlgorithmVersion)
 	}
 	return CheckSummaryAmounts(r.DistributionType, s.RewardTotal, s.RewardTypeTotals,
-		func(rewardType string) (bool, error) { return rewardTypeOf(r.DistributionType, rewardType, r.Day), nil })
+		func(rewardType string) (bool, error) {
+			return strings.HasPrefix(rewardType, r.DistributionType+"."), nil
+		})
 }
 
 // activeVersionIn reports whether version is the one active for day among

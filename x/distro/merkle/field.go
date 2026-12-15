@@ -132,12 +132,31 @@ func isZero(b []byte) bool {
 	return true
 }
 
-// HashBytes returns SHA-256 of b as a word. The chain ID hash and the
-// distribution and reward type IDs in a leaf are HashBytes of the UTF-8
-// string (D-172; Tree Format section 3); the caller converts the string to
-// bytes.
+// HashBytes returns SHA-256 of b as a word. The chain ID hash in a leaf is
+// HashBytes of the UTF-8 chain ID (D-172; Tree Format section 3), and so is
+// a type ID longer than 32 bytes (TypeIDWord); the caller converts the
+// string to bytes.
 func HashBytes(b []byte) Word {
 	return sha256.Sum256(b)
+}
+
+// MaxPlainTypeIDBytes is the longest type ID a leaf holds as plain text.
+const MaxPlainTypeIDBytes = WordSize
+
+// TypeIDWord encodes a distribution type ID or a reward type ID as a leaf
+// field, in SDK Tree Format version 1 (FB-4): an ID of up to 32 bytes is its
+// UTF-8 bytes, right-padded with zeros to 32; a longer one is SHA-256 of its
+// UTF-8 bytes, as a reward denomination's long case is (D-146). Type IDs
+// never contain a zero byte, so the padding is never ambiguous. Every type
+// ID that goes into a leaf or into a reward-type totals pair goes through
+// this function; the chain ID is always hashed (HashBytes).
+func TypeIDWord(id string) Word {
+	if len(id) > MaxPlainTypeIDBytes {
+		return HashBytes([]byte(id))
+	}
+	var w Word
+	copy(w[:], id)
+	return w
 }
 
 // Errors returned by this package. They are plain Go errors; the keeper maps

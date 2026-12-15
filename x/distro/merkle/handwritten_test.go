@@ -14,7 +14,8 @@ import (
 // produced by this package. They pin two golden vectors, so a change to
 // leaf.go that also regenerates vectors.json still fails here. The hashes
 // in them are SHA-256 of the strings named, worked out apart from this
-// package.
+// package. The type IDs are at most 32 bytes, so each is its ASCII bytes,
+// written out, then zeros to 32 bytes (FB-4).
 
 // handField is one 32-byte field of a hand-written leaf.
 type handField struct {
@@ -28,16 +29,16 @@ type handField struct {
 var handRewardLeaf = []handField{
 	{0, "leaf type 1", "0000000000000000000000000000000000000000000000000000000000000001"},
 	{32, "chain ID hash, SHA-256(\"example-chain-1\")", "12edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5"},
-	{64, "distribution type ID, SHA-256(\"network\")", "3009be769fb8f956e8413ee9f3e0836e34968bc40457d0a10c549d2edcf00cc1"},
+	{64, "distribution type ID \"network\", right-padded", "6e6574776f726b00000000000000000000000000000000000000000000000000"},
 	{96, "date 2025-11-14, day 20406", "0000000000000000000000000000000000000000000000000000000000004fb6"},
 	{128, "index 0", "0000000000000000000000000000000000000000000000000000000000000000"},
 	{160, "recipient, 20 bytes left-padded", "0000000000000000000000005b6b9b1a5e858216bd94dd864f7ca5008a98a1fc"},
-	{192, "reward type ID, SHA-256(\"network.node.trust\")", "61e2c9d03c5eefea8c93a6967b3cd3ab9d3f819ad2d8c38c5f8f44c0e470a022"},
+	{192, "reward type ID \"network.node.trust\", right-padded", "6e6574776f726b2e6e6f64652e74727573740000000000000000000000000000"},
 	{224, "amount 12345678900000000000", "000000000000000000000000000000000000000000000000ab54a98ca1890800"},
 	{256, "attributes hash: none, so 32 zero bytes", "0000000000000000000000000000000000000000000000000000000000000000"},
 }
 
-const handRewardLeafHash = "a04b11228de40d560f03c42bbee0196f5ba9b61a6aeee57687c76d69e4ef89a8"
+const handRewardLeafHash = "29adf9577081325fc4f07d6294f6d59f36ee023b44a85cae3e50389d736cc84a"
 
 // The distribution summary leaf "staking summary, totals in one order"
 // (Tree Format section 5, D-172).
@@ -45,21 +46,21 @@ var handSummaryLeaf = []handField{
 	{0, "leaf type 2", "0000000000000000000000000000000000000000000000000000000000000002"},
 	{32, "SDK Tree Format version 1", "0000000000000000000000000000000000000000000000000000000000000001"},
 	{64, "chain ID hash, SHA-256(\"example-chain-1\")", "12edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5"},
-	{96, "distribution type ID, SHA-256(\"staking\")", "d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e03"},
+	{96, "distribution type ID \"staking\", right-padded", "7374616b696e6700000000000000000000000000000000000000000000000000"},
 	{128, "date 2025-11-14, day 20406", "0000000000000000000000000000000000000000000000000000000000004fb6"},
 	{160, "algorithm version 1", "0000000000000000000000000000000000000000000000000000000000000001"},
 	{192, "snapshot height 9400000", "00000000000000000000000000000000000000000000000000000000008f6ec0"},
 	{224, "reward denomination \"utsc\", right-padded", "7574736300000000000000000000000000000000000000000000000000000000"},
 	{256, "reward count 1200", "00000000000000000000000000000000000000000000000000000000000004b0"},
 	{288, "reward total 1437371663240000000000", "00000000000000000000000000000000000000000000004deb89f83200995000"},
-	// SHA-256 of three 64-byte pairs, SHA-256(ID) then the uint256 total,
-	// in the order staking.delegator, staking.extended.delegator,
-	// staking.validator.
-	{320, "reward-type totals hash", "47cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6"},
+	// SHA-256 of three 64-byte pairs, the ID right-padded to 32 bytes then
+	// the uint256 total, in the order staking.delegator,
+	// staking.extended.delegator, staking.validator.
+	{320, "reward-type totals hash", "e07b06b069fcb60fa00c3a48be858ea37a6deac0d879a0a258f89bb06cb366f1"},
 	{352, "summary leaf count 1", "0000000000000000000000000000000000000000000000000000000000000001"},
 }
 
-const handSummaryLeafHash = "bef4bf055166c9f89c03b1572f9c1ec99b62eded680c746e8ed5be5ae44f37d1"
+const handSummaryLeafHash = "c64074367c145a58d11ebafc72c36a5239ddb74df225980c5fe6ea674d4ddd58"
 
 // checkHandLeaf compares a leaf's bytes with the hand-written fields, offset
 // by offset, then as a whole and by its leaf hash.

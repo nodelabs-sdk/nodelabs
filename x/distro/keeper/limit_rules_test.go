@@ -195,9 +195,9 @@ func TestMisbehavingLimitRules(t *testing.T) {
 			return good, []types.RewardTypeLimit{limit("a", half, "network.c")}, nil
 		},
 	} {
-		network := types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14"), RewardTypes: []types.RewardType{
+		network := keepertest.Type{DistributionType: types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14")}, RewardTypes: []types.RewardType{
 			{Id: "network.a", ClaimRule: noneRule()}, {Id: "network.b", ClaimRule: noneRule()}}}
-		staking := types.DistributionType{Id: "staking", StartDay: day(t, "2026-11-14"), RewardTypes: []types.RewardType{
+		staking := keepertest.Type{DistributionType: types.DistributionType{Id: "staking", StartDay: day(t, "2026-11-14")}, RewardTypes: []types.RewardType{
 			{Id: "staking.a", ClaimRule: noneRule()}}}
 		// Genesis import refuses it.
 		rules := &misbehavingRules{bad: bad}
@@ -244,7 +244,7 @@ func TestLimitRulesNamingOwnRewardTypes(t *testing.T) {
 			{ID: "a", Share: half, RewardTypes: []string{"network.a"}}, {ID: "b", Share: half, RewardTypes: []string{"network.b"}}}, nil
 	}}
 	f := configuredWith(t, keepertest.NewFixtureWithRules(t, rules))
-	f.SetTypes(types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14"), RewardTypes: []types.RewardType{
+	f.SetTypes(keepertest.Type{DistributionType: types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14")}, RewardTypes: []types.RewardType{
 		{Id: "network.a", ClaimRule: noneRule()}, {Id: "network.b", ClaimRule: noneRule()}}})
 	require.NoError(t, f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(101).WithBlockTime(at(t, "2026-11-14T11:00:00Z"))))
 	r, err := queryServer(f).Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-14"})

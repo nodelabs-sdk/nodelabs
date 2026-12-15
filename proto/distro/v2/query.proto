@@ -20,9 +20,10 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
 // Query is the distro module's query service: params, the coded
 // configuration, trusted members, access, emission settings, the
-// distribution and reward types defined in code with each type's state,
-// algorithm versions and whether this code supports them, the SDK Tree
-// Format version of a date and those in use, snapshots,
+// distribution types defined in code with each type's state, the reward
+// types each algorithm version defines in code, algorithm versions, whether
+// this code supports them and those in use, the SDK Tree Format version of
+// a date and those in use, snapshots,
 // distributions, the limits the network's code gives a date, voting agents,
 // votes, root summaries, vote allowances, root tallies, round records,
 // challenges, claim status and wallet holds. Every day in a request is a YYYY-MM-DD date; records
@@ -90,8 +91,9 @@ service Query {
   }
 
   // DistributionType queries one distribution type: its definition from code
-  // (first and last dates, reward types) and its state (the last finalized
-  // date and the pause).
+  // (first and last dates) and its state (the last finalized date and the
+  // pause). Its reward types are defined per algorithm version
+  // (Query/RewardTypes).
   rpc DistributionType(QueryDistributionTypeRequest) returns (QueryDistributionTypeResponse) {
     option (google.api.http).get = "/nodelabs/distro/distribution_types/{id}";
   }
@@ -102,15 +104,16 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/distribution_types";
   }
 
-  // RewardType queries one reward type as defined in code.
+  // RewardType queries one reward type as an algorithm version defines it
+  // in the running code (FB-6).
   rpc RewardType(QueryRewardTypeRequest) returns (QueryRewardTypeResponse) {
-    option (google.api.http).get = "/nodelabs/distro/reward_types/{id}";
+    option (google.api.http).get = "/nodelabs/distro/reward_types/{algorithm_version}/{id}";
   }
 
-  // RewardTypes queries the reward types defined in code, optionally of one
-  // distribution type.
+  // RewardTypes queries the reward types an algorithm version defines in the
+  // running code, optionally of one distribution type (FB-6).
   rpc RewardTypes(QueryRewardTypesRequest) returns (QueryRewardTypesResponse) {
-    option (google.api.http).get = "/nodelabs/distro/reward_types";
+    option (google.api.http).get = "/nodelabs/distro/reward_types/{algorithm_version}";
   }
 
   // AlgorithmVersion queries one algorithm version.
@@ -129,9 +132,17 @@ service Query {
   }
 
   // SupportedAlgorithmVersions queries, for each registered algorithm
-  // version, whether the network's limit rules support it (D-150).
+  // version, whether the network's limit rules support it (D-150) and
+  // whether the running code defines its reward types (FB-6).
   rpc SupportedAlgorithmVersions(QuerySupportedAlgorithmVersionsRequest) returns (QuerySupportedAlgorithmVersionsResponse) {
     option (google.api.http).get = "/nodelabs/distro/supported_algorithm_versions";
+  }
+
+  // AlgorithmVersionsInUse queries the algorithm versions used by
+  // distributions that are not closed, and whether the running code defines
+  // each, so a release can be checked before it drops one (FB-6).
+  rpc AlgorithmVersionsInUse(QueryAlgorithmVersionsInUseRequest) returns (QueryAlgorithmVersionsInUseResponse) {
+    option (google.api.http).get = "/nodelabs/distro/algorithm_versions_in_use";
   }
 
   // TreeFormatVersion queries the SDK Tree Format version the network's code
@@ -470,7 +481,7 @@ message QueryTrustedMembersResponse {
 // DistributionTypeEntry is a distribution type's definition from code with
 // its state.
 message DistributionTypeEntry {
-  // distribution_type is the definition from code, with its reward types.
+  // distribution_type is the definition from code.
   DistributionType distribution_type = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // state is the type's state: the last finalized date and the pause. It is
   // unset until the module has seen the type.
@@ -503,28 +514,43 @@ message QueryDistributionTypesResponse {
 message QueryRewardTypeRequest {
   // id is the reward type.
   string id = 1;
+  // algorithm_version is the algorithm version whose definitions are read.
+  // Required: 0 is an invalid request. The version need not be registered
+  // on chain: the answer is from the running code.
+  uint32 algorithm_version = 2;
 }
 
 // QueryRewardTypeResponse is the response type for Query/RewardType.
 message QueryRewardTypeResponse {
   // distribution_type is the id of the distribution type it belongs to.
   string distribution_type = 1;
-  // reward_type is its definition from code, with its attribute fields in
-  // order.
+  // reward_type is its definition in the version, from code, with its
+  // attribute fields in order.
   RewardType reward_type = 2 [(gogoproto.nullable) = false];
+  // fingerprint is the version's fingerprint: SHA-256 of its reward types,
+  // attribute fields and claim rules (types.AlgorithmVersionFingerprint).
+  bytes fingerprint = 3;
 }
 
 // QueryRewardTypesRequest is the request type for Query/RewardTypes.
 message QueryRewardTypesRequest {
   // distribution_type, when set, selects that type's reward types.
   string distribution_type = 1;
+  // algorithm_version is the algorithm version whose definitions are read.
+  // Required: 0 is an invalid request. The version need not be registered
+  // on chain: the answer is from the running code.
+  uint32 algorithm_version = 2;
 }
 
 // QueryRewardTypesResponse is the response type for Query/RewardTypes.
 message QueryRewardTypesResponse {
-  // reward_types are the definitions, in id order. The list is fixed in
-  // code and bounded, so it is not paginated.
+  // reward_types are the version's definitions, in id order. The list is
+  // fixed in code and bounded, so it is not paginated.
   repeated RewardType reward_types = 1 [(gogoproto.nullable) = false];
+  // fingerprint is the version's fingerprint, of every distribution type's
+  // reward types whatever distribution_type selects
+  // (types.AlgorithmVersionFingerprint).
+  bytes fingerprint = 2;
 }
 
 // QueryAlgorithmVersionRequest is the request type for Query/AlgorithmVersion.
@@ -612,6 +638,35 @@ message AlgorithmVersionSupport {
   string limits_distribution_type = 6;
   // limits_day is a YYYY-MM-DD date.
   string limits_day = 7;
+  // reward_types_defined is whether the running code defines the version's
+  // reward types. While it is false, registering the version, and votes and
+  // claims under it, fail with ErrUnsupportedAlgorithmVersion (FB-6).
+  bool reward_types_defined = 8;
+}
+
+// QueryAlgorithmVersionsInUseRequest is the request type for
+// Query/AlgorithmVersionsInUse.
+message QueryAlgorithmVersionsInUseRequest {}
+
+// QueryAlgorithmVersionsInUseResponse is the response type for
+// Query/AlgorithmVersionsInUse.
+message QueryAlgorithmVersionsInUseResponse {
+  // versions are the versions in use, each once, in ascending order. A
+  // distribution that is not closed counts under the algorithm version
+  // stored with its approved summary, or, while it has none, under the
+  // version active for its date, if one is.
+  repeated AlgorithmVersionInUse versions = 1 [(gogoproto.nullable) = false];
+}
+
+// AlgorithmVersionInUse is one algorithm version used by distributions that
+// are not closed.
+message AlgorithmVersionInUse {
+  // algorithm_version is the version number.
+  uint32 algorithm_version = 1;
+  // defined is whether the running code defines the version's reward types.
+  // While it is false, votes and claims under it fail with
+  // ErrUnsupportedAlgorithmVersion (FB-6).
+  bool defined = 2;
 }
 
 // QueryTreeFormatVersionRequest is the request type for

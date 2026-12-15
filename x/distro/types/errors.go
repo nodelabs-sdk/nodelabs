@@ -29,7 +29,11 @@ var (
 	// module refuses to start.
 	ErrUnknownDistributionType = errors.Register(ModuleName, 1108, "unknown distribution type")
 	ErrInvalidTypeConfig       = errors.Register(ModuleName, 1109, "invalid type config")
-	ErrUnknownRewardType       = errors.Register(ModuleName, 1110, "reward type not defined for the distribution type")
+	// ErrUnknownRewardType: the reward type is not in the algorithm
+	// version's list for the distribution type, in the running code (FB-6):
+	// for a vote the version active for the date, for a claim the version
+	// stored with the distribution's approved summary.
+	ErrUnknownRewardType = errors.Register(ModuleName, 1110, "reward type not in the algorithm version's list for the distribution type")
 
 	// Algorithm versions (D-82, D-83).
 	ErrAlgorithmVersionExists   = errors.Register(ModuleName, 1111, "algorithm version not greater than every existing version")
@@ -209,12 +213,18 @@ var (
 	// upgrade's correction of a recorded snapshot height breaks one of
 	// Keeper.CorrectSnapshot's rules (plan P-10).
 	ErrInvalidSnapshotCorrection = errors.Register(ModuleName, 1190, "invalid snapshot correction")
-	// ErrUnsupportedAlgorithmVersion: the network's limit rules do not
-	// support the algorithm version in effect for a date. A network's
-	// LimitRules return it (wrapped or not) for a version they do not know.
-	// A vote fails with it; a tally or finalization waits and tries again
-	// (D-150).
-	ErrUnsupportedAlgorithmVersion = errors.Register(ModuleName, 1191, "limit rules do not support the algorithm version")
+	// ErrUnsupportedAlgorithmVersion: the running code does not support an
+	// algorithm version, in one of two ways.
+	//
+	//   - The network's limit rules do not support the version in effect for
+	//     a date. A network's LimitRules return it (wrapped or not) for a
+	//     version they do not know. A vote fails with it; a tally or
+	//     finalization waits and tries again (D-150).
+	//   - The network's code does not define the version's reward types
+	//     (FB-6). Registering the version fails with it, and so do votes
+	//     under it and claims on distributions whose approved summary
+	//     names it. It never stops a node.
+	ErrUnsupportedAlgorithmVersion = errors.Register(ModuleName, 1191, "algorithm version not supported by the running code: its limit rules or its reward type definitions")
 	// ErrLimitUnavailable: the network's limit rules failed for another
 	// reason, panicked, or gave an answer the module cannot use. Handled as
 	// ErrUnsupportedAlgorithmVersion is (D-150).

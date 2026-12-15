@@ -27,8 +27,9 @@ const (
 )
 
 // useHeldRewardType adds heldRewardType, with a LICENSE_HOLD claim rule on
-// heldLicenseType by its "issued" date, to the app's network type in code,
-// for the apps the test builds after it.
+// heldLicenseType by its "issued" date, to the network reward types of every
+// algorithm version in the app's code, for the apps the test builds after
+// it.
 func useHeldRewardType(t *testing.T) {
 	t.Helper()
 	useHeldRewardTypeBy(t, "issued")
@@ -38,21 +39,23 @@ func useHeldRewardType(t *testing.T) {
 // field.
 func useHeldRewardTypeBy(t *testing.T, field string) {
 	t.Helper()
-	prev := distroTypes
-	t.Cleanup(func() { distroTypes = prev })
-	distroTypes = func() []distrotypes.DistributionType {
-		ts := prev()
-		for i := range ts {
-			if ts[i].Id == "network" {
-				ts[i].RewardTypes = append(ts[i].RewardTypes, distrotypes.RewardType{
-					Id: heldRewardType, Description: "Held rewards for nano nodes",
-					AttributeFields: []distrotypes.AttributeField{{Name: field, Kind: distrotypes.AttributeKind_ATTRIBUTE_KIND_DATE}},
-					ClaimRule: distrotypes.ClaimRule{Kind: distrotypes.ClaimRuleKind_CLAIM_RULE_KIND_LICENSE_HOLD,
-						LicenseType: heldLicenseType, DateField: field},
-				})
+	prev := distroAlgorithmVersions
+	t.Cleanup(func() { distroAlgorithmVersions = prev })
+	distroAlgorithmVersions = func() []distrotypes.AlgorithmVersionDefinition {
+		vs := prev()
+		for v := range vs {
+			for i, g := range vs[v].DistributionTypes {
+				if g.DistributionType == "network" {
+					vs[v].DistributionTypes[i].RewardTypes = append(g.RewardTypes, distrotypes.RewardType{
+						Id: heldRewardType, Description: "Held rewards for nano nodes",
+						AttributeFields: []distrotypes.AttributeField{{Name: field, Kind: distrotypes.AttributeKind_ATTRIBUTE_KIND_DATE}},
+						ClaimRule: distrotypes.ClaimRule{Kind: distrotypes.ClaimRuleKind_CLAIM_RULE_KIND_LICENSE_HOLD,
+							LicenseType: heldLicenseType, DateField: field},
+					})
+				}
 			}
 		}
-		return ts
+		return vs
 	}
 }
 
@@ -122,8 +125,8 @@ func TestDistroClaimLicenseHold(t *testing.T) {
 	for i := range leaves {
 		w, err := merkle.AddressWord(recipients[i])
 		require.NoError(t, err)
-		leaves[i] = merkle.RewardLeaf{ChainIDHash: distrotypes.HashID(testChainID), DistributionTypeID: distrotypes.HashID("network"),
-			Day: uint64(dayOf(t, voteDate)), Index: uint64(i), Recipient: w, RewardTypeID: distrotypes.HashID(rtypes[i]),
+		leaves[i] = merkle.RewardLeaf{ChainIDHash: distrotypes.ChainIDHash(testChainID), DistributionTypeID: merkle.TypeIDWord("network"),
+			Day: uint64(dayOf(t, voteDate)), Index: uint64(i), Recipient: w, RewardTypeID: merkle.TypeIDWord(rtypes[i]),
 			Amount: amounts[i].BigInt(), AttributesHash: merkle.AttributesHash(attrWords[i])}
 	}
 	root, aunts, err := merkletest.RewardsTree(leaves)
@@ -241,8 +244,8 @@ func TestDistroClaimLicenseHoldPeriod(t *testing.T) {
 	amount := math.NewIntWithDecimal(3, 18)
 	w, err := merkle.AddressWord(holder.addr)
 	require.NoError(t, err)
-	leaves := []merkle.RewardLeaf{{ChainIDHash: distrotypes.HashID(testChainID), DistributionTypeID: distrotypes.HashID("network"),
-		Day: uint64(dayOf(t, voteDate)), Index: 0, Recipient: w, RewardTypeID: distrotypes.HashID(heldRewardType),
+	leaves := []merkle.RewardLeaf{{ChainIDHash: distrotypes.ChainIDHash(testChainID), DistributionTypeID: merkle.TypeIDWord("network"),
+		Day: uint64(dayOf(t, voteDate)), Index: 0, Recipient: w, RewardTypeID: merkle.TypeIDWord(heldRewardType),
 		Amount: amount.BigInt(), AttributesHash: merkle.AttributesHash([]merkle.Word{available})}}
 	root, aunts, err := merkletest.RewardsTree(leaves)
 	require.NoError(t, err)
