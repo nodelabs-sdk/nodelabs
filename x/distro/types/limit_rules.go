@@ -122,6 +122,14 @@ const (
 	MaxNameBytes = 64
 )
 
+// MaxShortRewardTypeIDBytes is the longest reward type id a network may
+// define unless its config sets limits.allow_long_reward_type_ids (FB-4): an
+// id of at most 32 bytes is held in a leaf as plain text
+// (merkle.TypeIDWord). With the setting, ids may be as long as
+// ValidateRewardTypeID allows, 64 bytes, and a longer one is held as its
+// SHA-256.
+const MaxShortRewardTypeIDBytes = 32
+
 var (
 	rewardTypeIDPattern       = regexp.MustCompile(`^[a-z0-9._]{1,64}$`)
 	distributionTypeIDPattern = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
@@ -136,8 +144,10 @@ func ValidateDistributionTypeID(id string) error {
 	return nil
 }
 
-// ValidateRewardTypeID checks [a-z0-9._]{1,64}. A malformed id names no
-// reward type: ErrUnknownRewardType.
+// ValidateRewardTypeID checks [a-z0-9._]{1,64}, the form of every reward
+// type id whatever the network's config. A malformed id names no reward
+// type: ErrUnknownRewardType. A network that keeps the default config
+// defines none longer than MaxShortRewardTypeIDBytes.
 func ValidateRewardTypeID(id string) error {
 	if !rewardTypeIDPattern.MatchString(id) {
 		return ErrUnknownRewardType.Wrapf("id %q does not match [a-z0-9._]{1,64}", id)

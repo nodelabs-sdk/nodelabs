@@ -123,9 +123,9 @@ func useMaxLimits(t *testing.T) {
 // within them and the vote checks the most groups.
 func useMaxVoteType(t *testing.T) {
 	t.Helper()
-	prevTypes, prevRules := distroTypes, DistroLimitRules.Types[maxVoteType]
+	prevTypes, prevVersions, prevConfig, prevRules := distroTypes, distroAlgorithmVersions, distroConfig, DistroLimitRules.Types[maxVoteType]
 	t.Cleanup(func() {
-		distroTypes = prevTypes
+		distroTypes, distroAlgorithmVersions, distroConfig = prevTypes, prevVersions, prevConfig
 		if prevRules == nil {
 			delete(DistroLimitRules.Types, maxVoteType)
 		} else {
@@ -159,12 +159,34 @@ func useMaxVoteType(t *testing.T) {
 	distroTypes = func() []distrotypes.DistributionType {
 		start, err := distrotypes.DayFromDate(DistroStartDate)
 		require.NoError(t, err)
-		mt := distrotypes.DistributionType{Id: maxVoteType, StartDay: start}
+		return append(prevTypes(), distrotypes.DistributionType{Id: maxVoteType, StartDay: start})
+	}
+	// Its reward types in every version, with ids of 64 bytes, which need
+	// the 32-byte limit off (FB-4); and versions maxUint32 - 1 and
+	// maxUint32, which setMaxVoteState registers, defined in code as
+	// version 1 is (FB-6).
+	distroAlgorithmVersions = func() []distrotypes.AlgorithmVersionDefinition {
+		g := distrotypes.VersionRewardTypes{DistributionType: maxVoteType}
 		for i := range distrotypes.MaxRewardTypesPerDistributionType {
-			mt.RewardTypes = append(mt.RewardTypes, distrotypes.RewardType{Id: maxRewardTypeID(i),
+			g.RewardTypes = append(g.RewardTypes, distrotypes.RewardType{Id: maxRewardTypeID(i),
 				ClaimRule: distrotypes.ClaimRule{Kind: distrotypes.ClaimRuleKind_CLAIM_RULE_KIND_NONE}})
 		}
-		return append(prevTypes(), mt)
+		vs := prevVersions()
+		for v := range vs {
+			vs[v].DistributionTypes = append(vs[v].DistributionTypes, g)
+		}
+		for _, n := range []uint32{maxUint32 - 1, maxUint32} {
+			last := prevVersions()[0]
+			last.Version = n
+			last.DistributionTypes = append(last.DistributionTypes, g)
+			vs = append(vs, last)
+		}
+		return vs
+	}
+	distroConfig = func() distrotypes.Config {
+		c := prevConfig()
+		c.Limits.AllowLongRewardTypeIds = true
+		return c
 	}
 }
 
@@ -193,7 +215,7 @@ func maxAmount() sdkmath.Int {
 // maxVersion is an algorithm version record at its largest: every field a
 // varint, each at its widest the rules allow.
 func maxVersion(version, effectiveDay uint32) distrotypes.AlgorithmVersion {
-	return distrotypes.AlgorithmVersion{Version: version, EffectiveDay: effectiveDay, FormatVersion: 1}
+	return distrotypes.AlgorithmVersion{Version: version, EffectiveDay: effectiveDay}
 }
 
 // setMaxVoteState writes the stored state described above, for voteDate.

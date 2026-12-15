@@ -36,8 +36,8 @@ func at(t testing.TB, s string) time.Time {
 // fixture's rules: lifecycle gives network and staking TSC's. network has
 // the reward types network.node.trust and network.node.lite, staking has
 // staking.standard and staking.extended, and any other type none.
-func tscType(t testing.TB, id string) types.DistributionType {
-	dt := types.DistributionType{Id: id, StartDay: day(t, "2026-11-01")}
+func tscType(t testing.TB, id string) keepertest.Type {
+	dt := keepertest.Type{DistributionType: types.DistributionType{Id: id, StartDay: day(t, "2026-11-01")}}
 	var rts []string
 	switch id {
 	case "network":
@@ -72,15 +72,22 @@ func lifecycle(t *testing.T) *keepertest.Fixture {
 
 // lifecycleTypes is lifecycle's network and staking types, starting on
 // start.
-func lifecycleTypes(t testing.TB, start string) []types.DistributionType {
+func lifecycleTypes(t testing.TB, start string) []keepertest.Type {
 	network, staking := tscType(t, "network"), tscType(t, "staking")
 	network.StartDay, staking.StartDay = day(t, start), day(t, start)
-	return []types.DistributionType{network, staking}
+	return []keepertest.Type{network, staking}
 }
 
-// lifecycleDefs is lifecycleTypes, checked.
+// lifecycleDefs is lifecycleTypes with the fixture's default versions,
+// checked.
 func lifecycleDefs(t testing.TB, start string) types.TypeDefinitions {
-	defs, err := types.NewTypeDefinitions(lifecycleTypes(t, start))
+	return typeDefs(t, lifecycleTypes(t, start)...)
+}
+
+// typeDefs is ts with the fixture's default versions, checked, as the
+// keeper builds them.
+func typeDefs(t testing.TB, ts ...keepertest.Type) types.TypeDefinitions {
+	defs, err := types.NewTypeDefinitions(keepertest.DistributionTypes(ts), keepertest.DefaultVersions(ts), false)
 	require.NoError(t, err)
 	return defs
 }
@@ -101,13 +108,13 @@ func lifecycleFrom(t testing.TB, start string) *keepertest.Fixture {
 }
 
 // lifecycleFromTypes is lifecycle with the given types.
-func lifecycleFromTypes(t testing.TB, ts []types.DistributionType) *keepertest.Fixture {
+func lifecycleFromTypes(t testing.TB, ts []keepertest.Type) *keepertest.Fixture {
 	f := keepertest.NewFixture(t)
 	tscRules(f)
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01")}}
 	withTypes(f, gs, ts...)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	return f
@@ -500,7 +507,7 @@ func TestLastDateAndStartDay(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01"), FormatVersion: 1}}
+	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01")}}
 	// Network starts on the first block's day, so its first distribution
 	// is its start day and the restart below passes the start-up checks.
 	network := tscType(t, "network")
@@ -652,7 +659,7 @@ func TestLimitsPrecisionAndReadNow(t *testing.T) {
 	f.Rules.Precision = []limits.PrecisionStep{{FromDay: 0, Decimals: 8}, {FromDay: day(t, "2026-11-15"), Decimals: 2}}
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
 	_, err := ms.RegisterAlgorithmVersion(f.Ctx, &types.MsgRegisterAlgorithmVersion{Authority: f.Authority, Version: 2,
-		EffectiveDay: "2026-11-15", FormatVersion: 1})
+		EffectiveDay: "2026-11-15"})
 	require.NoError(t, err)
 	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
 	block(t, f, 12, at(t, "2026-11-16T00:00:01Z"))

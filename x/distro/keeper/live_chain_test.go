@@ -48,6 +48,20 @@ type liveChain struct {
 	// network date without a tree; otherwise network.node.trust 700 and
 	// network.node.lite 300.
 	totals func(date string) []types.RewardTypeAmount
+	// format, when set, is the SDK Tree Format version the voters' summaries
+	// state; otherwise version 1.
+	format uint32
+	// algorithm, when set, gives the algorithm version the voters state for
+	// a network date without a tree; otherwise version 1.
+	algorithm func(date string) uint32
+}
+
+// formatVersion is the SDK Tree Format version the voters state.
+func (lc *liveChain) formatVersion() uint32 {
+	if lc.format != 0 {
+		return lc.format
+	}
+	return 1
 }
 
 // newLiveChain starts the types on start, with voters each holding 1,000
@@ -58,7 +72,7 @@ func newLiveChain(t *testing.T, start string, voters int) *liveChain {
 }
 
 // newLiveChainWith is newLiveChain with the given types, starting on start.
-func newLiveChainWith(t *testing.T, start string, voters int, ts []types.DistributionType) *liveChain {
+func newLiveChainWith(t *testing.T, start string, voters int, ts []keepertest.Type) *liveChain {
 	t.Helper()
 	f := lifecycleFromTypes(t, ts)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
@@ -153,13 +167,19 @@ func (lc *liveChain) vote(t testing.TB, ctx sdk.Context) {
 			require.NoError(t, err)
 			var m *types.MsgVote
 			if tr := lc.trees[date]; tr != nil {
-				m = tr.vote(v.agent, d.Round, s.Height)
+				m = tr.voteIn(v.agent, d.Round, s.Height, lc.formatVersion())
 			} else {
 				totals := []types.RewardTypeAmount{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
 				if lc.totals != nil {
 					totals = lc.totals(date)
 				}
-				m = votetest.Seal(votetest.New(v.agent, "network", date, d.Round, 1, s.Height, lc.rootOf(date, d.Round), totals...), voteChain, 3)
+				version := uint32(1)
+				if lc.algorithm != nil {
+					version = lc.algorithm(date)
+				}
+				m = votetest.New(v.agent, "network", date, d.Round, version, s.Height, lc.rootOf(date, d.Round), totals...)
+				m.Summary.TreeFormatVersion = lc.formatVersion()
+				m = votetest.Seal(m, voteChain, 3)
 			}
 			_, err = lc.ms.Vote(ctx, m)
 			require.NoError(t, err, key)
@@ -178,7 +198,7 @@ func (lc *liveChain) vote(t testing.TB, ctx sdk.Context) {
 			if lc.voted[key] {
 				continue
 			}
-			_, err = lc.ms.Vote(ctx, tr.vote(v.agent, d.Round, s.Height))
+			_, err = lc.ms.Vote(ctx, tr.voteIn(v.agent, d.Round, s.Height, lc.formatVersion()))
 			require.NoError(t, err, key)
 			lc.voted[key] = true
 		}
@@ -234,7 +254,8 @@ func (lc *liveChain) state(t testing.TB) types.DistributionTypeState {
 }
 
 // roundTrip checks the invariants, exports, validates the export with the
-// type definitions, imports it into a fresh node whose module account holds
+// type definitions, imports it into a fresh node with the same config,
+// types and algorithm versions in code, whose module account holds
 // the bonds, exports again and compares, and checks the invariants there.
 func (lc *liveChain) roundTrip(t testing.TB) *types.GenesisState {
 	t.Helper()
@@ -246,6 +267,8 @@ func (lc *liveChain) roundTrip(t testing.TB) *types.GenesisState {
 	f.Rules.BaseDecimals = lc.Rules.BaseDecimals
 	f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
 	f.Rules.Types = lc.Rules.Types
+	f.Versions = lc.Versions
+	f.Config = lc.Config
 	f.SetTypes(lc.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
 	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)

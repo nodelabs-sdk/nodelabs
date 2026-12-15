@@ -3,7 +3,6 @@ package types
 import (
 	"fmt"
 	"sort"
-	"strings"
 
 	"cosmossdk.io/math"
 
@@ -66,9 +65,9 @@ func (gs GenesisState) Validate() error { return gs.validate(nil) }
 // version, the start-up rules against the imported state
 // (CheckTypesAgainstState), the rule for a first date in the past against
 // the snapshots (CheckStartDaysCovered, with the newest snapshot as the last
-// date known to have ended), that grants name defined types, and that voted
-// roots name reward types of their own distribution type usable on their
-// date (the rule CheckStoredRewardType states for the start-up checks).
+// date known to have ended), and that grants name defined types. Voted
+// roots' reward types are checked only for their prefix, as without the
+// definitions: nothing about reward types is checked against state (FB-6).
 // InitGenesis applies the rule for a first date in the past again,
 // against the genesis block's day.
 func (gs GenesisState) ValidateWithTypes(defs TypeDefinitions) error { return gs.validate(&defs) }
@@ -225,21 +224,9 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 	if err := gs.validateClaims(); err != nil {
 		return err
 	}
-	// A voted root's reward types are checked as the vote that wrote it
-	// was: defined for its type and usable on its date. Without the
-	// definitions only the id's prefix is known. With them this is the
-	// start-up rule on reward types (CheckStoredRewardType), which the
-	// keeper applies to every stored voted root at the first block after
-	// each start, so a state the start-up checks accept passes this; it is
-	// not checked a second time. A distribution's own summary must equal its
-	// approved root's (validateTallies), so it is covered too.
-	rewardTypeOf := func(distributionType, rewardType string, _ uint32) bool {
-		return strings.HasPrefix(rewardType, distributionType+".")
-	}
-	if defs != nil {
-		rewardTypeOf = defs.RewardTypeUsable
-	}
-	if err := gs.validateVoting(rewardTypeOf, rounds, statesByID); err != nil {
+	// A voted root's reward types are checked only for their prefix
+	// (validateVotedRoot), with or without the definitions (FB-6).
+	if err := gs.validateVoting(rounds, statesByID); err != nil {
 		return err
 	}
 	if err := gs.validateTallies(rounds); err != nil {
@@ -819,7 +806,7 @@ func validateApproval(d Distribution, r DistributionRound) error {
 // field zero, reward_total zero or unset, no reward denomination.
 func summaryUnset(s DistributionSummary) bool {
 	return s.RewardCount == 0 && s.RewardDenom == "" && isNilOrZero(s.RewardTotal) && len(s.RewardTypeTotals) == 0 &&
-		s.AlgorithmVersion == 0 && s.SnapshotHeight == 0 && len(s.SourceDataHash) == 0 && s.SummaryLeafCount == 0
+		s.AlgorithmVersion == 0 && s.SnapshotHeight == 0 && s.TreeFormatVersion == 0 && s.SummaryLeafCount == 0
 }
 
 func isNilOrZero(a math.Int) bool { return a.IsNil() || a.IsZero() }

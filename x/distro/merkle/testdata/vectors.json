@@ -2,11 +2,12 @@
   "format": "distro-v2-merkle-vectors",
   "version": 1,
   "notes": [
-    "Golden vectors for the Distro V2 tree and leaf format (the Tree Format document): format version 1, with the 12-field, 384-byte distribution summary leaf. Its fields, at offsets 0 to 352: leaf type and version, chain ID hash, distribution type ID, date, reward count, reward denomination (D-146), reward total, reward-type totals hash, algorithm version, snapshot height, source data hash, summary leaf count. Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
+    "Golden vectors for SDK Tree Format version 1 (the Tree Format document); version below is that format version. Every leaf's first field is its leaf type alone, uint256(leaf_type): byte 31 holds the type (1 reward, 2 distribution summary, 3 commitment) and bytes 0 to 30 are zero (D-172). The reward leaf has 9 fields, 288 bytes. The distribution summary leaf has 12 fields, 384 bytes, at offsets 0 to 352: leaf type, SDK Tree Format version, chain ID hash, distribution type ID, date, algorithm version, snapshot height, reward denomination (D-146), reward count, reward total, reward-type totals hash, summary leaf count. It holds no source data hash (FB-5). Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
     "Hex is lowercase with no 0x prefix. Integers that may exceed 64 bits are decimal strings.",
-    "chain_id, distribution_type and reward_type are UTF-8 strings; the leaf field is SHA-256 of the string (D-74).",
+    "chain_id, distribution_type and reward_type are UTF-8 strings. The chain ID's leaf field is SHA-256 of the string. A distribution type or reward type ID's leaf field is its UTF-8 bytes right-padded with zeros to 32 when it is at most 32 bytes, and SHA-256 of its UTF-8 bytes when longer (FB-4; Tree Format section 3). IDs never contain a zero byte, so the padding is never ambiguous.",
+    "A reward leaf's attributes are its attribute values already encoded as 32-byte fields, in the order of its reward type's attribute fields; attribute_values, when present, gives each one's kind and value before encoding, as a field encoding of that kind. The attributes hash is SHA-256 of their concatenation, or 32 zero bytes when there are none.",
     "reward_denom is a UTF-8 string of at most 32 bytes; the leaf field is its bytes right-padded with zeros to 32. A longer one is rejected: the Tree format hashes it, which the module does not support yet (D-146).",
-    "The reward-type totals hash is SHA-256 of one 64-byte pair per reward type, SHA-256(UTF-8 reward type ID) || uint256 amount, concatenated in ascending byte order of the reward type ID strings (their UTF-8 bytes, as unsigned bytes; a string before any longer string it starts); 32 zero bytes if there are none. Input order does not matter and a duplicated reward type is an error.",
+    "The reward-type totals hash is SHA-256 of one 64-byte pair per reward type, the encoded reward type ID (as in a leaf: plain up to 32 bytes, SHA-256 above) || uint256 amount, concatenated in ascending byte order of the reward type ID strings (their UTF-8 bytes, as unsigned bytes; a string before any longer string it starts); 32 zero bytes if there are none. Input order does not matter and a duplicated reward type is an error.",
     "summary_leaf_count is the number of leaves in the summary subtree, the distribution summary included, so at least 1; the summary proof is the aunts of position 0 of a subtree of that many leaves.",
     "Trees follow RFC 6962 as CometBFT crypto/merkle builds them: leaf = SHA-256(0x00||leaf), inner = SHA-256(0x01||left||right), split at the largest power of two below n, empty tree = SHA-256(\"\"). Aunts are listed from the leaf's sibling up to the root's child.",
     "Root = SHA-256(0x02 || summaryRoot || rewardsRoot).",
@@ -68,16 +69,22 @@
       "error": "out_of_range"
     },
     {
-      "name": "leaf type reward v1",
+      "name": "leaf type reward",
       "kind": "leaf_type",
-      "input": "1:1",
-      "expected": "0000000000000000000000000000000000000000000000000000000000000101"
+      "input": "1",
+      "expected": "0000000000000000000000000000000000000000000000000000000000000001"
     },
     {
-      "name": "leaf type summary v1",
+      "name": "leaf type distribution summary",
       "kind": "leaf_type",
-      "input": "2:1",
-      "expected": "0000000000000000000000000000000000000000000000000000000000000201"
+      "input": "2",
+      "expected": "0000000000000000000000000000000000000000000000000000000000000002"
+    },
+    {
+      "name": "leaf type commitment",
+      "kind": "leaf_type",
+      "input": "3",
+      "expected": "0000000000000000000000000000000000000000000000000000000000000003"
     },
     {
       "name": "address 20 bytes",
@@ -152,22 +159,52 @@
       "expected": "12edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5"
     },
     {
-      "name": "distribution type id network",
-      "kind": "string_id",
+      "name": "distribution type id network, plain",
+      "kind": "type_id",
       "input": "network",
-      "expected": "3009be769fb8f956e8413ee9f3e0836e34968bc40457d0a10c549d2edcf00cc1"
+      "expected": "6e6574776f726b00000000000000000000000000000000000000000000000000"
     },
     {
-      "name": "distribution type id staking",
-      "kind": "string_id",
+      "name": "distribution type id staking, plain",
+      "kind": "type_id",
       "input": "staking",
-      "expected": "d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e03"
+      "expected": "7374616b696e6700000000000000000000000000000000000000000000000000"
     },
     {
-      "name": "reward type id network.node.nano",
-      "kind": "string_id",
+      "name": "distribution type id of 32 bytes, the longest, plain",
+      "kind": "type_id",
+      "input": "distribution_type_of_32_bytes_ab",
+      "expected": "646973747269627574696f6e5f747970655f6f665f33325f62797465735f6162"
+    },
+    {
+      "name": "reward type id network.node.nano, plain",
+      "kind": "type_id",
       "input": "network.node.nano",
-      "expected": "7d141d8c0d4ac231159d270b922aaa9febd567b72bbd051d16d7b29a860c7f0e"
+      "expected": "6e6574776f726b2e6e6f64652e6e616e6f000000000000000000000000000000"
+    },
+    {
+      "name": "reward type id of 31 bytes, plain",
+      "kind": "type_id",
+      "input": "network.node.thirty_one_bytes_x",
+      "expected": "6e6574776f726b2e6e6f64652e7468697274795f6f6e655f62797465735f7800"
+    },
+    {
+      "name": "reward type id of 32 bytes, plain",
+      "kind": "type_id",
+      "input": "network.node.thirty_two_bytes_xy",
+      "expected": "6e6574776f726b2e6e6f64652e7468697274795f74776f5f62797465735f7879"
+    },
+    {
+      "name": "reward type id of 33 bytes, hashed",
+      "kind": "type_id",
+      "input": "network.node.thirty_three_bytes_x",
+      "expected": "a4be478952523b493dfda6df0308dea72cbe5b2196f5804f8bca0480285f67ad"
+    },
+    {
+      "name": "reward type id of 64 bytes, the longest, hashed",
+      "kind": "type_id",
+      "input": "network.node.sixty_four_bytes_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "expected": "6d1156bb7069024e1eb3a05eed16884c1f1639da0d3360137528aeebe2a2bbdc"
     },
     {
       "name": "date 1970-01-01",
@@ -226,6 +263,14 @@
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       ],
       "expected": "107c2fac294d0dda33394987b954c2b50fbf47348c7ea65ed50312d922591f67"
+    },
+    {
+      "name": "the same two fields in the other order (another hash)",
+      "values": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "0000000000000000000000000000000000000000000000000000000000004ed0"
+      ],
+      "expected": "b0d97d375f1bbab869dbd14f3a3df032207667ce8053c01905f7c4504bf71db7"
     }
   ],
   "reward_leaves": [
@@ -241,8 +286,8 @@
         "amount": "12345678900000000000",
         "attributes": []
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000010112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd53009be769fb8f956e8413ee9f3e0836e34968bc40457d0a10c549d2edcf00cc10000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000000000000000000000000000000005b6b9b1a5e858216bd94dd864f7ca5008a98a1fc61e2c9d03c5eefea8c93a6967b3cd3ab9d3f819ad2d8c38c5f8f44c0e470a022000000000000000000000000000000000000000000000000ab54a98ca18908000000000000000000000000000000000000000000000000000000000000000000",
-      "expected_leaf_hash": "1903fb836782c1961025c194f617377995722d47876eeb32cd322fd1d59cf98f"
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd56e6574776f726b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000000000000000000000000000000005b6b9b1a5e858216bd94dd864f7ca5008a98a1fc6e6574776f726b2e6e6f64652e74727573740000000000000000000000000000000000000000000000000000000000000000000000000000ab54a98ca18908000000000000000000000000000000000000000000000000000000000000000000",
+      "expected_leaf_hash": "29adf9577081325fc4f07d6294f6d59f36ee023b44a85cae3e50389d736cc84a"
     },
     {
       "name": "network nano with issued date attribute",
@@ -258,8 +303,8 @@
           "0000000000000000000000000000000000000000000000000000000000004ed0"
         ]
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000010112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd53009be769fb8f956e8413ee9f3e0836e34968bc40457d0a10c549d2edcf00cc10000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000700000000000000000000000059ecb5eab6ec6b79170efc3e4b540ff6f0ff3f6f7d141d8c0d4ac231159d270b922aaa9febd567b72bbd051d16d7b29a860c7f0e000000000000000000000000000000000000000000000000089108fb73dac800215179dbf239239f3277e607eab0fe2d586027222dc2ea968ebba2d7c2258b23",
-      "expected_leaf_hash": "9b8b146c9fc228443fbcf28d21fc3cdd729ec356a2c9c704075e5d6a572619e1"
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd56e6574776f726b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000700000000000000000000000059ecb5eab6ec6b79170efc3e4b540ff6f0ff3f6f6e6574776f726b2e6e6f64652e6e616e6f000000000000000000000000000000000000000000000000000000000000000000000000000000089108fb73dac800215179dbf239239f3277e607eab0fe2d586027222dc2ea968ebba2d7c2258b23",
+      "expected_leaf_hash": "5d672c42d6cfee66cd61899577028dfb665e46d8fc31989af7bbb3a460d610c0"
     },
     {
       "name": "staking validator, 32-byte recipient",
@@ -273,11 +318,11 @@
         "amount": "1",
         "attributes": []
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000010112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb60000000000000000000000000000000000000000000000000000000000000002e79009ad8855bfcffb841c3eaee2fa8899ac62d8aac2bdca0bc9d818ffc51c59d379c722e7a43cc23ca7aae7d1c6764a7d757a24b43fab9a45feefc1a0748a0f00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000",
-      "expected_leaf_hash": "04eee62a3cf46e1b21629a8b9242b68cdb7670e1fc531d9327d94413499bf284"
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd57374616b696e67000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb60000000000000000000000000000000000000000000000000000000000000002e79009ad8855bfcffb841c3eaee2fa8899ac62d8aac2bdca0bc9d818ffc51c597374616b696e672e76616c696461746f7200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000",
+      "expected_leaf_hash": "418853fa7e46de7e936eb06952e3cadde6f9d76384a6fe23675c0fd058fad65f"
     },
     {
-      "name": "zero amount at a large index",
+      "name": "smallest amount at a large index",
       "input": {
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
@@ -285,11 +330,180 @@
         "index": 99999,
         "recipient": "85c993fb0fe89d9ac39c7270ab71bf9270c31eaf",
         "reward_type": "staking.delegator",
-        "amount": "0",
+        "amount": "1",
         "attributes": []
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000010112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000001869f00000000000000000000000085c993fb0fe89d9ac39c7270ab71bf9270c31eafef028ec9d3f921d52aab7d47922d9c5f51444647bcec941aed5afcc36b4741fc00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
-      "expected_leaf_hash": "932bd36ed488b491be639125053175bd1f082fcad459e9158f930d1f4a93a5a1"
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd57374616b696e67000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000001869f00000000000000000000000085c993fb0fe89d9ac39c7270ab71bf9270c31eaf7374616b696e672e64656c656761746f7200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000",
+      "expected_leaf_hash": "a42989fe2dc8a852a1e5248b75ae846ebbdc5ca00b247559c23920b06b001920"
+    },
+    {
+      "name": "largest amount, 2^256 - 1",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "index": 3,
+        "recipient": "76c6c5ac1978871ddb602938936f0cd47ff13d4c",
+        "reward_type": "staking.validator",
+        "amount": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+        "attributes": []
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd57374616b696e67000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000300000000000000000000000076c6c5ac1978871ddb602938936f0cd47ff13d4c7374616b696e672e76616c696461746f72000000000000000000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000",
+      "expected_leaf_hash": "f0eb3b057578f5831ee10944a785b1789efe799d4695adc014afa31de5115369"
+    },
+    {
+      "name": "every attribute kind: date, uint256, address and bytes32, in field order",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 11,
+        "recipient": "adca8af66c28389b280d1d9b1fd938b50b4518bd72ff7ae4858f32b4fd65bd24",
+        "reward_type": "network.node.kinds",
+        "amount": "1000000000000000000",
+        "attributes": [
+          "0000000000000000000000000000000000000000000000000000000000004ed0",
+          "0000000000000000000000000000000000000000000000010000000000000000",
+          "000000000000000000000000555e879c7579cef8147daf0c61e98bd0ccff6648",
+          "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
+        ],
+        "attribute_values": [
+          {
+            "kind": "date",
+            "input": "2025-03-29"
+          },
+          {
+            "kind": "uint256",
+            "input": "18446744073709551616"
+          },
+          {
+            "kind": "address",
+            "input": "555e879c7579cef8147daf0c61e98bd0ccff6648"
+          },
+          {
+            "kind": "bytes32",
+            "input": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3"
+          }
+        ]
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd56e6574776f726b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000badca8af66c28389b280d1d9b1fd938b50b4518bd72ff7ae4858f32b4fd65bd246e6574776f726b2e6e6f64652e6b696e647300000000000000000000000000000000000000000000000000000000000000000000000000000de0b6b3a764000017d8a6a3e14f4567769146477c30c8455ab5adb59e86f68a0148e06d50af4bf1",
+      "expected_leaf_hash": "29480694f295e633a35a13ede4aa2fa3981567ca6316e79730a6ca48c9ea0e63"
+    },
+    {
+      "name": "reward type id of 31 bytes, plain",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 13,
+        "recipient": "dd3e2864f9b47fc8e7b87855d466cb51f478ad8b",
+        "reward_type": "network.node.thirty_one_bytes_x",
+        "amount": "1000000000000000000",
+        "attributes": []
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd56e6574776f726b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000d000000000000000000000000dd3e2864f9b47fc8e7b87855d466cb51f478ad8b6e6574776f726b2e6e6f64652e7468697274795f6f6e655f62797465735f78000000000000000000000000000000000000000000000000000de0b6b3a76400000000000000000000000000000000000000000000000000000000000000000000",
+      "expected_leaf_hash": "4f91aa80fa2df21fec96af7dfe76b46b0d333c9e0f782ba961a4d3a46cc969eb"
+    },
+    {
+      "name": "reward type id of 32 bytes, plain",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 14,
+        "recipient": "dd3e2864f9b47fc8e7b87855d466cb51f478ad8b",
+        "reward_type": "network.node.thirty_two_bytes_xy",
+        "amount": "2000000000000000000",
+        "attributes": []
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd56e6574776f726b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000e000000000000000000000000dd3e2864f9b47fc8e7b87855d466cb51f478ad8b6e6574776f726b2e6e6f64652e7468697274795f74776f5f62797465735f78790000000000000000000000000000000000000000000000001bc16d674ec800000000000000000000000000000000000000000000000000000000000000000000",
+      "expected_leaf_hash": "87e080b47a1508bee35506be2b19e3f539f5fbea36bf42549be719ec906a15e2"
+    },
+    {
+      "name": "reward type id of 33 bytes, hashed",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 15,
+        "recipient": "dd3e2864f9b47fc8e7b87855d466cb51f478ad8b",
+        "reward_type": "network.node.thirty_three_bytes_x",
+        "amount": "3000000000000000000",
+        "attributes": []
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd56e6574776f726b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000f000000000000000000000000dd3e2864f9b47fc8e7b87855d466cb51f478ad8ba4be478952523b493dfda6df0308dea72cbe5b2196f5804f8bca0480285f67ad00000000000000000000000000000000000000000000000029a2241af62c00000000000000000000000000000000000000000000000000000000000000000000",
+      "expected_leaf_hash": "c059141fc9d5645d3f80f640bc7a02039f078066ab598427b35c4184800c2b27"
+    },
+    {
+      "name": "distribution type id of 32 bytes, plain",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "distribution_type_of_32_bytes_ab",
+        "day": 20406,
+        "index": 0,
+        "recipient": "460cc72ae3752abc58c2938a74382aa51bc2ed11",
+        "reward_type": "distribution_type_of_32_bytes_ab.x",
+        "amount": "1",
+        "attributes": []
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5646973747269627574696f6e5f747970655f6f665f33325f62797465735f61620000000000000000000000000000000000000000000000000000000000004fb60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000460cc72ae3752abc58c2938a74382aa51bc2ed11a6c17288894aeb83e6f027332c0a1f7487a35403b6aaa1756c61c86de402f35a00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000",
+      "expected_leaf_hash": "8efb0d3478403c864b3e1aa09ef6de8ac843e624911fc1e584dec25989f618e6"
+    },
+    {
+      "name": "a reward type with two attribute fields: issued date, then node index",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 12,
+        "recipient": "093dc8c94e97c3baaeecac59ff08941540b52884",
+        "reward_type": "network.node.pair",
+        "amount": "617284500000000000",
+        "attributes": [
+          "0000000000000000000000000000000000000000000000000000000000004ed0",
+          "0000000000000000000000000000000000000000000000000000000000000007"
+        ],
+        "attribute_values": [
+          {
+            "kind": "date",
+            "input": "2025-03-29"
+          },
+          {
+            "kind": "uint256",
+            "input": "7"
+          }
+        ]
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd56e6574776f726b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000c000000000000000000000000093dc8c94e97c3baaeecac59ff08941540b528846e6574776f726b2e6e6f64652e70616972000000000000000000000000000000000000000000000000000000000000000000000000000000089108fb73dac80077903f37664f1eca6a2c1cbc7ba6f9d33054143ad1214668cc97db9310872ff0",
+      "expected_leaf_hash": "f20f172507db037663705169c8565e43e08337be0dea385f6326e8f338ad3b3e"
+    },
+    {
+      "name": "the same two values in the wrong order give another leaf",
+      "input": {
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "index": 12,
+        "recipient": "093dc8c94e97c3baaeecac59ff08941540b52884",
+        "reward_type": "network.node.pair",
+        "amount": "617284500000000000",
+        "attributes": [
+          "0000000000000000000000000000000000000000000000000000000000000007",
+          "0000000000000000000000000000000000000000000000000000000000004ed0"
+        ],
+        "attribute_values": [
+          {
+            "kind": "uint256",
+            "input": "7"
+          },
+          {
+            "kind": "date",
+            "input": "2025-03-29"
+          }
+        ]
+      },
+      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd56e6574776f726b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000c000000000000000000000000093dc8c94e97c3baaeecac59ff08941540b528846e6574776f726b2e6e6f64652e70616972000000000000000000000000000000000000000000000000000000000000000000000000000000089108fb73dac800a76443dcf3cc274f490709586ceb42df5aa8a9134c0ba06e560f0e89090f12bc",
+      "expected_leaf_hash": "49c5533ee305a211ff8a2e17bb1d6a520b2dfabd7d0c28dba21aa9910f0171a0"
     }
   ],
   "reward_type_totals_hashes": [
@@ -306,7 +520,7 @@
           "amount": "300000000000000000000"
         }
       ],
-      "expected": "71ab4d13d9c074d0b2cfd594323369c566bd61896dd62c624ac2c5f3469926b2"
+      "expected": "dbc647d34b789d634be3f020b7c7c6a6b132e05c2ebd547ded5c39f3dfce0bb0"
     },
     {
       "name": "three totals in one order",
@@ -324,7 +538,7 @@
           "amount": "718685831620000000000"
         }
       ],
-      "expected": "47cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6"
+      "expected": "e07b06b069fcb60fa00c3a48be858ea37a6deac0d879a0a258f89bb06cb366f1"
     },
     {
       "name": "same three totals reversed (same hash)",
@@ -342,7 +556,7 @@
           "amount": "300000000000000000000"
         }
       ],
-      "expected": "47cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6"
+      "expected": "e07b06b069fcb60fa00c3a48be858ea37a6deac0d879a0a258f89bb06cb366f1"
     },
     {
       "name": "same three totals rotated (same hash)",
@@ -360,7 +574,7 @@
           "amount": "300000000000000000000"
         }
       ],
-      "expected": "47cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6"
+      "expected": "e07b06b069fcb60fa00c3a48be858ea37a6deac0d879a0a258f89bb06cb366f1"
     },
     {
       "name": "duplicated reward type is rejected",
@@ -384,29 +598,29 @@
       "name": "two totals whose ID hashes sort the other way: sorted by the ID strings",
       "totals": [
         {
-          "reward_type": "network.node.nano",
+          "reward_type": "network.node.nano_with_a_long_name",
           "amount": "617284500000000000"
         },
         {
-          "reward_type": "network.node.trust",
+          "reward_type": "network.node.trust_with_a_long_name",
           "amount": "12345678900000000000"
         }
       ],
-      "expected": "fcac08674794d61c546e6bd5c9c6491514ec267fa58b7f2717e423aeb7e21f69"
+      "expected": "6e5e07e8813e0450e1aa53e7ae67c58f4099a8cf96656b3f8369958e762cb549"
     },
     {
       "name": "the same two totals listed in hash order (same hash)",
       "totals": [
         {
-          "reward_type": "network.node.trust",
+          "reward_type": "network.node.trust_with_a_long_name",
           "amount": "12345678900000000000"
         },
         {
-          "reward_type": "network.node.nano",
+          "reward_type": "network.node.nano_with_a_long_name",
           "amount": "617284500000000000"
         }
       ],
-      "expected": "fcac08674794d61c546e6bd5c9c6491514ec267fa58b7f2717e423aeb7e21f69"
+      "expected": "6e5e07e8813e0450e1aa53e7ae67c58f4099a8cf96656b3f8369958e762cb549"
     },
     {
       "name": "an ID before a longer ID it starts: the shorter first",
@@ -420,7 +634,7 @@
           "amount": "1000000000000000000"
         }
       ],
-      "expected": "272a8713298a6bc4bed97aac4c7f2904eeb7718f06da409e34b97431f2aaff6c"
+      "expected": "0f14e2471d2b9e21cae7645499905e40bec837fe9be4d3add35988c4b52d3769"
     },
     {
       "name": "punctuation, digits and letters: by raw bytes, '.' \u003c digits \u003c '_' \u003c letters",
@@ -442,7 +656,7 @@
           "amount": "1000000000000000000"
         }
       ],
-      "expected": "aa5eda98b4c295468f9affd1b2e41c4562b19687bd43e55f9459a520367a11a6"
+      "expected": "2e6fe352509a3c1ec4585ac59baed7457538b09bd3aebb7c63078838ed329c40"
     },
     {
       "name": "the same four totals in byte order (same hash)",
@@ -464,18 +678,71 @@
           "amount": "4000000000000000000"
         }
       ],
-      "expected": "aa5eda98b4c295468f9affd1b2e41c4562b19687bd43e55f9459a520367a11a6"
+      "expected": "2e6fe352509a3c1ec4585ac59baed7457538b09bd3aebb7c63078838ed329c40"
+    },
+    {
+      "name": "reward type IDs of 31, 32 and 33 bytes: plain, plain, hashed",
+      "totals": [
+        {
+          "reward_type": "network.node.thirty_three_bytes_x",
+          "amount": "3000000000000000000"
+        },
+        {
+          "reward_type": "network.node.thirty_one_bytes_x",
+          "amount": "1000000000000000000"
+        },
+        {
+          "reward_type": "network.node.thirty_two_bytes_xy",
+          "amount": "2000000000000000000"
+        }
+      ],
+      "expected": "ff480e6cac9460f7f3d1be3540482328c9a01b9ab9c0a65783e428b9f3f956f1"
+    },
+    {
+      "name": "the same three totals in byte order (same hash)",
+      "totals": [
+        {
+          "reward_type": "network.node.thirty_one_bytes_x",
+          "amount": "1000000000000000000"
+        },
+        {
+          "reward_type": "network.node.thirty_three_bytes_x",
+          "amount": "3000000000000000000"
+        },
+        {
+          "reward_type": "network.node.thirty_two_bytes_xy",
+          "amount": "2000000000000000000"
+        }
+      ],
+      "expected": "ff480e6cac9460f7f3d1be3540482328c9a01b9ab9c0a65783e428b9f3f956f1"
+    },
+    {
+      "name": "short IDs: the same two names as the long ones, plain",
+      "totals": [
+        {
+          "reward_type": "network.node.nano",
+          "amount": "617284500000000000"
+        },
+        {
+          "reward_type": "network.node.trust",
+          "amount": "12345678900000000000"
+        }
+      ],
+      "expected": "7cac90eb22c62f7dd058c3a484eac8168fec9f89024518270f719107421b6225"
     }
   ],
   "summary_leaves": [
     {
       "name": "staking summary, totals in one order",
       "input": {
+        "tree_format_version": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
-        "reward_count": 1200,
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
         "reward_denom": "utsc",
+        "reward_count": 1200,
         "reward_total": "1437371663240000000000",
         "reward_type_totals": [
           {
@@ -491,22 +758,22 @@
             "amount": "718685831620000000000"
           }
         ],
-        "algorithm_version": 1,
-        "snapshot_height": 9400000,
-        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
         "summary_leaf_count": 1
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b0757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004deb89f8320099500047cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000001",
-      "expected_leaf_hash": "64c0003388c6126dba2d0a9f4eff58ab9a863ebbf89b52af2eb27b7e313c30ea"
+      "expected_leaf": "0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd57374616b696e67000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec0757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004b000000000000000000000000000000000000000000000004deb89f83200995000e07b06b069fcb60fa00c3a48be858ea37a6deac0d879a0a258f89bb06cb366f10000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "c64074367c145a58d11ebafc72c36a5239ddb74df225980c5fe6ea674d4ddd58"
     },
     {
       "name": "staking summary, totals reversed (same leaf)",
       "input": {
+        "tree_format_version": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
-        "reward_count": 1200,
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
         "reward_denom": "utsc",
+        "reward_count": 1200,
         "reward_total": "1437371663240000000000",
         "reward_type_totals": [
           {
@@ -522,22 +789,22 @@
             "amount": "300000000000000000000"
           }
         ],
-        "algorithm_version": 1,
-        "snapshot_height": 9400000,
-        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
         "summary_leaf_count": 1
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b0757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004deb89f8320099500047cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000001",
-      "expected_leaf_hash": "64c0003388c6126dba2d0a9f4eff58ab9a863ebbf89b52af2eb27b7e313c30ea"
+      "expected_leaf": "0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd57374616b696e67000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec0757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004b000000000000000000000000000000000000000000000004deb89f83200995000e07b06b069fcb60fa00c3a48be858ea37a6deac0d879a0a258f89bb06cb366f10000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "c64074367c145a58d11ebafc72c36a5239ddb74df225980c5fe6ea674d4ddd58"
     },
     {
       "name": "staking summary, totals rotated (same leaf)",
       "input": {
+        "tree_format_version": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
-        "reward_count": 1200,
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
         "reward_denom": "utsc",
+        "reward_count": 1200,
         "reward_total": "1437371663240000000000",
         "reward_type_totals": [
           {
@@ -553,22 +820,22 @@
             "amount": "300000000000000000000"
           }
         ],
-        "algorithm_version": 1,
-        "snapshot_height": 9400000,
-        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
         "summary_leaf_count": 1
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b0757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004deb89f8320099500047cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000001",
-      "expected_leaf_hash": "64c0003388c6126dba2d0a9f4eff58ab9a863ebbf89b52af2eb27b7e313c30ea"
+      "expected_leaf": "0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd57374616b696e67000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec0757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004b000000000000000000000000000000000000000000000004deb89f83200995000e07b06b069fcb60fa00c3a48be858ea37a6deac0d879a0a258f89bb06cb366f10000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "c64074367c145a58d11ebafc72c36a5239ddb74df225980c5fe6ea674d4ddd58"
     },
     {
       "name": "staking summary, duplicated reward type is rejected",
       "input": {
+        "tree_format_version": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
-        "reward_count": 1200,
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
         "reward_denom": "utsc",
+        "reward_count": 1200,
         "reward_total": "1437371663240000000000",
         "reward_type_totals": [
           {
@@ -584,9 +851,6 @@
             "amount": "1"
           }
         ],
-        "algorithm_version": 1,
-        "snapshot_height": 9400000,
-        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
         "summary_leaf_count": 1
       },
       "error": "duplicate_reward_type"
@@ -594,29 +858,32 @@
     {
       "name": "empty tree summary",
       "input": {
+        "tree_format_version": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
-        "reward_count": 0,
-        "reward_denom": "utsc",
-        "reward_total": "0",
-        "reward_type_totals": [],
         "algorithm_version": 1,
         "snapshot_height": 9400000,
-        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "reward_denom": "utsc",
+        "reward_count": 0,
+        "reward_total": "0",
+        "reward_type_totals": [],
         "summary_leaf_count": 1
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb60000000000000000000000000000000000000000000000000000000000000000757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000001",
-      "expected_leaf_hash": "c3b9eff64b6b876da91a8706e0fde13ac4d5965d94297fc0fa327bee4feeddbd"
+      "expected_leaf": "0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd57374616b696e67000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec075747363000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "06065ad13f07c5e47b8154bc3caccc45ebe5b6b2020e388926edc39a16defc59"
     },
     {
       "name": "summary with two further summary leaves",
       "input": {
+        "tree_format_version": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
-        "reward_count": 3,
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
         "reward_denom": "utsc",
+        "reward_count": 3,
         "reward_total": "300000000000000000000",
         "reward_type_totals": [
           {
@@ -624,22 +891,22 @@
             "amount": "300000000000000000000"
           }
         ],
-        "algorithm_version": 1,
-        "snapshot_height": 9400000,
-        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
         "summary_leaf_count": 3
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb60000000000000000000000000000000000000000000000000000000000000003757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001043561a882930000071ab4d13d9c074d0b2cfd594323369c566bd61896dd62c624ac2c5f3469926b2000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000003",
-      "expected_leaf_hash": "10c09b589387738db818f4d51c753060f266f438e4da211e0ea283b4210e39df"
+      "expected_leaf": "0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd57374616b696e67000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec07574736300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000300000000000000000000000000000000000000000000001043561a8829300000dbc647d34b789d634be3f020b7c7c6a6b132e05c2ebd547ded5c39f3dfce0bb00000000000000000000000000000000000000000000000000000000000000003",
+      "expected_leaf_hash": "c9cb3cbbed613b9a7685e0d89eecd7af49dc4c66ff5afbe246f95c39b54c2fff"
     },
     {
       "name": "staking summary paid in a 32-byte denomination",
       "input": {
+        "tree_format_version": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
-        "reward_count": 1200,
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
         "reward_denom": "ibc/0123456789abcdef0123456789ab",
+        "reward_count": 1200,
         "reward_total": "1437371663240000000000",
         "reward_type_totals": [
           {
@@ -655,22 +922,22 @@
             "amount": "718685831620000000000"
           }
         ],
-        "algorithm_version": 1,
-        "snapshot_height": 9400000,
-        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
         "summary_leaf_count": 1
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5d9a998cac66092748ffec7cfbd155aae1737c2ff06b7bca116509d0fc4064e030000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000004b06962632f3031323334353637383961626364656630313233343536373839616200000000000000000000000000000000000000000000004deb89f8320099500047cd60de2b32b29763d5603c80cfa1bfae21fcaf24628afe3b10e074cf59c1e6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000001",
-      "expected_leaf_hash": "3af525697ddea31eeeb9cc67c07b30ccdf248098c5c35b27a92bc27915c72db3"
+      "expected_leaf": "0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd57374616b696e67000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec06962632f3031323334353637383961626364656630313233343536373839616200000000000000000000000000000000000000000000000000000000000004b000000000000000000000000000000000000000000000004deb89f83200995000e07b06b069fcb60fa00c3a48be858ea37a6deac0d879a0a258f89bb06cb366f10000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "75214dc77ae00d2c2584db88763ec99eeeeefc297d44fc05e44bbe1a5ebd604b"
     },
     {
       "name": "staking summary, a 33-byte denomination is rejected",
       "input": {
+        "tree_format_version": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
-        "reward_count": 1200,
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
         "reward_denom": "ibc/0123456789abcdef0123456789abc",
+        "reward_count": 1200,
         "reward_total": "1437371663240000000000",
         "reward_type_totals": [
           {
@@ -686,9 +953,6 @@
             "amount": "718685831620000000000"
           }
         ],
-        "algorithm_version": 1,
-        "snapshot_height": 9400000,
-        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
         "summary_leaf_count": 1
       },
       "error": "out_of_range"
@@ -696,29 +960,133 @@
     {
       "name": "network summary whose reward types sort otherwise by hash",
       "input": {
+        "tree_format_version": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "network",
         "day": 20406,
-        "reward_count": 2,
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
         "reward_denom": "utsc",
+        "reward_count": 2,
         "reward_total": "12962963400000000000",
         "reward_type_totals": [
           {
-            "reward_type": "network.node.nano",
+            "reward_type": "network.node.nano_with_a_long_name",
             "amount": "617284500000000000"
           },
           {
-            "reward_type": "network.node.trust",
+            "reward_type": "network.node.trust_with_a_long_name",
             "amount": "12345678900000000000"
           }
         ],
-        "algorithm_version": 1,
-        "snapshot_height": 9400000,
-        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
         "summary_leaf_count": 1
       },
-      "expected_leaf": "000000000000000000000000000000000000000000000000000000000000020112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd53009be769fb8f956e8413ee9f3e0836e34968bc40457d0a10c549d2edcf00cc10000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000000027574736300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b3e5b2881563d000fcac08674794d61c546e6bd5c9c6491514ec267fa58b7f2717e423aeb7e21f69000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec03f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e30000000000000000000000000000000000000000000000000000000000000001",
-      "expected_leaf_hash": "fed1cc37c0ccec4bd02b61b40423475d58dd0130363253366d025d72565bfaaf"
+      "expected_leaf": "0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd56e6574776f726b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec075747363000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000b3e5b2881563d0006e5e07e8813e0450e1aa53e7ae67c58f4099a8cf96656b3f8369958e762cb5490000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "158279584b87196edd0359cc5e7bb4b378fdc02093a6ba1b193bf4697764b73e"
+    },
+    {
+      "name": "largest reward total, 2^256 - 1, in one reward type",
+      "input": {
+        "tree_format_version": 1,
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
+        "reward_denom": "utsc",
+        "reward_count": 1,
+        "reward_total": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+        "reward_type_totals": [
+          {
+            "reward_type": "staking.validator",
+            "amount": "115792089237316195423570985008687907853269984665640564039457584007913129639935"
+          }
+        ],
+        "summary_leaf_count": 1
+      },
+      "expected_leaf": "0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd57374616b696e67000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec075747363000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeb43ba683e23c46eec07d56c89f56b56b866e4e643858773b569c89358f849720000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "c01ee58222c9106c48d9e16713423476f610fe7adc48694a2de4d3bbfab58ff4"
+    },
+    {
+      "name": "every field away from its default: algorithm version 3, snapshot height 2^63 - 1",
+      "input": {
+        "tree_format_version": 1,
+        "chain_id": "example-chain-1",
+        "distribution_type": "staking",
+        "day": 20406,
+        "algorithm_version": 3,
+        "snapshot_height": 9223372036854775807,
+        "reward_denom": "utsc",
+        "reward_count": 2,
+        "reward_total": "3000000000000000000",
+        "reward_type_totals": [
+          {
+            "reward_type": "network.node.lite",
+            "amount": "2000000000000000000"
+          },
+          {
+            "reward_type": "network.node",
+            "amount": "1000000000000000000"
+          }
+        ],
+        "summary_leaf_count": 2
+      },
+      "expected_leaf": "0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd57374616b696e67000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb600000000000000000000000000000000000000000000000000000000000000030000000000000000000000000000000000000000000000007fffffffffffffff7574736300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000029a2241af62c00000f14e2471d2b9e21cae7645499905e40bec837fe9be4d3add35988c4b52d37690000000000000000000000000000000000000000000000000000000000000002",
+      "expected_leaf_hash": "daa0fe3e8f3386643e26be8847bc70405c46789c07ebf804a2a0b0c61b68b353"
+    },
+    {
+      "name": "network summary with reward type IDs of 31, 32 and 33 bytes",
+      "input": {
+        "tree_format_version": 1,
+        "chain_id": "example-chain-1",
+        "distribution_type": "network",
+        "day": 20406,
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
+        "reward_denom": "utsc",
+        "reward_count": 3,
+        "reward_total": "6000000000000000000",
+        "reward_type_totals": [
+          {
+            "reward_type": "network.node.thirty_three_bytes_x",
+            "amount": "3000000000000000000"
+          },
+          {
+            "reward_type": "network.node.thirty_one_bytes_x",
+            "amount": "1000000000000000000"
+          },
+          {
+            "reward_type": "network.node.thirty_two_bytes_xy",
+            "amount": "2000000000000000000"
+          }
+        ],
+        "summary_leaf_count": 1
+      },
+      "expected_leaf": "0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd56e6574776f726b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec07574736300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000300000000000000000000000000000000000000000000000053444835ec580000ff480e6cac9460f7f3d1be3540482328c9a01b9ab9c0a65783e428b9f3f956f10000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "fda31a9048e6e4f374ff6177785e50c0b9c6043b8b55ea3a30a683889527f820"
+    },
+    {
+      "name": "summary of a 32-byte distribution type id, plain",
+      "input": {
+        "tree_format_version": 1,
+        "chain_id": "example-chain-1",
+        "distribution_type": "distribution_type_of_32_bytes_ab",
+        "day": 20406,
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
+        "reward_denom": "utsc",
+        "reward_count": 1,
+        "reward_total": "1",
+        "reward_type_totals": [
+          {
+            "reward_type": "distribution_type_of_32_bytes_ab.x",
+            "amount": "1"
+          }
+        ],
+        "summary_leaf_count": 1
+      },
+      "expected_leaf": "0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000112edf0af3cc8819338d6f9665db0cb49a3eaa1aea23434f2fc2ebdc6eb3c1dd5646973747269627574696f6e5f747970655f6f665f33325f62797465735f61620000000000000000000000000000000000000000000000000000000000004fb6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000008f6ec0757473630000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001b0b8ce026b8ff653b5b46768455595d973c505ba678ffb7b52834d1ad42872eb0000000000000000000000000000000000000000000000000000000000000001",
+      "expected_leaf_hash": "e3b4f559357956be87219cc61f4bbd88aaa7fe183ded2f1bc3c8fc9f4ba8ab9d"
     }
   ],
   "joins": [
@@ -736,15 +1104,15 @@
     },
     {
       "name": "order matters: swapped",
-      "summary_root": "fe3d95e9abea92c28961d035bb7e781fa459d11b6e62edd73a5ef2d50cc0cec8",
-      "rewards_root": "e109791c8380d1c1462ea7540d71897b31444835f262d3b2d09eccb9f6be8c3e",
-      "expected": "271cd7978cbff42705a5f4c24bae89f405955cbd3a4da0c1067da73e36c90750"
+      "summary_root": "d01d59ee64d1e2f397f54fc54638b96f9e675fa35cac77eb1c5d2ae3adcdad08",
+      "rewards_root": "3620f13636e49412a4fc81753010631245ae0268cf7ef15767aaf2d1ec3cf42d",
+      "expected": "340f695d4041b9117afe7fe729c1135a7222bd540c94f44365f508a50651a049"
     },
     {
       "name": "order matters: original",
-      "summary_root": "e109791c8380d1c1462ea7540d71897b31444835f262d3b2d09eccb9f6be8c3e",
-      "rewards_root": "fe3d95e9abea92c28961d035bb7e781fa459d11b6e62edd73a5ef2d50cc0cec8",
-      "expected": "0a7b6315337bb08ba92400f45fb38d8150e16f3f265a9d315637da8bd61db46f"
+      "summary_root": "3620f13636e49412a4fc81753010631245ae0268cf7ef15767aaf2d1ec3cf42d",
+      "rewards_root": "d01d59ee64d1e2f397f54fc54638b96f9e675fa35cac77eb1c5d2ae3adcdad08",
+      "expected": "016dda487275e05a14064e1763deedc86e18166d821ba7236e0420126b5ec1b2"
     }
   ],
   "trees": [
@@ -769,7 +1137,7 @@
           "amount": "1000000000000000"
         }
       ],
-      "expected_root": "97943dcc8231345384d6f048794943ed260ec6eab0c1c0eb94113c9ee3927208",
+      "expected_root": "cdee7f5b587fa9adc181a5c5959fb7e91b75f4a30b3ba731c6e47807b63a628d",
       "proofs": [
         {
           "index": 0,
@@ -794,18 +1162,18 @@
           "amount": "2000000000000137"
         }
       ],
-      "expected_root": "d462e79e17d89e020e722006f268c1b95a423da060cfa809dcf123e7d2e39f5e",
+      "expected_root": "fb0057f50694243f18c27c7546b627f7ca4e9547c42daf5dd28c98620e55acc5",
       "proofs": [
         {
           "index": 0,
           "aunts": [
-            "f2bda3dee8f8016d1470eca18c18cf298a398d218602b95309ea9a92c1466a7c"
+            "3b2f3e27286edad7f7f8e5a921d6c12804235fb429413dfcff8292bcd9fb3980"
           ]
         },
         {
           "index": 1,
           "aunts": [
-            "2e8e8f6a3985f6d36f4f4176721cddf2e21c95b403040bb881bc683832273deb"
+            "d357fe7d3d74ebf6e5c46227802385d8ab6360f30125a02482871843ff418233"
           ]
         }
       ]
@@ -832,26 +1200,26 @@
           "amount": "3000000000000274"
         }
       ],
-      "expected_root": "fe3d95e9abea92c28961d035bb7e781fa459d11b6e62edd73a5ef2d50cc0cec8",
+      "expected_root": "d01d59ee64d1e2f397f54fc54638b96f9e675fa35cac77eb1c5d2ae3adcdad08",
       "proofs": [
         {
           "index": 0,
           "aunts": [
-            "b9b27fdd3ef32ad267ce5f13968eb6f30c0ca020f1a60067b6cb389e34acd488",
-            "828a4c3c3f6d35ac5a0e4916d1064150250533f9edfab90c7a0c94fdaa3e99e7"
+            "c948ca307a2c7d3ba16b4379f6cf4b7821ad61f054694a660d0de9081b66d21c",
+            "f205bcbd41d8988a60734caccd4fdfc515db6d995638b9397e7a8848ad0426bb"
           ]
         },
         {
           "index": 1,
           "aunts": [
-            "59d0d1bced6eb97113cfd6f9ce52673c72992fe0130861294b9c7a21b94b689d",
-            "828a4c3c3f6d35ac5a0e4916d1064150250533f9edfab90c7a0c94fdaa3e99e7"
+            "08d35993afa7d289ae4aa1831a0a40c0973b83c7729585d8bb878c703a19d631",
+            "f205bcbd41d8988a60734caccd4fdfc515db6d995638b9397e7a8848ad0426bb"
           ]
         },
         {
           "index": 2,
           "aunts": [
-            "cbf8524fcd2c4da11c4ffe0c44f04efa2fbdbab81938a48f571ae54c76eac3b5"
+            "10a4d70d8105d370e479ba7028ec8c317e19ac48e36b171d909b849ed8f8d1fe"
           ]
         }
       ]
@@ -883,34 +1251,34 @@
           "amount": "4000000000000411"
         }
       ],
-      "expected_root": "f2d0a199f7abcb72a8545e629fcc4738a1ece3acc9de48e34f4795abe7c9070b",
+      "expected_root": "31b97e283e143d38d0001a0bb342d3535b7d6bf8c98466089d0d2b3f64256f9d",
       "proofs": [
         {
           "index": 0,
           "aunts": [
-            "893553e2f2a69e2b5977df76cc3370ebdd53482e2a37c539db5bf93e349feb2a",
-            "da052a827cfcf8422aae29ba2cc3e3d6cbc8a9de3cd26d8603a2edbe8d7a0b13"
+            "11d820bb4ff3ed222f9bbfc354e9a1796d9cbd40b2d28cb6a5ccc34775c85bb1",
+            "687e41db774c137cfbf2c2a9fd5e4dda47349f71d9d58669ed9919d396641bc7"
           ]
         },
         {
           "index": 1,
           "aunts": [
-            "4f54e4e6bc23e90f0499a350a32dbe9573dd1f4c58bb09d0ee40c80dc868e55a",
-            "da052a827cfcf8422aae29ba2cc3e3d6cbc8a9de3cd26d8603a2edbe8d7a0b13"
+            "a8205e1f95a642b50e0e1a833955526edc0daaace3c3c84315ae81d49edae4b7",
+            "687e41db774c137cfbf2c2a9fd5e4dda47349f71d9d58669ed9919d396641bc7"
           ]
         },
         {
           "index": 2,
           "aunts": [
-            "5506beee7a0c9a0e405e11269ee90b94c5e38154c1bd050acf73aa0f7cfc275b",
-            "90939eacd830d0ee695ed4e1409e057d41cf27eada806e9f615a665ff5bc0eb3"
+            "04eded64298528edff77098e8e55c6a989aac072866891333cc9e8802cb4aba8",
+            "8dcc5640c66754f09e916370297814c6d5ef133083a552217e7feeb15c938049"
           ]
         },
         {
           "index": 3,
           "aunts": [
-            "5c0a5a4787a0b0562c8afed751807eadb5a82add6ede2e7a46fc1c5f9364c815",
-            "90939eacd830d0ee695ed4e1409e057d41cf27eada806e9f615a665ff5bc0eb3"
+            "6e76dafc755233c067e1d4e4303c1360ec262c989f7aabded3400895ecbac842",
+            "8dcc5640c66754f09e916370297814c6d5ef133083a552217e7feeb15c938049"
           ]
         }
       ]
@@ -947,44 +1315,44 @@
           "amount": "5000000000000548"
         }
       ],
-      "expected_root": "e109791c8380d1c1462ea7540d71897b31444835f262d3b2d09eccb9f6be8c3e",
+      "expected_root": "3620f13636e49412a4fc81753010631245ae0268cf7ef15767aaf2d1ec3cf42d",
       "proofs": [
         {
           "index": 0,
           "aunts": [
-            "c92898d9e86cbc15b72f0bd98e84f222943f08d0169b55ae03098a388e493f1d",
-            "d56ad41c4d514e3936e2cd3cdbf2a5db6939bb218f9a0192a689d8277b3d1eb9",
-            "b66c9dd101b868797caa569b145b55b9c28233fc6fdefe11ff236876eb38c5a4"
+            "d85c8f0b70edd77fc23e678dbe06bf2f503c36dd186829776262742e8a51bacb",
+            "6f21c0a03e34bcbb144078c4c1058173a31ad76eaf1f158b50231d6dcb03a4af",
+            "6c1b9397df19133a268d60e869eb2ac8b7ac9b745f1fec1828d8016a31df8e21"
           ]
         },
         {
           "index": 1,
           "aunts": [
-            "db01da26e702e37599b421a1c6ca90f277e43fe4003d44e541e4408231e573df",
-            "d56ad41c4d514e3936e2cd3cdbf2a5db6939bb218f9a0192a689d8277b3d1eb9",
-            "b66c9dd101b868797caa569b145b55b9c28233fc6fdefe11ff236876eb38c5a4"
+            "b3195bb0e0edc374170914fc4b79d0de64f3dea93dbb2ecad57017687835ea22",
+            "6f21c0a03e34bcbb144078c4c1058173a31ad76eaf1f158b50231d6dcb03a4af",
+            "6c1b9397df19133a268d60e869eb2ac8b7ac9b745f1fec1828d8016a31df8e21"
           ]
         },
         {
           "index": 2,
           "aunts": [
-            "cfc8afc3a14cad44c47082f3ba16f5101f031b050f07d5c0a4ff13c903c2667c",
-            "59722c798e18cd57b9ca7484a08c02b8e82afd3e62bcac83f7f06b4c5b0dc5b0",
-            "b66c9dd101b868797caa569b145b55b9c28233fc6fdefe11ff236876eb38c5a4"
+            "acd5fba0b707433232c9a0c39557fb54e3180b2e49f902f832e0955c0c0e82d9",
+            "e1366a4d960443667d02a92068405a68123b97a610d37ec82886b29a074b32fe",
+            "6c1b9397df19133a268d60e869eb2ac8b7ac9b745f1fec1828d8016a31df8e21"
           ]
         },
         {
           "index": 3,
           "aunts": [
-            "1033ddd3fa3c317ebf832411fcd1669f724caa0709edf24da99b237103a77db2",
-            "59722c798e18cd57b9ca7484a08c02b8e82afd3e62bcac83f7f06b4c5b0dc5b0",
-            "b66c9dd101b868797caa569b145b55b9c28233fc6fdefe11ff236876eb38c5a4"
+            "c8785e37f905a40ad752ac76d8aaa7b8589381a7bf6cbb8662e4079f75c41eaf",
+            "e1366a4d960443667d02a92068405a68123b97a610d37ec82886b29a074b32fe",
+            "6c1b9397df19133a268d60e869eb2ac8b7ac9b745f1fec1828d8016a31df8e21"
           ]
         },
         {
           "index": 4,
           "aunts": [
-            "306727295f55358dd1a7050d978278b94b977d7865ef9ca58bad8aa43795ce4f"
+            "b3ce5224a809a817c8b90a0ff2b4ec07f748393c0e10353e53b1e040e175e681"
           ]
         }
       ]
@@ -1026,52 +1394,52 @@
           "amount": "6000000000000685"
         }
       ],
-      "expected_root": "a33f9f8ba65ce8085db48d8f9c31e2704bbc35a5f4ed8550556427f8950ec161",
+      "expected_root": "1b100f51e27979c79be5982478ef59062ca2dece6681aec8d8f450535f569eec",
       "proofs": [
         {
           "index": 0,
           "aunts": [
-            "fd5dc0a6c4efe0a0820c844f9af57f22c6344f0fe936cd2581cdfb8e467e1a5d",
-            "b348337495caba3272cd011b2b156b3d8c0248fc73b13c355d87a45a9916b514",
-            "18bb2eb420d2e06a97a8a8ca9c688fd3bfa87ce7916b0badd015c7077649b27c"
+            "74f62826b8fb24cbc1c07dbf2c6ffc489754cad727209990ce6ef937fb0dfa9e",
+            "4ff9abb12ef9a79080e742edd36142ba0f34643507c08abad1a37ebc32cdb6e2",
+            "15cacd2caca145b7bae9b4cd2df836cca83c271953f9a708c6c294c5da959d6f"
           ]
         },
         {
           "index": 1,
           "aunts": [
-            "ea3e191458823663baff110a665376f96b07cc55d9fa735a6acbcd735f45c769",
-            "b348337495caba3272cd011b2b156b3d8c0248fc73b13c355d87a45a9916b514",
-            "18bb2eb420d2e06a97a8a8ca9c688fd3bfa87ce7916b0badd015c7077649b27c"
+            "8e13ce01125c6233eb7ea9c044b7f8c29221b3eca0ff1bb126eb3687392a40fe",
+            "4ff9abb12ef9a79080e742edd36142ba0f34643507c08abad1a37ebc32cdb6e2",
+            "15cacd2caca145b7bae9b4cd2df836cca83c271953f9a708c6c294c5da959d6f"
           ]
         },
         {
           "index": 2,
           "aunts": [
-            "fdf87ac774efac9c90bc830876b5c6ded11f8f558dc9b09a066e28789501ecae",
-            "621d580499cc3d9b1d475b1c68c0b627169070231ebe2f79a514816a514e50af",
-            "18bb2eb420d2e06a97a8a8ca9c688fd3bfa87ce7916b0badd015c7077649b27c"
+            "18f383e960f4cd78c148f8f54aad55988f7fa0377a5a4ca029be991c0b547c81",
+            "12de37efc3e2b0227c08d66d790634e2dbcfa1585b467a8423286114884a8ba3",
+            "15cacd2caca145b7bae9b4cd2df836cca83c271953f9a708c6c294c5da959d6f"
           ]
         },
         {
           "index": 3,
           "aunts": [
-            "212df6bc06f35a6e4315870a31a27e43e108d7659bb3f84f1a61b43a1caeca6b",
-            "621d580499cc3d9b1d475b1c68c0b627169070231ebe2f79a514816a514e50af",
-            "18bb2eb420d2e06a97a8a8ca9c688fd3bfa87ce7916b0badd015c7077649b27c"
+            "6bd9fd36fd54c783fc87549302093d2b8c13a75ecf390d75b4fc146d067f9cee",
+            "12de37efc3e2b0227c08d66d790634e2dbcfa1585b467a8423286114884a8ba3",
+            "15cacd2caca145b7bae9b4cd2df836cca83c271953f9a708c6c294c5da959d6f"
           ]
         },
         {
           "index": 4,
           "aunts": [
-            "d52438e25a151a995b67c1ca48c4ccf7070f67fbc20887d3183b0ff158b318f4",
-            "f8efce598885267b7f2697cd6af93d2ad3b2770a275d08d3b9916f6b41b298e8"
+            "07b409dcf54bf9dac35b409bdd6f1e7be1b4936741b79cb27e0e8337b4f94323",
+            "a42c6d7a9159c16d2e8f6db7eaa09e42086d292231329c6fafa918dd0361b568"
           ]
         },
         {
           "index": 5,
           "aunts": [
-            "c4e9228d5c09fb9a5a90038a8fe976d44ff2429eb36732c443f7cceee1727551",
-            "f8efce598885267b7f2697cd6af93d2ad3b2770a275d08d3b9916f6b41b298e8"
+            "6e8d568cef5538f03d29662728332c2bc824973b63ff207fef347b4be15ab724",
+            "a42c6d7a9159c16d2e8f6db7eaa09e42086d292231329c6fafa918dd0361b568"
           ]
         }
       ]
@@ -1118,61 +1486,61 @@
           "amount": "7000000000000822"
         }
       ],
-      "expected_root": "186f5c1de2b635e1fbdff8fdb802f1e9b98ea0352043f4bec493820c9e0997a4",
+      "expected_root": "ded1a4f905b4e10a954a59a70c367f6ac835093d829963609fa5b0abc2b53a1e",
       "proofs": [
         {
           "index": 0,
           "aunts": [
-            "26215ac935459ee76af0c6bdb14394ae079280f4a6739baf8ad14843f8cef11a",
-            "5c3a2393cd620fe4db0aafd9f2a9908c8a0301888d860e011c7216a31e9b32d2",
-            "48e09480487a835eebc1bcf5bf9af24a01fb5f339166905381fa4bffb181d77b"
+            "0946bc80a8b6c335c3f821c79d88a1ab565395ee424dba044909ee4fbbe49a35",
+            "7a7a0c3430fe10d184c75ec91bbed78eae66b4f16ac7352523554d92e1faf952",
+            "1dcf03ff60f3720149a781e90e849551c3488cbb2259323b705af38f26adc4fc"
           ]
         },
         {
           "index": 1,
           "aunts": [
-            "9deef32f6d1868dc4a5455e02fd7e5acd55b4991a8f5881e95886cb2ebc11be7",
-            "5c3a2393cd620fe4db0aafd9f2a9908c8a0301888d860e011c7216a31e9b32d2",
-            "48e09480487a835eebc1bcf5bf9af24a01fb5f339166905381fa4bffb181d77b"
+            "af0d5286d228407a83c5536f90a6d450a19b84f8d601b2aed93416ded2f26108",
+            "7a7a0c3430fe10d184c75ec91bbed78eae66b4f16ac7352523554d92e1faf952",
+            "1dcf03ff60f3720149a781e90e849551c3488cbb2259323b705af38f26adc4fc"
           ]
         },
         {
           "index": 2,
           "aunts": [
-            "f1b3c81524e0eb1328061c3e07bdc3b17e651c8f98a398518f2bb98317854486",
-            "4e5f0db93b2e851f53acc56763ed786e447b76e7b6ef7b751cef8e1d8d3bbda1",
-            "48e09480487a835eebc1bcf5bf9af24a01fb5f339166905381fa4bffb181d77b"
+            "149a058df7372510ea2295bf93cf081d8cf8c620519ff942516a84ed689b4600",
+            "390384663752980d924d2f1640b74a324c9267c30c27ebbc59a962a25a9c6a8e",
+            "1dcf03ff60f3720149a781e90e849551c3488cbb2259323b705af38f26adc4fc"
           ]
         },
         {
           "index": 3,
           "aunts": [
-            "bb4b4a713a0ee69099b01244873f855952fb2f8c614bff0cbe020ded75f2feff",
-            "4e5f0db93b2e851f53acc56763ed786e447b76e7b6ef7b751cef8e1d8d3bbda1",
-            "48e09480487a835eebc1bcf5bf9af24a01fb5f339166905381fa4bffb181d77b"
+            "18c288432f23e80e12b966327014dce7b189aed1c17cb401bc59c9e64b8bbf2e",
+            "390384663752980d924d2f1640b74a324c9267c30c27ebbc59a962a25a9c6a8e",
+            "1dcf03ff60f3720149a781e90e849551c3488cbb2259323b705af38f26adc4fc"
           ]
         },
         {
           "index": 4,
           "aunts": [
-            "8910fe2affb1603c62c619d31c7b12e8393095c5495f23e03ca25055d378060f",
-            "1bc482e2efe191436ecb3c97dee89738dbd9ac821f1748d57926072eccfc577d",
-            "3f56114a0a64db640e3fca4ee147b3b717805b4f5a3e7bfeb9c57c503d36248a"
+            "5e4e5ee2780c8bf1a817966d52528ae274f9b944157fba9b75caa6d6f9fe9daf",
+            "616dc2b6185993f9b597ee613631d46a79713fda5878822face84caf1eebcbfe",
+            "6a24094dbe262cbc609380d01f5bda118a4ccd5b699595b565e8ed409956aa56"
           ]
         },
         {
           "index": 5,
           "aunts": [
-            "3ae5f9f4fe112e51b9178b80038a17a671ccd2e4c6aa36395ce606971b4aa889",
-            "1bc482e2efe191436ecb3c97dee89738dbd9ac821f1748d57926072eccfc577d",
-            "3f56114a0a64db640e3fca4ee147b3b717805b4f5a3e7bfeb9c57c503d36248a"
+            "c694f412f756283412902352ca733064cd3f7b7b02b44374b0c28f26192b196f",
+            "616dc2b6185993f9b597ee613631d46a79713fda5878822face84caf1eebcbfe",
+            "6a24094dbe262cbc609380d01f5bda118a4ccd5b699595b565e8ed409956aa56"
           ]
         },
         {
           "index": 6,
           "aunts": [
-            "11b64ec7b77457f23f985bafba4d8baed5a4a1257f0d6c3007992be1c232eb02",
-            "3f56114a0a64db640e3fca4ee147b3b717805b4f5a3e7bfeb9c57c503d36248a"
+            "cff29e7eb583e5326619fb7b86d9352f9e0a0ec8fba494a2bd09a3d5e78c2a90",
+            "6a24094dbe262cbc609380d01f5bda118a4ccd5b699595b565e8ed409956aa56"
           ]
         }
       ]
@@ -1224,70 +1592,70 @@
           "amount": "8000000000000959"
         }
       ],
-      "expected_root": "48c95ba82354377bf42ab830048725e962f902af336a4df816aaaf482c420190",
+      "expected_root": "56c624a91b209f98c2965bf38d30300d3fcbb1855a56cd2265f44d3a5109d807",
       "proofs": [
         {
           "index": 0,
           "aunts": [
-            "1ec711a6159c5538cd94ebbe5300f7db39fa0905fe08a701edef624743c7445d",
-            "9d6f51e27d59a70858654b05a7c97f381db25df05b4a7ed8e4faad255002d45d",
-            "b06c7fde3026dc61cbda129660eaf1c16ea896c2d2f4dfe65770ab2b0fab5fd3"
+            "c4daff5d18b476ddaf670d43d2ef523f45e24039a397a9c00757db180fee8f8a",
+            "cf5ca366dda93d5707bc5a61ddee40adb8502bd659361c25104b7b449f7bcae2",
+            "1569b02ae590846226991b9e8a56b3b6d8b41fb36bb62aa27166f6a3c2ff6d7f"
           ]
         },
         {
           "index": 1,
           "aunts": [
-            "9b1a09fb6f55646bf111372a5386d19de78499351457e748ecc91162e7f3d626",
-            "9d6f51e27d59a70858654b05a7c97f381db25df05b4a7ed8e4faad255002d45d",
-            "b06c7fde3026dc61cbda129660eaf1c16ea896c2d2f4dfe65770ab2b0fab5fd3"
+            "f4b67a19666d36910dc06d0d8a01062fee65bdd59011c62bf48018741cb283bb",
+            "cf5ca366dda93d5707bc5a61ddee40adb8502bd659361c25104b7b449f7bcae2",
+            "1569b02ae590846226991b9e8a56b3b6d8b41fb36bb62aa27166f6a3c2ff6d7f"
           ]
         },
         {
           "index": 2,
           "aunts": [
-            "9e6c3d4c66fbe445e3e12f1b5f4dbdd8f9bff95ef6652d98f7914022f878771e",
-            "a9f243ec67a8a7a4fbd2a7327110c577ab568041d6e5d271326c2ae8401fb36c",
-            "b06c7fde3026dc61cbda129660eaf1c16ea896c2d2f4dfe65770ab2b0fab5fd3"
+            "b4f325705c57e2ab4c4fd3eb2c50252a1ad948341f42bfa5dda09d5daf52d817",
+            "3ba5ecd319d2b52759d1305751f5e8e93e84be0732dc1b0104cc3d7fde72fe37",
+            "1569b02ae590846226991b9e8a56b3b6d8b41fb36bb62aa27166f6a3c2ff6d7f"
           ]
         },
         {
           "index": 3,
           "aunts": [
-            "7eaad7290a9c83d35c7b2b01db99a9dccf33b45589bc671aede5e0c927854b0f",
-            "a9f243ec67a8a7a4fbd2a7327110c577ab568041d6e5d271326c2ae8401fb36c",
-            "b06c7fde3026dc61cbda129660eaf1c16ea896c2d2f4dfe65770ab2b0fab5fd3"
+            "d39f00f5b7c8334d3916a8d5bf2c81a6bbd9b7afa9f0af5730c22af55424d1ae",
+            "3ba5ecd319d2b52759d1305751f5e8e93e84be0732dc1b0104cc3d7fde72fe37",
+            "1569b02ae590846226991b9e8a56b3b6d8b41fb36bb62aa27166f6a3c2ff6d7f"
           ]
         },
         {
           "index": 4,
           "aunts": [
-            "15d8549de2da7f16788a5ecacbd9c9bc1090a5eab8658b7e3ccf0b198d3d7ef0",
-            "e54d28ccb4933810e9c3f45910fa0ca7b9278dda5454bbc404c9125851440f22",
-            "7e77f731519653fc34e8ca86e81ad1cc7077bf3e58d4fba3c8339269b8d7443b"
+            "77c710b48548f33a26df16c6dcf1fb3cfc6e9da4073c00d485235c22bc3a86e9",
+            "82b2c8a0d4d05b5912e0389fedc0bb0299af25a33dfe2698d796b02a00561edf",
+            "95063ec78b5cc4d79e3dc45ba0e4bcbf3ba3c834b495a6086d9232a09b2471fb"
           ]
         },
         {
           "index": 5,
           "aunts": [
-            "ff2a514b8d20ce539636d63c03af982c938f6c46a920b4d5c0cd28cadeeac52b",
-            "e54d28ccb4933810e9c3f45910fa0ca7b9278dda5454bbc404c9125851440f22",
-            "7e77f731519653fc34e8ca86e81ad1cc7077bf3e58d4fba3c8339269b8d7443b"
+            "de161a900529d21f061b8424107d1e45e78f1d65b83815d64a92b21dfa7289a8",
+            "82b2c8a0d4d05b5912e0389fedc0bb0299af25a33dfe2698d796b02a00561edf",
+            "95063ec78b5cc4d79e3dc45ba0e4bcbf3ba3c834b495a6086d9232a09b2471fb"
           ]
         },
         {
           "index": 6,
           "aunts": [
-            "6f4ca1750ca943b1667eed65ffcd44b280bf6cf0eaea09c416d3ed44a020f194",
-            "806a80d1464441596f2148686bd25d31bbf98c12cca94635b9fd1a2b15590c3a",
-            "7e77f731519653fc34e8ca86e81ad1cc7077bf3e58d4fba3c8339269b8d7443b"
+            "9c5d4e239b7a1219eddadde1d442861216265251b35ba20cca0b43ea2fe125b5",
+            "d1ac61183b00a2ae2d5d1f39e522bd99156bb67a844fc6a5ce9b194df7b2a866",
+            "95063ec78b5cc4d79e3dc45ba0e4bcbf3ba3c834b495a6086d9232a09b2471fb"
           ]
         },
         {
           "index": 7,
           "aunts": [
-            "9903e53db4012e109ee5b55cd7cecaa5105ad98a0bb629b68cfc52499ff7d691",
-            "806a80d1464441596f2148686bd25d31bbf98c12cca94635b9fd1a2b15590c3a",
-            "7e77f731519653fc34e8ca86e81ad1cc7077bf3e58d4fba3c8339269b8d7443b"
+            "e6b60669da1af9bcbf8542c8b65158e0b5b686f4c7b5c7c700d102b37dba8d82",
+            "d1ac61183b00a2ae2d5d1f39e522bd99156bb67a844fc6a5ce9b194df7b2a866",
+            "95063ec78b5cc4d79e3dc45ba0e4bcbf3ba3c834b495a6086d9232a09b2471fb"
           ]
         }
       ]
@@ -1344,84 +1712,84 @@
           "amount": "9000000000001096"
         }
       ],
-      "expected_root": "ea6f5802bb8529e5eafef8421df6132ef2c28a81603dd762c8e52aa47ce12325",
+      "expected_root": "7f0419b4a69100cded48d79bf7e02cf329570661d7798f626f416c5c4eb3dff4",
       "proofs": [
         {
           "index": 0,
           "aunts": [
-            "b5dcdaf1cd08b8541e80c3238ad1f9a99ad6894efe777f719f9a0aa051f6feb8",
-            "5a57c050306bed20a0bb7198f94f7a6129479489853018fc1f9461495aa71668",
-            "18d4f7710db278d541d0fce5dad80b7d6cadc65fc16082d9f990c5273f6d6266",
-            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+            "88ffc300dcbebaf03a1235a68006094e3b267882eb55af2f287b6a400b7d543a",
+            "40c2a82cd29c86ea5db05445182430112f982bf3ec2e3f4f2b408ede13ea1b1e",
+            "a7a1fc42c07434c81f610390ec6f8832a025ba17881a2a429e6df0bcc387bf06",
+            "1449927f15017ab2004073cbbdf195bda6c9522b552a2d795daa2b247fe070eb"
           ]
         },
         {
           "index": 1,
           "aunts": [
-            "255f46bb383ca570e12acf9069e3d3ba1a6c962f516534b368db3f5c50dcd952",
-            "5a57c050306bed20a0bb7198f94f7a6129479489853018fc1f9461495aa71668",
-            "18d4f7710db278d541d0fce5dad80b7d6cadc65fc16082d9f990c5273f6d6266",
-            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+            "f1e7d75a52321fba9b84e8d428ebaa49cc4b0ce492ded5b14441644174201d94",
+            "40c2a82cd29c86ea5db05445182430112f982bf3ec2e3f4f2b408ede13ea1b1e",
+            "a7a1fc42c07434c81f610390ec6f8832a025ba17881a2a429e6df0bcc387bf06",
+            "1449927f15017ab2004073cbbdf195bda6c9522b552a2d795daa2b247fe070eb"
           ]
         },
         {
           "index": 2,
           "aunts": [
-            "079ecef09da4309f54606f24d4564cbd33a12437d5a09fd53fe0e8f694ab0c47",
-            "725f78354a6b0a440fc00623dc179c8b7feb01b022c26cbf64606093460984f0",
-            "18d4f7710db278d541d0fce5dad80b7d6cadc65fc16082d9f990c5273f6d6266",
-            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+            "8424c229b462e553e5729b743a22900bb7a9b6e01ab2280c86815626b8884497",
+            "09ef73e03620ed3ddb40fb5dd4ca5aaa95a58add793dfbfe92338654480d6aaa",
+            "a7a1fc42c07434c81f610390ec6f8832a025ba17881a2a429e6df0bcc387bf06",
+            "1449927f15017ab2004073cbbdf195bda6c9522b552a2d795daa2b247fe070eb"
           ]
         },
         {
           "index": 3,
           "aunts": [
-            "e16cdbcfe2e95cf5e19991c85bba40eab301553db9b5541be4185fdc1770aefb",
-            "725f78354a6b0a440fc00623dc179c8b7feb01b022c26cbf64606093460984f0",
-            "18d4f7710db278d541d0fce5dad80b7d6cadc65fc16082d9f990c5273f6d6266",
-            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+            "64ceb93a06b2f9bb5d7567921e98e71a3c8c7a3dc6e034577b25464d83f4f366",
+            "09ef73e03620ed3ddb40fb5dd4ca5aaa95a58add793dfbfe92338654480d6aaa",
+            "a7a1fc42c07434c81f610390ec6f8832a025ba17881a2a429e6df0bcc387bf06",
+            "1449927f15017ab2004073cbbdf195bda6c9522b552a2d795daa2b247fe070eb"
           ]
         },
         {
           "index": 4,
           "aunts": [
-            "15fc7dce2a616d5614a421615aded5c2f8e76f44464d8369b22f1a822b6b14da",
-            "c772b14b82c6c8d42d92ec280ec3eac08ba4b822e32f98ccfbf589c6288c0943",
-            "ae5d42b75e3f377a1270da34fe50f2f37e30207797b3aaf13a5af89cc2312296",
-            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+            "849ee7f443fbbf4b0b2bfc2079a85b6fba35b8e73fe7b1ca9214fa0d001167a3",
+            "26dacdebdd60f76c3a42be43d62c7053d3d0dcf2348e1ff3778fb383d641d219",
+            "e4c558408990f438994229fe9bc6aacf3bccdc7770ab7142fd0927ddd02fa151",
+            "1449927f15017ab2004073cbbdf195bda6c9522b552a2d795daa2b247fe070eb"
           ]
         },
         {
           "index": 5,
           "aunts": [
-            "2c9c5cb3937d5f332f5646efbe4473c3f60669b6b5a99dfbe95c7c843e27647f",
-            "c772b14b82c6c8d42d92ec280ec3eac08ba4b822e32f98ccfbf589c6288c0943",
-            "ae5d42b75e3f377a1270da34fe50f2f37e30207797b3aaf13a5af89cc2312296",
-            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+            "1d10efcf75adcd4a48d2ad7f07850e8499fe0e0087c5b11164501f400cdc4164",
+            "26dacdebdd60f76c3a42be43d62c7053d3d0dcf2348e1ff3778fb383d641d219",
+            "e4c558408990f438994229fe9bc6aacf3bccdc7770ab7142fd0927ddd02fa151",
+            "1449927f15017ab2004073cbbdf195bda6c9522b552a2d795daa2b247fe070eb"
           ]
         },
         {
           "index": 6,
           "aunts": [
-            "6e29ecd170c2e86d9e6ca3bdf7077ad46f7d3200830d816d343019d4f236b24e",
-            "4bf96cbf7ae916ef20292506755eb5b3db5f33c665b0328d73eb201748ccfd41",
-            "ae5d42b75e3f377a1270da34fe50f2f37e30207797b3aaf13a5af89cc2312296",
-            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+            "db9f188970eb9b7142c55b3dae02dc676071f12c42d98ea9d1d207ebed0deca5",
+            "453c20e81777d8f1d3d5049f86ff7725d21745995091da567a4343422b1d5e25",
+            "e4c558408990f438994229fe9bc6aacf3bccdc7770ab7142fd0927ddd02fa151",
+            "1449927f15017ab2004073cbbdf195bda6c9522b552a2d795daa2b247fe070eb"
           ]
         },
         {
           "index": 7,
           "aunts": [
-            "b0240452d4778d3219ad670078627c93b6cc289618fa63e88dd887722377dfa1",
-            "4bf96cbf7ae916ef20292506755eb5b3db5f33c665b0328d73eb201748ccfd41",
-            "ae5d42b75e3f377a1270da34fe50f2f37e30207797b3aaf13a5af89cc2312296",
-            "357ba03e335c2e42c5e6559963be5792e84e54cc311e7cdbd0549e61a927ce07"
+            "2c7fe53b803569b644666d4b8e2afe0cd610c50cd1dbf3dac6dd9a5cbcdc97a9",
+            "453c20e81777d8f1d3d5049f86ff7725d21745995091da567a4343422b1d5e25",
+            "e4c558408990f438994229fe9bc6aacf3bccdc7770ab7142fd0927ddd02fa151",
+            "1449927f15017ab2004073cbbdf195bda6c9522b552a2d795daa2b247fe070eb"
           ]
         },
         {
           "index": 8,
           "aunts": [
-            "9c00a8fff78f4d0c3f5c290683d72495c15ad2f4b7276e69d300630d388cc696"
+            "1cb1e4b8e5cceda565fd5a9991bcd1ddab1ac5d63fe64d58bbc440a1a20cda7d"
           ]
         }
       ]
@@ -1498,121 +1866,121 @@
           "amount": "13000000000001644"
         }
       ],
-      "expected_root": "697ff0ca8e3da9dc6296face36d7784ad638fd191f116ef094872e1b98a00afc",
+      "expected_root": "b246b25228917c5d3240a85a6f5a9c984d35283691286c7e186d35d38cfe0ce2",
       "proofs": [
         {
           "index": 0,
           "aunts": [
-            "e9633789639d4cf6a1b2fd3d6227d8e39f56173ec6bd3886a3c8f038672072d8",
-            "4940fe3b7b6befa92c59bae059cf02119bb857c58b4f5e737eb4c7734d28210c",
-            "fb435de3ff2d1a7ac32536b3166bfcd0c47ef745f04a2e8daf8dcd84b5983209",
-            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+            "1f20071be6e7aa4693d7aa0ac003e3f0e3d470b32a1ac2bf5d247db4cfd0079e",
+            "8d33f37362037b9bb2e862ef81798a697e7728b47e8a28cf51778c2de774deae",
+            "7320d4049019389d74b31b66a6f2da66f39a6a70705e0681f62b10291675d893",
+            "b355d36856bc23d25c7d48b6d1b1392103231d8433c28fac3992a30c5ce12923"
           ]
         },
         {
           "index": 1,
           "aunts": [
-            "ab08175a7f00f52be17e7a0d69379d1bec4bceffe74b71106033d5f721423fb6",
-            "4940fe3b7b6befa92c59bae059cf02119bb857c58b4f5e737eb4c7734d28210c",
-            "fb435de3ff2d1a7ac32536b3166bfcd0c47ef745f04a2e8daf8dcd84b5983209",
-            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+            "66d957c75b577f9f7c9fa49dcba41355a0447b8ac7ce0e963120ff7caa6f6451",
+            "8d33f37362037b9bb2e862ef81798a697e7728b47e8a28cf51778c2de774deae",
+            "7320d4049019389d74b31b66a6f2da66f39a6a70705e0681f62b10291675d893",
+            "b355d36856bc23d25c7d48b6d1b1392103231d8433c28fac3992a30c5ce12923"
           ]
         },
         {
           "index": 2,
           "aunts": [
-            "45fca1b6e47d2c0b2b0e21e022649d6a0248a7214d766be3411b0b77acc1be1b",
-            "a80ed2ea51842e30a1a030186b3a9687186346f7233d3047b4c6650b13560d66",
-            "fb435de3ff2d1a7ac32536b3166bfcd0c47ef745f04a2e8daf8dcd84b5983209",
-            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+            "f1313a25a2aa68da22b6b4263fc6b45d52084abdad901602da1cdb9b1de707e5",
+            "635a36f09c0497ab21586562620976763d2fd09ba9a566cfe5f85360e2c0bd14",
+            "7320d4049019389d74b31b66a6f2da66f39a6a70705e0681f62b10291675d893",
+            "b355d36856bc23d25c7d48b6d1b1392103231d8433c28fac3992a30c5ce12923"
           ]
         },
         {
           "index": 3,
           "aunts": [
-            "6a002e8d6c05a81bedfa5e64d8f9600ad442abe9308bba021db3dfba988e1dea",
-            "a80ed2ea51842e30a1a030186b3a9687186346f7233d3047b4c6650b13560d66",
-            "fb435de3ff2d1a7ac32536b3166bfcd0c47ef745f04a2e8daf8dcd84b5983209",
-            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+            "1ae4a737cc308fb4034af60325d881ac27bfe8c04122bc4d472191fdf011fd5a",
+            "635a36f09c0497ab21586562620976763d2fd09ba9a566cfe5f85360e2c0bd14",
+            "7320d4049019389d74b31b66a6f2da66f39a6a70705e0681f62b10291675d893",
+            "b355d36856bc23d25c7d48b6d1b1392103231d8433c28fac3992a30c5ce12923"
           ]
         },
         {
           "index": 4,
           "aunts": [
-            "fbaf7eb08bbe52cd1a1726a110cbcaab92407e2de6610718a2e38d413fcfcaa0",
-            "1a1db40db3f862f54ba374b0e630cd4e29731a7fbe9c0c11e63eacb6c6ea9055",
-            "55d60afa7bd968528eb504f65ff2b6219c10363d2e06b5feea497b122b6d0df4",
-            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+            "f1fbfc846f08fec13ae1990b5884bda86ce333d340223348432c029f9e3a2226",
+            "1a7d75071b2804c0e9ad5d68b0eaae50261d948428efa1c77560b84b7192abf3",
+            "519658c1a9fefeb54f3504655c4ddebf51b648ada4de7642c7f82ce729578d5a",
+            "b355d36856bc23d25c7d48b6d1b1392103231d8433c28fac3992a30c5ce12923"
           ]
         },
         {
           "index": 5,
           "aunts": [
-            "0a343d41b90027508ef480413e6655c8163a196df01bdca6eafc5726fe2aa757",
-            "1a1db40db3f862f54ba374b0e630cd4e29731a7fbe9c0c11e63eacb6c6ea9055",
-            "55d60afa7bd968528eb504f65ff2b6219c10363d2e06b5feea497b122b6d0df4",
-            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+            "61e5f325b2326b6b2a33da260e0d66d6033611b9ea21ffdd2c93303e24980123",
+            "1a7d75071b2804c0e9ad5d68b0eaae50261d948428efa1c77560b84b7192abf3",
+            "519658c1a9fefeb54f3504655c4ddebf51b648ada4de7642c7f82ce729578d5a",
+            "b355d36856bc23d25c7d48b6d1b1392103231d8433c28fac3992a30c5ce12923"
           ]
         },
         {
           "index": 6,
           "aunts": [
-            "2fc30edc0c9d0c85472cf827b6b49aeecc3ebcd3f296a0c04bebca54d475e03d",
-            "47c81040265ee37de76bccc9ffe8b80e8dcab65ae7288939a67215fee1de99df",
-            "55d60afa7bd968528eb504f65ff2b6219c10363d2e06b5feea497b122b6d0df4",
-            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+            "cd13a28526cf899e640aa4e55af0de9efd1e31cec6a25d7f569b42c9530967eb",
+            "06de4de5464efa751f3897cf0b5fabfe4fc1704856e741e77909690dfbe2528d",
+            "519658c1a9fefeb54f3504655c4ddebf51b648ada4de7642c7f82ce729578d5a",
+            "b355d36856bc23d25c7d48b6d1b1392103231d8433c28fac3992a30c5ce12923"
           ]
         },
         {
           "index": 7,
           "aunts": [
-            "bfbde5cf88f6627b8532aaf9fe1968a56c6019024dd47c7738a3bfea78d2ed00",
-            "47c81040265ee37de76bccc9ffe8b80e8dcab65ae7288939a67215fee1de99df",
-            "55d60afa7bd968528eb504f65ff2b6219c10363d2e06b5feea497b122b6d0df4",
-            "52f369dbb7a4c4399612c48ddb0dc0b2a46c8ad159eda1dbafa45ec576e44567"
+            "09553ba6fd7829db2ad753515dd2c1c73faf3977efe71b197ffce5a4042c7fa7",
+            "06de4de5464efa751f3897cf0b5fabfe4fc1704856e741e77909690dfbe2528d",
+            "519658c1a9fefeb54f3504655c4ddebf51b648ada4de7642c7f82ce729578d5a",
+            "b355d36856bc23d25c7d48b6d1b1392103231d8433c28fac3992a30c5ce12923"
           ]
         },
         {
           "index": 8,
           "aunts": [
-            "90b54714d08281525028987117f18c42489355bfb42595c2c689c28c4fcc6f44",
-            "5a619301241f51fd57701b3f3c23b5e27cf5f4a7d07c7775ca3135dd42f70c31",
-            "340eef0892720c897eb991461e74fd1180793d73d7f09decf841065eee920217",
-            "486e278f794e42397df3c0aea0447f4767c77dd8513466d447a09ceb5fc29c07"
+            "90a0458ca46c4a06ee67639b336acb371e31c0395b428c48363fdaee45c90fd4",
+            "fc937c0474b7e7bd0e107bb0982b8ba1ff111c47656f4ea5bacbc29ebab1e635",
+            "8dad6cc4a59cce5ffdbecdce84ad42a6bb1f0429ac24652490e89b7f0a36dca2",
+            "b0e6eb52df905876ca6bea265204e7d5ee9eaecc80ac09974093d80e23b10b6e"
           ]
         },
         {
           "index": 9,
           "aunts": [
-            "5e7cc46c28860bcda713696e4677ca9ed72638e11e2c51f19f255a3304f1975c",
-            "5a619301241f51fd57701b3f3c23b5e27cf5f4a7d07c7775ca3135dd42f70c31",
-            "340eef0892720c897eb991461e74fd1180793d73d7f09decf841065eee920217",
-            "486e278f794e42397df3c0aea0447f4767c77dd8513466d447a09ceb5fc29c07"
+            "f69cbaa485c3464603e51f7f7258843fd82f1ba2722b60fda27d29a5f178923b",
+            "fc937c0474b7e7bd0e107bb0982b8ba1ff111c47656f4ea5bacbc29ebab1e635",
+            "8dad6cc4a59cce5ffdbecdce84ad42a6bb1f0429ac24652490e89b7f0a36dca2",
+            "b0e6eb52df905876ca6bea265204e7d5ee9eaecc80ac09974093d80e23b10b6e"
           ]
         },
         {
           "index": 10,
           "aunts": [
-            "ee6f8b9050226e44fa9900eb49acf238f833a25bbac5da638df97d0b876d549d",
-            "5b9366c2625108b1da9ab1b5c7e3ce7069b44bda084f3f7acbaa002bf0aa212a",
-            "340eef0892720c897eb991461e74fd1180793d73d7f09decf841065eee920217",
-            "486e278f794e42397df3c0aea0447f4767c77dd8513466d447a09ceb5fc29c07"
+            "20f4d6b06b063c2f2047371b4f9ea30cb7dcd9812acc92713506188a2f945179",
+            "b36444c30bd162b8d0f7e5fe93c294730f00e1857e50cdeda63839ce711d0819",
+            "8dad6cc4a59cce5ffdbecdce84ad42a6bb1f0429ac24652490e89b7f0a36dca2",
+            "b0e6eb52df905876ca6bea265204e7d5ee9eaecc80ac09974093d80e23b10b6e"
           ]
         },
         {
           "index": 11,
           "aunts": [
-            "30d8ac68556d3c1d44034c579f94e8980b269fafbcbeb0969a2adec38f522312",
-            "5b9366c2625108b1da9ab1b5c7e3ce7069b44bda084f3f7acbaa002bf0aa212a",
-            "340eef0892720c897eb991461e74fd1180793d73d7f09decf841065eee920217",
-            "486e278f794e42397df3c0aea0447f4767c77dd8513466d447a09ceb5fc29c07"
+            "125969dad9cc28717ab7c31b777c33cdb283865c642af3d1c8a331a120372c94",
+            "b36444c30bd162b8d0f7e5fe93c294730f00e1857e50cdeda63839ce711d0819",
+            "8dad6cc4a59cce5ffdbecdce84ad42a6bb1f0429ac24652490e89b7f0a36dca2",
+            "b0e6eb52df905876ca6bea265204e7d5ee9eaecc80ac09974093d80e23b10b6e"
           ]
         },
         {
           "index": 12,
           "aunts": [
-            "476e3b46270d6c528b3b485166c74da216731aca3565e1ce2442ec8b95ac5ce6",
-            "486e278f794e42397df3c0aea0447f4767c77dd8513466d447a09ceb5fc29c07"
+            "8fb45ac6821bf15f639a1feb248cef39bc9856b778d4ca3cf728029419b7d376",
+            "b0e6eb52df905876ca6bea265204e7d5ee9eaecc80ac09974093d80e23b10b6e"
           ]
         }
       ]
@@ -1704,150 +2072,150 @@
           "amount": "16000000000002055"
         }
       ],
-      "expected_root": "9cefb0a5da6a2f013cb1708dfa6bd8afdda968d65be2e09ef6122e63b92dd26c",
+      "expected_root": "c01fd32592a9c2905b3b766e3427f395b81939624d60000654ec4e924fa39d0d",
       "proofs": [
         {
           "index": 0,
           "aunts": [
-            "f7039d9f7cd663a6db124f602885e061cb592c5ee66f9ff5e1363473bdbbaf7e",
-            "8d92fa2bdd75072f5196623d591995e80635864f877724963b113c3ac488a9ce",
-            "048b36a20689c71da634d81383861a5b14d1921d9afd6ada7bfdee7a31160931",
-            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+            "0e82b5c0996f114a1ca9e15ded9a856558c10a4ed7283bfe3afbbc4342f67bb7",
+            "76e78a1debb4cd0a2a0e9c6b7137aea280058a022b623ecdd69a96f740f3205a",
+            "4ecd0ae9e1c112b964663012f18e4bb56f3375c4f345fd4db4b1eb6ba7421dcf",
+            "3298a9db209a43d1cefafb6ecf08eb4c222e137626a53ef936269d28ed426312"
           ]
         },
         {
           "index": 1,
           "aunts": [
-            "024655261b952090d77a57aa42db48c3026fc434ab03e51a204d59915d365ce7",
-            "8d92fa2bdd75072f5196623d591995e80635864f877724963b113c3ac488a9ce",
-            "048b36a20689c71da634d81383861a5b14d1921d9afd6ada7bfdee7a31160931",
-            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+            "d721ee8885d8146388b2c575bd1da3cc949a7da0e5a6db7715e087b0cf38729b",
+            "76e78a1debb4cd0a2a0e9c6b7137aea280058a022b623ecdd69a96f740f3205a",
+            "4ecd0ae9e1c112b964663012f18e4bb56f3375c4f345fd4db4b1eb6ba7421dcf",
+            "3298a9db209a43d1cefafb6ecf08eb4c222e137626a53ef936269d28ed426312"
           ]
         },
         {
           "index": 2,
           "aunts": [
-            "8a3b0b6a58fae8b3e4ad3c4248fd6af9b2360a75b1aee29b7d0d27b2cc7a849b",
-            "b182656bd3f6175092bea42f7e34dc01c0f644cb9e3d193e60bc0172d29ba1e6",
-            "048b36a20689c71da634d81383861a5b14d1921d9afd6ada7bfdee7a31160931",
-            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+            "36b4908b1378b8234692d7d0ecaabe4e6c0ef5c81221b1b7f31cd410be01d68a",
+            "fb481ca14c1b523755daf8782ca8dd0ea501c0be801faeee18a99016e4790e87",
+            "4ecd0ae9e1c112b964663012f18e4bb56f3375c4f345fd4db4b1eb6ba7421dcf",
+            "3298a9db209a43d1cefafb6ecf08eb4c222e137626a53ef936269d28ed426312"
           ]
         },
         {
           "index": 3,
           "aunts": [
-            "b66563ba645ad54ffd78347e449a43ce3b30da994ce44833fa0716a182e83b85",
-            "b182656bd3f6175092bea42f7e34dc01c0f644cb9e3d193e60bc0172d29ba1e6",
-            "048b36a20689c71da634d81383861a5b14d1921d9afd6ada7bfdee7a31160931",
-            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+            "fcb7f9022c1af1d41f7293b91d0160117ea228c0f07d96b1bbd70e73018e4b1e",
+            "fb481ca14c1b523755daf8782ca8dd0ea501c0be801faeee18a99016e4790e87",
+            "4ecd0ae9e1c112b964663012f18e4bb56f3375c4f345fd4db4b1eb6ba7421dcf",
+            "3298a9db209a43d1cefafb6ecf08eb4c222e137626a53ef936269d28ed426312"
           ]
         },
         {
           "index": 4,
           "aunts": [
-            "4c6b7bfacaf898cabea74639222f68ae53adce796166fce2fa547bf2b1959a3a",
-            "650abf533cbf311b35c40583057d2020a4b13e91787572a543442a5763747ae6",
-            "2cac7292600d105775d702cb6c022766530a9619f0100b5cae38cb09ebe6e087",
-            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+            "ce79fec161b724c0244e8adee0d755ecb89abea1fe897b3b739054fd5b0e7c7a",
+            "0cc98e52cf37f338c4711d5dc7bd842e2900c0fc65967606d1b0db1637cc6045",
+            "c252cb8107840ac71aeeb88f9fae3fd8c40ff3b1080823010661fe7f8f84119c",
+            "3298a9db209a43d1cefafb6ecf08eb4c222e137626a53ef936269d28ed426312"
           ]
         },
         {
           "index": 5,
           "aunts": [
-            "bf815bd87a70752275ecefe2a33bbb96e702eb46a8cf4055cf8ec6a5d0a326fe",
-            "650abf533cbf311b35c40583057d2020a4b13e91787572a543442a5763747ae6",
-            "2cac7292600d105775d702cb6c022766530a9619f0100b5cae38cb09ebe6e087",
-            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+            "344d68931f052863b90737b193fa954000b86133a1f00320dd28a23c5cd5f8ae",
+            "0cc98e52cf37f338c4711d5dc7bd842e2900c0fc65967606d1b0db1637cc6045",
+            "c252cb8107840ac71aeeb88f9fae3fd8c40ff3b1080823010661fe7f8f84119c",
+            "3298a9db209a43d1cefafb6ecf08eb4c222e137626a53ef936269d28ed426312"
           ]
         },
         {
           "index": 6,
           "aunts": [
-            "1252677933559625a89cd2d0da9ab21738478c1f61610c8c33b1f5e4782eea57",
-            "dec9a94ba2cf8df6f468073fe2cebe87e23eabc2a061f3b1760bd4cb43daa392",
-            "2cac7292600d105775d702cb6c022766530a9619f0100b5cae38cb09ebe6e087",
-            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+            "900c69fc7e7af90662e0ab8ea2e1c4ef3fe59272b82452fa3f4863954475a86f",
+            "911ab577f1f56072dd19cdb1e8faecf6d6ebaf595484fca2882c9eba1541669e",
+            "c252cb8107840ac71aeeb88f9fae3fd8c40ff3b1080823010661fe7f8f84119c",
+            "3298a9db209a43d1cefafb6ecf08eb4c222e137626a53ef936269d28ed426312"
           ]
         },
         {
           "index": 7,
           "aunts": [
-            "833e8fe8423f41c912500048dececec15564e010702c3ef1529454239ac82408",
-            "dec9a94ba2cf8df6f468073fe2cebe87e23eabc2a061f3b1760bd4cb43daa392",
-            "2cac7292600d105775d702cb6c022766530a9619f0100b5cae38cb09ebe6e087",
-            "eb343ce267dabbbd7f2518a6e9da1d8698c6d0737b0cf46ae2786bf6682aaaf5"
+            "8e867789f7208498fd1d1d245aa41db4c5827e2a174e692152d0d96084f5b920",
+            "911ab577f1f56072dd19cdb1e8faecf6d6ebaf595484fca2882c9eba1541669e",
+            "c252cb8107840ac71aeeb88f9fae3fd8c40ff3b1080823010661fe7f8f84119c",
+            "3298a9db209a43d1cefafb6ecf08eb4c222e137626a53ef936269d28ed426312"
           ]
         },
         {
           "index": 8,
           "aunts": [
-            "95700e5f359bcbf34548c6584afe6d787c26731fb1979f83835e63296904099a",
-            "95afb79b39615cb60e8efa8f94a133a64d4c96ef173ce3e708d10cb090fa8973",
-            "6195008caa31b0c80b4a2f0503771f88e7236bb188313052228b39c063463eb3",
-            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+            "64c9b9620460e6ab947ffaa0690138ba4751f88155cf6f9aa757735e9ed9e97f",
+            "85b4061d1fb545529cdfd7c51f4b7c0bc75623807ae059fd818dd6688b134ef6",
+            "29ba945b59b01de5ccd429e0d943e530c9362acf82611900b02f5e0d19867f6c",
+            "c5304f86fe9d4a024426a9a324322bad7bbffe210ef35fde20c6b19bb3379031"
           ]
         },
         {
           "index": 9,
           "aunts": [
-            "2d61c7d9e2efb99082863c6bb14034e29a90d03b4807d93d5c90577e2472b262",
-            "95afb79b39615cb60e8efa8f94a133a64d4c96ef173ce3e708d10cb090fa8973",
-            "6195008caa31b0c80b4a2f0503771f88e7236bb188313052228b39c063463eb3",
-            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+            "33afc2fe6089467ad699135e38bc07313a21b2e3b4023a15d83ecf2cbb04b2bd",
+            "85b4061d1fb545529cdfd7c51f4b7c0bc75623807ae059fd818dd6688b134ef6",
+            "29ba945b59b01de5ccd429e0d943e530c9362acf82611900b02f5e0d19867f6c",
+            "c5304f86fe9d4a024426a9a324322bad7bbffe210ef35fde20c6b19bb3379031"
           ]
         },
         {
           "index": 10,
           "aunts": [
-            "ecf0d7a71bdaffce3e5ed737fd88031a0029c6cc82093b707ad2d5a5337fb025",
-            "bd67a037273605572778a0f8d1842d12258ba4c72d9d7ae44ef5acaa5a96fea9",
-            "6195008caa31b0c80b4a2f0503771f88e7236bb188313052228b39c063463eb3",
-            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+            "8f259eb35825017237e428a37de58d71f5ad19780b184608c9530275bd19edf8",
+            "d3943b8e326d68dd772c6ee0737d428ed74fcc9ea83c181e2ec3ed16838e300d",
+            "29ba945b59b01de5ccd429e0d943e530c9362acf82611900b02f5e0d19867f6c",
+            "c5304f86fe9d4a024426a9a324322bad7bbffe210ef35fde20c6b19bb3379031"
           ]
         },
         {
           "index": 11,
           "aunts": [
-            "a8621bfc545cc02b9937e4a1d64fe12116bcab1da686155f1d0126ba41231417",
-            "bd67a037273605572778a0f8d1842d12258ba4c72d9d7ae44ef5acaa5a96fea9",
-            "6195008caa31b0c80b4a2f0503771f88e7236bb188313052228b39c063463eb3",
-            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+            "29ff32d484f32420f7e4f3b329eb43c6204cacc51c46130a17cc33d2fdc7d14c",
+            "d3943b8e326d68dd772c6ee0737d428ed74fcc9ea83c181e2ec3ed16838e300d",
+            "29ba945b59b01de5ccd429e0d943e530c9362acf82611900b02f5e0d19867f6c",
+            "c5304f86fe9d4a024426a9a324322bad7bbffe210ef35fde20c6b19bb3379031"
           ]
         },
         {
           "index": 12,
           "aunts": [
-            "e1c07843787edbffc816a086a862f2779d0f6684be2fc25f953247e61f1bcb40",
-            "7d1d6f420483bab8081c4be38e916dd00d8f8e3d467ba9802411f7decb5cc1e3",
-            "c11ae027b91bd9a135cefae77a54456084014c7cca8ffb58d8a7a74d8267ee4d",
-            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+            "a01c85ac10c793decb3e99313f914b094dbe9a36cddb5291cbc001d45e389331",
+            "c358c241b7c8aa0d854e0b2146d6fa4ef90a1b69bb396236200c213ab2c9b843",
+            "afdd9a684bccdddf4b9ba91f6245428856e2171bd17a0ebe012fb3c34c743108",
+            "c5304f86fe9d4a024426a9a324322bad7bbffe210ef35fde20c6b19bb3379031"
           ]
         },
         {
           "index": 13,
           "aunts": [
-            "954bbae9522e6be6b55717920c14e6dffa81888f7e49bb1477ed090b583a62fb",
-            "7d1d6f420483bab8081c4be38e916dd00d8f8e3d467ba9802411f7decb5cc1e3",
-            "c11ae027b91bd9a135cefae77a54456084014c7cca8ffb58d8a7a74d8267ee4d",
-            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+            "b2eeb36ec67fe75b88ed8e17bb2a3ee44bdd71ca968a1d13b737b831c91fdd10",
+            "c358c241b7c8aa0d854e0b2146d6fa4ef90a1b69bb396236200c213ab2c9b843",
+            "afdd9a684bccdddf4b9ba91f6245428856e2171bd17a0ebe012fb3c34c743108",
+            "c5304f86fe9d4a024426a9a324322bad7bbffe210ef35fde20c6b19bb3379031"
           ]
         },
         {
           "index": 14,
           "aunts": [
-            "5397b9f12474d4ccb9514a613a743f155ada9d4e2e934523683aaae56c512a77",
-            "494aa681c46b237428e7844549e07bf342abb56d391a5d52694567fba79c62f8",
-            "c11ae027b91bd9a135cefae77a54456084014c7cca8ffb58d8a7a74d8267ee4d",
-            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+            "a011506bfbe20ab24afb42c44634621e4662f7102f43e9b987f30619f668280c",
+            "d58f8b938f0690cf3d141e11bb7a9b7bcf67594276a4f8c099fdb382b9a749d6",
+            "afdd9a684bccdddf4b9ba91f6245428856e2171bd17a0ebe012fb3c34c743108",
+            "c5304f86fe9d4a024426a9a324322bad7bbffe210ef35fde20c6b19bb3379031"
           ]
         },
         {
           "index": 15,
           "aunts": [
-            "55e8b0df946dae26d7c3964baeab8ba4086c86ab70a79f67e658e166cbeead9f",
-            "494aa681c46b237428e7844549e07bf342abb56d391a5d52694567fba79c62f8",
-            "c11ae027b91bd9a135cefae77a54456084014c7cca8ffb58d8a7a74d8267ee4d",
-            "99f8c3b735d824357f847b06b2bd5f19499a0381c9668b6b0842f16126375057"
+            "a697f801f0fdf13862604c95741ddd8050a6443950ea5f9ed39e7c203cc7d49e",
+            "d58f8b938f0690cf3d141e11bb7a9b7bcf67594276a4f8c099fdb382b9a749d6",
+            "afdd9a684bccdddf4b9ba91f6245428856e2171bd17a0ebe012fb3c34c743108",
+            "c5304f86fe9d4a024426a9a324322bad7bbffe210ef35fde20c6b19bb3379031"
           ]
         }
       ]
@@ -1857,11 +2225,14 @@
     {
       "name": "three rewards, summary alone in its subtree",
       "summary": {
+        "tree_format_version": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
-        "reward_count": 3,
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
         "reward_denom": "utsc",
+        "reward_count": 3,
         "reward_total": "6000000000000411",
         "reward_type_totals": [
           {
@@ -1869,9 +2240,6 @@
             "amount": "6000000000000411"
           }
         ],
-        "algorithm_version": 1,
-        "snapshot_height": 9400000,
-        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
         "summary_leaf_count": 1
       },
       "further_summary_leaves": [],
@@ -1907,29 +2275,29 @@
           "attributes": []
         }
       ],
-      "expected_summary_root": "22a7645b9ca9e99c384ef697219d2e8979ff07966708c348d9944be458c5cfed",
-      "expected_rewards_root": "d9d90168887e69f508c420826d97875ac88eb123ee293216f46393c57de9e9b6",
-      "expected_root": "f7e52fd30e19a071e4f18d43d6dd189b3877b2ffa2e14472c2cb00a737572a24",
+      "expected_summary_root": "8a152873df5fc7efdae6d390673769df0900736c99ae2c6ca4ef5b50054cdf99",
+      "expected_rewards_root": "102497872ca6f8da6b41ea9f4f8c386f2348317fe46419b3c69279d242e90313",
+      "expected_root": "13d980be9ec1cf0cd55bcd6944a4fcb5819033b5387af1864ce87e8b3e4a1f2e",
       "summary_aunts": [],
       "reward_proofs": [
         {
           "index": 0,
           "aunts": [
-            "581faa62daa43443eb5991608a744178604f452c1b001ee89374a15f46b083ea",
-            "c9ffe418e39f379c8e14d54cd313df3bb5d4a1697ecb35bbd82d19e153690597"
+            "ca6952a554eb304217ce959153e7886b424708209c4ed940322e7a7aed5697ce",
+            "4364303e57768482009cb0de96f358b5db6846a0978fe47c776285561802758b"
           ]
         },
         {
           "index": 1,
           "aunts": [
-            "c12a169ed60cc5c5acb3302e1eeae4b301c212b5e38cdd3ff699e401145227d5",
-            "c9ffe418e39f379c8e14d54cd313df3bb5d4a1697ecb35bbd82d19e153690597"
+            "b97823e663ca364c1a261789c4fba69200afa9985880636505a972afdea453d1",
+            "4364303e57768482009cb0de96f358b5db6846a0978fe47c776285561802758b"
           ]
         },
         {
           "index": 2,
           "aunts": [
-            "89e9b9e2c55ccc53e00bb3295ace008486d13c8677325f9b423cb440b9774fb6"
+            "f36e96d6fb93486125b73a9724c707ae4c6e39393b67a779b3cfb464d79e7058"
           ]
         }
       ]
@@ -1937,11 +2305,14 @@
     {
       "name": "three rewards, summary plus two further summary leaves",
       "summary": {
+        "tree_format_version": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
-        "reward_count": 3,
+        "algorithm_version": 1,
+        "snapshot_height": 9400000,
         "reward_denom": "utsc",
+        "reward_count": 3,
         "reward_total": "6000000000000411",
         "reward_type_totals": [
           {
@@ -1949,9 +2320,6 @@
             "amount": "6000000000000411"
           }
         ],
-        "algorithm_version": 1,
-        "snapshot_height": 9400000,
-        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
         "summary_leaf_count": 3
       },
       "further_summary_leaves": [
@@ -1990,9 +2358,9 @@
           "attributes": []
         }
       ],
-      "expected_summary_root": "52876668680773648fd6dcf8ab4a2ac095dc9e1b41f52da02a9480a51e048e54",
-      "expected_rewards_root": "d9d90168887e69f508c420826d97875ac88eb123ee293216f46393c57de9e9b6",
-      "expected_root": "7767c272de3d49d48bdb5a5be2bc89fcdc315f2718363e6edf415eef55546fc1",
+      "expected_summary_root": "495535603b2663772b5273adfb992911ea3d86de7c172b09e295ebde3eb78953",
+      "expected_rewards_root": "102497872ca6f8da6b41ea9f4f8c386f2348317fe46419b3c69279d242e90313",
+      "expected_root": "c6f9cb344075f3f7ba2aaf6fec09db756d13e7a17d5b7b135f05ad4a9efd0809",
       "summary_aunts": [
         "c832ef012dbd93f64e82629a274c4e7227f0ba1e654ec489f020e2a5a5329fa3",
         "98ce42deef51d40269d542f5314bef2c7468d401ad5d85168bfab4c0108f75f7"
@@ -2001,21 +2369,21 @@
         {
           "index": 0,
           "aunts": [
-            "581faa62daa43443eb5991608a744178604f452c1b001ee89374a15f46b083ea",
-            "c9ffe418e39f379c8e14d54cd313df3bb5d4a1697ecb35bbd82d19e153690597"
+            "ca6952a554eb304217ce959153e7886b424708209c4ed940322e7a7aed5697ce",
+            "4364303e57768482009cb0de96f358b5db6846a0978fe47c776285561802758b"
           ]
         },
         {
           "index": 1,
           "aunts": [
-            "c12a169ed60cc5c5acb3302e1eeae4b301c212b5e38cdd3ff699e401145227d5",
-            "c9ffe418e39f379c8e14d54cd313df3bb5d4a1697ecb35bbd82d19e153690597"
+            "b97823e663ca364c1a261789c4fba69200afa9985880636505a972afdea453d1",
+            "4364303e57768482009cb0de96f358b5db6846a0978fe47c776285561802758b"
           ]
         },
         {
           "index": 2,
           "aunts": [
-            "89e9b9e2c55ccc53e00bb3295ace008486d13c8677325f9b423cb440b9774fb6"
+            "f36e96d6fb93486125b73a9724c707ae4c6e39393b67a779b3cfb464d79e7058"
           ]
         }
       ]
@@ -2023,23 +2391,23 @@
     {
       "name": "empty tree: nothing to pay",
       "summary": {
+        "tree_format_version": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
-        "reward_count": 0,
-        "reward_denom": "utsc",
-        "reward_total": "0",
-        "reward_type_totals": [],
         "algorithm_version": 1,
         "snapshot_height": 9400000,
-        "source_data_hash": "3f0c1b2a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3",
+        "reward_denom": "utsc",
+        "reward_count": 0,
+        "reward_total": "0",
+        "reward_type_totals": [],
         "summary_leaf_count": 1
       },
       "further_summary_leaves": [],
       "reward_leaves": [],
-      "expected_summary_root": "c3b9eff64b6b876da91a8706e0fde13ac4d5965d94297fc0fa327bee4feeddbd",
+      "expected_summary_root": "06065ad13f07c5e47b8154bc3caccc45ebe5b6b2020e388926edc39a16defc59",
       "expected_rewards_root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "expected_root": "406b7f40adbbcb988a877c033c5b2bd7c19108b3ed7eb89c6fadba03fdb9730a",
+      "expected_root": "0ed429c28b2996081199e5fff7131f946693d50765abaa6006a88a71a65ea0de",
       "summary_aunts": [],
       "reward_proofs": []
     }
@@ -2048,7 +2416,7 @@
     {
       "name": "control: leaf 2 with its valid proof",
       "scenario": "forged proof",
-      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "rewards_root": "277e4c9238de502b0235ead18d430be5becf16b8cb446a161eb6c5d5c3a04bc0",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2061,16 +2429,16 @@
         "attributes": []
       },
       "aunts": [
-        "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
-        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
-        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+        "1eb89df5d5436d4615b090f42499bd2b06c7ad54c086bedafa8abec46f2023fe",
+        "6e11277e8ea03725e496fb6b88774f19425feab9303c2175f08e206344533588",
+        "49697316b02f581b51467545822f936f8927a1c88a02f48d0d7b007b6833cf2d"
       ],
       "expected": "accept"
     },
     {
       "name": "control: leaf 4 with its valid proof",
       "scenario": "forged proof",
-      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "rewards_root": "277e4c9238de502b0235ead18d430be5becf16b8cb446a161eb6c5d5c3a04bc0",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2083,14 +2451,14 @@
         "attributes": []
       },
       "aunts": [
-        "88eac8668bdb6c0ddd116fa801722fa84e15f2b6cc57ddf49e752b1b509a47d9"
+        "424146891a3770453e4ec1c93759f56cc869b0fd91a01fa6c35527b591c4d30f"
       ],
       "expected": "accept"
     },
     {
       "name": "A: inner node n23 passed off as a leaf, siblings [n01, h4], claimed at index 1",
       "scenario": "forged proof A",
-      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "rewards_root": "277e4c9238de502b0235ead18d430be5becf16b8cb446a161eb6c5d5c3a04bc0",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2103,15 +2471,15 @@
         "attributes": []
       },
       "aunts": [
-        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
-        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+        "6e11277e8ea03725e496fb6b88774f19425feab9303c2175f08e206344533588",
+        "49697316b02f581b51467545822f936f8927a1c88a02f48d0d7b007b6833cf2d"
       ],
       "expected": "reject"
     },
     {
       "name": "A: inner node n23 passed off as a leaf, siblings [n01, h4], claimed at index 2",
       "scenario": "forged proof A",
-      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "rewards_root": "277e4c9238de502b0235ead18d430be5becf16b8cb446a161eb6c5d5c3a04bc0",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2124,15 +2492,15 @@
         "attributes": []
       },
       "aunts": [
-        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
-        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+        "6e11277e8ea03725e496fb6b88774f19425feab9303c2175f08e206344533588",
+        "49697316b02f581b51467545822f936f8927a1c88a02f48d0d7b007b6833cf2d"
       ],
       "expected": "reject"
     },
     {
       "name": "B: leaf 0 of a 2-leaf tree [n0123, h4] with sibling [h4]; total is the stored 5",
       "scenario": "forged proof B",
-      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "rewards_root": "277e4c9238de502b0235ead18d430be5becf16b8cb446a161eb6c5d5c3a04bc0",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2145,14 +2513,14 @@
         "attributes": []
       },
       "aunts": [
-        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+        "49697316b02f581b51467545822f936f8927a1c88a02f48d0d7b007b6833cf2d"
       ],
       "expected": "reject"
     },
     {
       "name": "B: leaf 4 proof replayed with a smaller stored count",
       "scenario": "forged proof B",
-      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "rewards_root": "277e4c9238de502b0235ead18d430be5becf16b8cb446a161eb6c5d5c3a04bc0",
       "reward_count": 2,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2165,14 +2533,14 @@
         "attributes": []
       },
       "aunts": [
-        "88eac8668bdb6c0ddd116fa801722fa84e15f2b6cc57ddf49e752b1b509a47d9"
+        "424146891a3770453e4ec1c93759f56cc869b0fd91a01fa6c35527b591c4d30f"
       ],
       "expected": "reject"
     },
     {
       "name": "C: summary leaf's values claimed as reward 0 with the summary leaf's aunts",
       "scenario": "forged proof C",
-      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "rewards_root": "277e4c9238de502b0235ead18d430be5becf16b8cb446a161eb6c5d5c3a04bc0",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2192,7 +2560,7 @@
     {
       "name": "C: summary leaf's values claimed as reward 0 against the summary root",
       "scenario": "forged proof C",
-      "rewards_root": "8912a7f1c6dc80f867186bd500fdacd6c8e43464d57f7712d622f8d872b657aa",
+      "rewards_root": "845b5550fa5ea7c86b0fbc5b4ddb49cd5e76a133307f596285d23ddf0503bffe",
       "reward_count": 2,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2212,7 +2580,7 @@
     {
       "name": "D: valid leaf 2 checked against the joined root",
       "scenario": "forged proof D",
-      "rewards_root": "ba4873231fe927fb28a9f3fb3d3f46fd451d7be61aa9241a01d29aaf2adfdd74",
+      "rewards_root": "4838a35d29938537426c51ef7eda0a35b80028ac32b127ae95dc1d4de34553dd",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2225,16 +2593,16 @@
         "attributes": []
       },
       "aunts": [
-        "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
-        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
-        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+        "1eb89df5d5436d4615b090f42499bd2b06c7ad54c086bedafa8abec46f2023fe",
+        "6e11277e8ea03725e496fb6b88774f19425feab9303c2175f08e206344533588",
+        "49697316b02f581b51467545822f936f8927a1c88a02f48d0d7b007b6833cf2d"
       ],
       "expected": "reject"
     },
     {
       "name": "D: valid leaf 2 with the summary root appended as a top-level aunt",
       "scenario": "forged proof D",
-      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "rewards_root": "277e4c9238de502b0235ead18d430be5becf16b8cb446a161eb6c5d5c3a04bc0",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2247,17 +2615,17 @@
         "attributes": []
       },
       "aunts": [
-        "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
-        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
-        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340",
-        "8912a7f1c6dc80f867186bd500fdacd6c8e43464d57f7712d622f8d872b657aa"
+        "1eb89df5d5436d4615b090f42499bd2b06c7ad54c086bedafa8abec46f2023fe",
+        "6e11277e8ea03725e496fb6b88774f19425feab9303c2175f08e206344533588",
+        "49697316b02f581b51467545822f936f8927a1c88a02f48d0d7b007b6833cf2d",
+        "845b5550fa5ea7c86b0fbc5b4ddb49cd5e76a133307f596285d23ddf0503bffe"
       ],
       "expected": "reject"
     },
     {
       "name": "D: valid leaf 2 with the summary root appended, against the joined root",
       "scenario": "forged proof D",
-      "rewards_root": "ba4873231fe927fb28a9f3fb3d3f46fd451d7be61aa9241a01d29aaf2adfdd74",
+      "rewards_root": "4838a35d29938537426c51ef7eda0a35b80028ac32b127ae95dc1d4de34553dd",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2270,17 +2638,17 @@
         "attributes": []
       },
       "aunts": [
-        "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
-        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
-        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340",
-        "8912a7f1c6dc80f867186bd500fdacd6c8e43464d57f7712d622f8d872b657aa"
+        "1eb89df5d5436d4615b090f42499bd2b06c7ad54c086bedafa8abec46f2023fe",
+        "6e11277e8ea03725e496fb6b88774f19425feab9303c2175f08e206344533588",
+        "49697316b02f581b51467545822f936f8927a1c88a02f48d0d7b007b6833cf2d",
+        "845b5550fa5ea7c86b0fbc5b4ddb49cd5e76a133307f596285d23ddf0503bffe"
       ],
       "expected": "reject"
     },
     {
       "name": "E: leaf 2's data replayed at position 3 with position 3's aunts",
       "scenario": "forged proof E",
-      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "rewards_root": "277e4c9238de502b0235ead18d430be5becf16b8cb446a161eb6c5d5c3a04bc0",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2293,16 +2661,16 @@
         "attributes": []
       },
       "aunts": [
-        "83b184930e0b71a746615732bea5162169de5860eea36d436495c170fb2f3173",
-        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
-        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+        "37469cf2b0fa7f5c1a9a3d5b3ab1f2a8e672ed3eb5b1d27c5a02b1d872368a0f",
+        "6e11277e8ea03725e496fb6b88774f19425feab9303c2175f08e206344533588",
+        "49697316b02f581b51467545822f936f8927a1c88a02f48d0d7b007b6833cf2d"
       ],
       "expected": "reject"
     },
     {
       "name": "E: leaf 2's data, index 2, with position 3's aunts",
       "scenario": "forged proof E",
-      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "rewards_root": "277e4c9238de502b0235ead18d430be5becf16b8cb446a161eb6c5d5c3a04bc0",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2315,16 +2683,16 @@
         "attributes": []
       },
       "aunts": [
-        "83b184930e0b71a746615732bea5162169de5860eea36d436495c170fb2f3173",
-        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
-        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+        "37469cf2b0fa7f5c1a9a3d5b3ab1f2a8e672ed3eb5b1d27c5a02b1d872368a0f",
+        "6e11277e8ea03725e496fb6b88774f19425feab9303c2175f08e206344533588",
+        "49697316b02f581b51467545822f936f8927a1c88a02f48d0d7b007b6833cf2d"
       ],
       "expected": "reject"
     },
     {
       "name": "index equal to the reward count",
       "scenario": "index range",
-      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "rewards_root": "277e4c9238de502b0235ead18d430be5becf16b8cb446a161eb6c5d5c3a04bc0",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2337,7 +2705,7 @@
         "attributes": []
       },
       "aunts": [
-        "88eac8668bdb6c0ddd116fa801722fa84e15f2b6cc57ddf49e752b1b509a47d9"
+        "424146891a3770453e4ec1c93759f56cc869b0fd91a01fa6c35527b591c4d30f"
       ],
       "expected": "reject"
     },
@@ -2362,7 +2730,7 @@
     {
       "name": "amount changed by one base unit",
       "scenario": "forged proof",
-      "rewards_root": "393e9b321ee21d0a1c9e60af7a35146409eeb98f9b847e5579b4b90100aa7925",
+      "rewards_root": "277e4c9238de502b0235ead18d430be5becf16b8cb446a161eb6c5d5c3a04bc0",
       "reward_count": 5,
       "leaf": {
         "chain_id": "example-chain-1",
@@ -2375,9 +2743,9 @@
         "attributes": []
       },
       "aunts": [
-        "37424641c9f52258fb4bcfb80a268c45097fbfbec6c87c61d4649dee04276e00",
-        "bc5ad087e49905459570e26cebe787dcbe046f4e82ff5d02344e5e96c69ca8fe",
-        "d900f53e7a0304d7621fce4df713bac9add0d2a8b0a987c0f04735827ea9b340"
+        "1eb89df5d5436d4615b090f42499bd2b06c7ad54c086bedafa8abec46f2023fe",
+        "6e11277e8ea03725e496fb6b88774f19425feab9303c2175f08e206344533588",
+        "49697316b02f581b51467545822f936f8927a1c88a02f48d0d7b007b6833cf2d"
       ],
       "expected": "reject"
     }

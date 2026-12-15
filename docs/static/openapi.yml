@@ -5804,9 +5804,7 @@ paths:
         - Query
   /nodelabs/distro/active_algorithm_version/{day}:
     get:
-      summary: |-
-        ActiveAlgorithmVersion queries the version active for a day, with its
-        precision and tree format version (D-82, D-147).
+      summary: ActiveAlgorithmVersion queries the version active for a day (D-82).
       operationId: Query_ActiveAlgorithmVersion
       responses:
         '200':
@@ -5828,31 +5826,15 @@ paths:
                     description: >-
                       effective_day is the first Unix day the version applies
                       to.
-                  format_version:
-                    type: integer
-                    format: int64
-                    description: >-
-                      format_version is the tree format version the version's
-                      trees use
-
-                      (Tree format, Versions; D-147), at least 1. The running
-                      code need not
-
-                      support it yet: until an upgrade adds it, votes and claims
-                      for the
-
-                      version's dates fail with ErrUnsupportedFormatVersion
-                      (D-151).
             description: >-
               QueryActiveAlgorithmVersionResponse is the response type for
 
-              Query/ActiveAlgorithmVersion: the version active for the day,
-              whose
+              Query/ActiveAlgorithmVersion: the version active for the day. Its
 
-              format_version is the tree format its trees use. Its precision is
-              in the
+              precision is in the network's code, not on chain (D-170), and so
+              is the
 
-              network's code, not on chain (D-170).
+              date's tree format version (Query/TreeFormatVersion, D-173).
         default:
           description: An unexpected error response.
           schema:
@@ -5908,27 +5890,15 @@ paths:
                       description: >-
                         effective_day is the first Unix day the version applies
                         to.
-                    format_version:
-                      type: integer
-                      format: int64
-                      description: >-
-                        format_version is the tree format version the version's
-                        trees use
-
-                        (Tree format, Versions; D-147), at least 1. The running
-                        code need not
-
-                        support it yet: until an upgrade adds it, votes and
-                        claims for the
-
-                        version's dates fail with ErrUnsupportedFormatVersion
-                        (D-151).
                   description: >-
                     AlgorithmVersion is a registered algorithm version (D-82,
-                    D-83, D-147,
+                    D-83, D-170,
 
-                    D-170): a number, an effective date and a tree format
-                    version.
+                    D-173): a number and an effective date. It names no tree
+                    format: each
+
+                    network's code sets which SDK Tree Format version a date
+                    uses.
 
                     Key version. Version N applies to the dates from its
                     effective_day until
@@ -6068,26 +6038,14 @@ paths:
                     description: >-
                       effective_day is the first Unix day the version applies
                       to.
-                  format_version:
-                    type: integer
-                    format: int64
-                    description: >-
-                      format_version is the tree format version the version's
-                      trees use
-
-                      (Tree format, Versions; D-147), at least 1. The running
-                      code need not
-
-                      support it yet: until an upgrade adds it, votes and claims
-                      for the
-
-                      version's dates fail with ErrUnsupportedFormatVersion
-                      (D-151).
                 description: >-
                   AlgorithmVersion is a registered algorithm version (D-82,
-                  D-83, D-147,
+                  D-83, D-170,
 
-                  D-170): a number, an effective date and a tree format version.
+                  D-173): a number and an effective date. It names no tree
+                  format: each
+
+                  network's code sets which SDK Tree Format version a date uses.
 
                   Key version. Version N applies to the dates from its
                   effective_day until
@@ -6135,6 +6093,80 @@ paths:
           required: true
           type: integer
           format: int64
+      tags:
+        - Query
+  /nodelabs/distro/algorithm_versions_in_use:
+    get:
+      summary: |-
+        AlgorithmVersionsInUse queries the algorithm versions used by
+        distributions that are not closed, and whether the running code defines
+        each, so a release can be checked before it drops one (FB-6).
+      operationId: Query_AlgorithmVersionsInUse
+      responses:
+        '200':
+          description: A successful response.
+          schema:
+            type: object
+            properties:
+              versions:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    algorithm_version:
+                      type: integer
+                      format: int64
+                      description: algorithm_version is the version number.
+                    defined:
+                      type: boolean
+                      description: >-
+                        defined is whether the running code defines the
+                        version's reward types.
+
+                        While it is false, votes and claims under it fail with
+
+                        ErrUnsupportedAlgorithmVersion (FB-6).
+                  description: >-
+                    AlgorithmVersionInUse is one algorithm version used by
+                    distributions that
+
+                    are not closed.
+                description: >-
+                  versions are the versions in use, each once, in ascending
+                  order. A
+
+                  distribution that is not closed counts under the algorithm
+                  version
+
+                  stored with its approved summary, or, while it has none, under
+                  the
+
+                  version active for its date, if one is.
+            description: |-
+              QueryAlgorithmVersionsInUseResponse is the response type for
+              Query/AlgorithmVersionsInUse.
+        default:
+          description: An unexpected error response.
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+              code:
+                type: integer
+                format: int32
+              message:
+                type: string
+              details:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    type_url:
+                      type: string
+                    value:
+                      type: string
+                      format: byte
       tags:
         - Query
   /nodelabs/distro/can/{grantee}/{action}:
@@ -6804,6 +6836,22 @@ paths:
                           MsgHoldWallets or
 
                           MsgReleaseWallets.
+                      allow_long_reward_type_ids:
+                        type: boolean
+                        description: >-
+                          allow_long_reward_type_ids is whether the network's
+                          reward type ids may
+
+                          be longer than 32 bytes, up to 64 (FB-4). Default
+                          false: every reward
+
+                          type id is at most 32 bytes, so every leaf holds it as
+                          plain text. A
+
+                          longer id is held in a leaf as its SHA-256. The design
+                          does not name
+
+                          this value; the name is this module's.
                   performance:
                     description: performance are limits on work per block.
                     type: object
@@ -7574,9 +7622,7 @@ paths:
                   type: object
                   properties:
                     distribution_type:
-                      description: >-
-                        distribution_type is the definition from code, with its
-                        reward types.
+                      description: distribution_type is the definition from code.
                       type: object
                       properties:
                         id:
@@ -7602,82 +7648,6 @@ paths:
 
                             after it, and its existing dates carry on. At least
                             start_day.
-                        reward_types:
-                          type: array
-                          items:
-                            type: object
-                            properties:
-                              id:
-                                type: string
-                                description: >-
-                                  id starts with its distribution type's id and
-                                  a dot, and matches
-
-                                  [a-z0-9._]{1,64}, for example
-                                  "network.node.lite".
-                              description:
-                                type: string
-                                description: description is free text.
-                              attribute_fields:
-                                type: array
-                                items:
-                                  type: object
-                                  properties:
-                                    name:
-                                      type: string
-                                      description: name is unique within the reward type.
-                                    kind:
-                                      description: kind is the field's kind.
-                                      type: string
-                                      enum:
-                                        - ATTRIBUTE_KIND_UNSPECIFIED
-                                        - ATTRIBUTE_KIND_DATE
-                                        - ATTRIBUTE_KIND_UINT
-                                        - ATTRIBUTE_KIND_ADDRESS
-                                        - ATTRIBUTE_KIND_BYTES32
-                                      default: ATTRIBUTE_KIND_UNSPECIFIED
-                                  description: >-
-                                    AttributeField is one attribute field of a
-                                    reward type.
-                                description: >-
-                                  attribute_fields are the ordered attribute
-                                  fields of its leaves.
-                              claim_rule:
-                                description: claim_rule is the claim rule.
-                                type: object
-                                properties:
-                                  kind:
-                                    description: kind is the rule.
-                                    type: string
-                                    enum:
-                                      - CLAIM_RULE_KIND_UNSPECIFIED
-                                      - CLAIM_RULE_KIND_NONE
-                                      - CLAIM_RULE_KIND_LICENSE_HOLD
-                                    default: CLAIM_RULE_KIND_UNSPECIFIED
-                                  license_type:
-                                    type: string
-                                    description: >-
-                                      license_type is the LICENSE_HOLD rule's
-                                      license type.
-                                  date_field:
-                                    type: string
-                                    description: >-
-                                      date_field is the LICENSE_HOLD rule's
-                                      attribute field of kind date.
-                              end_day:
-                                type: integer
-                                format: int64
-                                description: >-
-                                  end_day, when not 0, is the last date whose
-                                  trees may include it.
-                            description: >-
-                              RewardType is a reward type as a network defines
-                              it in its code, within
-
-                              its distribution type (D-4, D-137).
-                          description: >-
-                            reward_types are the type's reward types, at most
-                            32.
                     state:
                       description: >-
                         state is the type's state: the last finalized date and
@@ -7839,8 +7809,9 @@ paths:
     get:
       summary: |-
         DistributionType queries one distribution type: its definition from code
-        (first and last dates, reward types) and its state (the last finalized
-        date and the pause).
+        (first and last dates) and its state (the last finalized date and the
+        pause). Its reward types are defined per algorithm version
+        (Query/RewardTypes).
       operationId: Query_DistributionType
       responses:
         '200':
@@ -7852,9 +7823,7 @@ paths:
                 type: object
                 properties:
                   distribution_type:
-                    description: >-
-                      distribution_type is the definition from code, with its
-                      reward types.
+                    description: distribution_type is the definition from code.
                     type: object
                     properties:
                       id:
@@ -7880,80 +7849,6 @@ paths:
 
                           after it, and its existing dates carry on. At least
                           start_day.
-                      reward_types:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            id:
-                              type: string
-                              description: >-
-                                id starts with its distribution type's id and a
-                                dot, and matches
-
-                                [a-z0-9._]{1,64}, for example
-                                "network.node.lite".
-                            description:
-                              type: string
-                              description: description is free text.
-                            attribute_fields:
-                              type: array
-                              items:
-                                type: object
-                                properties:
-                                  name:
-                                    type: string
-                                    description: name is unique within the reward type.
-                                  kind:
-                                    description: kind is the field's kind.
-                                    type: string
-                                    enum:
-                                      - ATTRIBUTE_KIND_UNSPECIFIED
-                                      - ATTRIBUTE_KIND_DATE
-                                      - ATTRIBUTE_KIND_UINT
-                                      - ATTRIBUTE_KIND_ADDRESS
-                                      - ATTRIBUTE_KIND_BYTES32
-                                    default: ATTRIBUTE_KIND_UNSPECIFIED
-                                description: >-
-                                  AttributeField is one attribute field of a
-                                  reward type.
-                              description: >-
-                                attribute_fields are the ordered attribute
-                                fields of its leaves.
-                            claim_rule:
-                              description: claim_rule is the claim rule.
-                              type: object
-                              properties:
-                                kind:
-                                  description: kind is the rule.
-                                  type: string
-                                  enum:
-                                    - CLAIM_RULE_KIND_UNSPECIFIED
-                                    - CLAIM_RULE_KIND_NONE
-                                    - CLAIM_RULE_KIND_LICENSE_HOLD
-                                  default: CLAIM_RULE_KIND_UNSPECIFIED
-                                license_type:
-                                  type: string
-                                  description: >-
-                                    license_type is the LICENSE_HOLD rule's
-                                    license type.
-                                date_field:
-                                  type: string
-                                  description: >-
-                                    date_field is the LICENSE_HOLD rule's
-                                    attribute field of kind date.
-                            end_day:
-                              type: integer
-                              format: int64
-                              description: >-
-                                end_day, when not 0, is the last date whose
-                                trees may include it.
-                          description: >-
-                            RewardType is a reward type as a network defines it
-                            in its code, within
-
-                            its distribution type (D-4, D-137).
-                        description: reward_types are the type's reward types, at most 32.
                   state:
                     description: >-
                       state is the type's state: the last finalized date and the
@@ -8198,6 +8093,20 @@ paths:
                         values.
                       type: object
                       properties:
+                        tree_format_version:
+                          type: integer
+                          format: int64
+                          description: >-
+                            tree_format_version is the SDK Tree Format version
+                            the tree uses (D-172,
+
+                            D-173), at least 1. A vote's must be the date's
+                            version under the
+
+                            running code; claims build leaves in the one stored
+                            with the approved
+
+                            summary.
                         reward_count:
                           type: string
                           format: uint64
@@ -8258,14 +8167,6 @@ paths:
                             recorded and flagged by
 
                             an event; its root can never be approved (D-5).
-                        source_data_hash:
-                          type: string
-                          format: byte
-                          description: >-
-                            source_data_hash is a hash of the source data, 32
-                            bytes, computed as the
-
-                            algorithm version specifies.
                         summary_leaf_count:
                           type: integer
                           format: int64
@@ -8644,6 +8545,20 @@ paths:
                       values.
                     type: object
                     properties:
+                      tree_format_version:
+                        type: integer
+                        format: int64
+                        description: >-
+                          tree_format_version is the SDK Tree Format version the
+                          tree uses (D-172,
+
+                          D-173), at least 1. A vote's must be the date's
+                          version under the
+
+                          running code; claims build leaves in the one stored
+                          with the approved
+
+                          summary.
                       reward_count:
                         type: string
                         format: uint64
@@ -8704,14 +8619,6 @@ paths:
                           recorded and flagged by
 
                           an event; its root can never be approved (D-5).
-                      source_data_hash:
-                        type: string
-                        format: byte
-                        description: >-
-                          source_data_hash is a hash of the source data, 32
-                          bytes, computed as the
-
-                          algorithm version specifies.
                       summary_leaf_count:
                         type: integer
                         format: int64
@@ -10343,11 +10250,11 @@ paths:
                       format: byte
       tags:
         - Query
-  /nodelabs/distro/reward_types:
+  /nodelabs/distro/reward_types/{algorithm_version}:
     get:
       summary: |-
-        RewardTypes queries the reward types defined in code, optionally of one
-        distribution type.
+        RewardTypes queries the reward types an algorithm version defines in the
+        running code, optionally of one distribution type (FB-6).
       operationId: Query_RewardTypes
       responses:
         '200':
@@ -10366,7 +10273,12 @@ paths:
                         id starts with its distribution type's id and a dot, and
                         matches
 
-                        [a-z0-9._]{1,64}, for example "network.node.lite".
+                        [a-z0-9._]{1,64}, for example "network.node.lite". It is
+                        at most 32
+
+                        bytes unless the network's config allows longer ones
+
+                        (limits.allow_long_reward_type_ids).
                     description:
                       type: string
                       description: description is free text.
@@ -10416,22 +10328,35 @@ paths:
                           description: >-
                             date_field is the LICENSE_HOLD rule's attribute
                             field of kind date.
-                    end_day:
-                      type: integer
-                      format: int64
-                      description: >-
-                        end_day, when not 0, is the last date whose trees may
-                        include it.
                   description: >-
-                    RewardType is a reward type as a network defines it in its
-                    code, within
+                    RewardType is a reward type as one algorithm version defines
+                    it in a
 
-                    its distribution type (D-4, D-137).
+                    network's code, within its distribution type (D-4, D-137,
+                    FB-6). Its id
+
+                    and description are the same in every version that lists it;
+                    a later
+
+                    version may give it other attribute fields or another claim
+                    rule. It
+
+                    applies on the dates whose algorithm version lists it.
                 description: >-
-                  reward_types are the definitions, in id order. The list is
-                  fixed in
+                  reward_types are the version's definitions, in id order. The
+                  list is
 
-                  code and bounded, so it is not paginated.
+                  fixed in code and bounded, so it is not paginated.
+              fingerprint:
+                type: string
+                format: byte
+                description: >-
+                  fingerprint is the version's fingerprint, of every
+                  distribution type's
+
+                  reward types whatever distribution_type selects
+
+                  (types.AlgorithmVersionFingerprint).
             description: >-
               QueryRewardTypesResponse is the response type for
               Query/RewardTypes.
@@ -10458,6 +10383,19 @@ paths:
                       type: string
                       format: byte
       parameters:
+        - name: algorithm_version
+          description: >-
+            algorithm_version is the algorithm version whose definitions are
+            read.
+
+            Required: 0 is an invalid request. The version need not be
+            registered
+
+            on chain: the answer is from the running code.
+          in: path
+          required: true
+          type: integer
+          format: int64
         - name: distribution_type
           description: distribution_type, when set, selects that type's reward types.
           in: query
@@ -10465,9 +10403,11 @@ paths:
           type: string
       tags:
         - Query
-  /nodelabs/distro/reward_types/{id}:
+  /nodelabs/distro/reward_types/{algorithm_version}/{id}:
     get:
-      summary: RewardType queries one reward type as defined in code.
+      summary: |-
+        RewardType queries one reward type as an algorithm version defines it
+        in the running code (FB-6).
       operationId: Query_RewardType
       responses:
         '200':
@@ -10489,7 +10429,12 @@ paths:
                       id starts with its distribution type's id and a dot, and
                       matches
 
-                      [a-z0-9._]{1,64}, for example "network.node.lite".
+                      [a-z0-9._]{1,64}, for example "network.node.lite". It is
+                      at most 32
+
+                      bytes unless the network's config allows longer ones
+
+                      (limits.allow_long_reward_type_ids).
                   description:
                     type: string
                     description: description is free text.
@@ -10535,17 +10480,29 @@ paths:
                         description: >-
                           date_field is the LICENSE_HOLD rule's attribute field
                           of kind date.
-                  end_day:
-                    type: integer
-                    format: int64
-                    description: >-
-                      end_day, when not 0, is the last date whose trees may
-                      include it.
                 description: >-
-                  RewardType is a reward type as a network defines it in its
-                  code, within
+                  RewardType is a reward type as one algorithm version defines
+                  it in a
 
-                  its distribution type (D-4, D-137).
+                  network's code, within its distribution type (D-4, D-137,
+                  FB-6). Its id
+
+                  and description are the same in every version that lists it; a
+                  later
+
+                  version may give it other attribute fields or another claim
+                  rule. It
+
+                  applies on the dates whose algorithm version lists it.
+              fingerprint:
+                type: string
+                format: byte
+                description: >-
+                  fingerprint is the version's fingerprint: SHA-256 of its
+                  reward types,
+
+                  attribute fields and claim rules
+                  (types.AlgorithmVersionFingerprint).
             description: QueryRewardTypeResponse is the response type for Query/RewardType.
         default:
           description: An unexpected error response.
@@ -10570,6 +10527,19 @@ paths:
                       type: string
                       format: byte
       parameters:
+        - name: algorithm_version
+          description: >-
+            algorithm_version is the algorithm version whose definitions are
+            read.
+
+            Required: 0 is an invalid request. The version need not be
+            registered
+
+            on chain: the answer is from the running code.
+          in: path
+          required: true
+          type: integer
+          format: int64
         - name: id
           description: id is the reward type.
           in: path
@@ -11163,8 +11133,8 @@ paths:
     get:
       summary: |-
         SupportedAlgorithmVersions queries, for each registered algorithm
-        version, whether the running code supports its tree format version
-        (D-151) and whether the network's limit rules support it (D-150).
+        version, whether the network's limit rules support it (D-150) and
+        whether the running code defines its reward types (FB-6).
       operationId: Query_SupportedAlgorithmVersions
       responses:
         '200':
@@ -11190,27 +11160,15 @@ paths:
                           description: >-
                             effective_day is the first Unix day the version
                             applies to.
-                        format_version:
-                          type: integer
-                          format: int64
-                          description: >-
-                            format_version is the tree format version the
-                            version's trees use
-
-                            (Tree format, Versions; D-147), at least 1. The
-                            running code need not
-
-                            support it yet: until an upgrade adds it, votes and
-                            claims for the
-
-                            version's dates fail with
-                            ErrUnsupportedFormatVersion (D-151).
                       description: >-
                         AlgorithmVersion is a registered algorithm version
-                        (D-82, D-83, D-147,
+                        (D-82, D-83, D-170,
 
-                        D-170): a number, an effective date and a tree format
-                        version.
+                        D-173): a number and an effective date. It names no tree
+                        format: each
+
+                        network's code sets which SDK Tree Format version a date
+                        uses.
 
                         Key version. Version N applies to the dates from its
                         effective_day until
@@ -11226,16 +11184,6 @@ paths:
 
                         proposal that registers it; who registered it and when
                         is in its event.
-                    format_supported:
-                      type: boolean
-                      description: >-
-                        format_supported is whether this code builds and checks
-                        trees of the
-
-                        version's tree format version. While it is false, votes
-                        and claims for
-
-                        its dates fail with ErrUnsupportedFormatVersion (D-151).
                     limits_supported:
                       type: boolean
                       description: >-
@@ -11279,6 +11227,17 @@ paths:
                     limits_day:
                       type: string
                       description: limits_day is a YYYY-MM-DD date.
+                    reward_types_defined:
+                      type: boolean
+                      description: >-
+                        reward_types_defined is whether the running code defines
+                        the version's
+
+                        reward types. While it is false, registering the
+                        version, and votes and
+
+                        claims under it, fail with
+                        ErrUnsupportedAlgorithmVersion (FB-6).
                   description: >-
                     AlgorithmVersionSupport says whether the running code
                     supports one
@@ -11463,6 +11422,149 @@ paths:
               in that
 
               block is checked through.
+        default:
+          description: An unexpected error response.
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+              code:
+                type: integer
+                format: int32
+              message:
+                type: string
+              details:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    type_url:
+                      type: string
+                    value:
+                      type: string
+                      format: byte
+      tags:
+        - Query
+  /nodelabs/distro/tree_format_version/{day}:
+    get:
+      summary: |-
+        TreeFormatVersion queries the SDK Tree Format version the network's code
+        gives a date, and whether the running code supports it (D-173).
+      operationId: Query_TreeFormatVersion
+      responses:
+        '200':
+          description: A successful response.
+          schema:
+            type: object
+            properties:
+              tree_format_version:
+                type: integer
+                format: int64
+                description: >-
+                  tree_format_version is the SDK Tree Format version the
+                  network's code
+
+                  gives the date (D-173). It is 0 when the network's code gives
+                  no usable
+
+                  version for the date: it answered 0 or panicked.
+              supported:
+                type: boolean
+                description: >-
+                  supported is whether the running code builds and checks trees
+                  of that
+
+                  version. While it is false, votes for the date fail with
+
+                  ErrUnsupportedFormatVersion (D-151).
+            description: |-
+              QueryTreeFormatVersionResponse is the response type for
+              Query/TreeFormatVersion.
+        default:
+          description: An unexpected error response.
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+              code:
+                type: integer
+                format: int32
+              message:
+                type: string
+              details:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    type_url:
+                      type: string
+                    value:
+                      type: string
+                      format: byte
+      parameters:
+        - name: day
+          description: day is the date, YYYY-MM-DD.
+          in: path
+          required: true
+          type: string
+      tags:
+        - Query
+  /nodelabs/distro/tree_format_versions_in_use:
+    get:
+      summary: |-
+        TreeFormatVersionsInUse queries the SDK Tree Format versions used by
+        distributions that are not closed, and whether the running code
+        supports each, so a release can be checked before it drops one (D-151).
+      operationId: Query_TreeFormatVersionsInUse
+      responses:
+        '200':
+          description: A successful response.
+          schema:
+            type: object
+            properties:
+              versions:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    tree_format_version:
+                      type: integer
+                      format: int64
+                      description: tree_format_version is the version.
+                    supported:
+                      type: boolean
+                      description: >-
+                        supported is whether the running code builds and checks
+                        trees of the
+
+                        version. While it is false, votes and claims that need
+                        it fail with
+
+                        ErrUnsupportedFormatVersion (D-151).
+                  description: >-
+                    TreeFormatVersionInUse is one SDK Tree Format version used
+                    by
+
+                    distributions that are not closed.
+                description: >-
+                  versions are the versions in use, each once, in ascending
+                  order. A
+
+                  distribution that is not closed counts under the version
+                  stored with
+
+                  its approved summary, or, while it has none, under the version
+                  the
+
+                  network's code gives its date. A date for which the network's
+                  code
+
+                  gives no usable version counts under 0.
+            description: |-
+              QueryTreeFormatVersionsInUseResponse is the response type for
+              Query/TreeFormatVersionsInUse.
         default:
           description: An unexpected error response.
           schema:
@@ -11984,6 +12086,20 @@ paths:
                         included.
                       type: object
                       properties:
+                        tree_format_version:
+                          type: integer
+                          format: int64
+                          description: >-
+                            tree_format_version is the SDK Tree Format version
+                            the tree uses (D-172,
+
+                            D-173), at least 1. A vote's must be the date's
+                            version under the
+
+                            running code; claims build leaves in the one stored
+                            with the approved
+
+                            summary.
                         reward_count:
                           type: string
                           format: uint64
@@ -12044,14 +12160,6 @@ paths:
                             recorded and flagged by
 
                             an event; its root can never be approved (D-5).
-                        source_data_hash:
-                          type: string
-                          format: byte
-                          description: >-
-                            source_data_hash is a hash of the source data, 32
-                            bytes, computed as the
-
-                            algorithm version specifies.
                         summary_leaf_count:
                           type: integer
                           format: int64
@@ -13781,10 +13889,12 @@ paths:
     post:
       summary: |-
         RegisterAlgorithmVersion records an algorithm version: a number above
-        every registered one, an effective date on or after the date of the
-        block and after the previous version's, a precision and a tree format
-        version of at least 1, which the running code need not support yet
-        (D-82, D-83, D-151). Signer must be the module authority.
+        every registered one and an effective date on or after the date of the
+        block and after the previous version's (D-82, D-83). It names no
+        precision (D-170) and no tree format, which each network's code sets by
+        date (D-173). The running code must define the version's reward types
+        (FB-6, ErrUnsupportedAlgorithmVersion); nothing about them is recorded.
+        Signer must be the module authority.
       operationId: Msg_RegisterAlgorithmVersion
       responses:
         '200':
@@ -13838,14 +13948,6 @@ paths:
 
                   or after the date of the block and after the previous
                   version's.
-              format_version:
-                type: integer
-                format: int64
-                description: >-
-                  format_version is the tree format version its trees use, at
-                  least 1.
-
-                  The running code need not support it yet (D-151).
             description: >-
               MsgRegisterAlgorithmVersion is the Msg/RegisterAlgorithmVersion
               request type.
@@ -14611,10 +14713,9 @@ paths:
   /nodelabs/distro/tx/update_algorithm_version:
     post:
       summary: |-
-        UpdateAlgorithmVersion changes the effective date, precision and tree
-        format version of a version that has not taken effect: its effective
-        date is on or after the date of the block. Signer must be the module
-        authority.
+        UpdateAlgorithmVersion changes the effective date of a version that has
+        not taken effect: its effective date is on or after the date of the
+        block. Signer must be the module authority.
       operationId: Msg_UpdateAlgorithmVersion
       responses:
         '200':
@@ -14672,14 +14773,6 @@ paths:
 
                   the block, after the previous version's and before the next
                   one's.
-              format_version:
-                type: integer
-                format: int64
-                description: >-
-                  format_version is its new tree format version, at least 1. The
-                  running
-
-                  code need not support it yet (D-151).
             description: >-
               MsgUpdateAlgorithmVersion is the Msg/UpdateAlgorithmVersion
               request type.
@@ -15139,6 +15232,20 @@ paths:
                   (D-82).
                 type: object
                 properties:
+                  tree_format_version:
+                    type: integer
+                    format: int64
+                    description: >-
+                      tree_format_version is the SDK Tree Format version the
+                      tree uses (D-172,
+
+                      D-173), at least 1. A vote's must be the date's version
+                      under the
+
+                      running code; claims build leaves in the one stored with
+                      the approved
+
+                      summary.
                   reward_count:
                     type: string
                     format: uint64
@@ -15199,14 +15306,6 @@ paths:
                       and flagged by
 
                       an event; its root can never be approved (D-5).
-                  source_data_hash:
-                    type: string
-                    format: byte
-                    description: >-
-                      source_data_hash is a hash of the source data, 32 bytes,
-                      computed as the
-
-                      algorithm version specifies.
                   summary_leaf_count:
                     type: integer
                     format: int64
@@ -18665,22 +18764,34 @@ definitions:
         type: integer
         format: int64
         description: effective_day is the first Unix day the version applies to.
-      format_version:
-        type: integer
-        format: int64
-        description: |-
-          format_version is the tree format version the version's trees use
-          (Tree format, Versions; D-147), at least 1. The running code need not
-          support it yet: until an upgrade adds it, votes and claims for the
-          version's dates fail with ErrUnsupportedFormatVersion (D-151).
     description: |-
-      AlgorithmVersion is a registered algorithm version (D-82, D-83, D-147,
-      D-170): a number, an effective date and a tree format version.
+      AlgorithmVersion is a registered algorithm version (D-82, D-83, D-170,
+      D-173): a number and an effective date. It names no tree format: each
+      network's code sets which SDK Tree Format version a date uses.
       Key version. Version N applies to the dates from its effective_day until
       the next version's. It has no status. It can be updated or removed only
       before it takes effect: while its effective_day is on or after the date of
       the block. What the version changes, and why, is in the governance
       proposal that registers it; who registered it and when is in its event.
+  distro.v2.AlgorithmVersionInUse:
+    type: object
+    properties:
+      algorithm_version:
+        type: integer
+        format: int64
+        description: algorithm_version is the version number.
+      defined:
+        type: boolean
+        description: >-
+          defined is whether the running code defines the version's reward
+          types.
+
+          While it is false, votes and claims under it fail with
+
+          ErrUnsupportedAlgorithmVersion (FB-6).
+    description: |-
+      AlgorithmVersionInUse is one algorithm version used by distributions that
+      are not closed.
   distro.v2.AlgorithmVersionSupport:
     type: object
     properties:
@@ -18695,22 +18806,12 @@ definitions:
             type: integer
             format: int64
             description: effective_day is the first Unix day the version applies to.
-          format_version:
-            type: integer
-            format: int64
-            description: >-
-              format_version is the tree format version the version's trees use
-
-              (Tree format, Versions; D-147), at least 1. The running code need
-              not
-
-              support it yet: until an upgrade adds it, votes and claims for the
-
-              version's dates fail with ErrUnsupportedFormatVersion (D-151).
         description: >-
-          AlgorithmVersion is a registered algorithm version (D-82, D-83, D-147,
+          AlgorithmVersion is a registered algorithm version (D-82, D-83, D-170,
 
-          D-170): a number, an effective date and a tree format version.
+          D-173): a number and an effective date. It names no tree format: each
+
+          network's code sets which SDK Tree Format version a date uses.
 
           Key version. Version N applies to the dates from its effective_day
           until
@@ -18725,12 +18826,6 @@ definitions:
 
           proposal that registers it; who registered it and when is in its
           event.
-      format_supported:
-        type: boolean
-        description: |-
-          format_supported is whether this code builds and checks trees of the
-          version's tree format version. While it is false, votes and claims for
-          its dates fail with ErrUnsupportedFormatVersion (D-151).
       limits_supported:
         type: boolean
         description: |-
@@ -18758,6 +18853,15 @@ definitions:
       limits_day:
         type: string
         description: limits_day is a YYYY-MM-DD date.
+      reward_types_defined:
+        type: boolean
+        description: >-
+          reward_types_defined is whether the running code defines the version's
+
+          reward types. While it is false, registering the version, and votes
+          and
+
+          claims under it, fail with ErrUnsupportedAlgorithmVersion (FB-6).
     description: |-
       AlgorithmVersionSupport says whether the running code supports one
       registered algorithm version.
@@ -19622,6 +19726,22 @@ definitions:
               or
 
               MsgReleaseWallets.
+          allow_long_reward_type_ids:
+            type: boolean
+            description: >-
+              allow_long_reward_type_ids is whether the network's reward type
+              ids may
+
+              be longer than 32 bytes, up to 64 (FB-4). Default false: every
+              reward
+
+              type id is at most 32 bytes, so every leaf holds it as plain text.
+              A
+
+              longer id is held in a leaf as its SHA-256. The design does not
+              name
+
+              this value; the name is this module's.
       performance:
         description: performance are limits on work per block.
         type: object
@@ -19727,6 +19847,19 @@ definitions:
         description: summary is the approved root's distribution summary values.
         type: object
         properties:
+          tree_format_version:
+            type: integer
+            format: int64
+            description: >-
+              tree_format_version is the SDK Tree Format version the tree uses
+              (D-172,
+
+              D-173), at least 1. A vote's must be the date's version under the
+
+              running code; claims build leaves in the one stored with the
+              approved
+
+              summary.
           reward_count:
             type: string
             format: uint64
@@ -19783,14 +19916,6 @@ definitions:
               flagged by
 
               an event; its root can never be approved (D-5).
-          source_data_hash:
-            type: string
-            format: byte
-            description: >-
-              source_data_hash is a hash of the source data, 32 bytes, computed
-              as the
-
-              algorithm version specifies.
           summary_leaf_count:
             type: integer
             format: int64
@@ -20242,6 +20367,18 @@ definitions:
   distro.v2.DistributionSummary:
     type: object
     properties:
+      tree_format_version:
+        type: integer
+        format: int64
+        description: >-
+          tree_format_version is the SDK Tree Format version the tree uses
+          (D-172,
+
+          D-173), at least 1. A vote's must be the date's version under the
+
+          running code; claims build leaves in the one stored with the approved
+
+          summary.
       reward_count:
         type: string
         format: uint64
@@ -20290,14 +20427,6 @@ definitions:
           snapshot_height is the height the tree was calculated at. A vote that
           states a height other than the recorded one is recorded and flagged by
           an event; its root can never be approved (D-5).
-      source_data_hash:
-        type: string
-        format: byte
-        description: >-
-          source_data_hash is a hash of the source data, 32 bytes, computed as
-          the
-
-          algorithm version specifies.
       summary_leaf_count:
         type: integer
         format: int64
@@ -20306,9 +20435,13 @@ definitions:
           distribution summary included: at least 1.
     description: |-
       DistributionSummary is the values of a tree's distribution summary leaf
-      (D-76; Tree Format section 5), in the leaf's order after the fields the
-      chain supplies (the chain ID, the distribution type and the date). It is
-      also MsgVote's summary: a vote sends exactly the values that are stored.
+      (D-76, D-172; Tree Format section 5) other than the leaf type and the
+      fields the chain supplies (the chain ID, the distribution type and the
+      date). The leaf's order is not the field numbers' order: the leaf holds
+      tree_format_version, then the chain's fields, then algorithm_version,
+      snapshot_height, reward_denom, reward_count, reward_total, the hash of
+      reward_type_totals and summary_leaf_count. It is also MsgVote's summary:
+      a vote sends exactly the values that are stored.
   distro.v2.DistributionType:
     type: object
     properties:
@@ -20332,81 +20465,18 @@ definitions:
           created
 
           after it, and its existing dates carry on. At least start_day.
-      reward_types:
-        type: array
-        items:
-          type: object
-          properties:
-            id:
-              type: string
-              description: |-
-                id starts with its distribution type's id and a dot, and matches
-                [a-z0-9._]{1,64}, for example "network.node.lite".
-            description:
-              type: string
-              description: description is free text.
-            attribute_fields:
-              type: array
-              items:
-                type: object
-                properties:
-                  name:
-                    type: string
-                    description: name is unique within the reward type.
-                  kind:
-                    description: kind is the field's kind.
-                    type: string
-                    enum:
-                      - ATTRIBUTE_KIND_UNSPECIFIED
-                      - ATTRIBUTE_KIND_DATE
-                      - ATTRIBUTE_KIND_UINT
-                      - ATTRIBUTE_KIND_ADDRESS
-                      - ATTRIBUTE_KIND_BYTES32
-                    default: ATTRIBUTE_KIND_UNSPECIFIED
-                description: AttributeField is one attribute field of a reward type.
-              description: attribute_fields are the ordered attribute fields of its leaves.
-            claim_rule:
-              description: claim_rule is the claim rule.
-              type: object
-              properties:
-                kind:
-                  description: kind is the rule.
-                  type: string
-                  enum:
-                    - CLAIM_RULE_KIND_UNSPECIFIED
-                    - CLAIM_RULE_KIND_NONE
-                    - CLAIM_RULE_KIND_LICENSE_HOLD
-                  default: CLAIM_RULE_KIND_UNSPECIFIED
-                license_type:
-                  type: string
-                  description: license_type is the LICENSE_HOLD rule's license type.
-                date_field:
-                  type: string
-                  description: >-
-                    date_field is the LICENSE_HOLD rule's attribute field of
-                    kind date.
-            end_day:
-              type: integer
-              format: int64
-              description: >-
-                end_day, when not 0, is the last date whose trees may include
-                it.
-          description: >-
-            RewardType is a reward type as a network defines it in its code,
-            within
-
-            its distribution type (D-4, D-137).
-        description: reward_types are the type's reward types, at most 32.
     description: |-
       DistributionType is a distribution type as a network defines it in its
       code (D-136, D-137). The app passes its types to the keeper when it is
       built; they are never stored, and change only in a software upgrade. Its
-      emission limits are the network's limit rules (D-61).
+      emission limits are the network's limit rules (D-61). Its reward types are
+      not part of it: each algorithm version the network's code defines lists
+      the reward types of each distribution type (FB-6).
   distro.v2.DistributionTypeEntry:
     type: object
     properties:
       distribution_type:
-        description: distribution_type is the definition from code, with its reward types.
+        description: distribution_type is the definition from code.
         type: object
         properties:
           id:
@@ -20431,75 +20501,6 @@ definitions:
               created
 
               after it, and its existing dates carry on. At least start_day.
-          reward_types:
-            type: array
-            items:
-              type: object
-              properties:
-                id:
-                  type: string
-                  description: >-
-                    id starts with its distribution type's id and a dot, and
-                    matches
-
-                    [a-z0-9._]{1,64}, for example "network.node.lite".
-                description:
-                  type: string
-                  description: description is free text.
-                attribute_fields:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      name:
-                        type: string
-                        description: name is unique within the reward type.
-                      kind:
-                        description: kind is the field's kind.
-                        type: string
-                        enum:
-                          - ATTRIBUTE_KIND_UNSPECIFIED
-                          - ATTRIBUTE_KIND_DATE
-                          - ATTRIBUTE_KIND_UINT
-                          - ATTRIBUTE_KIND_ADDRESS
-                          - ATTRIBUTE_KIND_BYTES32
-                        default: ATTRIBUTE_KIND_UNSPECIFIED
-                    description: AttributeField is one attribute field of a reward type.
-                  description: >-
-                    attribute_fields are the ordered attribute fields of its
-                    leaves.
-                claim_rule:
-                  description: claim_rule is the claim rule.
-                  type: object
-                  properties:
-                    kind:
-                      description: kind is the rule.
-                      type: string
-                      enum:
-                        - CLAIM_RULE_KIND_UNSPECIFIED
-                        - CLAIM_RULE_KIND_NONE
-                        - CLAIM_RULE_KIND_LICENSE_HOLD
-                      default: CLAIM_RULE_KIND_UNSPECIFIED
-                    license_type:
-                      type: string
-                      description: license_type is the LICENSE_HOLD rule's license type.
-                    date_field:
-                      type: string
-                      description: >-
-                        date_field is the LICENSE_HOLD rule's attribute field of
-                        kind date.
-                end_day:
-                  type: integer
-                  format: int64
-                  description: >-
-                    end_day, when not 0, is the last date whose trees may
-                    include it.
-              description: >-
-                RewardType is a reward type as a network defines it in its code,
-                within
-
-                its distribution type (D-4, D-137).
-            description: reward_types are the type's reward types, at most 32.
       state:
         description: >-
           state is the type's state: the last finalized date and the pause. It
@@ -20915,6 +20916,19 @@ definitions:
         description: |-
           max_wallets_per_hold_msg is the most wallets in one MsgHoldWallets or
           MsgReleaseWallets.
+      allow_long_reward_type_ids:
+        type: boolean
+        description: >-
+          allow_long_reward_type_ids is whether the network's reward type ids
+          may
+
+          be longer than 32 bytes, up to 64 (FB-4). Default false: every reward
+
+          type id is at most 32 bytes, so every leaf holds it as plain text. A
+
+          longer id is held in a leaf as its SHA-256. The design does not name
+
+          this value; the name is this module's.
     description: LimitsConfig are size and count limits on messages.
   distro.v2.Params:
     type: object
@@ -21210,23 +21224,11 @@ definitions:
             type: integer
             format: int64
             description: effective_day is the first Unix day the version applies to.
-          format_version:
-            type: integer
-            format: int64
-            description: >-
-              format_version is the tree format version the version's trees use
-
-              (Tree format, Versions; D-147), at least 1. The running code need
-              not
-
-              support it yet: until an upgrade adds it, votes and claims for the
-
-              version's dates fail with ErrUnsupportedFormatVersion (D-151).
     description: |-
       QueryActiveAlgorithmVersionResponse is the response type for
-      Query/ActiveAlgorithmVersion: the version active for the day, whose
-      format_version is the tree format its trees use. Its precision is in the
-      network's code, not on chain (D-170).
+      Query/ActiveAlgorithmVersion: the version active for the day. Its
+      precision is in the network's code, not on chain (D-170), and so is the
+      date's tree format version (Query/TreeFormatVersion, D-173).
   distro.v2.QueryAgentChangesResponse:
     type: object
     properties:
@@ -21257,22 +21259,12 @@ definitions:
             type: integer
             format: int64
             description: effective_day is the first Unix day the version applies to.
-          format_version:
-            type: integer
-            format: int64
-            description: >-
-              format_version is the tree format version the version's trees use
-
-              (Tree format, Versions; D-147), at least 1. The running code need
-              not
-
-              support it yet: until an upgrade adds it, votes and claims for the
-
-              version's dates fail with ErrUnsupportedFormatVersion (D-151).
         description: >-
-          AlgorithmVersion is a registered algorithm version (D-82, D-83, D-147,
+          AlgorithmVersion is a registered algorithm version (D-82, D-83, D-170,
 
-          D-170): a number, an effective date and a tree format version.
+          D-173): a number and an effective date. It names no tree format: each
+
+          network's code sets which SDK Tree Format version a date uses.
 
           Key version. Version N applies to the dates from its effective_day
           until
@@ -21290,6 +21282,40 @@ definitions:
     description: >-
       QueryAlgorithmVersionResponse is the response type for
       Query/AlgorithmVersion.
+  distro.v2.QueryAlgorithmVersionsInUseResponse:
+    type: object
+    properties:
+      versions:
+        type: array
+        items:
+          type: object
+          properties:
+            algorithm_version:
+              type: integer
+              format: int64
+              description: algorithm_version is the version number.
+            defined:
+              type: boolean
+              description: >-
+                defined is whether the running code defines the version's reward
+                types.
+
+                While it is false, votes and claims under it fail with
+
+                ErrUnsupportedAlgorithmVersion (FB-6).
+          description: >-
+            AlgorithmVersionInUse is one algorithm version used by distributions
+            that
+
+            are not closed.
+        description: |-
+          versions are the versions in use, each once, in ascending order. A
+          distribution that is not closed counts under the algorithm version
+          stored with its approved summary, or, while it has none, under the
+          version active for its date, if one is.
+    description: |-
+      QueryAlgorithmVersionsInUseResponse is the response type for
+      Query/AlgorithmVersionsInUse.
   distro.v2.QueryAlgorithmVersionsResponse:
     type: object
     properties:
@@ -21306,25 +21332,14 @@ definitions:
               type: integer
               format: int64
               description: effective_day is the first Unix day the version applies to.
-            format_version:
-              type: integer
-              format: int64
-              description: >-
-                format_version is the tree format version the version's trees
-                use
-
-                (Tree format, Versions; D-147), at least 1. The running code
-                need not
-
-                support it yet: until an upgrade adds it, votes and claims for
-                the
-
-                version's dates fail with ErrUnsupportedFormatVersion (D-151).
           description: >-
             AlgorithmVersion is a registered algorithm version (D-82, D-83,
-            D-147,
+            D-170,
 
-            D-170): a number, an effective date and a tree format version.
+            D-173): a number and an effective date. It names no tree format:
+            each
+
+            network's code sets which SDK Tree Format version a date uses.
 
             Key version. Version N applies to the dates from its effective_day
             until
@@ -21932,6 +21947,22 @@ definitions:
                   MsgHoldWallets or
 
                   MsgReleaseWallets.
+              allow_long_reward_type_ids:
+                type: boolean
+                description: >-
+                  allow_long_reward_type_ids is whether the network's reward
+                  type ids may
+
+                  be longer than 32 bytes, up to 64 (FB-4). Default false: every
+                  reward
+
+                  type id is at most 32 bytes, so every leaf holds it as plain
+                  text. A
+
+                  longer id is held in a leaf as its SHA-256. The design does
+                  not name
+
+                  this value; the name is this module's.
           performance:
             description: performance are limits on work per block.
             type: object
@@ -22047,6 +22078,20 @@ definitions:
             description: summary is the approved root's distribution summary values.
             type: object
             properties:
+              tree_format_version:
+                type: integer
+                format: int64
+                description: >-
+                  tree_format_version is the SDK Tree Format version the tree
+                  uses (D-172,
+
+                  D-173), at least 1. A vote's must be the date's version under
+                  the
+
+                  running code; claims build leaves in the one stored with the
+                  approved
+
+                  summary.
               reward_count:
                 type: string
                 format: uint64
@@ -22105,14 +22150,6 @@ definitions:
                   flagged by
 
                   an event; its root can never be approved (D-5).
-              source_data_hash:
-                type: string
-                format: byte
-                description: >-
-                  source_data_hash is a hash of the source data, 32 bytes,
-                  computed as the
-
-                  algorithm version specifies.
               summary_leaf_count:
                 type: integer
                 format: int64
@@ -22899,9 +22936,7 @@ definitions:
         type: object
         properties:
           distribution_type:
-            description: >-
-              distribution_type is the definition from code, with its reward
-              types.
+            description: distribution_type is the definition from code.
             type: object
             properties:
               id:
@@ -22926,79 +22961,6 @@ definitions:
                   is created
 
                   after it, and its existing dates carry on. At least start_day.
-              reward_types:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    id:
-                      type: string
-                      description: >-
-                        id starts with its distribution type's id and a dot, and
-                        matches
-
-                        [a-z0-9._]{1,64}, for example "network.node.lite".
-                    description:
-                      type: string
-                      description: description is free text.
-                    attribute_fields:
-                      type: array
-                      items:
-                        type: object
-                        properties:
-                          name:
-                            type: string
-                            description: name is unique within the reward type.
-                          kind:
-                            description: kind is the field's kind.
-                            type: string
-                            enum:
-                              - ATTRIBUTE_KIND_UNSPECIFIED
-                              - ATTRIBUTE_KIND_DATE
-                              - ATTRIBUTE_KIND_UINT
-                              - ATTRIBUTE_KIND_ADDRESS
-                              - ATTRIBUTE_KIND_BYTES32
-                            default: ATTRIBUTE_KIND_UNSPECIFIED
-                        description: >-
-                          AttributeField is one attribute field of a reward
-                          type.
-                      description: >-
-                        attribute_fields are the ordered attribute fields of its
-                        leaves.
-                    claim_rule:
-                      description: claim_rule is the claim rule.
-                      type: object
-                      properties:
-                        kind:
-                          description: kind is the rule.
-                          type: string
-                          enum:
-                            - CLAIM_RULE_KIND_UNSPECIFIED
-                            - CLAIM_RULE_KIND_NONE
-                            - CLAIM_RULE_KIND_LICENSE_HOLD
-                          default: CLAIM_RULE_KIND_UNSPECIFIED
-                        license_type:
-                          type: string
-                          description: >-
-                            license_type is the LICENSE_HOLD rule's license
-                            type.
-                        date_field:
-                          type: string
-                          description: >-
-                            date_field is the LICENSE_HOLD rule's attribute
-                            field of kind date.
-                    end_day:
-                      type: integer
-                      format: int64
-                      description: >-
-                        end_day, when not 0, is the last date whose trees may
-                        include it.
-                  description: >-
-                    RewardType is a reward type as a network defines it in its
-                    code, within
-
-                    its distribution type (D-4, D-137).
-                description: reward_types are the type's reward types, at most 32.
           state:
             description: >-
               state is the type's state: the last finalized date and the pause.
@@ -23131,9 +23093,7 @@ definitions:
           type: object
           properties:
             distribution_type:
-              description: >-
-                distribution_type is the definition from code, with its reward
-                types.
+              description: distribution_type is the definition from code.
               type: object
               properties:
                 id:
@@ -23159,79 +23119,6 @@ definitions:
 
                     after it, and its existing dates carry on. At least
                     start_day.
-                reward_types:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      id:
-                        type: string
-                        description: >-
-                          id starts with its distribution type's id and a dot,
-                          and matches
-
-                          [a-z0-9._]{1,64}, for example "network.node.lite".
-                      description:
-                        type: string
-                        description: description is free text.
-                      attribute_fields:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            name:
-                              type: string
-                              description: name is unique within the reward type.
-                            kind:
-                              description: kind is the field's kind.
-                              type: string
-                              enum:
-                                - ATTRIBUTE_KIND_UNSPECIFIED
-                                - ATTRIBUTE_KIND_DATE
-                                - ATTRIBUTE_KIND_UINT
-                                - ATTRIBUTE_KIND_ADDRESS
-                                - ATTRIBUTE_KIND_BYTES32
-                              default: ATTRIBUTE_KIND_UNSPECIFIED
-                          description: >-
-                            AttributeField is one attribute field of a reward
-                            type.
-                        description: >-
-                          attribute_fields are the ordered attribute fields of
-                          its leaves.
-                      claim_rule:
-                        description: claim_rule is the claim rule.
-                        type: object
-                        properties:
-                          kind:
-                            description: kind is the rule.
-                            type: string
-                            enum:
-                              - CLAIM_RULE_KIND_UNSPECIFIED
-                              - CLAIM_RULE_KIND_NONE
-                              - CLAIM_RULE_KIND_LICENSE_HOLD
-                            default: CLAIM_RULE_KIND_UNSPECIFIED
-                          license_type:
-                            type: string
-                            description: >-
-                              license_type is the LICENSE_HOLD rule's license
-                              type.
-                          date_field:
-                            type: string
-                            description: >-
-                              date_field is the LICENSE_HOLD rule's attribute
-                              field of kind date.
-                      end_day:
-                        type: integer
-                        format: int64
-                        description: >-
-                          end_day, when not 0, is the last date whose trees may
-                          include it.
-                    description: >-
-                      RewardType is a reward type as a network defines it in its
-                      code, within
-
-                      its distribution type (D-4, D-137).
-                  description: reward_types are the type's reward types, at most 32.
             state:
               description: >-
                 state is the type's state: the last finalized date and the
@@ -23431,6 +23318,20 @@ definitions:
               description: summary is the approved root's distribution summary values.
               type: object
               properties:
+                tree_format_version:
+                  type: integer
+                  format: int64
+                  description: >-
+                    tree_format_version is the SDK Tree Format version the tree
+                    uses (D-172,
+
+                    D-173), at least 1. A vote's must be the date's version
+                    under the
+
+                    running code; claims build leaves in the one stored with the
+                    approved
+
+                    summary.
                 reward_count:
                   type: string
                   format: uint64
@@ -23489,14 +23390,6 @@ definitions:
                     flagged by
 
                     an event; its root can never be approved (D-5).
-                source_data_hash:
-                  type: string
-                  format: byte
-                  description: >-
-                    source_data_hash is a hash of the source data, 32 bytes,
-                    computed as the
-
-                    algorithm version specifies.
                 summary_leaf_count:
                   type: integer
                   format: int64
@@ -24168,9 +24061,15 @@ definitions:
         properties:
           id:
             type: string
-            description: |-
+            description: >-
               id starts with its distribution type's id and a dot, and matches
-              [a-z0-9._]{1,64}, for example "network.node.lite".
+
+              [a-z0-9._]{1,64}, for example "network.node.lite". It is at most
+              32
+
+              bytes unless the network's config allows longer ones
+
+              (limits.allow_long_reward_type_ids).
           description:
             type: string
             description: description is free text.
@@ -24214,15 +24113,23 @@ definitions:
                 description: >-
                   date_field is the LICENSE_HOLD rule's attribute field of kind
                   date.
-          end_day:
-            type: integer
-            format: int64
-            description: end_day, when not 0, is the last date whose trees may include it.
         description: >-
-          RewardType is a reward type as a network defines it in its code,
-          within
+          RewardType is a reward type as one algorithm version defines it in a
 
-          its distribution type (D-4, D-137).
+          network's code, within its distribution type (D-4, D-137, FB-6). Its
+          id
+
+          and description are the same in every version that lists it; a later
+
+          version may give it other attribute fields or another claim rule. It
+
+          applies on the dates whose algorithm version lists it.
+      fingerprint:
+        type: string
+        format: byte
+        description: |-
+          fingerprint is the version's fingerprint: SHA-256 of its reward types,
+          attribute fields and claim rules (types.AlgorithmVersionFingerprint).
     description: QueryRewardTypeResponse is the response type for Query/RewardType.
   distro.v2.QueryRewardTypesResponse:
     type: object
@@ -24234,9 +24141,15 @@ definitions:
           properties:
             id:
               type: string
-              description: |-
+              description: >-
                 id starts with its distribution type's id and a dot, and matches
-                [a-z0-9._]{1,64}, for example "network.node.lite".
+
+                [a-z0-9._]{1,64}, for example "network.node.lite". It is at most
+                32
+
+                bytes unless the network's config allows longer ones
+
+                (limits.allow_long_reward_type_ids).
             description:
               type: string
               description: description is free text.
@@ -24280,20 +24193,27 @@ definitions:
                   description: >-
                     date_field is the LICENSE_HOLD rule's attribute field of
                     kind date.
-            end_day:
-              type: integer
-              format: int64
-              description: >-
-                end_day, when not 0, is the last date whose trees may include
-                it.
           description: >-
-            RewardType is a reward type as a network defines it in its code,
-            within
+            RewardType is a reward type as one algorithm version defines it in a
 
-            its distribution type (D-4, D-137).
+            network's code, within its distribution type (D-4, D-137, FB-6). Its
+            id
+
+            and description are the same in every version that lists it; a later
+
+            version may give it other attribute fields or another claim rule. It
+
+            applies on the dates whose algorithm version lists it.
         description: |-
-          reward_types are the definitions, in id order. The list is fixed in
-          code and bounded, so it is not paginated.
+          reward_types are the version's definitions, in id order. The list is
+          fixed in code and bounded, so it is not paginated.
+      fingerprint:
+        type: string
+        format: byte
+        description: |-
+          fingerprint is the version's fingerprint, of every distribution type's
+          reward types whatever distribution_type selects
+          (types.AlgorithmVersionFingerprint).
     description: QueryRewardTypesResponse is the response type for Query/RewardTypes.
   distro.v2.QueryRootTalliesResponse:
     type: object
@@ -24650,26 +24570,14 @@ definitions:
                   type: integer
                   format: int64
                   description: effective_day is the first Unix day the version applies to.
-                format_version:
-                  type: integer
-                  format: int64
-                  description: >-
-                    format_version is the tree format version the version's
-                    trees use
-
-                    (Tree format, Versions; D-147), at least 1. The running code
-                    need not
-
-                    support it yet: until an upgrade adds it, votes and claims
-                    for the
-
-                    version's dates fail with ErrUnsupportedFormatVersion
-                    (D-151).
               description: >-
                 AlgorithmVersion is a registered algorithm version (D-82, D-83,
-                D-147,
+                D-170,
 
-                D-170): a number, an effective date and a tree format version.
+                D-173): a number and an effective date. It names no tree format:
+                each
+
+                network's code sets which SDK Tree Format version a date uses.
 
                 Key version. Version N applies to the dates from its
                 effective_day until
@@ -24685,16 +24593,6 @@ definitions:
 
                 proposal that registers it; who registered it and when is in its
                 event.
-            format_supported:
-              type: boolean
-              description: >-
-                format_supported is whether this code builds and checks trees of
-                the
-
-                version's tree format version. While it is false, votes and
-                claims for
-
-                its dates fail with ErrUnsupportedFormatVersion (D-151).
             limits_supported:
               type: boolean
               description: >-
@@ -24735,6 +24633,17 @@ definitions:
             limits_day:
               type: string
               description: limits_day is a YYYY-MM-DD date.
+            reward_types_defined:
+              type: boolean
+              description: >-
+                reward_types_defined is whether the running code defines the
+                version's
+
+                reward types. While it is false, registering the version, and
+                votes and
+
+                claims under it, fail with ErrUnsupportedAlgorithmVersion
+                (FB-6).
           description: |-
             AlgorithmVersionSupport says whether the running code supports one
             registered algorithm version.
@@ -24815,6 +24724,62 @@ definitions:
       QueryTotalsResponse is the response type for Query/Totals. "Yesterday" is
       the day before the queried block's UTC date, the last day a claim in that
       block is checked through.
+  distro.v2.QueryTreeFormatVersionResponse:
+    type: object
+    properties:
+      tree_format_version:
+        type: integer
+        format: int64
+        description: >-
+          tree_format_version is the SDK Tree Format version the network's code
+
+          gives the date (D-173). It is 0 when the network's code gives no
+          usable
+
+          version for the date: it answered 0 or panicked.
+      supported:
+        type: boolean
+        description: |-
+          supported is whether the running code builds and checks trees of that
+          version. While it is false, votes for the date fail with
+          ErrUnsupportedFormatVersion (D-151).
+    description: |-
+      QueryTreeFormatVersionResponse is the response type for
+      Query/TreeFormatVersion.
+  distro.v2.QueryTreeFormatVersionsInUseResponse:
+    type: object
+    properties:
+      versions:
+        type: array
+        items:
+          type: object
+          properties:
+            tree_format_version:
+              type: integer
+              format: int64
+              description: tree_format_version is the version.
+            supported:
+              type: boolean
+              description: >-
+                supported is whether the running code builds and checks trees of
+                the
+
+                version. While it is false, votes and claims that need it fail
+                with
+
+                ErrUnsupportedFormatVersion (D-151).
+          description: |-
+            TreeFormatVersionInUse is one SDK Tree Format version used by
+            distributions that are not closed.
+        description: |-
+          versions are the versions in use, each once, in ascending order. A
+          distribution that is not closed counts under the version stored with
+          its approved summary, or, while it has none, under the version the
+          network's code gives its date. A date for which the network's code
+          gives no usable version counts under 0.
+    description: |-
+      QueryTreeFormatVersionsInUseResponse is the response type for
+      Query/TreeFormatVersionsInUse.
   distro.v2.QueryTrustedMembersResponse:
     type: object
     properties:
@@ -25180,6 +25145,20 @@ definitions:
                 included.
               type: object
               properties:
+                tree_format_version:
+                  type: integer
+                  format: int64
+                  description: >-
+                    tree_format_version is the SDK Tree Format version the tree
+                    uses (D-172,
+
+                    D-173), at least 1. A vote's must be the date's version
+                    under the
+
+                    running code; claims build leaves in the one stored with the
+                    approved
+
+                    summary.
                 reward_count:
                   type: string
                   format: uint64
@@ -25238,14 +25217,6 @@ definitions:
                     flagged by
 
                     an event; its root can never be approved (D-5).
-                source_data_hash:
-                  type: string
-                  format: byte
-                  description: >-
-                    source_data_hash is a hash of the source data, 32 bytes,
-                    computed as the
-
-                    algorithm version specifies.
                 summary_leaf_count:
                   type: integer
                   format: int64
@@ -25616,7 +25587,9 @@ definitions:
         type: string
         description: |-
           id starts with its distribution type's id and a dot, and matches
-          [a-z0-9._]{1,64}, for example "network.node.lite".
+          [a-z0-9._]{1,64}, for example "network.node.lite". It is at most 32
+          bytes unless the network's config allows longer ones
+          (limits.allow_long_reward_type_ids).
       description:
         type: string
         description: description is free text.
@@ -25660,13 +25633,12 @@ definitions:
             description: >-
               date_field is the LICENSE_HOLD rule's attribute field of kind
               date.
-      end_day:
-        type: integer
-        format: int64
-        description: end_day, when not 0, is the last date whose trees may include it.
     description: |-
-      RewardType is a reward type as a network defines it in its code, within
-      its distribution type (D-4, D-137).
+      RewardType is a reward type as one algorithm version defines it in a
+      network's code, within its distribution type (D-4, D-137, FB-6). Its id
+      and description are the same in every version that lists it; a later
+      version may give it other attribute fields or another claim rule. It
+      applies on the dates whose algorithm version lists it.
   distro.v2.RewardTypeAmount:
     type: object
     properties:
@@ -25990,6 +25962,22 @@ definitions:
       TallyRecord is the latest tally of a round (Q-12, Q-20). Key
       (distribution_type, day, round). Rewritten by each tally of the round.
       Which root it approved is in the round record.
+  distro.v2.TreeFormatVersionInUse:
+    type: object
+    properties:
+      tree_format_version:
+        type: integer
+        format: int64
+        description: tree_format_version is the version.
+      supported:
+        type: boolean
+        description: |-
+          supported is whether the running code builds and checks trees of the
+          version. While it is false, votes and claims that need it fail with
+          ErrUnsupportedFormatVersion (D-151).
+    description: |-
+      TreeFormatVersionInUse is one SDK Tree Format version used by
+      distributions that are not closed.
   distro.v2.UnfinalizedDistribution:
     type: object
     properties:
@@ -26241,6 +26229,19 @@ definitions:
           included.
         type: object
         properties:
+          tree_format_version:
+            type: integer
+            format: int64
+            description: >-
+              tree_format_version is the SDK Tree Format version the tree uses
+              (D-172,
+
+              D-173), at least 1. A vote's must be the date's version under the
+
+              running code; claims build leaves in the one stored with the
+              approved
+
+              summary.
           reward_count:
             type: string
             format: uint64
@@ -26297,14 +26298,6 @@ definitions:
               flagged by
 
               an event; its root can never be approved (D-5).
-          source_data_hash:
-            type: string
-            format: byte
-            description: >-
-              source_data_hash is a hash of the source data, 32 bytes, computed
-              as the
-
-              algorithm version specifies.
           summary_leaf_count:
             type: integer
             format: int64
@@ -27192,12 +27185,6 @@ definitions:
         description: |-
           effective_day is the first date the version applies to, YYYY-MM-DD, on
           or after the date of the block and after the previous version's.
-      format_version:
-        type: integer
-        format: int64
-        description: |-
-          format_version is the tree format version its trees use, at least 1.
-          The running code need not support it yet (D-151).
     description: >-
       MsgRegisterAlgorithmVersion is the Msg/RegisterAlgorithmVersion request
       type.
@@ -27469,12 +27456,6 @@ definitions:
           of
 
           the block, after the previous version's and before the next one's.
-      format_version:
-        type: integer
-        format: int64
-        description: |-
-          format_version is its new tree format version, at least 1. The running
-          code need not support it yet (D-151).
     description: MsgUpdateAlgorithmVersion is the Msg/UpdateAlgorithmVersion request type.
   distro.v2.MsgUpdateAlgorithmVersionResponse:
     type: object
@@ -27796,6 +27777,19 @@ definitions:
           algorithm_version must be the version active for the day (D-82).
         type: object
         properties:
+          tree_format_version:
+            type: integer
+            format: int64
+            description: >-
+              tree_format_version is the SDK Tree Format version the tree uses
+              (D-172,
+
+              D-173), at least 1. A vote's must be the date's version under the
+
+              running code; claims build leaves in the one stored with the
+              approved
+
+              summary.
           reward_count:
             type: string
             format: uint64
@@ -27852,14 +27846,6 @@ definitions:
               flagged by
 
               an event; its root can never be approved (D-5).
-          source_data_hash:
-            type: string
-            format: byte
-            description: >-
-              source_data_hash is a hash of the source data, 32 bytes, computed
-              as the
-
-              algorithm version specifies.
           summary_leaf_count:
             type: integer
             format: int64

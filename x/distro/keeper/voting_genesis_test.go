@@ -46,6 +46,7 @@ func importInto(t *testing.T, vf *votingFixture, gs *types.GenesisState) *keeper
 	f.Rules.BaseDecimals = vf.Rules.BaseDecimals
 	f.Rules.Precision, f.Rules.Emission = vf.Rules.Precision, vf.Rules.Emission
 	f.Rules.Types = vf.Rules.Types
+	f.Versions = vf.Versions
 	f.SetTypes(vf.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
@@ -203,7 +204,7 @@ func TestGenesisVotingValidation(t *testing.T) {
 		"summary totals":       {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.RewardTotal = math.NewInt(1) }, "reward-type totals add up to 1000, the reward total is 1"},
 		"summary unknown type": {func(gs *types.GenesisState) {
 			gs.VotedRoots[0].Summary.RewardTypeTotals[0].RewardType = "staking.standard"
-		}, `reward type "staking.standard" is not one of "network"'s reward types for this date`},
+		}, `reward type "staking.standard" is not one of "network"'s reward types`},
 		"summary wrong version": {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.AlgorithmVersion = 2 },
 			"version 2 is not the one active for its day"},
 		"summary leaf count 0": {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.SummaryLeafCount = 0 },
@@ -334,11 +335,13 @@ func TestVotingInvariants(t *testing.T) {
 
 // The voting-records invariant validates the exported state with the
 // network's coded types, as InitGenesis would. A reward type dropped from
-// code while voted roots still name it passes the plain validation,
-// which knows only that the id starts with its type's, and is reported.
+// code while voted roots still name it is not a fault (FB-6): the invariant
+// passes, as genesis validation does, so no node stops over it. A reward
+// type outside its distribution type's prefix is still reported. Before
+// FB-6 the dropped reward type was reported.
 func TestVotingRecordsInvariantUsesCodedTypes(t *testing.T) {
 	vf, _, _, _ := votedFixture(t)
-	ts := append([]types.DistributionType(nil), vf.Types...)
+	ts := append([]keepertest.Type(nil), vf.Types...)
 	network := ts[0]
 	require.Equal(t, "network.node.lite", network.RewardTypes[1].Id)
 	network.RewardTypes = network.RewardTypes[:1]
@@ -347,8 +350,22 @@ func TestVotingRecordsInvariantUsesCodedTypes(t *testing.T) {
 
 	exported, err := vf.Keeper.ExportGenesis(vf.Ctx)
 	require.NoError(t, err)
-	require.NoError(t, exported.Validate(), "the plain validation misses it")
+	require.NoError(t, exported.Validate())
+	require.NoError(t, vf.Keeper.CheckInvariants(vf.Ctx), "a dropped reward type is not a fault")
+
+	// A voted root naming a reward type of another type is.
+	var key collections.Quad[string, uint32, uint32, []byte]
+	var root types.VotedRoot
+	require.NoError(t, vf.Keeper.VotedRoots.Walk(vf.Ctx, collections.NewPrefixedQuadRange[string, uint32, uint32, []byte]("network"),
+		func(k collections.Quad[string, uint32, uint32, []byte], r types.VotedRoot) (bool, error) {
+			key, root = k, r
+			return true, nil
+		}))
+	// The last total, so the totals stay in byte order.
+	tt := root.Summary.RewardTypeTotals
+	tt[len(tt)-1].RewardType = "staking.node.lite"
+	require.NoError(t, vf.Keeper.VotedRoots.Set(vf.Ctx, key, root))
 	err = vf.Keeper.CheckInvariants(vf.Ctx)
 	require.ErrorIs(t, err, types.ErrUnknownRewardType)
-	require.ErrorContains(t, err, `reward type "network.node.lite" is not one of "network"'s reward types`)
+	require.ErrorContains(t, err, `"staking.node.lite"`)
 }

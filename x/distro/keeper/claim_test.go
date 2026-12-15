@@ -10,6 +10,7 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -25,7 +26,7 @@ func addr32(label string) string {
 // claimChain is a live chain from start whose network date date is voted
 // with tree specs, run hourly until it is FINALIZED. It returns the chain
 // and the tree.
-func claimChain(t *testing.T, start, date string, specs []leafSpec, ts ...types.DistributionType) (*liveChain, *rewardTree) {
+func claimChain(t *testing.T, start, date string, specs []leafSpec, ts ...keepertest.Type) (*liveChain, *rewardTree) {
 	t.Helper()
 	if len(ts) == 0 {
 		ts = lifecycleTypes(t, start)

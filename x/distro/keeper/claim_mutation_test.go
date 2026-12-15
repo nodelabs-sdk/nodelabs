@@ -98,8 +98,9 @@ func TestClaimClosesTwoDatesOfOneType(t *testing.T) {
 }
 
 // Every get a claim of two dates makes, repeats included: the type state
-// and the algorithm version once each.
-func TestClaimReadsTypeStateAndVersionOnce(t *testing.T) {
+// once, and no algorithm version, since a claim builds its leaves in the
+// tree format version stored with the approved summary (D-173).
+func TestClaimReadsTypeStateOnceAndNoVersion(t *testing.T) {
 	a := sample.AccAddress()
 	lc := newLiveChain(t, "2026-11-14", 1)
 	defs := lc.Keeper.TypeDefinitions()
@@ -114,7 +115,7 @@ func TestClaimReadsTypeStateAndVersionOnce(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, 1, raw[types.DistributionTypeStatesPrefix[0]], "type state")
-	require.Equal(t, 1, raw[types.AlgorithmVersionsPrefix[0]], "algorithm version")
+	require.Zero(t, raw[types.AlgorithmVersionsPrefix[0]], "no algorithm version")
 	require.Equal(t, 2, raw[types.DistributionsPrefix[0]], "one get per distribution")
 }
 
@@ -228,8 +229,8 @@ func TestClaimMintLimitsExact(t *testing.T) {
 
 // Stored records the module never writes but the claim still checks: an
 // amount_claimed that leaves less of the summary total than the leaf, an
-// algorithm version naming a tree format this build does not support, and a
-// claim chunk that does not
+// approved summary stating a tree format version this build does not
+// support, and a claim chunk that does not
 // match its key or is not 32 bytes. Each fails the claim; the claim pays
 // once the record is put back.
 func TestClaimStoredRecordFaults(t *testing.T) {
@@ -245,15 +246,14 @@ func TestClaimStoredRecordFaults(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrClaimExceedsTotal)
 	setDistribution(t, lc.Fixture, d)
 
-	v := d.Summary.AlgorithmVersion
-	av, err := lc.Keeper.AlgorithmVersions.Get(lc.Ctx, v)
-	require.NoError(t, err)
-	bad := av
-	bad.FormatVersion = 99
-	require.NoError(t, lc.Keeper.AlgorithmVersions.Set(lc.Ctx, v, bad))
-	_, err = lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
-	require.ErrorIs(t, err, types.ErrUnsupportedFormatVersion)
-	require.NoError(t, lc.Keeper.AlgorithmVersions.Set(lc.Ctx, v, av))
+	for _, v := range []uint32{0, 99} {
+		bad := d
+		bad.Summary.TreeFormatVersion = v
+		setDistribution(t, lc.Fixture, bad)
+		_, err = lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
+		require.ErrorIs(t, err, types.ErrUnsupportedFormatVersion, "version %d", v)
+	}
+	setDistribution(t, lc.Fixture, d)
 
 	for name, c := range map[string]types.ClaimChunk{
 		"other day":   {DistributionType: "network", Day: d.Day + 1, Chunk: 0, Bits: make([]byte, 32)},
@@ -299,7 +299,7 @@ func TestClaimZeroLeafSendsNothing(t *testing.T) {
 
 // taggedTypes are heldTypes with network.node.tagged: a reward type with an
 // attribute and claim rule NONE.
-func taggedTypes(t testing.TB, start string) []types.DistributionType {
+func taggedTypes(t testing.TB, start string) []keepertest.Type {
 	ts := heldTypes(t, start)
 	ts[0].RewardTypes = append(ts[0].RewardTypes, types.RewardType{
 		Id:              "network.node.tagged",

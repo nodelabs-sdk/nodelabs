@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -76,7 +77,7 @@ func distroGenesis(start uint32) *distrotypes.GenesisState {
 	gs := distrotypes.DefaultGenesis()
 	gs.Params.Challenges.Bond = sdk.NewInt64Coin("stake", 1000)
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []distrotypes.AlgorithmVersion{{Version: 1, EffectiveDay: start, FormatVersion: 1}}
+	gs.AlgorithmVersions = []distrotypes.AlgorithmVersion{{Version: 1, EffectiveDay: start}}
 	return gs
 }
 
@@ -405,19 +406,46 @@ func TestDistroV2UpgradeAddsInertModule(t *testing.T) {
 func TestDistroLimitRulesExample(t *testing.T) {
 	require.NoError(t, DistroLimitRules.Validate())
 	a, err := DistroLimitRules.Allocation(context.Background(), "staking", dayOf(t, "2026-11-14"),
-		distrotypes.AlgorithmVersion{Version: 1, EffectiveDay: dayOf(t, "2026-11-14"), FormatVersion: 1})
+		distrotypes.AlgorithmVersion{Version: 1, EffectiveDay: dayOf(t, "2026-11-14")})
 	require.NoError(t, err)
 	require.Equal(t, "1437371663240000000000", a.String())
 }
 
-// This app's distribution types, limit rules and default distro genesis pass
-// the module's network test helper (limits.CheckNetwork): the rules cover
-// both types from their start, network's and staking's shares of the one
-// schedule cannot exceed it, staking's reward-type limits name only its
-// reward types, and the genesis's base_decimals and version fit the rules.
+// This app's config, distribution types, algorithm versions, limit rules
+// and default distro genesis pass the module's network test helper
+// (limits.CheckNetwork): the rules cover both types from their start,
+// network's and staking's shares of the one schedule cannot exceed it,
+// staking's reward-type limits name only reward types its versions give it,
+// the code defines the genesis's version, and the genesis's base_decimals
+// and version fit the rules.
 func TestDistroNetworkCheck(t *testing.T) {
 	useDistroStartDate(t, testDistroStartDate)
-	require.NoError(t, limits.CheckNetwork(DistroTypes(), DistroLimitRules, DistroGenesis()))
+	network := distrotypes.Definitions{Config: DistroConfig(), DistributionTypes: DistroTypes(), AlgorithmVersions: DistroAlgorithmVersions()}
+	require.NoError(t, limits.CheckNetwork(network, DistroLimitRules, DistroGenesis()))
+}
+
+// TestDistroAlgorithmVersionFingerprints pins the fingerprint of each
+// algorithm version this app defines (DistroAlgorithmVersions), so a change
+// to a registered version's reward types, fields or claim rules fails here
+// before it ships.
+//
+// If this test fails, do not update the hex to make it pass. A registered
+// version's definitions must never change: votes and claims on its dates
+// already rely on them. Put the change in a new version number, beside the
+// old one, register it on chain with an effective date, and add its
+// fingerprint here. Only a version that has never been registered on any
+// chain may be changed in place, and then its new fingerprint is recorded
+// here with the reason in the commit.
+func TestDistroAlgorithmVersionFingerprints(t *testing.T) {
+	pinned := map[uint32]string{
+		1: "ebe9bbb74ace505b134ac506fbbb99401f3db0d9288a6ec94ba4766c021cb333",
+	}
+	vs := DistroAlgorithmVersions()
+	require.Len(t, vs, len(pinned), "every version defined is pinned")
+	for _, v := range vs {
+		fp := distrotypes.AlgorithmVersionFingerprint(v)
+		require.Equal(t, pinned[v.Version], hex.EncodeToString(fp[:]), "algorithm version %d", v.Version)
+	}
 }
 
 // The trusted-members messages pay a normal fee, whoever signs them: the

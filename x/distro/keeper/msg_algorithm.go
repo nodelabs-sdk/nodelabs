@@ -24,7 +24,9 @@ func (ms msgServer) requireAuthority(signer string) error {
 	return nil
 }
 
-// Algorithm versions (D-82, D-83, D-147). A version applies to the dates
+// Algorithm versions (D-82, D-83, D-170, D-173). A version names no
+// precision and no tree format: both are in the network's code. A version
+// applies to the dates
 // from its effective date until the next version's. It is in effect once a
 // date it applies to has ended: its effective date is before the date of
 // the block. Until then it can be updated or removed; from then on it is
@@ -80,17 +82,15 @@ func versionAttributes(v types.AlgorithmVersion) []sdk.Attribute {
 	return []sdk.Attribute{
 		sdk.NewAttribute(types.AttributeKeyVersion, strconv.FormatUint(uint64(v.Version), 10)),
 		sdk.NewAttribute(types.AttributeKeyEffectiveDay, types.DateFromDay(v.EffectiveDay)),
-		sdk.NewAttribute(types.AttributeKeyFormatVersion, strconv.FormatUint(uint64(v.FormatVersion), 10)),
 	}
 }
 
 // RegisterAlgorithmVersion records a version: greater than every registered
 // version (ErrAlgorithmVersionExists), with an effective date on or after
 // the date of the block and after the previous version's
-// (ErrInvalidEffectiveDay) and a tree format version of at least 1
-// (ErrInvalidRequest). The running code need not support that format yet
-// (D-151): votes and claims under it fail with ErrUnsupportedFormatVersion
-// until an upgrade adds it.
+// (ErrInvalidEffectiveDay), and defined in the running code
+// (ErrUnsupportedAlgorithmVersion, FB-6). Nothing about its reward types is
+// recorded: votes and claims under it read them from code.
 func (ms msgServer) RegisterAlgorithmVersion(ctx context.Context, msg *types.MsgRegisterAlgorithmVersion) (*types.MsgRegisterAlgorithmVersionResponse, error) {
 	if err := ms.requireAuthority(msg.Authority); err != nil {
 		return nil, err
@@ -117,6 +117,9 @@ func (ms msgServer) RegisterAlgorithmVersion(ctx context.Context, msg *types.Msg
 		return nil, types.ErrInvalidEffectiveDay.Wrapf("effective_day %s is not after version %d's, %s",
 			types.DateFromDay(v.EffectiveDay), latest.Version, types.DateFromDay(latest.EffectiveDay))
 	}
+	if !ms.k.defs.HasVersion(v.Version) {
+		return nil, types.ErrUnsupportedAlgorithmVersion.Wrapf("the running code does not define algorithm version %d's reward types", v.Version)
+	}
 	if err := ms.k.AlgorithmVersions.Set(ctx, v.Version, v); err != nil {
 		return nil, err
 	}
@@ -125,8 +128,8 @@ func (ms msgServer) RegisterAlgorithmVersion(ctx context.Context, msg *types.Msg
 	return &types.MsgRegisterAlgorithmVersionResponse{}, nil
 }
 
-// UpdateAlgorithmVersion replaces a version's effective date and tree
-// format version. The version must exist (ErrAlgorithmVersionNotFound)
+// UpdateAlgorithmVersion replaces a version's effective date, the only value
+// it has besides its number. The version must exist (ErrAlgorithmVersionNotFound)
 // and not be in effect (ErrAlgorithmVersionInEffect). The new values are
 // held to registration's rules, and the new effective date must also be
 // after the previous version's and before the next one's
@@ -171,7 +174,6 @@ func (ms msgServer) UpdateAlgorithmVersion(ctx context.Context, msg *types.MsgUp
 	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeAlgorithmVersionUpdated,
 		append(versionAttributes(v),
 			sdk.NewAttribute(types.AttributeKeyPreviousEffectiveDay, types.DateFromDay(old.EffectiveDay)),
-			sdk.NewAttribute(types.AttributeKeyPreviousFormatVersion, strconv.FormatUint(uint64(old.FormatVersion), 10)),
 			sdk.NewAttribute(types.AttributeKeySigner, msg.Authority))...))
 	return &types.MsgUpdateAlgorithmVersionResponse{}, nil
 }

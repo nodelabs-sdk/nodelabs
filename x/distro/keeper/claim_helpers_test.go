@@ -26,32 +26,45 @@ type leafSpec struct {
 }
 
 // rewardTree is a real rewards subtree of a network date, for chainID
-// voteChain: its leaves, root and every leaf's aunts.
+// voteChain: its leaves, root and every leaf's aunts, and the algorithm
+// version its votes state.
 type rewardTree struct {
 	typ, date string
-	specs     []leafSpec
-	leaves    []merkle.RewardLeaf
-	root      merkle.Word
-	aunts     [][]merkle.Word
+	// version is the algorithm version whose fields encode the leaves'
+	// attributes, the version the vote states.
+	version uint32
+	specs   []leafSpec
+	leaves  []merkle.RewardLeaf
+	root    merkle.Word
+	aunts   [][]merkle.Word
 }
 
 // newRewardTree builds the tree of specs for typ's date, encoding each
-// leaf's attributes with its reward type's fields in defs.
+// leaf's attributes with its reward type's fields in algorithm version 1 of
+// defs.
 func newRewardTree(t testing.TB, defs types.TypeDefinitions, typ, date string, specs []leafSpec) *rewardTree {
+	t.Helper()
+	return newRewardTreeV(t, defs, 1, typ, date, specs)
+}
+
+// newRewardTreeV is newRewardTree with the fields of algorithm version
+// version.
+func newRewardTreeV(t testing.TB, defs types.TypeDefinitions, version uint32, typ, date string, specs []leafSpec) *rewardTree {
 	t.Helper()
 	d, err := types.DayFromDate(date)
 	require.NoError(t, err)
-	tr := &rewardTree{typ: typ, date: date, specs: specs, leaves: make([]merkle.RewardLeaf, len(specs))}
+	tr := &rewardTree{typ: typ, date: date, version: version, specs: specs, leaves: make([]merkle.RewardLeaf, len(specs))}
 	for i, s := range specs {
-		tr.leaves[i] = rewardLeaf(t, defs, typ, d, uint64(i), s)
+		tr.leaves[i] = rewardLeaf(t, defs, version, typ, d, uint64(i), s)
 	}
 	tr.root, tr.aunts, err = merkletest.RewardsTree(tr.leaves)
 	require.NoError(t, err)
 	return tr
 }
 
-// rewardLeaf encodes one leaf as the chain builds it.
-func rewardLeaf(t testing.TB, defs types.TypeDefinitions, typ string, day uint32, index uint64, s leafSpec) merkle.RewardLeaf {
+// rewardLeaf encodes one leaf as the chain builds it, with the attribute
+// fields algorithm version version gives the reward type.
+func rewardLeaf(t testing.TB, defs types.TypeDefinitions, version uint32, typ string, day uint32, index uint64, s leafSpec) merkle.RewardLeaf {
 	t.Helper()
 	addr, err := sdk.AccAddressFromBech32(s.recipient)
 	require.NoError(t, err)
@@ -59,7 +72,7 @@ func rewardLeaf(t testing.TB, defs types.TypeDefinitions, typ string, day uint32
 	require.NoError(t, err)
 	var words []merkle.Word
 	if len(s.attrs) > 0 {
-		rt, _, ok := defs.RewardType(s.rewardType)
+		rt, ok := defs.RewardTypeOf(version, typ, s.rewardType)
 		require.True(t, ok, s.rewardType)
 		require.Len(t, s.attrs, len(rt.AttributeFields))
 		for j, f := range rt.AttributeFields {
@@ -69,8 +82,8 @@ func rewardLeaf(t testing.TB, defs types.TypeDefinitions, typ string, day uint32
 		}
 	}
 	return merkle.RewardLeaf{
-		ChainIDHash: types.HashID(voteChain), DistributionTypeID: types.HashID(typ), Day: uint64(day), Index: index,
-		Recipient: recipient, RewardTypeID: types.HashID(s.rewardType), Amount: s.amount.BigInt(),
+		ChainIDHash: types.ChainIDHash(voteChain), DistributionTypeID: merkle.TypeIDWord(typ), Day: uint64(day), Index: index,
+		Recipient: recipient, RewardTypeID: merkle.TypeIDWord(s.rewardType), Amount: s.amount.BigInt(),
 		AttributesHash: merkle.AttributesHash(words),
 	}
 }
@@ -84,8 +97,14 @@ func (tr *rewardTree) total() math.Int {
 	return sum
 }
 
-// vote is agent's vote for the tree in round, at the snapshot height.
+// vote is agent's vote for the tree in round, at the snapshot height, in
+// SDK Tree Format version 1.
 func (tr *rewardTree) vote(agent string, round uint32, height int64) *types.MsgVote {
+	return tr.voteIn(agent, round, height, merkle.TreeFormatVersion1)
+}
+
+// voteIn is vote with the summary in the given SDK Tree Format version.
+func (tr *rewardTree) voteIn(agent string, round uint32, height int64, format uint32) *types.MsgVote {
 	byType := map[string]math.Int{}
 	for _, s := range tr.specs {
 		if a, ok := byType[s.rewardType]; ok {
@@ -103,10 +122,11 @@ func (tr *rewardTree) vote(agent string, round uint32, height int64) *types.MsgV
 	for i, id := range ids {
 		totals[i] = types.RewardTypeAmount{RewardType: id, Amount: byType[id]}
 	}
-	m := votetest.New(agent, tr.typ, tr.date, round, 1, height, "tree/"+tr.date, totals...)
+	m := votetest.New(agent, tr.typ, tr.date, round, tr.version, height, "tree/"+tr.date, totals...)
 	m.Summary.RewardDenom = keepertest.TestRewardDenom
 	m.RewardsRoot = tr.root.Bytes()
 	m.Summary.RewardCount = uint64(len(tr.specs))
+	m.Summary.TreeFormatVersion = format
 	return votetest.Seal(m, voteChain, 3)
 }
 

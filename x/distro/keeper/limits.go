@@ -42,7 +42,8 @@ import (
 //     check is needed; its precision is the rules' own and is not checked,
 //     D-170),
 //     reward-type limits outside the list bounds or naming a reward type
-//     that is not the type's, a share that cannot be applied), or no
+//     that the version, when the code defines it, does not list for the
+//     type (FB-6), a share that cannot be applied), or no
 //     algorithm version covers day: reason error, detail the message,
 //     wrapping ErrLimitUnavailable;
 //   - the rules panicked: reason panic, no detail, so every node records
@@ -151,10 +152,15 @@ func (k Keeper) askLimitRules(ctx context.Context, typeID string, day uint32, ve
 		}
 		out := types.Limits{AlgorithmVersion: version.Version, Allocation: sdkmath.NewIntFromBigInt(alloc.BigInt()),
 			RewardTypeLimits: make([]types.RewardTypeLimitAmount, 0, len(rtl))}
+		// A version the code does not define has no list to check the
+		// groups against: its votes and claims fail on that
+		// (ErrUnsupportedAlgorithmVersion), and nothing else does, so its
+		// tallies and finalizations read limits checked for their form only.
+		checkNames := k.defs.HasVersion(version.Version)
 		for _, l := range rtl {
 			for _, id := range l.RewardTypes {
-				if _, owner, ok := k.defs.RewardType(id); !ok || owner != typeID {
-					fail(fmt.Errorf("reward-type limit %q names %q, which is not a reward type of %q", l.ID, id, typeID))
+				if _, ok := k.defs.RewardTypeOf(version.Version, typeID, id); checkNames && !ok {
+					fail(fmt.Errorf("reward-type limit %q names %q, which is not a reward type of %q in algorithm version %d", l.ID, id, typeID, version.Version))
 					return
 				}
 			}

@@ -38,8 +38,8 @@ func newAppTree(t *testing.T, n int) *appTree {
 		rt := []string{"network.node.lite", "network.node.trust"}[i%2]
 		w, err := merkle.AddressWord(r)
 		require.NoError(t, err)
-		leaves = append(leaves, merkle.RewardLeaf{ChainIDHash: distrotypes.HashID(testChainID), DistributionTypeID: distrotypes.HashID("network"),
-			Day: uint64(dayOf(t, voteDate)), Index: uint64(i), Recipient: w, RewardTypeID: distrotypes.HashID(rt), Amount: amt.BigInt()})
+		leaves = append(leaves, merkle.RewardLeaf{ChainIDHash: distrotypes.ChainIDHash(testChainID), DistributionTypeID: merkle.TypeIDWord("network"),
+			Day: uint64(dayOf(t, voteDate)), Index: uint64(i), Recipient: w, RewardTypeID: merkle.TypeIDWord(rt), Amount: amt.BigInt()})
 		tr.recipients, tr.amounts, tr.types = append(tr.recipients, r), append(tr.amounts, amt), append(tr.types, rt)
 	}
 	var err error

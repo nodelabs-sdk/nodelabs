@@ -10,7 +10,6 @@ import (
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
 
-	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -61,42 +60,107 @@ func (q Querier) typeEntry(ctx context.Context, t types.DistributionType) (types
 	return types.DistributionTypeEntry{DistributionType: t, State: &s}, nil
 }
 
-// RewardType returns a reward type defined in code, with the distribution
-// type it belongs to.
+// RewardType returns a reward type as an algorithm version defines it in
+// the running code (FB-6), with the distribution type it belongs to and the
+// version's fingerprint. The version is required (0 is an invalid request)
+// and need not be registered on chain. A version the code does not define
+// is ErrUnsupportedAlgorithmVersion; a reward type it does not list is
+// ErrUnknownRewardType.
 func (q Querier) RewardType(_ context.Context, req *types.QueryRewardTypeRequest) (*types.QueryRewardTypeResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	rt, typeID, ok := q.defs.RewardType(req.Id)
-	if !ok {
-		return nil, types.ErrUnknownRewardType.Wrapf("reward type %q", req.Id)
+	fp, err := q.versionFingerprint(req.AlgorithmVersion)
+	if err != nil {
+		return nil, err
 	}
-	return &types.QueryRewardTypeResponse{DistributionType: typeID, RewardType: rt}, nil
+	rt, typeID, ok := q.defs.RewardType(req.AlgorithmVersion, req.Id)
+	if !ok {
+		return nil, types.ErrUnknownRewardType.Wrapf("algorithm version %d lists no reward type %q", req.AlgorithmVersion, req.Id)
+	}
+	return &types.QueryRewardTypeResponse{DistributionType: typeID, RewardType: rt, Fingerprint: fp}, nil
 }
 
-// RewardTypes returns the reward types defined in code, in id order,
-// optionally of one distribution type.
+// RewardTypes returns the reward types an algorithm version defines in the
+// running code (FB-6), in id order, optionally of one distribution type,
+// with the version's fingerprint. The version is required, as in
+// RewardType.
 func (q Querier) RewardTypes(_ context.Context, req *types.QueryRewardTypesRequest) (*types.QueryRewardTypesResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	var out []types.RewardType
-	if req.DistributionType != "" {
-		t, ok := q.defs.Get(req.DistributionType)
-		if !ok {
-			return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.DistributionType)
-		}
-		out = t.RewardTypes
-	} else {
-		for _, t := range q.defs.List() {
-			out = append(out, t.RewardTypes...)
-		}
+	fp, err := q.versionFingerprint(req.AlgorithmVersion)
+	if err != nil {
+		return nil, err
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Id < out[j].Id })
-	if out == nil {
-		out = []types.RewardType{}
+	if req.DistributionType != "" && !q.defs.Has(req.DistributionType) {
+		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.DistributionType)
 	}
-	return &types.QueryRewardTypesResponse{RewardTypes: out}, nil
+	out, _ := q.defs.RewardTypes(req.AlgorithmVersion, req.DistributionType)
+	return &types.QueryRewardTypesResponse{RewardTypes: out, Fingerprint: fp}, nil
+}
+
+// versionFingerprint returns the fingerprint of a version the running code
+// defines: ErrInvalidRequest for version 0 and
+// ErrUnsupportedAlgorithmVersion for a version it does not define.
+func (q Querier) versionFingerprint(version uint32) ([]byte, error) {
+	if version == 0 {
+		return nil, sdkerrors.ErrInvalidRequest.Wrap("algorithm_version is required")
+	}
+	fp, ok := q.defs.Fingerprint(version)
+	if !ok {
+		return nil, types.ErrUnsupportedAlgorithmVersion.Wrapf("the running code does not define algorithm version %d's reward types", version)
+	}
+	return fp[:], nil
+}
+
+// AlgorithmVersionsInUse returns the algorithm versions used by
+// distributions that are not closed, each once, ascending, and whether the
+// running code defines each (FB-6). A distribution with an approved summary
+// stored (summary_root set: APPROVED, FINALIZED, or STALE after approval)
+// counts under the algorithm version stored with it, whose definitions its
+// claims use; one with none yet counts under the version active for its
+// date, which its votes need, if one is.
+//
+// It walks every distribution, as TreeFormatVersionsInUse does: there is no
+// status index (D-125), and it adds no state. The versions are read once.
+// It is meant for release checks, not for apps to poll.
+//
+// It reads nothing from the request, so a nil request is accepted, like the
+// other such queries.
+func (q Querier) AlgorithmVersionsInUse(ctx context.Context, _ *types.QueryAlgorithmVersionsInUseRequest) (*types.QueryAlgorithmVersionsInUseResponse, error) {
+	vs, err := q.algorithmVersions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[uint32]struct{}{}
+	err = q.Keeper.Distributions.Walk(ctx, nil, func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
+		if d.Status == types.StatusClosed {
+			return false, nil
+		}
+		if len(d.SummaryRoot) != 0 {
+			seen[d.Summary.AlgorithmVersion] = struct{}{}
+			return false, nil
+		}
+		// Versions are in version order with increasing effective days:
+		// the active one is the last that has taken effect by the date.
+		for i := len(vs) - 1; i >= 0; i-- {
+			if types.VersionActivated(vs[i], d.Day) {
+				seen[vs[i].Version] = struct{}{}
+				break
+			}
+		}
+		return false, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]types.AlgorithmVersionInUse, 0, len(seen))
+	for v := range seen {
+		out = append(out, types.AlgorithmVersionInUse{AlgorithmVersion: v, Defined: q.defs.HasVersion(v)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].AlgorithmVersion < out[j].AlgorithmVersion })
+	return &types.QueryAlgorithmVersionsInUseResponse{Versions: out}, nil
 }
 
 // AlgorithmVersion returns a version.
@@ -127,8 +191,8 @@ func (q Querier) AlgorithmVersions(ctx context.Context, req *types.QueryAlgorith
 	return &types.QueryAlgorithmVersionsResponse{AlgorithmVersions: vs, Pagination: page}, nil
 }
 
-// ActiveAlgorithmVersion returns the version active for a day, with its
-// precision; ErrAlgorithmVersionNotFound when none covers it.
+// ActiveAlgorithmVersion returns the version active for a day;
+// ErrAlgorithmVersionNotFound when none covers it.
 func (q Querier) ActiveAlgorithmVersion(ctx context.Context, req *types.QueryActiveAlgorithmVersionRequest) (*types.QueryActiveAlgorithmVersionResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -179,8 +243,10 @@ func (q Querier) Limits(ctx context.Context, req *types.QueryLimitsRequest) (*ty
 }
 
 // SupportedAlgorithmVersions returns, for each registered algorithm version,
-// whether this code supports its tree format (D-151) and whether the
-// network's limit rules support it (D-149). The rules are asked through
+// whether the network's limit rules support it (D-149, D-150) and whether
+// the running code defines its reward types (FB-6). An
+// algorithm version names no tree format (D-173): TreeFormatVersion and
+// TreeFormatVersionsInUse report on those. The rules are asked through
 // readLimitsAt, as a vote would ask them, for each type, in id order, on the
 // first date that type has under the version: the later of the version's
 // effective day and the type's first date, if it is before the next
@@ -209,7 +275,7 @@ func (q Querier) SupportedAlgorithmVersions(ctx context.Context, req *types.Quer
 
 // versionSupport is one entry of SupportedAlgorithmVersions.
 func (q Querier) versionSupport(ctx context.Context, v types.AlgorithmVersion, es types.EmissionSettings) (types.AlgorithmVersionSupport, error) {
-	s := types.AlgorithmVersionSupport{AlgorithmVersion: v, FormatSupported: merkle.IsSupportedFormat(v.FormatVersion), LimitsSupported: true}
+	s := types.AlgorithmVersionSupport{AlgorithmVersion: v, LimitsSupported: true, RewardTypesDefined: q.defs.HasVersion(v.Version)}
 	// The day the next version takes effect, which ends this one's dates.
 	var nextDay uint32
 	hasNext := false

@@ -32,8 +32,8 @@ const (
 	// with the start day it had before.
 	EventTypeDistributionTypeStartMoved = "distribution_type_start_moved"
 	// EventTypeAlgorithmVersionRegistered is EventAlgorithmVersionRegistered:
-	// the version, its effective date and tree format version, and the
-	// signer. A version has no precision (D-170).
+	// the version, its effective date and the signer. A version has no
+	// precision (D-170) and names no tree format (D-173).
 	EventTypeAlgorithmVersionRegistered = "algorithm_version_registered"
 	// EventTypeAlgorithmVersionUpdated is EventAlgorithmVersionUpdated: the
 	// version, its new values and the values it had before (previous_*),
@@ -241,14 +241,12 @@ const (
 	AttributeKeyRemoved = "removed"
 	// AttributeKeyDistributionType is a distribution type's id.
 	AttributeKeyDistributionType = "distribution_type"
-	// AttributeKeyVersion, AttributeKeyEffectiveDay and
-	// AttributeKeyFormatVersion describe an algorithm version; the previous_
-	// keys are a version's values before an update.
-	AttributeKeyVersion               = "version"
-	AttributeKeyEffectiveDay          = "effective_day"
-	AttributeKeyFormatVersion         = "format_version"
-	AttributeKeyPreviousEffectiveDay  = "previous_effective_day"
-	AttributeKeyPreviousFormatVersion = "previous_format_version"
+	// AttributeKeyVersion and AttributeKeyEffectiveDay describe an algorithm
+	// version; AttributeKeyPreviousEffectiveDay is its effective date before
+	// an update.
+	AttributeKeyVersion              = "version"
+	AttributeKeyEffectiveDay         = "effective_day"
+	AttributeKeyPreviousEffectiveDay = "previous_effective_day"
 	// AttributeKeyDay is a date.
 	AttributeKeyDay = "day"
 	// AttributeKeySnapshotHeight is a snapshot's height.

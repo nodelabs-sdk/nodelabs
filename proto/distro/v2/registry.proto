@@ -11,7 +11,9 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // DistributionType is a distribution type as a network defines it in its
 // code (D-136, D-137). The app passes its types to the keeper when it is
 // built; they are never stored, and change only in a software upgrade. Its
-// emission limits are the network's limit rules (D-61).
+// emission limits are the network's limit rules (D-61). Its reward types are
+// not part of it: each algorithm version the network's code defines lists
+// the reward types of each distribution type (FB-6).
 message DistributionType {
   // id matches [a-z0-9_]{1,32}, for example "network".
   string id = 1;
@@ -23,8 +25,10 @@ message DistributionType {
   // end_day, when not 0, is the type's last date: no distribution is created
   // after it, and its existing dates carry on. At least start_day.
   uint32 end_day = 4;
-  // reward_types are the type's reward types, at most 32.
-  repeated RewardType reward_types = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // 5 held reward_types. A type's reward types are defined per algorithm
+  // version, in the network's code (FB-6).
+  reserved 5;
+  reserved "reward_types";
 }
 
 // AttributeKind is the kind of a reward type's attribute field (Tree format,
@@ -71,11 +75,16 @@ message ClaimRule {
   string date_field = 3;
 }
 
-// RewardType is a reward type as a network defines it in its code, within
-// its distribution type (D-4, D-137).
+// RewardType is a reward type as one algorithm version defines it in a
+// network's code, within its distribution type (D-4, D-137, FB-6). Its id
+// and description are the same in every version that lists it; a later
+// version may give it other attribute fields or another claim rule. It
+// applies on the dates whose algorithm version lists it.
 message RewardType {
   // id starts with its distribution type's id and a dot, and matches
-  // [a-z0-9._]{1,64}, for example "network.node.lite".
+  // [a-z0-9._]{1,64}, for example "network.node.lite". It is at most 32
+  // bytes unless the network's config allows longer ones
+  // (limits.allow_long_reward_type_ids).
   string id = 1;
   // description is free text.
   string description = 2;
@@ -83,8 +92,10 @@ message RewardType {
   repeated AttributeField attribute_fields = 3 [(gogoproto.nullable) = false];
   // claim_rule is the claim rule.
   ClaimRule claim_rule = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // end_day, when not 0, is the last date whose trees may include it.
-  uint32 end_day = 5;
+  // 5 held end_day. A reward type applies on the dates whose algorithm
+  // version lists it (FB-6).
+  reserved 5;
+  reserved "end_day";
 }
 
 // DistributionTypeState is what changes about a distribution type while the
@@ -143,8 +154,9 @@ message DistributionTypePause {
   string reason = 5;
 }
 
-// AlgorithmVersion is a registered algorithm version (D-82, D-83, D-147,
-// D-170): a number, an effective date and a tree format version.
+// AlgorithmVersion is a registered algorithm version (D-82, D-83, D-170,
+// D-173): a number and an effective date. It names no tree format: each
+// network's code sets which SDK Tree Format version a date uses.
 // Key version. Version N applies to the dates from its effective_day until
 // the next version's. It has no status. It can be updated or removed only
 // before it takes effect: while its effective_day is on or after the date of
@@ -160,9 +172,8 @@ message AlgorithmVersion {
   // module never records or checks it (D-170).
   reserved 3;
   reserved "precision";
-  // format_version is the tree format version the version's trees use
-  // (Tree format, Versions; D-147), at least 1. The running code need not
-  // support it yet: until an upgrade adds it, votes and claims for the
-  // version's dates fail with ErrUnsupportedFormatVersion (D-151).
-  uint32 format_version = 4;
+  // 4 held format_version. Which SDK Tree Format version a date uses is set
+  // in each network's code, separately from algorithm versions (D-173).
+  reserved 4;
+  reserved "format_version";
 }

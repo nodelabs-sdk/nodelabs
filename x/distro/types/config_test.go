@@ -30,6 +30,7 @@ func TestDefaultConfig(t *testing.T) {
 		MaxEvidenceSummaryBytes: 1024, MaxEvidenceAdditions: 10, MaxReasonBytes: 512, MaxImplementationIdBytes: 32,
 		MaxUriBytes: 256, MaxProofDepth: 32, MaxClaimsPerMsg: 50, MaxWalletsPerHoldMsg: 100,
 	}, c.Limits)
+	require.False(t, c.Limits.AllowLongRewardTypeIds, "reward type ids are limited to 32 bytes by default (FB-4)")
 	require.Equal(t, types.PerformanceConfig{MaxFinalizationsPerBlock: 10, MaxPrunePerBlock: 500}, c.Performance)
 }
 
@@ -56,9 +57,12 @@ func TestConfigValidation(t *testing.T) {
 		"proof depth 64":        func(c *types.Config) { c.Limits.MaxProofDepth = 64 },
 		"claims 500":            func(c *types.Config) { c.Limits.MaxClaimsPerMsg = 500 },
 		"wallets 1000":          func(c *types.Config) { c.Limits.MaxWalletsPerHoldMsg = 1000 },
-		"finalizations 1000":    func(c *types.Config) { c.Performance.MaxFinalizationsPerBlock = 1000 },
-		"prune 0":               func(c *types.Config) { c.Performance.MaxPrunePerBlock = 0 },
-		"prune 10000":           func(c *types.Config) { c.Performance.MaxPrunePerBlock = 10000 },
+		// Either way is valid on its own; the reward type ids in code are
+		// checked against it when the keeper is built (TestRewardTypeIDLength).
+		"long reward type ids allowed": func(c *types.Config) { c.Limits.AllowLongRewardTypeIds = true },
+		"finalizations 1000":           func(c *types.Config) { c.Performance.MaxFinalizationsPerBlock = 1000 },
+		"prune 0":                      func(c *types.Config) { c.Performance.MaxPrunePerBlock = 0 },
+		"prune 10000":                  func(c *types.Config) { c.Performance.MaxPrunePerBlock = 10000 },
 	}
 	for name, m := range ok {
 		c := validConfig()

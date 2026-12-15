@@ -352,7 +352,7 @@ func TestInvalidScheduleIsAnErrorNotAPanic(t *testing.T) {
 // the rules' own steps give the day, for the reader.
 func atPrecision(p uint32) types.AlgorithmVersion {
 	_ = p
-	return types.AlgorithmVersion{Version: 1, EffectiveDay: 1, FormatVersion: 1}
+	return types.AlgorithmVersion{Version: 1, EffectiveDay: 1}
 }
 
 // Versioned answers each version from its own entry, and an unknown version
@@ -367,7 +367,7 @@ func TestVersionedRules(t *testing.T) {
 	require.Equal(t, uint32(18), v.Decimals())
 
 	at := func(n uint32) types.AlgorithmVersion {
-		return types.AlgorithmVersion{Version: n, EffectiveDay: 1, FormatVersion: 1}
+		return types.AlgorithmVersion{Version: n, EffectiveDay: 1}
 	}
 	a1, err := v.Allocation(ctx, "network", 20176, at(1))
 	require.NoError(t, err)

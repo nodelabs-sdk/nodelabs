@@ -1,6 +1,6 @@
 # Distro Module (`x/distro`) — implementation plan
 
-*Status: draft for review, revision 44, 2026-12-14. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Revision 23 records stage 4a part 2 and License part L2 as built and audited, and the fee-exemption additions as merged. Revision 24 records stage 4a part 3 as built and audited, which completes stage 4a. Revision 25 splits stage 5 into three parts and records the first, finalization, as built and audited. Revision 26 records the second, challenges. Revision 27 records the third, pausing, staleness, reset and pruning, which completes stage 5. Revision 28 splits stage 6 into two parts and records the first, claims, as built and audited. Revision 29 records the second, wallet holds, which completes stage 6. Revision 30 splits stage 7 into two parts and records the first, the remaining code, as built and audited. Revision 31 records the second, the README and the audit of the whole module, which completes the stage's code. Revision 32 brings the plan into line with the design as it was saved again late on 2026-12-07 (section 4.3 and stage 8), and records stage 8 part 1 as built and audited. Revision 33 records part 2, which completes stage 8. Revision 34 records the decision that the checks on limit rules refuse only at genesis (section 3, P-29). Nothing here is decided unless section 3 says so. Revision 35 records the decisions of 2026-12-08 for TSC's deployment (section 10) and closes the open half of P-29. Revision 36 records the License Module's entry point for holding licenses that already exist (section 7.1) and four more TSC decisions of the same day (section 10). Revision 37 records that the first date is fixed in code and need not be the day after the upgrade (section 10). Revision 38 records that TSC's first date may also be the upgrade day itself (section 10). Revision 39 records the deploying upgrade with a first date in the past, tested, and the check it was missing (section 10). Revision 40 records the fixes from the funds-safety audit of 2026-12-09 (sections 7.1 and 10) and the owner's launch values for TSC (section 10). Revision 41 records TSC's voter groups at launch (section 10). Revision 42 records the two actions that let a grant holder change the trusted members, which departs from D-25 (section 4), and brings TSC's launch values up to date, with the results of its size tests (section 10). Revision 43 records stage 9, which brings the module into line with the design as it stood on 2026-12-11 (sections 3, 4.4 and 6): the voter-group threshold rules, two changed defaults, halving cycles counted in calendar years and a consensus version a network can raise; and TSC's values of the same day (section 10). Revision 44 records stage 10, which brings the module into line with the design as it stood on 2026-12-14 (sections 3, 4.5 and 6): claims that skip leaves already paid, checks of what is minted against the schedule at each claim and at finalization, votes kept per round, pruning only after finalization, precision out of the chain's records and two new queries; and a hold period on the license type (section 7.1).*
+*Status: draft for review, revision 46, 2026-12-15. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Revision 23 records stage 4a part 2 and License part L2 as built and audited, and the fee-exemption additions as merged. Revision 24 records stage 4a part 3 as built and audited, which completes stage 4a. Revision 25 splits stage 5 into three parts and records the first, finalization, as built and audited. Revision 26 records the second, challenges. Revision 27 records the third, pausing, staleness, reset and pruning, which completes stage 5. Revision 28 splits stage 6 into two parts and records the first, claims, as built and audited. Revision 29 records the second, wallet holds, which completes stage 6. Revision 30 splits stage 7 into two parts and records the first, the remaining code, as built and audited. Revision 31 records the second, the README and the audit of the whole module, which completes the stage's code. Revision 32 brings the plan into line with the design as it was saved again late on 2026-12-07 (section 4.3 and stage 8), and records stage 8 part 1 as built and audited. Revision 33 records part 2, which completes stage 8. Revision 34 records the decision that the checks on limit rules refuse only at genesis (section 3, P-29). Nothing here is decided unless section 3 says so. Revision 35 records the decisions of 2026-12-08 for TSC's deployment (section 10) and closes the open half of P-29. Revision 36 records the License Module's entry point for holding licenses that already exist (section 7.1) and four more TSC decisions of the same day (section 10). Revision 37 records that the first date is fixed in code and need not be the day after the upgrade (section 10). Revision 38 records that TSC's first date may also be the upgrade day itself (section 10). Revision 39 records the deploying upgrade with a first date in the past, tested, and the check it was missing (section 10). Revision 40 records the fixes from the funds-safety audit of 2026-12-09 (sections 7.1 and 10) and the owner's launch values for TSC (section 10). Revision 41 records TSC's voter groups at launch (section 10). Revision 42 records the two actions that let a grant holder change the trusted members, which departs from D-25 (section 4), and brings TSC's launch values up to date, with the results of its size tests (section 10). Revision 43 records stage 9, which brings the module into line with the design as it stood on 2026-12-11 (sections 3, 4.4 and 6): the voter-group threshold rules, two changed defaults, halving cycles counted in calendar years and a consensus version a network can raise; and TSC's values of the same day (section 10). Revision 44 records stage 10, which brings the module into line with the design as it stood on 2026-12-14 (sections 3, 4.5 and 6): claims that skip leaves already paid, checks of what is minted against the schedule at each claim and at finalization, votes kept per round, pruning only after finalization, precision out of the chain's records and two new queries; and a hold period on the license type (section 7.1). Revision 45 records stage 11, which brings the module into line with the design as it stood on 2026-12-15 (sections 3, 4.6 and 6): leaves that start with the leaf type alone, the tree format version stated once in the summary leaf and set for each date by the network's code, algorithm versions that name no format, and no source data hash. Revision 46 records stage 12, built the same day from two more feedback items (sections 3, 4.7 and 6): type IDs written into leaves as text, and reward types defined per algorithm version in each network's code.*
 
 This is the build plan for the `distro` module in this repository: what is built, what has to change in it, the order the rest gets built in, what the other modules must provide, and the questions that need an answer before each stage.
 
@@ -185,6 +185,53 @@ The tree format now states the order of reward leaves and proposes a commitment 
 - **A vote for the root an operator already holds is still accepted when the standing vote no longer counts** (P-20), as before.
 - **How pruning is tracked and batched is as built in stage 5,** with vote counters added. That part of Q-54 is still open.
 
+### Taken from the design of 2026-12-15, replacing what stages 1 to 10 built
+
+Section 4.6 gives the detail. Stage 11 makes the changes. They come from two feedback items on the design: FB-2, accepted on 2026-12-15 as D-172 and D-173, and FB-5, which the owner said that day to build although it was not yet accepted.
+
+| Now | Was | Decision |
+|---|---|---|
+| Every leaf's first field holds the leaf type alone: 1 for a reward, 2 for the distribution summary, 3 for a commitment. The other 31 bytes of the field are reserved and zero | The first field held the leaf type and the format version together | D-172, replacing D-74 |
+| The distribution summary leaf states the tree's format version once, as its second field. Its 12 fields are in a new order: leaf type, format version, chain ID, distribution type, date, algorithm version, snapshot height, denomination, reward count, reward total, reward-type totals hash, summary leaf count | No field for the version; the fields in another order | D-172 |
+| The summary holds no source data hash, in the leaf or in `DistributionSummary` | A 32-byte source data hash that nothing defined and the chain never checked | FB-5 |
+| Each network's code says which tree format version applies to each date, through `TreeFormats`, given to the keeper when the app is built. It changes only in a software upgrade | Each algorithm version named its format | D-173, replacing D-147 |
+| An algorithm version is a number and an effective date. The two governance messages and their events carry no format | It also carried a tree format version | D-173, D-170 |
+| A vote's summary must state the date's version under the running code (`ErrWrongFormatVersion`), and the code must support it (`ErrUnsupportedFormatVersion`). At the tally, a root that states another version never qualifies | The format was that of the date's algorithm version | D-173, D-151 |
+| A claim builds its leaves in the version stored with the approved summary, and never asks the network's code | It looked up the format of the summary's algorithm version | D-173 |
+| Queries `TreeFormatVersion` (a date's version, and whether the code supports it) and `TreeFormatVersionsInUse` (the versions of distributions that are not closed). `SupportedAlgorithmVersions` reports the limit rules only | Format support reported with each algorithm version | Technical Reference |
+
+**Kept, where the design differs or leaves it open:**
+
+- **The summary leaf has 12 fields.** The Tree Format document of 2026-12-15 still lists the source data hash as "to be decided", which would make 13. FB-5 removes it and FB-2's own table has 12.
+- **A network's answer of 0, or a panic in its code, means the date has no usable version.** The design gives `TreeFormatVersionForDate` no error. Votes for such a date fail with `ErrUnsupportedFormatVersion`, the tally approves nothing for it, and the queries report version 0, not supported. Nothing halts.
+- **The tally approves nothing for a date whose version the running code does not support.** The design says only that a root stating another version never qualifies. A root in an unsupported version could never be claimed, so it is not approved either.
+- **Not built:** the Technical Reference's proposed start-up rule that records a reward type's attribute fields when it is first seen. It has no store or genesis entry in the design, and FB-6 replaces it.
+
+### Taken from feedback items FB-4 and FB-6 of 2026-12-15, replacing what stages 1 to 11 built
+
+Section 4.7 gives the detail. Stage 12 makes the changes. Both items were in review, with no decision recorded and no document changed, when they were built on the owner's word.
+
+| Now | Was | Item |
+|---|---|---|
+| A distribution type ID or reward type ID of up to 32 bytes goes into a leaf as its text, padded with zeros to 32 bytes. A longer one goes in as its SHA-256. The pairs in the reward-type totals hash use the same encoding. The chain ID is still hashed | Every ID went in as its SHA-256 | FB-4 |
+| A coded value, `limits.allow_long_reward_type_ids`, says whether a network's reward type IDs may be longer than 32 bytes. It is off by default, so every ID can be read from the leaf | Reward type IDs up to 64 bytes, always | FB-4 |
+| Each algorithm version lists, in the network's code, the reward types of each distribution type, with their attribute fields and claim rules. A distribution type carries no reward types | One list of reward types per distribution type, for every date | FB-6 |
+| A vote's reward types are checked against the list of the version active for its date. A claim takes its reward type, its fields and its claim rule from the version stored with the approved summary | Both read the one list | FB-6 |
+| A reward type applies on the dates whose version lists it. It has no last date of its own | `RewardType.end_day`, and a start-up rule on it | FB-6 |
+| Registering an algorithm version fails if the running code does not define it | Any unused number could be registered | FB-6 |
+| Nothing about reward types is checked against state at start-up. A version the code does not define fails the votes and claims under it and stops nothing | A node refused to start if a stored summary named a reward type that was not usable on its date | FB-6 |
+| Queries `RewardType` and `RewardTypes` take an algorithm version and return its fingerprint. `AlgorithmVersionsInUse` lists the versions of distributions that are not closed. `SupportedAlgorithmVersions` says whether the code defines each version | Reward types listed with their distribution type | FB-6 |
+
+**Chosen here, where the items are silent:**
+
+- **The owner's word of 2026-12-15: nothing is recorded in state.** A mistake in the code's definitions must only make claims fail. FB-6 was rewritten to say the same.
+- **Errors.** A version the code does not define is `ErrUnsupportedAlgorithmVersion`, at registration, at a vote and at a claim. A reward type that is not in a defined version's list is `ErrUnknownRewardType`.
+- **One check at genesis.** For each type, the version active on its first date not yet finalized must be defined in code. A failure refuses a genesis import, and at a restart it is logged once and nothing else, as the limit rules' coverage check is treated.
+- **The fingerprint's encoding is this module's.** It is SHA-256 over the version number and, in ascending ID order, each distribution type and each of its reward types, with the fields in their declared order and the claim rule, every variable part preceded by its length. Descriptions are left out. The README gives it byte by byte.
+- **The fingerprint lives in the module.** FB-6 lists the test helper under the Distributor App SDK. Claims read the chain's definitions, so the chain's own repository has to be able to pin them.
+- **A changed claim rule is not a failed claim.** FB-6 says no funds are at risk when definitions change. That holds for fields. A claim rule that is loosened for an old version lets a held reward be claimed early, to the right wallet and in the right amount. The pinned fingerprint covers claim rules, and is the guard.
+- **`AlgorithmVersionsInUse` is its own query,** not one with `TreeFormatVersionsInUse`.
+
 ## 4. What changes in the code already built
 
 ### 4.1 Stage 2a: from the archived design to the design of 2026-12-03 (done)
@@ -307,6 +354,26 @@ The table in section 3 lists the changes to this module. They are one part, buil
 **Carried over unchanged:** the tree and its leaves, the vote's checks other than the key, the tally's arithmetic, challenges, pausing, staleness and reset, wallet holds and claim rules, the per-date limits, the voter-group rules of stage 9, and every point where section 3 keeps a decision of this plan.
 
 **Added beyond the design:** an overflow guard on the finalized total and on the sums at finalization, so amounts that do not fit in 256 bits block a date and never stop a block; and the precision written as steps by date, which is what lets the schedule's total be worked out without counting days.
+
+### 4.6 Stage 11: from the design of 2026-12-14 to the design of 2026-12-15
+
+The design's documents and its feedback items were read on 2026-12-15. FB-2 had been accepted that day, with two new decisions (D-172, D-173), two reworded (D-151, D-170) and two superseded (D-74, D-147); the Tree Format, the Plan and the Technical Reference had been rewritten for it. FB-5 was still new. The owner's word that day: build FB-2 and FB-5.
+
+The table in section 3 lists the changes. They are one part.
+
+**What this stage changes in stored state, in messages and in trees.** Every leaf's bytes change, so every root does. `DistributionSummary`, which is stored with each vote, voted root and distribution, gains the tree format version and loses the source data hash. An algorithm version loses its format, in the stored record, the two governance messages and genesis. `NewKeeper` takes one more argument. None of this has a migration: no chain in production holds this module's state, and this repository's app ships no upgrade handler. State written by `v0.4.3-alpha.2` cannot be read by this code, a tree built for it does not verify, and the consensus version stays 1.
+
+**Carried over unchanged:** the hashing and the two subtrees, the reward leaf's layout after its first field, the attribute kinds, the address rule, how type IDs are encoded, the vote's other checks, the tally's arithmetic, claims other than how the format is chosen, and everything stage 10 built.
+
+### 4.7 Stage 12: feedback items FB-4 and FB-6
+
+FB-4 and FB-6 were rewritten by their author on 2026-12-15 while stage 11 was being built, and the owner said the same day to build both. They were read again before the build started; their text had not changed.
+
+The table in section 3 lists the changes. They are one part.
+
+**What this stage changes in trees, in the app's wiring and in queries.** The type ID fields of every leaf change, so every root changes again. Nothing in stored state changes shape. `NewKeeper` takes the algorithm version definitions after the distribution types, and a distribution type no longer carries reward types. Two query routes change. There is no migration, as in stage 11, and the consensus version stays 1.
+
+**Carried over unchanged:** everything else in the tree format, the attribute kinds and how a value is encoded, the claim rules themselves, the checks of a claim other than where its definitions come from, and everything stage 11 built.
 
 ## 5. Module shape
 
@@ -1195,6 +1262,79 @@ Known limits, accepted for now:
 - **Not run on more than one node.** The stage was tested in the keeper and app tests of this repository. The run on real binaries is TSC's rehearsal (section 10).
 - **Still open in the design:** the rest of Q-54 (how pruning is tracked and batched), Q-33 (fee-exempt self-claims, which D-162 says must be checked before execution if they come), Q-55 and Q-56.
 
+### Stage 11 — Alignment with the design of 2026-12-15
+
+Sections 3 and 4.6 list the changes. One part.
+
+| | |
+|---|---|
+| Scope | The leaf type alone in each leaf's first field, and the new summary leaf (D-172). The tree format version in `DistributionSummary`, and the source data hash out of it (FB-5). `TreeFormats`, supplied by the network (D-173). The format out of the algorithm version, its messages and its events. The checks at the vote, the tally and the claim. The two queries. New test vectors |
+| Needs | TSC's app supplies `TreeFormats` and drops the format from its genesis algorithm version, in TSC's repository (section 10). The Distributor App SDK builds the same bytes |
+| Done when | Each new rule has a test that fails when the rule is removed. The vectors match an encoder written from the design alone. Every Go module builds, vets and passes its tests |
+
+As built (2026-12-15):
+
+- **Leaves.** `merkle.LeafTypeWord` writes the type in byte 31 and nothing else. The summary leaf's layout is in `SummaryLeaf.Encode`, which refuses a version the code does not support, so it can never write another version's number on this layout. A reward leaf carries no version; the caller checks support before it builds one. `merkle.SupportedFormatVersions` is the one list of supported versions: version 1.
+- **The network's answer.** `types.TreeFormats` has one method, `TreeFormatVersionForDate`. `types.TreeFormatSchedule` is a ready-made list of steps, and `types.OneTreeFormat(1)` gives one version for every date. `NewKeeper` panics on a nil value and on a schedule that fails its own validation. The keeper calls the method through `treeFormatVersion`, which turns a panic into 0.
+- **Votes.** After the algorithm version check: a date with no usable version fails with `ErrUnsupportedFormatVersion`; a summary that states another version than the date's fails with `ErrWrongFormatVersion` (code 1196); a date's version the code does not support fails with `ErrUnsupportedFormatVersion`. Admission makes none of these checks, as the design lists them for the handler.
+- **The tally.** The date's version is asked once per tally. A root qualifies only if its summary states that version and the code supports it, beside the snapshot height rule. After an upgrade that changes a date's version, the old votes stay in the round and cannot be approved; votes in the new version replace them.
+- **Claims.** The version stored with the approved summary is checked for support once per distribution (`ErrUnsupportedFormatVersion`), and the network's code is not asked. The claim no longer reads an algorithm version, so it makes one read fewer per distribution: at most 4 reads per item plus 4.
+- **Algorithm versions.** The format is removed from the record, the register and update messages, their events, the queries, genesis and the command line; the field numbers are reserved. An update changes the effective date only.
+- **Queries.** `TreeFormatVersion` and `TreeFormatVersionsInUse`. The second walks every distribution, skips closed ones, counts a distribution with a stored summary root under its stored version and any other under its date's version, and lists each version once in ascending order. It adds no state. `SupportedAlgorithmVersions` loses its format flag.
+- **Start-up and genesis.** Nothing about the format is checked. A node starts with stored summaries in a version the code does not support, and genesis imports them.
+- **Gas.** A vote is 32 bytes shorter. It was measured again at 257,098 gas and 6,222 bytes (258,390 and 6,254 before). By the headroom rule the published figures fall from 323,000 gas and 7,872 bytes to 322,000 and 7,808, and the limits for a zero-fee transaction with one vote from 403,000 gas and 8,128 bytes to 402,000 and 8,064. An app that declares the old gas on a zero-fee vote is refused.
+- **Test vectors.** `merkle/testdata/vectors.json` was regenerated: 8 reward leaves, 11 summary leaves, the totals hashes, trees, whole distributions and forged proofs. `merkle/handwritten_test.go` pins one reward leaf and one summary leaf as bytes written out by hand, field by field. `testdata/crosscheck.py` checks the file with Python's `hashlib` alone.
+- **Tests added:** `keeper/tree_format_test.go`, `types/tree_formats_test.go` and `merkle/handwritten_test.go`, with new cases in the genesis, start-up and query tests.
+
+Checked by removing each rule and running the tests: the tally's version rule, in three ways; the claim's support check; the vote's wrong-version check; the order of two summary fields; the leaf type moved back to byte 30. Each removal failed a test.
+
+Review (2026-12-15) read every changed line of the leaf code, the vote, the tally, the claim, the two queries and the protos. The vectors were also checked with a second encoder, written from the design's text before the code was read: all 53 leaves, leaf hashes and roots it covers matched. Nothing was sent back. Build, vet and tests pass in each Go module of this repository.
+
+Known limits, accepted for now:
+
+- **`golangci-lint` was not run.** The installed binary is too old to load its rules.
+- **No commitment-leaf vectors and no vector for a first field with reserved bytes set.** The module never builds or reads a commitment leaf, and it never reads a leaf from outside. Both belong to the Distributor App SDK's vectors.
+- **`TreeFormatVersionsInUse` reads every distribution.** It is meant for release checks, not for apps to poll.
+- **Not run on more than one node.** The stage was tested in the keeper and app tests of this repository.
+- **The design's documents still lag in one place:** the Tree Format lists the source data hash as "to be decided".
+
+### Stage 12 — Feedback items FB-4 and FB-6
+
+Sections 3 and 4.7 list the changes. One part.
+
+| | |
+|---|---|
+| Scope | Type IDs as text in leaves and in the totals pairs, with the coded value for long reward type IDs (FB-4). Reward types, their fields and their claim rules defined per algorithm version in code; the checks at registration, the vote and the claim; the reward type's last date removed; the queries; the fingerprint and its pinned test (FB-6) |
+| Needs | TSC's app moves its reward types under its algorithm version 2 and pins that version's fingerprint, in TSC's repository (section 10). The Distributor App SDK writes the same ID bytes |
+| Done when | Each new rule has a test that fails when the rule is removed. The vectors match an encoder written from the items alone. Every Go module builds, vets and passes its tests |
+
+As built (2026-12-15):
+
+- **Type IDs.** `merkle.TypeIDWord` is the one function that puts a type ID into a leaf or a totals pair. The chain ID goes through `types.ChainIDHash`. The length rule is checked when the keeper is built: with the coded value off, a reward type ID over 32 bytes is `ErrInvalidTypeConfig`.
+- **Definitions.** The network gives `NewKeeper` its distribution types and a list of `AlgorithmVersionDefinition`, each a version number and, per distribution type, its reward types. They are Go values, not stored and not in genesis. Validation at construction: version numbers at least 1 and not repeated; every type a version names exists; a reward type appears once in a version, under the type its ID starts with; its description is the same in every version that lists it; fields and claim rule are checked per version, so a hold rule's date field must be one of that version's date fields.
+- **Registration.** `MsgRegisterAlgorithmVersion` makes its other checks first and then refuses a version the code does not define. Updating and removing are unchanged.
+- **Votes.** After the check that the summary's version is the active one: the code must define it; then every reward type in the totals must be in that version's list for the distribution type. The limit rules' groups are checked against the same list.
+- **Claims.** The stateless checks no longer look at the reward type. Once the distribution is read, the version stored with its approved summary must be defined in code, and each item is then checked against that version: its reward type in the list, its attributes one per field in that version's order, and later its claim rule. The reward type and attribute errors therefore come after the distribution's own errors.
+- **Start-up and genesis.** The rule that every reward type named by a stored summary be usable on its date is removed, at start-up and in genesis validation; genesis still requires a reward type's ID to start with its distribution type's. The one check added is the coverage check of section 3.
+- **Queries.** `RewardType` and `RewardTypes` require a version, at `/nodelabs/distro/reward_types/{algorithm_version}` and `/{algorithm_version}/{id}`, and return the version's fingerprint. `AlgorithmVersionsInUse` walks the distributions as `TreeFormatVersionsInUse` does: a distribution with a stored summary root counts under its stored version, any other that is not closed under the version active for its date.
+- **The fingerprint.** `types.AlgorithmVersionFingerprint`. This repository's app pins version 1 in `app/distro_test.go`.
+- **`limits.CheckNetwork`** takes the network's whole definitions, config included, and also reports a genesis version the code does not define and a limit that names a reward type the day's version does not list.
+- **Test vectors.** Regenerated with IDs of 31, 32, 33 and 64 bytes. The hand-written leaves were worked out again by hand.
+- **Tests added:** `keeper/algorithm_definitions_test.go` and `types/fingerprint_test.go`, with new cases in the registry, config and network tests.
+- **Tests removed with the rule they covered:** `keeper/startup_reward_types_test.go`, `TestCheckStoredRewardType`, and the cases on a reward type's last date. Each was rewritten for the rule that replaces it: a reward type a later version leaves out can still be claimed on the earlier version's dates, and no longer stops a node.
+
+Checked by removing each rule and running the tests: the claim's use of the stored version; the three checks that the code defines a version, at the claim, the vote and registration; the vote's check of reward types; the 32-byte boundary of the ID encoding; the claim rule; the rule's date field in the fingerprint; the refusal at genesis. Each removal failed a test.
+
+Review (2026-12-15) read every changed line of the ID encoding, the fingerprint, the claim's leaf builder, the three handlers, the validation of the definitions and the coverage check. The vectors were checked with the second encoder of stage 11, extended to the new ID encoding from FB-4's text before the code was read: all 68 leaves, leaf hashes and roots it covers matched. Nothing was sent back. Build, vet and tests pass in each Go module of this repository.
+
+Known limits, accepted for now:
+
+- **The chain cannot see a definition that changes.** The pinned fingerprint is the only guard, and a network that leaves it out has none. A loosened claim rule on an old version would release held rewards early.
+- **A proposal can no longer register a version before the upgrade that defines it.** The upgrade lands first.
+- **The design's documents do not describe this stage yet.** The Tree Format still hashes type IDs, and the Technical Reference still has one list of reward types and a reward type's last date.
+- **`golangci-lint` was not run,** as in stage 11.
+- **Not run on more than one node.**
+
 ## 7. Changes needed in other modules
 
 "Stage" is the first distro stage that cannot finish without the item.
@@ -1507,6 +1647,10 @@ Decided for TSC on 2026-12-08. The work itself is in TSC's repository, not this 
 ## 13. Sources
 
 Read in full on 2026-12-07 for revision 21: the four Distro Module documents (Plan, Technical reference, Tree format, Scenarios), all 122 decisions (D-1 to D-147) and all 48 questions (Q-1 to Q-53) of the Node Labs SDK product, and the fee-exemption plan on feature F-43, which had not changed. All four documents are drafts. The built code was compared with the Technical reference's state, parameters, configuration, messages and block-processing sections; section 4.2 is the result.
+
+Read on 2026-12-15 for revision 46: feedback items FB-4 and FB-6 as saved at 18:53 and 18:58 UTC, read again at about 19:10 UTC when they were in review and unchanged.
+
+Read on 2026-12-15 for revision 45: the Node Labs SDK product's feedback items FB-1 to FB-6, its 139 decisions and 52 questions, and the Distro Module's Plan, Technical reference and Tree format as changed that day.
 
 Earlier revisions: revision 11 read the design as it stood on 2026-12-03 (three documents, 102 decisions, 42 questions). Revision 12 read decisions D-128 to D-133, the rewritten F-43 plan, and `docs/fee-exemption-implementation-plan.md` (revision 11) and `feeexempt/README.md` on `main`. The stakeholder tally was checked against the SDK's governance tally at the pinned version, v0.53.8.
 

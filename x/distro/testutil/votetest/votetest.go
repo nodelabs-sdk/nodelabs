@@ -32,8 +32,9 @@ func Total(rewardType string, amount int64) types.RewardTypeAmount {
 
 // New returns an unsealed vote: the totals add up to the reward total, the
 // algorithm version and snapshot height are the ones given, and the rewards
-// root and source data hash are derived from label, so two labels give two
-// roots. It reports an implementation. Seal it before sending.
+// root is derived from label, so two labels give two roots. The summary
+// states SDK Tree Format version 1; a test that needs another sets
+// Summary.TreeFormatVersion before Seal. It reports an implementation. Seal it before sending.
 func New(agent, distributionType, date string, round, version uint32, snapshotHeight int64, label string, totals ...types.RewardTypeAmount) *types.MsgVote {
 	sum := math.ZeroInt()
 	for _, t := range totals {
@@ -44,7 +45,7 @@ func New(agent, distributionType, date string, round, version uint32, snapshotHe
 		RewardsRoot: Word("rewards/" + label),
 		Summary: types.DistributionSummary{
 			RewardCount: uint64(len(totals)), RewardDenom: RewardDenom, RewardTotal: sum, RewardTypeTotals: totals,
-			AlgorithmVersion: version, SnapshotHeight: snapshotHeight, SourceDataHash: Word("input/" + label),
+			AlgorithmVersion: version, SnapshotHeight: snapshotHeight, TreeFormatVersion: merkle.TreeFormatVersion1,
 		},
 		Implementation: &types.Implementation{Id: "nodelabs.distributor", Major: 1, Minor: 2, Patch: 3},
 	}
@@ -53,8 +54,20 @@ func New(agent, distributionType, date string, round, version uint32, snapshotHe
 // Seal sets the vote's root and summary proof for chainID, with further
 // summary leaves after the distribution summary, so a summary leaf count of
 // further + 1. It returns the vote.
+//
+// A summary in an SDK Tree Format version this code does not support cannot
+// be built: such a vote gets a made-up root and aunts of the right length,
+// enough for a test that it fails the format check, which comes before the
+// proof is evaluated.
 func Seal(m *types.MsgVote, chainID string, further int) *types.MsgVote {
 	m.Summary.SummaryLeafCount = uint32(further + 1)
+	if !merkle.IsSupportedFormat(m.Summary.TreeFormatVersion) {
+		aunts := make([]merkle.Word, merkle.AuntCount(0, uint64(further+1)))
+		for i := range aunts {
+			aunts[i] = sha256.Sum256([]byte(fmt.Sprintf("unbuildable aunt/%d", i)))
+		}
+		return finish(m, sha256.Sum256([]byte("unbuildable summary root")), aunts)
+	}
 	leaf := summaryLeaf(m, chainID)
 	leaves := make([][]byte, further)
 	for i := range leaves {

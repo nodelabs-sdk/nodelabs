@@ -29,7 +29,11 @@ var (
 	// module refuses to start.
 	ErrUnknownDistributionType = errors.Register(ModuleName, 1108, "unknown distribution type")
 	ErrInvalidTypeConfig       = errors.Register(ModuleName, 1109, "invalid type config")
-	ErrUnknownRewardType       = errors.Register(ModuleName, 1110, "reward type not defined for the distribution type")
+	// ErrUnknownRewardType: the reward type is not in the algorithm
+	// version's list for the distribution type, in the running code (FB-6):
+	// for a vote the version active for the date, for a claim the version
+	// stored with the distribution's approved summary.
+	ErrUnknownRewardType = errors.Register(ModuleName, 1110, "reward type not in the algorithm version's list for the distribution type")
 
 	// Algorithm versions (D-82, D-83).
 	ErrAlgorithmVersionExists   = errors.Register(ModuleName, 1111, "algorithm version not greater than every existing version")
@@ -42,10 +46,13 @@ var (
 	// removed (D-83). Only the latest version can be removed.
 	ErrAlgorithmVersionInEffect  = errors.Register(ModuleName, 1116, "algorithm version already in effect")
 	ErrNotLatestAlgorithmVersion = errors.Register(ModuleName, 1117, "only the latest algorithm version can be removed")
-	// ErrUnsupportedFormatVersion: the tree format version of a date's
-	// algorithm version is not one this build implements. Votes and claims
-	// for its dates fail until an upgrade adds it; registration, genesis and
-	// the start-up checks accept it (D-151).
+	// ErrUnsupportedFormatVersion: the running code does not support the SDK
+	// Tree Format version needed: the date's version under the running code
+	// for votes, or the version stored with the approved summary for
+	// claims. Votes and claims for that date fail until an upgrade adds it;
+	// it never stops a node from starting (D-151). A date for which the
+	// network's code gives no usable version (TreeFormats answers 0 or
+	// panics) is treated the same way.
 	ErrUnsupportedFormatVersion = errors.Register(ModuleName, 1118, "unsupported tree format version")
 
 	// Emission limits (D-61 to D-64, D-148 to D-150). ErrInvalidLimitRule is
@@ -206,12 +213,18 @@ var (
 	// upgrade's correction of a recorded snapshot height breaks one of
 	// Keeper.CorrectSnapshot's rules (plan P-10).
 	ErrInvalidSnapshotCorrection = errors.Register(ModuleName, 1190, "invalid snapshot correction")
-	// ErrUnsupportedAlgorithmVersion: the network's limit rules do not
-	// support the algorithm version in effect for a date. A network's
-	// LimitRules return it (wrapped or not) for a version they do not know.
-	// A vote fails with it; a tally or finalization waits and tries again
-	// (D-150).
-	ErrUnsupportedAlgorithmVersion = errors.Register(ModuleName, 1191, "limit rules do not support the algorithm version")
+	// ErrUnsupportedAlgorithmVersion: the running code does not support an
+	// algorithm version, in one of two ways.
+	//
+	//   - The network's limit rules do not support the version in effect for
+	//     a date. A network's LimitRules return it (wrapped or not) for a
+	//     version they do not know. A vote fails with it; a tally or
+	//     finalization waits and tries again (D-150).
+	//   - The network's code does not define the version's reward types
+	//     (FB-6). Registering the version fails with it, and so do votes
+	//     under it and claims on distributions whose approved summary
+	//     names it. It never stops a node.
+	ErrUnsupportedAlgorithmVersion = errors.Register(ModuleName, 1191, "algorithm version not supported by the running code: its limit rules or its reward type definitions")
 	// ErrLimitUnavailable: the network's limit rules failed for another
 	// reason, panicked, or gave an answer the module cannot use. Handled as
 	// ErrUnsupportedAlgorithmVersion is (D-150).
@@ -227,4 +240,8 @@ var (
 	ErrMintExceedsFinalized  = errors.Register(ModuleName, 1193, "minted total would exceed the finalized total")
 	ErrMintExceedsSchedule   = errors.Register(ModuleName, 1194, "minted total would exceed the schedule's emission")
 	ErrSupplyExceedsSchedule = errors.Register(ModuleName, 1195, "supply would exceed the schedule's total")
+
+	// ErrWrongFormatVersion: a vote's summary states an SDK Tree Format
+	// version other than the date's version under the running code (D-173).
+	ErrWrongFormatVersion = errors.Register(ModuleName, 1196, "tree format version is not the date's version")
 )
