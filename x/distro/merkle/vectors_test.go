@@ -100,7 +100,9 @@ type RewardLeafInput struct {
 
 // AttributeValue is one attribute value before encoding: a field-encoding
 // kind (date, uint256, address or bytes32, the attribute kinds of Tree
-// Format section 6) and its input, as in FieldEncodingVector.
+// Format section 6) and its input, as in FieldEncodingVector; or the kind
+// "none", with no input, for an optional field with no value, whose
+// encoding in Attributes is "".
 type AttributeValue struct {
 	Kind  string `json:"kind"`
 	Input string `json:"input"`
@@ -249,6 +251,21 @@ func parseWords(t testing.TB, ss []string) []merkle.Word {
 	return out
 }
 
+// parseAttributes reads attribute values given as encoded words in hex,
+// where "" is a field with no value (D-185).
+func parseAttributes(t testing.TB, ss []string) []*merkle.Word {
+	t.Helper()
+	out := make([]*merkle.Word, len(ss))
+	for i, s := range ss {
+		if s == "" {
+			continue
+		}
+		w := mustHexWord(t, s)
+		out[i] = &w
+	}
+	return out
+}
+
 func rewardLeaf(t testing.TB, in RewardLeafInput) merkle.RewardLeaf {
 	t.Helper()
 	rb, err := hex.DecodeString(in.Recipient)
@@ -263,7 +280,7 @@ func rewardLeaf(t testing.TB, in RewardLeafInput) merkle.RewardLeaf {
 		Recipient:          recipient,
 		RewardTypeID:       typeIDWord(in.RewardType),
 		Amount:             mustBig(t, in.Amount),
-		AttributesHash:     merkle.AttributesHash(parseWords(t, in.Attributes)),
+		AttributesHash:     merkle.AttributesHash(parseAttributes(t, in.Attributes)),
 	}
 }
 
@@ -294,6 +311,10 @@ func attributeWords(t testing.TB, vs []AttributeValue) []string {
 	out := make([]string, len(vs))
 	for i, a := range vs {
 		switch a.Kind {
+		case "none":
+			// An optional field with no value (D-185).
+			out[i] = ""
+			continue
 		case "date", "uint256", "address", "bytes32":
 		default:
 			t.Fatalf("attribute kind %q is not an attribute kind", a.Kind)
@@ -513,7 +534,7 @@ func inputs() Vectors {
 			"Golden vectors for SDK Tree Format version 1 (the Tree Format document); version below is that format version. Every leaf's first field is its leaf type alone, uint256(leaf_type): byte 31 holds the type (1 reward, 2 distribution summary, 3 commitment) and bytes 0 to 30 are zero (D-172). The reward leaf has 9 fields, 288 bytes. The distribution summary leaf has 12 fields, 384 bytes, at offsets 0 to 352: leaf type, SDK Tree Format version, chain ID hash, distribution type ID, date, algorithm version, snapshot height, reward denomination (D-146), reward count, reward total, reward-type totals hash, summary leaf count. It holds no source data hash (FB-5). Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
 			"Hex is lowercase with no 0x prefix. Integers that may exceed 64 bits are decimal strings.",
 			"chain_id, distribution_type and reward_type are UTF-8 strings. The chain ID's leaf field is SHA-256 of the string. A distribution type or reward type ID's leaf field is its UTF-8 bytes right-padded with zeros to 32 when it is at most 32 bytes, and SHA-256 of its UTF-8 bytes when longer (FB-4; Tree Format section 3). IDs never contain a zero byte, so the padding is never ambiguous.",
-			"A reward leaf's attributes are its attribute values already encoded as 32-byte fields, in the order of its reward type's attribute fields; attribute_values, when present, gives each one's kind and value before encoding, as a field encoding of that kind. The attributes hash is SHA-256 of their concatenation, or 32 zero bytes when there are none.",
+			"A reward leaf's attributes are its attribute values already encoded as 32-byte fields, in the order of its reward type's attribute fields, with \"\" for an optional field that has no value; attribute_values, when present, gives each one's kind and value before encoding, as a field encoding of that kind. The attributes hash (Tree Format 4.1, D-186) is SHA-256 of the concatenation of, for each field in order, SHA-256 of its 32-byte value, or 32 zero bytes for a field with no value; it is 32 zero bytes, with nothing hashed, when no field has a value or there are no fields.",
 			"reward_denom is a UTF-8 string of at most 32 bytes; the leaf field is its bytes right-padded with zeros to 32. A longer one is rejected: the Tree format hashes it, which the module does not support yet (D-146).",
 			"The reward-type totals hash is SHA-256 of one 64-byte pair per reward type, the encoded reward type ID (as in a leaf: plain up to 32 bytes, SHA-256 above) || uint256 amount, concatenated in ascending byte order of the reward type ID strings (their UTF-8 bytes, as unsigned bytes; a string before any longer string it starts); 32 zero bytes if there are none. Input order does not matter and a duplicated reward type is an error.",
 			"summary_leaf_count is the number of leaves in the summary subtree, the distribution summary included, so at least 1; the summary proof is the aunts of position 0 of a subtree of that many leaves.",
@@ -566,6 +587,12 @@ func inputs() Vectors {
 			{Name: "one date field (network.node.nano issued 2025-03-29)", Values: []string{issued}},
 			{Name: "two fields", Values: []string{issued, nonce}},
 			{Name: "the same two fields in the other order (another hash)", Values: []string{nonce, issued}},
+			// The Tree Format's example (4.1): an optional date and an
+			// optional uint.
+			{Name: "optional date and uint, neither with a value, gives zeros", Values: []string{"", ""}},
+			{Name: "optional date with no value, uint 7 (Tree Format 4.1)", Values: []string{"", merkle.Uint64Word(7).Hex()}},
+			{Name: "optional date with no value, uint 0 (Tree Format 4.1): zero is not no value", Values: []string{"", merkle.Uint64Word(0).Hex()}},
+			{Name: "date 2026-08-02, uint 7 (Tree Format 4.1)", Values: []string{merkle.Uint64Word(20667).Hex(), merkle.Uint64Word(7).Hex()}},
 		},
 		RewardLeaves: []RewardLeafVector{
 			{Name: "network trust, 20-byte recipient, no attributes", Input: RewardLeafInput{
@@ -588,6 +615,22 @@ func inputs() Vectors {
 				ChainID: vChainID, DistributionType: "staking", Day: 20406, Index: 3,
 				Recipient: recipient("erin", 20), RewardType: "staking.validator",
 				Amount: vMax, Attributes: []string{}}},
+			{Name: "optional fields: a date with no value, then uint 0", Input: RewardLeafInput{
+				ChainID: vChainID, DistributionType: "network", Day: 20406, Index: 12,
+				Recipient: recipient("grace", 20), RewardType: "network.node.optional",
+				Amount: "1000000000000000000",
+				AttributeValues: []AttributeValue{
+					{Kind: "none"},
+					{Kind: "uint256", Input: "0"},
+				}}},
+			{Name: "optional fields, none with a value: attributes hash is zeros", Input: RewardLeafInput{
+				ChainID: vChainID, DistributionType: "network", Day: 20406, Index: 13,
+				Recipient: recipient("grace", 20), RewardType: "network.node.optional",
+				Amount: "1000000000000000000",
+				AttributeValues: []AttributeValue{
+					{Kind: "none"},
+					{Kind: "none"},
+				}}},
 			{Name: "every attribute kind: date, uint256, address and bytes32, in field order", Input: RewardLeafInput{
 				ChainID: vChainID, DistributionType: "network", Day: 20406, Index: 11,
 				Recipient: recipient("frank", 32), RewardType: "network.node.kinds",
@@ -836,7 +879,7 @@ func generate(t *testing.T) Vectors {
 		v.FieldEncodings[i].Expected, v.FieldEncodings[i].Error = exp, errStr
 	}
 	for i := range v.AttributesHashes {
-		v.AttributesHashes[i].Expected = merkle.AttributesHash(parseWords(t, v.AttributesHashes[i].Values)).Hex()
+		v.AttributesHashes[i].Expected = merkle.AttributesHash(parseAttributes(t, v.AttributesHashes[i].Values)).Hex()
 	}
 	for i := range v.RewardLeaves {
 		in := &v.RewardLeaves[i].Input
@@ -994,7 +1037,7 @@ func TestGoldenVectors(t *testing.T) {
 
 	t.Run("attributes hashes", func(t *testing.T) {
 		for _, mv := range v.AttributesHashes {
-			require.Equal(t, mv.Expected, merkle.AttributesHash(parseWords(t, mv.Values)).Hex(), mv.Name)
+			require.Equal(t, mv.Expected, merkle.AttributesHash(parseAttributes(t, mv.Values)).Hex(), mv.Name)
 		}
 		require.Equal(t, merkle.ZeroWord.Hex(), v.AttributesHashes[0].Expected)
 	})

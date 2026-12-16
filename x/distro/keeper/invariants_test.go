@@ -120,19 +120,20 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 				rec, err := f.Keeper.TallyRecords.Get(f.Ctx, key)
 				require.NoError(t, err)
 				for _, x := range []*types.TallyRecord{&rec, &r.ApprovedTally.Tally} {
-					x.EligibleLicenseWeight = x.EligibleLicenseWeight.MulRaw(100)
+					x.EligibleLicenseWeight = x.EligibleLicenseWeight.MulInt64(100)
 					x.EligibleValidatorPower = x.EligibleValidatorPower.MulRaw(100)
 				}
 				require.NoError(t, f.Keeper.TallyRecords.Set(f.Ctx, key, rec))
 				require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, key, r))
 			}},
-		{name: "9 voter-group rule", genesis: true, want: "no enabled voter group has a threshold above 0.5",
+		{name: "9 voter-group rule in a recorded tally", genesis: true, want: "groups_valid is true but the recorded groups say false",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
-				ps, err := f.Keeper.Params.Get(f.Ctx)
+				key := collections.Join3("network", day(t, "2026-11-16"), uint32(2))
+				rec, err := f.Keeper.TallyRecords.Get(f.Ctx, key)
 				require.NoError(t, err)
-				ps.Voting.Groups.License.Threshold = math.LegacyMustNewDecFromStr("0.5")
-				ps.Voting.Groups.Validator.Threshold = math.LegacyMustNewDecFromStr("0.5")
-				require.NoError(t, f.Keeper.Params.Set(f.Ctx, ps))
+				rec.Groups.License.Threshold = math.LegacyMustNewDecFromStr("0.5")
+				rec.Groups.Validator.Threshold = math.LegacyMustNewDecFromStr("0.5")
+				require.NoError(t, f.Keeper.TallyRecords.Set(f.Ctx, key, rec))
 			}},
 		{name: "10 bonds above the module balance", genesis: false, want: "bonds",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {

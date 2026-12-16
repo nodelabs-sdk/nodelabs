@@ -1,7 +1,9 @@
 package keeper_test
 
 import (
+	"fmt"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -70,16 +72,12 @@ func rewardLeaf(t testing.TB, defs types.TypeDefinitions, version uint32, typ st
 	require.NoError(t, err)
 	recipient, err := merkle.AddressWord(addr)
 	require.NoError(t, err)
-	var words []merkle.Word
+	var words []*merkle.Word
 	if len(s.attrs) > 0 {
 		rt, ok := defs.RewardTypeOf(version, typ, s.rewardType)
 		require.True(t, ok, s.rewardType)
-		require.Len(t, s.attrs, len(rt.AttributeFields))
-		for j, f := range rt.AttributeFields {
-			w, err := types.EncodeAttribute(f.Kind, s.attrs[j])
-			require.NoError(t, err)
-			words = append(words, w)
-		}
+		words, err = types.EncodeAttributes(rt, s.attrs)
+		require.NoError(t, err)
 	}
 	return merkle.RewardLeaf{
 		ChainIDHash: types.ChainIDHash(voteChain), DistributionTypeID: merkle.TypeIDWord(typ), Day: uint64(day), Index: index,
@@ -155,6 +153,33 @@ func (tr *rewardTree) claim(claimer string, idx ...int) *types.MsgClaim {
 // claimOf is claimer's message for the given items.
 func claimOf(claimer string, items ...types.ClaimItem) *types.MsgClaim {
 	return &types.MsgClaim{Claimer: claimer, Items: items}
+}
+
+// skipPaid sets the message's skip_already_paid.
+func skipPaid(m *types.MsgClaim) *types.MsgClaim {
+	m.SkipAlreadyPaid = true
+	return m
+}
+
+// skipIneligible sets the message's skip_ineligible.
+func skipIneligible(m *types.MsgClaim) *types.MsgClaim {
+	m.SkipIneligible = true
+	return m
+}
+
+// outcomes lists a response's results, one per item in message order, as
+// "day/index:result", with the reasons after a space: for example
+// "2026-11-15/10:PAID" or "2026-11-15/11:INELIGIBLE claim.wallet_hold".
+func outcomes(res *types.MsgClaimResponse) []string {
+	out := make([]string, len(res.Results))
+	for i, r := range res.Results {
+		s := fmt.Sprintf("%s/%d:%s", r.Day, r.Index, strings.TrimPrefix(r.Result.String(), "CLAIM_RESULT_"))
+		if len(r.Reasons) > 0 {
+			s += " " + strings.Join(r.Reasons, ",")
+		}
+		out[i] = s
+	}
+	return out
 }
 
 // fill returns n leaves of reward type rt for recipient, of amount each.

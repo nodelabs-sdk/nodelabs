@@ -52,33 +52,16 @@ message AttributeField {
   string name = 1;
   // kind is the field's kind.
   AttributeKind kind = 2;
-}
-
-// ClaimRuleKind is the fixed set of claim rules (Q-34).
-enum ClaimRuleKind {
-  // CLAIM_RULE_KIND_UNSPECIFIED is never valid.
-  CLAIM_RULE_KIND_UNSPECIFIED = 0;
-  // CLAIM_RULE_KIND_NONE is always claimable.
-  CLAIM_RULE_KIND_NONE = 1;
-  // CLAIM_RULE_KIND_LICENSE_HOLD is claimable once x/license reports the hold
-  // (recipient, license_type, date_field value) released.
-  CLAIM_RULE_KIND_LICENSE_HOLD = 2;
-}
-
-// ClaimRule is a reward type's claim rule.
-message ClaimRule {
-  // kind is the rule.
-  ClaimRuleKind kind = 1;
-  // license_type is the LICENSE_HOLD rule's license type.
-  string license_type = 2;
-  // date_field is the LICENSE_HOLD rule's attribute field of kind date.
-  string date_field = 3;
+  // optional is whether a reward may have no value for the field (D-185).
+  // False unless set. No value is not zero: it hashes as 32 zero bytes
+  // (Tree format 4.1).
+  bool optional = 3;
 }
 
 // RewardType is a reward type as one algorithm version defines it in a
 // network's code, within its distribution type (D-4, D-137, FB-6). Its id
 // and description are the same in every version that lists it; a later
-// version may give it other attribute fields or another claim rule. It
+// version may give it other attribute fields, or other optional ones. It
 // applies on the dates whose algorithm version lists it.
 message RewardType {
   // id starts with its distribution type's id and a dot, and matches
@@ -90,8 +73,10 @@ message RewardType {
   string description = 2;
   // attribute_fields are the ordered attribute fields of its leaves.
   repeated AttributeField attribute_fields = 3 [(gogoproto.nullable) = false];
-  // claim_rule is the claim rule.
-  ClaimRule claim_rule = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // 4 held claim_rule. Reward types have no claim rules: a network's code
+  // may pass the keeper its own claim check (D-179).
+  reserved 4;
+  reserved "claim_rule";
   // 5 held end_day. A reward type applies on the dates whose algorithm
   // version lists it (FB-6).
   reserved 5;

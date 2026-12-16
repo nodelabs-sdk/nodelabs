@@ -205,7 +205,7 @@ func (ms msgServer) SupportChallenge(ctx context.Context, msg *types.MsgSupportC
 	if err != nil {
 		return nil, err
 	}
-	if s.LicenseWeight == 0 && s.ValidatorPower == 0 && !s.Stake.IsPositive() && !s.Trusted {
+	if !s.LicenseWeight.IsPositive() && s.ValidatorPower == 0 && !s.Stake.IsPositive() && !s.Trusted {
 		return nil, types.ErrNoVotingWeight.Wrapf("%s has no weight in any enabled voter group", msg.Supporter)
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
@@ -215,7 +215,7 @@ func (ms msgServer) SupportChallenge(ctx context.Context, msg *types.MsgSupportC
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengeSupported, append(challengeAttrs(c),
 		sdk.NewAttribute(types.AttributeKeySupporter, s.Supporter),
-		sdk.NewAttribute(types.AttributeKeyLicenseWeight, strconv.FormatUint(s.LicenseWeight, 10)),
+		sdk.NewAttribute(types.AttributeKeyLicenseWeight, s.LicenseWeight.String()),
 		sdk.NewAttribute(types.AttributeKeyValidatorPower, strconv.FormatInt(s.ValidatorPower, 10)),
 		sdk.NewAttribute(types.AttributeKeyStake, s.Stake.String()),
 		sdk.NewAttribute(types.AttributeKeyTrusted, strconv.FormatBool(s.Trusted)))...))

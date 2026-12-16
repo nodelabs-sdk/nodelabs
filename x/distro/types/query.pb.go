@@ -1351,7 +1351,7 @@ type QueryRewardTypeResponse struct {
 	// attribute fields in order.
 	RewardType RewardType `protobuf:"bytes,2,opt,name=reward_type,json=rewardType,proto3" json:"reward_type"`
 	// fingerprint is the version's fingerprint: SHA-256 of its reward types,
-	// attribute fields and claim rules (types.AlgorithmVersionFingerprint).
+	// attribute fields, with which are optional (types.AlgorithmVersionFingerprint).
 	Fingerprint []byte `protobuf:"bytes,3,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
 }
 
@@ -5688,7 +5688,8 @@ const _ = grpc.SupportPackageIsVersion4
 type QueryClient interface {
 	// Params queries the module parameters, including the owner.
 	Params(ctx context.Context, in *QueryParamsRequest, opts ...grpc.CallOption) (*QueryParamsResponse, error)
-	// Actions queries the action vocabulary, compiled into the binary.
+	// Actions queries the action vocabulary, compiled into the binary: the
+	// module's own actions and the network's (D-182).
 	Actions(ctx context.Context, in *QueryActionsRequest, opts ...grpc.CallOption) (*QueryActionsResponse, error)
 	// Grants queries every access grant.
 	Grants(ctx context.Context, in *QueryGrantsRequest, opts ...grpc.CallOption) (*QueryGrantsResponse, error)
@@ -6224,7 +6225,8 @@ func (c *queryClient) WalletHolds(ctx context.Context, in *QueryWalletHoldsReque
 type QueryServer interface {
 	// Params queries the module parameters, including the owner.
 	Params(context.Context, *QueryParamsRequest) (*QueryParamsResponse, error)
-	// Actions queries the action vocabulary, compiled into the binary.
+	// Actions queries the action vocabulary, compiled into the binary: the
+	// module's own actions and the network's (D-182).
 	Actions(context.Context, *QueryActionsRequest) (*QueryActionsResponse, error)
 	// Grants queries every access grant.
 	Grants(context.Context, *QueryGrantsRequest) (*QueryGrantsResponse, error)

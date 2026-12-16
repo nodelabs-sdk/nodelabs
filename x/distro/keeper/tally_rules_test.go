@@ -15,6 +15,7 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -26,8 +27,8 @@ import (
 // threshold included.
 func TestTallyStakeholderGroupDecides(t *testing.T) {
 	tf := newTallyFixture(t)
-	tf.govern(t, func(p *types.Params) {
-		p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.75")}
+	tf.groups(t, func(g *types.VoterGroups) {
+		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.75")}
 	})
 	a := tf.newVoter(t)
 	tf.License.Set(a.operator, 1000)
@@ -43,8 +44,8 @@ func TestTallyStakeholderGroupDecides(t *testing.T) {
 	require.False(t, rec.Approved)
 	require.Equal(t, "1001", rec.EligibleStake.String())
 	requireRoot(t, rt, 1, 1000, 900, 0, 750)
-	require.True(t, types.MeetsThreshold(rt.LicenseWeight, rec.EligibleLicenseWeight, rec.Groups.LicenseGroup.Threshold), "licenses are met")
-	require.True(t, types.MeetsThreshold(rt.ValidatorPower, rec.EligibleValidatorPower, rec.Groups.ValidatorGroup.Threshold), "validators are met")
+	require.True(t, types.MeetsDecThreshold(rt.LicenseWeight, rec.EligibleLicenseWeight, rec.Groups.License.Threshold), "licenses are met")
+	require.True(t, types.MeetsThreshold(rt.ValidatorPower, rec.EligibleValidatorPower, rec.Groups.Validator.Threshold), "validators are met")
 	require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", voteDate).Status)
 
 	// 750 of 1,000 is exactly 0.75: met.
@@ -62,8 +63,8 @@ func TestTallyStakeholderGroupDecides(t *testing.T) {
 // delegation to a bonded validator still counts.
 func TestTallyUnbondedValidatorCountsNoStake(t *testing.T) {
 	tf := newTallyFixture(t)
-	tf.govern(t, func(p *types.Params) {
-		p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+	tf.groups(t, func(g *types.VoterGroups) {
+		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
 	})
 	u, d := tf.newVoter(t), tf.newVoter(t)
 	uAcc, dAcc := sdk.MustAccAddressFromBech32(u.operator), sdk.MustAccAddressFromBech32(d.operator)
@@ -95,10 +96,10 @@ func TestTallyTrustedCountedOnlyWhileEnabled(t *testing.T) {
 			tf := newTallyFixture(t)
 			a := tf.voterWith(t, 1000, 1000)
 			setTrusted(t, tf.Fixture, a.operator)
-			tf.govern(t, func(p *types.Params) {
-				p.Voting.Groups.Trusted = types.VoterGroup{}
+			tf.groups(t, func(g *types.VoterGroups) {
+				g.Trusted = types.VoterGroup{}
 				if enabled {
-					p.Voting.Groups.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+					g.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 				}
 			})
 			tf.cast(t, a, "R")
@@ -147,8 +148,8 @@ func TestTallyDisabledTrustedGroupReadsNoMembers(t *testing.T) {
 	}
 	setTrusted(t, tf.Fixture, members...)
 	sort.Strings(members)
-	tf.govern(t, func(p *types.Params) {
-		p.Voting.Groups.Trusted = types.VoterGroup{}
+	tf.groups(t, func(g *types.VoterGroups) {
+		g.Trusted = types.VoterGroup{}
 	})
 	tf.cast(t, a, "R")
 
@@ -167,8 +168,8 @@ func TestTallyDisabledTrustedGroupReadsNoMembers(t *testing.T) {
 	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 
 	// Enabled, staking's next tally reads, counts and lists the members.
-	tf.govern(t, func(p *types.Params) {
-		p.Voting.Groups.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+	tf.groups(t, func(g *types.VoterGroups) {
+		g.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 	})
 	for _, v := range vs {
 		tf.castMsg(t, votetest.Seal(votetest.New(v.agent, "staking", voteDate, 1, 1, voteSnapshot, "S",
@@ -215,8 +216,8 @@ func trustedMemberReads(t *testing.T, tf *tallyFixture, fn func()) int {
 // leaves it a negative remainder), add no stake and do not fail the tally.
 func TestTallyZeroSharesCountNoStake(t *testing.T) {
 	tf := newTallyFixture(t)
-	tf.govern(t, func(p *types.Params) {
-		p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+	tf.groups(t, func(g *types.VoterGroups) {
+		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
 	})
 	empty, toEmpty := tf.newVoter(t), tf.newVoter(t)
 	emptyAcc := sdk.MustAccAddressFromBech32(empty.operator)
@@ -364,15 +365,16 @@ func TestVoteQueryCountsIsTallyValidity(t *testing.T) {
 	require.Equal(t, uint32(2), res.CurrentRound)
 }
 
-// License weights are read once per block (P-19): the license settings once,
-// the first time a tally needs a license weight, the capped total once, and
-// each counted voter's weight once, however many types are tallied. With the
-// license group disabled the settings and the voters' weights are not read.
+// License weights are read once per block (P-19, D-177): the eligible total
+// by one walk of every holder's counts, the first time a tally needs it, and
+// each counted voter's weight by one count read per weighted license type,
+// however many types are tallied. With the license group disabled nothing
+// of x/license is read.
 func TestTallyLicenseReadsPerBlock(t *testing.T) {
 	setup := func(t *testing.T, license bool) *tallyFixture {
 		tf := newTallyFixture(t)
 		if !license {
-			tf.govern(t, func(p *types.Params) { p.Voting.Groups.License = types.VoterGroup{} })
+			tf.groups(t, func(g *types.VoterGroups) { g.License.Enabled, g.License.Threshold = false, math.LegacyZeroDec() })
 		}
 		for i := 0; i < 3; i++ {
 			v := tf.voterWith(t, 100, 100)
@@ -384,18 +386,73 @@ func TestTallyLicenseReadsPerBlock(t *testing.T) {
 	}
 	t.Run("license group enabled", func(t *testing.T) {
 		tf := setup(t, true)
-		reads, settings := tf.License.Reads, tf.License.SettingsReads
+		reads, walks := tf.License.Reads, tf.License.Walks
 		ctx := tf.blockAt(t, firstTally)
 		require.Len(t, eventsOf(ctx, types.EventTypeTallyRun), 2, "network and staking are both tallied")
-		require.Equal(t, 1, tf.License.SettingsReads-settings)
-		require.Equal(t, 3+1+1, tf.License.Reads-reads, "three voters, the settings and the total")
+		require.Equal(t, 1, tf.License.Walks-walks, "one walk for the eligible total")
+		require.Equal(t, 3, tf.License.Reads-reads, "three voters, one weighted license type each")
 	})
 	t.Run("license group disabled", func(t *testing.T) {
 		tf := setup(t, false)
-		reads, settings := tf.License.Reads, tf.License.SettingsReads
+		reads, walks := tf.License.Reads, tf.License.Walks
 		ctx := tf.blockAt(t, firstTally)
 		require.Len(t, eventsOf(ctx, types.EventTypeTallyRun), 2)
-		require.Zero(t, tf.License.SettingsReads-settings)
-		require.Equal(t, 1, tf.License.Reads-reads, "the total only, for the record's eligible totals")
+		require.Zero(t, tf.License.Walks-walks)
+		require.Zero(t, tf.License.Reads-reads)
+	})
+}
+
+// The license group's eligible total caps each holder once (D-177), so it
+// needs x/license to pass each holder's counts in one unbroken run in
+// ascending holder order. Holder a has 2 node and 2 extra licenses, capped
+// at 3; holder b has 1 node license: the total is 3 + 1 = 4. Passed a, b,
+// a, a's run is split in two and each half falls under the cap, which would
+// give 2 + 1 + 2 = 5: the tally refuses that order with an error, so the
+// block fails and nothing is tallied or approved. Passed in order, the
+// same counts give exactly 4.
+func TestTallyLicenseTotalNeedsAscendingHolders(t *testing.T) {
+	tf := newTallyFixture(t)
+	const extra = "extra"
+	tf.groups(t, func(g *types.VoterGroups) {
+		g.License.Weights = append(g.License.Weights, types.LicenseWeight{LicenseType: extra, Weight: math.LegacyOneDec()})
+		g.License.MaxWeightPerHolder = math.LegacyNewDec(3)
+	})
+	v1, v2 := tf.voterWith(t, 0, 100), tf.voterWith(t, 0, 100)
+	a, b := v1, v2
+	if b.operator < a.operator {
+		a, b = b, a
+	}
+	tf.License.SetCount(a.operator, keepertest.TestLicenseType, 2)
+	tf.License.SetCount(a.operator, extra, 2)
+	tf.License.SetCount(b.operator, keepertest.TestLicenseType, 1)
+	tf.cast(t, a, "R")
+	tf.cast(t, b, "R")
+
+	t.Run("out of order", func(t *testing.T) {
+		tf.License.Walk = []keepertest.ActiveCount{
+			{Holder: a.operator, LicenseType: keepertest.TestLicenseType, Count: 2},
+			{Holder: b.operator, LicenseType: keepertest.TestLicenseType, Count: 1},
+			{Holder: a.operator, LicenseType: extra, Count: 2},
+		}
+		defer func() { tf.License.Walk = nil }()
+		ctx := tf.Ctx.WithBlockHeight(tf.height + 1).WithBlockTime(at(t, firstTally)).WithEventManager(sdk.NewEventManager())
+		cacheCtx, _ := ctx.CacheContext()
+		err := tf.Keeper.BeginBlock(cacheCtx)
+		require.ErrorContains(t, err, "active counts must come in ascending holder order")
+		has, err := tf.Keeper.TallyRecords.Has(cacheCtx, collections.Join3("network", day(t, voteDate), uint32(1)))
+		require.NoError(t, err)
+		require.False(t, has, "no tally record written")
+		d, err := tf.Keeper.Distributions.Get(cacheCtx, collections.Join("network", day(t, voteDate)))
+		require.NoError(t, err)
+		require.Equal(t, types.StatusVoting, d.Status, "not approved")
+		require.Empty(t, eventsOf(cacheCtx, types.EventTypeTallyRun))
+		require.Empty(t, eventsOf(cacheCtx, types.EventTypeDistributionApproved))
+	})
+	t.Run("in order", func(t *testing.T) {
+		tf.blockAt(t, firstTally)
+		rec := tf.record(t, "network", voteDate, 1)
+		require.Equal(t, math.LegacyNewDec(4).String(), rec.EligibleLicenseWeight.String(), "a capped at 3, plus b's 1")
+		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(a, "R")), 2, 4, 200, 0, 0)
+		require.Equal(t, types.StatusApproved, statusOf(t, tf.Fixture, "network", voteDate))
 	})
 }

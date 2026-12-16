@@ -4,6 +4,8 @@ import (
 	"encoding/hex"
 	"math/big"
 
+	errorsmod "cosmossdk.io/errors"
+
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
@@ -126,8 +128,9 @@ type ClaimLeaf struct {
 	Leaf       merkle.RewardLeaf
 	Aunts      []merkle.Word
 	// AttributeWords are the attribute values as leaf words, in the order
-	// of the version's attribute fields; nil for a leaf without attributes.
-	AttributeWords []merkle.Word
+	// of the version's attribute fields, nil for an optional field with no
+	// value; empty for a reward type without attribute fields.
+	AttributeWords []*merkle.Word
 }
 
 // CheckClaimItem makes an item's stateless checks (Technical reference 7.8,
@@ -164,14 +167,15 @@ func CheckClaimItem(i int, it *ClaimItem, defs TypeDefinitions, maxProof uint32)
 // Build makes the item's checks against algorithm version version, the one
 // stored with its distribution's approved summary, never the version active
 // for the date now (FB-6): its reward type is in the version's list for its
-// distribution type (ErrUnknownRewardType), and its attributes are empty or
-// one per field of the version's reward type, in the version's field
-// order, each in its canonical form (ErrInvalidAttributes). It then builds
-// the item's reward leaf for chainID, with the attributes hash in the
-// version's field order. c must have passed CheckClaimItem. It reads no
-// state; whether the code defines the version is the caller's check
-// (ErrUnsupportedAlgorithmVersion), and a version it does not define lists
-// no reward type.
+// distribution type (ErrUnknownRewardType), and its attributes have exactly
+// one entry per attribute field of the version's reward type, in the
+// version's field order, each in its kind's one text form, with "" only for
+// an optional field that has no value (ErrInvalidAttributes, D-184, D-185).
+// It then builds the item's reward leaf for chainID, with the attributes
+// hash in the version's field order (D-186). c must have passed
+// CheckClaimItem. It reads no state; whether the code defines the version is
+// the caller's check (ErrUnsupportedAlgorithmVersion), and a version it does
+// not define lists no reward type.
 func (c *ClaimLeaf) Build(i int, it *ClaimItem, defs TypeDefinitions, version uint32, chainID string) error {
 	rt, ok := defs.RewardTypeOf(version, it.DistributionType, it.RewardType)
 	if !ok {
@@ -179,21 +183,11 @@ func (c *ClaimLeaf) Build(i int, it *ClaimItem, defs TypeDefinitions, version ui
 			i, it.RewardType, it.DistributionType, version, it.Day)
 	}
 	c.RewardType = rt
-	c.AttributeWords = nil
-	if len(it.Attributes) != 0 {
-		if len(it.Attributes) != len(rt.AttributeFields) {
-			return ErrInvalidAttributes.Wrapf("item %d: %d attributes, reward type %q has %d fields in algorithm version %d",
-				i, len(it.Attributes), rt.Id, len(rt.AttributeFields), version)
-		}
-		c.AttributeWords = make([]merkle.Word, len(it.Attributes))
-		for j, f := range rt.AttributeFields {
-			w, err := EncodeAttribute(f.Kind, it.Attributes[j])
-			if err != nil {
-				return ErrInvalidAttributes.Wrapf("item %d: attribute %q: %s", i, f.Name, err)
-			}
-			c.AttributeWords[j] = w
-		}
+	words, err := EncodeAttributes(rt, it.Attributes)
+	if err != nil {
+		return errorsmod.Wrapf(err, "item %d", i)
 	}
+	c.AttributeWords = words
 	recipient, err := merkle.AddressWord(c.Recipient)
 	if err != nil {
 		return ErrInvalidAddress.Wrapf("item %d: recipient: %s", i, err)
@@ -209,6 +203,48 @@ func (c *ClaimLeaf) Build(i int, it *ClaimItem, defs TypeDefinitions, version ui
 		AttributesHash:     merkle.AttributesHash(c.AttributeWords),
 	}
 	return nil
+}
+
+// EncodeAttributes checks and encodes a reward's attribute values as text,
+// as a claim sends them (D-184, D-185): exactly one entry per attribute
+// field of rt, in rt's field order; "" for an optional field with no value
+// (nil in the result), never for a required one; every other entry in its
+// kind's one text form (EncodeAttribute). A reward type with no fields
+// takes no entries. Errors are plain: the caller wraps them.
+func EncodeAttributes(rt RewardType, values []string) ([]*merkle.Word, error) {
+	if len(values) != len(rt.AttributeFields) {
+		return nil, ErrInvalidAttributes.Wrapf("%d attributes, reward type %q has %d attribute fields: one entry per field, \"\" for an optional field with no value",
+			len(values), rt.Id, len(rt.AttributeFields))
+	}
+	words := make([]*merkle.Word, len(values))
+	for j, f := range rt.AttributeFields {
+		v := values[j]
+		if v == "" {
+			if !f.Optional {
+				return nil, ErrInvalidAttributes.Wrapf("attribute %q is required and has no value", f.Name)
+			}
+			continue
+		}
+		w, err := EncodeAttribute(f.Kind, v)
+		if err != nil {
+			return nil, ErrInvalidAttributes.Wrapf("attribute %q: %s", f.Name, err)
+		}
+		words[j] = &w
+	}
+	return words, nil
+}
+
+// AttributeMap returns a reward's attribute values by field name, as text,
+// leaving out an optional field with no value: what a network's claim check
+// sees (ClaimReward.Attributes). values must have passed EncodeAttributes.
+func AttributeMap(rt RewardType, values []string) map[string]string {
+	m := make(map[string]string, len(values))
+	for j, f := range rt.AttributeFields {
+		if j < len(values) && values[j] != "" {
+			m[f.Name] = values[j]
+		}
+	}
+	return m
 }
 
 // EncodeAttribute encodes an attribute value as its leaf word (Tree format

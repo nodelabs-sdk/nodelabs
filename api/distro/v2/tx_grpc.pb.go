@@ -70,14 +70,14 @@ type MsgClient interface {
 	// Signer must be the owner.
 	RevokeAccess(ctx context.Context, in *MsgRevokeAccess, opts ...grpc.CallOption) (*MsgRevokeAccessResponse, error)
 	// AddTrustedMembers adds accounts to the trusted group (D-154). Signer is
-	// the module authority or holds trusted.add, which is unscoped. Adding one
-	// that already is a member fails, and there is no upper limit. Applies at
-	// the next tally. Pays a normal fee.
+	// the module authority or holds trusted.operators.add, which is unscoped.
+	// Adding one that already is a member fails, and there is no upper limit.
+	// Applies at the next tally. Pays a normal fee.
 	AddTrustedMembers(ctx context.Context, in *MsgAddTrustedMembers, opts ...grpc.CallOption) (*MsgAddTrustedMembersResponse, error)
 	// RemoveTrustedMembers removes accounts from the trusted group (D-154).
-	// Signer is the module authority or holds trusted.remove, which is
-	// unscoped. Removing one that is not a member fails. Applies at the next
-	// tally. Pays a normal fee.
+	// Signer is the module authority or holds trusted.operators.remove, which
+	// is unscoped. Removing one that is not a member fails. Applies at the
+	// next tally. Pays a normal fee.
 	RemoveTrustedMembers(ctx context.Context, in *MsgRemoveTrustedMembers, opts ...grpc.CallOption) (*MsgRemoveTrustedMembersResponse, error)
 	// RegisterAlgorithmVersion records an algorithm version: a number above
 	// every registered one and an effective date on or after the date of the
@@ -479,14 +479,14 @@ type MsgServer interface {
 	// Signer must be the owner.
 	RevokeAccess(context.Context, *MsgRevokeAccess) (*MsgRevokeAccessResponse, error)
 	// AddTrustedMembers adds accounts to the trusted group (D-154). Signer is
-	// the module authority or holds trusted.add, which is unscoped. Adding one
-	// that already is a member fails, and there is no upper limit. Applies at
-	// the next tally. Pays a normal fee.
+	// the module authority or holds trusted.operators.add, which is unscoped.
+	// Adding one that already is a member fails, and there is no upper limit.
+	// Applies at the next tally. Pays a normal fee.
 	AddTrustedMembers(context.Context, *MsgAddTrustedMembers) (*MsgAddTrustedMembersResponse, error)
 	// RemoveTrustedMembers removes accounts from the trusted group (D-154).
-	// Signer is the module authority or holds trusted.remove, which is
-	// unscoped. Removing one that is not a member fails. Applies at the next
-	// tally. Pays a normal fee.
+	// Signer is the module authority or holds trusted.operators.remove, which
+	// is unscoped. Removing one that is not a member fails. Applies at the
+	// next tally. Pays a normal fee.
 	RemoveTrustedMembers(context.Context, *MsgRemoveTrustedMembers) (*MsgRemoveTrustedMembersResponse, error)
 	// RegisterAlgorithmVersion records an algorithm version: a number above
 	// every registered one and an effective date on or after the date of the

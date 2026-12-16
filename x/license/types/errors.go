@@ -2,6 +2,10 @@ package types
 
 import "cosmossdk.io/errors"
 
+// Codes 1121 to 1128, 1130 and 1131 belonged to vote settings and license
+// holds, which left the module. They are retired and never reused, so an old
+// error code is never read with a new meaning.
+
 var (
 	ErrInvalidSigner        = errors.Register(ModuleName, 1100, "expected gov account as only signer for proposal message")
 	ErrLicenseTypeNotFound  = errors.Register(ModuleName, 1101, "license type not found")
@@ -18,15 +22,5 @@ var (
 	ErrEmptyLicenseIDs      = errors.Register(ModuleName, 1118, "license ids cannot be empty")
 	ErrDuplicateLicenseID   = errors.Register(ModuleName, 1119, "duplicate license id")
 	ErrLicenseNotActive     = errors.Register(ModuleName, 1120, "license is not active")
-	ErrInvalidVoteSettings  = errors.Register(ModuleName, 1121, "invalid vote settings")
-	ErrVoteWeightOutOfRange = errors.Register(ModuleName, 1122, "vote weight out of range")
-	ErrHoldNotFound         = errors.Register(ModuleName, 1123, "license hold not found")
-	ErrHoldAlreadyReleased  = errors.Register(ModuleName, 1124, "license hold already released")
-	ErrInvalidHoldDate      = errors.Register(ModuleName, 1125, "invalid hold date")
-	ErrHoldCountMismatch    = errors.Register(ModuleName, 1126, "license hold count does not match the expected count")
-	ErrInvalidReleaseHeight = errors.Register(ModuleName, 1127, "invalid block height for a hold release")
-	ErrLicenseAlreadyHeld   = errors.Register(ModuleName, 1128, "license is already held")
 	ErrModuleAccountAddress = errors.Register(ModuleName, 1129, "address is a module account's address")
-	ErrInvalidHoldDays      = errors.Register(ModuleName, 1130, "invalid hold_days")
-	ErrHoldNotReleasable    = errors.Register(ModuleName, 1131, "license hold cannot be released before its hold date")
 )

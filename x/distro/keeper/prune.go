@@ -148,8 +148,8 @@ func (k Keeper) prune(ctx context.Context, states []types.DistributionTypeState)
 //
 // Why nothing reads a pruned chunk: only a CLOSED date is queued, and a
 // CLOSED date never changes status again (Technical reference 6.2: it is
-// never stale, so never reset). A claim on it fails on its status
-// (ErrDistributionClosed) before any chunk is read; a reset needs STALE;
+// never stale, so never reset). A claim on it reports every item already
+// paid without reading a chunk; a reset needs STALE;
 // ClaimStatus answers every index of a CLOSED date as claimed without
 // reading chunks; genesis exports the chunks left and accepts any subset
 // of a CLOSED date's chunks, each fully set below R; and the invariants

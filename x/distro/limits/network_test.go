@@ -14,10 +14,10 @@ import (
 // tscTypes is the network and staking types tscRules covers, from
 // 2026-11-14 (day 20,406), with their reward types under algorithm version 1.
 func tscTypes() types.Definitions {
-	none := types.ClaimRule{Kind: types.ClaimRuleKind_CLAIM_RULE_KIND_NONE}
-	rt := func(id string) types.RewardType { return types.RewardType{Id: id, ClaimRule: none} }
+	rt := func(id string) types.RewardType { return types.RewardType{Id: id} }
 	cfg := types.DefaultConfig()
 	cfg.RewardDenom = "atsc"
+	cfg.Voting.Groups.License.Weights = []types.LicenseWeight{{LicenseType: "nano", Weight: math.LegacyOneDec()}}
 	return types.Definitions{
 		Config: cfg,
 		DistributionTypes: []types.DistributionType{
@@ -150,10 +150,13 @@ func TestCheckNetwork(t *testing.T) {
 			return ts
 		}, `distribution type "staking" on 2027-07-01: reward-type limit "extended" names "staking.extended.delegator", which algorithm version 2 does not give it`},
 		"an invalid genesis": {func(ts types.Definitions, _ *limits.Rules, gs *types.GenesisState) types.Definitions {
-			gs.Params.Voting.Groups.License.Enabled = false
-			gs.Params.Voting.Groups.Validator.Enabled = false
+			gs.Params.Voting.Agents.MaxPerOperator = 0
 			return ts
-		}, "genesis: no voter group is enabled"},
+		}, "genesis: voting.agents.max_per_operator"},
+		"a config with the license group on and no weights": {func(ts types.Definitions, _ *limits.Rules, _ *types.GenesisState) types.Definitions {
+			ts.Config.Voting.Groups.License.Weights = nil
+			return ts
+		}, "voting.groups.license.weights"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ts, r, gs := tscTypes(), tscRules(), tscGenesis()

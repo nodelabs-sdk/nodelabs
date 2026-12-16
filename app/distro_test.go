@@ -438,7 +438,7 @@ func TestDistroNetworkCheck(t *testing.T) {
 // here with the reason in the commit.
 func TestDistroAlgorithmVersionFingerprints(t *testing.T) {
 	pinned := map[uint32]string{
-		1: "ebe9bbb74ace505b134ac506fbbb99401f3db0d9288a6ec94ba4766c021cb333",
+		1: "352732786aea3ae353ac04ca74b9df8eea3bf5fbff2beca15270a9d043d49b80",
 	}
 	vs := DistroAlgorithmVersions()
 	require.Len(t, vs, len(pinned), "every version defined is pinned")
@@ -449,7 +449,7 @@ func TestDistroAlgorithmVersionFingerprints(t *testing.T) {
 }
 
 // The trusted-members messages pay a normal fee, whoever signs them: the
-// module authority or a holder of trusted.add or trusted.remove.
+// module authority or a holder of trusted.operators.add or trusted.operators.remove.
 func TestDistroTrustedMembersMessagesPayAFee(t *testing.T) {
 	app := newTestApp(t)
 	require.False(t, app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgAddTrustedMembers{})))

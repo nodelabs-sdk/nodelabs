@@ -95,6 +95,7 @@ func newAppFixtureWith(t *testing.T, distroGenesis *distrotypes.GenesisState) *a
 	} else {
 		useDistroStartDate(t, testDistroStartDate)
 	}
+	useTestLicenseWeights(t)
 
 	app := NewApp(log.NewNopLogger(), dbm.NewMemDB(), nil, true,
 		simtestutil.AppOptionsMap{"home": t.TempDir()}, baseapp.SetChainID(testChainID))
@@ -147,7 +148,7 @@ func newAppFixtureWith(t *testing.T, distroGenesis *distrotypes.GenesisState) *a
 	// Seed the licensing and the key directly in committed state. The paid
 	// msgs that would normally do this are not what these tests are about.
 	ctx := f.uncachedCtx()
-	const licenseType = "nodelabs.node.trust"
+	const licenseType = testLicenseType
 	licensetest.SeedActiveLicenses(t, app.LicenseKeeper, ctx, f.operator.addr.String(), licenseType, 10)
 	require.NoError(t, app.NetworkKeeper.NodeTypes.Set(ctx, f.nodeType, networktypes.NodeType{Id: f.nodeType, LicenseTypeId: licenseType}))
 	require.NoError(t, app.NetworkKeeper.NodeTypeByLicenseType.Set(ctx, licenseType, f.nodeType))

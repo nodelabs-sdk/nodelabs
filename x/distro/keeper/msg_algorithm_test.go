@@ -52,10 +52,6 @@ func configuredWith(t *testing.T, f *keepertest.Fixture) *keepertest.Fixture {
 	return f
 }
 
-func noneRule() types.ClaimRule {
-	return types.ClaimRule{Kind: types.ClaimRuleKind_CLAIM_RULE_KIND_NONE}
-}
-
 func TestRegisterAlgorithmVersion(t *testing.T) {
 	f := configured(t)
 	ms := newMsgServer(f)
@@ -208,7 +204,7 @@ func TestUpdateAndRemoveAlgorithmVersion(t *testing.T) {
 // so an update cannot move it past one and the only version cannot be
 // removed while types exist.
 func TestAlgorithmVersionKeepsTypesCovered(t *testing.T) {
-	f := keepertest.NewFixtureWithTypes(t, keepertest.Type{DistributionType: types.DistributionType{Id: "network", StartDay: day(t, "2026-12-01")}, RewardTypes: []types.RewardType{{Id: "network.node", ClaimRule: noneRule()}}})
+	f := keepertest.NewFixtureWithTypes(t, keepertest.Type{DistributionType: types.DistributionType{Id: "network", StartDay: day(t, "2026-12-01")}, RewardTypes: []types.RewardType{{Id: "network.node"}}})
 	f.Rules.BaseDecimals = 18
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()

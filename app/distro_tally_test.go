@@ -19,19 +19,33 @@ import (
 	distrokeeper "github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 	licensetest "github.com/nodelabs-sdk/nodelabs/x/license/testutil/keeper"
-	licensetypes "github.com/nodelabs-sdk/nodelabs/x/license/types"
 	networkkeeper "github.com/nodelabs-sdk/nodelabs/x/network/keeper"
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
 
-// licenseWeights gives each Trust license a vote weight of 1, through the
-// License Module's own setter, which rebuilds every holder's weight.
-func (f *appFixture) licenseWeights(t *testing.T) {
+// testLicenseType is the license type the app tests seed and weigh.
+const testLicenseType = "nodelabs.node.trust"
+
+// useDistroGroups changes the voter groups of the apps the test builds
+// after it: they are code (D-178), so a test sets them before NewApp.
+func useDistroGroups(t *testing.T, change func(*distrotypes.VoterGroups)) {
 	t.Helper()
-	require.NoError(t, f.app.LicenseKeeper.SetVoteSettings(f.uncachedCtx(), licensetypes.VoteSettings{
-		Weights: []licensetypes.LicenseTypeVoteWeight{{LicenseTypeId: "nodelabs.node.trust", Weight: 1}},
-	}))
-	f.nextBlock(t)
+	prev := distroConfig
+	t.Cleanup(func() { distroConfig = prev })
+	distroConfig = func() distrotypes.Config {
+		c := prev()
+		change(&c.Voting.Groups)
+		return c
+	}
+}
+
+// useTestLicenseWeights weighs each testLicenseType license at 1, in place
+// of the app's own weights, for the apps the test builds after it (D-176).
+func useTestLicenseWeights(t *testing.T) {
+	t.Helper()
+	useDistroGroups(t, func(g *distrotypes.VoterGroups) {
+		g.License.Weights = []distrotypes.LicenseWeight{{LicenseType: testLicenseType, Weight: math.LegacyOneDec()}}
+	})
 }
 
 // powerTokens is the bonded tokens worth power units of consensus power.
@@ -137,8 +151,13 @@ func TestDistroTally(t *testing.T) {
 	if !inOwnProcess(t) {
 		return
 	}
+	// Trusted members must all vote; the stakeholder group is on so the
+	// second step can compare it with governance's tally.
+	useDistroGroups(t, func(g *distrotypes.VoterGroups) {
+		g.Trusted = distrotypes.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+		g.Stakeholder = distrotypes.VoterGroup{Enabled: true, Threshold: distrotypes.DefaultValidatorThreshold}
+	})
 	f := newVotingAppFixture(t)
-	f.licenseWeights(t)
 	s := &tallyState{}
 	steps := []struct {
 		name string
@@ -189,9 +208,6 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 	_, err := distrokeeper.NewMsgServerImpl(f.app.DistroKeeper).AddTrustedMembers(ctx,
 		&distrotypes.MsgAddTrustedMembers{Signer: f.app.DistroKeeper.GetAuthority(), Members: members})
 	require.NoError(t, err)
-	f.setDistroParams(t, func(p *distrotypes.Params) {
-		p.Voting.Groups.Trusted = distrotypes.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
-	})
 
 	// Blue cannot authorize another operator's node, nor activate one of
 	// its own without a license.
@@ -224,17 +240,24 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 	totalPower, err := f.app.StakingKeeper.GetLastTotalPower(f.queryCtx())
 	require.NoError(t, err)
 	require.Equal(t, totalPower.String(), rec.EligibleValidatorPower.String())
-	licenseTotal, err := f.app.LicenseKeeper.GetTotalCappedVoteWeight(f.queryCtx())
-	require.NoError(t, err)
-	require.Equal(t, licenseTotal, rec.EligibleLicenseWeight.Uint64())
+	// Every license is a testLicenseType license weighing 1, uncapped: the
+	// eligible weight is their count.
+	var licenses uint64
+	require.NoError(t, f.app.LicenseKeeper.IterateActiveCounts(f.queryCtx(), func(_, licenseType string, n uint64) bool {
+		if licenseType == testLicenseType {
+			licenses += n
+		}
+		return false
+	}))
+	require.Equal(t, math.LegacyNewDec(int64(licenses)).String(), rec.EligibleLicenseWeight.String())
 	rt := f.rootTally(t, voteDate, root)
 	require.Equal(t, uint64(4), rt.TrustedVotes)
 	require.Equal(t, "92", rt.ValidatorPower.String())
-	require.Equal(t, "40", rt.LicenseWeight.String())
+	require.Equal(t, "40.000000000000000000", rt.LicenseWeight.String())
 
 	// Blue is licensed, activates a node and authorizes it, and votes.
 	ctx = f.uncachedCtx()
-	licensetest.SeedActiveLicenses(t, f.app.LicenseKeeper, ctx, blue.addr.String(), "nodelabs.node.trust", 1)
+	licensetest.SeedActiveLicenses(t, f.app.LicenseKeeper, ctx, blue.addr.String(), testLicenseType, 1)
 	f.nextBlock(t)
 	agent := f.activate(t, keyTypes[0], key, blue)
 	res = f.paid(t, blue, &distrotypes.MsgAuthorizeVotingAgent{Operator: blue.addr.String(), Agent: agent.addr.String()})
@@ -249,7 +272,7 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 	rt = f.rootTally(t, voteDate, root)
 	require.Equal(t, uint64(5), rt.TrustedVotes)
 	require.Equal(t, "98", rt.ValidatorPower.String())
-	require.Equal(t, "41", rt.LicenseWeight.String())
+	require.Equal(t, "41.000000000000000000", rt.LicenseWeight.String())
 	r, err := f.app.DistroKeeper.DistributionRounds.Get(f.queryCtx(), collections.Join3("network", d.Day, d.Round))
 	require.NoError(t, err)
 	require.Equal(t, root, r.ApprovedRoot)
@@ -264,10 +287,6 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 // delegation counted. One validator is slashed so shares and tokens differ.
 func testStakeholdersMatchGovernance(t *testing.T, f *appFixture, s *tallyState) {
 	const date = "2026-01-06"
-	f.setDistroParams(t, func(p *distrotypes.Params) {
-		p.Voting.Groups.Trusted = distrotypes.VoterGroup{}
-		p.Voting.Groups.Stakeholder = distrotypes.VoterGroup{Enabled: true, Threshold: distrotypes.DefaultValidatorThreshold}
-	})
 	v1, v2, v3 := s.validators[0], s.validators[1], s.validators[2]
 	dee := f.newVoter(t, keyTypes[0], 1)
 	eve := f.newVoter(t, keyTypes[1], 1)

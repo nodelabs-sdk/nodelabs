@@ -14,11 +14,15 @@ const (
 	QuerierRoute = ModuleName
 )
 
-// Actions (D-39). The first nine are scoped to a distribution type; the
-// last four are granted module-wide. trusted.add and trusted.remove let a
-// grantee change the trusted voter group, as the module authority can. A pause covers a type from a date
-// onward, so one pair of actions pauses and resumes (D-127). There are no
-// operator power caps, so no cap actions (D-124).
+// Actions (D-39, D-183). The first nine are scoped to a distribution type;
+// the last four are granted module-wide. trusted.operators.add and
+// trusted.operators.remove let a grantee change the trusted voter group
+// (D-154). A pause covers a type from a date onward, so one pair of actions
+// pauses and resumes (D-127). There are no operator power caps, so no cap
+// actions (D-124). An action name is one or more categories and then the
+// action, separated by dots (D-183); each first part is one of
+// ModuleActionCategories. A network adds its own actions (NetworkAction,
+// D-182), which join this vocabulary in the keeper's access spec.
 const (
 	ActionDistributionPause           = "distribution.pause"
 	ActionDistributionResume          = "distribution.resume"
@@ -32,8 +36,8 @@ const (
 
 	ActionWalletHold    = "wallet.hold"
 	ActionWalletRelease = "wallet.release"
-	ActionTrustedAdd    = "trusted.add"
-	ActionTrustedRemove = "trusted.remove"
+	ActionTrustedAdd    = "trusted.operators.add"
+	ActionTrustedRemove = "trusted.operators.remove"
 )
 
 // ScopedActions are scoped to a distribution type.
@@ -47,30 +51,43 @@ var ScopedActions = []string{
 // UnscopedActions are granted module-wide (empty scope).
 var UnscopedActions = []string{ActionWalletHold, ActionWalletRelease, ActionTrustedAdd, ActionTrustedRemove}
 
-// ValidActions is the full vocabulary: 13 actions.
+// ValidActions is the module's own vocabulary: 13 actions. A network's own
+// actions are added to it in the keeper's spec (TypeDefinitions.SpecFor).
 var ValidActions = append(append([]string{}, ScopedActions...), UnscopedActions...)
 
-// Spec returns the module's access configuration. scopeExists resolves a
-// distribution type id; the keeper supplies it.
+// Spec returns the module's access configuration with its own actions
+// only. scopeExists resolves a distribution type id.
 //
 // The spec gets its own copies of the action lists. The keeper holds the spec
 // for the life of the process, so sharing the exported slices would let any
 // code that writes to them change which actions exist.
 func Spec(scopeExists accesstypes.ScopeExistsFn) accesstypes.Spec {
-	return accesstypes.Spec{
-		Actions:     append([]string(nil), ValidActions...),
-		ScopeExists: scopeExists,
-		Unscoped:    append([]string(nil), UnscopedActions...),
-	}
+	return TypeDefinitions{}.SpecFor(scopeExists)
 }
 
-// Store prefixes. Each collection the Technical reference lists has the
+// SpecFor returns the access configuration for td: the module's own actions
+// and the network's (D-182), the network's unscoped ones granted
+// module-wide. scopeExists resolves a distribution type id; the keeper
+// supplies it.
+func (td TypeDefinitions) SpecFor(scopeExists accesstypes.ScopeExistsFn) accesstypes.Spec {
+	actions, unscoped := td.ActionSpecLists()
+	return accesstypes.Spec{Actions: actions, ScopeExists: scopeExists, Unscoped: unscoped}
+}
+
+// Store prefixes. Every prefix this module uses is below 128: prefixes from
+// 128 up are left to a network's own collections in the same store, so
+// anything a network's version of the module adds cannot clash with them
+// (Technical reference 2). The module never walks the whole store, except
+// ReplaceEarlierModule, which deletes every key of the module it replaces.
+// Each collection the Technical reference lists has the
 // prefix of its place in the reference's list, starting at 1. Prefix 0 is
 // never used: the module this replaces on TSC kept its parameters there, so
 // an entry left behind by mistake is never read as new state. A collection
 // a later stage adds takes the number reserved for it here. Collections the
 // reference does not list are numbered after its list: the emission
-// settings, which this plan keeps (P-2), and the module totals. Never reuse a number once released.
+// settings, which this plan keeps (P-2), and the module totals. Never reuse
+// a number once released. TestModulePrefixesBelowNetworkRange checks that
+// every collection's prefix is below FirstNetworkPrefix.
 var (
 	// Module-wide values (Technical reference 2.1).
 	ParamsPrefix         = collections.NewPrefix(1)
@@ -133,6 +150,10 @@ var (
 	// this layout has never used.
 	ClosedDaysToPrunePrefix = collections.NewPrefix(33)
 )
+
+// FirstNetworkPrefix is the first store prefix left to a network's own
+// collections. The module's own prefixes are all below it.
+const FirstNetworkPrefix = 128
 
 // Short aliases for generated enum constants.
 const (

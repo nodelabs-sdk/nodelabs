@@ -216,7 +216,7 @@ func scenarioUntilReview(t *testing.T) (*tallyFixture, string, string) {
 	require.Equal(t, types.ChallengeUnderReview, got.Challenge.Challenge.Status)
 	require.Len(t, got.Challenge.Challenge.Evidence, 2)
 	require.Equal(t, uint64(2), got.Challenge.Support.Supporters)
-	require.Equal(t, math.NewInt(650), got.Challenge.Support.LicenseWeight)
+	require.Equal(t, math.LegacyNewDec(650), got.Challenge.Support.LicenseWeight)
 	// Nov 15 is approved by hand, without an approving tally, so only the
 	// challenge invariant is run on this chain.
 	require.NoError(t, tf.Keeper.CheckChallenges(tf.Ctx))
@@ -584,16 +584,16 @@ func TestSupportChallenge(t *testing.T) {
 	cf.License.Set(holder, 99)
 	require.NoError(t, support(ctx, val))
 
-	p, err := cf.Keeper.GetParams(cf.Ctx)
-	require.NoError(t, err)
-	p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
-	p.Voting.Groups.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
-	require.NoError(t, cf.Keeper.Params.Set(cf.Ctx, p))
+	cf.SetVoterGroups(func(g *types.VoterGroups) {
+		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+		g.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+	})
+	cf.ms = newMsgServer(cf.Fixture)
 	require.NoError(t, support(ctx, delegator))
 	require.NoError(t, support(ctx, trusted))
 	ev := eventsOf(ctx, types.EventTypeChallengeSupported)
 	require.Len(t, ev, 4)
-	require.Equal(t, "40", attr(t, ev[0], types.AttributeKeyLicenseWeight))
+	require.Equal(t, "40.000000000000000000", attr(t, ev[0], types.AttributeKeyLicenseWeight))
 
 	res, err := queryServer(cf.Fixture).ChallengeSupports(cf.Ctx, &types.QueryChallengeSupportsRequest{ChallengeId: id})
 	require.NoError(t, err)
@@ -601,7 +601,7 @@ func TestSupportChallenge(t *testing.T) {
 	for _, s := range res.Supports {
 		by[s.Supporter] = s
 	}
-	require.Equal(t, uint64(40), by[holder].LicenseWeight, "weight at the block it supported in")
+	require.Equal(t, math.LegacyNewDec(40), by[holder].LicenseWeight, "weight at the block it supported in")
 	require.Equal(t, int64(7), by[val].ValidatorPower)
 	require.Equal(t, math.NewInt(300), by[delegator].Stake)
 	require.True(t, by[trusted].Trusted)
@@ -615,7 +615,7 @@ func TestSupportChallenge(t *testing.T) {
 	require.NoError(t, err)
 	tot := got.Challenge.Support
 	require.Equal(t, uint64(4), tot.Supporters)
-	require.Equal(t, math.NewInt(40), tot.LicenseWeight)
+	require.Equal(t, math.LegacyNewDec(40), tot.LicenseWeight)
 	require.Equal(t, math.NewInt(7), tot.ValidatorPower)
 	require.Equal(t, math.NewInt(300), tot.Stake)
 	require.Equal(t, uint64(1), tot.Trusted)
@@ -1036,7 +1036,7 @@ func TestGenesisChallengeValidation(t *testing.T) {
 		"upheld with slash":      func(gs *types.GenesisState) { byStatus(gs, types.ChallengeUpheld).SlashFraction = dec("0.1") },
 		"support of nothing":     func(gs *types.GenesisState) { gs.ChallengeSupports[0].ChallengeId = 9 },
 		"support twice":          func(gs *types.GenesisState) { gs.ChallengeSupports[1] = gs.ChallengeSupports[0] },
-		"support with no weight": func(gs *types.GenesisState) { gs.ChallengeSupports[0].LicenseWeight = 0 },
+		"support with no weight": func(gs *types.GenesisState) { gs.ChallengeSupports[0].LicenseWeight = math.LegacyZeroDec() },
 		"bad evidence link":      func(gs *types.GenesisState) { gs.Challenges[0].Evidence[0].EvidenceUri = "http://x" },
 	}
 	for name, edit := range cases {
@@ -1066,6 +1066,6 @@ func TestChallengeInvariants(t *testing.T) {
 
 	cf = challengesInEveryState(t)
 	require.NoError(t, cf.Keeper.ChallengeSupports.Set(cf.Ctx, collections.Join(uint64(42), cf.challenger),
-		types.ChallengeSupport{ChallengeId: 42, Supporter: cf.challenger, LicenseWeight: 1, Stake: math.ZeroInt()}))
+		types.ChallengeSupport{ChallengeId: 42, Supporter: cf.challenger, LicenseWeight: math.LegacyOneDec(), Stake: math.ZeroInt()}))
 	require.ErrorContains(t, cf.Keeper.CheckChallenges(cf.Ctx), "no such challenge")
 }

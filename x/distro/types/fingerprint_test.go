@@ -14,7 +14,7 @@ import (
 // TestAlgorithmVersionFingerprint: the fingerprint is stable, ignores the
 // order of the lists and the descriptions, and changes with the version
 // number and with any reward type, field name, field kind, field order or
-// claim rule (FB-6).
+// whether a field is optional (FB-6, D-185).
 func TestAlgorithmVersionFingerprint(t *testing.T) {
 	base := func() types.AlgorithmVersionDefinition { return codedVersions()[0] }
 	fp := types.AlgorithmVersionFingerprint(base())
@@ -51,7 +51,6 @@ func TestAlgorithmVersionFingerprint(t *testing.T) {
 		"version number": func(d *types.AlgorithmVersionDefinition) { d.Version = 9 },
 		"a field's name": func(d *types.AlgorithmVersionDefinition) {
 			node(d).AttributeFields[0].Name = "from"
-			node(d).ClaimRule.DateField = "from"
 		},
 		"a field's kind": func(d *types.AlgorithmVersionDefinition) {
 			node(d).AttributeFields = append(node(d).AttributeFields, types.AttributeField{Name: "n", Kind: uint})
@@ -68,19 +67,11 @@ func TestAlgorithmVersionFingerprint(t *testing.T) {
 			node(&d2).AttributeFields = []types.AttributeField{{Name: "since", Kind: date}, {Name: "n", Kind: uint}}
 			require.NotEqual(t, types.AlgorithmVersionFingerprint(d2), types.AlgorithmVersionFingerprint(*d))
 		},
-		"the claim rule's kind": func(d *types.AlgorithmVersionDefinition) { node(d).ClaimRule = noneRule() },
-		"the claim rule's license type": func(d *types.AlgorithmVersionDefinition) {
-			node(d).ClaimRule.LicenseType = "nodelabs.other"
-		},
-		"the claim rule's date field": func(d *types.AlgorithmVersionDefinition) {
-			node(d).AttributeFields = append(node(d).AttributeFields, types.AttributeField{Name: "until", Kind: date})
-			d2 := base()
-			node(&d2).AttributeFields = append(node(&d2).AttributeFields, types.AttributeField{Name: "until", Kind: date})
-			node(d).ClaimRule.DateField = "until"
-			require.NotEqual(t, types.AlgorithmVersionFingerprint(d2), types.AlgorithmVersionFingerprint(*d))
+		"a field made optional": func(d *types.AlgorithmVersionDefinition) {
+			node(d).AttributeFields[0].Optional = true
 		},
 		"a reward type added": func(d *types.AlgorithmVersionDefinition) {
-			d.DistributionTypes[0].RewardTypes = append(d.DistributionTypes[0].RewardTypes, types.RewardType{Id: "staking.extra", ClaimRule: noneRule()})
+			d.DistributionTypes[0].RewardTypes = append(d.DistributionTypes[0].RewardTypes, types.RewardType{Id: "staking.extra"})
 		},
 		"a reward type left out": func(d *types.AlgorithmVersionDefinition) {
 			d.DistributionTypes[0].RewardTypes = d.DistributionTypes[0].RewardTypes[:1]
@@ -93,12 +84,12 @@ func TestAlgorithmVersionFingerprint(t *testing.T) {
 		},
 		// Lengths are prefixed, so moving bytes between neighbouring strings
 		// changes the encoding: "ab" + "c" is not "a" + "bc".
-		"bytes moved between a field name and a license type": func(d *types.AlgorithmVersionDefinition) {
-			node(d).ClaimRule.LicenseType = "nodelabs.nod"
+		"bytes moved between a reward type id and a field name": func(d *types.AlgorithmVersionDefinition) {
+			node(d).Id = "network.nod"
+			node(d).AttributeFields[0].Name = "esince"
 			d2 := base()
-			node(&d2).ClaimRule.LicenseType = "nodelabs.nod"
-			node(&d2).AttributeFields[0].Name = "sincee"
-			node(&d2).ClaimRule.DateField = "sincee"
+			node(&d2).Id = "network.node"
+			node(&d2).AttributeFields[0].Name = "since"
 			require.NotEqual(t, types.AlgorithmVersionFingerprint(d2), types.AlgorithmVersionFingerprint(*d))
 		},
 	}
@@ -115,9 +106,11 @@ func TestAlgorithmVersionFingerprint(t *testing.T) {
 func TestAlgorithmVersionFingerprintEncoding(t *testing.T) {
 	def := types.AlgorithmVersionDefinition{Version: 3, DistributionTypes: []types.VersionRewardTypes{
 		{DistributionType: "net", RewardTypes: []types.RewardType{
-			{Id: "net.b", Description: "ignored", ClaimRule: noneRule()},
-			{Id: "net.a", AttributeFields: []types.AttributeField{{Name: "d", Kind: types.AttributeKind_ATTRIBUTE_KIND_DATE}},
-				ClaimRule: types.ClaimRule{Kind: types.ClaimRuleKind_CLAIM_RULE_KIND_LICENSE_HOLD, LicenseType: "lt", DateField: "d"}},
+			{Id: "net.b", Description: "ignored"},
+			{Id: "net.a", AttributeFields: []types.AttributeField{
+				{Name: "d", Kind: types.AttributeKind_ATTRIBUTE_KIND_DATE},
+				{Name: "n", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT, Optional: true},
+			}},
 		}},
 	}}
 	var b []byte
@@ -128,20 +121,24 @@ func TestAlgorithmVersionFingerprintEncoding(t *testing.T) {
 	str("net")
 	u32(2) // two reward types, in id order
 	str("net.a")
-	u32(1)
+	u32(2) // two fields, in declared order
 	str("d")
 	u32(1) // DATE
-	u32(2) // LICENSE_HOLD
-	str("lt")
-	str("d")
+	u32(0) // required
+	str("n")
+	u32(2) // UINT
+	u32(1) // optional
 	str("net.b")
 	u32(0)
-	u32(1) // NONE
-	str("")
-	str("")
 	want := sha256.Sum256(b)
+	// The sample in the README and the stage record.
+	require.Equal(t, fingerprintSample, hex.EncodeToString(b))
 	require.Equal(t, hex.EncodeToString(want[:]), hex.EncodeToString(func() []byte {
 		f := types.AlgorithmVersionFingerprint(def)
 		return f[:]
 	}()))
 }
+
+// fingerprintSample is the encoding TestAlgorithmVersionFingerprintEncoding
+// builds, as hex.
+const fingerprintSample = "0000000300000001000000036e657400000002000000056e65742e610000000200000001640000000100000000000000016e0000000200000001000000056e65742e6200000000"

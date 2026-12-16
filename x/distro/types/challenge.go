@@ -500,10 +500,10 @@ func validateSupport(s ChallengeSupport, c Challenge) error {
 	if err := ValidateAddress("supporter", s.Supporter); err != nil {
 		return err
 	}
-	if s.Stake.IsNil() || s.Stake.IsNegative() || s.ValidatorPower < 0 {
-		return fmt.Errorf("stake and validator_power must be at least 0")
+	if s.Stake.IsNil() || s.Stake.IsNegative() || s.ValidatorPower < 0 || (!s.LicenseWeight.IsNil() && s.LicenseWeight.IsNegative()) {
+		return fmt.Errorf("license_weight, stake and validator_power must be at least 0")
 	}
-	if s.LicenseWeight == 0 && s.ValidatorPower == 0 && s.Stake.IsZero() && !s.Trusted {
+	if (s.LicenseWeight.IsNil() || s.LicenseWeight.IsZero()) && s.ValidatorPower == 0 && s.Stake.IsZero() && !s.Trusted {
 		return fmt.Errorf("no weight: a supporter has weight in an enabled voter group")
 	}
 	if s.Height < 1 || s.Time.Before(c.FiledTime) {

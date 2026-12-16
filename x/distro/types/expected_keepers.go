@@ -16,37 +16,26 @@ import (
 // NetworkKeeper from stage 3 and LicenseKeeper and StakingKeeper from stage 4;
 // later stages take the others.
 
-// LicenseKeeper is what the tally reads from x/license (D-26, D-27). The
-// license vote weights and the per-holder cap are settings in x/license,
-// which also keeps the capped total; distro has no settings for them
-// (implementation plan section 3, a working decision until the design
-// answers Q-6). x/license's keeper has these methods as they are. With no
-// vote weights set in x/license both read zero, and the license group has no
-// eligible weight (P-6, D-7).
+// LicenseKeeper is what the tally reads from x/license (D-26, D-27, D-176,
+// D-177): current active license counts. The weights and the per-holder cap
+// are this module's coded configuration (Config.voting.groups.license); the
+// License Module keeps no vote settings and no totals. x/license's keeper
+// has these methods as they are. Holders are canonical bech32 account
+// addresses, the form every vote's operator has, so walking them decodes
+// nothing.
 type LicenseKeeper interface {
-	// CappedVoteWeightReader reads the license vote settings once and
-	// returns a function giving a holder's vote weight after the per-holder
-	// cap, one read each, from current state. The cap rule stays in
-	// x/license, with the capped total. A tally block calls it once, the
-	// first time it needs a license weight. holder is the canonical bech32
-	// account address, the form every vote's operator has.
-	CappedVoteWeightReader(ctx context.Context) (func(ctx context.Context, holder string) (uint64, error), error)
-	// GetTotalCappedVoteWeight returns the sum of every holder's capped
-	// weight: the license group's eligible total.
-	GetTotalCappedVoteWeight(ctx context.Context) (uint64, error)
-	// LicenseHoldKeeper is the claim rule's read.
-	LicenseHoldKeeper
-}
-
-// LicenseHoldKeeper is what claims read from x/license for the
-// LICENSE_HOLD claim rule (D-77, Q-34, Q-37), with x/license's own method.
-type LicenseHoldKeeper interface {
-	// HoldReleased reports whether the hold (holder, license type, hold day)
-	// exists and was released, and the height it was released at. A hold
-	// that does not exist reads as not released. holdDay is the Unix day
-	// number of the hold's date. Claims never compare the height with
-	// anything (plan section 7.1, L2): a released hold is released.
-	HoldReleased(ctx context.Context, holder sdk.AccAddress, licenseType string, holdDay uint32) (released bool, height int64, err error)
+	// CurrentCount returns holder's current number of active licenses of
+	// licenseType, in one read: 0 for none, and 0 for a license type that
+	// does not exist.
+	CurrentCount(ctx context.Context, holder, licenseType string) (uint64, error)
+	// IterateActiveCounts calls fn with every holder's current active count
+	// for each license type, counts of at least 1 only, in a fixed order
+	// with each holder's entries in one unbroken run, until fn returns true.
+	// The tally adds up the license group's eligible total from it (D-177).
+	IterateActiveCounts(ctx context.Context, fn func(holder, licenseType string, count uint64) (stop bool)) error
+	// HasLicenseType reports whether a license type exists. The start-up
+	// check logs a weight whose type does not.
+	HasLicenseType(ctx context.Context, id string) (bool, error)
 }
 
 // NetworkKeeper is what distro reads from x/network: a node's operator and

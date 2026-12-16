@@ -97,9 +97,9 @@ message ChallengeSupport {
   uint64 challenge_id = 1;
   // supporter is the supporting account.
   string supporter = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // license_weight is its license vote weight after x/license's per-holder
-  // cap, a whole number (P-23); 0 while the license group is disabled.
-  uint64 license_weight = 3;
+  // 3 held license_weight as a whole number. It is a decimal now (D-176),
+  // field 9.
+  reserved 3;
   // validator_power is the last power of the validator it operates; 0 while
   // the validator group is disabled.
   int64 validator_power = 4;
@@ -115,6 +115,10 @@ message ChallengeSupport {
   int64 height = 7;
   // time is when it was recorded.
   google.protobuf.Timestamp time = 8 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // license_weight is its license weight, worked out and capped as a tally
+  // works it out (D-26, D-27, D-176), a decimal; 0 while the license group
+  // is disabled.
+  string license_weight = 9 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
 // ChallengeSupportTotals sums a challenge's support records. It is worked
@@ -122,8 +126,8 @@ message ChallengeSupport {
 message ChallengeSupportTotals {
   // supporters is the number of support records.
   uint64 supporters = 1;
-  // license_weight is the sum of their license weights.
-  string license_weight = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // license_weight is the sum of their license weights, a decimal.
+  string license_weight = 2 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // validator_power is the sum of their validator power.
   string validator_power = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // stake is the sum of their stake.

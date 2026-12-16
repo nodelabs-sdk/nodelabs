@@ -29,6 +29,8 @@ message Config {
   PerformanceConfig performance = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // supply is the supply check at each claim (D-164).
   SupplyConfig supply = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // voting is the voter groups (D-176, D-178).
+  VotingConfig voting = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
 // ApprovalConfig is the voting-period tolerance and lockstep.
@@ -112,6 +114,93 @@ message SupplyConfig {
   string base = 2 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// VotingConfig is the voter groups (D-176, D-178). A change takes a software
+// upgrade, and applies from the next tally to every distribution not yet
+// approved (D-120).
+message VotingConfig {
+  // groups are the voter groups, their thresholds, and the license weights
+  // and cap.
+  VoterGroups groups = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// VoterGroups are the four voter groups. At least one is enabled, and at
+// least one enabled group's threshold is above 0.5 (D-121); each enabled
+// group's threshold is in (0.5, 1] and each disabled group's is 0 (D-156).
+// Config.Validate checks it, so a node does not start without it. Each
+// tally records the groups it used (TallyRecord.groups).
+message VoterGroups {
+  // license is license holders, by license weight (D-22, D-176).
+  LicenseVoterGroup license = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // validator is validators, by voting power, with every bonded validator in
+  // the eligible total (D-24).
+  VoterGroup validator = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // stakeholder is stakeholders, by their own bonded stake, tallied the way
+  // governance tallies a proposal (D-122, D-123).
+  VoterGroup stakeholder = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // trusted is the trusted members, kept in their own store (D-154). An
+  // enabled group with no members has no eligible weight and blocks
+  // approval (D-7).
+  VoterGroup trusted = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// VoterGroup is one voter group: the validator, stakeholder or trusted
+// group.
+message VoterGroup {
+  // enabled is whether a root must meet this group's threshold (D-22).
+  bool enabled = 1;
+  // threshold is the share of the group's eligible total a root needs, met
+  // at >= and compared exactly: a decimal in (0.5, 1] while the group is
+  // enabled, and 0 (or unset) while it is disabled (D-156). A tally never
+  // counts an enabled group with any other threshold as met (D-155).
+  string threshold = 2 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// LicenseVoterGroup is the license group (D-22, D-176): its threshold, each
+// license type's weight and the per-holder cap.
+message LicenseVoterGroup {
+  // enabled is whether a root must meet this group's threshold (D-22).
+  bool enabled = 1;
+  // threshold is as VoterGroup's.
+  string threshold = 2 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // weights are each license type's weight (D-176), each type listed once.
+  // A holder's license weight is the sum over these types of its current
+  // active count times the type's weight, then capped (D-26). At least one
+  // while the group is enabled. A license type the License Module does not
+  // have counts 0, and is logged at start.
+  repeated LicenseWeight weights = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // max_weight_per_holder is the most license weight one holder counts for;
+  // 0 for no cap (D-27). At least 0.
+  string max_weight_per_holder = 4 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// LicenseWeight is one license type's weight in the license group (D-176).
+message LicenseWeight {
+  // license_type is a license type in the License Module.
+  string license_type = 1;
+  // weight is its weight, a decimal above 0.
+  string weight = 2 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];

@@ -5,7 +5,6 @@ import "access/v1/access.proto";
 import "gogoproto/gogo.proto";
 import "license/v1/license.proto";
 import "license/v1/license_type.proto";
-import "license/v1/vote.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/license/types";
 
@@ -25,15 +24,13 @@ message GenesisState {
   // a license type in license_types above; because both live in this document,
   // that reference is checked during stateless validation.
   repeated access.v1.Grant grants = 5 [(gogoproto.nullable) = false];
-  // vote_settings are the license vote weights and the per-holder cap. Every
-  // weighted license type must be declared in license_types above. Each
-  // holder's vote weight and the capped total are derived from these and the
-  // active licenses, so they are rebuilt on import rather than exported.
-  VoteSettings vote_settings = 6 [(gogoproto.nullable) = false];
-  // license_holds are the holds placed when licenses were issued. Each count
-  // must equal the number of licenses above, active or revoked, carrying the
-  // hold's (holder, license type, hold day); every license with a hold day
-  // must have its hold here. The index of unreleased holds is derived from
-  // these and rebuilt on import.
-  repeated LicenseHold license_holds = 7 [(gogoproto.nullable) = false];
+  // 6 held vote_settings (license vote weights and the per-holder cap). Vote
+  // weights left the module: they are in the Distro Module's coded
+  // configuration.
+  reserved 6;
+  reserved "vote_settings";
+  // 7 held license_holds. License holds left the module: a network that needs
+  // holds keeps them in its own code.
+  reserved 7;
+  reserved "license_holds";
 }

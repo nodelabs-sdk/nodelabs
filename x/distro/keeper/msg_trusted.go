@@ -10,7 +10,7 @@ import (
 )
 
 // AddTrustedMembers adds members to the trusted voter group (D-154). Signer
-// holds trusted.add, or is the module authority (requireTrustedSigner); the
+// holds trusted.operators.add, or is the module authority (requireTrustedSigner); the
 // authority's direct route is this module's own decision, which the design
 // leaves open (Q-56).
 // Fails, adding none, if any is already a member. Not fee-exempt.
@@ -40,7 +40,7 @@ func (ms msgServer) AddTrustedMembers(ctx context.Context, msg *types.MsgAddTrus
 }
 
 // RemoveTrustedMembers removes members from the trusted voter group.
-// Signer is the module authority or holds trusted.remove
+// Signer is the module authority or holds trusted.operators.remove
 // (requireTrustedSigner). Fails, removing none, if any is not a member. Not
 // fee-exempt.
 func (ms msgServer) RemoveTrustedMembers(ctx context.Context, msg *types.MsgRemoveTrustedMembers) (*types.MsgRemoveTrustedMembersResponse, error) {
@@ -69,7 +69,7 @@ func (ms msgServer) RemoveTrustedMembers(ctx context.Context, msg *types.MsgRemo
 }
 
 // requireTrustedSigner passes the module authority (governance), or a
-// signer holding action (trusted.add or trusted.remove, unscoped), and
+// signer holding action (trusted.operators.add or trusted.operators.remove, unscoped), and
 // fails anyone else with ErrUnauthorized. Grants are read at the time of the
 // message, so a revoked grant stops working at once. The owner has no
 // bypass: it must grant itself the action like any other account.

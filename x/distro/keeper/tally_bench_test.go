@@ -32,12 +32,15 @@ const benchValidators = 150
 func benchTallyFixture(b *testing.B, voters, delegations int, both bool) *votingFixture {
 	b.Helper()
 	vf := newVotingFixture(b)
+	vf.SetVoterGroups(func(g *types.VoterGroups) {
+		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+		g.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.6")}
+	})
+	vf.ms = newMsgServer(vf.Fixture)
 	p, err := vf.Keeper.Params.Get(vf.Ctx)
 	if err != nil {
 		b.Fatal(err)
 	}
-	p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
-	p.Voting.Groups.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.6")}
 	p.Voting.Agents.MaxVotesPerRound = 1000
 	// The first benchValidators voters are the bonded validators.
 	vs := make([]voter, voters)

@@ -118,17 +118,22 @@ type Keeper struct {
 	// which deletes every key in it, collections or not.
 	storeService storetypes.KVStoreService
 
-	authority     string
-	config        types.Config
-	defs          types.TypeDefinitions
-	startup       *startupState
-	wiring        *wiring
-	limitRules    types.LimitRules
-	treeFormats   types.TreeFormats
-	networkKeeper types.NetworkKeeper
-	licenseKeeper types.LicenseKeeper
-	stakingKeeper types.StakingKeeper
-	bonds         types.BondKeepers
+	authority   string
+	config      types.Config
+	defs        types.TypeDefinitions
+	startup     *startupState
+	wiring      *wiring
+	limitRules  types.LimitRules
+	treeFormats types.TreeFormats
+	// claimCheck is the network's claim check (D-179), or nil for none.
+	claimCheck types.ClaimCheck
+	// licenseWeights is the license group's weights and cap in the form the
+	// tally adds them up in, built once from config.
+	licenseWeights types.LicenseWeights
+	networkKeeper  types.NetworkKeeper
+	licenseKeeper  types.LicenseKeeper
+	stakingKeeper  types.StakingKeeper
+	bonds          types.BondKeepers
 }
 
 // startupState is shared by every copy of the keeper: whether the start-up
@@ -166,13 +171,23 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 // NewKeeper panics otherwise. treeFormats is the network's SDK Tree Format
 // version for each date (D-173); it is required, and NewKeeper panics
 // without it, or if it has a Validate method (as types.TreeFormatSchedule
-// does) that refuses it. networkKeeper is x/network's
+// does) that refuses it. claimCheck is the network's own claim check
+// (D-179), or nil for none: it runs once for each valid reward of a claim
+// that is not already paid, on a copy of state that is thrown away, and can
+// only refuse. networkActions are the network's own actions (D-182), or
+// none: they join the module's vocabulary, scoped to a distribution type or
+// module-wide, and are granted, revoked, queried and checked like the
+// module's own (RequireAction, HasAction); NewKeeper panics with
+// ErrInvalidTypeConfig, naming the action, on one that is badly named,
+// repeats another action or starts with a category the module uses
+// (types.ValidateNetworkActions). networkKeeper is x/network's
 // keeper. It may be nil only on a chain with no voting: authorizing a voting
 // agent and voting fail without it, and a tally counts no vote.
 // licenseKeeper and stakingKeeper are what the tally reads weights from
 // (D-6). Either may be nil only on a chain that never tallies: without the
 // license keeper every license weight and the license group's eligible total
-// read zero, and without the staking keeper every validator and stake weight
+// read zero, and the start-up check of the license weights' types is
+// skipped; without the staking keeper every validator and stake weight
 // and those groups' eligible totals read zero, so an enabled group that
 // depends on it is never met (D-7). bonds are the bank and account keepers
 // challenge bonds need, both required (NewKeeper panics without them), and
@@ -182,6 +197,7 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string,
 	config types.Config, distTypes []types.DistributionType, versions []types.AlgorithmVersionDefinition,
 	limitRules types.LimitRules, treeFormats types.TreeFormats,
+	claimCheck types.ClaimCheck, networkActions []types.NetworkAction,
 	networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
 	bonds types.BondKeepers,
 ) Keeper {
@@ -214,6 +230,9 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 	if err != nil {
 		panic(err)
 	}
+	if defs, err = defs.WithNetworkActions(networkActions); err != nil {
+		panic(err)
+	}
 	if defs.Len() > 0 && limitRules == nil {
 		panic(types.ErrInvalidTypeConfig.Wrap("distribution types are defined but no limit rules are given"))
 	}
@@ -235,9 +254,10 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		Params:           collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
 		EmissionSettings: collections.NewItem(sb, types.EmissionSettingsPrefix, "emission_settings", codec.CollValue[types.EmissionSettings](cdc)),
 		ModuleTotals:     collections.NewItem(sb, types.ModuleTotalsPrefix, "module_totals", codec.CollValue[types.ModuleTotals](cdc)),
-		// Scoped actions name a distribution type defined in code.
+		// Scoped actions, the module's and the network's, name a
+		// distribution type defined in code.
 		Grants: accesskeeper.NewGrants(sb, types.GrantsPrefix, "grants", types.ModuleName,
-			types.Spec(func(_ context.Context, scope string) (bool, error) {
+			defs.SpecFor(func(_ context.Context, scope string) (bool, error) {
 				return defs.Has(scope), nil
 			})),
 		TrustedMembers: collections.NewKeySet(sb, types.TrustedMembersPrefix, "trusted_members", collections.StringKey),
@@ -283,18 +303,20 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key)),
 		WalletHolds: collections.NewMap(sb, types.WalletHoldsPrefix, "wallet_holds", sdk.AccAddressKey, codec.CollValue[types.WalletHold](cdc)),
 
-		storeService:  storeService,
-		authority:     authority,
-		config:        config,
-		defs:          defs,
-		startup:       &startupState{},
-		wiring:        &wiring{},
-		limitRules:    limitRules,
-		treeFormats:   treeFormats,
-		networkKeeper: networkKeeper,
-		licenseKeeper: licenseKeeper,
-		stakingKeeper: stakingKeeper,
-		bonds:         bonds,
+		storeService:   storeService,
+		authority:      authority,
+		config:         config,
+		defs:           defs,
+		startup:        &startupState{},
+		wiring:         &wiring{},
+		limitRules:     limitRules,
+		treeFormats:    treeFormats,
+		claimCheck:     claimCheck,
+		licenseWeights: types.NewLicenseWeights(config.Voting.Groups.License),
+		networkKeeper:  networkKeeper,
+		licenseKeeper:  licenseKeeper,
+		stakingKeeper:  stakingKeeper,
+		bonds:          bonds,
 	}
 	schema, err := sb.Build()
 	if err != nil {

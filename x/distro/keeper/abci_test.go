@@ -46,7 +46,7 @@ func tscType(t testing.TB, id string) keepertest.Type {
 		rts = []string{"staking.standard", "staking.extended"}
 	}
 	for _, rt := range rts {
-		dt.RewardTypes = append(dt.RewardTypes, types.RewardType{Id: rt, ClaimRule: noneRule()})
+		dt.RewardTypes = append(dt.RewardTypes, types.RewardType{Id: rt})
 	}
 	return dt
 }

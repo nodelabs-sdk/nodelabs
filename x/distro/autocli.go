@@ -103,16 +103,16 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "UpdateAlgorithmVersion", Skip: true},   // governance only
 				{RpcMethod: "RemoveAlgorithmVersion", Skip: true},   // governance only
 				{RpcMethod: "AddTrustedMembers", Use: "add-trusted-members [member]...",
-					Short: "Add accounts to the trusted voter group (needs trusted.add; governance can too)",
+					Short: "Add accounts to the trusted voter group (needs trusted.operators.add; governance can too)",
 					Long: "Add one or more accounts to the trusted voter group. Each must be a canonical address, named once and not a " +
 						"member already; every member is added or none. The change applies at the next tally. The signer must hold " +
-						"trusted.add, a module-wide action the owner grants; the module authority (governance) can also add, by proposal.",
+						"trusted.operators.add, a module-wide action the owner grants; the module authority (governance) can also add, by proposal.",
 					Example:        `nodelabsd tx distro add-trusted-members nodelabs1... nodelabs1... --from operator`,
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "members", Varargs: true}}},
 				{RpcMethod: "RemoveTrustedMembers", Use: "remove-trusted-members [member]...",
-					Short: "Remove accounts from the trusted voter group (needs trusted.remove; governance can too)",
+					Short: "Remove accounts from the trusted voter group (needs trusted.operators.remove; governance can too)",
 					Long: "Remove one or more accounts from the trusted voter group. Each must be a member, named once; every member " +
-						"is removed or none. The change applies at the next tally. The signer must hold trusted.remove, a module-wide " +
+						"is removed or none. The change applies at the next tally. The signer must hold trusted.operators.remove, a module-wide " +
 						"action the owner grants; the module authority (governance) can also remove, by proposal.",
 					Example:        `nodelabsd tx distro remove-trusted-members nodelabs1... --from operator`,
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "members", Varargs: true}}},

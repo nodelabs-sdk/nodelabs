@@ -87,8 +87,7 @@ func TestReplaceEarlierModuleRefusals(t *testing.T) {
 	require.NoError(t, err)
 
 	invalid := *gs
-	invalid.Params.Voting.Groups.License.Enabled = false
-	invalid.Params.Voting.Groups.Validator.Enabled = false
+	invalid.Params.Voting.Agents.MaxPerOperator = 0
 
 	for name, tc := range map[string]struct {
 		gs   *types.GenesisState
@@ -96,7 +95,7 @@ func TestReplaceEarlierModuleRefusals(t *testing.T) {
 		want error
 	}{
 		"nil":            {gs: nil, fund: true, want: types.ErrInvalidConfig},
-		"invalid":        {gs: &invalid, fund: true, want: types.ErrInvalidVoterGroups},
+		"invalid":        {gs: &invalid, fund: true, want: types.ErrInvalidParams},
 		"bonds not held": {gs: gs, fund: false, want: types.ErrRecordMismatch},
 	} {
 		t.Run(name, func(t *testing.T) {

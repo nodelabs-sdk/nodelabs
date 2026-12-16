@@ -133,9 +133,14 @@ ATTRIBUTE_KINDS = ("date", "uint256", "address", "bytes32")
 
 
 def attributes_hash(values_hex):
-    if not values_hex:
+    # Tree Format 4.1 (D-186): each value hashed on its own, 32 zero bytes
+    # for a field with no value (""), the results concatenated and hashed;
+    # 32 zero bytes, with nothing hashed, when no field has a value.
+    if not any(values_hex):
         return b"\x00" * WORD
-    return sha256(b"".join(bytes32_word(bytes.fromhex(v)) for v in values_hex))
+    return sha256(b"".join(
+        sha256(bytes32_word(bytes.fromhex(v))) if v else b"\x00" * WORD
+        for v in values_hex))
 
 
 def reward_leaf(inp, raw_recipient=False):
@@ -312,8 +317,8 @@ def run(v):
         av = r["input"].get("attribute_values")
         if av is not None:
             try:
-                enc = [H(encode_field(a["kind"], a["input"])) for a in av]
-                ok = all(a["kind"] in ATTRIBUTE_KINDS for a in av) and enc == r["input"]["attributes"]
+                enc = ["" if a["kind"] == "none" else H(encode_field(a["kind"], a["input"])) for a in av]
+                ok = all(a["kind"] in ATTRIBUTE_KINDS + ("none",) for a in av) and enc == r["input"]["attributes"]
             except Rejected:
                 ok = False
             c.check("reward_leaves", r["name"] + " attribute values", ok)

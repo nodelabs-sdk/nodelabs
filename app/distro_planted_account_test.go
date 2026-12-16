@@ -62,7 +62,6 @@ func TestDistroPlantedModuleAccount(t *testing.T) {
 
 	// A claim pays.
 	tr := newAppTree(t, 3)
-	c.licenseWeights(t)
 	big := c.newVoter(t, keyTypes[0], 100)
 	c.makeValidator(t, big.operator.addr, 100)
 	totals := map[string]math.Int{"network.node.lite": math.ZeroInt(), "network.node.trust": math.ZeroInt()}

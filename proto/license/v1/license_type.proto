@@ -43,13 +43,8 @@ message LicenseType {
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];
-  // hold_days is the type's hold period in days, at most 36,500. 0 means no
-  // hold period: a license is held only if its issue entry sets hold, under
-  // the issuing block's UTC day. Above 0, every license of the type is issued
-  // on hold, under the day of its start_date plus hold_days, which may be in
-  // the future; the hold cannot be released before that day. It is set when
-  // the type is created and no message changes it; an upgrade handler may
-  // (Keeper.SetLicenseTypeHoldDays), which changes only how licenses issued
-  // afterwards are dated. A type stored before the field existed reads 0.
-  uint32 hold_days = 7;
+  // 7 held hold_days, the type's hold period. License holds left the module:
+  // a network that needs holds keeps them in its own code.
+  reserved 7;
+  reserved "hold_days";
 }
