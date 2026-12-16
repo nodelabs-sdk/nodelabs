@@ -7,8 +7,8 @@ approves the root that enough voters agree on, holds it open to challenge,
 finalizes it, and then pays each reward when someone claims it with a Merkle
 proof. It mints what it pays, within limits the network writes in code.
 
-Its state version is 1. The releases `v0.4.3-alpha.1` and
-`v0.4.3-alpha.2` are pre-releases whose state is not readable by this code
+Its state version is 1. The releases `v0.4.3-alpha.1` to
+`v0.4.3-alpha.4` are pre-releases whose state is not readable by this code
 (see [Versioning](#versioning)).
 
 ## Contents
@@ -2726,28 +2726,26 @@ counters, in key order, then claim chunks.
 ## Versioning
 
 The module's earlier releases were `x/distro/v0.4.3-alpha.1`,
-`x/distro/v0.4.3-alpha.2` and `x/distro/v0.4.3-alpha.3`; this code is
-released as `x/distro/v0.4.3-alpha.4`. All four are pre-releases.
-`v0.4.3-alpha.3` is the same code as this release, tagged before it was
-merged into `main`; `v0.4.3-alpha.4` is tagged on `main`. Its
+`x/distro/v0.4.3-alpha.2`, `x/distro/v0.4.3-alpha.3` and
+`x/distro/v0.4.3-alpha.4`; this code is released as
+`x/distro/v0.4.3-alpha.5`. All five are pre-releases. `v0.4.3-alpha.3` and
+`v0.4.3-alpha.4` are the same code; `v0.4.3-alpha.4` and
+`v0.4.3-alpha.5` are tagged on `main`. Its
 `ConsensusVersion` is 1 and it has no migrations. The version it reports is
 `ConsensusVersion` plus the app's offset (see
 [Consensus version offset](#consensus-version-offset)). Every Go module in
 the repository is tagged at the same version with its own prefix, such as
-`x/license/v0.4.3-alpha.4` and `feeexempt/v0.4.3-alpha.4`, and each module's
+`x/license/v0.4.3-alpha.5` and `feeexempt/v0.4.3-alpha.5`, and each module's
 `go.mod` requires the others at that version.
 
-State written by `v0.4.3-alpha.1` or `v0.4.3-alpha.2` is not readable by
-this code, and a tree built for either does not verify: the leaf bytes, the
-distribution summary and the algorithm version record changed. There is no
-migration, and `ConsensusVersion` is unchanged.
-
-The code after `v0.4.3-alpha.4` (not yet released) changes state and trees
-again, still with `ConsensusVersion` 1 and no migration: the voter groups
-left the parameters for the config, the tally's stored license weights are
-decimals, reward types lost their claim rules and gained optional fields,
-the attributes hash is new (D-186), and a claim's response is new. State and
-trees from `v0.4.3-alpha.4` and before are not readable by it.
+State written by any earlier release is not readable by this code, and a
+tree built for one does not verify. There is no migration, and
+`ConsensusVersion` is unchanged. After `v0.4.3-alpha.2` the leaf bytes, the
+distribution summary and the algorithm version record changed. After
+`v0.4.3-alpha.4` the voter groups left the parameters for the config, the
+tally's stored license weights became decimals, reward types lost their
+claim rules and gained optional fields, the attributes hash changed (D-186),
+and a claim's response changed.
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the types, the limit rules, the fee-exempt figures, the tree format
