@@ -1,6 +1,6 @@
 # Distro Module (`x/distro`) — implementation plan
 
-*Status: draft for review, revision 46, 2026-12-15. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Revision 23 records stage 4a part 2 and License part L2 as built and audited, and the fee-exemption additions as merged. Revision 24 records stage 4a part 3 as built and audited, which completes stage 4a. Revision 25 splits stage 5 into three parts and records the first, finalization, as built and audited. Revision 26 records the second, challenges. Revision 27 records the third, pausing, staleness, reset and pruning, which completes stage 5. Revision 28 splits stage 6 into two parts and records the first, claims, as built and audited. Revision 29 records the second, wallet holds, which completes stage 6. Revision 30 splits stage 7 into two parts and records the first, the remaining code, as built and audited. Revision 31 records the second, the README and the audit of the whole module, which completes the stage's code. Revision 32 brings the plan into line with the design as it was saved again late on 2026-12-07 (section 4.3 and stage 8), and records stage 8 part 1 as built and audited. Revision 33 records part 2, which completes stage 8. Revision 34 records the decision that the checks on limit rules refuse only at genesis (section 3, P-29). Nothing here is decided unless section 3 says so. Revision 35 records the decisions of 2026-12-08 for TSC's deployment (section 10) and closes the open half of P-29. Revision 36 records the License Module's entry point for holding licenses that already exist (section 7.1) and four more TSC decisions of the same day (section 10). Revision 37 records that the first date is fixed in code and need not be the day after the upgrade (section 10). Revision 38 records that TSC's first date may also be the upgrade day itself (section 10). Revision 39 records the deploying upgrade with a first date in the past, tested, and the check it was missing (section 10). Revision 40 records the fixes from the funds-safety audit of 2026-12-09 (sections 7.1 and 10) and the owner's launch values for TSC (section 10). Revision 41 records TSC's voter groups at launch (section 10). Revision 42 records the two actions that let a grant holder change the trusted members, which departs from D-25 (section 4), and brings TSC's launch values up to date, with the results of its size tests (section 10). Revision 43 records stage 9, which brings the module into line with the design as it stood on 2026-12-11 (sections 3, 4.4 and 6): the voter-group threshold rules, two changed defaults, halving cycles counted in calendar years and a consensus version a network can raise; and TSC's values of the same day (section 10). Revision 44 records stage 10, which brings the module into line with the design as it stood on 2026-12-14 (sections 3, 4.5 and 6): claims that skip leaves already paid, checks of what is minted against the schedule at each claim and at finalization, votes kept per round, pruning only after finalization, precision out of the chain's records and two new queries; and a hold period on the license type (section 7.1). Revision 45 records stage 11, which brings the module into line with the design as it stood on 2026-12-15 (sections 3, 4.6 and 6): leaves that start with the leaf type alone, the tree format version stated once in the summary leaf and set for each date by the network's code, algorithm versions that name no format, and no source data hash. Revision 46 records stage 12, built the same day from two more feedback items (sections 3, 4.7 and 6): type IDs written into leaves as text, and reward types defined per algorithm version in each network's code.*
+*Status: draft for review, revision 47, 2026-12-16. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Revision 23 records stage 4a part 2 and License part L2 as built and audited, and the fee-exemption additions as merged. Revision 24 records stage 4a part 3 as built and audited, which completes stage 4a. Revision 25 splits stage 5 into three parts and records the first, finalization, as built and audited. Revision 26 records the second, challenges. Revision 27 records the third, pausing, staleness, reset and pruning, which completes stage 5. Revision 28 splits stage 6 into two parts and records the first, claims, as built and audited. Revision 29 records the second, wallet holds, which completes stage 6. Revision 30 splits stage 7 into two parts and records the first, the remaining code, as built and audited. Revision 31 records the second, the README and the audit of the whole module, which completes the stage's code. Revision 32 brings the plan into line with the design as it was saved again late on 2026-12-07 (section 4.3 and stage 8), and records stage 8 part 1 as built and audited. Revision 33 records part 2, which completes stage 8. Revision 34 records the decision that the checks on limit rules refuse only at genesis (section 3, P-29). Nothing here is decided unless section 3 says so. Revision 35 records the decisions of 2026-12-08 for TSC's deployment (section 10) and closes the open half of P-29. Revision 36 records the License Module's entry point for holding licenses that already exist (section 7.1) and four more TSC decisions of the same day (section 10). Revision 37 records that the first date is fixed in code and need not be the day after the upgrade (section 10). Revision 38 records that TSC's first date may also be the upgrade day itself (section 10). Revision 39 records the deploying upgrade with a first date in the past, tested, and the check it was missing (section 10). Revision 40 records the fixes from the funds-safety audit of 2026-12-09 (sections 7.1 and 10) and the owner's launch values for TSC (section 10). Revision 41 records TSC's voter groups at launch (section 10). Revision 42 records the two actions that let a grant holder change the trusted members, which departs from D-25 (section 4), and brings TSC's launch values up to date, with the results of its size tests (section 10). Revision 43 records stage 9, which brings the module into line with the design as it stood on 2026-12-11 (sections 3, 4.4 and 6): the voter-group threshold rules, two changed defaults, halving cycles counted in calendar years and a consensus version a network can raise; and TSC's values of the same day (section 10). Revision 44 records stage 10, which brings the module into line with the design as it stood on 2026-12-14 (sections 3, 4.5 and 6): claims that skip leaves already paid, checks of what is minted against the schedule at each claim and at finalization, votes kept per round, pruning only after finalization, precision out of the chain's records and two new queries; and a hold period on the license type (section 7.1). Revision 45 records stage 11, which brings the module into line with the design as it stood on 2026-12-15 (sections 3, 4.6 and 6): leaves that start with the leaf type alone, the tree format version stated once in the summary leaf and set for each date by the network's code, algorithm versions that name no format, and no source data hash. Revision 46 records stage 12, built the same day from two more feedback items (sections 3, 4.7 and 6): type IDs written into leaves as text, and reward types defined per algorithm version in each network's code. Revision 47 opens stage 13, which brings the module and the License Module into line with the design as it stood on 2026-12-16 (sections 3, 4.8 and 6): voter groups and license weights in coded configuration, a network's own claim check and actions, claims that fail unless the sender chooses to skip, optional attributes and a new attributes hash.*
 
 This is the build plan for the `distro` module in this repository: what is built, what has to change in it, the order the rest gets built in, what the other modules must provide, and the questions that need an answer before each stage.
 
@@ -232,6 +232,46 @@ Section 4.7 gives the detail. Stage 12 makes the changes. Both items were in rev
 - **A changed claim rule is not a failed claim.** FB-6 says no funds are at risk when definitions change. That holds for fields. A claim rule that is loosened for an old version lets a held reward be claimed early, to the right wallet and in the right amount. The pinned fingerprint covers claim rules, and is the guard.
 - **`AlgorithmVersionsInUse` is its own query,** not one with `TreeFormatVersionsInUse`.
 
+### Taken from the design of 2026-12-16, replacing what stages 1 to 12 built
+
+Section 4.8 gives the detail. Stage 13 makes the changes. The design's decisions D-176 to D-186 are accepted and none is confirmed; the owner said on 2026-12-16 to build them before the next release.
+
+| Now | Was | Decision |
+|---|---|---|
+| The enabled voter groups and their thresholds are coded configuration, `voting.groups`. `MsgUpdateParams` cannot change them, and a change takes a software upgrade | Parameters, changed by governance | D-178 |
+| The voter-group rule is checked when the keeper is built, and a node does not start with a configuration that breaks it. The tally keeps the rule as a guard | Checked on every parameters change, at genesis and in an upgrade's migration | D-121, D-155, D-178 |
+| Each license type's vote weight and the per-holder cap are coded configuration, under `voting.groups.license`. Weights and the cap are decimals | Settings in `x/license`, whole numbers, changed by governance | D-176 |
+| Each tally works out the license group's total from every holder's active licenses, with the cap applied, at most once per block. Nothing is stored | A capped total kept by `x/license` and adjusted on every issue and revoke | D-177 |
+| Reward types have no claim rules. A network's code can pass the keeper its own claim check, which can only refuse a reward, with its reasons | A claim rule on each reward type: none, or a license hold read from `x/license` | D-179 |
+| A claim pays every reward or fails. The sender can choose to skip rewards already paid (`skip_already_paid`) and ineligible rewards (`skip_ineligible`). An invalid item always fails the message | A claim skipped what was already claimed and failed on a held wallet, a paused date or an unmet claim rule | D-180, replacing D-162 |
+| A reward is ineligible if its wallet is on hold, its date is paused, or the network's check refuses it. All three are checked and every reason is reported | Each was its own error, and the first one found failed the message | D-78, D-180, D-181 |
+| A closed distribution's rewards are already paid | A claim on a closed distribution failed on its status | D-67 |
+| The response gives every item's result: paid, already paid or ineligible, with the reasons. A failed claim's error text gives how many rewards stopped it and the first 10 | Two lists, claimed and skipped | D-181 |
+| A network can pass the keeper its own actions, each scoped to a distribution type or not. They are granted, revoked and checked like the module's own | Only the module's own actions | D-182 |
+| Action names are one or more categories and then the action, separated by dots. `trusted.add` and `trusted.remove` are now `trusted.operators.add` and `trusted.operators.remove` | Two-part names | D-183 |
+| A claim sends each attribute value as text in one exact form for its kind. `""` means an optional field has no value | Looser forms were read | D-184 |
+| An attribute field can be optional, set per algorithm version. No value is different from zero | Every field had a value | D-185 |
+| The attributes hash is SHA-256 over each value's own SHA-256, in field order, with 32 zero bytes for a field with no value. If no field has a value it is 32 zero bytes | SHA-256 over the encoded values joined together | D-186 |
+| A version's fingerprint covers each field's name, kind and whether it is optional, and no claim rule | Name, kind and the claim rule | D-174, D-185 |
+| Store prefixes from 128 up are left to a network's own collections | Not stated | Technical reference section 2 |
+| `x/license` keeps no vote settings, no holder weights, no capped total and no license holds | Parts L1 and L2 of section 7.1 | D-176, D-177, Q-37 |
+
+**Chosen here, where the design is silent or only proposes:**
+
+- **License weights are required only while the license group is enabled.** The design lists them as required. A network that leaves the group off may leave them out; any it does list are still checked (each type once, each weight above 0, a cap of 0 or more).
+- **Thresholds are compared exactly.** A root's license weight is a decimal now. The tally compares it with the threshold by whole-number arithmetic on both sides, with no rounding, as it does for the other groups.
+- **The license total is worked out when the first tally of a block needs it,** and kept only for that block's tallies, in memory. A block with no tally, or with the license group off, never walks the holders.
+- **Holders are read as bech32 text** from `x/license`, not as addresses, so walking them decodes nothing. The design's interface is proposed.
+- **A license type named in the weights that `x/license` does not have** counts 0, and is logged once at the start-up check. It never stops a node.
+- **A tally's record stores the license weights and the cap** with the groups and thresholds it used, since they are part of the same configuration value.
+- **The claim check runs on a copy of state that is thrown away,** so nothing it writes is kept, and no event it emits is kept either. The gas it uses counts. An error from it fails the message, and a panic is not caught.
+- **The claim check's reasons are reported as given.** The module does not check their names.
+- **A network's actions are checked when the keeper is built:** at least two parts, the design's characters, none repeated, and a first part that is not `distribution`, `challenge`, `wallet`, `trusted` or `claim`. A bad one stops the node with `ErrInvalidTypeConfig`.
+- **`approval.lockstep` stays** as a value that must be false. The note on Q-4 says to remove it, and the Technical reference still lists it.
+- **Message fields keep their numbers where their meaning is unchanged, and a removed field's number is reserved.** The claim response's new fields take new numbers.
+- **`x/license` goes back to consensus version 2,** the version mainnet runs. With the vote settings and holds gone, what it stores is what version 2 stores, so there is nothing to migrate. Versions 3 and 4 existed only on test networks, which are rebuilt, and their two migration steps are removed. The store prefixes and field numbers the removed parts used are not reused.
+- **The tree format is still version 1.** The attributes hash changes in place, as the Tree format allows until the first mainnet release. Every root with an attribute changes.
+
 ## 4. What changes in the code already built
 
 ### 4.1 Stage 2a: from the archived design to the design of 2026-12-03 (done)
@@ -375,6 +415,30 @@ The table in section 3 lists the changes. They are one part.
 
 **Carried over unchanged:** everything else in the tree format, the attribute kinds and how a value is encoded, the claim rules themselves, the checks of a claim other than where its definitions come from, and everything stage 11 built.
 
+### 4.8 Stage 13: from the design of 2026-12-15 to the design of 2026-12-16
+
+The design was changed on 2026-12-15 and 2026-12-16 by decisions D-176 to D-186, after `v0.4.3-alpha.4` was released. The owner said on 2026-12-16 to build it before the next release. It was read in full at about 18:10 UTC that day, when its documents had last been saved at 17:37 UTC.
+
+The table in section 3 lists the changes. They are built in two parts.
+
+**Part 1: the License Module.** Vote settings, holder weights, the capped total and license holds leave `x/license`, with their messages, queries, genesis fields, events and the action `hold.release`. It gains two reads for the tally, a holder's active count for one license type and a walk over every holder's active counts grouped by holder, and a walk over one holder's active licenses of one type for a network's own code. Its consensus version goes back to 2, mainnet's, with no migration.
+
+**Part 2: the Distro Module.** In the order the work depends on:
+
+1. **Coded configuration.** `voting.groups` moves from the parameters to the configuration, with the license weights and the cap. `Config.Validate()` checks the voter-group rule. The parameters keep the voting-agent limits. Genesis and `MsgUpdateParams` no longer carry or check voter groups.
+2. **The license group in the tally.** The tally reads counts from `x/license` and applies the weights and the cap itself. The stored totals for license weight become decimals.
+3. **Reward types.** The claim rule goes. An attribute field can be optional. The fingerprint changes with both.
+4. **Attributes.** One exact text form per kind in a claim, `""` for no value, and the new attributes hash, with the Tree format's three examples as test vectors.
+5. **Claims.** The two skip options, the new order of checks (validity, already paid, eligibility, the sender's choice, totals, writes), the result of every item in the response, the two new errors, and the claim check.
+6. **Actions.** The two trusted-operator actions are renamed, and the keeper takes a network's own actions.
+7. **Queries, events, the command line, the README and the app's wiring.**
+
+**What this stage changes in state, in trees and in the app's wiring.** The parameters lose a field. Tally records gain the license weights and the cap and hold license weight as a decimal. Every root with an attribute changes, and every version's fingerprint changes. `NewKeeper` takes an optional claim check and a list of the network's own actions. The stored grants of the two renamed actions are not carried over: there is no migration, since no chain that keeps its state runs this module yet, and the consensus version stays 1.
+
+**Carried over unchanged:** votes, voting agents, challenges, pausing, staleness and reset, finalization, the emission and supply checks, snapshots, pruning, the rest of the tree format, and message `day` fields, which the code already takes as `YYYY-MM-DD` text.
+
+**Not built:** FB-3, which is new and not adopted, and FB-1, which is deferred.
+
 ## 5. Module shape
 
 ### 5.1 Layout
@@ -412,7 +476,7 @@ Message, field, error and event names follow the Technical reference's proposals
 
 | Keeper | Used for |
 |---|---|
-| License | A holder's capped weight; the capped total over all holders; `HasLicenseType`; `HoldReleased` |
+| License | A holder's current active count for one license type (`CurrentCount`); every holder's active counts, grouped by holder (`IterateActiveCounts`); `HasLicenseType`. The weights and the cap are applied here (stage 13) |
 | Network | `GetNodeOperator` (operator, node type, active, found) and `IsActiveNodeOf(node, operator)` |
 | Staking | A validator's current bonded power and the total. For the stakeholder group: a voter's delegations, each bonded validator's tokens and shares, and total bonded tokens |
 | Bank | Mint on claim; hold, return and burn challenge bonds |
@@ -1335,9 +1399,52 @@ Known limits, accepted for now:
 - **`golangci-lint` was not run,** as in stage 11.
 - **Not run on more than one node.**
 
+### Stage 13 — Alignment with the design of 2026-12-16
+
+Sections 3 and 4.8 list the changes and the choices made where the design is silent. Two parts, built one after the other because both regenerate the protobuf code.
+
+| | |
+|---|---|
+| Scope | Part 1, the License Module: vote settings, holder weights, the capped total and license holds removed; three reads added. Part 2, the Distro Module: voter groups, license weights and the cap in coded configuration; the license group worked out at the tally; no claim rules; optional attribute fields, exact text forms and the new attributes hash; the new claim, with its skip options, per-item results and the network's claim check; a network's own actions and the renamed trusted-operator actions; the fingerprint |
+| Needs | TSC's app passes its own claim check and action, moves its voter groups and license weights into its configuration, drops its use of license holds, and pins its new fingerprint, in TSC's repository (section 10). The Distributor App SDK writes the new attributes hash and sends attributes in the exact text forms |
+| Done when | Each new rule has a test that fails when the rule is removed. The Tree format's three attributes-hash examples reproduce. Every Go module builds, vets and passes its tests |
+
+As built (2026-12-16):
+
+- **The License Module.** `x/license` reports consensus version 2 and has one migration, 1 to 2. It keeps what mainnet's version 2 keeps. The tally's two reads are `CurrentCount(holder, license type)` and `IterateActiveCounts`, which passes every count of at least 1 in (holder, license type) byte order, so each holder's entries come in one unbroken run. A network's own code gets `IterateActiveLicenses(holder, license type)`. Holders are canonical bech32 text. The retired store prefixes, error codes and field numbers are listed in section 7.1.
+- **Coded configuration.** `Config.Voting.Groups` holds the four groups, their thresholds, the license weights and the cap. `Config.Validate()` checks the voter-group rule, each threshold, and the weights: each license type once, each weight above 0 and at most 10^18, the cap from 0 to 10^18, and at least one weight while the license group is on. The 10^18 bound is this module's, so that sums stay far inside a decimal's range. `Params.voting` keeps the voting-agent limits; its field 2 is reserved.
+- **The license group in the tally.** A voter's license weight is one `CurrentCount` per configured type, multiplied and summed on the decimals' whole-number forms, then capped. The group's total walks `IterateActiveCounts` and caps each holder once; a holder that comes back out of ascending order is an error, not a wrong total. The total is read when a block's first tally needs it and only while the group is on. A tally record stores the groups, weights and cap it used. License weight in a root's tally, a tally record and a challenge support is a decimal.
+- **Reward types.** `ClaimRule` and its kinds are gone, and `RewardType` field 4 is reserved. `AttributeField.optional` is field 3. The fingerprint's field entry is now `str(name) ‖ u32(kind) ‖ u32(optional)`, with no rule after the fields, as the Technical reference's section 14 gives it. This repository's pin for version 1 changed with it.
+- **Attributes.** `EncodeAttribute` accepts one text form per kind and refuses any other. `EncodeAttributes` takes one entry per field and accepts `""` only for an optional field. `merkle.AttributesHash` is the new hash. The Tree format's three examples are a test, and the vectors were regenerated.
+- **Claims.** The handler's steps are in the design's order: every item's validity, then already paid, then eligibility, then the sender's choice, then the totals, then the writes. Every item of a closed distribution is already paid, and no chunk is read for it. The wallet hold, the paused date and the network's check are all run for every valid unpaid item, and every reason is kept. An ineligible item fails the message with `ErrRewardsIneligible` unless `skip_ineligible` is set, and an already paid one with `ErrRewardsAlreadyPaid` unless `skip_already_paid` is set; ineligible is reported first when both apply. Totals, the mint, the transfers and the events cover paid items only. A message that pays nothing mints nothing and still succeeds.
+- **The claim check.** `types.ClaimCheck` has one method, `CheckClaim(ctx, ClaimReward)`, returning reasons. It is called on a `CacheContext`, so its writes and events are dropped. It is not called for an item already paid or an invalid one.
+- **Actions.** `NewKeeper` takes the network's actions, checks them (`types.ValidateNetworkActions`) and adds them to the access spec. `Keeper.RequireAction` and `Keeper.HasAction` are what a network's code calls.
+- **Store prefixes.** `types.FirstNetworkPrefix` is 128. A test checks every collection of the module is below it.
+- **Errors.** New: 1197 `ErrRewardsIneligible`, 1198 `ErrRewardsAlreadyPaid`. Retired and not reused: 1102, 1162, 1167, 1172. `ErrWalletOnHold` (1178) stays, returned only by `MsgHoldWallets` for a wallet already held or listed twice; the Technical reference's table no longer lists it.
+- **This repository's app.** It passes no claim check and no actions in production. It weighs its one license type, `nodelabs.node`, at 1 with no cap. A test wires a network check with a record of its own at prefix 128 and a release gated on a network action.
+- **Gas.** A vote measures 256,792 gas and 6,222 bytes (257,098 before). Published: 321,000 gas and 7,808 bytes. A zero-fee transaction with one vote may declare 401,000 gas and be 8,064 bytes. Authorizing and revoking a voting agent measure 65,018 and 11,682 gas; their published figures do not change.
+- **Tests added:** `x/license/keeper/active_reads_test.go`; in `x/distro`, `keeper/claim_matrix_test.go`, `keeper/network_test.go`, `merkle/attributes_hash_test.go`, `types/voting_test.go`, and `TestTallyLicenseTotalNeedsAscendingHolders`.
+- **Tests removed with the rule they covered:** the tests of the license vote settings, the capped total, license holds and the `x/license` migrations 2 to 3 and 3 to 4; the claim-rule tests; the tests of voter groups as parameters.
+
+Checked on 2026-12-16 by removing each rule and running the tests. Twenty removals: the wallet-hold reason; the paused-date reason; the use of the network check's reasons; the failure on an ineligible item; the failure on an already paid item; the thrown-away copy of state for the check; the failure on a check's error; not calling the check for an item already paid; a closed distribution's items being already paid; the per-holder cap; a license type with no weight counting 0; the all-zero attributes hash when no field has a value; the 32 zero bytes for one field with no value; the refusal of a network action that starts with one of the module's categories; the refusal of a required attribute with no value; the refusal of a number with leading zeros; the refusal of upper-case hex; the optional flag in the fingerprint; the ascending-order guard on license holders; and the license total being read only while the group is on. Nineteen failed a test. The ascending-order guard failed none, so its test was added, and the removal then failed it.
+
+Review (2026-12-16) read the claim handler in full, the tally's license code, the validation of the voter groups and weights, the attribute forms and hash, the network actions, the fingerprint, the keeper's construction, the start-up check, the genesis checks of tally records and the app's wiring. Nothing else was sent back. Build, vet and tests pass in each Go module of this repository, and `x/distro`'s tests pass with the race detector.
+
+Known limits, accepted for now:
+
+- **There is no migration.** The parameters, the tally records and the stored grants of the two renamed actions changed shape or name, and the consensus versions did not move: Distro stays at 1 and `x/license` goes back to 2. A network that ran `v0.4.3-alpha.4` or earlier with these modules is rebuilt, not upgraded in place. No network that keeps its state runs them yet.
+- **A network's own records at prefix 128 and up are the network's to look after.** The module's genesis export, import and invariants do not see them, and `ReplaceEarlierModule` deletes them with everything else in the store.
+- **A claim check is trusted code.** A panic in it is not caught. An error it returns that is not a registered error reaches the sender without a module code.
+- **The license total walks every holder,** in each block that tallies while the license group is on. Its cost grows with the number of holders.
+- **A wrong order from the license keeper stops the block step** with an error. Only a keeper other than `x/license`'s could give one.
+- **`golangci-lint` was not run,** as in stages 11 and 12.
+- **Not run on more than one node.**
+
 ## 7. Changes needed in other modules
 
 "Stage" is the first distro stage that cannot finish without the item.
+
+Stage 13 removed the three `x/license` items marked "Part L1" and "Part L2" below, except the license IDs and holders in events, which stay. The design of 2026-12-16 moved the vote weights and the cap into Distro's coded configuration and dropped license holds (D-176, D-177, D-179). `x/license` now gives the tally two reads, `CurrentCount` and `IterateActiveCounts`, and gives a network's own code `IterateActiveLicenses`. The rows are kept as the record of what stages 4 and 6 needed.
 
 | Module | Item | Today | Stage |
 |---|---|---|---|
@@ -1364,7 +1471,9 @@ Known limits, accepted for now:
 
 This work is on its own branch, `feature/distro-v2-license`, cut from `feature/distro-v2` and merged back into it. It is part of the same feature and is never merged into `main` on its own. No distro stage before stage 4 needs it, so it is built alongside stages 2a and 3.
 
-**Part L1: vote weights, the capped total and events.** Built now.
+**Removed in stage 13 (2026-12-16).** Everything parts L1 and L2 below added was taken out again, except the license IDs and holders in the issue and revoke events: the vote settings, holder weights, the capped total, license holds and the entry point for holding existing licenses, with their messages, queries, genesis fields, events, errors and the action `hold.release`. `x/license` is back at consensus version 2 with one migration, 1 to 2. Its store prefixes 6, 7, 13, 14 and 15, its error codes 1121 to 1128, 1130 and 1131, and the field numbers the removed parts used are retired and not reused. The text below is the record of what was built.
+
+**Part L1: vote weights, the capped total and events.** Built in stage 4.
 
 | | |
 |---|---|
@@ -1647,6 +1756,8 @@ Decided for TSC on 2026-12-08. The work itself is in TSC's repository, not this 
 ## 13. Sources
 
 Read in full on 2026-12-07 for revision 21: the four Distro Module documents (Plan, Technical reference, Tree format, Scenarios), all 122 decisions (D-1 to D-147) and all 48 questions (Q-1 to Q-53) of the Node Labs SDK product, and the fee-exemption plan on feature F-43, which had not changed. All four documents are drafts. The built code was compared with the Technical reference's state, parameters, configuration, messages and block-processing sections; section 4.2 is the result.
+
+Read on 2026-12-16 for revision 47: the Node Labs SDK product's 152 decisions and 52 questions, the Distro Module's Plan, Technical reference, Tree format and Scenarios as saved at 17:21 and 17:37 UTC, and the TSC Blockchain and TSC Node Apps products' documents and decisions as saved by 18:05 UTC, for what a network's own code needs from the module. Copies are kept outside the repository.
 
 Read on 2026-12-15 for revision 46: feedback items FB-4 and FB-6 as saved at 18:53 and 18:58 UTC, read again at about 19:10 UTC when they were in review and unchanged.
 

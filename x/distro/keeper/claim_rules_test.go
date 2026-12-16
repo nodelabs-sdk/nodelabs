@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -33,10 +34,11 @@ import (
 // voted with real trees, all three FINALIZED; Nov 17 onward VOTING or
 // APPROVED. Nov 15's tree has 12 leaves for recipients[i % 3], leaf 11
 // already claimed. Nov 16's has a lite leaf for recipients[0], a nano leaf
-// with an issued date whose hold is not released, and a lite leaf for
-// blocked, which the test may block.
+// with an issued date that the network's claim check (hold) holds, and a
+// lite leaf for blocked, which the test may block.
 type rulesChain struct {
 	*liveChain
+	hold       *holdCheck
 	tr15, tr16 *rewardTree
 	recipients []string
 	blocked    string
@@ -46,6 +48,7 @@ func newRulesChain(t *testing.T) *rulesChain {
 	t.Helper()
 	rc := &rulesChain{recipients: []string{sample.AccAddress(), sample.AccAddress(), addr32("thirty-two")}, blocked: sample.AccAddress()}
 	rc.liveChain = newLiveChainWith(t, "2026-11-14", 1, heldTypes(t, "2026-11-14"))
+	rc.hold = useHoldCheck(rc.liveChain)
 	defs := rc.Keeper.TypeDefinitions()
 	var s15 []leafSpec
 	for i := 0; i < 12; i++ {
@@ -66,6 +69,9 @@ func newRulesChain(t *testing.T) *rulesChain {
 	require.NoError(t, err)
 	return rc
 }
+
+// errClaimCheck is the error a test's claim check fails with.
+var errClaimCheck = errors.New("the network's check could not run")
 
 // One bad item among many fails the message with nothing paid and nothing
 // written, for each kind of bad item; the same items without it pay.
@@ -102,17 +108,22 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		{"unknown distribution type", item16(0, func(it *types.ClaimItem) { it.DistributionType = "nosuch" }), nil, types.ErrUnknownDistributionType},
 		{"no such date", item16(0, func(it *types.ClaimItem) { it.Day = "2027-01-01" }), nil, types.ErrDistributionNotFound},
 		{"not finalized", item16(0, func(it *types.ClaimItem) { it.Day = "2026-11-17" }), nil, types.ErrDistributionNotFinalized},
-		{"closed", item16(0, func(it *types.ClaimItem) { it.Day = "2026-11-14" }),
+		// A CLOSED date's rewards are all paid (D-180), but validity comes
+		// first: a proof that does not lead to its root fails as invalid.
+		{"closed, with a bad proof", item16(0, func(it *types.ClaimItem) { it.Day = "2026-11-14" }),
 			func() func() {
 				return editDist("2026-11-14", func(d *types.Distribution) { d.Status = types.StatusClosed })
-			}, types.ErrDistributionClosed},
+			}, types.ErrInvalidProof},
+		{"closed", item16(0, nil), func() func() {
+			return editDist("2026-11-16", func(d *types.Distribution) { d.Status = types.StatusClosed })
+		}, types.ErrRewardsAlreadyPaid},
 		{"paused", item16(0, nil), func() func() {
 			s := rc.state(t)
 			saved := s
 			s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-16"), UpdatedBy: sample.AccAddress(), UpdatedHeight: 1, UpdatedTime: at(t, "2026-11-25T00:00:00Z")}
 			require.NoError(t, rc.Keeper.DistributionTypeStates.Set(rc.Ctx, "network", s))
 			return func() { require.NoError(t, rc.Keeper.DistributionTypeStates.Set(rc.Ctx, "network", saved)) }
-		}, types.ErrDistributionPaused},
+		}, types.ErrRewardsIneligible},
 		{"record under another key", item16(0, nil), func() func() {
 			key := collections.Join("network", day(t, "2026-11-16"))
 			d := rc.dist(t, "2026-11-16")
@@ -149,22 +160,37 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		{"amount negative", item16(0, func(it *types.ClaimItem) { it.Amount = math.NewInt(-1) }), nil, types.ErrInvalidAttributes},
 		{"bad proof", item16(0, func(it *types.ClaimItem) { it.Amount = it.Amount.AddRaw(1) }), nil, types.ErrInvalidProof},
 		{"proof too long", item16(0, func(it *types.ClaimItem) { it.Proof = make([][]byte, 41); fillWords(it.Proof) }), nil, types.ErrInvalidProof},
-		// An item already claimed is skipped (D-162), but only after every
-		// other check: its bad proof still fails the message.
+		// An item already paid stops the message (D-180), but only after
+		// every validity check: its bad proof fails the message first.
 		{"already claimed, with a bad proof", func() types.ClaimItem {
 			it := rc.tr15.item(11)
 			it.Amount = it.Amount.AddRaw(1)
 			return it
 		}(), nil, types.ErrInvalidProof},
-		{"already claimed, for a held recipient", rc.tr15.item(11), func() func() {
+		// A held recipient with one item already paid and others not: the
+		// ineligible ones decide the error, as someone may need to act
+		// (D-180, D-181).
+		{"already paid, for a held recipient with other items", rc.tr15.item(11), func() func() {
 			require.NoError(t, rc.Keeper.WalletHolds.Set(rc.Ctx, sdk.MustAccAddressFromBech32(rc.recipients[2]),
 				types.WalletHold{Wallet: rc.recipients[2], HeldBy: rc.Authority, Height: 1, Time: at(t, "2026-11-25T00:00:00Z")}))
 			return func() {
 				require.NoError(t, rc.Keeper.WalletHolds.Remove(rc.Ctx, sdk.MustAccAddressFromBech32(rc.recipients[2])))
 			}
-		}, types.ErrWalletOnHold},
+		}, types.ErrRewardsIneligible},
+		{"already paid", rc.tr15.item(11), nil, types.ErrRewardsAlreadyPaid},
+		{"held recipient", item16(0, nil), func() func() {
+			require.NoError(t, rc.Keeper.WalletHolds.Set(rc.Ctx, sdk.MustAccAddressFromBech32(rc.recipients[0]),
+				types.WalletHold{Wallet: rc.recipients[0], HeldBy: rc.Authority, Height: 1, Time: at(t, "2026-11-25T00:00:00Z")}))
+			return func() {
+				require.NoError(t, rc.Keeper.WalletHolds.Remove(rc.Ctx, sdk.MustAccAddressFromBech32(rc.recipients[0])))
+			}
+		}, types.ErrRewardsIneligible},
 		{"duplicate item", rc.tr15.item(4), nil, types.ErrDuplicateClaim},
-		{"claim rule not met", item16(1, nil), nil, types.ErrClaimRuleNotMet},
+		{"the network's check refuses", item16(1, nil), nil, types.ErrRewardsIneligible},
+		{"the network's check fails", item16(0, nil), func() func() {
+			rc.hold.Err = errClaimCheck
+			return func() { rc.hold.Err = nil }
+		}, errClaimCheck},
 		{"over the summary's total", item16(0, nil), func() func() {
 			return editDist("2026-11-16", func(d *types.Distribution) { d.Summary.RewardTotal = math.NewInt(4999) })
 		}, types.ErrClaimExceedsTotal},
@@ -484,7 +510,7 @@ func TestGenesisClaimValidation(t *testing.T) {
 	rc := newRulesChain(t)
 	_, err := rc.claim(t, "2026-11-25T01:00:00Z", rc.tr16.claim(rc.recipients[0], 0, 2))
 	require.NoError(t, err)
-	rc.License.Release(rc.recipients[1], "nano", day(t, "2026-10-21"), 5)
+	rc.hold.Released[rc.recipients[1]+"/2026-10-21"] = true
 	_, err = rc.claim(t, "2026-11-25T01:00:01Z", rc.tr16.claim(rc.recipients[0], 1))
 	require.NoError(t, err)
 	require.Equal(t, types.StatusClosed, rc.dist(t, "2026-11-16").Status)
@@ -612,7 +638,7 @@ func TestNewKeeperNeedsMinter(t *testing.T) {
 	}()
 	registry := codectypes.NewInterfaceRegistry()
 	keeper.NewKeeper(codec.NewProtoCodec(registry), runtime.NewKVStoreService(storetypes.NewKVStoreKey("minter")), log.NewNopLogger(), "",
-		keepertest.TestConfig(), nil, nil, nil, types.OneTreeFormat(1), nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts})
+		keepertest.TestConfig(), nil, nil, nil, types.OneTreeFormat(1), nil, nil, nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts})
 }
 
 // ClaimStatus: 1 to 100 indexes, each below R once the date is finalized;

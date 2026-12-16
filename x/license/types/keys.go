@@ -23,19 +23,18 @@ const (
 	ActionIssue  = "issue"
 	ActionRevoke = "revoke"
 
-	// ActionReleaseHold authorizes releasing license holds. Like issue and
-	// revoke it is scoped to a license type: a grant releases the holds on
-	// licenses of that type only.
-	ActionReleaseHold = "hold.release"
-
 	// ActionCreateType authorizes creating new license types. It is
 	// module-wide rather than scoped to a type id: the type it would name does
 	// not exist at the time the grant is made.
 	ActionCreateType = "type.create"
 )
 
+// "hold.release" authorized releasing license holds, which left the module
+// (a network that needs holds keeps them in its own code). It is no longer in
+// the vocabulary and is not to be reused under another meaning.
+
 // ValidActions is the module's full action vocabulary.
-var ValidActions = []string{ActionIssue, ActionRevoke, ActionReleaseHold, ActionCreateType}
+var ValidActions = []string{ActionIssue, ActionRevoke, ActionCreateType}
 
 // UnscopedActions are the entries in ValidActions granted module-wide. Grants
 // for these carry the empty scope; every other action must name an existing
@@ -81,24 +80,21 @@ var (
 	// GrantsPrefix holds the module's access grants, keyed
 	// (grantee, action, scope).
 	GrantsPrefix = collections.NewPrefix(5)
-	// VoteSettingsPrefix holds the license vote weights and the per-holder
-	// cap, kept apart from Params so changing them never touches the owner.
-	VoteSettingsPrefix = collections.NewPrefix(6)
-	// LicenseHoldsPrefix holds the license holds, keyed
-	// (holder, license type id, hold day).
-	LicenseHoldsPrefix = collections.NewPrefix(7)
+	// 6 and 7 are retired (see below).
 
 	// Index prefixes
 	ActiveLicensesByHolderPrefix = collections.NewPrefix(10)
 	LicensesByTypePrefix         = collections.NewPrefix(11)
 	ActiveLicenseCountsPrefix    = collections.NewPrefix(12)
-	// HolderVoteWeightsPrefix holds each holder's vote weight before the cap,
-	// derived from ActiveLicenseCounts and the vote settings.
-	HolderVoteWeightsPrefix = collections.NewPrefix(13)
-	// TotalCappedVoteWeightPrefix holds the sum over holders of their capped
-	// vote weight, derived alongside HolderVoteWeights.
-	TotalCappedVoteWeightPrefix = collections.NewPrefix(14)
-	// UnreleasedLicenseHoldsPrefix indexes the holds not yet released, keyed
-	// (hold day, holder, license type id), derived from LicenseHolds.
-	UnreleasedLicenseHoldsPrefix = collections.NewPrefix(15)
+	// 13, 14 and 15 are retired (see below).
 )
+
+// Retired store prefixes, never to be reused: 6 held the license vote
+// settings, 7 the license holds, 13 each holder's vote weight, 14 the capped
+// total vote weight and 15 the index of unreleased holds. Vote weights left
+// the module (the Distro Module's coded configuration carries them; the
+// license group's total is added up at each tally from the active counts),
+// and license holds with them (a network that needs holds keeps them in its
+// own code). They existed only on pre-release test networks, which are
+// rebuilt from scratch; reusing a number would decode an archived key as a
+// new record.

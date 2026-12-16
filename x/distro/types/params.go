@@ -53,17 +53,6 @@ var paramDurations = []paramDuration{
 // software upgrade may lower.
 const MaxReasonBytesCeiling = 4096
 
-// Default thresholds of the groups enabled by default (Technical reference
-// 4.2). Each network sets its own. The stakeholder and trusted groups are
-// disabled by default, so their default threshold is 0 (D-156).
-var (
-	// DefaultLicenseThreshold is 0.667.
-	DefaultLicenseThreshold = math.LegacyMustNewDecFromStr("0.667")
-	// DefaultValidatorThreshold is 0.667.
-	DefaultValidatorThreshold = math.LegacyMustNewDecFromStr("0.667")
-	thresholdFloor            = math.LegacyMustNewDecFromStr("0.5")
-)
-
 // MaxBaseDecimals is the largest base_decimals. The design gives no range;
 // 36 is twice the 18 decimals of an EVM-style denom and keeps every power of
 // ten the arithmetic builds small.
@@ -90,25 +79,14 @@ func DefaultParams() Params {
 		},
 		Voting: VotingParams{
 			Agents: VotingAgentParams{MaxPerOperator: 5, MaxChangesPerDay: 10, MaxVotesPerRound: 5},
-			Groups: VoterGroups{
-				License:   VoterGroup{Enabled: true, Threshold: DefaultLicenseThreshold},
-				Validator: VoterGroup{Enabled: true, Threshold: DefaultValidatorThreshold},
-				// Disabled, so 0 (D-156).
-				Stakeholder: VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
-				Trusted:     VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
-			},
 		},
 	}
 }
 
-// Validate checks every parameter against its range, the voter-group rule
-// first. The voter-group rule, each group's threshold included (D-156),
-// fails with ErrInvalidVoterGroups; every other error wraps ErrInvalidParams
-// and names the parameter by its full path.
+// Validate checks every parameter against its range. Every error wraps
+// ErrInvalidParams and names the parameter by its full path. The voter
+// groups are not parameters: Config.Validate checks them (D-178).
 func (p Params) Validate() error {
-	if err := ValidateVoterGroupSettings(p.Voting.Groups); err != nil {
-		return err
-	}
 	if p.Owner != "" {
 		if err := accesstypes.ValidateCanonicalAddress("owner", p.Owner); err != nil {
 			return ErrInvalidParams.Wrap(err.Error())
@@ -151,86 +129,6 @@ func (p Params) Validate() error {
 func (p Params) ChallengeBondUnset() bool {
 	b := p.Challenges.Bond
 	return b.Denom == "" && (b.Amount.IsNil() || b.Amount.IsZero())
-}
-
-// ValidateVoterGroups is the voter-group rule (D-121): at least one of the
-// four groups is enabled, and at least one enabled group's threshold is above
-// 50%. Then at most one root can meet every enabled threshold. It is checked
-// before the per-group ranges, so it holds on its own.
-func ValidateVoterGroups(g VoterGroups) error {
-	anyEnabled, anyAboveHalf := false, false
-	for _, grp := range []VoterGroup{g.License, g.Validator, g.Stakeholder, g.Trusted} {
-		if !grp.Enabled {
-			continue
-		}
-		anyEnabled = true
-		if !grp.Threshold.IsNil() && grp.Threshold.GT(thresholdFloor) {
-			anyAboveHalf = true
-		}
-	}
-	if !anyEnabled {
-		return ErrInvalidVoterGroups.Wrap("no voter group is enabled")
-	}
-	if !anyAboveHalf {
-		return ErrInvalidVoterGroups.Wrap("no enabled voter group has a threshold above 0.5")
-	}
-	return nil
-}
-
-// ValidateVoterGroupSettings checks the four voter groups: the voter-group
-// rule first, then each group's threshold (D-156): in (0.5, 1] while the
-// group is enabled, 0 while it is disabled. Every failure is
-// ErrInvalidVoterGroups, as the Technical reference (4.1) has it for the
-// whole voter-group rule. It is the one check for parameter validation and
-// for the tally, which approves nothing while it fails (D-121).
-func ValidateVoterGroupSettings(g VoterGroups) error {
-	if err := ValidateVoterGroups(g); err != nil {
-		return err
-	}
-	for _, grp := range []struct {
-		name string
-		g    VoterGroup
-	}{
-		{"voting.groups.license", g.License},
-		{"voting.groups.validator", g.Validator},
-		{"voting.groups.stakeholder", g.Stakeholder},
-		{"voting.groups.trusted", g.Trusted},
-	} {
-		if err := validateGroup(grp.name, grp.g); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// validateGroup checks one group's threshold (D-156): an enabled group's is
-// in (0.5, 1], a disabled group's is 0, so enabling a group sets its
-// threshold and disabling it clears it. 0 is nil or zero: a nil decimal is
-// stored and read back as zero, so the two mean the same.
-func validateGroup(name string, g VoterGroup) error {
-	if !g.Enabled {
-		if !ThresholdUnset(g.Threshold) {
-			return ErrInvalidVoterGroups.Wrapf("%s is disabled with threshold %s: a disabled group's threshold is 0 (D-156)", name, g.Threshold)
-		}
-		return nil
-	}
-	if ThresholdUnset(g.Threshold) {
-		return ErrInvalidVoterGroups.Wrapf("%s is enabled with no threshold", name)
-	}
-	if !ThresholdInRange(g.Threshold) {
-		return ErrInvalidVoterGroups.Wrapf("%s.threshold %s outside (0.5, 1]", name, g.Threshold)
-	}
-	return nil
-}
-
-// ThresholdUnset reports whether a threshold is 0: nil or zero.
-func ThresholdUnset(t math.LegacyDec) bool { return t.IsNil() || t.IsZero() }
-
-// ThresholdInRange reports whether a threshold is in (0.5, 1], the range of
-// an enabled group's. A tally never counts an enabled group with any other
-// threshold, 0 included, as met (D-155).
-func ThresholdInRange(t math.LegacyDec) bool {
-	return !t.IsNil() && t.GT(thresholdFloor) && t.LTE(math.LegacyOneDec())
 }
 
 // ValidateTrustedMembers checks a list of trusted members: canonical account

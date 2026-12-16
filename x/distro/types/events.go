@@ -20,7 +20,7 @@ const (
 	EventTypeParamsUpdated = "params_updated"
 	// EventTypeTrustedMembersChanged is EventTrustedMembersChanged: members
 	// added or removed, with the signer (the authority, or the holder of
-	// trusted.add or trusted.remove).
+	// trusted.operators.add or trusted.operators.remove).
 	EventTypeTrustedMembersChanged = "trusted_members_changed"
 	// EventTypeDistributionTypeAdded is EventDistributionTypeAdded: the
 	// module first sees a type defined in code and writes its state record,
@@ -94,7 +94,8 @@ const (
 	// EventTypeRewardClaimed is EventRewardClaimed: one per leaf a claim
 	// pays, with the distribution's attributes, the index, recipient, reward
 	// type, amount (in base units of the reward denomination) and claimer.
-	// An item already claimed is skipped and emits nothing (D-162).
+	// An item a claim skips (skip_already_paid, skip_ineligible) emits
+	// nothing (D-180).
 	EventTypeRewardClaimed = "reward_claimed"
 	// EventTypeFinalizationBlocked is EventFinalizationBlocked, a
 	// block-level event: an APPROVED date otherwise due to finalize fails a
@@ -321,9 +322,12 @@ const (
 
 	// Tally and approval attributes. A group's setting is its threshold
 	// when enabled, "disabled" otherwise. Eligible totals are whole numbers.
-	AttributeKeyApproved               = "approved"
-	AttributeKeyGroupsValid            = "groups_valid"
-	AttributeKeyLicenseGroup           = "license_group"
+	AttributeKeyApproved     = "approved"
+	AttributeKeyGroupsValid  = "groups_valid"
+	AttributeKeyLicenseGroup = "license_group"
+	// AttributeKeyLicenseWeights is the license group's weights and cap a
+	// tally used (types.LicenseWeightsSetting, D-176).
+	AttributeKeyLicenseWeights         = "license_weights"
 	AttributeKeyValidatorGroup         = "validator_group"
 	AttributeKeyTrustedGroup           = "trusted_group"
 	AttributeKeyStakeholderGroup       = "stakeholder_group"

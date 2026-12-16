@@ -36,7 +36,7 @@ type inflationChain struct {
 	approved         map[string]time.Time
 }
 
-func newInflationChain(t *testing.T, groups func(p *types.Params)) *inflationChain {
+func newInflationChain(t *testing.T, groups func(g *types.VoterGroups)) *inflationChain {
 	t.Helper()
 	lc := newLiveChainWith(t, "2026-11-23", 5, lifecycleTypes(t, "2026-11-23"))
 	lc.noVotes = true
@@ -51,20 +51,19 @@ func newInflationChain(t *testing.T, groups func(p *types.Params)) *inflationCha
 	lc.License.Set(other, 200)
 	lc.Staking.SetValidator(sdk.MustAccAddressFromBech32(other), math.NewInt(900_000), math.LegacyNewDec(900_000), 900_000, true)
 	setTrusted(t, lc.Fixture, members...)
-	p, err := lc.Keeper.Params.Get(lc.Ctx)
-	require.NoError(t, err)
-	p.Voting.Groups.License = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.667")}
-	p.Voting.Groups.Validator = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.666666666666666666")}
-	p.Voting.Groups.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
-	if groups != nil {
-		groups(&p)
-	}
-	_, err = lc.ms.UpdateParams(lc.Ctx, &types.MsgUpdateParams{Authority: lc.Authority, Params: p})
-	require.NoError(t, err)
+	lc.SetVoterGroups(func(g *types.VoterGroups) {
+		g.License.Enabled, g.License.Threshold = true, math.LegacyMustNewDecFromStr("0.667")
+		g.Validator = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.666666666666666666")}
+		g.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+		if groups != nil {
+			groups(g)
+		}
+	})
+	lc.ms = newMsgServer(lc.Fixture)
 
 	ic.mallory = voter{operator: sample.AccAddress(), agent: sample.AccAddress()}
 	lc.Network.Activate(sdk.MustAccAddressFromBech32(ic.mallory.agent), sdk.MustAccAddressFromBech32(ic.mallory.operator))
-	_, err = lc.ms.AuthorizeVotingAgent(lc.Ctx.WithBlockHeight(1).WithBlockTime(at(t, "2026-11-23T00:00:00Z")),
+	_, err := lc.ms.AuthorizeVotingAgent(lc.Ctx.WithBlockHeight(1).WithBlockTime(at(t, "2026-11-23T00:00:00Z")),
 		&types.MsgAuthorizeVotingAgent{Operator: ic.mallory.operator, Agent: ic.mallory.agent})
 	require.NoError(t, err)
 
@@ -189,10 +188,10 @@ func TestScenarioLicenseInflationAttack(t *testing.T) {
 		rec := tallyRecordOf(t, ic.liveChain, typ, "2026-11-23", 1)
 		require.Equal(t, at(t, "2026-11-27T00:00:02Z"), rec.Time, typ)
 		require.False(t, rec.Approved, "%s Nov 23's first tally fails", typ)
-		require.Equal(t, math.NewInt(501_200), rec.EligibleLicenseWeight)
+		require.Equal(t, math.LegacyNewDec(501_200), rec.EligibleLicenseWeight)
 		require.Equal(t, math.NewInt(10_000_000), rec.EligibleValidatorPower)
 		rt := rootTallyOf(t, ic.liveChain, typ, "2026-11-23", 1, rootFor(t, ic, typ, "2026-11-23", "RH"))
-		require.Equal(t, math.NewInt(1000), rt.LicenseWeight, "0.2% of the license weight")
+		require.Equal(t, math.LegacyNewDec(1000), rt.LicenseWeight, "0.2% of the license weight")
 		require.Equal(t, math.NewInt(9_100_000), rt.ValidatorPower, "91% of the power")
 		require.Equal(t, uint64(5), rt.TrustedVotes)
 	}
@@ -204,7 +203,7 @@ func TestScenarioLicenseInflationAttack(t *testing.T) {
 	ic.run(t, "2026-11-27T09:00:02Z", "2026-11-30T01:00:00Z")
 	for _, typ := range []string{"network", "staking"} {
 		require.Equal(t, at(t, "2026-11-27T09:00:02Z"), ic.approved[typ+"/2026-11-23"], "%s Nov 23 at its 09:00 tally", typ)
-		require.Equal(t, math.NewInt(1_200), tallyRecordOf(t, ic.liveChain, typ, "2026-11-23", 1).EligibleLicenseWeight)
+		require.Equal(t, math.LegacyNewDec(1_200), tallyRecordOf(t, ic.liveChain, typ, "2026-11-23", 1).EligibleLicenseWeight)
 		require.Equal(t, at(t, "2026-11-28T00:00:02Z"), ic.approved[typ+"/2026-11-24"], typ)
 		require.Equal(t, at(t, "2026-11-29T00:00:02Z"), ic.approved[typ+"/2026-11-25"], typ)
 	}
@@ -219,7 +218,7 @@ func TestScenarioLicenseInflationAttack(t *testing.T) {
 	ic.run(t, "2026-11-30T10:00:02Z", "2026-12-03T02:00:00Z")
 	require.Equal(t, types.StatusFinalized, ic.dist(t, "2026-11-26").Status)
 	_, err := ic.claim(t, "2026-12-03T03:00:00Z", tr.claim(honest, 1))
-	require.ErrorIs(t, err, types.ErrWalletOnHold)
+	require.ErrorIs(t, err, types.ErrRewardsIneligible)
 	_, err = ic.claim(t, "2026-12-03T03:01:00Z", tr.claim(honest, 0))
 	require.NoError(t, err)
 	d := ic.dist(t, "2026-11-26")
@@ -246,7 +245,7 @@ func TestScenarioLicenseInflationVariants(t *testing.T) {
 			return nil
 		}
 		ic.run(t, "2026-11-26T10:00:02Z", "2026-11-30T01:00:00Z")
-		require.Equal(t, math.NewInt(1_400), tallyRecordOf(t, ic.liveChain, "network", "2026-11-23", 1).EligibleLicenseWeight)
+		require.Equal(t, math.LegacyNewDec(1_400), tallyRecordOf(t, ic.liveChain, "network", "2026-11-23", 1).EligibleLicenseWeight)
 		for _, typ := range []string{"network", "staking"} {
 			require.Equal(t, at(t, "2026-11-27T00:00:02Z"), ic.approved[typ+"/2026-11-23"], typ)
 		}
@@ -255,9 +254,9 @@ func TestScenarioLicenseInflationVariants(t *testing.T) {
 	})
 
 	t.Run("license group alone", func(t *testing.T) {
-		ic := newInflationChain(t, func(p *types.Params) {
-			p.Voting.Groups.Validator = types.VoterGroup{}
-			p.Voting.Groups.Trusted = types.VoterGroup{}
+		ic := newInflationChain(t, func(g *types.VoterGroups) {
+			g.Validator = types.VoterGroup{}
+			g.Trusted = types.VoterGroup{}
 		})
 		ic.run(t, "2026-11-23T00:00:02Z", "2026-11-26T10:00:00Z")
 		ic.issue(t, "2026-11-26T10:00:00Z", 500_000)

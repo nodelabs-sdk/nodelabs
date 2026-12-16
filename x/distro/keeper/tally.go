@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/big"
 	"sort"
 	"strconv"
 	"strings"
@@ -31,11 +32,23 @@ import (
 // within the date's limits read from the network's code at that tally
 // (D-148).
 //
+// The voter groups, their thresholds and the license weights and cap are
+// coded configuration (Config.voting.groups, D-176, D-178): every tally of a
+// process reads the same ones.
+//
 // Reads are shared within a block (P-19): the settings, the eligible totals,
 // the bonded validators, the trusted set, each voter's weights and each
 // vote's validity are read once per block, the first time a tally needs
 // them, and reused by every tally in the block. Nothing a tally writes is
 // read by these, so each type's figures are those of tallying it alone.
+//
+// The license group's eligible total is worked out from x/license's active
+// counts (D-177): every holder's weight, Σ count × weight over the
+// configured license types, capped at max_weight_per_holder, summed. It is
+// worked out when the first tally of a block needs it, reused by that
+// block's other tallies, and kept only in memory for the block: nothing is
+// stored. A block with no tally, or with the license group disabled, never
+// walks the holders.
 //
 // The trusted set has no upper limit (D-154), so it is read only while the
 // trusted group is enabled. While it is disabled a tally does not walk the
@@ -47,7 +60,7 @@ import (
 type blockWeights struct {
 	k      Keeper
 	params types.Params
-	groups types.VoterGroupsInForce
+	groups types.VoterGroups
 	// groupsValid is whether the settings meet the voter-group rule and each
 	// group's range (D-121). While they do not, a tally approves nothing.
 	groupsValid bool
@@ -66,11 +79,7 @@ type blockWeights struct {
 	lookupValidators bool
 	voters           map[string]*voterWeights
 	standing         map[validityKey]agentStanding
-	// licenseWeight gives a holder's capped license weight. x/license reads
-	// its settings when it is built: once per block, the first time a tally
-	// needs a license weight, and never while the license group is disabled.
-	licenseWeight  func(ctx context.Context, holder string) (uint64, error)
-	validatorCodec interface {
+	validatorCodec   interface {
 		BytesToString([]byte) (string, error)
 		StringToBytes(string) ([]byte, error)
 	}
@@ -95,7 +104,8 @@ func (b *bondedValidator) tokens(shares sdkmath.LegacyDec) sdkmath.Int {
 // voterWeights is one voter's weights, read once per block for the enabled
 // groups only.
 type voterWeights struct {
-	license uint64
+	// license is the voter's capped license weight (D-26, D-27, D-176).
+	license sdkmath.LegacyDec
 	power   int64
 	// valoper is the voter's validator operator address, the same bytes as
 	// its account.
@@ -114,26 +124,29 @@ type voterDelegation struct {
 type validityKey struct{ agent, operator string }
 
 func newBlockWeights(k Keeper, p types.Params) *blockWeights {
+	g := k.config.Voting.Groups
 	return &blockWeights{
-		k: k, params: p, groups: types.GroupsInForce(p.Voting.Groups),
-		groupsValid: types.ValidateVoterGroupSettings(p.Voting.Groups) == nil,
+		k: k, params: p, groups: g,
+		groupsValid: types.ValidateVoterGroupSettings(g) == nil,
 		voters:      map[string]*voterWeights{},
 		standing:    map[validityKey]agentStanding{},
 	}
 }
 
 // eligibleTotals reads the eligible totals once per block (Q-12, Q-20): the
-// License Module's capped total (Q-6), the last total power (D-24, Q-19)
-// and the bonded pool's tokens (D-122), enabled or not, since each is one
-// read; and the number of trusted members (D-154) only while the trusted
-// group is enabled, since counting them walks every member. For an enabled
-// stakeholder group it also reads the bonded validators.
+// last total power (D-24, Q-19) and the bonded pool's tokens (D-122),
+// enabled or not, since each is one read; the license group's total
+// (licenseGroupTotal, D-177) only while the license group is enabled, since
+// it walks every holder; and the number of trusted members (D-154) only
+// while the trusted group is enabled, since counting them walks every
+// member. For an enabled stakeholder group it also reads the bonded
+// validators.
 func (b *blockWeights) eligibleTotals(ctx context.Context) (types.EligibleTotals, error) {
 	if b.eligible != nil {
 		return *b.eligible, nil
 	}
 	b.trusted = map[string]bool{}
-	if b.groups.TrustedGroup.Enabled {
+	if b.groups.Trusted.Enabled {
 		members, err := b.k.trustedMembers(ctx)
 		if err != nil {
 			return types.EligibleTotals{}, err
@@ -144,15 +157,15 @@ func (b *blockWeights) eligibleTotals(ctx context.Context) (types.EligibleTotals
 		}
 	}
 	e := types.EligibleTotals{
-		LicenseWeight: sdkmath.ZeroInt(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
+		LicenseWeight: sdkmath.LegacyZeroDec(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
 		TrustedMemberCount: uint64(len(b.trustedList)),
 	}
-	if lk := b.k.licenseKeeper; lk != nil {
-		t, err := lk.GetTotalCappedVoteWeight(ctx)
+	if b.groups.License.Enabled {
+		t, err := b.k.licenseGroupTotal(ctx)
 		if err != nil {
 			return e, err
 		}
-		e.LicenseWeight = sdkmath.NewIntFromUint64(t)
+		e.LicenseWeight = t
 	}
 	if sk := b.k.stakingKeeper; sk != nil {
 		p, err := sk.GetLastTotalPower(ctx)
@@ -170,7 +183,7 @@ func (b *blockWeights) eligibleTotals(ctx context.Context) (types.EligibleTotals
 			e.Stake = s
 		}
 		b.validatorCodec = sk.ValidatorAddressCodec()
-		if b.groups.StakeholderGroup.Enabled {
+		if b.groups.Stakeholder.Enabled {
 			b.validators = map[string]*bondedValidator{}
 			if err := sk.IterateBondedValidatorsByPower(ctx, func(_ int64, v stakingtypes.ValidatorI) bool {
 				b.validators[v.GetOperator()] = &bondedValidator{v: v}
@@ -191,33 +204,26 @@ func (b *blockWeights) weights(ctx context.Context, operator string) (*voterWeig
 	if w, ok := b.voters[operator]; ok {
 		return w, nil
 	}
-	w := &voterWeights{}
-	if b.groups.LicenseGroup.Enabled && b.k.licenseKeeper != nil {
-		if b.licenseWeight == nil {
-			f, err := b.k.licenseKeeper.CappedVoteWeightReader(ctx)
-			if err != nil {
-				return nil, err
-			}
-			b.licenseWeight = f
-		}
-		l, err := b.licenseWeight(ctx, operator)
+	w := &voterWeights{license: sdkmath.LegacyZeroDec()}
+	if b.groups.License.Enabled {
+		l, err := b.k.holderLicenseWeight(ctx, operator)
 		if err != nil {
 			return nil, err
 		}
 		w.license = l
 	}
 	sk := b.k.stakingKeeper
-	if sk != nil && (b.groups.ValidatorGroup.Enabled || b.groups.StakeholderGroup.Enabled) {
+	if sk != nil && (b.groups.Validator.Enabled || b.groups.Stakeholder.Enabled) {
 		acc, err := sdk.AccAddressFromBech32(operator)
 		if err != nil {
 			return nil, err
 		}
-		if b.groups.ValidatorGroup.Enabled {
+		if b.groups.Validator.Enabled {
 			if w.power, err = sk.GetLastValidatorPower(ctx, sdk.ValAddress(acc)); err != nil {
 				return nil, err
 			}
 		}
-		if b.groups.StakeholderGroup.Enabled {
+		if b.groups.Stakeholder.Enabled {
 			if w.valoper, err = b.validatorCodec.BytesToString(acc); err != nil {
 				return nil, err
 			}
@@ -248,6 +254,73 @@ func (b *blockWeights) weights(ctx context.Context, operator string) (*voterWeig
 	}
 	b.voters[operator] = w
 	return w, nil
+}
+
+// holderLicenseWeight returns a holder's license weight (D-26, D-27, D-176):
+// the sum over the configured license types of its current active count
+// times the type's weight, capped at max_weight_per_holder when that is
+// above 0. One read per configured license type. Exact: the products and
+// the sum are whole numbers on the decimals' integer forms. Zero without a
+// license keeper.
+func (k Keeper) holderLicenseWeight(ctx context.Context, holder string) (sdkmath.LegacyDec, error) {
+	lk := k.licenseKeeper
+	if lk == nil {
+		return sdkmath.LegacyZeroDec(), nil
+	}
+	acc := new(big.Int)
+	for _, w := range k.config.Voting.Groups.License.Weights {
+		n, err := lk.CurrentCount(ctx, holder, w.LicenseType)
+		if err != nil {
+			return sdkmath.LegacyDec{}, err
+		}
+		k.licenseWeights.AddCount(acc, w.LicenseType, n)
+	}
+	return types.DecFromRaw(k.licenseWeights.Capped(acc)), nil
+}
+
+// licenseGroupTotal works out the license group's eligible total (D-177):
+// every holder's license weight, worked out and capped as holderLicenseWeight
+// does, summed, over x/license's active counts. x/license passes each
+// holder's counts in one unbroken run, in ascending holder order, so each
+// holder is capped once; a holder that comes back out of order is an error
+// rather than a wrong total. License types with no weight count 0. Zero
+// without a license keeper. Its cost grows with the number of holders and
+// license types they hold: the tally calls it at most once per block, and
+// only while the license group is enabled.
+func (k Keeper) licenseGroupTotal(ctx context.Context) (sdkmath.LegacyDec, error) {
+	lk := k.licenseKeeper
+	if lk == nil {
+		return sdkmath.LegacyZeroDec(), nil
+	}
+	total, acc := new(big.Int), new(big.Int)
+	var cur string
+	started := false
+	var orderErr error
+	err := lk.IterateActiveCounts(ctx, func(holder, licenseType string, count uint64) bool {
+		if !started || holder != cur {
+			if started {
+				if holder < cur {
+					orderErr = fmt.Errorf("x/license passed holder %s after %s: active counts must come in ascending holder order", holder, cur)
+					return true
+				}
+				total.Add(total, k.licenseWeights.Capped(acc))
+				acc.SetInt64(0)
+			}
+			cur, started = holder, true
+		}
+		k.licenseWeights.AddCount(acc, licenseType, count)
+		return false
+	})
+	if err != nil {
+		return sdkmath.LegacyDec{}, err
+	}
+	if orderErr != nil {
+		return sdkmath.LegacyDec{}, orderErr
+	}
+	if started {
+		total.Add(total, k.licenseWeights.Capped(acc))
+	}
+	return types.DecFromRaw(total), nil
 }
 
 // bondedValidatorAt reads the validator at valoper and keeps it in
@@ -414,7 +487,7 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 	// delegators whose own vote counts.
 	validatorRoot := map[string]string{}
 	deductions := map[string]sdkmath.LegacyDec{}
-	stake := b.groups.StakeholderGroup.Enabled
+	stake := b.groups.Stakeholder.Enabled
 
 	// Only the current round's range is read (D-168): earlier rounds' votes
 	// no longer count and are not visited.
@@ -445,14 +518,14 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 			if rt == nil {
 				rt = &types.RootTally{
 					DistributionType: d.DistributionType, Day: d.Day, Round: d.Round, Root: v.Root,
-					LicenseWeight: sdkmath.ZeroInt(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
+					LicenseWeight: sdkmath.LegacyZeroDec(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
 				}
 				roots[rootKey] = rt
 			}
 			rt.Votes++
-			rt.LicenseWeight = rt.LicenseWeight.Add(sdkmath.NewIntFromUint64(w.license))
+			rt.LicenseWeight = rt.LicenseWeight.Add(w.license)
 			rt.ValidatorPower = rt.ValidatorPower.Add(sdkmath.NewInt(w.power))
-			if b.groups.TrustedGroup.Enabled && b.trusted[v.Operator] {
+			if b.groups.Trusted.Enabled && b.trusted[v.Operator] {
 				rt.TrustedVotes++
 				res.trustedVoted[rootKey] = append(res.trustedVoted[rootKey], v.Operator)
 			}
@@ -741,10 +814,11 @@ func distributionAttrs(d types.Distribution) []sdk.Attribute {
 func groupAttrs(r types.TallyRecord) []sdk.Attribute {
 	return []sdk.Attribute{
 		sdk.NewAttribute(types.AttributeKeyGroupsValid, strconv.FormatBool(r.GroupsValid)),
-		sdk.NewAttribute(types.AttributeKeyLicenseGroup, types.GroupSetting(r.Groups.LicenseGroup)),
-		sdk.NewAttribute(types.AttributeKeyValidatorGroup, types.GroupSetting(r.Groups.ValidatorGroup)),
-		sdk.NewAttribute(types.AttributeKeyTrustedGroup, types.GroupSetting(r.Groups.TrustedGroup)),
-		sdk.NewAttribute(types.AttributeKeyStakeholderGroup, types.GroupSetting(r.Groups.StakeholderGroup)),
+		sdk.NewAttribute(types.AttributeKeyLicenseGroup, types.GroupSetting(r.Groups.License.LicenseGroupSettings())),
+		sdk.NewAttribute(types.AttributeKeyLicenseWeights, types.LicenseWeightsSetting(r.Groups.License)),
+		sdk.NewAttribute(types.AttributeKeyValidatorGroup, types.GroupSetting(r.Groups.Validator)),
+		sdk.NewAttribute(types.AttributeKeyTrustedGroup, types.GroupSetting(r.Groups.Trusted)),
+		sdk.NewAttribute(types.AttributeKeyStakeholderGroup, types.GroupSetting(r.Groups.Stakeholder)),
 		sdk.NewAttribute(types.AttributeKeyEligibleLicenseWeight, r.EligibleLicenseWeight.String()),
 		sdk.NewAttribute(types.AttributeKeyEligibleValidatorPower, r.EligibleValidatorPower.String()),
 		sdk.NewAttribute(types.AttributeKeyTrustedMemberCount, strconv.FormatUint(r.TrustedMemberCount, 10)),

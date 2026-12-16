@@ -116,7 +116,7 @@ func TestNewKeeperNeedsModuleAccountPermissions(t *testing.T) {
 	build := func(accounts *keepertest.Accounts, bank *keepertest.Bank) {
 		registry := codectypes.NewInterfaceRegistry()
 		keeper.NewKeeper(codec.NewProtoCodec(registry), runtime.NewKVStoreService(storetypes.NewKVStoreKey("macc_perms")), log.NewNopLogger(), "",
-			keepertest.TestConfig(), nil, nil, nil, types.OneTreeFormat(1), nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts})
+			keepertest.TestConfig(), nil, nil, nil, types.OneTreeFormat(1), nil, nil, nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts})
 	}
 	bank := keepertest.NewBank()
 	accounts := keepertest.NewAccounts(bank)
@@ -197,10 +197,10 @@ func TestChallengeHandlersTextRule(t *testing.T) {
 // walking every bonded validator.
 func TestSupportStakeReadsOnlyOwnValidators(t *testing.T) {
 	cf := newChallengeFixture(t)
-	p, err := cf.Keeper.GetParams(cf.Ctx)
-	require.NoError(t, err)
-	p.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
-	require.NoError(t, cf.Keeper.Params.Set(cf.Ctx, p))
+	cf.SetVoterGroups(func(g *types.VoterGroups) {
+		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+	})
+	cf.ms = newMsgServer(cf.Fixture)
 
 	var vals []sdk.AccAddress
 	for i := 0; i < 6; i++ {
@@ -219,7 +219,7 @@ func TestSupportStakeReadsOnlyOwnValidators(t *testing.T) {
 	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
 	id := cf.file(t, ctx, "2026-11-02")
 	walks := cf.Staking.BondedWalks
-	_, err = cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: supporter.String(), ChallengeId: id})
+	_, err := cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: supporter.String(), ChallengeId: id})
 	require.NoError(t, err)
 	require.Equal(t, walks, cf.Staking.BondedWalks, "a support walks no bonded validators")
 

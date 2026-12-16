@@ -122,7 +122,7 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	// Alice claims her first leaf.
 	res, err := lc.claim(t, "2026-11-21T10:00:00Z", tr.claim(alice, 0))
 	require.NoError(t, err)
-	require.Equal(t, specs[0].amount, res.AmountClaimed.Amount)
+	require.Equal(t, specs[0].amount, res.AmountPaid.Amount)
 	require.Equal(t, specs[0].amount, balance(lc.Fixture, alice))
 	c, ok := chunkOf(t, lc, "network", "2026-11-14", 0)
 	require.True(t, ok)
@@ -176,9 +176,9 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	require.True(t, lc.Bank.ModuleBalance().AmountOf("atoken").IsZero())
 	lc.roundTrip(t)
 
-	// Further claims fail on status alone.
+	// On a CLOSED date every reward is already paid (D-180).
 	_, err = lc.claim(t, "2026-11-22T09:31:00Z", tr.claim(bob, 4))
-	require.ErrorIs(t, err, types.ErrDistributionClosed)
+	require.ErrorIs(t, err, types.ErrRewardsAlreadyPaid)
 
 	// The next block prunes the chunks; the date still answers as claimed.
 	lc.noVotes = true
@@ -191,7 +191,14 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	require.False(t, has)
 	require.Equal(t, []bool{true, true, true, true, true}, claimStatus(t, lc, "2026-11-14", 0, 1, 2, 3, 4))
 	_, err = lc.claim(t, "2026-11-22T10:01:00Z", tr.claim(bob, 4))
-	require.ErrorIs(t, err, types.ErrDistributionClosed)
+	require.ErrorIs(t, err, types.ErrRewardsAlreadyPaid)
+	// With skip_already_paid it succeeds, reading no chunk: they are pruned.
+	raw := rawReads(t, lc.Fixture, func() {
+		res, err = lc.claim(t, "2026-11-22T10:01:00Z", skipPaid(tr.claim(bob, 4)))
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{"2026-11-14/4:ALREADY_PAID"}, outcomes(res))
+	require.Zero(t, raw[types.ClaimChunksPrefix[0]])
 	lc.roundTrip(t)
 	// An idle block writes nothing.
 	r := storeReads(t, lc.Fixture, func() { lc.blockAtString(t, "2026-11-22T10:00:05Z") })

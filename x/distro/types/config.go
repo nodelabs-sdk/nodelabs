@@ -54,6 +54,9 @@ func DefaultConfig() Config {
 		},
 		// Each network decides whether to check supply (D-164).
 		Supply: SupplyConfig{Check: false, Base: math.ZeroInt()},
+		// The license group is on with no weights: a network sets them, and
+		// a config whose license group is on without one is invalid.
+		Voting: VotingConfig{Groups: DefaultVoterGroups()},
 	}
 }
 
@@ -103,8 +106,10 @@ var configDurations = []configDuration{
 // a valid denomination of at most 32 bytes; every duration whole minutes
 // and in range; each extension's minimum no more than its maximum; lockstep
 // false, since it is deferred (Q-4); supply.base set and at least 0, whether
-// or not supply.check is on. Every error wraps ErrInvalidConfig and names
-// the value. limits.allow_long_reward_type_ids may take either value on its
+// or not supply.check is on; the voter-group rule and each group's
+// threshold (ValidateVoterGroupSettings, D-121, D-155, D-156); and the
+// license weights and cap (ValidateLicenseWeights). Every error wraps
+// ErrInvalidConfig and names the value. limits.allow_long_reward_type_ids may take either value on its
 // own; NewKeeper checks it against the network's reward types
 // (NewTypeDefinitions), which refuse a reward type id longer than 32 bytes
 // while it is false (FB-4).
@@ -142,7 +147,10 @@ func (c Config) Validate() error {
 			return ErrInvalidConfig.Wrapf("%s %d outside %d-%d", u.name, v, u.min, u.max)
 		}
 	}
-	return nil
+	if err := ValidateVoterGroupSettings(c.Voting.Groups); err != nil {
+		return err
+	}
+	return ValidateLicenseWeights(c.Voting.Groups.License)
 }
 
 // checkDuration checks a duration is whole minutes and within [lo, hi]. It is
@@ -158,10 +166,15 @@ func checkDuration(name string, d, lo, hi time.Duration) error {
 }
 
 // Definitions is what a network's code gives the module through depinject:
-// its config, its distribution types, and the reward types each algorithm
-// version defines (FB-6).
+// its config, its distribution types, the reward types each algorithm
+// version defines (FB-6), and, optionally, its own claim check (D-179) and
+// its own actions (D-182).
 type Definitions struct {
 	Config            Config
 	DistributionTypes []DistributionType
 	AlgorithmVersions []AlgorithmVersionDefinition
+	// ClaimCheck is the network's claim check, or nil for none.
+	ClaimCheck ClaimCheck
+	// NetworkActions are the network's own actions, or none.
+	NetworkActions []NetworkAction
 }

@@ -49029,7 +49029,7 @@ type QueryRewardTypeResponse struct {
 	// attribute fields in order.
 	RewardType *RewardType `protobuf:"bytes,2,opt,name=reward_type,json=rewardType,proto3" json:"reward_type,omitempty"`
 	// fingerprint is the version's fingerprint: SHA-256 of its reward types,
-	// attribute fields and claim rules (types.AlgorithmVersionFingerprint).
+	// attribute fields, with which are optional (types.AlgorithmVersionFingerprint).
 	Fingerprint []byte `protobuf:"bytes,3,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
 }
 

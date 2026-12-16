@@ -29,8 +29,8 @@ import (
 // removed.
 
 // nanoV2 is network.node.nano as version 2 defines it: a serial number
-// before the issued date, and claim rule NONE in place of version 1's
-// LICENSE_HOLD.
+// before the issued date, both required. The network's check holds nano
+// under version 1 only.
 func nanoV2() types.RewardType {
 	return types.RewardType{
 		Id: "network.node.nano",
@@ -38,7 +38,6 @@ func nanoV2() types.RewardType {
 			{Name: "serial", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT},
 			{Name: "issued", Kind: types.AttributeKind_ATTRIBUTE_KIND_DATE},
 		},
-		ClaimRule: noneRule(),
 	}
 }
 
@@ -72,7 +71,8 @@ func versionedChain(t *testing.T, from string) *liveChain {
 	lc := newLiveChainWith(t, "2026-11-14", 1, ts)
 	v1, v2 := twoVersions(ts)
 	lc.SetVersions(v1, v2)
-	lc.ms = newMsgServer(lc.Fixture)
+	// The network holds nano under version 1 only.
+	useHoldCheck(lc).Versions = map[uint32]bool{1: true}
 	_, err := lc.ms.RegisterAlgorithmVersion(lc.tx(t, "2026-11-14T00:00:01Z"),
 		&types.MsgRegisterAlgorithmVersion{Authority: lc.Authority, Version: 2, EffectiveDay: from})
 	require.NoError(t, err)
@@ -119,11 +119,11 @@ func sealedVote(t *testing.T, lc *liveChain, agent, date string, version uint32,
 	return votetest.Seal(m, voteChain, 3)
 }
 
-// Two versions with different fields and claim rules. Each claim uses the
-// version stored with its distribution's summary: a nano leaf of a version-1
-// date stays held under version 1's LICENSE_HOLD although version 2 pays
-// nano at once, and a nano leaf of a version-2 date is encoded with version
-// 2's two fields and paid under its NONE rule. A reward type version 2 drops
+// Two versions with different fields. Each claim uses the version stored
+// with its distribution's summary, and the network's check is given it: a
+// nano leaf of a version-1 date stays held, as the network holds nano under
+// version 1, although version 2 pays nano at once, and a nano leaf of a
+// version-2 date is encoded with version 2's two fields and paid. A reward type version 2 drops
 // is still claimed on a version-1 date.
 func TestClaimsUseTheSummarysAlgorithmVersion(t *testing.T) {
 	lc := versionedChain(t, "2026-11-16")
@@ -147,7 +147,7 @@ func TestClaimsUseTheSummarysAlgorithmVersion(t *testing.T) {
 	// Version 1's nano: held, as version 1 says. Stated with version 2's
 	// two fields it fails too.
 	_, err := lc.claim(t, "2026-11-25T00:00:00Z", tr15.claim(r1, 0))
-	require.ErrorIs(t, err, types.ErrClaimRuleNotMet)
+	require.ErrorIs(t, err, types.ErrRewardsIneligible)
 	other := tr15.item(0)
 	other.Attributes = []string{"7", "2026-10-21"}
 	_, err = lc.claim(t, "2026-11-25T00:00:00Z", claimOf(r1, other))
@@ -171,7 +171,7 @@ func TestClaimsUseTheSummarysAlgorithmVersion(t *testing.T) {
 	require.Equal(t, math.NewInt(400), balance(lc.Fixture, r2))
 
 	// The hold released, version 1's nano is paid.
-	lc.License.Release(r1, "nano", day(t, "2026-10-21"), 1)
+	claimCheckOf(lc).Released[r1+"/2026-10-21"] = true
 	_, err = lc.claim(t, "2026-11-25T00:00:04Z", tr15.claim(r1, 0))
 	require.NoError(t, err)
 	require.Equal(t, math.NewInt(1100), balance(lc.Fixture, r1))
@@ -480,7 +480,7 @@ func TestRewardTypeIDLengthsEndToEnd(t *testing.T) {
 			ts := append([]keepertest.Type(nil), lc.Types...)
 			network := append([]types.RewardType(nil), ts[0].RewardTypes...)
 			for _, id := range c.ids {
-				network = append(network, types.RewardType{Id: id, ClaimRule: noneRule()})
+				network = append(network, types.RewardType{Id: id})
 			}
 			ts[0].RewardTypes = network
 			if c.long {

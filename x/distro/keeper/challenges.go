@@ -187,9 +187,9 @@ func (k Keeper) applyMinRemaining(ctx context.Context, d *types.Distribution, mi
 // group it reads only the validators of the supporter's own delegations
 // (lookupValidators), not every bonded validator as a tally does.
 func (k Keeper) supporterWeights(ctx context.Context, p types.Params, supporter string) (types.ChallengeSupport, error) {
-	s := types.ChallengeSupport{Supporter: supporter, Stake: sdkmath.ZeroInt()}
+	s := types.ChallengeSupport{Supporter: supporter, Stake: sdkmath.ZeroInt(), LicenseWeight: sdkmath.LegacyZeroDec()}
 	b := newBlockWeights(k, p)
-	if sk := k.stakingKeeper; sk != nil && b.groups.StakeholderGroup.Enabled {
+	if sk := k.stakingKeeper; sk != nil && b.groups.Stakeholder.Enabled {
 		b.validatorCodec = sk.ValidatorAddressCodec()
 		b.validators = map[string]*bondedValidator{}
 		b.lookupValidators = true
@@ -202,7 +202,7 @@ func (k Keeper) supporterWeights(ctx context.Context, p types.Params, supporter 
 	for _, d := range w.delegations {
 		s.Stake = s.Stake.Add(d.tokens)
 	}
-	if b.groups.TrustedGroup.Enabled {
+	if b.groups.Trusted.Enabled {
 		if s.Trusted, err = k.TrustedMembers.Has(ctx, supporter); err != nil {
 			return s, err
 		}

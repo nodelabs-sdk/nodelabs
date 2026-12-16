@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"cosmossdk.io/core/store"
+	"cosmossdk.io/math"
+
 	"github.com/cosmos/cosmos-sdk/codec"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro"
@@ -23,14 +26,32 @@ var DistroStartDate = "2026-12-07"
 // DistroRewardDenom is the denom this app's distro module pays rewards in.
 const DistroRewardDenom = "anodelabs"
 
+// DistroLicenseType is the license type this app's license group weighs:
+// the one scripts/testnet.sh seeds.
+const DistroLicenseType = "nodelabs.node"
+
 // DistroConfig is this app's coded distro config (D-136): the module's
-// defaults with this app's reward denom. NewApp refuses to start if it is
-// invalid.
+// defaults with this app's reward denom, and the license group, which is on
+// by default, weighing each DistroLicenseType license at 1 with no
+// per-holder cap (D-176). The voter groups are code: changing them takes a
+// software upgrade (D-178). NewApp refuses to start if it is invalid.
 func DistroConfig() distrotypes.Config {
 	c := distrotypes.DefaultConfig()
 	c.RewardDenom = DistroRewardDenom
+	c.Voting.Groups.License.Weights = []distrotypes.LicenseWeight{{LicenseType: DistroLicenseType, Weight: math.LegacyOneDec()}}
 	return c
 }
+
+// distroClaimCheck and distroNetworkActions are the claim check (D-179) and
+// the network's own actions (D-182) NewApp passes the distro keeper: none,
+// as this app has no network code of its own. distroClaimCheck, when set,
+// is given the distro module's store, whose prefixes from 128 up are a
+// network's own. Tests set them before NewApp to wire a network's code
+// through NewKeeper as a network would.
+var (
+	distroClaimCheck     func(store.KVStoreService) distrotypes.ClaimCheck
+	distroNetworkActions []distrotypes.NetworkAction
+)
 
 // distroConfig is what NewApp passes the distro keeper: DistroConfig. The
 // measurement tests replace it before NewApp to measure a vote with the
@@ -57,15 +78,13 @@ func DistroTypes() []distrotypes.DistributionType {
 // DistroAlgorithmVersions is the reward types of each algorithm version
 // this app defines (FB-6): version 1, which DistroGenesis registers, gives
 // network the lite and trust node rewards and staking the delegator,
-// extended delegator and validator rewards, each with no attribute fields
-// and the NONE claim rule. A registered version's definitions must never
+// extended delegator and validator rewards, each with no attribute fields. A registered version's definitions must never
 // change: a change takes a new version number, defined here beside the old
 // one, which stays while any distribution under it is not closed.
 // TestDistroAlgorithmVersionFingerprints pins each version's fingerprint.
 func DistroAlgorithmVersions() []distrotypes.AlgorithmVersionDefinition {
-	none := distrotypes.ClaimRule{Kind: distrotypes.ClaimRuleKind_CLAIM_RULE_KIND_NONE}
 	rt := func(id, description string) distrotypes.RewardType {
-		return distrotypes.RewardType{Id: id, Description: description, ClaimRule: none}
+		return distrotypes.RewardType{Id: id, Description: description}
 	}
 	return []distrotypes.AlgorithmVersionDefinition{{
 		Version: 1,

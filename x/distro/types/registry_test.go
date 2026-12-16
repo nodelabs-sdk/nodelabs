@@ -10,10 +10,6 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-func noneRule() types.ClaimRule {
-	return types.ClaimRule{Kind: types.ClaimRuleKind_CLAIM_RULE_KIND_NONE}
-}
-
 func codedTypes() []types.DistributionType {
 	return []types.DistributionType{
 		{Id: "staking", StartDay: 100},
@@ -21,34 +17,29 @@ func codedTypes() []types.DistributionType {
 	}
 }
 
-// holdRule is a LICENSE_HOLD rule on the date field field.
-func holdRule(field string) types.ClaimRule {
-	return types.ClaimRule{Kind: types.ClaimRuleKind_CLAIM_RULE_KIND_LICENSE_HOLD, LicenseType: "nodelabs.node", DateField: field}
-}
-
 // codedVersions defines two algorithm versions. Version 1 gives staking a
-// validator and a delegator reward and network a held node reward with one
-// date field. Version 2 leaves the delegator reward out, and gives the node
-// reward a second field and the NONE claim rule.
+// validator and a delegator reward and network a node reward with one date
+// field. Version 2 leaves the delegator reward out, and gives the node
+// reward a second, optional field.
 func codedVersions() []types.AlgorithmVersionDefinition {
 	since := types.AttributeField{Name: "since", Kind: types.AttributeKind_ATTRIBUTE_KIND_DATE}
-	index := types.AttributeField{Name: "index", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}
+	index := types.AttributeField{Name: "index", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT, Optional: true}
 	return []types.AlgorithmVersionDefinition{
 		{Version: 1, DistributionTypes: []types.VersionRewardTypes{
 			{DistributionType: "staking", RewardTypes: []types.RewardType{
-				{Id: "staking.validator", Description: "validators", ClaimRule: noneRule()},
-				{Id: "staking.delegator", Description: "delegators", ClaimRule: noneRule()},
+				{Id: "staking.validator", Description: "validators"},
+				{Id: "staking.delegator", Description: "delegators"},
 			}},
 			{DistributionType: "network", RewardTypes: []types.RewardType{
-				{Id: "network.node", Description: "nodes", AttributeFields: []types.AttributeField{since}, ClaimRule: holdRule("since")},
+				{Id: "network.node", Description: "nodes", AttributeFields: []types.AttributeField{since}},
 			}},
 		}},
 		{Version: 2, DistributionTypes: []types.VersionRewardTypes{
 			{DistributionType: "network", RewardTypes: []types.RewardType{
-				{Id: "network.node", Description: "nodes", AttributeFields: []types.AttributeField{since, index}, ClaimRule: noneRule()},
+				{Id: "network.node", Description: "nodes", AttributeFields: []types.AttributeField{since, index}},
 			}},
 			{DistributionType: "staking", RewardTypes: []types.RewardType{
-				{Id: "staking.validator", Description: "validators", ClaimRule: noneRule()},
+				{Id: "staking.validator", Description: "validators"},
 			}},
 		}},
 	}
@@ -82,12 +73,11 @@ func TestTypeDefinitions(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, "network", typ)
 	require.Equal(t, []types.AttributeField{{Name: "since", Kind: types.AttributeKind_ATTRIBUTE_KIND_DATE}}, rt.AttributeFields)
-	require.Equal(t, types.ClaimRuleKind_CLAIM_RULE_KIND_LICENSE_HOLD, rt.ClaimRule.Kind)
 	rt2, ok := defs.RewardTypeOf(2, "network", "network.node")
 	require.True(t, ok)
 	require.Equal(t, "since", rt2.AttributeFields[0].Name, "a later change to the caller's slice changes nothing")
 	require.Len(t, rt2.AttributeFields, 2)
-	require.Equal(t, types.ClaimRuleKind_CLAIM_RULE_KIND_NONE, rt2.ClaimRule.Kind)
+	require.True(t, rt2.AttributeFields[1].Optional)
 	rt2.AttributeFields[0].Name = "mutated"
 	again, _ := defs.RewardTypeOf(2, "network", "network.node")
 	require.Equal(t, "since", again.AttributeFields[0].Name, "lookups return copies")
@@ -214,7 +204,7 @@ func TestValidateTypeDefinitions(t *testing.T) {
 			g := &c.vs[0].DistributionTypes[0]
 			g.RewardTypes = nil
 			for i := 0; i <= types.MaxRewardTypesPerDistributionType; i++ {
-				g.RewardTypes = append(g.RewardTypes, types.RewardType{Id: fmt.Sprintf("staking.r%d", i), ClaimRule: noneRule()})
+				g.RewardTypes = append(g.RewardTypes, types.RewardType{Id: fmt.Sprintf("staking.r%d", i)})
 			}
 		},
 		"attribute field unnamed": func(c *coded) {
@@ -224,21 +214,12 @@ func TestValidateTypeDefinitions(t *testing.T) {
 			f := types.AttributeField{Name: "a", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}
 			first(c).AttributeFields = []types.AttributeField{f, f}
 		},
+		"optional field repeating a required one's name": func(c *coded) {
+			node(c).AttributeFields = append(node(c).AttributeFields,
+				types.AttributeField{Name: "since", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT, Optional: true})
+		},
 		"attribute kind unspecified": func(c *coded) {
 			first(c).AttributeFields = []types.AttributeField{{Name: "a"}}
-		},
-		"claim rule unspecified":            func(c *coded) { first(c).ClaimRule = types.ClaimRule{} },
-		"license hold without license type": func(c *coded) { node(c).ClaimRule.LicenseType = "" },
-		"license hold date field not a date": func(c *coded) {
-			node(c).AttributeFields[0].Kind = types.AttributeKind_ATTRIBUTE_KIND_UINT
-		},
-		"license hold date field missing": func(c *coded) { node(c).ClaimRule.DateField = "other" },
-		// The date field must be one of the same version's fields: version
-		// 2's rule may not name a field only version 1 gives.
-		"license hold date field of another version only": func(c *coded) {
-			rt := &c.vs[1].DistributionTypes[0].RewardTypes[0]
-			rt.AttributeFields = []types.AttributeField{{Name: "index", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}}
-			rt.ClaimRule = holdRule("since")
 		},
 	}
 	for name, mutate := range cases {
@@ -263,7 +244,7 @@ func TestValidateTypeDefinitions(t *testing.T) {
 func TestRewardTypeIDLength(t *testing.T) {
 	with := func(id string) []types.AlgorithmVersionDefinition {
 		return []types.AlgorithmVersionDefinition{{Version: 1, DistributionTypes: []types.VersionRewardTypes{
-			{DistributionType: "staking", RewardTypes: []types.RewardType{{Id: id, ClaimRule: noneRule()}}},
+			{DistributionType: "staking", RewardTypes: []types.RewardType{{Id: id}}},
 		}}}
 	}
 	id32 := "staking." + strings.Repeat("v", 24)

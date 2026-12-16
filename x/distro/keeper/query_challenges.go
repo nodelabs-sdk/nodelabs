@@ -94,12 +94,14 @@ func (q Querier) ChallengeSupports(ctx context.Context, req *types.QueryChalleng
 // withSupport sums a challenge's support records.
 func (k Keeper) withSupport(ctx context.Context, c types.Challenge) (types.ChallengeWithSupport, error) {
 	t := types.ChallengeSupportTotals{
-		LicenseWeight: sdkmath.ZeroInt(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
+		LicenseWeight: sdkmath.LegacyZeroDec(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
 	}
 	err := k.ChallengeSupports.Walk(ctx, collections.NewPrefixedPairRange[uint64, string](c.ChallengeId),
 		func(_ collections.Pair[uint64, string], s types.ChallengeSupport) (bool, error) {
 			t.Supporters++
-			t.LicenseWeight = t.LicenseWeight.Add(sdkmath.NewIntFromUint64(s.LicenseWeight))
+			if !s.LicenseWeight.IsNil() {
+				t.LicenseWeight = t.LicenseWeight.Add(s.LicenseWeight)
+			}
 			t.ValidatorPower = t.ValidatorPower.Add(sdkmath.NewInt(s.ValidatorPower))
 			t.Stake = t.Stake.Add(s.Stake)
 			if s.Trusted {

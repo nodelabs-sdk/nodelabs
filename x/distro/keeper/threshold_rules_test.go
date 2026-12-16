@@ -10,59 +10,55 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// An enabled voter group whose stored threshold is outside (0.5, 1], 0
-// included, is never met at a tally: it stays enabled and nothing is
-// approved (D-155). The tally is recorded with groups_valid false, the
-// invariants report the threshold ("every enabled voter group's threshold
-// is in (0.5, 1]"), and a valid threshold applies at the next tally. Only a
-// faulty upgrade could store such a threshold: the params write is direct.
-func TestTallyEnabledGroupInvalidThresholdNeverMet(t *testing.T) {
-	for _, th := range []string{"", "0", "0.3", "0.5", "1.5"} {
-		t.Run("threshold "+th, func(t *testing.T) {
+// An enabled voter group whose threshold is outside (0.5, 1], 0 included,
+// or a disabled group whose threshold is not 0, is refused when the keeper
+// is built (D-155, D-156, D-178): the groups are coded configuration, so a
+// node never starts with them. A valid change applies from the next tally.
+func TestGroupThresholdsRefusedInCode(t *testing.T) {
+	cases := map[string]func(*types.VoterGroups){
+		"enabled, no threshold": func(g *types.VoterGroups) { g.Validator.Threshold = math.LegacyDec{} },
+		"enabled at 0":          func(g *types.VoterGroups) { g.Validator.Threshold = math.LegacyZeroDec() },
+		"enabled at 0.3":        func(g *types.VoterGroups) { g.Validator.Threshold = math.LegacyMustNewDecFromStr("0.3") },
+		"enabled at 0.5":        func(g *types.VoterGroups) { g.Validator.Threshold = math.LegacyMustNewDecFromStr("0.5") },
+		"enabled at 1.5":        func(g *types.VoterGroups) { g.Validator.Threshold = math.LegacyMustNewDecFromStr("1.5") },
+		"disabled at 1": func(g *types.VoterGroups) {
+			g.Trusted = types.VoterGroup{Enabled: false, Threshold: math.LegacyOneDec()}
+		},
+		"license on, no weights": func(g *types.VoterGroups) { g.License.Weights = nil },
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
 			tf := newTallyFixture(t)
-			a := tf.voterWith(t, 1000, 1000)
-			tf.cast(t, a, "R")
-			tf.edit(t, func(p *types.Params) {
-				var d math.LegacyDec
-				if th != "" {
-					d = math.LegacyMustNewDecFromStr(th)
-				}
-				p.Voting.Groups.Validator = types.VoterGroup{Enabled: true, Threshold: d}
-			})
-			err := tf.Keeper.CheckInvariants(tf.Ctx)
-			require.ErrorIs(t, err, types.ErrInvalidVoterGroups)
-			require.ErrorContains(t, err, "voting.groups.validator")
-
-			tf.blockAt(t, firstTally)
-			rec := tf.record(t, "network", voteDate, 1)
-			require.False(t, rec.Approved, "a root with every vote is not approved")
-			require.False(t, rec.GroupsValid)
-			require.True(t, rec.Groups.ValidatorGroup.Enabled, "the group stays enabled")
-			requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(a, "R")), 1, 1000, 1000, 0, 0)
-			// At the group level too: the root has every eligible unit, and
-			// still does not meet the group.
-			rt := tf.rootTally(t, "network", voteDate, 1, rootOf(a, "R"))
-			require.False(t, types.RootMeetsGroups(rt, rec.Eligible(), rec.Groups))
-
-			tf.edit(t, func(p *types.Params) { p.Voting.Groups.Validator.Threshold = types.DefaultValidatorThreshold })
-			require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
-			tf.blockAt(t, "2026-11-18T01:00:02Z")
-			require.True(t, tf.record(t, "network", voteDate, 1).Approved)
-			require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
+			require.Panics(t, func() { tf.groups(t, change) })
+			err := tf.Config.Validate()
+			require.ErrorIs(t, err, types.ErrInvalidConfig)
+			require.ErrorContains(t, err, "voting.groups.")
 		})
 	}
+
+	// A valid change applies from the next tally.
+	tf := newTallyFixture(t)
+	a := tf.voterWith(t, 1000, 1000)
+	tf.cast(t, a, "R")
+	tf.groups(t, func(g *types.VoterGroups) { g.Validator.Threshold = math.LegacyOneDec() })
+	tf.blockAt(t, firstTally)
+	rec := tf.record(t, "network", voteDate, 1)
+	require.True(t, rec.Approved)
+	require.True(t, rec.GroupsValid)
+	require.Equal(t, "1.000000000000000000", rec.Groups.Validator.Threshold.String())
+	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 }
 
 // RootMeetsGroups never lets an enabled group with a threshold outside
 // (0.5, 1] through, whatever the totals, and ignores a disabled group's
-// threshold (D-155).
+// threshold (D-155). The rule stays as a guard for recorded tallies.
 func TestRootMeetsGroupsThresholdRange(t *testing.T) {
-	rt := types.RootTally{LicenseWeight: math.NewInt(10), ValidatorPower: math.NewInt(10), Stake: math.ZeroInt()}
-	eligible := types.EligibleTotals{LicenseWeight: math.NewInt(10), ValidatorPower: math.NewInt(10), Stake: math.ZeroInt()}
-	groups := func(th math.LegacyDec) types.VoterGroupsInForce {
-		return types.VoterGroupsInForce{
-			LicenseGroup:   types.VoterGroup{Enabled: true, Threshold: types.DefaultLicenseThreshold},
-			ValidatorGroup: types.VoterGroup{Enabled: true, Threshold: th},
+	rt := types.RootTally{LicenseWeight: math.LegacyNewDec(10), ValidatorPower: math.NewInt(10), Stake: math.ZeroInt()}
+	eligible := types.EligibleTotals{LicenseWeight: math.LegacyNewDec(10), ValidatorPower: math.NewInt(10), Stake: math.ZeroInt()}
+	groups := func(th math.LegacyDec) types.VoterGroups {
+		return types.VoterGroups{
+			License:   types.LicenseVoterGroup{Enabled: true, Threshold: types.DefaultLicenseThreshold},
+			Validator: types.VoterGroup{Enabled: true, Threshold: th},
 		}
 	}
 	require.True(t, types.RootMeetsGroups(rt, eligible, groups(math.LegacyOneDec())))
@@ -72,40 +68,13 @@ func TestRootMeetsGroupsThresholdRange(t *testing.T) {
 		require.False(t, types.RootMeetsGroups(rt, eligible, groups(th)), "%v", th)
 	}
 	disabled := groups(math.LegacyOneDec())
-	disabled.TrustedGroup = types.VoterGroup{Enabled: false, Threshold: math.LegacyMustNewDecFromStr("0.3")}
+	disabled.Trusted = types.VoterGroup{Enabled: false, Threshold: math.LegacyMustNewDecFromStr("0.3")}
 	require.True(t, types.RootMeetsGroups(rt, eligible, disabled))
-}
 
-// A disabled group whose stored threshold is not 0 breaks the invariant
-// "every disabled voter group's threshold is 0" (D-156), and while it holds
-// the parameters in force are invalid, so a tally approves nothing (D-121).
-// Clearing it applies at the next tally.
-func TestDisabledGroupThresholdInvariant(t *testing.T) {
-	tf := newTallyFixture(t)
-	a := tf.voterWith(t, 1000, 1000)
-	tf.cast(t, a, "R")
-	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
-	tf.edit(t, func(p *types.Params) {
-		p.Voting.Groups.Trusted = types.VoterGroup{Enabled: false, Threshold: math.LegacyOneDec()}
-	})
-	err := tf.Keeper.CheckInvariants(tf.Ctx)
-	require.ErrorIs(t, err, types.ErrInvalidVoterGroups)
-	require.ErrorContains(t, err, "voting.groups.trusted is disabled")
-
-	tf.blockAt(t, firstTally)
-	rec := tf.record(t, "network", voteDate, 1)
-	require.False(t, rec.Approved)
-	require.False(t, rec.GroupsValid)
-
-	// MsgUpdateParams refuses the same settings.
-	p, err := tf.Keeper.Params.Get(tf.Ctx)
-	require.NoError(t, err)
-	_, err = tf.ms.UpdateParams(tf.Ctx, &types.MsgUpdateParams{Authority: tf.Authority, Params: p})
-	require.ErrorIs(t, err, types.ErrInvalidVoterGroups)
-
-	tf.edit(t, func(p *types.Params) { p.Voting.Groups.Trusted = types.VoterGroup{} })
-	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
-	tf.blockAt(t, "2026-11-18T01:00:02Z")
-	require.True(t, tf.record(t, "network", voteDate, 1).Approved)
-	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
+	// The license group compares exactly: 6.669999999999999999 of 10 is
+	// short of 0.667; 6.67 meets it.
+	rt.LicenseWeight = math.LegacyMustNewDecFromStr("6.669999999999999999")
+	require.False(t, types.RootMeetsGroups(rt, eligible, groups(math.LegacyOneDec())))
+	rt.LicenseWeight = math.LegacyMustNewDecFromStr("6.67")
+	require.True(t, types.RootMeetsGroups(rt, eligible, groups(math.LegacyOneDec())))
 }

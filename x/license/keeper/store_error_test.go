@@ -9,15 +9,41 @@ import (
 	"github.com/stretchr/testify/require"
 
 	corestore "cosmossdk.io/core/store"
+	"cosmossdk.io/log"
 	"cosmossdk.io/math"
+	"cosmossdk.io/store"
+	"cosmossdk.io/store/metrics"
+	storetypes "cosmossdk.io/store/types"
+	tmproto "github.com/cometbft/cometbft/proto/tendermint/types"
+	dbm "github.com/cosmos/cosmos-db"
+	"github.com/cosmos/cosmos-sdk/codec"
+	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
+	"github.com/cosmos/cosmos-sdk/runtime"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/x/license/keeper"
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/license/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/license/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/license/types"
 )
 
 var errInjected = errors.New("injected store read failure")
+
+// keeperWithService builds a keeper over an IAVL store reached through the
+// store service wrap returns, so tests can observe or break store access.
+func keeperWithService(t testing.TB, wrap func(corestore.KVStoreService) corestore.KVStoreService) (keeper.Keeper, sdk.Context) {
+	t.Helper()
+	key := storetypes.NewKVStoreKey(types.StoreKey)
+	db := dbm.NewMemDB()
+	ms := store.NewCommitMultiStore(db, log.NewNopLogger(), metrics.NewNoOpMetrics())
+	ms.MountStoreWithDB(key, storetypes.StoreTypeIAVL, db)
+	require.NoError(t, ms.LoadLatestVersion())
+	registry := codectypes.NewInterfaceRegistry()
+	types.RegisterInterfaces(registry)
+	k := keeper.NewKeeper(codec.NewProtoCodec(registry), wrap(runtime.NewKVStoreService(key)),
+		log.NewNopLogger(), "", keepertest.NewFakeAccountKeeper())
+	return k, sdk.NewContext(ms, tmproto.Header{}, false, log.NewNopLogger())
+}
 
 // failingReads makes every Get of a key under *prefix fail while *prefix is
 // non-nil. Has is left alone, so grant checks still work.

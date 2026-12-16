@@ -171,7 +171,7 @@ func validateTallyRecord(r TallyRecord, d Distribution, round DistributionRound)
 	if err := validateEligible(r.Eligible()); err != nil {
 		return err
 	}
-	if got := ValidateGroupsInForce(r.Groups) == nil; got != r.GroupsValid {
+	if got := ValidateVoterGroupSettings(r.Groups) == nil; got != r.GroupsValid {
 		return fmt.Errorf("groups_valid is %t but the recorded groups say %t", r.GroupsValid, got)
 	}
 	if r.Approved {
@@ -241,7 +241,10 @@ func validateApprovedTally(a ApprovedTally, rec TallyRecord, t RootTally) error 
 }
 
 func validateEligible(e EligibleTotals) error {
-	for _, a := range []math.Int{e.LicenseWeight, e.ValidatorPower, e.Stake} {
+	if e.LicenseWeight.IsNil() || e.LicenseWeight.IsNegative() {
+		return fmt.Errorf("eligible totals must be set and not negative")
+	}
+	for _, a := range []math.Int{e.ValidatorPower, e.Stake} {
 		if a.IsNil() || a.IsNegative() {
 			return fmt.Errorf("eligible totals must be set and not negative")
 		}
@@ -253,7 +256,10 @@ func validateRootTallyAmounts(t RootTally) error {
 	if t.Votes == 0 {
 		return fmt.Errorf("a root tally has at least one counted vote")
 	}
-	for _, a := range []math.Int{t.LicenseWeight, t.ValidatorPower, t.Stake} {
+	if t.LicenseWeight.IsNil() || t.LicenseWeight.IsNegative() {
+		return fmt.Errorf("totals must be set and not negative")
+	}
+	for _, a := range []math.Int{t.ValidatorPower, t.Stake} {
 		if a.IsNil() || a.IsNegative() {
 			return fmt.Errorf("totals must be set and not negative")
 		}
@@ -282,14 +288,22 @@ func groupEqual(a, b VoterGroup) bool {
 	return a.Enabled == b.Enabled && decEqual(a.Threshold, b.Threshold)
 }
 
-func groupsEqual(a, b VoterGroupsInForce) bool {
-	return groupEqual(a.LicenseGroup, b.LicenseGroup) && groupEqual(a.ValidatorGroup, b.ValidatorGroup) &&
-		groupEqual(a.TrustedGroup, b.TrustedGroup) && groupEqual(a.StakeholderGroup, b.StakeholderGroup)
+func groupsEqual(a, b VoterGroups) bool {
+	if !groupEqual(a.License.LicenseGroupSettings(), b.License.LicenseGroupSettings()) ||
+		!decEqual(a.License.MaxWeightPerHolder, b.License.MaxWeightPerHolder) || len(a.License.Weights) != len(b.License.Weights) {
+		return false
+	}
+	for i := range a.License.Weights {
+		if a.License.Weights[i].LicenseType != b.License.Weights[i].LicenseType || !decEqual(a.License.Weights[i].Weight, b.License.Weights[i].Weight) {
+			return false
+		}
+	}
+	return groupEqual(a.Validator, b.Validator) && groupEqual(a.Trusted, b.Trusted) && groupEqual(a.Stakeholder, b.Stakeholder)
 }
 
 func tallyRecordEqual(a, b TallyRecord) bool {
 	return a.DistributionType == b.DistributionType && a.Day == b.Day && a.Round == b.Round && a.Height == b.Height &&
-		a.Time.Equal(b.Time) && intEqual(a.EligibleLicenseWeight, b.EligibleLicenseWeight) &&
+		a.Time.Equal(b.Time) && decEqual(a.EligibleLicenseWeight, b.EligibleLicenseWeight) &&
 		intEqual(a.EligibleValidatorPower, b.EligibleValidatorPower) && intEqual(a.EligibleStake, b.EligibleStake) &&
 		a.TrustedMemberCount == b.TrustedMemberCount && groupsEqual(a.Groups, b.Groups) && a.Approved == b.Approved &&
 		a.GroupsValid == b.GroupsValid && a.Roots == b.Roots && a.VotesCounted == b.VotesCounted && a.VotesSkipped == b.VotesSkipped
@@ -297,7 +311,7 @@ func tallyRecordEqual(a, b TallyRecord) bool {
 
 func rootTallyEqual(a, b RootTally) bool {
 	return a.DistributionType == b.DistributionType && a.Day == b.Day && a.Round == b.Round && bytes.Equal(a.Root, b.Root) &&
-		a.Votes == b.Votes && a.TrustedVotes == b.TrustedVotes && intEqual(a.LicenseWeight, b.LicenseWeight) &&
+		a.Votes == b.Votes && a.TrustedVotes == b.TrustedVotes && decEqual(a.LicenseWeight, b.LicenseWeight) &&
 		intEqual(a.ValidatorPower, b.ValidatorPower) && intEqual(a.Stake, b.Stake)
 }
 

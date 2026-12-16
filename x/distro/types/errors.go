@@ -5,14 +5,16 @@ import "cosmossdk.io/errors"
 // The error catalogue, registered with fixed codes and grouped by the area
 // that owns each error, so later stages never renumber. Which errors are
 // needed is Q-17; the names follow the Technical reference. A code that was
-// released (v0.4.3-alpha.1) and then retired is never reused: 1114 and
-// 1169 are left empty.
+// released and then retired is never reused: 1102, 1114, 1162, 1167, 1169
+// and 1172 are left empty.
 var (
 	// Settings, access and input.
-	ErrUnauthorized       = errors.Register(ModuleName, 1100, "unauthorized")
-	ErrInvalidParams      = errors.Register(ModuleName, 1101, "invalid params")
-	ErrInvalidVoterGroups = errors.Register(ModuleName, 1102, "invalid voter groups")
-	ErrInvalidDate        = errors.Register(ModuleName, 1103, "invalid date")
+	ErrUnauthorized  = errors.Register(ModuleName, 1100, "unauthorized")
+	ErrInvalidParams = errors.Register(ModuleName, 1101, "invalid params")
+	// 1102 was ErrInvalidVoterGroups. The voter groups are coded
+	// configuration (D-178): Config.Validate refuses groups that break the
+	// voter-group rule with ErrInvalidConfig. Never reuse the code.
+	ErrInvalidDate = errors.Register(ModuleName, 1103, "invalid date")
 	// ErrInvalidAddress: an address that is malformed or not in canonical
 	// form. The design's messages use it (Technical reference 7.9, the
 	// trusted members), but its error catalogue (section 11) does not list
@@ -133,24 +135,27 @@ var (
 	// pause's, which would release nothing. ErrNotStale: a reset of a date
 	// that is not STALE; ErrDistributionFinalized one that is finalized.
 	// ErrClaimsPaid: a reset of a date with a claim paid. ErrChallengesOpen
-	// is below. ErrDistributionPaused: a claim on a paused date.
+	// is below. 1162 was ErrDistributionPaused: a paused date makes a reward
+	// ineligible now (ErrRewardsIneligible, D-180). Never reuse the code.
 	ErrAlreadyPaused         = errors.Register(ModuleName, 1159, "already paused")
 	ErrNotPaused             = errors.Register(ModuleName, 1160, "not paused")
 	ErrInvalidResumeDate     = errors.Register(ModuleName, 1161, "invalid resume date")
-	ErrDistributionPaused    = errors.Register(ModuleName, 1162, "distribution paused")
 	ErrNotStale              = errors.Register(ModuleName, 1163, "distribution not stale")
 	ErrDistributionFinalized = errors.Register(ModuleName, 1164, "distribution finalized")
 	ErrClaimsPaid            = errors.Register(ModuleName, 1165, "claims already paid")
 
 	// Claims (D-65 to D-70, D-77).
 	ErrDistributionNotFinalized = errors.Register(ModuleName, 1166, "distribution not finalized")
-	ErrDistributionClosed       = errors.Register(ModuleName, 1167, "distribution closed")
-	ErrIndexOutOfRange          = errors.Register(ModuleName, 1168, "index out of range")
+	// 1167 was ErrDistributionClosed: a CLOSED distribution's rewards are
+	// already paid (D-67, D-180). Never reuse the code.
+	ErrIndexOutOfRange = errors.Register(ModuleName, 1168, "index out of range")
 	// 1169 was ErrAlreadyClaimed. Claims are idempotent (D-162): an item
 	// already claimed is skipped, not refused. Never reuse the code.
 	ErrInvalidAttributes = errors.Register(ModuleName, 1170, "invalid attributes")
 	ErrInvalidProof      = errors.Register(ModuleName, 1171, "invalid proof")
-	ErrClaimRuleNotMet   = errors.Register(ModuleName, 1172, "claim rule not met")
+	// 1172 was ErrClaimRuleNotMet. Reward types have no claim rules; a
+	// network's claim check refuses with reasons (D-179). Never reuse the
+	// code.
 	ErrClaimExceedsTotal = errors.Register(ModuleName, 1173, "claim exceeds the committed total")
 	ErrSupplyCapExceeded = errors.Register(ModuleName, 1174, "supply cap exceeded")
 	ErrTooManyClaims     = errors.Register(ModuleName, 1175, "too many claims")
@@ -160,8 +165,11 @@ var (
 	ErrFeeExemptClaimForOthers = errors.Register(ModuleName, 1176, "claims for other recipients must pay a fee")
 	ErrClaimQuotaExceeded      = errors.Register(ModuleName, 1177, "daily self-claim quota exceeded")
 
-	// Wallet holds (D-78). ErrWalletOnHold: a claim pays a held wallet, or
-	// a hold names a wallet already on hold (or names it twice).
+	// Wallet holds (D-78). ErrWalletOnHold: a hold names a wallet already on
+	// hold (or names it twice). A claim no longer fails with it: a held
+	// recipient makes a reward ineligible (claim.wallet_hold, D-180). The
+	// Technical reference no longer lists it; it is kept for the hold
+	// message, which still needs an error for this case.
 	// ErrWalletHoldNotFound: a release names a wallet not on hold (or names
 	// it twice). ErrTooManyWallets: a hold or release names no wallet, or
 	// more than limits.max_wallets_per_hold_msg.
@@ -244,4 +252,14 @@ var (
 	// ErrWrongFormatVersion: a vote's summary states an SDK Tree Format
 	// version other than the date's version under the running code (D-173).
 	ErrWrongFormatVersion = errors.Register(ModuleName, 1196, "tree format version is not the date's version")
+
+	// Claims (D-180, D-181). ErrRewardsIneligible: a claim includes a reward
+	// that cannot be paid now (a held recipient, a paused date or a refusal
+	// by the network's claim check) and the sender did not choose to skip
+	// those; returned even if other rewards are already paid.
+	// ErrRewardsAlreadyPaid: a claim includes a reward already paid and the
+	// sender did not choose to skip those. The text gives how many rewards
+	// stopped the message and the first ClaimErrorItems of them.
+	ErrRewardsIneligible  = errors.Register(ModuleName, 1197, "rewards ineligible")
+	ErrRewardsAlreadyPaid = errors.Register(ModuleName, 1198, "rewards already paid")
 )

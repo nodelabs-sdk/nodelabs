@@ -148,7 +148,12 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 	if err := accesstypes.ValidateGrants(gs.Grants); err != nil {
 		return err
 	}
+	// A network's own actions are part of the vocabulary only with the
+	// definitions; without them only the module's own are known.
 	spec := Spec(nil)
+	if defs != nil {
+		spec = defs.SpecFor(nil)
+	}
 	for _, g := range gs.Grants {
 		if !spec.HasAction(g.Action) {
 			return fmt.Errorf("action %q is not part of this module's vocabulary", g.Action)

@@ -18,10 +18,11 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// Claims are idempotent (D-162). A message mixing a claimed and an
-// unclaimed item pays the unclaimed one, lists both, and emits one event; a
-// resend of a message whose every item is claimed succeeds, pays nothing,
-// mints nothing and writes nothing.
+// A reward already paid stops the message unless it asks to skip such
+// rewards (D-162, D-180). With skip_already_paid a message mixing a paid and
+// an unpaid item pays the unpaid one, reports both in message order, and
+// emits one event; a resend of a message whose every item is paid succeeds,
+// pays nothing, mints nothing and writes nothing.
 func TestClaimSkipsClaimedItems(t *testing.T) {
 	rc := newRulesChain(t) // Nov 15's leaf 11 is claimed
 	minted, sends := rc.Bank.Minted, rc.Bank.Sends
@@ -29,11 +30,14 @@ func TestClaimSkipsClaimedItems(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx := rc.tx(t, "2026-11-25T01:00:00Z")
-	res, err := rc.ms.Claim(ctx, claimOf(sample.AccAddress(), rc.tr15.item(11), rc.tr15.item(10)))
+	_, err = rc.ms.Claim(ctx, claimOf(sample.AccAddress(), rc.tr15.item(11), rc.tr15.item(10)))
+	require.ErrorIs(t, err, types.ErrRewardsAlreadyPaid, "without skip_already_paid")
+	require.ErrorContains(t, err, "1 of the message's rewards already paid: network 2026-11-15 index 11")
+	res, err := rc.ms.Claim(ctx, skipPaid(claimOf(sample.AccAddress(), rc.tr15.item(11), rc.tr15.item(10))))
 	require.NoError(t, err)
-	require.Equal(t, []types.ClaimedItem{{DistributionType: "network", Day: "2026-11-15", Index: 10}}, res.Claimed)
-	require.Equal(t, []types.ClaimedItem{{DistributionType: "network", Day: "2026-11-15", Index: 11}}, res.Skipped)
-	require.Equal(t, sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(1010)), res.AmountClaimed)
+	require.Equal(t, []string{"2026-11-15/11:ALREADY_PAID", "2026-11-15/10:PAID"}, outcomes(res))
+	require.Equal(t, math.NewInt(1010), res.Results[1].Amount)
+	require.Equal(t, sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(1010)), res.AmountPaid)
 	require.Len(t, eventsOf(ctx, types.EventTypeRewardClaimed), 1, "no event for the skipped item")
 	require.Equal(t, "10", attr(t, eventsOf(ctx, types.EventTypeRewardClaimed)[0], types.AttributeKeyIndex))
 	require.Equal(t, minted.Add(sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(1010))), rc.Bank.Minted)
@@ -49,13 +53,12 @@ func TestClaimSkipsClaimedItems(t *testing.T) {
 	minted, sends = rc.Bank.Minted, rc.Bank.Sends
 	ctx = rc.tx(t, "2026-11-25T02:00:00Z")
 	writes := storeOps(t, rc.Fixture, func() {
-		res, err = rc.ms.Claim(ctx, claimOf(sample.AccAddress(), rc.tr15.item(11), rc.tr15.item(10)))
+		res, err = rc.ms.Claim(ctx, skipPaid(claimOf(sample.AccAddress(), rc.tr15.item(11), rc.tr15.item(10))))
 	})
 	require.NoError(t, err)
-	require.Empty(t, res.Claimed)
-	require.Len(t, res.Skipped, 2)
-	require.True(t, res.AmountClaimed.Amount.IsZero())
-	require.Equal(t, rc.Config.RewardDenom, res.AmountClaimed.Denom)
+	require.Equal(t, []string{"2026-11-15/11:ALREADY_PAID", "2026-11-15/10:ALREADY_PAID"}, outcomes(res))
+	require.True(t, res.AmountPaid.Amount.IsZero())
+	require.Equal(t, rc.Config.RewardDenom, res.AmountPaid.Denom)
 	require.Empty(t, writes, "no chunk, distribution or total is written")
 	require.Empty(t, ctx.EventManager().Events())
 	require.Equal(t, minted, rc.Bank.Minted)
@@ -64,7 +67,7 @@ func TestClaimSkipsClaimedItems(t *testing.T) {
 	// An all-skipped message is not checked against the schedule: it mints
 	// nothing, so even an unreadable schedule does not fail it.
 	rc.Rules.BeforeSchedule = func(context.Context, uint32, bool) error { return errors.New("no schedule") }
-	_, err = rc.claim(t, "2026-11-25T03:00:00Z", claimOf(sample.AccAddress(), rc.tr15.item(11)))
+	_, err = rc.claim(t, "2026-11-25T03:00:00Z", skipPaid(claimOf(sample.AccAddress(), rc.tr15.item(11))))
 	require.NoError(t, err)
 	_, err = rc.claim(t, "2026-11-25T03:00:00Z", claimOf(sample.AccAddress(), rc.tr15.item(9)))
 	require.ErrorIs(t, err, types.ErrLimitUnavailable, "a paying claim reads the schedule")

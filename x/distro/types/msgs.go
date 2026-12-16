@@ -85,15 +85,15 @@ var (
 // message from a multisig signer may exceed its transaction's fee-exempt
 // limit; it is then refused as a zero-fee transaction and must pay a fee.
 const (
-	voteGas   uint64 = 257_098
+	voteGas   uint64 = 256_792
 	voteBytes uint64 = 6_222
 	// voteMaxPerTx is one vote per zero-fee transaction (D-131). A
 	// transaction that pays a fee may carry several (P-15).
 	voteMaxPerTx = 1
 
-	authorizeGas   uint64 = 65_378
+	authorizeGas   uint64 = 65_018
 	authorizeBytes uint64 = 161
-	revokeGas      uint64 = 11_862
+	revokeGas      uint64 = 11_682
 	revokeBytes    uint64 = 158
 	// agentChangeMaxPerTx is one authorization or revocation per zero-fee
 	// transaction, when a network makes them fee-exempt.

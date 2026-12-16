@@ -2,7 +2,6 @@ package keeper
 
 import (
 	"context"
-	"fmt"
 	"sort"
 
 	"cosmossdk.io/core/address"
@@ -15,78 +14,116 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// License stands in for x/license's vote weights: each holder's capped
-// weight and the capped total, which is the sum of the holders' weights
-// unless Total is set. Reads counts the reads: the total, the settings and
-// each holder's weight; SettingsReads counts the settings reads alone.
+// TestLicenseType is the license type TestConfig weighs, at weight 1 and
+// with no per-holder cap, so a holder's weight is its count of it.
+const TestLicenseType = "node"
+
+// License stands in for x/license's counts (D-179): each holder's active
+// count per license type, and the license types x/license has. Reads counts
+// CurrentCount calls, Walks counts IterateActiveCounts calls and TypeReads
+// counts HasLicenseType calls. Err, when set, is returned by every call.
 type License struct {
-	Weights       map[string]uint64
-	Total         *uint64
-	Reads         int
-	SettingsReads int
-	// Released holds the released license holds, keyed by HoldKey; a hold
-	// not in it reads as not released. HoldReads counts HoldReleased calls,
-	// apart from Reads.
-	Released  map[string]int64
-	HoldReads int
+	Counts    map[string]map[string]uint64
+	Types     map[string]bool
+	Reads     int
+	Walks     int
+	TypeReads int
+	Err       error
+	// Walk, when not nil, is what IterateActiveCounts passes, in this order,
+	// in place of Counts, so a test can pass holders out of the order
+	// x/license keeps. CurrentCount still reads Counts.
+	Walk []ActiveCount
 }
 
-// HoldKey is the key of a hold in License.Released.
-func HoldKey(holder, licenseType string, holdDay uint32) string {
-	return fmt.Sprintf("%s/%s/%d", holder, licenseType, holdDay)
-}
-
-// Release marks a hold released at height.
-func (l *License) Release(holder, licenseType string, holdDay uint32, height int64) {
-	if l.Released == nil {
-		l.Released = map[string]int64{}
-	}
-	l.Released[HoldKey(holder, licenseType, holdDay)] = height
-}
-
-// HoldReleased implements types.LicenseHoldKeeper.
-func (l *License) HoldReleased(_ context.Context, holder sdk.AccAddress, licenseType string, holdDay uint32) (bool, int64, error) {
-	l.HoldReads++
-	h, ok := l.Released[HoldKey(holder.String(), licenseType, holdDay)]
-	return ok, h, nil
+// ActiveCount is one entry IterateActiveCounts passes: a holder's active
+// count of a license type.
+type ActiveCount struct {
+	Holder      string
+	LicenseType string
+	Count       uint64
 }
 
 var _ types.LicenseKeeper = (*License)(nil)
 
-// NewLicense returns weights with no holder.
-func NewLicense() *License { return &License{Weights: map[string]uint64{}} }
+// NewLicense returns counts with no holder, knowing TestLicenseType.
+func NewLicense() *License {
+	return &License{Counts: map[string]map[string]uint64{}, Types: map[string]bool{TestLicenseType: true}}
+}
 
-// Set sets a holder's capped weight; 0 removes it.
-func (l *License) Set(holder string, w uint64) {
-	if w == 0 {
-		delete(l.Weights, holder)
+// Set sets a holder's count of TestLicenseType, which under TestConfig is
+// its weight; 0 removes it.
+func (l *License) Set(holder string, w uint64) { l.SetCount(holder, TestLicenseType, w) }
+
+// SetCount sets a holder's active count of a license type; 0 removes it.
+// The type becomes one x/license has.
+func (l *License) SetCount(holder, licenseType string, n uint64) {
+	l.Types[licenseType] = true
+	if n == 0 {
+		delete(l.Counts[holder], licenseType)
+		if len(l.Counts[holder]) == 0 {
+			delete(l.Counts, holder)
+		}
 		return
 	}
-	l.Weights[holder] = w
+	if l.Counts[holder] == nil {
+		l.Counts[holder] = map[string]uint64{}
+	}
+	l.Counts[holder][licenseType] = n
 }
 
-// CappedVoteWeightReader implements types.LicenseKeeper: one read for the
-// settings, counted in Reads and in SettingsReads, then one read per holder.
-func (l *License) CappedVoteWeightReader(context.Context) (func(context.Context, string) (uint64, error), error) {
+// CurrentCount implements types.LicenseKeeper.
+func (l *License) CurrentCount(_ context.Context, holder, licenseType string) (uint64, error) {
 	l.Reads++
-	l.SettingsReads++
-	return func(_ context.Context, holder string) (uint64, error) {
-		l.Reads++
-		return l.Weights[holder], nil
-	}, nil
+	if l.Err != nil {
+		return 0, l.Err
+	}
+	return l.Counts[holder][licenseType], nil
 }
 
-// GetTotalCappedVoteWeight implements types.LicenseKeeper.
-func (l *License) GetTotalCappedVoteWeight(context.Context) (uint64, error) {
-	l.Reads++
-	if l.Total != nil {
-		return *l.Total, nil
+// IterateActiveCounts implements types.LicenseKeeper: holders in ascending
+// order of their address strings, as x/license's string keys sort them, and
+// each holder's types in ascending order; or Walk as it is, when set.
+func (l *License) IterateActiveCounts(_ context.Context, fn func(holder, licenseType string, count uint64) bool) error {
+	l.Walks++
+	if l.Err != nil {
+		return l.Err
 	}
-	var t uint64
-	for _, w := range l.Weights {
-		t += w
+	if l.Walk != nil {
+		for _, c := range l.Walk {
+			if fn(c.Holder, c.LicenseType, c.Count) {
+				return nil
+			}
+		}
+		return nil
 	}
-	return t, nil
+	holders := make([]string, 0, len(l.Counts))
+	for h := range l.Counts {
+		holders = append(holders, h)
+	}
+	sort.Strings(holders)
+	for _, h := range holders {
+		byType := l.Counts[h]
+		ts := make([]string, 0, len(byType))
+		for t := range byType {
+			ts = append(ts, t)
+		}
+		sort.Strings(ts)
+		for _, t := range ts {
+			if fn(h, t, byType[t]) {
+				return nil
+			}
+		}
+	}
+	return nil
+}
+
+// HasLicenseType implements types.LicenseKeeper.
+func (l *License) HasLicenseType(_ context.Context, id string) (bool, error) {
+	l.TypeReads++
+	if l.Err != nil {
+		return false, l.Err
+	}
+	return l.Types[id], nil
 }
 
 // Staking stands in for x/staking with real validator and delegation

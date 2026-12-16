@@ -228,12 +228,11 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 // distribution that is VOTING, APPROVED, FINALIZED or CLOSED, in its current
 // round, each summary names reward types usable on its date and its totals
 // add up, each date's amount_claimed is within its summary's reward_total
-// (nothing about the limits is stored to compare with, D-148), the settings
-// meet the voter-group rule, and
-// every distribution approved or later (APPROVED, FINALIZED or CLOSED) has
+// (nothing about the limits is stored to compare with, D-148), and every distribution approved or later (APPROVED, FINALIZED or CLOSED) has
 // its approving tally and a round record
 // whose root's tally meets every threshold in force at that tally against
-// that tally's eligible totals (D-6, D-22, D-121).
+// that tally's eligible totals and the groups stored with it (D-6, D-22,
+// D-121, D-178).
 //
 // It also checks the operators' daily counts of voting-agent changes
 // (AgentChangeCounters) with genesis validation's own rule

@@ -7,20 +7,30 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"cosmossdk.io/math"
+
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
+// validConfig is the default config with a reward denom and one license
+// weight, the two things a network must set.
 func validConfig() types.Config {
 	c := types.DefaultConfig()
 	c.RewardDenom = "atoken"
+	c.Voting.Groups.License.Weights = []types.LicenseWeight{{LicenseType: "node", Weight: math.LegacyOneDec()}}
 	return c
 }
 
 // TestDefaultConfig: the defaults are the Technical reference's; without a
-// reward denom the config is invalid.
+// reward denom, or with the license group on and no license weight, the
+// config is invalid.
 func TestDefaultConfig(t *testing.T) {
 	c := types.DefaultConfig()
 	require.ErrorIs(t, c.Validate(), types.ErrInvalidConfig, "reward_denom has no default")
+	c.RewardDenom = "atoken"
+	require.ErrorIs(t, c.Validate(), types.ErrInvalidConfig, "the license group is on and has no weights")
+	require.ErrorContains(t, c.Validate(), "voting.groups.license.weights")
+	c = types.DefaultConfig()
 	require.NoError(t, validConfig().Validate())
 	require.Equal(t, 10*time.Minute, c.Approval.VotingPeriodTolerance)
 	require.False(t, c.Approval.Lockstep)

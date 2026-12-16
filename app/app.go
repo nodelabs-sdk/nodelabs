@@ -494,9 +494,16 @@ func NewApp(
 	if err := DistroLimitRules.Validate(); err != nil {
 		panic(fmt.Sprintf("invalid distro limit rules: %s", err))
 	}
+	distroStore := runtime.NewKVStoreService(keys[distrotypes.StoreKey])
+	// This app has no claim check and no actions of its own (D-179, D-182):
+	// both are nil unless a test sets them (distroClaimCheck).
+	var distroCheck distrotypes.ClaimCheck
+	if distroClaimCheck != nil {
+		distroCheck = distroClaimCheck(distroStore)
+	}
 	app.DistroKeeper = distrokeeper.NewKeeper(
 		appCodec,
-		runtime.NewKVStoreService(keys[distrotypes.StoreKey]),
+		distroStore,
 		logger,
 		authAddr,
 		distroConfig(),
@@ -506,6 +513,8 @@ func NewApp(
 		// Each date's SDK Tree Format version (D-173): version 1 for every
 		// date. NewKeeper validates it.
 		DistroTreeFormats,
+		distroCheck,
+		distroNetworkActions,
 		app.NetworkKeeper,
 		app.LicenseKeeper,
 		app.StakingKeeper,

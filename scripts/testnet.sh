@@ -53,7 +53,8 @@
 #                 script neither funds that account nor holds its key.
 #
 # Tallies (distro stage 4) count license weight and validator power. The
-# license weights are set here: each nodelabs.node license weighs 1. An
+# license weights are the app's code (app.DistroConfig): each nodelabs.node
+# license weighs 1. An
 # operator votes through a voting agent, one of its active nodes, so a
 # validator votes only once its operator account holds a license, has
 # activated a node and has authorized it (MsgAuthorizeVotingAgent).
@@ -247,12 +248,9 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
     "revoked_count": "0"
   }]' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
-  # License vote weights, read by the distro tally's license group: each
-  # nodelabs.node license weighs 1 and there is no per-holder cap.
-  jq '.app_state["license"]["vote_settings"]={
-    "weights": [{"license_type_id": "nodelabs.node", "weight": "1"}],
-    "max_weight_per_holder": "0"
-  }' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  # The distro tally's license group weighs each nodelabs.node license at 1,
+  # with no per-holder cap: that is the app's code (DistroConfig), not
+  # genesis.
 
   # Grant the owner issue+revoke over nodelabs.node so the testnet can mint and
   # revoke licenses from genesis without an extra grant-access tx. The scoped
@@ -325,7 +323,7 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
            "distribution.votes.raise_limit", "challenge.review", "challenge.uphold",
            "challenge.reject", "challenge.close", "challenge.extend") as $action
         | { grantee: $owner, action: $action, scope: $type } ]
-      + [ ("wallet.hold", "wallet.release", "trusted.add", "trusted.remove") as $action
+      + [ ("wallet.hold", "wallet.release", "trusted.operators.add", "trusted.operators.remove") as $action
         | { grantee: $owner, action: $action, scope: "" } ]
     )
   ' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"

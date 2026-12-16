@@ -168,8 +168,7 @@ func useMaxVoteType(t *testing.T) {
 	distroAlgorithmVersions = func() []distrotypes.AlgorithmVersionDefinition {
 		g := distrotypes.VersionRewardTypes{DistributionType: maxVoteType}
 		for i := range distrotypes.MaxRewardTypesPerDistributionType {
-			g.RewardTypes = append(g.RewardTypes, distrotypes.RewardType{Id: maxRewardTypeID(i),
-				ClaimRule: distrotypes.ClaimRule{Kind: distrotypes.ClaimRuleKind_CLAIM_RULE_KIND_NONE}})
+			g.RewardTypes = append(g.RewardTypes, distrotypes.RewardType{Id: maxRewardTypeID(i)})
 		}
 		vs := prevVersions()
 		for v := range vs {
@@ -186,6 +185,10 @@ func useMaxVoteType(t *testing.T) {
 	distroConfig = func() distrotypes.Config {
 		c := prevConfig()
 		c.Limits.AllowLongRewardTypeIds = true
+		// Every voter group on, each at a threshold of 1 (D-178: in code).
+		one := distrotypes.VoterGroup{Enabled: true, Threshold: sdkmath.LegacyOneDec()}
+		c.Voting.Groups.License.Enabled, c.Voting.Groups.License.Threshold = true, one.Threshold
+		c.Voting.Groups.Validator, c.Voting.Groups.Stakeholder, c.Voting.Groups.Trusted = one, one, one
 		return c
 	}
 }
@@ -245,8 +248,6 @@ func setMaxVoteState(t *testing.T, f *appFixture) {
 	require.NoError(t, err)
 	p.Owner = sizedAddress(t, allowanceAddrLen).String()
 	p.Challenges.Bond = sdk.NewCoin(strings.Repeat("b", 128), maxAmount())
-	one := distrotypes.VoterGroup{Enabled: true, Threshold: sdkmath.LegacyOneDec()}
-	p.Voting.Groups = distrotypes.VoterGroups{License: one, Validator: one, Stakeholder: one, Trusted: one}
 	require.NoError(t, p.Validate())
 	require.NoError(t, k.Params.Set(ctx, p))
 	f.nextBlock(t)

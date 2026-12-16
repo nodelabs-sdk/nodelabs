@@ -95,8 +95,9 @@ type RewardLeaf struct {
 	// Amount is the reward in base units. It must be non-negative and below
 	// 2^256.
 	Amount *big.Int
-	// AttributesHash is AttributesHash of the reward type's attribute values in
-	// registered order, or ZeroWord when there are none.
+	// AttributesHash is AttributesHash of the reward's attribute values in
+	// the order of its reward type's attribute fields: ZeroWord when no field
+	// has a value or there are none (Tree Format 4.1, D-186).
 	AttributesHash Word
 }
 
@@ -186,14 +187,35 @@ func (l SummaryLeaf) Encode() ([]byte, error) {
 	return concatWords(words[:]), nil
 }
 
-// AttributesHash returns SHA-256 of the attribute values, each already encoded
-// as a 32-byte field, concatenated in the reward type's registered order; or
-// ZeroWord when there are no values (reward leaf field 9).
-func AttributesHash(values []Word) Word {
-	if len(values) == 0 {
+// AttributesHash returns the reward leaf's attributes hash (field 9; Tree
+// Format section 4.1, D-186). values are the reward's attribute values, each
+// already encoded as a 32-byte field, in the order of its reward type's
+// attribute fields; nil is a field with no value, which only an optional
+// field may have (D-185). Each value is hashed on its own, SHA-256 of its 32
+// bytes, and a field with no value contributes 32 zero bytes instead; the
+// results are concatenated in field order with nothing between them, and
+// the attributes hash is SHA-256 of the concatenation. If no field has a
+// value, or there are no fields, it is ZeroWord and nothing is hashed.
+//
+// No value and zero are different: no value is 32 zero bytes, while zero
+// contributes SHA-256 of 32 zero bytes. No SHA-256 output is known to be all
+// zeros, so the two cannot be confused.
+func AttributesHash(values []*Word) Word {
+	buf := make([]byte, 0, len(values)*WordSize)
+	anyValue := false
+	for _, v := range values {
+		if v == nil {
+			buf = append(buf, ZeroWord[:]...)
+			continue
+		}
+		anyValue = true
+		h := sha256.Sum256(v[:])
+		buf = append(buf, h[:]...)
+	}
+	if !anyValue {
 		return ZeroWord
 	}
-	return sha256.Sum256(concatWords(values))
+	return sha256.Sum256(buf)
 }
 
 // RewardTypeTotal is one entry of a summary's reward-type totals.

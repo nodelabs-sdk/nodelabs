@@ -607,7 +607,6 @@ func testScenarioChangingAVote(t *testing.T, f *appFixture) {
 // licensed, voting the root the 10,000-license operator voted, so the root
 // has both groups' thresholds.
 func testScenarioSeveralDatesVoting(t *testing.T, f *appFixture) {
-	f.licenseWeights(t)
 	big := f.newVoter(t, keyTypes[0], 1)
 	f.makeValidator(t, big.operator.addr, 100)
 	res := f.zeroFee(t, big.agent, f.vote(t, big, voteDate, "gas-b"))

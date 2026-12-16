@@ -65,6 +65,11 @@ type Fixture struct {
 	FeeExempt types.FeeExemptChecker
 	// Logs holds what the keeper logs, as JSON lines.
 	Logs *bytes.Buffer
+	// ClaimCheck and NetworkActions are the network's claim check and its
+	// own actions the keeper is built with (SetClaimCheck,
+	// SetNetworkActions); both are none by default.
+	ClaimCheck     types.ClaimCheck
+	NetworkActions []types.NetworkAction
 
 	key        *storetypes.KVStoreKey
 	limitRules types.LimitRules
@@ -81,10 +86,13 @@ func (f *Fixture) DropLicense() {
 // TestRewardDenom is the reward denom of TestConfig.
 const TestRewardDenom = "atoken"
 
-// TestConfig is the default config with TestRewardDenom.
+// TestConfig is the default config with TestRewardDenom, and the license
+// group weighing TestLicenseType at 1 with no per-holder cap, so a holder's
+// license weight is its count (License.Set).
 func TestConfig() types.Config {
 	c := types.DefaultConfig()
 	c.RewardDenom = TestRewardDenom
+	c.Voting.Groups.License.Weights = []types.LicenseWeight{{LicenseType: TestLicenseType, Weight: math.LegacyOneDec()}}
 	return c
 }
 
@@ -145,14 +153,21 @@ func (f *Fixture) Definitions() types.Definitions {
 	if vs == nil {
 		vs = DefaultVersions(f.Types)
 	}
-	return types.Definitions{Config: f.Config, DistributionTypes: DistributionTypes(f.Types), AlgorithmVersions: vs}
+	return types.Definitions{
+		Config: f.Config, DistributionTypes: DistributionTypes(f.Types), AlgorithmVersions: vs,
+		ClaimCheck: f.ClaimCheck, NetworkActions: f.NetworkActions,
+	}
 }
 
 // TypeDefinitions returns the checked definitions Definitions gives, or the
 // error the keeper would panic with.
 func (f *Fixture) TypeDefinitions() (types.TypeDefinitions, error) {
 	d := f.Definitions()
-	return types.NewTypeDefinitions(d.DistributionTypes, d.AlgorithmVersions, d.Config.Limits.AllowLongRewardTypeIds)
+	defs, err := types.NewTypeDefinitions(d.DistributionTypes, d.AlgorithmVersions, d.Config.Limits.AllowLongRewardTypeIds)
+	if err != nil {
+		return defs, err
+	}
+	return defs.WithNetworkActions(d.NetworkActions)
 }
 
 // SetTypes rebuilds the keeper with the given distribution types and the
@@ -182,6 +197,27 @@ func (f *Fixture) UseDefaultVersions() {
 // SetConfig rebuilds the keeper with the given config, as SetTypes does.
 func (f *Fixture) SetConfig(c types.Config) {
 	f.Config = c
+	f.Keeper = f.build()
+}
+
+// SetVoterGroups rebuilds the keeper with the config's voter groups
+// changed by edit, as SetTypes does.
+func (f *Fixture) SetVoterGroups(edit func(*types.VoterGroups)) {
+	edit(&f.Config.Voting.Groups)
+	f.Keeper = f.build()
+}
+
+// SetClaimCheck rebuilds the keeper with the given claim check, as SetTypes
+// does. nil gives the keeper none.
+func (f *Fixture) SetClaimCheck(c types.ClaimCheck) {
+	f.ClaimCheck = c
+	f.Keeper = f.build()
+}
+
+// SetNetworkActions rebuilds the keeper with the given network actions, as
+// SetTypes does. NewKeeper panics on actions that break the rule.
+func (f *Fixture) SetNetworkActions(as ...types.NetworkAction) {
+	f.NetworkActions = append([]types.NetworkAction(nil), as...)
 	f.Keeper = f.build()
 }
 
@@ -219,7 +255,7 @@ func (f *Fixture) build() keeper.Keeper {
 	}
 	d := f.Definitions()
 	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewLogger(f.Logs, log.OutputJSONOption()), f.Authority, f.Config,
-		d.DistributionTypes, d.AlgorithmVersions, f.limitRules, f.Formats, f.Network, license, f.Staking, bonds)
+		d.DistributionTypes, d.AlgorithmVersions, f.limitRules, f.Formats, f.ClaimCheck, f.NetworkActions, f.Network, license, f.Staking, bonds)
 	if f.FeeExempt != nil {
 		k.SetFeeExemptChecker(f.FeeExempt)
 	}

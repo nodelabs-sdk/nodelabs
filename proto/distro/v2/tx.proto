@@ -71,9 +71,9 @@ service Msg {
   }
 
   // AddTrustedMembers adds accounts to the trusted group (D-154). Signer is
-  // the module authority or holds trusted.add, which is unscoped. Adding one
-  // that already is a member fails, and there is no upper limit. Applies at
-  // the next tally. Pays a normal fee.
+  // the module authority or holds trusted.operators.add, which is unscoped.
+  // Adding one that already is a member fails, and there is no upper limit.
+  // Applies at the next tally. Pays a normal fee.
   rpc AddTrustedMembers(MsgAddTrustedMembers) returns (MsgAddTrustedMembersResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/add_trusted_members"
@@ -82,9 +82,9 @@ service Msg {
   }
 
   // RemoveTrustedMembers removes accounts from the trusted group (D-154).
-  // Signer is the module authority or holds trusted.remove, which is
-  // unscoped. Removing one that is not a member fails. Applies at the next
-  // tally. Pays a normal fee.
+  // Signer is the module authority or holds trusted.operators.remove, which
+  // is unscoped. Removing one that is not a member fails. Applies at the
+  // next tally. Pays a normal fee.
   rpc RemoveTrustedMembers(MsgRemoveTrustedMembers) returns (MsgRemoveTrustedMembersResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/remove_trusted_members"
@@ -420,7 +420,7 @@ message MsgAddTrustedMembers {
   option (amino.name) = "nodelabs/x/distro/MsgAddTrustedMembers";
 
   // signer is the module authority (governance by default) or holds
-  // trusted.add.
+  // trusted.operators.add.
   string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // members are the accounts to add: at least one, canonical, none repeated
   // and none already a member.
@@ -436,7 +436,7 @@ message MsgRemoveTrustedMembers {
   option (amino.name) = "nodelabs/x/distro/MsgRemoveTrustedMembers";
 
   // signer is the module authority (governance by default) or holds
-  // trusted.remove.
+  // trusted.operators.remove.
   string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // members are the accounts to remove: at least one, canonical, none
   // repeated and each a member.
@@ -808,6 +808,15 @@ message MsgClaim {
   // items are the leaves claimed: 1 to limits.max_claims_per_msg, no two for
   // the same (type, date, index).
   repeated ClaimItem items = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // skip_already_paid skips the rewards already paid, instead of failing the
+  // message with ErrRewardsAlreadyPaid (D-180). A reward is already paid if
+  // its bit is set or its distribution is CLOSED. Default false.
+  bool skip_already_paid = 3;
+  // skip_ineligible skips the rewards that cannot be paid now, instead of
+  // failing the message with ErrRewardsIneligible (D-180): a recipient on
+  // hold, a paused date, or a refusal by the network's claim check. Default
+  // false.
+  bool skip_ineligible = 4;
 }
 
 // ClaimItem is one leaf claimed: the leaf's fields and its proof. The chain
@@ -832,43 +841,76 @@ message ClaimItem {
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];
-  // attributes are the leaf's attribute values in the reward type's
-  // registered order, each in its canonical text form, or empty for a leaf
-  // without attributes.
+  // attributes are the leaf's attribute values as text (D-184), one entry
+  // for each attribute field that the algorithm version stored with the
+  // distribution's approved summary gives the reward type, in that order,
+  // each in its kind's one text form (Tree format section 6). "" means an
+  // optional field has no value (D-185); a required field always has one.
+  // Empty only for a reward type with no attribute fields.
   repeated string attributes = 7;
   // proof is the rewards-subtree aunts, 32 bytes each, at most
   // limits.max_proof_depth.
   repeated bytes proof = 8;
 }
 
-// MsgClaimResponse is the Msg/Claim response type (D-162): the items the
-// message paid, the items it skipped because they were already claimed, and
-// the total it paid. Both lists are in the message's order.
+// MsgClaimResponse is the Msg/Claim response type (D-181): every item's
+// result, in the message's order, and the total the message paid. A message
+// that fails has no response: its error's text gives the rewards that
+// stopped it.
 message MsgClaimResponse {
-  // 1 held amount, the message's total as a bare integer. amount_claimed
-  // replaces it.
-  reserved 1;
-  reserved "amount";
-  // claimed are the items this message paid. Only they emit
-  // EventRewardClaimed.
-  repeated ClaimedItem claimed = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // skipped are the items already claimed before this message, which it
-  // skipped: not paid, not counted, no event.
-  repeated ClaimedItem skipped = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // amount_claimed is the total this message paid, in the reward
-  // denomination: 0 when every item was skipped.
-  cosmos.base.v1beta1.Coin amount_claimed = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // 1 held amount, the message's total as a bare integer. 2 held claimed and
+  // 3 held skipped, the items paid and those already claimed; 4 held
+  // amount_claimed. results and amount_paid replace them (D-181).
+  reserved 1, 2, 3, 4;
+  reserved "amount", "claimed", "skipped", "amount_claimed";
+  // results are one result for each item of the message, in the message's
+  // order. Only the items paid emit EventRewardClaimed.
+  repeated RewardClaimResult results = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // amount_paid is the total this message paid, in the reward denomination:
+  // 0 when every item was skipped.
+  cosmos.base.v1beta1.Coin amount_paid = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
-// ClaimedItem names one item of a claim message in its response: the leaf's
-// distribution type, date and index.
-message ClaimedItem {
+// ClaimResult is what a claim did with one reward (D-181).
+enum ClaimResult {
+  // CLAIM_RESULT_UNSPECIFIED is never returned.
+  CLAIM_RESULT_UNSPECIFIED = 0;
+  // CLAIM_RESULT_PAID is a reward this message paid.
+  CLAIM_RESULT_PAID = 1;
+  // CLAIM_RESULT_ALREADY_PAID is a reward paid before this message, which it
+  // skipped.
+  CLAIM_RESULT_ALREADY_PAID = 2;
+  // CLAIM_RESULT_INELIGIBLE is a reward that cannot be paid now, which this
+  // message skipped.
+  CLAIM_RESULT_INELIGIBLE = 3;
+}
+
+// RewardClaimResult is one item's result in a claim's response (D-181).
+message RewardClaimResult {
   // distribution_type is the distribution's type.
   string distribution_type = 1;
-  // day is the distribution's date, YYYY-MM-DD, as the item gave it.
+  // day is the distribution's date, YYYY-MM-DD.
   string day = 2;
   // index is the leaf's position in the rewards subtree.
   uint64 index = 3;
+  // recipient is the reward's recipient.
+  string recipient = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // reward_type is the reward type's id.
+  string reward_type = 5;
+  // amount is the reward's amount in base units, whether or not it was
+  // paid. It is proven: every item's proof is checked.
+  string amount = 6 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // result is what happened to the reward.
+  ClaimResult result = 7;
+  // reasons are every reason the reward is ineligible, in the order checked:
+  // claim.wallet_hold, claim.date_paused, then the network's claim check's
+  // reasons as it gave them. Empty for any other result.
+  repeated string reasons = 8;
 }
 
 // MsgHoldWallets is the Msg/HoldWallets request type.

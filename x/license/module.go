@@ -25,7 +25,13 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/license/types"
 )
 
-const ConsensusVersion = 4
+// ConsensusVersion is the module's store version: 2, the version mainnet
+// runs. Builds before release once raised it to 3 (vote weights) and 4
+// (license holds); both left the module, leaving the stored state exactly the
+// version 2 shape again, and the test networks that ran 3 and 4 are rebuilt
+// from scratch, so no upgrade path from them is kept. Raise it only with a
+// real state change and a migration from mainnet's version 2.
+const ConsensusVersion = 2
 
 var (
 	_ module.AppModuleBasic   = AppModuleBasic{}
@@ -117,12 +123,6 @@ func (a AppModule) RegisterServices(cfg module.Configurator) {
 	m := keeper.NewMigrator(a.keeper)
 	if err := cfg.RegisterMigration(types.ModuleName, 1, m.Migrate1to2); err != nil {
 		panic(fmt.Sprintf("failed to register %s migration 1->2: %v", types.ModuleName, err))
-	}
-	if err := cfg.RegisterMigration(types.ModuleName, 2, m.Migrate2to3); err != nil {
-		panic(fmt.Sprintf("failed to register %s migration 2->3: %v", types.ModuleName, err))
-	}
-	if err := cfg.RegisterMigration(types.ModuleName, 3, m.Migrate3to4); err != nil {
-		panic(fmt.Sprintf("failed to register %s migration 3->4: %v", types.ModuleName, err))
 	}
 }
 

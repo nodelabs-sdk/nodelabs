@@ -32,8 +32,8 @@ func newTallyGenesis(t *testing.T) *tallyGenesis {
 	tf := newTallyFixture(t)
 	a, b := tf.voterWith(t, 700, 700), tf.voterWith(t, 300, 300)
 	setTrusted(t, tf.Fixture, a.operator)
-	tf.govern(t, func(p *types.Params) {
-		p.Voting.Groups.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+	tf.groups(t, func(g *types.VoterGroups) {
+		g.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 	})
 	tf.cast(t, a, "R")
 	tf.cast(t, b, "S")
@@ -135,7 +135,7 @@ func (g *tallyGenesis) setTrusted(gs *types.GenesisState, members []string) {
 	a, rec := g.round(gs).ApprovedTally, g.record(gs, "network")
 	a.TrustedMembers = members
 	a.Tally.TrustedMemberCount, rec.TrustedMemberCount = uint64(len(members)), uint64(len(members))
-	a.Tally.Groups.TrustedGroup, rec.Groups.TrustedGroup = types.VoterGroup{}, types.VoterGroup{}
+	a.Tally.Groups.Trusted, rec.Groups.Trusted = types.VoterGroup{}, types.VoterGroup{}
 }
 
 // TestGenesisTallyValidation has one case for each rule of the tally state
@@ -193,7 +193,7 @@ func TestGenesisTallyValidation(t *testing.T) {
 			gs.RootTallies[0].Stake = math.Int{}
 		}, "totals must be set and not negative"},
 		"root tally with a negative total": {func(gs *types.GenesisState) {
-			gs.RootTallies[0].LicenseWeight = math.NewInt(-1)
+			gs.RootTallies[0].LicenseWeight = math.LegacyNewDec(-1)
 		}, "totals must be set and not negative"},
 		"root tally with more trusted than votes": {func(gs *types.GenesisState) {
 			gs.RootTallies[0].TrustedVotes = gs.RootTallies[0].Votes + 1
@@ -287,11 +287,11 @@ func TestGenesisTallyValidation(t *testing.T) {
 		}, "groups_valid is false but the recorded groups say true"},
 		"groups_valid true for invalid groups": {func(gs *types.GenesisState) {
 			r := g.record(gs, "staking")
-			r.Groups = types.VoterGroupsInForce{}
+			r.Groups = types.VoterGroups{}
 		}, "groups_valid is true but the recorded groups say false"},
 		"approved with invalid groups": {func(gs *types.GenesisState) {
 			r := g.record(gs, "network")
-			r.Groups, r.GroupsValid = types.VoterGroupsInForce{}, false
+			r.Groups, r.GroupsValid = types.VoterGroups{}, false
 		}, "approved with invalid groups"},
 		"approved, but its distribution is VOTING": {func(gs *types.GenesisState) {
 			g.record(gs, "staking").Approved = true
@@ -318,17 +318,17 @@ func TestGenesisTallyValidation(t *testing.T) {
 			g.round(gs).ResetReason = "x"
 		}, "its current round's record carries reset fields"},
 		"approved tally with other eligible totals": {func(gs *types.GenesisState) {
-			g.round(gs).ApprovedTally.Tally.EligibleLicenseWeight = math.NewInt(1)
+			g.round(gs).ApprovedTally.Tally.EligibleLicenseWeight = math.LegacyOneDec()
 		}, "does not repeat the approving tally record"},
 		"approved tally with other groups": {func(gs *types.GenesisState) {
-			g.round(gs).ApprovedTally.Tally.Groups.TrustedGroup.Threshold = math.LegacyMustNewDecFromStr("0.6")
+			g.round(gs).ApprovedTally.Tally.Groups.Trusted.Threshold = math.LegacyMustNewDecFromStr("0.6")
 		}, "does not repeat the approving tally record"},
 		"approved tally with another root tally": {func(gs *types.GenesisState) {
-			g.round(gs).ApprovedTally.RootTally.LicenseWeight = math.NewInt(1)
+			g.round(gs).ApprovedTally.RootTally.LicenseWeight = math.LegacyOneDec()
 		}, "does not repeat the approved root's tally"},
 		"approved root tally short of the groups": {func(gs *types.GenesisState) {
-			g.round(gs).ApprovedTally.RootTally.LicenseWeight = math.NewInt(1)
-			gs.RootTallies[g.rootTally(gs, g.approvedRoot())].LicenseWeight = math.NewInt(1)
+			g.round(gs).ApprovedTally.RootTally.LicenseWeight = math.LegacyOneDec()
+			gs.RootTallies[g.rootTally(gs, g.approvedRoot())].LicenseWeight = math.LegacyOneDec()
 		}, "the approved root's tally does not meet every enabled group"},
 		"approved without its approved tally": {func(gs *types.GenesisState) {
 			g.round(gs).ApprovedTally = nil

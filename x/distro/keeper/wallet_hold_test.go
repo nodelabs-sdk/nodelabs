@@ -89,7 +89,8 @@ func failsWithNothingDone(t *testing.T, lc *liveChain, when string, m *types.Msg
 // A held wallet's claims fail in every distribution of every type (D-78):
 // here a network date and a staking date, each with a leaf for the held
 // wallet and one for another wallet. While held, each claim of the held
-// wallet's leaf fails with ErrWalletOnHold, writing, minting, sending and
+// wallet's leaf fails with ErrRewardsIneligible and the reason
+// claim.wallet_hold (D-181), writing, minting, sending and
 // emitting nothing; the other wallet's leaves pay. Once released, the held
 // wallet's leaves pay in both, and both dates close.
 func TestWalletHoldBlocksClaimsInEveryType(t *testing.T) {
@@ -111,10 +112,10 @@ func TestWalletHoldBlocksClaimsInEveryType(t *testing.T) {
 
 	warden := lc.warden(t)
 	require.NoError(t, lc.hold(t, "2026-11-25T09:00:00Z", warden, "reported stolen", held))
-	failsWithNothingDone(t, lc, "2026-11-25T10:00:00Z", network.claim(held, 0), types.ErrWalletOnHold, held)
-	failsWithNothingDone(t, lc, "2026-11-25T10:01:00Z", staking.claim(other, 1), types.ErrWalletOnHold, held)
+	failsWithNothingDone(t, lc, "2026-11-25T10:00:00Z", network.claim(held, 0), types.ErrRewardsIneligible, held)
+	failsWithNothingDone(t, lc, "2026-11-25T10:01:00Z", staking.claim(other, 1), types.ErrRewardsIneligible, held)
 	_, err := lc.claim(t, "2026-11-25T10:02:00Z", network.claim(held, 0))
-	require.ErrorContains(t, err, `held by `+warden+`: "reported stolen"`, "the error gives the hold's reason")
+	require.ErrorContains(t, err, "network 2026-11-14 index 0 ("+types.ReasonWalletHold+")", "the error gives the reason's code")
 	// Neither date changed.
 	for _, typ := range []string{"network", "staking"} {
 		d := distributionOf(t, lc.Fixture, typ, "2026-11-14")
@@ -149,16 +150,21 @@ func TestWalletHoldOneHeldRecipientPaysNobody(t *testing.T) {
 	})
 	warden := lc.warden(t)
 	require.NoError(t, lc.hold(t, "2026-11-25T09:00:00Z", warden, "", b))
-	failsWithNothingDone(t, lc, "2026-11-25T10:00:00Z", tr.claim(c, 0, 1, 2, 3), types.ErrWalletOnHold, a, b, c)
+	failsWithNothingDone(t, lc, "2026-11-25T10:00:00Z", tr.claim(c, 0, 1, 2, 3), types.ErrRewardsIneligible, a, b, c)
 	_, err := lc.claim(t, "2026-11-25T10:00:30Z", tr.claim(c, 1))
-	require.ErrorIs(t, err, types.ErrWalletOnHold)
-	require.ErrorContains(t, err, "held by "+lc.owner+": wallet on hold", "a hold with no reason gives none")
+	require.ErrorIs(t, err, types.ErrRewardsIneligible)
+	require.ErrorContains(t, err, "1 of the message's rewards cannot be paid now: network 2026-11-14 index 1 ("+types.ReasonWalletHold+")")
 	_, ok := chunkOf(t, lc, "network", "2026-11-14", 0)
 	require.False(t, ok)
 	require.Zero(t, lc.dist(t, "2026-11-14").LeavesClaimed)
-	// Without the held leaf, the others pay.
-	_, err = lc.claim(t, "2026-11-25T10:01:00Z", tr.claim(c, 0, 2, 3))
+	// With skip_ineligible the others pay and the held one is reported.
+	res, err := lc.claim(t, "2026-11-25T10:01:00Z", skipIneligible(tr.claim(c, 0, 1, 2, 3)))
 	require.NoError(t, err)
+	require.Equal(t, []string{"2026-11-14/0:PAID", "2026-11-14/1:INELIGIBLE " + types.ReasonWalletHold,
+		"2026-11-14/2:PAID", "2026-11-14/3:PAID"}, outcomes(res))
+	require.Equal(t, b, res.Results[1].Recipient)
+	require.Equal(t, math.NewInt(6), res.Results[1].Amount)
+	require.Equal(t, math.NewInt(20), res.AmountPaid.Amount)
 	require.Equal(t, math.NewInt(13), balance(lc.Fixture, a))
 	require.Equal(t, math.NewInt(7), balance(lc.Fixture, c))
 	require.True(t, balance(lc.Fixture, b).IsZero())
@@ -177,7 +183,7 @@ func TestWalletHoldDoesNotStopTheHeldWalletClaimingForOthers(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, math.NewInt(5), balance(lc.Fixture, a))
 	_, err = lc.claim(t, "2026-11-25T10:01:00Z", tr.claim(a, 1))
-	require.ErrorIs(t, err, types.ErrWalletOnHold)
+	require.ErrorIs(t, err, types.ErrRewardsIneligible)
 }
 
 // "A wallet on hold keeps its distribution finalized, not closed": every
@@ -254,7 +260,7 @@ func TestWalletHoldKeyIsTheClaimsKey(t *testing.T) {
 	require.Equal(t, map[int]bool{20: true, 32: true}, lengths)
 	for i, r := range []string{r20, r32} {
 		_, err := lc.claim(t, "2026-11-25T10:00:00Z", tr.claim(r, i))
-		require.ErrorIs(t, err, types.ErrWalletOnHold, r)
+		require.ErrorIs(t, err, types.ErrRewardsIneligible, r)
 		has, err := lc.Keeper.WalletHolds.Has(lc.Ctx, sdk.MustAccAddressFromBech32(r))
 		require.NoError(t, err)
 		require.True(t, has)
@@ -291,11 +297,12 @@ func TestWalletHoldReadOncePerRecipient(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, 2, raw[types.WalletHoldsPrefix[0]], "four items, two recipients, a named three times: two reads")
-	// A held recipient named by two items: one read, then the failure.
+	// A held recipient named by two items: one read, then the failure,
+	// which names both.
 	require.NoError(t, lc.hold(t, "2026-11-25T11:00:00Z", lc.owner, "", a))
 	ctx = lc.tx(t, "2026-11-25T12:00:00Z")
 	raw = rawReads(t, lc.Fixture, func() { _, err = lc.ms.Claim(ctx, claimOf(b, t16.item(1), t16.item(2))) })
-	require.ErrorIs(t, err, types.ErrWalletOnHold)
+	require.ErrorIs(t, err, types.ErrRewardsIneligible)
 	require.Equal(t, 1, raw[types.WalletHoldsPrefix[0]])
 }
 

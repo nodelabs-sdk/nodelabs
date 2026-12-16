@@ -40,6 +40,40 @@ func TestChunkLayout(t *testing.T) {
 	require.Equal(t, uint64(9), types.ChunkSetBits(bits))
 }
 
+// A claim's attributes have one entry per field (D-184, D-185): "" is no
+// value, allowed only for an optional field; the network's check sees the
+// values by name, an optional field with no value left out.
+func TestEncodeAttributes(t *testing.T) {
+	rt := types.RewardType{Id: "network.node", AttributeFields: []types.AttributeField{
+		{Name: "since", Kind: types.AttributeKind_ATTRIBUTE_KIND_DATE, Optional: true},
+		{Name: "n", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT},
+	}}
+	ws, err := types.EncodeAttributes(rt, []string{"", "7"})
+	require.NoError(t, err)
+	require.Len(t, ws, 2)
+	require.Nil(t, ws[0], "no value")
+	require.NotNil(t, ws[1])
+	require.Equal(t, map[string]string{"n": "7"}, types.AttributeMap(rt, []string{"", "7"}))
+	ws, err = types.EncodeAttributes(rt, []string{"2026-08-02", "0"})
+	require.NoError(t, err)
+	require.NotNil(t, ws[0])
+	require.Equal(t, map[string]string{"since": "2026-08-02", "n": "0"}, types.AttributeMap(rt, []string{"2026-08-02", "0"}))
+	for name, vs := range map[string][]string{
+		"required with no value": {"2026-08-02", ""},
+		"too few":                {"7"},
+		"too many":               {"", "7", ""},
+		"none":                   nil,
+		"optional, bad form":     {"2026-8-2", "7"},
+		"required, bad form":     {"", "07"},
+	} {
+		_, err := types.EncodeAttributes(rt, vs)
+		require.ErrorIs(t, err, types.ErrInvalidAttributes, name)
+	}
+	ws, err = types.EncodeAttributes(types.RewardType{Id: "network.plain"}, nil)
+	require.NoError(t, err)
+	require.Empty(t, ws)
+}
+
 // Attributes take only their canonical text form, so one leaf has one
 // encoding.
 func TestEncodeAttribute(t *testing.T) {

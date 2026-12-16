@@ -1,7 +1,6 @@
 package types
 
 import (
-	"fmt"
 	"sort"
 	"strings"
 
@@ -14,7 +13,7 @@ import (
 // has an id, a description and its first and last dates. Its reward types
 // are defined per algorithm version (FB-6): each version the network's code
 // defines lists, for each distribution type, the reward types with their
-// attribute fields and claim rules. A vote is checked against the list of
+// attribute fields, each required or optional (D-185). A vote is checked against the list of
 // the version active for its date; a claim uses the definitions of the
 // version stored with its distribution's approved summary. Nothing about
 // them is recorded in state.
@@ -27,10 +26,10 @@ import (
 
 // AlgorithmVersionDefinition is one algorithm version's reward types as a
 // network's code defines them (FB-6): for each distribution type it names,
-// the reward types with their attribute fields and claim rules. A reward
-// type's id and description are the same in every version that lists it; a
-// later version may give it other fields or another claim rule, add reward
-// types and leave some out. A version's definitions must never change once
+// the reward types with their attribute fields. A reward type's id and
+// description are the same in every version that lists it; a later version
+// may give it other fields, or make other fields optional, add reward types
+// and leave some out. A version's definitions must never change once
 // it is registered on a chain: a change takes a new version number
 // (AlgorithmVersionFingerprint, which a network pins in its tests).
 type AlgorithmVersionDefinition struct {
@@ -62,6 +61,9 @@ type TypeDefinitions struct {
 	versions map[uint32]*versionDefinition
 	// numbers are the defined version numbers, ascending.
 	numbers []uint32
+	// networkActions are the network's own actions (D-182), checked by
+	// WithNetworkActions; none by default.
+	networkActions []NetworkAction
 }
 
 // versionDefinition is one checked version: its definition with the
@@ -295,9 +297,8 @@ func CreatesDistributionFor(t DistributionType, day uint32) bool {
 // formed ([a-z0-9._]{1,64}), at most 32 bytes unless allowLongRewardTypeIDs
 // (FB-4), and starts with its distribution type's id and a dot, a bounded
 // description that is the same in every version that lists the reward
-// type, attribute fields whose names are not repeated and whose kinds are
-// known, and a supported claim rule whose date field, for LICENSE_HOLD, is
-// one of the version's fields of kind date for it. A reward type therefore
+// type, and attribute fields whose names are not repeated and whose kinds
+// are known, each required or optional (D-185). A reward type therefore
 // belongs to one distribution type in every version: its id's prefix before
 // the first dot, since a distribution type id has no dot.
 func ValidateTypeDefinitions(distTypes []DistributionType, versions []AlgorithmVersionDefinition, allowLongRewardTypeIDs bool) error {
@@ -408,31 +409,6 @@ func validateRewardTypeDefinition(version uint32, typeID string, rt RewardType, 
 			return ErrInvalidTypeConfig.Wrapf("algorithm version %d: reward type %q attribute field %q has kind %s", version, rt.Id, f.Name, f.Kind)
 		}
 		kinds[f.Name] = f.Kind
-	}
-	if err := validateClaimRule(rt.Id, rt.ClaimRule, kinds); err != nil {
-		return ErrInvalidTypeConfig.Wrapf("algorithm version %d: %s", version, err)
-	}
-	return nil
-}
-
-// validateClaimRule checks a claim rule against the reward type's attribute
-// fields: NONE, or LICENSE_HOLD naming a license type and a field of kind
-// date.
-func validateClaimRule(id string, r ClaimRule, kinds map[string]AttributeKind) error {
-	switch r.Kind {
-	case ClaimRuleKind_CLAIM_RULE_KIND_NONE:
-	case ClaimRuleKind_CLAIM_RULE_KIND_LICENSE_HOLD:
-		if r.LicenseType == "" {
-			return fmt.Errorf("reward type %q: LICENSE_HOLD needs a license_type", id)
-		}
-		if len(r.LicenseType) > MaxNameBytes {
-			return fmt.Errorf("reward type %q: license_type is %d bytes, more than %d", id, len(r.LicenseType), MaxNameBytes)
-		}
-		if kinds[r.DateField] != AttributeKind_ATTRIBUTE_KIND_DATE {
-			return fmt.Errorf("reward type %q: date_field %q is not a date attribute field", id, r.DateField)
-		}
-	default:
-		return fmt.Errorf("reward type %q: claim rule %s is not supported", id, r.Kind)
 	}
 	return nil
 }

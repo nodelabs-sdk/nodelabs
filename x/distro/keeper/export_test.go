@@ -11,18 +11,18 @@ import (
 // TallyWeightsForTest returns voter's weights as a tally in this block reads
 // them, every bonded validator read first: license weight, validator power
 // and stake. A test compares a support's recorded weights with them.
-func TallyWeightsForTest(ctx context.Context, k Keeper, voter string) (uint64, int64, sdkmath.Int, error) {
+func TallyWeightsForTest(ctx context.Context, k Keeper, voter string) (sdkmath.LegacyDec, int64, sdkmath.Int, error) {
 	p, err := k.GetParams(ctx)
 	if err != nil {
-		return 0, 0, sdkmath.Int{}, err
+		return sdkmath.LegacyDec{}, 0, sdkmath.Int{}, err
 	}
 	b := newBlockWeights(k, p)
 	if _, err := b.eligibleTotals(ctx); err != nil {
-		return 0, 0, sdkmath.Int{}, err
+		return sdkmath.LegacyDec{}, 0, sdkmath.Int{}, err
 	}
 	w, err := b.weights(ctx, voter)
 	if err != nil {
-		return 0, 0, sdkmath.Int{}, err
+		return sdkmath.LegacyDec{}, 0, sdkmath.Int{}, err
 	}
 	stake := sdkmath.ZeroInt()
 	for _, d := range w.delegations {

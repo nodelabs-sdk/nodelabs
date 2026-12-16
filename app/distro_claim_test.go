@@ -85,7 +85,6 @@ func TestDistroClaims(t *testing.T) {
 	denom := f.app.DistroKeeper.GetConfig().RewardDenom
 	tr := newAppTree(t, 120)
 
-	f.licenseWeights(t)
 	big := f.newVoter(t, keyTypes[0], 100)
 	f.makeValidator(t, big.operator.addr, 100)
 	totals := map[string]math.Int{"network.node.lite": math.ZeroInt(), "network.node.trust": math.ZeroInt()}
@@ -167,14 +166,21 @@ func TestDistroClaims(t *testing.T) {
 	require.Equal(t, s1.Add(sum), supply())
 	t.Logf("gas used: claim of 1 item %d, of 50 items %d", one.GasUsed, fifty.GasUsed)
 
-	// Two transactions for one leaf in one block: the second succeeds and
-	// is skipped (D-162), paying and minting nothing.
+	// Two transactions for one leaf in one block: the second, sent with
+	// skip_already_paid, succeeds and pays and mints nothing (D-181).
 	s2 := supply()
+	skipping := tr.claim(other.addr, 60)
+	skipping.SkipAlreadyPaid = true
 	results := f.nextBlock(t,
 		f.signTx(t, claimer, paidGas, f.paidFee(paidGas), tr.claim(claimer.addr, 60)),
-		f.signTx(t, other, paidGas, f.paidFee(paidGas), tr.claim(other.addr, 60)))
+		f.signTx(t, other, paidGas, f.paidFee(paidGas), skipping))
 	check(txResult{results[0].Code, results[0].Log}, 60)
 	require.Zero(t, results[1].Code, results[1].Log)
+	require.Equal(t, s2.Add(tr.amounts[60]), supply())
+	// Without the flag the same claim fails, naming the reward.
+	res = f.paid(t, other, tr.claim(other.addr, 60))
+	requireCode(t, distrotypes.ErrRewardsAlreadyPaid, res.Code, res.Codespace, res.Log)
+	require.Contains(t, res.Log, "network 2026-01-05 index 60")
 	require.Equal(t, s2.Add(tr.amounts[60]), supply())
 
 	// The rest, 50 a message: the last closes the date.
@@ -196,7 +202,7 @@ func TestDistroClaims(t *testing.T) {
 	require.Equal(t, tr.total(), minted())
 	require.Equal(t, s0.Add(tr.total()), supply())
 	res = f.paid(t, claimer, tr.claim(claimer.addr, 0))
-	requireCode(t, distrotypes.ErrDistributionClosed, res.Code, res.Codespace, res.Log)
+	requireCode(t, distrotypes.ErrRewardsAlreadyPaid, res.Code, res.Codespace, res.Log)
 	// The next block prunes the date's chunks.
 	f.nextBlock(t)
 	has, err := f.app.DistroKeeper.ClosedDaysToPrune.Has(f.queryCtx(), collections.Join("network", dayOf(t, voteDate)))

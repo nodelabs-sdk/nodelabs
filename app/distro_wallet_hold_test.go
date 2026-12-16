@@ -17,7 +17,7 @@ import (
 )
 
 // TestDistroWalletHold holds a wallet with a real transaction, sees its claim
-// refused with the registered ErrWalletOnHold and nothing paid, releases it
+// refused as ineligible (claim.wallet_hold, D-180) and nothing paid, releases it
 // with another, and sees the same claim paid. The holds are read back
 // through the query service. It logs the gas a hold and a release of 1 and
 // of 100 wallets use, and checks that a memo on a hold is refused.
@@ -31,7 +31,6 @@ func TestDistroWalletHold(t *testing.T) {
 	held := tr.recipients[0]
 
 	// Vote, approve and finalize network voteDate with the tree.
-	f.licenseWeights(t)
 	big := f.newVoter(t, keyTypes[0], 100)
 	f.makeValidator(t, big.operator.addr, 100)
 	totals := map[string]math.Int{"network.node.lite": math.ZeroInt(), "network.node.trust": math.ZeroInt()}
@@ -101,7 +100,8 @@ func TestDistroWalletHold(t *testing.T) {
 	// The claim of its leaf is refused, and nothing is paid or minted.
 	s := supply()
 	res = f.paid(t, claimer, tr.claim(claimer.addr, 0))
-	requireCode(t, distrotypes.ErrWalletOnHold, res.Code, res.Codespace, res.Log)
+	requireCode(t, distrotypes.ErrRewardsIneligible, res.Code, res.Codespace, res.Log)
+	require.Contains(t, res.Log, distrotypes.ReasonWalletHold)
 	require.True(t, bal(held).IsZero())
 	require.Zero(t, f.distribution(t, "network", voteDate).LeavesClaimed)
 	mt, err := f.app.DistroKeeper.GetModuleTotals(f.queryCtx())

@@ -278,11 +278,11 @@ func TestKeeperRefusesBadTypes(t *testing.T) {
 	bad := map[string][]keepertest.Type{
 		"malformed type id":       {keepertest.NewType(types.DistributionType{Id: "Network", StartDay: day(t, "2026-11-14")})},
 		"repeated type id":        {tscType(t, "network"), tscType(t, "network")},
-		"malformed reward id":     {keepertest.NewType(network, types.RewardType{Id: "network.Node", ClaimRule: noneRule()})},
-		"reward id of other type": {keepertest.NewType(network, types.RewardType{Id: "staking.x", ClaimRule: noneRule()})},
+		"malformed reward id":     {keepertest.NewType(network, types.RewardType{Id: "network.Node"})},
+		"reward id of other type": {keepertest.NewType(network, types.RewardType{Id: "staking.x"})},
 		"repeated reward id": {keepertest.NewType(network,
-			types.RewardType{Id: "network.a", ClaimRule: noneRule()}, types.RewardType{Id: "network.a", ClaimRule: noneRule()})},
-		"reward id over 32 bytes": {keepertest.NewType(network, types.RewardType{Id: "network.node.thirty_three_bytes_x", ClaimRule: noneRule()})},
+			types.RewardType{Id: "network.a"}, types.RewardType{Id: "network.a"})},
+		"reward id over 32 bytes": {keepertest.NewType(network, types.RewardType{Id: "network.node.thirty_three_bytes_x"})},
 		"no start date":           {keepertest.NewType(types.DistributionType{Id: "network"})},
 	}
 	for name, ts := range bad {

@@ -34,7 +34,8 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/params";
   }
 
-  // Actions queries the action vocabulary, compiled into the binary.
+  // Actions queries the action vocabulary, compiled into the binary: the
+  // module's own actions and the network's (D-182).
   rpc Actions(QueryActionsRequest) returns (QueryActionsResponse) {
     option (google.api.http).get = "/nodelabs/distro/actions";
   }
@@ -528,7 +529,7 @@ message QueryRewardTypeResponse {
   // attribute fields in order.
   RewardType reward_type = 2 [(gogoproto.nullable) = false];
   // fingerprint is the version's fingerprint: SHA-256 of its reward types,
-  // attribute fields and claim rules (types.AlgorithmVersionFingerprint).
+  // attribute fields, with which are optional (types.AlgorithmVersionFingerprint).
   bytes fingerprint = 3;
 }
 

@@ -51,6 +51,8 @@ type Config struct {
 	Performance PerformanceConfig `protobuf:"bytes,5,opt,name=performance,proto3" json:"performance"`
 	// supply is the supply check at each claim (D-164).
 	Supply SupplyConfig `protobuf:"bytes,6,opt,name=supply,proto3" json:"supply"`
+	// voting is the voter groups (D-176, D-178).
+	Voting VotingConfig `protobuf:"bytes,7,opt,name=voting,proto3" json:"voting"`
 }
 
 func (m *Config) Reset()         { *m = Config{} }
@@ -126,6 +128,13 @@ func (m *Config) GetSupply() SupplyConfig {
 		return m.Supply
 	}
 	return SupplyConfig{}
+}
+
+func (m *Config) GetVoting() VotingConfig {
+	if m != nil {
+		return m.Voting
+	}
+	return VotingConfig{}
 }
 
 // ApprovalConfig is the voting-period tolerance and lockstep.
@@ -530,6 +539,301 @@ func (m *SupplyConfig) GetCheck() bool {
 	return false
 }
 
+// VotingConfig is the voter groups (D-176, D-178). A change takes a software
+// upgrade, and applies from the next tally to every distribution not yet
+// approved (D-120).
+type VotingConfig struct {
+	// groups are the voter groups, their thresholds, and the license weights
+	// and cap.
+	Groups VoterGroups `protobuf:"bytes,1,opt,name=groups,proto3" json:"groups"`
+}
+
+func (m *VotingConfig) Reset()         { *m = VotingConfig{} }
+func (m *VotingConfig) String() string { return proto.CompactTextString(m) }
+func (*VotingConfig) ProtoMessage()    {}
+func (*VotingConfig) Descriptor() ([]byte, []int) {
+	return fileDescriptor_8da26e323c9cc375, []int{7}
+}
+func (m *VotingConfig) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *VotingConfig) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_VotingConfig.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *VotingConfig) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_VotingConfig.Merge(m, src)
+}
+func (m *VotingConfig) XXX_Size() int {
+	return m.Size()
+}
+func (m *VotingConfig) XXX_DiscardUnknown() {
+	xxx_messageInfo_VotingConfig.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_VotingConfig proto.InternalMessageInfo
+
+func (m *VotingConfig) GetGroups() VoterGroups {
+	if m != nil {
+		return m.Groups
+	}
+	return VoterGroups{}
+}
+
+// VoterGroups are the four voter groups. At least one is enabled, and at
+// least one enabled group's threshold is above 0.5 (D-121); each enabled
+// group's threshold is in (0.5, 1] and each disabled group's is 0 (D-156).
+// Config.Validate checks it, so a node does not start without it. Each
+// tally records the groups it used (TallyRecord.groups).
+type VoterGroups struct {
+	// license is license holders, by license weight (D-22, D-176).
+	License LicenseVoterGroup `protobuf:"bytes,1,opt,name=license,proto3" json:"license"`
+	// validator is validators, by voting power, with every bonded validator in
+	// the eligible total (D-24).
+	Validator VoterGroup `protobuf:"bytes,2,opt,name=validator,proto3" json:"validator"`
+	// stakeholder is stakeholders, by their own bonded stake, tallied the way
+	// governance tallies a proposal (D-122, D-123).
+	Stakeholder VoterGroup `protobuf:"bytes,3,opt,name=stakeholder,proto3" json:"stakeholder"`
+	// trusted is the trusted members, kept in their own store (D-154). An
+	// enabled group with no members has no eligible weight and blocks
+	// approval (D-7).
+	Trusted VoterGroup `protobuf:"bytes,4,opt,name=trusted,proto3" json:"trusted"`
+}
+
+func (m *VoterGroups) Reset()         { *m = VoterGroups{} }
+func (m *VoterGroups) String() string { return proto.CompactTextString(m) }
+func (*VoterGroups) ProtoMessage()    {}
+func (*VoterGroups) Descriptor() ([]byte, []int) {
+	return fileDescriptor_8da26e323c9cc375, []int{8}
+}
+func (m *VoterGroups) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *VoterGroups) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_VoterGroups.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *VoterGroups) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_VoterGroups.Merge(m, src)
+}
+func (m *VoterGroups) XXX_Size() int {
+	return m.Size()
+}
+func (m *VoterGroups) XXX_DiscardUnknown() {
+	xxx_messageInfo_VoterGroups.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_VoterGroups proto.InternalMessageInfo
+
+func (m *VoterGroups) GetLicense() LicenseVoterGroup {
+	if m != nil {
+		return m.License
+	}
+	return LicenseVoterGroup{}
+}
+
+func (m *VoterGroups) GetValidator() VoterGroup {
+	if m != nil {
+		return m.Validator
+	}
+	return VoterGroup{}
+}
+
+func (m *VoterGroups) GetStakeholder() VoterGroup {
+	if m != nil {
+		return m.Stakeholder
+	}
+	return VoterGroup{}
+}
+
+func (m *VoterGroups) GetTrusted() VoterGroup {
+	if m != nil {
+		return m.Trusted
+	}
+	return VoterGroup{}
+}
+
+// VoterGroup is one voter group: the validator, stakeholder or trusted
+// group.
+type VoterGroup struct {
+	// enabled is whether a root must meet this group's threshold (D-22).
+	Enabled bool `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// threshold is the share of the group's eligible total a root needs, met
+	// at >= and compared exactly: a decimal in (0.5, 1] while the group is
+	// enabled, and 0 (or unset) while it is disabled (D-156). A tally never
+	// counts an enabled group with any other threshold as met (D-155).
+	Threshold cosmossdk_io_math.LegacyDec `protobuf:"bytes,2,opt,name=threshold,proto3,customtype=cosmossdk.io/math.LegacyDec" json:"threshold"`
+}
+
+func (m *VoterGroup) Reset()         { *m = VoterGroup{} }
+func (m *VoterGroup) String() string { return proto.CompactTextString(m) }
+func (*VoterGroup) ProtoMessage()    {}
+func (*VoterGroup) Descriptor() ([]byte, []int) {
+	return fileDescriptor_8da26e323c9cc375, []int{9}
+}
+func (m *VoterGroup) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *VoterGroup) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_VoterGroup.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *VoterGroup) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_VoterGroup.Merge(m, src)
+}
+func (m *VoterGroup) XXX_Size() int {
+	return m.Size()
+}
+func (m *VoterGroup) XXX_DiscardUnknown() {
+	xxx_messageInfo_VoterGroup.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_VoterGroup proto.InternalMessageInfo
+
+func (m *VoterGroup) GetEnabled() bool {
+	if m != nil {
+		return m.Enabled
+	}
+	return false
+}
+
+// LicenseVoterGroup is the license group (D-22, D-176): its threshold, each
+// license type's weight and the per-holder cap.
+type LicenseVoterGroup struct {
+	// enabled is whether a root must meet this group's threshold (D-22).
+	Enabled bool `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// threshold is as VoterGroup's.
+	Threshold cosmossdk_io_math.LegacyDec `protobuf:"bytes,2,opt,name=threshold,proto3,customtype=cosmossdk.io/math.LegacyDec" json:"threshold"`
+	// weights are each license type's weight (D-176), each type listed once.
+	// A holder's license weight is the sum over these types of its current
+	// active count times the type's weight, then capped (D-26). At least one
+	// while the group is enabled. A license type the License Module does not
+	// have counts 0, and is logged at start.
+	Weights []LicenseWeight `protobuf:"bytes,3,rep,name=weights,proto3" json:"weights"`
+	// max_weight_per_holder is the most license weight one holder counts for;
+	// 0 for no cap (D-27). At least 0.
+	MaxWeightPerHolder cosmossdk_io_math.LegacyDec `protobuf:"bytes,4,opt,name=max_weight_per_holder,json=maxWeightPerHolder,proto3,customtype=cosmossdk.io/math.LegacyDec" json:"max_weight_per_holder"`
+}
+
+func (m *LicenseVoterGroup) Reset()         { *m = LicenseVoterGroup{} }
+func (m *LicenseVoterGroup) String() string { return proto.CompactTextString(m) }
+func (*LicenseVoterGroup) ProtoMessage()    {}
+func (*LicenseVoterGroup) Descriptor() ([]byte, []int) {
+	return fileDescriptor_8da26e323c9cc375, []int{10}
+}
+func (m *LicenseVoterGroup) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *LicenseVoterGroup) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_LicenseVoterGroup.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *LicenseVoterGroup) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_LicenseVoterGroup.Merge(m, src)
+}
+func (m *LicenseVoterGroup) XXX_Size() int {
+	return m.Size()
+}
+func (m *LicenseVoterGroup) XXX_DiscardUnknown() {
+	xxx_messageInfo_LicenseVoterGroup.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_LicenseVoterGroup proto.InternalMessageInfo
+
+func (m *LicenseVoterGroup) GetEnabled() bool {
+	if m != nil {
+		return m.Enabled
+	}
+	return false
+}
+
+func (m *LicenseVoterGroup) GetWeights() []LicenseWeight {
+	if m != nil {
+		return m.Weights
+	}
+	return nil
+}
+
+// LicenseWeight is one license type's weight in the license group (D-176).
+type LicenseWeight struct {
+	// license_type is a license type in the License Module.
+	LicenseType string `protobuf:"bytes,1,opt,name=license_type,json=licenseType,proto3" json:"license_type,omitempty"`
+	// weight is its weight, a decimal above 0.
+	Weight cosmossdk_io_math.LegacyDec `protobuf:"bytes,2,opt,name=weight,proto3,customtype=cosmossdk.io/math.LegacyDec" json:"weight"`
+}
+
+func (m *LicenseWeight) Reset()         { *m = LicenseWeight{} }
+func (m *LicenseWeight) String() string { return proto.CompactTextString(m) }
+func (*LicenseWeight) ProtoMessage()    {}
+func (*LicenseWeight) Descriptor() ([]byte, []int) {
+	return fileDescriptor_8da26e323c9cc375, []int{11}
+}
+func (m *LicenseWeight) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *LicenseWeight) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_LicenseWeight.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *LicenseWeight) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_LicenseWeight.Merge(m, src)
+}
+func (m *LicenseWeight) XXX_Size() int {
+	return m.Size()
+}
+func (m *LicenseWeight) XXX_DiscardUnknown() {
+	xxx_messageInfo_LicenseWeight.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_LicenseWeight proto.InternalMessageInfo
+
+func (m *LicenseWeight) GetLicenseType() string {
+	if m != nil {
+		return m.LicenseType
+	}
+	return ""
+}
+
 func init() {
 	proto.RegisterType((*Config)(nil), "distro.v2.Config")
 	proto.RegisterType((*ApprovalConfig)(nil), "distro.v2.ApprovalConfig")
@@ -538,68 +842,89 @@ func init() {
 	proto.RegisterType((*LimitsConfig)(nil), "distro.v2.LimitsConfig")
 	proto.RegisterType((*PerformanceConfig)(nil), "distro.v2.PerformanceConfig")
 	proto.RegisterType((*SupplyConfig)(nil), "distro.v2.SupplyConfig")
+	proto.RegisterType((*VotingConfig)(nil), "distro.v2.VotingConfig")
+	proto.RegisterType((*VoterGroups)(nil), "distro.v2.VoterGroups")
+	proto.RegisterType((*VoterGroup)(nil), "distro.v2.VoterGroup")
+	proto.RegisterType((*LicenseVoterGroup)(nil), "distro.v2.LicenseVoterGroup")
+	proto.RegisterType((*LicenseWeight)(nil), "distro.v2.LicenseWeight")
 }
 
 func init() { proto.RegisterFile("distro/v2/config.proto", fileDescriptor_8da26e323c9cc375) }
 
 var fileDescriptor_8da26e323c9cc375 = []byte{
-	// 881 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x94, 0x95, 0xcf, 0x6f, 0x23, 0x35,
-	0x14, 0xc7, 0x3b, 0xfd, 0x11, 0x12, 0xf7, 0x07, 0x5d, 0xd3, 0x6d, 0x67, 0xb3, 0x28, 0x5d, 0x72,
-	0x40, 0x15, 0xa8, 0x33, 0xa8, 0x20, 0x0e, 0x05, 0x24, 0x36, 0xdb, 0x5d, 0x11, 0x69, 0x91, 0xa2,
-	0xd9, 0x45, 0x48, 0x5c, 0x06, 0x67, 0xec, 0x4c, 0x4c, 0xc7, 0xf6, 0xc8, 0xf6, 0xa4, 0x13, 0x6e,
-	0xdc, 0x38, 0x21, 0x0e, 0x1c, 0xf8, 0x13, 0x38, 0x72, 0xe0, 0x8f, 0xd8, 0xe3, 0x8a, 0x0b, 0x88,
-	0xc3, 0x82, 0xda, 0x03, 0xff, 0x02, 0x47, 0x64, 0x7b, 0x92, 0x4e, 0x48, 0x91, 0xe0, 0x12, 0xc5,
-	0xef, 0xfb, 0x3e, 0x5f, 0xbf, 0x79, 0x7e, 0x9e, 0x01, 0xfb, 0x98, 0x2a, 0x2d, 0x45, 0x38, 0x39,
-	0x09, 0x13, 0xc1, 0x47, 0x34, 0x0d, 0x72, 0x29, 0xb4, 0x80, 0x2d, 0x17, 0x0f, 0x26, 0x27, 0xed,
-	0x5b, 0x88, 0x51, 0x2e, 0x42, 0xfb, 0xeb, 0xd4, 0xf6, 0x9d, 0x44, 0x28, 0x26, 0x54, 0x6c, 0x57,
-	0xa1, 0x5b, 0x54, 0xd2, 0x5e, 0x2a, 0x52, 0xe1, 0xe2, 0xe6, 0x5f, 0x15, 0xed, 0xa4, 0x42, 0xa4,
-	0x19, 0x09, 0xed, 0x6a, 0x58, 0x8c, 0x42, 0x5c, 0x48, 0xa4, 0xa9, 0xe0, 0x4e, 0xef, 0xfe, 0xb5,
-	0x0a, 0x1a, 0x0f, 0xec, 0xfe, 0xf0, 0x35, 0xb0, 0x25, 0xc9, 0x05, 0x92, 0x38, 0xc6, 0x84, 0x0b,
-	0xe6, 0x7b, 0xf7, 0xbc, 0xa3, 0x56, 0xb4, 0xe9, 0x62, 0x67, 0x26, 0x04, 0x3f, 0x04, 0x4d, 0x94,
-	0xe7, 0x52, 0x4c, 0x50, 0xe6, 0xaf, 0xde, 0xf3, 0x8e, 0x36, 0x4f, 0xee, 0x04, 0xf3, 0x7a, 0x83,
-	0xfb, 0x95, 0xe4, 0xfc, 0x7a, 0xad, 0x67, 0x2f, 0x0e, 0x57, 0x7e, 0xf8, 0xf3, 0xc7, 0x37, 0xbc,
-	0x68, 0x4e, 0xc1, 0x47, 0x00, 0x90, 0x52, 0x13, 0xae, 0xa8, 0xe0, 0xca, 0x5f, 0xb3, 0x1e, 0x77,
-	0x6b, 0x1e, 0x0f, 0xe7, 0xe2, 0xb2, 0x4b, 0x8d, 0x84, 0xa7, 0xa0, 0x91, 0x51, 0x46, 0xb5, 0xf2,
-	0xd7, 0xad, 0xc7, 0x41, 0xcd, 0xe3, 0xb1, 0x15, 0x96, 0xf9, 0x8a, 0x80, 0x7d, 0xb0, 0x99, 0x13,
-	0x39, 0x12, 0x92, 0x21, 0x9e, 0x10, 0x7f, 0xc3, 0x1a, 0xbc, 0x5a, 0x33, 0x18, 0x5c, 0xab, 0xcb,
-	0x2e, 0x75, 0xd6, 0x94, 0xa1, 0x8a, 0x3c, 0xcf, 0xa6, 0x7e, 0x63, 0xa9, 0x8c, 0x27, 0x56, 0xb8,
-	0xa1, 0x0c, 0x47, 0x74, 0xbf, 0xf1, 0xc0, 0xce, 0x62, 0xcb, 0xe0, 0xe7, 0xe0, 0x60, 0x22, 0x34,
-	0xe5, 0x69, 0x9c, 0x13, 0x49, 0x05, 0x8e, 0xb5, 0xc8, 0x88, 0xb4, 0x55, 0x7a, 0x55, 0xbb, 0xdd,
-	0x79, 0x06, 0xb3, 0xf3, 0x0c, 0xce, 0xaa, 0xf3, 0xec, 0x6d, 0x9b, 0x1d, 0xbe, 0xff, 0xfd, 0xd0,
-	0x73, 0xbb, 0xdc, 0x76, 0x46, 0x03, 0xeb, 0xf3, 0x74, 0x66, 0x03, 0xdb, 0xa0, 0x99, 0x89, 0xe4,
-	0x5c, 0x69, 0x92, 0xdb, 0x13, 0x6c, 0x46, 0xf3, 0x75, 0xf7, 0x3b, 0x0f, 0xec, 0xfe, 0xb3, 0xff,
-	0xb0, 0x07, 0x5a, 0xc9, 0x18, 0x65, 0x19, 0xe1, 0xe9, 0x75, 0x11, 0x37, 0x9c, 0x57, 0x84, 0x78,
-	0x4a, 0xea, 0x8f, 0x79, 0x8d, 0xc1, 0xf7, 0x41, 0x43, 0x12, 0x55, 0x30, 0x72, 0xc3, 0xd0, 0xfc,
-	0xbb, 0x41, 0xc5, 0x74, 0xbf, 0xf6, 0xc0, 0xce, 0x62, 0x16, 0x3c, 0x05, 0x6b, 0x8c, 0xf2, 0xff,
-	0xdd, 0x13, 0x03, 0x59, 0x16, 0x95, 0xf3, 0x4a, 0xfe, 0x3b, 0x8b, 0xca, 0xee, 0x2f, 0x6b, 0x60,
-	0xab, 0x3e, 0x5d, 0xf0, 0x3d, 0xd0, 0x66, 0xa8, 0x8c, 0xc9, 0x84, 0x62, 0xc2, 0x13, 0x12, 0xab,
-	0x82, 0x31, 0x24, 0xa7, 0xf1, 0x70, 0xaa, 0x89, 0xb2, 0xf5, 0x6d, 0x47, 0x07, 0x0c, 0x95, 0x0f,
-	0xab, 0x84, 0x27, 0x4e, 0xef, 0x19, 0x19, 0xbe, 0x03, 0xf6, 0x17, 0x60, 0x84, 0x31, 0xd5, 0xf6,
-	0x5e, 0xac, 0x5a, 0x70, 0xaf, 0x06, 0xde, 0x9f, 0x69, 0xf0, 0x08, 0xec, 0x1a, 0x4a, 0x12, 0xa4,
-	0x04, 0xaf, 0x36, 0x5a, 0xb3, 0xf9, 0x3b, 0x0c, 0x95, 0x91, 0x0d, 0x3b, 0xff, 0x0f, 0xc0, 0x5d,
-	0x93, 0x49, 0x59, 0x9e, 0x11, 0x46, 0xb8, 0xb6, 0xcf, 0x15, 0x53, 0x5c, 0x41, 0xeb, 0x16, 0xf2,
-	0x19, 0x2a, 0xfb, 0x0b, 0x19, 0x7d, 0xec, 0xf0, 0x2e, 0xd8, 0x36, 0x78, 0x21, 0x69, 0x05, 0x6c,
-	0x58, 0x60, 0x93, 0xa1, 0xf2, 0x13, 0x49, 0x5d, 0xce, 0xeb, 0xe0, 0x65, 0x93, 0x93, 0x4b, 0x21,
-	0x46, 0x31, 0x26, 0xb9, 0x1e, 0xdb, 0x8b, 0xb0, 0x1d, 0x19, 0x74, 0x60, 0xa2, 0x67, 0x26, 0x08,
-	0xdf, 0x04, 0xd0, 0xe4, 0x25, 0x19, 0xa2, 0x4c, 0x99, 0xe1, 0x8e, 0x99, 0x4a, 0xfd, 0x97, 0x6c,
-	0xaa, 0x71, 0x78, 0x60, 0x85, 0x01, 0x91, 0x1f, 0xab, 0x14, 0xbe, 0x0b, 0x4c, 0x51, 0xf1, 0x85,
-	0x19, 0x1f, 0xed, 0xb2, 0xc7, 0x22, 0xc3, 0x16, 0x69, 0xce, 0x3b, 0xf3, 0xa9, 0x93, 0x07, 0x44,
-	0x7e, 0x24, 0x32, 0x6c, 0xb8, 0x53, 0xd0, 0x46, 0x59, 0x26, 0x2e, 0xe2, 0x4c, 0xf0, 0x34, 0xae,
-	0xde, 0x65, 0x7a, 0x9a, 0x93, 0x98, 0x62, 0xe5, 0xb7, 0xec, 0xb4, 0xef, 0xdb, 0x8c, 0xc7, 0x82,
-	0xa7, 0x91, 0xd5, 0x9f, 0x4e, 0x73, 0xd2, 0xc7, 0xaa, 0xfb, 0x95, 0x07, 0x6e, 0x2d, 0x5d, 0xfb,
-	0x59, 0x07, 0x47, 0x94, 0xa3, 0x8c, 0x7e, 0x69, 0xbb, 0xe3, 0xea, 0x19, 0x9a, 0x4b, 0x53, 0x9d,
-	0xaf, 0x29, 0xf6, 0x51, 0x3d, 0x63, 0x40, 0x64, 0xcf, 0xe8, 0xf0, 0x18, 0xbc, 0xe2, 0xba, 0x53,
-	0x70, 0x52, 0xc3, 0xdc, 0xe9, 0xee, 0xda, 0x0e, 0x15, 0x9c, 0xcc, 0xd2, 0xbb, 0x5f, 0x80, 0xad,
-	0xfa, 0x3b, 0x03, 0xee, 0x81, 0x8d, 0x64, 0x4c, 0xaa, 0x7d, 0x9a, 0x91, 0x5b, 0xc0, 0x33, 0xb0,
-	0x3e, 0x44, 0xca, 0x5d, 0xa5, 0x56, 0xef, 0x2d, 0x33, 0xa5, 0xbf, 0xbd, 0x38, 0xbc, 0xed, 0xbe,
-	0x05, 0x0a, 0x9f, 0x07, 0x54, 0x84, 0x0c, 0xe9, 0x71, 0xd0, 0xe7, 0xfa, 0xe7, 0x9f, 0x8e, 0x41,
-	0xf5, 0x91, 0xe8, 0x73, 0xed, 0x06, 0xd9, 0xd2, 0xbd, 0xfe, 0xb3, 0xcb, 0x8e, 0xf7, 0xfc, 0xb2,
-	0xe3, 0xfd, 0x71, 0xd9, 0xf1, 0xbe, 0xbd, 0xea, 0xac, 0x3c, 0xbf, 0xea, 0xac, 0xfc, 0x7a, 0xd5,
-	0x59, 0xf9, 0x2c, 0x4c, 0xa9, 0x1e, 0x17, 0xc3, 0x20, 0x11, 0x2c, 0xe4, 0x02, 0x93, 0x0c, 0x0d,
-	0xd5, 0xb1, 0xc2, 0xe7, 0xf3, 0x45, 0x58, 0x86, 0xd5, 0xb7, 0xcb, 0xf4, 0x56, 0x0d, 0x1b, 0xf6,
-	0xee, 0xbc, 0xfd, 0x77, 0x00, 0x00, 0x00, 0xff, 0xff, 0xfe, 0xa3, 0x45, 0x4a, 0xd2, 0x06, 0x00,
-	0x00,
+	// 1143 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xbc, 0x96, 0x4d, 0x6f, 0x5b, 0x45,
+	0x17, 0xc7, 0x73, 0xe3, 0xd6, 0x89, 0x8f, 0xe3, 0x3e, 0xed, 0x3c, 0x4d, 0xe2, 0x26, 0x95, 0x53,
+	0xee, 0x02, 0x45, 0xa0, 0xd8, 0x28, 0xa0, 0x4a, 0x04, 0x8a, 0x88, 0xeb, 0x16, 0x2c, 0x05, 0x64,
+	0xb9, 0x81, 0x4a, 0x6c, 0x2e, 0xe3, 0x7b, 0x27, 0xd7, 0x43, 0xee, 0x9d, 0xb9, 0x9a, 0x19, 0x3b,
+	0x36, 0x62, 0x03, 0x2b, 0x56, 0xa8, 0x0b, 0x16, 0x7c, 0x04, 0x36, 0x48, 0x2c, 0xfa, 0x21, 0xba,
+	0xac, 0xd8, 0x80, 0x58, 0x14, 0x94, 0x2c, 0xf8, 0x1a, 0x68, 0x5e, 0xec, 0x5c, 0xe3, 0xa0, 0xf2,
+	0x22, 0xb1, 0x89, 0x32, 0x73, 0xce, 0xef, 0x3f, 0xe7, 0x9e, 0x73, 0xe6, 0x8c, 0x61, 0x2d, 0xa2,
+	0x52, 0x09, 0xde, 0x18, 0xee, 0x36, 0x42, 0xce, 0x8e, 0x68, 0x5c, 0xcf, 0x04, 0x57, 0x1c, 0x95,
+	0xec, 0x7e, 0x7d, 0xb8, 0xbb, 0x71, 0x0d, 0xa7, 0x94, 0xf1, 0x86, 0xf9, 0x6b, 0xad, 0x1b, 0x37,
+	0x42, 0x2e, 0x53, 0x2e, 0x03, 0xb3, 0x6a, 0xd8, 0x85, 0x33, 0x5d, 0x8f, 0x79, 0xcc, 0xed, 0xbe,
+	0xfe, 0xcf, 0xed, 0xd6, 0x62, 0xce, 0xe3, 0x84, 0x34, 0xcc, 0xaa, 0x37, 0x38, 0x6a, 0x44, 0x03,
+	0x81, 0x15, 0xe5, 0xcc, 0xda, 0xfd, 0xc7, 0x05, 0x28, 0xde, 0x35, 0xe7, 0xa3, 0x17, 0x60, 0x45,
+	0x90, 0x13, 0x2c, 0xa2, 0x20, 0x22, 0x8c, 0xa7, 0x55, 0xef, 0x96, 0xb7, 0x5d, 0xea, 0x96, 0xed,
+	0x5e, 0x4b, 0x6f, 0xa1, 0xb7, 0x61, 0x19, 0x67, 0x99, 0xe0, 0x43, 0x9c, 0x54, 0x17, 0x6f, 0x79,
+	0xdb, 0xe5, 0xdd, 0x1b, 0xf5, 0x69, 0xbc, 0xf5, 0x7d, 0x67, 0xb2, 0x7a, 0xcd, 0xd2, 0x93, 0x67,
+	0x5b, 0x0b, 0xdf, 0xfe, 0xf6, 0xfd, 0x4b, 0x5e, 0x77, 0x4a, 0xa1, 0xfb, 0x00, 0x64, 0xa4, 0x08,
+	0x93, 0x94, 0x33, 0x59, 0x2d, 0x18, 0x8d, 0xcd, 0x9c, 0xc6, 0xbd, 0xa9, 0x71, 0x5e, 0x25, 0x47,
+	0xa2, 0x3d, 0x28, 0x26, 0x34, 0xa5, 0x4a, 0x56, 0x2f, 0x19, 0x8d, 0xf5, 0x9c, 0xc6, 0x81, 0x31,
+	0xcc, 0xf3, 0x8e, 0x40, 0x6d, 0x28, 0x67, 0x44, 0x1c, 0x71, 0x91, 0x62, 0x16, 0x92, 0xea, 0x65,
+	0x23, 0x70, 0x33, 0x27, 0xd0, 0x39, 0xb7, 0xce, 0xab, 0xe4, 0x59, 0x1d, 0x86, 0x1c, 0x64, 0x59,
+	0x32, 0xae, 0x16, 0xe7, 0xc2, 0x78, 0x60, 0x0c, 0x17, 0x84, 0x61, 0x09, 0xcd, 0x0e, 0xb9, 0xa2,
+	0x2c, 0xae, 0x2e, 0xcd, 0xb1, 0x1f, 0x1a, 0xc3, 0x05, 0xac, 0x25, 0xfc, 0xaf, 0x3c, 0xb8, 0x32,
+	0x9b, 0x6e, 0xf4, 0x31, 0xac, 0x5b, 0x63, 0x90, 0x11, 0x41, 0x79, 0x14, 0x28, 0x9e, 0x10, 0x61,
+	0xbe, 0xd0, 0x73, 0xa5, 0xb2, 0xbd, 0x50, 0x9f, 0xf4, 0x42, 0xbd, 0xe5, 0x7a, 0xa1, 0x59, 0xd1,
+	0x27, 0x7c, 0xf3, 0xcb, 0x96, 0x67, 0x4f, 0x59, 0xb5, 0x42, 0x1d, 0xa3, 0x73, 0x38, 0x91, 0x41,
+	0x1b, 0xb0, 0x9c, 0xf0, 0xf0, 0x58, 0x2a, 0x92, 0x99, 0xea, 0x2f, 0x77, 0xa7, 0x6b, 0xff, 0x6b,
+	0x0f, 0xae, 0xfe, 0xb1, 0x76, 0xa8, 0x09, 0xa5, 0xb0, 0x8f, 0x93, 0x84, 0xb0, 0xf8, 0x3c, 0x88,
+	0x0b, 0x6a, 0xdd, 0xc5, 0x2c, 0x26, 0xf9, 0xcf, 0x3c, 0xc7, 0xd0, 0x9b, 0x50, 0x14, 0x44, 0x0e,
+	0x52, 0x72, 0x41, 0xc3, 0xfd, 0xb9, 0x80, 0x63, 0xfc, 0x2f, 0x3d, 0xb8, 0x32, 0xeb, 0x85, 0xf6,
+	0xa0, 0x90, 0x52, 0xf6, 0xb7, 0x73, 0xa2, 0x21, 0xc3, 0xe2, 0xd1, 0x34, 0x92, 0xbf, 0xce, 0xe2,
+	0x91, 0xff, 0x63, 0x01, 0x56, 0xf2, 0x9d, 0x89, 0xde, 0x80, 0x8d, 0x14, 0x8f, 0x02, 0x32, 0xa4,
+	0x11, 0x61, 0x21, 0x09, 0xe4, 0x20, 0x4d, 0xb1, 0x18, 0x07, 0xbd, 0xb1, 0x22, 0xd2, 0xc4, 0x57,
+	0xe9, 0xae, 0xa7, 0x78, 0x74, 0xcf, 0x39, 0x3c, 0xb0, 0xf6, 0xa6, 0x36, 0xa3, 0xd7, 0x60, 0x6d,
+	0x06, 0xc6, 0x51, 0x44, 0x95, 0xb9, 0x53, 0x8b, 0x06, 0xbc, 0x9e, 0x03, 0xf7, 0x27, 0x36, 0xb4,
+	0x0d, 0x57, 0x35, 0x25, 0x08, 0x96, 0x9c, 0xb9, 0x83, 0x0a, 0xc6, 0xff, 0x4a, 0x8a, 0x47, 0x5d,
+	0xb3, 0x6d, 0xf5, 0xef, 0xc0, 0xa6, 0xf6, 0xa4, 0x69, 0x96, 0x90, 0x94, 0x30, 0x65, 0xbe, 0x2b,
+	0xa0, 0x91, 0x83, 0x2e, 0x19, 0xa8, 0x9a, 0xe2, 0x51, 0x7b, 0xc6, 0xa3, 0x1d, 0x59, 0xdc, 0x87,
+	0x8a, 0xc6, 0x07, 0x82, 0x3a, 0xe0, 0xb2, 0x01, 0xca, 0x29, 0x1e, 0x7d, 0x20, 0xa8, 0xf5, 0x79,
+	0x11, 0xfe, 0xa7, 0x7d, 0x32, 0xc1, 0xf9, 0x51, 0x10, 0x91, 0x4c, 0xf5, 0xcd, 0x25, 0xaa, 0x74,
+	0x35, 0xda, 0xd1, 0xbb, 0x2d, 0xbd, 0x89, 0x5e, 0x06, 0xa4, 0xfd, 0xc2, 0x04, 0xd3, 0x54, 0xea,
+	0xe6, 0x0e, 0x52, 0x69, 0xef, 0x4c, 0xa5, 0xab, 0x15, 0xee, 0x1a, 0x43, 0x87, 0x88, 0xf7, 0x64,
+	0x8c, 0x6e, 0x83, 0x0e, 0x2a, 0x38, 0xd1, 0xed, 0xa3, 0xac, 0x77, 0x9f, 0x27, 0x91, 0x41, 0x96,
+	0xa7, 0x99, 0x79, 0x68, 0xcd, 0x1d, 0x22, 0xde, 0xe5, 0x49, 0xa4, 0xb9, 0x3d, 0xd8, 0xc0, 0x49,
+	0xc2, 0x4f, 0x82, 0x84, 0xb3, 0x38, 0x70, 0x73, 0x50, 0x8d, 0x33, 0x12, 0xd0, 0x48, 0x56, 0x4b,
+	0xa6, 0xdb, 0xd7, 0x8c, 0xc7, 0x01, 0x67, 0x71, 0xd7, 0xd8, 0x0f, 0xc7, 0x19, 0x69, 0x47, 0xd2,
+	0xff, 0xdc, 0x83, 0x6b, 0x73, 0x23, 0x63, 0x92, 0xc1, 0x23, 0xca, 0x70, 0x42, 0x3f, 0x35, 0xd9,
+	0xb1, 0xf1, 0xf4, 0xf4, 0xa5, 0x71, 0xf5, 0xd5, 0xc1, 0xde, 0xcf, 0x7b, 0x74, 0x88, 0x68, 0x6a,
+	0x3b, 0xda, 0x81, 0xff, 0xdb, 0xec, 0x0c, 0x18, 0xc9, 0x61, 0xb6, 0xba, 0x57, 0x4d, 0x86, 0x06,
+	0x8c, 0x4c, 0xdc, 0xfd, 0x4f, 0x60, 0x25, 0x3f, 0x6f, 0xd0, 0x75, 0xb8, 0x1c, 0xf6, 0x89, 0x3b,
+	0x67, 0xb9, 0x6b, 0x17, 0xa8, 0x05, 0x97, 0x7a, 0x58, 0xda, 0xab, 0x54, 0x6a, 0xbe, 0xa2, 0xbb,
+	0xf4, 0xe7, 0x67, 0x5b, 0xab, 0xf6, 0x1d, 0x91, 0xd1, 0x71, 0x9d, 0xf2, 0x46, 0x8a, 0x55, 0xbf,
+	0xde, 0x66, 0xea, 0x87, 0xc7, 0x3b, 0xe0, 0x1e, 0x98, 0x36, 0x53, 0xb6, 0x91, 0x0d, 0xed, 0xb7,
+	0x61, 0x25, 0x3f, 0x9f, 0xd0, 0xeb, 0x50, 0x8c, 0x05, 0x1f, 0x64, 0xd2, 0x5d, 0xaa, 0xb5, 0xd9,
+	0x41, 0x46, 0xc4, 0x3b, 0xc6, 0x3a, 0x73, 0x3f, 0x2d, 0xe0, 0x3f, 0x5a, 0x84, 0x72, 0xce, 0x05,
+	0xed, 0xc3, 0x52, 0x42, 0x43, 0xc2, 0xe4, 0x64, 0x5e, 0xdc, 0x9c, 0x99, 0xeb, 0xc6, 0x72, 0xee,
+	0x9f, 0x57, 0x9c, 0x70, 0xe8, 0x2d, 0x28, 0x0d, 0x71, 0x42, 0x23, 0xac, 0xb8, 0x70, 0x37, 0x75,
+	0xf5, 0xc2, 0x80, 0x66, 0x06, 0xce, 0x14, 0x41, 0x4d, 0x28, 0x4b, 0x85, 0x8f, 0x89, 0x6e, 0x1b,
+	0x22, 0xdc, 0x13, 0xf5, 0x7c, 0x85, 0x3c, 0x84, 0xf6, 0x60, 0x49, 0x89, 0x81, 0x54, 0x24, 0x72,
+	0xcf, 0xd3, 0xf3, 0xf9, 0x09, 0xe0, 0x7f, 0x06, 0x70, 0xee, 0x81, 0xaa, 0xb0, 0x44, 0x18, 0xee,
+	0x25, 0x24, 0x72, 0x95, 0x9c, 0x2c, 0xd1, 0x21, 0x94, 0x54, 0x5f, 0x10, 0xa9, 0x8f, 0x74, 0x05,
+	0xbd, 0xed, 0x0a, 0xba, 0x39, 0x5f, 0xd0, 0x03, 0x12, 0xe3, 0x70, 0xdc, 0x22, 0x61, 0xae, 0xac,
+	0x2d, 0x12, 0xba, 0xaf, 0x9f, 0x0a, 0xf9, 0xdf, 0x2d, 0xc2, 0xb5, 0xb9, 0x3c, 0xff, 0xd7, 0x51,
+	0xa0, 0x3b, 0xb0, 0x74, 0x42, 0x68, 0xdc, 0x57, 0x7a, 0x3c, 0x15, 0xb6, 0xcb, 0xbb, 0xd5, 0xf9,
+	0x36, 0x78, 0x68, 0x1c, 0x66, 0x52, 0xe8, 0x18, 0x44, 0x61, 0xd5, 0x0c, 0x01, 0xb3, 0x9c, 0xce,
+	0x00, 0x22, 0x4c, 0x31, 0xfe, 0x79, 0x80, 0x7a, 0x0c, 0xd9, 0x53, 0xdd, 0xe0, 0x20, 0xc2, 0xff,
+	0xc2, 0x83, 0xca, 0x4c, 0x40, 0xfa, 0x67, 0x94, 0x6b, 0x45, 0x33, 0x3f, 0x26, 0x3f, 0xa3, 0xdc,
+	0x9e, 0x9e, 0x19, 0xe8, 0x7d, 0x28, 0xda, 0xd8, 0xfe, 0x65, 0xc6, 0x9c, 0x4a, 0xb3, 0xfd, 0xe4,
+	0xb4, 0xe6, 0x3d, 0x3d, 0xad, 0x79, 0xbf, 0x9e, 0xd6, 0xbc, 0x47, 0x67, 0xb5, 0x85, 0xa7, 0x67,
+	0xb5, 0x85, 0x9f, 0xce, 0x6a, 0x0b, 0x1f, 0x35, 0x62, 0xaa, 0xfa, 0x83, 0x5e, 0x3d, 0xe4, 0x69,
+	0x83, 0xf1, 0x88, 0x24, 0xb8, 0x27, 0x77, 0x64, 0x74, 0x3c, 0x5d, 0x34, 0x46, 0x0d, 0xf7, 0x43,
+	0x54, 0x07, 0x2b, 0x7b, 0x45, 0xf3, 0x98, 0xbd, 0xfa, 0x7b, 0x00, 0x00, 0x00, 0xff, 0xff, 0xa8,
+	0x5e, 0xc2, 0x51, 0x9f, 0x0a, 0x00, 0x00,
 }
 
 func (m *Config) Marshal() (dAtA []byte, err error) {
@@ -622,6 +947,16 @@ func (m *Config) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
+	{
+		size, err := m.Voting.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintConfig(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x3a
 	{
 		size, err := m.Supply.MarshalToSizedBuffer(dAtA[:i])
 		if err != nil {
@@ -712,12 +1047,12 @@ func (m *ApprovalConfig) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x10
 	}
-	n6, err6 := github_com_cosmos_gogoproto_types.StdDurationMarshalTo(m.VotingPeriodTolerance, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdDuration(m.VotingPeriodTolerance):])
-	if err6 != nil {
-		return 0, err6
+	n7, err7 := github_com_cosmos_gogoproto_types.StdDurationMarshalTo(m.VotingPeriodTolerance, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdDuration(m.VotingPeriodTolerance):])
+	if err7 != nil {
+		return 0, err7
 	}
-	i -= n6
-	i = encodeVarintConfig(dAtA, i, uint64(n6))
+	i -= n7
+	i = encodeVarintConfig(dAtA, i, uint64(n7))
 	i--
 	dAtA[i] = 0xa
 	return len(dAtA) - i, nil
@@ -786,20 +1121,20 @@ func (m *ExtensionRange) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
-	n9, err9 := github_com_cosmos_gogoproto_types.StdDurationMarshalTo(m.Max, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdDuration(m.Max):])
-	if err9 != nil {
-		return 0, err9
-	}
-	i -= n9
-	i = encodeVarintConfig(dAtA, i, uint64(n9))
-	i--
-	dAtA[i] = 0x12
-	n10, err10 := github_com_cosmos_gogoproto_types.StdDurationMarshalTo(m.Min, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdDuration(m.Min):])
+	n10, err10 := github_com_cosmos_gogoproto_types.StdDurationMarshalTo(m.Max, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdDuration(m.Max):])
 	if err10 != nil {
 		return 0, err10
 	}
 	i -= n10
 	i = encodeVarintConfig(dAtA, i, uint64(n10))
+	i--
+	dAtA[i] = 0x12
+	n11, err11 := github_com_cosmos_gogoproto_types.StdDurationMarshalTo(m.Min, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdDuration(m.Min):])
+	if err11 != nil {
+		return 0, err11
+	}
+	i -= n11
+	i = encodeVarintConfig(dAtA, i, uint64(n11))
 	i--
 	dAtA[i] = 0xa
 	return len(dAtA) - i, nil
@@ -954,6 +1289,252 @@ func (m *SupplyConfig) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
+func (m *VotingConfig) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *VotingConfig) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *VotingConfig) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.Groups.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintConfig(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *VoterGroups) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *VoterGroups) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *VoterGroups) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size, err := m.Trusted.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintConfig(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x22
+	{
+		size, err := m.Stakeholder.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintConfig(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x1a
+	{
+		size, err := m.Validator.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintConfig(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x12
+	{
+		size, err := m.License.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = encodeVarintConfig(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *VoterGroup) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *VoterGroup) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *VoterGroup) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size := m.Threshold.Size()
+		i -= size
+		if _, err := m.Threshold.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintConfig(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x12
+	if m.Enabled {
+		i--
+		if m.Enabled {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *LicenseVoterGroup) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *LicenseVoterGroup) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *LicenseVoterGroup) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size := m.MaxWeightPerHolder.Size()
+		i -= size
+		if _, err := m.MaxWeightPerHolder.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintConfig(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x22
+	if len(m.Weights) > 0 {
+		for iNdEx := len(m.Weights) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Weights[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintConfig(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x1a
+		}
+	}
+	{
+		size := m.Threshold.Size()
+		i -= size
+		if _, err := m.Threshold.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintConfig(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x12
+	if m.Enabled {
+		i--
+		if m.Enabled {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *LicenseWeight) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *LicenseWeight) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *LicenseWeight) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size := m.Weight.Size()
+		i -= size
+		if _, err := m.Weight.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintConfig(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x12
+	if len(m.LicenseType) > 0 {
+		i -= len(m.LicenseType)
+		copy(dAtA[i:], m.LicenseType)
+		i = encodeVarintConfig(dAtA, i, uint64(len(m.LicenseType)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
 func encodeVarintConfig(dAtA []byte, offset int, v uint64) int {
 	offset -= sovConfig(v)
 	base := offset
@@ -984,6 +1565,8 @@ func (m *Config) Size() (n int) {
 	l = m.Performance.Size()
 	n += 1 + l + sovConfig(uint64(l))
 	l = m.Supply.Size()
+	n += 1 + l + sovConfig(uint64(l))
+	l = m.Voting.Size()
 	n += 1 + l + sovConfig(uint64(l))
 	return n
 }
@@ -1089,6 +1672,85 @@ func (m *SupplyConfig) Size() (n int) {
 		n += 2
 	}
 	l = m.Base.Size()
+	n += 1 + l + sovConfig(uint64(l))
+	return n
+}
+
+func (m *VotingConfig) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.Groups.Size()
+	n += 1 + l + sovConfig(uint64(l))
+	return n
+}
+
+func (m *VoterGroups) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.License.Size()
+	n += 1 + l + sovConfig(uint64(l))
+	l = m.Validator.Size()
+	n += 1 + l + sovConfig(uint64(l))
+	l = m.Stakeholder.Size()
+	n += 1 + l + sovConfig(uint64(l))
+	l = m.Trusted.Size()
+	n += 1 + l + sovConfig(uint64(l))
+	return n
+}
+
+func (m *VoterGroup) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Enabled {
+		n += 2
+	}
+	l = m.Threshold.Size()
+	n += 1 + l + sovConfig(uint64(l))
+	return n
+}
+
+func (m *LicenseVoterGroup) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Enabled {
+		n += 2
+	}
+	l = m.Threshold.Size()
+	n += 1 + l + sovConfig(uint64(l))
+	if len(m.Weights) > 0 {
+		for _, e := range m.Weights {
+			l = e.Size()
+			n += 1 + l + sovConfig(uint64(l))
+		}
+	}
+	l = m.MaxWeightPerHolder.Size()
+	n += 1 + l + sovConfig(uint64(l))
+	return n
+}
+
+func (m *LicenseWeight) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.LicenseType)
+	if l > 0 {
+		n += 1 + l + sovConfig(uint64(l))
+	}
+	l = m.Weight.Size()
 	n += 1 + l + sovConfig(uint64(l))
 	return n
 }
@@ -1322,6 +1984,39 @@ func (m *Config) Unmarshal(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if err := m.Supply.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 7:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Voting", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthConfig
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Voting.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -2071,6 +2766,663 @@ func (m *SupplyConfig) Unmarshal(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if err := m.Base.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipConfig(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *VotingConfig) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowConfig
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: VotingConfig: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: VotingConfig: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Groups", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthConfig
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Groups.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipConfig(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *VoterGroups) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowConfig
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: VoterGroups: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: VoterGroups: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field License", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthConfig
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.License.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Validator", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthConfig
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Validator.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Stakeholder", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthConfig
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Stakeholder.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Trusted", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthConfig
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Trusted.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipConfig(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *VoterGroup) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowConfig
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: VoterGroup: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: VoterGroup: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Enabled", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.Enabled = bool(v != 0)
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Threshold", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthConfig
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Threshold.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipConfig(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *LicenseVoterGroup) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowConfig
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: LicenseVoterGroup: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: LicenseVoterGroup: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Enabled", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.Enabled = bool(v != 0)
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Threshold", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthConfig
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Threshold.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Weights", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthConfig
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Weights = append(m.Weights, LicenseWeight{})
+			if err := m.Weights[len(m.Weights)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field MaxWeightPerHolder", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthConfig
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.MaxWeightPerHolder.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipConfig(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *LicenseWeight) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowConfig
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: LicenseWeight: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: LicenseWeight: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field LicenseType", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthConfig
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.LicenseType = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Weight", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowConfig
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthConfig
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthConfig
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Weight.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex

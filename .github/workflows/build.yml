@@ -69,7 +69,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@v5
       with:
-        go-version: '1.23.8'
+        go-version: '1.26.12'
         cache: true
 
     - name: Install mingw-w64 (Windows cross-compile)
@@ -171,7 +171,7 @@ jobs:
           ```
 
           ### Version Info
-          Built with Go 1.23.8 | Cosmos SDK v0.53.x | Cosmos EVM v0.5.1
+          Built with Go 1.26.12 | Cosmos SDK v0.53.x | Cosmos EVM v0.6.x
         draft: false
         prerelease: ${{ github.event.inputs.prerelease == 'true' }}
         files: |

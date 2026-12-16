@@ -3,7 +3,7 @@ package distro.v2;
 
 import "amino/amino.proto";
 import "cosmos_proto/cosmos.proto";
-import "distro/v2/params.proto";
+import "distro/v2/config.proto";
 import "gogoproto/gogo.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -222,20 +222,6 @@ message ApprovedTally {
   repeated string trusted_voters = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
 }
 
-// VoterGroupsInForce are the voter groups and thresholds a tally used, read
-// from the parameters at that tally (D-120). The trusted members are not
-// repeated: their number is the trusted group's eligible total (Q-20).
-message VoterGroupsInForce {
-  // license_group is the license group's settings.
-  VoterGroup license_group = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // validator_group is the validator group's settings.
-  VoterGroup validator_group = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // trusted_group is the trusted group's enabled flag and threshold.
-  VoterGroup trusted_group = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // stakeholder_group is the stakeholder group's settings.
-  VoterGroup stakeholder_group = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-}
-
 // RootTally is a root's totals from the latest tally of a round (D-81). Key
 // (distribution_type, day, round, root). Each tally rewrites the round's
 // set, so a root that no longer has a counted vote has none (Q-16); earlier
@@ -251,9 +237,9 @@ message RootTally {
   bytes root = 4;
   // votes is the number of counted votes for the root.
   uint64 votes = 5;
-  // license_weight is the root's license weight, after the per-holder cap,
-  // in whole units (P-23).
-  string license_weight = 6 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // license_weight is the root's license weight: the sum of its voters'
+  // license weights, each capped (D-26, D-27, D-176), a decimal.
+  string license_weight = 6 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // validator_power is the root's validator power.
   string validator_power = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // stake is the root's stake, in bonded tokens (D-122).
@@ -277,10 +263,11 @@ message TallyRecord {
   int64 height = 4;
   // time is the tally's block time.
   google.protobuf.Timestamp time = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // eligible_license_weight is the license group's eligible total: the
-  // License Module's capped total (Q-6). Recorded whether or not the group
-  // is enabled.
-  string eligible_license_weight = 6 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // eligible_license_weight is the license group's eligible total: every
+  // holder's license weight, each capped, from the active licenses at this
+  // tally (D-177), a decimal. 0 while the group is disabled: the holders are
+  // not walked then.
+  string eligible_license_weight = 6 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // eligible_validator_power is the total current bonded power (D-24).
   string eligible_validator_power = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // eligible_stake is all bonded tokens (D-122).
@@ -289,8 +276,10 @@ message TallyRecord {
   // (Q-20), while the group is enabled, and 0 while it is disabled: the
   // members are not read then.
   uint64 trusted_member_count = 9;
-  // groups are the voter groups and thresholds in force (D-120).
-  VoterGroupsInForce groups = 10 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // groups are the voter groups in coded configuration that the tally used:
+  // which are enabled, their thresholds, and the license weights and cap
+  // (D-120, D-176).
+  VoterGroups groups = 10 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // approved is whether the tally approved a root.
   bool approved = 11;
   // groups_valid is whether the groups met the voter-group rule (D-121). A

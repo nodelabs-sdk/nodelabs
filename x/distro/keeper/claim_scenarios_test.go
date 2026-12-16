@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -8,6 +9,9 @@ import (
 
 	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
+	storetypes "cosmossdk.io/store/types"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
@@ -112,19 +116,25 @@ func TestScenarioPausedAfterFinalization(t *testing.T) {
 
 	require.NoError(t, lc.pause(t, kim, "2026-11-27T11:00:00Z", "2026-11-19"))
 	_, err := lc.claim(t, "2026-11-27T11:30:00Z", tr19.claim(b, 0))
-	require.ErrorIs(t, err, types.ErrDistributionPaused)
-	// One item on a paused date fails the message, Nov 18's item with it.
+	require.ErrorIs(t, err, types.ErrRewardsIneligible)
+	require.ErrorContains(t, err, "network 2026-11-19 index 0 ("+types.ReasonDatePaused+")")
+	// One item on a paused date fails the message, Nov 18's item with it,
+	// unless the message skips ineligible rewards (D-180, D-181).
 	_, err = lc.claim(t, "2026-11-27T11:31:00Z", claimOf(b, tr18.item(1), tr19.item(0)))
-	require.ErrorIs(t, err, types.ErrDistributionPaused)
+	require.ErrorIs(t, err, types.ErrRewardsIneligible)
+	res, err := lc.claim(t, "2026-11-27T11:31:30Z", skipIneligible(claimOf(b, tr18.item(1), tr19.item(0))))
+	require.NoError(t, err)
+	require.Equal(t, []string{"2026-11-18/1:PAID", "2026-11-19/0:INELIGIBLE " + types.ReasonDatePaused}, outcomes(res))
+	require.Equal(t, tr18.specs[1].amount, res.AmountPaid.Amount)
 	_, err = lc.claim(t, "2026-11-27T11:32:00Z", tr18.claim(b, 0))
 	require.NoError(t, err, "Nov 18 keeps paying")
-	require.Equal(t, tr18.specs[0].amount, balance(lc.Fixture, b))
+	require.Equal(t, tr18.specs[0].amount.Add(tr18.specs[1].amount), balance(lc.Fixture, b))
 	lc.roundTrip(t)
 
 	require.NoError(t, lc.resume(t, "2026-11-27T13:00:00Z", "", 0))
 	_, err = lc.claim(t, "2026-11-27T13:00:01Z", tr19.claim(b, 0))
 	require.NoError(t, err, "Nov 19 pays again from the next transaction")
-	require.Equal(t, tr18.specs[0].amount.Add(tr19.specs[0].amount), balance(lc.Fixture, b))
+	require.Equal(t, tr18.specs[0].amount.Add(tr18.specs[1].amount).Add(tr19.specs[0].amount), balance(lc.Fixture, b))
 	lc.roundTrip(t)
 }
 
@@ -162,22 +172,26 @@ func TestScenarioDoubleClaim(t *testing.T) {
 	require.Equal(t, want, chunk.Bits)
 	require.Equal(t, []bool{false, true, false}, claimStatus(t, lc, "2026-11-14", 4116, 4117, 4118))
 
-	// A resend is skipped (D-162): it succeeds, pays nothing, mints nothing.
+	// A resend fails with ErrRewardsAlreadyPaid; with skip_already_paid it
+	// succeeds, pays nothing, mints nothing (D-162, D-180).
 	minted := lc.Bank.Minted
-	res, err := lc.claim(t, "2026-11-22T10:05:00Z", tr.claim(sample.AccAddress(), 4117))
+	_, err = lc.claim(t, "2026-11-22T10:05:00Z", tr.claim(sample.AccAddress(), 4117))
+	require.ErrorIs(t, err, types.ErrRewardsAlreadyPaid)
+	res, err := lc.claim(t, "2026-11-22T10:05:00Z", skipPaid(tr.claim(sample.AccAddress(), 4117)))
 	require.NoError(t, err)
-	require.Empty(t, res.Claimed)
-	require.Equal(t, []types.ClaimedItem{{DistributionType: "network", Day: "2026-11-14", Index: 4117}}, res.Skipped)
-	require.True(t, res.AmountClaimed.Amount.IsZero())
+	require.Equal(t, []string{"2026-11-14/4117:ALREADY_PAID"}, outcomes(res))
+	require.True(t, res.AmountPaid.Amount.IsZero())
 	require.Equal(t, minted, lc.Bank.Minted)
 	require.Equal(t, specs[4117].amount, balance(lc.Fixture, b))
 
 	ctx := lc.tx(t, "2026-11-22T10:10:00Z")
 	_, err = lc.ms.Claim(ctx, tr.claim(c, 7002))
 	require.NoError(t, err, "the first copy")
-	res, err = lc.ms.Claim(ctx, tr.claim(sample.AccAddress(), 7002))
-	require.NoError(t, err, "the second copy, in the same block, is skipped")
-	require.Len(t, res.Skipped, 1)
+	_, err = lc.ms.Claim(ctx, tr.claim(sample.AccAddress(), 7002))
+	require.ErrorIs(t, err, types.ErrRewardsAlreadyPaid, "the second copy, in the same block, finds it paid")
+	res, err = lc.ms.Claim(ctx, skipPaid(tr.claim(sample.AccAddress(), 7002)))
+	require.NoError(t, err)
+	require.Equal(t, []string{"2026-11-14/7002:ALREADY_PAID"}, outcomes(res))
 	require.Equal(t, specs[7002].amount, balance(lc.Fixture, c))
 
 	_, err = lc.claim(t, "2026-11-22T10:11:00Z", tr.claim(c, 9000, 9001, 9000))
@@ -213,8 +227,12 @@ func TestScenarioDoubleClaim(t *testing.T) {
 	require.Equal(t, tr.total(), d.AmountClaimed)
 	require.Equal(t, math.NewInt(48_211), balance(lc.Fixture, filler))
 	require.Equal(t, tr.total(), mintedTotal(t, lc.Fixture))
+	// A CLOSED date's rewards are all paid (D-180): no chunk is read.
 	_, err = lc.claim(t, "2026-11-23T01:00:00Z", tr.claim(b, 4117))
-	require.ErrorIs(t, err, types.ErrDistributionClosed)
+	require.ErrorIs(t, err, types.ErrRewardsAlreadyPaid)
+	res, err = lc.claim(t, "2026-11-23T01:00:00Z", skipPaid(tr.claim(b, 4117)))
+	require.NoError(t, err)
+	require.Equal(t, []string{"2026-11-14/4117:ALREADY_PAID"}, outcomes(res))
 	lc.roundTrip(t)
 }
 
@@ -312,59 +330,116 @@ func fillWords(p [][]byte) {
 }
 
 // heldTypes are the lifecycle types with a third network reward type,
-// network.node.nano, whose leaves carry an issued date and are claimable
-// once the recipient's nano license hold for that date is released.
+// network.node.nano, whose leaves may carry an issued date (an optional
+// field) and which the network's own claim check holds (holdCheck).
 func heldTypes(t testing.TB, start string) []keepertest.Type {
 	ts := lifecycleTypes(t, start)
 	ts[0].RewardTypes = append(ts[0].RewardTypes, types.RewardType{
 		Id:              "network.node.nano",
-		AttributeFields: []types.AttributeField{{Name: "issued", Kind: types.AttributeKind_ATTRIBUTE_KIND_DATE}},
-		ClaimRule:       types.ClaimRule{Kind: types.ClaimRuleKind_CLAIM_RULE_KIND_LICENSE_HOLD, LicenseType: "nano", DateField: "issued"},
+		AttributeFields: []types.AttributeField{{Name: "issued", Kind: types.AttributeKind_ATTRIBUTE_KIND_DATE, Optional: true}},
 	})
 	return ts
 }
 
-// "A held reward, before and after the hold is released": Network Nov 14
-// is finalized, and operator B has three nano leaves, 4,117 with no issued
-// date (12.11693709), 4,118 issued 2026-10-21 (18.17540564) and 4,119
-// issued 2026-10-31 (6.05846854). The claim rule is a license hold by issue
-// date; neither hold is released. 4,117 mints at Nov 22 10:00; 4,118 fails
-// at 10:01, nothing minted; the 2026-10-21 hold is released at Dec 3
-// 14:00; 4,118 mints at 14:05; 4,119 fails at 14:06.
+// reasonHeld is holdCheck's reason.
+const reasonHeld = "example.claim.license_held"
+
+// holdCheck is a network's own claim check, as a test network writes one
+// (D-179): a network.node.nano reward with an issued date is held until
+// Released names its recipient and date ("recipient/date"). Versions, when
+// set, are the algorithm versions it holds under; others pass. It writes a
+// key to the module's store on every call, to show the write is thrown
+// away. Calls counts the calls and Seen keeps what it was given; Err, when
+// set, is returned; Extra, when set, is added to every reward's reasons.
+type holdCheck struct {
+	Released map[string]bool
+	Versions map[uint32]bool
+	Calls    int
+	Seen     []types.ClaimReward
+	Err      error
+	Extra    []string
+	store    func(ctx context.Context) storetypes.KVStore
+}
+
+// useHoldCheck gives the chain's keeper a holdCheck.
+func useHoldCheck(lc *liveChain) *holdCheck {
+	h := &holdCheck{Released: map[string]bool{}, store: func(ctx context.Context) storetypes.KVStore {
+		return lc.KVStore(sdk.UnwrapSDKContext(ctx))
+	}}
+	lc.SetClaimCheck(h)
+	lc.ms = newMsgServer(lc.Fixture)
+	return h
+}
+
+// claimCheckOf is the chain's holdCheck.
+func claimCheckOf(lc *liveChain) *holdCheck { return lc.ClaimCheck.(*holdCheck) }
+
+// holdCheckKey is the key holdCheck writes, under a network prefix.
+var holdCheckKey = []byte{types.FirstNetworkPrefix, 'h'}
+
+// CheckClaim implements types.ClaimCheck.
+func (h *holdCheck) CheckClaim(ctx context.Context, r types.ClaimReward) ([]string, error) {
+	h.Calls++
+	h.Seen = append(h.Seen, r)
+	if h.store != nil {
+		h.store(ctx).Set(holdCheckKey, []byte{1})
+	}
+	if h.Err != nil {
+		return nil, h.Err
+	}
+	reasons := append([]string(nil), h.Extra...)
+	if r.RewardType != "network.node.nano" || (h.Versions != nil && !h.Versions[r.AlgorithmVersion]) {
+		return reasons, nil
+	}
+	if issued, ok := r.Attributes["issued"]; ok && !h.Released[r.Recipient.String()+"/"+issued] {
+		reasons = append(reasons, reasonHeld)
+	}
+	return reasons, nil
+}
+
+// "A held reward, before and after the hold is released", with the hold in
+// the network's own claim check (D-179): Network Nov 14 is finalized, and
+// operator B has three nano leaves, 4,117 with no issued date (12.11693709),
+// 4,118 issued 2026-10-21 (18.17540564) and 4,119 issued 2026-10-31
+// (6.05846854). Neither hold is released. 4,117 mints at Nov 22 10:00;
+// 4,118 fails at 10:01 with ErrRewardsIneligible, nothing minted; the
+// 2026-10-21 hold is released; 4,118 mints at Dec 3 14:05; 4,119 fails at
+// 14:06.
 func TestScenarioHeldReward(t *testing.T) {
 	b, filler := sample.AccAddress(), sample.AccAddress()
 	specs := fill(4120, filler, "network.node.lite", 1)
-	specs[4117] = leafSpec{recipient: b, rewardType: "network.node.nano", amount: tokens(t, "12.11693709")}
+	specs[4117] = leafSpec{recipient: b, rewardType: "network.node.nano", amount: tokens(t, "12.11693709"), attrs: []string{""}}
 	specs[4118] = leafSpec{recipient: b, rewardType: "network.node.nano", amount: tokens(t, "18.17540564"), attrs: []string{"2026-10-21"}}
 	specs[4119] = leafSpec{recipient: b, rewardType: "network.node.nano", amount: tokens(t, "6.05846854"), attrs: []string{"2026-10-31"}}
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", specs, heldTypes(t, "2026-11-14")...)
+	h := useHoldCheck(lc)
 
 	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(b, 4117))
-	require.NoError(t, err, "no date, so no hold check")
-	require.Zero(t, lc.License.HoldReads)
+	require.NoError(t, err, "no date, so not held")
+	require.Equal(t, 1, h.Calls)
+	require.Empty(t, h.Seen[0].Attributes, "an optional field with no value is left out")
 	require.Equal(t, specs[4117].amount, balance(lc.Fixture, b))
 
 	_, err = lc.claim(t, "2026-11-22T10:01:00Z", tr.claim(b, 4118))
-	require.ErrorIs(t, err, types.ErrClaimRuleNotMet)
+	require.ErrorIs(t, err, types.ErrRewardsIneligible)
+	require.ErrorContains(t, err, "1 of the message's rewards cannot be paid now: network 2026-11-14 index 4118 ("+reasonHeld+")")
 	require.Equal(t, specs[4117].amount, balance(lc.Fixture, b), "nothing minted")
-	require.Equal(t, 1, lc.License.HoldReads)
+	require.Equal(t, map[string]string{"issued": "2026-10-21"}, h.Seen[1].Attributes)
+	require.Equal(t, uint32(1), h.Seen[1].AlgorithmVersion)
+	require.Equal(t, specs[4118].amount, h.Seen[1].Amount)
+	require.Nil(t, lc.KVStore(lc.Ctx).Get(holdCheckKey), "the check's write is thrown away")
 
-	// Released at a later height than the claim's: the height is never
-	// compared with anything.
-	lc.License.Release(b, "nano", day(t, "2026-10-21"), 1<<40)
+	h.Released[b+"/2026-10-21"] = true
 	_, err = lc.claim(t, "2026-12-03T14:05:00Z", tr.claim(b, 4118))
 	require.NoError(t, err)
 	require.Equal(t, specs[4117].amount.Add(specs[4118].amount), balance(lc.Fixture, b))
 
 	_, err = lc.claim(t, "2026-12-03T14:06:00Z", tr.claim(b, 4119))
-	require.ErrorIs(t, err, types.ErrClaimRuleNotMet, "hold still in force")
+	require.ErrorIs(t, err, types.ErrRewardsIneligible, "hold still in force")
 	require.Equal(t, []bool{true, true, false}, claimStatus(t, lc, "2026-11-14", 4117, 4118, 4119))
 	lc.roundTrip(t)
 
-	// A hold is read once per message, however many items share it.
-	lc.License.Release(b, "nano", day(t, "2026-10-31"), 1)
-	reads := lc.License.HoldReads
+	h.Released[b+"/2026-10-31"] = true
 	_, err = lc.claim(t, "2026-12-03T14:07:00Z", tr.claim(b, 4119))
 	require.NoError(t, err)
-	require.Equal(t, reads+1, lc.License.HoldReads)
 }

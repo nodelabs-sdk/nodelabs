@@ -1,0 +1,165 @@
+package types
+
+import (
+	"context"
+	"strings"
+
+	"cosmossdk.io/math"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+)
+
+// A network's version of the module can add two things in its own code,
+// passed to the keeper when the app is built: a claim check that can refuse
+// a reward (D-179), and its own actions for its own protected messages
+// (D-182). Neither is stored.
+
+// ClaimCheck is a network's own claim check (D-179). It is optional: a
+// network passes nil for none, and then the module's only conditions of its
+// own are wallet holds and pauses.
+//
+// It runs once for each valid reward of a claim that is not already paid,
+// even one already ineligible for another reason, so every reason is
+// reported. It reads current state, so a refused reward can be claimed later,
+// once the check passes. It can only refuse: it cannot change the amount or
+// who is paid. It runs on a copy of state that is thrown away, so nothing it
+// writes is kept and no event it emits is kept either; the gas it uses
+// counts. A panic in it is not caught.
+type ClaimCheck interface {
+	// CheckClaim returns why the reward cannot be paid now, or none if it
+	// can. Each reason should start with the network's name, for example
+	// "example.claim.not_released" (D-183); the module reports them as
+	// given, in the order given. An error means the check itself failed:
+	// the whole message fails with it, whatever the sender chose to skip,
+	// so the module never pays a reward it could not check.
+	CheckClaim(ctx context.Context, reward ClaimReward) (reasons []string, err error)
+}
+
+// ClaimReward is a valid reward that is not paid yet, as the claim check
+// sees it (D-179).
+type ClaimReward struct {
+	DistributionType string
+	// Day is the distribution's date, as a Unix day number.
+	Day uint32
+	// AlgorithmVersion is the one stored with the distribution's approved
+	// summary, whose definitions the claim was checked against.
+	AlgorithmVersion uint32
+	RewardType       string
+	Recipient        sdk.AccAddress
+	Amount           math.Int
+	// Attributes are the reward's attribute values by field name, as the
+	// claim sent them (each in its kind's one text form). An optional field
+	// with no value is left out.
+	Attributes map[string]string
+}
+
+// The module's own reasons a reward is ineligible (D-181). A reason has a
+// claim category, which no action uses (D-183).
+const (
+	// ReasonWalletHold: the recipient's wallet is on hold (D-78).
+	ReasonWalletHold = "claim.wallet_hold"
+	// ReasonDatePaused: the reward's date is paused.
+	ReasonDatePaused = "claim.date_paused"
+)
+
+// NetworkAction is one of a network's own actions (D-182): a name and
+// whether it is scoped to a distribution type. A network's actions join the
+// module's vocabulary and are granted, revoked, queried and checked like
+// the module's own; a network's code checks one with Keeper.RequireAction
+// or Keeper.HasAction.
+type NetworkAction struct {
+	// Name is the action's name: at least two dot-separated parts, each of
+	// lowercase letters, digits, '_' and '-', starting with the network's
+	// name, for example "example.rewards.release" (D-183).
+	Name string
+	// Scoped is whether the action is scoped to a distribution type, as the
+	// module's distribution and challenge actions are. An unscoped action is
+	// granted module-wide, with an empty scope.
+	Scoped bool
+}
+
+// ModuleActionCategories are the first parts the module's own action names
+// and claim reasons use. A network's action may not start with one, so a
+// network's action can never be mistaken for one of the module's.
+var ModuleActionCategories = []string{"distribution", "challenge", "wallet", "trusted", "claim"}
+
+// ValidateActionName checks an action name's form (D-183): at least two
+// parts separated by dots, each part non-empty and made of lowercase
+// letters, digits, '_' and '-'.
+func ValidateActionName(name string) error {
+	parts := strings.Split(name, ".")
+	if len(parts) < 2 {
+		return ErrInvalidTypeConfig.Wrapf("action %q has fewer than two dot-separated parts", name)
+	}
+	for _, p := range parts {
+		if p == "" {
+			return ErrInvalidTypeConfig.Wrapf("action %q has an empty part", name)
+		}
+		for _, c := range p {
+			switch {
+			case c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '_', c == '-':
+			default:
+				return ErrInvalidTypeConfig.Wrapf("action %q has the character %q: only lowercase letters, digits, '_' and '-' are allowed in a part", name, c)
+			}
+		}
+	}
+	return nil
+}
+
+// ValidateNetworkActions checks a network's own actions (D-182, D-183):
+// each name well formed (ValidateActionName); its first part not one of
+// ModuleActionCategories; and no name repeating the module's own actions
+// or another of the network's. Every failure wraps ErrInvalidTypeConfig and
+// names the action; NewKeeper panics with it.
+func ValidateNetworkActions(actions []NetworkAction) error {
+	seen := make(map[string]struct{}, len(ValidActions)+len(actions))
+	for _, a := range ValidActions {
+		seen[a] = struct{}{}
+	}
+	for _, a := range actions {
+		if err := ValidateActionName(a.Name); err != nil {
+			return err
+		}
+		first := a.Name[:strings.IndexByte(a.Name, '.')]
+		for _, c := range ModuleActionCategories {
+			if first == c {
+				return ErrInvalidTypeConfig.Wrapf("network action %q starts with %q, a category the module uses", a.Name, c)
+			}
+		}
+		if _, dup := seen[a.Name]; dup {
+			return ErrInvalidTypeConfig.Wrapf("network action %q repeats another action", a.Name)
+		}
+		seen[a.Name] = struct{}{}
+	}
+	return nil
+}
+
+// WithNetworkActions returns td with the network's own actions, after
+// ValidateNetworkActions. They are copied.
+func (td TypeDefinitions) WithNetworkActions(actions []NetworkAction) (TypeDefinitions, error) {
+	if err := ValidateNetworkActions(actions); err != nil {
+		return td, err
+	}
+	td.networkActions = append([]NetworkAction(nil), actions...)
+	return td, nil
+}
+
+// NetworkActions returns a copy of the network's own actions.
+func (td TypeDefinitions) NetworkActions() []NetworkAction {
+	return append([]NetworkAction(nil), td.networkActions...)
+}
+
+// ActionSpecLists returns the vocabulary for td: the module's own actions
+// followed by the network's, and the unscoped ones among them, each a fresh
+// slice.
+func (td TypeDefinitions) ActionSpecLists() (actions, unscoped []string) {
+	actions = append([]string(nil), ValidActions...)
+	unscoped = append([]string(nil), UnscopedActions...)
+	for _, a := range td.networkActions {
+		actions = append(actions, a.Name)
+		if !a.Scoped {
+			unscoped = append(unscoped, a.Name)
+		}
+	}
+	return actions, unscoped
+}

@@ -25,10 +25,10 @@ var _ types.MsgServer = msgServer{}
 // NewMsgServerImpl returns the Msg server.
 func NewMsgServerImpl(k Keeper) types.MsgServer { return &msgServer{k: k} }
 
-// UpdateParams replaces every parameter except the owner, after validation
-// (D-121 for the voter groups: at least one group enabled, each enabled
-// group's threshold in range), and the slash destination must be one this
-// app can send to (D-139, checkSlashDestination). Every check is repeated
+// UpdateParams replaces every parameter except the owner, after validation,
+// and the slash destination must be one this app can send to (D-139,
+// checkSlashDestination). The voter groups are not parameters: they are in
+// the network's code (Config.Voting, D-178). Every check is repeated
 // here, whatever ValidateBasic did.
 //
 // The owner is left as stored, whatever the message carries. A params message
@@ -160,7 +160,7 @@ type ParamChange struct{ Name, Old, New string }
 var paramLeaves = map[string]bool{"challenges.bond": true}
 
 // ParamChanges lists every parameter whose value differs, by its full
-// proto JSON path (approval.voting_period, voting.groups.license.threshold),
+// proto JSON path (approval.voting_period, voting.agents.max_per_operator),
 // in path order, for EventParamsUpdated.
 func ParamChanges(old, updated types.Params) ([]ParamChange, error) {
 	a, err := paramsJSON(&old)

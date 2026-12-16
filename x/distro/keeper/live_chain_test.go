@@ -269,6 +269,7 @@ func (lc *liveChain) roundTrip(t testing.TB) *types.GenesisState {
 	f.Rules.Types = lc.Rules.Types
 	f.Versions = lc.Versions
 	f.Config = lc.Config
+	f.ClaimCheck, f.NetworkActions = lc.ClaimCheck, lc.NetworkActions
 	f.SetTypes(lc.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
 	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)

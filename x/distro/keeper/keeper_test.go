@@ -217,18 +217,6 @@ func TestUpdateParams(t *testing.T) {
 	cur, _ := f.Keeper.GetParams(f.Ctx)
 	require.Equal(t, 60*time.Minute, cur.Approval.TallyInterval, "nothing changed")
 
-	stake := p
-	stake.Voting.Groups.Stakeholder = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.7")}
-	cached, _ := f.Ctx.CacheContext()
-	_, err = ms.UpdateParams(cached, &types.MsgUpdateParams{Authority: f.Authority, Params: stake})
-	require.NoError(t, err, "the stakeholder group can be enabled (D-122)")
-
-	// The voter-group rule (D-121) through the message.
-	noGroup := p
-	noGroup.Voting.Groups.License.Enabled, noGroup.Voting.Groups.Validator.Enabled = false, false
-	_, err = ms.UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: noGroup})
-	requireRegistered(t, err, types.ErrInvalidVoterGroups)
-
 	f.Ctx = f.Ctx.WithEventManager(sdk.NewEventManager())
 	_, err = ms.UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: p})
 	require.NoError(t, err)
@@ -298,7 +286,7 @@ func TestQueries(t *testing.T) {
 	a, err := q.Actions(f.Ctx, &types.QueryActionsRequest{})
 	require.NoError(t, err)
 	require.Len(t, a.Actions, 13)
-	require.Equal(t, []string{"trusted.add", "trusted.remove", "wallet.hold", "wallet.release"}, a.Unscoped)
+	require.Equal(t, []string{"trusted.operators.add", "trusted.operators.remove", "wallet.hold", "wallet.release"}, a.Unscoped)
 
 	can, err := q.Can(f.Ctx, &types.QueryCanRequest{Grantee: grantee, Action: types.ActionChallengeUphold, Scope: "staking"})
 	require.NoError(t, err)
@@ -355,7 +343,7 @@ func TestAuthorityDefault(t *testing.T) {
 	registry := codectypes.NewInterfaceRegistry()
 	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
 		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil),
-		keepertest.TestConfig(), nil, nil, nil, types.OneTreeFormat(1), nil, nil, nil, bondKeepers())
+		keepertest.TestConfig(), nil, nil, nil, types.OneTreeFormat(1), nil, nil, nil, nil, nil, bondKeepers())
 	require.Equal(t, gov, defaulted.GetAuthority())
 }
 
@@ -576,7 +564,7 @@ func TestGenesisLimitRulesCoverage(t *testing.T) {
 		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000}}
 		return gs
 	}
-	trust := types.RewardType{Id: "network.node.trust", ClaimRule: noneRule()}
+	trust := types.RewardType{Id: "network.node.trust"}
 	network := distType("network")
 	network.RewardTypes = []types.RewardType{trust}
 

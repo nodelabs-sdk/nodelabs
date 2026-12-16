@@ -80,7 +80,34 @@ func (k Keeper) runStartupChecks(ctx context.Context, atGenesis bool) error {
 	if err := k.checkLimitRules(ctx, atGenesis); err != nil {
 		return err
 	}
-	return k.checkVersionCoverage(ctx, atGenesis)
+	if err := k.checkVersionCoverage(ctx, atGenesis); err != nil {
+		return err
+	}
+	k.logMissingLicenseTypes(ctx)
+	return nil
+}
+
+// logMissingLicenseTypes logs, at error level, each license type in
+// voting.groups.license.weights that the License Module does not have
+// (Technical reference 5.3). Such a type counts 0 at every tally. It never
+// stops a node, so a license type removed later cannot halt the chain, and
+// it writes and emits nothing. A failed read is logged the same way. With
+// no license keeper wired it is skipped. It runs with the other start-up
+// checks: at genesis and at the first block after each process start.
+func (k Keeper) logMissingLicenseTypes(ctx context.Context) {
+	if k.licenseKeeper == nil {
+		return
+	}
+	for _, w := range k.config.Voting.Groups.License.Weights {
+		has, err := k.licenseKeeper.HasLicenseType(ctx, w.LicenseType)
+		switch {
+		case err != nil:
+			k.logger.Error("could not read whether a license type in voting.groups.license.weights exists", "license_type", w.LicenseType, "error", err)
+		case !has:
+			k.logger.Error("voting.groups.license.weights names a license type the License Module does not have: it counts 0 at every tally",
+				"license_type", w.LicenseType)
+		}
+	}
 }
 
 // checkVersionCoverage checks that the running code defines the reward
