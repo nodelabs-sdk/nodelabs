@@ -270,15 +270,15 @@ func ValidateSlashFraction(f math.LegacyDec) error {
 }
 
 // ValidateMinRemaining checks a ruling's or an extension's least time left
-// against extensions.challenge: at most its max (ErrInvalidDuration), and,
-// for a ruling, at least its min (ErrBelowMinExtend). An extension's must be
-// above 0 (ErrInvalidDuration).
+// against extensions.challenge (Technical reference 7.4): a ruling's from
+// its min to its max, an extension's above 0 and at most its max; else
+// ErrInvalidDuration, whose text gives the limit.
 func ValidateMinRemaining(d time.Duration, r ExtensionRange, ruling bool) error {
 	if d > r.Max {
 		return ErrInvalidDuration.Wrapf("min_remaining %s is more than extensions.challenge.max %s", d, r.Max)
 	}
 	if ruling && d < r.Min {
-		return ErrBelowMinExtend.Wrapf("min_remaining %s is less than extensions.challenge.min %s", d, r.Min)
+		return ErrInvalidDuration.Wrapf("min_remaining %s is less than extensions.challenge.min %s", d, r.Min)
 	}
 	if !ruling && d <= 0 {
 		return ErrInvalidDuration.Wrapf("min_remaining %s must be above 0", d)
@@ -449,11 +449,11 @@ func validateChallenge(c Challenge, d Distribution) error {
 		}
 	case ChallengeUpheld, ChallengeRejected, ChallengeClosed:
 	default:
-		return fmt.Errorf("status %s is not a challenge status", c.Status)
+		return fmt.Errorf("status %s is not a challenge status", c.Status.ShortName())
 	}
 	if c.Status != ChallengeOpen {
 		if c.ReviewedHeight < 1 || c.ReviewedTime.Before(c.FiledTime) {
-			return fmt.Errorf("a %s challenge was reviewed, at a height of at least 1, no earlier than it was filed", c.Status)
+			return fmt.Errorf("a %s challenge was reviewed, at a height of at least 1, no earlier than it was filed", c.Status.ShortName())
 		}
 		if last := c.Evidence[len(c.Evidence)-1].Time; c.ReviewedTime.Before(last) {
 			return fmt.Errorf("evidence was added after the challenge was reviewed")
@@ -461,7 +461,7 @@ func validateChallenge(c Challenge, d Distribution) error {
 	}
 	if IsResolved(c.Status) {
 		if c.ResolvedHeight < 1 || c.ResolvedTime.Before(c.ReviewedTime) {
-			return fmt.Errorf("a %s challenge was ruled on, at a height of at least 1, no earlier than its review", c.Status)
+			return fmt.Errorf("a %s challenge was ruled on, at a height of at least 1, no earlier than its review", c.Status.ShortName())
 		}
 		if err := ValidateAddress("resolved_by", c.ResolvedBy); err != nil {
 			return err
@@ -474,23 +474,23 @@ func validateChallenge(c Challenge, d Distribution) error {
 		return err
 	}
 	if (c.Status != ChallengeRejected && c.Status != ChallengeClosed) && !c.SlashFraction.IsNil() && !c.SlashFraction.IsZero() {
-		return fmt.Errorf("a %s challenge slashed nothing", c.Status)
+		return fmt.Errorf("a %s challenge slashed nothing", c.Status.ShortName())
 	}
 	if IsUnresolved(c.Status) && !IsChallengeable(d.Status) {
 		return fmt.Errorf("an %s challenge on a %s distribution: only a VOTING, APPROVED or STALE one can be challenged, and an open challenge holds back finalization",
-			c.Status, d.Status)
+			c.Status.ShortName(), d.Status.ShortName())
 	}
 	// An open challenge holds back a reset (D-140), so it is in the current
 	// round.
 	if IsUnresolved(c.Status) && c.Round != d.Round {
 		return fmt.Errorf("an %s challenge in round %d, but the distribution is in round %d: a reset needs every challenge ruled on",
-			c.Status, c.Round, d.Round)
+			c.Status.ShortName(), c.Round, d.Round)
 	}
 	// An uphold makes its date STALE, and only a reset, which ends the round,
 	// moves it on (D-32, D-116).
 	if c.Status == ChallengeUpheld && c.Round == d.Round && d.Status != StatusStale && d.Status != StatusWaiting {
 		return fmt.Errorf("an UPHELD challenge in the current round %d of a %s distribution: an uphold makes its date STALE until a reset",
-			c.Round, d.Status)
+			c.Round, d.Status.ShortName())
 	}
 	return nil
 }

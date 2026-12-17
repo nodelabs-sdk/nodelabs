@@ -565,8 +565,9 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 
 	// Deciding. Nothing is approved while the groups are invalid (D-121). A
 	// root qualifies if its summary states the recorded snapshot height
-	// (D-5) and the date's SDK Tree Format version under the running code
-	// (D-173), and it meets every enabled group (D-22); a group with no
+	// (D-5), the date's SDK Tree Format version under the running code
+	// (D-173) and the algorithm the running code gives the date (D-194),
+	// and it meets every enabled group (D-22); a group with no
 	// eligible weight is never met (D-7). At most one root can, because at
 	// least one enabled threshold is above half (D-121); roots are tried in
 	// byte order all the same. A root that qualifies is approved only if its
@@ -585,6 +586,10 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 	// module's choice, since claims could not be checked in it.
 	formatVersion := k.treeFormatVersion(d.Day)
 	formatUsable := merkle.IsSupportedFormat(formatVersion)
+	// Votes under another algorithm stop counting toward approval (D-194):
+	// apps vote again under the code's algorithm. A date the code gives no
+	// algorithm has no root that qualifies; a type's dates always have one.
+	algorithm, algorithmFound := k.defs.AlgorithmFor(d.Day)
 	for _, rt := range res.tallies {
 		if !types.RootMeetsGroups(rt, eligible, b.groups) {
 			continue
@@ -606,6 +611,9 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 			continue
 		}
 		if !formatUsable || vr.Summary.TreeFormatVersion != formatVersion {
+			continue
+		}
+		if !algorithmFound || vr.Summary.Algorithm != algorithm {
 			continue
 		}
 		res.limitRoot = rt.Root

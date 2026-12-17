@@ -23,25 +23,16 @@ const (
 	// trusted.operators.add or trusted.operators.remove).
 	EventTypeTrustedMembersChanged = "trusted_members_changed"
 	// EventTypeDistributionTypeAdded is EventDistributionTypeAdded: the
-	// module first sees a type defined in code and writes its state record,
-	// after genesis or at the first block after a start.
+	// module first sees a type that an algorithm in code lists and writes its
+	// state record, after genesis or at the first block after a start, with
+	// its first and last dates worked out from the algorithms (D-192).
 	EventTypeDistributionTypeAdded = "distribution_type_added"
 	// EventTypeDistributionTypeStartMoved is EventDistributionTypeStartMoved,
 	// a block-level event: a type with a state record and no distributions
-	// has a different start day in code, and its record is rewritten to it,
+	// has a different first date in code, worked out from the algorithms,
+	// and its record is rewritten to it,
 	// with the start day it had before.
 	EventTypeDistributionTypeStartMoved = "distribution_type_start_moved"
-	// EventTypeAlgorithmVersionRegistered is EventAlgorithmVersionRegistered:
-	// the version, its effective date and the signer. A version has no
-	// precision (D-170) and names no tree format (D-173).
-	EventTypeAlgorithmVersionRegistered = "algorithm_version_registered"
-	// EventTypeAlgorithmVersionUpdated is EventAlgorithmVersionUpdated: the
-	// version, its new values and the values it had before (previous_*),
-	// and the signer.
-	EventTypeAlgorithmVersionUpdated = "algorithm_version_updated"
-	// EventTypeAlgorithmVersionRemoved is EventAlgorithmVersionRemoved: the
-	// version, the values it had, and the signer.
-	EventTypeAlgorithmVersionRemoved = "algorithm_version_removed"
 	// EventTypeSnapshotRecorded is EventSnapshotRecorded, a block-level
 	// event: a date's snapshot, the previous block's height, is written.
 	EventTypeSnapshotRecorded = "snapshot_recorded"
@@ -78,7 +69,7 @@ const (
 	// roots (the rest summed), the trusted set and who of it voted for the
 	// root, the end of the challenge period (D-81), and the limits the
 	// approving tally read (allocation, reward_type_limits and the
-	// algorithm_version they were read for; D-148).
+	// algorithm they were read for; D-148).
 	EventTypeDistributionApproved = "distribution_approved"
 	// EventTypeDistributionFinalized is EventDistributionFinalized, a
 	// block-level event: an APPROVED date is finalized and its claims open,
@@ -94,16 +85,30 @@ const (
 	// EventTypeRewardClaimed is EventRewardClaimed: one per leaf a claim
 	// pays, with the distribution's attributes, the index, recipient, reward
 	// type, amount (in base units of the reward denomination) and claimer.
-	// An item a claim skips (skip_already_paid, skip_ineligible) emits
-	// nothing (D-180).
+	// An item a claim skips (its reasons named in skip) emits nothing
+	// (D-180).
 	EventTypeRewardClaimed = "reward_claimed"
+	// EventTypeClaimChunksKept is EventClaimChunksKept (Technical reference
+	// 8.6, D-188): a date's claim chunks are kept for good because the date
+	// is not CLOSED with leaves_claimed equal to R and amount_claimed equal
+	// to its summary's reward_total. Emitted by the prune step, a
+	// block-level event, when a queued date fails the check read again
+	// before its chunks are pruned, which takes the date off the queue so
+	// it is not tried again; and by the claim that closes a date with less
+	// than its total paid, which never queues it. With the distribution's
+	// attributes, its status, leaves_claimed, reward_count (R),
+	// amount_claimed and reward_total.
+	EventTypeClaimChunksKept = "claim_chunks_kept"
 	// EventTypeFinalizationBlocked is EventFinalizationBlocked, a
 	// block-level event: an APPROVED date otherwise due to finalize fails a
 	// check made at finalization (Technical reference 8.5). reason lists the
 	// checks that failed, separated by commas: round_record (its round's
 	// record is missing or under the wrong key), approved_root_mismatch (its
 	// subtree roots do not join to its round's approved root),
-	// allocation_exceeded (its total, or a reward-type group's, is over the
+	// algorithm_mismatch (its summary names an algorithm other than the one
+	// the network's code gives for the date, or one the code does not
+	// define, D-194), allocation_exceeded (its total, or a reward-type
+	// group's, is over the
 	// limits the network's code gives for the date now), limit_unavailable
 	// (those limits cannot be read; limit_reason and limit_detail say why,
 	// as on EventLimitUnavailable), scheduled_emission_exceeded (D-165: for
@@ -124,8 +129,8 @@ const (
 	// EventTypeLimitUnavailable is EventLimitUnavailable, a block-level
 	// event: a tally found a root to approve but could not read the date's
 	// limits, so it approved nothing and tallies again after
-	// approval.tally_interval (D-150). reason is unsupported_version,
-	// error or panic, and detail the version number, the error's message,
+	// approval.tally_interval (D-150). reason is unsupported_algorithm,
+	// error or panic, and detail the algorithm number, the error's message,
 	// or empty for a panic.
 	EventTypeLimitUnavailable = "limit_unavailable"
 	// EventTypeChallengePeriodExtended is EventChallengePeriodExtended: a
@@ -242,10 +247,8 @@ const (
 	AttributeKeyRemoved = "removed"
 	// AttributeKeyDistributionType is a distribution type's id.
 	AttributeKeyDistributionType = "distribution_type"
-	// AttributeKeyVersion and AttributeKeyEffectiveDay describe an algorithm
-	// version; AttributeKeyPreviousEffectiveDay is its effective date before
-	// an update.
-	AttributeKeyVersion              = "version"
+	// AttributeKeyEffectiveDay is the date a pause or a resume takes effect
+	// from; AttributeKeyPreviousEffectiveDay is a pause's date before it.
 	AttributeKeyEffectiveDay         = "effective_day"
 	AttributeKeyPreviousEffectiveDay = "previous_effective_day"
 	// AttributeKeyDay is a date.
@@ -264,7 +267,7 @@ const (
 	// AttributeKeyAllocation and AttributeKeyRewardTypeLimits are the limits
 	// read from the network's code (D-148): the maximum, and each
 	// reward-type group as id:amount separated by ";" (Limits). With them,
-	// algorithm_version is the version they were read for.
+	// algorithm is the number of the algorithm they were read for.
 	AttributeKeyAllocation       = "allocation"
 	AttributeKeyRewardTypeLimits = "reward_type_limits"
 	// AttributeKeyDetail is a limit failure's detail on limit_unavailable;
@@ -310,8 +313,9 @@ const (
 	// previous root is empty on an operator's first vote in a distribution.
 	AttributeKeyRoot         = "root"
 	AttributeKeyPreviousRoot = "previous_root"
-	// AttributeKeyAlgorithmVersion is the version a vote states.
-	AttributeKeyAlgorithmVersion = "algorithm_version"
+	// AttributeKeyAlgorithm is the number of an algorithm: the one a vote's
+	// summary names, or the one limits were read for.
+	AttributeKeyAlgorithm = "algorithm"
 	// AttributeKeyImplementationID and AttributeKeyImplementationVersion are
 	// a vote's implementation: its id, and major.minor.patch.
 	AttributeKeyImplementationID      = "implementation_id"
@@ -425,8 +429,13 @@ const (
 const (
 	BlockedRoundRecord          = "round_record"
 	BlockedApprovedRootMismatch = "approved_root_mismatch"
-	BlockedAllocationExceeded   = "allocation_exceeded"
-	BlockedLimitUnavailable     = "limit_unavailable"
+	// BlockedAlgorithmMismatch: the approved summary names an algorithm
+	// other than the one the network's code gives for the date, or one it
+	// does not define (D-194). A defensive check: a node does not start with
+	// such a date.
+	BlockedAlgorithmMismatch  = "algorithm_mismatch"
+	BlockedAllocationExceeded = "allocation_exceeded"
+	BlockedLimitUnavailable   = "limit_unavailable"
 	// BlockedScheduledEmissionExceeded and BlockedScheduleUnavailable are
 	// the check across every type of the date (D-165).
 	BlockedScheduledEmissionExceeded = "scheduled_emission_exceeded"

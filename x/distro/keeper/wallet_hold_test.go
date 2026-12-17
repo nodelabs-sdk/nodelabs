@@ -89,7 +89,7 @@ func failsWithNothingDone(t *testing.T, lc *liveChain, when string, m *types.Msg
 // A held wallet's claims fail in every distribution of every type (D-78):
 // here a network date and a staking date, each with a leaf for the held
 // wallet and one for another wallet. While held, each claim of the held
-// wallet's leaf fails with ErrRewardsIneligible and the reason
+// wallet's leaf fails with ErrClaimIneligible and the reason
 // claim.wallet_hold (D-181), writing, minting, sending and
 // emitting nothing; the other wallet's leaves pay. Once released, the held
 // wallet's leaves pay in both, and both dates close.
@@ -112,8 +112,8 @@ func TestWalletHoldBlocksClaimsInEveryType(t *testing.T) {
 
 	warden := lc.warden(t)
 	require.NoError(t, lc.hold(t, "2026-11-25T09:00:00Z", warden, "reported stolen", held))
-	failsWithNothingDone(t, lc, "2026-11-25T10:00:00Z", network.claim(held, 0), types.ErrRewardsIneligible, held)
-	failsWithNothingDone(t, lc, "2026-11-25T10:01:00Z", staking.claim(other, 1), types.ErrRewardsIneligible, held)
+	failsWithNothingDone(t, lc, "2026-11-25T10:00:00Z", network.claim(held, 0), types.ErrClaimIneligible, held)
+	failsWithNothingDone(t, lc, "2026-11-25T10:01:00Z", staking.claim(other, 1), types.ErrClaimIneligible, held)
 	_, err := lc.claim(t, "2026-11-25T10:02:00Z", network.claim(held, 0))
 	require.ErrorContains(t, err, "network 2026-11-14 index 0 ("+types.ReasonWalletHold+")", "the error gives the reason's code")
 	// Neither date changed.
@@ -150,15 +150,16 @@ func TestWalletHoldOneHeldRecipientPaysNobody(t *testing.T) {
 	})
 	warden := lc.warden(t)
 	require.NoError(t, lc.hold(t, "2026-11-25T09:00:00Z", warden, "", b))
-	failsWithNothingDone(t, lc, "2026-11-25T10:00:00Z", tr.claim(c, 0, 1, 2, 3), types.ErrRewardsIneligible, a, b, c)
+	failsWithNothingDone(t, lc, "2026-11-25T10:00:00Z", tr.claim(c, 0, 1, 2, 3), types.ErrClaimIneligible, a, b, c)
 	_, err := lc.claim(t, "2026-11-25T10:00:30Z", tr.claim(c, 1))
-	require.ErrorIs(t, err, types.ErrRewardsIneligible)
-	require.ErrorContains(t, err, "1 of the message's rewards cannot be paid now: network 2026-11-14 index 1 ("+types.ReasonWalletHold+")")
+	require.ErrorIs(t, err, types.ErrClaimIneligible)
+	require.ErrorContains(t, err, "1 of 1 rewards can't be paid: network 2026-11-14 index 1 ("+types.ReasonWalletHold+")")
 	_, ok := chunkOf(t, lc, "network", "2026-11-14", 0)
 	require.False(t, ok)
 	require.Zero(t, lc.dist(t, "2026-11-14").LeavesClaimed)
-	// With skip_ineligible the others pay and the held one is reported.
-	res, err := lc.claim(t, "2026-11-25T10:01:00Z", skipIneligible(tr.claim(c, 0, 1, 2, 3)))
+	// With claim.wallet_hold in skip the others pay and the held one is
+	// reported.
+	res, err := lc.claim(t, "2026-11-25T10:01:00Z", skipHeld(tr.claim(c, 0, 1, 2, 3)))
 	require.NoError(t, err)
 	require.Equal(t, []string{"2026-11-14/0:PAID", "2026-11-14/1:INELIGIBLE " + types.ReasonWalletHold,
 		"2026-11-14/2:PAID", "2026-11-14/3:PAID"}, outcomes(res))
@@ -183,7 +184,7 @@ func TestWalletHoldDoesNotStopTheHeldWalletClaimingForOthers(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, math.NewInt(5), balance(lc.Fixture, a))
 	_, err = lc.claim(t, "2026-11-25T10:01:00Z", tr.claim(a, 1))
-	require.ErrorIs(t, err, types.ErrRewardsIneligible)
+	require.ErrorIs(t, err, types.ErrClaimIneligible)
 }
 
 // "A wallet on hold keeps its distribution finalized, not closed": every
@@ -260,7 +261,7 @@ func TestWalletHoldKeyIsTheClaimsKey(t *testing.T) {
 	require.Equal(t, map[int]bool{20: true, 32: true}, lengths)
 	for i, r := range []string{r20, r32} {
 		_, err := lc.claim(t, "2026-11-25T10:00:00Z", tr.claim(r, i))
-		require.ErrorIs(t, err, types.ErrRewardsIneligible, r)
+		require.ErrorIs(t, err, types.ErrClaimIneligible, r)
 		has, err := lc.Keeper.WalletHolds.Has(lc.Ctx, sdk.MustAccAddressFromBech32(r))
 		require.NoError(t, err)
 		require.True(t, has)
@@ -302,7 +303,7 @@ func TestWalletHoldReadOncePerRecipient(t *testing.T) {
 	require.NoError(t, lc.hold(t, "2026-11-25T11:00:00Z", lc.owner, "", a))
 	ctx = lc.tx(t, "2026-11-25T12:00:00Z")
 	raw = rawReads(t, lc.Fixture, func() { _, err = lc.ms.Claim(ctx, claimOf(b, t16.item(1), t16.item(2))) })
-	require.ErrorIs(t, err, types.ErrRewardsIneligible)
+	require.ErrorIs(t, err, types.ErrClaimIneligible)
 	require.Equal(t, 1, raw[types.WalletHoldsPrefix[0]])
 }
 
@@ -374,17 +375,19 @@ func TestHoldAndReleaseWallets(t *testing.T) {
 		}
 	}
 	// Already held, alone or after a new wallet: nothing is written.
-	noChange(types.ErrWalletOnHold, hold("", w1))
-	noChange(types.ErrWalletOnHold, hold("", w2, w1))
-	// Listed twice.
-	noChange(types.ErrWalletOnHold, hold("", w2, w2))
-	noChange(types.ErrWalletHoldNotFound, release("", w1, w1))
+	noChange(types.ErrWalletAlreadyOnHold, hold("", w1))
+	noChange(types.ErrWalletAlreadyOnHold, hold("", w2, w1))
+	// Listed twice (ErrDuplicateWallet), whether or not held.
+	noChange(types.ErrDuplicateWallet, hold("", w2, w2))
+	noChange(types.ErrDuplicateWallet, hold("", w2, w1, w2))
+	noChange(types.ErrDuplicateWallet, release("", w1, w1))
+	noChange(types.ErrDuplicateWallet, release("", w2, w2))
 	// Not held, alone or after a held one.
 	noChange(types.ErrWalletHoldNotFound, release("", w2))
 	noChange(types.ErrWalletHoldNotFound, release("", w1, w2))
 	// No wallet; one bad wallet among many.
-	noChange(types.ErrTooManyWallets, hold(""))
-	noChange(types.ErrTooManyWallets, release(""))
+	noChange(types.ErrNoWallets, hold(""))
+	noChange(types.ErrNoWallets, release(""))
 	bad := map[string]string{
 		"not bech32":           "nope",
 		"upper case":           strings.ToUpper(w2),
@@ -579,7 +582,8 @@ func TestWalletMsgsValidateBasic(t *testing.T) {
 		{s, []string{w}, "fine", nil},
 		{"nope", []string{w}, "", types.ErrInvalidAddress},
 		{strings.ToUpper(s), []string{w}, "", types.ErrInvalidAddress},
-		{s, nil, "", types.ErrTooManyWallets},
+		{s, nil, "", types.ErrNoWallets},
+		{s, []string{w, w}, "", types.ErrDuplicateWallet},
 		{s, many, "", types.ErrTooManyWallets},
 		{s, []string{w, "nope"}, "", types.ErrInvalidAddress},
 		{s, []string{w}, "bell\a", types.ErrInvalidText},

@@ -25,9 +25,10 @@ import (
 //     (checkRuleDecimals), and give usable limits for each type on its first
 //     date not yet finalized (checkLimitCoverage); at a restart a failure
 //     is logged, not returned;
-//   - the code defines the algorithm version active on each type's first
-//     date not yet finalized (checkVersionCoverage, FB-6); at a restart a
-//     failure is logged, not returned, as for the limit rules;
+//   - every APPROVED date and every FINALIZED date not yet CLOSED has an
+//     approved summary under the algorithm the code defines and gives for
+//     its date (checkApprovedAlgorithms, D-194); this refuses at genesis
+//     and at a restart alike, like the rules on types;
 //   - the fee-exemption checker the app gave the keeper lists every
 //     required message, the vote, as fee-exempt (checkFeeExemptGate, D-19;
 //     it does not prove the app's ante chain uses that gate).
@@ -37,11 +38,10 @@ import (
 // version under the network's code it does not support, never stops a
 // node. Votes and claims that need such a version fail with
 // ErrUnsupportedFormatVersion until an upgrade adds it. Nor is any reward
-// type a stored summary names checked against the code (FB-6): a summary
-// whose algorithm version the code no longer defines fails the claims on
-// its distribution with ErrUnsupportedAlgorithmVersion, and one whose
-// reward type the version no longer lists fails them with
-// ErrUnknownRewardType, until an upgrade restores the definitions.
+// type a stored summary names checked against the code (FB-6): one whose
+// reward type the algorithm no longer lists fails the claims on its
+// distribution with ErrUnknownRewardType, until an upgrade restores the
+// definitions.
 //
 // It only reads, and what it reads is the code and the state at the start
 // of the block, never the block's header, so every execution of the same
@@ -80,7 +80,7 @@ func (k Keeper) runStartupChecks(ctx context.Context, atGenesis bool) error {
 	if err := k.checkLimitRules(ctx, atGenesis); err != nil {
 		return err
 	}
-	if err := k.checkVersionCoverage(ctx, atGenesis); err != nil {
+	if err := k.checkApprovedAlgorithms(ctx); err != nil {
 		return err
 	}
 	k.logMissingLicenseTypes(ctx)
@@ -110,43 +110,35 @@ func (k Keeper) logMissingLicenseTypes(ctx context.Context) {
 	}
 }
 
-// checkVersionCoverage checks that the running code defines the reward
-// types of the algorithm version active on each type's first date not yet
-// finalized (firstOpenDay), the next date to be voted (FB-6). A type whose
-// last date in code is before that date, or whose date no version covers
-// yet, is skipped. A failure is treated as checkLimitRules treats one: at
-// genesis import it refuses with ErrUnsupportedAlgorithmVersion; at the
-// first block after a process start it is only logged, once, at error
-// level, naming the type, the date and the version, and nothing is written
-// or emitted. What it means for the chain is what the design says of a
-// version dropped from code: votes and claims under it fail, and nothing
-// else does. The design asks for no such check; this rule is ours, in the
-// spirit of the limit rules' coverage check. A failed store read is
-// returned either way.
-func (k Keeper) checkVersionCoverage(ctx context.Context, atGenesis bool) error {
-	for _, t := range k.defs.List() {
-		day, open, err := k.firstOpenDay(ctx, t)
-		if err != nil {
-			return err
+// checkApprovedAlgorithms is the start-up rule of D-194: every APPROVED
+// date, which finalization will pay, and every FINALIZED date not yet
+// CLOSED, which claims still pay, has an approved summary naming the
+// algorithm the running code defines and gives for its date
+// (types.CheckApprovedAlgorithm). Otherwise the node does not start, at
+// genesis import and at the first block after a process start alike, and
+// the error names every such date (types.ApprovedAlgorithmsError): a
+// network that changes an algorithm resets those dates before the
+// upgrade. CLOSED dates pay nothing more and are not checked; VOTING,
+// WAITING and STALE dates have no approved summary to check.
+//
+// Nothing about an algorithm is in state and there is no index by status
+// (D-125), so it walks every distribution once, in key order (type, then
+// date), reading each record: its cost grows with the chain's age, about
+// one record per distribution type per day, read once per node start,
+// outside any transaction. It only reads. err is a failed store read, or
+// the refusal.
+func (k Keeper) checkApprovedAlgorithms(ctx context.Context) error {
+	var found []types.ApprovedAlgorithmMismatch
+	err := k.Distributions.Walk(ctx, nil, func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
+		if m, bad := types.CheckApprovedAlgorithm(k.defs, d); bad {
+			found = append(found, m)
 		}
-		if !open {
-			continue
-		}
-		v, found, err := k.activeAlgorithmVersion(ctx, day)
-		if err != nil {
-			return err
-		}
-		if !found || k.defs.HasVersion(v.Version) {
-			continue
-		}
-		if atGenesis {
-			return types.ErrUnsupportedAlgorithmVersion.Wrapf("the running code does not define algorithm version %d, active for distribution type %q on its first date not yet finalized, %s",
-				v.Version, t.Id, types.DateFromDay(day))
-		}
-		k.logger.Error("the running code does not define the algorithm version active for a distribution type's next date: votes and claims under it fail until an upgrade defines it",
-			"distribution_type", t.Id, "day", types.DateFromDay(day), "algorithm_version", v.Version)
+		return false, nil
+	})
+	if err != nil {
+		return err
 	}
-	return nil
+	return types.ApprovedAlgorithmsError(k.defs, found)
 }
 
 // firstOpenDay returns a type's first date not yet finalized: the day
@@ -305,26 +297,23 @@ func (k Keeper) edgeDistributionDay(ctx context.Context, typeID string, descendi
 // may drop past dates from its rules in an upgrade, and the date that
 // matters is the next one to be voted, approved and finalized. A type whose
 // last date in code is before that date has nothing left to read and is
-// skipped. Two failures pass: no algorithm version covers the date yet, and
-// the rules answer ErrUnsupportedAlgorithmVersion. Both are a network
-// waiting for an upgrade, which votes report (D-150). Any other failure, a
+// skipped. Every such date has an algorithm, since a type's dates are those
+// of the algorithms that list it. One failure passes: the rules answer
+// ErrUnsupportedAlgorithm, a network waiting for an upgrade, which votes
+// report (D-150). Any other failure, a
 // panic included, is rules that cannot work, returned as the date and its
 // *types.LimitError for checkLimitRules to refuse or log. readLimits checks
 // the answer: the decimals, the allocation, the reward-type limits' form,
-// and that every reward type a limit names is one the version gives the
-// type, when the code defines the version (FB-6).
+// and that every reward type a limit names is one the algorithm gives the
+// type (FB-6).
 // err is a failed store read only.
 func (k Keeper) checkLimitCoverage(ctx context.Context, t types.DistributionType) (day uint32, fault *types.LimitError, err error) {
 	day, open, err := k.firstOpenDay(ctx, t)
 	if err != nil || !open {
 		return day, nil, err
 	}
-	_, found, err := k.activeAlgorithmVersion(ctx, day)
-	if err != nil || !found {
-		return day, nil, err
-	}
 	_, err = k.readLimits(ctx, t.Id, day)
-	if err == nil || errors.Is(err, types.ErrUnsupportedAlgorithmVersion) {
+	if err == nil || errors.Is(err, types.ErrUnsupportedAlgorithm) {
 		return day, nil, nil
 	}
 	le, ok := types.AsLimitError(err)

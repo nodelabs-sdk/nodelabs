@@ -13,8 +13,8 @@ import (
 // limits from them each time it checks a vote, a tally that would approve
 // and a finalization (D-148), so a software upgrade that changes them
 // changes the limits of every date not yet finalized. Plain limits.Rules
-// gives limits for every algorithm version; a network whose limits change
-// with a new version uses limits.Versioned instead (D-149).
+// gives limits for every algorithm; a network whose limits change with a
+// new algorithm uses limits.Versioned instead (D-149).
 //
 // The example follows TSC's schedule: 18 decimals, origin 2025-03-29 (day
 // 20,176), 10,500,000 tokens over each 1,461-day cycle, halving each cycle,
@@ -25,7 +25,7 @@ import (
 // claim (D-164 to D-166). Amounts are truncated to 8 decimal places in
 // cycles 1 to 3, one more every 3 cycles after, up to 18: the precision is
 // the network's, not stored on chain (D-170). Those
-// are the types this app defines (DistroTypes); the node refuses to start if
+// are the types this app's algorithms list (DistroAlgorithms); the node refuses to start if
 // the rules fail on a defined type's first date. The rules are written for
 // 18 decimals, and the module requires its base_decimals, set at genesis, to
 // equal that: genesis import and the start-up checks refuse a chain whose

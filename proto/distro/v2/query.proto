@@ -20,10 +20,10 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
 // Query is the distro module's query service: params, the coded
 // configuration, trusted members, access, emission settings, the
-// distribution types defined in code with each type's state, the reward
-// types each algorithm version defines in code, algorithm versions, whether
-// this code supports them and those in use, the SDK Tree Format version of
-// a date and those in use, snapshots,
+// distribution types the algorithms in code list, with each type's state,
+// the algorithms in code with their reward types, whether this code's limit
+// rules support each, the algorithm for a date and those in use, the SDK
+// Tree Format version of a date and those in use, snapshots,
 // distributions, the limits the network's code gives a date, voting agents,
 // votes, root summaries, vote allowances, root tallies, round records,
 // challenges, claim status and wallet holds. Every day in a request is a YYYY-MM-DD date; records
@@ -91,59 +91,57 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/trusted_members";
   }
 
-  // DistributionType queries one distribution type: its definition from code
-  // (first and last dates) and its state (the last finalized date and the
-  // pause). Its reward types are defined per algorithm version
-  // (Query/RewardTypes).
+  // DistributionType queries one distribution type: its first and last
+  // dates, worked out from the algorithms in code (D-192), and its state
+  // (the last finalized date and the pause). Its reward types are listed by
+  // each algorithm (Query/RewardTypes).
   rpc DistributionType(QueryDistributionTypeRequest) returns (QueryDistributionTypeResponse) {
     option (google.api.http).get = "/nodelabs/distro/distribution_types/{id}";
   }
 
-  // DistributionTypes queries every distribution type defined in code, with
-  // its state.
+  // DistributionTypes queries every distribution type an algorithm in code
+  // lists, with its state.
   rpc DistributionTypes(QueryDistributionTypesRequest) returns (QueryDistributionTypesResponse) {
     option (google.api.http).get = "/nodelabs/distro/distribution_types";
   }
 
-  // RewardType queries one reward type as an algorithm version defines it
-  // in the running code (FB-6).
+  // RewardType queries one reward type as an algorithm in the running code
+  // lists it (D-192).
   rpc RewardType(QueryRewardTypeRequest) returns (QueryRewardTypeResponse) {
-    option (google.api.http).get = "/nodelabs/distro/reward_types/{algorithm_version}/{id}";
+    option (google.api.http).get = "/nodelabs/distro/reward_types/{algorithm}/{id}";
   }
 
-  // RewardTypes queries the reward types an algorithm version defines in the
-  // running code, optionally of one distribution type (FB-6).
+  // RewardTypes queries the reward types an algorithm in the running code
+  // lists, optionally of one distribution type (D-192).
   rpc RewardTypes(QueryRewardTypesRequest) returns (QueryRewardTypesResponse) {
-    option (google.api.http).get = "/nodelabs/distro/reward_types/{algorithm_version}";
+    option (google.api.http).get = "/nodelabs/distro/reward_types/{algorithm}";
   }
 
-  // AlgorithmVersion queries one algorithm version.
-  rpc AlgorithmVersion(QueryAlgorithmVersionRequest) returns (QueryAlgorithmVersionResponse) {
-    option (google.api.http).get = "/nodelabs/distro/algorithm_versions/{version}";
+  // Algorithm queries one algorithm in the running code (D-192), and
+  // whether its limit rules support it (D-150). It fails with
+  // ErrAlgorithmNotFound for a number the code does not define.
+  rpc Algorithm(QueryAlgorithmRequest) returns (QueryAlgorithmResponse) {
+    option (google.api.http).get = "/nodelabs/distro/algorithms/{number}";
   }
 
-  // AlgorithmVersions queries every algorithm version.
-  rpc AlgorithmVersions(QueryAlgorithmVersionsRequest) returns (QueryAlgorithmVersionsResponse) {
-    option (google.api.http).get = "/nodelabs/distro/algorithm_versions";
+  // Algorithms queries every algorithm in the running code, in number
+  // order, and whether its limit rules support each.
+  rpc Algorithms(QueryAlgorithmsRequest) returns (QueryAlgorithmsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/algorithms";
   }
 
-  // ActiveAlgorithmVersion queries the version active for a day (D-82).
-  rpc ActiveAlgorithmVersion(QueryActiveAlgorithmVersionRequest) returns (QueryActiveAlgorithmVersionResponse) {
-    option (google.api.http).get = "/nodelabs/distro/active_algorithm_version/{day}";
+  // ActiveAlgorithm queries the algorithm the running code gives a date:
+  // the one with the latest effective date on or before it. It fails with
+  // ErrAlgorithmNotFound for a date before the first algorithm.
+  rpc ActiveAlgorithm(QueryActiveAlgorithmRequest) returns (QueryActiveAlgorithmResponse) {
+    option (google.api.http).get = "/nodelabs/distro/active_algorithm/{day}";
   }
 
-  // SupportedAlgorithmVersions queries, for each registered algorithm
-  // version, whether the network's limit rules support it (D-150) and
-  // whether the running code defines its reward types (FB-6).
-  rpc SupportedAlgorithmVersions(QuerySupportedAlgorithmVersionsRequest) returns (QuerySupportedAlgorithmVersionsResponse) {
-    option (google.api.http).get = "/nodelabs/distro/supported_algorithm_versions";
-  }
-
-  // AlgorithmVersionsInUse queries the algorithm versions used by
-  // distributions that are not closed, and whether the running code defines
-  // each, so a release can be checked before it drops one (FB-6).
-  rpc AlgorithmVersionsInUse(QueryAlgorithmVersionsInUseRequest) returns (QueryAlgorithmVersionsInUseResponse) {
-    option (google.api.http).get = "/nodelabs/distro/algorithm_versions_in_use";
+  // AlgorithmsInUse queries the algorithms used by distributions that are
+  // not closed, and whether the running code still defines each, so a
+  // release can be checked before it drops one (D-192).
+  rpc AlgorithmsInUse(QueryAlgorithmsInUseRequest) returns (QueryAlgorithmsInUseResponse) {
+    option (google.api.http).get = "/nodelabs/distro/algorithms_in_use";
   }
 
   // TreeFormatVersion queries the SDK Tree Format version the network's code
@@ -161,8 +159,8 @@ service Query {
 
   // Limits queries the limits the network's code gives a type's date now:
   // the maximum and each reward-type group (D-148). Nothing about them is
-  // stored. It fails with ErrUnsupportedAlgorithmVersion or
-  // ErrLimitUnavailable when they cannot be read (D-150).
+  // stored. It fails with ErrUnsupportedAlgorithm or ErrLimitUnavailable
+  // when they cannot be read (D-150).
   rpc Limits(QueryLimitsRequest) returns (QueryLimitsResponse) {
     option (google.api.http).get = "/nodelabs/distro/limits/{distribution_type}/{day}";
   }
@@ -233,7 +231,7 @@ service Query {
   // Votes queries the full vote records of a distribution, every round's
   // until it is finalized (D-169), optionally of one round, root or
   // implementation id, for analysis off chain. A vote's
-  // algorithm version is in its root's VotedRoot record (VotedRoots).
+  // algorithm is in its root's VotedRoot record (VotedRoots).
   rpc Votes(QueryVotesRequest) returns (QueryVotesResponse) {
     option (google.api.http).get = "/nodelabs/distro/votes/{distribution_type}/{day}";
   }
@@ -451,6 +449,13 @@ message QueryTotalsResponse {
   // schedule_error is why the schedule cannot be read, empty when it can.
   // A claim in this state fails with ErrLimitUnavailable (D-150).
   string schedule_error = 9;
+  // max_supply is the coded supply.max_supply, which the reward coin's
+  // supply may not pass (D-189). Unset when it is 0, meaning no maximum.
+  string max_supply = 10 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = true
+  ];
 }
 
 // QueryConfigRequest is the request type for Query/Config.
@@ -479,10 +484,10 @@ message QueryTrustedMembersResponse {
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }
 
-// DistributionTypeEntry is a distribution type's definition from code with
-// its state.
+// DistributionTypeEntry is a distribution type, with its first and last
+// dates worked out from the algorithms in code, and its state.
 message DistributionTypeEntry {
-  // distribution_type is the definition from code.
+  // distribution_type is the type with its first and last dates.
   DistributionType distribution_type = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // state is the type's state: the last finalized date and the pause. It is
   // unset until the module has seen the type.
@@ -515,158 +520,127 @@ message QueryDistributionTypesResponse {
 message QueryRewardTypeRequest {
   // id is the reward type.
   string id = 1;
-  // algorithm_version is the algorithm version whose definitions are read.
-  // Required: 0 is an invalid request. The version need not be registered
-  // on chain: the answer is from the running code.
-  uint32 algorithm_version = 2;
+  // algorithm is the number of the algorithm whose definitions are read.
+  // Required: 0 is an invalid request. The answer is from the running code.
+  uint32 algorithm = 2;
 }
 
 // QueryRewardTypeResponse is the response type for Query/RewardType.
 message QueryRewardTypeResponse {
   // distribution_type is the id of the distribution type it belongs to.
   string distribution_type = 1;
-  // reward_type is its definition in the version, from code, with its
+  // reward_type is its definition in the algorithm, from code, with its
   // attribute fields in order.
-  RewardType reward_type = 2 [(gogoproto.nullable) = false];
-  // fingerprint is the version's fingerprint: SHA-256 of its reward types,
-  // attribute fields, with which are optional (types.AlgorithmVersionFingerprint).
-  bytes fingerprint = 3;
+  AlgorithmRewardType reward_type = 2 [(gogoproto.nullable) = false];
+  // 3 held fingerprint. Algorithms have no fingerprint (D-192).
+  reserved 3;
+  reserved "fingerprint";
 }
 
 // QueryRewardTypesRequest is the request type for Query/RewardTypes.
 message QueryRewardTypesRequest {
   // distribution_type, when set, selects that type's reward types.
   string distribution_type = 1;
-  // algorithm_version is the algorithm version whose definitions are read.
-  // Required: 0 is an invalid request. The version need not be registered
-  // on chain: the answer is from the running code.
-  uint32 algorithm_version = 2;
+  // algorithm is the number of the algorithm whose definitions are read.
+  // Required: 0 is an invalid request. The answer is from the running code.
+  uint32 algorithm = 2;
 }
 
 // QueryRewardTypesResponse is the response type for Query/RewardTypes.
 message QueryRewardTypesResponse {
-  // reward_types are the version's definitions, in id order. The list is
+  // reward_types are the algorithm's definitions, in id order. The list is
   // fixed in code and bounded, so it is not paginated.
-  repeated RewardType reward_types = 1 [(gogoproto.nullable) = false];
-  // fingerprint is the version's fingerprint, of every distribution type's
-  // reward types whatever distribution_type selects
-  // (types.AlgorithmVersionFingerprint).
-  bytes fingerprint = 2;
+  repeated AlgorithmRewardType reward_types = 1 [(gogoproto.nullable) = false];
+  // 2 held fingerprint. Algorithms have no fingerprint (D-192).
+  reserved 2;
+  reserved "fingerprint";
 }
 
-// QueryAlgorithmVersionRequest is the request type for Query/AlgorithmVersion.
-message QueryAlgorithmVersionRequest {
-  // version is the version number.
-  uint32 version = 1;
+// AlgorithmEntry is one algorithm from the running code, with whether the
+// network's limit rules support it (D-150, D-192).
+message AlgorithmEntry {
+  // algorithm is the algorithm: its number, its effective date, and its
+  // distribution types with their reward types and attribute fields, in id
+  // order.
+  Algorithm algorithm = 1 [(gogoproto.nullable) = false];
+  // limits_supported is whether the network's limit rules give limits for
+  // the algorithm. They are read, as a vote reads them, for each
+  // distribution type it lists, on the algorithm's effective date.
+  bool limits_supported = 2;
+  // limits_reason is empty when limits_supported is true, and otherwise
+  // why the first type that failed could not be read:
+  // unsupported_algorithm, error or panic (D-150).
+  string limits_reason = 3;
+  // limits_detail is the algorithm number for unsupported_algorithm, the
+  // error's message for error, and empty for panic.
+  string limits_detail = 4;
+  // limits_distribution_type and limits_day are the type and date whose
+  // read failed, when limits_supported is false.
+  string limits_distribution_type = 5;
+  // limits_day is a YYYY-MM-DD date.
+  string limits_day = 6;
 }
 
-// QueryAlgorithmVersionResponse is the response type for Query/AlgorithmVersion.
-message QueryAlgorithmVersionResponse {
-  // algorithm_version is the record.
-  AlgorithmVersion algorithm_version = 1 [(gogoproto.nullable) = false];
+// QueryAlgorithmRequest is the request type for Query/Algorithm.
+message QueryAlgorithmRequest {
+  // number is the algorithm's number.
+  uint32 number = 1;
 }
 
-// QueryAlgorithmVersionsRequest is the request type for Query/AlgorithmVersions.
-message QueryAlgorithmVersionsRequest {
-  // pagination is the page request.
-  cosmos.base.query.v1beta1.PageRequest pagination = 1;
+// QueryAlgorithmResponse is the response type for Query/Algorithm.
+message QueryAlgorithmResponse {
+  // entry is the algorithm, with whether the limit rules support it.
+  AlgorithmEntry entry = 1 [(gogoproto.nullable) = false];
 }
 
-// QueryAlgorithmVersionsResponse is the response type for Query/AlgorithmVersions.
-message QueryAlgorithmVersionsResponse {
-  // algorithm_versions are the records, in version order.
-  repeated AlgorithmVersion algorithm_versions = 1 [(gogoproto.nullable) = false];
-  // pagination is the page response.
-  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+// QueryAlgorithmsRequest is the request type for Query/Algorithms.
+message QueryAlgorithmsRequest {}
+
+// QueryAlgorithmsResponse is the response type for Query/Algorithms.
+message QueryAlgorithmsResponse {
+  // entries are the algorithms in the running code, in number order. The
+  // list is fixed in code and bounded, so it is not paginated.
+  repeated AlgorithmEntry entries = 1 [(gogoproto.nullable) = false];
 }
 
-// QueryActiveAlgorithmVersionRequest is the request type for Query/ActiveAlgorithmVersion.
-message QueryActiveAlgorithmVersionRequest {
+// QueryActiveAlgorithmRequest is the request type for Query/ActiveAlgorithm.
+message QueryActiveAlgorithmRequest {
   // day is the date, YYYY-MM-DD.
   string day = 1;
 }
 
-// QueryActiveAlgorithmVersionResponse is the response type for
-// Query/ActiveAlgorithmVersion: the version active for the day. Its
+// QueryActiveAlgorithmResponse is the response type for
+// Query/ActiveAlgorithm: the algorithm the running code gives the date. Its
 // precision is in the network's code, not on chain (D-170), and so is the
 // date's tree format version (Query/TreeFormatVersion, D-173).
-message QueryActiveAlgorithmVersionResponse {
-  // algorithm_version is the active version's record.
-  AlgorithmVersion algorithm_version = 1 [(gogoproto.nullable) = false];
+message QueryActiveAlgorithmResponse {
+  // entry is the algorithm, with whether the limit rules support it.
+  AlgorithmEntry entry = 1 [(gogoproto.nullable) = false];
 }
 
-// QuerySupportedAlgorithmVersionsRequest is the request type for
-// Query/SupportedAlgorithmVersions.
-message QuerySupportedAlgorithmVersionsRequest {
-  // pagination is the page request, over the versions.
-  cosmos.base.query.v1beta1.PageRequest pagination = 1;
+// QueryAlgorithmsInUseRequest is the request type for
+// Query/AlgorithmsInUse.
+message QueryAlgorithmsInUseRequest {}
+
+// QueryAlgorithmsInUseResponse is the response type for
+// Query/AlgorithmsInUse.
+message QueryAlgorithmsInUseResponse {
+  // algorithms are the algorithms in use, each once, in ascending order. A
+  // distribution that is not closed counts under the algorithm named in its
+  // approved summary, or, while it has none, under the algorithm the
+  // running code gives its date, if one does.
+  repeated AlgorithmInUse algorithms = 1 [(gogoproto.nullable) = false];
 }
 
-// QuerySupportedAlgorithmVersionsResponse is the response type for
-// Query/SupportedAlgorithmVersions.
-message QuerySupportedAlgorithmVersionsResponse {
-  // versions are the registered versions, in version order.
-  repeated AlgorithmVersionSupport versions = 1 [(gogoproto.nullable) = false];
-  // pagination is the page response.
-  cosmos.base.query.v1beta1.PageResponse pagination = 2;
-}
-
-// AlgorithmVersionSupport says whether the running code supports one
-// registered algorithm version.
-message AlgorithmVersionSupport {
-  // algorithm_version is the registered record.
-  AlgorithmVersion algorithm_version = 1 [(gogoproto.nullable) = false];
-  // 2 held format_supported. Algorithm versions no longer name a tree
-  // format (D-173): Query/TreeFormatVersion and
-  // Query/TreeFormatVersionsInUse report support for tree formats.
-  reserved 2;
-  reserved "format_supported";
-  // limits_supported is whether the network's limit rules give limits for
-  // the version. They are read, as a vote reads them, for each
-  // distribution type on the first date the type has under the version; a
-  // type with no date under it is skipped, and a version no type has a
-  // date under is reported as supported.
-  bool limits_supported = 3;
-  // limits_reason is empty when limits_supported is true, and otherwise
-  // why the first type that failed could not be read: unsupported_version,
-  // error or panic (D-150).
-  string limits_reason = 4;
-  // limits_detail is the version number for unsupported_version, the
-  // error's message for error, and empty for panic.
-  string limits_detail = 5;
-  // limits_distribution_type and limits_day are the type and date whose
-  // read failed, when limits_supported is false.
-  string limits_distribution_type = 6;
-  // limits_day is a YYYY-MM-DD date.
-  string limits_day = 7;
-  // reward_types_defined is whether the running code defines the version's
-  // reward types. While it is false, registering the version, and votes and
-  // claims under it, fail with ErrUnsupportedAlgorithmVersion (FB-6).
-  bool reward_types_defined = 8;
-}
-
-// QueryAlgorithmVersionsInUseRequest is the request type for
-// Query/AlgorithmVersionsInUse.
-message QueryAlgorithmVersionsInUseRequest {}
-
-// QueryAlgorithmVersionsInUseResponse is the response type for
-// Query/AlgorithmVersionsInUse.
-message QueryAlgorithmVersionsInUseResponse {
-  // versions are the versions in use, each once, in ascending order. A
-  // distribution that is not closed counts under the algorithm version
-  // stored with its approved summary, or, while it has none, under the
-  // version active for its date, if one is.
-  repeated AlgorithmVersionInUse versions = 1 [(gogoproto.nullable) = false];
-}
-
-// AlgorithmVersionInUse is one algorithm version used by distributions that
-// are not closed.
-message AlgorithmVersionInUse {
-  // algorithm_version is the version number.
-  uint32 algorithm_version = 1;
-  // defined is whether the running code defines the version's reward types.
-  // While it is false, votes and claims under it fail with
-  // ErrUnsupportedAlgorithmVersion (FB-6).
+// AlgorithmInUse is one algorithm used by distributions that are not
+// closed.
+message AlgorithmInUse {
+  // algorithm is the algorithm's number.
+  uint32 algorithm = 1;
+  // defined is whether the running code still defines it. A node does not
+  // start while an approved, or a finalized and not closed, distribution
+  // names one it does not define, or one other than the code's for its
+  // date (D-194).
   bool defined = 2;
 }
 
@@ -729,7 +703,7 @@ message QueryLimitsRequest {
 // yet.
 message QueryLimitsResponse {
   // allocation is the maximum, in base units, already truncated to the
-  // algorithm version's precision.
+  // algorithm's precision.
   string allocation = 1 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
@@ -738,9 +712,9 @@ message QueryLimitsResponse {
   ];
   // reward_type_limits are the reward-type groups within it.
   repeated RewardTypeLimitAmount reward_type_limits = 2 [(gogoproto.nullable) = false];
-  // algorithm_version is the version in effect for the date, which the
-  // limits were read for (D-149).
-  uint32 algorithm_version = 3;
+  // algorithm is the number of the algorithm the running code gives the
+  // date, which the limits were read for (D-149).
+  uint32 algorithm = 3;
 }
 
 // RewardTypeLimitAmount is one of the network's reward-type limits for a

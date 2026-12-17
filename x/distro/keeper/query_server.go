@@ -129,8 +129,9 @@ func (q Querier) EmissionSettings(ctx context.Context, _ *types.QueryEmissionSet
 // claim checks them against at this block (D-164, D-166): the schedule's
 // emission from the earliest type's start date through yesterday and, when
 // supply.check is on, the reward coin's supply and supply.base plus the
-// schedule's total through yesterday. A schedule the rules cannot answer
-// is reported in schedule_error, with its amounts unset, not as an error.
+// schedule's total through yesterday; and supply.max_supply when it is set
+// (D-189). A schedule the rules cannot answer is reported in
+// schedule_error, with its amounts unset, not as an error.
 // supply_limit is worked out in big.Int and left unset when it does not fit
 // in 256 bits, so no configuration or answer can make the query panic.
 func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*types.QueryTotalsResponse, error) {
@@ -148,6 +149,9 @@ func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*type
 	}
 	if resp.FinalizedTotal.IsNil() {
 		resp.FinalizedTotal = sdkmath.ZeroInt()
+	}
+	if m := q.config.Supply.MaxSupply; !m.IsNil() && m.IsPositive() {
+		resp.MaxSupply = &m
 	}
 	y := lastEndedDay(ctx)
 	if y > int64(^uint32(0)) {

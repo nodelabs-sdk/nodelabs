@@ -1,12 +1,26 @@
 package types
 
-import "cosmossdk.io/errors"
+import (
+	"cosmossdk.io/errors"
 
-// The error catalogue, registered with fixed codes and grouped by the area
-// that owns each error, so later stages never renumber. Which errors are
-// needed is Q-17; the names follow the Technical reference. A code that was
-// released and then retired is never reused: 1102, 1114, 1162, 1167, 1169
-// and 1172 are left empty.
+	grpccodes "google.golang.org/grpc/codes"
+)
+
+// The error catalogue (Technical reference 11; Q-17, answered), registered
+// with fixed codes and grouped by the area that owns each error, so later
+// stages never renumber. The names follow the Technical reference. A
+// renamed error keeps its code where its meaning is unchanged. A code that
+// was released and then retired is never reused: 1102, 1111, 1112, 1113,
+// 1114, 1116, 1117, 1157, 1167, 1169, 1172 and 1174 are left empty.
+// Every registered code and its exact text are listed in ERRORS.md, which
+// TestErrorsFile writes and checks.
+//
+// The errors a query returns for something that does not exist carry the
+// gRPC status NotFound, a 404 over REST (Technical reference 9):
+// ErrUnknownDistributionType, ErrDistributionNotFound,
+// ErrVotingAgentNotFound, ErrChallengeNotFound, ErrWalletHoldNotFound and
+// ErrAlgorithmNotFound. A transaction that fails with one of them is
+// unaffected: its result carries the module's codespace and code.
 var (
 	// Settings, access and input.
 	ErrUnauthorized  = errors.Register(ModuleName, 1100, "unauthorized")
@@ -16,9 +30,8 @@ var (
 	// voter-group rule with ErrInvalidConfig. Never reuse the code.
 	ErrInvalidDate = errors.Register(ModuleName, 1103, "invalid date")
 	// ErrInvalidAddress: an address that is malformed or not in canonical
-	// form. The design's messages use it (Technical reference 7.9, the
-	// trusted members), but its error catalogue (section 11) does not list
-	// it.
+	// form, or a claim's recipient or a challenger that the chain cannot pay:
+	// one the bank module refuses to send to, such as a module account.
 	ErrInvalidAddress = errors.Register(ModuleName, 1104, "invalid address")
 
 	// Coded configuration and trusted members.
@@ -26,28 +39,30 @@ var (
 	ErrAlreadyTrusted = errors.Register(ModuleName, 1106, "already a trusted member")
 	ErrNotTrusted     = errors.Register(ModuleName, 1107, "not a trusted member")
 
-	// Distribution types and reward types, defined in code (D-136, D-137).
-	// ErrInvalidTypeConfig is the coded types breaking a start-up rule: the
-	// module refuses to start.
-	ErrUnknownDistributionType = errors.Register(ModuleName, 1108, "unknown distribution type")
+	// Algorithms, distribution types and reward types, defined in code
+	// (D-137, D-191, D-192). ErrInvalidTypeConfig is the algorithms in code,
+	// or the network's actions, breaking a start-up rule, or an approved or
+	// finalized date's summary naming another algorithm (D-194): the module
+	// refuses to start.
+	ErrUnknownDistributionType = errors.RegisterWithGRPCCode(ModuleName, 1108, grpccodes.NotFound, "unknown distribution type")
 	ErrInvalidTypeConfig       = errors.Register(ModuleName, 1109, "invalid type config")
-	// ErrUnknownRewardType: the reward type is not in the algorithm
-	// version's list for the distribution type, in the running code (FB-6):
-	// for a vote the version active for the date, for a claim the version
-	// stored with the distribution's approved summary.
-	ErrUnknownRewardType = errors.Register(ModuleName, 1110, "reward type not in the algorithm version's list for the distribution type")
+	// ErrUnknownRewardType: the reward type is not in the summary's
+	// algorithm's list for the distribution type, in the running code
+	// (D-192).
+	ErrUnknownRewardType = errors.Register(ModuleName, 1110, "reward type not in the algorithm's list for the distribution type")
 
-	// Algorithm versions (D-82, D-83).
-	ErrAlgorithmVersionExists   = errors.Register(ModuleName, 1111, "algorithm version not greater than every existing version")
-	ErrAlgorithmVersionNotFound = errors.Register(ModuleName, 1112, "algorithm version not found")
-	ErrInvalidEffectiveDay      = errors.Register(ModuleName, 1113, "invalid effective day")
+	// 1111 to 1113, 1116 and 1117 were ErrAlgorithmVersionExists,
+	// ErrAlgorithmVersionNotFound, ErrInvalidEffectiveDay,
+	// ErrAlgorithmVersionInEffect and ErrNotLatestAlgorithmVersion: the
+	// errors of the stored algorithm versions and their governance messages.
+	// Algorithms are defined only in each network's code (D-191). Never
+	// reuse the codes.
 	// 1114 was ErrInvalidPrecision. Precision left the chain (D-170): the
 	// module never records or checks it. Never reuse the code.
-	ErrWrongAlgorithmVersion = errors.Register(ModuleName, 1115, "algorithm version is not the one active for the day")
-	// A version that has taken effect is fixed: it cannot be updated or
-	// removed (D-83). Only the latest version can be removed.
-	ErrAlgorithmVersionInEffect  = errors.Register(ModuleName, 1116, "algorithm version already in effect")
-	ErrNotLatestAlgorithmVersion = errors.Register(ModuleName, 1117, "only the latest algorithm version can be removed")
+	// ErrWrongAlgorithm: a summary names an algorithm other than the one the
+	// network's code gives for the date (D-194). A vote and a claim fail with
+	// it. Renamed from ErrWrongAlgorithmVersion, with the same code (D-190).
+	ErrWrongAlgorithm = errors.Register(ModuleName, 1115, "algorithm is not the one the network's code gives for the date")
 	// ErrUnsupportedFormatVersion: the running code does not support the SDK
 	// Tree Format version needed: the date's version under the running code
 	// for votes, or the version stored with the approved summary for
@@ -67,7 +82,7 @@ var (
 	ErrAllocationExceeded      = errors.Register(ModuleName, 1121, "allocation exceeded")
 
 	// Distributions.
-	ErrDistributionNotFound  = errors.Register(ModuleName, 1122, "distribution not found")
+	ErrDistributionNotFound  = errors.RegisterWithGRPCCode(ModuleName, 1122, grpccodes.NotFound, "distribution not found")
 	ErrDistributionNotVoting = errors.Register(ModuleName, 1123, "distribution is not open for voting")
 	ErrDistributionApproved  = errors.Register(ModuleName, 1124, "distribution already approved")
 
@@ -77,7 +92,7 @@ var (
 	ErrNodeNotOwned           = errors.Register(ModuleName, 1127, "node is not activated under the operator")
 	ErrAgentAlreadyAuthorized = errors.Register(ModuleName, 1128, "agent already authorized")
 	ErrTooManyVotingAgents    = errors.Register(ModuleName, 1129, "too many voting agents")
-	ErrVotingAgentNotFound    = errors.Register(ModuleName, 1130, "voting agent not found")
+	ErrVotingAgentNotFound    = errors.RegisterWithGRPCCode(ModuleName, 1130, grpccodes.NotFound, "voting agent not found")
 	ErrNotVotingAgentOperator = errors.Register(ModuleName, 1131, "voting agent belongs to another operator")
 	// ErrVotingAgentChangeLimit: the operator has made voting.agents.
 	// max_changes_per_day authorizations and revocations today, paid or not.
@@ -115,17 +130,18 @@ var (
 	ErrInvalidEvidence             = errors.Register(ModuleName, 1148, "invalid evidence")
 	ErrNotChallenger               = errors.Register(ModuleName, 1149, "signer is not the challenger")
 	ErrTooManyEvidenceAdditions    = errors.Register(ModuleName, 1150, "too many evidence additions")
-	ErrChallengeNotFound           = errors.Register(ModuleName, 1151, "challenge not found")
+	ErrChallengeNotFound           = errors.RegisterWithGRPCCode(ModuleName, 1151, grpccodes.NotFound, "challenge not found")
 	ErrChallengeNotOpen            = errors.Register(ModuleName, 1152, "challenge not open")
 	ErrChallengeResolved           = errors.Register(ModuleName, 1153, "challenge already resolved")
 	ErrAlreadySupported            = errors.Register(ModuleName, 1154, "challenge already supported")
 	ErrNoVotingWeight              = errors.Register(ModuleName, 1155, "no voting weight")
 	ErrInvalidSlashFraction        = errors.Register(ModuleName, 1156, "invalid slash fraction")
-	// ErrBelowMinExtend: a challenge's minimum remaining time is below
-	// extensions.challenge.min. ErrInvalidDuration: a minimum remaining
-	// time or a resume extension is above its most (Technical reference 7.4,
+	// 1157 was ErrBelowMinExtend. A ruling's minimum remaining time below
+	// extensions.challenge.min fails with ErrInvalidDuration, as one above
+	// the most does (Technical reference 7.4). Never reuse the code.
+	// ErrInvalidDuration: a minimum remaining time or a resume extension is
+	// outside its limits, which the text gives (Technical reference 7.4,
 	// 7.5).
-	ErrBelowMinExtend  = errors.Register(ModuleName, 1157, "below the minimum extension")
 	ErrInvalidDuration = errors.Register(ModuleName, 1158, "invalid duration")
 
 	// Pausing, resuming and reset (D-30 to D-38, D-127, D-140).
@@ -135,14 +151,18 @@ var (
 	// pause's, which would release nothing. ErrNotStale: a reset of a date
 	// that is not STALE; ErrDistributionFinalized one that is finalized.
 	// ErrClaimsPaid: a reset of a date with a claim paid. ErrChallengesOpen
-	// is below. 1162 was ErrDistributionPaused: a paused date makes a reward
-	// ineligible now (ErrRewardsIneligible, D-180). Never reuse the code.
+	// is below.
 	ErrAlreadyPaused         = errors.Register(ModuleName, 1159, "already paused")
 	ErrNotPaused             = errors.Register(ModuleName, 1160, "not paused")
 	ErrInvalidResumeDate     = errors.Register(ModuleName, 1161, "invalid resume date")
 	ErrNotStale              = errors.Register(ModuleName, 1163, "distribution not stale")
 	ErrDistributionFinalized = errors.Register(ModuleName, 1164, "distribution finalized")
 	ErrClaimsPaid            = errors.Register(ModuleName, 1165, "claims already paid")
+	// ErrDistributionPaused: a claim names a paused date, whether or not the
+	// reward is already paid; the text names every paused date in the
+	// message (D-180). No skip applies to it. It has its old code back:
+	// stage 13 had made a paused date a reason a reward is ineligible.
+	ErrDistributionPaused = errors.Register(ModuleName, 1162, "distribution paused")
 
 	// Claims (D-65 to D-70, D-77).
 	ErrDistributionNotFinalized = errors.Register(ModuleName, 1166, "distribution not finalized")
@@ -157,25 +177,28 @@ var (
 	// network's claim check refuses with reasons (D-179). Never reuse the
 	// code.
 	ErrClaimExceedsTotal = errors.Register(ModuleName, 1173, "claim exceeds the committed total")
-	ErrSupplyCapExceeded = errors.Register(ModuleName, 1174, "supply cap exceeded")
-	ErrTooManyClaims     = errors.Register(ModuleName, 1175, "too many claims")
+	// 1174 was ErrSupplyCapExceeded: a stored supply cap, against what the
+	// module minted plus an amount emitted before. The maximum supply is
+	// coded configuration, supply.max_supply, against the reward coin's
+	// whole supply (ErrMaxSupplyExceeded, D-189). Never reuse the code.
+	ErrTooManyClaims = errors.Register(ModuleName, 1175, "too many claims")
 	// ErrFeeExemptClaimForOthers and ErrClaimQuotaExceeded are used only if
 	// self-claims become zero-fee (Q-33). Claims pay a fee in the first
 	// release (D-70).
 	ErrFeeExemptClaimForOthers = errors.Register(ModuleName, 1176, "claims for other recipients must pay a fee")
 	ErrClaimQuotaExceeded      = errors.Register(ModuleName, 1177, "daily self-claim quota exceeded")
 
-	// Wallet holds (D-78). ErrWalletOnHold: a hold names a wallet already on
-	// hold (or names it twice). A claim no longer fails with it: a held
-	// recipient makes a reward ineligible (claim.wallet_hold, D-180). The
-	// Technical reference no longer lists it; it is kept for the hold
-	// message, which still needs an error for this case.
-	// ErrWalletHoldNotFound: a release names a wallet not on hold (or names
-	// it twice). ErrTooManyWallets: a hold or release names no wallet, or
-	// more than limits.max_wallets_per_hold_msg.
-	ErrWalletOnHold       = errors.Register(ModuleName, 1178, "wallet on hold")
-	ErrWalletHoldNotFound = errors.Register(ModuleName, 1179, "wallet hold not found")
-	ErrTooManyWallets     = errors.Register(ModuleName, 1180, "too many wallets")
+	// Wallet holds (D-78). ErrWalletAlreadyOnHold: a hold names a wallet
+	// already on hold. Renamed from ErrWalletOnHold, with the same code. A
+	// claim never fails with it: a held recipient makes a reward ineligible
+	// (claim.wallet_hold, D-180). ErrWalletHoldNotFound: a release names a
+	// wallet not on hold, or the WalletHold query asks about one.
+	// ErrTooManyWallets: a hold or release names more than
+	// limits.max_wallets_per_hold_msg wallets. ErrNoWallets and
+	// ErrDuplicateWallet are below.
+	ErrWalletAlreadyOnHold = errors.Register(ModuleName, 1178, "wallet already on hold")
+	ErrWalletHoldNotFound  = errors.RegisterWithGRPCCode(ModuleName, 1179, grpccodes.NotFound, "wallet hold not found")
+	ErrTooManyWallets      = errors.Register(ModuleName, 1180, "too many wallets")
 
 	// ErrInvalidVote is added to the design's catalogue, which names no error
 	// for a vote whose fields are malformed: a root or hash that is not 32
@@ -221,21 +244,23 @@ var (
 	// upgrade's correction of a recorded snapshot height breaks one of
 	// Keeper.CorrectSnapshot's rules (plan P-10).
 	ErrInvalidSnapshotCorrection = errors.Register(ModuleName, 1190, "invalid snapshot correction")
-	// ErrUnsupportedAlgorithmVersion: the running code does not support an
-	// algorithm version, in one of two ways.
+	// ErrUnsupportedAlgorithm: the running code does not support an
+	// algorithm, in one of two ways (D-150, D-192, D-194). Renamed from
+	// ErrUnsupportedAlgorithmVersion, with the same code (D-190).
 	//
-	//   - The network's limit rules do not support the version in effect for
-	//     a date. A network's LimitRules return it (wrapped or not) for a
-	//     version they do not know. A vote fails with it; a tally or
+	//   - The network's limit rules do not support the algorithm in effect
+	//     for a date. A network's LimitRules return it (wrapped or not) for an
+	//     algorithm they do not know. A vote fails with it; a tally or
 	//     finalization waits and tries again (D-150).
-	//   - The network's code does not define the version's reward types
-	//     (FB-6). Registering the version fails with it, and so do votes
-	//     under it and claims on distributions whose approved summary
-	//     names it. It never stops a node.
-	ErrUnsupportedAlgorithmVersion = errors.Register(ModuleName, 1191, "algorithm version not supported by the running code: its limit rules or its reward type definitions")
+	//   - The network's code does not define the algorithm a summary names.
+	//     A vote, and a claim on a distribution whose approved summary names
+	//     it, fail with it. An approved, or finalized and not closed,
+	//     distribution under it stops the node from starting
+	//     (ErrInvalidTypeConfig, D-194).
+	ErrUnsupportedAlgorithm = errors.Register(ModuleName, 1191, "algorithm not supported by the running code: it does not define it, or its limit rules do not cover it")
 	// ErrLimitUnavailable: the network's limit rules failed for another
 	// reason, panicked, or gave an answer the module cannot use. Handled as
-	// ErrUnsupportedAlgorithmVersion is (D-150).
+	// ErrUnsupportedAlgorithm is (D-150).
 	ErrLimitUnavailable = errors.Register(ModuleName, 1192, "limits unavailable")
 
 	// Emission to date (D-164 to D-166). ErrMintExceedsFinalized: a claim
@@ -253,13 +278,45 @@ var (
 	// version other than the date's version under the running code (D-173).
 	ErrWrongFormatVersion = errors.Register(ModuleName, 1196, "tree format version is not the date's version")
 
-	// Claims (D-180, D-181). ErrRewardsIneligible: a claim includes a reward
-	// that cannot be paid now (a held recipient, a paused date or a refusal
-	// by the network's claim check) and the sender did not choose to skip
-	// those; returned even if other rewards are already paid.
-	// ErrRewardsAlreadyPaid: a claim includes a reward already paid and the
-	// sender did not choose to skip those. The text gives how many rewards
-	// stopped the message and the first ClaimErrorItems of them.
-	ErrRewardsIneligible  = errors.Register(ModuleName, 1197, "rewards ineligible")
-	ErrRewardsAlreadyPaid = errors.Register(ModuleName, 1198, "rewards already paid")
+	// Claims (D-180, D-181). ErrClaimIneligible: a claim includes a reward
+	// that cannot be paid now (a held recipient or a refusal by the
+	// network's claim check) with at least one of its reasons not in skip;
+	// returned even if other rewards are already paid. ErrClaimAlreadyPaid:
+	// a claim includes a reward already paid and claim.already_paid is not
+	// in skip. The text gives how many rewards stopped the message and the
+	// first ClaimErrorItems of them. Renamed from ErrRewardsIneligible and
+	// ErrRewardsAlreadyPaid, with the same codes.
+	ErrClaimIneligible  = errors.Register(ModuleName, 1197, "claim ineligible")
+	ErrClaimAlreadyPaid = errors.Register(ModuleName, 1198, "claim already paid")
+
+	// ErrAlgorithmNotFound: a query names an algorithm number the network's
+	// code does not define, or a date no algorithm covers (D-192).
+	ErrAlgorithmNotFound = errors.RegisterWithGRPCCode(ModuleName, 1199, grpccodes.NotFound, "algorithm not found")
+
+	// Claims (Technical reference 7.7, 11). ErrNoClaims: a claim with no
+	// item. ErrInvalidSkipReason: a claim's skip names a reason the network
+	// does not have (claim.already_paid, claim.wallet_hold, or one its
+	// claim check lists), or names one twice. ErrMaxSupplyExceeded: a claim
+	// would take the reward coin's total supply above supply.max_supply
+	// (D-189).
+	ErrNoClaims          = errors.Register(ModuleName, 1200, "claim has no items")
+	ErrInvalidSkipReason = errors.Register(ModuleName, 1201, "invalid skip reason")
+	ErrMaxSupplyExceeded = errors.Register(ModuleName, 1202, "supply would exceed the maximum supply")
+
+	// Wallet holds (Technical reference 7.7, 11). ErrNoWallets: a hold or
+	// release names no wallet. ErrDuplicateWallet: it names one wallet
+	// twice.
+	ErrNoWallets       = errors.Register(ModuleName, 1203, "no wallets")
+	ErrDuplicateWallet = errors.Register(ModuleName, 1204, "wallet listed twice")
+
+	// Challenges (Technical reference 7.3, 7.4, 11). ErrChallengeBondNotSet:
+	// challenges.bond is not set, so no challenge can be filed.
+	// ErrChallengePeriodNotExtendable: an extension of the challenge period
+	// of a distribution that is not VOTING or APPROVED (D-50).
+	ErrChallengeBondNotSet          = errors.Register(ModuleName, 1205, "challenge bond not set")
+	ErrChallengePeriodNotExtendable = errors.Register(ModuleName, 1206, "challenge period cannot be extended")
+
+	// ErrInvalidAmount: a claim item's amount is below 1 or does not fit in
+	// 256 bits (Technical reference 7.7). A reward of 0 gets no leaf.
+	ErrInvalidAmount = errors.Register(ModuleName, 1207, "invalid amount")
 )

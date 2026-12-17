@@ -10,8 +10,8 @@
 // arithmetic. The module stores nothing it is given: it asks for a date's
 // limits each time it checks them, until the date is finalized (D-148), so
 // a software upgrade that changes a network's rules changes the limits of
-// every date not yet finalized. Rules supports every algorithm version;
-// Versioned ties a network's rules to algorithm versions (D-149).
+// every date not yet finalized. Rules supports every algorithm;
+// Versioned ties a network's rules to algorithms (D-149).
 package limits
 
 import (
@@ -198,8 +198,8 @@ func (r Rules) Decimals() uint32 { return r.BaseDecimals }
 
 // Allocation implements types.LimitRules: the base amount of the type's rule
 // for day, then each share in order, truncating after each to the precision
-// of day (Precision). It gives limits for every algorithm version.
-func (r Rules) Allocation(_ context.Context, distributionType string, day uint32, _ types.AlgorithmVersion) (math.Int, error) {
+// of day (Precision). It gives limits for every algorithm.
+func (r Rules) Allocation(_ context.Context, distributionType string, day uint32, _ uint32) (math.Int, error) {
 	rule, err := r.rule(distributionType, day)
 	if err != nil {
 		return math.Int{}, err
@@ -251,8 +251,8 @@ func (r Rules) precisionOn(day uint32) (uint32, error) {
 }
 
 // RewardTypeLimits implements types.LimitRules: the reward-type limits of the
-// type's rule for day, for every algorithm version.
-func (r Rules) RewardTypeLimits(_ context.Context, distributionType string, day uint32, _ types.AlgorithmVersion) ([]types.RewardTypeLimit, error) {
+// type's rule for day, for every algorithm.
+func (r Rules) RewardTypeLimits(_ context.Context, distributionType string, day uint32, _ uint32) ([]types.RewardTypeLimit, error) {
 	rule, err := r.rule(distributionType, day)
 	if err != nil {
 		return nil, err
@@ -311,25 +311,25 @@ func (r Rules) Validate() error {
 	return CheckShares(r.Types)
 }
 
-// Versioned is a network's limit rules keyed by algorithm version number
-// (D-149): the rules for a version give that version's limits, and a version
-// with no entry is answered with types.ErrUnsupportedAlgorithmVersion, which
-// the module reports apart from other failures. A network that changes its
-// limits for a new algorithm version adds an entry in the upgrade that
-// registers it.
+// Versioned is a network's limit rules keyed by algorithm number (D-149):
+// the rules for an algorithm give that algorithm's limits, and an algorithm
+// with no entry is answered with types.ErrUnsupportedAlgorithm, which the
+// module reports apart from other failures. A network that changes its
+// limits for a new algorithm adds an entry in the upgrade that adds the
+// algorithm to its code.
 //
 // The schedule, ScheduledEmission and ScheduledEmissionThrough, belongs to
-// the network, not to a version: the module asks for it with no version
-// and the answer may not read state, so Versioned cannot pick the entry of
-// the version in effect. The lowest-numbered entry that is not nil answers
+// the network, not to an algorithm: the module asks for it with no
+// algorithm and the answer may not read state, so Versioned cannot pick the
+// entry of the algorithm for the date. The lowest-numbered entry that is not nil answers
 // both, as it answers Decimals, and Validate refuses entries that would
 // answer differently, as far as it can tell (Validate).
 //
 // CheckNetwork takes a Rules: a network using Versioned runs it on each
-// version's Rules. Entries keyed under the wrong version numbers are not
-// found at start-up: SupportedAlgorithmVersions reports those versions with
+// algorithm's Rules. Entries keyed under the wrong algorithm numbers are not
+// found at start-up: the Algorithms query reports those algorithms with
 // limits_supported false, and votes on their dates fail with
-// ErrUnsupportedAlgorithmVersion.
+// ErrUnsupportedAlgorithm.
 type Versioned map[uint32]types.LimitRules
 
 var _ types.LimitRules = Versioned{}
@@ -346,24 +346,24 @@ func (v Versioned) Decimals() uint32 {
 	return 0
 }
 
-// Allocation implements types.LimitRules: the entry for version.Version's
+// Allocation implements types.LimitRules: the entry for algorithm's
 // allocation.
-func (v Versioned) Allocation(ctx context.Context, distributionType string, day uint32, version types.AlgorithmVersion) (math.Int, error) {
-	r, err := v.entry(version)
+func (v Versioned) Allocation(ctx context.Context, distributionType string, day uint32, algorithm uint32) (math.Int, error) {
+	r, err := v.entry(algorithm)
 	if err != nil {
 		return math.Int{}, err
 	}
-	return r.Allocation(ctx, distributionType, day, version)
+	return r.Allocation(ctx, distributionType, day, algorithm)
 }
 
 // RewardTypeLimits implements types.LimitRules: the entry for
-// version.Version's reward-type limits.
-func (v Versioned) RewardTypeLimits(ctx context.Context, distributionType string, day uint32, version types.AlgorithmVersion) ([]types.RewardTypeLimit, error) {
-	r, err := v.entry(version)
+// algorithm's reward-type limits.
+func (v Versioned) RewardTypeLimits(ctx context.Context, distributionType string, day uint32, algorithm uint32) ([]types.RewardTypeLimit, error) {
+	r, err := v.entry(algorithm)
 	if err != nil {
 		return nil, err
 	}
-	return r.RewardTypeLimits(ctx, distributionType, day, version)
+	return r.RewardTypeLimits(ctx, distributionType, day, algorithm)
 }
 
 // ScheduledEmission implements types.LimitRules: the lowest-numbered entry
@@ -397,10 +397,10 @@ func (v Versioned) scheduleEntry() (types.LimitRules, error) {
 	return nil, types.ErrInvalidLimitRule.Wrap("versioned limit rules have no entry to give the schedule")
 }
 
-func (v Versioned) entry(version types.AlgorithmVersion) (types.LimitRules, error) {
-	r, ok := v[version.Version]
+func (v Versioned) entry(algorithm uint32) (types.LimitRules, error) {
+	r, ok := v[algorithm]
 	if !ok || r == nil {
-		return nil, types.ErrUnsupportedAlgorithmVersion.Wrapf("no limit rules for algorithm version %d", version.Version)
+		return nil, types.ErrUnsupportedAlgorithm.Wrapf("no limit rules for algorithm %d", algorithm)
 	}
 	return r, nil
 }
@@ -435,23 +435,23 @@ func (v Versioned) Validate() error {
 	for i, n := range v.versions() {
 		r := v[n]
 		if r == nil {
-			return fmt.Errorf("algorithm version %d: no limit rules", n)
+			return fmt.Errorf("algorithm %d: no limit rules", n)
 		}
 		if val, ok := r.(interface{ Validate() error }); ok {
 			if err := val.Validate(); err != nil {
-				return fmt.Errorf("algorithm version %d: %w", n, err)
+				return fmt.Errorf("algorithm %d: %w", n, err)
 			}
 		}
 		if i == 0 {
 			decimals = r.Decimals()
 		} else if r.Decimals() != decimals {
-			return fmt.Errorf("algorithm version %d: limit rules in %d decimals, other versions' in %d", n, r.Decimals(), decimals)
+			return fmt.Errorf("algorithm %d: limit rules in %d decimals, other algorithms' in %d", n, r.Decimals(), decimals)
 		}
 		if rr, ok := asRules(r); ok {
 			if ref == nil {
 				ref, refVersion = &rr, n
 			} else if !sameSchedule(*ref, rr) {
-				return fmt.Errorf("algorithm version %d: its emission schedule or precision differs from version %d's; every version must give the network's one schedule",
+				return fmt.Errorf("algorithm %d: its emission schedule or precision differs from algorithm %d's; every algorithm must give the network's one schedule",
 					n, refVersion)
 			}
 		}
@@ -470,7 +470,7 @@ func (v Versioned) Validate() error {
 		}
 		for _, d := range scheduleProbeDays(*ref) {
 			if err := sameAnswers(ctx, answer, v[n], d); err != nil {
-				return fmt.Errorf("algorithm version %d: %w", n, err)
+				return fmt.Errorf("algorithm %d: %w", n, err)
 			}
 		}
 	}

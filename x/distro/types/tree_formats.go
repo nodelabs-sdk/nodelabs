@@ -6,7 +6,7 @@ import "fmt"
 // Format version applies to each date (D-173). The chain app supplies an
 // implementation when it builds the module, as it supplies LimitRules; it
 // is required. It changes only through a software upgrade, separately from
-// algorithm versions: an algorithm version names no format. A network that
+// algorithms: an algorithm names no format. A network that
 // uses one version for every date, or a list of versions with their first
 // dates, can use TreeFormatSchedule instead of writing its own.
 //

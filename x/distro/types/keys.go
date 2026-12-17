@@ -95,9 +95,10 @@ var (
 	TrustedMembersPrefix = collections.NewPrefix(3)
 	ChallengeSeqPrefix   = collections.NewPrefix(4)
 
-	// Registries (2.2). Distribution types and reward types are in code.
+	// Registries (2.2). Algorithms, with their distribution types and
+	// reward types, are in code (D-191, D-192). Prefix 6 held the stored
+	// algorithm versions, which are gone; it is retired and never reused.
 	DistributionTypeStatesPrefix = collections.NewPrefix(5)
-	AlgorithmVersionsPrefix      = collections.NewPrefix(6)
 
 	// Snapshots and distributions (2.3, 2.4). Distributions have no
 	// secondary index: due work is found by walking each type's dates
@@ -136,7 +137,7 @@ var (
 	// Not in the reference's list. EmissionSettingsPrefix stays (P-2).
 	EmissionSettingsPrefix = collections.NewPrefix(23)
 	// ModuleTotalsPrefix holds the running totals: minted_total, which each
-	// claim adds to and the supply cap is checked against.
+	// claim adds to and the mint checks read.
 	ModuleTotalsPrefix = collections.NewPrefix(24)
 	// 25 and 26 held the last block and the last snapshot day, which stage 4a
 	// part 2 removed: midnight is found from the snapshots themselves. 27 to

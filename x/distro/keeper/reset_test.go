@@ -325,7 +325,7 @@ func TestGenesisStaleAndResetValidation(t *testing.T) {
 		}, "invalid text"},
 		"UPHELD in the current round of an APPROVED date": {func(gs *types.GenesisState) {
 			gs.Challenges[0].Day = day(t, "2026-12-01")
-		}, "an UPHELD challenge in the current round 1 of a DISTRIBUTION_STATUS_APPROVED"},
+		}, "an UPHELD challenge in the current round 1 of a APPROVED"},
 		"STALE date blocked": {func(gs *types.GenesisState) {
 			dist(gs, "2026-12-03").FinalizationBlocked = true
 		}, "only an APPROVED one can be blocked"},

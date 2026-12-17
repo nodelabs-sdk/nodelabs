@@ -10,13 +10,13 @@ import (
 
 // Limits are a date's emission limits as the module reads them from the
 // network's code (D-148): the maximum and each reward-type group's amount,
-// for the algorithm version in effect for the date (D-149). They are never
+// for the algorithm the network's code gives the date (D-149). They are never
 // stored; approval and finalization record the ones they used in their
 // events.
 type Limits struct {
-	// AlgorithmVersion is the version in effect for the date, which the
-	// rules were asked for.
-	AlgorithmVersion uint32
+	// Algorithm is the number of the algorithm the network's code gives the
+	// date, which the rules were asked for.
+	Algorithm uint32
 	// Allocation is the maximum, in base units.
 	Allocation math.Int
 	// RewardTypeLimits are the reward-type groups within it, with their
@@ -67,11 +67,11 @@ func (l Limits) RewardTypeLimitsString() string {
 
 // The reasons a date's limits could not be read (D-150), on
 // EventLimitUnavailable, EventFinalizationBlocked and the
-// SupportedAlgorithmVersions query.
+// Algorithm and Algorithms queries.
 const (
-	// LimitReasonUnsupportedVersion: the rules returned
-	// ErrUnsupportedAlgorithmVersion. The detail is the version number.
-	LimitReasonUnsupportedVersion = "unsupported_version"
+	// LimitReasonUnsupportedAlgorithm: the rules returned
+	// ErrUnsupportedAlgorithm. The detail is the algorithm number.
+	LimitReasonUnsupportedAlgorithm = "unsupported_algorithm"
 	// LimitReasonError: the rules returned another error, or an answer the
 	// module cannot use. The detail is the message.
 	LimitReasonError = "error"
@@ -81,13 +81,13 @@ const (
 )
 
 // LimitError is a failure to read a date's limits (D-150). It wraps
-// ErrUnsupportedAlgorithmVersion or ErrLimitUnavailable, so errors.Is tells
+// ErrUnsupportedAlgorithm or ErrLimitUnavailable, so errors.Is tells
 // them apart, and carries the reason and detail events record.
 type LimitError struct {
-	// Reason is one of LimitReasonUnsupportedVersion, LimitReasonError and
+	// Reason is one of LimitReasonUnsupportedAlgorithm, LimitReasonError and
 	// LimitReasonPanic.
 	Reason string
-	// Detail is the version number, the error's message, or empty.
+	// Detail is the algorithm number, the error's message, or empty.
 	Detail string
 	err    error
 }
@@ -111,13 +111,13 @@ func CutLimitDetail(s string) string {
 }
 
 // NewLimitError returns the failure for reason and detail. An unsupported
-// version wraps ErrUnsupportedAlgorithmVersion; anything else wraps
+// algorithm wraps ErrUnsupportedAlgorithm; anything else wraps
 // ErrLimitUnavailable. what says which date it was.
 func NewLimitError(reason, detail, what string) *LimitError {
 	var err error
 	switch reason {
-	case LimitReasonUnsupportedVersion:
-		err = ErrUnsupportedAlgorithmVersion.Wrapf("%s: the limit rules do not support algorithm version %s", what, detail)
+	case LimitReasonUnsupportedAlgorithm:
+		err = ErrUnsupportedAlgorithm.Wrapf("%s: the limit rules do not support algorithm %s", what, detail)
 	case LimitReasonPanic:
 		err = ErrLimitUnavailable.Wrapf("%s: the limit rules panicked", what)
 	default:

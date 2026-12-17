@@ -59,22 +59,29 @@ func ChunkSetBits(bits []byte) uint64 {
 	return n
 }
 
+// MaxSkipReasonBytes is the longest skip reason ValidateBasic accepts. A
+// reason is checked against the network's own list in the handler.
+const MaxSkipReasonBytes = 128
+
 // ValidateBasic checks the claimer and the items' shape against the
-// absolute bounds: 1 to MaxClaimsPerMsgBound items (ErrTooManyClaims), each
-// with a valid type, date and reward type id, a canonical recipient, an
-// amount from 0 to 2^256 - 1, at most MaxAttributeFields attributes and at
-// most MaxProofDepthBound aunts of 32 bytes (ErrInvalidProof). The handler
-// checks the rest, against the coded configuration and type definitions
-// (CheckClaimItem, ClaimLeaf.Build), and again everything here.
+// absolute bounds: at least one item (ErrNoClaims), at most
+// MaxClaimsPerMsgBound (ErrTooManyClaims), each with a valid type, date and
+// reward type id, a canonical recipient, an amount from 1 to 2^256 - 1
+// (ErrInvalidAmount), at most MaxAttributeFields attributes and at most
+// MaxProofDepthBound aunts of 32 bytes (ErrInvalidProof); and each skip
+// reason well formed and listed once (ErrInvalidSkipReason). The handler
+// checks the rest, against the coded configuration, the network's reasons
+// and the type definitions (CheckSkip, CheckClaimItem, ClaimLeaf.Build), and
+// again everything here.
 func (m *MsgClaim) ValidateBasic() error {
 	if err := ValidateAddress("claimer", m.Claimer); err != nil {
 		return err
 	}
-	if len(m.Items) == 0 {
-		return ErrTooManyClaims.Wrap("a claim needs at least one item")
+	if err := CheckClaimItemCount(len(m.Items), MaxClaimsPerMsgBound); err != nil {
+		return err
 	}
-	if len(m.Items) > MaxClaimsPerMsgBound {
-		return ErrTooManyClaims.Wrapf("%d items, more than %d", len(m.Items), MaxClaimsPerMsgBound)
+	if _, err := CheckSkip(m.Skip, nil); err != nil {
+		return err
 	}
 	for i := range m.Items {
 		if _, err := m.Items[i].validateShape(i, MaxProofDepthBound); err != nil {
@@ -82,6 +89,45 @@ func (m *MsgClaim) ValidateBasic() error {
 		}
 	}
 	return nil
+}
+
+// CheckClaimItemCount checks a claim's number of items: at least one
+// (ErrNoClaims), at most most (ErrTooManyClaims).
+func CheckClaimItemCount(n int, most uint32) error {
+	if n == 0 {
+		return ErrNoClaims.Wrap("a claim needs at least one item")
+	}
+	if n > int(most) {
+		return ErrTooManyClaims.Wrapf("%d items, more than %d", n, most)
+	}
+	return nil
+}
+
+// CheckSkip checks a claim's skip reasons (Technical reference 7.7, D-180)
+// and returns them as a set: each at most MaxSkipReasonBytes and listed
+// once, and, when known is not nil, one of known, the reasons the network
+// has (the module's own and those its claim check lists). Every failure is
+// ErrInvalidSkipReason, naming the reason.
+func CheckSkip(skip []string, known map[string]struct{}) (map[string]struct{}, error) {
+	set := make(map[string]struct{}, len(skip))
+	for i, r := range skip {
+		if r == "" {
+			return nil, ErrInvalidSkipReason.Wrapf("skip %d is empty", i)
+		}
+		if len(r) > MaxSkipReasonBytes {
+			return nil, ErrInvalidSkipReason.Wrapf("skip %d is %d bytes, more than %d", i, len(r), MaxSkipReasonBytes)
+		}
+		if _, dup := set[r]; dup {
+			return nil, ErrInvalidSkipReason.Wrapf("%q is listed twice", r)
+		}
+		if known != nil {
+			if _, ok := known[r]; !ok {
+				return nil, ErrInvalidSkipReason.Wrapf("%q is not a reason this network has", r)
+			}
+		}
+		set[r] = struct{}{}
+	}
+	return set, nil
 }
 
 // validateShape checks one item on its own, with maxProof the most aunts,
@@ -100,8 +146,8 @@ func (it *ClaimItem) validateShape(i int, maxProof uint32) (uint32, error) {
 	if err := ValidateAddress("recipient", it.Recipient); err != nil {
 		return 0, err
 	}
-	if !validUint256(it.Amount) {
-		return 0, ErrInvalidAttributes.Wrapf("item %d: amount must be from 0 to 2^256 - 1", i)
+	if !validUint256(it.Amount) || it.Amount.IsZero() {
+		return 0, ErrInvalidAmount.Wrapf("item %d: amount %s is not from 1 to 2^256 - 1", i, it.Amount)
 	}
 	if len(it.Attributes) > MaxAttributeFields {
 		return 0, ErrInvalidAttributes.Wrapf("item %d: %d attributes, more than %d", i, len(it.Attributes), MaxAttributeFields)
@@ -119,16 +165,16 @@ func (it *ClaimItem) validateShape(i int, maxProof uint32) (uint32, error) {
 
 // ClaimLeaf is one claim item after its checks: its day, its recipient's
 // bytes and its proof's aunts after the stateless checks (CheckClaimItem),
-// then its reward type as its distribution's algorithm version defines it
+// then its reward type as its distribution's algorithm defines it
 // and its leaf with every field but none of the proof checked (Build).
 type ClaimLeaf struct {
 	Day        uint32
 	Recipient  sdk.AccAddress
-	RewardType RewardType
+	RewardType AlgorithmRewardType
 	Leaf       merkle.RewardLeaf
 	Aunts      []merkle.Word
 	// AttributeWords are the attribute values as leaf words, in the order
-	// of the version's attribute fields, nil for an optional field with no
+	// of the algorithm's attribute fields, nil for an optional field with no
 	// value; empty for a reward type without attribute fields.
 	AttributeWords []*merkle.Word
 }
@@ -137,8 +183,8 @@ type ClaimLeaf struct {
 // step 1) against the coded configuration and the distribution types: its
 // shape, with at most maxProof aunts (ErrInvalidProof), its distribution
 // type defined (ErrUnknownDistributionType) and its recipient. It reads no
-// state. Its reward type and attributes depend on the algorithm version
-// stored with its distribution's approved summary (FB-6), so they are
+// state. Its reward type and attributes depend on the algorithm named
+// by its distribution's approved summary (FB-6), so they are
 // checked once the distribution is read (Build).
 func CheckClaimItem(i int, it *ClaimItem, defs TypeDefinitions, maxProof uint32) (ClaimLeaf, error) {
 	var c ClaimLeaf
@@ -164,23 +210,24 @@ func CheckClaimItem(i int, it *ClaimItem, defs TypeDefinitions, maxProof uint32)
 	return c, nil
 }
 
-// Build makes the item's checks against algorithm version version, the one
-// stored with its distribution's approved summary, never the version active
-// for the date now (FB-6): its reward type is in the version's list for its
-// distribution type (ErrUnknownRewardType), and its attributes have exactly
-// one entry per attribute field of the version's reward type, in the
-// version's field order, each in its kind's one text form, with "" only for
-// an optional field that has no value (ErrInvalidAttributes, D-184, D-185).
-// It then builds the item's reward leaf for chainID, with the attributes
-// hash in the version's field order (D-186). c must have passed
-// CheckClaimItem. It reads no state; whether the code defines the version is
-// the caller's check (ErrUnsupportedAlgorithmVersion), and a version it does
-// not define lists no reward type.
-func (c *ClaimLeaf) Build(i int, it *ClaimItem, defs TypeDefinitions, version uint32, chainID string) error {
-	rt, ok := defs.RewardTypeOf(version, it.DistributionType, it.RewardType)
+// Build makes the item's checks against algorithm number algorithm, the one
+// named by its distribution's approved summary (FB-6): its reward type is
+// in that algorithm's list for its distribution type
+// (ErrUnknownRewardType), and its attributes have exactly one entry per
+// attribute field of the algorithm's reward type, in the algorithm's field
+// order, each in its kind's one text form, with "" only for an optional
+// field that has no value (ErrInvalidAttributes, D-184, D-185). It then
+// builds the item's reward leaf for chainID, with the attributes hash in the
+// algorithm's field order (D-186). c must have passed CheckClaimItem. It
+// reads no state; whether the code defines the algorithm and gives it for
+// the date is the caller's check (ErrUnsupportedAlgorithm,
+// ErrWrongAlgorithm), and an algorithm it does not define lists no reward
+// type.
+func (c *ClaimLeaf) Build(i int, it *ClaimItem, defs TypeDefinitions, algorithm uint32, chainID string) error {
+	rt, ok := defs.RewardTypeOf(algorithm, it.DistributionType, it.RewardType)
 	if !ok {
-		return ErrUnknownRewardType.Wrapf("item %d: reward type %q is not one of %q's in algorithm version %d, the version of %s's approved summary",
-			i, it.RewardType, it.DistributionType, version, it.Day)
+		return ErrUnknownRewardType.Wrapf("item %d: reward type %q is not one of %q's in algorithm %d, the algorithm of %s's approved summary",
+			i, it.RewardType, it.DistributionType, algorithm, it.Day)
 	}
 	c.RewardType = rt
 	words, err := EncodeAttributes(rt, it.Attributes)
@@ -211,7 +258,7 @@ func (c *ClaimLeaf) Build(i int, it *ClaimItem, defs TypeDefinitions, version ui
 // (nil in the result), never for a required one; every other entry in its
 // kind's one text form (EncodeAttribute). A reward type with no fields
 // takes no entries. Errors are plain: the caller wraps them.
-func EncodeAttributes(rt RewardType, values []string) ([]*merkle.Word, error) {
+func EncodeAttributes(rt AlgorithmRewardType, values []string) ([]*merkle.Word, error) {
 	if len(values) != len(rt.AttributeFields) {
 		return nil, ErrInvalidAttributes.Wrapf("%d attributes, reward type %q has %d attribute fields: one entry per field, \"\" for an optional field with no value",
 			len(values), rt.Id, len(rt.AttributeFields))
@@ -237,7 +284,7 @@ func EncodeAttributes(rt RewardType, values []string) ([]*merkle.Word, error) {
 // AttributeMap returns a reward's attribute values by field name, as text,
 // leaving out an optional field with no value: what a network's claim check
 // sees (ClaimReward.Attributes). values must have passed EncodeAttributes.
-func AttributeMap(rt RewardType, values []string) map[string]string {
+func AttributeMap(rt AlgorithmRewardType, values []string) map[string]string {
 	m := make(map[string]string, len(values))
 	for j, f := range rt.AttributeFields {
 		if j < len(values) && values[j] != "" {
@@ -312,7 +359,7 @@ func EncodeAttribute(kind AttributeKind, value string) (merkle.Word, error) {
 
 // AttributeIndex returns the position of the attribute field named name in
 // a reward type's fields, or -1.
-func AttributeIndex(rt RewardType, name string) int {
+func AttributeIndex(rt AlgorithmRewardType, name string) int {
 	for i, f := range rt.AttributeFields {
 		if f.Name == name {
 			return i

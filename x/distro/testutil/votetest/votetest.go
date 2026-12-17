@@ -31,7 +31,7 @@ func Total(rewardType string, amount int64) types.RewardTypeAmount {
 }
 
 // New returns an unsealed vote: the totals add up to the reward total, the
-// algorithm version and snapshot height are the ones given, and the rewards
+// algorithm and snapshot height are the ones given, and the rewards
 // root is derived from label, so two labels give two roots. The summary
 // states SDK Tree Format version 1; a test that needs another sets
 // Summary.TreeFormatVersion before Seal. It reports an implementation. Seal it before sending.
@@ -45,7 +45,7 @@ func New(agent, distributionType, date string, round, version uint32, snapshotHe
 		RewardsRoot: Word("rewards/" + label),
 		Summary: types.DistributionSummary{
 			RewardCount: uint64(len(totals)), RewardDenom: RewardDenom, RewardTotal: sum, RewardTypeTotals: totals,
-			AlgorithmVersion: version, SnapshotHeight: snapshotHeight, TreeFormatVersion: merkle.TreeFormatVersion1,
+			Algorithm: version, SnapshotHeight: snapshotHeight, TreeFormatVersion: merkle.TreeFormatVersion1,
 		},
 		Implementation: &types.Implementation{Id: "nodelabs.distributor", Major: 1, Minor: 2, Patch: 3},
 	}

@@ -10,7 +10,6 @@ import (
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
 
-	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -32,6 +31,8 @@ func TestRecordQueries(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "network", dt.Entry.DistributionType.Id)
 	require.Equal(t, "network", dt.Entry.State.DistributionType)
+	require.Equal(t, types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14")}, dt.Entry.DistributionType,
+		"its first date worked out from the algorithms, and no last date")
 	_, err = q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "other"})
 	requireRegistered(t, err, types.ErrUnknownDistributionType)
 	dts, err := q.DistributionTypes(f.Ctx, &types.QueryDistributionTypesRequest{})
@@ -40,47 +41,45 @@ func TestRecordQueries(t *testing.T) {
 	require.Equal(t, "network", dts.Entries[0].DistributionType.Id)
 	require.Equal(t, "staking", dts.Entries[1].DistributionType.Id)
 
-	fp, ok := f.Keeper.TypeDefinitions().Fingerprint(1)
-	require.True(t, ok)
-	rt, err := q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{AlgorithmVersion: 1, Id: "network.node.trust"})
+	rt, err := q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Algorithm: 1, Id: "network.node.trust"})
 	require.NoError(t, err)
 	require.Equal(t, "network", rt.DistributionType)
 	require.Equal(t, "network.node.trust", rt.RewardType.Id)
-	require.Equal(t, fp[:], rt.Fingerprint)
-	_, err = q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{AlgorithmVersion: 1, Id: "x"})
+	_, err = q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Algorithm: 1, Id: "x"})
 	requireRegistered(t, err, types.ErrUnknownRewardType)
-	rts, err := q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{AlgorithmVersion: 1, DistributionType: "staking"})
+	rts, err := q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{Algorithm: 1, DistributionType: "staking"})
 	require.NoError(t, err)
 	require.Len(t, rts.RewardTypes, 2)
-	require.Equal(t, fp[:], rts.Fingerprint)
-	rts, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{AlgorithmVersion: 1})
+	rts, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{Algorithm: 1})
 	require.NoError(t, err)
 	require.Len(t, rts.RewardTypes, 4)
 	for i := 1; i < len(rts.RewardTypes); i++ {
 		require.Less(t, rts.RewardTypes[i-1].Id, rts.RewardTypes[i].Id, "sorted")
 	}
-	_, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{AlgorithmVersion: 1, DistributionType: "other"})
+	_, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{Algorithm: 1, DistributionType: "other"})
 	requireRegistered(t, err, types.ErrUnknownDistributionType)
-	// The version is required, and must be one the code defines.
+	// The algorithm is required, and must be one the code defines.
 	_, err = q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Id: "network.node.trust"})
 	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest)
-	_, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{AlgorithmVersion: keepertest.FixtureVersions + 1})
-	requireRegistered(t, err, types.ErrUnsupportedAlgorithmVersion)
+	_, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{Algorithm: 2})
+	requireRegistered(t, err, types.ErrAlgorithmNotFound)
 
-	av, err := q.AlgorithmVersion(f.Ctx, &types.QueryAlgorithmVersionRequest{Version: 1})
+	av, err := q.Algorithm(f.Ctx, &types.QueryAlgorithmRequest{Number: 1})
 	require.NoError(t, err)
-	require.Equal(t, uint32(1), av.AlgorithmVersion.Version)
-	_, err = q.AlgorithmVersion(f.Ctx, &types.QueryAlgorithmVersionRequest{Version: 2})
-	requireRegistered(t, err, types.ErrAlgorithmVersionNotFound)
-	avs, err := q.AlgorithmVersions(f.Ctx, &types.QueryAlgorithmVersionsRequest{})
+	require.Equal(t, uint32(1), av.Entry.Algorithm.Number)
+	require.Equal(t, day(t, "2026-11-14"), av.Entry.Algorithm.EffectiveDay)
+	require.True(t, av.Entry.LimitsSupported)
+	_, err = q.Algorithm(f.Ctx, &types.QueryAlgorithmRequest{Number: 2})
+	requireRegistered(t, err, types.ErrAlgorithmNotFound)
+	avs, err := q.Algorithms(f.Ctx, &types.QueryAlgorithmsRequest{})
 	require.NoError(t, err)
-	require.Len(t, avs.AlgorithmVersions, 1)
-	active, err := q.ActiveAlgorithmVersion(f.Ctx, &types.QueryActiveAlgorithmVersionRequest{Day: "2026-11-14"})
+	require.Len(t, avs.Entries, 1)
+	active, err := q.ActiveAlgorithm(f.Ctx, &types.QueryActiveAlgorithmRequest{Day: "2026-11-14"})
 	require.NoError(t, err)
-	require.Equal(t, uint32(1), active.AlgorithmVersion.Version)
-	_, err = q.ActiveAlgorithmVersion(f.Ctx, &types.QueryActiveAlgorithmVersionRequest{Day: "2026-09-30"})
-	requireRegistered(t, err, types.ErrAlgorithmVersionNotFound)
-	_, err = q.ActiveAlgorithmVersion(f.Ctx, &types.QueryActiveAlgorithmVersionRequest{Day: "nope"})
+	require.Equal(t, uint32(1), active.Entry.Algorithm.Number)
+	_, err = q.ActiveAlgorithm(f.Ctx, &types.QueryActiveAlgorithmRequest{Day: "2026-11-13"})
+	requireRegistered(t, err, types.ErrAlgorithmNotFound)
+	_, err = q.ActiveAlgorithm(f.Ctx, &types.QueryActiveAlgorithmRequest{Day: "nope"})
 	requireRegistered(t, err, types.ErrInvalidDate)
 
 	_, err = q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-13"})
@@ -167,18 +166,14 @@ func TestRecordQueries(t *testing.T) {
 
 	// Every handler that reads its request refuses a nil one.
 	for name, call := range map[string]func() error{
-		"DistributionType":       func() error { _, err := q.DistributionType(f.Ctx, nil); return err },
-		"DistributionTypes":      func() error { _, err := q.DistributionTypes(f.Ctx, nil); return err },
-		"RewardType":             func() error { _, err := q.RewardType(f.Ctx, nil); return err },
-		"RewardTypes":            func() error { _, err := q.RewardTypes(f.Ctx, nil); return err },
-		"AlgorithmVersion":       func() error { _, err := q.AlgorithmVersion(f.Ctx, nil); return err },
-		"AlgorithmVersions":      func() error { _, err := q.AlgorithmVersions(f.Ctx, nil); return err },
-		"ActiveAlgorithmVersion": func() error { _, err := q.ActiveAlgorithmVersion(f.Ctx, nil); return err },
-		"Limits":                 func() error { _, err := q.Limits(f.Ctx, nil); return err },
-		"SupportedAlgorithmVersions": func() error {
-			_, err := q.SupportedAlgorithmVersions(f.Ctx, nil)
-			return err
-		},
+		"DistributionType":         func() error { _, err := q.DistributionType(f.Ctx, nil); return err },
+		"DistributionTypes":        func() error { _, err := q.DistributionTypes(f.Ctx, nil); return err },
+		"RewardType":               func() error { _, err := q.RewardType(f.Ctx, nil); return err },
+		"RewardTypes":              func() error { _, err := q.RewardTypes(f.Ctx, nil); return err },
+		"Algorithm":                func() error { _, err := q.Algorithm(f.Ctx, nil); return err },
+		"Algorithms":               func() error { _, err := q.Algorithms(f.Ctx, nil); return err },
+		"ActiveAlgorithm":          func() error { _, err := q.ActiveAlgorithm(f.Ctx, nil); return err },
+		"Limits":                   func() error { _, err := q.Limits(f.Ctx, nil); return err },
 		"TreeFormatVersion":        func() error { _, err := q.TreeFormatVersion(f.Ctx, nil); return err },
 		"Snapshot":                 func() error { _, err := q.Snapshot(f.Ctx, nil); return err },
 		"Snapshots":                func() error { _, err := q.Snapshots(f.Ctx, nil); return err },

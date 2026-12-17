@@ -26,7 +26,8 @@ import (
 // truncates or checks precision.
 //
 // The rules may depend only on the distribution type, the date and the
-// algorithm version in effect for that date, which the module passes in
+// number of the algorithm the network's code gives for that date, which the
+// module passes in
 // (D-149), and must not read or write any other state. The module calls
 // them in a cached context it never writes back, and recovers a panic, in
 // them or in a method of a value they return, so they cannot change state
@@ -34,14 +35,14 @@ import (
 // use fails the check without halting the chain: a vote fails, and a tally
 // or a finalization waits and tries again in a later block. Code that never
 // returns or exhausts memory cannot be guarded, so the rules must be simple
-// arithmetic. A version the rules do not know should be answered with
-// ErrUnsupportedAlgorithmVersion, which the module reports apart from other
+// arithmetic. An algorithm the rules do not know should be answered with
+// ErrUnsupportedAlgorithm, which the module reports apart from other
 // failures, so operators can tell they are waiting for an upgrade.
 //
 // At genesis import, and at the first block after a node starts, the module
 // checks Decimals and reads each type's limits on its first date not yet
-// finalized; an unsupported version or no version covering that date
-// passes. Any other failure refuses only at genesis import, where every
+// finalized; an algorithm the rules do not support, or a date no
+// algorithm covers, passes. Any other failure refuses only at genesis import, where every
 // node stops together before the chain has run. At a restart it is logged
 // and the node goes on, writing no state and emitting no event, since only
 // that node runs the check and refusing would stop it alone while the chain
@@ -57,14 +58,14 @@ type LimitRules interface {
 	Decimals() uint32
 	// Allocation returns the maximum for one distribution type on one date,
 	// in base units of Decimals decimals, already truncated to the precision
-	// the network's algorithm sets for day. version is the algorithm version
-	// in effect for day.
-	Allocation(ctx context.Context, distributionType string, day uint32, version AlgorithmVersion) (math.Int, error)
+	// the network's algorithm sets for day. algorithm is the number of the
+	// algorithm the network's code gives for day.
+	Allocation(ctx context.Context, distributionType string, day uint32, algorithm uint32) (math.Int, error)
 	// RewardTypeLimits returns the optional limits on groups of reward types
 	// within the type, as shares of the allocation. None is an empty list.
 	// The module works out each group's amount as allocation x share,
 	// floored to a whole base unit (no further truncation, D-170).
-	RewardTypeLimits(ctx context.Context, distributionType string, day uint32, version AlgorithmVersion) ([]RewardTypeLimit, error)
+	RewardTypeLimits(ctx context.Context, distributionType string, day uint32, algorithm uint32) ([]RewardTypeLimit, error)
 	// ScheduledEmission returns the schedule's emission for one date, every
 	// distribution type together, in base units of Decimals decimals (D-165).
 	// Must not read state.
@@ -109,12 +110,9 @@ const (
 	MaxDistributionTypes = 32
 )
 
-// Type-definition text and list maximums. The design gives no numbers;
-// these are this plan's choice.
+// Type-definition list maximums. The design gives no numbers; these are
+// this plan's choice.
 const (
-	// MaxDescriptionBytes bounds a distribution type's or reward type's
-	// description.
-	MaxDescriptionBytes = 1024
 	// MaxAttributeFields bounds a reward type's attribute fields.
 	MaxAttributeFields = 16
 	// MaxNameBytes bounds an attribute field name, a claim rule's

@@ -99,9 +99,21 @@ message PerformanceConfig {
   uint32 max_finalizations_per_block = 1;
   // max_prune_per_block is records pruned in one block; 0 disables pruning.
   uint32 max_prune_per_block = 2;
+  // prune_claim_chunks is whether a CLOSED distribution's claim chunks are
+  // pruned (Technical reference 8.6, D-188). Off, the default, they are kept
+  // for good; the module still queues each distribution that closes with
+  // every reward and its whole total paid, so turning it on later prunes the
+  // earlier ones too. On, a queued distribution's chunks are pruned only if,
+  // read again first, it is CLOSED with leaves_claimed equal to R and
+  // amount_claimed equal to its summary's reward_total; otherwise they are
+  // kept, the date leaves the queue and is not tried again, and
+  // EventClaimChunksKept says why. A distribution that closes with less than
+  // its total paid is never queued, and the claim that closes it emits
+  // EventClaimChunksKept.
+  bool prune_claim_chunks = 3;
 }
 
-// SupplyConfig is the supply check at each claim (D-164).
+// SupplyConfig is the supply checks at each claim (D-164, D-189).
 message SupplyConfig {
   // check is whether each claim checks the reward coin's total supply, plus
   // what the claim pays, against base plus the schedule's total emission
@@ -112,6 +124,17 @@ message SupplyConfig {
   // of the reward coin the schedule's totals do not include, such as a
   // genesis supply; 0 if they include all of it. At least 0; default 0.
   string base = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // max_supply is the most of the reward coin that can ever be in supply, in
+  // base units (D-189): a claim fails with ErrMaxSupplyExceeded if the reward
+  // coin's total supply plus what it pays would pass it. It counts every coin
+  // in supply, whoever minted it. 0, the default, means no maximum. At least
+  // 0.
+  string max_supply = 3 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
     (gogoproto.nullable) = false,

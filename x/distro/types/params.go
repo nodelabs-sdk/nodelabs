@@ -3,8 +3,6 @@ package types
 import (
 	"time"
 
-	"cosmossdk.io/math"
-
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
@@ -148,44 +146,19 @@ func ValidateTrustedMembers(members []string) error {
 	return nil
 }
 
-// DefaultEmissionSettings has no supply cap and nothing emitted before.
-// base_decimals has no default: a network sets it in genesis, equal to the
-// decimals its limit rules are written in.
+// DefaultEmissionSettings are zero. base_decimals has no default: a network
+// sets it in genesis, equal to the decimals its limit rules are written in.
+// The settings once held a supply cap and an amount emitted before; the
+// maximum supply is coded configuration now, supply.max_supply (D-189).
 func DefaultEmissionSettings() EmissionSettings {
-	return EmissionSettings{BaseDecimals: 0, SupplyCap: nil, EmittedBefore: math.ZeroInt()}
+	return EmissionSettings{BaseDecimals: 0}
 }
 
-// Validate checks the emission settings on their own. The rule against
-// minted_total is checked by ValidateAgainst.
+// Validate checks the emission settings: base_decimals from 0 to
+// MaxBaseDecimals.
 func (e EmissionSettings) Validate() error {
 	if e.BaseDecimals > MaxBaseDecimals {
 		return ErrInvalidEmissionSettings.Wrapf("base_decimals %d outside 0-%d", e.BaseDecimals, MaxBaseDecimals)
-	}
-	if e.EmittedBefore.IsNil() || e.EmittedBefore.IsNegative() {
-		return ErrInvalidEmissionSettings.Wrap("emitted_before must be >= 0")
-	}
-	if e.SupplyCap != nil {
-		if e.SupplyCap.IsNil() || e.SupplyCap.IsNegative() {
-			return ErrInvalidEmissionSettings.Wrap("supply_cap must be >= 0 when set")
-		}
-	}
-	return nil
-}
-
-// ValidateAgainst checks supply_cap >= emitted_before + minted_total, so the
-// cap never sits below what has already been emitted.
-func (e EmissionSettings) ValidateAgainst(mintedTotal math.Int) error {
-	if err := e.Validate(); err != nil {
-		return err
-	}
-	if e.SupplyCap == nil {
-		return nil
-	}
-	if mintedTotal.IsNil() {
-		mintedTotal = math.ZeroInt()
-	}
-	if need := e.EmittedBefore.Add(mintedTotal); e.SupplyCap.LT(need) {
-		return ErrInvalidEmissionSettings.Wrapf("supply_cap %s is below emitted_before + minted_total = %s", e.SupplyCap, need)
 	}
 	return nil
 }

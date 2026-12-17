@@ -46,16 +46,13 @@ func distType(id string) keepertest.Type {
 }
 
 // withTypes rebuilds the fixture's keeper with the given types defined in
-// code, sets the state record each has in genesis and, when genesis has
-// none, an algorithm version covering their start days.
+// code, by the algorithms the fixture works out from them, and sets the
+// state record each has in genesis.
 func withTypes(f *keepertest.Fixture, gs *types.GenesisState, ts ...keepertest.Type) {
 	f.SetTypes(ts...)
 	gs.TypeStates = nil
 	for _, t := range ts {
 		gs.TypeStates = append(gs.TypeStates, types.DistributionTypeState{DistributionType: t.Id, StartDay: t.StartDay, LastFinalizedDay: t.StartDay - 1, VotesPrunedDay: t.StartDay - 1})
-	}
-	if len(gs.AlgorithmVersions) == 0 {
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000}}
 	}
 }
 
@@ -267,8 +264,7 @@ func TestEmissionSettingsGenesisOnly(t *testing.T) {
 	}
 	f := keepertest.NewFixture(t)
 	gs := types.DefaultGenesis()
-	capv := math.NewInt(1_000_000)
-	gs.EmissionSettings = types.EmissionSettings{BaseDecimals: 6, SupplyCap: &capv, EmittedBefore: math.NewInt(60)}
+	gs.EmissionSettings = types.EmissionSettings{BaseDecimals: 6}
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	resp, err := keeper.NewQuerier(f.Keeper).EmissionSettings(f.Ctx, &types.QueryEmissionSettingsRequest{})
 	require.NoError(t, err)
@@ -343,7 +339,7 @@ func TestAuthorityDefault(t *testing.T) {
 	registry := codectypes.NewInterfaceRegistry()
 	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
 		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil),
-		keepertest.TestConfig(), nil, nil, nil, types.OneTreeFormat(1), nil, nil, nil, nil, nil, bondKeepers())
+		keepertest.TestConfig(), nil, nil, types.OneTreeFormat(1), nil, nil, nil, nil, nil, bondKeepers())
 	require.Equal(t, gov, defaulted.GetAuthority())
 }
 
@@ -523,11 +519,10 @@ func TestDefaultGenesisIsValidAndInert(t *testing.T) {
 	require.Empty(t, exported.TypeStates)
 	require.Empty(t, exported.TrustedMembers)
 
-	// With a type defined in code, the default genesis has no algorithm
-	// version to cover it: a network sets one in its own default genesis.
+	// With a type defined in code, the default genesis imports: the
+	// algorithms that give the type its dates are in code, not in genesis.
 	g := keepertest.NewFixtureWithTypes(t, distType("network"))
-	err = g.Keeper.InitGenesis(g.Ctx, types.DefaultGenesis())
-	require.ErrorIs(t, err, types.ErrAlgorithmVersionNotFound)
+	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, types.DefaultGenesis()))
 }
 
 func TestGenesisValidation(t *testing.T) {
@@ -539,15 +534,13 @@ func TestGenesisValidation(t *testing.T) {
 	}
 	require.NoError(t, base().Validate())
 
-	// base_decimals has a range; a version has no precision to compare with
-	// it (D-170).
+	// base_decimals has a range; an algorithm has no precision to compare
+	// with it (D-170).
 	gs := base()
 	gs.EmissionSettings.BaseDecimals = types.MaxBaseDecimals + 1
 	require.ErrorIs(t, gs.Validate(), types.ErrInvalidEmissionSettings)
 
-	version := types.AlgorithmVersion{Version: 1, EffectiveDay: 20500}
 	gs = base()
-	gs.AlgorithmVersions = []types.AlgorithmVersion{version}
 	require.NoError(t, gs.Validate())
 	gs.EmissionSettings.BaseDecimals = 0
 	require.NoError(t, gs.Validate(), "base_decimals left at its default")
@@ -561,12 +554,11 @@ func TestGenesisLimitRulesCoverage(t *testing.T) {
 	gs := func() *types.GenesisState {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000}}
 		return gs
 	}
-	trust := types.RewardType{Id: "network.node.trust"}
+	trust := types.AlgorithmRewardType{Id: "network.node.trust"}
 	network := distType("network")
-	network.RewardTypes = []types.RewardType{trust}
+	network.RewardTypes = []types.AlgorithmRewardType{trust}
 
 	f := keepertest.NewFixtureWithTypes(t, network, distType("staking"))
 	f.Rules.Uncovered["staking"] = true
@@ -673,20 +665,19 @@ func TestGenesisLifecycleErrorIsStable(t *testing.T) {
 func TestMessageAddressesUseOneError(t *testing.T) {
 	good := sample.AccAddress()
 	for name, msg := range map[string]interface{ ValidateBasic() error }{
-		"update params authority":    &types.MsgUpdateParams{Authority: "nope", Params: validParams()},
-		"set owner authority":        &types.MsgSetOwner{Authority: "nope", Owner: good},
-		"set owner owner":            &types.MsgSetOwner{Authority: good, Owner: "nope"},
-		"transfer owner":             &types.MsgTransferOwnership{Owner: "nope", NewOwner: good},
-		"transfer new owner":         &types.MsgTransferOwnership{Owner: good, NewOwner: "nope"},
-		"grant owner":                &types.MsgGrantAccess{Owner: "nope", Grantee: good},
-		"grant grantee":              &types.MsgGrantAccess{Owner: good, Grantee: "nope"},
-		"revoke owner":               &types.MsgRevokeAccess{Owner: "nope", Grantee: good},
-		"revoke grantee":             &types.MsgRevokeAccess{Owner: good, Grantee: "nope"},
-		"add trusted signer":         &types.MsgAddTrustedMembers{Signer: "nope", Members: []string{good}},
-		"add trusted member":         &types.MsgAddTrustedMembers{Signer: good, Members: []string{"nope"}},
-		"remove trusted signer":      &types.MsgRemoveTrustedMembers{Signer: "nope", Members: []string{good}},
-		"remove trusted member":      &types.MsgRemoveTrustedMembers{Signer: good, Members: []string{"nope"}},
-		"register version authority": &types.MsgRegisterAlgorithmVersion{Authority: "nope"},
+		"update params authority": &types.MsgUpdateParams{Authority: "nope", Params: validParams()},
+		"set owner authority":     &types.MsgSetOwner{Authority: "nope", Owner: good},
+		"set owner owner":         &types.MsgSetOwner{Authority: good, Owner: "nope"},
+		"transfer owner":          &types.MsgTransferOwnership{Owner: "nope", NewOwner: good},
+		"transfer new owner":      &types.MsgTransferOwnership{Owner: good, NewOwner: "nope"},
+		"grant owner":             &types.MsgGrantAccess{Owner: "nope", Grantee: good},
+		"grant grantee":           &types.MsgGrantAccess{Owner: good, Grantee: "nope"},
+		"revoke owner":            &types.MsgRevokeAccess{Owner: "nope", Grantee: good},
+		"revoke grantee":          &types.MsgRevokeAccess{Owner: good, Grantee: "nope"},
+		"add trusted signer":      &types.MsgAddTrustedMembers{Signer: "nope", Members: []string{good}},
+		"add trusted member":      &types.MsgAddTrustedMembers{Signer: good, Members: []string{"nope"}},
+		"remove trusted signer":   &types.MsgRemoveTrustedMembers{Signer: "nope", Members: []string{good}},
+		"remove trusted member":   &types.MsgRemoveTrustedMembers{Signer: good, Members: []string{"nope"}},
 	} {
 		requireRegistered(t, msg.ValidateBasic(), types.ErrInvalidAddress)
 		_ = name

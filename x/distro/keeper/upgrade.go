@@ -178,7 +178,7 @@ func (k Keeper) CorrectSnapshot(ctx context.Context, s types.Snapshot) error {
 		}
 		if d.Status != types.StatusWaiting && d.Status != types.StatusStale {
 			return types.ErrInvalidSnapshotCorrection.Wrapf("%s %s is %s: only a date whose every distribution is WAITING or STALE can have its snapshot corrected",
-				t.Id, date, d.Status)
+				t.Id, date, d.Status.ShortName())
 		}
 	}
 	if err := k.Snapshots.Set(ctx, s.Day, types.Snapshot{Day: s.Day, Height: s.Height}); err != nil {

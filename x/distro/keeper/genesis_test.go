@@ -199,7 +199,7 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		"distribution APPROVED without its approval": {func(gs *types.GenesisState) { gs.Distributions[0].Status = types.StatusApproved },
 			"approved_height 0 is less than 1"},
 		"distribution STALE": {func(gs *types.GenesisState) { gs.Distributions[0].Status = types.StatusStale },
-			"DISTRIBUTION_STATUS_VOTING after a STALE date"},
+			"VOTING after a STALE date"},
 		"WAITING with next_tally_time": {func(gs *types.GenesisState) {
 			d := &gs.Distributions[0]
 			d.Status, d.Round = types.StatusWaiting, 0
@@ -222,7 +222,7 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		"round record with reset fields": {func(gs *types.GenesisState) { gs.DistributionRounds[0].ResetHeight = 1 },
 			"its current round's record carries reset fields"},
 		"VOTING round record with approval fields": {func(gs *types.GenesisState) { gs.DistributionRounds[0].ApprovedHeight = 1 },
-			"its round record carries approval fields, but it is DISTRIBUTION_STATUS_VOTING"},
+			"its round record carries approval fields, but it is VOTING"},
 		"round record listed twice": {func(gs *types.GenesisState) {
 			gs.DistributionRounds = append(gs.DistributionRounds, gs.DistributionRounds[0])
 		}, "round record network 2026-11-14 round 1 listed twice"},
@@ -235,7 +235,7 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		"summary reward_count":        {func(gs *types.GenesisState) { gs.Distributions[0].Summary.RewardCount = 1 }, "carries summary fields"},
 		"summary summary_leaf_count":  {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SummaryLeafCount = 1 }, "carries summary fields"},
 		"summary reward_total":        {func(gs *types.GenesisState) { gs.Distributions[0].Summary.RewardTotal = math.OneInt() }, "carries summary fields"},
-		"summary algorithm_version":   {func(gs *types.GenesisState) { gs.Distributions[0].Summary.AlgorithmVersion = 1 }, "carries summary fields"},
+		"summary algorithm":           {func(gs *types.GenesisState) { gs.Distributions[0].Summary.Algorithm = 1 }, "carries summary fields"},
 		"summary snapshot_height":     {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SnapshotHeight = 1 }, "carries summary fields"},
 		"summary tree_format_version": {func(gs *types.GenesisState) { gs.Distributions[0].Summary.TreeFormatVersion = 1 }, "carries summary fields"},
 		"summary reward_type_totals": {func(gs *types.GenesisState) {
@@ -266,9 +266,6 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 			`distribution type "network" starts on 2026-11-14 in code, but its first distribution is for 2026-11-15`},
 		"type short of the newest snapshot": {func(gs *types.GenesisState) { without(gs, "network", "2026-11-15") },
 			`distribution type "network" has 1 distributions`},
-
-		"type start day not covered by a version": {func(gs *types.GenesisState) { gs.AlgorithmVersions[0].EffectiveDay = day(t, "2026-11-15") },
-			`no algorithm version covers distribution type "network"`},
 	} {
 		gs := exportedAfterTwoDays(t)
 		c.mutate(gs)
@@ -390,7 +387,6 @@ func TestInitGenesisStartDayAgainstBlockTime(t *testing.T) {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
 		gs.EmissionSettings.BaseDecimals = 18
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01")}}
 		dt := tscType(t, "network")
 		dt.StartDay = day(t, start)
 		f.SetTypes(dt)

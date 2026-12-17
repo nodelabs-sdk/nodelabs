@@ -11,37 +11,35 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// Wallet holds (Technical reference 7.8; D-78). A held wallet's claims fail
-// in every distribution of every type until it is released. No distribution
+// Wallet holds (Technical reference 7.7; D-78). A held wallet's rewards are
+// ineligible (claim.wallet_hold) in every distribution of every type until
+// it is released. No distribution
 // changes: a date with a leaf for a held wallet stays FINALIZED, since it
 // closes only when every leaf is paid. The actions are unscoped. Neither
 // message is fee-exempt.
 
 // HoldWallets puts each wallet on hold, recording the reason, the signer,
 // the block and its time. It checks, in order and before any write: the
-// message's fields (ValidateBasic), 1 to limits.max_wallets_per_hold_msg
-// wallets (ErrTooManyWallets), the reason against limits.max_reason_bytes,
-// that the signer holds wallet.hold, and then that no wallet is on hold
-// already or listed twice (ErrWalletOnHold). Then it writes every hold and
-// emits one wallet_held per wallet, in message order.
+// message's fields (ValidateBasic: at least one wallet, ErrNoWallets; each a
+// valid address, ErrInvalidAddress; none listed twice, ErrDuplicateWallet),
+// at most limits.max_wallets_per_hold_msg wallets (ErrTooManyWallets), the
+// reason against limits.max_reason_bytes, that the signer holds
+// wallet.hold, and then that no wallet is on hold already
+// (ErrWalletAlreadyOnHold). If any check fails no wallet changes. Then it
+// writes every hold and emits one wallet_held per wallet, in message order.
 func (ms msgServer) HoldWallets(ctx context.Context, msg *types.MsgHoldWallets) (*types.MsgHoldWalletsResponse, error) {
 	k := ms.k
 	wallets, err := k.walletsMsg(ctx, msg.Signer, types.ActionWalletHold, msg.Wallets, msg.Reason)
 	if err != nil {
 		return nil, err
 	}
-	seen := make(map[string]int, len(wallets))
 	for i, w := range wallets {
-		if j, dup := seen[string(w)]; dup {
-			return nil, types.ErrWalletOnHold.Wrapf("wallets %d and %d are both %s: it is held once", j, i, msg.Wallets[i])
-		}
-		seen[string(w)] = i
 		held, err := k.WalletHolds.Has(ctx, w)
 		if err != nil {
 			return nil, err
 		}
 		if held {
-			return nil, types.ErrWalletOnHold.Wrapf("wallet %d, %s, is on hold already", i, msg.Wallets[i])
+			return nil, types.ErrWalletAlreadyOnHold.Wrapf("wallet %d, %s, is on hold already", i, msg.Wallets[i])
 		}
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
@@ -60,8 +58,8 @@ func (ms msgServer) HoldWallets(ctx context.Context, msg *types.MsgHoldWallets) 
 
 // ReleaseWallets releases each wallet's hold, deleting it: the wallet's
 // claims pay again. It makes HoldWallets' checks, with wallet.release, and
-// then that every wallet is on hold and none is listed twice
-// (ErrWalletHoldNotFound). Then it deletes every hold and emits one
+// then that every wallet is on hold (ErrWalletHoldNotFound). If any check
+// fails no wallet changes. Then it deletes every hold and emits one
 // wallet_released per wallet, in message order, with the release's reason.
 func (ms msgServer) ReleaseWallets(ctx context.Context, msg *types.MsgReleaseWallets) (*types.MsgReleaseWalletsResponse, error) {
 	k := ms.k
@@ -69,12 +67,7 @@ func (ms msgServer) ReleaseWallets(ctx context.Context, msg *types.MsgReleaseWal
 	if err != nil {
 		return nil, err
 	}
-	seen := make(map[string]int, len(wallets))
 	for i, w := range wallets {
-		if j, dup := seen[string(w)]; dup {
-			return nil, types.ErrWalletHoldNotFound.Wrapf("wallets %d and %d are both %s: it is released once", j, i, msg.Wallets[i])
-		}
-		seen[string(w)] = i
 		held, err := k.WalletHolds.Has(ctx, w)
 		if err != nil {
 			return nil, err

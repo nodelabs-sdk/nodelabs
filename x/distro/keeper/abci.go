@@ -60,7 +60,7 @@ import (
 // and tries again after approval.tally_interval, and finalization waits and
 // checks again in later blocks. Only genesis import refuses rules that fail
 // on a type's first date not yet finalized for a reason other than an
-// unsupported version; at a restart the start-up checks log such a failure
+// unsupported algorithm; at a restart the start-up checks log such a failure
 // and go on (checkLimitRules).
 func (k Keeper) BeginBlock(ctx context.Context) error {
 	if !k.startup.checked {
@@ -392,7 +392,10 @@ var errHeldBack = errors.New("held back")
 //     finalized date, read from the store; the type's first date in code
 //     has none;
 //  5. the checks at finalization (finalizationFaults): its round record is
-//     usable, its subtree roots join to the round's approved root, and its
+//     usable, its subtree roots join to the round's approved root, its
+//     summary names the algorithm the network's code defines and gives for
+//     the date (D-194; else algorithm_mismatch, a defensive check, since a
+//     node does not start with such a date), and its
 //     total and each reward-type group are within the limits read from the
 //     network's code now (readLimits, D-148). A date that fails one, or
 //     whose limits cannot be read (D-150), is not finalized and holds back
@@ -455,7 +458,8 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 	if limErr != nil && !isLimitErr {
 		return false, limErr
 	}
-	reasons := finalizationFaults(*d, round, roundFault, lim, limFault)
+	algorithmOK := k.defs.CheckAlgorithmFor(d.Summary.Algorithm, d.Day) == nil
+	reasons := finalizationFaults(*d, round, roundFault, algorithmOK, lim, limFault)
 	sched, err := k.scheduleFaults(ctx, *d, lim, limFault)
 	if err != nil {
 		return false, err
@@ -525,8 +529,10 @@ func (k Keeper) finalizedTotalAfter(ctx context.Context, d types.Distribution) (
 // finalizationFaults returns the checks at finalization an APPROVED date
 // fails, in the order the event lists them: its round record cannot be used
 // (roundFault, from roundRecord), its subtree roots do not join to the
-// round's approved root, its total or a reward-type group's is over the
-// limits read now (lim), or those limits cannot be read (limFault, D-150).
+// round's approved root, its summary names an algorithm other than the one
+// the network's code defines and gives for the date (algorithmOK false,
+// D-194), its total or a reward-type group's is over the limits read now
+// (lim), or those limits cannot be read (limFault, D-150).
 // Approval and voting never write the first two; the checks are there so a
 // faulty record is never paid. The limits are code a software upgrade can
 // change, so the last two can hold a date that was within its limits when
@@ -547,12 +553,17 @@ func (k Keeper) finalizedTotalAfter(ctx context.Context, d types.Distribution) (
 // EventFinalizationBlocked is emitted once, in the first block in which the
 // date is due and fails, with that block's reasons; finalization_blocked
 // then keeps it silent, and it is not emitted again if the reasons change.
-func finalizationFaults(d types.Distribution, round types.DistributionRound, roundFault string, lim types.Limits, limFault *types.LimitError) []string {
+func finalizationFaults(d types.Distribution, round types.DistributionRound, roundFault string, algorithmOK bool,
+	lim types.Limits, limFault *types.LimitError,
+) []string {
 	var reasons []string
 	if roundFault != "" {
 		reasons = append(reasons, types.BlockedRoundRecord)
 	} else if !types.JoinsTo(d.SummaryRoot, d.RewardsRoot, round.ApprovedRoot) {
 		reasons = append(reasons, types.BlockedApprovedRootMismatch)
+	}
+	if !algorithmOK {
+		reasons = append(reasons, types.BlockedAlgorithmMismatch)
 	}
 	switch {
 	case limFault != nil:

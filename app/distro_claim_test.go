@@ -167,19 +167,20 @@ func TestDistroClaims(t *testing.T) {
 	t.Logf("gas used: claim of 1 item %d, of 50 items %d", one.GasUsed, fifty.GasUsed)
 
 	// Two transactions for one leaf in one block: the second, sent with
-	// skip_already_paid, succeeds and pays and mints nothing (D-181).
+	// claim.already_paid in skip, succeeds and pays and mints nothing
+	// (D-181).
 	s2 := supply()
 	skipping := tr.claim(other.addr, 60)
-	skipping.SkipAlreadyPaid = true
+	skipping.Skip = []string{distrotypes.ReasonAlreadyPaid}
 	results := f.nextBlock(t,
 		f.signTx(t, claimer, paidGas, f.paidFee(paidGas), tr.claim(claimer.addr, 60)),
 		f.signTx(t, other, paidGas, f.paidFee(paidGas), skipping))
 	check(txResult{results[0].Code, results[0].Log}, 60)
 	require.Zero(t, results[1].Code, results[1].Log)
 	require.Equal(t, s2.Add(tr.amounts[60]), supply())
-	// Without the flag the same claim fails, naming the reward.
+	// Without it the same claim fails, naming the reward.
 	res = f.paid(t, other, tr.claim(other.addr, 60))
-	requireCode(t, distrotypes.ErrRewardsAlreadyPaid, res.Code, res.Codespace, res.Log)
+	requireCode(t, distrotypes.ErrClaimAlreadyPaid, res.Code, res.Codespace, res.Log)
 	require.Contains(t, res.Log, "network 2026-01-05 index 60")
 	require.Equal(t, s2.Add(tr.amounts[60]), supply())
 
@@ -202,12 +203,16 @@ func TestDistroClaims(t *testing.T) {
 	require.Equal(t, tr.total(), minted())
 	require.Equal(t, s0.Add(tr.total()), supply())
 	res = f.paid(t, claimer, tr.claim(claimer.addr, 0))
-	requireCode(t, distrotypes.ErrRewardsAlreadyPaid, res.Code, res.Codespace, res.Log)
-	// The next block prunes the date's chunks.
+	requireCode(t, distrotypes.ErrClaimAlreadyPaid, res.Code, res.Codespace, res.Log)
+	// This app keeps claim chunks (performance.prune_claim_chunks off,
+	// D-188): the next block leaves the date queued and its chunks kept.
 	f.nextBlock(t)
 	has, err := f.app.DistroKeeper.ClosedDaysToPrune.Has(f.queryCtx(), collections.Join("network", dayOf(t, voteDate)))
 	require.NoError(t, err)
-	require.False(t, has)
+	require.True(t, has)
+	kept, err := f.app.DistroKeeper.ClaimChunks.Has(f.queryCtx(), collections.Join3("network", dayOf(t, voteDate), uint64(0)))
+	require.NoError(t, err)
+	require.True(t, kept)
 	require.NoError(t, f.app.DistroKeeper.CheckInvariants(f.queryCtx()))
 }
 

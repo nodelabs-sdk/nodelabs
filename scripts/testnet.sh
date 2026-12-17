@@ -21,8 +21,11 @@
 #                 Optional YYYY-MM-DD, the first date of the distro types.
 #                 It is code (app.DistroStartDate), compiled into the binary
 #                 by `make install DISTRO_START_DATE=...`, so it must be the
-#                 binary's date: the script reads that from the genesis
-#                 `init` writes, and refuses any other.
+#                 binary's date: the script reads that from the binary's
+#                 build settings (`go version -m`, the linker flag), or,
+#                 when it was built without the flag, from
+#                 app/distro_types.go in this repository, and refuses any
+#                 other.
 #
 #                 `make sh-testnet` reads the time once, builds and installs
 #                 the binary with its UTC date and passes both here, so the
@@ -273,19 +276,30 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
     { "grantee": "'"$LICENSES_OWNER"'", "action": "nodetype.create", "scope": "" }
   ]' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
-  # Distro V2. The distribution types (network and staking, with their
-  # reward types), their start date and the reward denom are code in the
-  # binary (app/distro_types.go). `init` wrote the app's distro genesis:
-  # base_decimals 18, the decimals the limit rules (app/distro_limits.go)
-  # are written in, and algorithm version 1 in effect from the binary's
-  # start date, which is read from it here. This sets the owner and the
-  # challenge bond (unset by default) and checks the genesis time against
-  # the start date. Each type gets a distribution for every UTC day from the
-  # start date on, created in the first block after the day ends and opened
-  # for voting in the same block.
-  BINARY_START_DATE=$(jq -r '.app_state.distro.algorithm_versions[0].effective_day // empty | tonumber * 86400 | todate | .[0:10]' "$GENESIS")
+  # Distro V2. The algorithms (algorithm 1 lists network and staking, with
+  # their reward types, and takes effect on the start date, the types' first
+  # date) and the reward denom are code in the binary (app/distro_types.go).
+  # `init` wrote the app's distro genesis: base_decimals 18, the decimals
+  # the limit rules (app/distro_limits.go) are written in. The binary's
+  # start date is read from its build settings: the linker flag `make
+  # install DISTRO_START_DATE=...` sets, or, with none, the default in
+  # app/distro_types.go. This sets the owner and the challenge bond (unset
+  # by default) and checks the genesis time against the start date. Each
+  # type gets a distribution for every UTC day from the start date on,
+  # created in the first block after the day ends and opened for voting in
+  # the same block.
+  REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  BINARY_PATH="$(command -v "$BINARY")"
+  if ! command -v go >/dev/null 2>&1 || ! BUILD_INFO=$(go version -m "$BINARY_PATH" 2>/dev/null); then
+    echo >&2 "Cannot read the build settings of $BINARY ($BINARY_PATH) with \`go version -m\`, so its distro start date is unknown: install Go and build it from this repository (make install)."
+    exit 1
+  fi
+  BINARY_START_DATE=$(printf '%s\n' "$BUILD_INFO" | grep -o 'app\.DistroStartDate=[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}' | head -n 1 | cut -d= -f2)
   if [ -z "$BINARY_START_DATE" ]; then
-    echo >&2 "The genesis $BINARY init wrote has no distro algorithm version, so its distro start date is unknown: build it from this repository (make install)."
+    BINARY_START_DATE=$(grep -o '^var DistroStartDate = "[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}"' "$REPO_DIR/app/distro_types.go" | grep -o '[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}')
+  fi
+  if [ -z "$BINARY_START_DATE" ]; then
+    echo >&2 "The distro start date of $BINARY ($BINARY_PATH) is unknown: build it from this repository (make install)."
     exit 1
   fi
   if [ -n "$DISTRO_START_DATE" ] && [ "$DISTRO_START_DATE" != "$BINARY_START_DATE" ]; then

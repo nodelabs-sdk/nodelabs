@@ -121,7 +121,7 @@ func TestReplaceEarlierModuleBackfillsPastFirstDate(t *testing.T) {
 			l, err := q.Limits(lc.Ctx, &types.QueryLimitsRequest{DistributionType: typ, Day: date})
 			require.NoError(t, err, typ+" "+date)
 			require.True(t, l.Allocation.IsPositive(), typ+" "+date)
-			require.Equal(t, uint32(1), l.AlgorithmVersion)
+			require.Equal(t, uint32(1), l.Algorithm)
 		}
 		_, err := lc.Keeper.Distributions.Get(lc.Ctx, collections.Join(typ, day(t, backfillU)))
 		require.ErrorIs(t, err, collections.ErrNotFound, "nothing for the upgrade day")

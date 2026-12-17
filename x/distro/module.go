@@ -96,8 +96,7 @@ func (am *AppModule) WithConsensusVersionOffset(offset ConsensusVersionOffset) *
 func (AppModuleBasic) Name() string { return types.ModuleName }
 
 // DefaultGenesis returns the default genesis. A network whose code defines
-// types sets its emission settings and an algorithm version in its own
-// default genesis.
+// algorithms sets its emission settings in its own default genesis.
 func (AppModuleBasic) DefaultGenesis(cdc codec.JSONCodec) json.RawMessage {
 	return cdc.MustMarshalJSON(types.DefaultGenesis())
 }

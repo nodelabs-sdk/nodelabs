@@ -19,7 +19,7 @@ import (
 )
 
 // A reward already paid stops the message unless it asks to skip such
-// rewards (D-162, D-180). With skip_already_paid a message mixing a paid and
+// rewards (D-162, D-180). With claim.already_paid in skip a message mixing a paid and
 // an unpaid item pays the unpaid one, reports both in message order, and
 // emits one event; a resend of a message whose every item is paid succeeds,
 // pays nothing, mints nothing and writes nothing.
@@ -31,11 +31,11 @@ func TestClaimSkipsClaimedItems(t *testing.T) {
 
 	ctx := rc.tx(t, "2026-11-25T01:00:00Z")
 	_, err = rc.ms.Claim(ctx, claimOf(sample.AccAddress(), rc.tr15.item(11), rc.tr15.item(10)))
-	require.ErrorIs(t, err, types.ErrRewardsAlreadyPaid, "without skip_already_paid")
-	require.ErrorContains(t, err, "1 of the message's rewards already paid: network 2026-11-15 index 11")
+	require.ErrorIs(t, err, types.ErrClaimAlreadyPaid, "without claim.already_paid in skip")
+	require.ErrorContains(t, err, "1 of 2 rewards can't be paid: network 2026-11-15 index 11 (claim.already_paid)")
 	res, err := rc.ms.Claim(ctx, skipPaid(claimOf(sample.AccAddress(), rc.tr15.item(11), rc.tr15.item(10))))
 	require.NoError(t, err)
-	require.Equal(t, []string{"2026-11-15/11:ALREADY_PAID", "2026-11-15/10:PAID"}, outcomes(res))
+	require.Equal(t, []string{"2026-11-15/11:ALREADY_PAID claim.already_paid", "2026-11-15/10:PAID"}, outcomes(res))
 	require.Equal(t, math.NewInt(1010), res.Results[1].Amount)
 	require.Equal(t, sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(1010)), res.AmountPaid)
 	require.Len(t, eventsOf(ctx, types.EventTypeRewardClaimed), 1, "no event for the skipped item")
@@ -56,7 +56,7 @@ func TestClaimSkipsClaimedItems(t *testing.T) {
 		res, err = rc.ms.Claim(ctx, skipPaid(claimOf(sample.AccAddress(), rc.tr15.item(11), rc.tr15.item(10))))
 	})
 	require.NoError(t, err)
-	require.Equal(t, []string{"2026-11-15/11:ALREADY_PAID", "2026-11-15/10:ALREADY_PAID"}, outcomes(res))
+	require.Equal(t, []string{"2026-11-15/11:ALREADY_PAID claim.already_paid", "2026-11-15/10:ALREADY_PAID claim.already_paid"}, outcomes(res))
 	require.True(t, res.AmountPaid.Amount.IsZero())
 	require.Equal(t, rc.Config.RewardDenom, res.AmountPaid.Denom)
 	require.Empty(t, writes, "no chunk, distribution or total is written")
@@ -99,7 +99,9 @@ func TestTotalsQuery(t *testing.T) {
 
 	// With supply.check on, the supply and its limit; with the schedule
 	// unreadable, the error and no amounts.
-	rc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Check: true, Base: math.NewInt(5)} })
+	rc.setConfig(func(c *types.Config) {
+		c.Supply = types.SupplyConfig{Check: true, Base: math.NewInt(5), MaxSupply: math.ZeroInt()}
+	})
 	q = queryServer(rc.Fixture)
 	res, err = q.Totals(rc.Ctx, &types.QueryTotalsRequest{})
 	require.NoError(t, err)
@@ -120,7 +122,9 @@ func TestTotalsQuery(t *testing.T) {
 	// supply.base plus the schedule's total past 2^256 - 1 leaves the
 	// limit unset rather than panicking: no supply can pass it.
 	maxAmount := math.NewIntFromBigInt(new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1)))
-	rc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Check: true, Base: maxAmount} })
+	rc.setConfig(func(c *types.Config) {
+		c.Supply = types.SupplyConfig{Check: true, Base: maxAmount, MaxSupply: math.ZeroInt()}
+	})
 	q = queryServer(rc.Fixture)
 	res, err = q.Totals(rc.Ctx, &types.QueryTotalsRequest{})
 	require.NoError(t, err)
@@ -193,7 +197,7 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			return func() { lc.Rules.BeforeSchedule = nil }
 		}, types.BlockedScheduleUnavailable, false, nil},
 		"another type's limits unreadable": {func(lc *liveChain) func() {
-			lc.Rules.Before = func(_ context.Context, id string, _ uint32, _ types.AlgorithmVersion) error {
+			lc.Rules.Before = func(_ context.Context, id string, _ uint32, _ uint32) error {
 				if id == "staking" {
 					return errors.New("no staking limits")
 				}
@@ -246,7 +250,7 @@ type allocationRules struct {
 	allocation math.Int
 }
 
-func (r *allocationRules) Allocation(context.Context, string, uint32, types.AlgorithmVersion) (math.Int, error) {
+func (r *allocationRules) Allocation(context.Context, string, uint32, uint32) (math.Int, error) {
 	return r.allocation, nil
 }
 

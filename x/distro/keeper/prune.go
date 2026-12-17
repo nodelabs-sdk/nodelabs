@@ -2,8 +2,11 @@ package keeper
 
 import (
 	"context"
+	"errors"
 
 	"cosmossdk.io/collections"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -139,23 +142,43 @@ func (k Keeper) prune(ctx context.Context, states []types.DistributionTypeState)
 }
 
 // pruneClaimChunks deletes claim chunks of CLOSED dates (Technical reference
-// 8.6), at most budget in the block, in type order and, within a type, in
-// the prune queue's order (date), then chunk order. A date's queue entry is
-// removed, and its type's closed_days_to_prune lowered, once the date has no
-// chunk left; the type's state is written once if that happened. A type
-// whose closed_days_to_prune is 0 is skipped without a read, so a block with
-// nothing to prune reads and writes nothing more than the walk's states.
+// 8.6, D-188), only while performance.prune_claim_chunks is on: off, the
+// default, it does nothing and the chunks are kept for good. The prune
+// queue is kept either way (Claim queues a date when it closes with its
+// whole total paid), so turning the setting on later prunes the dates
+// queued before, in the same bounded batches. The setting is coded
+// configuration, the same on every node at a given height, so every node
+// prunes the same chunks in the same block.
+//
+// It deletes at most budget chunks in the block, in type order and, within
+// a type, in the queue's order (date), then chunk order. Before it deletes
+// any chunk of a date, in each block that reaches the date, it reads the
+// distribution again (types.ClaimChunksPrunable): the date's chunks are pruned only if
+// it is CLOSED, leaves_claimed is R and amount_claimed is its summary's
+// reward_total. Otherwise its chunks are kept, the date leaves the queue so
+// it is not tried again, and EventClaimChunksKept says why. A date's queue
+// entry is removed, and its type's closed_days_to_prune lowered, once the
+// date has no chunk left or is kept; the type's state is written once if
+// that happened. A type whose closed_days_to_prune is 0 is skipped without
+// a read, so a block with nothing to prune reads and writes nothing more
+// than the walk's states. The distribution read is not counted against the
+// budget, which counts deletions; at most budget dates of a type are read
+// in one block.
 //
 // Why nothing reads a pruned chunk: only a CLOSED date is queued, and a
 // CLOSED date never changes status again (Technical reference 6.2: it is
 // never stale, so never reset). A claim on it reports every item already
-// paid without reading a chunk; a reset needs STALE;
-// ClaimStatus answers every index of a CLOSED date as claimed without
-// reading chunks; genesis exports the chunks left and accepts any subset
-// of a CLOSED date's chunks, each fully set below R; and the invariants
-// check a CLOSED date's chunks the same way. FINALIZED dates' chunks are
-// never queued: they are the double-claim guard.
+// paid without reading a chunk; a reset needs STALE; ClaimStatus answers
+// every index of a CLOSED date as claimed without reading chunks; genesis
+// exports the chunks left and accepts any subset of a CLOSED date's
+// chunks, each fully set below R; and the invariants check a CLOSED date's
+// chunks the same way. FINALIZED dates' chunks are never queued: they are
+// the double-claim guard.
 func (k Keeper) pruneClaimChunks(ctx context.Context, states []types.DistributionTypeState, budget int) error {
+	if !k.config.Performance.PruneClaimChunks {
+		return nil
+	}
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	for i := range states {
 		s := &states[i]
 		if budget == 0 {
@@ -175,10 +198,28 @@ func (k Keeper) pruneClaimChunks(ctx context.Context, states []types.Distributio
 		}
 		changed := false
 		for _, day := range days {
+			d, err := k.Distributions.Get(ctx, collections.Join(s.DistributionType, day))
+			switch {
+			case errors.Is(err, collections.ErrNotFound):
+				// Nothing to check against: keep the chunks, as for a
+				// failed check, with what the key gives.
+				d = types.Distribution{DistributionType: s.DistributionType, Day: day}
+			case err != nil:
+				return err
+			}
+			if err != nil || !types.ClaimChunksPrunable(d) {
+				emitClaimChunksKept(sdkCtx, d)
+				if err := k.ClosedDaysToPrune.Remove(ctx, collections.Join(s.DistributionType, day)); err != nil {
+					return err
+				}
+				s.ClosedDaysToPrune--
+				changed = true
+				continue
+			}
 			var keys []collections.Triple[string, uint32, uint64]
 			more := false
 			rng := collections.NewSuperPrefixedTripleRange[string, uint32, uint64](s.DistributionType, day)
-			err := k.ClaimChunks.Walk(ctx, rng, func(key collections.Triple[string, uint32, uint64], _ types.ClaimChunk) (bool, error) {
+			err = k.ClaimChunks.Walk(ctx, rng, func(key collections.Triple[string, uint32, uint64], _ types.ClaimChunk) (bool, error) {
 				if len(keys) == budget {
 					more = true
 					return true, nil

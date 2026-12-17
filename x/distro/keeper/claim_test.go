@@ -105,6 +105,8 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 		{recipient: alice, rewardType: "network.node.lite", amount: tokens(t, "2")},
 	}
 	lc := newLiveChainWith(t, "2026-11-14", 1, lifecycleTypes(t, "2026-11-14"))
+	// This network prunes closed dates' claim chunks (D-188).
+	lc.setConfig(func(c *types.Config) { c.Performance.PruneClaimChunks = true })
 	tr := newRewardTree(t, lc.Keeper.TypeDefinitions(), "network", "2026-11-14", specs)
 	lc.trees["2026-11-14"] = tr
 	lc.run(t, at(t, "2026-11-15T00:00:02Z"), at(t, "2026-11-21T00:00:00Z"), time.Hour, nil)
@@ -178,7 +180,7 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 
 	// On a CLOSED date every reward is already paid (D-180).
 	_, err = lc.claim(t, "2026-11-22T09:31:00Z", tr.claim(bob, 4))
-	require.ErrorIs(t, err, types.ErrRewardsAlreadyPaid)
+	require.ErrorIs(t, err, types.ErrClaimAlreadyPaid)
 
 	// The next block prunes the chunks; the date still answers as claimed.
 	lc.noVotes = true
@@ -191,13 +193,13 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	require.False(t, has)
 	require.Equal(t, []bool{true, true, true, true, true}, claimStatus(t, lc, "2026-11-14", 0, 1, 2, 3, 4))
 	_, err = lc.claim(t, "2026-11-22T10:01:00Z", tr.claim(bob, 4))
-	require.ErrorIs(t, err, types.ErrRewardsAlreadyPaid)
-	// With skip_already_paid it succeeds, reading no chunk: they are pruned.
+	require.ErrorIs(t, err, types.ErrClaimAlreadyPaid)
+	// With claim.already_paid in skip it succeeds, reading no chunk: they are pruned.
 	raw := rawReads(t, lc.Fixture, func() {
 		res, err = lc.claim(t, "2026-11-22T10:01:00Z", skipPaid(tr.claim(bob, 4)))
 	})
 	require.NoError(t, err)
-	require.Equal(t, []string{"2026-11-14/4:ALREADY_PAID"}, outcomes(res))
+	require.Equal(t, []string{"2026-11-14/4:ALREADY_PAID claim.already_paid"}, outcomes(res))
 	require.Zero(t, raw[types.ClaimChunksPrefix[0]])
 	lc.roundTrip(t)
 	// An idle block writes nothing.

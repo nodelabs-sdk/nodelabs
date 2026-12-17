@@ -100,7 +100,7 @@ func TestDistroWalletHold(t *testing.T) {
 	// The claim of its leaf is refused, and nothing is paid or minted.
 	s := supply()
 	res = f.paid(t, claimer, tr.claim(claimer.addr, 0))
-	requireCode(t, distrotypes.ErrRewardsIneligible, res.Code, res.Codespace, res.Log)
+	requireCode(t, distrotypes.ErrClaimIneligible, res.Code, res.Codespace, res.Log)
 	require.Contains(t, res.Log, distrotypes.ReasonWalletHold)
 	require.True(t, bal(held).IsZero())
 	require.Zero(t, f.distribution(t, "network", voteDate).LeavesClaimed)

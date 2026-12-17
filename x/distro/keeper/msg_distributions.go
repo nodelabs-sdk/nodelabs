@@ -252,10 +252,10 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 		return nil, err
 	}
 	if types.IsFinalized(d) {
-		return nil, types.ErrDistributionFinalized.Wrapf("%s %s is %s: a finalized distribution is never reset", msg.DistributionType, msg.Day, d.Status)
+		return nil, types.ErrDistributionFinalized.Wrapf("%s %s is %s: a finalized distribution is never reset", msg.DistributionType, msg.Day, d.Status.ShortName())
 	}
 	if d.Status != types.StatusStale {
-		return nil, types.ErrNotStale.Wrapf("%s %s is %s: only a STALE distribution can be reset", msg.DistributionType, msg.Day, d.Status)
+		return nil, types.ErrNotStale.Wrapf("%s %s is %s: only a STALE distribution can be reset", msg.DistributionType, msg.Day, d.Status.ShortName())
 	}
 	if d.LeavesClaimed != 0 || (!d.AmountClaimed.IsNil() && !d.AmountClaimed.IsZero()) {
 		return nil, types.ErrClaimsPaid.Wrapf("%s %s has %d leaves claimed, %s paid", msg.DistributionType, msg.Day, d.LeavesClaimed, d.AmountClaimed)

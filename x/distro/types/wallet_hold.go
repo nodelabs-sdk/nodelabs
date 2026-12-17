@@ -34,17 +34,16 @@ func ParseWallet(field, wallet string) (sdk.AccAddress, error) {
 	return addr, nil
 }
 
-// ValidateBasic checks the signer, 1 to MaxWalletsPerHoldMsgBound wallets
-// (ErrTooManyWallets), each a wallet ParseWallet accepts, and the optional
-// reason's text. A wallet listed twice is the handler's to refuse, with the
-// error the second listing earns (ErrWalletOnHold).
+// ValidateBasic checks the signer, at least one wallet (ErrNoWallets), at
+// most MaxWalletsPerHoldMsgBound (ErrTooManyWallets), each a wallet
+// ParseWallet accepts (ErrInvalidAddress), none listed twice
+// (ErrDuplicateWallet), and the optional reason's text.
 func (m *MsgHoldWallets) ValidateBasic() error {
 	_, err := ParseWalletsMsg(m.Signer, m.Wallets, m.Reason)
 	return err
 }
 
-// ValidateBasic is MsgHoldWallets' (ErrWalletHoldNotFound for a wallet
-// listed twice, in the handler).
+// ValidateBasic is MsgHoldWallets'.
 func (m *MsgReleaseWallets) ValidateBasic() error {
 	_, err := ParseWalletsMsg(m.Signer, m.Wallets, m.Reason)
 	return err
@@ -68,16 +67,24 @@ func ParseWalletsMsg(signer string, wallets []string, reason string) ([]sdk.AccA
 		}
 		out[i] = addr
 	}
+	seen := make(map[string]int, len(out))
+	for i, addr := range out {
+		if j, dup := seen[string(addr)]; dup {
+			return nil, ErrDuplicateWallet.Wrapf("wallets %d and %d are both %s", j, i, wallets[i])
+		}
+		seen[string(addr)] = i
+	}
 	if err := CheckText("reason", reason, false, ErrInvalidReason); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-// CheckWalletCount fails with ErrTooManyWallets unless n is 1 to max.
+// CheckWalletCount fails with ErrNoWallets when n is 0 and with
+// ErrTooManyWallets when it is above max.
 func CheckWalletCount(n int, max uint32) error {
 	if n == 0 {
-		return ErrTooManyWallets.Wrap("name at least one wallet")
+		return ErrNoWallets.Wrap("name at least one wallet")
 	}
 	if uint64(n) > uint64(max) {
 		return ErrTooManyWallets.Wrapf("%d wallets, more than %d", n, max)

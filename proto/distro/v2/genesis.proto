@@ -13,11 +13,11 @@ import "gogoproto/gogo.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
-// GenesisState is the distro module's genesis state. The distribution types
-// and reward types are not in it: they come from the network's code (D-137),
-// and so does the coded configuration. Params, the trusted members, access
-// grants, emission settings, module totals, the sequences, each type's
-// state, algorithm versions, snapshots, distributions in every status with
+// GenesisState is the distro module's genesis state. The algorithms, with
+// their distribution types and reward types, are not in it: they come from
+// the network's code (D-137, D-191, D-192), and so does the coded
+// configuration. Params, the trusted members, access grants, emission
+// settings, module totals, the sequences, each type's state, snapshots, distributions in every status with
 // their votes, tallies and round records, voting agents, the daily counts of
 // voting-agent changes, challenges with their supports, claim chunks and wallet
 // holds are imported and exported; vote_limit_raises must be empty until
@@ -38,8 +38,10 @@ message GenesisState {
   // type_states are the states of the types the module has seen. A type
   // defined in code with no state here gets one at import.
   repeated DistributionTypeState type_states = 6 [(gogoproto.nullable) = false];
-  // algorithm_versions are the registered algorithm versions.
-  repeated AlgorithmVersion algorithm_versions = 7 [(gogoproto.nullable) = false];
+  // 7 held algorithm_versions. Algorithms are defined only in each
+  // network's code (D-191).
+  reserved 7;
+  reserved "algorithm_versions";
   // snapshots are the snapshot records: an unbroken run of dates. A type
   // whose first date has passed needs a snapshot for each of its dates; a
   // genesis may carry them (D-135).

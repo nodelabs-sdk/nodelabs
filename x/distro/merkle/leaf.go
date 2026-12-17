@@ -136,8 +136,8 @@ type SummaryLeaf struct {
 	DistributionTypeID Word
 	// Day is the Unix day number of the distribution's date.
 	Day uint64
-	// AlgorithmVersion is the algorithm version the tree was calculated with.
-	AlgorithmVersion uint64
+	// Algorithm is the number of the algorithm the tree was calculated with.
+	Algorithm uint64
 	// SnapshotHeight is the height the tree was calculated at.
 	SnapshotHeight uint64
 	// RewardDenom is the reward denomination as DenomWord encodes it.
@@ -156,7 +156,7 @@ type SummaryLeaf struct {
 
 // Encode returns the 384 leaf bytes, at the offsets of Tree Format section
 // 5: 0 leaf type, 32 SDK Tree Format version, 64 chain ID hash, 96
-// distribution type ID, 128 date, 160 algorithm version, 192 snapshot
+// distribution type ID, 128 date, 160 algorithm, 192 snapshot
 // height, 224 reward denomination, 256 reward count, 288 reward total, 320
 // reward-type totals hash, 352 summary leaf count. A tree format version
 // this code does not support is ErrUnsupportedFormatVersion: this package
@@ -176,7 +176,7 @@ func (l SummaryLeaf) Encode() ([]byte, error) {
 		l.ChainIDHash,
 		l.DistributionTypeID,
 		Uint64Word(l.Day),
-		Uint64Word(l.AlgorithmVersion),
+		Uint64Word(l.Algorithm),
 		Uint64Word(l.SnapshotHeight),
 		l.RewardDenom,
 		Uint64Word(l.RewardCount),

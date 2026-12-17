@@ -18,7 +18,7 @@ import (
 // and each group's named totals add up to at most the group's amount;
 // totals a group does not name do not count against it.
 func TestCheckWithinLimits(t *testing.T) {
-	l := types.Limits{AlgorithmVersion: 1, Allocation: math.NewInt(100), RewardTypeLimits: []types.RewardTypeLimitAmount{
+	l := types.Limits{Algorithm: 1, Allocation: math.NewInt(100), RewardTypeLimits: []types.RewardTypeLimitAmount{
 		{Id: "ab", Amount: math.NewInt(60), RewardTypes: []string{"x.a", "x.b"}},
 		{Id: "c", Amount: math.NewInt(30), RewardTypes: []string{"x.c"}},
 	}}
@@ -53,18 +53,18 @@ func TestCheckWithinLimits(t *testing.T) {
 	require.Equal(t, "", types.Limits{}.RewardTypeLimitsString())
 }
 
-// A limit failure wraps ErrUnsupportedAlgorithmVersion for an unsupported
-// version and ErrLimitUnavailable otherwise, carries its reason and detail,
+// A limit failure wraps ErrUnsupportedAlgorithm for an unsupported
+// algorithm and ErrLimitUnavailable otherwise, carries its reason and detail,
 // and a panic's message has no detail.
 func TestLimitError(t *testing.T) {
-	u := types.NewLimitError(types.LimitReasonUnsupportedVersion, "3", "limits of x")
-	require.ErrorIs(t, u, types.ErrUnsupportedAlgorithmVersion)
+	u := types.NewLimitError(types.LimitReasonUnsupportedAlgorithm, "3", "limits of x")
+	require.ErrorIs(t, u, types.ErrUnsupportedAlgorithm)
 	require.NotErrorIs(t, u, types.ErrLimitUnavailable)
-	require.Contains(t, u.Error(), "algorithm version 3")
+	require.Contains(t, u.Error(), "algorithm 3")
 	for _, reason := range []string{types.LimitReasonError, types.LimitReasonPanic} {
 		e := types.NewLimitError(reason, "boom", "limits of x")
 		require.ErrorIs(t, e, types.ErrLimitUnavailable)
-		require.NotErrorIs(t, e, types.ErrUnsupportedAlgorithmVersion)
+		require.NotErrorIs(t, e, types.ErrUnsupportedAlgorithm)
 	}
 	require.NotContains(t, types.NewLimitError(types.LimitReasonPanic, "", "limits of x").Error(), "boom")
 	wrapped := fmt.Errorf("vote: %w", u)

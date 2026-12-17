@@ -51,9 +51,13 @@ func DefaultConfig() Config {
 		Performance: PerformanceConfig{
 			MaxFinalizationsPerBlock: 10,
 			MaxPrunePerBlock:         500,
+			// Claim chunks are kept for good unless a network turns
+			// pruning them on (D-188).
+			PruneClaimChunks: false,
 		},
 		// Each network decides whether to check supply (D-164).
-		Supply: SupplyConfig{Check: false, Base: math.ZeroInt()},
+		// supply.max_supply 0 is no maximum (D-189).
+		Supply: SupplyConfig{Check: false, Base: math.ZeroInt(), MaxSupply: math.ZeroInt()},
 		// The license group is on with no weights: a network sets them, and
 		// a config whose license group is on without one is invalid.
 		Voting: VotingConfig{Groups: DefaultVoterGroups()},
@@ -142,6 +146,9 @@ func (c Config) Validate() error {
 	if c.Supply.Base.IsNil() || c.Supply.Base.IsNegative() {
 		return ErrInvalidConfig.Wrap("supply.base must be set and at least 0")
 	}
+	if c.Supply.MaxSupply.IsNil() || c.Supply.MaxSupply.IsNegative() {
+		return ErrInvalidConfig.Wrap("supply.max_supply must be set and at least 0; 0 is no maximum")
+	}
 	for _, u := range configUints {
 		if v := u.get(c); v < u.min || v > u.max {
 			return ErrInvalidConfig.Wrapf("%s %d outside %d-%d", u.name, v, u.min, u.max)
@@ -166,13 +173,12 @@ func checkDuration(name string, d, lo, hi time.Duration) error {
 }
 
 // Definitions is what a network's code gives the module through depinject:
-// its config, its distribution types, the reward types each algorithm
-// version defines (FB-6), and, optionally, its own claim check (D-179) and
-// its own actions (D-182).
+// its config, its algorithms (each with its number, its effective date, the
+// distribution types it lists and their reward types), and, optionally, its
+// own claim check (D-179) and its own actions (D-182).
 type Definitions struct {
-	Config            Config
-	DistributionTypes []DistributionType
-	AlgorithmVersions []AlgorithmVersionDefinition
+	Config     Config
+	Algorithms []Algorithm
 	// ClaimCheck is the network's claim check, or nil for none.
 	ClaimCheck ClaimCheck
 	// NetworkActions are the network's own actions, or none.

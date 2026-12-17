@@ -44,7 +44,7 @@ func TestChunkLayout(t *testing.T) {
 // value, allowed only for an optional field; the network's check sees the
 // values by name, an optional field with no value left out.
 func TestEncodeAttributes(t *testing.T) {
-	rt := types.RewardType{Id: "network.node", AttributeFields: []types.AttributeField{
+	rt := types.AlgorithmRewardType{Id: "network.node", AttributeFields: []types.AttributeField{
 		{Name: "since", Kind: types.AttributeKind_ATTRIBUTE_KIND_DATE, Optional: true},
 		{Name: "n", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT},
 	}}
@@ -69,7 +69,7 @@ func TestEncodeAttributes(t *testing.T) {
 		_, err := types.EncodeAttributes(rt, vs)
 		require.ErrorIs(t, err, types.ErrInvalidAttributes, name)
 	}
-	ws, err = types.EncodeAttributes(types.RewardType{Id: "network.plain"}, nil)
+	ws, err = types.EncodeAttributes(types.AlgorithmRewardType{Id: "network.plain"}, nil)
 	require.NoError(t, err)
 	require.Empty(t, ws)
 }
@@ -153,11 +153,14 @@ func TestMsgClaimValidateBasic(t *testing.T) {
 		want error
 	}{
 		"bad claimer":   {func(m *types.MsgClaim) { m.Claimer = "x" }, types.ErrInvalidAddress},
-		"no items":      {func(m *types.MsgClaim) { m.Items = nil }, types.ErrTooManyClaims},
+		"no items":      {func(m *types.MsgClaim) { m.Items = nil }, types.ErrNoClaims},
 		"501 items":     {func(m *types.MsgClaim) { m.Items = make([]types.ClaimItem, 501) }, types.ErrTooManyClaims},
 		"bad date":      {func(m *types.MsgClaim) { m.Items[0].Day = "2026-11-31" }, types.ErrInvalidDate},
 		"bad recipient": {func(m *types.MsgClaim) { m.Items[0].Recipient = "x" }, types.ErrInvalidAddress},
-		"nil amount":    {func(m *types.MsgClaim) { m.Items[0].Amount = math.Int{} }, types.ErrInvalidAttributes},
+		"nil amount":    {func(m *types.MsgClaim) { m.Items[0].Amount = math.Int{} }, types.ErrInvalidAmount},
+		"amount 0":      {func(m *types.MsgClaim) { m.Items[0].Amount = math.ZeroInt() }, types.ErrInvalidAmount},
+		"empty skip":    {func(m *types.MsgClaim) { m.Skip = []string{""} }, types.ErrInvalidSkipReason},
+		"skip twice":    {func(m *types.MsgClaim) { m.Skip = []string{"claim.wallet_hold", "claim.wallet_hold"} }, types.ErrInvalidSkipReason},
 		"65 aunts":      {func(m *types.MsgClaim) { m.Items[0].Proof = aunts(65) }, types.ErrInvalidProof},
 		"short aunt":    {func(m *types.MsgClaim) { m.Items[0].Proof = [][]byte{make([]byte, 31)} }, types.ErrInvalidProof},
 		"17 attributes": {func(m *types.MsgClaim) { m.Items[0].Attributes = make([]string, 17) }, types.ErrInvalidAttributes},

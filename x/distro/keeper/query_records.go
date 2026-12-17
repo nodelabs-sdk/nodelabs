@@ -60,140 +60,134 @@ func (q Querier) typeEntry(ctx context.Context, t types.DistributionType) (types
 	return types.DistributionTypeEntry{DistributionType: t, State: &s}, nil
 }
 
-// RewardType returns a reward type as an algorithm version defines it in
-// the running code (FB-6), with the distribution type it belongs to and the
-// version's fingerprint. The version is required (0 is an invalid request)
-// and need not be registered on chain. A version the code does not define
-// is ErrUnsupportedAlgorithmVersion; a reward type it does not list is
+// RewardType returns a reward type as an algorithm in the running code
+// defines it (FB-6, D-192), with the distribution type it belongs to. The
+// algorithm is required (0 is an invalid request). An algorithm the code
+// does not define is ErrAlgorithmNotFound; a reward type it does not list is
 // ErrUnknownRewardType.
 func (q Querier) RewardType(_ context.Context, req *types.QueryRewardTypeRequest) (*types.QueryRewardTypeResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	fp, err := q.versionFingerprint(req.AlgorithmVersion)
-	if err != nil {
+	if err := q.requireAlgorithm(req.Algorithm); err != nil {
 		return nil, err
 	}
-	rt, typeID, ok := q.defs.RewardType(req.AlgorithmVersion, req.Id)
+	rt, typeID, ok := q.defs.RewardType(req.Algorithm, req.Id)
 	if !ok {
-		return nil, types.ErrUnknownRewardType.Wrapf("algorithm version %d lists no reward type %q", req.AlgorithmVersion, req.Id)
+		return nil, types.ErrUnknownRewardType.Wrapf("algorithm %d lists no reward type %q", req.Algorithm, req.Id)
 	}
-	return &types.QueryRewardTypeResponse{DistributionType: typeID, RewardType: rt, Fingerprint: fp}, nil
+	return &types.QueryRewardTypeResponse{DistributionType: typeID, RewardType: rt}, nil
 }
 
-// RewardTypes returns the reward types an algorithm version defines in the
-// running code (FB-6), in id order, optionally of one distribution type,
-// with the version's fingerprint. The version is required, as in
-// RewardType.
+// RewardTypes returns the reward types an algorithm in the running code
+// defines (FB-6, D-192), in id order, optionally of one distribution type.
+// The algorithm is required, as in RewardType.
 func (q Querier) RewardTypes(_ context.Context, req *types.QueryRewardTypesRequest) (*types.QueryRewardTypesResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	fp, err := q.versionFingerprint(req.AlgorithmVersion)
-	if err != nil {
+	if err := q.requireAlgorithm(req.Algorithm); err != nil {
 		return nil, err
 	}
 	if req.DistributionType != "" && !q.defs.Has(req.DistributionType) {
 		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.DistributionType)
 	}
-	out, _ := q.defs.RewardTypes(req.AlgorithmVersion, req.DistributionType)
-	return &types.QueryRewardTypesResponse{RewardTypes: out, Fingerprint: fp}, nil
+	out, _ := q.defs.RewardTypes(req.Algorithm, req.DistributionType)
+	return &types.QueryRewardTypesResponse{RewardTypes: out}, nil
 }
 
-// versionFingerprint returns the fingerprint of a version the running code
-// defines: ErrInvalidRequest for version 0 and
-// ErrUnsupportedAlgorithmVersion for a version it does not define.
-func (q Querier) versionFingerprint(version uint32) ([]byte, error) {
-	if version == 0 {
-		return nil, sdkerrors.ErrInvalidRequest.Wrap("algorithm_version is required")
+// requireAlgorithm checks a requested algorithm number: ErrInvalidRequest
+// for 0 and ErrAlgorithmNotFound for one the running code does not define.
+func (q Querier) requireAlgorithm(n uint32) error {
+	if n == 0 {
+		return sdkerrors.ErrInvalidRequest.Wrap("algorithm is required")
 	}
-	fp, ok := q.defs.Fingerprint(version)
-	if !ok {
-		return nil, types.ErrUnsupportedAlgorithmVersion.Wrapf("the running code does not define algorithm version %d's reward types", version)
+	if !q.defs.HasAlgorithm(n) {
+		return types.ErrAlgorithmNotFound.Wrapf("the running code does not define algorithm %d", n)
 	}
-	return fp[:], nil
+	return nil
 }
 
-// AlgorithmVersionsInUse returns the algorithm versions used by
-// distributions that are not closed, each once, ascending, and whether the
-// running code defines each (FB-6). A distribution with an approved summary
-// stored (summary_root set: APPROVED, FINALIZED, or STALE after approval)
-// counts under the algorithm version stored with it, whose definitions its
-// claims use; one with none yet counts under the version active for its
-// date, which its votes need, if one is.
+// AlgorithmsInUse returns the algorithms used by distributions that are not
+// closed, each once, ascending, and whether the running code defines each.
+// A distribution with an approved summary stored (summary_root set:
+// APPROVED, FINALIZED, or STALE after approval) counts under the algorithm
+// its summary names, whose definitions its claims use; one with none yet
+// counts under the algorithm the code gives its date, which its votes
+// need, if one does.
 //
 // It walks every distribution, as TreeFormatVersionsInUse does: there is no
-// status index (D-125), and it adds no state. The versions are read once.
-// It is meant for release checks, not for apps to poll.
+// status index (D-125), and it adds no state. It is meant for release
+// checks, not for apps to poll.
 //
 // It reads nothing from the request, so a nil request is accepted, like the
 // other such queries.
-func (q Querier) AlgorithmVersionsInUse(ctx context.Context, _ *types.QueryAlgorithmVersionsInUseRequest) (*types.QueryAlgorithmVersionsInUseResponse, error) {
-	vs, err := q.algorithmVersions(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (q Querier) AlgorithmsInUse(ctx context.Context, _ *types.QueryAlgorithmsInUseRequest) (*types.QueryAlgorithmsInUseResponse, error) {
 	seen := map[uint32]struct{}{}
-	err = q.Keeper.Distributions.Walk(ctx, nil, func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
+	err := q.Keeper.Distributions.Walk(ctx, nil, func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
 		if d.Status == types.StatusClosed {
 			return false, nil
 		}
 		if len(d.SummaryRoot) != 0 {
-			seen[d.Summary.AlgorithmVersion] = struct{}{}
+			seen[d.Summary.Algorithm] = struct{}{}
 			return false, nil
 		}
-		// Versions are in version order with increasing effective days:
-		// the active one is the last that has taken effect by the date.
-		for i := len(vs) - 1; i >= 0; i-- {
-			if types.VersionActivated(vs[i], d.Day) {
-				seen[vs[i].Version] = struct{}{}
-				break
-			}
+		if n, ok := q.defs.AlgorithmFor(d.Day); ok {
+			seen[n] = struct{}{}
 		}
 		return false, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]types.AlgorithmVersionInUse, 0, len(seen))
-	for v := range seen {
-		out = append(out, types.AlgorithmVersionInUse{AlgorithmVersion: v, Defined: q.defs.HasVersion(v)})
+	out := make([]types.AlgorithmInUse, 0, len(seen))
+	for n := range seen {
+		out = append(out, types.AlgorithmInUse{Algorithm: n, Defined: q.defs.HasAlgorithm(n)})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].AlgorithmVersion < out[j].AlgorithmVersion })
-	return &types.QueryAlgorithmVersionsInUseResponse{Versions: out}, nil
+	sort.Slice(out, func(i, j int) bool { return out[i].Algorithm < out[j].Algorithm })
+	return &types.QueryAlgorithmsInUseResponse{Algorithms: out}, nil
 }
 
-// AlgorithmVersion returns a version.
-func (q Querier) AlgorithmVersion(ctx context.Context, req *types.QueryAlgorithmVersionRequest) (*types.QueryAlgorithmVersionResponse, error) {
+// Algorithm returns an algorithm from the running code (D-192) with whether
+// the limit rules support it (algorithmEntry); ErrAlgorithmNotFound for one
+// the code does not define.
+func (q Querier) Algorithm(ctx context.Context, req *types.QueryAlgorithmRequest) (*types.QueryAlgorithmResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	v, err := q.Keeper.AlgorithmVersions.Get(ctx, req.Version)
-	if errors.Is(err, collections.ErrNotFound) {
-		return nil, types.ErrAlgorithmVersionNotFound.Wrapf("version %d", req.Version)
+	if err := q.requireAlgorithm(req.Number); err != nil {
+		return nil, err
 	}
+	e, err := q.algorithmEntry(ctx, req.Number)
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryAlgorithmVersionResponse{AlgorithmVersion: v}, nil
+	return &types.QueryAlgorithmResponse{Entry: e}, nil
 }
 
-// AlgorithmVersions returns every version.
-func (q Querier) AlgorithmVersions(ctx context.Context, req *types.QueryAlgorithmVersionsRequest) (*types.QueryAlgorithmVersionsResponse, error) {
+// Algorithms returns every algorithm in the running code, in number order,
+// each with whether the limit rules support it. The list is fixed in code
+// and bounded, so it is not paginated.
+func (q Querier) Algorithms(ctx context.Context, req *types.QueryAlgorithmsRequest) (*types.QueryAlgorithmsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	vs, page, err := query.CollectionPaginate(ctx, q.Keeper.AlgorithmVersions, req.Pagination,
-		func(_ uint32, v types.AlgorithmVersion) (types.AlgorithmVersion, error) { return v, nil })
-	if err != nil {
-		return nil, err
+	nums := q.defs.Numbers()
+	out := make([]types.AlgorithmEntry, 0, len(nums))
+	for _, n := range nums {
+		e, err := q.algorithmEntry(ctx, n)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
 	}
-	return &types.QueryAlgorithmVersionsResponse{AlgorithmVersions: vs, Pagination: page}, nil
+	return &types.QueryAlgorithmsResponse{Entries: out}, nil
 }
 
-// ActiveAlgorithmVersion returns the version active for a day;
-// ErrAlgorithmVersionNotFound when none covers it.
-func (q Querier) ActiveAlgorithmVersion(ctx context.Context, req *types.QueryActiveAlgorithmVersionRequest) (*types.QueryActiveAlgorithmVersionResponse, error) {
+// ActiveAlgorithm returns the algorithm the running code gives a date (the
+// one with the latest effective date on or before it); ErrAlgorithmNotFound
+// for a date before the first algorithm.
+func (q Querier) ActiveAlgorithm(ctx context.Context, req *types.QueryActiveAlgorithmRequest) (*types.QueryActiveAlgorithmResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
@@ -201,23 +195,24 @@ func (q Querier) ActiveAlgorithmVersion(ctx context.Context, req *types.QueryAct
 	if err != nil {
 		return nil, err
 	}
-	v, found, err := q.activeAlgorithmVersion(ctx, day)
+	n, found := q.defs.AlgorithmFor(day)
+	if !found {
+		return nil, types.ErrAlgorithmNotFound.Wrapf("the running code gives no algorithm for %s", req.Day)
+	}
+	e, err := q.algorithmEntry(ctx, n)
 	if err != nil {
 		return nil, err
 	}
-	if !found {
-		return nil, types.ErrAlgorithmVersionNotFound.Wrapf("no algorithm version covers %s", req.Day)
-	}
-	return &types.QueryActiveAlgorithmVersionResponse{AlgorithmVersion: v}, nil
+	return &types.QueryActiveAlgorithmResponse{Entry: e}, nil
 }
 
 // Limits returns a date's limits as the network's code gives them now
 // (readLimits, D-148): the maximum and each reward-type group with its
-// share, reward types and amount, for the algorithm version in effect for
-// the date. They are what a vote, the approving tally and finalization would
+// share, reward types and amount, for the algorithm the code gives the
+// date. They are what a vote, the approving tally and finalization would
 // check against if they ran in this block; a finalized date's claims are
 // bound only by its approved total. Limits that cannot be read fail with
-// ErrUnsupportedAlgorithmVersion or ErrLimitUnavailable (D-150). A date
+// ErrUnsupportedAlgorithm or ErrLimitUnavailable (D-150). A date
 // outside the type's first and last dates in code never has a distribution:
 // ErrDistributionNotFound.
 func (q Querier) Limits(ctx context.Context, req *types.QueryLimitsRequest) (*types.QueryLimitsResponse, error) {
@@ -239,78 +234,45 @@ func (q Querier) Limits(ctx context.Context, req *types.QueryLimitsRequest) (*ty
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryLimitsResponse{Allocation: lim.Allocation, RewardTypeLimits: lim.RewardTypeLimits, AlgorithmVersion: lim.AlgorithmVersion}, nil
+	return &types.QueryLimitsResponse{Allocation: lim.Allocation, RewardTypeLimits: lim.RewardTypeLimits, Algorithm: lim.Algorithm}, nil
 }
 
-// SupportedAlgorithmVersions returns, for each registered algorithm version,
-// whether the network's limit rules support it (D-149, D-150) and whether
-// the running code defines its reward types (FB-6). An
-// algorithm version names no tree format (D-173): TreeFormatVersion and
-// TreeFormatVersionsInUse report on those. The rules are asked through
-// readLimitsAt, as a vote would ask them, for each type, in id order, on the
-// first date that type has under the version: the later of the version's
-// effective day and the type's first date, if it is before the next
-// version's effective day and not after the type's last date. A type with
-// no date under the version is skipped, and a version no type has a date
-// under is reported as supported, since nothing would ask the rules for it.
-// The first failure is reported, with its reason (unsupported_version,
-// error or panic), its detail, and the type and date it was found on.
-func (q Querier) SupportedAlgorithmVersions(ctx context.Context, req *types.QuerySupportedAlgorithmVersionsRequest) (*types.QuerySupportedAlgorithmVersionsResponse, error) {
-	if req == nil {
-		return nil, errEmptyRequest
+// algorithmEntry is one algorithm the code defines, with whether the
+// network's limit rules support it (D-149, D-150). An algorithm names no
+// tree format (D-173): TreeFormatVersion and TreeFormatVersionsInUse report
+// on those. The rules are asked through readLimitsAt, as a vote would ask
+// them, for each distribution type the algorithm lists, in id order, on the
+// algorithm's effective date, which is one of that type's dates: a type an
+// algorithm lists has started by its effective date and has not ended. An
+// algorithm that lists no type is reported as supported, since nothing
+// would ask the rules for it. The first failure is reported, with its
+// reason (unsupported_algorithm, error or panic), its detail, and the type
+// and date it was found on.
+func (q Querier) algorithmEntry(ctx context.Context, n uint32) (types.AlgorithmEntry, error) {
+	a, _ := q.defs.Algorithm(n)
+	e := types.AlgorithmEntry{Algorithm: a, LimitsSupported: true}
+	if len(a.DistributionTypes) == 0 {
+		return e, nil
 	}
 	es, err := q.GetEmissionSettings(ctx)
 	if err != nil {
-		return nil, err
+		return e, err
 	}
-	out, page, err := query.CollectionPaginate(ctx, q.Keeper.AlgorithmVersions, req.Pagination,
-		func(_ uint32, v types.AlgorithmVersion) (types.AlgorithmVersionSupport, error) {
-			return q.versionSupport(ctx, v, es)
-		})
-	if err != nil {
-		return nil, err
-	}
-	return &types.QuerySupportedAlgorithmVersionsResponse{Versions: out, Pagination: page}, nil
-}
-
-// versionSupport is one entry of SupportedAlgorithmVersions.
-func (q Querier) versionSupport(ctx context.Context, v types.AlgorithmVersion, es types.EmissionSettings) (types.AlgorithmVersionSupport, error) {
-	s := types.AlgorithmVersionSupport{AlgorithmVersion: v, LimitsSupported: true, RewardTypesDefined: q.defs.HasVersion(v.Version)}
-	// The day the next version takes effect, which ends this one's dates.
-	var nextDay uint32
-	hasNext := false
-	it, err := q.Keeper.AlgorithmVersions.Iterate(ctx, new(collections.Range[uint32]).StartExclusive(v.Version))
-	if err != nil {
-		return s, err
-	}
-	if it.Valid() {
-		next, err := it.Value()
-		if err != nil {
-			it.Close()
-			return s, err
-		}
-		nextDay, hasNext = next.EffectiveDay, true
-	}
-	it.Close()
-	for _, t := range q.defs.List() {
-		day := max(v.EffectiveDay, t.StartDay)
-		if (t.EndDay != 0 && day > t.EndDay) || (hasNext && day >= nextDay) {
-			continue
-		}
-		_, err := q.readLimitsAt(ctx, t.Id, day, v, es)
+	for _, t := range a.DistributionTypes {
+		_, err := q.readLimitsAt(ctx, t.Id, a.EffectiveDay, n, es)
 		if err == nil {
 			continue
 		}
 		le, ok := types.AsLimitError(err)
 		if !ok {
-			return s, err
+			return e, err
 		}
-		s.LimitsSupported = false
-		s.LimitsReason, s.LimitsDetail = le.Reason, le.Detail
-		s.LimitsDistributionType, s.LimitsDay = t.Id, types.DateFromDay(day)
+		e.LimitsSupported = false
+		e.LimitsReason, e.LimitsDetail = le.Reason, le.Detail
+		e.LimitsDistributionType, e.LimitsDay = t.Id, types.DateFromDay(a.EffectiveDay)
 		break
 	}
-	return s, nil
+	return e, nil
 }
 
 // Snapshot returns a day's snapshot record.

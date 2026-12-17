@@ -3,138 +3,134 @@ package types
 import (
 	"sort"
 	"strings"
-
-	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 )
 
-// Distribution types and reward types are defined in each network's code
-// and passed to the keeper when the app is built (D-136, D-137). They are
-// never stored and change only in a software upgrade. A distribution type
-// has an id, a description and its first and last dates. Its reward types
-// are defined per algorithm version (FB-6): each version the network's code
-// defines lists, for each distribution type, the reward types with their
-// attribute fields, each required or optional (D-185). A vote is checked against the list of
-// the version active for its date; a claim uses the definitions of the
-// version stored with its distribution's approved summary. Nothing about
-// them is recorded in state.
+// Algorithms are defined only in each network's code and passed to the
+// keeper when the app is built (D-190, D-191, D-192). Each has a number, the
+// date it takes effect from, and the distribution types that have a
+// distribution on its dates, each with its reward types and their attribute
+// fields. Nothing about them is stored, and they change only in a software
+// upgrade. A distribution type or reward type is only its id (D-195).
 //
-// NewTypeDefinitions checks them on their own; the keeper checks the
-// distribution types against state after genesis and at the first block
-// after each start (CheckTypesAgainstState). A version the code does not
-// define fails the registration, votes and claims that need it, and never
-// stops a node.
+// The algorithm for a date is the one with the latest effective date on or
+// before it; a date before the first algorithm has none (AlgorithmFor). A
+// type's first date is the effective date of the first algorithm that lists
+// it, and its last date, if it has one, the day before the first later
+// algorithm that leaves it out (D-192). NewTypeDefinitions works them out
+// once, when the keeper is built, and everything that needs a type's dates
+// reads them from the result. A type an algorithm leaves out is never
+// listed again by a later one (D-193).
+//
+// NewTypeDefinitions checks the algorithms on their own; the keeper checks
+// them against state after genesis and at the first block after each start
+// (CheckTypesAgainstState, and the check of summaries under another
+// algorithm, D-194).
 
-// AlgorithmVersionDefinition is one algorithm version's reward types as a
-// network's code defines them (FB-6): for each distribution type it names,
-// the reward types with their attribute fields. A reward type's id and
-// description are the same in every version that lists it; a later version
-// may give it other fields, or make other fields optional, add reward types
-// and leave some out. A version's definitions must never change once
-// it is registered on a chain: a change takes a new version number
-// (AlgorithmVersionFingerprint, which a network pins in its tests).
-type AlgorithmVersionDefinition struct {
-	// Version is the algorithm version number, at least 1.
-	Version uint32
-	// DistributionTypes are the version's reward types of each distribution
-	// type, each type listed at most once. A type not listed has no reward
-	// types in the version.
-	DistributionTypes []VersionRewardTypes
-}
-
-// VersionRewardTypes is one distribution type's reward types in one
-// algorithm version.
-type VersionRewardTypes struct {
-	// DistributionType is the distribution type's id.
-	DistributionType string
-	// RewardTypes are its reward types, at most
-	// MaxRewardTypesPerDistributionType, each with an id that starts with
-	// the distribution type's id and a dot.
-	RewardTypes []RewardType
-}
-
-// TypeDefinitions is a network's distribution types and algorithm version
-// definitions, checked, with lookups by id. The zero value has no types and
-// no versions.
+// TypeDefinitions is a network's algorithms, checked, with the distribution
+// types worked out from them and lookups by id and by number. The zero
+// value has no algorithms and no types.
 type TypeDefinitions struct {
-	list     []DistributionType
-	byID     map[string]int
-	versions map[uint32]*versionDefinition
-	// numbers are the defined version numbers, ascending.
-	numbers []uint32
+	// list is every distribution type an algorithm lists, in id order, with
+	// its first and last dates worked out from the algorithms.
+	list []DistributionType
+	byID map[string]int
+	// algorithms are the checked algorithms in number order, which is also
+	// effective-date order, each with its types and reward types in id
+	// order.
+	algorithms []algorithmDefinition
+	byNumber   map[uint32]int
 	// networkActions are the network's own actions (D-182), checked by
 	// WithNetworkActions; none by default.
 	networkActions []NetworkAction
 }
 
-// versionDefinition is one checked version: its definition with the
-// distribution types and reward types in id order, its reward types by id
-// with the distribution type each belongs to, and its fingerprint.
-type versionDefinition struct {
-	def         AlgorithmVersionDefinition
-	rewardTypes map[string]versionRewardType
-	fingerprint [32]byte
+// algorithmDefinition is one checked algorithm, with its reward types by id
+// and the distribution type each belongs to.
+type algorithmDefinition struct {
+	def         Algorithm
+	rewardTypes map[string]algorithmRewardType
 }
 
-// versionRewardType is a reward type of a version with its distribution
+// algorithmRewardType is a reward type of an algorithm with its distribution
 // type.
-type versionRewardType struct {
+type algorithmRewardType struct {
 	distributionType string
-	rewardType       RewardType
+	rewardType       AlgorithmRewardType
 }
 
-// NewTypeDefinitions checks a network's distribution types and algorithm
-// version definitions (ValidateTypeDefinitions) and returns them with their
-// lookups, in id order. allowLongRewardTypeIDs is the config's
+// NewTypeDefinitions checks a network's algorithms (ValidateAlgorithms) and
+// returns them with the distribution types worked out from them
+// (TypeDates). allowLongRewardTypeIDs is the config's
 // limits.allow_long_reward_type_ids: without it a reward type id longer
-// than 32 bytes is refused (FB-4). The definitions are copied, so later
+// than 32 bytes is refused (FB-4). The algorithms are copied, so later
 // changes to the caller's slices change nothing.
-func NewTypeDefinitions(distTypes []DistributionType, versions []AlgorithmVersionDefinition, allowLongRewardTypeIDs bool) (TypeDefinitions, error) {
-	if err := ValidateTypeDefinitions(distTypes, versions, allowLongRewardTypeIDs); err != nil {
+func NewTypeDefinitions(algorithms []Algorithm, allowLongRewardTypeIDs bool) (TypeDefinitions, error) {
+	if err := ValidateAlgorithms(algorithms, allowLongRewardTypeIDs); err != nil {
 		return TypeDefinitions{}, err
 	}
-	list := append([]DistributionType(nil), distTypes...)
-	sort.Slice(list, func(i, j int) bool { return list[i].Id < list[j].Id })
-	td := TypeDefinitions{list: list, byID: make(map[string]int, len(list)), versions: make(map[uint32]*versionDefinition, len(versions))}
-	for i, t := range list {
+	sorted := NormalizeAlgorithms(algorithms)
+	td := TypeDefinitions{
+		list:       TypeDates(sorted),
+		algorithms: make([]algorithmDefinition, len(sorted)),
+		byNumber:   make(map[uint32]int, len(sorted)),
+	}
+	td.byID = make(map[string]int, len(td.list))
+	for i, t := range td.list {
 		td.byID[t.Id] = i
 	}
-	for _, v := range versions {
-		def := normalizeVersion(v)
-		vd := &versionDefinition{def: def, rewardTypes: map[string]versionRewardType{}, fingerprint: AlgorithmVersionFingerprint(def)}
-		for _, g := range def.DistributionTypes {
-			for _, rt := range g.RewardTypes {
-				vd.rewardTypes[rt.Id] = versionRewardType{distributionType: g.DistributionType, rewardType: rt}
+	for i, a := range sorted {
+		ad := algorithmDefinition{def: a, rewardTypes: map[string]algorithmRewardType{}}
+		for _, dt := range a.DistributionTypes {
+			for _, rt := range dt.RewardTypes {
+				ad.rewardTypes[rt.Id] = algorithmRewardType{distributionType: dt.Id, rewardType: rt}
 			}
 		}
-		td.versions[v.Version] = vd
-		td.numbers = append(td.numbers, v.Version)
+		td.algorithms[i] = ad
+		td.byNumber[a.Number] = i
 	}
-	sort.Slice(td.numbers, func(i, j int) bool { return td.numbers[i] < td.numbers[j] })
 	return td, nil
 }
 
-// normalizeVersion returns a deep copy of v with its distribution types and
-// each type's reward types in id order, leaving out a type with no reward
-// types: listing a type with none is the same as not listing it.
-func normalizeVersion(v AlgorithmVersionDefinition) AlgorithmVersionDefinition {
-	out := AlgorithmVersionDefinition{Version: v.Version}
-	for _, g := range v.DistributionTypes {
-		if len(g.RewardTypes) == 0 {
-			continue
-		}
-		c := VersionRewardTypes{DistributionType: g.DistributionType, RewardTypes: cloneRewardTypes(g.RewardTypes)}
-		sort.Slice(c.RewardTypes, func(i, j int) bool { return c.RewardTypes[i].Id < c.RewardTypes[j].Id })
-		out.DistributionTypes = append(out.DistributionTypes, c)
+// NormalizeAlgorithms returns a deep copy of algorithms in number order,
+// each with its distribution types and each type's reward types in id
+// order. A reward type's attribute fields keep their declared order, which
+// is the order of the attributes hash and of a claim's values. It is the
+// form the keeper keeps and the queries return, and the form the test
+// helper compares (CheckAlgorithmsMatch).
+func NormalizeAlgorithms(algorithms []Algorithm) []Algorithm {
+	out := make([]Algorithm, len(algorithms))
+	for i, a := range algorithms {
+		out[i] = normalizeAlgorithm(a)
 	}
-	sort.Slice(out.DistributionTypes, func(i, j int) bool {
-		return out.DistributionTypes[i].DistributionType < out.DistributionTypes[j].DistributionType
-	})
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Number < out[j].Number })
+	return out
+}
+
+// normalizeAlgorithm returns a deep copy of a with its distribution types
+// and reward types in id order.
+func normalizeAlgorithm(a Algorithm) Algorithm {
+	out := Algorithm{Number: a.Number, EffectiveDay: a.EffectiveDay, DistributionTypes: make([]AlgorithmDistributionType, len(a.DistributionTypes))}
+	for i, dt := range a.DistributionTypes {
+		c := AlgorithmDistributionType{Id: dt.Id, RewardTypes: cloneRewardTypes(dt.RewardTypes)}
+		sort.SliceStable(c.RewardTypes, func(i, j int) bool { return c.RewardTypes[i].Id < c.RewardTypes[j].Id })
+		out.DistributionTypes[i] = c
+	}
+	sort.SliceStable(out.DistributionTypes, func(i, j int) bool { return out.DistributionTypes[i].Id < out.DistributionTypes[j].Id })
+	return out
+}
+
+// cloneAlgorithm deep-copies an algorithm.
+func cloneAlgorithm(a Algorithm) Algorithm {
+	out := Algorithm{Number: a.Number, EffectiveDay: a.EffectiveDay, DistributionTypes: make([]AlgorithmDistributionType, len(a.DistributionTypes))}
+	for i, dt := range a.DistributionTypes {
+		out.DistributionTypes[i] = AlgorithmDistributionType{Id: dt.Id, RewardTypes: cloneRewardTypes(dt.RewardTypes)}
+	}
 	return out
 }
 
 // cloneRewardTypes deep-copies reward types.
-func cloneRewardTypes(rts []RewardType) []RewardType {
-	out := make([]RewardType, len(rts))
+func cloneRewardTypes(rts []AlgorithmRewardType) []AlgorithmRewardType {
+	out := make([]AlgorithmRewardType, len(rts))
 	for i, rt := range rts {
 		out[i] = cloneRewardType(rt)
 	}
@@ -142,12 +138,48 @@ func cloneRewardTypes(rts []RewardType) []RewardType {
 }
 
 // cloneRewardType deep-copies a reward type.
-func cloneRewardType(rt RewardType) RewardType {
+func cloneRewardType(rt AlgorithmRewardType) AlgorithmRewardType {
 	rt.AttributeFields = append([]AttributeField(nil), rt.AttributeFields...)
 	return rt
 }
 
-// List returns copies of the distribution types, in id order.
+// TypeDates works out each distribution type's first and last dates from
+// algorithms, which must be in number order and pass ValidateAlgorithms
+// (D-192): a type's first date is the effective date of the first algorithm
+// that lists it, and its last date, if it has one, the day before the first
+// later algorithm that leaves it out; end_day 0 means none. The types are
+// returned in id order.
+func TypeDates(algorithms []Algorithm) []DistributionType {
+	byID := map[string]*DistributionType{}
+	var ids []string
+	for _, a := range algorithms {
+		listed := make(map[string]struct{}, len(a.DistributionTypes))
+		for _, dt := range a.DistributionTypes {
+			listed[dt.Id] = struct{}{}
+			if _, seen := byID[dt.Id]; !seen {
+				byID[dt.Id] = &DistributionType{Id: dt.Id, StartDay: a.EffectiveDay}
+				ids = append(ids, dt.Id)
+			}
+		}
+		// A type listed before and left out now ends the day before. A type
+		// left out never returns (D-193), so its end is set once.
+		for _, id := range ids {
+			t := byID[id]
+			if _, ok := listed[id]; !ok && t.EndDay == 0 {
+				t.EndDay = a.EffectiveDay - 1
+			}
+		}
+	}
+	sort.Strings(ids)
+	out := make([]DistributionType, len(ids))
+	for i, id := range ids {
+		out[i] = *byID[id]
+	}
+	return out
+}
+
+// List returns copies of the distribution types, in id order, with their
+// first and last dates.
 func (td TypeDefinitions) List() []DistributionType {
 	return append([]DistributionType(nil), td.list...)
 }
@@ -155,7 +187,8 @@ func (td TypeDefinitions) List() []DistributionType {
 // Len returns the number of distribution types.
 func (td TypeDefinitions) Len() int { return len(td.list) }
 
-// Get returns a copy of a distribution type, and whether it is defined.
+// Get returns a copy of a distribution type with its first and last dates,
+// and whether an algorithm lists it.
 func (td TypeDefinitions) Get(id string) (DistributionType, bool) {
 	i, ok := td.byID[id]
 	if !ok {
@@ -164,13 +197,13 @@ func (td TypeDefinitions) Get(id string) (DistributionType, bool) {
 	return td.list[i], true
 }
 
-// Has reports whether a distribution type is defined.
+// Has reports whether an algorithm lists a distribution type.
 func (td TypeDefinitions) Has(id string) bool {
 	_, ok := td.byID[id]
 	return ok
 }
 
-// StartDay returns a type's first date and whether it is defined.
+// StartDay returns a type's first date and whether an algorithm lists it.
 func (td TypeDefinitions) StartDay(id string) (uint32, bool) {
 	i, ok := td.byID[id]
 	if !ok {
@@ -180,7 +213,7 @@ func (td TypeDefinitions) StartDay(id string) (uint32, bool) {
 }
 
 // EarliestStartDay returns the earliest first date of any type, and false
-// when the network defines none. The minted total is checked against the
+// when no algorithm lists a type. The minted total is checked against the
 // schedule from this date (D-166).
 func (td TypeDefinitions) EarliestStartDay() (uint32, bool) {
 	if len(td.list) == 0 {
@@ -193,266 +226,270 @@ func (td TypeDefinitions) EarliestStartDay() (uint32, bool) {
 	return first, true
 }
 
-// HasVersion reports whether the code defines algorithm version v's reward
-// types (FB-6).
-func (td TypeDefinitions) HasVersion(v uint32) bool {
-	_, ok := td.versions[v]
+// HasAlgorithm reports whether the code defines algorithm number n.
+func (td TypeDefinitions) HasAlgorithm(n uint32) bool {
+	_, ok := td.byNumber[n]
 	return ok
 }
 
-// Versions returns the algorithm version numbers the code defines,
-// ascending.
-func (td TypeDefinitions) Versions() []uint32 {
-	return append([]uint32(nil), td.numbers...)
+// Numbers returns the algorithm numbers the code defines, ascending.
+func (td TypeDefinitions) Numbers() []uint32 {
+	out := make([]uint32, len(td.algorithms))
+	for i, a := range td.algorithms {
+		out[i] = a.def.Number
+	}
+	return out
 }
 
-// Version returns a copy of version v's definition, with its distribution
-// types and reward types in id order, and whether the code defines it.
-func (td TypeDefinitions) Version(v uint32) (AlgorithmVersionDefinition, bool) {
-	vd, ok := td.versions[v]
+// Algorithms returns copies of every algorithm, in number order, each with
+// its distribution types and reward types in id order.
+func (td TypeDefinitions) Algorithms() []Algorithm {
+	out := make([]Algorithm, len(td.algorithms))
+	for i, a := range td.algorithms {
+		out[i] = cloneAlgorithm(a.def)
+	}
+	return out
+}
+
+// Algorithm returns a copy of algorithm number n, and whether the code
+// defines it.
+func (td TypeDefinitions) Algorithm(n uint32) (Algorithm, bool) {
+	i, ok := td.byNumber[n]
 	if !ok {
-		return AlgorithmVersionDefinition{}, false
+		return Algorithm{}, false
 	}
-	out := AlgorithmVersionDefinition{Version: vd.def.Version, DistributionTypes: make([]VersionRewardTypes, len(vd.def.DistributionTypes))}
-	for i, g := range vd.def.DistributionTypes {
-		out.DistributionTypes[i] = VersionRewardTypes{DistributionType: g.DistributionType, RewardTypes: cloneRewardTypes(g.RewardTypes)}
-	}
-	return out, true
+	return cloneAlgorithm(td.algorithms[i].def), true
 }
 
-// Fingerprint returns version v's fingerprint (AlgorithmVersionFingerprint)
-// and whether the code defines it.
-func (td TypeDefinitions) Fingerprint(v uint32) ([32]byte, bool) {
-	vd, ok := td.versions[v]
+// AlgorithmFor returns the number of the algorithm the code gives day: the
+// one with the latest effective date on or before it (D-192). found is
+// false for a date before the first algorithm. It is the one rule for
+// which algorithm applies to a date, used by votes, the tally,
+// finalization, claims, the limits and the queries. It reads no state.
+func (td TypeDefinitions) AlgorithmFor(day uint32) (number uint32, found bool) {
+	// Effective dates strictly increase with the numbers, so the
+	// algorithms are in effective-date order: find the first that takes
+	// effect after day, and take the one before it.
+	i := sort.Search(len(td.algorithms), func(i int) bool { return td.algorithms[i].def.EffectiveDay > day })
+	if i == 0 {
+		return 0, false
+	}
+	return td.algorithms[i-1].def.Number, true
+}
+
+// NextEffectiveDay returns the effective date of the algorithm after number
+// n, and false when n is the last or the code does not define it.
+func (td TypeDefinitions) NextEffectiveDay(n uint32) (uint32, bool) {
+	i, ok := td.byNumber[n]
+	if !ok || i+1 >= len(td.algorithms) {
+		return 0, false
+	}
+	return td.algorithms[i+1].def.EffectiveDay, true
+}
+
+// CheckAlgorithmFor checks a summary's algorithm against the code for day
+// (D-194): the code defines it, else ErrUnsupportedAlgorithm, and it is
+// the algorithm the code gives day, else ErrWrongAlgorithm. Votes and claims
+// use it; the tally, finalization and the start-up check apply the same
+// rule.
+func (td TypeDefinitions) CheckAlgorithmFor(algorithm, day uint32) error {
+	if !td.HasAlgorithm(algorithm) {
+		return ErrUnsupportedAlgorithm.Wrapf("the running code does not define algorithm %d", algorithm)
+	}
+	want, ok := td.AlgorithmFor(day)
 	if !ok {
-		return [32]byte{}, false
+		return ErrWrongAlgorithm.Wrapf("algorithm %d: the running code gives %s no algorithm", algorithm, DateFromDay(day))
 	}
-	return vd.fingerprint, true
+	if want != algorithm {
+		return ErrWrongAlgorithm.Wrapf("algorithm %d is not the one the running code gives %s, %d", algorithm, DateFromDay(day), want)
+	}
+	return nil
 }
 
-// RewardTypes returns copies of the reward types version v lists for
+// RewardTypes returns copies of the reward types algorithm n lists for
 // distributionType, or for every distribution type when it is empty, in id
-// order, and whether the code defines the version. A distribution type the
-// version does not list has none.
-func (td TypeDefinitions) RewardTypes(v uint32, distributionType string) ([]RewardType, bool) {
-	vd, ok := td.versions[v]
+// order, and whether the code defines the algorithm. A distribution type
+// the algorithm does not list has none.
+func (td TypeDefinitions) RewardTypes(n uint32, distributionType string) ([]AlgorithmRewardType, bool) {
+	i, ok := td.byNumber[n]
 	if !ok {
 		return nil, false
 	}
-	out := []RewardType{}
-	for _, g := range vd.def.DistributionTypes {
-		if distributionType == "" || g.DistributionType == distributionType {
-			out = append(out, cloneRewardTypes(g.RewardTypes)...)
+	out := []AlgorithmRewardType{}
+	for _, dt := range td.algorithms[i].def.DistributionTypes {
+		if distributionType == "" || dt.Id == distributionType {
+			out = append(out, cloneRewardTypes(dt.RewardTypes)...)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Id < out[j].Id })
 	return out, true
 }
 
-// RewardType returns a copy of a reward type as version v defines it, with
-// the id of the distribution type it belongs to, and whether the version
-// lists it. A version the code does not define lists none.
-func (td TypeDefinitions) RewardType(v uint32, id string) (RewardType, string, bool) {
-	vd, ok := td.versions[v]
+// RewardType returns a copy of a reward type as algorithm n lists it, with
+// the id of the distribution type it belongs to, and whether the algorithm
+// lists it. An algorithm the code does not define lists none.
+func (td TypeDefinitions) RewardType(n uint32, id string) (AlgorithmRewardType, string, bool) {
+	i, ok := td.byNumber[n]
 	if !ok {
-		return RewardType{}, "", false
+		return AlgorithmRewardType{}, "", false
 	}
-	r, ok := vd.rewardTypes[id]
+	r, ok := td.algorithms[i].rewardTypes[id]
 	if !ok {
-		return RewardType{}, "", false
+		return AlgorithmRewardType{}, "", false
 	}
 	return cloneRewardType(r.rewardType), r.distributionType, true
 }
 
-// RewardTypeOf returns a copy of a reward type as version v defines it for
-// distributionType, and whether the version lists it for that type: the
+// RewardTypeOf returns a copy of a reward type as algorithm n lists it for
+// distributionType, and whether the algorithm lists it for that type: the
 // rule of votes and claims (ErrUnknownRewardType). It reads no state.
-func (td TypeDefinitions) RewardTypeOf(v uint32, distributionType, id string) (RewardType, bool) {
-	rt, owner, ok := td.RewardType(v, id)
+func (td TypeDefinitions) RewardTypeOf(n uint32, distributionType, id string) (AlgorithmRewardType, bool) {
+	rt, owner, ok := td.RewardType(n, id)
 	if !ok || owner != distributionType {
-		return RewardType{}, false
+		return AlgorithmRewardType{}, false
 	}
 	return rt, true
 }
 
 // CreatesDistributionFor reports whether a type gets a distribution for day:
 // day is on or after its first date and on or before its last date, if it
-// has one. A type's last date stops new dates and nothing else.
+// has one, which is whether the algorithm for day lists it (D-192). A type's
+// last date stops new dates and nothing else.
 func CreatesDistributionFor(t DistributionType, day uint32) bool {
 	return day >= t.StartDay && (t.EndDay == 0 || day <= t.EndDay)
 }
 
-// ValidateTypeDefinitions checks a network's distribution types and
-// algorithm version definitions on their own, the start-up rules that need
-// no state (Technical reference 12). Every error wraps ErrInvalidTypeConfig.
+// ValidateAlgorithms checks a network's algorithms on their own, the
+// start-up rules that need no state (Technical reference 12). Every error
+// wraps ErrInvalidTypeConfig and names what is wrong.
 //
-// Distribution types: at most MaxDistributionTypes; each id unique and well
-// formed ([a-z0-9_]{1,32}); a first date of 1 or later and a last date, when
-// set, not before it; a bounded description.
-//
-// Algorithm versions (FB-6): each version number at least 1 and defined
-// once; each distribution type a version names defined, and named once in
-// the version, with at most MaxRewardTypesPerDistributionType reward types;
-// each reward type listed once in the version, with an id that is well
-// formed ([a-z0-9._]{1,64}), at most 32 bytes unless allowLongRewardTypeIDs
-// (FB-4), and starts with its distribution type's id and a dot, a bounded
-// description that is the same in every version that lists the reward
-// type, and attribute fields whose names are not repeated and whose kinds
-// are known, each required or optional (D-185). A reward type therefore
-// belongs to one distribution type in every version: its id's prefix before
-// the first dot, since a distribution type id has no dot.
-func ValidateTypeDefinitions(distTypes []DistributionType, versions []AlgorithmVersionDefinition, allowLongRewardTypeIDs bool) error {
-	if len(distTypes) > MaxDistributionTypes {
-		return ErrInvalidTypeConfig.Wrapf("%d distribution types, more than %d", len(distTypes), MaxDistributionTypes)
-	}
-	typeIDs := make(map[string]struct{}, len(distTypes))
-	for _, t := range distTypes {
-		if err := ValidateDistributionTypeID(t.Id); err != nil {
-			return ErrInvalidTypeConfig.Wrap(err.Error())
+//   - Each number is at least 1 and used once, and the effective dates
+//     strictly increase in number order. Each effective date is 1970-01-02
+//     or later, since a type's last_finalized_day starts the day before its
+//     first date.
+//   - In each algorithm, each distribution type id is well formed
+//     ([a-z0-9_]{1,32}) and listed once, with 1 to
+//     MaxRewardTypesPerDistributionType reward types; each reward type id is
+//     well formed ([a-z0-9._]{1,64}), at most 32 bytes unless
+//     allowLongRewardTypeIDs (FB-4, D-175), starts with its distribution
+//     type's id and a dot, and is listed once; its attribute fields are at
+//     most MaxAttributeFields, with names that are set, bounded and not
+//     repeated and kinds that are known, each required or optional (D-185).
+//     A reward type therefore belongs to one distribution type in every
+//     algorithm: its id's prefix before the first dot, since a distribution
+//     type id has no dot.
+//   - At most MaxDistributionTypes distribution types across every
+//     algorithm.
+//   - A type that an algorithm leaves out is not listed by a later one
+//     (D-193).
+func ValidateAlgorithms(algorithms []Algorithm, allowLongRewardTypeIDs bool) error {
+	sorted := make([]Algorithm, len(algorithms))
+	copy(sorted, algorithms)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Number < sorted[j].Number })
+	// ended holds each type an earlier algorithm left out after listing it,
+	// with the number of the algorithm that left it out.
+	ended := map[string]uint32{}
+	listedBefore := map[string]struct{}{}
+	for i, a := range sorted {
+		if a.Number == 0 {
+			return ErrInvalidTypeConfig.Wrap("algorithm 0 is defined: algorithm numbers start at 1")
 		}
-		if _, dup := typeIDs[t.Id]; dup {
-			return ErrInvalidTypeConfig.Wrapf("distribution type %q is defined twice", t.Id)
+		if a.EffectiveDay == 0 {
+			return ErrInvalidTypeConfig.Wrapf("algorithm %d takes effect on 1970-01-01: an effective date must be later", a.Number)
 		}
-		typeIDs[t.Id] = struct{}{}
-		// last_finalized_day starts at the day before start_day, so
-		// start_day is at least 1 (1970-01-02).
-		if t.StartDay == 0 {
-			return ErrInvalidTypeConfig.Wrapf("distribution type %q start_day must be after 1970-01-01", t.Id)
+		if i > 0 {
+			prev := sorted[i-1]
+			if a.Number == prev.Number {
+				return ErrInvalidTypeConfig.Wrapf("algorithm %d is defined twice", a.Number)
+			}
+			if a.EffectiveDay <= prev.EffectiveDay {
+				return ErrInvalidTypeConfig.Wrapf("algorithm %d takes effect on %s, not after algorithm %d's %s: numbers and effective dates must both strictly increase",
+					a.Number, DateFromDay(a.EffectiveDay), prev.Number, DateFromDay(prev.EffectiveDay))
+			}
 		}
-		if t.EndDay != 0 && t.EndDay < t.StartDay {
-			return ErrInvalidTypeConfig.Wrapf("distribution type %q end_day %s is before its start_day %s",
-				t.Id, DateFromDay(t.EndDay), DateFromDay(t.StartDay))
-		}
-		if len(t.Description) > MaxDescriptionBytes {
-			return ErrInvalidTypeConfig.Wrapf("distribution type %q description is %d bytes, more than %d", t.Id, len(t.Description), MaxDescriptionBytes)
-		}
-	}
-	numbers := make(map[uint32]struct{}, len(versions))
-	// descriptions holds each reward type's description, from the first
-	// version that lists it.
-	descriptions := map[string]string{}
-	for _, v := range versions {
-		if v.Version == 0 {
-			return ErrInvalidTypeConfig.Wrap("algorithm version 0 is defined: versions start at 1")
-		}
-		if _, dup := numbers[v.Version]; dup {
-			return ErrInvalidTypeConfig.Wrapf("algorithm version %d is defined twice", v.Version)
-		}
-		numbers[v.Version] = struct{}{}
-		named := map[string]struct{}{}
+		listed := make(map[string]struct{}, len(a.DistributionTypes))
 		rewardIDs := map[string]struct{}{}
-		for _, g := range v.DistributionTypes {
-			if _, ok := typeIDs[g.DistributionType]; !ok {
-				return ErrInvalidTypeConfig.Wrapf("algorithm version %d names distribution type %q, which is not defined", v.Version, g.DistributionType)
+		for _, dt := range a.DistributionTypes {
+			if err := ValidateDistributionTypeID(dt.Id); err != nil {
+				return ErrInvalidTypeConfig.Wrapf("algorithm %d: %s", a.Number, err)
 			}
-			if _, dup := named[g.DistributionType]; dup {
-				return ErrInvalidTypeConfig.Wrapf("algorithm version %d names distribution type %q twice", v.Version, g.DistributionType)
+			if _, dup := listed[dt.Id]; dup {
+				return ErrInvalidTypeConfig.Wrapf("algorithm %d lists distribution type %q twice", a.Number, dt.Id)
 			}
-			named[g.DistributionType] = struct{}{}
-			if len(g.RewardTypes) > MaxRewardTypesPerDistributionType {
-				return ErrInvalidTypeConfig.Wrapf("algorithm version %d gives distribution type %q %d reward types, more than %d",
-					v.Version, g.DistributionType, len(g.RewardTypes), MaxRewardTypesPerDistributionType)
+			listed[dt.Id] = struct{}{}
+			if by, gone := ended[dt.Id]; gone {
+				return ErrInvalidTypeConfig.Wrapf("algorithm %d lists distribution type %q, which algorithm %d left out: a type cannot return once an algorithm leaves it out (D-193)",
+					a.Number, dt.Id, by)
 			}
-			for _, rt := range g.RewardTypes {
-				if err := validateRewardTypeDefinition(v.Version, g.DistributionType, rt, allowLongRewardTypeIDs); err != nil {
+			if len(dt.RewardTypes) == 0 {
+				return ErrInvalidTypeConfig.Wrapf("algorithm %d lists distribution type %q with no reward types", a.Number, dt.Id)
+			}
+			if len(dt.RewardTypes) > MaxRewardTypesPerDistributionType {
+				return ErrInvalidTypeConfig.Wrapf("algorithm %d gives distribution type %q %d reward types, more than %d",
+					a.Number, dt.Id, len(dt.RewardTypes), MaxRewardTypesPerDistributionType)
+			}
+			for _, rt := range dt.RewardTypes {
+				if err := validateRewardTypeDefinition(a.Number, dt.Id, rt, allowLongRewardTypeIDs); err != nil {
 					return err
 				}
 				if _, dup := rewardIDs[rt.Id]; dup {
-					return ErrInvalidTypeConfig.Wrapf("algorithm version %d lists reward type %q twice", v.Version, rt.Id)
+					return ErrInvalidTypeConfig.Wrapf("algorithm %d lists reward type %q twice", a.Number, rt.Id)
 				}
 				rewardIDs[rt.Id] = struct{}{}
-				if d, seen := descriptions[rt.Id]; seen && d != rt.Description {
-					return ErrInvalidTypeConfig.Wrapf("reward type %q has another description in algorithm version %d than in an earlier one: a reward type's description is the same in every version",
-						rt.Id, v.Version)
-				}
-				descriptions[rt.Id] = rt.Description
 			}
+		}
+		// Every type listed before and left out by this algorithm ends here.
+		for id := range listedBefore {
+			if _, ok := listed[id]; !ok {
+				if _, already := ended[id]; !already {
+					ended[id] = a.Number
+				}
+			}
+		}
+		for id := range listed {
+			listedBefore[id] = struct{}{}
+		}
+		if len(listedBefore) > MaxDistributionTypes {
+			return ErrInvalidTypeConfig.Wrapf("the algorithms list %d distribution types, more than %d", len(listedBefore), MaxDistributionTypes)
 		}
 	}
 	return nil
 }
 
 // validateRewardTypeDefinition checks one reward type of distribution type
-// typeID in algorithm version version (D-4, FB-4, FB-6).
-func validateRewardTypeDefinition(version uint32, typeID string, rt RewardType, allowLong bool) error {
+// typeID in algorithm number (D-4, FB-4, D-192).
+func validateRewardTypeDefinition(number uint32, typeID string, rt AlgorithmRewardType, allowLong bool) error {
 	if err := ValidateRewardTypeID(rt.Id); err != nil {
-		return ErrInvalidTypeConfig.Wrapf("algorithm version %d: %s", version, err)
+		return ErrInvalidTypeConfig.Wrapf("algorithm %d: %s", number, err)
 	}
 	if !allowLong && len(rt.Id) > MaxShortRewardTypeIDBytes {
-		return ErrInvalidTypeConfig.Wrapf("algorithm version %d: reward type %q is %d bytes, more than %d: longer reward type ids need limits.allow_long_reward_type_ids",
-			version, rt.Id, len(rt.Id), MaxShortRewardTypeIDBytes)
+		return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q is %d bytes, more than %d: longer reward type ids need limits.allow_long_reward_type_ids",
+			number, rt.Id, len(rt.Id), MaxShortRewardTypeIDBytes)
 	}
 	if prefix := typeID + "."; !strings.HasPrefix(rt.Id, prefix) || len(rt.Id) == len(prefix) {
-		return ErrInvalidTypeConfig.Wrapf("algorithm version %d: reward type %q does not start with its distribution type's id and a dot, %q", version, rt.Id, prefix)
-	}
-	if len(rt.Description) > MaxDescriptionBytes {
-		return ErrInvalidTypeConfig.Wrapf("algorithm version %d: reward type %q description is %d bytes, more than %d", version, rt.Id, len(rt.Description), MaxDescriptionBytes)
+		return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q does not start with its distribution type's id and a dot, %q", number, rt.Id, prefix)
 	}
 	if len(rt.AttributeFields) > MaxAttributeFields {
-		return ErrInvalidTypeConfig.Wrapf("algorithm version %d: reward type %q has %d attribute fields, more than %d", version, rt.Id, len(rt.AttributeFields), MaxAttributeFields)
+		return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q has %d attribute fields, more than %d", number, rt.Id, len(rt.AttributeFields), MaxAttributeFields)
 	}
-	kinds := map[string]AttributeKind{}
+	names := map[string]struct{}{}
 	for _, f := range rt.AttributeFields {
 		if f.Name == "" {
-			return ErrInvalidTypeConfig.Wrapf("algorithm version %d: reward type %q has an attribute field with no name", version, rt.Id)
+			return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q has an attribute field with no name", number, rt.Id)
 		}
 		if len(f.Name) > MaxNameBytes {
-			return ErrInvalidTypeConfig.Wrapf("algorithm version %d: reward type %q attribute field name is %d bytes, more than %d", version, rt.Id, len(f.Name), MaxNameBytes)
+			return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q attribute field name is %d bytes, more than %d", number, rt.Id, len(f.Name), MaxNameBytes)
 		}
-		if _, dup := kinds[f.Name]; dup {
-			return ErrInvalidTypeConfig.Wrapf("algorithm version %d: reward type %q lists attribute field %q twice", version, rt.Id, f.Name)
+		if _, dup := names[f.Name]; dup {
+			return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q lists attribute field %q twice", number, rt.Id, f.Name)
 		}
 		switch f.Kind {
 		case AttributeKind_ATTRIBUTE_KIND_DATE, AttributeKind_ATTRIBUTE_KIND_UINT,
 			AttributeKind_ATTRIBUTE_KIND_ADDRESS, AttributeKind_ATTRIBUTE_KIND_BYTES32:
 		default:
-			return ErrInvalidTypeConfig.Wrapf("algorithm version %d: reward type %q attribute field %q has kind %s", version, rt.Id, f.Name, f.Kind)
+			return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q attribute field %q has kind %s", number, rt.Id, f.Name, f.Kind)
 		}
-		kinds[f.Name] = f.Kind
-	}
-	return nil
-}
-
-// ValidateAlgorithmVersion checks one version on its own: a version of at
-// least 1. It has no precision: that is part of the algorithm, in the
-// network's code (D-170). Nor does it name a tree format: each network's
-// code sets which SDK Tree Format version a date uses (D-173, TreeFormats).
-func ValidateAlgorithmVersion(v AlgorithmVersion) error {
-	if v.Version == 0 {
-		return sdkerrors.ErrInvalidRequest.Wrap("algorithm version must be at least 1")
-	}
-	return nil
-}
-
-// ValidateAlgorithmVersions checks each version and that versions and
-// effective days strictly increase (D-82, D-83).
-func ValidateAlgorithmVersions(vs []AlgorithmVersion) error {
-	for i, v := range vs {
-		if err := ValidateAlgorithmVersion(v); err != nil {
-			return err
-		}
-		if i > 0 {
-			if v.Version <= vs[i-1].Version {
-				return ErrAlgorithmVersionExists.Wrapf("version %d is not greater than %d", v.Version, vs[i-1].Version)
-			}
-			if v.EffectiveDay <= vs[i-1].EffectiveDay {
-				return ErrInvalidEffectiveDay.Wrapf("version %d effective day %s is not after %s",
-					v.Version, DateFromDay(v.EffectiveDay), DateFromDay(vs[i-1].EffectiveDay))
-			}
-		}
-	}
-	return nil
-}
-
-// CheckVersionsCoverTypes checks that the first version takes effect no
-// later than every type's first date, so every distribution has an active
-// version. Genesis, start-up, and updating or removing a version check it.
-func CheckVersionsCoverTypes(vs []AlgorithmVersion, types []DistributionType) error {
-	for _, t := range types {
-		if len(vs) == 0 || vs[0].EffectiveDay > t.StartDay {
-			return ErrInvalidEffectiveDay.Wrapf("no algorithm version takes effect by distribution type %q's start_day %s",
-				t.Id, DateFromDay(t.StartDay))
-		}
+		names[f.Name] = struct{}{}
 	}
 	return nil
 }

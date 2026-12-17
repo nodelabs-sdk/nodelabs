@@ -209,7 +209,7 @@ func TestRewardTypeDroppedFromCodeRoundTrip(t *testing.T) {
 	ts := append([]keepertest.Type(nil), original...)
 	network := ts[0]
 	require.Equal(t, "network.node.trust", network.RewardTypes[0].Id)
-	network.RewardTypes = append([]types.RewardType(nil), network.RewardTypes[1:]...)
+	network.RewardTypes = append([]types.AlgorithmRewardType(nil), network.RewardTypes[1:]...)
 	ts[0] = network
 
 	vf.SetTypes(ts...)
@@ -278,16 +278,33 @@ func TestKeeperRefusesBadTypes(t *testing.T) {
 	bad := map[string][]keepertest.Type{
 		"malformed type id":       {keepertest.NewType(types.DistributionType{Id: "Network", StartDay: day(t, "2026-11-14")})},
 		"repeated type id":        {tscType(t, "network"), tscType(t, "network")},
-		"malformed reward id":     {keepertest.NewType(network, types.RewardType{Id: "network.Node"})},
-		"reward id of other type": {keepertest.NewType(network, types.RewardType{Id: "staking.x"})},
+		"malformed reward id":     {keepertest.NewType(network, types.AlgorithmRewardType{Id: "network.Node"})},
+		"reward id of other type": {keepertest.NewType(network, types.AlgorithmRewardType{Id: "staking.x"})},
 		"repeated reward id": {keepertest.NewType(network,
-			types.RewardType{Id: "network.a"}, types.RewardType{Id: "network.a"})},
-		"reward id over 32 bytes": {keepertest.NewType(network, types.RewardType{Id: "network.node.thirty_three_bytes_x"})},
-		"no start date":           {keepertest.NewType(types.DistributionType{Id: "network"})},
+			types.AlgorithmRewardType{Id: "network.a"}, types.AlgorithmRewardType{Id: "network.a"})},
+		"reward id over 32 bytes": {keepertest.NewType(network, types.AlgorithmRewardType{Id: "network.node.thirty_three_bytes_x"})},
 	}
 	for name, ts := range bad {
 		f := keepertest.NewFixture(t)
 		require.Panics(t, func() { f.SetTypes(ts...) }, name)
+	}
+	// Algorithms that are not valid stop it too.
+	nt := tscType(t, "network")
+	empty := keepertest.Type{DistributionType: network}
+	d := day(t, "2026-11-14")
+	badAlgorithms := map[string][]types.Algorithm{
+		"algorithm 0":               {keepertest.Algorithm(0, d, nt)},
+		"type with no rewards":      {keepertest.Algorithm(1, d, empty)},
+		"two on one date":           {keepertest.Algorithm(1, d, nt), keepertest.Algorithm(2, d, nt)},
+		"number repeated":           {keepertest.Algorithm(1, d, nt), keepertest.Algorithm(1, d+1, nt)},
+		"type returns (D-193)":      {keepertest.Algorithm(1, d, nt), keepertest.Algorithm(2, d+1), keepertest.Algorithm(3, d+2, nt)},
+		"effective date 0":          {keepertest.Algorithm(1, 0, nt)},
+		"numbers out of date order": {keepertest.Algorithm(2, d, nt), keepertest.Algorithm(1, d+1, nt)},
+	}
+	for name, as := range badAlgorithms {
+		f := keepertest.NewFixture(t)
+		f.Types = []keepertest.Type{nt}
+		require.Panics(t, func() { f.SetAlgorithms(as...) }, name)
 	}
 
 	f := keepertest.NewFixtureWithRules(t, nil)

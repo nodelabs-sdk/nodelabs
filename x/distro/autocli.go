@@ -23,23 +23,22 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "grantee"}, {ProtoField: "action"}},
 					FlagOptions:    map[string]*autocliv1.FlagOptions{"scope": {Usage: "distribution type; omit for a module-wide action"}}},
 				{RpcMethod: "EmissionSettings", Use: "emission-settings", Short: "Query the emission settings"},
-				{RpcMethod: "Totals", Use: "totals", Short: "Query the module's minted and finalized totals and the schedule and supply limits a claim checks them against"},
+				{RpcMethod: "Totals", Use: "totals", Short: "Query the module's minted and finalized totals, the schedule and supply limits a claim checks them against, and supply.max_supply when set"},
 				{RpcMethod: "Config", Use: "config", Short: "Query the network's coded config"},
 				{RpcMethod: "TrustedMembers", Use: "trusted-members", Short: "Query the trusted voter group's members"},
 				{RpcMethod: "DistributionType", Use: "distribution-type [id]", Short: "Query a distribution type defined in code with its type state",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "id"}}},
 				{RpcMethod: "DistributionTypes", Use: "distribution-types", Short: "Query every distribution type defined in code with its type state"},
-				{RpcMethod: "RewardType", Use: "reward-type [algorithm-version] [id]", Short: "Query a reward type as an algorithm version defines it in this node's code, with the version's fingerprint",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "algorithm_version"}, {ProtoField: "id"}}},
-				{RpcMethod: "RewardTypes", Use: "reward-types [algorithm-version]", Short: "Query the reward types an algorithm version defines in this node's code, of one distribution type with --distribution-type, with the version's fingerprint",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "algorithm_version"}}},
-				{RpcMethod: "AlgorithmVersion", Use: "algorithm-version [version]", Short: "Query an algorithm version",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "version"}}},
-				{RpcMethod: "AlgorithmVersions", Use: "algorithm-versions", Short: "Query every algorithm version"},
-				{RpcMethod: "ActiveAlgorithmVersion", Use: "active-algorithm-version [day]", Short: "Query the algorithm version active for a YYYY-MM-DD date",
+				{RpcMethod: "RewardType", Use: "reward-type [algorithm] [id]", Short: "Query a reward type as an algorithm in this node's code defines it",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "algorithm"}, {ProtoField: "id"}}},
+				{RpcMethod: "RewardTypes", Use: "reward-types [algorithm]", Short: "Query the reward types an algorithm in this node's code defines, of one distribution type with --distribution-type",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "algorithm"}}},
+				{RpcMethod: "Algorithm", Use: "algorithm [number]", Short: "Query an algorithm in this node's code: its effective date, distribution types, reward types and attribute fields, and whether the limit rules support it",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "number"}}},
+				{RpcMethod: "Algorithms", Use: "algorithms", Short: "Query every algorithm in this node's code, and whether the limit rules support each"},
+				{RpcMethod: "ActiveAlgorithm", Use: "active-algorithm [day]", Short: "Query the algorithm this node's code gives a YYYY-MM-DD date",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "day"}}},
-				{RpcMethod: "SupportedAlgorithmVersions", Use: "supported-algorithm-versions", Short: "Query, for each algorithm version, whether the limit rules support it and whether this node's code defines its reward types"},
-				{RpcMethod: "AlgorithmVersionsInUse", Use: "algorithm-versions-in-use", Short: "Query the algorithm versions used by distributions that are not closed, and whether this node's code defines each"},
+				{RpcMethod: "AlgorithmsInUse", Use: "algorithms-in-use", Short: "Query the algorithms used by distributions that are not closed, and whether this node's code defines each"},
 				{RpcMethod: "TreeFormatVersion", Use: "tree-format-version [day]", Short: "Query the SDK Tree Format version the network's code gives a YYYY-MM-DD date, and whether this node supports it",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "day"}}},
 				{RpcMethod: "TreeFormatVersionsInUse", Use: "tree-format-versions-in-use", Short: "Query the SDK Tree Format versions used by distributions that are not closed, and whether this node supports each"},
@@ -95,13 +94,10 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 			RpcCommandOptions: []*autocliv1.RpcCommandOptions{
 				{RpcMethod: "TransferOwnership", Use: "transfer-ownership [new-owner]", Short: "Transfer module ownership",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "new_owner"}}},
-				{RpcMethod: "UpdateParams", Skip: true},             // governance only
-				{RpcMethod: "SetOwner", Skip: true},                 // governance only
-				{RpcMethod: "GrantAccess", Skip: true},              // custom command
-				{RpcMethod: "RevokeAccess", Skip: true},             // custom command
-				{RpcMethod: "RegisterAlgorithmVersion", Skip: true}, // governance only
-				{RpcMethod: "UpdateAlgorithmVersion", Skip: true},   // governance only
-				{RpcMethod: "RemoveAlgorithmVersion", Skip: true},   // governance only
+				{RpcMethod: "UpdateParams", Skip: true}, // governance only
+				{RpcMethod: "SetOwner", Skip: true},     // governance only
+				{RpcMethod: "GrantAccess", Skip: true},  // custom command
+				{RpcMethod: "RevokeAccess", Skip: true}, // custom command
 				{RpcMethod: "AddTrustedMembers", Use: "add-trusted-members [member]...",
 					Short: "Add accounts to the trusted voter group (needs trusted.operators.add; governance can too)",
 					Long: "Add one or more accounts to the trusted voter group. Each must be a canonical address, named once and not a " +

@@ -82,7 +82,7 @@ func validUint256(a math.Int) bool {
 // is ErrInvalidSummaryProof: the summary subtree holds at least the
 // distribution summary. Whether the denomination is the chain's is the
 // handler's check (ErrRewardDenomMismatch), and so is whether the algorithm
-// version is the one active for the date (ErrWrongAlgorithmVersion), and
+// version is the one active for the date (ErrWrongAlgorithm), and
 // whether the tree format version is the date's under the running code
 // (ErrWrongFormatVersion) and supported (ErrUnsupportedFormatVersion).
 // Whether the totals add up, and whether each reward type is one of the
@@ -230,7 +230,7 @@ func (m *MsgVote) SummaryLeaf(chainID string, day uint32) (merkle.SummaryLeaf, e
 		ChainIDHash:          ChainIDHash(chainID),
 		DistributionTypeID:   merkle.TypeIDWord(m.DistributionType),
 		Day:                  uint64(day),
-		AlgorithmVersion:     uint64(m.Summary.AlgorithmVersion),
+		Algorithm:            uint64(m.Summary.Algorithm),
 		SnapshotHeight:       uint64(m.Summary.SnapshotHeight),
 		RewardDenom:          denom,
 		RewardCount:          m.Summary.RewardCount,
@@ -267,24 +267,12 @@ func ImplementationVersion(i Implementation) string {
 	return fmt.Sprintf("%d.%d.%d", i.Major, i.Minor, i.Patch)
 }
 
-// VersionActivated reports whether algorithm version v applies from day or
-// earlier: its effective day is on or before day.
-func VersionActivated(v AlgorithmVersion, day uint32) bool { return v.EffectiveDay <= day }
-
-// VersionActiveFor reports whether algorithm version v is the one active for
-// day, given the next version after it (nil when there is none): v has
-// activated by day and the next has not. It is the one rule for the vote
-// handler and for genesis validation.
-func VersionActiveFor(v AlgorithmVersion, next *AlgorithmVersion, day uint32) bool {
-	return VersionActivated(v, day) && (next == nil || next.EffectiveDay > day)
-}
-
 // CheckSummaryAmounts checks a summary's amounts against its distribution
 // type, the one rule for the vote handler and for genesis validation: the
 // reward-type totals add up to the total (ErrSummaryTotalsMismatch), and
 // every reward type is one the distribution type can use, as usable says
-// (ErrUnknownRewardType): for a vote, one the summary's algorithm version
-// lists for the type in the running code (FB-6); in genesis, one whose id
+// (ErrUnknownRewardType): for a vote, one the summary's algorithm lists
+// for the type in the running code (FB-6); in genesis, one whose id
 // starts with the type's. The limits are a separate check
 // (CheckWithinLimits), against what the network's code gives now.
 func CheckSummaryAmounts(distributionType string, total math.Int, totals []RewardTypeAmount,

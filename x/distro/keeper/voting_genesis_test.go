@@ -46,7 +46,7 @@ func importInto(t *testing.T, vf *votingFixture, gs *types.GenesisState) *keeper
 	f.Rules.BaseDecimals = vf.Rules.BaseDecimals
 	f.Rules.Precision, f.Rules.Emission = vf.Rules.Precision, vf.Rules.Emission
 	f.Rules.Types = vf.Rules.Types
-	f.Versions = vf.Versions
+	f.Algorithms = vf.Algorithms
 	f.SetTypes(vf.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
@@ -205,8 +205,6 @@ func TestGenesisVotingValidation(t *testing.T) {
 		"summary unknown type": {func(gs *types.GenesisState) {
 			gs.VotedRoots[0].Summary.RewardTypeTotals[0].RewardType = "staking.standard"
 		}, `reward type "staking.standard" is not one of "network"'s reward types`},
-		"summary wrong version": {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.AlgorithmVersion = 2 },
-			"version 2 is not the one active for its day"},
 		"summary leaf count 0": {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.SummaryLeafCount = 0 },
 			"summary_leaf_count is 0"},
 		"vote implementation with no id": {func(gs *types.GenesisState) {
@@ -228,6 +226,12 @@ func TestGenesisVotingValidation(t *testing.T) {
 		})
 	}
 	require.NoError(t, base.Validate(), "the edits did not change the base")
+
+	// A voted root under an algorithm the code does not give its date is
+	// kept: after an upgrade the tally skips it, and apps vote again (D-194).
+	other := fresh()
+	other.VotedRoots[0].Summary.Algorithm = 2
+	require.NoError(t, other.Validate())
 
 	// A vote and a counter need no voting agent now: a revoke deletes it and
 	// keeps both (c's).

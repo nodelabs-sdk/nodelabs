@@ -21,7 +21,6 @@ func decimalsGenesis(t *testing.T, f *keepertest.Fixture, stored, precision uint
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = stored
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01")}}
 	if withType {
 		f.SetTypes(tscType(t, "network"))
 	}
@@ -125,7 +124,7 @@ type misbehavingRules struct {
 
 func (r *misbehavingRules) Decimals() uint32 { return 18 }
 
-func (r *misbehavingRules) Allocation(context.Context, string, uint32, types.AlgorithmVersion) (math.Int, error) {
+func (r *misbehavingRules) Allocation(context.Context, string, uint32, uint32) (math.Int, error) {
 	if r.bad == nil {
 		return math.NewIntWithDecimal(1000, 18), nil
 	}
@@ -142,7 +141,7 @@ func (r *misbehavingRules) ScheduledEmissionThrough(_ context.Context, day uint3
 	return math.NewIntWithDecimal(1, 30).MulRaw(int64(day) + 1), nil
 }
 
-func (r *misbehavingRules) RewardTypeLimits(context.Context, string, uint32, types.AlgorithmVersion) ([]types.RewardTypeLimit, error) {
+func (r *misbehavingRules) RewardTypeLimits(context.Context, string, uint32, uint32) ([]types.RewardTypeLimit, error) {
 	if r.bad == nil {
 		return nil, nil
 	}
@@ -195,9 +194,9 @@ func TestMisbehavingLimitRules(t *testing.T) {
 			return good, []types.RewardTypeLimit{limit("a", half, "network.c")}, nil
 		},
 	} {
-		network := keepertest.Type{DistributionType: types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14")}, RewardTypes: []types.RewardType{
+		network := keepertest.Type{DistributionType: types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14")}, RewardTypes: []types.AlgorithmRewardType{
 			{Id: "network.a"}, {Id: "network.b"}}}
-		staking := keepertest.Type{DistributionType: types.DistributionType{Id: "staking", StartDay: day(t, "2026-11-14")}, RewardTypes: []types.RewardType{
+		staking := keepertest.Type{DistributionType: types.DistributionType{Id: "staking", StartDay: day(t, "2026-11-14")}, RewardTypes: []types.AlgorithmRewardType{
 			{Id: "staking.a"}}}
 		// Genesis import refuses it.
 		rules := &misbehavingRules{bad: bad}
@@ -206,7 +205,6 @@ func TestMisbehavingLimitRules(t *testing.T) {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
 		gs.EmissionSettings.BaseDecimals = 18
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-11-01")}}
 		requireRegistered(t, f.Keeper.InitGenesis(f.Ctx, gs), types.ErrInvalidTypeConfig)
 
 		// A restart that adds the types logs it, and the block runs.
@@ -244,7 +242,7 @@ func TestLimitRulesNamingOwnRewardTypes(t *testing.T) {
 			{ID: "a", Share: half, RewardTypes: []string{"network.a"}}, {ID: "b", Share: half, RewardTypes: []string{"network.b"}}}, nil
 	}}
 	f := configuredWith(t, keepertest.NewFixtureWithRules(t, rules))
-	f.SetTypes(keepertest.Type{DistributionType: types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14")}, RewardTypes: []types.RewardType{
+	f.SetTypes(keepertest.Type{DistributionType: types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14")}, RewardTypes: []types.AlgorithmRewardType{
 		{Id: "network.a"}, {Id: "network.b"}}})
 	require.NoError(t, f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(101).WithBlockTime(at(t, "2026-11-14T11:00:00Z"))))
 	r, err := queryServer(f).Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-14"})

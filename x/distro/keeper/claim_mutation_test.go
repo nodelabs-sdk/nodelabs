@@ -98,7 +98,7 @@ func TestClaimClosesTwoDatesOfOneType(t *testing.T) {
 }
 
 // Every get a claim of two dates makes, repeats included: the type state
-// once, and no algorithm version, since a claim builds its leaves in the
+// once, and no algorithm, since a claim builds its leaves in the
 // tree format version stored with the approved summary (D-173).
 func TestClaimReadsTypeStateOnceAndNoVersion(t *testing.T) {
 	a := sample.AccAddress()
@@ -115,44 +115,22 @@ func TestClaimReadsTypeStateOnceAndNoVersion(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, 1, raw[types.DistributionTypeStatesPrefix[0]], "type state")
-	require.Zero(t, raw[types.AlgorithmVersionsPrefix[0]], "no algorithm version")
+	require.Zero(t, raw[6], "nothing under the retired prefix 6, where algorithm versions were")
 	require.Equal(t, 2, raw[types.DistributionsPrefix[0]], "one get per distribution")
 }
 
-// The supply cap: emitted_before + minted_total may reach the cap but not
-// pass it; with no cap, minted_total may not pass 2^256 - 1.
+// minted_total may not pass 2^256 - 1: refused with ErrMintExceedsFinalized
+// (the stored supply cap is gone, D-189).
 func TestClaimMintBounds(t *testing.T) {
 	r := sample.AccAddress()
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 5))
-	es, err := lc.Keeper.GetEmissionSettings(lc.Ctx)
-	require.NoError(t, err)
-	setCap := func(emittedBefore int64, capv math.Int) {
-		e := es
-		e.EmittedBefore = math.NewInt(emittedBefore)
-		e.SupplyCap = &capv
-		require.NoError(t, lc.Keeper.EmissionSettings.Set(lc.Ctx, e))
-	}
-	minted := mintedTotal(t, lc.Fixture)
-	// Exactly at the cap: accepted.
-	setCap(1000, minted.AddRaw(1000+5))
-	_, err = lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
-	require.NoError(t, err)
-	// One over: refused.
-	minted = mintedTotal(t, lc.Fixture)
-	setCap(1000, minted.AddRaw(1000+5-1))
-	_, err = lc.claim(t, "2026-11-22T10:01:00Z", tr.claim(r, 1))
-	require.ErrorIs(t, err, types.ErrSupplyCapExceeded)
-	// No cap, minted_total at 2^256 - 1: refused.
-	e := es
-	e.SupplyCap = nil
-	require.NoError(t, lc.Keeper.EmissionSettings.Set(lc.Ctx, e))
 	mt, err := lc.Keeper.GetModuleTotals(lc.Ctx)
 	require.NoError(t, err)
 	max := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
 	mt.MintedTotal = math.NewIntFromBigInt(max)
 	require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, mt))
 	_, err = lc.claim(t, "2026-11-22T10:02:00Z", tr.claim(r, 1))
-	require.ErrorIs(t, err, types.ErrSupplyCapExceeded)
+	require.ErrorIs(t, err, types.ErrMintExceedsFinalized)
 	require.ErrorContains(t, err, "2^256")
 }
 
@@ -213,7 +191,9 @@ func TestClaimMintLimitsExact(t *testing.T) {
 
 	// The supply, with supply.check on and supply.base 7: coins held
 	// elsewhere bring the supply to just below the limit.
-	lc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Check: true, Base: math.NewInt(7)} })
+	lc.setConfig(func(c *types.Config) {
+		c.Supply = types.SupplyConfig{Check: true, Base: math.NewInt(7), MaxSupply: math.ZeroInt()}
+	})
 	setSupply := func(total math.Int) {
 		lc.Bank.ExtraSupply = nil
 		held := lc.Bank.GetSupply(lc.Ctx, lc.Config.RewardDenom).Amount
@@ -224,7 +204,7 @@ func TestClaimMintLimitsExact(t *testing.T) {
 	setSupply(upTo.AddRaw(7 - 5))
 	_, err = lc.claim(t, when, tr.claim(r, 2))
 	require.NoError(t, err, "exactly at supply.base plus the schedule")
-	lc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Base: math.ZeroInt()} })
+	lc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Base: math.ZeroInt(), MaxSupply: math.ZeroInt()} })
 }
 
 // Stored records the module never writes but the claim still checks: an
@@ -271,37 +251,30 @@ func TestClaimStoredRecordFaults(t *testing.T) {
 	require.Equal(t, math.NewInt(5), balance(lc.Fixture, r))
 }
 
-// A message paying one recipient and giving another a 0 leaf mints once
-// and sends once: no transfer of nothing. A message of only 0 leaves reads
-// no emission settings and writes no module totals.
-func TestClaimZeroLeafSendsNothing(t *testing.T) {
+// A message paying two leaves to one recipient and one to another mints
+// once and sends once per recipient.
+func TestClaimOneMintOneSendPerRecipient(t *testing.T) {
 	a, b := sample.AccAddress(), sample.AccAddress()
 	specs := []leafSpec{
 		{recipient: a, rewardType: "network.node.lite", amount: math.NewInt(5)},
-		{recipient: b, rewardType: "network.node.lite", amount: math.ZeroInt()},
-		{recipient: b, rewardType: "network.node.lite", amount: math.ZeroInt()},
+		{recipient: b, rewardType: "network.node.lite", amount: math.NewInt(3)},
+		{recipient: a, rewardType: "network.node.lite", amount: math.NewInt(2)},
 	}
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", specs)
 	mints, sends := lc.Bank.MintCalls, lc.Bank.Sends
-	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(a, 0, 1))
+	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(a, 0, 1, 2))
 	require.NoError(t, err)
 	require.Equal(t, mints+1, lc.Bank.MintCalls)
-	require.Equal(t, sends+1, lc.Bank.Sends, "only a is sent anything")
-
-	ctx := lc.tx(t, "2026-11-22T10:01:00Z")
-	ops := prefixOps(t, lc.Fixture, func() { _, err = lc.ms.Claim(ctx, tr.claim(a, 2)) })
-	require.NoError(t, err)
-	_, read := ops["emission settings"]
-	require.False(t, read, "no mint, so no supply cap to check: %v", ops)
-	require.Zero(t, ops["module totals"][1], "minted_total unchanged, not written")
-	require.Equal(t, mints+1, lc.Bank.MintCalls)
+	require.Equal(t, sends+2, lc.Bank.Sends, "one send per recipient")
+	require.Equal(t, math.NewInt(7), balance(lc.Fixture, a))
+	require.Equal(t, math.NewInt(3), balance(lc.Fixture, b))
 }
 
 // taggedTypes are heldTypes with network.node.tagged: a reward type with a
 // required attribute that the network's check does not hold.
 func taggedTypes(t testing.TB, start string) []keepertest.Type {
 	ts := heldTypes(t, start)
-	ts[0].RewardTypes = append(ts[0].RewardTypes, types.RewardType{
+	ts[0].RewardTypes = append(ts[0].RewardTypes, types.AlgorithmRewardType{
 		Id:              "network.node.tagged",
 		AttributeFields: []types.AttributeField{{Name: "serial", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}},
 	})
@@ -332,9 +305,9 @@ func TestClaimCheckInOneMessage(t *testing.T) {
 
 	h.Released[b+"/2026-10-21"] = true
 	_, err = lc.claim(t, "2026-11-22T10:01:00Z", tr.claim(b, 1, 2))
-	require.ErrorIs(t, err, types.ErrRewardsIneligible, "b's 2026-10-31 hold is not released")
+	require.ErrorIs(t, err, types.ErrClaimIneligible, "b's 2026-10-31 hold is not released")
 	_, err = lc.claim(t, "2026-11-22T10:02:00Z", tr.claim(b, 1, 3))
-	require.ErrorIs(t, err, types.ErrRewardsIneligible, "c's 2026-10-21 hold is not released")
+	require.ErrorIs(t, err, types.ErrClaimIneligible, "c's 2026-10-21 hold is not released")
 	require.True(t, balance(lc.Fixture, b).IsZero())
 
 	// One call per reward, in message order, the paid one left out.
@@ -350,24 +323,30 @@ func TestClaimCheckInOneMessage(t *testing.T) {
 		require.Equal(t, b, r.Recipient.String())
 		require.Equal(t, day(t, "2026-11-14"), r.Day)
 	}
-	require.Equal(t, []string{"2026-11-14/1:PAID", "2026-11-14/4:ALREADY_PAID", "2026-11-14/0:PAID"}, outcomes(res))
+	require.Equal(t, []string{"2026-11-14/1:PAID", "2026-11-14/4:ALREADY_PAID claim.already_paid", "2026-11-14/0:PAID"}, outcomes(res))
 	require.Equal(t, math.NewInt(14), res.AmountPaid.Amount)
 	require.Len(t, eventsOf(ctx, types.EventTypeRewardClaimed), 2, "an event per paid reward only")
 	require.Equal(t, math.NewInt(14), balance(lc.Fixture, b))
 
-	// Every reason, in order: the wallet hold, the pause, the network's.
-	h.Extra = []string{"example.claim.extra"}
+	// Every reason, in order: the wallet hold, then the network's in the
+	// order it gives them.
+	h.Extra = []string{reasonExtra}
 	require.NoError(t, lc.Keeper.WalletHolds.Set(lc.Ctx, sdk.MustAccAddressFromBech32(b),
 		types.WalletHold{Wallet: b, HeldBy: lc.Authority, Height: 1, Time: at(t, "2026-11-22T00:00:00Z")}))
+	calls = h.Calls
+	res, err = lc.claim(t, "2026-11-22T10:04:00Z", skip(tr.claim(b, 2), types.ReasonWalletHold, reasonExtra, reasonHeld))
+	require.NoError(t, err)
+	require.Equal(t, calls+1, h.Calls, "the check runs even for a reward already ineligible")
+	require.Equal(t, []string{"2026-11-14/2:INELIGIBLE " + types.ReasonWalletHold + "," + reasonExtra + "," + reasonHeld}, outcomes(res))
+	require.True(t, res.AmountPaid.Amount.IsZero())
+
+	// A paused date is not a reason: the message fails with
+	// ErrDistributionPaused whatever skip names.
 	s := lc.state(t)
 	s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-14"), UpdatedBy: sample.AccAddress(), UpdatedHeight: 1, UpdatedTime: at(t, "2026-11-22T00:00:00Z")}
 	require.NoError(t, lc.Keeper.DistributionTypeStates.Set(lc.Ctx, "network", s))
-	calls = h.Calls
-	res, err = lc.claim(t, "2026-11-22T10:04:00Z", skipIneligible(tr.claim(b, 2)))
-	require.NoError(t, err)
-	require.Equal(t, calls+1, h.Calls, "the check runs even for a reward already ineligible")
-	require.Equal(t, []string{"2026-11-14/2:INELIGIBLE " + types.ReasonWalletHold + "," + types.ReasonDatePaused + ",example.claim.extra," + reasonHeld}, outcomes(res))
-	require.True(t, res.AmountPaid.Amount.IsZero())
+	_, err = lc.claim(t, "2026-11-22T10:05:00Z", skip(tr.claim(b, 2), types.ReasonWalletHold, reasonExtra, reasonHeld))
+	require.ErrorIs(t, err, types.ErrDistributionPaused)
 }
 
 // Claims read nothing of x/license: a chain without it pays a nano leaf the
@@ -418,10 +397,16 @@ func TestClaimStatusLimitsAndReads(t *testing.T) {
 // chunks, and reads nothing of Nov 3, Nov 4 or staking.
 func TestPruneClaimChunksReadsOnlyWhatItDeletes(t *testing.T) {
 	f := lifecycleFrom(t, "2026-11-01")
-	f.SetConfig(func() types.Config { c := f.Config; c.Performance.MaxPrunePerBlock = 2; return c }())
+	f.SetConfig(func() types.Config {
+		c := f.Config
+		c.Performance.MaxPrunePerBlock = 2
+		c.Performance.PruneClaimChunks = true
+		return c
+	}())
 	ctx := f.Ctx
 	bits := func() []byte { b := make([]byte, 32); b[0] = 1; return b }
 	put := func(typ, date string, chunks ...uint64) {
+		setDistribution(t, f, closedPaid(typ, day(t, date)))
 		for _, c := range chunks {
 			require.NoError(t, f.Keeper.ClaimChunks.Set(ctx, collections.Join3(typ, day(t, date), c),
 				types.ClaimChunk{DistributionType: typ, Day: day(t, date), Chunk: c, Bits: bits()}))
@@ -448,8 +433,14 @@ func TestPruneClaimChunksReadsOnlyWhatItDeletes(t *testing.T) {
 // type's state unwritten: nothing about the state changed.
 func TestPruneClaimChunksPartDateWritesNoState(t *testing.T) {
 	f := lifecycleFrom(t, "2026-11-01")
-	f.SetConfig(func() types.Config { c := f.Config; c.Performance.MaxPrunePerBlock = 1; return c }())
+	f.SetConfig(func() types.Config {
+		c := f.Config
+		c.Performance.MaxPrunePerBlock = 1
+		c.Performance.PruneClaimChunks = true
+		return c
+	}())
 	ctx := f.Ctx
+	setDistribution(t, f, closedPaid("network", day(t, "2026-11-02")))
 	for _, c := range []uint64{0, 1} {
 		b := make([]byte, 32)
 		b[0] = 1
@@ -470,4 +461,14 @@ func TestPruneClaimChunksPartDateWritesNoState(t *testing.T) {
 	require.Equal(t, 1, ops["chunks"][1], "one chunk deleted")
 	require.Zero(t, ops["type states"][1], "no state written")
 	require.Zero(t, ops["prune queue"][1], "the date stays queued")
+}
+
+// closedPaid is a CLOSED distribution of typ on day with its one reward
+// paid: one whose claim chunks may be pruned.
+func closedPaid(typ string, day uint32) types.Distribution {
+	return types.Distribution{
+		DistributionType: typ, Day: day, Status: types.StatusClosed, Round: 1,
+		LeavesClaimed: 1, AmountClaimed: math.NewInt(9), FinalizedHeight: 3, ClosedHeight: 4,
+		Summary: types.DistributionSummary{RewardCount: 1, RewardTotal: math.NewInt(9)},
+	}
 }

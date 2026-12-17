@@ -11,209 +11,293 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// tscTypes is the network and staking types tscRules covers, from
-// 2026-11-14 (day 20,406), with their reward types under algorithm version 1.
+// tscTypes is the network and staking types tscRules covers, both listed by
+// algorithm 1 from 2025-11-14 (day 20,406), with their reward types.
 func tscTypes() types.Definitions {
-	rt := func(id string) types.RewardType { return types.RewardType{Id: id} }
 	cfg := types.DefaultConfig()
 	cfg.RewardDenom = "atsc"
 	cfg.Voting.Groups.License.Weights = []types.LicenseWeight{{LicenseType: "nano", Weight: math.LegacyOneDec()}}
-	return types.Definitions{
-		Config: cfg,
-		DistributionTypes: []types.DistributionType{
-			{Id: "network", StartDay: 20406},
-			{Id: "staking", StartDay: 20406},
-		},
-		AlgorithmVersions: []types.AlgorithmVersionDefinition{{Version: 1, DistributionTypes: []types.VersionRewardTypes{
-			{DistributionType: "network", RewardTypes: []types.RewardType{rt("network.node.lite"), rt("network.node.trust")}},
-			{DistributionType: "staking", RewardTypes: []types.RewardType{rt("staking.delegator"), rt("staking.extended.delegator"), rt("staking.validator")}},
-		}}},
-	}
+	return types.Definitions{Config: cfg, Algorithms: tscAlgorithms()}
 }
 
-// tscGenesis is a genesis for tscTypes: base_decimals 18 and version 1
-// from their start day.
+// tscAlgorithms is tscTypes's algorithms, written out: algorithm 1 from day
+// 20,406. Each call returns a new copy.
+func tscAlgorithms() []types.Algorithm {
+	rt := func(id string) types.AlgorithmRewardType { return types.AlgorithmRewardType{Id: id} }
+	return []types.Algorithm{{Number: 1, EffectiveDay: 20406, DistributionTypes: []types.AlgorithmDistributionType{
+		{Id: "network", RewardTypes: []types.AlgorithmRewardType{rt("network.node.lite"), rt("network.node.trust")}},
+		{Id: "staking", RewardTypes: []types.AlgorithmRewardType{rt("staking.delegator"), rt("staking.extended.delegator"), rt("staking.validator")}},
+	}}}
+}
+
+// tscGenesis is a genesis for tscTypes: base_decimals 18.
 func tscGenesis() *types.GenesisState {
 	gs := types.DefaultGenesis()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20406}}
 	return gs
 }
 
-// CheckNetwork passes TSC's types, rules and genesis, and reports each kind
-// of mistake a network could make: types sharing a schedule that could
-// exceed it, from the start or from a later rule; a type the rules do not
-// cover, or cover only from after its start; rules for a type not in code; a
+// withAlgorithm2 adds algorithm 2 from day 21,000 (2027-07-01) to ts, as
+// edit makes it from a copy of algorithm 1, and returns the written-out copy
+// to match.
+func withAlgorithm2(ts *types.Definitions, edit func(*types.Algorithm)) []types.Algorithm {
+	a2 := types.NormalizeAlgorithms(ts.Algorithms[:1])[0]
+	a2.Number, a2.EffectiveDay = 2, 21000
+	edit(&a2)
+	ts.Algorithms = append(ts.Algorithms, a2)
+	return types.NormalizeAlgorithms(ts.Algorithms)
+}
+
+// CheckNetwork passes TSC's algorithms, rules and genesis, and reports each
+// kind of mistake a network could make: algorithms in code that differ from
+// the written-out copy; types sharing a schedule that could exceed it, from
+// the start or from a later rule; a type the rules do not cover, or cover
+// only from after its first date; rules for a type not in code; a
 // reward-type limit naming another type's reward type, in a later rule too;
-// types the module refuses; and, with a genesis, base_decimals other than
-// the rules', no version by a type's start, and an invalid genesis; and in
-// the rules, a precision step above base_decimals and types whose
-// allocations together pass the scheduled emission (D-165, D-170). A rule after a type's end_day is
-// not checked against it.
+// algorithms the module refuses, a type listed again after an algorithm
+// left it out (D-193) included; and, with a genesis, base_decimals other
+// than the rules', and an invalid genesis; and in the rules, a precision
+// step above base_decimals and types whose allocations together pass the
+// scheduled emission (D-165, D-170). A rule after a type's last date is not
+// checked against it.
 func TestCheckNetwork(t *testing.T) {
-	require.NoError(t, limits.CheckNetwork(tscTypes(), tscRules(), tscGenesis()))
-	require.NoError(t, limits.CheckNetwork(tscTypes(), tscRules(), nil))
+	require.NoError(t, limits.CheckNetwork(tscTypes(), tscAlgorithms(), tscRules(), tscGenesis()))
+	require.NoError(t, limits.CheckNetwork(tscTypes(), tscAlgorithms(), tscRules(), nil))
 
 	later := func(r limits.Rule, from uint32) limits.Rule {
 		r.FromDay = from
 		return r
 	}
+	type edit func(ts *types.Definitions, r *limits.Rules, gs *types.GenesisState) []types.Algorithm
+	same := func(ts *types.Definitions) []types.Algorithm { return types.NormalizeAlgorithms(ts.Algorithms) }
 	for name, c := range map[string]struct {
-		change func(ts types.Definitions, r *limits.Rules, gs *types.GenesisState) types.Definitions
+		change edit
 		want   string
 	}{
-		"shares exceed the schedule": {func(ts types.Definitions, r *limits.Rules, _ *types.GenesisState) types.Definitions {
+		"shares exceed the schedule": {func(ts *types.Definitions, r *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			r.Types["staking"][0].Shares = []math.LegacyDec{dec("0.30")}
-			return ts
+			return same(ts)
 		}, "limit rules"},
-		"a later rule exceeds the schedule": {func(ts types.Definitions, r *limits.Rules, _ *types.GenesisState) types.Definitions {
+		"a later rule exceeds the schedule": {func(ts *types.Definitions, r *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			s := later(r.Types["staking"][0], 21000)
 			s.Shares = []math.LegacyDec{dec("0.25")}
 			r.Types["staking"] = append(r.Types["staking"], s)
-			return ts
+			return same(ts)
 		}, "limit rules"},
-		"a type not covered": {func(ts types.Definitions, r *limits.Rules, _ *types.GenesisState) types.Definitions {
+		"a type not covered": {func(ts *types.Definitions, r *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			delete(r.Types, "staking")
-			return ts
-		}, `distribution type "staking": no limit rule applies on its start_day 2025-11-14`},
-		"covered only after its start": {func(ts types.Definitions, r *limits.Rules, _ *types.GenesisState) types.Definitions {
+			return same(ts)
+		}, `distribution type "staking": no limit rule applies on its first date 2025-11-14`},
+		"covered only after its first date": {func(ts *types.Definitions, r *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			r.Types["network"][0].FromDay = 20407
-			return ts
-		}, `distribution type "network": no limit rule applies on its start_day`},
-		"rules for a type not in code": {func(ts types.Definitions, _ *limits.Rules, _ *types.GenesisState) types.Definitions {
-			ts.DistributionTypes = ts.DistributionTypes[:1]
-			ts.AlgorithmVersions[0].DistributionTypes = ts.AlgorithmVersions[0].DistributionTypes[:1]
-			return ts
-		}, `limit rules name distribution type "staking", which is not in code`},
-		"a limit naming another type's reward type": {func(ts types.Definitions, r *limits.Rules, _ *types.GenesisState) types.Definitions {
+			return same(ts)
+		}, `distribution type "network": no limit rule applies on its first date`},
+		"rules for a type not in code": {func(ts *types.Definitions, _ *limits.Rules, _ *types.GenesisState) []types.Algorithm {
+			ts.Algorithms[0].DistributionTypes = ts.Algorithms[0].DistributionTypes[:1]
+			return same(ts)
+		}, `limit rules name distribution type "staking", which no algorithm in code lists`},
+		"a limit naming another type's reward type": {func(ts *types.Definitions, r *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			r.Types["staking"][0].RewardTypeLimits[1].RewardTypes = []string{"network.node.lite"}
-			return ts
-		}, `reward-type limit "extended" naming "network.node.lite", which no algorithm version in code gives it`},
-		"a later rule's limit naming an unknown reward type": {func(ts types.Definitions, r *limits.Rules, _ *types.GenesisState) types.Definitions {
+			return same(ts)
+		}, `reward-type limit "extended" naming "network.node.lite", which no algorithm in code gives it`},
+		"a later rule's limit naming an unknown reward type": {func(ts *types.Definitions, r *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			s := later(r.Types["staking"][0], 21000)
 			s.RewardTypeLimits = []types.RewardTypeLimit{{ID: "all", Share: dec("1"), RewardTypes: []string{"staking.gone"}}}
 			r.Types["staking"] = append(r.Types["staking"], s)
-			return ts
+			return same(ts)
 		}, `the rule from 2027-07-01 has reward-type limit "all" naming "staking.gone"`},
-		"types the module refuses": {func(ts types.Definitions, _ *limits.Rules, _ *types.GenesisState) types.Definitions {
-			ts.AlgorithmVersions[0].DistributionTypes[1].RewardTypes[0].Id = "network.delegator"
-			return ts
-		}, "type definitions"},
-		"base_decimals differ": {func(ts types.Definitions, _ *limits.Rules, gs *types.GenesisState) types.Definitions {
+		"algorithms the module refuses": {func(ts *types.Definitions, _ *limits.Rules, _ *types.GenesisState) []types.Algorithm {
+			ts.Algorithms[0].DistributionTypes[1].RewardTypes[0].Id = "network.delegator"
+			return same(ts)
+		}, "algorithms: "},
+		"a type listed again after an algorithm left it out": {func(ts *types.Definitions, _ *limits.Rules, _ *types.GenesisState) []types.Algorithm {
+			withAlgorithm2(ts, func(a *types.Algorithm) { a.DistributionTypes = a.DistributionTypes[:1] })
+			return withAlgorithm2(ts, func(a *types.Algorithm) { a.Number, a.EffectiveDay = 3, 21100 })
+		}, "D-193"},
+		"base_decimals differ": {func(ts *types.Definitions, _ *limits.Rules, gs *types.GenesisState) []types.Algorithm {
 			gs.EmissionSettings.BaseDecimals = 6
-			return ts
+			return same(ts)
 		}, "the limit rules are written for 18 base decimals, genesis has base_decimals 6"},
-		"no version by a type's start": {func(ts types.Definitions, _ *limits.Rules, gs *types.GenesisState) types.Definitions {
-			gs.AlgorithmVersions[0].EffectiveDay = 20407
-			return ts
-		}, `no algorithm version takes effect by distribution type "network"'s start_day`},
-		"a precision step above base_decimals": {func(ts types.Definitions, r *limits.Rules, _ *types.GenesisState) types.Definitions {
+		"a precision step above base_decimals": {func(ts *types.Definitions, r *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			r.Precision = append(r.Precision, limits.PrecisionStep{FromDay: 20500, Decimals: 19})
-			return ts
+			return same(ts)
 		}, "precision step 1 has 19 decimal places, more than base_decimals 18"},
-		"allocations over the scheduled emission": {func(ts types.Definitions, r *limits.Rules, _ *types.GenesisState) types.Definitions {
+		"allocations over the scheduled emission": {func(ts *types.Definitions, r *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			r.Emission.CycleAmount = r.Emission.CycleAmount.QuoRaw(2)
-			return ts
+			return same(ts)
 		}, "are over the scheduled emission"},
-		"a later rule over the scheduled emission": {func(ts types.Definitions, r *limits.Rules, _ *types.GenesisState) types.Definitions {
+		"a later rule over the scheduled emission": {func(ts *types.Definitions, r *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			// A rule on another schedule escapes CheckShares; the schedule
 			// check still finds it.
 			s := later(r.Types["staking"][0], 21000)
 			s.Base.CycleAmount = s.Base.CycleAmount.MulRaw(2)
 			r.Types["staking"] = append(r.Types["staking"], s)
-			return ts
+			return same(ts)
 		}, "on 2027-07-01 the types' allocations together"},
-		"an invalid config": {func(ts types.Definitions, _ *limits.Rules, _ *types.GenesisState) types.Definitions {
+		"an invalid config": {func(ts *types.Definitions, _ *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			ts.Config.RewardDenom = ""
-			return ts
+			return same(ts)
 		}, "config: reward_denom is required"},
-		"a reward type id over 32 bytes with the limit on": {func(ts types.Definitions, _ *limits.Rules, _ *types.GenesisState) types.Definitions {
-			ts.AlgorithmVersions[0].DistributionTypes[0].RewardTypes[0].Id = "network.node.thirty_three_bytes_x"
-			return ts
-		}, "type definitions"},
-		"a genesis version the code does not define": {func(ts types.Definitions, _ *limits.Rules, gs *types.GenesisState) types.Definitions {
-			gs.AlgorithmVersions = append(gs.AlgorithmVersions, types.AlgorithmVersion{Version: 2, EffectiveDay: 21000})
-			return ts
-		}, "genesis registers algorithm version 2, which the code does not define"},
-		"a limit naming a reward type the day's version drops": {func(ts types.Definitions, _ *limits.Rules, gs *types.GenesisState) types.Definitions {
-			// Version 2, from 2027-07-01, drops staking.extended.delegator,
+		"a reward type id over 32 bytes with the limit on": {func(ts *types.Definitions, _ *limits.Rules, _ *types.GenesisState) []types.Algorithm {
+			ts.Algorithms[0].DistributionTypes[0].RewardTypes[0].Id = "network.node.thirty_three_bytes_x"
+			return same(ts)
+		}, "algorithms: "},
+		"a limit naming a reward type the day's algorithm drops": {func(ts *types.Definitions, _ *limits.Rules, _ *types.GenesisState) []types.Algorithm {
+			// Algorithm 2, from 2027-07-01, drops staking.extended.delegator,
 			// which the staking rule still names.
-			v2 := types.AlgorithmVersionDefinition{Version: 2, DistributionTypes: []types.VersionRewardTypes{
-				ts.AlgorithmVersions[0].DistributionTypes[0],
-				{DistributionType: "staking", RewardTypes: []types.RewardType{
-					ts.AlgorithmVersions[0].DistributionTypes[1].RewardTypes[0],
-					ts.AlgorithmVersions[0].DistributionTypes[1].RewardTypes[2],
-				}},
-			}}
-			ts.AlgorithmVersions = append(ts.AlgorithmVersions, v2)
-			gs.AlgorithmVersions = append(gs.AlgorithmVersions, types.AlgorithmVersion{Version: 2, EffectiveDay: 21000})
-			return ts
-		}, `distribution type "staking" on 2027-07-01: reward-type limit "extended" names "staking.extended.delegator", which algorithm version 2 does not give it`},
-		"an invalid genesis": {func(ts types.Definitions, _ *limits.Rules, gs *types.GenesisState) types.Definitions {
+			return withAlgorithm2(ts, func(a *types.Algorithm) {
+				st := &a.DistributionTypes[1]
+				st.RewardTypes = []types.AlgorithmRewardType{st.RewardTypes[0], st.RewardTypes[2]}
+			})
+		}, `distribution type "staking" on 2027-07-01: reward-type limit "extended" names "staking.extended.delegator", which algorithm 2 does not give it`},
+		"an invalid genesis": {func(ts *types.Definitions, _ *limits.Rules, gs *types.GenesisState) []types.Algorithm {
 			gs.Params.Voting.Agents.MaxPerOperator = 0
-			return ts
+			return same(ts)
 		}, "genesis: voting.agents.max_per_operator"},
-		"a config with the license group on and no weights": {func(ts types.Definitions, _ *limits.Rules, _ *types.GenesisState) types.Definitions {
+		"a config with the license group on and no weights": {func(ts *types.Definitions, _ *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			ts.Config.Voting.Groups.License.Weights = nil
-			return ts
+			return same(ts)
 		}, "voting.groups.license.weights"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ts, r, gs := tscTypes(), tscRules(), tscGenesis()
-			ts = c.change(ts, &r, gs)
-			require.ErrorContains(t, limits.CheckNetwork(ts, r, gs), c.want)
+			written := c.change(&ts, &r, gs)
+			require.ErrorContains(t, limits.CheckNetwork(ts, written, r, gs), c.want)
 		})
 	}
 
 	t.Run("a reward type id over 32 bytes with the limit off", func(t *testing.T) {
 		ts := tscTypes()
 		ts.Config.Limits.AllowLongRewardTypeIds = true
-		ts.AlgorithmVersions[0].DistributionTypes[0].RewardTypes[0].Id = "network.node.thirty_three_bytes_x"
-		require.NoError(t, limits.CheckNetwork(ts, tscRules(), tscGenesis()))
+		ts.Algorithms[0].DistributionTypes[0].RewardTypes[0].Id = "network.node.thirty_three_bytes_x"
+		require.NoError(t, limits.CheckNetwork(ts, types.NormalizeAlgorithms(ts.Algorithms), tscRules(), tscGenesis()))
 	})
 
-	t.Run("a rule after the type's end_day", func(t *testing.T) {
+	// Algorithm 2 from 2027-07-01 leaves staking out: its last date is
+	// 2027-06-30.
+	leaveOutStaking := func(ts *types.Definitions) []types.Algorithm {
+		return withAlgorithm2(ts, func(a *types.Algorithm) { a.DistributionTypes = a.DistributionTypes[:1] })
+	}
+	t.Run("a rule after the type's last date", func(t *testing.T) {
 		ts, r := tscTypes(), tscRules()
-		ts.DistributionTypes[1].EndDay = 20999
+		written := leaveOutStaking(&ts)
 		s := r.Types["staking"][0]
 		s.FromDay = 21000
 		s.RewardTypeLimits = []types.RewardTypeLimit{{ID: "all", Share: dec("1"), RewardTypes: []string{"staking.gone"}}}
 		r.Types["staking"] = append(r.Types["staking"], s)
-		require.NoError(t, limits.CheckNetwork(ts, r, tscGenesis()))
+		require.NoError(t, limits.CheckNetwork(ts, written, r, tscGenesis()))
 	})
 
-	t.Run("a rule from the type's end_day is checked", func(t *testing.T) {
+	t.Run("a rule from the type's last date is checked", func(t *testing.T) {
 		ts, r := tscTypes(), tscRules()
-		ts.DistributionTypes[1].EndDay = 21000
+		written := leaveOutStaking(&ts)
 		s := r.Types["staking"][0]
-		s.FromDay = 21000
+		s.FromDay = 20999
 		s.RewardTypeLimits = []types.RewardTypeLimit{{ID: "all", Share: dec("1"), RewardTypes: []string{"staking.gone"}}}
 		r.Types["staking"] = append(r.Types["staking"], s)
-		require.ErrorContains(t, limits.CheckNetwork(ts, r, tscGenesis()), `naming "staking.gone"`)
+		require.ErrorContains(t, limits.CheckNetwork(ts, written, r, tscGenesis()), `naming "staking.gone"`)
 	})
 
-	t.Run("a rule replaced on the type's start_day is not checked against it", func(t *testing.T) {
+	t.Run("a rule replaced on the type's first date is not checked against it", func(t *testing.T) {
 		// staking's first rule, from 2025-03-29, names a reward type staking
-		// does not have; the second, from its start_day, replaces it, so the
+		// does not have; the second, from its first date, replaces it, so the
 		// first never applies to staking.
 		ts, r := tscTypes(), tscRules()
 		old := r.Types["staking"][0]
 		old.RewardTypeLimits = []types.RewardTypeLimit{{ID: "all", Share: dec("1"), RewardTypes: []string{"staking.gone"}}}
 		current := r.Types["staking"][0]
-		current.FromDay = ts.DistributionTypes[1].StartDay
+		current.FromDay = ts.Algorithms[0].EffectiveDay
 		r.Types["staking"] = []limits.Rule{old, current}
-		require.NoError(t, limits.CheckNetwork(ts, r, tscGenesis()))
-		// One day later, the first rule applies on the start day.
-		r.Types["staking"][1].FromDay = ts.DistributionTypes[1].StartDay + 1
-		require.ErrorContains(t, limits.CheckNetwork(ts, r, tscGenesis()), `naming "staking.gone"`)
+		require.NoError(t, limits.CheckNetwork(ts, tscAlgorithms(), r, tscGenesis()))
+		// One day later, the first rule applies on the first date.
+		r.Types["staking"][1].FromDay = ts.Algorithms[0].EffectiveDay + 1
+		require.ErrorContains(t, limits.CheckNetwork(ts, tscAlgorithms(), r, tscGenesis()), `naming "staking.gone"`)
 	})
 
 	t.Run("every problem is reported", func(t *testing.T) {
 		r := tscRules()
 		delete(r.Types, "network")
 		r.Types["other"] = r.Types["staking"]
-		err := limits.CheckNetwork(tscTypes(), r, nil)
+		written := tscAlgorithms()
+		written[0].EffectiveDay++
+		err := limits.CheckNetwork(tscTypes(), written, r, nil)
 		require.ErrorContains(t, err, `distribution type "network": no limit rule applies`)
 		require.ErrorContains(t, err, `limit rules name distribution type "other"`)
+		require.ErrorContains(t, err, "algorithm 1 differs from the written-out copy: effective date 2025-11-14 in code, 2025-11-15 written out")
 	})
+}
+
+// CheckAlgorithmsMatch fails, naming the first difference, for every field
+// of an algorithm that differs from the written-out copy, and passes when
+// only the order of distribution types or reward types differs (D-192).
+func TestCheckAlgorithmsMatch(t *testing.T) {
+	withFields := func() []types.Algorithm {
+		as := tscAlgorithms()
+		as[0].DistributionTypes[0].RewardTypes[0].AttributeFields = []types.AttributeField{
+			{Name: "region", Kind: types.AttributeKind_ATTRIBUTE_KIND_DATE},
+			{Name: "uptime", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT, Optional: true},
+		}
+		return as
+	}
+	require.NoError(t, limits.CheckAlgorithmsMatch(withFields(), withFields()))
+	reordered := withFields()
+	dts := reordered[0].DistributionTypes
+	dts[0], dts[1] = dts[1], dts[0]
+	rts := dts[0].RewardTypes
+	rts[0], rts[2] = rts[2], rts[0]
+	require.NoError(t, limits.CheckAlgorithmsMatch(withFields(), reordered))
+
+	for name, c := range map[string]struct {
+		edit func([]types.Algorithm) []types.Algorithm
+		want string
+	}{
+		"an algorithm missing": {func(as []types.Algorithm) []types.Algorithm { return nil },
+			"algorithm 1 is in code but not in the written-out copy"},
+		"an extra algorithm": {func(as []types.Algorithm) []types.Algorithm {
+			return append(as, types.Algorithm{Number: 2, EffectiveDay: 21000})
+		}, "algorithm 2 is in the written-out copy but not in code"},
+		"another number": {func(as []types.Algorithm) []types.Algorithm { as[0].Number = 2; return as },
+			"algorithm number 1 in code, 2 in the written-out copy"},
+		"another effective date": {func(as []types.Algorithm) []types.Algorithm { as[0].EffectiveDay = 20407; return as },
+			"effective date 2025-11-14 in code, 2025-11-15 written out"},
+		"a type missing": {func(as []types.Algorithm) []types.Algorithm {
+			as[0].DistributionTypes = as[0].DistributionTypes[:1]
+			return as
+		}, `distribution type "staking" is listed in code but not written out`},
+		"a reward type missing": {func(as []types.Algorithm) []types.Algorithm {
+			as[0].DistributionTypes[1].RewardTypes = as[0].DistributionTypes[1].RewardTypes[:2]
+			return as
+		}, `reward type "staking.validator" is in code but not written out`},
+		"a reward type renamed": {func(as []types.Algorithm) []types.Algorithm {
+			as[0].DistributionTypes[0].RewardTypes[1].Id = "network.node.trusted"
+			return as
+		}, `reward type "network.node.trust" in code where "network.node.trusted" is written out`},
+		"a field's name": {func(as []types.Algorithm) []types.Algorithm {
+			as[0].DistributionTypes[0].RewardTypes[0].AttributeFields[0].Name = "zone"
+			return as
+		}, `attribute field 0 is "region" in code, "zone" written out`},
+		"a field's kind": {func(as []types.Algorithm) []types.Algorithm {
+			as[0].DistributionTypes[0].RewardTypes[0].AttributeFields[1].Kind = types.AttributeKind_ATTRIBUTE_KIND_DATE
+			return as
+		}, `attribute field "uptime" has kind`},
+		"a field's optional flag": {func(as []types.Algorithm) []types.Algorithm {
+			as[0].DistributionTypes[0].RewardTypes[0].AttributeFields[1].Optional = false
+			return as
+		}, `attribute field "uptime" is optional true in code, false written out`},
+		"the fields' order": {func(as []types.Algorithm) []types.Algorithm {
+			f := as[0].DistributionTypes[0].RewardTypes[0].AttributeFields
+			f[0], f[1] = f[1], f[0]
+			return as
+		}, `attribute field 0 is "region" in code, "uptime" written out`},
+		"a field missing": {func(as []types.Algorithm) []types.Algorithm {
+			f := &as[0].DistributionTypes[0].RewardTypes[0].AttributeFields
+			*f = (*f)[:1]
+			return as
+		}, `attribute field 1 ("uptime") is in code but not written out`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := limits.CheckAlgorithmsMatch(withFields(), c.edit(withFields()))
+			require.ErrorContains(t, err, c.want)
+		})
+	}
 }

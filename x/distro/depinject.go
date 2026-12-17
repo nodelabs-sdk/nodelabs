@@ -21,10 +21,11 @@ func init() {
 }
 
 // ModuleInputs are the depinject inputs. Definitions is the network's coded
-// config, distribution types, the reward types each algorithm version
-// defines, and its optional claim check and own actions, which the app
-// supplies (D-136, D-137, FB-6, D-179, D-182); an invalid one stops the app
-// being built. LimitRules is the network's
+// config, its algorithms (each with its effective date, the distribution
+// types it lists and their reward types), and its optional claim check
+// (with the reasons it may give, each a reason a claim can name in skip)
+// and own actions, which the app supplies (D-192, D-179, D-180, D-182); an
+// invalid one stops the app being built. LimitRules is the network's
 // emission limits, which the app supplies (D-61, D-62); it is required when
 // any distribution type is defined. TreeFormats is the network's SDK Tree
 // Format version for each date (D-173), which the app supplies; it is
@@ -76,7 +77,7 @@ type ModuleOutputs struct {
 // settings, and in x/license a hard-coded governance address.
 func ProvideModule(in ModuleInputs) ModuleOutputs {
 	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config),
-		in.Definitions.Config, in.Definitions.DistributionTypes, in.Definitions.AlgorithmVersions, in.LimitRules, in.TreeFormats,
+		in.Definitions.Config, in.Definitions.Algorithms, in.LimitRules, in.TreeFormats,
 		in.Definitions.ClaimCheck, in.Definitions.NetworkActions, in.NetworkKeeper, in.LicenseKeeper, in.StakingKeeper,
 		types.BondKeepers{Bank: in.BankKeeper, Account: in.AccountKeeper, CommunityPool: in.CommunityPoolKeeper})
 	return ModuleOutputs{Module: NewAppModule(in.Cdc, k).WithConsensusVersionOffset(in.ConsensusVersionOffset), Keeper: k}

@@ -183,8 +183,7 @@ func (gs GenesisState) validateAgentChangeCounters() error {
 // canonical addresses, a height of at least 1 and a time no earlier than its
 // round opened, before the round's approval and no later than its reset, a
 // 32-byte root, and an implementation that is empty (the vote sent none) or
-// valid. Its algorithm version is its voted root's, which validateVotedRoot
-// checks. Its agent need not be a voting agent now: a revoke deletes the
+// valid. Its agent need not be a voting agent now: a revoke deletes the
 // voting agent and keeps the vote, which then does not count (P-20).
 func (gs GenesisState) validateVote(v Vote, _ Distribution, round DistributionRound) error {
 	if err := ValidateAddress("vote operator", v.Operator); err != nil {
@@ -214,12 +213,14 @@ func (gs GenesisState) validateVote(v Vote, _ Distribution, round DistributionRo
 }
 
 // validateVotedRoot checks a voted root as the vote that wrote it was
-// checked: 32-byte roots whose join is the root, a valid summary for the
-// version active for the day, totals that add up, and reward types named
-// for the distribution's type (their ids start with its id and a dot). The
-// reward types are not checked against the code's definitions, with or
-// without them (FB-6): a version the code no longer defines fails the votes
-// and claims under it, never the import. The limits are not checked: they are not stored, and import never calls the
+// checked: 32-byte roots whose join is the root, a valid summary, totals
+// that add up, and reward types named for the distribution's type (their
+// ids start with its id and a dot). Neither the summary's algorithm nor its
+// reward types are checked against the code's algorithms here (FB-6): a
+// root that names another algorithm does not count toward approval, and an
+// approved one is the start-up rule for dates still to be paid
+// (CheckApprovedAlgorithm, D-194), which ValidateWithTypes applies. The
+// limits are not checked: they are not stored, and import never calls the
 // network's limit rules (D-148). The summary root cannot be rebuilt without
 // the vote's proof.
 func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution) error {
@@ -236,29 +237,10 @@ func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution) error {
 	if err := ValidateDistributionSummary(s); err != nil {
 		return err
 	}
-	if !activeVersionIn(gs.AlgorithmVersions, s.AlgorithmVersion, r.Day) {
-		return ErrWrongAlgorithmVersion.Wrapf("version %d is not the one active for its day", s.AlgorithmVersion)
-	}
 	return CheckSummaryAmounts(r.DistributionType, s.RewardTotal, s.RewardTypeTotals,
 		func(rewardType string) (bool, error) {
 			return strings.HasPrefix(rewardType, r.DistributionType+"."), nil
 		})
-}
-
-// activeVersionIn reports whether version is the one active for day among
-// versions, which are in version order with increasing effective days.
-func activeVersionIn(versions []AlgorithmVersion, version, day uint32) bool {
-	for i, v := range versions {
-		if v.Version != version {
-			continue
-		}
-		var next *AlgorithmVersion
-		if i+1 < len(versions) {
-			next = &versions[i+1]
-		}
-		return VersionActiveFor(v, next, day)
-	}
-	return false
 }
 
 // roundOfDistribution returns the distribution a vote, voted root, counter,

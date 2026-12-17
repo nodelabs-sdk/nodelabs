@@ -323,7 +323,7 @@ func rootTallyEqual(a, b RootTally) bool {
 // the old one, and a claim on them fails (D-146, ErrRewardDenomMismatch).
 func summaryEqual(a, b DistributionSummary) bool {
 	if a.RewardCount != b.RewardCount || a.RewardDenom != b.RewardDenom || !intEqual(a.RewardTotal, b.RewardTotal) ||
-		a.AlgorithmVersion != b.AlgorithmVersion || a.SnapshotHeight != b.SnapshotHeight || a.TreeFormatVersion != b.TreeFormatVersion ||
+		a.Algorithm != b.Algorithm || a.SnapshotHeight != b.SnapshotHeight || a.TreeFormatVersion != b.TreeFormatVersion ||
 		a.SummaryLeafCount != b.SummaryLeafCount || len(a.RewardTypeTotals) != len(b.RewardTypeTotals) {
 		return false
 	}

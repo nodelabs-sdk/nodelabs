@@ -43,3 +43,8 @@ func PruneVotesForTest(ctx context.Context, k Keeper, states []types.Distributio
 func RunStartupChecksForTest(ctx context.Context, k Keeper, atGenesis bool) error {
 	return k.runStartupChecks(ctx, atGenesis)
 }
+
+// MarkStartupCheckedForTest marks the start-up checks as run in this
+// process, as after a first block, so a test can reach a defensive check
+// the start-up checks would otherwise stop the node before.
+func MarkStartupCheckedForTest(k Keeper) { k.startup.checked = true }

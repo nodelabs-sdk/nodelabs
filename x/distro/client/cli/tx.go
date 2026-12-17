@@ -135,26 +135,29 @@ func CmdVote() *cobra.Command {
 // CmdClaim sends a claim: claim [json-file]. The file holds a MsgClaim in its
 // JSON form, its items' proofs in base64; the claimer is the --from
 // address, which replaces any claimer in the file. Each reward goes to its
-// leaf's recipient, whoever claims it.
+// leaf's recipient, whoever claims it. --skip, when given, replaces the
+// file's skip reasons.
 func CmdClaim() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "claim [json-file]",
 		Short: "Claim finalized rewards, read from a JSON MsgClaim; each reward is paid to its leaf's recipient",
 		Long: "Claim finalized rewards. The file is a MsgClaim in JSON: items, each a leaf of a FINALIZED distribution " +
 			"(distribution_type, day YYYY-MM-DD, index, recipient, reward_type, amount in base units, attributes one per " +
-			"field in the reward type's order, \"\" for an optional field with no value, and proof, the rewards-subtree aunts " +
-			"in base64). The distributor " +
-			"service gives each leaf and its proof. The claimer is the --from address. Every item is paid, or the claim " +
-			"fails: a reward already paid fails it unless --skip-already-paid, a reward that is ineligible now (a held " +
-			"wallet, a paused date, or the network's own check) unless --skip-ineligible; a skipped reward pays nothing " +
-			"and the response gives each item's result. An invalid item always fails the claim.",
+			"field in the reward type's order, \"\" for an optional field with no value, and proof, the rewards-subtree " +
+			"proof hashes in base64), and optionally skip. The distributor service gives each leaf and its proof. The " +
+			"claimer is the --from address. Every item is paid, or the claim fails. A reward that can't be paid has its " +
+			"reasons: claim.already_paid, claim.wallet_hold, or one of the network's own. It is skipped instead, paying " +
+			"nothing, only if every one of its reasons is named in skip (--skip replaces the file's); the response gives " +
+			"each item's result and reasons. An invalid item, a paused date or a recipient the chain can't pay always " +
+			"fails the claim.",
 		Example: `nodelabsd tx distro claim claim.json --from dev0 --gas auto --gas-adjustment 1.5 --gas-prices 10000000anodelabs
-nodelabsd tx distro claim claim.json --skip-already-paid --skip-ineligible --from dev0 --gas auto --gas-adjustment 1.5 --gas-prices 10000000anodelabs
+nodelabsd tx distro claim claim.json --skip claim.already_paid,claim.wallet_hold --from dev0 --gas auto --gas-adjustment 1.5 --gas-prices 10000000anodelabs
 
 where claim.json is
 {"items": [{"distribution_type": "network", "day": "2026-11-14", "index": "4117",
   "recipient": "nodelabs1...", "reward_type": "network.node.lite", "amount": "1211693709",
-  "attributes": [], "proof": ["3q2+7w...=", "..."]}]}`,
+  "attributes": [], "proof": ["3q2+7w...=", "..."]}],
+ "skip": ["claim.already_paid"]}`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
@@ -170,12 +173,11 @@ where claim.json is
 				return fmt.Errorf("reading the claim from %s: %w", args[0], err)
 			}
 			msg.Claimer = clientCtx.GetFromAddress().String()
-			// A flag given sets its field, replacing the file's.
-			for name, field := range map[string]*bool{flagSkipAlreadyPaid: &msg.SkipAlreadyPaid, flagSkipIneligible: &msg.SkipIneligible} {
-				if cmd.Flags().Changed(name) {
-					if *field, err = cmd.Flags().GetBool(name); err != nil {
-						return err
-					}
+			// The flag, given, replaces the file's reasons; --skip "" names
+			// none.
+			if cmd.Flags().Changed(flagSkip) {
+				if msg.Skip, err = cmd.Flags().GetStringSlice(flagSkip); err != nil {
+					return err
 				}
 			}
 			if err := msg.ValidateBasic(); err != nil {
@@ -184,14 +186,11 @@ where claim.json is
 			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), &msg)
 		},
 	}
-	cmd.Flags().Bool(flagSkipAlreadyPaid, false, "skip rewards already paid instead of failing (sets skip_already_paid, replacing the file's)")
-	cmd.Flags().Bool(flagSkipIneligible, false, "skip rewards that are ineligible now instead of failing (sets skip_ineligible, replacing the file's)")
+	cmd.Flags().StringSlice(flagSkip, nil, "the reasons for which a reward is skipped instead of failing the claim, comma-separated: "+
+		"claim.already_paid, claim.wallet_hold, or one of the network's own (sets skip, replacing the file's)")
 	flags.AddTxFlagsToCmd(cmd)
 	return cmd
 }
 
-// The claim command's flags (D-180).
-const (
-	flagSkipAlreadyPaid = "skip-already-paid"
-	flagSkipIneligible  = "skip-ineligible"
-)
+// The claim command's flag (D-180).
+const flagSkip = "skip"

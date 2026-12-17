@@ -127,21 +127,12 @@ message VotingAgentParams {
 // Q-21, and what a switch-over needs is Q-7.
 message EmissionSettings {
   // base_decimals is the number of decimals of the reward denom's base unit,
-  // from 0 to 36. No algorithm version's precision may exceed it.
+  // from 0 to 36. No algorithm's precision may exceed it.
   uint32 base_decimals = 1;
-  // supply_cap, when set, bounds emitted_before + minted_total across every
-  // type, in base units. Unset means no cap.
-  string supply_cap = 2 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = true
-  ];
-  // emitted_before is what was emitted outside this module, for example by a
-  // mechanism it replaced, in base units.
-  string emitted_before = 3 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
+
+  // Fields 2 and 3 were supply_cap and emitted_before. The maximum supply is
+  // coded configuration, supply.max_supply, counted against the reward
+  // coin's whole supply, so no amount emitted before is stored (D-189, D-2).
+  reserved 2, 3;
+  reserved "supply_cap", "emitted_before";
 }

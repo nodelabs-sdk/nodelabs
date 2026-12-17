@@ -379,7 +379,7 @@ func TestChallengeRulingRules(t *testing.T) {
 	// Slash fraction and least time ranges.
 	require.ErrorIs(t, cf.reject(ctx, id2, "1.01", nil), types.ErrInvalidSlashFraction)
 	require.ErrorIs(t, cf.reject(ctx, id2, "-0.1", nil), types.ErrInvalidSlashFraction)
-	require.ErrorIs(t, cf.reject(ctx, id2, "0", dur(6*time.Hour-time.Second)), types.ErrBelowMinExtend)
+	require.ErrorIs(t, cf.reject(ctx, id2, "0", dur(6*time.Hour-time.Second)), types.ErrInvalidDuration, "below extensions.challenge.min")
 	require.ErrorIs(t, cf.reject(ctx, id2, "0", dur(30*24*time.Hour+time.Second)), types.ErrInvalidDuration)
 	require.NoError(t, cf.reject(ctx, id2, "1", dur(30*24*time.Hour)))
 	requireBondsHeld(t, cf.Fixture)
@@ -500,10 +500,14 @@ func TestNotChallengeable(t *testing.T) {
 	}
 	for _, date := range []string{"2026-11-01", "2026-11-02", "2026-11-04"} {
 		require.ErrorIs(t, file(date), types.ErrNotChallengeable, date)
-		require.ErrorIs(t, extend(date), types.ErrNotChallengeable, date)
+		require.ErrorIs(t, extend(date), types.ErrChallengePeriodNotExtendable, date)
 	}
+	// D-50 reworded: a STALE date can be challenged but its challenge
+	// period cannot be extended.
+	require.ErrorIs(t, extend("2026-11-03"), types.ErrChallengePeriodNotExtendable, "STALE")
 	require.Equal(t, stake(10_000), cf.Bank.Balance(cf.challenger, "stake"))
 	require.NoError(t, file("2026-11-03"), "STALE")
+	require.ErrorIs(t, extend("2026-11-03"), types.ErrChallengePeriodNotExtendable, "STALE, with a challenge")
 	require.NoError(t, file("2026-11-05"), "VOTING")
 	require.Equal(t, types.StatusVoting, statusOf(t, cf.Fixture, "network", "2026-11-05"))
 	require.ErrorIs(t, file("2026-12-30"), types.ErrDistributionNotFound)
@@ -638,7 +642,7 @@ func TestChallengeBondEscrow(t *testing.T) {
 	module := keepertest.ModuleAddress(types.ModuleName).String()
 	cf.Bank.Fund(module, stake(1)) // a module account cannot file: its bond could not be returned
 	_, err = cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: module, DistributionType: "network", Day: "2026-11-02", Summary: "x"})
-	require.ErrorIs(t, err, types.ErrInvalidChallenge)
+	require.ErrorIs(t, err, types.ErrInvalidAddress)
 	delete(cf.Bank.Balances, module)
 
 	total := func() math.Int {
@@ -699,7 +703,7 @@ func TestChallengeBondEscrow(t *testing.T) {
 	require.NoError(t, err)
 	before := cf.Bank.Balance(cf.challenger, "stake")
 	_, err = cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Day: "2026-11-02", Summary: "x"})
-	require.ErrorIs(t, err, types.ErrInvalidChallenge)
+	require.ErrorIs(t, err, types.ErrChallengeBondNotSet)
 	require.Equal(t, before, cf.Bank.Balance(cf.challenger, "stake"))
 	requireBondsHeld(t, cf.Fixture)
 
@@ -1068,4 +1072,40 @@ func TestChallengeInvariants(t *testing.T) {
 	require.NoError(t, cf.Keeper.ChallengeSupports.Set(cf.Ctx, collections.Join(uint64(42), cf.challenger),
 		types.ChallengeSupport{ChallengeId: 42, Supporter: cf.challenger, LicenseWeight: math.LegacyOneDec(), Stake: math.ZeroInt()}))
 	require.ErrorContains(t, cf.Keeper.CheckChallenges(cf.Ctx), "no such challenge")
+}
+
+// The challenger must be an address the chain can pay, since its bond may
+// be returned to it (D-50 reworded): one the bank module blocks fails with
+// ErrInvalidAddress, takes nothing and writes nothing.
+func TestFileChallengeBlockedChallenger(t *testing.T) {
+	cf := newChallengeFixture(t)
+	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+	cf.Bank.Blocked[cf.challenger] = true
+	before := cf.Bank.Balance(cf.challenger, "stake")
+	var err error
+	writes := storeOps(t, cf.Fixture, func() {
+		_, err = cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Day: "2026-11-02", Summary: "x"})
+	})
+	require.ErrorIs(t, err, types.ErrInvalidAddress)
+	require.Empty(t, writes)
+	require.Equal(t, before, cf.Bank.Balance(cf.challenger, "stake"))
+	delete(cf.Bank.Blocked, cf.challenger)
+	cf.file(t, ctx, "2026-11-02")
+}
+
+// A STALE date's challenge period cannot be extended, but a ruling on a
+// challenge of a STALE date still goes through (D-50 reworded).
+func TestStaleDateRulingWorksExtensionFails(t *testing.T) {
+	cf := newChallengeFixture(t)
+	stale := distributionOf(t, cf.Fixture, "network", "2026-11-03")
+	stale.Status = types.StatusStale
+	setDistribution(t, cf.Fixture, stale)
+	ctx := cf.tx(t, "2026-11-10T02:00:00Z")
+	id := cf.file(t, ctx, "2026-11-03")
+	_, err := cf.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: cf.reviewer, DistributionType: "network", Day: "2026-11-03",
+		MinRemaining: time.Hour})
+	require.ErrorIs(t, err, types.ErrChallengePeriodNotExtendable)
+	cf.review(t, ctx, id)
+	require.NoError(t, cf.reject(ctx, id, "0", dur(6*time.Hour)))
+	requireBondsHeld(t, cf.Fixture)
 }

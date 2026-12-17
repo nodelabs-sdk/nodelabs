@@ -16,9 +16,10 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// readLimits reads a date's limits now (D-148): it finds the algorithm
-// version in effect for day, asks the network's limit rules for the
-// allocation and the reward-type limits for that version (D-149), and
+// readLimits reads a date's limits now (D-148): it finds the algorithm the
+// code gives day (TypeDefinitions.AlgorithmFor), asks the network's limit
+// rules for the allocation and the reward-type limits for that algorithm
+// (D-149), and
 // returns the allocation and each group's amount, floor(allocation x
 // share) to a whole base unit, with no truncation to a precision. It is the only caller of the rules: the vote handler, the
 // approving tally, finalization, the start-up checks and the queries all
@@ -29,22 +30,21 @@ import (
 // what the rules write is dropped and a panic in them, or in a method of a
 // value they returned (an error's Error, Is or Unwrap, Decimals, a share),
 // is recovered (D-150). Only plain data leaves it: copies of the amounts,
-// ids and shares, whether the version is unsupported, and the failure
+// ids and shares, whether the algorithm is unsupported, and the failure
 // message, cut to types.MaxLimitDetailBytes. A failure is a
 // *types.LimitError:
 //
 //   - the rules returned an error that errors.Is
-//     types.ErrUnsupportedAlgorithmVersion: reason unsupported_version,
-//     detail the version number, wrapping ErrUnsupportedAlgorithmVersion;
+//     types.ErrUnsupportedAlgorithm: reason unsupported_algorithm,
+//     detail the algorithm number, wrapping ErrUnsupportedAlgorithm;
 //   - the rules returned any other error, or an answer the module cannot
 //     use (rules written for other decimals than base_decimals, a nil or
 //     negative allocation (a math.Int cannot exceed 2^256 - 1, so no range
 //     check is needed; its precision is the rules' own and is not checked,
 //     D-170),
 //     reward-type limits outside the list bounds or naming a reward type
-//     that the version, when the code defines it, does not list for the
-//     type (FB-6), a share that cannot be applied), or no
-//     algorithm version covers day: reason error, detail the message,
+//     that the algorithm does not list for the type (FB-6), a share that
+//     cannot be applied), or the code gives day no algorithm: reason error, detail the message,
 //     wrapping ErrLimitUnavailable;
 //   - the rules panicked: reason panic, no detail, so every node records
 //     the same bytes whatever the panic value, wrapping ErrLimitUnavailable.
@@ -68,30 +68,26 @@ func (k Keeper) readLimits(ctx context.Context, typeID string, day uint32) (type
 	if err != nil {
 		return types.Limits{}, err
 	}
-	version, found, err := k.activeAlgorithmVersion(ctx, day)
-	if err != nil {
-		return types.Limits{}, err
-	}
+	algorithm, found := k.defs.AlgorithmFor(day)
 	if !found {
 		return types.Limits{}, types.NewLimitError(types.LimitReasonError,
-			"no algorithm version covers "+types.DateFromDay(day), limitsWhat(typeID, day))
+			"the running code gives no algorithm for "+types.DateFromDay(day), limitsWhat(typeID, day))
 	}
-	return k.readLimitsAt(ctx, typeID, day, version, es)
+	return k.readLimitsAt(ctx, typeID, day, algorithm, es)
 }
 
-// readLimitsAt is readLimits for a caller that already holds the version in
-// effect for day and the emission settings: the vote handler, which has
-// read the version it checks (isActiveVersion) and so reads no version
-// again, whatever the number of versions registered after it, and the
-// SupportedAlgorithmVersions query.
-func (k Keeper) readLimitsAt(ctx context.Context, typeID string, day uint32, version types.AlgorithmVersion, es types.EmissionSettings) (types.Limits, error) {
-	a := k.askLimitRules(ctx, typeID, day, version, es.BaseDecimals)
+// readLimitsAt is readLimits for a caller that already holds the algorithm
+// the code gives day and the emission settings: the vote handler, which
+// has checked the summary's algorithm against the code, and the algorithm
+// queries.
+func (k Keeper) readLimitsAt(ctx context.Context, typeID string, day uint32, algorithm uint32, es types.EmissionSettings) (types.Limits, error) {
+	a := k.askLimitRules(ctx, typeID, day, algorithm, es.BaseDecimals)
 	what := limitsWhat(typeID, day)
 	switch {
 	case a.panicked:
 		return types.Limits{}, types.NewLimitError(types.LimitReasonPanic, "", what)
 	case a.unsupported:
-		return types.Limits{}, types.NewLimitError(types.LimitReasonUnsupportedVersion, strconv.FormatUint(uint64(version.Version), 10), what)
+		return types.Limits{}, types.NewLimitError(types.LimitReasonUnsupportedAlgorithm, strconv.FormatUint(uint64(algorithm), 10), what)
 	case a.failure != "":
 		return types.Limits{}, types.NewLimitError(types.LimitReasonError, a.failure, what)
 	}
@@ -118,10 +114,10 @@ type ruleAnswer struct {
 // all under guardRules and with the rules given a cached context that is
 // dropped (readLimits). No method of the rules, or of a value they
 // returned, is called outside it: the result holds copies.
-func (k Keeper) askLimitRules(ctx context.Context, typeID string, day uint32, version types.AlgorithmVersion, baseDecimals uint32) (a ruleAnswer) {
+func (k Keeper) askLimitRules(ctx context.Context, typeID string, day uint32, algorithm uint32, baseDecimals uint32) (a ruleAnswer) {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	fail := func(err error) {
-		a = ruleAnswer{unsupported: errors.Is(err, types.ErrUnsupportedAlgorithmVersion)}
+		a = ruleAnswer{unsupported: errors.Is(err, types.ErrUnsupportedAlgorithm)}
 		if !a.unsupported {
 			a.failure = types.CutLimitDetail(err.Error())
 		}
@@ -132,12 +128,12 @@ func (k Keeper) askLimitRules(ctx context.Context, typeID string, day uint32, ve
 			return
 		}
 		cached, _ := sdkCtx.CacheContext() // never written back
-		alloc, err := k.limitRules.Allocation(cached, typeID, day, version)
+		alloc, err := k.limitRules.Allocation(cached, typeID, day, algorithm)
 		if err != nil {
 			fail(err)
 			return
 		}
-		rtl, err := k.limitRules.RewardTypeLimits(cached, typeID, day, version)
+		rtl, err := k.limitRules.RewardTypeLimits(cached, typeID, day, algorithm)
 		if err != nil {
 			fail(err)
 			return
@@ -150,17 +146,15 @@ func (k Keeper) askLimitRules(ctx context.Context, typeID string, day uint32, ve
 			fail(err)
 			return
 		}
-		out := types.Limits{AlgorithmVersion: version.Version, Allocation: sdkmath.NewIntFromBigInt(alloc.BigInt()),
+		out := types.Limits{Algorithm: algorithm, Allocation: sdkmath.NewIntFromBigInt(alloc.BigInt()),
 			RewardTypeLimits: make([]types.RewardTypeLimitAmount, 0, len(rtl))}
-		// A version the code does not define has no list to check the
-		// groups against: its votes and claims fail on that
-		// (ErrUnsupportedAlgorithmVersion), and nothing else does, so its
-		// tallies and finalizations read limits checked for their form only.
-		checkNames := k.defs.HasVersion(version.Version)
+		// algorithm is one the code defines (callers take it from
+		// AlgorithmFor or check it first), so its list is there to check
+		// the groups against.
 		for _, l := range rtl {
 			for _, id := range l.RewardTypes {
-				if _, ok := k.defs.RewardTypeOf(version.Version, typeID, id); checkNames && !ok {
-					fail(fmt.Errorf("reward-type limit %q names %q, which is not a reward type of %q in algorithm version %d", l.ID, id, typeID, version.Version))
+				if _, ok := k.defs.RewardTypeOf(algorithm, typeID, id); !ok {
+					fail(fmt.Errorf("reward-type limit %q names %q, which is not a reward type of %q in algorithm %d", l.ID, id, typeID, algorithm))
 					return
 				}
 			}
@@ -193,8 +187,8 @@ func (k Keeper) askLimitRules(ctx context.Context, typeID string, day uint32, ve
 // through day; otherwise ScheduledEmission(day), the one date's emission. A
 // failure is a *types.LimitError wrapping ErrLimitUnavailable: reason error
 // with the message, also for an answer that is nil or negative, or panic
-// with no detail. There is no unsupported version: the schedule is not
-// asked for by version. An out-of-gas panic is passed on when the gas meter
+// with no detail. There is no unsupported algorithm: the schedule is not
+// asked for by algorithm. An out-of-gas panic is passed on when the gas meter
 // has a limit, as in readLimits. Any other error is a failed store read.
 func (k Keeper) readSchedule(ctx context.Context, day uint32, through bool) (sdkmath.Int, error) {
 	es, err := k.GetEmissionSettings(ctx)
@@ -300,11 +294,11 @@ func isOutOfGas(r any) bool {
 }
 
 // limitAttrs are the limits used, as approval and finalization events
-// record them: the version they were read for, the allocation and each
+// record them: the algorithm they were read for, the allocation and each
 // group as id:amount.
 func limitAttrs(l types.Limits) []sdk.Attribute {
 	return []sdk.Attribute{
-		sdk.NewAttribute(types.AttributeKeyAlgorithmVersion, strconv.FormatUint(uint64(l.AlgorithmVersion), 10)),
+		sdk.NewAttribute(types.AttributeKeyAlgorithm, strconv.FormatUint(uint64(l.Algorithm), 10)),
 		sdk.NewAttribute(types.AttributeKeyAllocation, l.Allocation.String()),
 		sdk.NewAttribute(types.AttributeKeyRewardTypeLimits, l.RewardTypeLimitsString()),
 	}

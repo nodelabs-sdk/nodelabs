@@ -10,11 +10,10 @@ import (
 )
 
 // DefaultGenesis is the default genesis state. Its emission settings carry
-// no base_decimals and it has no algorithm version, because the design gives
-// neither, and its challenge bond is unset. It passes Validate. A network
-// whose code defines types sets the emission settings and an algorithm
-// version covering their start days in its own default genesis, which the
-// keeper's start-up checks require.
+// no base_decimals, because the design gives none, and its challenge bond is
+// unset. It passes Validate. A network whose code defines algorithms sets
+// the emission settings in its own default genesis, which the keeper's
+// start-up checks require.
 func DefaultGenesis() *GenesisState {
 	return &GenesisState{
 		Params:           DefaultParams(),
@@ -61,9 +60,10 @@ func (gs GenesisState) Validate() error { return gs.validate(nil) }
 
 // ValidateWithTypes is Validate with the network's type definitions. It
 // also checks that every type state and distribution names a type defined
-// in code, that each defined type's start day is covered by an algorithm
-// version, the start-up rules against the imported state
-// (CheckTypesAgainstState), the rule for a first date in the past against
+// in code, the start-up rules against the imported state
+// (CheckTypesAgainstState), that every APPROVED date and every FINALIZED
+// date not yet CLOSED has a summary under the algorithm the code gives for
+// its date (CheckApprovedAlgorithm, D-194), the rule for a first date in the past against
 // the snapshots (CheckStartDaysCovered, with the newest snapshot as the last
 // date known to have ended), and that grants name defined types. Voted
 // roots' reward types are checked only for their prefix, as without the
@@ -89,10 +89,7 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 		return fmt.Errorf("module_totals.minted_total %s is above finalized_total %s (D-166)",
 			gs.ModuleTotals.MintedTotal, gs.ModuleTotals.FinalizedTotal)
 	}
-	if err := gs.EmissionSettings.ValidateAgainst(gs.ModuleTotals.MintedTotal); err != nil {
-		return err
-	}
-	if err := ValidateAlgorithmVersions(gs.AlgorithmVersions); err != nil {
+	if err := gs.EmissionSettings.Validate(); err != nil {
 		return err
 	}
 
@@ -119,12 +116,6 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 	if defs != nil {
 		for _, t := range defs.List() {
 			typesByID[t.Id] = t
-			// A type's start day must be covered by an algorithm version, or
-			// its first distribution would have no version. Versions are in
-			// effective-date order, so the first covers every later day too.
-			if len(gs.AlgorithmVersions) == 0 || gs.AlgorithmVersions[0].EffectiveDay > t.StartDay {
-				return ErrAlgorithmVersionNotFound.Wrapf("no algorithm version covers distribution type %q start day %s", t.Id, DateFromDay(t.StartDay))
-			}
 		}
 		for _, s := range gs.TypeStates {
 			t, ok := typesByID[s.DistributionType]
@@ -210,6 +201,15 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 			yesterday = int64(run.Newest)
 		}
 		if err := CheckStartDaysCovered(defs.List(), seen, run, yesterday); err != nil {
+			return err
+		}
+		var mismatched []ApprovedAlgorithmMismatch
+		for _, d := range gs.Distributions {
+			if m, bad := CheckApprovedAlgorithm(*defs, d); bad {
+				mismatched = append(mismatched, m)
+			}
+		}
+		if err := ApprovedAlgorithmsError(*defs, mismatched); err != nil {
 			return err
 		}
 	} else if run.Any {
@@ -445,7 +445,7 @@ func (gs GenesisState) validateDateRuns(typesByID map[string]DistributionType, s
 			finalized := IsFinalized(dist)
 			if d <= lastFinalized && !finalized {
 				return fmt.Errorf("distribution type %q has last_finalized_day %s, but %s is %s: every date to it is FINALIZED or CLOSED",
-					t.Id, DateFromDay(lastFinalized), DateFromDay(d), dist.Status)
+					t.Id, DateFromDay(lastFinalized), DateFromDay(d), dist.Status.ShortName())
 			}
 			if d > lastFinalized && finalized {
 				return fmt.Errorf("distribution type %q has last_finalized_day %s, but %s after it is finalized",
@@ -463,7 +463,7 @@ func (gs GenesisState) validateDateRuns(typesByID map[string]DistributionType, s
 			}
 			if staleSeen && (dist.Status == StatusVoting || dist.Status == StatusApproved) {
 				return fmt.Errorf("distribution type %q has %s %s after a STALE date: an uphold makes every later VOTING or APPROVED date stale, and no date opens after a stale one",
-					t.Id, DateFromDay(d), dist.Status)
+					t.Id, DateFromDay(d), dist.Status.ShortName())
 			}
 			if finalized && dist.FinalizedTime.Before(prev.FinalizedTime) {
 				return fmt.Errorf("distribution type %q has %s finalized before the date before it", t.Id, DateFromDay(d))
@@ -515,7 +515,7 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 		}
 	case StatusVoting, StatusApproved, StatusStale, StatusFinalized, StatusClosed:
 		if d.Round == 0 {
-			return fmt.Errorf("a %s distribution has opened, in round 1 or later, got round 0", d.Status)
+			return fmt.Errorf("a %s distribution has opened, in round 1 or later, got round 0", d.Status.ShortName())
 		}
 		var ok bool
 		if round, ok = rounds[roundKey{d.DistributionType, d.Day, d.Round}]; !ok {
@@ -526,10 +526,10 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 			return fmt.Errorf("next_tally_time is before its day ended")
 		}
 		if roundResetSet(round) {
-			return fmt.Errorf("its current round's record carries reset fields, but it is %s", d.Status)
+			return fmt.Errorf("its current round's record carries reset fields, but it is %s", d.Status.ShortName())
 		}
 	default:
-		return fmt.Errorf("status %s is not a distribution status", d.Status)
+		return fmt.Errorf("status %s is not a distribution status", d.Status.ShortName())
 	}
 	if carriesApproval(d, round) {
 		if err := validateApproval(d, round); err != nil {
@@ -544,11 +544,11 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 			return fmt.Errorf("carries approval fields")
 		}
 		if live && roundApprovalSet(round) {
-			return fmt.Errorf("its round record carries approval fields, but it is %s", d.Status)
+			return fmt.Errorf("its round record carries approval fields, but it is %s", d.Status.ShortName())
 		}
 	}
 	if d.FinalizationBlocked && d.Status != StatusApproved {
-		return fmt.Errorf("finalization_blocked is set on a %s distribution; only an APPROVED one can be blocked", d.Status)
+		return fmt.Errorf("finalization_blocked is set on a %s distribution; only an APPROVED one can be blocked", d.Status.ShortName())
 	}
 	if err := validateFinalization(d); err != nil {
 		return err
@@ -601,7 +601,7 @@ func validateClaimFields(d Distribution) error {
 		return nil
 	default:
 		if d.LeavesClaimed != 0 || !isNilOrZero(d.AmountClaimed) {
-			return fmt.Errorf("carries claim fields, but it is %s", d.Status)
+			return fmt.Errorf("carries claim fields, but it is %s", d.Status.ShortName())
 		}
 		return nil
 	}
@@ -723,7 +723,7 @@ func validateFinalization(d Distribution) error {
 	switch d.Status {
 	case StatusFinalized, StatusClosed:
 		if d.FinalizedHeight < 1 || d.FinalizedTime.IsZero() {
-			return fmt.Errorf("a %s distribution has a finalized_height of at least 1 and a finalized_time", d.Status)
+			return fmt.Errorf("a %s distribution has a finalized_height of at least 1 and a finalized_time", d.Status.ShortName())
 		}
 		if d.FinalizedTime.Before(d.ChallengePeriodEndTime) {
 			return fmt.Errorf("finalized before its challenge period ended")
@@ -752,7 +752,7 @@ func validateFinalization(d Distribution) error {
 		return nil
 	default:
 		if IsFinalized(d) || !d.FinalizedTime.IsZero() || d.ClosedHeight != 0 || !d.ClosedTime.IsZero() {
-			return fmt.Errorf("carries finalization fields, but it is %s", d.Status)
+			return fmt.Errorf("carries finalization fields, but it is %s", d.Status.ShortName())
 		}
 		return nil
 	}
@@ -811,7 +811,7 @@ func validateApproval(d Distribution, r DistributionRound) error {
 // field zero, reward_total zero or unset, no reward denomination.
 func summaryUnset(s DistributionSummary) bool {
 	return s.RewardCount == 0 && s.RewardDenom == "" && isNilOrZero(s.RewardTotal) && len(s.RewardTypeTotals) == 0 &&
-		s.AlgorithmVersion == 0 && s.SnapshotHeight == 0 && s.TreeFormatVersion == 0 && s.SummaryLeafCount == 0
+		s.Algorithm == 0 && s.SnapshotHeight == 0 && s.TreeFormatVersion == 0 && s.SummaryLeafCount == 0
 }
 
 func isNilOrZero(a math.Int) bool { return a.IsNil() || a.IsZero() }

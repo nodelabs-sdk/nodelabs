@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	errorsmod "cosmossdk.io/errors"
 	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -15,8 +16,8 @@ import (
 // (D-182). Neither is stored.
 
 // ClaimCheck is a network's own claim check (D-179). It is optional: a
-// network passes nil for none, and then the module's only conditions of its
-// own are wallet holds and pauses.
+// network passes nil for none, and then the module's only condition of its
+// own that makes a reward ineligible is a wallet hold.
 //
 // It runs once for each valid reward of a claim that is not already paid,
 // even one already ineligible for another reason, so every reason is
@@ -26,12 +27,19 @@ import (
 // writes is kept and no event it emits is kept either; the gas it uses
 // counts. A panic in it is not caught.
 type ClaimCheck interface {
+	// Reasons returns every reason CheckClaim can give, so a claim can name
+	// them in skip (D-180). NewKeeper reads it once and refuses, with
+	// ErrInvalidTypeConfig, a reason that breaks the naming rule
+	// (ValidateClaimReasons) or is listed twice. Each should start with the
+	// network's name, for example "example.claim.not_released" (D-183).
+	Reasons() []string
+
 	// CheckClaim returns why the reward cannot be paid now, or none if it
-	// can. Each reason should start with the network's name, for example
-	// "example.claim.not_released" (D-183); the module reports them as
-	// given, in the order given. An error means the check itself failed:
-	// the whole message fails with it, whatever the sender chose to skip,
-	// so the module never pays a reward it could not check.
+	// can. The module reports them as given, in the order given; a reason
+	// that Reasons did not list fails the message with
+	// ErrInvalidTypeConfig. An error means the check itself failed: the
+	// whole message fails with it, whatever the sender chose to skip, so
+	// the module never pays a reward it could not check.
 	CheckClaim(ctx context.Context, reward ClaimReward) (reasons []string, err error)
 }
 
@@ -41,26 +49,57 @@ type ClaimReward struct {
 	DistributionType string
 	// Day is the distribution's date, as a Unix day number.
 	Day uint32
-	// AlgorithmVersion is the one stored with the distribution's approved
-	// summary, whose definitions the claim was checked against.
-	AlgorithmVersion uint32
-	RewardType       string
-	Recipient        sdk.AccAddress
-	Amount           math.Int
+	// Algorithm is the one named by the distribution's approved summary,
+	// whose definitions the claim was checked against.
+	Algorithm  uint32
+	RewardType string
+	Recipient  sdk.AccAddress
+	Amount     math.Int
 	// Attributes are the reward's attribute values by field name, as the
 	// claim sent them (each in its kind's one text form). An optional field
 	// with no value is left out.
 	Attributes map[string]string
 }
 
-// The module's own reasons a reward is ineligible (D-181). A reason has a
-// claim category, which no action uses (D-183).
+// The module's own reasons a reward is not paid (Technical reference 7.7,
+// D-180, D-181). Each has the claim category, which no action and no
+// network reason uses (D-183). A paused date is not a reason: it always
+// fails the claim (ErrDistributionPaused).
 const (
-	// ReasonWalletHold: the recipient's wallet is on hold (D-78).
+	// ReasonAlreadyPaid: the reward is already paid, its bit set or its
+	// distribution CLOSED (CLAIM_RESULT_ALREADY_PAID).
+	ReasonAlreadyPaid = "claim.already_paid"
+	// ReasonWalletHold: the recipient's wallet is on hold (D-78)
+	// (CLAIM_RESULT_INELIGIBLE).
 	ReasonWalletHold = "claim.wallet_hold"
-	// ReasonDatePaused: the reward's date is paused.
-	ReasonDatePaused = "claim.date_paused"
 )
+
+// ModuleClaimReasons are the module's own reasons, in the order they are
+// reported.
+var ModuleClaimReasons = []string{ReasonAlreadyPaid, ReasonWalletHold}
+
+// ValidateClaimReasons checks the reasons a network's claim check lists
+// (Technical reference 7.7): each named as an action is (ValidateActionName:
+// at least two dot-separated parts of lowercase letters, digits, '_' and
+// '-'), its first part not claim, which the module's own reasons use, and
+// none listed twice. Every failure wraps ErrInvalidTypeConfig and names the
+// reason; NewKeeper panics with it.
+func ValidateClaimReasons(reasons []string) error {
+	seen := make(map[string]struct{}, len(reasons))
+	for _, r := range reasons {
+		if err := ValidateActionName(r); err != nil {
+			return errorsmod.Wrapf(err, "claim check reason %q", r)
+		}
+		if r[:strings.IndexByte(r, '.')] == "claim" {
+			return ErrInvalidTypeConfig.Wrapf("claim check reason %q starts with \"claim\", the module's own category", r)
+		}
+		if _, dup := seen[r]; dup {
+			return ErrInvalidTypeConfig.Wrapf("claim check reason %q is listed twice", r)
+		}
+		seen[r] = struct{}{}
+	}
+	return nil
+}
 
 // NetworkAction is one of a network's own actions (D-182): a name and
 // whether it is scoped to a distribution type. A network's actions join the

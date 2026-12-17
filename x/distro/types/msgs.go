@@ -21,9 +21,6 @@ var (
 	_ sdk.Msg = &MsgRevokeAccess{}
 	_ sdk.Msg = &MsgAddTrustedMembers{}
 	_ sdk.Msg = &MsgRemoveTrustedMembers{}
-	_ sdk.Msg = &MsgRegisterAlgorithmVersion{}
-	_ sdk.Msg = &MsgUpdateAlgorithmVersion{}
-	_ sdk.Msg = &MsgRemoveAlgorithmVersion{}
 	_ sdk.Msg = &MsgAuthorizeVotingAgent{}
 	_ sdk.Msg = &MsgRevokeVotingAgent{}
 	_ sdk.Msg = &MsgVote{}
@@ -64,8 +61,7 @@ var (
 // limits.max_implementation_id_bytes 64), replacing the operator's earlier
 // vote, to a distribution whose limits, read from the network's rules at
 // the vote (D-148), are an allocation of 2^256 - 1 with the most reward-type
-// limits, and whose emission settings and algorithm version records are at
-// their largest.
+// limits, and whose emission settings are at their largest.
 // It is sent by a 20-byte agent, the signer, for a 32-byte operator, whose
 // address the vote record stores.
 //
@@ -85,7 +81,7 @@ var (
 // message from a multisig signer may exceed its transaction's fee-exempt
 // limit; it is then refused as a zero-fee transaction and must pay a fee.
 const (
-	voteGas   uint64 = 256_792
+	voteGas   uint64 = 255_192
 	voteBytes uint64 = 6_222
 	// voteMaxPerTx is one vote per zero-fee transaction (D-131). A
 	// transaction that pays a fee may carry several (P-15).
@@ -271,62 +267,6 @@ func validateMemberList(members []string) error {
 		return sdkerrors.ErrInvalidRequest.Wrap("members must name at least one account")
 	}
 	return ValidateTrustedMembers(members)
-}
-
-// algorithmVersion builds a version record from a message's fields, with
-// its effective date converted. A malformed date is ErrInvalidDate.
-func algorithmVersion(version uint32, effectiveDay string) (AlgorithmVersion, error) {
-	day, err := DayFromDate(effectiveDay)
-	if err != nil {
-		return AlgorithmVersion{}, errorsmod.Wrap(err, "effective_day")
-	}
-	return AlgorithmVersion{Version: version, EffectiveDay: day}, nil
-}
-
-// AlgorithmVersion returns the record the message registers.
-func (m *MsgRegisterAlgorithmVersion) AlgorithmVersion() (AlgorithmVersion, error) {
-	return algorithmVersion(m.Version, m.EffectiveDay)
-}
-
-// ValidateBasic checks the signer and the version on its own.
-func (m *MsgRegisterAlgorithmVersion) ValidateBasic() error {
-	if err := ValidateAddress("authority", m.Authority); err != nil {
-		return err
-	}
-	v, err := m.AlgorithmVersion()
-	if err != nil {
-		return err
-	}
-	return ValidateAlgorithmVersion(v)
-}
-
-// AlgorithmVersion returns the record the message leaves in place of the
-// version it names.
-func (m *MsgUpdateAlgorithmVersion) AlgorithmVersion() (AlgorithmVersion, error) {
-	return algorithmVersion(m.Version, m.EffectiveDay)
-}
-
-// ValidateBasic checks the signer and the new values on their own.
-func (m *MsgUpdateAlgorithmVersion) ValidateBasic() error {
-	if err := ValidateAddress("authority", m.Authority); err != nil {
-		return err
-	}
-	v, err := m.AlgorithmVersion()
-	if err != nil {
-		return err
-	}
-	return ValidateAlgorithmVersion(v)
-}
-
-// ValidateBasic checks the signer and that a version is named.
-func (m *MsgRemoveAlgorithmVersion) ValidateBasic() error {
-	if err := ValidateAddress("authority", m.Authority); err != nil {
-		return err
-	}
-	if m.Version == 0 {
-		return sdkerrors.ErrInvalidRequest.Wrap("algorithm version must be at least 1")
-	}
-	return nil
 }
 
 // The challenge messages' ValidateBasic checks what needs no state and no

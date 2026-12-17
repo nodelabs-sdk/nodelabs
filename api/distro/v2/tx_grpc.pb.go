@@ -19,33 +19,30 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	Msg_UpdateParams_FullMethodName             = "/distro.v2.Msg/UpdateParams"
-	Msg_SetOwner_FullMethodName                 = "/distro.v2.Msg/SetOwner"
-	Msg_TransferOwnership_FullMethodName        = "/distro.v2.Msg/TransferOwnership"
-	Msg_GrantAccess_FullMethodName              = "/distro.v2.Msg/GrantAccess"
-	Msg_RevokeAccess_FullMethodName             = "/distro.v2.Msg/RevokeAccess"
-	Msg_AddTrustedMembers_FullMethodName        = "/distro.v2.Msg/AddTrustedMembers"
-	Msg_RemoveTrustedMembers_FullMethodName     = "/distro.v2.Msg/RemoveTrustedMembers"
-	Msg_RegisterAlgorithmVersion_FullMethodName = "/distro.v2.Msg/RegisterAlgorithmVersion"
-	Msg_UpdateAlgorithmVersion_FullMethodName   = "/distro.v2.Msg/UpdateAlgorithmVersion"
-	Msg_RemoveAlgorithmVersion_FullMethodName   = "/distro.v2.Msg/RemoveAlgorithmVersion"
-	Msg_AuthorizeVotingAgent_FullMethodName     = "/distro.v2.Msg/AuthorizeVotingAgent"
-	Msg_RevokeVotingAgent_FullMethodName        = "/distro.v2.Msg/RevokeVotingAgent"
-	Msg_Vote_FullMethodName                     = "/distro.v2.Msg/Vote"
-	Msg_FileChallenge_FullMethodName            = "/distro.v2.Msg/FileChallenge"
-	Msg_AddChallengeEvidence_FullMethodName     = "/distro.v2.Msg/AddChallengeEvidence"
-	Msg_SupportChallenge_FullMethodName         = "/distro.v2.Msg/SupportChallenge"
-	Msg_ReviewChallenge_FullMethodName          = "/distro.v2.Msg/ReviewChallenge"
-	Msg_UpholdChallenge_FullMethodName          = "/distro.v2.Msg/UpholdChallenge"
-	Msg_RejectChallenge_FullMethodName          = "/distro.v2.Msg/RejectChallenge"
-	Msg_CloseChallenge_FullMethodName           = "/distro.v2.Msg/CloseChallenge"
-	Msg_ExtendChallengePeriod_FullMethodName    = "/distro.v2.Msg/ExtendChallengePeriod"
-	Msg_PauseDistributions_FullMethodName       = "/distro.v2.Msg/PauseDistributions"
-	Msg_ResumeDistributions_FullMethodName      = "/distro.v2.Msg/ResumeDistributions"
-	Msg_ResetDistribution_FullMethodName        = "/distro.v2.Msg/ResetDistribution"
-	Msg_Claim_FullMethodName                    = "/distro.v2.Msg/Claim"
-	Msg_HoldWallets_FullMethodName              = "/distro.v2.Msg/HoldWallets"
-	Msg_ReleaseWallets_FullMethodName           = "/distro.v2.Msg/ReleaseWallets"
+	Msg_UpdateParams_FullMethodName          = "/distro.v2.Msg/UpdateParams"
+	Msg_SetOwner_FullMethodName              = "/distro.v2.Msg/SetOwner"
+	Msg_TransferOwnership_FullMethodName     = "/distro.v2.Msg/TransferOwnership"
+	Msg_GrantAccess_FullMethodName           = "/distro.v2.Msg/GrantAccess"
+	Msg_RevokeAccess_FullMethodName          = "/distro.v2.Msg/RevokeAccess"
+	Msg_AddTrustedMembers_FullMethodName     = "/distro.v2.Msg/AddTrustedMembers"
+	Msg_RemoveTrustedMembers_FullMethodName  = "/distro.v2.Msg/RemoveTrustedMembers"
+	Msg_AuthorizeVotingAgent_FullMethodName  = "/distro.v2.Msg/AuthorizeVotingAgent"
+	Msg_RevokeVotingAgent_FullMethodName     = "/distro.v2.Msg/RevokeVotingAgent"
+	Msg_Vote_FullMethodName                  = "/distro.v2.Msg/Vote"
+	Msg_FileChallenge_FullMethodName         = "/distro.v2.Msg/FileChallenge"
+	Msg_AddChallengeEvidence_FullMethodName  = "/distro.v2.Msg/AddChallengeEvidence"
+	Msg_SupportChallenge_FullMethodName      = "/distro.v2.Msg/SupportChallenge"
+	Msg_ReviewChallenge_FullMethodName       = "/distro.v2.Msg/ReviewChallenge"
+	Msg_UpholdChallenge_FullMethodName       = "/distro.v2.Msg/UpholdChallenge"
+	Msg_RejectChallenge_FullMethodName       = "/distro.v2.Msg/RejectChallenge"
+	Msg_CloseChallenge_FullMethodName        = "/distro.v2.Msg/CloseChallenge"
+	Msg_ExtendChallengePeriod_FullMethodName = "/distro.v2.Msg/ExtendChallengePeriod"
+	Msg_PauseDistributions_FullMethodName    = "/distro.v2.Msg/PauseDistributions"
+	Msg_ResumeDistributions_FullMethodName   = "/distro.v2.Msg/ResumeDistributions"
+	Msg_ResetDistribution_FullMethodName     = "/distro.v2.Msg/ResetDistribution"
+	Msg_Claim_FullMethodName                 = "/distro.v2.Msg/Claim"
+	Msg_HoldWallets_FullMethodName           = "/distro.v2.Msg/HoldWallets"
+	Msg_ReleaseWallets_FullMethodName        = "/distro.v2.Msg/ReleaseWallets"
 )
 
 // MsgClient is the client API for Msg service.
@@ -79,22 +76,6 @@ type MsgClient interface {
 	// is unscoped. Removing one that is not a member fails. Applies at the
 	// next tally. Pays a normal fee.
 	RemoveTrustedMembers(ctx context.Context, in *MsgRemoveTrustedMembers, opts ...grpc.CallOption) (*MsgRemoveTrustedMembersResponse, error)
-	// RegisterAlgorithmVersion records an algorithm version: a number above
-	// every registered one and an effective date on or after the date of the
-	// block and after the previous version's (D-82, D-83). It names no
-	// precision (D-170) and no tree format, which each network's code sets by
-	// date (D-173). The running code must define the version's reward types
-	// (FB-6, ErrUnsupportedAlgorithmVersion); nothing about them is recorded.
-	// Signer must be the module authority.
-	RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error)
-	// UpdateAlgorithmVersion changes the effective date of a version that has
-	// not taken effect: its effective date is on or after the date of the
-	// block. Signer must be the module authority.
-	UpdateAlgorithmVersion(ctx context.Context, in *MsgUpdateAlgorithmVersion, opts ...grpc.CallOption) (*MsgUpdateAlgorithmVersionResponse, error)
-	// RemoveAlgorithmVersion removes the latest version, if it has not taken
-	// effect; the version before it carries on. Signer must be the module
-	// authority.
-	RemoveAlgorithmVersion(ctx context.Context, in *MsgRemoveAlgorithmVersion, opts ...grpc.CallOption) (*MsgRemoveAlgorithmVersionResponse, error)
 	// AuthorizeVotingAgent authorizes one of the operator's own active nodes to
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
 	// its own operator account. It counts against the operator's
@@ -271,33 +252,6 @@ func (c *msgClient) AddTrustedMembers(ctx context.Context, in *MsgAddTrustedMemb
 func (c *msgClient) RemoveTrustedMembers(ctx context.Context, in *MsgRemoveTrustedMembers, opts ...grpc.CallOption) (*MsgRemoveTrustedMembersResponse, error) {
 	out := new(MsgRemoveTrustedMembersResponse)
 	err := c.cc.Invoke(ctx, Msg_RemoveTrustedMembers_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *msgClient) RegisterAlgorithmVersion(ctx context.Context, in *MsgRegisterAlgorithmVersion, opts ...grpc.CallOption) (*MsgRegisterAlgorithmVersionResponse, error) {
-	out := new(MsgRegisterAlgorithmVersionResponse)
-	err := c.cc.Invoke(ctx, Msg_RegisterAlgorithmVersion_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *msgClient) UpdateAlgorithmVersion(ctx context.Context, in *MsgUpdateAlgorithmVersion, opts ...grpc.CallOption) (*MsgUpdateAlgorithmVersionResponse, error) {
-	out := new(MsgUpdateAlgorithmVersionResponse)
-	err := c.cc.Invoke(ctx, Msg_UpdateAlgorithmVersion_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *msgClient) RemoveAlgorithmVersion(ctx context.Context, in *MsgRemoveAlgorithmVersion, opts ...grpc.CallOption) (*MsgRemoveAlgorithmVersionResponse, error) {
-	out := new(MsgRemoveAlgorithmVersionResponse)
-	err := c.cc.Invoke(ctx, Msg_RemoveAlgorithmVersion_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -488,22 +442,6 @@ type MsgServer interface {
 	// is unscoped. Removing one that is not a member fails. Applies at the
 	// next tally. Pays a normal fee.
 	RemoveTrustedMembers(context.Context, *MsgRemoveTrustedMembers) (*MsgRemoveTrustedMembersResponse, error)
-	// RegisterAlgorithmVersion records an algorithm version: a number above
-	// every registered one and an effective date on or after the date of the
-	// block and after the previous version's (D-82, D-83). It names no
-	// precision (D-170) and no tree format, which each network's code sets by
-	// date (D-173). The running code must define the version's reward types
-	// (FB-6, ErrUnsupportedAlgorithmVersion); nothing about them is recorded.
-	// Signer must be the module authority.
-	RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error)
-	// UpdateAlgorithmVersion changes the effective date of a version that has
-	// not taken effect: its effective date is on or after the date of the
-	// block. Signer must be the module authority.
-	UpdateAlgorithmVersion(context.Context, *MsgUpdateAlgorithmVersion) (*MsgUpdateAlgorithmVersionResponse, error)
-	// RemoveAlgorithmVersion removes the latest version, if it has not taken
-	// effect; the version before it carries on. Signer must be the module
-	// authority.
-	RemoveAlgorithmVersion(context.Context, *MsgRemoveAlgorithmVersion) (*MsgRemoveAlgorithmVersionResponse, error)
 	// AuthorizeVotingAgent authorizes one of the operator's own active nodes to
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
 	// its own operator account. It counts against the operator's
@@ -640,15 +578,6 @@ func (UnimplementedMsgServer) AddTrustedMembers(context.Context, *MsgAddTrustedM
 }
 func (UnimplementedMsgServer) RemoveTrustedMembers(context.Context, *MsgRemoveTrustedMembers) (*MsgRemoveTrustedMembersResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RemoveTrustedMembers not implemented")
-}
-func (UnimplementedMsgServer) RegisterAlgorithmVersion(context.Context, *MsgRegisterAlgorithmVersion) (*MsgRegisterAlgorithmVersionResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RegisterAlgorithmVersion not implemented")
-}
-func (UnimplementedMsgServer) UpdateAlgorithmVersion(context.Context, *MsgUpdateAlgorithmVersion) (*MsgUpdateAlgorithmVersionResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method UpdateAlgorithmVersion not implemented")
-}
-func (UnimplementedMsgServer) RemoveAlgorithmVersion(context.Context, *MsgRemoveAlgorithmVersion) (*MsgRemoveAlgorithmVersionResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RemoveAlgorithmVersion not implemented")
 }
 func (UnimplementedMsgServer) AuthorizeVotingAgent(context.Context, *MsgAuthorizeVotingAgent) (*MsgAuthorizeVotingAgentResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AuthorizeVotingAgent not implemented")
@@ -836,60 +765,6 @@ func _Msg_RemoveTrustedMembers_Handler(srv interface{}, ctx context.Context, dec
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(MsgServer).RemoveTrustedMembers(ctx, req.(*MsgRemoveTrustedMembers))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Msg_RegisterAlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgRegisterAlgorithmVersion)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MsgServer).RegisterAlgorithmVersion(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Msg_RegisterAlgorithmVersion_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).RegisterAlgorithmVersion(ctx, req.(*MsgRegisterAlgorithmVersion))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Msg_UpdateAlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgUpdateAlgorithmVersion)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MsgServer).UpdateAlgorithmVersion(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Msg_UpdateAlgorithmVersion_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).UpdateAlgorithmVersion(ctx, req.(*MsgUpdateAlgorithmVersion))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Msg_RemoveAlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgRemoveAlgorithmVersion)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MsgServer).RemoveAlgorithmVersion(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Msg_RemoveAlgorithmVersion_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).RemoveAlgorithmVersion(ctx, req.(*MsgRemoveAlgorithmVersion))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1234,18 +1109,6 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RemoveTrustedMembers",
 			Handler:    _Msg_RemoveTrustedMembers_Handler,
-		},
-		{
-			MethodName: "RegisterAlgorithmVersion",
-			Handler:    _Msg_RegisterAlgorithmVersion_Handler,
-		},
-		{
-			MethodName: "UpdateAlgorithmVersion",
-			Handler:    _Msg_UpdateAlgorithmVersion_Handler,
-		},
-		{
-			MethodName: "RemoveAlgorithmVersion",
-			Handler:    _Msg_RemoveAlgorithmVersion_Handler,
 		},
 		{
 			MethodName: "AuthorizeVotingAgent",

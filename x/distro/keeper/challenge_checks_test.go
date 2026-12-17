@@ -116,7 +116,7 @@ func TestNewKeeperNeedsModuleAccountPermissions(t *testing.T) {
 	build := func(accounts *keepertest.Accounts, bank *keepertest.Bank) {
 		registry := codectypes.NewInterfaceRegistry()
 		keeper.NewKeeper(codec.NewProtoCodec(registry), runtime.NewKVStoreService(storetypes.NewKVStoreKey("macc_perms")), log.NewNopLogger(), "",
-			keepertest.TestConfig(), nil, nil, nil, types.OneTreeFormat(1), nil, nil, nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts})
+			keepertest.TestConfig(), nil, nil, types.OneTreeFormat(1), nil, nil, nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts})
 	}
 	bank := keepertest.NewBank()
 	accounts := keepertest.NewAccounts(bank)

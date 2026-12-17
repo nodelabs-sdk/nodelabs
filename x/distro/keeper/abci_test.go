@@ -46,9 +46,45 @@ func tscType(t testing.TB, id string) keepertest.Type {
 		rts = []string{"staking.standard", "staking.extended"}
 	}
 	for _, rt := range rts {
-		dt.RewardTypes = append(dt.RewardTypes, types.RewardType{Id: rt})
+		dt.RewardTypes = append(dt.RewardTypes, types.AlgorithmRewardType{Id: rt})
 	}
 	return dt
+}
+
+// tscRule is TSC's limit rule from 2025-03-29 (day 20,176) with one share:
+// 10,500,000 tokens of 18 decimals over each 1,461-day cycle, halving.
+func tscRule(share string) limits.Rule {
+	return limits.Rule{
+		FromDay: 20176,
+		Base: limits.Schedule{OriginDay: 20176, CycleAmount: math.NewIntWithDecimal(10_500_000, 18),
+			CycleDays: 1461, DecayNumerator: 1, DecayDenominator: 2},
+		Shares: []math.LegacyDec{math.LegacyMustNewDecFromStr(share)},
+	}
+}
+
+// configuredWith imports into f a genesis with params configured and
+// base_decimals 18, and runs its first block on 2026-11-14, so the last
+// date that has ended is 2026-11-13. f's code defines no type unless the
+// caller set some. The limit rules give network TSC's 0.8 share and staking
+// its 0.2; any other type gets the fixture's default rule.
+func configuredWith(t *testing.T, f *keepertest.Fixture) *keepertest.Fixture {
+	if f.Rules != nil {
+		f.Rules.BaseDecimals = 18
+		f.Rules.Types["network"] = []limits.Rule{tscRule("0.8")}
+		f.Rules.Types["staking"] = []limits.Rule{tscRule("0.2")}
+	}
+	gs := types.DefaultGenesis()
+	gs.Params = validParams()
+	gs.EmissionSettings.BaseDecimals = 18
+	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
+	f.Ctx = block(t, f, 100, at(t, "2026-11-14T10:00:00Z"))
+	return f
+}
+
+// 2025-03-29 is day 20,176, both ways.
+func TestDayConversion(t *testing.T) {
+	require.Equal(t, uint32(20176), day(t, "2025-03-29"))
+	require.Equal(t, "2025-03-29", types.DateFromDay(20176))
 }
 
 // tscRules gives the fixture's rules TSC's figures: base_decimals 18, the
@@ -62,8 +98,8 @@ func tscRules(f *keepertest.Fixture) {
 }
 
 // lifecycle returns a fixture configured as TSC is: base_decimals 18,
-// precision 8 in the rules, version 1 from 2026-10-01, and the network (0.80) and
-// staking (0.20) types from 2026-11-14, the day most tests run their first
+// precision 8 in the rules, and the network (0.80) and
+// staking (0.20) types from 2026-11-14, listed by algorithm 1 from that day, the day most tests run their first
 // block on. No block has run; genesis runs at time zero. A first block on a
 // later day records the dates from the start day as after a halt.
 func lifecycle(t *testing.T) *keepertest.Fixture {
@@ -78,16 +114,16 @@ func lifecycleTypes(t testing.TB, start string) []keepertest.Type {
 	return []keepertest.Type{network, staking}
 }
 
-// lifecycleDefs is lifecycleTypes with the fixture's default versions,
+// lifecycleDefs is lifecycleTypes with the fixture's default algorithms,
 // checked.
 func lifecycleDefs(t testing.TB, start string) types.TypeDefinitions {
 	return typeDefs(t, lifecycleTypes(t, start)...)
 }
 
-// typeDefs is ts with the fixture's default versions, checked, as the
+// typeDefs is ts with the fixture's default algorithms, checked, as the
 // keeper builds them.
 func typeDefs(t testing.TB, ts ...keepertest.Type) types.TypeDefinitions {
-	defs, err := types.NewTypeDefinitions(keepertest.DistributionTypes(ts), keepertest.DefaultVersions(ts), false)
+	defs, err := types.NewTypeDefinitions(keepertest.DefaultAlgorithms(ts), false)
 	require.NoError(t, err)
 	return defs
 }
@@ -114,7 +150,6 @@ func lifecycleFromTypes(t testing.TB, ts []keepertest.Type) *keepertest.Fixture 
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01")}}
 	withTypes(f, gs, ts...)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	return f
@@ -507,7 +542,6 @@ func TestLastDateAndStartDay(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-10-01")}}
 	// Network starts on the first block's day, so its first distribution
 	// is its start day and the restart below passes the start-up checks.
 	network := tscType(t, "network")
@@ -649,7 +683,6 @@ func TestPausedAndDisabledDatesStillOpen(t *testing.T) {
 // created or not. The Limits query reads them as a check would.
 func TestLimitsPrecisionAndReadNow(t *testing.T) {
 	f := lifecycle(t)
-	ms := newMsgServer(f)
 	split := tscRule("0.2")
 	split.RewardTypeLimits = []types.RewardTypeLimit{
 		{ID: "standard", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"staking.standard"}},
@@ -657,10 +690,10 @@ func TestLimitsPrecisionAndReadNow(t *testing.T) {
 	}
 	f.Rules.Types["staking"] = []limits.Rule{split}
 	f.Rules.Precision = []limits.PrecisionStep{{FromDay: 0, Decimals: 8}, {FromDay: day(t, "2026-11-15"), Decimals: 2}}
+	// Algorithm 2 from 2026-11-15, listing the same types.
+	ts := lifecycleTypes(t, "2026-11-14")
+	f.SetAlgorithms(keepertest.Algorithm(1, day(t, "2026-11-14"), ts...), keepertest.Algorithm(2, day(t, "2026-11-15"), ts...))
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
-	_, err := ms.RegisterAlgorithmVersion(f.Ctx, &types.MsgRegisterAlgorithmVersion{Authority: f.Authority, Version: 2,
-		EffectiveDay: "2026-11-15"})
-	require.NoError(t, err)
 	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
 	block(t, f, 12, at(t, "2026-11-16T00:00:01Z"))
 
@@ -672,9 +705,9 @@ func TestLimitsPrecisionAndReadNow(t *testing.T) {
 		return r
 	}
 	require.Equal(t, "5749486652970000000000", limitsOf("network", "2026-11-14").Allocation.String(), "p = 8")
-	require.Equal(t, uint32(1), limitsOf("network", "2026-11-14").AlgorithmVersion)
+	require.Equal(t, uint32(1), limitsOf("network", "2026-11-14").Algorithm)
 	require.Equal(t, "5749480000000000000000", limitsOf("network", "2026-11-15").Allocation.String(), "p = 2")
-	require.Equal(t, uint32(2), limitsOf("network", "2026-11-15").AlgorithmVersion)
+	require.Equal(t, uint32(2), limitsOf("network", "2026-11-15").Algorithm)
 	staking := limitsOf("staking", "2026-11-14")
 	require.Equal(t, "1437371663240000000000", staking.Allocation.String())
 	require.Equal(t, []types.RewardTypeLimitAmount{
@@ -694,9 +727,10 @@ func TestLimitsPrecisionAndReadNow(t *testing.T) {
 	// A day after a type's last date, or before its first, gets nothing.
 	ended := tscType(t, "network")
 	ended.EndDay = day(t, "2026-11-19")
+	f.Algorithms = nil // the algorithms worked out from the types' dates
 	f.SetTypes(ended, tscType(t, "staking"))
 	q = queryServer(f)
-	_, err = q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-20"})
+	_, err := q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-20"})
 	require.ErrorIs(t, err, types.ErrDistributionNotFound)
 	_, err = q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-10-31"})
 	require.ErrorIs(t, err, types.ErrDistributionNotFound)

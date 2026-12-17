@@ -112,18 +112,28 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		// first: a proof that does not lead to its root fails as invalid.
 		{"closed, with a bad proof", item16(0, func(it *types.ClaimItem) { it.Day = "2026-11-14" }),
 			func() func() {
-				return editDist("2026-11-14", func(d *types.Distribution) { d.Status = types.StatusClosed })
+				return editDist("2026-11-14", func(d *types.Distribution) {
+					d.Status, d.LeavesClaimed, d.ClosedHeight = types.StatusClosed, d.Summary.RewardCount, 1
+				})
 			}, types.ErrInvalidProof},
-		{"closed", item16(0, nil), func() func() {
+		// D-187: the status matches what has been paid. A CLOSED date has
+		// every reward paid; a FINALIZED one has fewer and no closed_height.
+		{"closed with leaves_claimed below R", item16(0, nil), func() func() {
 			return editDist("2026-11-16", func(d *types.Distribution) { d.Status = types.StatusClosed })
-		}, types.ErrRewardsAlreadyPaid},
+		}, types.ErrRecordMismatch},
+		{"finalized with leaves_claimed equal to R", item16(0, nil), func() func() {
+			return editDist("2026-11-16", func(d *types.Distribution) { d.LeavesClaimed = d.Summary.RewardCount })
+		}, types.ErrRecordMismatch},
+		{"finalized with a closed_height", item16(0, nil), func() func() {
+			return editDist("2026-11-16", func(d *types.Distribution) { d.ClosedHeight = 5 })
+		}, types.ErrRecordMismatch},
 		{"paused", item16(0, nil), func() func() {
 			s := rc.state(t)
 			saved := s
 			s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-16"), UpdatedBy: sample.AccAddress(), UpdatedHeight: 1, UpdatedTime: at(t, "2026-11-25T00:00:00Z")}
 			require.NoError(t, rc.Keeper.DistributionTypeStates.Set(rc.Ctx, "network", s))
 			return func() { require.NoError(t, rc.Keeper.DistributionTypeStates.Set(rc.Ctx, "network", saved)) }
-		}, types.ErrRewardsIneligible},
+		}, types.ErrDistributionPaused},
 		{"record under another key", item16(0, nil), func() func() {
 			key := collections.Join("network", day(t, "2026-11-16"))
 			d := rc.dist(t, "2026-11-16")
@@ -157,7 +167,8 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		{"attribute not canonical", item16(1, func(it *types.ClaimItem) { it.Attributes = []string{"2026-10-21T00:00:00Z"} }), nil, types.ErrInvalidAttributes},
 		{"too many attributes", item16(1, func(it *types.ClaimItem) { it.Attributes = []string{"2026-10-21", "2026-10-22"} }), nil, types.ErrInvalidAttributes},
 		{"recipient not canonical", item16(0, func(it *types.ClaimItem) { it.Recipient = "nope" }), nil, types.ErrInvalidAddress},
-		{"amount negative", item16(0, func(it *types.ClaimItem) { it.Amount = math.NewInt(-1) }), nil, types.ErrInvalidAttributes},
+		{"amount negative", item16(0, func(it *types.ClaimItem) { it.Amount = math.NewInt(-1) }), nil, types.ErrInvalidAmount},
+		{"amount 0", item16(0, func(it *types.ClaimItem) { it.Amount = math.ZeroInt() }), nil, types.ErrInvalidAmount},
 		{"bad proof", item16(0, func(it *types.ClaimItem) { it.Amount = it.Amount.AddRaw(1) }), nil, types.ErrInvalidProof},
 		{"proof too long", item16(0, func(it *types.ClaimItem) { it.Proof = make([][]byte, 41); fillWords(it.Proof) }), nil, types.ErrInvalidProof},
 		// An item already paid stops the message (D-180), but only after
@@ -176,17 +187,17 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 			return func() {
 				require.NoError(t, rc.Keeper.WalletHolds.Remove(rc.Ctx, sdk.MustAccAddressFromBech32(rc.recipients[2])))
 			}
-		}, types.ErrRewardsIneligible},
-		{"already paid", rc.tr15.item(11), nil, types.ErrRewardsAlreadyPaid},
+		}, types.ErrClaimIneligible},
+		{"already paid", rc.tr15.item(11), nil, types.ErrClaimAlreadyPaid},
 		{"held recipient", item16(0, nil), func() func() {
 			require.NoError(t, rc.Keeper.WalletHolds.Set(rc.Ctx, sdk.MustAccAddressFromBech32(rc.recipients[0]),
 				types.WalletHold{Wallet: rc.recipients[0], HeldBy: rc.Authority, Height: 1, Time: at(t, "2026-11-25T00:00:00Z")}))
 			return func() {
 				require.NoError(t, rc.Keeper.WalletHolds.Remove(rc.Ctx, sdk.MustAccAddressFromBech32(rc.recipients[0])))
 			}
-		}, types.ErrRewardsIneligible},
+		}, types.ErrClaimIneligible},
 		{"duplicate item", rc.tr15.item(4), nil, types.ErrDuplicateClaim},
-		{"the network's check refuses", item16(1, nil), nil, types.ErrRewardsIneligible},
+		{"the network's check refuses", item16(1, nil), nil, types.ErrClaimIneligible},
 		{"the network's check fails", item16(0, nil), func() func() {
 			rc.hold.Err = errClaimCheck
 			return func() { rc.hold.Err = nil }
@@ -194,15 +205,11 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		{"over the summary's total", item16(0, nil), func() func() {
 			return editDist("2026-11-16", func(d *types.Distribution) { d.Summary.RewardTotal = math.NewInt(4999) })
 		}, types.ErrClaimExceedsTotal},
-		{"over the supply cap", item16(0, nil), func() func() {
-			es, err := rc.Keeper.GetEmissionSettings(rc.Ctx)
-			require.NoError(t, err)
-			capped := es
-			c := mintedTotal(t, rc.Fixture).AddRaw(100)
-			capped.SupplyCap = &c
-			require.NoError(t, rc.Keeper.EmissionSettings.Set(rc.Ctx, capped))
-			return func() { require.NoError(t, rc.Keeper.EmissionSettings.Set(rc.Ctx, es)) }
-		}, types.ErrSupplyCapExceeded},
+		{"over supply.max_supply", item16(0, nil), func() func() {
+			m := rc.Bank.GetSupply(rc.Ctx, rc.Config.RewardDenom).Amount.AddRaw(100)
+			rc.setConfig(func(c *types.Config) { c.Supply.MaxSupply = m })
+			return func() { rc.setConfig(func(c *types.Config) { c.Supply.MaxSupply = math.ZeroInt() }) }
+		}, types.ErrMaxSupplyExceeded},
 		{"minted past the finalized total", item16(0, nil), func() func() {
 			totals, err := rc.Keeper.GetModuleTotals(rc.Ctx)
 			require.NoError(t, err)
@@ -226,18 +233,31 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 			return func() { rc.Rules.BeforeSchedule = nil }
 		}, types.ErrLimitUnavailable},
 		{"supply past the schedule", item16(0, nil), func() func() {
-			rc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Check: true, Base: math.ZeroInt()} })
+			rc.setConfig(func(c *types.Config) {
+				c.Supply = types.SupplyConfig{Check: true, Base: math.ZeroInt(), MaxSupply: math.ZeroInt()}
+			})
 			saved := rc.Bank.ExtraSupply
 			rc.Bank.ExtraSupply = sdk.NewCoins(sdk.NewCoin(rc.Config.RewardDenom, math.NewIntWithDecimal(1, 40)))
 			return func() {
 				rc.Bank.ExtraSupply = saved
-				rc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Base: math.ZeroInt()} })
+				rc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Base: math.ZeroInt(), MaxSupply: math.ZeroInt()} })
 			}
 		}, types.ErrSupplyExceedsSchedule},
 		{"recipient the bank refuses", item16(2, nil), func() func() {
 			rc.Bank.Blocked[rc.blocked] = true
 			return func() { delete(rc.Bank.Blocked, rc.blocked) }
 		}, types.ErrInvalidAddress},
+		{"the app gives the module account no Minter permission", item16(0, nil), func() func() {
+			saved, stored := rc.Accounts.Permissions[types.ModuleName], rc.Accounts.Stored[moduleAddr]
+			rc.Accounts.Permissions[types.ModuleName] = []string{authtypes.Burner}
+			delete(rc.Accounts.Stored, moduleAddr) // none stored yet: the app's permissions decide
+			return func() {
+				rc.Accounts.Permissions[types.ModuleName] = saved
+				if stored != nil {
+					rc.Accounts.Stored[moduleAddr] = stored
+				}
+			}
+		}, types.ErrMinterUnavailable},
 		{"stored module account cannot mint", item16(0, nil), func() func() {
 			rc.Accounts.StoreModuleAccount(types.ModuleName, authtypes.Burner)
 			return func() { delete(rc.Accounts.Stored, moduleAddr) }
@@ -273,7 +293,7 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 	_, err := rc.claim(t, "2026-11-25T02:00:00Z", claimOf(sample.AccAddress(), many...))
 	require.ErrorIs(t, err, types.ErrTooManyClaims)
 	_, err = rc.claim(t, "2026-11-25T02:00:00Z", claimOf(sample.AccAddress()))
-	require.ErrorIs(t, err, types.ErrTooManyClaims)
+	require.ErrorIs(t, err, types.ErrNoClaims)
 
 	// The good items pay, and the chain round-trips.
 	_, err = rc.claim(t, "2026-11-25T03:00:00Z", claimOf(sample.AccAddress(), good()...))
@@ -292,7 +312,7 @@ func prefixOps(t testing.TB, f *keepertest.Fixture, fn func()) map[string][2]int
 	f.Store.SetTracer(nil)
 	names := map[byte]string{
 		types.DistributionsPrefix[0]: "distributions", types.DistributionRoundsPrefix[0]: "rounds",
-		types.DistributionTypeStatesPrefix[0]: "type states", types.AlgorithmVersionsPrefix[0]: "algorithm versions",
+		types.DistributionTypeStatesPrefix[0]: "type states", 6: "retired prefix 6",
 		types.ClaimChunksPrefix[0]: "chunks", types.ModuleTotalsPrefix[0]: "module totals",
 		types.EmissionSettingsPrefix[0]: "emission settings", types.ClosedDaysToPrunePrefix[0]: "prune queue",
 		types.WalletHoldsPrefix[0]: "wallet holds",
@@ -374,7 +394,7 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 	require.Equal(t, [2]int{3, 3}, ops["distributions"], "each distribution read and written once")
 	require.Equal(t, [2]int{3, 0}, ops["rounds"])
 	require.Equal(t, [2]int{1, 0}, ops["type states"])
-	require.NotContains(t, ops, "algorithm versions", "a claim reads no algorithm version (D-173)")
+	require.NotContains(t, ops, "retired prefix 6", "a claim reads nothing about algorithms from state (D-192)")
 	require.Equal(t, [2]int{5, 5}, ops["chunks"], "each chunk read and written once")
 	require.Equal(t, [2]int{1, 1}, ops["module totals"])
 	require.Equal(t, [2]int{1, 0}, ops["emission settings"])
@@ -428,10 +448,18 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 // prune reads and writes nothing more. FINALIZED dates' chunks stay.
 func TestPruneClaimChunks(t *testing.T) {
 	f := lifecycleFrom(t, "2026-11-01")
-	f.SetConfig(func() types.Config { c := f.Config; c.Performance.MaxPrunePerBlock = 3; return c }())
+	f.SetConfig(func() types.Config {
+		c := f.Config
+		c.Performance.MaxPrunePerBlock = 3
+		c.Performance.PruneClaimChunks = true
+		return c
+	}())
 	ctx := f.Ctx
 	bits := func() []byte { b := make([]byte, 32); b[0] = 1; return b }
 	put := func(typ, date string, chunks ...uint64) {
+		if date != "2026-11-03" {
+			setDistribution(t, f, closedPaid(typ, day(t, date)))
+		}
 		for _, c := range chunks {
 			require.NoError(t, f.Keeper.ClaimChunks.Set(ctx, collections.Join3(typ, day(t, date), c),
 				types.ClaimChunk{DistributionType: typ, Day: day(t, date), Chunk: c, Bits: bits()}))
@@ -638,7 +666,7 @@ func TestNewKeeperNeedsMinter(t *testing.T) {
 	}()
 	registry := codectypes.NewInterfaceRegistry()
 	keeper.NewKeeper(codec.NewProtoCodec(registry), runtime.NewKVStoreService(storetypes.NewKVStoreKey("minter")), log.NewNopLogger(), "",
-		keepertest.TestConfig(), nil, nil, nil, types.OneTreeFormat(1), nil, nil, nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts})
+		keepertest.TestConfig(), nil, nil, types.OneTreeFormat(1), nil, nil, nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts})
 }
 
 // ClaimStatus: 1 to 100 indexes, each below R once the date is finalized;

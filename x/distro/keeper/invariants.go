@@ -52,14 +52,17 @@ func (k Keeper) CheckWalletHolds(ctx context.Context) error {
 // leaves_claimed against the bits, minted_total and finalized_total against
 // the distributions,
 // closed_days_to_prune against the dates): each claim chunk is stored under
-// the key its fields give, and the prune queue holds exactly the CLOSED
-// dates that have a chunk, which genesis does not export.
+// the key its fields give, and the prune queue, which genesis does not
+// export, holds exactly the dates that have a chunk and are CLOSED with
+// every reward and their whole total paid (types.ClaimChunksPrunable,
+// D-188). A date that closed with less, or failed that check when it was
+// read again before pruning, is never queued again: its chunks are kept.
 func (k Keeper) CheckClaims(ctx context.Context) error {
 	var errs []error
 	want := map[string]bool{}
 	closed := map[string]bool{}
 	if err := k.Distributions.Walk(ctx, nil, func(key collections.Pair[string, uint32], d types.Distribution) (bool, error) {
-		if d.Status == types.StatusClosed {
+		if types.ClaimChunksPrunable(d) {
 			closed[claimWhere(key)] = true
 		}
 		return false, nil

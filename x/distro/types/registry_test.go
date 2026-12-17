@@ -10,65 +10,56 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-func codedTypes() []types.DistributionType {
-	return []types.DistributionType{
-		{Id: "staking", StartDay: 100},
-		{Id: "network", StartDay: 100, EndDay: 200},
-	}
-}
-
-// codedVersions defines two algorithm versions. Version 1 gives staking a
-// validator and a delegator reward and network a node reward with one date
-// field. Version 2 leaves the delegator reward out, and gives the node
-// reward a second, optional field.
-func codedVersions() []types.AlgorithmVersionDefinition {
+// codedAlgorithms defines three algorithms. Algorithm 1, from day 100,
+// gives staking a validator and a delegator reward and network a node
+// reward with one date field. Algorithm 2, from day 150, leaves the
+// delegator reward out, gives the node reward a second, optional field, and
+// adds the type extra. Algorithm 3, from day 201, leaves network out, so
+// network's last date is day 200.
+func codedAlgorithms() []types.Algorithm {
 	since := types.AttributeField{Name: "since", Kind: types.AttributeKind_ATTRIBUTE_KIND_DATE}
 	index := types.AttributeField{Name: "index", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT, Optional: true}
-	return []types.AlgorithmVersionDefinition{
-		{Version: 1, DistributionTypes: []types.VersionRewardTypes{
-			{DistributionType: "staking", RewardTypes: []types.RewardType{
-				{Id: "staking.validator", Description: "validators"},
-				{Id: "staking.delegator", Description: "delegators"},
-			}},
-			{DistributionType: "network", RewardTypes: []types.RewardType{
-				{Id: "network.node", Description: "nodes", AttributeFields: []types.AttributeField{since}},
-			}},
+	return []types.Algorithm{
+		{Number: 1, EffectiveDay: 100, DistributionTypes: []types.AlgorithmDistributionType{
+			{Id: "staking", RewardTypes: []types.AlgorithmRewardType{{Id: "staking.validator"}, {Id: "staking.delegator"}}},
+			{Id: "network", RewardTypes: []types.AlgorithmRewardType{{Id: "network.node", AttributeFields: []types.AttributeField{since}}}},
 		}},
-		{Version: 2, DistributionTypes: []types.VersionRewardTypes{
-			{DistributionType: "network", RewardTypes: []types.RewardType{
-				{Id: "network.node", Description: "nodes", AttributeFields: []types.AttributeField{since, index}},
-			}},
-			{DistributionType: "staking", RewardTypes: []types.RewardType{
-				{Id: "staking.validator", Description: "validators"},
-			}},
+		{Number: 2, EffectiveDay: 150, DistributionTypes: []types.AlgorithmDistributionType{
+			{Id: "network", RewardTypes: []types.AlgorithmRewardType{{Id: "network.node", AttributeFields: []types.AttributeField{since, index}}}},
+			{Id: "staking", RewardTypes: []types.AlgorithmRewardType{{Id: "staking.validator"}}},
+			{Id: "extra", RewardTypes: []types.AlgorithmRewardType{{Id: "extra.reward"}}},
+		}},
+		{Number: 3, EffectiveDay: 201, DistributionTypes: []types.AlgorithmDistributionType{
+			{Id: "staking", RewardTypes: []types.AlgorithmRewardType{{Id: "staking.validator"}}},
+			{Id: "extra", RewardTypes: []types.AlgorithmRewardType{{Id: "extra.reward"}}},
 		}},
 	}
 }
 
-// TestTypeDefinitions: the definitions are checked, copied and sorted by
-// id, with lookups by type, by version and by reward type within a version
-// (FB-6).
+// TestTypeDefinitions: the algorithms are checked and copied, the types'
+// dates are worked out from them, and the lookups work by type, by
+// algorithm and by reward type within an algorithm (FB-6, D-192).
 func TestTypeDefinitions(t *testing.T) {
-	in, vs := codedTypes(), codedVersions()
-	defs, err := types.NewTypeDefinitions(in, vs, false)
+	as := codedAlgorithms()
+	defs, err := types.NewTypeDefinitions(as, false)
 	require.NoError(t, err)
-	require.Equal(t, 2, defs.Len())
-	require.Equal(t, "network", defs.List()[0].Id, "sorted by id")
-	in[0].StartDay = 1
-	vs[1].DistributionTypes[0].RewardTypes[0].AttributeFields[0].Name = "changed"
+	require.Equal(t, 3, defs.Len())
+	require.Equal(t, []string{"extra", "network", "staking"}, typeIDs(defs.List()), "sorted by id")
+	as[0].EffectiveDay = 1
+	as[1].DistributionTypes[0].RewardTypes[0].AttributeFields[0].Name = "changed"
 	got, ok := defs.Get("staking")
 	require.True(t, ok)
 	require.Equal(t, uint32(100), got.StartDay, "a later change to the caller's slice changes nothing")
 	require.True(t, defs.Has("network"))
 	require.False(t, defs.Has("other"))
 
-	require.Equal(t, []uint32{1, 2}, defs.Versions())
-	require.True(t, defs.HasVersion(1))
-	require.True(t, defs.HasVersion(2))
-	require.False(t, defs.HasVersion(3))
-	require.False(t, defs.HasVersion(0))
+	require.Equal(t, []uint32{1, 2, 3}, defs.Numbers())
+	require.True(t, defs.HasAlgorithm(1))
+	require.True(t, defs.HasAlgorithm(3))
+	require.False(t, defs.HasAlgorithm(4))
+	require.False(t, defs.HasAlgorithm(0))
 
-	// One reward type, two definitions: each version's own.
+	// One reward type, two definitions: each algorithm's own.
 	rt, typ, ok := defs.RewardType(1, "network.node")
 	require.True(t, ok)
 	require.Equal(t, "network", typ)
@@ -82,16 +73,18 @@ func TestTypeDefinitions(t *testing.T) {
 	again, _ := defs.RewardTypeOf(2, "network", "network.node")
 	require.Equal(t, "since", again.AttributeFields[0].Name, "lookups return copies")
 
-	// A reward type applies only where its version lists it, for its own
+	// A reward type applies only where its algorithm lists it, for its own
 	// distribution type.
 	_, ok = defs.RewardTypeOf(1, "staking", "staking.delegator")
 	require.True(t, ok)
 	_, ok = defs.RewardTypeOf(2, "staking", "staking.delegator")
-	require.False(t, ok, "version 2 leaves it out")
+	require.False(t, ok, "algorithm 2 leaves it out")
+	_, ok = defs.RewardTypeOf(3, "network", "network.node")
+	require.False(t, ok, "algorithm 3 leaves its type out")
 	_, ok = defs.RewardTypeOf(1, "network", "staking.validator")
 	require.False(t, ok, "another type's reward type")
-	_, ok = defs.RewardTypeOf(3, "staking", "staking.validator")
-	require.False(t, ok, "a version the code does not define lists none")
+	_, ok = defs.RewardTypeOf(4, "staking", "staking.validator")
+	require.False(t, ok, "an algorithm the code does not define lists none")
 	_, _, ok = defs.RewardType(1, "network.other")
 	require.False(t, ok)
 
@@ -104,31 +97,149 @@ func TestTypeDefinitions(t *testing.T) {
 	none, ok := defs.RewardTypes(2, "other")
 	require.True(t, ok)
 	require.Empty(t, none)
-	_, ok = defs.RewardTypes(3, "")
+	_, ok = defs.RewardTypes(4, "")
 	require.False(t, ok)
 
-	v2, ok := defs.Version(2)
+	a2, ok := defs.Algorithm(2)
 	require.True(t, ok)
-	require.Equal(t, "network", v2.DistributionTypes[0].DistributionType, "types in id order")
-	fp, ok := defs.Fingerprint(2)
-	require.True(t, ok)
-	require.Equal(t, types.AlgorithmVersionFingerprint(codedVersions()[1]), fp)
-	_, ok = defs.Fingerprint(3)
+	require.Equal(t, uint32(150), a2.EffectiveDay)
+	require.Equal(t, []string{"extra", "network", "staking"}, algoTypeIDs(a2), "types in id order")
+	_, ok = defs.Algorithm(4)
 	require.False(t, ok)
+	require.Len(t, defs.Algorithms(), 3)
 
 	var zero types.TypeDefinitions
 	require.Equal(t, 0, zero.Len())
 	require.False(t, zero.Has("network"))
-	require.False(t, zero.HasVersion(1))
-	require.Empty(t, zero.Versions())
+	require.False(t, zero.HasAlgorithm(1))
+	require.Empty(t, zero.Numbers())
+	_, found := zero.AlgorithmFor(100)
+	require.False(t, found)
 }
 
-func ids(rts []types.RewardType) []string {
+// TestTypeDates: over three algorithms, a type's first date is the
+// effective date of the first algorithm that lists it, and its last date
+// the day before the first later one that leaves it out (D-192): staking
+// from algorithm 1 with no last date, extra added by algorithm 2, network
+// left out by algorithm 3.
+func TestTypeDates(t *testing.T) {
+	defs, err := types.NewTypeDefinitions(codedAlgorithms(), false)
+	require.NoError(t, err)
+	require.Equal(t, []types.DistributionType{
+		{Id: "extra", StartDay: 150},
+		{Id: "network", StartDay: 100, EndDay: 200},
+		{Id: "staking", StartDay: 100},
+	}, defs.List())
+	first, ok := defs.EarliestStartDay()
+	require.True(t, ok)
+	require.Equal(t, uint32(100), first)
+
+	// No distribution before a type's first date or after its last.
+	network, _ := defs.Get("network")
+	extra, _ := defs.Get("extra")
+	for _, c := range []struct {
+		t    types.DistributionType
+		day  uint32
+		want bool
+	}{
+		{network, 99, false}, {network, 100, true}, {network, 200, true}, {network, 201, false},
+		{extra, 149, false}, {extra, 150, true}, {extra, 10_000, true},
+	} {
+		require.Equal(t, c.want, types.CreatesDistributionFor(c.t, c.day), "%s on %d", c.t.Id, c.day)
+	}
+	// A type is given a date exactly when the algorithm for that date lists it.
+	for day := uint32(100); day <= 260; day++ {
+		n, found := defs.AlgorithmFor(day)
+		require.True(t, found)
+		a, _ := defs.Algorithm(n)
+		for _, typ := range defs.List() {
+			require.Equal(t, slicesContains(algoTypeIDs(a), typ.Id), types.CreatesDistributionFor(typ, day), "%s on %d", typ.Id, day)
+		}
+	}
+}
+
+// TestAlgorithmFor: the algorithm for a date is the one with the latest
+// effective date on or before it, and a date before the first has none,
+// at and around each effective date. CheckAlgorithmFor refuses an
+// algorithm the code does not define with ErrUnsupportedAlgorithm and any
+// other with ErrWrongAlgorithm (D-194).
+func TestAlgorithmFor(t *testing.T) {
+	defs, err := types.NewTypeDefinitions(codedAlgorithms(), false)
+	require.NoError(t, err)
+	for _, c := range []struct {
+		day   uint32
+		want  uint32
+		found bool
+	}{
+		{0, 0, false}, {99, 0, false},
+		{100, 1, true}, {101, 1, true}, {149, 1, true},
+		{150, 2, true}, {151, 2, true}, {200, 2, true},
+		{201, 3, true}, {202, 3, true}, {^uint32(0), 3, true},
+	} {
+		n, found := defs.AlgorithmFor(c.day)
+		require.Equal(t, c.found, found, "day %d", c.day)
+		require.Equal(t, c.want, n, "day %d", c.day)
+		for m := uint32(0); m <= 4; m++ {
+			err := defs.CheckAlgorithmFor(m, c.day)
+			switch {
+			case !defs.HasAlgorithm(m):
+				require.ErrorIs(t, err, types.ErrUnsupportedAlgorithm, "algorithm %d on %d", m, c.day)
+			case !c.found || m != c.want:
+				require.ErrorIs(t, err, types.ErrWrongAlgorithm, "algorithm %d on %d", m, c.day)
+			default:
+				require.NoError(t, err)
+			}
+		}
+	}
+	next, ok := defs.NextEffectiveDay(1)
+	require.True(t, ok)
+	require.Equal(t, uint32(150), next)
+	_, ok = defs.NextEffectiveDay(3)
+	require.False(t, ok)
+	_, ok = defs.NextEffectiveDay(9)
+	require.False(t, ok)
+
+	// The algorithms may be given in any order.
+	as := codedAlgorithms()
+	as[0], as[2] = as[2], as[0]
+	shuffled, err := types.NewTypeDefinitions(as, false)
+	require.NoError(t, err)
+	n, _ := shuffled.AlgorithmFor(160)
+	require.Equal(t, uint32(2), n)
+	require.Equal(t, defs.List(), shuffled.List())
+}
+
+func ids(rts []types.AlgorithmRewardType) []string {
 	out := make([]string, len(rts))
 	for i, rt := range rts {
 		out[i] = rt.Id
 	}
 	return out
+}
+
+func typeIDs(ts []types.DistributionType) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.Id
+	}
+	return out
+}
+
+func algoTypeIDs(a types.Algorithm) []string {
+	out := make([]string, len(a.DistributionTypes))
+	for i, t := range a.DistributionTypes {
+		out[i] = t.Id
+	}
+	return out
+}
+
+func slicesContains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 // TestCreatesDistributionFor: a type gets dates from its first date through
@@ -143,108 +254,128 @@ func TestCreatesDistributionFor(t *testing.T) {
 	require.False(t, types.CreatesDistributionFor(ended, 103))
 }
 
-// coded is a network's definitions, for TestValidateTypeDefinitions to
-// break one rule at a time.
-type coded struct {
-	ts []types.DistributionType
-	vs []types.AlgorithmVersionDefinition
-}
-
-// TestValidateTypeDefinitions covers the start-up rules that need no state:
-// malformed and repeated ids among them, and the rules on algorithm version
-// definitions (FB-6).
-func TestValidateTypeDefinitions(t *testing.T) {
-	require.NoError(t, types.ValidateTypeDefinitions(codedTypes(), codedVersions(), false))
-	require.NoError(t, types.ValidateTypeDefinitions(nil, nil, false))
-	require.NoError(t, types.ValidateTypeDefinitions(codedTypes(), nil, false), "types with no version defined")
-	// v1's first reward type of the first type listed (staking.validator),
-	// and the network reward type of v1.
-	first := func(c *coded) *types.RewardType { return &c.vs[0].DistributionTypes[0].RewardTypes[0] }
-	node := func(c *coded) *types.RewardType { return &c.vs[0].DistributionTypes[1].RewardTypes[0] }
-	cases := map[string]func(c *coded){
-		"type id malformed": func(c *coded) { c.ts[0].Id = "Staking" },
-		"type id empty":     func(c *coded) { c.ts[0].Id = "" },
-		"type id too long":  func(c *coded) { c.ts[0].Id = strings.Repeat("a", 33) },
-		"type id repeated": func(c *coded) {
-			c.ts = append(c.ts, types.DistributionType{Id: "network", StartDay: 5})
-		},
-		"start day 0":      func(c *coded) { c.ts[0].StartDay = 0 },
-		"end before start": func(c *coded) { c.ts[1].EndDay = 99 },
-		"description too long": func(c *coded) {
-			c.ts[0].Description = strings.Repeat("x", types.MaxDescriptionBytes+1)
-		},
-		"version 0":        func(c *coded) { c.vs[1].Version = 0 },
-		"version repeated": func(c *coded) { c.vs[1].Version = 1 },
-		"version names a type not in code": func(c *coded) {
-			c.vs[1].DistributionTypes[0].DistributionType = "other"
-		},
-		"version names a type twice": func(c *coded) {
-			c.vs[1].DistributionTypes = append(c.vs[1].DistributionTypes, types.VersionRewardTypes{DistributionType: "network"})
-		},
-		"reward id malformed":                 func(c *coded) { first(c).Id = "staking.Validator" },
-		"reward id without its type's prefix": func(c *coded) { first(c).Id = "stakingx.validator" },
-		"reward id only the prefix":           func(c *coded) { first(c).Id = "staking." },
-		"reward id of another type":           func(c *coded) { first(c).Id = "network.node" },
-		"reward id repeated in a version": func(c *coded) {
-			c.vs[0].DistributionTypes[0].RewardTypes[1].Id = "staking.validator"
-		},
-		"reward id over 32 bytes with the limit": func(c *coded) {
-			first(c).Id = "staking." + strings.Repeat("v", 25)
-		},
-		"reward id over 64 bytes": func(c *coded) {
-			first(c).Id = "staking." + strings.Repeat("v", 57)
-		},
-		"reward description too long": func(c *coded) {
-			first(c).Description = strings.Repeat("x", types.MaxDescriptionBytes+1)
-		},
-		"reward description differs between versions": func(c *coded) {
-			c.vs[1].DistributionTypes[1].RewardTypes[0].Description = "other"
-		},
-		"too many reward types": func(c *coded) {
-			g := &c.vs[0].DistributionTypes[0]
+// TestValidateAlgorithms covers the start-up rules that need no state
+// (Technical reference 12), each broken alone: numbers and effective dates,
+// malformed and repeated ids, a type with no reward types, reward types and
+// their attribute fields, and a type listed again after an algorithm left
+// it out (D-193).
+func TestValidateAlgorithms(t *testing.T) {
+	require.NoError(t, types.ValidateAlgorithms(codedAlgorithms(), false))
+	require.NoError(t, types.ValidateAlgorithms(nil, false))
+	// Algorithm 1's first reward type of its first type (staking.validator),
+	// and its network reward type.
+	first := func(as []types.Algorithm) *types.AlgorithmRewardType {
+		return &as[0].DistributionTypes[0].RewardTypes[0]
+	}
+	node := func(as []types.Algorithm) *types.AlgorithmRewardType {
+		return &as[0].DistributionTypes[1].RewardTypes[0]
+	}
+	cases := map[string]struct {
+		mutate func(as []types.Algorithm) []types.Algorithm
+		want   string
+	}{
+		"number 0": {func(as []types.Algorithm) []types.Algorithm { as[0].Number = 0; return as }, "numbers start at 1"},
+		"number repeated": {func(as []types.Algorithm) []types.Algorithm { as[1].Number = 1; return as },
+			"algorithm 1 is defined twice"},
+		"effective day 0": {func(as []types.Algorithm) []types.Algorithm { as[0].EffectiveDay = 0; return as },
+			"takes effect on 1970-01-01"},
+		"effective dates not increasing": {func(as []types.Algorithm) []types.Algorithm { as[1].EffectiveDay = 100; return as },
+			"numbers and effective dates must both strictly increase"},
+		"effective dates decreasing with the numbers": {func(as []types.Algorithm) []types.Algorithm {
+			as[1].EffectiveDay, as[2].EffectiveDay = 210, 160
+			return as
+		}, "numbers and effective dates must both strictly increase"},
+		"type id malformed": {func(as []types.Algorithm) []types.Algorithm { as[0].DistributionTypes[0].Id = "Staking"; return as },
+			"algorithm 1"},
+		"type id empty": {func(as []types.Algorithm) []types.Algorithm { as[0].DistributionTypes[0].Id = ""; return as },
+			"algorithm 1"},
+		"type id too long": {func(as []types.Algorithm) []types.Algorithm {
+			as[0].DistributionTypes[0].Id = strings.Repeat("a", 33)
+			return as
+		}, "algorithm 1"},
+		"type id repeated": {func(as []types.Algorithm) []types.Algorithm {
+			as[1].DistributionTypes = append(as[1].DistributionTypes, types.AlgorithmDistributionType{
+				Id: "network", RewardTypes: []types.AlgorithmRewardType{{Id: "network.other"}}})
+			return as
+		}, `algorithm 2 lists distribution type "network" twice`},
+		"a type with no reward types": {func(as []types.Algorithm) []types.Algorithm {
+			as[1].DistributionTypes[2].RewardTypes = nil
+			return as
+		}, `algorithm 2 lists distribution type "extra" with no reward types`},
+		"a type listed again after it was left out": {func(as []types.Algorithm) []types.Algorithm {
+			return append(as, types.Algorithm{Number: 4, EffectiveDay: 300, DistributionTypes: []types.AlgorithmDistributionType{
+				{Id: "network", RewardTypes: []types.AlgorithmRewardType{{Id: "network.node"}}},
+			}})
+		}, `algorithm 4 lists distribution type "network", which algorithm 3 left out`},
+		"reward id malformed":                 {func(as []types.Algorithm) []types.Algorithm { first(as).Id = "staking.Validator"; return as }, "algorithm 1"},
+		"reward id without its type's prefix": {func(as []types.Algorithm) []types.Algorithm { first(as).Id = "stakingx.validator"; return as }, "does not start with"},
+		"reward id only the prefix":           {func(as []types.Algorithm) []types.Algorithm { first(as).Id = "staking."; return as }, "algorithm 1"},
+		"reward id of another type":           {func(as []types.Algorithm) []types.Algorithm { first(as).Id = "network.node"; return as }, "does not start with"},
+		"reward id repeated in an algorithm": {func(as []types.Algorithm) []types.Algorithm {
+			as[0].DistributionTypes[0].RewardTypes[1].Id = "staking.validator"
+			return as
+		}, `algorithm 1 lists reward type "staking.validator" twice`},
+		"reward id over 32 bytes with the limit": {func(as []types.Algorithm) []types.Algorithm {
+			first(as).Id = "staking." + strings.Repeat("v", 25)
+			return as
+		}, "limits.allow_long_reward_type_ids"},
+		"reward id over 64 bytes": {func(as []types.Algorithm) []types.Algorithm {
+			first(as).Id = "staking." + strings.Repeat("v", 57)
+			return as
+		}, "algorithm 1"},
+		"too many reward types": {func(as []types.Algorithm) []types.Algorithm {
+			g := &as[0].DistributionTypes[0]
 			g.RewardTypes = nil
 			for i := 0; i <= types.MaxRewardTypesPerDistributionType; i++ {
-				g.RewardTypes = append(g.RewardTypes, types.RewardType{Id: fmt.Sprintf("staking.r%d", i)})
+				g.RewardTypes = append(g.RewardTypes, types.AlgorithmRewardType{Id: fmt.Sprintf("staking.r%d", i)})
 			}
-		},
-		"attribute field unnamed": func(c *coded) {
-			first(c).AttributeFields = []types.AttributeField{{Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}}
-		},
-		"attribute field repeated": func(c *coded) {
+			return as
+		}, "reward types, more than"},
+		"attribute field unnamed": {func(as []types.Algorithm) []types.Algorithm {
+			first(as).AttributeFields = []types.AttributeField{{Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}}
+			return as
+		}, "attribute field with no name"},
+		"attribute field repeated": {func(as []types.Algorithm) []types.Algorithm {
 			f := types.AttributeField{Name: "a", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}
-			first(c).AttributeFields = []types.AttributeField{f, f}
-		},
-		"optional field repeating a required one's name": func(c *coded) {
-			node(c).AttributeFields = append(node(c).AttributeFields,
+			first(as).AttributeFields = []types.AttributeField{f, f}
+			return as
+		}, "algorithm 1"},
+		"optional field repeating a required one's name": {func(as []types.Algorithm) []types.Algorithm {
+			node(as).AttributeFields = append(node(as).AttributeFields,
 				types.AttributeField{Name: "since", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT, Optional: true})
-		},
-		"attribute kind unspecified": func(c *coded) {
-			first(c).AttributeFields = []types.AttributeField{{Name: "a"}}
-		},
+			return as
+		}, "algorithm 1"},
+		"attribute kind unspecified": {func(as []types.Algorithm) []types.Algorithm {
+			first(as).AttributeFields = []types.AttributeField{{Name: "a"}}
+			return as
+		}, "algorithm 1"},
 	}
-	for name, mutate := range cases {
-		c := coded{codedTypes(), codedVersions()}
-		mutate(&c)
-		err := types.ValidateTypeDefinitions(c.ts, c.vs, false)
+	for name, c := range cases {
+		as := c.mutate(codedAlgorithms())
+		err := types.ValidateAlgorithms(as, false)
 		require.ErrorIs(t, err, types.ErrInvalidTypeConfig, name)
-		_, err = types.NewTypeDefinitions(c.ts, c.vs, false)
+		require.ErrorContains(t, err, c.want, name)
+		_, err = types.NewTypeDefinitions(as, false)
 		require.ErrorIs(t, err, types.ErrInvalidTypeConfig, name)
 	}
-	many := make([]types.DistributionType, types.MaxDistributionTypes+1)
-	for i := range many {
-		many[i] = types.DistributionType{Id: fmt.Sprintf("t%d", i), StartDay: 1}
+	many := types.Algorithm{Number: 1, EffectiveDay: 1}
+	for i := 0; i <= types.MaxDistributionTypes; i++ {
+		id := fmt.Sprintf("t%d", i)
+		many.DistributionTypes = append(many.DistributionTypes, types.AlgorithmDistributionType{
+			Id: id, RewardTypes: []types.AlgorithmRewardType{{Id: id + ".r"}}})
 	}
-	require.ErrorIs(t, types.ValidateTypeDefinitions(many, nil, false), types.ErrInvalidTypeConfig, "too many types")
-	require.NoError(t, types.ValidateTypeDefinitions(many[:types.MaxDistributionTypes], nil, false))
+	require.ErrorIs(t, types.ValidateAlgorithms([]types.Algorithm{many}, false), types.ErrInvalidTypeConfig, "too many types")
+	many.DistributionTypes = many.DistributionTypes[:types.MaxDistributionTypes]
+	require.NoError(t, types.ValidateAlgorithms([]types.Algorithm{many}, false))
 }
 
 // TestRewardTypeIDLength: with the limit (the default config), a reward type
 // id of 33 bytes is refused and one of 32 accepted; without it, ids up to 64
 // bytes are accepted (FB-4). The limit is the config's.
 func TestRewardTypeIDLength(t *testing.T) {
-	with := func(id string) []types.AlgorithmVersionDefinition {
-		return []types.AlgorithmVersionDefinition{{Version: 1, DistributionTypes: []types.VersionRewardTypes{
-			{DistributionType: "staking", RewardTypes: []types.RewardType{{Id: id}}},
+	with := func(id string) []types.Algorithm {
+		return []types.Algorithm{{Number: 1, EffectiveDay: 100, DistributionTypes: []types.AlgorithmDistributionType{
+			{Id: "staking", RewardTypes: []types.AlgorithmRewardType{{Id: id}}},
 		}}}
 	}
 	id32 := "staking." + strings.Repeat("v", 24)
@@ -255,18 +386,18 @@ func TestRewardTypeIDLength(t *testing.T) {
 	require.Len(t, id64, 64)
 	require.False(t, types.DefaultConfig().Limits.AllowLongRewardTypeIds, "limited by default")
 
-	require.NoError(t, types.ValidateTypeDefinitions(codedTypes(), with(id32), false))
-	err := types.ValidateTypeDefinitions(codedTypes(), with(id33), false)
+	require.NoError(t, types.ValidateAlgorithms(with(id32), false))
+	err := types.ValidateAlgorithms(with(id33), false)
 	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
 	require.ErrorContains(t, err, "limits.allow_long_reward_type_ids")
-	require.NoError(t, types.ValidateTypeDefinitions(codedTypes(), with(id33), true))
-	require.NoError(t, types.ValidateTypeDefinitions(codedTypes(), with(id64), true))
-	require.ErrorIs(t, types.ValidateTypeDefinitions(codedTypes(), with(id64+"v"), true), types.ErrInvalidTypeConfig)
+	require.NoError(t, types.ValidateAlgorithms(with(id33), true))
+	require.NoError(t, types.ValidateAlgorithms(with(id64), true))
+	require.ErrorIs(t, types.ValidateAlgorithms(with(id64+"v"), true), types.ErrInvalidTypeConfig)
 }
 
 // TestCheckTypesAgainstState covers each start-up rule that needs state.
 func TestCheckTypesAgainstState(t *testing.T) {
-	defs, err := types.NewTypeDefinitions(codedTypes(), codedVersions(), false)
+	defs, err := types.NewTypeDefinitions(codedAlgorithms(), false)
 	require.NoError(t, err)
 	both := []string{"network", "staking"}
 	run := map[string]types.DayRange{"network": {First: 100, Last: 120}, "staking": {First: 100, Last: 120}}
@@ -275,7 +406,7 @@ func TestCheckTypesAgainstState(t *testing.T) {
 	require.NoError(t, types.CheckTypesAgainstState(defs, nil, nil), "no state")
 	require.NoError(t, types.CheckTypesAgainstState(defs, both, nil), "states, no distributions")
 
-	// A type with state or distributions that is not in code.
+	// A type with state or distributions that no algorithm lists.
 	err = types.CheckTypesAgainstState(defs, append(both, "gone"), run)
 	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
 	require.ErrorContains(t, err, `"gone" has a type state but is not defined in code`)
@@ -287,7 +418,7 @@ func TestCheckTypesAgainstState(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
 	require.ErrorContains(t, err, `"gone" has distributions but is not defined in code`)
 
-	// A first date different from the coded start day.
+	// A first date different from the one the algorithms give.
 	moved := map[string]types.DayRange{"network": {First: 101, Last: 120}, "staking": {First: 100, Last: 120}}
 	err = types.CheckTypesAgainstState(defs, both, moved)
 	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
@@ -308,11 +439,8 @@ func TestCheckTypesAgainstState(t *testing.T) {
 // correctly by the block about to run (D-135). The types already seen are
 // given by their stored start days, not by code.
 func TestCheckStartDaysCovered(t *testing.T) {
-	in := codedTypes()
-	in[1].StartDay = 105 // network
-	defs, err := types.NewTypeDefinitions(in, nil, false)
-	require.NoError(t, err)
-	all := defs.List()
+	all := []types.DistributionType{{Id: "network", StartDay: 105}, {Id: "staking", StartDay: 100}}
+	var err error
 	staking, network := all[1], all[0]
 	require.Equal(t, "staking", staking.Id)
 	none := types.SnapshotRun{}
