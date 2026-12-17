@@ -8,10 +8,8 @@ import (
 
 const (
 	// ModuleName and StoreKey are "distro" (D-1, D-2).
-	ModuleName   = "distro"
-	StoreKey     = ModuleName
-	RouterKey    = ModuleName
-	QuerierRoute = ModuleName
+	ModuleName = "distro"
+	StoreKey   = ModuleName
 )
 
 // Actions (D-39, D-183). The first nine are scoped to a distribution type;
@@ -82,11 +80,10 @@ func (td TypeDefinitions) SpecFor(scopeExists accesstypes.ScopeExistsFn) accesst
 // Each collection the Technical reference lists has the
 // prefix of its place in the reference's list, starting at 1. Prefix 0 is
 // never used: the module this replaces on TSC kept its parameters there, so
-// an entry left behind by mistake is never read as new state. A collection
-// a later stage adds takes the number reserved for it here. Collections the
-// reference does not list are numbered after its list: the emission
-// settings, which this plan keeps (P-2), and the module totals. Never reuse
-// a number once released. TestModulePrefixesBelowNetworkRange checks that
+// an entry left behind by mistake is never read as new state. Collections the
+// reference does not list are numbered after its list: the module totals,
+// and prefix 23, which held the emission settings and is retired. Never
+// reuse a number once released. TestModulePrefixesBelowNetworkRange checks that
 // every collection's prefix is below FirstNetworkPrefix.
 var (
 	// Module-wide values (Technical reference 2.1).
@@ -95,9 +92,10 @@ var (
 	TrustedMembersPrefix = collections.NewPrefix(3)
 	ChallengeSeqPrefix   = collections.NewPrefix(4)
 
-	// Registries (2.2). Distribution types and reward types are in code.
+	// Registries (2.2). Algorithms, with their distribution types and
+	// reward types, are in code (D-191, D-192). Prefix 6 held the stored
+	// algorithm versions, which are gone; it is retired and never reused.
 	DistributionTypeStatesPrefix = collections.NewPrefix(5)
-	AlgorithmVersionsPrefix      = collections.NewPrefix(6)
 
 	// Snapshots and distributions (2.3, 2.4). Distributions have no
 	// secondary index: due work is found by walking each type's dates
@@ -133,16 +131,19 @@ var (
 	ClaimChunksPrefix = collections.NewPrefix(21)
 	WalletHoldsPrefix = collections.NewPrefix(22)
 
-	// Not in the reference's list. EmissionSettingsPrefix stays (P-2).
-	EmissionSettingsPrefix = collections.NewPrefix(23)
-	// ModuleTotalsPrefix holds the running totals: minted_total, which each
-	// claim adds to and the supply cap is checked against.
+	// Prefix 23 held the emission settings (base_decimals). The chain stores
+	// no precision and no decimals (D-170, D-189): the network's limit rules
+	// are written in the reward coin's decimals, which its own tests check
+	// (limits.CheckNetwork). It is retired and never reused.
+
+	// Not in the reference's list. ModuleTotalsPrefix holds the running
+	// totals: minted_total, which each claim adds to, and finalized_total,
+	// which each finalization adds to; a claim's mint checks read both.
 	ModuleTotalsPrefix = collections.NewPrefix(24)
-	// 25 and 26 held the last block and the last snapshot day, which stage 4a
-	// part 2 removed: midnight is found from the snapshots themselves. 27 to
-	// 32 held the voting-agent grant records and their indexes, which stage
-	// 4a part 3 replaced with VotingAgents and AgentsByOperator. Nothing is
-	// released, so the numbers are free, but they are left unused.
+	// 25 and 26 held the last block and the last snapshot day: midnight is
+	// found from the snapshots themselves. 27 to 32 held the voting-agent
+	// grant records and their indexes, which VotingAgents and
+	// AgentsByOperator replaced. They are left unused.
 
 	// ClosedDaysToPrunePrefix is the prune queue: (type, day) of each CLOSED
 	// date that still has claim chunks. Not in the reference's list; rebuilt

@@ -48,9 +48,7 @@ func MeetsThreshold(total, eligible math.Int, threshold math.LegacyDec) bool {
 	if eligible.IsNil() || !eligible.IsPositive() || threshold.IsNil() || !threshold.IsPositive() || total.IsNil() {
 		return false
 	}
-	lhs := new(big.Int).Mul(total.BigInt(), decimalScale)
-	rhs := new(big.Int).Mul(threshold.BigInt(), eligible.BigInt())
-	return lhs.Cmp(rhs) >= 0
+	return scaledMeets(total.BigInt(), eligible.BigInt(), threshold)
 }
 
 // MeetsDecThreshold is MeetsThreshold for decimal totals, such as license
@@ -63,8 +61,14 @@ func MeetsDecThreshold(total, eligible, threshold math.LegacyDec) bool {
 	if eligible.IsNil() || !eligible.IsPositive() || threshold.IsNil() || !threshold.IsPositive() || total.IsNil() {
 		return false
 	}
-	lhs := new(big.Int).Mul(total.BigInt(), decimalScale)
-	rhs := new(big.Int).Mul(threshold.BigInt(), eligible.BigInt())
+	return scaledMeets(total.BigInt(), eligible.BigInt(), threshold)
+}
+
+// scaledMeets is the comparison of MeetsThreshold and MeetsDecThreshold:
+// total × 10^18 >= threshold's integer form × eligible.
+func scaledMeets(total, eligible *big.Int, threshold math.LegacyDec) bool {
+	lhs := new(big.Int).Mul(total, decimalScale)
+	rhs := new(big.Int).Mul(threshold.BigInt(), eligible)
 	return lhs.Cmp(rhs) >= 0
 }
 
@@ -168,7 +172,7 @@ func TopRoots(tallies []RootTally) (top, others string) {
 // JoinsTo reports whether summaryRoot and rewardsRoot are 32-byte words whose
 // join is root.
 func JoinsTo(summaryRoot, rewardsRoot, root []byte) bool {
-	if len(summaryRoot) != HashBytes || len(rewardsRoot) != HashBytes || len(root) != HashBytes {
+	if len(summaryRoot) != merkle.WordSize || len(rewardsRoot) != merkle.WordSize || len(root) != merkle.WordSize {
 		return false
 	}
 	var sr, rr merkle.Word

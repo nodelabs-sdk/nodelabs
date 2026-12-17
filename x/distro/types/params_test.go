@@ -220,31 +220,6 @@ func TestUnsetChallengeBond(t *testing.T) {
 	require.True(t, p.ChallengeBondUnset())
 }
 
-func TestEmissionSettingRanges(t *testing.T) {
-	e := types.DefaultEmissionSettings()
-	require.NoError(t, e.Validate())
-	// base_decimals: 0 to MaxBaseDecimals.
-	for _, bd := range []uint32{0, 6, 18, types.MaxBaseDecimals} {
-		e.BaseDecimals = bd
-		require.NoError(t, e.Validate())
-	}
-	for _, bd := range []uint32{types.MaxBaseDecimals + 1, 255, 4_000_000_000} {
-		e.BaseDecimals = bd
-		require.ErrorIs(t, e.Validate(), types.ErrInvalidEmissionSettings, "base_decimals %d", bd)
-	}
-	e.BaseDecimals = 18
-	e.EmittedBefore = math.NewInt(-1)
-	require.ErrorIs(t, e.Validate(), types.ErrInvalidEmissionSettings)
-	e.EmittedBefore = math.NewInt(100)
-	capv := math.NewInt(150)
-	e.SupplyCap = &capv
-	require.NoError(t, e.ValidateAgainst(math.NewInt(50)), "cap equal to emitted_before + minted_total")
-	require.ErrorIs(t, e.ValidateAgainst(math.NewInt(51)), types.ErrInvalidEmissionSettings)
-	neg := math.NewInt(-1)
-	e.SupplyCap = &neg
-	require.ErrorIs(t, e.Validate(), types.ErrInvalidEmissionSettings)
-}
-
 func TestActions(t *testing.T) {
 	require.Len(t, types.ValidActions, 13)
 	require.Len(t, types.ScopedActions, 9)

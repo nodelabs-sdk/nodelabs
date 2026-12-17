@@ -5,9 +5,9 @@ import (
 
 	"cosmossdk.io/collections"
 	"encoding/hex"
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"testing"
 	"time"
 
@@ -72,18 +72,23 @@ func TestRejectionOnStaleApprovedDate(t *testing.T) {
 	resetAndReopen(t, lc, at(t, "2026-12-20T11:00:00Z"))
 }
 
-// Audit item 1: the same with an extension of 30 days an hour after the
-// uphold.
+// Audit item 1, under D-50 reworded: an extension an hour after the uphold
+// fails with ErrChallengePeriodNotExtendable and changes nothing, since a
+// reset would clear it; the other challenge is still ruled on, and the
+// reset reopens the date.
 func TestExtensionOnStaleApprovedDate(t *testing.T) {
 	lc, second := staleFromApproved(t)
+	before := lc.dist(t, "2026-12-03")
 	ctx := lc.tx(t, "2026-12-08T11:00:00Z")
-	_, err := lc.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: lc.owner, DistributionType: "network",
-		Day: "2026-12-03", MinRemaining: 30 * types.Day})
-	require.NoError(t, err)
-	d := lc.dist(t, "2026-12-03")
-	require.Equal(t, at(t, "2027-01-07T11:00:00Z"), d.MinChallengePeriodEndTime)
-	require.True(t, d.ChallengePeriodEndTime.Before(d.MinChallengePeriodEndTime))
-	lc.roundTrip(t)
+	var err error
+	writes := storeOps(t, lc.Fixture, func() {
+		_, err = lc.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: lc.owner, DistributionType: "network",
+			Day: "2026-12-03", MinRemaining: 30 * types.Day})
+	})
+	require.ErrorIs(t, err, types.ErrChallengePeriodNotExtendable)
+	require.ErrorContains(t, err, "is STALE")
+	require.Empty(t, writes)
+	require.Equal(t, before, lc.dist(t, "2026-12-03"))
 	// The other challenge must be ruled on before the reset.
 	_, err = lc.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: lc.owner, ChallengeId: second})
 	require.NoError(t, err)

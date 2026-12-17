@@ -91,22 +91,16 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 		return t, types.ErrNodeNotActive.Wrapf("node %s is not active under %s", msg.Agent, t.agent.Operator)
 	}
 
-	t.dist, err = k.Distributions.Get(ctx, collections.Join(msg.DistributionType, day))
-	if errors.Is(err, collections.ErrNotFound) {
-		if !k.defs.Has(msg.DistributionType) {
-			return t, types.ErrUnknownDistributionType.Wrapf("distribution type %q", msg.DistributionType)
-		}
-		return t, types.ErrDistributionNotFound.Wrapf("%s %s", msg.DistributionType, msg.Day)
-	}
+	t.dist, err = k.getDistribution(ctx, msg.DistributionType, day)
 	if err != nil {
 		return t, err
 	}
 	switch t.dist.Status {
 	case types.StatusVoting:
 	case types.StatusWaiting, types.StatusStale:
-		return t, types.ErrDistributionNotVoting.Wrapf("%s %s is %s", msg.DistributionType, msg.Day, t.dist.Status)
+		return t, types.ErrDistributionNotVoting.Wrapf("%s %s is %s", msg.DistributionType, msg.Day, t.dist.Status.ShortName())
 	default:
-		return t, types.ErrDistributionApproved.Wrapf("%s %s is %s", msg.DistributionType, msg.Day, t.dist.Status)
+		return t, types.ErrDistributionApproved.Wrapf("%s %s is %s", msg.DistributionType, msg.Day, t.dist.Status.ShortName())
 	}
 	if msg.Round != t.dist.Round {
 		return t, types.ErrWrongRound.Wrapf("%s %s is in round %d, not %d", msg.DistributionType, msg.Day, t.dist.Round, msg.Round)
@@ -182,9 +176,10 @@ func (k Keeper) useVoteAllowance(ctx context.Context, msg *types.MsgVote, t vote
 // against the agent's allowance (useVoteAllowance; admission counted a
 // zero-fee one), then checks, in the Technical reference's order (D-21,
 // D-64, D-82, D-146, D-151, D-173): the summary's reward denomination is the
-// chain's (ErrRewardDenomMismatch); the summary's algorithm version is the
-// one active for the day (ErrWrongAlgorithmVersion), and the running code
-// defines its reward types (ErrUnsupportedAlgorithmVersion, FB-6); its tree format
+// chain's (ErrRewardDenomMismatch); the running code defines the summary's
+// algorithm (ErrUnsupportedAlgorithm) and gives it for the day
+// (ErrWrongAlgorithm, D-194; TypeDefinitions.CheckAlgorithmFor); its tree
+// format
 // version is the date's version under the running code
 // (ErrWrongFormatVersion), and the running code supports that version
 // (ErrUnsupportedFormatVersion; also when the network's code gives the date
@@ -192,11 +187,11 @@ func (k Keeper) useVoteAllowance(ctx context.Context, msg *types.MsgVote, t vote
 // built in that version, and its proof give a summary root (ErrInvalidSummaryProof) whose join
 // with the rewards root is the root (ErrRootMismatch); the reward-type totals
 // add up to the reward total (ErrSummaryTotalsMismatch); every reward type is in
-// that algorithm version's list for the distribution type (ErrUnknownRewardType); and the
+// that algorithm's list for the distribution type (ErrUnknownRewardType); and the
 // total and each reward-type group are within the date's limits, read from
 // the network's code now (readLimits, D-148; ErrAllocationExceeded). Limits
-// that cannot be read fail the vote with ErrUnsupportedAlgorithmVersion when
-// the rules do not support the version, else ErrLimitUnavailable (D-150).
+// that cannot be read fail the vote with ErrUnsupportedAlgorithm when
+// the rules do not support the algorithm, else ErrLimitUnavailable (D-150).
 //
 // A vote whose snapshot height differs from the recorded one is recorded,
 // with EventSnapshotHeightMismatch; its root can never be approved (D-5).
@@ -225,15 +220,9 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 		return nil, types.ErrRewardDenomMismatch.Wrapf("summary pays in %q, the chain's reward denomination is %q",
 			msg.Summary.RewardDenom, k.config.RewardDenom)
 	}
-	version, ok, err := k.isActiveVersion(ctx, msg.Summary.AlgorithmVersion, t.day)
-	if err != nil {
+	algorithm := msg.Summary.Algorithm
+	if err := k.defs.CheckAlgorithmFor(algorithm, t.day); err != nil {
 		return nil, err
-	}
-	if !ok {
-		return nil, types.ErrWrongAlgorithmVersion.Wrapf("version %d is not the one active for %s", msg.Summary.AlgorithmVersion, msg.Day)
-	}
-	if !k.defs.HasVersion(version.Version) {
-		return nil, types.ErrUnsupportedAlgorithmVersion.Wrapf("the running code does not define algorithm version %d's reward types", version.Version)
 	}
 	if err := k.checkVoteFormatVersion(msg.Summary.TreeFormatVersion, t.day); err != nil {
 		return nil, err
@@ -259,16 +248,11 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 
 	if err := types.CheckSummaryAmounts(msg.DistributionType, msg.Summary.RewardTotal, msg.Summary.RewardTypeTotals,
 		func(rewardType string) (bool, error) {
-			_, ok := k.defs.RewardTypeOf(version.Version, msg.DistributionType, rewardType)
-			return ok, nil
+			return k.defs.HasRewardType(algorithm, msg.DistributionType, rewardType), nil
 		}); err != nil {
 		return nil, err
 	}
-	es, err := k.GetEmissionSettings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	lim, err := k.readLimitsAt(ctx, msg.DistributionType, t.day, version, es)
+	lim, err := k.readLimitsAt(ctx, msg.DistributionType, t.day, algorithm)
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +303,7 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 	}
 	voteAttrs := append(common,
 		sdk.NewAttribute(types.AttributeKeyPreviousRoot, prevRoot),
-		sdk.NewAttribute(types.AttributeKeyAlgorithmVersion, strconv.FormatUint(uint64(msg.Summary.AlgorithmVersion), 10)))
+		sdk.NewAttribute(types.AttributeKeyAlgorithm, strconv.FormatUint(uint64(msg.Summary.Algorithm), 10)))
 	// The implementation only if the vote sent one.
 	if msg.Implementation != nil {
 		voteAttrs = append(voteAttrs,

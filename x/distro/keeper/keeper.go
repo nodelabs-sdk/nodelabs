@@ -21,23 +21,20 @@ import (
 )
 
 // Keeper is the distro keeper. It holds the network's coded config and type
-// definitions, the params, access, trusted members, emission settings,
-// module totals, the type states and algorithm versions,
-// snapshots and distributions, voting agents and votes, root tallies,
-// tally records and round records, challenges with their index and
-// supports, the network's limit rules, and the x/network, x/license,
-// x/staking, bank, account and community pool keepers. Later stages add the
-// other lifecycle collections under the prefixes numbered in types/keys.go.
+// definitions, the params, access, trusted members, module totals, the type
+// states, snapshots and distributions, voting agents and votes, root
+// tallies, tally records and round records, challenges with their index and
+// supports, claim chunks and the prune queue, wallet holds, the network's
+// limit rules, and the x/network, x/license, x/staking, bank, account and
+// community pool keepers. Every store prefix is numbered in types/keys.go.
 type Keeper struct {
-	cdc    codec.BinaryCodec
 	logger log.Logger
 
 	Schema collections.Schema
 
-	Params           collections.Item[types.Params]
-	EmissionSettings collections.Item[types.EmissionSettings]
-	ModuleTotals     collections.Item[types.ModuleTotals]
-	Grants           accesskeeper.Grants
+	Params       collections.Item[types.Params]
+	ModuleTotals collections.Item[types.ModuleTotals]
+	Grants       accesskeeper.Grants
 	// TrustedMembers is the trusted voter group's members (D-154), with no
 	// upper limit.
 	TrustedMembers collections.KeySet[string]
@@ -48,7 +45,6 @@ type Keeper struct {
 	// when the type is first seen: at genesis or at the first block after
 	// the start that added it to code.
 	DistributionTypeStates collections.Map[string, types.DistributionTypeState]
-	AlgorithmVersions      collections.Map[uint32, types.AlgorithmVersion]
 
 	// Snapshots is keyed by day: each date's snapshot height, one unbroken
 	// run of dates from the earliest first date (D-135). Nothing else marks
@@ -101,13 +97,16 @@ type Keeper struct {
 
 	// ClaimChunks are the claim bits, 256 leaves a chunk (D-75), keyed
 	// (type, day, chunk). A chunk is written with the first claim of one of
-	// its leaves and pruned once its date is CLOSED.
+	// its leaves. Once its date is CLOSED the block step prunes it, but only
+	// while performance.prune_claim_chunks is on; off, the default, chunks
+	// are kept for good (D-188).
 	ClaimChunks collections.Map[collections.Triple[string, uint32, uint64], types.ClaimChunk]
 	// ClosedDaysToPrune is the prune queue: (type, day) of each CLOSED date
-	// that still has claim chunks. A claim that closes a date adds it; the
-	// block step removes it once the date's chunks are gone. Each type
-	// state's closed_days_to_prune counts its entries, so a type with none
-	// is never walked.
+	// that still has claim chunks. A claim that closes a date adds it,
+	// whether or not pruning is on; while performance.prune_claim_chunks is
+	// on, the block step removes it once the date's chunks are gone. Each
+	// type state's closed_days_to_prune counts its entries, so a type with
+	// none is never walked.
 	ClosedDaysToPrune collections.KeySet[collections.Pair[string, uint32]]
 	// WalletHolds are the wallets on hold (D-78), keyed by the wallet's
 	// address bytes, the form a claim has for its recipient. A hold writes
@@ -127,6 +126,11 @@ type Keeper struct {
 	treeFormats types.TreeFormats
 	// claimCheck is the network's claim check (D-179), or nil for none.
 	claimCheck types.ClaimCheck
+	// networkReasons are the reasons claimCheck lists, read once when the
+	// keeper is built; skipReasons are every reason a claim may name in
+	// skip: the module's own and the network's (D-180).
+	networkReasons map[string]struct{}
+	skipReasons    map[string]struct{}
 	// licenseWeights is the license group's weights and cap in the form the
 	// tally adds them up in, built once from config.
 	licenseWeights types.LicenseWeights
@@ -159,14 +163,15 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 
 // NewKeeper builds the keeper. An empty authority defaults to the governance
 // module account; depinject passes the configured one. config is the
-// network's coded config, distTypes its distribution types (D-136, D-137)
-// and versions the reward types each algorithm version defines (FB-6);
-// NewKeeper panics if any of them is invalid (Config.Validate,
-// types.NewTypeDefinitions, ErrInvalidTypeConfig), so an app with a bad
-// definition is never built. A version may be defined in code before it is
-// registered on chain, and must be: registering it fails otherwise. A
-// registered version the code does not define fails the votes and claims
-// under it and nothing else. limitRules is the network's emission limits
+// network's coded config, algorithms its algorithms (D-190 to D-193): each
+// with its number, its effective date, the distribution types it lists and
+// their reward types, from which each type's first and last dates are
+// worked out once, here (types.NewTypeDefinitions). NewKeeper panics if any
+// of them is invalid (Config.Validate, types.NewTypeDefinitions,
+// ErrInvalidTypeConfig), so an app with a bad definition is never built.
+// Nothing about the algorithms is stored; the checks against state run
+// after genesis and at the first block after each start (D-194).
+// limitRules is the network's emission limits
 // (D-61, D-62). It may be nil only on a network that defines no type:
 // NewKeeper panics otherwise. treeFormats is the network's SDK Tree Format
 // version for each date (D-173); it is required, and NewKeeper panics
@@ -174,7 +179,9 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 // does) that refuses it. claimCheck is the network's own claim check
 // (D-179), or nil for none: it runs once for each valid reward of a claim
 // that is not already paid, on a copy of state that is thrown away, and can
-// only refuse. networkActions are the network's own actions (D-182), or
+// only refuse; NewKeeper panics with ErrInvalidTypeConfig, naming the
+// reason, if a reason its Reasons method lists is badly named, starts with
+// the claim category or is listed twice (types.ValidateClaimReasons). networkActions are the network's own actions (D-182), or
 // none: they join the module's vocabulary, scoped to a distribution type or
 // module-wide, and are granted, revoked, queried and checked like the
 // module's own (RequireAction, HasAction); NewKeeper panics with
@@ -195,7 +202,7 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 // pool is refused (D-139). The account keeper's module account permissions
 // must have an entry for the module (NewKeeper panics without one).
 func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string,
-	config types.Config, distTypes []types.DistributionType, versions []types.AlgorithmVersionDefinition,
+	config types.Config, algorithms []types.Algorithm,
 	limitRules types.LimitRules, treeFormats types.TreeFormats,
 	claimCheck types.ClaimCheck, networkActions []types.NetworkAction,
 	networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
@@ -226,12 +233,30 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 	if err := config.Validate(); err != nil {
 		panic(err)
 	}
-	defs, err := types.NewTypeDefinitions(distTypes, versions, config.Limits.AllowLongRewardTypeIds)
+	defs, err := types.NewTypeDefinitions(algorithms, config.Limits.AllowLongRewardTypeIds)
 	if err != nil {
 		panic(err)
 	}
 	if defs, err = defs.WithNetworkActions(networkActions); err != nil {
 		panic(err)
+	}
+	// The network's claim check lists every reason it can give, so a claim
+	// can name them in skip (D-180); a badly named or repeated one stops the
+	// node (Technical reference 7.7).
+	networkReasons := map[string]struct{}{}
+	skipReasons := map[string]struct{}{}
+	for _, r := range types.ModuleClaimReasons {
+		skipReasons[r] = struct{}{}
+	}
+	if claimCheck != nil {
+		listed := claimCheck.Reasons()
+		if err := types.ValidateClaimReasons(listed); err != nil {
+			panic(err)
+		}
+		for _, r := range listed {
+			networkReasons[r] = struct{}{}
+			skipReasons[r] = struct{}{}
+		}
 	}
 	if defs.Len() > 0 && limitRules == nil {
 		panic(types.ErrInvalidTypeConfig.Wrap("distribution types are defined but no limit rules are given"))
@@ -248,12 +273,10 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 	sb := collections.NewSchemaBuilder(storeService)
 
 	k := Keeper{
-		cdc:    cdc,
 		logger: logger.With(log.ModuleKey, "x/"+types.ModuleName),
 
-		Params:           collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
-		EmissionSettings: collections.NewItem(sb, types.EmissionSettingsPrefix, "emission_settings", codec.CollValue[types.EmissionSettings](cdc)),
-		ModuleTotals:     collections.NewItem(sb, types.ModuleTotalsPrefix, "module_totals", codec.CollValue[types.ModuleTotals](cdc)),
+		Params:       collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
+		ModuleTotals: collections.NewItem(sb, types.ModuleTotalsPrefix, "module_totals", codec.CollValue[types.ModuleTotals](cdc)),
 		// Scoped actions, the module's and the network's, name a
 		// distribution type defined in code.
 		Grants: accesskeeper.NewGrants(sb, types.GrantsPrefix, "grants", types.ModuleName,
@@ -266,7 +289,6 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 
 		DistributionTypeStates: collections.NewMap(sb, types.DistributionTypeStatesPrefix, "distribution_type_states", collections.StringKey,
 			codec.CollValue[types.DistributionTypeState](cdc)),
-		AlgorithmVersions: collections.NewMap(sb, types.AlgorithmVersionsPrefix, "algorithm_versions", collections.Uint32Key, codec.CollValue[types.AlgorithmVersion](cdc)),
 
 		Snapshots: collections.NewMap(sb, types.SnapshotsPrefix, "snapshots", collections.Uint32Key, codec.CollValue[types.Snapshot](cdc)),
 		Distributions: collections.NewMap(sb, types.DistributionsPrefix, "distributions",
@@ -312,6 +334,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		limitRules:     limitRules,
 		treeFormats:    treeFormats,
 		claimCheck:     claimCheck,
+		networkReasons: networkReasons,
+		skipReasons:    skipReasons,
 		licenseWeights: types.NewLicenseWeights(config.Voting.Groups.License),
 		networkKeeper:  networkKeeper,
 		licenseKeeper:  licenseKeeper,
@@ -335,8 +359,8 @@ func (k Keeper) GetAuthority() string { return k.authority }
 // GetConfig returns the network's coded config.
 func (k Keeper) GetConfig() types.Config { return k.config }
 
-// TypeDefinitions returns the network's coded distribution types and the
-// reward types each algorithm version defines.
+// TypeDefinitions returns the network's coded algorithms and the
+// distribution types worked out from them.
 func (k Keeper) TypeDefinitions() types.TypeDefinitions { return k.defs }
 
 // GetParams returns the params, or the defaults when never set.
@@ -348,20 +372,11 @@ func (k Keeper) GetParams(ctx context.Context) (types.Params, error) {
 	return p, err
 }
 
-// GetEmissionSettings returns the emission settings, or the defaults.
-func (k Keeper) GetEmissionSettings(ctx context.Context) (types.EmissionSettings, error) {
-	e, err := k.EmissionSettings.Get(ctx)
-	if errors.Is(err, collections.ErrNotFound) {
-		return types.DefaultEmissionSettings(), nil
-	}
-	return e, err
-}
-
 // GetModuleTotals returns the module totals, zero when never set.
 func (k Keeper) GetModuleTotals(ctx context.Context) (types.ModuleTotals, error) {
 	t, err := k.ModuleTotals.Get(ctx)
 	if errors.Is(err, collections.ErrNotFound) {
-		return types.DefaultGenesis().ModuleTotals, nil
+		return types.DefaultModuleTotals(), nil
 	}
 	return t, err
 }
@@ -374,7 +389,7 @@ func (k Keeper) HasAction(ctx context.Context, address, action, scope string) (b
 }
 
 // RequireAction returns ErrUnauthorized unless address holds the action.
-// Later stages call it from every permissioned handler.
+// Every permissioned handler calls it.
 func (k Keeper) RequireAction(ctx context.Context, address, action, scope string) error {
 	ok, err := k.HasAction(ctx, address, action, scope)
 	if err != nil {
@@ -421,51 +436,4 @@ func (k Keeper) requireOwner(ctx context.Context, signer string) error {
 // the day before the block's day. It may be -1 near the epoch.
 func lastEndedDay(ctx context.Context) int64 {
 	return types.DayOf(sdk.UnwrapSDKContext(ctx).BlockTime()) - 1
-}
-
-// activeAlgorithmVersion returns the version active for day: the one with
-// the latest effective_day at or before it (D-83). Versions and
-// effective days increase together, so it is the first such version going
-// down from the newest. found is false when no version covers the day.
-func (k Keeper) activeAlgorithmVersion(ctx context.Context, day uint32) (v types.AlgorithmVersion, found bool, err error) {
-	err = k.AlgorithmVersions.Walk(ctx, new(collections.Range[uint32]).Descending(), func(_ uint32, av types.AlgorithmVersion) (bool, error) {
-		if av.EffectiveDay <= day {
-			v, found = av, true
-			return true, nil
-		}
-		return false, nil
-	})
-	return v, found, err
-}
-
-// isActiveVersion reports whether version is the algorithm version active
-// for day (D-83), and returns its record: it takes effect on or before day,
-// and the next version, if any, after day. It reads at most two records,
-// whatever the number of versions, so a vote's cost does not grow with them.
-func (k Keeper) isActiveVersion(ctx context.Context, version, day uint32) (types.AlgorithmVersion, bool, error) {
-	v, err := k.AlgorithmVersions.Get(ctx, version)
-	if errors.Is(err, collections.ErrNotFound) {
-		return v, false, nil
-	}
-	if err != nil {
-		return v, false, err
-	}
-	// A version not yet in effect for day is refused without reading the
-	// next one.
-	if !types.VersionActivated(v, day) {
-		return v, false, nil
-	}
-	it, err := k.AlgorithmVersions.Iterate(ctx, new(collections.Range[uint32]).StartExclusive(version))
-	if err != nil {
-		return v, false, err
-	}
-	defer it.Close()
-	if !it.Valid() {
-		return v, types.VersionActiveFor(v, nil, day), nil
-	}
-	next, err := it.Value()
-	if err != nil {
-		return v, false, err
-	}
-	return v, types.VersionActiveFor(v, &next, day), nil
 }

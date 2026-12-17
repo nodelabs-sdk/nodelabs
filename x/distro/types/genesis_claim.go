@@ -12,7 +12,8 @@ import (
 //     bytes of bits, at least one set (a chunk is written only with a bit
 //     set), and none set for an index at or beyond R;
 //   - a FINALIZED date's chunks hold exactly leaves_claimed set bits;
-//   - a CLOSED date's chunks, those not pruned yet, have every bit below R
+//   - a CLOSED date's chunks, which may have been pruned if the network
+//     turns that on (performance.prune_claim_chunks, D-188), have every bit below R
 //     set (its leaves are all paid);
 //   - module_totals.minted_total is the sum of every distribution's
 //     amount_claimed: claims are the only mint (D-65), and pruning keeps the
@@ -21,8 +22,10 @@ import (
 //     finalization adds (D-166). Nothing prunes a distribution, so both hold
 //     with equality (the design states them "while nothing has been
 //     pruned"); minted_total <= finalized_total is checked by validate;
-//   - each type state's closed_days_to_prune is the number of its CLOSED
-//     dates that still have a chunk, the dates the prune queue holds.
+//   - each type state's closed_days_to_prune is the number of its dates
+//     that still have a chunk and are CLOSED with every reward and their
+//     whole total paid (ClaimChunksPrunable), the dates the prune queue
+//     holds (D-188).
 //
 // The distributions themselves have passed validateDistribution.
 func (gs GenesisState) validateClaims() error {
@@ -67,7 +70,7 @@ func (gs GenesisState) validateClaims() error {
 			return fmt.Errorf("%s: no such distribution", where)
 		}
 		if d.Status != StatusFinalized && d.Status != StatusClosed {
-			return fmt.Errorf("%s: the distribution is %s; only a finalized one is claimed", where, d.Status)
+			return fmt.Errorf("%s: the distribution is %s; only a finalized one is claimed", where, d.Status.ShortName())
 		}
 		if len(c.Bits) != ChunkBytes {
 			return fmt.Errorf("%s: bits are %d bytes, not %d", where, len(c.Bits), ChunkBytes)
@@ -103,14 +106,14 @@ func (gs GenesisState) validateClaims() error {
 					d.DistributionType, DateFromDay(d.Day), d.LeavesClaimed, setBits[k])
 			}
 		case StatusClosed:
-			if setBits[k] != 0 {
+			if setBits[k] != 0 && ClaimChunksPrunable(d) {
 				prune[d.DistributionType]++
 			}
 		}
 	}
 	for _, s := range gs.TypeStates {
 		if s.ClosedDaysToPrune != prune[s.DistributionType] {
-			return fmt.Errorf("type state for %q has closed_days_to_prune %d, but %d CLOSED dates have claim chunks",
+			return fmt.Errorf("type state for %q has closed_days_to_prune %d, but %d CLOSED dates with every reward and their whole total paid have claim chunks",
 				s.DistributionType, s.ClosedDaysToPrune, prune[s.DistributionType])
 		}
 	}

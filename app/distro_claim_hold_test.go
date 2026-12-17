@@ -48,6 +48,9 @@ func releasedKey(recipient sdk.AccAddress, date string) []byte {
 // recipient. A nano reward with no date, and every other reward, passes.
 type heldCheck struct{ store store.KVStoreService }
 
+// Reasons implements distrotypes.ClaimCheck: the one reason it gives.
+func (c heldCheck) Reasons() []string { return []string{reasonNotReleased} }
+
 // CheckClaim implements distrotypes.ClaimCheck.
 func (c heldCheck) CheckClaim(ctx context.Context, r distrotypes.ClaimReward) ([]string, error) {
 	issued, ok := r.Attributes["issued"]
@@ -74,22 +77,22 @@ func releaseHeld(ctx context.Context, a *NodelabsApp, s store.KVStoreService, si
 }
 
 // useHeldNetwork wires the test network into the apps the test builds after
-// it: heldRewardType, with an optional issued date, in every algorithm
-// version's network reward types; heldCheck; and actionReleaseHeld. It
-// returns where the store the check reads is put once an app is built.
+// it: heldRewardType, with an optional issued date, in every algorithm's
+// network reward types; heldCheck; and actionReleaseHeld. It returns where
+// the store the check reads is put once an app is built.
 func useHeldNetwork(t *testing.T) *store.KVStoreService {
 	t.Helper()
-	prevVersions, prevCheck, prevActions := distroAlgorithmVersions, distroClaimCheck, distroNetworkActions
+	prevAlgorithms, prevCheck, prevActions := distroAlgorithms, distroClaimCheck, distroNetworkActions
 	t.Cleanup(func() {
-		distroAlgorithmVersions, distroClaimCheck, distroNetworkActions = prevVersions, prevCheck, prevActions
+		distroAlgorithms, distroClaimCheck, distroNetworkActions = prevAlgorithms, prevCheck, prevActions
 	})
-	distroAlgorithmVersions = func() []distrotypes.AlgorithmVersionDefinition {
-		vs := prevVersions()
-		for v := range vs {
-			for i, g := range vs[v].DistributionTypes {
-				if g.DistributionType == "network" {
-					vs[v].DistributionTypes[i].RewardTypes = append(g.RewardTypes, distrotypes.RewardType{
-						Id: heldRewardType, Description: "Held rewards for nano nodes",
+	distroAlgorithms = func() []distrotypes.Algorithm {
+		as := prevAlgorithms()
+		for a := range as {
+			for i, g := range as[a].DistributionTypes {
+				if g.Id == "network" {
+					as[a].DistributionTypes[i].RewardTypes = append(g.RewardTypes, distrotypes.AlgorithmRewardType{
+						Id: heldRewardType,
 						AttributeFields: []distrotypes.AttributeField{
 							{Name: "issued", Kind: distrotypes.AttributeKind_ATTRIBUTE_KIND_DATE, Optional: true},
 						},
@@ -97,7 +100,7 @@ func useHeldNetwork(t *testing.T) *store.KVStoreService {
 				}
 			}
 		}
-		return vs
+		return as
 	}
 	s := new(store.KVStoreService)
 	distroClaimCheck = func(ss store.KVStoreService) distrotypes.ClaimCheck {
@@ -112,7 +115,7 @@ func useHeldNetwork(t *testing.T) *store.KVStoreService {
 // through the whole app. Network voteDate is voted with a tree whose leaf 0
 // pays the holder a nano reward issued 2026-10-21, leaf 1 a nano reward
 // with no date, and leaf 2 a lite reward to someone else. Leaf 0 is refused
-// with the network's reason; with skip_ineligible the other two pay; an
+// with the network's reason; with that reason in skip the other two pay; an
 // account without the network's action cannot release; granted the action
 // as the module's own are granted, it releases; leaf 0 then pays and the
 // date closes. The network's key in the distro store breaks neither the
@@ -189,13 +192,17 @@ func TestDistroNetworkClaimCheck(t *testing.T) {
 
 	// Not released: leaf 0 is refused with the network's reason.
 	res := f.paid(t, claimer, claim(0))
-	requireCode(t, distrotypes.ErrRewardsIneligible, res.Code, res.Codespace, res.Log)
+	requireCode(t, distrotypes.ErrClaimIneligible, res.Code, res.Codespace, res.Log)
 	require.Contains(t, res.Log, reasonNotReleased)
 	require.True(t, bal(holder.addr).IsZero())
 
-	// With skip_ineligible the dateless nano reward and the lite one pay.
+	// With the network's reason in skip the dateless nano reward and the
+	// lite one pay; a reason the network does not have is refused.
 	m2 := claim(0, 1, 2)
-	m2.SkipIneligible = true
+	m2.Skip = []string{"example.claim.unknown"}
+	res = f.paid(t, claimer, m2)
+	requireCode(t, distrotypes.ErrInvalidSkipReason, res.Code, res.Codespace, res.Log)
+	m2.Skip = []string{reasonNotReleased}
 	res = f.paid(t, claimer, m2)
 	require.Zero(t, res.Code, res.Log)
 	require.Equal(t, amounts[1], bal(holder.addr))

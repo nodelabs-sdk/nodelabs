@@ -52,7 +52,7 @@ message RewardTypeAmount {
 // (D-76, D-172; Tree Format section 5) other than the leaf type and the
 // fields the chain supplies (the chain ID, the distribution type and the
 // date). The leaf's order is not the field numbers' order: the leaf holds
-// tree_format_version, then the chain's fields, then algorithm_version,
+// tree_format_version, then the chain's fields, then algorithm,
 // snapshot_height, reward_denom, reward_count, reward_total, the hash of
 // reward_type_totals and summary_leaf_count. It is also MsgVote's summary:
 // a vote sends exactly the values that are stored.
@@ -79,9 +79,11 @@ message DistributionSummary {
   // most once and at most 32 of them. A vote may list them in any order:
   // the leaf hashes them sorted by the reward type ID strings' UTF-8 bytes.
   repeated RewardTypeAmount reward_type_totals = 4 [(gogoproto.nullable) = false];
-  // algorithm_version is the version the tree was calculated with. A vote's
-  // must be the version active for its date (D-82).
-  uint32 algorithm_version = 5;
+  // algorithm is the number of the algorithm the tree was calculated with
+  // (D-190). It must be the algorithm the network's code gives for the date
+  // (D-194): checked at each vote, at the tally, at finalization and at each
+  // claim.
+  uint32 algorithm = 5;
   // snapshot_height is the height the tree was calculated at. A vote that
   // states a height other than the recorded one is recorded and flagged by
   // an event; its root can never be approved (D-5).

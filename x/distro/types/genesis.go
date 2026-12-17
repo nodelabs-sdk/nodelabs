@@ -7,29 +7,32 @@ import (
 	"cosmossdk.io/math"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 )
 
-// DefaultGenesis is the default genesis state. Its emission settings carry
-// no base_decimals and it has no algorithm version, because the design gives
-// neither, and its challenge bond is unset. It passes Validate. A network
-// whose code defines types sets the emission settings and an algorithm
-// version covering their start days in its own default genesis, which the
-// keeper's start-up checks require.
+// DefaultGenesis is the default genesis state. Its challenge bond is unset.
+// It passes Validate. It holds nothing about emission: the chain stores no
+// precision and no decimals (D-170, D-189).
 func DefaultGenesis() *GenesisState {
 	return &GenesisState{
-		Params:           DefaultParams(),
-		TrustedMembers:   []string{},
-		Grants:           []accesstypes.Grant{},
-		EmissionSettings: DefaultEmissionSettings(),
-		ModuleTotals:     ModuleTotals{MintedTotal: math.ZeroInt(), FinalizedTotal: math.ZeroInt()},
+		Params:         DefaultParams(),
+		TrustedMembers: []string{},
+		Grants:         []accesstypes.Grant{},
+		ModuleTotals:   DefaultModuleTotals(),
 	}
 }
 
+// DefaultModuleTotals is the module totals before anything is finalized or
+// minted: both zero.
+func DefaultModuleTotals() ModuleTotals {
+	return ModuleTotals{MintedTotal: math.ZeroInt(), FinalizedTotal: math.ZeroInt()}
+}
+
 // Validate checks the genesis state on its own, without the network's type
-// definitions: params, trusted members, grants, emission settings, module
-// totals, type states, snapshots, distributions and their round records,
-// voting agents and their change counters, votes, voted roots and vote
-// counters, root tallies and tally records, challenges and their supports
+// definitions: params, trusted members, grants, module totals, type
+// states, snapshots, distributions and their round records, voting agents
+// and their change counters, votes, voted roots and vote counters, root
+// tallies and tally records, challenges and their supports
 // (validateChallengeRecords), claim chunks (validateClaims) and wallet holds
 // (validateWalletHolds). Whether the module account holds the bonds of
 // the challenges not yet ruled on needs the bank module: InitGenesis checks
@@ -61,9 +64,10 @@ func (gs GenesisState) Validate() error { return gs.validate(nil) }
 
 // ValidateWithTypes is Validate with the network's type definitions. It
 // also checks that every type state and distribution names a type defined
-// in code, that each defined type's start day is covered by an algorithm
-// version, the start-up rules against the imported state
-// (CheckTypesAgainstState), the rule for a first date in the past against
+// in code, the start-up rules against the imported state
+// (CheckTypesAgainstState), that every APPROVED date and every FINALIZED
+// date not yet CLOSED has a summary under the algorithm the code gives for
+// its date (CheckApprovedAlgorithm, D-194), the rule for a first date in the past against
 // the snapshots (CheckStartDaysCovered, with the newest snapshot as the last
 // date known to have ended), and that grants name defined types. Voted
 // roots' reward types are checked only for their prefix, as without the
@@ -86,14 +90,8 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 		return fmt.Errorf("module_totals.finalized_total must be >= 0")
 	}
 	if gs.ModuleTotals.MintedTotal.GT(gs.ModuleTotals.FinalizedTotal) {
-		return fmt.Errorf("module_totals.minted_total %s is above finalized_total %s (D-166)",
+		return fmt.Errorf("module_totals.minted_total %s is above finalized_total %s: the module never mints more than it has finalized",
 			gs.ModuleTotals.MintedTotal, gs.ModuleTotals.FinalizedTotal)
-	}
-	if err := gs.EmissionSettings.ValidateAgainst(gs.ModuleTotals.MintedTotal); err != nil {
-		return err
-	}
-	if err := ValidateAlgorithmVersions(gs.AlgorithmVersions); err != nil {
-		return err
 	}
 
 	if len(gs.TypeStates) > MaxDistributionTypes {
@@ -119,12 +117,6 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 	if defs != nil {
 		for _, t := range defs.List() {
 			typesByID[t.Id] = t
-			// A type's start day must be covered by an algorithm version, or
-			// its first distribution would have no version. Versions are in
-			// effective-date order, so the first covers every later day too.
-			if len(gs.AlgorithmVersions) == 0 || gs.AlgorithmVersions[0].EffectiveDay > t.StartDay {
-				return ErrAlgorithmVersionNotFound.Wrapf("no algorithm version covers distribution type %q start day %s", t.Id, DateFromDay(t.StartDay))
-			}
 		}
 		for _, s := range gs.TypeStates {
 			t, ok := typesByID[s.DistributionType]
@@ -210,6 +202,15 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 			yesterday = int64(run.Newest)
 		}
 		if err := CheckStartDaysCovered(defs.List(), seen, run, yesterday); err != nil {
+			return err
+		}
+		var mismatched []ApprovedAlgorithmMismatch
+		for _, d := range gs.Distributions {
+			if m, bad := CheckApprovedAlgorithm(*defs, d); bad {
+				mismatched = append(mismatched, m)
+			}
+		}
+		if err := ApprovedAlgorithmsError(*defs, mismatched); err != nil {
 			return err
 		}
 	} else if run.Any {
@@ -334,11 +335,11 @@ func (gs GenesisState) indexRounds() (map[roundKey]DistributionRound, error) {
 	return rounds, nil
 }
 
-// validateDistributions checks the distributions this stage imports: each of
-// a type with a state record, unique, for a day from the type's start day
-// with a snapshot record, WAITING, VOTING, APPROVED, STALE, FINALIZED or
-// CLOSED, with the round record of its current round once opened, and none
-// of the fields that only a later stage sets (validateDistribution). No
+// validateDistributions checks the distributions: each of a type with a
+// state record, unique, for a day from the type's start day with a
+// snapshot record, WAITING, VOTING, APPROVED, STALE, FINALIZED or CLOSED,
+// with the round record of its current round once opened, and each field
+// as its status allows (validateDistribution). No
 // limit is stored on a distribution (D-148), so none is checked here. It returns each type's
 // first and last date. validate then applies the start-up rules and checks each type's
 // dates as a whole (validateDateRuns).
@@ -445,7 +446,7 @@ func (gs GenesisState) validateDateRuns(typesByID map[string]DistributionType, s
 			finalized := IsFinalized(dist)
 			if d <= lastFinalized && !finalized {
 				return fmt.Errorf("distribution type %q has last_finalized_day %s, but %s is %s: every date to it is FINALIZED or CLOSED",
-					t.Id, DateFromDay(lastFinalized), DateFromDay(d), dist.Status)
+					t.Id, DateFromDay(lastFinalized), DateFromDay(d), dist.Status.ShortName())
 			}
 			if d > lastFinalized && finalized {
 				return fmt.Errorf("distribution type %q has last_finalized_day %s, but %s after it is finalized",
@@ -455,7 +456,7 @@ func (gs GenesisState) validateDateRuns(typesByID map[string]DistributionType, s
 				continue
 			}
 			prev := days[d-1]
-			if approvedOrLater(dist.Status) && !approvedOrLater(prev.Status) {
+			if dist.Status.ApprovedOrLater() && !prev.Status.ApprovedOrLater() {
 				return fmt.Errorf("distribution type %q has %s approved but not the date before it", t.Id, DateFromDay(d))
 			}
 			if prev.Status == StatusStale {
@@ -463,7 +464,7 @@ func (gs GenesisState) validateDateRuns(typesByID map[string]DistributionType, s
 			}
 			if staleSeen && (dist.Status == StatusVoting || dist.Status == StatusApproved) {
 				return fmt.Errorf("distribution type %q has %s %s after a STALE date: an uphold makes every later VOTING or APPROVED date stale, and no date opens after a stale one",
-					t.Id, DateFromDay(d), dist.Status)
+					t.Id, DateFromDay(d), dist.Status.ShortName())
 			}
 			if finalized && dist.FinalizedTime.Before(prev.FinalizedTime) {
 				return fmt.Errorf("distribution type %q has %s finalized before the date before it", t.Id, DateFromDay(d))
@@ -472,22 +473,13 @@ func (gs GenesisState) validateDateRuns(typesByID map[string]DistributionType, s
 		if !withDefs || !run.Any || run.Newest < t.StartDay {
 			continue
 		}
-		last := run.Newest
-		if t.EndDay != 0 && t.EndDay < last {
-			last = t.EndDay
-		}
+		last := LastDayThrough(t, run.Newest)
 		if want := last - t.StartDay + 1; n != want {
 			return fmt.Errorf("distribution type %q has %d distributions; it needs one for each day from its start day %s to %s",
 				t.Id, n, DateFromDay(t.StartDay), DateFromDay(last))
 		}
 	}
 	return nil
-}
-
-// approvedOrLater reports whether a status is APPROVED, FINALIZED or CLOSED:
-// a date with an approved root.
-func approvedOrLater(s DistributionStatus) bool {
-	return s == StatusApproved || s == StatusFinalized || s == StatusClosed
 }
 
 // validateDistribution checks one distribution with its snapshot and the
@@ -515,7 +507,7 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 		}
 	case StatusVoting, StatusApproved, StatusStale, StatusFinalized, StatusClosed:
 		if d.Round == 0 {
-			return fmt.Errorf("a %s distribution has opened, in round 1 or later, got round 0", d.Status)
+			return fmt.Errorf("a %s distribution has opened, in round 1 or later, got round 0", d.Status.ShortName())
 		}
 		var ok bool
 		if round, ok = rounds[roundKey{d.DistributionType, d.Day, d.Round}]; !ok {
@@ -526,10 +518,10 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 			return fmt.Errorf("next_tally_time is before its day ended")
 		}
 		if roundResetSet(round) {
-			return fmt.Errorf("its current round's record carries reset fields, but it is %s", d.Status)
+			return fmt.Errorf("its current round's record carries reset fields, but it is %s", d.Status.ShortName())
 		}
 	default:
-		return fmt.Errorf("status %s is not a distribution status", d.Status)
+		return fmt.Errorf("status %s is not a distribution status", d.Status.ShortName())
 	}
 	if carriesApproval(d, round) {
 		if err := validateApproval(d, round); err != nil {
@@ -544,11 +536,11 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 			return fmt.Errorf("carries approval fields")
 		}
 		if live && roundApprovalSet(round) {
-			return fmt.Errorf("its round record carries approval fields, but it is %s", d.Status)
+			return fmt.Errorf("its round record carries approval fields, but it is %s", d.Status.ShortName())
 		}
 	}
 	if d.FinalizationBlocked && d.Status != StatusApproved {
-		return fmt.Errorf("finalization_blocked is set on a %s distribution; only an APPROVED one can be blocked", d.Status)
+		return fmt.Errorf("finalization_blocked is set on a %s distribution; only an APPROVED one can be blocked", d.Status.ShortName())
 	}
 	if err := validateFinalization(d); err != nil {
 		return err
@@ -565,7 +557,7 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 		if d.Status == StatusWaiting {
 			return fmt.Errorf("a WAITING distribution carries min_challenge_period_end_time")
 		}
-		if approvedOrLater(d.Status) && d.ChallengePeriodEndTime.Before(d.MinChallengePeriodEndTime) {
+		if d.Status.ApprovedOrLater() && d.ChallengePeriodEndTime.Before(d.MinChallengePeriodEndTime) {
 			return fmt.Errorf("challenge_period_end_time is before min_challenge_period_end_time, which approval applies")
 		}
 	}
@@ -601,7 +593,7 @@ func validateClaimFields(d Distribution) error {
 		return nil
 	default:
 		if d.LeavesClaimed != 0 || !isNilOrZero(d.AmountClaimed) {
-			return fmt.Errorf("carries claim fields, but it is %s", d.Status)
+			return fmt.Errorf("carries claim fields, but it is %s", d.Status.ShortName())
 		}
 		return nil
 	}
@@ -611,7 +603,7 @@ func validateClaimFields(d Distribution) error {
 // approval: APPROVED or later, or STALE from APPROVED (its round record is
 // approved; an uphold keeps the approval until a reset).
 func carriesApproval(d Distribution, round DistributionRound) bool {
-	return approvedOrLater(d.Status) || (d.Status == StatusStale && roundApprovalSet(round))
+	return d.Status.ApprovedOrLater() || (d.Status == StatusStale && roundApprovalSet(round))
 }
 
 // roundApprovalSet reports whether a round record carries any approval field.
@@ -690,9 +682,9 @@ func (gs GenesisState) validateRoundRecords(rounds map[roundKey]DistributionRoun
 		if !roundApprovalSet(r) {
 			continue
 		}
-		if r.ApprovedHeight < 1 || r.ApprovedTime.Before(r.OpenedTime) || len(r.ApprovedRoot) != HashBytes || r.ApprovedTally == nil {
+		if r.ApprovedHeight < 1 || r.ApprovedTime.Before(r.OpenedTime) || len(r.ApprovedRoot) != merkle.WordSize || r.ApprovedTally == nil {
 			return fmt.Errorf("%s: an approved round was approved at a height of at least 1, no earlier than it opened, with a %d-byte root and its approved tally",
-				where, HashBytes)
+				where, merkle.WordSize)
 		}
 		if r.ResetTime.Before(r.ApprovedTime) {
 			return fmt.Errorf("%s: reset before it was approved", where)
@@ -723,7 +715,7 @@ func validateFinalization(d Distribution) error {
 	switch d.Status {
 	case StatusFinalized, StatusClosed:
 		if d.FinalizedHeight < 1 || d.FinalizedTime.IsZero() {
-			return fmt.Errorf("a %s distribution has a finalized_height of at least 1 and a finalized_time", d.Status)
+			return fmt.Errorf("a %s distribution has a finalized_height of at least 1 and a finalized_time", d.Status.ShortName())
 		}
 		if d.FinalizedTime.Before(d.ChallengePeriodEndTime) {
 			return fmt.Errorf("finalized before its challenge period ended")
@@ -752,7 +744,7 @@ func validateFinalization(d Distribution) error {
 		return nil
 	default:
 		if IsFinalized(d) || !d.FinalizedTime.IsZero() || d.ClosedHeight != 0 || !d.ClosedTime.IsZero() {
-			return fmt.Errorf("carries finalization fields, but it is %s", d.Status)
+			return fmt.Errorf("carries finalization fields, but it is %s", d.Status.ShortName())
 		}
 		return nil
 	}
@@ -789,8 +781,8 @@ func validateApproval(d Distribution, r DistributionRound) error {
 	if r.ApprovedTime.Before(r.OpenedTime) || r.ApprovedTime.Before(d.NextTallyTime) {
 		return fmt.Errorf("approved_time is before the round opened or before next_tally_time")
 	}
-	if len(r.ApprovedRoot) != HashBytes || len(d.SummaryRoot) != HashBytes || len(d.RewardsRoot) != HashBytes {
-		return fmt.Errorf("approved_root, summary_root and rewards_root must be %d bytes", HashBytes)
+	if len(r.ApprovedRoot) != merkle.WordSize || len(d.SummaryRoot) != merkle.WordSize || len(d.RewardsRoot) != merkle.WordSize {
+		return fmt.Errorf("approved_root, summary_root and rewards_root must be %d bytes", merkle.WordSize)
 	}
 	if !JoinsTo(d.SummaryRoot, d.RewardsRoot, r.ApprovedRoot) {
 		return ErrApprovedRootMismatch.Wrap("the join of summary_root and rewards_root is not the round's approved root")
@@ -811,7 +803,7 @@ func validateApproval(d Distribution, r DistributionRound) error {
 // field zero, reward_total zero or unset, no reward denomination.
 func summaryUnset(s DistributionSummary) bool {
 	return s.RewardCount == 0 && s.RewardDenom == "" && isNilOrZero(s.RewardTotal) && len(s.RewardTypeTotals) == 0 &&
-		s.AlgorithmVersion == 0 && s.SnapshotHeight == 0 && s.TreeFormatVersion == 0 && s.SummaryLeafCount == 0
+		s.Algorithm == 0 && s.SnapshotHeight == 0 && s.TreeFormatVersion == 0 && s.SummaryLeafCount == 0
 }
 
 func isNilOrZero(a math.Int) bool { return a.IsNil() || a.IsZero() }

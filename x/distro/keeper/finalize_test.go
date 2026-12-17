@@ -12,10 +12,10 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -57,7 +57,7 @@ func approveByHand(t *testing.T, f *keepertest.Fixture, typ, date string, approv
 	d.Status = types.StatusApproved
 	d.SummaryRoot, d.RewardsRoot = sr.Bytes(), rr.Bytes()
 	d.Summary = types.DistributionSummary{RewardCount: rewards, RewardTotal: math.NewInt(int64(rewards) * 100), RewardDenom: keepertest.TestRewardDenom,
-		AlgorithmVersion: 1, TreeFormatVersion: 1, SummaryLeafCount: 1}
+		Algorithm: 1, TreeFormatVersion: 1, SummaryLeafCount: 1}
 	d.ChallengePeriodEndTime = end
 	setDistribution(t, f, d)
 	r := roundOf(t, f, typ, date, 1)
@@ -662,7 +662,7 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 		},
 			`has last_finalized_day 2026-11-13, but 2026-11-14 after it is finalized`},
 		"last_finalized_day on an approved date": {func(gs *types.GenesisState) { state(gs).LastFinalizedDay = day(t, "2026-11-16") },
-			`has last_finalized_day 2026-11-16, but 2026-11-16 is DISTRIBUTION_STATUS_APPROVED: every date to it is FINALIZED or CLOSED`},
+			`has last_finalized_day 2026-11-16, but 2026-11-16 is APPROVED: every date to it is FINALIZED or CLOSED`},
 		"last_finalized_day past the newest date": {func(gs *types.GenesisState) { state(gs).LastFinalizedDay = day(t, "2026-11-30") },
 			`has last_finalized_day 2026-11-30, but no distribution for 2026-11-22`},
 		"last_finalized_day before the day before the start": {func(gs *types.GenesisState) { state(gs).LastFinalizedDay = day(t, "2026-11-12") },
@@ -692,7 +692,7 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 			dist(gs, "2026-11-14").FinalizedTime = dist(gs, "2026-11-15").FinalizedTime.Add(time.Second)
 		}, `has 2026-11-15 finalized before the date before it`},
 		"finalized_height on an APPROVED date": {func(gs *types.GenesisState) { dist(gs, "2026-11-16").FinalizedHeight = 5 },
-			"carries finalization fields, but it is DISTRIBUTION_STATUS_APPROVED"},
+			"carries finalization fields, but it is APPROVED"},
 		"finalization_blocked on a FINALIZED date": {func(gs *types.GenesisState) { dist(gs, "2026-11-14").FinalizationBlocked = true },
 			"only an APPROVED one can be blocked"},
 		"approved date whose roots do not join": {func(gs *types.GenesisState) { dist(gs, "2026-11-16").RewardsRoot = votetest.Word("other") },
@@ -869,13 +869,8 @@ func TestBlockedDateExportsAndDoesNotImport(t *testing.T) {
 			if c.is != nil {
 				require.ErrorIs(t, err, c.is)
 			}
-			f := keepertest.NewFixture(t)
-			f.Rules.BaseDecimals = tf.Rules.BaseDecimals
-			f.Rules.Precision, f.Rules.Emission = tf.Rules.Precision, tf.Rules.Emission
-			f.Rules.Types = tf.Rules.Types
-			f.SetTypes(tf.Types...)
-			f.Ctx = f.Ctx.WithChainID(voteChain)
-			require.ErrorContains(t, f.Keeper.InitGenesis(f.Ctx, gs), c.want, "import is refused")
+			_, err = tf.ImportFresh(t, gs, nil)
+			require.ErrorContains(t, err, c.want, "import is refused")
 			require.ErrorContains(t, tf.Keeper.CheckInvariants(tf.Ctx), c.want)
 		})
 	}

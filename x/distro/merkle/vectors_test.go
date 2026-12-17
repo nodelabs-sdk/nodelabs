@@ -134,7 +134,7 @@ type SummaryLeafInput struct {
 	ChainID           string       `json:"chain_id"`
 	DistributionType  string       `json:"distribution_type"`
 	Day               uint64       `json:"day"`
-	AlgorithmVersion  uint64       `json:"algorithm_version"`
+	Algorithm         uint64       `json:"algorithm"`
 	SnapshotHeight    uint64       `json:"snapshot_height"`
 	RewardDenom       string       `json:"reward_denom"`
 	RewardCount       uint64       `json:"reward_count"`
@@ -350,7 +350,7 @@ func summaryLeaf(t testing.TB, in SummaryLeafInput) (merkle.SummaryLeaf, error) 
 		ChainIDHash:          chainIDWord(in.ChainID),
 		DistributionTypeID:   typeIDWord(in.DistributionType),
 		Day:                  in.Day,
-		AlgorithmVersion:     in.AlgorithmVersion,
+		Algorithm:            in.Algorithm,
 		SnapshotHeight:       in.SnapshotHeight,
 		RewardDenom:          denom,
 		RewardCount:          in.RewardCount,
@@ -487,7 +487,7 @@ func inputs() Vectors {
 	summary := func(totalsIn []TotalInput, total string, r, leaves uint64) SummaryLeafInput {
 		return SummaryLeafInput{
 			TreeFormatVersion: 1, ChainID: vChainID, DistributionType: "staking", Day: 20406,
-			AlgorithmVersion: 1, SnapshotHeight: 9400000, RewardDenom: vDenom,
+			Algorithm: 1, SnapshotHeight: 9400000, RewardDenom: vDenom,
 			RewardCount: r, RewardTotal: total, RewardTypeTotals: totalsIn,
 			SummaryLeafCount: leaves,
 		}
@@ -531,7 +531,7 @@ func inputs() Vectors {
 		Format:  "distro-v2-merkle-vectors",
 		Version: 1,
 		Notes: []string{
-			"Golden vectors for SDK Tree Format version 1 (the Tree Format document); version below is that format version. Every leaf's first field is its leaf type alone, uint256(leaf_type): byte 31 holds the type (1 reward, 2 distribution summary, 3 commitment) and bytes 0 to 30 are zero (D-172). The reward leaf has 9 fields, 288 bytes. The distribution summary leaf has 12 fields, 384 bytes, at offsets 0 to 352: leaf type, SDK Tree Format version, chain ID hash, distribution type ID, date, algorithm version, snapshot height, reward denomination (D-146), reward count, reward total, reward-type totals hash, summary leaf count. It holds no source data hash (FB-5). Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
+			"Golden vectors for SDK Tree Format version 1 (the Tree Format document); version below is that format version. Every leaf's first field is its leaf type alone, uint256(leaf_type): byte 31 holds the type (1 reward, 2 distribution summary, 3 commitment) and bytes 0 to 30 are zero (D-172). The reward leaf has 9 fields, 288 bytes. The distribution summary leaf has 12 fields, 384 bytes, at offsets 0 to 352: leaf type, SDK Tree Format version, chain ID hash, distribution type ID, date, algorithm, snapshot height, reward denomination (D-146), reward count, reward total, reward-type totals hash, summary leaf count. It holds no source data hash (FB-5). Produced by x/distro/merkle and checked by testdata/crosscheck.py, an independent implementation using only Python's hashlib.",
 			"Hex is lowercase with no 0x prefix. Integers that may exceed 64 bits are decimal strings.",
 			"chain_id, distribution_type and reward_type are UTF-8 strings. The chain ID's leaf field is SHA-256 of the string. A distribution type or reward type ID's leaf field is its UTF-8 bytes right-padded with zeros to 32 when it is at most 32 bytes, and SHA-256 of its UTF-8 bytes when longer (FB-4; Tree Format section 3). IDs never contain a zero byte, so the padding is never ambiguous.",
 			"A reward leaf's attributes are its attribute values already encoded as 32-byte fields, in the order of its reward type's attribute fields, with \"\" for an optional field that has no value; attribute_values, when present, gives each one's kind and value before encoding, as a field encoding of that kind. The attributes hash (Tree Format 4.1, D-186) is SHA-256 of the concatenation of, for each field in order, SHA-256 of its 32-byte value, or 32 zero bytes for a field with no value; it is 32 zero bytes, with nothing hashed, when no field has a value or there are no fields.",
@@ -708,9 +708,9 @@ func inputs() Vectors {
 				return in
 			}()},
 			{Name: "largest reward total, 2^256 - 1, in one reward type", Input: summary([]TotalInput{{RewardType: "staking.validator", Amount: vMax}}, vMax, 1, 1)},
-			{Name: "every field away from its default: algorithm version 3, snapshot height 2^63 - 1", Input: func() SummaryLeafInput {
+			{Name: "every field away from its default: algorithm 3, snapshot height 2^63 - 1", Input: func() SummaryLeafInput {
 				in := summary(prefixed, "3000000000000000000", 2, 2)
-				in.AlgorithmVersion = 3
+				in.Algorithm = 3
 				in.SnapshotHeight = 9223372036854775807
 				return in
 			}()},
@@ -790,7 +790,7 @@ func forged(t testing.TB) []ForgedProofVector {
 
 	// A summary subtree and the joined root for case D.
 	sl, err := summaryLeaf(t, SummaryLeafInput{
-		TreeFormatVersion: 1, ChainID: vChainID, DistributionType: "network", Day: tv.Day, AlgorithmVersion: 1,
+		TreeFormatVersion: 1, ChainID: vChainID, DistributionType: "network", Day: tv.Day, Algorithm: 1,
 		SnapshotHeight: 9400000, RewardDenom: vDenom, RewardCount: 5, RewardTotal: "15000000000001370",
 		RewardTypeTotals: []TotalInput{}, SummaryLeafCount: 2,
 	})

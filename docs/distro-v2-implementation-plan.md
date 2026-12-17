@@ -1,6 +1,6 @@
 # Distro Module (`x/distro`) — implementation plan
 
-*Status: draft for review, revision 47, 2026-12-16. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Revision 23 records stage 4a part 2 and License part L2 as built and audited, and the fee-exemption additions as merged. Revision 24 records stage 4a part 3 as built and audited, which completes stage 4a. Revision 25 splits stage 5 into three parts and records the first, finalization, as built and audited. Revision 26 records the second, challenges. Revision 27 records the third, pausing, staleness, reset and pruning, which completes stage 5. Revision 28 splits stage 6 into two parts and records the first, claims, as built and audited. Revision 29 records the second, wallet holds, which completes stage 6. Revision 30 splits stage 7 into two parts and records the first, the remaining code, as built and audited. Revision 31 records the second, the README and the audit of the whole module, which completes the stage's code. Revision 32 brings the plan into line with the design as it was saved again late on 2026-12-07 (section 4.3 and stage 8), and records stage 8 part 1 as built and audited. Revision 33 records part 2, which completes stage 8. Revision 34 records the decision that the checks on limit rules refuse only at genesis (section 3, P-29). Nothing here is decided unless section 3 says so. Revision 35 records the decisions of 2026-12-08 for TSC's deployment (section 10) and closes the open half of P-29. Revision 36 records the License Module's entry point for holding licenses that already exist (section 7.1) and four more TSC decisions of the same day (section 10). Revision 37 records that the first date is fixed in code and need not be the day after the upgrade (section 10). Revision 38 records that TSC's first date may also be the upgrade day itself (section 10). Revision 39 records the deploying upgrade with a first date in the past, tested, and the check it was missing (section 10). Revision 40 records the fixes from the funds-safety audit of 2026-12-09 (sections 7.1 and 10) and the owner's launch values for TSC (section 10). Revision 41 records TSC's voter groups at launch (section 10). Revision 42 records the two actions that let a grant holder change the trusted members, which departs from D-25 (section 4), and brings TSC's launch values up to date, with the results of its size tests (section 10). Revision 43 records stage 9, which brings the module into line with the design as it stood on 2026-12-11 (sections 3, 4.4 and 6): the voter-group threshold rules, two changed defaults, halving cycles counted in calendar years and a consensus version a network can raise; and TSC's values of the same day (section 10). Revision 44 records stage 10, which brings the module into line with the design as it stood on 2026-12-14 (sections 3, 4.5 and 6): claims that skip leaves already paid, checks of what is minted against the schedule at each claim and at finalization, votes kept per round, pruning only after finalization, precision out of the chain's records and two new queries; and a hold period on the license type (section 7.1). Revision 45 records stage 11, which brings the module into line with the design as it stood on 2026-12-15 (sections 3, 4.6 and 6): leaves that start with the leaf type alone, the tree format version stated once in the summary leaf and set for each date by the network's code, algorithm versions that name no format, and no source data hash. Revision 46 records stage 12, built the same day from two more feedback items (sections 3, 4.7 and 6): type IDs written into leaves as text, and reward types defined per algorithm version in each network's code. Revision 47 opens stage 13, which brings the module and the License Module into line with the design as it stood on 2026-12-16 (sections 3, 4.8 and 6): voter groups and license weights in coded configuration, a network's own claim check and actions, claims that fail unless the sender chooses to skip, optional attributes and a new attributes hash.*
+*Status: draft for review, revision 50, 2026-12-17. Revision 11 rewrote the plan against the design of 2026-12-03. Revision 12 brings in the fee-exemption work, which is merged into `main`, and the rebase of this branch onto it. Revision 13 records stage 2a as built. Revision 14 adds the License Module work (section 7.1). Revision 15 records its first part as built. Revision 16 records stage 3 as built. Revision 17 records its audit and the License Module merge. Revision 18 records the tally cost measurement, which stopped stage 4 before it started. Revision 19 records stage 4 as built. Revision 20 records its audit. Revision 21 brings the plan into line with the design as it was rewritten on 2026-12-07: section 4.2 lists what changes in the code already built, and stage 4a makes those changes. Revision 22 records stage 4a part 1 as built and audited. Revision 23 records stage 4a part 2 and License part L2 as built and audited, and the fee-exemption additions as merged. Revision 24 records stage 4a part 3 as built and audited, which completes stage 4a. Revision 25 splits stage 5 into three parts and records the first, finalization, as built and audited. Revision 26 records the second, challenges. Revision 27 records the third, pausing, staleness, reset and pruning, which completes stage 5. Revision 28 splits stage 6 into two parts and records the first, claims, as built and audited. Revision 29 records the second, wallet holds, which completes stage 6. Revision 30 splits stage 7 into two parts and records the first, the remaining code, as built and audited. Revision 31 records the second, the README and the audit of the whole module, which completes the stage's code. Revision 32 brings the plan into line with the design as it was saved again late on 2026-12-07 (section 4.3 and stage 8), and records stage 8 part 1 as built and audited. Revision 33 records part 2, which completes stage 8. Revision 34 records the decision that the checks on limit rules refuse only at genesis (section 3, P-29). Nothing here is decided unless section 3 says so. Revision 35 records the decisions of 2026-12-08 for TSC's deployment (section 10) and closes the open half of P-29. Revision 36 records the License Module's entry point for holding licenses that already exist (section 7.1) and four more TSC decisions of the same day (section 10). Revision 37 records that the first date is fixed in code and need not be the day after the upgrade (section 10). Revision 38 records that TSC's first date may also be the upgrade day itself (section 10). Revision 39 records the deploying upgrade with a first date in the past, tested, and the check it was missing (section 10). Revision 40 records the fixes from the funds-safety audit of 2026-12-09 (sections 7.1 and 10) and the owner's launch values for TSC (section 10). Revision 41 records TSC's voter groups at launch (section 10). Revision 42 records the two actions that let a grant holder change the trusted members, which departs from D-25 (section 4), and brings TSC's launch values up to date, with the results of its size tests (section 10). Revision 43 records stage 9, which brings the module into line with the design as it stood on 2026-12-11 (sections 3, 4.4 and 6): the voter-group threshold rules, two changed defaults, halving cycles counted in calendar years and a consensus version a network can raise; and TSC's values of the same day (section 10). Revision 44 records stage 10, which brings the module into line with the design as it stood on 2026-12-14 (sections 3, 4.5 and 6): claims that skip leaves already paid, checks of what is minted against the schedule at each claim and at finalization, votes kept per round, pruning only after finalization, precision out of the chain's records and two new queries; and a hold period on the license type (section 7.1). Revision 45 records stage 11, which brings the module into line with the design as it stood on 2026-12-15 (sections 3, 4.6 and 6): leaves that start with the leaf type alone, the tree format version stated once in the summary leaf and set for each date by the network's code, algorithm versions that name no format, and no source data hash. Revision 46 records stage 12, built the same day from two more feedback items (sections 3, 4.7 and 6): type IDs written into leaves as text, and reward types defined per algorithm version in each network's code. Revision 47 opens stage 13, which brings the module and the License Module into line with the design as it stood on 2026-12-16 (sections 3, 4.8 and 6): voter groups and license weights in coded configuration, a network's own claim check and actions, claims that fail unless the sender chooses to skip, optional attributes and a new attributes hash. Revision 48 records stage 14 as built and reviewed, which brings the module into line with the design as it stood on 2026-12-17 (sections 3, 4.9 and 6): algorithms defined only in each network's code, with their distribution types and reward types; a claim that names the reasons it skips; a maximum supply; claim chunks kept unless a network turns pruning on. Revision 49 records stage 15 as built and reviewed, which closes the differences between the code and what the design's tasks T-10, T-18 and T-19 ask (section 4.10): no stored emission settings, three unused errors removed, and the wording of error texts. Revision 50 adds stage 16, the fixes from the code audit of 2026-12-17 (section 4.11), and notes three decisions recorded in the design after stage 15 that are not built.*
 
 This is the build plan for the `distro` module in this repository: what is built, what has to change in it, the order the rest gets built in, what the other modules must provide, and the questions that need an answer before each stage.
 
@@ -49,10 +49,10 @@ Where the documents differ from each other, the Technical reference says the dec
 | Proto package is `distro.v2` | 2026-11-16 | Matches (D-134, recorded 2026-12-04) |
 | **No shadow voting.** Nothing is built for approving dates without paying them. Rehearsal happens on a testnet. A paused type already stops approval, finalization and claims. | 2026-11-16; left out again when the plan was aligned, 2026-12-07 | **Differs.** The design plans shadow voting (Q-7) and asks how a type moves from it to paying (Q-51). Both are open. Its `finalization_enabled` setting is gone. |
 | **A network switches over in one upgrade.** Each type's first date is the first full UTC day after the upgrade. A pause in payouts while a fault is fixed is an accepted consequence. | 2026-11-19, confirmed 2026-11-23 | Compatible. Each type's first date is in the network's code (D-137), and the design leaves each network's switch-over to that network (Q-7, Q-24). |
-| **The license vote weights and the per-holder cap are settings in `x/license`, which also keeps the capped total.** Distro has no settings for them. A working decision until the design answers Q-6. | 2026-12-02; built and merged 2026-12-04 | **Differs.** This is option 2 of Q-6, the option that question recommends; Q-6 is still open. The documents list the weights and the cap as Distro parameters (`voting.groups.license`), while taking the capped total from the License Module. They also make a weight a decimal; here it is a whole number (P-23). |
+| **The license vote weights and the per-holder cap are settings in `x/license`, which also keeps the capped total.** Distro has no settings for them. A working decision until the design answers Q-6. | 2026-12-02; built and merged 2026-12-04 | **Differs.** This is option 2 of Q-6, the option that question recommends; Q-6 is still open. The documents list the weights and the cap as Distro parameters (`voting.groups.license`), while taking the capped total from the License Module. They also make a weight a decimal; here it is a whole number (P-23). **Superseded 2026-12-16 (stage 13):** the design made the license weights and the cap coded Distro configuration (D-176, D-178), and `x/license` keeps no vote settings, no holder weights and no capped total. |
 | The stakeholder voter group is in the first release, tallied the way governance tallies a proposal | 2026-12-02 | Matches (D-23, D-122, D-123) |
 | Voting weights are read from current state at each tally. `x/license` gets no changes for reading licenses at a past height. | 2026-11-23 | Matches (D-6). Whether the License Module records issue and revoke heights for the Distributor App is Q-36. |
-| License holds are in the first release. The issuer chooses a hold when issuing, it ends only when released, and releasing is an action the owner grants. | 2026-11-23; the three rules 2026-12-07 | Open in the design (Q-34, Q-37) |
+| License holds are in the first release. The issuer chooses a hold when issuing, it ends only when released, and releasing is an action the owner grants. | 2026-11-23; the three rules 2026-12-07 | Open in the design (Q-34, Q-37) **Superseded 2026-12-16 (stage 13):** `x/license` keeps no license holds; a network holds rewards with its own claim check (D-181). |
 | Lockstep is deferred. The setting stays and must be false. | 2026-11-23 | Compatible. Open in the design (Q-4); its default is false. |
 | The module detects midnight itself. The SDK's `x/epochs` is not used. | 2026-11-23 | Matches (D-125) |
 | **One vote per transaction binds zero-fee transactions only.** A transaction that pays a fee may carry several votes. | 2026-12-04 | Compatible. The limit is the fee-exempt list's `MaxPerTx` (D-131), which the gate applies only to zero-fee transactions. The vote allowance is a different limit, and it does bind paid transactions (D-142, below). |
@@ -272,6 +272,39 @@ Section 4.8 gives the detail. Stage 13 makes the changes. The design's decisions
 - **`x/license` goes back to consensus version 2,** the version mainnet runs. With the vote settings and holds gone, what it stores is what version 2 stores, so there is nothing to migrate. Versions 3 and 4 existed only on test networks, which are rebuilt, and their two migration steps are removed. The store prefixes and field numbers the removed parts used are not reused.
 - **The tree format is still version 1.** The attributes hash changes in place, as the Tree format allows until the first mainnet release. Every root with an attribute changes.
 
+### Taken from the design of 2026-12-17, replacing what stages 1 to 13 built
+
+Section 4.9 gives the detail. Stage 14 makes the changes. The design's decisions D-187 to D-195 are accepted and none is confirmed; the owner said on 2026-12-17 to build them and hold the release.
+
+| Now | Was | Decision |
+|---|---|---|
+| An algorithm is a number, an effective date and a list of distribution types, each with its reward types, all in the network's code. Nothing about it is stored. No message registers, changes or removes one | Algorithm versions stored on chain, set in genesis and by three governance messages; reward types per version in code | D-190, D-191, D-192, replacing D-82, D-83, D-174 |
+| A distribution type's first date is the effective date of the first algorithm that lists it. Its last date is the day before the first later algorithm that leaves it out | A start date and an optional end date on each type in code | D-192, replacing D-153 and D-136 |
+| A type that an algorithm leaves out cannot be listed again by a later one. The node does not start with code that breaks this | Not stated | D-193 |
+| A distribution type and a reward type are only an ID | Each had a description | D-195 |
+| The algorithm a summary names must be the one the code gives for the date. Checked at each vote, at the tally, at finalization and at each claim. The node does not start if an approved date, or a finalized date that is not closed, names another algorithm or one the code no longer defines | A claim used the version stored with the summary; a version the code no longer defined only failed votes and claims | D-194 |
+| No fingerprint. The test helper compares each algorithm in a network's code with a copy written out in its test. The `Algorithm(s)` query returns the definitions | A fingerprint per version, pinned in tests and returned by a query | D-192 |
+| A claim names the reasons for which a reward is skipped, in `skip`. A reward is skipped only if every one of its reasons is named. Already paid is a reason, `claim.already_paid` | Two yes/no fields | D-180, reworded |
+| A paused date always fails the claim. So do a recipient the chain cannot pay and an amount below 1 | A paused date was a reason, and could be skipped | D-180 |
+| A network's claim check lists every reason it can give | Reasons were reported as given | D-179, D-180 |
+| A claim never takes the number of rewards paid above the number in the distribution, and fails if the status does not match what has been paid | The claim chunks and the amount limit only | D-187 |
+| Claim chunks are kept after a distribution closes, unless the network turns on `performance.prune_claim_chunks` | Pruned once the distribution closed | D-188 |
+| A network can set `supply.max_supply`. A claim fails if it would take the reward coin's total supply above it | A stored supply cap, counted against what the module minted plus an amount emitted before | D-189; D-2 reworded |
+| A stale date's challenge period cannot be extended | Any date not yet finalized | D-50, reworded |
+| The errors are the Technical reference's catalogue, with new ones for an empty claim or hold, a repeated wallet, a bond that is not set, a challenge period that cannot be extended, an unknown skip reason and the maximum supply | Q-17 open | Q-17, answered |
+| The Tree format has no commitment leaf. Leaf types from 3 up are reserved | Proposed | Tree format |
+
+**Chosen here, where the design is silent or only proposes:**
+
+- **The stored supply cap and the amount emitted before are removed.** The owner said on 2026-12-14 to keep a fixed cap when the design had none. The design now has one, `supply.max_supply`, and rejects the stored amount, so the design's replaces this plan's. `base_decimals` stays in the stored emission settings, as built.
+- **An algorithm's effective date may differ by network.** The algorithms are a value the app passes the keeper when it is built, so an app that serves several chains can work the effective date out from the chain ID, as it does today for the types' first date.
+- **A renamed error keeps its code,** where its meaning is unchanged. `ErrDistributionPaused` returns with the code it had, 1162. A new error takes a new code, and a retired code is not reused.
+- **A renamed field keeps its number.** A removed field's number and name are reserved.
+- **A network's reasons are checked when the keeper is built:** at least two parts, the same characters as an action name, none repeated, and a first part that is not `claim`. A claim fails with `ErrInvalidTypeConfig` if the check gives a reason it did not list.
+- **The start-up check of approved and finalized dates** reads every distribution that is approved, or finalized and not closed. It runs once each time a node starts, outside any transaction.
+- **The list of every error code and its text** is a file in the module, `x/distro/ERRORS.md`, written by a test helper. A test fails when it is out of date.
+- **There is no migration,** as in stage 13. The consensus version stays 1.
+
 ## 4. What changes in the code already built
 
 ### 4.1 Stage 2a: from the archived design to the design of 2026-12-03 (done)
@@ -438,6 +471,81 @@ The table in section 3 lists the changes. They are built in two parts.
 **Carried over unchanged:** votes, voting agents, challenges, pausing, staleness and reset, finalization, the emission and supply checks, snapshots, pruning, the rest of the tree format, and message `day` fields, which the code already takes as `YYYY-MM-DD` text.
 
 **Not built:** FB-3, which is new and not adopted, and FB-1, which is deferred.
+
+### 4.9 Stage 14: from the design of 2026-12-16 to the design of 2026-12-17
+
+The design was changed on 2026-12-17 by decisions D-187 to D-195, after `v0.4.3-alpha.5` was released. The owner said the same day to build it and hold the release. It was read at about 18:15 UTC, when its documents had last been saved at 16:58 UTC.
+
+The table in section 3 lists the changes. They are built in two parts.
+
+**Part 1: algorithms.** In the order the work depends on:
+
+1. **Algorithms in code.** `NewKeeper` takes the network's algorithms in place of its distribution types and its algorithm versions' reward types. The stored algorithm versions go, with their genesis field, their three messages, their events and their errors.
+2. **Type dates from algorithms.** The first and last date of each type are worked out once, when the keeper is built, and used wherever the code read a type's start or end date.
+3. **The start-up checks:** the algorithms' numbers and dates, a type with no reward types, a type that returns, and a summary under another algorithm.
+4. **The algorithm check** at each vote, at the tally, at finalization and at each claim.
+5. **No descriptions and no fingerprint.** The test helper compares algorithms with a written-out copy.
+6. **Names.** "Algorithm version" becomes "algorithm" in the summary, messages, queries, events and errors.
+
+**Part 2: claims, supply and the rest.**
+
+1. **Claims.** The `skip` list, `claim.already_paid`, a paused date as a failure, the recipient and amount checks, the second-payment checks, and the claim check's list of reasons.
+2. **Supply.** `supply.max_supply` replaces the stored cap and the amount emitted before.
+3. **Claim chunks.** Kept unless `performance.prune_claim_chunks` is on, with the checks before pruning.
+4. **Challenges and wallet holds.** A stale date's challenge period, a bond that is not set, a challenger the chain cannot pay, the minimum remaining time's one error, and the wallet-hold errors.
+5. **Queries.** Not found as a gRPC status. `Totals` shows the maximum supply.
+6. **The error catalogue,** the README, the command line, the scripts and the app's wiring.
+
+**What this stage changes in state, in messages and in the app's wiring.** The stored algorithm versions and the stored supply cap go. The summary's field is renamed, with the same number and the same bytes in a leaf, so no root changes. `MsgClaim` loses two fields and gains one. `NewKeeper` takes the algorithms, and the claim check gains a method. There is no migration, since no chain that keeps its state runs this module yet.
+
+**Carried over unchanged:** the tree format's bytes, votes and voting agents, the tally's arithmetic, the voter groups, pausing, staleness and reset, snapshots, the schedule checks at a claim, and the fee-exempt figures unless the measurements move.
+
+**Not built:** the supply halt proposal (FB-8 and its document), which says to build nothing from it; FB-3; FB-1; FB-7, by the owner's word.
+
+### 4.10 Stage 15: what the design's tasks ask beyond its documents
+
+The design's tasks T-10, T-18 and T-19 (Node Labs SDK product, read 2026-12-17) spell out three things its documents imply and stage 14 did not build. The owner said on 2026-12-17 to build them before the release. The documents were read again the same day and had not changed.
+
+| Change | From | What it replaces here |
+|---|---|---|
+| **Nothing about emission settings is stored.** The stored record, its genesis field, its query and `ErrInvalidEmissionSettings` go. The Technical reference's `LimitRules` has no method for decimals, so `Decimals()` goes from the interface, with the module's checks of it | T-18, D-170, D-189; Technical reference 14 | `base_decimals`, which this plan had kept as its own choice since 2026-12-14 (P-2) |
+| **The test helper checks that the rules use the reward coin's decimals** | Technical reference 12 | The comparison with the stored `base_decimals` |
+| **`ErrFeeExemptClaimForOthers`, `ErrClaimQuotaExceeded` and `ErrInvalidVoteLimit` are removed.** No code returned them | T-10, T-19; Technical reference 11 | Three registered errors kept for questions that are still open |
+| **Error texts** say "proof hashes" and not "aunts", name no decision or question number, and `ErrApprovedRootMismatch` reads "the distribution's roots don't match its approved root" | T-19 | The wording as built |
+
+Chosen here, where the tasks and the documents are silent:
+
+- **The network states the reward coin's decimals in its test.** `limits.CheckNetwork` takes them as an argument and compares them with the rules' own. Nothing on chain holds or checks them: an amount written for other decimals is a network's mistake to catch in that test.
+- **Retired and not reused:** store prefix 23, genesis field `emission_settings`, and error codes 1120, 1140, 1176 and 1177.
+- **"Error texts" means every text the module returns in an error or a start-up refusal,** not comments, the README's own prose or Go names. `merkle`'s names keep "aunt".
+- **No migration,** as in stage 14.
+
+### 4.11 Stage 16: fixes from the code audit of 2026-12-17
+
+A read-only audit of the module at `aea1eb6` looked for wasted work, the same rule written twice, code with no reader and code more complicated than it needs to be. It found no funds or liveness problem and sixteen things to change. The owner said on 2026-12-17 which to fix.
+
+| Finding | Fix | Changes |
+|---|---|---|
+| F1. `limits.Versioned.Validate` compares no schedules when its lowest-numbered entry is not a `limits.Rules` | Compare every entry of another kind with the `limits.Rules` entry | Start-up validation only: a set-up with two schedules is refused |
+| F2. A date already flagged as blocked repeats every finalization check in every block | Stop at the first reason found when the flag is already set | Nothing stored or emitted |
+| F3. `MsgSupportChallenge` reads the params and never uses them | Drop the read | That message's gas, which is not pinned |
+| F4. The schedule's total is asked for twice in one paying claim and in the `Totals` query, and the schedule is validated twice in one call | Ask once and pass it on | Nothing |
+| F5. An idle block reads each type state twice, and reads params and builds the tally's weights before it knows it needs them | Read once; build on first use | The pinned read count of an idle block |
+| F7. A network claim reason longer than 128 bytes passes start-up and can never be named in `skip` | `NewKeeper` refuses it | A new start-up refusal (`ErrInvalidTypeConfig`) |
+| F8. The README says a failed weight read fails the tally; it stops the block | Correct the README | Nothing in code |
+| F9, F10, F15. One rule written in several places; hand-written versions of the standard library | One copy of each | Nothing |
+| F12. Names, fields and parameters with no reader | Remove them | The Go API of names no chain uses |
+| F13. Comments, help text and README lines that are no longer true | Correct them | Nothing in code |
+| F14. A claim item's recipient is decoded twice and its words worked out twice | Decode once | Nothing |
+| F16. Test set-up copied a dozen times with differences | One helper | Tests only |
+| The ceiling on the limit rules' decimals is 36, and the design's D-196 now says 18 | `limits.MaxBaseDecimals` is 18 | Rules written for 19 to 36 decimals are refused. No network has such rules |
+
+Left as they are, by the owner's word:
+
+- **F6, pruning that decodes each record it deletes.** Deleting by key alone would also delete a record that cannot be decoded, which stops the block step today.
+- **F11, `NewKeeper` validating the limit rules itself.** It sits beside the choice of 2026-12-08 that limit rules must not be able to stop a node.
+
+Not touched in this stage, because the design is changing under it. Three decisions were recorded in the design after stage 15 and are not built: D-197 (the SDK limits only each type's allocation, so reward-type limits leave the SDK), D-198 (the network's code checks each summary at the vote, the tally and finalization) and the new wording of D-170 (the SDK uses no precision). D-196 was also changed from 36 decimals to 18, and the owner said the same day to follow it, which this stage does. Their documents were not yet updated when this stage started. So the audit's points about reward-type limits and the rules' own validation of them (parts of F4, F9 and F12) wait for that work, and building these decisions waits on the owner's word.
 
 ## 5. Module shape
 
@@ -1440,6 +1548,139 @@ Known limits, accepted for now:
 - **`golangci-lint` was not run,** as in stages 11 and 12.
 - **Not run on more than one node.**
 
+### Stage 14 — Alignment with the design of 2026-12-17
+
+Sections 3 and 4.9 list the changes and the choices made where the design is silent. Two parts, built one after the other because both regenerate the protobuf code.
+
+| | |
+|---|---|
+| Scope | Part 1: algorithms defined only in code, type dates worked out from them, the start-up checks, the algorithm check at each vote, tally, finalization and claim, no descriptions and no fingerprint. Part 2: the claim's `skip` list and its new checks, `supply.max_supply` in place of the stored cap, claim chunks kept unless a network turns pruning on, the challenge and wallet-hold errors, not-found queries, and the error list |
+| Needs | TSC's app passes its algorithm in code with no algorithm in genesis, sets `supply.max_supply`, lists its claim check's reasons, checks its schedule at start-up (TSC's D-19), and pins the new vote figures, in TSC's repository (section 10). The Distributor App names `algorithm` in a summary's JSON, sends `skip` reasons, and never writes a leaf with amount 0 |
+| Done when | Each new rule has a test that fails when the rule is removed. The tree vectors are unchanged. Every Go module builds, vets and passes its tests |
+
+As built (2026-12-17):
+
+- **Algorithms.** `NewKeeper` takes `[]types.Algorithm` in place of the distribution types and the algorithm versions' reward types. An algorithm has a number, an effective date and its distribution types, each with its reward types and their attribute fields. `types.NewTypeDefinitions` checks them and works out each type's first and last dates once. `TypeDefinitions.AlgorithmFor(day)` is the one rule for which algorithm a date has. Nothing about an algorithm is stored: store prefix 6 is retired, genesis field 7 is reserved, and the three algorithm-version messages are gone.
+- **Start-up.** `NewKeeper` refuses, with `ErrInvalidTypeConfig`: a number of 0 or used twice; an effective date of 1970-01-01; numbers and effective dates that do not both strictly increase; a type listed twice, malformed or with no reward types; more than 32 types or 32 reward types in a type; a bad reward type or attribute field; and a type that an earlier algorithm left out (D-193). At genesis and at the first block after each start, a node refuses an `APPROVED` or `FINALIZED` date whose approved summary names an algorithm the code does not define or does not give for the date (D-194), naming every such date. The checks on limit rules still refuse only at genesis.
+- **The algorithm check.** A vote fails with `ErrUnsupportedAlgorithm` for an algorithm the code does not define, checked first, and with `ErrWrongAlgorithm` for one that is not the code's for the date. The tally skips a root under another algorithm. Finalization is blocked with the reason `algorithm_mismatch`. A claim fails with the same two errors, whatever `skip` names.
+- **No fingerprint.** `limits.CheckNetwork` takes a written-out copy of the algorithms and compares it with the code (`limits.CheckAlgorithmsMatch`). The order of types and reward types does not count; the order of attribute fields does.
+- **Names.** A summary's field 5 is `algorithm`, with the same number and type, so no leaf and no root changed: the tree vectors pass unchanged. Queries: `Algorithm`, `Algorithms`, `ActiveAlgorithm` and `AlgorithmsInUse` replace the five algorithm-version queries; `RewardType` and `RewardTypes` take an algorithm number.
+- **Claims.** `MsgClaim.skip` is field 5; fields 3 and 4 are reserved. The handler's order: the message and each item on its own, including a recipient the bank module sends to and an amount of at least 1; every distribution named exists and is `FINALIZED` or `CLOSED`; any paused date fails the message with `ErrDistributionPaused`, naming every paused date, also when its rewards are already paid; a `FINALIZED` date has `leaves_claimed` below R and no `closed_height`, and a `CLOSED` one has `leaves_claimed` equal to R (`ErrRecordMismatch`); the rest of the validity checks and every proof; already paid; eligibility; the sender's choice; the totals; the writes. An ineligible reward is skipped only if every one of its reasons is in `skip`. `leaves_claimed` plus the rewards paid never passes R.
+- **The claim check.** `types.ClaimCheck` gains `Reasons() []string`. `NewKeeper` refuses a reason with fewer than two parts, with characters an action name cannot have, listed twice, or starting with `claim`. A claim fails with `ErrInvalidTypeConfig` when the check gives a reason it did not list.
+- **Supply.** `Config.Supply.MaxSupply` (0 for none) is checked against the reward coin's whole supply plus the message's total, with one supply read shared with `supply.check`. The stored `supply_cap` and `emitted_before` are gone; `EmissionSettings` fields 2 and 3 are reserved and `base_decimals` stays. (Stage 15 removed the emission settings altogether.) `Totals` shows `max_supply` when it is set. A claim that pays anything checks that the module account can mint (`ErrMinterUnavailable`).
+- **Claim chunks.** `Config.Performance.PruneClaimChunks` is false by default, and then no chunk is pruned. A date joins the prune queue when it closes with every reward and its whole total paid, whatever the setting, so turning it on later prunes earlier dates too. Before a date's chunks are pruned its distribution is read again; if it is not `CLOSED` with `leaves_claimed` equal to R and `amount_claimed` equal to the summary's total, the chunks are kept, the date leaves the queue, and `EventClaimChunksKept` says why.
+- **Challenges and wallet holds.** Filing needs a challenger the bank module sends to (`ErrInvalidAddress`) and a bond that is set (`ErrChallengeBondNotSet`). Only a `VOTING` or `APPROVED` date's challenge period is extended (`ErrChallengePeriodNotExtendable`); a ruling on a `STALE` date's challenge still works. A `min_remaining` below the minimum is `ErrInvalidDuration`. A hold or release with no wallet is `ErrNoWallets` and one that lists a wallet twice is `ErrDuplicateWallet`, both before anything is read.
+- **Queries and errors.** `ErrUnknownDistributionType`, `ErrDistributionNotFound`, `ErrVotingAgentNotFound`, `ErrChallengeNotFound`, `ErrWalletHoldNotFound` and `ErrAlgorithmNotFound` carry the gRPC status `NotFound`; a failed transaction's code is unchanged. `x/distro/ERRORS.md` lists every registered code and its text; `TestErrorsFile` fails when it is out of date and rewrites it with `-update-errors`. `CorrectSnapshot` emits `EventSnapshotCorrected`.
+- **Error codes.** New: 1199 `ErrAlgorithmNotFound`, 1200 `ErrNoClaims`, 1201 `ErrInvalidSkipReason`, 1202 `ErrMaxSupplyExceeded`, 1203 `ErrNoWallets`, 1204 `ErrDuplicateWallet`, 1205 `ErrChallengeBondNotSet`, 1206 `ErrChallengePeriodNotExtendable`, 1207 `ErrInvalidAmount`. Renamed with the code kept: 1115 `ErrWrongAlgorithm`, 1191 `ErrUnsupportedAlgorithm`, 1178 `ErrWalletAlreadyOnHold`, 1197 `ErrClaimIneligible`, 1198 `ErrClaimAlreadyPaid`. Back in use with its old code: 1162 `ErrDistributionPaused`. Retired and not reused: 1111, 1112, 1113, 1116, 1117, 1157, 1174. Registered and returned nowhere: 1140 `ErrInvalidVoteLimit`, and 1176 and 1177, which wait on Q-33.
+- **This repository's app.** `app/distro_types.go` defines algorithm 1 from the app's start date. `scripts/testnet.sh` reads the binary's start date from its build information, since genesis no longer carries it. The app keeps claim chunks.
+- **Gas.** A vote measures 255,192 gas and 6,222 bytes (256,792 before: it no longer reads a stored algorithm version, and the emission settings record is smaller). Published: 319,000 gas and 7,808 bytes. A zero-fee transaction with one vote may declare 399,000 gas. Authorizing and revoking a voting agent are unchanged. (Superseded by stage 15: 318,000 and 398,000.)
+
+Chosen during the build, beyond section 3's list:
+
+- **A date that closes with less than its total paid is never queued for pruning,** and the claim that closes it emits `EventClaimChunksKept`, whether or not pruning is on. The queue is not in genesis and is rebuilt on import from the distributions and chunks, so what it holds has to follow from them alone. The design emits the event only when a prune is refused.
+- **A skip list** is checked before anything is read: no empty reason, none above 128 bytes, none twice, and each one a reason the network has.
+- **A recipient or challenger "the chain can pay"** is one the bank module does not block.
+- **A voted root under another algorithm is accepted at genesis,** since the tally skips it.
+- **`ErrAlgorithmNotFound`** is also what `ActiveAlgorithm` returns for a date before the first algorithm.
+
+Checked on 2026-12-17 by removing each rule and running the tests. Forty-two removals. Part 1's rules: the algorithm check at the vote, at the tally, at finalization and at the claim; the start-up check of approved and finalized dates; a type that returns; effective dates that do not increase. Part 2's: a reward skipped only when every reason is named; the already-paid skip; the wallet-hold reason; the paused date; the two status checks of D-187 and the count above R; the maximum supply, with supply minted elsewhere counted; a negative maximum; the Minter check, for a missing permission and for a stored account without it; a reason the claim check did not list; a reason starting with `claim`; an unknown skip reason; an empty message; an amount of 0; a blocked recipient; a blocked challenger; a bond that is not set; an extension on a stale date; a wallet listed twice; no wallets; the pruning switch; the check before pruning, its event, and a kept date not being tried again; the queue holding only fully paid dates; `leaves_claimed` and `finalized_height` never cleared; the not-found status; the error file; the snapshot-corrected event. Forty-one failed a test. Exempting a `CLOSED` date from the paused-date rule failed none, so `TestClaimPausedClosedDateFails` was added, and the removal then failed it. A pause can start on or before a closed date, so the rule is reachable.
+
+Review (2026-12-17) read the algorithm definitions and their checks, the start-up check, the vote, tally and finalization sites, the claim handler in full, the mint limits, pruning, the challenge and wallet-hold handlers and the proto changes. Nothing else was sent back. Build, vet and tests pass in each Go module of this repository, `go mod tidy` changes nothing, and `x/distro`'s tests pass with the race detector.
+
+Known limits, accepted for now:
+
+- **There is no migration.** The summary's JSON name, the emission settings, the claim message and the stored algorithm versions changed, and the consensus version did not move. A network that ran `v0.4.3-alpha.5` or earlier with this module is rebuilt, not upgraded in place. No network that keeps its state runs it yet.
+- **The start-up check of D-194 reads every distribution** once per node start: about one record per type per day of the chain's life.
+- **A leaf with amount 0 can never be claimed,** so a tree that has one never closes. A vote cannot see the leaves, so nothing on chain refuses such a tree.
+- **An upgrade that adds an algorithm must land before its effective date.** Nothing on chain enforces it; dates already approved or finalized under the old algorithm stop the node at start-up, and dates still voting are voted again.
+- **`scripts/testnet.sh` was not run end to end,** and `golangci-lint` was not run, as in the stages before.
+- **Not run on more than one node.**
+
+### Stage 15 — What the design's tasks ask beyond its documents
+
+Section 4.10 lists the changes and the choices made where the tasks and the documents are silent.
+
+| | |
+|---|---|
+| Scope | No stored emission settings and no decimals on chain; `ErrFeeExemptClaimForOthers`, `ErrClaimQuotaExceeded` and `ErrInvalidVoteLimit` removed; the wording of error texts; the error list checked against the Technical reference in both directions |
+| Needs | TSC's app sets no emission settings in genesis, states 18 decimals in its network test, drops its script's `emission-settings` check and pins the new vote figures, in TSC's repository (section 10) |
+| Done when | Each new or changed rule has a test that fails when the rule is undone. The tree vectors are unchanged. Every Go module builds, vets and passes its tests |
+
+As built (2026-12-17):
+
+- **Nothing about emission is stored.** The `EmissionSettings` message, the genesis field (4, reserved with its name), the collection (prefix 23, retired), `GetEmissionSettings`, the `EmissionSettings` query with its REST path and CLI command, `MaxBaseDecimals` in `types` and `ErrInvalidEmissionSettings` are gone. A genesis file that still carries `emission_settings` fails to parse.
+- **The limit rules interface** has four methods: `Allocation`, `RewardTypeLimits`, `ScheduledEmission` and `ScheduledEmissionThrough`. The keeper never asks the rules for decimals. Its start-up check of them, the failure a mismatch gave votes, tallies, finalization and claims, and the read of the settings in the vote, the limits reads, the schedule reads and the algorithm queries are removed. The keeper floors a reward-type limit's share to a whole base unit as before.
+- **The test helper** is `limits.CheckNetwork(network, written, rules, rewardDecimals, genesis)`. It reports rules whose `BaseDecimals` is not the decimals the network states, with or without a genesis. This repository's app test states 18.
+- **`limits.Rules`** keeps `BaseDecimals`, which its arithmetic needs, and a plain `Decimals()` method. `limits.Versioned` has no `Decimals()`; its `Validate` compares the decimals of the entries that state them.
+- **Errors removed:** 1120 `ErrInvalidEmissionSettings`, 1140 `ErrInvalidVoteLimit`, 1176 `ErrFeeExemptClaimForOthers`, 1177 `ErrClaimQuotaExceeded`. No code returned the last three. The codes are retired.
+- **Error texts.** Seven texts say "proof hashes" or "proof hash" where they said "aunts" or "aunt". Six name no decision or question number any more. `ErrApprovedRootMismatch` reads "the distribution's roots don't match its approved root". `TestErrorTexts` checks the registered texts and `ERRORS.md`; `TestNoFaultsInErrorTexts` reads the module's source and checks every string given to an error or a panic. It does not see a text built elsewhere and passed in a variable.
+- **The error list.** The Technical reference's section 11 lists 92 errors and the code registers the same 92. Each is returned by code outside tests.
+- **This repository's app** uses the module's own default genesis. `app.DistroGenesis()` and the basic-manager wrapper that existed to set the decimals are removed.
+- **Gas.** A vote measures 254,183 gas and 6,222 bytes (255,192 before: it no longer reads the emission settings). Published: 318,000 gas and 7,808 bytes. A zero-fee transaction with one vote may declare 398,000 gas. Authorizing and revoking a voting agent are unchanged.
+
+Chosen during the build, beyond section 4.10's list:
+
+- **A bound on the rules' decimals.** The stored value was at most 36 and the rules had to equal it, so rules with absurd decimals were refused before their arithmetic ran. `limits.MaxBaseDecimals` is 36: `Rules.Validate` refuses more, and so does `TruncP`, the one place that raises 10 to a power of the decimals, before it computes the power. On a running chain such rules give `ErrLimitUnavailable`.
+- **Genesis import refuses limit rules that fail on a type's first date with `ErrInvalidLimitRule`,** as the Technical reference's section 11 says of that error. It was `ErrInvalidTypeConfig`; the decimals check was the only genesis path that gave `ErrInvalidLimitRule`, and it is gone. A restart still only logs.
+- **The check that the app gave the keeper limit rules stays** (`checkRulesGiven`). With no algorithms and no rules, only the `Totals` query with `supply.check` on reaches it, and it gives a limit failure that names the missing rules.
+
+Checked on 2026-12-17 by undoing each rule and running the tests. The build's own checks: the decimals comparison in `CheckNetwork`; a retired code registered again; the old `ErrApprovedRootMismatch` text; a text with "aunt" and one with a decision number; the bound in `Rules.Validate` and in `TruncP`; the rules-given guard, which no test covered until `TestTotalsWithNoLimitRules` was added. Ten more by the reviewer, all caught: the genesis refusal's error, the decimals comparison, the two bounds, the rules-given guard, the two kinds of text, the `ErrApprovedRootMismatch` text, a retired error registered again, and the vote's pinned gas.
+
+Review (2026-12-17) read the limits reads, the start-up checks, the test helper, the limits package's changes, the genesis, key, error and proto changes, the app's wiring and the README. Three things were sent back and fixed: the genesis refusal's error, the bound on the decimals, and the missing test. Build, vet and tests pass in each Go module of this repository, `go mod tidy` changes nothing, and `x/distro`'s tests pass with the race detector.
+
+Known limits, accepted for now:
+
+- **Nothing on chain checks the limit rules' decimals.** Rules written for other decimals than the reward coin's give allocations off by a power of ten, and only the network's own test catches them.
+- **There is no migration,** as in stage 14. A chain that ran an earlier build keeps an unread entry under prefix 23.
+- **`scripts/testnet.sh` was not run end to end,** and `golangci-lint` was not run, as in the stages before.
+- **Not run on more than one node.**
+
+### Stage 16 — Fixes from the code audit of 2026-12-17
+
+Section 4.11 lists the findings and what each fix was allowed to change.
+
+| | |
+|---|---|
+| Scope | The audit's findings F1 to F5, F7 to F10 and F12 to F16, and the ceiling on the limit rules' decimals lowered from 36 to 18 (D-196) |
+| Needs | Nothing from another module. TSC's repository removes its own audit findings separately (section 10) |
+| Done when | No state, event, error or pinned gas figure moves, apart from the changes section 4.11 names. Each changed rule has a test that fails when the rule is undone. Every Go module builds, vets and passes its tests |
+
+As built (2026-12-17), in two parts: the fixes that change what the code does, then the tidying.
+
+- **F1.** `limits.Versioned.Validate` compares every entry that is not a `limits.Rules` with the `limits.Rules` entry, whatever their order.
+- **F2.** A date already flagged as blocked, and still failing, stops after its own checks. Nothing is written or emitted for it, as before.
+- **F3.** `MsgSupportChallenge` no longer reads the params. The block's weights no longer carry them.
+- **F4.** A paying claim and the `Totals` query ask the rules for the schedule's total through yesterday once.
+- **F5.** The block step reads each type state once and reads the params and builds the tally's weights only when a date needs them. An idle block with one date per type reads 6 keys where it read 9. The audit's third point, not reading one date past the newest, was not done: a genesis can carry dates later than the block time, so the bound is not safe.
+- **F7.** `NewKeeper` refuses a claim check reason longer than 128 bytes, with `ErrInvalidTypeConfig`.
+- **F14.** A claim item's recipient is decoded once (`types.ParseAddress`) and its attribute words are worked out once. The error texts are the same.
+- **The ceiling on the rules' decimals** (`limits.MaxBaseDecimals`) is 18.
+- **F9.** One copy each of: approved-or-later, the earliest first date, the join of the summary and rewards roots, the threshold comparison, the distribution lookup in the vote and the query, the challenge-period-extended event, the schedule window a claim and `Totals` share, "type defined, then the signer holds the action", the three attributes most distribution events start with, the range checks of params and config, and the last date a type gets a distribution for. The config's range table uses the named constants; each pair was equal.
+- **F10.** `CheckChallenges` checks only what genesis validation cannot see: keys, the index and the bonds held. The four rules it repeated are still reported by `CheckInvariants`, through genesis validation, which stops at the first. `CheckVotingRecords` is renamed `CheckExportedGenesis`.
+- **F12.** Removed, none of them read by any chain: `types.AttributeIndex`, `TypeDefinitions.NetworkActions`, `TypeDefinitions.NextEffectiveDay`, `LicenseWeights.Has`, `types.RouterKey`, `types.QuerierRoute`, `types.HashBytes` (use `merkle.WordSize`), the `ClaimLeaf.AttributeWords` field, the codec fields of the keeper and the module, three test-fixture helpers, the package `x/distro/testutil/sample` (use `access/testutil/sample`), and a branch of the claim handler that could not be reached. `NewKeeper` and `NewAppModule` keep their parameters.
+- **F13.** Comments, CLI help and README lines corrected. The `extend-challenge-period` help no longer offers STALE, and the held-wallet help says what a hold does now.
+- **F15.** The standard library's bit count, varint reader (with the nine-byte limit kept) and sorted map keys replace hand-written ones.
+- **F16.** One fixture method, `ImportFresh`, replaces twelve copies of "a fresh keeper like this one, importing this genesis". Three import helpers now carry the source chain's config and chain ID, where they silently used the defaults. No test failed under the new set-up. One duplicated test is removed.
+
+Left as they were, because the copies differ:
+
+- **`checkMinter` and `checkSlashDestination`** give different texts, and the second checks more.
+- **"The last step on or before a day"** is written three ways that answer differently on unsorted input, and one of them is a public type an app can call without validating.
+
+Gas and reads, before and after: a vote 254,183 gas and 6,222 bytes; authorizing an agent 65,018 and 161; revoking 11,682 and 158; a claim's store gas 23,910 for one item, 74,279 for fifty grouped and 1,270,215 for fifty one per message. `ERRORS.md` and the tree vectors are unchanged.
+
+Checked on 2026-12-17 by undoing each rule and running the tests, by the reviewer, all caught: the flagged date that passes again must still finalize; the early stop for a flagged date; the comparison of entries of another kind; the schedule asked once; the 128-byte bound; the ceiling of 18; a citation of a decision later than D-196; the canonical-form check in `ParseAddress`; the params read only when needed; the vote's pinned gas. After the tidying, twelve more: approved-or-later without CLOSED; the last date a type gets a distribution for; a threshold met exactly; an unknown type at a reset and at a vote; the varint's nine-byte limit; the order of the challenge-period-extended event's attributes; the join of the roots at a claim; the prune queue at import; a support under its own key; the range of an amount; the vote's pinned gas. Ten were caught. Nothing tested the nine-byte limit or the attribute order, before or after this stage, so `TestUvarintNineByteLimit`, `TestValidateCIDTenByteVersion` and `TestChallengePeriodExtendedEventAttributeOrder` were added, and both are caught now.
+
+Review (2026-12-17) read the block step, the limits reads, the claim path, the invariants, the range checks and every other changed line outside tests. Two tests were asked for and added, as above; nothing else was sent back. Build, vet and tests pass in each Go module of this repository, `go mod tidy` changes nothing, and `x/distro`'s tests pass with the race detector.
+
+Known limits, accepted for now:
+
+- **Three decisions in the design are not built:** D-197, D-198 and the new wording of D-170 (section 4.11). The audit's points about reward-type limits wait for them.
+- **F6 and F11 are left as they are,** by the owner's word (section 4.11).
+- **There is no migration,** as in stages 14 and 15.
+- **`scripts/testnet.sh` was not run end to end,** and `golangci-lint` was not run, as in the stages before.
+- **Not run on more than one node.**
+
 ## 7. Changes needed in other modules
 
 "Stage" is the first distro stage that cannot finish without the item.
@@ -1610,7 +1851,7 @@ The design's scenarios become integration tests, named as the Scenarios document
 | 3 | Q-29, Q-45: where fee exemption lives, and its timing | **Answered** by D-128 to D-133: a shared package with limits in code, on `main`, shipping with this module |
 | 4 | Q-2: keeping the tally within one block | Build as designed, with weights read once per block and shared between types (P-19, answered) |
 | 4 | Q-3: license-weight changes for dates already voting | They apply at the next tally. One stored total leaves no other choice. |
-| 4 | Q-6: how the License Module keeps the capped total | Option 2, as built (section 3). The question recommends it. |
+| 4 | Q-6: how the License Module keeps the capped total | Option 2, as built (section 3). The question recommends it. **Superseded 2026-12-16 (stage 13):** the design made the license weights and the cap coded Distro configuration (D-176, D-178), and `x/license` keeps no vote settings, no holder weights and no capped total. |
 | 4 | Q-12, Q-20: what a tally records; storing the trusted set's size | Record eligible totals, the groups and thresholds in force, and the trusted set's size, as built. The audit hash Q-12 recommends is not built until it is answered. |
 | 4 | Q-13: the tally interval | 60 minutes, range 1 minute to 24 hours, which is the question's recommendation. The Technical reference has 10 minutes as the minimum; this plan keeps 1 for local testing (section 3). |
 | 4 | Q-16: a root that has lost every vote | Rewrite the current round's set at each tally; keep earlier rounds |
@@ -1624,9 +1865,9 @@ The design's scenarios become integration tests, named as the Scenarios document
 | 5 | Q-46: what to keep after a reset | **Answered by D-169:** every round's votes and vote counters until the date is finalized; its tallies, voted roots and round record for good. Built in stage 10 |
 | 5 | Q-47: a governance message that sets only the owner | Built (`MsgSetOwner`) |
 | 6 | Q-33, Q-10: zero-fee self-claims, and recipients with no account | Claims pay a fee in the first release |
-| 6 | Q-34, Q-37: claim rules and license holds | The fixed set of two rules; license holds in `x/license` (section 3) |
+| 6 | Q-34, Q-37: claim rules and license holds | The fixed set of two rules; license holds in `x/license` (section 3) **Superseded 2026-12-16 (stage 13):** reward types have no claim rules; a network passes its own claim check (D-181), and `x/license` keeps no holds. |
 | 6 | Q-5, Q-35: fraudulent licenses in past rewards; replacing a held wallet | Not built; wallet holds are the tool |
-| 7 | Q-17: which errors | Audit against the Technical reference's catalogue |
+| 7 | Q-17: which errors | Audit against the Technical reference's catalogue **Answered 2026-12-17:** the Technical reference's catalogue, audited in stage 14; the list ships as `x/distro/ERRORS.md`. |
 | Release | Q-53: should `feeexempt` check zero-fee transactions when a block is proposed | Not built until answered (section 7.2, part F2). The requirement behind it is real: today a few zero-fee messages can fail in a block without being counted. |
 
 ### This plan's own questions
@@ -1634,11 +1875,11 @@ The design's scenarios become integration tests, named as the Scenarios document
 | # | Question | Lean |
 |---|---|---|
 | P-1 | Does the Distributor App SDK team adopt the sort rule for reward-type totals (section 5.5)? | **Closed 2026-12-08.** The Tree Format now states the rule, byte order of the ID strings, and stage 8 part 1 follows it. The vectors in `x/distro/merkle/testdata` were regenerated for the new summary leaf and the new order, so any shared before are void. They still carry the two address encodings of P-27. |
-| P-2 | With limits in code, what stays in the stored emission settings? `base_decimals` waits on Q-21, and `supply_cap` and `emitted_before` on Q-7. The 2026-12-07 design leaves both open and keeps no running total of what was minted. | Keep the three values, set at genesis or by an upgrade only, as built. **2026-12-14:** the design now checks what is minted against the schedule (D-164 to D-166) and has no fixed cap; the owner's word is to keep `supply_cap` and `emitted_before` as well |
+| P-2 | With limits in code, what stays in the stored emission settings? `base_decimals` waits on Q-21, and `supply_cap` and `emitted_before` on Q-7. The 2026-12-07 design leaves both open and keeps no running total of what was minted. | Keep the three values, set at genesis or by an upgrade only, as built. **2026-12-14:** the design now checks what is minted against the schedule (D-164 to D-166) and has no fixed cap; the owner's word is to keep `supply_cap` and `emitted_before` as well **Superseded 2026-12-17 (stage 14):** the design's `supply.max_supply` (D-189) replaces the stored `supply_cap` and `emitted_before`, which are removed; `base_decimals` stays. |
 | P-3 | Should a distribution store its reward-type limit amounts beside its allocation? | **Closed 2026-12-08.** D-148 stores neither. Stage 8 part 2 removed both, and the amounts are worked out each time the limits are read. |
 | P-4 | The Technical reference says stake converts to tokens "by truncating per delegation", and the Plan says the rounding "follows governance". Governance does not truncate: it keeps exact decimals through the tally. | Follow the Technical reference, so stored stake totals are whole numbers, as built. Raise the mismatch with the design's authors. |
-| P-5 | Rebuilding the capped total walks every holder in one block with no gas limit. Is that acceptable at 10,000 to 50,000 holders? | **Measured 2026-12-04** (section 7.1): about 30 ms at 10,000 holders and 200 ms at 50,000, in memory. Lean: acceptable, since it runs only on a governance change. |
-| P-6 | What does distro do on a chain where `x/license` has no vote weights set? | The license group has no eligible weight and blocks approval like any empty group (D-7). The network's genesis or deploying upgrade must set the weights before it enables the group. |
+| P-5 | Rebuilding the capped total walks every holder in one block with no gas limit. Is that acceptable at 10,000 to 50,000 holders? | **Measured 2026-12-04** (section 7.1): about 30 ms at 10,000 holders and 200 ms at 50,000, in memory. Lean: acceptable, since it runs only on a governance change. **Superseded 2026-12-16 (stage 13):** no longer applies: `x/license` keeps no capped total (D-176, D-178). |
+| P-6 | What does distro do on a chain where `x/license` has no vote weights set? | The license group has no eligible weight and blocks approval like any empty group (D-7). The network's genesis or deploying upgrade must set the weights before it enables the group. **Superseded 2026-12-16 (stage 13):** the weights are coded Distro configuration (D-176); a weight naming a license type the License Module does not have counts 0 and is logged at start-up. |
 | P-7 | Do the memo rule and the one-vote rule apply to messages nested in authz or group executions? | Yes for the memo rule. A nested vote is never zero-fee, because the gate looks only at top-level messages, so the one-vote rule only needs the top level. |
 | P-8 | The Technical reference takes a date as `YYYY-MM-DD` in messages, queries and events, and stores a day number. A query's response returns the stored record, so it shows the day number. | Follow the Technical reference. Settle in the proto review of stage 4a part 1. |
 | P-9 | Cut an alpha tag for the Distributor App to vote against a testnet? | After stage 4a, not before: 4a changes the vote's summary leaf and most message shapes |
@@ -1648,14 +1889,14 @@ The design's scenarios become integration tests, named as the Scenarios document
 | P-13 | `EventFinalizationBlocked` is emitted "once", which needs a stored marker. | Add a flag to the distribution in stage 5 |
 | P-14 | A leaf whose recipient the bank module refuses can never be paid, so its distribution never closes. | Accept and document |
 | P-15 | Does "one vote per transaction" also bind a transaction that pays a fee? | **Answered 2026-12-04: no.** The limit applies to zero-fee transactions only, through the list entry's `MaxPerTx`. A paid transaction may carry several votes. Each of them is counted against the agent's allowance (D-142). |
-| P-16 | Are the license vote weights and cap changed through the License Module's existing settings message, which also carries the owner, or through a message of their own? | A message of their own, as built |
-| P-17 | License holds (Q-37): does the issuer choose a hold when issuing, or is every license of a type held? Does a hold end only when released, or expire? Who can release one? | **Answered 2026-12-07.** The issuer chooses at issue. A hold ends only when released. Releasing is an action the module's owner grants, like issuing and revoking. A working decision until the design answers Q-37. |
+| P-16 | Are the license vote weights and cap changed through the License Module's existing settings message, which also carries the owner, or through a message of their own? | A message of their own, as built **Superseded 2026-12-16 (stage 13):** the message is removed; the weights and the cap change only by a software upgrade (D-176, D-178). |
+| P-17 | License holds (Q-37): does the issuer choose a hold when issuing, or is every license of a type held? Does a hold end only when released, or expire? Who can release one? | **Answered 2026-12-07.** The issuer chooses at issue. A hold ends only when released. Releasing is an action the module's owner grants, like issuing and revoking. A working decision until the design answers Q-37. **Superseded 2026-12-16 (stage 13):** `x/license` keeps no license holds; a network holds rewards with its own claim check (D-181). |
 | P-18 | The memo check looks inside governance proposals as well as authz and group executions, so a proposal carrying a Distro message cannot have a transaction memo. Wanted? | Keep it. A proposal has its own metadata field, and one rule for every wrapper is simpler than an exception. |
 | P-19 | Build the tally as designed, or spread it across blocks? | **Answered 2026-12-04: build as designed,** reading each voter's weights once per block and sharing them between types. The client chain's block time is 15 seconds, so a tally of one to two seconds is acceptable. |
 | P-20 | Does a vote still count at a tally after its agent's grant was revoked or its node deactivated? | **Answered 2026-12-04: no.** Validity is checked at the time of the tally, like everything else the tally reads. **Kept on 2026-12-07** although the rewritten Technical reference proposes that votes already cast stand after a revoke. No decision record covers it. To raise with the design's authors. Section 4.2 gives the rule on the new grant record. As built in stage 4a part 3, with one limit: a revoke and a new authorise in the vote's own block bring the vote back. |
 | P-21 | The two `feeexempt` additions stage 4a needs (section 7.2, part F1) change a package that is on `main`. Where are they built? | **Answered 2026-12-07:** on their own branch from `main`, as fee exemption was. This branch is rebased onto `main` again once they are merged there. |
 | P-22 | Does `nodelabsd` make authorise and revoke fee-exempt (D-143 leaves it to each network)? | **Answered 2026-12-07: no.** They are paid messages on `nodelabsd`. The module still publishes the optional list, as the design requires, and it is tested against a gate built in the tests. |
-| P-23 | A license type's vote weight is a whole number in `x/license`. The design makes it a decimal. | Keep whole numbers. Distro reads a holder's capped weight and the total, and never a weight itself. Raise it with Q-6. |
+| P-23 | A license type's vote weight is a whole number in `x/license`. The design makes it a decimal. | Keep whole numbers. Distro reads a holder's capped weight and the total, and never a weight itself. Raise it with Q-6. **Superseded 2026-12-16 (stage 13):** the weights are decimals in Distro's coded configuration (D-176). |
 | P-24 | Stage 4's tally record carries four figures the design's does not: votes counted, votes skipped, whether the groups were valid, and how many roots were seen. | Keep them. The skipped count is what shows the validity rule (P-20) at work. |
 | P-25 | The design's ranges slow a local test chain: a challenge period of at least 24 hours, and a tally interval of at least 10 minutes. | **Answered 2026-12-07: both minimums stay as built** (section 3), 0 for the challenge period and 1 minute for the tally interval. A network's testnet and mainnet set longer values. The voting period's minimum of 1 hour is unchanged. |
 | P-26 | A type whose first date is before the upgrade needs a seeded snapshot for every date up to the day before the upgrade block (stage 4a part 2). The heights for the days after the release is built are not known when the handler is written. Who supplies them? | The handler reads them from a source available in the upgrade block, or the network avoids the case by giving each type a first date after the upgrade, as the switch-over in section 10 does. Raise with the design's authors: the Technical reference does not say. |

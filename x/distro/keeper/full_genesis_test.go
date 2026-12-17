@@ -9,8 +9,8 @@ import (
 	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -38,7 +38,7 @@ type populated struct {
 //   - staking dates VOTING (no one votes on them) and staking paused;
 //   - votes, voted roots, root tallies, tally records and vote counters of
 //     every network date voted; voting agents and their change counters;
-//     two trusted members; algorithm version 2 registered for a later date; snapshots
+//     two trusted members; snapshots
 //     for every date.
 func populatedChain(t *testing.T) *populated {
 	t.Helper()
@@ -48,6 +48,7 @@ func populatedChain(t *testing.T) *populated {
 	lc.rootSuffix = "/fixed"
 	lc.setConfig(func(c *types.Config) {
 		c.Performance.MaxPrunePerBlock = 1
+		c.Performance.PruneClaimChunks = true
 		c.Limits.MaxClaimsPerMsg = 300
 	})
 	defs := lc.Keeper.TypeDefinitions()
@@ -96,8 +97,7 @@ func populatedChain(t *testing.T) *populated {
 	_, err = lc.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: lc.owner, ChallengeId: p.challenges["closed"], Reason: "duplicate"})
 	require.NoError(t, err)
 
-	// Staking paused from Nov 20; two trusted members; version 2 from
-	// Dec 1.
+	// Staking paused from Nov 20; two trusted members.
 	require.NoError(t, lc.Keeper.Grants.GrantTo(lc.Ctx, lc.owner, []accesstypes.ActionScopes{
 		{Action: types.ActionDistributionPause, Scopes: []string{"staking"}}}))
 	_, err = lc.ms.PauseDistributions(ctx, &types.MsgPauseDistributions{Signer: lc.owner, DistributionType: "staking",
@@ -105,9 +105,6 @@ func populatedChain(t *testing.T) *populated {
 	require.NoError(t, err)
 	_, err = lc.ms.AddTrustedMembers(ctx, &types.MsgAddTrustedMembers{Signer: lc.Authority,
 		Members: []string{sample.AccAddress(), sample.AccAddress()}})
-	require.NoError(t, err)
-	_, err = lc.ms.RegisterAlgorithmVersion(ctx, &types.MsgRegisterAlgorithmVersion{Authority: lc.Authority, Version: 2,
-		EffectiveDay: "2026-12-01"})
 	require.NoError(t, err)
 
 	lc.run(t, at(t, "2026-11-19T11:00:02Z"), at(t, "2026-11-23T01:00:00Z"), time.Hour, nil)
@@ -200,7 +197,6 @@ func TestGenesisRoundTripFullyPopulated(t *testing.T) {
 	require.NotEmpty(t, exported.AgentChangeCounters)
 	require.NotEmpty(t, exported.ChallengeSupports)
 	require.Len(t, exported.TrustedMembers, 2)
-	require.Len(t, exported.AlgorithmVersions, 2)
 	require.Len(t, exported.WalletHolds, 1)
 	require.Equal(t, uint64(len(p.challenges)), exported.ChallengeSeq)
 	require.NotEmpty(t, exported.Grants)

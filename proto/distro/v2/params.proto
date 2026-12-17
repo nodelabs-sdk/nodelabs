@@ -120,28 +120,3 @@ message VotingAgentParams {
   // (D-20). 1 to 1,000.
   uint32 max_votes_per_round = 3;
 }
-
-// EmissionSettings are the module-wide emission values a network sets at
-// genesis or in the upgrade that adds the module. No message changes them:
-// a limit must not change by a vote (D-61). How base precision is set is
-// Q-21, and what a switch-over needs is Q-7.
-message EmissionSettings {
-  // base_decimals is the number of decimals of the reward denom's base unit,
-  // from 0 to 36. No algorithm version's precision may exceed it.
-  uint32 base_decimals = 1;
-  // supply_cap, when set, bounds emitted_before + minted_total across every
-  // type, in base units. Unset means no cap.
-  string supply_cap = 2 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = true
-  ];
-  // emitted_before is what was emitted outside this module, for example by a
-  // mechanism it replaced, in base units.
-  string emitted_before = 3 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
-}

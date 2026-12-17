@@ -27,12 +27,7 @@ const (
 	// limits.max_implementation_id_bytes's range. The configured limit is
 	// checked by MsgVote.CheckLimits.
 	MaxImplementationIDBytes = 64
-	// HashBytes is the length of a root, a subtree root and an aunt.
-	HashBytes = 32
 )
-
-// maxUint256 is 2^256 - 1, the largest amount a leaf field can hold.
-var maxUint256 = new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
 
 // implementationIDPattern is an implementation id's characters: lowercase
 // letters, digits, '.', '_' and '-', at least one and at most
@@ -65,9 +60,11 @@ func ValidateStoredImplementation(i Implementation) error {
 	return ValidateImplementation(&i)
 }
 
-// validUint256 reports whether a is set and from 0 to 2^256 - 1.
+// validUint256 reports whether a is set and from 0 to 2^256 - 1, the
+// amounts a leaf field holds (merkle.Uint256Word).
 func validUint256(a math.Int) bool {
-	return !a.IsNil() && !a.IsNegative() && a.BigInt().Cmp(maxUint256) <= 0
+	_, err := merkle.Uint256Word(a.BigInt())
+	return err == nil
 }
 
 // ValidateDistributionSummary checks a distribution summary on its own, as a
@@ -82,7 +79,7 @@ func validUint256(a math.Int) bool {
 // is ErrInvalidSummaryProof: the summary subtree holds at least the
 // distribution summary. Whether the denomination is the chain's is the
 // handler's check (ErrRewardDenomMismatch), and so is whether the algorithm
-// version is the one active for the date (ErrWrongAlgorithmVersion), and
+// is the one the code gives the date (ErrWrongAlgorithm), and
 // whether the tree format version is the date's under the running code
 // (ErrWrongFormatVersion) and supported (ErrUnsupportedFormatVersion).
 // Whether the totals add up, and whether each reward type is one of the
@@ -147,11 +144,11 @@ func (m *MsgVote) Validate() error {
 	if _, err := DayFromDate(m.Day); err != nil {
 		return err
 	}
-	if len(m.Root) != HashBytes {
-		return ErrInvalidVote.Wrapf("root is %d bytes, not %d", len(m.Root), HashBytes)
+	if len(m.Root) != merkle.WordSize {
+		return ErrInvalidVote.Wrapf("root is %d bytes, not %d", len(m.Root), merkle.WordSize)
 	}
-	if len(m.RewardsRoot) != HashBytes {
-		return ErrInvalidVote.Wrapf("rewards_root is %d bytes, not %d", len(m.RewardsRoot), HashBytes)
+	if len(m.RewardsRoot) != merkle.WordSize {
+		return ErrInvalidVote.Wrapf("rewards_root is %d bytes, not %d", len(m.RewardsRoot), merkle.WordSize)
 	}
 	if err := ValidateDistributionSummary(m.Summary); err != nil {
 		return err
@@ -160,11 +157,11 @@ func (m *MsgVote) Validate() error {
 	// count here bounds the message before any state is read: a uint32
 	// summary_leaf_count needs at most MaxSummaryProofAunts aunts.
 	if want := merkle.AuntCount(0, uint64(m.Summary.SummaryLeafCount)); len(m.SummaryProof) != want {
-		return ErrInvalidSummaryProof.Wrapf("%d aunts given, a summary subtree of %d leaves needs %d", len(m.SummaryProof), m.Summary.SummaryLeafCount, want)
+		return ErrInvalidSummaryProof.Wrapf("%d proof hashes given, a summary subtree of %d leaves needs %d", len(m.SummaryProof), m.Summary.SummaryLeafCount, want)
 	}
 	for i, a := range m.SummaryProof {
-		if len(a) != HashBytes {
-			return ErrInvalidSummaryProof.Wrapf("aunt %d is %d bytes, not %d", i, len(a), HashBytes)
+		if len(a) != merkle.WordSize {
+			return ErrInvalidSummaryProof.Wrapf("proof hash %d is %d bytes, not %d", i, len(a), merkle.WordSize)
 		}
 	}
 	return ValidateImplementation(m.Implementation)
@@ -191,7 +188,7 @@ func (m *MsgVote) CheckLimits(l LimitsConfig) error {
 		return ErrInvalidVote.Wrapf("reward_count %d is more than %d, the largest tree whose proofs are checked", c, uint64(merkle.MaxProofLeaves))
 	}
 	if need := merkle.MaxAuntCount(c); need > int(l.MaxProofDepth) {
-		return ErrInvalidVote.Wrapf("reward_count %d: a leaf of a tree that size needs up to %d aunts, more than limits.max_proof_depth %d",
+		return ErrInvalidVote.Wrapf("reward_count %d: a leaf of a tree that size needs up to %d proof hashes, more than limits.max_proof_depth %d",
 			c, need, l.MaxProofDepth)
 	}
 	return nil
@@ -230,7 +227,7 @@ func (m *MsgVote) SummaryLeaf(chainID string, day uint32) (merkle.SummaryLeaf, e
 		ChainIDHash:          ChainIDHash(chainID),
 		DistributionTypeID:   merkle.TypeIDWord(m.DistributionType),
 		Day:                  uint64(day),
-		AlgorithmVersion:     uint64(m.Summary.AlgorithmVersion),
+		Algorithm:            uint64(m.Summary.Algorithm),
 		SnapshotHeight:       uint64(m.Summary.SnapshotHeight),
 		RewardDenom:          denom,
 		RewardCount:          m.Summary.RewardCount,
@@ -267,24 +264,12 @@ func ImplementationVersion(i Implementation) string {
 	return fmt.Sprintf("%d.%d.%d", i.Major, i.Minor, i.Patch)
 }
 
-// VersionActivated reports whether algorithm version v applies from day or
-// earlier: its effective day is on or before day.
-func VersionActivated(v AlgorithmVersion, day uint32) bool { return v.EffectiveDay <= day }
-
-// VersionActiveFor reports whether algorithm version v is the one active for
-// day, given the next version after it (nil when there is none): v has
-// activated by day and the next has not. It is the one rule for the vote
-// handler and for genesis validation.
-func VersionActiveFor(v AlgorithmVersion, next *AlgorithmVersion, day uint32) bool {
-	return VersionActivated(v, day) && (next == nil || next.EffectiveDay > day)
-}
-
 // CheckSummaryAmounts checks a summary's amounts against its distribution
 // type, the one rule for the vote handler and for genesis validation: the
 // reward-type totals add up to the total (ErrSummaryTotalsMismatch), and
 // every reward type is one the distribution type can use, as usable says
-// (ErrUnknownRewardType): for a vote, one the summary's algorithm version
-// lists for the type in the running code (FB-6); in genesis, one whose id
+// (ErrUnknownRewardType): for a vote, one the summary's algorithm lists
+// for the type in the running code (FB-6); in genesis, one whose id
 // starts with the type's. The limits are a separate check
 // (CheckWithinLimits), against what the network's code gives now.
 func CheckSummaryAmounts(distributionType string, total math.Int, totals []RewardTypeAmount,

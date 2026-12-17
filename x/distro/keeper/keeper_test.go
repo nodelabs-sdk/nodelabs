@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	modulev2 "github.com/nodelabs-sdk/nodelabs/api/distro/module/v2"
 	distrov2 "github.com/nodelabs-sdk/nodelabs/api/distro/v2"
@@ -29,7 +31,6 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -46,16 +47,13 @@ func distType(id string) keepertest.Type {
 }
 
 // withTypes rebuilds the fixture's keeper with the given types defined in
-// code, sets the state record each has in genesis and, when genesis has
-// none, an algorithm version covering their start days.
+// code, by the algorithms the fixture works out from them, and sets the
+// state record each has in genesis.
 func withTypes(f *keepertest.Fixture, gs *types.GenesisState, ts ...keepertest.Type) {
 	f.SetTypes(ts...)
 	gs.TypeStates = nil
 	for _, t := range ts {
 		gs.TypeStates = append(gs.TypeStates, types.DistributionTypeState{DistributionType: t.Id, StartDay: t.StartDay, LastFinalizedDay: t.StartDay - 1, VotesPrunedDay: t.StartDay - 1})
-	}
-	if len(gs.AlgorithmVersions) == 0 {
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000}}
 	}
 }
 
@@ -258,21 +256,36 @@ func TestGovernanceTakeover(t *testing.T) {
 	require.NotEqual(t, gov, cur.Owner)
 }
 
-// The emission settings are set at genesis only: no message changes them,
-// and the query returns what genesis set.
-func TestEmissionSettingsGenesisOnly(t *testing.T) {
+// Nothing about emission is stored (D-170, D-189): no message or query
+// names emission settings, and a genesis that still carries the retired
+// field emission_settings (genesis field 4) is refused when it is parsed,
+// since the JSON codec refuses an unknown field. The default genesis, and
+// one that drops the field, parse and import.
+func TestNoEmissionSettings(t *testing.T) {
 	for _, m := range distrov2.Msg_ServiceDesc.Methods {
 		require.NotContains(t, m.MethodName, "Emission")
 		require.NotContains(t, m.MethodName, "LimitRule")
 	}
+	for _, m := range distrov2.Query_ServiceDesc.Methods {
+		require.NotContains(t, m.MethodName, "Emission")
+	}
 	f := keepertest.NewFixture(t)
-	gs := types.DefaultGenesis()
-	capv := math.NewInt(1_000_000)
-	gs.EmissionSettings = types.EmissionSettings{BaseDecimals: 6, SupplyCap: &capv, EmittedBefore: math.NewInt(60)}
-	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
-	resp, err := keeper.NewQuerier(f.Keeper).EmissionSettings(f.Ctx, &types.QueryEmissionSettingsRequest{})
+	cdc := codec.NewProtoCodec(codectypes.NewInterfaceRegistry())
+	def := cdc.MustMarshalJSON(types.DefaultGenesis())
+	require.NotContains(t, string(def), "emission_settings")
+	var obj map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(def, &obj))
+	obj["emission_settings"] = json.RawMessage(`{"base_decimals":18}`)
+	old, err := json.Marshal(obj)
 	require.NoError(t, err)
-	require.Equal(t, gs.EmissionSettings, resp.EmissionSettings)
+
+	var gs types.GenesisState
+	require.ErrorContains(t, cdc.UnmarshalJSON(old, &gs), "emission_settings")
+	require.Error(t, distro.AppModuleBasic{}.ValidateGenesis(cdc, nil, old))
+
+	gs = types.GenesisState{}
+	require.NoError(t, cdc.UnmarshalJSON(def, &gs))
+	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, &gs))
 }
 
 func TestQueries(t *testing.T) {
@@ -343,7 +356,7 @@ func TestAuthorityDefault(t *testing.T) {
 	registry := codectypes.NewInterfaceRegistry()
 	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
 		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil),
-		keepertest.TestConfig(), nil, nil, nil, types.OneTreeFormat(1), nil, nil, nil, nil, nil, bondKeepers())
+		keepertest.TestConfig(), nil, nil, types.OneTreeFormat(1), nil, nil, nil, nil, nil, bondKeepers())
 	require.Equal(t, gov, defaulted.GetAuthority())
 }
 
@@ -363,8 +376,6 @@ func TestQueriesRejectNilRequest(t *testing.T) {
 	_, err = q.Params(f.Ctx, nil)
 	require.NoError(t, err)
 	_, err = q.Actions(f.Ctx, nil)
-	require.NoError(t, err)
-	_, err = q.EmissionSettings(f.Ctx, nil)
 	require.NoError(t, err)
 }
 
@@ -523,35 +534,19 @@ func TestDefaultGenesisIsValidAndInert(t *testing.T) {
 	require.Empty(t, exported.TypeStates)
 	require.Empty(t, exported.TrustedMembers)
 
-	// With a type defined in code, the default genesis has no algorithm
-	// version to cover it: a network sets one in its own default genesis.
+	// With a type defined in code, the default genesis imports: the
+	// algorithms that give the type its dates are in code, not in genesis.
 	g := keepertest.NewFixtureWithTypes(t, distType("network"))
-	err = g.Keeper.InitGenesis(g.Ctx, types.DefaultGenesis())
-	require.ErrorIs(t, err, types.ErrAlgorithmVersionNotFound)
+	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, types.DefaultGenesis()))
 }
 
 func TestGenesisValidation(t *testing.T) {
 	base := func() *types.GenesisState {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
-		gs.EmissionSettings.BaseDecimals = 18
 		return gs
 	}
 	require.NoError(t, base().Validate())
-
-	// base_decimals has a range; a version has no precision to compare with
-	// it (D-170).
-	gs := base()
-	gs.EmissionSettings.BaseDecimals = types.MaxBaseDecimals + 1
-	require.ErrorIs(t, gs.Validate(), types.ErrInvalidEmissionSettings)
-
-	version := types.AlgorithmVersion{Version: 1, EffectiveDay: 20500}
-	gs = base()
-	gs.AlgorithmVersions = []types.AlgorithmVersion{version}
-	require.NoError(t, gs.Validate())
-	gs.EmissionSettings.BaseDecimals = 0
-	require.NoError(t, gs.Validate(), "base_decimals left at its default")
-
 }
 
 // The node refuses to start unless the network's limit rules cover every
@@ -561,18 +556,18 @@ func TestGenesisLimitRulesCoverage(t *testing.T) {
 	gs := func() *types.GenesisState {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
-		gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: 20000}}
 		return gs
 	}
-	trust := types.RewardType{Id: "network.node.trust"}
+	trust := types.AlgorithmRewardType{Id: "network.node.trust"}
 	network := distType("network")
-	network.RewardTypes = []types.RewardType{trust}
+	network.RewardTypes = []types.AlgorithmRewardType{trust}
 
 	f := keepertest.NewFixtureWithTypes(t, network, distType("staking"))
 	f.Rules.Uncovered["staking"] = true
 	require.NoError(t, gs().ValidateWithTypes(f.Keeper.TypeDefinitions()), "validation has no rules to ask")
 	err := f.Keeper.InitGenesis(f.Ctx, gs())
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig, "staking is not covered")
+	requireRegistered(t, err, types.ErrInvalidLimitRule)
+	require.NotErrorIs(t, err, types.ErrInvalidTypeConfig, "staking is not covered")
 	require.ErrorContains(t, err, `the limit rules do not cover distribution type "staking"`)
 
 	limited := func(f *keepertest.Fixture, rewardType string) {
@@ -587,7 +582,7 @@ func TestGenesisLimitRulesCoverage(t *testing.T) {
 	f = keepertest.NewFixtureWithTypes(t, network, distType("staking"))
 	limited(f, "network.node.lite")
 	err = f.Keeper.InitGenesis(f.Ctx, gs())
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
 	require.ErrorContains(t, err, `names "network.node.lite", which is not a reward type of "network"`)
 
 	// With no rules at all, a keeper with types is never built.
@@ -673,20 +668,19 @@ func TestGenesisLifecycleErrorIsStable(t *testing.T) {
 func TestMessageAddressesUseOneError(t *testing.T) {
 	good := sample.AccAddress()
 	for name, msg := range map[string]interface{ ValidateBasic() error }{
-		"update params authority":    &types.MsgUpdateParams{Authority: "nope", Params: validParams()},
-		"set owner authority":        &types.MsgSetOwner{Authority: "nope", Owner: good},
-		"set owner owner":            &types.MsgSetOwner{Authority: good, Owner: "nope"},
-		"transfer owner":             &types.MsgTransferOwnership{Owner: "nope", NewOwner: good},
-		"transfer new owner":         &types.MsgTransferOwnership{Owner: good, NewOwner: "nope"},
-		"grant owner":                &types.MsgGrantAccess{Owner: "nope", Grantee: good},
-		"grant grantee":              &types.MsgGrantAccess{Owner: good, Grantee: "nope"},
-		"revoke owner":               &types.MsgRevokeAccess{Owner: "nope", Grantee: good},
-		"revoke grantee":             &types.MsgRevokeAccess{Owner: good, Grantee: "nope"},
-		"add trusted signer":         &types.MsgAddTrustedMembers{Signer: "nope", Members: []string{good}},
-		"add trusted member":         &types.MsgAddTrustedMembers{Signer: good, Members: []string{"nope"}},
-		"remove trusted signer":      &types.MsgRemoveTrustedMembers{Signer: "nope", Members: []string{good}},
-		"remove trusted member":      &types.MsgRemoveTrustedMembers{Signer: good, Members: []string{"nope"}},
-		"register version authority": &types.MsgRegisterAlgorithmVersion{Authority: "nope"},
+		"update params authority": &types.MsgUpdateParams{Authority: "nope", Params: validParams()},
+		"set owner authority":     &types.MsgSetOwner{Authority: "nope", Owner: good},
+		"set owner owner":         &types.MsgSetOwner{Authority: good, Owner: "nope"},
+		"transfer owner":          &types.MsgTransferOwnership{Owner: "nope", NewOwner: good},
+		"transfer new owner":      &types.MsgTransferOwnership{Owner: good, NewOwner: "nope"},
+		"grant owner":             &types.MsgGrantAccess{Owner: "nope", Grantee: good},
+		"grant grantee":           &types.MsgGrantAccess{Owner: good, Grantee: "nope"},
+		"revoke owner":            &types.MsgRevokeAccess{Owner: "nope", Grantee: good},
+		"revoke grantee":          &types.MsgRevokeAccess{Owner: good, Grantee: "nope"},
+		"add trusted signer":      &types.MsgAddTrustedMembers{Signer: "nope", Members: []string{good}},
+		"add trusted member":      &types.MsgAddTrustedMembers{Signer: good, Members: []string{"nope"}},
+		"remove trusted signer":   &types.MsgRemoveTrustedMembers{Signer: "nope", Members: []string{good}},
+		"remove trusted member":   &types.MsgRemoveTrustedMembers{Signer: good, Members: []string{"nope"}},
 	} {
 		requireRegistered(t, msg.ValidateBasic(), types.ErrInvalidAddress)
 		_ = name

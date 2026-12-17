@@ -16,10 +16,10 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/feeexempt"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -277,7 +277,7 @@ func TestVoteRecorded(t *testing.T) {
 	summary, err := vf.Keeper.VotedRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), first.Root))
 	require.NoError(t, err)
 	require.Equal(t, first.Summary, summary.Summary, "the summary is stored exactly as sent")
-	require.Equal(t, uint32(1), summary.Summary.AlgorithmVersion, "the vote's algorithm version is in its voted root")
+	require.Equal(t, uint32(1), summary.Summary.Algorithm, "the vote's algorithm is in its voted root")
 	require.Equal(t, first.RewardsRoot, summary.RewardsRoot)
 
 	votes := eventsOf(ctx, types.EventTypeVote)
@@ -286,7 +286,7 @@ func TestVoteRecorded(t *testing.T) {
 	require.Equal(t, "", attr(t, votes[0], types.AttributeKeyPreviousRoot))
 	require.Equal(t, "nodelabs.distributor", attr(t, votes[0], types.AttributeKeyImplementationID))
 	require.Equal(t, "1.2.3", attr(t, votes[0], types.AttributeKeyImplementationVersion))
-	require.Equal(t, "1", attr(t, votes[0], types.AttributeKeyAlgorithmVersion))
+	require.Equal(t, "1", attr(t, votes[0], types.AttributeKeyAlgorithm))
 	require.Empty(t, eventsOf(ctx, types.EventTypeSnapshotHeightMismatch))
 
 	// A changed vote replaces the first and names the root it replaced.
@@ -416,8 +416,8 @@ func TestVoteRules(t *testing.T) {
 		msg  *types.MsgVote
 		want error
 	}{
-		"inactive version":    {resealed(func(m *types.MsgVote) { m.Summary.AlgorithmVersion = 2 }), types.ErrWrongAlgorithmVersion},
-		"no version":          {resealed(func(m *types.MsgVote) { m.Summary.AlgorithmVersion = 0 }), types.ErrWrongAlgorithmVersion},
+		"undefined algorithm": {resealed(func(m *types.MsgVote) { m.Summary.Algorithm = 2 }), types.ErrUnsupportedAlgorithm},
+		"algorithm 0":         {resealed(func(m *types.MsgVote) { m.Summary.Algorithm = 0 }), types.ErrUnsupportedAlgorithm},
 		"leaf count changed":  {sealedThen(func(m *types.MsgVote) { m.Summary.SummaryLeafCount = 3 }), types.ErrRootMismatch},
 		"wrong denomination":  {resealed(func(m *types.MsgVote) { m.Summary.RewardDenom = "utsc" }), types.ErrRewardDenomMismatch},
 		"denom not resealed":  {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = "atoken2" }), types.ErrRewardDenomMismatch},

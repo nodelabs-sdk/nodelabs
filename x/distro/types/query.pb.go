@@ -654,89 +654,6 @@ func (m *QueryCanResponse) GetCan() bool {
 	return false
 }
 
-// QueryEmissionSettingsRequest is the request type for Query/EmissionSettings.
-type QueryEmissionSettingsRequest struct {
-}
-
-func (m *QueryEmissionSettingsRequest) Reset()         { *m = QueryEmissionSettingsRequest{} }
-func (m *QueryEmissionSettingsRequest) String() string { return proto.CompactTextString(m) }
-func (*QueryEmissionSettingsRequest) ProtoMessage()    {}
-func (*QueryEmissionSettingsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{12}
-}
-func (m *QueryEmissionSettingsRequest) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *QueryEmissionSettingsRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_QueryEmissionSettingsRequest.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *QueryEmissionSettingsRequest) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_QueryEmissionSettingsRequest.Merge(m, src)
-}
-func (m *QueryEmissionSettingsRequest) XXX_Size() int {
-	return m.Size()
-}
-func (m *QueryEmissionSettingsRequest) XXX_DiscardUnknown() {
-	xxx_messageInfo_QueryEmissionSettingsRequest.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_QueryEmissionSettingsRequest proto.InternalMessageInfo
-
-// QueryEmissionSettingsResponse is the response type for Query/EmissionSettings.
-type QueryEmissionSettingsResponse struct {
-	// emission_settings are the current emission settings.
-	EmissionSettings EmissionSettings `protobuf:"bytes,1,opt,name=emission_settings,json=emissionSettings,proto3" json:"emission_settings"`
-}
-
-func (m *QueryEmissionSettingsResponse) Reset()         { *m = QueryEmissionSettingsResponse{} }
-func (m *QueryEmissionSettingsResponse) String() string { return proto.CompactTextString(m) }
-func (*QueryEmissionSettingsResponse) ProtoMessage()    {}
-func (*QueryEmissionSettingsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{13}
-}
-func (m *QueryEmissionSettingsResponse) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *QueryEmissionSettingsResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_QueryEmissionSettingsResponse.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *QueryEmissionSettingsResponse) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_QueryEmissionSettingsResponse.Merge(m, src)
-}
-func (m *QueryEmissionSettingsResponse) XXX_Size() int {
-	return m.Size()
-}
-func (m *QueryEmissionSettingsResponse) XXX_DiscardUnknown() {
-	xxx_messageInfo_QueryEmissionSettingsResponse.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_QueryEmissionSettingsResponse proto.InternalMessageInfo
-
-func (m *QueryEmissionSettingsResponse) GetEmissionSettings() EmissionSettings {
-	if m != nil {
-		return m.EmissionSettings
-	}
-	return EmissionSettings{}
-}
-
 // QueryTotalsRequest is the request type for Query/Totals.
 type QueryTotalsRequest struct {
 }
@@ -745,7 +662,7 @@ func (m *QueryTotalsRequest) Reset()         { *m = QueryTotalsRequest{} }
 func (m *QueryTotalsRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryTotalsRequest) ProtoMessage()    {}
 func (*QueryTotalsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{14}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{12}
 }
 func (m *QueryTotalsRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -803,13 +720,16 @@ type QueryTotalsResponse struct {
 	// schedule_error is why the schedule cannot be read, empty when it can.
 	// A claim in this state fails with ErrLimitUnavailable (D-150).
 	ScheduleError string `protobuf:"bytes,9,opt,name=schedule_error,json=scheduleError,proto3" json:"schedule_error,omitempty"`
+	// max_supply is the coded supply.max_supply, which the reward coin's
+	// supply may not pass (D-189). Unset when it is 0, meaning no maximum.
+	MaxSupply *cosmossdk_io_math.Int `protobuf:"bytes,10,opt,name=max_supply,json=maxSupply,proto3,customtype=cosmossdk.io/math.Int" json:"max_supply,omitempty"`
 }
 
 func (m *QueryTotalsResponse) Reset()         { *m = QueryTotalsResponse{} }
 func (m *QueryTotalsResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryTotalsResponse) ProtoMessage()    {}
 func (*QueryTotalsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{15}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{13}
 }
 func (m *QueryTotalsResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -874,7 +794,7 @@ func (m *QueryConfigRequest) Reset()         { *m = QueryConfigRequest{} }
 func (m *QueryConfigRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryConfigRequest) ProtoMessage()    {}
 func (*QueryConfigRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{16}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{14}
 }
 func (m *QueryConfigRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -913,7 +833,7 @@ func (m *QueryConfigResponse) Reset()         { *m = QueryConfigResponse{} }
 func (m *QueryConfigResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryConfigResponse) ProtoMessage()    {}
 func (*QueryConfigResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{17}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{15}
 }
 func (m *QueryConfigResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -960,7 +880,7 @@ func (m *QueryTrustedMembersRequest) Reset()         { *m = QueryTrustedMembersR
 func (m *QueryTrustedMembersRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryTrustedMembersRequest) ProtoMessage()    {}
 func (*QueryTrustedMembersRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{18}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{16}
 }
 func (m *QueryTrustedMembersRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1010,7 +930,7 @@ func (m *QueryTrustedMembersResponse) Reset()         { *m = QueryTrustedMembers
 func (m *QueryTrustedMembersResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryTrustedMembersResponse) ProtoMessage()    {}
 func (*QueryTrustedMembersResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{19}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{17}
 }
 func (m *QueryTrustedMembersResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1053,10 +973,10 @@ func (m *QueryTrustedMembersResponse) GetPagination() *query.PageResponse {
 	return nil
 }
 
-// DistributionTypeEntry is a distribution type's definition from code with
-// its state.
+// DistributionTypeEntry is a distribution type, with its first and last
+// dates worked out from the algorithms in code, and its state.
 type DistributionTypeEntry struct {
-	// distribution_type is the definition from code.
+	// distribution_type is the type with its first and last dates.
 	DistributionType DistributionType `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type"`
 	// state is the type's state: the last finalized date and the pause. It is
 	// unset until the module has seen the type.
@@ -1067,7 +987,7 @@ func (m *DistributionTypeEntry) Reset()         { *m = DistributionTypeEntry{} }
 func (m *DistributionTypeEntry) String() string { return proto.CompactTextString(m) }
 func (*DistributionTypeEntry) ProtoMessage()    {}
 func (*DistributionTypeEntry) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{20}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{18}
 }
 func (m *DistributionTypeEntry) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1120,7 +1040,7 @@ func (m *QueryDistributionTypeRequest) Reset()         { *m = QueryDistributionT
 func (m *QueryDistributionTypeRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryDistributionTypeRequest) ProtoMessage()    {}
 func (*QueryDistributionTypeRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{21}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{19}
 }
 func (m *QueryDistributionTypeRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1166,7 +1086,7 @@ func (m *QueryDistributionTypeResponse) Reset()         { *m = QueryDistribution
 func (m *QueryDistributionTypeResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryDistributionTypeResponse) ProtoMessage()    {}
 func (*QueryDistributionTypeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{22}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{20}
 }
 func (m *QueryDistributionTypeResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1210,7 +1130,7 @@ func (m *QueryDistributionTypesRequest) Reset()         { *m = QueryDistribution
 func (m *QueryDistributionTypesRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryDistributionTypesRequest) ProtoMessage()    {}
 func (*QueryDistributionTypesRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{23}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{21}
 }
 func (m *QueryDistributionTypesRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1250,7 +1170,7 @@ func (m *QueryDistributionTypesResponse) Reset()         { *m = QueryDistributio
 func (m *QueryDistributionTypesResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryDistributionTypesResponse) ProtoMessage()    {}
 func (*QueryDistributionTypesResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{24}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{22}
 }
 func (m *QueryDistributionTypesResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1290,17 +1210,16 @@ func (m *QueryDistributionTypesResponse) GetEntries() []DistributionTypeEntry {
 type QueryRewardTypeRequest struct {
 	// id is the reward type.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// algorithm_version is the algorithm version whose definitions are read.
-	// Required: 0 is an invalid request. The version need not be registered
-	// on chain: the answer is from the running code.
-	AlgorithmVersion uint32 `protobuf:"varint,2,opt,name=algorithm_version,json=algorithmVersion,proto3" json:"algorithm_version,omitempty"`
+	// algorithm is the number of the algorithm whose definitions are read.
+	// Required: 0 is an invalid request. The answer is from the running code.
+	Algorithm uint32 `protobuf:"varint,2,opt,name=algorithm,proto3" json:"algorithm,omitempty"`
 }
 
 func (m *QueryRewardTypeRequest) Reset()         { *m = QueryRewardTypeRequest{} }
 func (m *QueryRewardTypeRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryRewardTypeRequest) ProtoMessage()    {}
 func (*QueryRewardTypeRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{25}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{23}
 }
 func (m *QueryRewardTypeRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1336,9 +1255,9 @@ func (m *QueryRewardTypeRequest) GetId() string {
 	return ""
 }
 
-func (m *QueryRewardTypeRequest) GetAlgorithmVersion() uint32 {
+func (m *QueryRewardTypeRequest) GetAlgorithm() uint32 {
 	if m != nil {
-		return m.AlgorithmVersion
+		return m.Algorithm
 	}
 	return 0
 }
@@ -1347,19 +1266,16 @@ func (m *QueryRewardTypeRequest) GetAlgorithmVersion() uint32 {
 type QueryRewardTypeResponse struct {
 	// distribution_type is the id of the distribution type it belongs to.
 	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
-	// reward_type is its definition in the version, from code, with its
+	// reward_type is its definition in the algorithm, from code, with its
 	// attribute fields in order.
-	RewardType RewardType `protobuf:"bytes,2,opt,name=reward_type,json=rewardType,proto3" json:"reward_type"`
-	// fingerprint is the version's fingerprint: SHA-256 of its reward types,
-	// attribute fields, with which are optional (types.AlgorithmVersionFingerprint).
-	Fingerprint []byte `protobuf:"bytes,3,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	RewardType AlgorithmRewardType `protobuf:"bytes,2,opt,name=reward_type,json=rewardType,proto3" json:"reward_type"`
 }
 
 func (m *QueryRewardTypeResponse) Reset()         { *m = QueryRewardTypeResponse{} }
 func (m *QueryRewardTypeResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryRewardTypeResponse) ProtoMessage()    {}
 func (*QueryRewardTypeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{26}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{24}
 }
 func (m *QueryRewardTypeResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1395,35 +1311,27 @@ func (m *QueryRewardTypeResponse) GetDistributionType() string {
 	return ""
 }
 
-func (m *QueryRewardTypeResponse) GetRewardType() RewardType {
+func (m *QueryRewardTypeResponse) GetRewardType() AlgorithmRewardType {
 	if m != nil {
 		return m.RewardType
 	}
-	return RewardType{}
-}
-
-func (m *QueryRewardTypeResponse) GetFingerprint() []byte {
-	if m != nil {
-		return m.Fingerprint
-	}
-	return nil
+	return AlgorithmRewardType{}
 }
 
 // QueryRewardTypesRequest is the request type for Query/RewardTypes.
 type QueryRewardTypesRequest struct {
 	// distribution_type, when set, selects that type's reward types.
 	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
-	// algorithm_version is the algorithm version whose definitions are read.
-	// Required: 0 is an invalid request. The version need not be registered
-	// on chain: the answer is from the running code.
-	AlgorithmVersion uint32 `protobuf:"varint,2,opt,name=algorithm_version,json=algorithmVersion,proto3" json:"algorithm_version,omitempty"`
+	// algorithm is the number of the algorithm whose definitions are read.
+	// Required: 0 is an invalid request. The answer is from the running code.
+	Algorithm uint32 `protobuf:"varint,2,opt,name=algorithm,proto3" json:"algorithm,omitempty"`
 }
 
 func (m *QueryRewardTypesRequest) Reset()         { *m = QueryRewardTypesRequest{} }
 func (m *QueryRewardTypesRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryRewardTypesRequest) ProtoMessage()    {}
 func (*QueryRewardTypesRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{27}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{25}
 }
 func (m *QueryRewardTypesRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1459,29 +1367,25 @@ func (m *QueryRewardTypesRequest) GetDistributionType() string {
 	return ""
 }
 
-func (m *QueryRewardTypesRequest) GetAlgorithmVersion() uint32 {
+func (m *QueryRewardTypesRequest) GetAlgorithm() uint32 {
 	if m != nil {
-		return m.AlgorithmVersion
+		return m.Algorithm
 	}
 	return 0
 }
 
 // QueryRewardTypesResponse is the response type for Query/RewardTypes.
 type QueryRewardTypesResponse struct {
-	// reward_types are the version's definitions, in id order. The list is
+	// reward_types are the algorithm's definitions, in id order. The list is
 	// fixed in code and bounded, so it is not paginated.
-	RewardTypes []RewardType `protobuf:"bytes,1,rep,name=reward_types,json=rewardTypes,proto3" json:"reward_types"`
-	// fingerprint is the version's fingerprint, of every distribution type's
-	// reward types whatever distribution_type selects
-	// (types.AlgorithmVersionFingerprint).
-	Fingerprint []byte `protobuf:"bytes,2,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	RewardTypes []AlgorithmRewardType `protobuf:"bytes,1,rep,name=reward_types,json=rewardTypes,proto3" json:"reward_types"`
 }
 
 func (m *QueryRewardTypesResponse) Reset()         { *m = QueryRewardTypesResponse{} }
 func (m *QueryRewardTypesResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryRewardTypesResponse) ProtoMessage()    {}
 func (*QueryRewardTypesResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{28}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{26}
 }
 func (m *QueryRewardTypesResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1510,456 +1414,50 @@ func (m *QueryRewardTypesResponse) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_QueryRewardTypesResponse proto.InternalMessageInfo
 
-func (m *QueryRewardTypesResponse) GetRewardTypes() []RewardType {
+func (m *QueryRewardTypesResponse) GetRewardTypes() []AlgorithmRewardType {
 	if m != nil {
 		return m.RewardTypes
 	}
 	return nil
 }
 
-func (m *QueryRewardTypesResponse) GetFingerprint() []byte {
-	if m != nil {
-		return m.Fingerprint
-	}
-	return nil
-}
-
-// QueryAlgorithmVersionRequest is the request type for Query/AlgorithmVersion.
-type QueryAlgorithmVersionRequest struct {
-	// version is the version number.
-	Version uint32 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
-}
-
-func (m *QueryAlgorithmVersionRequest) Reset()         { *m = QueryAlgorithmVersionRequest{} }
-func (m *QueryAlgorithmVersionRequest) String() string { return proto.CompactTextString(m) }
-func (*QueryAlgorithmVersionRequest) ProtoMessage()    {}
-func (*QueryAlgorithmVersionRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{29}
-}
-func (m *QueryAlgorithmVersionRequest) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *QueryAlgorithmVersionRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_QueryAlgorithmVersionRequest.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *QueryAlgorithmVersionRequest) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_QueryAlgorithmVersionRequest.Merge(m, src)
-}
-func (m *QueryAlgorithmVersionRequest) XXX_Size() int {
-	return m.Size()
-}
-func (m *QueryAlgorithmVersionRequest) XXX_DiscardUnknown() {
-	xxx_messageInfo_QueryAlgorithmVersionRequest.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_QueryAlgorithmVersionRequest proto.InternalMessageInfo
-
-func (m *QueryAlgorithmVersionRequest) GetVersion() uint32 {
-	if m != nil {
-		return m.Version
-	}
-	return 0
-}
-
-// QueryAlgorithmVersionResponse is the response type for Query/AlgorithmVersion.
-type QueryAlgorithmVersionResponse struct {
-	// algorithm_version is the record.
-	AlgorithmVersion AlgorithmVersion `protobuf:"bytes,1,opt,name=algorithm_version,json=algorithmVersion,proto3" json:"algorithm_version"`
-}
-
-func (m *QueryAlgorithmVersionResponse) Reset()         { *m = QueryAlgorithmVersionResponse{} }
-func (m *QueryAlgorithmVersionResponse) String() string { return proto.CompactTextString(m) }
-func (*QueryAlgorithmVersionResponse) ProtoMessage()    {}
-func (*QueryAlgorithmVersionResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{30}
-}
-func (m *QueryAlgorithmVersionResponse) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *QueryAlgorithmVersionResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_QueryAlgorithmVersionResponse.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *QueryAlgorithmVersionResponse) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_QueryAlgorithmVersionResponse.Merge(m, src)
-}
-func (m *QueryAlgorithmVersionResponse) XXX_Size() int {
-	return m.Size()
-}
-func (m *QueryAlgorithmVersionResponse) XXX_DiscardUnknown() {
-	xxx_messageInfo_QueryAlgorithmVersionResponse.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_QueryAlgorithmVersionResponse proto.InternalMessageInfo
-
-func (m *QueryAlgorithmVersionResponse) GetAlgorithmVersion() AlgorithmVersion {
-	if m != nil {
-		return m.AlgorithmVersion
-	}
-	return AlgorithmVersion{}
-}
-
-// QueryAlgorithmVersionsRequest is the request type for Query/AlgorithmVersions.
-type QueryAlgorithmVersionsRequest struct {
-	// pagination is the page request.
-	Pagination *query.PageRequest `protobuf:"bytes,1,opt,name=pagination,proto3" json:"pagination,omitempty"`
-}
-
-func (m *QueryAlgorithmVersionsRequest) Reset()         { *m = QueryAlgorithmVersionsRequest{} }
-func (m *QueryAlgorithmVersionsRequest) String() string { return proto.CompactTextString(m) }
-func (*QueryAlgorithmVersionsRequest) ProtoMessage()    {}
-func (*QueryAlgorithmVersionsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{31}
-}
-func (m *QueryAlgorithmVersionsRequest) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *QueryAlgorithmVersionsRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_QueryAlgorithmVersionsRequest.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *QueryAlgorithmVersionsRequest) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_QueryAlgorithmVersionsRequest.Merge(m, src)
-}
-func (m *QueryAlgorithmVersionsRequest) XXX_Size() int {
-	return m.Size()
-}
-func (m *QueryAlgorithmVersionsRequest) XXX_DiscardUnknown() {
-	xxx_messageInfo_QueryAlgorithmVersionsRequest.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_QueryAlgorithmVersionsRequest proto.InternalMessageInfo
-
-func (m *QueryAlgorithmVersionsRequest) GetPagination() *query.PageRequest {
-	if m != nil {
-		return m.Pagination
-	}
-	return nil
-}
-
-// QueryAlgorithmVersionsResponse is the response type for Query/AlgorithmVersions.
-type QueryAlgorithmVersionsResponse struct {
-	// algorithm_versions are the records, in version order.
-	AlgorithmVersions []AlgorithmVersion `protobuf:"bytes,1,rep,name=algorithm_versions,json=algorithmVersions,proto3" json:"algorithm_versions"`
-	// pagination is the page response.
-	Pagination *query.PageResponse `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
-}
-
-func (m *QueryAlgorithmVersionsResponse) Reset()         { *m = QueryAlgorithmVersionsResponse{} }
-func (m *QueryAlgorithmVersionsResponse) String() string { return proto.CompactTextString(m) }
-func (*QueryAlgorithmVersionsResponse) ProtoMessage()    {}
-func (*QueryAlgorithmVersionsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{32}
-}
-func (m *QueryAlgorithmVersionsResponse) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *QueryAlgorithmVersionsResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_QueryAlgorithmVersionsResponse.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *QueryAlgorithmVersionsResponse) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_QueryAlgorithmVersionsResponse.Merge(m, src)
-}
-func (m *QueryAlgorithmVersionsResponse) XXX_Size() int {
-	return m.Size()
-}
-func (m *QueryAlgorithmVersionsResponse) XXX_DiscardUnknown() {
-	xxx_messageInfo_QueryAlgorithmVersionsResponse.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_QueryAlgorithmVersionsResponse proto.InternalMessageInfo
-
-func (m *QueryAlgorithmVersionsResponse) GetAlgorithmVersions() []AlgorithmVersion {
-	if m != nil {
-		return m.AlgorithmVersions
-	}
-	return nil
-}
-
-func (m *QueryAlgorithmVersionsResponse) GetPagination() *query.PageResponse {
-	if m != nil {
-		return m.Pagination
-	}
-	return nil
-}
-
-// QueryActiveAlgorithmVersionRequest is the request type for Query/ActiveAlgorithmVersion.
-type QueryActiveAlgorithmVersionRequest struct {
-	// day is the date, YYYY-MM-DD.
-	Day string `protobuf:"bytes,1,opt,name=day,proto3" json:"day,omitempty"`
-}
-
-func (m *QueryActiveAlgorithmVersionRequest) Reset()         { *m = QueryActiveAlgorithmVersionRequest{} }
-func (m *QueryActiveAlgorithmVersionRequest) String() string { return proto.CompactTextString(m) }
-func (*QueryActiveAlgorithmVersionRequest) ProtoMessage()    {}
-func (*QueryActiveAlgorithmVersionRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{33}
-}
-func (m *QueryActiveAlgorithmVersionRequest) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *QueryActiveAlgorithmVersionRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_QueryActiveAlgorithmVersionRequest.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *QueryActiveAlgorithmVersionRequest) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_QueryActiveAlgorithmVersionRequest.Merge(m, src)
-}
-func (m *QueryActiveAlgorithmVersionRequest) XXX_Size() int {
-	return m.Size()
-}
-func (m *QueryActiveAlgorithmVersionRequest) XXX_DiscardUnknown() {
-	xxx_messageInfo_QueryActiveAlgorithmVersionRequest.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_QueryActiveAlgorithmVersionRequest proto.InternalMessageInfo
-
-func (m *QueryActiveAlgorithmVersionRequest) GetDay() string {
-	if m != nil {
-		return m.Day
-	}
-	return ""
-}
-
-// QueryActiveAlgorithmVersionResponse is the response type for
-// Query/ActiveAlgorithmVersion: the version active for the day. Its
-// precision is in the network's code, not on chain (D-170), and so is the
-// date's tree format version (Query/TreeFormatVersion, D-173).
-type QueryActiveAlgorithmVersionResponse struct {
-	// algorithm_version is the active version's record.
-	AlgorithmVersion AlgorithmVersion `protobuf:"bytes,1,opt,name=algorithm_version,json=algorithmVersion,proto3" json:"algorithm_version"`
-}
-
-func (m *QueryActiveAlgorithmVersionResponse) Reset()         { *m = QueryActiveAlgorithmVersionResponse{} }
-func (m *QueryActiveAlgorithmVersionResponse) String() string { return proto.CompactTextString(m) }
-func (*QueryActiveAlgorithmVersionResponse) ProtoMessage()    {}
-func (*QueryActiveAlgorithmVersionResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{34}
-}
-func (m *QueryActiveAlgorithmVersionResponse) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *QueryActiveAlgorithmVersionResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_QueryActiveAlgorithmVersionResponse.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *QueryActiveAlgorithmVersionResponse) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_QueryActiveAlgorithmVersionResponse.Merge(m, src)
-}
-func (m *QueryActiveAlgorithmVersionResponse) XXX_Size() int {
-	return m.Size()
-}
-func (m *QueryActiveAlgorithmVersionResponse) XXX_DiscardUnknown() {
-	xxx_messageInfo_QueryActiveAlgorithmVersionResponse.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_QueryActiveAlgorithmVersionResponse proto.InternalMessageInfo
-
-func (m *QueryActiveAlgorithmVersionResponse) GetAlgorithmVersion() AlgorithmVersion {
-	if m != nil {
-		return m.AlgorithmVersion
-	}
-	return AlgorithmVersion{}
-}
-
-// QuerySupportedAlgorithmVersionsRequest is the request type for
-// Query/SupportedAlgorithmVersions.
-type QuerySupportedAlgorithmVersionsRequest struct {
-	// pagination is the page request, over the versions.
-	Pagination *query.PageRequest `protobuf:"bytes,1,opt,name=pagination,proto3" json:"pagination,omitempty"`
-}
-
-func (m *QuerySupportedAlgorithmVersionsRequest) Reset() {
-	*m = QuerySupportedAlgorithmVersionsRequest{}
-}
-func (m *QuerySupportedAlgorithmVersionsRequest) String() string { return proto.CompactTextString(m) }
-func (*QuerySupportedAlgorithmVersionsRequest) ProtoMessage()    {}
-func (*QuerySupportedAlgorithmVersionsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{35}
-}
-func (m *QuerySupportedAlgorithmVersionsRequest) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *QuerySupportedAlgorithmVersionsRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_QuerySupportedAlgorithmVersionsRequest.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *QuerySupportedAlgorithmVersionsRequest) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_QuerySupportedAlgorithmVersionsRequest.Merge(m, src)
-}
-func (m *QuerySupportedAlgorithmVersionsRequest) XXX_Size() int {
-	return m.Size()
-}
-func (m *QuerySupportedAlgorithmVersionsRequest) XXX_DiscardUnknown() {
-	xxx_messageInfo_QuerySupportedAlgorithmVersionsRequest.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_QuerySupportedAlgorithmVersionsRequest proto.InternalMessageInfo
-
-func (m *QuerySupportedAlgorithmVersionsRequest) GetPagination() *query.PageRequest {
-	if m != nil {
-		return m.Pagination
-	}
-	return nil
-}
-
-// QuerySupportedAlgorithmVersionsResponse is the response type for
-// Query/SupportedAlgorithmVersions.
-type QuerySupportedAlgorithmVersionsResponse struct {
-	// versions are the registered versions, in version order.
-	Versions []AlgorithmVersionSupport `protobuf:"bytes,1,rep,name=versions,proto3" json:"versions"`
-	// pagination is the page response.
-	Pagination *query.PageResponse `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
-}
-
-func (m *QuerySupportedAlgorithmVersionsResponse) Reset() {
-	*m = QuerySupportedAlgorithmVersionsResponse{}
-}
-func (m *QuerySupportedAlgorithmVersionsResponse) String() string { return proto.CompactTextString(m) }
-func (*QuerySupportedAlgorithmVersionsResponse) ProtoMessage()    {}
-func (*QuerySupportedAlgorithmVersionsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{36}
-}
-func (m *QuerySupportedAlgorithmVersionsResponse) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *QuerySupportedAlgorithmVersionsResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_QuerySupportedAlgorithmVersionsResponse.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *QuerySupportedAlgorithmVersionsResponse) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_QuerySupportedAlgorithmVersionsResponse.Merge(m, src)
-}
-func (m *QuerySupportedAlgorithmVersionsResponse) XXX_Size() int {
-	return m.Size()
-}
-func (m *QuerySupportedAlgorithmVersionsResponse) XXX_DiscardUnknown() {
-	xxx_messageInfo_QuerySupportedAlgorithmVersionsResponse.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_QuerySupportedAlgorithmVersionsResponse proto.InternalMessageInfo
-
-func (m *QuerySupportedAlgorithmVersionsResponse) GetVersions() []AlgorithmVersionSupport {
-	if m != nil {
-		return m.Versions
-	}
-	return nil
-}
-
-func (m *QuerySupportedAlgorithmVersionsResponse) GetPagination() *query.PageResponse {
-	if m != nil {
-		return m.Pagination
-	}
-	return nil
-}
-
-// AlgorithmVersionSupport says whether the running code supports one
-// registered algorithm version.
-type AlgorithmVersionSupport struct {
-	// algorithm_version is the registered record.
-	AlgorithmVersion AlgorithmVersion `protobuf:"bytes,1,opt,name=algorithm_version,json=algorithmVersion,proto3" json:"algorithm_version"`
+// AlgorithmEntry is one algorithm from the running code, with whether the
+// network's limit rules support it (D-150, D-192).
+type AlgorithmEntry struct {
+	// algorithm is the algorithm: its number, its effective date, and its
+	// distribution types with their reward types and attribute fields, in id
+	// order.
+	Algorithm Algorithm `protobuf:"bytes,1,opt,name=algorithm,proto3" json:"algorithm"`
 	// limits_supported is whether the network's limit rules give limits for
-	// the version. They are read, as a vote reads them, for each
-	// distribution type on the first date the type has under the version; a
-	// type with no date under it is skipped, and a version no type has a
-	// date under is reported as supported.
-	LimitsSupported bool `protobuf:"varint,3,opt,name=limits_supported,json=limitsSupported,proto3" json:"limits_supported,omitempty"`
+	// the algorithm. They are read, as a vote reads them, for each
+	// distribution type it lists, on the algorithm's effective date.
+	LimitsSupported bool `protobuf:"varint,2,opt,name=limits_supported,json=limitsSupported,proto3" json:"limits_supported,omitempty"`
 	// limits_reason is empty when limits_supported is true, and otherwise
-	// why the first type that failed could not be read: unsupported_version,
-	// error or panic (D-150).
-	LimitsReason string `protobuf:"bytes,4,opt,name=limits_reason,json=limitsReason,proto3" json:"limits_reason,omitempty"`
-	// limits_detail is the version number for unsupported_version, the
+	// why the first type that failed could not be read:
+	// unsupported_algorithm, error or panic (D-150).
+	LimitsReason string `protobuf:"bytes,3,opt,name=limits_reason,json=limitsReason,proto3" json:"limits_reason,omitempty"`
+	// limits_detail is the algorithm number for unsupported_algorithm, the
 	// error's message for error, and empty for panic.
-	LimitsDetail string `protobuf:"bytes,5,opt,name=limits_detail,json=limitsDetail,proto3" json:"limits_detail,omitempty"`
+	LimitsDetail string `protobuf:"bytes,4,opt,name=limits_detail,json=limitsDetail,proto3" json:"limits_detail,omitempty"`
 	// limits_distribution_type and limits_day are the type and date whose
 	// read failed, when limits_supported is false.
-	LimitsDistributionType string `protobuf:"bytes,6,opt,name=limits_distribution_type,json=limitsDistributionType,proto3" json:"limits_distribution_type,omitempty"`
+	LimitsDistributionType string `protobuf:"bytes,5,opt,name=limits_distribution_type,json=limitsDistributionType,proto3" json:"limits_distribution_type,omitempty"`
 	// limits_day is a YYYY-MM-DD date.
-	LimitsDay string `protobuf:"bytes,7,opt,name=limits_day,json=limitsDay,proto3" json:"limits_day,omitempty"`
-	// reward_types_defined is whether the running code defines the version's
-	// reward types. While it is false, registering the version, and votes and
-	// claims under it, fail with ErrUnsupportedAlgorithmVersion (FB-6).
-	RewardTypesDefined bool `protobuf:"varint,8,opt,name=reward_types_defined,json=rewardTypesDefined,proto3" json:"reward_types_defined,omitempty"`
+	LimitsDay string `protobuf:"bytes,6,opt,name=limits_day,json=limitsDay,proto3" json:"limits_day,omitempty"`
 }
 
-func (m *AlgorithmVersionSupport) Reset()         { *m = AlgorithmVersionSupport{} }
-func (m *AlgorithmVersionSupport) String() string { return proto.CompactTextString(m) }
-func (*AlgorithmVersionSupport) ProtoMessage()    {}
-func (*AlgorithmVersionSupport) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{37}
+func (m *AlgorithmEntry) Reset()         { *m = AlgorithmEntry{} }
+func (m *AlgorithmEntry) String() string { return proto.CompactTextString(m) }
+func (*AlgorithmEntry) ProtoMessage()    {}
+func (*AlgorithmEntry) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{27}
 }
-func (m *AlgorithmVersionSupport) XXX_Unmarshal(b []byte) error {
+func (m *AlgorithmEntry) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
 }
-func (m *AlgorithmVersionSupport) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+func (m *AlgorithmEntry) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
 	if deterministic {
-		return xxx_messageInfo_AlgorithmVersionSupport.Marshal(b, m, deterministic)
+		return xxx_messageInfo_AlgorithmEntry.Marshal(b, m, deterministic)
 	} else {
 		b = b[:cap(b)]
 		n, err := m.MarshalToSizedBuffer(b)
@@ -1969,84 +1467,78 @@ func (m *AlgorithmVersionSupport) XXX_Marshal(b []byte, deterministic bool) ([]b
 		return b[:n], nil
 	}
 }
-func (m *AlgorithmVersionSupport) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_AlgorithmVersionSupport.Merge(m, src)
+func (m *AlgorithmEntry) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_AlgorithmEntry.Merge(m, src)
 }
-func (m *AlgorithmVersionSupport) XXX_Size() int {
+func (m *AlgorithmEntry) XXX_Size() int {
 	return m.Size()
 }
-func (m *AlgorithmVersionSupport) XXX_DiscardUnknown() {
-	xxx_messageInfo_AlgorithmVersionSupport.DiscardUnknown(m)
+func (m *AlgorithmEntry) XXX_DiscardUnknown() {
+	xxx_messageInfo_AlgorithmEntry.DiscardUnknown(m)
 }
 
-var xxx_messageInfo_AlgorithmVersionSupport proto.InternalMessageInfo
+var xxx_messageInfo_AlgorithmEntry proto.InternalMessageInfo
 
-func (m *AlgorithmVersionSupport) GetAlgorithmVersion() AlgorithmVersion {
+func (m *AlgorithmEntry) GetAlgorithm() Algorithm {
 	if m != nil {
-		return m.AlgorithmVersion
+		return m.Algorithm
 	}
-	return AlgorithmVersion{}
+	return Algorithm{}
 }
 
-func (m *AlgorithmVersionSupport) GetLimitsSupported() bool {
+func (m *AlgorithmEntry) GetLimitsSupported() bool {
 	if m != nil {
 		return m.LimitsSupported
 	}
 	return false
 }
 
-func (m *AlgorithmVersionSupport) GetLimitsReason() string {
+func (m *AlgorithmEntry) GetLimitsReason() string {
 	if m != nil {
 		return m.LimitsReason
 	}
 	return ""
 }
 
-func (m *AlgorithmVersionSupport) GetLimitsDetail() string {
+func (m *AlgorithmEntry) GetLimitsDetail() string {
 	if m != nil {
 		return m.LimitsDetail
 	}
 	return ""
 }
 
-func (m *AlgorithmVersionSupport) GetLimitsDistributionType() string {
+func (m *AlgorithmEntry) GetLimitsDistributionType() string {
 	if m != nil {
 		return m.LimitsDistributionType
 	}
 	return ""
 }
 
-func (m *AlgorithmVersionSupport) GetLimitsDay() string {
+func (m *AlgorithmEntry) GetLimitsDay() string {
 	if m != nil {
 		return m.LimitsDay
 	}
 	return ""
 }
 
-func (m *AlgorithmVersionSupport) GetRewardTypesDefined() bool {
-	if m != nil {
-		return m.RewardTypesDefined
-	}
-	return false
+// QueryAlgorithmRequest is the request type for Query/Algorithm.
+type QueryAlgorithmRequest struct {
+	// number is the algorithm's number.
+	Number uint32 `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
 }
 
-// QueryAlgorithmVersionsInUseRequest is the request type for
-// Query/AlgorithmVersionsInUse.
-type QueryAlgorithmVersionsInUseRequest struct {
+func (m *QueryAlgorithmRequest) Reset()         { *m = QueryAlgorithmRequest{} }
+func (m *QueryAlgorithmRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryAlgorithmRequest) ProtoMessage()    {}
+func (*QueryAlgorithmRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{28}
 }
-
-func (m *QueryAlgorithmVersionsInUseRequest) Reset()         { *m = QueryAlgorithmVersionsInUseRequest{} }
-func (m *QueryAlgorithmVersionsInUseRequest) String() string { return proto.CompactTextString(m) }
-func (*QueryAlgorithmVersionsInUseRequest) ProtoMessage()    {}
-func (*QueryAlgorithmVersionsInUseRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{38}
-}
-func (m *QueryAlgorithmVersionsInUseRequest) XXX_Unmarshal(b []byte) error {
+func (m *QueryAlgorithmRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
 }
-func (m *QueryAlgorithmVersionsInUseRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+func (m *QueryAlgorithmRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
 	if deterministic {
-		return xxx_messageInfo_QueryAlgorithmVersionsInUseRequest.Marshal(b, m, deterministic)
+		return xxx_messageInfo_QueryAlgorithmRequest.Marshal(b, m, deterministic)
 	} else {
 		b = b[:cap(b)]
 		n, err := m.MarshalToSizedBuffer(b)
@@ -2056,120 +1548,391 @@ func (m *QueryAlgorithmVersionsInUseRequest) XXX_Marshal(b []byte, deterministic
 		return b[:n], nil
 	}
 }
-func (m *QueryAlgorithmVersionsInUseRequest) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_QueryAlgorithmVersionsInUseRequest.Merge(m, src)
+func (m *QueryAlgorithmRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryAlgorithmRequest.Merge(m, src)
 }
-func (m *QueryAlgorithmVersionsInUseRequest) XXX_Size() int {
+func (m *QueryAlgorithmRequest) XXX_Size() int {
 	return m.Size()
 }
-func (m *QueryAlgorithmVersionsInUseRequest) XXX_DiscardUnknown() {
-	xxx_messageInfo_QueryAlgorithmVersionsInUseRequest.DiscardUnknown(m)
+func (m *QueryAlgorithmRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryAlgorithmRequest.DiscardUnknown(m)
 }
 
-var xxx_messageInfo_QueryAlgorithmVersionsInUseRequest proto.InternalMessageInfo
+var xxx_messageInfo_QueryAlgorithmRequest proto.InternalMessageInfo
 
-// QueryAlgorithmVersionsInUseResponse is the response type for
-// Query/AlgorithmVersionsInUse.
-type QueryAlgorithmVersionsInUseResponse struct {
-	// versions are the versions in use, each once, in ascending order. A
-	// distribution that is not closed counts under the algorithm version
-	// stored with its approved summary, or, while it has none, under the
-	// version active for its date, if one is.
-	Versions []AlgorithmVersionInUse `protobuf:"bytes,1,rep,name=versions,proto3" json:"versions"`
-}
-
-func (m *QueryAlgorithmVersionsInUseResponse) Reset()         { *m = QueryAlgorithmVersionsInUseResponse{} }
-func (m *QueryAlgorithmVersionsInUseResponse) String() string { return proto.CompactTextString(m) }
-func (*QueryAlgorithmVersionsInUseResponse) ProtoMessage()    {}
-func (*QueryAlgorithmVersionsInUseResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{39}
-}
-func (m *QueryAlgorithmVersionsInUseResponse) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *QueryAlgorithmVersionsInUseResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_QueryAlgorithmVersionsInUseResponse.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *QueryAlgorithmVersionsInUseResponse) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_QueryAlgorithmVersionsInUseResponse.Merge(m, src)
-}
-func (m *QueryAlgorithmVersionsInUseResponse) XXX_Size() int {
-	return m.Size()
-}
-func (m *QueryAlgorithmVersionsInUseResponse) XXX_DiscardUnknown() {
-	xxx_messageInfo_QueryAlgorithmVersionsInUseResponse.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_QueryAlgorithmVersionsInUseResponse proto.InternalMessageInfo
-
-func (m *QueryAlgorithmVersionsInUseResponse) GetVersions() []AlgorithmVersionInUse {
+func (m *QueryAlgorithmRequest) GetNumber() uint32 {
 	if m != nil {
-		return m.Versions
-	}
-	return nil
-}
-
-// AlgorithmVersionInUse is one algorithm version used by distributions that
-// are not closed.
-type AlgorithmVersionInUse struct {
-	// algorithm_version is the version number.
-	AlgorithmVersion uint32 `protobuf:"varint,1,opt,name=algorithm_version,json=algorithmVersion,proto3" json:"algorithm_version,omitempty"`
-	// defined is whether the running code defines the version's reward types.
-	// While it is false, votes and claims under it fail with
-	// ErrUnsupportedAlgorithmVersion (FB-6).
-	Defined bool `protobuf:"varint,2,opt,name=defined,proto3" json:"defined,omitempty"`
-}
-
-func (m *AlgorithmVersionInUse) Reset()         { *m = AlgorithmVersionInUse{} }
-func (m *AlgorithmVersionInUse) String() string { return proto.CompactTextString(m) }
-func (*AlgorithmVersionInUse) ProtoMessage()    {}
-func (*AlgorithmVersionInUse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{40}
-}
-func (m *AlgorithmVersionInUse) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *AlgorithmVersionInUse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_AlgorithmVersionInUse.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *AlgorithmVersionInUse) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_AlgorithmVersionInUse.Merge(m, src)
-}
-func (m *AlgorithmVersionInUse) XXX_Size() int {
-	return m.Size()
-}
-func (m *AlgorithmVersionInUse) XXX_DiscardUnknown() {
-	xxx_messageInfo_AlgorithmVersionInUse.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_AlgorithmVersionInUse proto.InternalMessageInfo
-
-func (m *AlgorithmVersionInUse) GetAlgorithmVersion() uint32 {
-	if m != nil {
-		return m.AlgorithmVersion
+		return m.Number
 	}
 	return 0
 }
 
-func (m *AlgorithmVersionInUse) GetDefined() bool {
+// QueryAlgorithmResponse is the response type for Query/Algorithm.
+type QueryAlgorithmResponse struct {
+	// entry is the algorithm, with whether the limit rules support it.
+	Entry AlgorithmEntry `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry"`
+}
+
+func (m *QueryAlgorithmResponse) Reset()         { *m = QueryAlgorithmResponse{} }
+func (m *QueryAlgorithmResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryAlgorithmResponse) ProtoMessage()    {}
+func (*QueryAlgorithmResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{29}
+}
+func (m *QueryAlgorithmResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryAlgorithmResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryAlgorithmResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryAlgorithmResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryAlgorithmResponse.Merge(m, src)
+}
+func (m *QueryAlgorithmResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryAlgorithmResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryAlgorithmResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryAlgorithmResponse proto.InternalMessageInfo
+
+func (m *QueryAlgorithmResponse) GetEntry() AlgorithmEntry {
+	if m != nil {
+		return m.Entry
+	}
+	return AlgorithmEntry{}
+}
+
+// QueryAlgorithmsRequest is the request type for Query/Algorithms.
+type QueryAlgorithmsRequest struct {
+}
+
+func (m *QueryAlgorithmsRequest) Reset()         { *m = QueryAlgorithmsRequest{} }
+func (m *QueryAlgorithmsRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryAlgorithmsRequest) ProtoMessage()    {}
+func (*QueryAlgorithmsRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{30}
+}
+func (m *QueryAlgorithmsRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryAlgorithmsRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryAlgorithmsRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryAlgorithmsRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryAlgorithmsRequest.Merge(m, src)
+}
+func (m *QueryAlgorithmsRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryAlgorithmsRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryAlgorithmsRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryAlgorithmsRequest proto.InternalMessageInfo
+
+// QueryAlgorithmsResponse is the response type for Query/Algorithms.
+type QueryAlgorithmsResponse struct {
+	// entries are the algorithms in the running code, in number order. The
+	// list is fixed in code and bounded, so it is not paginated.
+	Entries []AlgorithmEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries"`
+}
+
+func (m *QueryAlgorithmsResponse) Reset()         { *m = QueryAlgorithmsResponse{} }
+func (m *QueryAlgorithmsResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryAlgorithmsResponse) ProtoMessage()    {}
+func (*QueryAlgorithmsResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{31}
+}
+func (m *QueryAlgorithmsResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryAlgorithmsResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryAlgorithmsResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryAlgorithmsResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryAlgorithmsResponse.Merge(m, src)
+}
+func (m *QueryAlgorithmsResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryAlgorithmsResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryAlgorithmsResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryAlgorithmsResponse proto.InternalMessageInfo
+
+func (m *QueryAlgorithmsResponse) GetEntries() []AlgorithmEntry {
+	if m != nil {
+		return m.Entries
+	}
+	return nil
+}
+
+// QueryActiveAlgorithmRequest is the request type for Query/ActiveAlgorithm.
+type QueryActiveAlgorithmRequest struct {
+	// day is the date, YYYY-MM-DD.
+	Day string `protobuf:"bytes,1,opt,name=day,proto3" json:"day,omitempty"`
+}
+
+func (m *QueryActiveAlgorithmRequest) Reset()         { *m = QueryActiveAlgorithmRequest{} }
+func (m *QueryActiveAlgorithmRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryActiveAlgorithmRequest) ProtoMessage()    {}
+func (*QueryActiveAlgorithmRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{32}
+}
+func (m *QueryActiveAlgorithmRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryActiveAlgorithmRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryActiveAlgorithmRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryActiveAlgorithmRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryActiveAlgorithmRequest.Merge(m, src)
+}
+func (m *QueryActiveAlgorithmRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryActiveAlgorithmRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryActiveAlgorithmRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryActiveAlgorithmRequest proto.InternalMessageInfo
+
+func (m *QueryActiveAlgorithmRequest) GetDay() string {
+	if m != nil {
+		return m.Day
+	}
+	return ""
+}
+
+// QueryActiveAlgorithmResponse is the response type for
+// Query/ActiveAlgorithm: the algorithm the running code gives the date. Its
+// precision is in the network's code, not on chain (D-170), and so is the
+// date's tree format version (Query/TreeFormatVersion, D-173).
+type QueryActiveAlgorithmResponse struct {
+	// entry is the algorithm, with whether the limit rules support it.
+	Entry AlgorithmEntry `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry"`
+}
+
+func (m *QueryActiveAlgorithmResponse) Reset()         { *m = QueryActiveAlgorithmResponse{} }
+func (m *QueryActiveAlgorithmResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryActiveAlgorithmResponse) ProtoMessage()    {}
+func (*QueryActiveAlgorithmResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{33}
+}
+func (m *QueryActiveAlgorithmResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryActiveAlgorithmResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryActiveAlgorithmResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryActiveAlgorithmResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryActiveAlgorithmResponse.Merge(m, src)
+}
+func (m *QueryActiveAlgorithmResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryActiveAlgorithmResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryActiveAlgorithmResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryActiveAlgorithmResponse proto.InternalMessageInfo
+
+func (m *QueryActiveAlgorithmResponse) GetEntry() AlgorithmEntry {
+	if m != nil {
+		return m.Entry
+	}
+	return AlgorithmEntry{}
+}
+
+// QueryAlgorithmsInUseRequest is the request type for
+// Query/AlgorithmsInUse.
+type QueryAlgorithmsInUseRequest struct {
+}
+
+func (m *QueryAlgorithmsInUseRequest) Reset()         { *m = QueryAlgorithmsInUseRequest{} }
+func (m *QueryAlgorithmsInUseRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryAlgorithmsInUseRequest) ProtoMessage()    {}
+func (*QueryAlgorithmsInUseRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{34}
+}
+func (m *QueryAlgorithmsInUseRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryAlgorithmsInUseRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryAlgorithmsInUseRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryAlgorithmsInUseRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryAlgorithmsInUseRequest.Merge(m, src)
+}
+func (m *QueryAlgorithmsInUseRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryAlgorithmsInUseRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryAlgorithmsInUseRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryAlgorithmsInUseRequest proto.InternalMessageInfo
+
+// QueryAlgorithmsInUseResponse is the response type for
+// Query/AlgorithmsInUse.
+type QueryAlgorithmsInUseResponse struct {
+	// algorithms are the algorithms in use, each once, in ascending order. A
+	// distribution that is not closed counts under the algorithm named in its
+	// approved summary, or, while it has none, under the algorithm the
+	// running code gives its date, if one does.
+	Algorithms []AlgorithmInUse `protobuf:"bytes,1,rep,name=algorithms,proto3" json:"algorithms"`
+}
+
+func (m *QueryAlgorithmsInUseResponse) Reset()         { *m = QueryAlgorithmsInUseResponse{} }
+func (m *QueryAlgorithmsInUseResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryAlgorithmsInUseResponse) ProtoMessage()    {}
+func (*QueryAlgorithmsInUseResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{35}
+}
+func (m *QueryAlgorithmsInUseResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryAlgorithmsInUseResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryAlgorithmsInUseResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryAlgorithmsInUseResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryAlgorithmsInUseResponse.Merge(m, src)
+}
+func (m *QueryAlgorithmsInUseResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryAlgorithmsInUseResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryAlgorithmsInUseResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryAlgorithmsInUseResponse proto.InternalMessageInfo
+
+func (m *QueryAlgorithmsInUseResponse) GetAlgorithms() []AlgorithmInUse {
+	if m != nil {
+		return m.Algorithms
+	}
+	return nil
+}
+
+// AlgorithmInUse is one algorithm used by distributions that are not
+// closed.
+type AlgorithmInUse struct {
+	// algorithm is the algorithm's number.
+	Algorithm uint32 `protobuf:"varint,1,opt,name=algorithm,proto3" json:"algorithm,omitempty"`
+	// defined is whether the running code still defines it. A node does not
+	// start while an approved, or a finalized and not closed, distribution
+	// names one it does not define, or one other than the code's for its
+	// date (D-194).
+	Defined bool `protobuf:"varint,2,opt,name=defined,proto3" json:"defined,omitempty"`
+}
+
+func (m *AlgorithmInUse) Reset()         { *m = AlgorithmInUse{} }
+func (m *AlgorithmInUse) String() string { return proto.CompactTextString(m) }
+func (*AlgorithmInUse) ProtoMessage()    {}
+func (*AlgorithmInUse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ea97912b2ed1b1f7, []int{36}
+}
+func (m *AlgorithmInUse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *AlgorithmInUse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_AlgorithmInUse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *AlgorithmInUse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_AlgorithmInUse.Merge(m, src)
+}
+func (m *AlgorithmInUse) XXX_Size() int {
+	return m.Size()
+}
+func (m *AlgorithmInUse) XXX_DiscardUnknown() {
+	xxx_messageInfo_AlgorithmInUse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_AlgorithmInUse proto.InternalMessageInfo
+
+func (m *AlgorithmInUse) GetAlgorithm() uint32 {
+	if m != nil {
+		return m.Algorithm
+	}
+	return 0
+}
+
+func (m *AlgorithmInUse) GetDefined() bool {
 	if m != nil {
 		return m.Defined
 	}
@@ -2187,7 +1950,7 @@ func (m *QueryTreeFormatVersionRequest) Reset()         { *m = QueryTreeFormatVe
 func (m *QueryTreeFormatVersionRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryTreeFormatVersionRequest) ProtoMessage()    {}
 func (*QueryTreeFormatVersionRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{41}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{37}
 }
 func (m *QueryTreeFormatVersionRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2240,7 +2003,7 @@ func (m *QueryTreeFormatVersionResponse) Reset()         { *m = QueryTreeFormatV
 func (m *QueryTreeFormatVersionResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryTreeFormatVersionResponse) ProtoMessage()    {}
 func (*QueryTreeFormatVersionResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{42}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{38}
 }
 func (m *QueryTreeFormatVersionResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2292,7 +2055,7 @@ func (m *QueryTreeFormatVersionsInUseRequest) Reset()         { *m = QueryTreeFo
 func (m *QueryTreeFormatVersionsInUseRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryTreeFormatVersionsInUseRequest) ProtoMessage()    {}
 func (*QueryTreeFormatVersionsInUseRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{43}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{39}
 }
 func (m *QueryTreeFormatVersionsInUseRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2336,7 +2099,7 @@ func (m *QueryTreeFormatVersionsInUseResponse) Reset()         { *m = QueryTreeF
 func (m *QueryTreeFormatVersionsInUseResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryTreeFormatVersionsInUseResponse) ProtoMessage()    {}
 func (*QueryTreeFormatVersionsInUseResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{44}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{40}
 }
 func (m *QueryTreeFormatVersionsInUseResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2387,7 +2150,7 @@ func (m *TreeFormatVersionInUse) Reset()         { *m = TreeFormatVersionInUse{}
 func (m *TreeFormatVersionInUse) String() string { return proto.CompactTextString(m) }
 func (*TreeFormatVersionInUse) ProtoMessage()    {}
 func (*TreeFormatVersionInUse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{45}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{41}
 }
 func (m *TreeFormatVersionInUse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2442,7 +2205,7 @@ func (m *QueryLimitsRequest) Reset()         { *m = QueryLimitsRequest{} }
 func (m *QueryLimitsRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryLimitsRequest) ProtoMessage()    {}
 func (*QueryLimitsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{46}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{42}
 }
 func (m *QueryLimitsRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2490,20 +2253,20 @@ func (m *QueryLimitsRequest) GetDay() string {
 // yet.
 type QueryLimitsResponse struct {
 	// allocation is the maximum, in base units, already truncated to the
-	// algorithm version's precision.
+	// algorithm's precision.
 	Allocation cosmossdk_io_math.Int `protobuf:"bytes,1,opt,name=allocation,proto3,customtype=cosmossdk.io/math.Int" json:"allocation"`
 	// reward_type_limits are the reward-type groups within it.
 	RewardTypeLimits []RewardTypeLimitAmount `protobuf:"bytes,2,rep,name=reward_type_limits,json=rewardTypeLimits,proto3" json:"reward_type_limits"`
-	// algorithm_version is the version in effect for the date, which the
-	// limits were read for (D-149).
-	AlgorithmVersion uint32 `protobuf:"varint,3,opt,name=algorithm_version,json=algorithmVersion,proto3" json:"algorithm_version,omitempty"`
+	// algorithm is the number of the algorithm the running code gives the
+	// date, which the limits were read for (D-149).
+	Algorithm uint32 `protobuf:"varint,3,opt,name=algorithm,proto3" json:"algorithm,omitempty"`
 }
 
 func (m *QueryLimitsResponse) Reset()         { *m = QueryLimitsResponse{} }
 func (m *QueryLimitsResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryLimitsResponse) ProtoMessage()    {}
 func (*QueryLimitsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{47}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{43}
 }
 func (m *QueryLimitsResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2539,9 +2302,9 @@ func (m *QueryLimitsResponse) GetRewardTypeLimits() []RewardTypeLimitAmount {
 	return nil
 }
 
-func (m *QueryLimitsResponse) GetAlgorithmVersion() uint32 {
+func (m *QueryLimitsResponse) GetAlgorithm() uint32 {
 	if m != nil {
-		return m.AlgorithmVersion
+		return m.Algorithm
 	}
 	return 0
 }
@@ -2565,7 +2328,7 @@ func (m *RewardTypeLimitAmount) Reset()         { *m = RewardTypeLimitAmount{} }
 func (m *RewardTypeLimitAmount) String() string { return proto.CompactTextString(m) }
 func (*RewardTypeLimitAmount) ProtoMessage()    {}
 func (*RewardTypeLimitAmount) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{48}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{44}
 }
 func (m *RewardTypeLimitAmount) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2618,7 +2381,7 @@ func (m *QuerySnapshotRequest) Reset()         { *m = QuerySnapshotRequest{} }
 func (m *QuerySnapshotRequest) String() string { return proto.CompactTextString(m) }
 func (*QuerySnapshotRequest) ProtoMessage()    {}
 func (*QuerySnapshotRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{49}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{45}
 }
 func (m *QuerySnapshotRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2664,7 +2427,7 @@ func (m *QuerySnapshotResponse) Reset()         { *m = QuerySnapshotResponse{} }
 func (m *QuerySnapshotResponse) String() string { return proto.CompactTextString(m) }
 func (*QuerySnapshotResponse) ProtoMessage()    {}
 func (*QuerySnapshotResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{50}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{46}
 }
 func (m *QuerySnapshotResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2714,7 +2477,7 @@ func (m *QuerySnapshotsRequest) Reset()         { *m = QuerySnapshotsRequest{} }
 func (m *QuerySnapshotsRequest) String() string { return proto.CompactTextString(m) }
 func (*QuerySnapshotsRequest) ProtoMessage()    {}
 func (*QuerySnapshotsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{51}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{47}
 }
 func (m *QuerySnapshotsRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2776,7 +2539,7 @@ func (m *QuerySnapshotsResponse) Reset()         { *m = QuerySnapshotsResponse{}
 func (m *QuerySnapshotsResponse) String() string { return proto.CompactTextString(m) }
 func (*QuerySnapshotsResponse) ProtoMessage()    {}
 func (*QuerySnapshotsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{52}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{48}
 }
 func (m *QuerySnapshotsResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2831,7 +2594,7 @@ func (m *QueryDistributionRequest) Reset()         { *m = QueryDistributionReque
 func (m *QueryDistributionRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryDistributionRequest) ProtoMessage()    {}
 func (*QueryDistributionRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{53}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{49}
 }
 func (m *QueryDistributionRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2891,7 +2654,7 @@ func (m *QueryDistributionResponse) Reset()         { *m = QueryDistributionResp
 func (m *QueryDistributionResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryDistributionResponse) ProtoMessage()    {}
 func (*QueryDistributionResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{54}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{50}
 }
 func (m *QueryDistributionResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2960,7 +2723,7 @@ func (m *QueryDistributionsRequest) Reset()         { *m = QueryDistributionsReq
 func (m *QueryDistributionsRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryDistributionsRequest) ProtoMessage()    {}
 func (*QueryDistributionsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{55}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{51}
 }
 func (m *QueryDistributionsRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3036,7 +2799,7 @@ func (m *QueryDistributionsResponse) Reset()         { *m = QueryDistributionsRe
 func (m *QueryDistributionsResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryDistributionsResponse) ProtoMessage()    {}
 func (*QueryDistributionsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{56}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{52}
 }
 func (m *QueryDistributionsResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3107,7 +2870,7 @@ func (m *UnfinalizedDistribution) Reset()         { *m = UnfinalizedDistribution
 func (m *UnfinalizedDistribution) String() string { return proto.CompactTextString(m) }
 func (*UnfinalizedDistribution) ProtoMessage()    {}
 func (*UnfinalizedDistribution) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{57}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{53}
 }
 func (m *UnfinalizedDistribution) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3210,7 +2973,7 @@ func (m *UnfinalizedType) Reset()         { *m = UnfinalizedType{} }
 func (m *UnfinalizedType) String() string { return proto.CompactTextString(m) }
 func (*UnfinalizedType) ProtoMessage()    {}
 func (*UnfinalizedType) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{58}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{54}
 }
 func (m *UnfinalizedType) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3282,7 +3045,7 @@ func (m *QueryUnfinalizedDistributionsRequest) Reset()         { *m = QueryUnfin
 func (m *QueryUnfinalizedDistributionsRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryUnfinalizedDistributionsRequest) ProtoMessage()    {}
 func (*QueryUnfinalizedDistributionsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{59}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{55}
 }
 func (m *QueryUnfinalizedDistributionsRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3341,7 +3104,7 @@ func (m *QueryUnfinalizedDistributionsResponse) Reset()         { *m = QueryUnfi
 func (m *QueryUnfinalizedDistributionsResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryUnfinalizedDistributionsResponse) ProtoMessage()    {}
 func (*QueryUnfinalizedDistributionsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{60}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{56}
 }
 func (m *QueryUnfinalizedDistributionsResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3394,7 +3157,7 @@ func (m *QueryVotingAgentRequest) Reset()         { *m = QueryVotingAgentRequest
 func (m *QueryVotingAgentRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryVotingAgentRequest) ProtoMessage()    {}
 func (*QueryVotingAgentRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{61}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{57}
 }
 func (m *QueryVotingAgentRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3440,7 +3203,7 @@ func (m *QueryVotingAgentResponse) Reset()         { *m = QueryVotingAgentRespon
 func (m *QueryVotingAgentResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryVotingAgentResponse) ProtoMessage()    {}
 func (*QueryVotingAgentResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{62}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{58}
 }
 func (m *QueryVotingAgentResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3488,7 +3251,7 @@ func (m *QueryVotingAgentsRequest) Reset()         { *m = QueryVotingAgentsReque
 func (m *QueryVotingAgentsRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryVotingAgentsRequest) ProtoMessage()    {}
 func (*QueryVotingAgentsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{63}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{59}
 }
 func (m *QueryVotingAgentsRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3543,7 +3306,7 @@ func (m *QueryVotingAgentsResponse) Reset()         { *m = QueryVotingAgentsResp
 func (m *QueryVotingAgentsResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryVotingAgentsResponse) ProtoMessage()    {}
 func (*QueryVotingAgentsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{64}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{60}
 }
 func (m *QueryVotingAgentsResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3596,7 +3359,7 @@ func (m *QueryAgentChangesRequest) Reset()         { *m = QueryAgentChangesReque
 func (m *QueryAgentChangesRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryAgentChangesRequest) ProtoMessage()    {}
 func (*QueryAgentChangesRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{65}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{61}
 }
 func (m *QueryAgentChangesRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3645,7 +3408,7 @@ func (m *QueryAgentChangesResponse) Reset()         { *m = QueryAgentChangesResp
 func (m *QueryAgentChangesResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryAgentChangesResponse) ProtoMessage()    {}
 func (*QueryAgentChangesResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{66}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{62}
 }
 func (m *QueryAgentChangesResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3705,7 +3468,7 @@ func (m *QueryVoteRequest) Reset()         { *m = QueryVoteRequest{} }
 func (m *QueryVoteRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryVoteRequest) ProtoMessage()    {}
 func (*QueryVoteRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{67}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{63}
 }
 func (m *QueryVoteRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3795,7 +3558,7 @@ func (m *QueryVoteResponse) Reset()         { *m = QueryVoteResponse{} }
 func (m *QueryVoteResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryVoteResponse) ProtoMessage()    {}
 func (*QueryVoteResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{68}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{64}
 }
 func (m *QueryVoteResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3888,7 +3651,7 @@ func (m *QueryVotesRequest) Reset()         { *m = QueryVotesRequest{} }
 func (m *QueryVotesRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryVotesRequest) ProtoMessage()    {}
 func (*QueryVotesRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{69}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{65}
 }
 func (m *QueryVotesRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3971,7 +3734,7 @@ func (m *QueryVotesResponse) Reset()         { *m = QueryVotesResponse{} }
 func (m *QueryVotesResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryVotesResponse) ProtoMessage()    {}
 func (*QueryVotesResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{70}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{66}
 }
 func (m *QueryVotesResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4030,7 +3793,7 @@ func (m *QueryVotedRootsRequest) Reset()         { *m = QueryVotedRootsRequest{}
 func (m *QueryVotedRootsRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryVotedRootsRequest) ProtoMessage()    {}
 func (*QueryVotedRootsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{71}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{67}
 }
 func (m *QueryVotedRootsRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4101,7 +3864,7 @@ func (m *QueryVotedRootsResponse) Reset()         { *m = QueryVotedRootsResponse
 func (m *QueryVotedRootsResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryVotedRootsResponse) ProtoMessage()    {}
 func (*QueryVotedRootsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{72}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{68}
 }
 func (m *QueryVotedRootsResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4165,7 +3928,7 @@ func (m *QueryVoteAllowanceRequest) Reset()         { *m = QueryVoteAllowanceReq
 func (m *QueryVoteAllowanceRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryVoteAllowanceRequest) ProtoMessage()    {}
 func (*QueryVoteAllowanceRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{73}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{69}
 }
 func (m *QueryVoteAllowanceRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4230,7 +3993,7 @@ func (m *QueryVoteAllowanceResponse) Reset()         { *m = QueryVoteAllowanceRe
 func (m *QueryVoteAllowanceResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryVoteAllowanceResponse) ProtoMessage()    {}
 func (*QueryVoteAllowanceResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{74}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{70}
 }
 func (m *QueryVoteAllowanceResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4296,7 +4059,7 @@ func (m *QueryRootTalliesRequest) Reset()         { *m = QueryRootTalliesRequest
 func (m *QueryRootTalliesRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryRootTalliesRequest) ProtoMessage()    {}
 func (*QueryRootTalliesRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{75}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{71}
 }
 func (m *QueryRootTalliesRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4370,7 +4133,7 @@ func (m *QueryRootTalliesResponse) Reset()         { *m = QueryRootTalliesRespon
 func (m *QueryRootTalliesResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryRootTalliesResponse) ProtoMessage()    {}
 func (*QueryRootTalliesResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{76}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{72}
 }
 func (m *QueryRootTalliesResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4440,7 +4203,7 @@ func (m *QueryDistributionRoundsRequest) Reset()         { *m = QueryDistributio
 func (m *QueryDistributionRoundsRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryDistributionRoundsRequest) ProtoMessage()    {}
 func (*QueryDistributionRoundsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{77}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{73}
 }
 func (m *QueryDistributionRoundsRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4494,7 +4257,7 @@ func (m *QueryDistributionRoundsResponse) Reset()         { *m = QueryDistributi
 func (m *QueryDistributionRoundsResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryDistributionRoundsResponse) ProtoMessage()    {}
 func (*QueryDistributionRoundsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{78}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{74}
 }
 func (m *QueryDistributionRoundsResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4540,7 +4303,7 @@ func (m *QueryChallengeRequest) Reset()         { *m = QueryChallengeRequest{} }
 func (m *QueryChallengeRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryChallengeRequest) ProtoMessage()    {}
 func (*QueryChallengeRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{79}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{75}
 }
 func (m *QueryChallengeRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4588,7 +4351,7 @@ func (m *ChallengeWithSupport) Reset()         { *m = ChallengeWithSupport{} }
 func (m *ChallengeWithSupport) String() string { return proto.CompactTextString(m) }
 func (*ChallengeWithSupport) ProtoMessage()    {}
 func (*ChallengeWithSupport) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{80}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{76}
 }
 func (m *ChallengeWithSupport) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4641,7 +4404,7 @@ func (m *QueryChallengeResponse) Reset()         { *m = QueryChallengeResponse{}
 func (m *QueryChallengeResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryChallengeResponse) ProtoMessage()    {}
 func (*QueryChallengeResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{81}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{77}
 }
 func (m *QueryChallengeResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4693,7 +4456,7 @@ func (m *QueryChallengesRequest) Reset()         { *m = QueryChallengesRequest{}
 func (m *QueryChallengesRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryChallengesRequest) ProtoMessage()    {}
 func (*QueryChallengesRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{82}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{78}
 }
 func (m *QueryChallengesRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4762,7 +4525,7 @@ func (m *QueryChallengesResponse) Reset()         { *m = QueryChallengesResponse
 func (m *QueryChallengesResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryChallengesResponse) ProtoMessage()    {}
 func (*QueryChallengesResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{83}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{79}
 }
 func (m *QueryChallengesResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4818,7 +4581,7 @@ func (m *QueryChallengeSupportsRequest) Reset()         { *m = QueryChallengeSup
 func (m *QueryChallengeSupportsRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryChallengeSupportsRequest) ProtoMessage()    {}
 func (*QueryChallengeSupportsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{84}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{80}
 }
 func (m *QueryChallengeSupportsRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4874,7 +4637,7 @@ func (m *QueryChallengeSupportsResponse) Reset()         { *m = QueryChallengeSu
 func (m *QueryChallengeSupportsResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryChallengeSupportsResponse) ProtoMessage()    {}
 func (*QueryChallengeSupportsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{85}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{81}
 }
 func (m *QueryChallengeSupportsResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4932,7 +4695,7 @@ func (m *QueryClaimStatusRequest) Reset()         { *m = QueryClaimStatusRequest
 func (m *QueryClaimStatusRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryClaimStatusRequest) ProtoMessage()    {}
 func (*QueryClaimStatusRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{86}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{82}
 }
 func (m *QueryClaimStatusRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -4998,7 +4761,7 @@ func (m *QueryClaimStatusResponse) Reset()         { *m = QueryClaimStatusRespon
 func (m *QueryClaimStatusResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryClaimStatusResponse) ProtoMessage()    {}
 func (*QueryClaimStatusResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{87}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{83}
 }
 func (m *QueryClaimStatusResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -5067,7 +4830,7 @@ func (m *LeafClaimStatus) Reset()         { *m = LeafClaimStatus{} }
 func (m *LeafClaimStatus) String() string { return proto.CompactTextString(m) }
 func (*LeafClaimStatus) ProtoMessage()    {}
 func (*LeafClaimStatus) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{88}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{84}
 }
 func (m *LeafClaimStatus) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -5120,7 +4883,7 @@ func (m *QueryWalletHoldRequest) Reset()         { *m = QueryWalletHoldRequest{}
 func (m *QueryWalletHoldRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryWalletHoldRequest) ProtoMessage()    {}
 func (*QueryWalletHoldRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{89}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{85}
 }
 func (m *QueryWalletHoldRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -5166,7 +4929,7 @@ func (m *QueryWalletHoldResponse) Reset()         { *m = QueryWalletHoldResponse
 func (m *QueryWalletHoldResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryWalletHoldResponse) ProtoMessage()    {}
 func (*QueryWalletHoldResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{90}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{86}
 }
 func (m *QueryWalletHoldResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -5212,7 +4975,7 @@ func (m *QueryWalletHoldsRequest) Reset()         { *m = QueryWalletHoldsRequest
 func (m *QueryWalletHoldsRequest) String() string { return proto.CompactTextString(m) }
 func (*QueryWalletHoldsRequest) ProtoMessage()    {}
 func (*QueryWalletHoldsRequest) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{91}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{87}
 }
 func (m *QueryWalletHoldsRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -5260,7 +5023,7 @@ func (m *QueryWalletHoldsResponse) Reset()         { *m = QueryWalletHoldsRespon
 func (m *QueryWalletHoldsResponse) String() string { return proto.CompactTextString(m) }
 func (*QueryWalletHoldsResponse) ProtoMessage()    {}
 func (*QueryWalletHoldsResponse) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ea97912b2ed1b1f7, []int{92}
+	return fileDescriptor_ea97912b2ed1b1f7, []int{88}
 }
 func (m *QueryWalletHoldsResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -5316,8 +5079,6 @@ func init() {
 	proto.RegisterType((*QueryGrantsByScopeResponse)(nil), "distro.v2.QueryGrantsByScopeResponse")
 	proto.RegisterType((*QueryCanRequest)(nil), "distro.v2.QueryCanRequest")
 	proto.RegisterType((*QueryCanResponse)(nil), "distro.v2.QueryCanResponse")
-	proto.RegisterType((*QueryEmissionSettingsRequest)(nil), "distro.v2.QueryEmissionSettingsRequest")
-	proto.RegisterType((*QueryEmissionSettingsResponse)(nil), "distro.v2.QueryEmissionSettingsResponse")
 	proto.RegisterType((*QueryTotalsRequest)(nil), "distro.v2.QueryTotalsRequest")
 	proto.RegisterType((*QueryTotalsResponse)(nil), "distro.v2.QueryTotalsResponse")
 	proto.RegisterType((*QueryConfigRequest)(nil), "distro.v2.QueryConfigRequest")
@@ -5333,18 +5094,16 @@ func init() {
 	proto.RegisterType((*QueryRewardTypeResponse)(nil), "distro.v2.QueryRewardTypeResponse")
 	proto.RegisterType((*QueryRewardTypesRequest)(nil), "distro.v2.QueryRewardTypesRequest")
 	proto.RegisterType((*QueryRewardTypesResponse)(nil), "distro.v2.QueryRewardTypesResponse")
-	proto.RegisterType((*QueryAlgorithmVersionRequest)(nil), "distro.v2.QueryAlgorithmVersionRequest")
-	proto.RegisterType((*QueryAlgorithmVersionResponse)(nil), "distro.v2.QueryAlgorithmVersionResponse")
-	proto.RegisterType((*QueryAlgorithmVersionsRequest)(nil), "distro.v2.QueryAlgorithmVersionsRequest")
-	proto.RegisterType((*QueryAlgorithmVersionsResponse)(nil), "distro.v2.QueryAlgorithmVersionsResponse")
-	proto.RegisterType((*QueryActiveAlgorithmVersionRequest)(nil), "distro.v2.QueryActiveAlgorithmVersionRequest")
-	proto.RegisterType((*QueryActiveAlgorithmVersionResponse)(nil), "distro.v2.QueryActiveAlgorithmVersionResponse")
-	proto.RegisterType((*QuerySupportedAlgorithmVersionsRequest)(nil), "distro.v2.QuerySupportedAlgorithmVersionsRequest")
-	proto.RegisterType((*QuerySupportedAlgorithmVersionsResponse)(nil), "distro.v2.QuerySupportedAlgorithmVersionsResponse")
-	proto.RegisterType((*AlgorithmVersionSupport)(nil), "distro.v2.AlgorithmVersionSupport")
-	proto.RegisterType((*QueryAlgorithmVersionsInUseRequest)(nil), "distro.v2.QueryAlgorithmVersionsInUseRequest")
-	proto.RegisterType((*QueryAlgorithmVersionsInUseResponse)(nil), "distro.v2.QueryAlgorithmVersionsInUseResponse")
-	proto.RegisterType((*AlgorithmVersionInUse)(nil), "distro.v2.AlgorithmVersionInUse")
+	proto.RegisterType((*AlgorithmEntry)(nil), "distro.v2.AlgorithmEntry")
+	proto.RegisterType((*QueryAlgorithmRequest)(nil), "distro.v2.QueryAlgorithmRequest")
+	proto.RegisterType((*QueryAlgorithmResponse)(nil), "distro.v2.QueryAlgorithmResponse")
+	proto.RegisterType((*QueryAlgorithmsRequest)(nil), "distro.v2.QueryAlgorithmsRequest")
+	proto.RegisterType((*QueryAlgorithmsResponse)(nil), "distro.v2.QueryAlgorithmsResponse")
+	proto.RegisterType((*QueryActiveAlgorithmRequest)(nil), "distro.v2.QueryActiveAlgorithmRequest")
+	proto.RegisterType((*QueryActiveAlgorithmResponse)(nil), "distro.v2.QueryActiveAlgorithmResponse")
+	proto.RegisterType((*QueryAlgorithmsInUseRequest)(nil), "distro.v2.QueryAlgorithmsInUseRequest")
+	proto.RegisterType((*QueryAlgorithmsInUseResponse)(nil), "distro.v2.QueryAlgorithmsInUseResponse")
+	proto.RegisterType((*AlgorithmInUse)(nil), "distro.v2.AlgorithmInUse")
 	proto.RegisterType((*QueryTreeFormatVersionRequest)(nil), "distro.v2.QueryTreeFormatVersionRequest")
 	proto.RegisterType((*QueryTreeFormatVersionResponse)(nil), "distro.v2.QueryTreeFormatVersionResponse")
 	proto.RegisterType((*QueryTreeFormatVersionsInUseRequest)(nil), "distro.v2.QueryTreeFormatVersionsInUseRequest")
@@ -5402,276 +5161,268 @@ func init() {
 func init() { proto.RegisterFile("distro/v2/query.proto", fileDescriptor_ea97912b2ed1b1f7) }
 
 var fileDescriptor_ea97912b2ed1b1f7 = []byte{
-	// 4295 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xd4, 0x5b, 0x5d, 0x6c, 0x1c, 0xd7,
-	0x75, 0xf6, 0x70, 0x97, 0x4b, 0xf2, 0x90, 0x14, 0xc9, 0x6b, 0x92, 0xa2, 0x56, 0x12, 0x49, 0x8d,
-	0xfe, 0x65, 0x6b, 0x47, 0xa4, 0x63, 0x59, 0xb6, 0x63, 0xc7, 0x14, 0x25, 0xc5, 0x32, 0x54, 0x43,
-	0x19, 0xca, 0x0e, 0x92, 0xc6, 0x1d, 0x0c, 0x77, 0x2e, 0x77, 0x07, 0xde, 0x9d, 0xd9, 0xcc, 0xcc,
-	0xd2, 0x66, 0x59, 0x16, 0x68, 0x5a, 0x18, 0xa8, 0x81, 0x16, 0x31, 0x8c, 0xc4, 0x6d, 0xd2, 0xa2,
-	0x2f, 0x6d, 0x93, 0xb6, 0x2f, 0x2e, 0x9a, 0x14, 0xfd, 0x41, 0xfb, 0xec, 0xc7, 0x20, 0x41, 0x81,
-	0xa2, 0x05, 0xdc, 0xc2, 0x2e, 0x50, 0xa0, 0x6f, 0x45, 0xfb, 0xd2, 0xb7, 0x62, 0xee, 0x3d, 0x77,
-	0xfe, 0xee, 0xcc, 0x2c, 0xc9, 0xac, 0x61, 0xe4, 0x45, 0xda, 0xb9, 0xf7, 0xdc, 0x73, 0xbe, 0x73,
-	0xee, 0xb9, 0xe7, 0xfe, 0x9c, 0x43, 0x58, 0xb0, 0x6c, 0x3f, 0xf0, 0x5c, 0x6d, 0x77, 0x5d, 0xfb,
-	0x66, 0x9f, 0x7a, 0x7b, 0x8d, 0x9e, 0xe7, 0x06, 0x2e, 0x99, 0xe0, 0xcd, 0x8d, 0xdd, 0xf5, 0xfa,
-	0xa2, 0xd9, 0x6c, 0x52, 0xdf, 0xd7, 0x76, 0xd7, 0x34, 0xfe, 0x8b, 0x93, 0xd4, 0xaf, 0x35, 0x5d,
-	0xbf, 0xeb, 0xfa, 0xda, 0xb6, 0xe9, 0x53, 0x3e, 0x56, 0xdb, 0x5d, 0xdb, 0xa6, 0x81, 0xb9, 0xa6,
-	0xf5, 0xcc, 0x96, 0xed, 0x98, 0x81, 0xed, 0x3a, 0x48, 0x3b, 0x67, 0x76, 0x6d, 0xc7, 0xd5, 0xd8,
-	0xbf, 0xd8, 0x74, 0x8a, 0x0f, 0x37, 0xd8, 0x97, 0xc6, 0x3f, 0x44, 0x57, 0x8c, 0xa9, 0xd9, 0x36,
-	0x3b, 0x1d, 0xea, 0xb4, 0x28, 0x76, 0x25, 0xe0, 0x36, 0x3b, 0xa6, 0xdd, 0xc5, 0xe6, 0xc5, 0x44,
-	0xb3, 0xeb, 0xec, 0xd8, 0x2d, 0x6c, 0x3f, 0x13, 0xb7, 0xb3, 0x5f, 0xf6, 0x76, 0x3f, 0x81, 0x2a,
-	0x31, 0xaa, 0x67, 0x7a, 0x66, 0x57, 0xc8, 0x5f, 0x8a, 0xdb, 0x3d, 0xda, 0x0a, 0x7f, 0xa3, 0x59,
-	0xea, 0xf3, 0x71, 0xcf, 0xae, 0x1b, 0x08, 0x50, 0xf3, 0x2d, 0xb7, 0xe5, 0x72, 0x3d, 0xc2, 0x5f,
-	0x42, 0x76, 0xcb, 0x75, 0x5b, 0x1d, 0xaa, 0x99, 0x3d, 0x5b, 0x33, 0x1d, 0xc7, 0x0d, 0x98, 0x41,
-	0x84, 0x8c, 0x15, 0xec, 0x65, 0x5f, 0xdb, 0xfd, 0x1d, 0x2d, 0xb0, 0xbb, 0xd4, 0x0f, 0xcc, 0x6e,
-	0x8f, 0x13, 0xa8, 0xf3, 0x40, 0xbe, 0x12, 0x1a, 0xf5, 0x21, 0x43, 0xa6, 0xd3, 0x6f, 0xf6, 0xa9,
-	0x1f, 0xa8, 0xf7, 0xe0, 0xf1, 0x54, 0xab, 0xdf, 0x73, 0x1d, 0x9f, 0x12, 0x0d, 0x6a, 0x5c, 0x83,
-	0x25, 0x65, 0x55, 0xb9, 0x32, 0xb9, 0x3e, 0xd7, 0x88, 0xe6, 0xaf, 0xc1, 0x49, 0x6f, 0x57, 0x3f,
-	0xfa, 0x78, 0xe5, 0x31, 0x1d, 0xc9, 0xd4, 0x05, 0xe4, 0xb3, 0xd1, 0x64, 0xa0, 0x04, 0xfb, 0x07,
-	0x30, 0x9f, 0x6e, 0x46, 0xfe, 0x4b, 0x30, 0x66, 0xf2, 0xa6, 0x25, 0x65, 0xb5, 0x72, 0x65, 0x42,
-	0x17, 0x9f, 0xa4, 0x0e, 0xe3, 0x7d, 0xc7, 0x6f, 0xba, 0x3d, 0x6a, 0x2d, 0x8d, 0xb0, 0xae, 0xe8,
-	0x5b, 0xfd, 0x06, 0xaa, 0xf0, 0x65, 0xcf, 0x74, 0x02, 0x21, 0x83, 0xdc, 0x03, 0x88, 0xfd, 0x03,
-	0xf1, 0x5e, 0x6a, 0xa0, 0x03, 0x84, 0xce, 0xd4, 0xe0, 0x8e, 0x88, 0xce, 0xd4, 0x78, 0x68, 0xb6,
-	0x28, 0x8e, 0xd5, 0x13, 0x23, 0xd5, 0xdf, 0x55, 0x50, 0x07, 0xc1, 0x1e, 0xb1, 0x36, 0xa0, 0xd6,
-	0x62, 0x2d, 0x0c, 0xea, 0xe4, 0xfa, 0x6c, 0x03, 0xdd, 0x76, 0x77, 0xad, 0xc1, 0x48, 0x85, 0x29,
-	0x38, 0x15, 0xf9, 0x72, 0x0a, 0xcf, 0x08, 0xc3, 0x73, 0x79, 0x20, 0x1e, 0x2e, 0x2c, 0x05, 0xe8,
-	0xf7, 0x15, 0x38, 0x9d, 0x00, 0x74, 0x9b, 0xff, 0x4f, 0x05, 0x78, 0xb2, 0x0e, 0x63, 0x2d, 0xde,
-	0xc2, 0xb4, 0x9e, 0xb8, 0xbd, 0xf4, 0xd3, 0x1f, 0x5d, 0x9f, 0x47, 0x41, 0x1b, 0x96, 0xe5, 0x51,
-	0xdf, 0xdf, 0x0a, 0x3c, 0xdb, 0x69, 0xe9, 0x82, 0x30, 0x63, 0xac, 0x91, 0x63, 0x1b, 0xeb, 0x03,
-	0x05, 0xce, 0xe4, 0x63, 0xfb, 0xbc, 0xad, 0xf6, 0x9e, 0x02, 0xa7, 0x52, 0xc8, 0xb6, 0x42, 0xe7,
-	0x11, 0x36, 0x9b, 0x87, 0x51, 0xe6, 0x4c, 0xdc, 0x62, 0x3a, 0xff, 0x20, 0x8b, 0x50, 0xe3, 0xfe,
-	0xc7, 0x04, 0x4f, 0xe8, 0xf8, 0x95, 0xb1, 0x56, 0xe5, 0xd8, 0xd6, 0xfa, 0x8e, 0x02, 0xf5, 0x3c,
-	0x4c, 0x9f, 0xb7, 0xad, 0x7c, 0x98, 0x61, 0xb0, 0x36, 0x4d, 0xe7, 0xe7, 0x71, 0xaa, 0x22, 0xf3,
-	0x45, 0xc6, 0xae, 0x24, 0x8c, 0xad, 0x5e, 0x80, 0xd9, 0x58, 0x28, 0x5a, 0x60, 0x16, 0x2a, 0x4d,
-	0x93, 0x2f, 0xde, 0x71, 0x3d, 0xfc, 0xa9, 0x2e, 0xa3, 0x7f, 0xdd, 0xed, 0xda, 0xbe, 0x6f, 0xbb,
-	0xce, 0x16, 0x0d, 0x02, 0xdb, 0x69, 0x45, 0x91, 0xc5, 0x85, 0xb3, 0x05, 0xfd, 0xc8, 0xf2, 0x55,
-	0x98, 0xa3, 0xd8, 0x67, 0xf8, 0xd8, 0x89, 0xd1, 0xe1, 0x74, 0x22, 0x9a, 0x65, 0xc7, 0xa3, 0xa9,
-	0x67, 0x69, 0xa6, 0x3d, 0x8a, 0x9f, 0x8f, 0xdc, 0xc0, 0xec, 0x44, 0x30, 0xfe, 0xb1, 0x8a, 0x41,
-	0x43, 0x34, 0xa3, 0xf4, 0x2d, 0x98, 0xea, 0xda, 0x4e, 0x40, 0x2d, 0x23, 0x08, 0x3b, 0xd0, 0x96,
-	0x37, 0x42, 0xde, 0xff, 0xf2, 0xf1, 0xca, 0x02, 0xb7, 0xa7, 0x6f, 0xbd, 0xd9, 0xb0, 0x5d, 0xad,
-	0x6b, 0x06, 0xed, 0xc6, 0x7d, 0x27, 0xf8, 0xe9, 0x8f, 0xae, 0x03, 0x1a, 0xfa, 0xbe, 0x13, 0xfc,
-	0xf0, 0x3f, 0x3f, 0xbc, 0xa6, 0xe8, 0x93, 0x9c, 0x0b, 0xe3, 0x4e, 0xbe, 0x06, 0x33, 0x3b, 0xb6,
-	0x63, 0x76, 0xec, 0x5f, 0x8d, 0xf8, 0x8e, 0x1c, 0x93, 0xef, 0x89, 0x88, 0x11, 0x67, 0xbd, 0x02,
-	0x93, 0x41, 0xdb, 0x73, 0xfb, 0xad, 0xb6, 0x61, 0x99, 0x7b, 0x38, 0x61, 0x80, 0x4d, 0x77, 0xcc,
-	0x3d, 0x72, 0x1a, 0x26, 0xfc, 0xc0, 0xf4, 0x02, 0xd6, 0x5d, 0x65, 0xdd, 0xe3, 0xac, 0x21, 0xec,
-	0xfc, 0x3a, 0x10, 0xbf, 0xd9, 0xa6, 0x56, 0xbf, 0x43, 0x2d, 0x43, 0x58, 0x6e, 0x69, 0x94, 0x61,
-	0x7b, 0xe2, 0xa3, 0x8f, 0x57, 0x94, 0x43, 0x62, 0xd3, 0xe7, 0x22, 0x36, 0x62, 0x5e, 0xc8, 0x39,
-	0x98, 0xf2, 0xfb, 0xbd, 0x5e, 0x67, 0xcf, 0x68, 0xb6, 0x69, 0xf3, 0xcd, 0xa5, 0x1a, 0xf3, 0x91,
-	0x49, 0xde, 0xb6, 0x19, 0x36, 0x91, 0x4d, 0xa8, 0xf1, 0xcf, 0xa5, 0xb1, 0xa3, 0x8b, 0xc4, 0xa1,
-	0xe4, 0xd5, 0x48, 0x4e, 0xc7, 0xee, 0xda, 0xc1, 0xd2, 0xf8, 0xd1, 0x59, 0x21, 0xa8, 0x07, 0xe1,
-	0x78, 0x72, 0x11, 0x4e, 0x08, 0x65, 0x0c, 0xea, 0x79, 0xae, 0xb7, 0x34, 0xc1, 0xac, 0x36, 0x2d,
-	0x5a, 0xef, 0x86, 0x8d, 0x91, 0x5b, 0x6d, 0xb2, 0x63, 0x46, 0x76, 0x5b, 0x16, 0xad, 0xf1, 0xb6,
-	0xcc, 0x8f, 0x23, 0x39, 0xdb, 0x32, 0x27, 0x15, 0x91, 0x82, 0x93, 0xa9, 0x16, 0xc6, 0x9d, 0x47,
-	0x5e, 0xdf, 0x0f, 0xa8, 0xf5, 0x4b, 0xb4, 0xbb, 0x4d, 0xbd, 0xa1, 0xef, 0x9c, 0xdf, 0x13, 0x1b,
-	0x55, 0x56, 0x0c, 0xc2, 0x5e, 0x87, 0xb1, 0x2e, 0x6f, 0xe2, 0xbb, 0x7d, 0x59, 0x4c, 0x41, 0xc2,
-	0xe1, 0xc5, 0xb8, 0x3f, 0x56, 0x60, 0xe1, 0x4e, 0xe2, 0xac, 0xf6, 0x68, 0xaf, 0x47, 0xef, 0x3a,
-	0x81, 0xb7, 0x47, 0xb6, 0x60, 0x2e, 0x79, 0x88, 0x33, 0x82, 0x3d, 0xdc, 0x17, 0xd2, 0x11, 0x22,
-	0x3b, 0xf8, 0xf6, 0x44, 0x68, 0x62, 0xbe, 0x8c, 0x66, 0xad, 0x4c, 0x27, 0xb9, 0x09, 0xa3, 0x7e,
-	0x60, 0x06, 0x14, 0x21, 0xaf, 0x96, 0x30, 0xda, 0x0a, 0xe9, 0x74, 0x4e, 0xae, 0x36, 0x30, 0xde,
-	0x65, 0x89, 0xc4, 0x5c, 0x9d, 0x80, 0x11, 0xdb, 0xc2, 0x5d, 0x6b, 0xc4, 0xb6, 0xd4, 0x37, 0x30,
-	0xfe, 0xc9, 0xf4, 0x68, 0xf4, 0x2f, 0xc2, 0x28, 0x0d, 0xd5, 0x44, 0x8d, 0xca, 0x80, 0x30, 0x73,
-	0xa0, 0xe7, 0xf0, 0x41, 0xea, 0x4a, 0x01, 0xfb, 0x28, 0xf0, 0x6d, 0xc3, 0x72, 0x11, 0x01, 0x02,
-	0x78, 0x09, 0xc6, 0x42, 0x5e, 0x36, 0x15, 0xdb, 0xda, 0x61, 0x21, 0x88, 0x61, 0xea, 0x6b, 0xb0,
-	0xc8, 0x64, 0xe8, 0xf4, 0x2d, 0xd3, 0xb3, 0x4a, 0xac, 0x41, 0x9e, 0x80, 0x39, 0xb3, 0xd3, 0x72,
-	0x3d, 0x3b, 0x68, 0x77, 0x8d, 0x5d, 0xea, 0xf9, 0xc2, 0x69, 0xa6, 0xf5, 0xd9, 0xa8, 0xe3, 0x75,
-	0xde, 0xae, 0xfe, 0xa9, 0x02, 0x27, 0x25, 0xbe, 0x08, 0xfa, 0x89, 0x22, 0x9f, 0x98, 0xc8, 0x99,
-	0xeb, 0x2f, 0xc2, 0xa4, 0xc7, 0x58, 0x70, 0x32, 0x3e, 0xe3, 0x0b, 0x09, 0x2d, 0x63, 0x01, 0xa8,
-	0x1a, 0x78, 0x51, 0x0b, 0x59, 0x85, 0xc9, 0x1d, 0xdb, 0x69, 0x51, 0xaf, 0xe7, 0xd9, 0x4e, 0xc0,
-	0x42, 0xee, 0x94, 0x9e, 0x6c, 0x52, 0x7d, 0x09, 0x67, 0xb4, 0x74, 0x8f, 0x84, 0xf3, 0x48, 0xd6,
-	0xf9, 0x35, 0x58, 0x92, 0x85, 0xa2, 0x75, 0x5e, 0x84, 0xa9, 0x84, 0xc2, 0x62, 0x5e, 0x4b, 0x35,
-	0x9e, 0x8c, 0x35, 0xf6, 0xb3, 0x2a, 0x8f, 0xc8, 0x2a, 0xdf, 0xc2, 0x65, 0xb0, 0x91, 0x81, 0x25,
-	0xf4, 0x5e, 0x82, 0x31, 0xa1, 0x80, 0xc2, 0x14, 0x10, 0x9f, 0xd1, 0x81, 0x40, 0x1e, 0x19, 0x1f,
-	0x08, 0x64, 0x2b, 0xc8, 0xcb, 0x3d, 0x3b, 0x5e, 0x1c, 0x08, 0x24, 0x43, 0xb5, 0x0a, 0x04, 0x0e,
-	0x3d, 0xbc, 0xfe, 0xbd, 0x82, 0x6b, 0x2d, 0x47, 0x12, 0xea, 0xf6, 0x10, 0x88, 0xa4, 0x9b, 0x98,
-	0x9e, 0x43, 0x28, 0x37, 0x97, 0x55, 0x6e, 0x88, 0xf1, 0xf7, 0x26, 0xa8, 0xd1, 0x15, 0x70, 0x97,
-	0x16, 0xcd, 0xeb, 0x2c, 0x54, 0xc2, 0x83, 0x05, 0xf7, 0xe0, 0xf0, 0xa7, 0xda, 0x87, 0xf3, 0xa5,
-	0xe3, 0x3e, 0xa3, 0x59, 0xed, 0xc1, 0x25, 0x26, 0x76, 0xab, 0xdf, 0xeb, 0xb9, 0x5e, 0x40, 0xad,
-	0xcf, 0x7c, 0x7a, 0xff, 0x46, 0x81, 0xcb, 0x03, 0x45, 0xa2, 0xb6, 0x77, 0x60, 0x3c, 0x33, 0xbb,
-	0x6a, 0x89, 0x92, 0xc8, 0x10, 0x75, 0x8d, 0x46, 0x0e, 0x6f, 0x6e, 0x7f, 0xa3, 0x02, 0x27, 0x0b,
-	0x84, 0x0e, 0x7b, 0x62, 0xc8, 0x55, 0x98, 0x65, 0x07, 0x33, 0xdf, 0xf0, 0x85, 0x9d, 0x58, 0xcc,
-	0x1c, 0xd7, 0x67, 0x78, 0x7b, 0x64, 0x3e, 0x72, 0x1e, 0xa6, 0x91, 0xd4, 0xa3, 0xa6, 0xef, 0x3a,
-	0x78, 0x5e, 0x9d, 0xe2, 0x8d, 0x3a, 0x6b, 0x4b, 0x10, 0x59, 0x34, 0x30, 0xed, 0x0e, 0x3f, 0xae,
-	0x0a, 0xa2, 0x3b, 0xac, 0x8d, 0xdc, 0x82, 0x25, 0x41, 0x24, 0x45, 0xdb, 0x1a, 0xa3, 0x5f, 0x44,
-	0xfa, 0x6c, 0xcc, 0x3d, 0x0b, 0x20, 0x46, 0x9a, 0x78, 0x2e, 0xd5, 0x27, 0x90, 0xd6, 0xdc, 0x23,
-	0x37, 0x60, 0x3e, 0x19, 0x49, 0x0d, 0x8b, 0xee, 0xd8, 0x0e, 0xb5, 0xd8, 0xa9, 0x73, 0x5c, 0x27,
-	0x89, 0xa0, 0x79, 0x87, 0xf7, 0xbc, 0x52, 0x1d, 0x1f, 0x99, 0xad, 0xe8, 0xb3, 0x3b, 0xae, 0xd7,
-	0x35, 0x83, 0xd8, 0x06, 0xea, 0x05, 0xb1, 0xbe, 0xb2, 0x4e, 0x73, 0xdf, 0x79, 0xcd, 0x17, 0x0e,
-	0xa7, 0xda, 0x62, 0x35, 0x15, 0x50, 0xa1, 0x7f, 0xdd, 0x96, 0xfc, 0x6b, 0xb5, 0x64, 0xae, 0xd8,
-	0xd8, 0xac, 0x77, 0xa9, 0xbf, 0x02, 0x0b, 0xb9, 0x84, 0xf9, 0xdb, 0x90, 0x92, 0xbf, 0x0d, 0x85,
-	0x81, 0x5e, 0xd8, 0x64, 0x84, 0xd9, 0x44, 0x7c, 0xaa, 0x6b, 0x18, 0x77, 0x1f, 0x79, 0x94, 0xde,
-	0x63, 0xd6, 0x18, 0x18, 0x4b, 0x1c, 0x0c, 0xa0, 0x39, 0x43, 0xa2, 0x2b, 0xf8, 0xe3, 0x81, 0x47,
-	0xa9, 0x81, 0xe6, 0x4d, 0xa3, 0x9b, 0x0b, 0xb2, 0xe3, 0xc8, 0x19, 0x98, 0x88, 0xdd, 0x90, 0x03,
-	0x8c, 0x1b, 0xd4, 0x8b, 0x68, 0x6d, 0x49, 0x5e, 0x7a, 0x52, 0xde, 0x84, 0x0b, 0xe5, 0x64, 0x08,
-	0x6e, 0x53, 0x9a, 0x95, 0x73, 0x89, 0x59, 0x91, 0x46, 0xe7, 0x4f, 0xcb, 0x0e, 0x2c, 0xe6, 0x53,
-	0x0e, 0x59, 0xf7, 0x2d, 0xbc, 0xd0, 0x3c, 0xc0, 0xc5, 0x76, 0x8c, 0xf3, 0x0a, 0x4e, 0xe0, 0x48,
-	0x3c, 0x81, 0xff, 0x25, 0xde, 0xe6, 0x04, 0xd7, 0x68, 0xdf, 0x03, 0xb3, 0xd3, 0x71, 0x9b, 0x71,
-	0x0c, 0x3e, 0xce, 0x65, 0x38, 0xc1, 0x83, 0x3c, 0x02, 0x92, 0x58, 0x98, 0xfc, 0x2e, 0xe8, 0xb3,
-	0x97, 0xc8, 0xf4, 0x5a, 0x88, 0x0f, 0x3a, 0x0c, 0xd2, 0x46, 0xd7, 0xed, 0x47, 0xef, 0x34, 0xb3,
-	0x5e, 0xba, 0xd3, 0xcf, 0x77, 0xfd, 0x4a, 0xc1, 0x09, 0xec, 0x13, 0x05, 0x16, 0x72, 0xd9, 0x4b,
-	0xc7, 0xde, 0x07, 0x30, 0xea, 0xb7, 0x4d, 0x8f, 0xe2, 0x33, 0xc0, 0x4d, 0xd4, 0xfc, 0xb4, 0xac,
-	0xf9, 0x03, 0xda, 0x32, 0x9b, 0x7b, 0x77, 0x68, 0x33, 0xa1, 0xff, 0x1d, 0xda, 0xe4, 0xfa, 0x73,
-	0x26, 0xe1, 0x4d, 0x3b, 0x75, 0xba, 0xab, 0xb0, 0xe7, 0xd7, 0xd4, 0x01, 0xee, 0x65, 0xa8, 0x99,
-	0x0c, 0x0a, 0x0f, 0xa9, 0xc7, 0xb0, 0x35, 0x8e, 0x57, 0xaf, 0xe0, 0xcb, 0xf0, 0x96, 0x63, 0xf6,
-	0xfc, 0xb6, 0x1b, 0x14, 0x2f, 0xde, 0x57, 0x61, 0x21, 0x43, 0x89, 0x93, 0xff, 0x34, 0x8c, 0xfb,
-	0xd8, 0x86, 0x1b, 0xcb, 0xe3, 0x89, 0x09, 0x12, 0xe4, 0x62, 0x21, 0x08, 0x52, 0xf5, 0x3d, 0x25,
-	0xc3, 0x30, 0x72, 0xd2, 0x53, 0x30, 0xbe, 0xe3, 0xb9, 0x5d, 0x23, 0x06, 0x30, 0x16, 0x7e, 0x87,
-	0xf1, 0x7a, 0x01, 0x6a, 0x81, 0x6b, 0xc4, 0x5e, 0x39, 0x1a, 0xb8, 0x61, 0xf3, 0xb0, 0x1e, 0x08,
-	0xbf, 0xa7, 0xe0, 0x55, 0x27, 0x81, 0x09, 0xb5, 0x7c, 0x06, 0x26, 0x04, 0x74, 0xb1, 0xfa, 0x4b,
-	0xd4, 0x8c, 0x69, 0x87, 0xb7, 0xcb, 0x7f, 0x0d, 0x6f, 0x04, 0xc9, 0x3d, 0x6e, 0x48, 0xeb, 0xfa,
-	0x6f, 0xc5, 0x63, 0x6d, 0x9a, 0x37, 0xaa, 0xbe, 0x01, 0x53, 0x49, 0x1e, 0x38, 0xc9, 0x27, 0x0b,
-	0xae, 0x91, 0x68, 0x81, 0xd4, 0x10, 0xb2, 0x08, 0xb5, 0x9e, 0xd9, 0xf7, 0xa3, 0x40, 0x85, 0x5f,
-	0x64, 0x03, 0xa6, 0x9b, 0x7d, 0xcf, 0xa3, 0x4e, 0x60, 0x78, 0x6e, 0xdf, 0xb1, 0x70, 0xee, 0xce,
-	0x14, 0xf0, 0xd6, 0x43, 0x1a, 0x7d, 0x0a, 0x87, 0xb0, 0x2f, 0xf5, 0xff, 0xf2, 0xb0, 0x1f, 0x2f,
-	0xe0, 0x3d, 0x0d, 0x35, 0x3f, 0x30, 0x83, 0xbe, 0xcf, 0x50, 0x9e, 0x58, 0x3f, 0x5b, 0x00, 0x63,
-	0x8b, 0x11, 0xe9, 0x48, 0x9c, 0xf2, 0xd7, 0x4a, 0x91, 0xbf, 0x56, 0x8b, 0xfd, 0x75, 0xf4, 0xd8,
-	0xfe, 0xfa, 0xe7, 0xe2, 0x41, 0x3b, 0xa3, 0x7b, 0xb4, 0x61, 0x4d, 0x27, 0x75, 0x14, 0x7e, 0x3b,
-	0x60, 0xe6, 0xd2, 0x63, 0x86, 0xe7, 0xbf, 0x1f, 0x54, 0xe0, 0xe4, 0x6b, 0x4e, 0xf4, 0xe0, 0x99,
-	0x94, 0x9c, 0x0c, 0x37, 0xd3, 0xcc, 0x25, 0x8f, 0x3b, 0x17, 0xf3, 0x30, 0x1a, 0x3b, 0xd2, 0xb4,
-	0xce, 0x3f, 0xc8, 0x65, 0x98, 0x11, 0x0b, 0xd2, 0x68, 0x53, 0xbb, 0xd5, 0xe6, 0x81, 0xb3, 0xa2,
-	0x9f, 0x10, 0xcd, 0x2f, 0xb3, 0x56, 0xf2, 0x15, 0x98, 0x71, 0xe8, 0xdb, 0x81, 0x11, 0x98, 0x9d,
-	0xce, 0x9e, 0x11, 0xd8, 0x5d, 0x8a, 0xb3, 0x53, 0x6f, 0xf0, 0xc4, 0x5e, 0x43, 0x24, 0xf6, 0x1a,
-	0x8f, 0x44, 0x62, 0xef, 0xf6, 0x74, 0x68, 0xb6, 0x6f, 0xff, 0xdb, 0x8a, 0xc2, 0x43, 0xeb, 0x74,
-	0xc8, 0xe1, 0x51, 0xc8, 0x20, 0x24, 0x09, 0x0f, 0xb8, 0x66, 0xaf, 0xe7, 0xb9, 0xbb, 0xd4, 0x32,
-	0x3c, 0xd7, 0x0d, 0xd8, 0x81, 0x75, 0x4a, 0x9f, 0x12, 0x8d, 0xba, 0xeb, 0x06, 0xc4, 0x82, 0x53,
-	0x51, 0x4a, 0xd4, 0xe8, 0x51, 0xcf, 0x76, 0x2d, 0x83, 0x3a, 0x16, 0x47, 0x30, 0x76, 0x54, 0x04,
-	0x8b, 0x11, 0xaf, 0x87, 0x8c, 0xd5, 0x5d, 0xc7, 0x62, 0x50, 0xe2, 0x55, 0x38, 0x9e, 0x5c, 0x85,
-	0xea, 0xff, 0x2a, 0x30, 0x93, 0x98, 0x19, 0xf1, 0x58, 0x71, 0xf8, 0x85, 0xf3, 0x24, 0x90, 0x8e,
-	0xe9, 0x07, 0x46, 0xfc, 0x2c, 0x2e, 0x02, 0xcc, 0xb4, 0x3e, 0x1b, 0xf6, 0xdc, 0x8b, 0x66, 0xdd,
-	0xdc, 0x23, 0x37, 0x61, 0x94, 0x09, 0xc6, 0xc5, 0x5e, 0xf6, 0x1e, 0xf5, 0x30, 0xa4, 0xd3, 0x39,
-	0x39, 0x79, 0x35, 0xeb, 0xce, 0x55, 0xe9, 0xea, 0x55, 0xe0, 0x5f, 0xb9, 0x9e, 0xad, 0x7e, 0x5f,
-	0xc1, 0x83, 0x5f, 0xc1, 0xa8, 0xe3, 0x05, 0x91, 0x61, 0xa5, 0xf6, 0x7e, 0xa8, 0xc0, 0xc5, 0x01,
-	0xe8, 0x70, 0x99, 0xdf, 0x84, 0xd1, 0xe4, 0x3b, 0x50, 0x3d, 0xdf, 0x1e, 0x89, 0xc7, 0x20, 0x4e,
-	0x3e, 0xbc, 0x95, 0x7d, 0x1f, 0x1f, 0xc8, 0x5e, 0x77, 0x03, 0xdb, 0x69, 0x6d, 0xb4, 0xc2, 0xd8,
-	0x8c, 0xa6, 0x6b, 0xc0, 0xa8, 0x19, 0x7e, 0x0f, 0xcc, 0x62, 0x71, 0x32, 0xf5, 0x97, 0x71, 0x93,
-	0x4b, 0xb1, 0x42, 0x3d, 0xbf, 0x04, 0x53, 0xbb, 0xac, 0xd9, 0x88, 0x59, 0x4e, 0xae, 0x2f, 0x26,
-	0xd4, 0x4d, 0x8c, 0x12, 0xef, 0x5e, 0xbb, 0x71, 0x93, 0xfa, 0x7b, 0x8a, 0xcc, 0x3d, 0x9a, 0xe4,
-	0x2f, 0xc0, 0xb8, 0xdb, 0xa3, 0x9e, 0x19, 0xb8, 0xde, 0x40, 0xb0, 0x11, 0xe5, 0xd0, 0x66, 0xfb,
-	0x07, 0x62, 0x17, 0x4b, 0x43, 0x8b, 0x76, 0xe0, 0xe9, 0xa4, 0xe6, 0x62, 0xa6, 0xcb, 0x55, 0x9f,
-	0x4a, 0xa8, 0x3e, 0xc4, 0xc9, 0x7e, 0x88, 0x36, 0x64, 0x7c, 0x37, 0xdb, 0xa6, 0xd3, 0xa2, 0x3f,
-	0x9f, 0x0d, 0xd5, 0xbb, 0xa8, 0x7a, 0x9a, 0x23, 0xaa, 0x4e, 0xa0, 0xca, 0x22, 0x16, 0xdf, 0x1a,
-	0xd8, 0xef, 0x30, 0xc8, 0xf3, 0xe4, 0x10, 0x8f, 0x30, 0xfc, 0x43, 0xfd, 0x43, 0x05, 0x33, 0x9a,
-	0xaf, 0xbb, 0x01, 0x1d, 0xce, 0xc1, 0x28, 0xa5, 0x50, 0xe5, 0xd0, 0x4e, 0x11, 0x6d, 0x42, 0xd5,
-	0xc4, 0x26, 0xa4, 0xfe, 0x83, 0x02, 0x73, 0x09, 0x7c, 0xa8, 0xdf, 0x55, 0xa8, 0xee, 0xba, 0x81,
-	0x48, 0x78, 0xcc, 0xa4, 0x67, 0x54, 0x2c, 0x58, 0x46, 0x12, 0xee, 0x24, 0xe9, 0xc3, 0x12, 0x57,
-	0x3f, 0x75, 0x1c, 0x0a, 0x63, 0x7c, 0x33, 0x3c, 0xd9, 0xfb, 0xf8, 0x2a, 0x83, 0x5f, 0xf9, 0x98,
-	0x58, 0x6a, 0x38, 0x30, 0x3b, 0x7c, 0x97, 0x1b, 0xd7, 0xf9, 0x07, 0xa3, 0xa5, 0x3e, 0x0d, 0x30,
-	0xc9, 0xc7, 0x3f, 0xd4, 0xff, 0x4e, 0xe2, 0x1f, 0xd2, 0x8d, 0xb2, 0x60, 0xbf, 0x26, 0x50, 0x65,
-	0x5b, 0x65, 0x95, 0x6d, 0x95, 0xec, 0x77, 0x28, 0xc8, 0xee, 0xf6, 0x3a, 0xb4, 0x4b, 0x1d, 0x5e,
-	0x72, 0x63, 0xd8, 0x16, 0x3e, 0x16, 0xcd, 0xa6, 0x3b, 0xee, 0x5b, 0x99, 0x65, 0x59, 0x3b, 0xf6,
-	0xb2, 0x7c, 0x57, 0xc1, 0x6b, 0x34, 0xea, 0x1c, 0xa5, 0x27, 0x46, 0xc3, 0x19, 0x11, 0xeb, 0xb0,
-	0x60, 0xd6, 0x38, 0xcd, 0xf0, 0x56, 0xde, 0x8f, 0xc5, 0xed, 0x24, 0x94, 0xc1, 0xce, 0x0d, 0x9f,
-	0xed, 0x2c, 0xa4, 0x8d, 0x58, 0x3d, 0xb6, 0x11, 0x7f, 0xac, 0xc4, 0xfb, 0x43, 0x84, 0x1b, 0x2d,
-	0x19, 0x49, 0x56, 0x92, 0x92, 0x9f, 0x87, 0x30, 0x6e, 0xe3, 0x81, 0x49, 0x5c, 0xfb, 0xe7, 0x33,
-	0x56, 0x66, 0x9c, 0x44, 0x42, 0x67, 0x37, 0x62, 0x9d, 0xb1, 0x77, 0xe5, 0xf8, 0xf6, 0x7e, 0x37,
-	0x11, 0x93, 0xe9, 0x46, 0xa7, 0xe3, 0xbe, 0x65, 0x3a, 0xcd, 0x61, 0x45, 0x96, 0x68, 0x63, 0xac,
-	0x1c, 0x6e, 0x63, 0xfc, 0x06, 0x9e, 0xf4, 0x33, 0x58, 0x4a, 0xcd, 0x28, 0x62, 0xe7, 0x48, 0x5e,
-	0xec, 0xac, 0x24, 0x63, 0xe7, 0x5f, 0x47, 0xb9, 0x38, 0xd7, 0x65, 0x67, 0x57, 0x9b, 0xfe, 0x62,
-	0xf8, 0xd6, 0xff, 0x88, 0x2d, 0x3d, 0x05, 0xbc, 0xd4, 0x2a, 0x2f, 0xc0, 0x54, 0xe8, 0x56, 0xec,
-	0x8c, 0x6f, 0xd3, 0x3c, 0xef, 0x12, 0xbc, 0xf6, 0xa2, 0xe4, 0x59, 0xcc, 0x9c, 0x3c, 0x0b, 0x53,
-	0xfc, 0x76, 0xe0, 0xd1, 0xa6, 0xeb, 0x89, 0x1b, 0x6b, 0x72, 0x2b, 0x66, 0x43, 0x75, 0xd6, 0xab,
-	0x4f, 0x06, 0xf1, 0x47, 0xc6, 0x33, 0xab, 0xc7, 0xf7, 0x4c, 0x23, 0x27, 0xeb, 0xcb, 0xc2, 0xff,
-	0xb0, 0x1e, 0xfa, 0xde, 0x80, 0x95, 0x42, 0x01, 0x68, 0xdc, 0xe7, 0xa0, 0xc6, 0xec, 0x29, 0x82,
-	0x60, 0xe9, 0x9d, 0x5d, 0xd4, 0x43, 0xf0, 0x11, 0xea, 0x73, 0xf8, 0xf4, 0xb3, 0x29, 0xee, 0x29,
-	0x02, 0xf6, 0x39, 0x98, 0x8a, 0xef, 0x41, 0xf8, 0xc6, 0x56, 0xd5, 0x27, 0xa3, 0xb6, 0xfb, 0x96,
-	0xfa, 0xbe, 0x02, 0xf3, 0xd1, 0xb8, 0xaf, 0xda, 0x41, 0x5b, 0x64, 0x3a, 0x6e, 0xc1, 0x44, 0x44,
-	0x87, 0xdb, 0x69, 0x72, 0x52, 0xa3, 0x31, 0xe2, 0x89, 0x26, 0x22, 0x26, 0x1b, 0x30, 0x86, 0x0f,
-	0xa7, 0x18, 0x9e, 0xcf, 0xe5, 0x8d, 0x43, 0x39, 0xbc, 0xc2, 0x48, 0xe4, 0xc8, 0x71, 0x9c, 0xfa,
-	0x06, 0x86, 0xe6, 0x84, 0x46, 0xd1, 0x25, 0x5c, 0x82, 0xb5, 0x92, 0xc7, 0x3e, 0xa1, 0x8a, 0x84,
-	0x50, 0xfd, 0x99, 0x92, 0xe5, 0x3f, 0xac, 0xe5, 0xb9, 0x1e, 0xdd, 0xb3, 0x2b, 0xec, 0x9e, 0x5d,
-	0xcf, 0x55, 0x3d, 0x7d, 0xc9, 0x1e, 0xd6, 0xe2, 0xfd, 0x33, 0x11, 0x75, 0x92, 0x5a, 0xa1, 0xd9,
-	0xee, 0x02, 0x44, 0xea, 0x0b, 0x17, 0x3b, 0xa4, 0xdd, 0x12, 0x03, 0x87, 0xb7, 0xf9, 0xbe, 0xab,
-	0x60, 0xbe, 0x23, 0xeb, 0x0f, 0xfe, 0xe1, 0x7d, 0x77, 0x98, 0x77, 0xc3, 0xe5, 0x22, 0x30, 0x68,
-	0xbf, 0x17, 0x60, 0x1c, 0x7d, 0x33, 0x2f, 0x01, 0x9d, 0x1d, 0x17, 0xbd, 0xce, 0xe2, 0x90, 0xe1,
-	0xd9, 0xcd, 0x13, 0x53, 0xdc, 0x31, 0xed, 0x2e, 0xfa, 0xd1, 0x70, 0x3c, 0x77, 0x09, 0xc6, 0x6c,
-	0xc7, 0xa2, 0x6f, 0xe3, 0x13, 0x79, 0x55, 0x17, 0x9f, 0xea, 0x3f, 0x89, 0x4d, 0x21, 0x25, 0x34,
-	0x7a, 0xae, 0x16, 0x0e, 0xaf, 0x1c, 0xe5, 0x61, 0x29, 0x7e, 0x95, 0x67, 0x07, 0x6a, 0x06, 0xa4,
-	0x2a, 0x5e, 0xe5, 0x37, 0x59, 0x5a, 0xe0, 0x22, 0x9c, 0xe8, 0x50, 0x73, 0x97, 0xfa, 0x06, 0xab,
-	0x61, 0xc7, 0xc4, 0x68, 0x55, 0x9f, 0xe6, 0xad, 0x9b, 0xbc, 0x91, 0xdc, 0x82, 0x1a, 0xeb, 0x17,
-	0xef, 0x17, 0xc9, 0x15, 0xf7, 0x80, 0x9a, 0x3b, 0x09, 0xd0, 0x51, 0x19, 0x19, 0xa3, 0x57, 0x37,
-	0x60, 0x26, 0x43, 0x10, 0x6e, 0x71, 0x4c, 0x6b, 0xf4, 0x36, 0xfe, 0x11, 0x9a, 0x46, 0x40, 0xc0,
-	0xac, 0x1d, 0x7e, 0xaa, 0xaf, 0x60, 0x1c, 0xf9, 0x6a, 0x38, 0xff, 0xc1, 0xcb, 0x6e, 0xc7, 0x12,
-	0xb3, 0x71, 0x03, 0x6a, 0x6f, 0xb1, 0xc6, 0x81, 0x37, 0x37, 0xa4, 0x53, 0x5f, 0xc1, 0xa9, 0x4d,
-	0xf2, 0x8a, 0x2a, 0xe4, 0xaa, 0x6d, 0xb7, 0x63, 0x61, 0xbc, 0x4b, 0x56, 0xa6, 0xc4, 0xc4, 0xe2,
-	0x6e, 0x13, 0x12, 0xaa, 0xa6, 0xc4, 0x6b, 0xe8, 0x09, 0xfe, 0xef, 0x0a, 0xaf, 0x48, 0xc9, 0x40,
-	0xc0, 0x6b, 0x30, 0x1a, 0xe2, 0xc8, 0xab, 0xa5, 0x91, 0x10, 0x73, 0xca, 0xa1, 0x2d, 0x91, 0xf5,
-	0x7f, 0xd5, 0x60, 0x94, 0x01, 0x23, 0x6d, 0xa8, 0xf1, 0xb2, 0x7e, 0x92, 0xf4, 0x4a, 0xf9, 0xef,
-	0x05, 0xea, 0xcb, 0x45, 0xdd, 0x9c, 0xbd, 0xba, 0xf2, 0xad, 0x9f, 0xfd, 0xc7, 0xfb, 0x23, 0xa7,
-	0xc8, 0x49, 0xcd, 0x71, 0x2d, 0xda, 0x31, 0xb7, 0x7d, 0x0d, 0xff, 0xc4, 0x81, 0xff, 0xa1, 0x00,
-	0xe9, 0xc0, 0x18, 0xfe, 0x31, 0x00, 0x91, 0x78, 0xa5, 0xff, 0x78, 0xa0, 0xbe, 0x52, 0xd8, 0x8f,
-	0xc2, 0x56, 0x99, 0xb0, 0x3a, 0x59, 0x92, 0x84, 0x89, 0xbf, 0x26, 0x68, 0x43, 0x8d, 0x97, 0x5c,
-	0xcb, 0x7a, 0xa5, 0xfe, 0x88, 0x40, 0xd6, 0x2b, 0xfd, 0x47, 0x00, 0x25, 0x7a, 0x61, 0x4d, 0xf6,
-	0xef, 0x28, 0x30, 0x93, 0xa9, 0x85, 0x27, 0x97, 0xf2, 0x99, 0x66, 0x0b, 0xf9, 0xeb, 0x97, 0x07,
-	0xd2, 0x21, 0x8a, 0xab, 0x0c, 0xc5, 0x79, 0x72, 0xae, 0x00, 0x85, 0xb6, 0x8f, 0x25, 0xd9, 0x07,
-	0xe4, 0x1d, 0x05, 0xa6, 0x53, 0xd5, 0xe6, 0xe4, 0x42, 0x91, 0x94, 0x64, 0x81, 0x7c, 0xfd, 0xe2,
-	0x00, 0x2a, 0x44, 0x72, 0x85, 0x21, 0x51, 0xc9, 0x6a, 0x01, 0x12, 0x63, 0x7b, 0xcf, 0xe0, 0xb5,
-	0xf5, 0x2e, 0x54, 0x36, 0x4d, 0x87, 0xd4, 0xb3, 0x7c, 0xe3, 0x9a, 0xf3, 0xfa, 0xe9, 0xdc, 0x3e,
-	0x94, 0xa4, 0x31, 0x49, 0x57, 0xc9, 0x65, 0x49, 0x52, 0xd3, 0x74, 0x62, 0x85, 0xb5, 0x7d, 0x3e,
-	0xe7, 0x07, 0xe4, 0x3d, 0x05, 0x66, 0xb3, 0x55, 0xdd, 0x44, 0x32, 0x71, 0x41, 0x5d, 0x79, 0xfd,
-	0xca, 0x60, 0x42, 0x04, 0x76, 0x8d, 0x01, 0xbb, 0x40, 0x54, 0x09, 0x98, 0x54, 0x77, 0x1e, 0xfa,
-	0x21, 0x3f, 0xbe, 0xc9, 0x7e, 0x98, 0xaa, 0x27, 0x97, 0xfd, 0x30, 0x5d, 0x57, 0x5e, 0xe2, 0x87,
-	0x01, 0xe7, 0xdf, 0x86, 0x1a, 0xaf, 0x04, 0x96, 0x25, 0xa5, 0x4a, 0x8c, 0x65, 0x49, 0xe9, 0x5a,
-	0xe3, 0x12, 0x49, 0xbc, 0xb6, 0x98, 0xfc, 0xb6, 0x02, 0x27, 0xd2, 0x05, 0xbf, 0x44, 0x72, 0x9e,
-	0xdc, 0xba, 0xe3, 0xfa, 0xa5, 0x41, 0x64, 0x03, 0x9d, 0x2c, 0xe0, 0x03, 0x0c, 0x51, 0x2d, 0xfc,
-	0x81, 0x02, 0xb3, 0x52, 0x09, 0x8e, 0x34, 0xe7, 0x05, 0xb5, 0xb5, 0xf2, 0x9c, 0x17, 0x15, 0xd5,
-	0xaa, 0x37, 0x18, 0xa2, 0x6b, 0xe4, 0x8a, 0x84, 0x48, 0x3a, 0x50, 0xf8, 0xda, 0xbe, 0x6d, 0x1d,
-	0x90, 0xef, 0x28, 0x30, 0x27, 0xd5, 0xc8, 0x92, 0x81, 0x12, 0x23, 0x5b, 0x5d, 0x3d, 0x04, 0x25,
-	0x82, 0x7b, 0x82, 0x81, 0xbb, 0x48, 0xce, 0x1f, 0x02, 0x1c, 0x79, 0x5f, 0x01, 0x88, 0x8b, 0x0c,
-	0xc8, 0xb9, 0xac, 0x18, 0xa9, 0xe6, 0xb6, 0xae, 0x96, 0x91, 0x20, 0x84, 0x17, 0x19, 0x84, 0x5b,
-	0xe4, 0xa6, 0x04, 0x21, 0x59, 0x59, 0xa0, 0xed, 0x4b, 0xc5, 0x10, 0x07, 0xdc, 0x5a, 0xef, 0x29,
-	0x30, 0x99, 0x28, 0x3c, 0x25, 0x25, 0x32, 0x23, 0x0b, 0x9d, 0x2f, 0xa5, 0x41, 0x60, 0xcf, 0x32,
-	0x60, 0x4f, 0x91, 0xb5, 0x23, 0x03, 0x23, 0x7f, 0xa0, 0xc0, 0x6c, 0xb6, 0xa0, 0x49, 0xf6, 0xad,
-	0x82, 0xc2, 0x46, 0xd9, 0xb7, 0x8a, 0x2a, 0x19, 0xd5, 0xa7, 0x19, 0x44, 0x8d, 0x5c, 0x97, 0x77,
-	0x33, 0xa9, 0xb4, 0x53, 0xdb, 0x8f, 0xe0, 0x85, 0x0e, 0x26, 0x55, 0x75, 0x91, 0x81, 0x62, 0x8b,
-	0x1d, 0xac, 0xb0, 0xfa, 0xb0, 0xc4, 0xc1, 0x64, 0x84, 0xe4, 0x43, 0x05, 0x16, 0xf3, 0x6b, 0x37,
-	0xc9, 0xf5, 0xbc, 0x8d, 0xbd, 0xb0, 0x36, 0xb4, 0xde, 0x38, 0x2c, 0x39, 0xc2, 0x7c, 0x86, 0xc1,
-	0x5c, 0x23, 0x5a, 0xee, 0xb1, 0x60, 0x97, 0x1a, 0x12, 0x5a, 0x6d, 0xdf, 0x32, 0xf7, 0x0e, 0xc8,
-	0xdf, 0x29, 0x50, 0x2f, 0x2e, 0xc2, 0x24, 0x6b, 0x59, 0x1c, 0x03, 0x6b, 0x44, 0xeb, 0xeb, 0x47,
-	0x19, 0x32, 0xd0, 0x0f, 0xa2, 0x22, 0x2b, 0x23, 0xc7, 0xde, 0x7f, 0x11, 0xda, 0x3b, 0xb7, 0xba,
-	0x2f, 0xc7, 0xde, 0x65, 0xb5, 0x82, 0x39, 0xf6, 0x2e, 0x2d, 0x1a, 0x54, 0xd7, 0x19, 0xe0, 0x27,
-	0xc9, 0xb5, 0x43, 0xb8, 0x85, 0x61, 0x3b, 0x46, 0xdf, 0xa7, 0xe1, 0xa2, 0x9a, 0x93, 0xca, 0xd1,
-	0x64, 0xaf, 0x2d, 0xaa, 0xf1, 0x93, 0xbd, 0xb6, 0xb0, 0xb4, 0xaf, 0x04, 0x5e, 0x4e, 0xd5, 0x1b,
-	0x7a, 0xc2, 0x87, 0x0a, 0x9c, 0x2c, 0xa8, 0xca, 0x23, 0x8d, 0x81, 0xa2, 0xd3, 0xe6, 0xd4, 0x0e,
-	0x4d, 0x8f, 0x80, 0xbf, 0xc0, 0x00, 0x37, 0xc8, 0x93, 0x87, 0x01, 0x1c, 0x59, 0xf4, 0x5b, 0x0a,
-	0xd4, 0xb0, 0xda, 0x4c, 0xda, 0xf9, 0x53, 0xb5, 0x78, 0xf2, 0xce, 0x9f, 0x2e, 0xaa, 0x2b, 0x89,
-	0x95, 0xbc, 0x1a, 0x4e, 0xdb, 0x97, 0xf6, 0x93, 0x03, 0xb4, 0xdb, 0x5b, 0x30, 0x2e, 0x0a, 0x92,
-	0x88, 0x74, 0x7c, 0xcf, 0x94, 0x7a, 0xd5, 0x57, 0x8b, 0x09, 0x06, 0x1e, 0x00, 0xa2, 0x32, 0x27,
-	0x14, 0x1c, 0xc0, 0x44, 0x54, 0x3a, 0x45, 0x0a, 0x19, 0x47, 0x26, 0x38, 0x57, 0x42, 0x81, 0xb2,
-	0x55, 0x26, 0xfb, 0x0c, 0xa9, 0x17, 0xcb, 0x26, 0xdf, 0x57, 0x60, 0x2a, 0x55, 0x4e, 0x72, 0xbe,
-	0x6c, 0xb7, 0x16, 0xc2, 0x2f, 0x94, 0x13, 0xa1, 0xfc, 0x97, 0x98, 0xfc, 0xe7, 0xc8, 0xad, 0xd2,
-	0xdd, 0xbc, 0x6c, 0x32, 0x7e, 0x4b, 0x81, 0xe9, 0x54, 0xe2, 0x9e, 0x94, 0x4a, 0xf6, 0x0b, 0xaf,
-	0x00, 0xb9, 0xd9, 0x7f, 0xf5, 0x12, 0x03, 0xb8, 0x4a, 0x96, 0xcb, 0x01, 0x92, 0xbf, 0x54, 0x60,
-	0xa9, 0xa8, 0x94, 0x80, 0x48, 0x8b, 0x63, 0x40, 0x49, 0x44, 0xfd, 0xc6, 0xe1, 0x07, 0x0c, 0x5c,
-	0xff, 0x7d, 0x27, 0x51, 0x37, 0x92, 0x82, 0xf5, 0x8e, 0x02, 0x93, 0x89, 0xc4, 0xb6, 0x7c, 0x0e,
-	0x91, 0x2b, 0x0e, 0xe4, 0x73, 0x48, 0x4e, 0x29, 0x81, 0xda, 0x60, 0x60, 0xae, 0x90, 0x4b, 0x12,
-	0x98, 0x54, 0x9e, 0x5d, 0xdb, 0x67, 0xff, 0x1f, 0x90, 0xef, 0x2a, 0x30, 0x95, 0xcc, 0xcc, 0x93,
-	0x32, 0x29, 0x7e, 0xa1, 0x87, 0xe5, 0x25, 0xf7, 0xd5, 0xe7, 0x19, 0x96, 0xa7, 0xc9, 0x53, 0x12,
-	0x16, 0x91, 0x50, 0xf6, 0xb5, 0x7d, 0xf1, 0xf3, 0x20, 0x0d, 0x90, 0x01, 0x4b, 0xe6, 0xcd, 0x65,
-	0x60, 0x39, 0x79, 0x7a, 0x19, 0x58, 0x5e, 0xea, 0xfd, 0xa8, 0xc0, 0x18, 0x22, 0xa3, 0x89, 0x38,
-	0xde, 0x51, 0xa0, 0xfa, 0xba, 0x1b, 0x50, 0x72, 0x3a, 0xc7, 0x08, 0x51, 0x50, 0x3e, 0x93, 0xdf,
-	0x89, 0x00, 0x36, 0x19, 0x80, 0x17, 0xc8, 0xf3, 0x79, 0xb3, 0x44, 0x4b, 0xd6, 0x5c, 0x02, 0x16,
-	0xf9, 0x75, 0x18, 0x65, 0xc9, 0x5b, 0x92, 0x2b, 0x2b, 0x32, 0xc9, 0xd9, 0x82, 0x5e, 0x84, 0x72,
-	0x8b, 0x41, 0x59, 0x27, 0x37, 0x8e, 0x0a, 0x85, 0x9d, 0xf0, 0xe3, 0xc4, 0xa7, 0x7c, 0xc2, 0x97,
-	0x92, 0xb9, 0x75, 0xb5, 0x8c, 0x64, 0xe0, 0x09, 0x3f, 0x91, 0x38, 0x2d, 0x41, 0xf5, 0x03, 0x05,
-	0xa6, 0x53, 0xa9, 0x44, 0x92, 0xe7, 0xac, 0x52, 0xd6, 0x53, 0x0e, 0x4a, 0xb9, 0xf9, 0x48, 0xf5,
-	0x3e, 0x83, 0xb7, 0x49, 0x36, 0x72, 0xe1, 0x19, 0xa6, 0x18, 0x50, 0x36, 0x85, 0xb8, 0xf4, 0x3e,
-	0x08, 0xef, 0x22, 0x89, 0xfc, 0x9b, 0x7c, 0x17, 0x91, 0x52, 0x96, 0x39, 0x77, 0x11, 0x39, 0x3b,
-	0xa8, 0x7e, 0x89, 0x61, 0x7c, 0x96, 0x3c, 0x23, 0xdf, 0x45, 0x12, 0xe9, 0xc1, 0x12, 0x1b, 0xfe,
-	0x95, 0x02, 0x44, 0x4e, 0x90, 0x91, 0xd2, 0xab, 0x62, 0x2a, 0x4b, 0x57, 0xbf, 0x76, 0x18, 0x52,
-	0x84, 0x7b, 0x8f, 0xc1, 0x7d, 0x89, 0xbc, 0x58, 0x7e, 0xad, 0xe4, 0x19, 0xb6, 0xf2, 0xed, 0x68,
-	0x22, 0x7a, 0xfe, 0x97, 0xf7, 0xe8, 0x6c, 0x4a, 0x4e, 0xde, 0xa3, 0xa5, 0x14, 0x57, 0x49, 0x68,
-	0x8f, 0x33, 0x31, 0xda, 0x7e, 0x32, 0x39, 0x72, 0x40, 0xfe, 0x48, 0x01, 0x88, 0xd3, 0x3e, 0xa4,
-	0x58, 0x4a, 0xf1, 0xb2, 0x90, 0xb3, 0x46, 0xea, 0x2b, 0x0c, 0xc9, 0x1d, 0x72, 0xbb, 0xdc, 0x48,
-	0x49, 0x58, 0x85, 0x86, 0xfa, 0x13, 0x05, 0xe6, 0xa4, 0xfc, 0x8a, 0x7c, 0x36, 0x2e, 0xca, 0x07,
-	0xc9, 0x67, 0xe3, 0xc2, 0x64, 0x4d, 0x49, 0xa4, 0x2d, 0x34, 0xa0, 0x16, 0xa5, 0x6a, 0xc2, 0x05,
-	0x92, 0x4c, 0x09, 0xc8, 0x76, 0x92, 0x52, 0x2f, 0xf2, 0x02, 0xc9, 0xc9, 0x94, 0x94, 0x2c, 0x10,
-	0x96, 0x4d, 0x30, 0x78, 0x66, 0xa4, 0xc4, 0x82, 0xbf, 0xa9, 0x00, 0xc4, 0xaf, 0xe7, 0xf2, 0x1c,
-	0x4b, 0x49, 0x08, 0x79, 0x8e, 0xe5, 0xdc, 0x42, 0xc9, 0xde, 0xcd, 0xf3, 0x12, 0x06, 0x7b, 0x9e,
-	0xd7, 0xf6, 0xf9, 0xd7, 0x01, 0x39, 0x80, 0xc9, 0xc4, 0x8b, 0x3f, 0x29, 0x11, 0x51, 0x6c, 0x9e,
-	0x9c, 0x94, 0x81, 0x7a, 0x91, 0xe1, 0x58, 0x21, 0x67, 0x4b, 0x71, 0xdc, 0xbe, 0xff, 0xd1, 0x27,
-	0xcb, 0xca, 0x4f, 0x3e, 0x59, 0x56, 0xfe, 0xfd, 0x93, 0x65, 0xe5, 0xdb, 0x9f, 0x2e, 0x3f, 0xf6,
-	0x93, 0x4f, 0x97, 0x1f, 0xfb, 0xe7, 0x4f, 0x97, 0x1f, 0xfb, 0xba, 0xd6, 0xb2, 0x83, 0x76, 0x7f,
-	0xbb, 0xd1, 0x74, 0xbb, 0x11, 0x8b, 0xeb, 0xbe, 0xf5, 0x66, 0xcc, 0xef, 0xed, 0xe8, 0xc6, 0xb1,
-	0xd7, 0xa3, 0xfe, 0x76, 0x8d, 0x95, 0xfe, 0x3e, 0xf5, 0xff, 0x01, 0x00, 0x00, 0xff, 0xff, 0x31,
-	0x61, 0x76, 0x05, 0xdd, 0x49, 0x00, 0x00,
+	// 4175 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xd4, 0x5a, 0x6f, 0x6c, 0x1c, 0xc7,
+	0x75, 0xf7, 0xf2, 0x8e, 0x47, 0xde, 0x23, 0x29, 0x92, 0x63, 0x8a, 0xa2, 0x4e, 0x12, 0x29, 0xad,
+	0xfe, 0x58, 0x92, 0xe5, 0x3b, 0x89, 0x8e, 0x15, 0xd9, 0xae, 0x13, 0x53, 0x94, 0x64, 0x4b, 0x50,
+	0x5d, 0x65, 0x29, 0x3b, 0x48, 0x1a, 0x63, 0xb1, 0xbc, 0x1b, 0xde, 0x2d, 0x7c, 0xb7, 0x7b, 0xd9,
+	0xdd, 0xa3, 0xc5, 0x12, 0xcc, 0x87, 0xa4, 0x30, 0x10, 0x17, 0x0d, 0x12, 0x18, 0x89, 0xd3, 0xa4,
+	0x45, 0xfb, 0xa1, 0x45, 0xd2, 0x7e, 0x4a, 0xd1, 0xa4, 0x40, 0x3f, 0xf4, 0xbb, 0x3f, 0x06, 0x09,
+	0x0a, 0x14, 0x2d, 0xe0, 0x16, 0x76, 0x81, 0x7e, 0x2e, 0xda, 0x2f, 0xfd, 0x56, 0xec, 0xcc, 0x9b,
+	0xd9, 0xd9, 0x9b, 0xdd, 0xe5, 0x1f, 0x5f, 0x11, 0xe4, 0x0b, 0x79, 0x3b, 0xf3, 0xe6, 0xbd, 0xdf,
+	0xbc, 0x79, 0xf3, 0xde, 0xcc, 0xbc, 0x07, 0xc7, 0x5b, 0x6e, 0x18, 0x05, 0x7e, 0x63, 0x7b, 0xb5,
+	0xf1, 0xf5, 0x01, 0x0d, 0x76, 0xea, 0xfd, 0xc0, 0x8f, 0x7c, 0x52, 0xe5, 0xcd, 0xf5, 0xed, 0xd5,
+	0xda, 0xa2, 0xd3, 0x6c, 0xd2, 0x30, 0x6c, 0x6c, 0xdf, 0x68, 0xf0, 0x5f, 0x9c, 0xa4, 0x76, 0xb5,
+	0xe9, 0x87, 0x3d, 0x3f, 0x6c, 0x6c, 0x3a, 0x21, 0xe5, 0x63, 0x1b, 0xdb, 0x37, 0x36, 0x69, 0xe4,
+	0xdc, 0x68, 0xf4, 0x9d, 0xb6, 0xeb, 0x39, 0x91, 0xeb, 0x7b, 0x48, 0x3b, 0xef, 0xf4, 0x5c, 0xcf,
+	0x6f, 0xb0, 0xbf, 0xd8, 0x74, 0x92, 0x0f, 0xb7, 0xd9, 0x57, 0x83, 0x7f, 0x88, 0xae, 0x04, 0x53,
+	0xb3, 0xe3, 0x74, 0xbb, 0xd4, 0x6b, 0x53, 0xec, 0x52, 0xe0, 0x36, 0xbb, 0x8e, 0xdb, 0xc3, 0xe6,
+	0x45, 0xa5, 0xd9, 0xf7, 0xb6, 0xdc, 0x36, 0xb6, 0x9f, 0x4e, 0xda, 0xd9, 0x2f, 0x77, 0x73, 0xa0,
+	0xa0, 0x52, 0x46, 0xf5, 0x9d, 0xc0, 0xe9, 0x09, 0xf9, 0x4b, 0x49, 0x7b, 0x40, 0xdb, 0xf1, 0x6f,
+	0x54, 0x4b, 0x6d, 0x21, 0xe9, 0xd9, 0xf6, 0x23, 0x01, 0x6a, 0xa1, 0xed, 0xb7, 0x7d, 0x3e, 0x8f,
+	0xf8, 0x97, 0x90, 0xdd, 0xf6, 0xfd, 0x76, 0x97, 0x36, 0x9c, 0xbe, 0xdb, 0x70, 0x3c, 0xcf, 0x8f,
+	0x98, 0x42, 0x84, 0x8c, 0x15, 0xec, 0x65, 0x5f, 0x9b, 0x83, 0xad, 0x46, 0xe4, 0xf6, 0x68, 0x18,
+	0x39, 0xbd, 0x3e, 0x27, 0x30, 0x17, 0x80, 0x7c, 0x29, 0x56, 0xea, 0x23, 0x86, 0xcc, 0xa2, 0x5f,
+	0x1f, 0xd0, 0x30, 0x32, 0xef, 0xc1, 0xd3, 0xa9, 0xd6, 0xb0, 0xef, 0x7b, 0x21, 0x25, 0x0d, 0xa8,
+	0xf0, 0x19, 0x2c, 0x19, 0x67, 0x8d, 0xcb, 0x53, 0xab, 0xf3, 0x75, 0xb9, 0x7e, 0x75, 0x4e, 0x7a,
+	0xbb, 0xfc, 0xd1, 0xc7, 0x2b, 0x4f, 0x59, 0x48, 0x66, 0x1e, 0x47, 0x3e, 0x6b, 0x4d, 0x06, 0x4a,
+	0xb0, 0x7f, 0x08, 0x0b, 0xe9, 0x66, 0xe4, 0xbf, 0x04, 0x13, 0x0e, 0x6f, 0x5a, 0x32, 0xce, 0x96,
+	0x2e, 0x57, 0x2d, 0xf1, 0x49, 0x6a, 0x30, 0x39, 0xf0, 0xc2, 0xa6, 0xdf, 0xa7, 0xad, 0xa5, 0x31,
+	0xd6, 0x25, 0xbf, 0xcd, 0xaf, 0xe1, 0x14, 0x5e, 0x0b, 0x1c, 0x2f, 0x12, 0x32, 0xc8, 0x3d, 0x80,
+	0xc4, 0x3e, 0x10, 0xef, 0xa5, 0x3a, 0x1a, 0x40, 0x6c, 0x4c, 0x75, 0x6e, 0x88, 0x68, 0x4c, 0xf5,
+	0x47, 0x4e, 0x9b, 0xe2, 0x58, 0x4b, 0x19, 0x69, 0x7e, 0xc7, 0xc0, 0x39, 0x08, 0xf6, 0x88, 0xb5,
+	0x0e, 0x95, 0x36, 0x6b, 0x61, 0x50, 0xa7, 0x56, 0xe7, 0xea, 0x68, 0xb6, 0xdb, 0x37, 0xea, 0x8c,
+	0x54, 0xa8, 0x82, 0x53, 0x91, 0xd7, 0x52, 0x78, 0xc6, 0x18, 0x9e, 0x67, 0xf6, 0xc5, 0xc3, 0x85,
+	0xa5, 0x00, 0xfd, 0x89, 0x01, 0xa7, 0x14, 0x40, 0xb7, 0xf9, 0x7f, 0x2a, 0xc0, 0x93, 0x55, 0x98,
+	0x68, 0xf3, 0x16, 0x36, 0xeb, 0xea, 0xed, 0xa5, 0x5f, 0xfd, 0xfc, 0xb9, 0x05, 0x14, 0xb4, 0xd6,
+	0x6a, 0x05, 0x34, 0x0c, 0x37, 0xa2, 0xc0, 0xf5, 0xda, 0x96, 0x20, 0x1c, 0x52, 0xd6, 0xd8, 0x91,
+	0x95, 0xf5, 0xa1, 0x01, 0xa7, 0xb3, 0xb1, 0xfd, 0xa6, 0xb5, 0xf6, 0x3d, 0x03, 0x4e, 0xa6, 0x90,
+	0x6d, 0xc4, 0xc6, 0x23, 0x74, 0xb6, 0x00, 0xe3, 0xcc, 0x98, 0xb8, 0xc6, 0x2c, 0xfe, 0x41, 0x16,
+	0xa1, 0xc2, 0xed, 0x8f, 0x09, 0xae, 0x5a, 0xf8, 0x35, 0xa4, 0xad, 0xd2, 0x91, 0xb5, 0xf5, 0x7d,
+	0x03, 0x6a, 0x59, 0x98, 0x7e, 0xd3, 0xba, 0x0a, 0x61, 0x96, 0xc1, 0x5a, 0x77, 0xbc, 0xcf, 0x62,
+	0x54, 0x79, 0xea, 0x93, 0xca, 0x2e, 0x29, 0xca, 0x36, 0x2f, 0xc0, 0x5c, 0x22, 0x14, 0x35, 0x30,
+	0x07, 0xa5, 0xa6, 0xc3, 0x37, 0xef, 0xa4, 0x15, 0xff, 0x94, 0xee, 0xea, 0xb1, 0x1f, 0x39, 0x5d,
+	0xe9, 0x4f, 0xde, 0x1f, 0xc7, 0x3d, 0x2a, 0x9a, 0x71, 0xfc, 0x06, 0x4c, 0xf7, 0x5c, 0x2f, 0xa2,
+	0x2d, 0x3b, 0x8a, 0x3b, 0x10, 0xfa, 0xf5, 0x58, 0x6b, 0xff, 0xf2, 0xf1, 0xca, 0x71, 0x0e, 0x3f,
+	0x6c, 0xbd, 0x53, 0x77, 0xfd, 0x46, 0xcf, 0x89, 0x3a, 0xf5, 0xfb, 0x5e, 0xf4, 0xab, 0x9f, 0x3f,
+	0x07, 0x38, 0xaf, 0xfb, 0x5e, 0xf4, 0xd3, 0xff, 0xfc, 0xd9, 0x55, 0xc3, 0x9a, 0xe2, 0x5c, 0x18,
+	0x77, 0xf2, 0x15, 0x98, 0xdd, 0x72, 0x3d, 0xa7, 0xeb, 0xfe, 0x81, 0xe4, 0x3b, 0x76, 0x44, 0xbe,
+	0xc7, 0x24, 0x23, 0xce, 0x7a, 0x05, 0xa6, 0xa2, 0x4e, 0xe0, 0x0f, 0xda, 0x1d, 0xbb, 0xe5, 0xec,
+	0xa0, 0x7e, 0x00, 0x9b, 0xee, 0x38, 0x3b, 0xe4, 0x14, 0x54, 0xc3, 0xc8, 0x09, 0x22, 0xd6, 0x5d,
+	0x66, 0xdd, 0x93, 0xac, 0x21, 0xee, 0xfc, 0x2a, 0x90, 0xb0, 0xd9, 0xa1, 0xad, 0x41, 0x97, 0xb6,
+	0x6c, 0xda, 0x73, 0xc3, 0x30, 0xd6, 0xfd, 0x38, 0xc3, 0xf6, 0xec, 0x47, 0x1f, 0xaf, 0x18, 0x07,
+	0xc4, 0x66, 0xcd, 0x4b, 0x36, 0x77, 0x91, 0x0b, 0x39, 0x07, 0xd3, 0xe1, 0xa0, 0xdf, 0xef, 0xee,
+	0xd8, 0xcd, 0x0e, 0x6d, 0xbe, 0xb3, 0x54, 0x61, 0x4b, 0x32, 0xc5, 0xdb, 0xd6, 0xe3, 0x26, 0xb2,
+	0x0e, 0x15, 0xfe, 0xb9, 0x34, 0x71, 0x78, 0x91, 0x38, 0x94, 0xbc, 0x21, 0xe5, 0x74, 0xdd, 0x9e,
+	0x1b, 0x2d, 0x4d, 0x1e, 0x9e, 0x15, 0x82, 0x7a, 0x18, 0x8f, 0x27, 0x17, 0xe1, 0x98, 0x98, 0x8c,
+	0x4d, 0x83, 0xc0, 0x0f, 0x96, 0xaa, 0x4c, 0x6b, 0x33, 0xa2, 0xf5, 0x6e, 0xdc, 0x48, 0x1e, 0x00,
+	0xf4, 0x9c, 0x27, 0x36, 0xe2, 0x87, 0xc3, 0x0b, 0xad, 0xf6, 0x9c, 0x27, 0x1b, 0x6c, 0xb4, 0x34,
+	0xd1, 0x75, 0x76, 0x42, 0x18, 0x8e, 0xa8, 0xa2, 0x35, 0x89, 0xa8, 0xfc, 0x24, 0x91, 0x11, 0x51,
+	0x39, 0xa9, 0xd8, 0xe4, 0x9c, 0xcc, 0x6c, 0xa1, 0xcb, 0x78, 0x1c, 0x0c, 0xc2, 0x88, 0xb6, 0x7e,
+	0x97, 0xf6, 0x36, 0x69, 0x30, 0xf2, 0xa0, 0xf7, 0x23, 0x11, 0x63, 0x86, 0xc5, 0x20, 0xec, 0x55,
+	0x98, 0xe8, 0xf1, 0x26, 0x1e, 0xa8, 0x8b, 0xdc, 0x01, 0x12, 0x8e, 0xce, 0x3d, 0xfd, 0xa5, 0x01,
+	0xc7, 0xef, 0x28, 0xc7, 0xac, 0xc7, 0x3b, 0x7d, 0x7a, 0xd7, 0x8b, 0x82, 0x1d, 0xb2, 0x01, 0xf3,
+	0xea, 0xf9, 0xcb, 0x8e, 0x76, 0xd0, 0xa5, 0x4f, 0xad, 0x9e, 0x52, 0x14, 0x3b, 0x3c, 0xf8, 0x76,
+	0x35, 0x56, 0x31, 0xdf, 0x92, 0x73, 0xad, 0xa1, 0x4e, 0x72, 0x13, 0xc6, 0xc3, 0xc8, 0x89, 0x28,
+	0x42, 0x3e, 0x5b, 0xc0, 0x68, 0x23, 0xa6, 0xb3, 0x38, 0xb9, 0x59, 0xc7, 0x50, 0x38, 0x4c, 0x24,
+	0xd6, 0xea, 0x18, 0x8c, 0xb9, 0x2d, 0x0c, 0x38, 0x63, 0x6e, 0xcb, 0x7c, 0x1b, 0xce, 0xe4, 0xd0,
+	0xa3, 0xd2, 0x7f, 0x07, 0xc6, 0x69, 0x3c, 0x4d, 0x9c, 0x51, 0x11, 0x10, 0xa6, 0x0e, 0xb4, 0x1c,
+	0x3e, 0xc8, 0x5c, 0xc9, 0x61, 0x2f, 0x9d, 0xe8, 0x26, 0x2c, 0xe7, 0x11, 0x20, 0x80, 0x57, 0x61,
+	0x22, 0xe6, 0xe5, 0x52, 0x11, 0x91, 0x0e, 0x0a, 0x41, 0x0c, 0x33, 0xef, 0xc1, 0x22, 0x93, 0x61,
+	0xd1, 0x77, 0x9d, 0xa0, 0x55, 0xa0, 0x0d, 0x72, 0x1a, 0xaa, 0x4e, 0xb7, 0xed, 0x07, 0x6e, 0xd4,
+	0xe9, 0x31, 0xcd, 0xcf, 0x58, 0x49, 0x83, 0xf9, 0x17, 0x06, 0x9c, 0xd0, 0x18, 0x21, 0xca, 0x67,
+	0xf3, 0x8c, 0xa0, 0x9a, 0xb1, 0xb8, 0x77, 0x61, 0x2a, 0x60, 0x2c, 0x38, 0x19, 0x5f, 0xe2, 0x65,
+	0x65, 0x5a, 0x6b, 0x42, 0x66, 0x22, 0x09, 0x27, 0x05, 0x81, 0x6c, 0x79, 0x50, 0x9e, 0x2c, 0xcd,
+	0x95, 0xad, 0xa9, 0x2d, 0xd7, 0x6b, 0xd3, 0xa0, 0x1f, 0xb8, 0x5e, 0x64, 0xb6, 0x34, 0x84, 0x72,
+	0x97, 0x1e, 0x0a, 0x61, 0xb1, 0x22, 0xb6, 0x61, 0x49, 0x97, 0x82, 0x8a, 0x78, 0x0d, 0xa6, 0x95,
+	0xb9, 0x89, 0x35, 0x3b, 0xd8, 0xe4, 0xa6, 0x92, 0xc9, 0x85, 0x0f, 0xca, 0x93, 0x63, 0x73, 0xa5,
+	0xf4, 0xec, 0x7e, 0x38, 0x06, 0xc7, 0xe4, 0x68, 0xbe, 0xf9, 0x6e, 0xa9, 0x40, 0xb9, 0x89, 0x2e,
+	0x64, 0xc9, 0x42, 0x09, 0x09, 0x31, 0xb9, 0x02, 0x73, 0xcc, 0xdb, 0x87, 0xcc, 0x01, 0xfb, 0x41,
+	0xc4, 0x0e, 0xf9, 0x71, 0x80, 0x99, 0xe5, 0xed, 0x1b, 0xa2, 0x99, 0x9c, 0x87, 0x19, 0x24, 0x0d,
+	0xa8, 0x13, 0xe2, 0xe9, 0xab, 0x6a, 0x4d, 0xf3, 0x46, 0x8b, 0xb5, 0x29, 0x44, 0x2d, 0x1a, 0x39,
+	0x6e, 0x17, 0x23, 0x25, 0x12, 0xdd, 0x61, 0x6d, 0xe4, 0x16, 0x2c, 0x09, 0x22, 0x6d, 0x2d, 0x58,
+	0xcc, 0xb4, 0x16, 0x91, 0x7e, 0x78, 0x45, 0xce, 0x00, 0x88, 0x91, 0xce, 0x0e, 0x8b, 0x84, 0x55,
+	0xab, 0x8a, 0xb4, 0xce, 0x8e, 0xd9, 0x80, 0xe3, 0xfc, 0x72, 0x93, 0x28, 0x97, 0x2f, 0xfb, 0x22,
+	0x54, 0xbc, 0x41, 0xec, 0x0b, 0x99, 0x76, 0x66, 0x2c, 0xfc, 0x32, 0x7f, 0x0f, 0x37, 0x85, 0x32,
+	0x00, 0x57, 0xf0, 0x85, 0xf4, 0x8e, 0x3f, 0x99, 0xa5, 0xce, 0x8c, 0xad, 0xbe, 0x34, 0xcc, 0x50,
+	0xee, 0xf1, 0xc7, 0x68, 0x94, 0x6a, 0x0f, 0xca, 0x7a, 0x71, 0x78, 0x73, 0xef, 0x2b, 0x4d, 0xee,
+	0xea, 0x06, 0x06, 0x8b, 0xf8, 0x3a, 0xb7, 0x4d, 0xb5, 0x79, 0xcf, 0x41, 0x29, 0x56, 0x14, 0x37,
+	0xf0, 0xf8, 0xa7, 0xf9, 0x26, 0xba, 0x46, 0x6d, 0xc0, 0x67, 0x9b, 0xf7, 0x19, 0x81, 0x43, 0xce,
+	0xee, 0xbe, 0xf7, 0x66, 0x28, 0x5c, 0x8c, 0x69, 0x0b, 0xa9, 0xc3, 0xdd, 0x28, 0xf5, 0x8b, 0x00,
+	0xd2, 0x26, 0x0b, 0x95, 0xc0, 0x86, 0x09, 0x2f, 0x90, 0x0c, 0x31, 0x5f, 0x57, 0xf6, 0x04, 0xa3,
+	0x49, 0x6f, 0x5e, 0x63, 0x68, 0xf3, 0xc6, 0xd7, 0xdd, 0x16, 0xdd, 0x72, 0x3d, 0x69, 0xee, 0xe2,
+	0xd3, 0xbc, 0x81, 0xce, 0xfa, 0x71, 0x40, 0xe9, 0x3d, 0x3f, 0xe8, 0x39, 0xd1, 0x5b, 0x34, 0x88,
+	0x0f, 0x62, 0xf9, 0x3a, 0xf5, 0xd0, 0x7d, 0x67, 0x0c, 0x91, 0xf7, 0x89, 0xa7, 0xa3, 0x80, 0x52,
+	0x7b, 0x8b, 0xf5, 0xda, 0xdb, 0xbc, 0x1b, 0x61, 0xcd, 0x47, 0xc3, 0xe3, 0x62, 0xf0, 0xc3, 0xfb,
+	0x31, 0x69, 0x30, 0x2f, 0xc2, 0xf9, 0x6c, 0x79, 0x69, 0xa5, 0xbf, 0x03, 0x17, 0x8a, 0xc9, 0x10,
+	0xdc, 0x3a, 0x4c, 0x22, 0x20, 0xa1, 0xfa, 0x73, 0x8a, 0xea, 0xb5, 0xd1, 0xea, 0x12, 0xc8, 0x81,
+	0xe6, 0x16, 0x2c, 0x66, 0x53, 0x8e, 0x78, 0xee, 0x1b, 0x78, 0xc4, 0x7b, 0x88, 0x5e, 0xe7, 0x08,
+	0x6e, 0x1d, 0x17, 0x70, 0x2c, 0x59, 0xc0, 0x7f, 0x15, 0x0f, 0x0d, 0x82, 0x2b, 0x6a, 0xe6, 0x51,
+	0x6c, 0x96, 0x5d, 0xbf, 0x99, 0x9c, 0xe9, 0x8e, 0x72, 0xd5, 0x50, 0x78, 0x90, 0xc7, 0x40, 0x94,
+	0xc0, 0xc0, 0x4f, 0xda, 0x21, 0x7b, 0x56, 0x49, 0x87, 0xf4, 0x24, 0x2a, 0x30, 0x48, 0x6b, 0x3d,
+	0x7f, 0x20, 0x2f, 0x9d, 0x73, 0x41, 0xba, 0x33, 0x4c, 0xdb, 0x7a, 0x69, 0x38, 0x50, 0x7d, 0x62,
+	0xc0, 0xf1, 0x4c, 0x7e, 0x5a, 0xe4, 0x7f, 0x08, 0xe3, 0x61, 0xc7, 0x09, 0x28, 0xde, 0xaa, 0x6e,
+	0xe2, 0x54, 0x4f, 0xe9, 0x53, 0x7d, 0x48, 0xdb, 0x4e, 0x73, 0xe7, 0x0e, 0x6d, 0x2a, 0x13, 0xbe,
+	0x43, 0x9b, 0x7c, 0xc2, 0x9c, 0x49, 0x7c, 0x71, 0x49, 0x05, 0xc1, 0x12, 0x7b, 0x3c, 0x52, 0xc3,
+	0x1b, 0x79, 0x1d, 0x2a, 0x0e, 0x83, 0xc2, 0xe3, 0xc4, 0x11, 0x94, 0x8b, 0xe3, 0xcd, 0xcb, 0xf8,
+	0xae, 0xb5, 0xe1, 0x39, 0xfd, 0xb0, 0xe3, 0x47, 0xf9, 0xbb, 0xf5, 0x0d, 0x0c, 0x12, 0x09, 0xa5,
+	0x74, 0x7d, 0x93, 0x21, 0xb6, 0xa1, 0xf7, 0x7b, 0x5a, 0x59, 0x11, 0x41, 0x2e, 0x2c, 0x5f, 0x90,
+	0x9a, 0xdf, 0x33, 0x86, 0x18, 0x4a, 0xab, 0x3c, 0x09, 0x93, 0x5b, 0x81, 0xdf, 0xb3, 0x13, 0x00,
+	0x13, 0xf1, 0x77, 0x7c, 0x61, 0x3c, 0x0e, 0x95, 0xc8, 0xb7, 0x13, 0x33, 0x1c, 0x8f, 0xfc, 0xb8,
+	0x79, 0x54, 0xcf, 0x1b, 0x3f, 0x32, 0x30, 0x0e, 0x29, 0x98, 0x70, 0x96, 0x9f, 0x87, 0xaa, 0x80,
+	0x2e, 0xb6, 0x7b, 0xc1, 0x34, 0x13, 0xda, 0xd1, 0x5d, 0x22, 0xbe, 0x82, 0x07, 0x27, 0x35, 0xba,
+	0x8f, 0x68, 0x23, 0xff, 0x83, 0x78, 0x6a, 0x4a, 0xf3, 0xc6, 0xa9, 0xaf, 0xc1, 0xb4, 0xca, 0x03,
+	0x17, 0xf9, 0x44, 0xce, 0x49, 0x1a, 0x35, 0x90, 0x1a, 0x12, 0x1f, 0x24, 0xfa, 0xce, 0x20, 0x94,
+	0x9e, 0x09, 0xbf, 0xc8, 0x1a, 0xcc, 0x34, 0x07, 0x41, 0x40, 0xbd, 0xc8, 0x0e, 0xfc, 0x81, 0xd7,
+	0xc2, 0xb5, 0x3b, 0x9d, 0xc3, 0xdb, 0x8a, 0x69, 0xac, 0x69, 0x1c, 0xc2, 0xbe, 0xcc, 0xff, 0xcd,
+	0xc2, 0x7e, 0x34, 0x0f, 0xf7, 0x02, 0x54, 0xe2, 0x8b, 0xd0, 0x20, 0x64, 0x28, 0x8f, 0xad, 0x9e,
+	0xc9, 0x81, 0xb1, 0xc1, 0x88, 0x2c, 0x24, 0x4e, 0xd9, 0x6b, 0x29, 0xcf, 0x5e, 0xcb, 0xf9, 0xf6,
+	0x3a, 0x7e, 0x64, 0x7b, 0xfd, 0x1b, 0xf1, 0x1c, 0x37, 0x34, 0x77, 0x19, 0xa1, 0x66, 0xd4, 0x39,
+	0x0a, 0xbb, 0xdd, 0x67, 0xe5, 0xd2, 0x63, 0x46, 0x67, 0xbf, 0x1f, 0x96, 0xe0, 0xc4, 0x9b, 0x9e,
+	0x7c, 0x3f, 0x52, 0x25, 0xab, 0xee, 0x66, 0x86, 0x99, 0xe4, 0x51, 0xd7, 0x62, 0x01, 0xc6, 0x13,
+	0x43, 0x9a, 0xb1, 0xf8, 0x07, 0x79, 0x06, 0x66, 0xc5, 0x86, 0xb4, 0x3b, 0xd4, 0x6d, 0x77, 0xb8,
+	0xe3, 0x2c, 0x59, 0xc7, 0x44, 0xf3, 0xeb, 0xac, 0x95, 0x7c, 0x09, 0x66, 0x3d, 0xfa, 0x24, 0xb2,
+	0x23, 0xa7, 0xdb, 0xdd, 0xb1, 0x23, 0xb7, 0x47, 0x71, 0x75, 0x6a, 0x75, 0x9e, 0x96, 0xa8, 0x8b,
+	0xb4, 0x44, 0xfd, 0xb1, 0x48, 0x4b, 0xdc, 0x9e, 0x89, 0xd5, 0xf6, 0xdd, 0x7f, 0x5b, 0x31, 0xb8,
+	0x6b, 0x9d, 0x89, 0x39, 0x3c, 0x8e, 0x19, 0xc4, 0x24, 0xf1, 0xd1, 0xde, 0xe9, 0xf7, 0x03, 0x7f,
+	0x9b, 0xb6, 0xec, 0xc0, 0xf7, 0x23, 0x76, 0xfc, 0x9e, 0xb6, 0xa6, 0x45, 0xa3, 0xe5, 0xfb, 0x11,
+	0x69, 0xc1, 0x49, 0x99, 0xd0, 0xb1, 0xfb, 0x34, 0x70, 0xfd, 0x96, 0x4d, 0xbd, 0x16, 0x47, 0x30,
+	0x71, 0x58, 0x04, 0x8b, 0x92, 0xd7, 0x23, 0xc6, 0xea, 0xae, 0xd7, 0x62, 0x50, 0x92, 0x5d, 0x38,
+	0xa9, 0xee, 0x42, 0xf3, 0x7f, 0x0c, 0x98, 0x55, 0x56, 0x86, 0xed, 0x85, 0x43, 0x6d, 0x9c, 0x6b,
+	0x40, 0xba, 0x4e, 0x18, 0xd9, 0xc9, 0x2b, 0xa3, 0x70, 0x30, 0x33, 0xd6, 0x5c, 0xdc, 0x73, 0x4f,
+	0xae, 0xba, 0xb3, 0x43, 0x6e, 0xc2, 0x38, 0x13, 0x8c, 0x9b, 0xbd, 0xe8, 0x4a, 0xfe, 0x28, 0xa6,
+	0xb3, 0x38, 0x39, 0x79, 0x63, 0xd8, 0x9c, 0xcb, 0xcc, 0x9c, 0x4d, 0x65, 0x7c, 0x8e, 0x7d, 0x65,
+	0x5a, 0xb6, 0xf9, 0x63, 0x03, 0x4f, 0x7a, 0x39, 0xa3, 0x8e, 0xe6, 0x44, 0x46, 0x95, 0x98, 0xf8,
+	0xa9, 0x01, 0x17, 0xf7, 0x41, 0x87, 0xdb, 0xfc, 0x26, 0x8c, 0xab, 0xd7, 0xe5, 0x5a, 0xb6, 0x3e,
+	0x94, 0xab, 0x32, 0x27, 0x1f, 0xdd, 0xce, 0xbe, 0x8f, 0x77, 0xb4, 0xb7, 0xfc, 0xc8, 0xf5, 0xda,
+	0x6b, 0xed, 0xd8, 0x37, 0xa3, 0xea, 0xea, 0x30, 0xee, 0xc4, 0xdf, 0xfb, 0xbe, 0xc1, 0x73, 0x32,
+	0xf3, 0xf7, 0x31, 0xc8, 0xa5, 0x58, 0xc9, 0xdb, 0xce, 0xf4, 0x36, 0x6b, 0xb6, 0x13, 0x96, 0x53,
+	0xab, 0x8b, 0xca, 0x74, 0x95, 0x51, 0xe2, 0x55, 0x60, 0x3b, 0x69, 0x32, 0x7f, 0x68, 0xe8, 0xdc,
+	0xe5, 0x22, 0x7f, 0x0e, 0x26, 0xfd, 0x3e, 0x0d, 0x9c, 0xc8, 0x0f, 0xf6, 0x05, 0x2b, 0x29, 0x47,
+	0xb6, 0xda, 0x3f, 0x11, 0x51, 0x2c, 0x0d, 0x4d, 0x46, 0xe0, 0x19, 0x75, 0xe6, 0x62, 0xa5, 0x8b,
+	0xa7, 0x3e, 0xad, 0x4c, 0x7d, 0x84, 0x8b, 0xfd, 0x08, 0x75, 0xc8, 0xf8, 0xae, 0x77, 0x1c, 0xaf,
+	0x4d, 0x3f, 0x9b, 0x0e, 0xcd, 0xbb, 0x38, 0xf5, 0x34, 0x47, 0x9c, 0x3a, 0x81, 0x32, 0xf3, 0x58,
+	0x3c, 0x34, 0xb0, 0xdf, 0xb1, 0x93, 0xe7, 0x6f, 0xed, 0xdc, 0xc3, 0xf0, 0x0f, 0xf3, 0xcf, 0x0c,
+	0xcc, 0xc7, 0xbc, 0xe5, 0x47, 0x74, 0x34, 0x07, 0xa3, 0xd4, 0x84, 0x4a, 0x07, 0x36, 0x0a, 0x19,
+	0x84, 0xca, 0x4a, 0x10, 0x32, 0xff, 0xd1, 0x80, 0x79, 0x05, 0x1f, 0xce, 0xef, 0x0a, 0x94, 0xb7,
+	0xfd, 0x48, 0xbc, 0xf9, 0xce, 0xa6, 0x57, 0x54, 0x6c, 0x58, 0x46, 0x12, 0x47, 0x92, 0xf4, 0x61,
+	0x89, 0x4f, 0x3f, 0x75, 0x1c, 0x8a, 0x7d, 0x7c, 0x33, 0x3e, 0xd9, 0x87, 0x0c, 0xef, 0xa4, 0x85,
+	0x5f, 0xd9, 0x98, 0x58, 0x62, 0x2b, 0x72, 0xba, 0x3c, 0xca, 0x4d, 0x5a, 0xfc, 0x83, 0xd1, 0xd2,
+	0x90, 0x46, 0x98, 0x33, 0xe1, 0x1f, 0xe6, 0x7f, 0xa9, 0xf8, 0x47, 0x74, 0x85, 0xcc, 0x89, 0xd7,
+	0x04, 0xca, 0x2c, 0x54, 0x96, 0x59, 0xa8, 0x64, 0xbf, 0x63, 0x41, 0x6e, 0xaf, 0xdf, 0xa5, 0x3d,
+	0xea, 0xf1, 0x82, 0x01, 0xdb, 0x6d, 0xe1, 0xb3, 0xd7, 0x5c, 0xba, 0xe3, 0x7e, 0x6b, 0x68, 0x5b,
+	0x56, 0x8e, 0xbc, 0x2d, 0xdf, 0x37, 0xf0, 0xde, 0x8c, 0x73, 0x96, 0x0f, 0xb6, 0xe3, 0xf1, 0x8a,
+	0x88, 0x7d, 0x98, 0xb3, 0x6a, 0x9c, 0x66, 0x74, 0x3b, 0xef, 0x17, 0xe2, 0x76, 0x12, 0xcb, 0x60,
+	0xe7, 0x86, 0xff, 0xdf, 0x55, 0x48, 0x2b, 0xb1, 0x7c, 0x64, 0x25, 0xfe, 0xc2, 0x48, 0xe2, 0x83,
+	0xc4, 0x8d, 0x9a, 0x94, 0x92, 0x0d, 0x55, 0xf2, 0xcb, 0x10, 0xfb, 0x6d, 0x3c, 0x30, 0x89, 0x7b,
+	0xfe, 0xc2, 0x90, 0x96, 0x19, 0x27, 0xf1, 0xa6, 0xb5, 0x2d, 0x59, 0x0f, 0xe9, 0xbb, 0x74, 0x74,
+	0x7d, 0xbf, 0xaf, 0xf8, 0x64, 0xba, 0xd6, 0xed, 0xfa, 0xef, 0x3a, 0x5e, 0x73, 0x54, 0x9e, 0x45,
+	0x06, 0xc6, 0xd2, 0xc1, 0x02, 0xe3, 0xd7, 0xf0, 0xa4, 0x3f, 0x84, 0xa5, 0x50, 0x8d, 0xc2, 0x77,
+	0x8e, 0x65, 0xf9, 0xce, 0x92, 0xea, 0x3b, 0xff, 0x5e, 0x66, 0x27, 0x7c, 0x9f, 0x9d, 0x5d, 0x5d,
+	0xfa, 0xdb, 0x61, 0x5b, 0xff, 0x2d, 0x42, 0x7a, 0x0a, 0x78, 0xa1, 0x56, 0x5e, 0x81, 0xe9, 0xd8,
+	0xac, 0xd8, 0x19, 0xdf, 0xa5, 0x59, 0xd6, 0x25, 0x78, 0xed, 0xc8, 0xd4, 0x42, 0xc2, 0x9c, 0xbc,
+	0x08, 0xd3, 0xfc, 0x76, 0x10, 0xd0, 0xa6, 0x1f, 0x88, 0x1b, 0xab, 0x1a, 0x8a, 0xd9, 0x50, 0x8b,
+	0xf5, 0x5a, 0x53, 0x51, 0xf2, 0x31, 0x64, 0x99, 0xe5, 0xa3, 0x5b, 0xa6, 0x9d, 0x91, 0xf8, 0x62,
+	0xee, 0x7f, 0x54, 0x2f, 0x7b, 0x6f, 0xc3, 0x4a, 0xae, 0x00, 0x54, 0xee, 0x4b, 0x50, 0x61, 0xfa,
+	0x14, 0x4e, 0xb0, 0xf0, 0xce, 0x2e, 0x52, 0xc2, 0x7c, 0x84, 0xf9, 0x12, 0x3e, 0xfd, 0xac, 0x8b,
+	0x7b, 0x8a, 0x80, 0x7d, 0x0e, 0xa6, 0x93, 0x7b, 0x10, 0xbe, 0xb1, 0x95, 0xad, 0x29, 0xd9, 0x76,
+	0xbf, 0x65, 0x7e, 0x60, 0xc0, 0x82, 0x1c, 0xf7, 0x65, 0x37, 0xea, 0x60, 0xaa, 0x85, 0xdc, 0x82,
+	0xaa, 0xa4, 0xcb, 0xc8, 0xe6, 0xc8, 0x31, 0xe2, 0x89, 0x46, 0x12, 0x93, 0x35, 0x98, 0xc0, 0x97,
+	0x52, 0x74, 0xcf, 0xe7, 0xb2, 0xc6, 0xa1, 0x1c, 0x5e, 0xb0, 0x21, 0x12, 0x0a, 0x38, 0xce, 0x7c,
+	0x1b, 0x5d, 0xb3, 0x32, 0x23, 0x79, 0x09, 0xd7, 0x60, 0xad, 0x64, 0xb1, 0x57, 0xa6, 0xa2, 0x21,
+	0x34, 0x7f, 0x6d, 0x0c, 0xf3, 0x1f, 0xd5, 0xf6, 0x5c, 0x95, 0xf7, 0xec, 0x12, 0xbb, 0x67, 0xd7,
+	0x32, 0xa7, 0x9e, 0xbe, 0x64, 0x8f, 0x6a, 0xf3, 0xfe, 0xb5, 0xf0, 0x3a, 0xea, 0xac, 0x50, 0x6d,
+	0x77, 0x01, 0xe4, 0xf4, 0x85, 0x89, 0x1d, 0x50, 0x6f, 0xca, 0xc0, 0xd1, 0x05, 0xdf, 0xf7, 0x0d,
+	0x4c, 0x70, 0x0c, 0xdb, 0x43, 0x78, 0x70, 0xdb, 0x1d, 0xe5, 0xdd, 0x70, 0x39, 0x0f, 0x0c, 0xea,
+	0xef, 0x15, 0x98, 0x44, 0xdb, 0x14, 0xda, 0x3b, 0x55, 0x60, 0xd4, 0xf2, 0x75, 0x16, 0x87, 0x8c,
+	0x4e, 0x6f, 0x81, 0x58, 0xe2, 0xae, 0xe3, 0xf6, 0xd0, 0x8e, 0x46, 0x63, 0xb9, 0x4b, 0x30, 0xe1,
+	0x7a, 0x2d, 0xfa, 0x04, 0x9f, 0xc8, 0xcb, 0x96, 0xf8, 0x34, 0xff, 0x49, 0x04, 0x85, 0x94, 0x50,
+	0xf9, 0x5c, 0x2d, 0x0c, 0xde, 0x38, 0xcc, 0xc3, 0x52, 0xf2, 0x2a, 0xcf, 0x0e, 0xd4, 0x0c, 0x48,
+	0x59, 0xbc, 0xca, 0xaf, 0xb3, 0xb4, 0xc0, 0x45, 0x38, 0xd6, 0xa5, 0xce, 0x36, 0x0d, 0x6d, 0x56,
+	0x81, 0x4b, 0x79, 0x6c, 0x28, 0x5b, 0x33, 0xbc, 0x75, 0x9d, 0x37, 0x92, 0x5b, 0x50, 0x61, 0xfd,
+	0xe2, 0xfd, 0x42, 0xdd, 0x71, 0x0f, 0xa9, 0xb3, 0xa5, 0x80, 0x96, 0x95, 0x34, 0x8c, 0xde, 0x5c,
+	0x83, 0xd9, 0x21, 0x82, 0x38, 0xc4, 0xb1, 0x59, 0xa3, 0xb5, 0xf1, 0x8f, 0x58, 0x35, 0x02, 0x02,
+	0xa6, 0xe9, 0xf0, 0xd3, 0x7c, 0x80, 0x7e, 0xe4, 0xcb, 0xf1, 0xfa, 0x47, 0xaf, 0xfb, 0xdd, 0x96,
+	0x58, 0x8d, 0xeb, 0x50, 0x79, 0x97, 0x35, 0xee, 0x7b, 0x73, 0x43, 0x3a, 0xf3, 0x01, 0x2e, 0xad,
+	0xca, 0x4b, 0x16, 0x09, 0x95, 0x3b, 0x7e, 0xb7, 0x85, 0xfe, 0xee, 0xb8, 0x32, 0xc3, 0x84, 0x58,
+	0xdc, 0x6d, 0x62, 0x42, 0xd3, 0xd1, 0x78, 0x8d, 0xbc, 0x42, 0xe8, 0x07, 0xc2, 0x2a, 0x52, 0x32,
+	0x10, 0xf0, 0x0d, 0x18, 0x8f, 0x71, 0x88, 0xbd, 0x52, 0x88, 0x98, 0x53, 0x8e, 0x6c, 0x8b, 0xac,
+	0x7e, 0xeb, 0x1a, 0x8c, 0x33, 0x60, 0xa4, 0x03, 0x15, 0x5e, 0x94, 0x4c, 0x54, 0xab, 0xd4, 0xab,
+	0x9d, 0x6b, 0xcb, 0x79, 0xdd, 0x9c, 0xbd, 0xb9, 0xf2, 0xcd, 0x5f, 0xff, 0xc7, 0x07, 0x63, 0x27,
+	0xc9, 0x89, 0x86, 0xe7, 0xb7, 0x68, 0xd7, 0xd9, 0x0c, 0x1b, 0x58, 0xa0, 0xcd, 0xcb, 0x9c, 0x49,
+	0x17, 0x26, 0xb0, 0x94, 0x99, 0x68, 0xbc, 0xd2, 0xa5, 0xcf, 0xb5, 0x95, 0xdc, 0x7e, 0x14, 0x76,
+	0x96, 0x09, 0xab, 0x91, 0x25, 0x4d, 0x98, 0xa8, 0x85, 0xee, 0x40, 0x85, 0x17, 0x8c, 0xea, 0xf3,
+	0x4a, 0x95, 0x40, 0xeb, 0xf3, 0x4a, 0x97, 0x30, 0x17, 0xcc, 0x0b, 0x2b, 0x4a, 0xff, 0xd8, 0x80,
+	0xd9, 0xa1, 0x4a, 0x5e, 0x72, 0x29, 0x9b, 0xe9, 0x70, 0x19, 0x72, 0xed, 0x99, 0x7d, 0xe9, 0x10,
+	0xc5, 0x15, 0x86, 0xe2, 0x3c, 0x39, 0x97, 0x83, 0xa2, 0xb1, 0x8b, 0x05, 0xa5, 0x7b, 0xe4, 0x3d,
+	0x03, 0x66, 0x52, 0xb5, 0xb2, 0xe4, 0x42, 0x9e, 0x14, 0xb5, 0xbc, 0xb7, 0x76, 0x71, 0x1f, 0x2a,
+	0x44, 0x72, 0x99, 0x21, 0x31, 0xc9, 0xd9, 0x1c, 0x24, 0xf6, 0xe6, 0x8e, 0xcd, 0x2b, 0x83, 0x7d,
+	0x28, 0xad, 0x3b, 0x1e, 0xa9, 0x0d, 0xf3, 0x4d, 0x2a, 0x66, 0x6b, 0xa7, 0x32, 0xfb, 0x50, 0x52,
+	0x83, 0x49, 0xba, 0x42, 0x9e, 0xd1, 0x24, 0x35, 0x1d, 0x2f, 0x99, 0x70, 0x63, 0x97, 0xaf, 0xf9,
+	0x5e, 0xbc, 0xe6, 0xfc, 0xa8, 0xa4, 0xaf, 0x79, 0xaa, 0x14, 0x56, 0x5f, 0xf3, 0x74, 0x49, 0x6c,
+	0xc1, 0x9a, 0x47, 0x9c, 0x7f, 0x07, 0x2a, 0xbc, 0xf0, 0x50, 0x97, 0x94, 0xaa, 0x68, 0xd4, 0x25,
+	0xa5, 0x4b, 0x1b, 0x0b, 0x24, 0xf1, 0x52, 0x46, 0xf2, 0x6d, 0x03, 0x8e, 0xa5, 0xeb, 0x0b, 0x89,
+	0xb6, 0x50, 0x99, 0x65, 0x8e, 0xb5, 0x4b, 0xfb, 0x91, 0xed, 0xbb, 0xa0, 0x11, 0x1f, 0x60, 0x8b,
+	0xe2, 0xc4, 0x0f, 0x0d, 0x98, 0xd3, 0x0a, 0x7d, 0x34, 0x13, 0xce, 0x29, 0xe5, 0xab, 0x5d, 0xde,
+	0x9f, 0x10, 0x11, 0x5d, 0x67, 0x88, 0xae, 0x92, 0xcb, 0x1a, 0x22, 0x2d, 0x78, 0x87, 0x8d, 0x5d,
+	0xb7, 0xb5, 0x47, 0xbe, 0x6f, 0xc0, 0xbc, 0x56, 0x92, 0x47, 0xf6, 0x95, 0x28, 0x75, 0x75, 0xe5,
+	0x00, 0x94, 0x08, 0xee, 0x59, 0x06, 0xee, 0x22, 0x39, 0x7f, 0x00, 0x70, 0xe4, 0x8f, 0x0c, 0x80,
+	0x24, 0xa1, 0x4f, 0xce, 0x0d, 0x8b, 0xd1, 0x4a, 0xfc, 0x6a, 0x66, 0x11, 0x09, 0x42, 0xb8, 0xc9,
+	0x20, 0x5c, 0x27, 0x75, 0x0d, 0x82, 0x9a, 0xc5, 0x6f, 0xec, 0xca, 0xc2, 0x82, 0x3d, 0xae, 0xa5,
+	0x6f, 0x1b, 0x30, 0xa5, 0xd4, 0xc0, 0x91, 0x02, 0x59, 0x52, 0x33, 0xe7, 0x0b, 0x69, 0x10, 0xd0,
+	0x0d, 0x06, 0xe8, 0x59, 0x72, 0xe5, 0xc0, 0x80, 0xc8, 0x37, 0xa0, 0x2a, 0xcb, 0x80, 0xc8, 0x59,
+	0xcd, 0xdf, 0x0f, 0x95, 0x47, 0xd5, 0xce, 0x15, 0x50, 0x20, 0x88, 0x6b, 0x0c, 0xc4, 0x25, 0x72,
+	0x41, 0x8f, 0x09, 0xb2, 0xfa, 0xa8, 0xb1, 0xcb, 0xcb, 0xc9, 0xf6, 0xc8, 0x13, 0x80, 0xa4, 0xc4,
+	0x89, 0xe4, 0xb3, 0x0f, 0x73, 0x17, 0x46, 0x2f, 0x0f, 0x33, 0xcf, 0x33, 0x08, 0x67, 0xc8, 0xa9,
+	0x02, 0x08, 0xe4, 0x03, 0x03, 0x66, 0x87, 0x6a, 0xba, 0xf4, 0x78, 0x91, 0x5d, 0x25, 0xa6, 0xc7,
+	0x8b, 0x9c, 0xe2, 0xb0, 0x02, 0xdf, 0xe9, 0xb0, 0x11, 0xb6, 0x04, 0xd4, 0xd8, 0x6d, 0x39, 0x3b,
+	0x7b, 0xe4, 0x3b, 0x31, 0xaa, 0x74, 0xcd, 0x57, 0x06, 0xaa, 0xcc, 0x9a, 0xb1, 0x0c, 0x54, 0xd9,
+	0xc5, 0x63, 0xe6, 0x55, 0x86, 0xea, 0x02, 0x31, 0x0b, 0xf4, 0x63, 0xbb, 0x9e, 0x3d, 0x08, 0x29,
+	0xf9, 0x53, 0x03, 0xe6, 0xb5, 0x3a, 0x25, 0x7d, 0x4b, 0xe7, 0x15, 0x7f, 0xe9, 0x5b, 0x3a, 0xb7,
+	0xe6, 0xcb, 0x5c, 0x65, 0xb0, 0xae, 0x91, 0xab, 0x19, 0x1e, 0x50, 0x2b, 0x87, 0x42, 0x7d, 0xfd,
+	0xcc, 0x80, 0x13, 0x39, 0xe5, 0x5a, 0xa4, 0xbe, 0xaf, 0xe8, 0xb4, 0xfe, 0x1a, 0x07, 0xa6, 0x47,
+	0xc0, 0x9f, 0x63, 0x80, 0xeb, 0xe4, 0xda, 0x41, 0x00, 0x4b, 0x8d, 0x7e, 0xd3, 0x80, 0x0a, 0x96,
+	0x21, 0x69, 0x51, 0x2b, 0x55, 0xa4, 0xa5, 0x47, 0xad, 0x74, 0xb5, 0x95, 0xf9, 0x22, 0x93, 0xff,
+	0x3c, 0xb9, 0xa1, 0xc9, 0xe7, 0x65, 0x52, 0x8d, 0x5d, 0xcd, 0x17, 0xee, 0xa1, 0xde, 0xde, 0x85,
+	0x49, 0x51, 0xb8, 0x42, 0xb4, 0x63, 0xde, 0x50, 0x49, 0x50, 0xed, 0x6c, 0x3e, 0xc1, 0xbe, 0xc1,
+	0x4b, 0x96, 0xc3, 0xa0, 0xe0, 0x08, 0xaa, 0xb2, 0xc4, 0x86, 0xe4, 0x32, 0x0e, 0x73, 0x1d, 0x8e,
+	0x56, 0x9f, 0x63, 0x9a, 0x4c, 0xf6, 0x69, 0x52, 0xcb, 0x97, 0x4d, 0x7e, 0x6c, 0xc0, 0x74, 0xaa,
+	0xec, 0xe0, 0x7c, 0x51, 0xa4, 0x11, 0xc2, 0x2f, 0x14, 0x13, 0xa1, 0xfc, 0x57, 0x99, 0xfc, 0x97,
+	0xc8, 0xad, 0xc2, 0x48, 0x54, 0xb4, 0x18, 0x7f, 0x68, 0xc0, 0x4c, 0x2a, 0xc1, 0x4b, 0x0a, 0x25,
+	0x87, 0xb9, 0x47, 0xc5, 0xcc, 0x2c, 0xb1, 0x79, 0x89, 0x01, 0x3c, 0x4b, 0x96, 0x8b, 0x01, 0x92,
+	0xbf, 0x35, 0x60, 0x29, 0x2f, 0xe5, 0x4c, 0xb4, 0xcd, 0xb1, 0x4f, 0xea, 0xbc, 0x76, 0xfd, 0xe0,
+	0x03, 0xf6, 0xdd, 0xff, 0x03, 0x4f, 0xa9, 0x2f, 0x48, 0xc1, 0x7a, 0xcf, 0x80, 0x29, 0x25, 0x01,
+	0xaa, 0xc7, 0x52, 0x3d, 0x33, 0xad, 0xc7, 0xd2, 0x8c, 0x94, 0xb3, 0x59, 0x67, 0x60, 0x2e, 0x93,
+	0x4b, 0x1a, 0x98, 0x54, 0x3e, 0xb6, 0xb1, 0xcb, 0xfe, 0xef, 0x91, 0x1f, 0x18, 0x30, 0xad, 0x66,
+	0x70, 0x49, 0x91, 0x94, 0x30, 0xd7, 0xc2, 0xb2, 0x92, 0xc0, 0xe6, 0xcb, 0x0c, 0xcb, 0x0b, 0xe4,
+	0x79, 0x0d, 0x8b, 0x48, 0x3c, 0x86, 0x8d, 0x5d, 0xf1, 0x73, 0x2f, 0x0d, 0x90, 0x01, 0x53, 0xf3,
+	0xab, 0x3a, 0xb0, 0x8c, 0x7c, 0xae, 0x0e, 0x2c, 0x2b, 0x45, 0x7b, 0x58, 0x60, 0x0c, 0x91, 0xdd,
+	0x44, 0x1c, 0xef, 0x19, 0x50, 0x7e, 0xcb, 0x8f, 0x28, 0x39, 0x95, 0xa1, 0x04, 0xe9, 0x94, 0x4f,
+	0x67, 0x77, 0x22, 0x80, 0x75, 0x06, 0xe0, 0x15, 0xf2, 0x72, 0xd6, 0x2a, 0xd1, 0x82, 0x3d, 0xa7,
+	0xc0, 0x22, 0xdf, 0x80, 0x71, 0x96, 0xe4, 0x23, 0x99, 0xb2, 0xa4, 0x4a, 0xce, 0xe4, 0xf4, 0x22,
+	0x94, 0x5b, 0x0c, 0xca, 0x2a, 0xb9, 0x7e, 0x58, 0x28, 0xf1, 0x49, 0x04, 0x92, 0x04, 0x99, 0x7e,
+	0x08, 0xd2, 0x92, 0x7e, 0x35, 0xb3, 0x88, 0x04, 0xf1, 0x7c, 0x81, 0xe1, 0xb9, 0x45, 0x6e, 0x66,
+	0xe2, 0xc1, 0x04, 0x5b, 0x01, 0xaa, 0x9f, 0x18, 0x30, 0x93, 0x4a, 0x39, 0x91, 0x2c, 0x63, 0xd5,
+	0xb2, 0x63, 0xba, 0x53, 0xca, 0xcc, 0x5b, 0x99, 0xf7, 0x19, 0xbc, 0x75, 0xb2, 0x96, 0x09, 0xcf,
+	0x76, 0xc4, 0x80, 0xa2, 0x25, 0xc4, 0xad, 0xf7, 0x61, 0x7c, 0x9e, 0x56, 0xf2, 0x34, 0xfa, 0x79,
+	0x5a, 0x4b, 0x6d, 0x65, 0x9c, 0xa7, 0xf5, 0x2c, 0x92, 0xf9, 0x45, 0x86, 0xf1, 0x45, 0xf2, 0x79,
+	0xfd, 0x3c, 0xad, 0xa4, 0x91, 0x0a, 0x74, 0xf8, 0x77, 0x06, 0x10, 0x3d, 0x91, 0x42, 0x0a, 0xaf,
+	0x39, 0xa9, 0x6c, 0x4e, 0xed, 0xea, 0x41, 0x48, 0x11, 0xee, 0x3d, 0x06, 0xf7, 0x55, 0xf2, 0x85,
+	0xe2, 0x2b, 0x11, 0xcf, 0xc4, 0x14, 0x87, 0xa3, 0xaa, 0x7c, 0x26, 0xd6, 0x63, 0xf4, 0x70, 0xea,
+	0x46, 0x8f, 0xd1, 0x5a, 0x2a, 0xa4, 0xc0, 0xb5, 0x27, 0x2f, 0xf6, 0x8d, 0x5d, 0xf5, 0x11, 0x7d,
+	0x8f, 0xfc, 0xb9, 0x01, 0x90, 0xa4, 0x07, 0x48, 0xbe, 0x94, 0xfc, 0x6d, 0xa1, 0x67, 0x17, 0xcc,
+	0x07, 0x0c, 0xc9, 0x1d, 0x72, 0xbb, 0x58, 0x49, 0x2a, 0xac, 0x5c, 0x45, 0xfd, 0x95, 0x01, 0xf3,
+	0xda, 0x3b, 0xbc, 0x7e, 0x36, 0xce, 0xcb, 0x1b, 0xe8, 0x67, 0xe3, 0xdc, 0x47, 0xfd, 0x02, 0x4f,
+	0x9b, 0xab, 0xc0, 0x86, 0x7c, 0xd2, 0x8f, 0x37, 0x88, 0xfa, 0x74, 0xac, 0xeb, 0x49, 0x7b, 0xa2,
+	0xd7, 0x37, 0x48, 0xc6, 0x8b, 0x7a, 0xc1, 0x06, 0x61, 0xaf, 0xce, 0x36, 0x7f, 0x41, 0x2f, 0xd0,
+	0xe0, 0xb7, 0x0c, 0x80, 0xe4, 0x95, 0x55, 0x5f, 0x63, 0xed, 0xb1, 0x5a, 0x5f, 0x63, 0xfd, 0x0d,
+	0xba, 0x20, 0x76, 0xf3, 0xf7, 0x6b, 0x9b, 0x3d, 0xe3, 0x36, 0x76, 0xf9, 0xd7, 0x1e, 0xd9, 0x83,
+	0x29, 0xe5, 0x65, 0x98, 0x14, 0x88, 0xc8, 0x57, 0x4f, 0xc6, 0xd3, 0xb2, 0x79, 0x91, 0xe1, 0x58,
+	0x21, 0x67, 0x0a, 0x71, 0xdc, 0xbe, 0xff, 0xd1, 0x27, 0xcb, 0xc6, 0x2f, 0x3f, 0x59, 0x36, 0xfe,
+	0xfd, 0x93, 0x65, 0xe3, 0xbb, 0x9f, 0x2e, 0x3f, 0xf5, 0xcb, 0x4f, 0x97, 0x9f, 0xfa, 0xe7, 0x4f,
+	0x97, 0x9f, 0xfa, 0x6a, 0xa3, 0xed, 0x46, 0x9d, 0xc1, 0x66, 0xbd, 0xe9, 0xf7, 0x24, 0x8b, 0xe7,
+	0xc2, 0xd6, 0x3b, 0x09, 0xbf, 0x27, 0xf2, 0xc6, 0x11, 0x5f, 0xed, 0x37, 0x2b, 0xac, 0x44, 0xf4,
+	0xf9, 0xff, 0x0b, 0x00, 0x00, 0xff, 0xff, 0x1f, 0x93, 0x0f, 0xc4, 0xc3, 0x44, 0x00, 0x00,
 }
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -5703,8 +5454,6 @@ type QueryClient interface {
 	GrantsByScope(ctx context.Context, in *QueryGrantsByScopeRequest, opts ...grpc.CallOption) (*QueryGrantsByScopeResponse, error)
 	// Can reports whether a grantee holds an (action, scope) grant.
 	Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error)
-	// EmissionSettings queries the emission settings.
-	EmissionSettings(ctx context.Context, in *QueryEmissionSettingsRequest, opts ...grpc.CallOption) (*QueryEmissionSettingsResponse, error)
 	// Totals queries the module's running totals, minted_total and
 	// finalized_total (D-166), the schedule's emission from the earliest
 	// type's start date through yesterday, and, when supply.check is on, the
@@ -5718,34 +5467,35 @@ type QueryClient interface {
 	// (D-154). The count is the page response's total: given by default, and
 	// on request (count_total) for a first page with a limit.
 	TrustedMembers(ctx context.Context, in *QueryTrustedMembersRequest, opts ...grpc.CallOption) (*QueryTrustedMembersResponse, error)
-	// DistributionType queries one distribution type: its definition from code
-	// (first and last dates) and its state (the last finalized date and the
-	// pause). Its reward types are defined per algorithm version
-	// (Query/RewardTypes).
+	// DistributionType queries one distribution type: its first and last
+	// dates, worked out from the algorithms in code (D-192), and its state
+	// (the last finalized date and the pause). Its reward types are listed by
+	// each algorithm (Query/RewardTypes).
 	DistributionType(ctx context.Context, in *QueryDistributionTypeRequest, opts ...grpc.CallOption) (*QueryDistributionTypeResponse, error)
-	// DistributionTypes queries every distribution type defined in code, with
-	// its state.
+	// DistributionTypes queries every distribution type an algorithm in code
+	// lists, with its state.
 	DistributionTypes(ctx context.Context, in *QueryDistributionTypesRequest, opts ...grpc.CallOption) (*QueryDistributionTypesResponse, error)
-	// RewardType queries one reward type as an algorithm version defines it
-	// in the running code (FB-6).
+	// RewardType queries one reward type as an algorithm in the running code
+	// lists it (D-192).
 	RewardType(ctx context.Context, in *QueryRewardTypeRequest, opts ...grpc.CallOption) (*QueryRewardTypeResponse, error)
-	// RewardTypes queries the reward types an algorithm version defines in the
-	// running code, optionally of one distribution type (FB-6).
+	// RewardTypes queries the reward types an algorithm in the running code
+	// lists, optionally of one distribution type (D-192).
 	RewardTypes(ctx context.Context, in *QueryRewardTypesRequest, opts ...grpc.CallOption) (*QueryRewardTypesResponse, error)
-	// AlgorithmVersion queries one algorithm version.
-	AlgorithmVersion(ctx context.Context, in *QueryAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionResponse, error)
-	// AlgorithmVersions queries every algorithm version.
-	AlgorithmVersions(ctx context.Context, in *QueryAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsResponse, error)
-	// ActiveAlgorithmVersion queries the version active for a day (D-82).
-	ActiveAlgorithmVersion(ctx context.Context, in *QueryActiveAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmVersionResponse, error)
-	// SupportedAlgorithmVersions queries, for each registered algorithm
-	// version, whether the network's limit rules support it (D-150) and
-	// whether the running code defines its reward types (FB-6).
-	SupportedAlgorithmVersions(ctx context.Context, in *QuerySupportedAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QuerySupportedAlgorithmVersionsResponse, error)
-	// AlgorithmVersionsInUse queries the algorithm versions used by
-	// distributions that are not closed, and whether the running code defines
-	// each, so a release can be checked before it drops one (FB-6).
-	AlgorithmVersionsInUse(ctx context.Context, in *QueryAlgorithmVersionsInUseRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsInUseResponse, error)
+	// Algorithm queries one algorithm in the running code (D-192), and
+	// whether its limit rules support it (D-150). It fails with
+	// ErrAlgorithmNotFound for a number the code does not define.
+	Algorithm(ctx context.Context, in *QueryAlgorithmRequest, opts ...grpc.CallOption) (*QueryAlgorithmResponse, error)
+	// Algorithms queries every algorithm in the running code, in number
+	// order, and whether its limit rules support each.
+	Algorithms(ctx context.Context, in *QueryAlgorithmsRequest, opts ...grpc.CallOption) (*QueryAlgorithmsResponse, error)
+	// ActiveAlgorithm queries the algorithm the running code gives a date:
+	// the one with the latest effective date on or before it. It fails with
+	// ErrAlgorithmNotFound for a date before the first algorithm.
+	ActiveAlgorithm(ctx context.Context, in *QueryActiveAlgorithmRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmResponse, error)
+	// AlgorithmsInUse queries the algorithms used by distributions that are
+	// not closed, and whether the running code still defines each, so a
+	// release can be checked before it drops one (D-192).
+	AlgorithmsInUse(ctx context.Context, in *QueryAlgorithmsInUseRequest, opts ...grpc.CallOption) (*QueryAlgorithmsInUseResponse, error)
 	// TreeFormatVersion queries the SDK Tree Format version the network's code
 	// gives a date, and whether the running code supports it (D-173).
 	TreeFormatVersion(ctx context.Context, in *QueryTreeFormatVersionRequest, opts ...grpc.CallOption) (*QueryTreeFormatVersionResponse, error)
@@ -5755,8 +5505,8 @@ type QueryClient interface {
 	TreeFormatVersionsInUse(ctx context.Context, in *QueryTreeFormatVersionsInUseRequest, opts ...grpc.CallOption) (*QueryTreeFormatVersionsInUseResponse, error)
 	// Limits queries the limits the network's code gives a type's date now:
 	// the maximum and each reward-type group (D-148). Nothing about them is
-	// stored. It fails with ErrUnsupportedAlgorithmVersion or
-	// ErrLimitUnavailable when they cannot be read (D-150).
+	// stored. It fails with ErrUnsupportedAlgorithm or ErrLimitUnavailable
+	// when they cannot be read (D-150).
 	Limits(ctx context.Context, in *QueryLimitsRequest, opts ...grpc.CallOption) (*QueryLimitsResponse, error)
 	// Snapshot queries one day's snapshot record (D-5).
 	Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error)
@@ -5797,7 +5547,7 @@ type QueryClient interface {
 	// Votes queries the full vote records of a distribution, every round's
 	// until it is finalized (D-169), optionally of one round, root or
 	// implementation id, for analysis off chain. A vote's
-	// algorithm version is in its root's VotedRoot record (VotedRoots).
+	// algorithm is in its root's VotedRoot record (VotedRoots).
 	Votes(ctx context.Context, in *QueryVotesRequest, opts ...grpc.CallOption) (*QueryVotesResponse, error)
 	// VotedRoots queries the roots voted for on a distribution in a round,
 	// with their halves and summaries, by default its current round.
@@ -5897,15 +5647,6 @@ func (c *queryClient) Can(ctx context.Context, in *QueryCanRequest, opts ...grpc
 	return out, nil
 }
 
-func (c *queryClient) EmissionSettings(ctx context.Context, in *QueryEmissionSettingsRequest, opts ...grpc.CallOption) (*QueryEmissionSettingsResponse, error) {
-	out := new(QueryEmissionSettingsResponse)
-	err := c.cc.Invoke(ctx, "/distro.v2.Query/EmissionSettings", in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *queryClient) Totals(ctx context.Context, in *QueryTotalsRequest, opts ...grpc.CallOption) (*QueryTotalsResponse, error) {
 	out := new(QueryTotalsResponse)
 	err := c.cc.Invoke(ctx, "/distro.v2.Query/Totals", in, out, opts...)
@@ -5969,45 +5710,36 @@ func (c *queryClient) RewardTypes(ctx context.Context, in *QueryRewardTypesReque
 	return out, nil
 }
 
-func (c *queryClient) AlgorithmVersion(ctx context.Context, in *QueryAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionResponse, error) {
-	out := new(QueryAlgorithmVersionResponse)
-	err := c.cc.Invoke(ctx, "/distro.v2.Query/AlgorithmVersion", in, out, opts...)
+func (c *queryClient) Algorithm(ctx context.Context, in *QueryAlgorithmRequest, opts ...grpc.CallOption) (*QueryAlgorithmResponse, error) {
+	out := new(QueryAlgorithmResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/Algorithm", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *queryClient) AlgorithmVersions(ctx context.Context, in *QueryAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsResponse, error) {
-	out := new(QueryAlgorithmVersionsResponse)
-	err := c.cc.Invoke(ctx, "/distro.v2.Query/AlgorithmVersions", in, out, opts...)
+func (c *queryClient) Algorithms(ctx context.Context, in *QueryAlgorithmsRequest, opts ...grpc.CallOption) (*QueryAlgorithmsResponse, error) {
+	out := new(QueryAlgorithmsResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/Algorithms", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *queryClient) ActiveAlgorithmVersion(ctx context.Context, in *QueryActiveAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmVersionResponse, error) {
-	out := new(QueryActiveAlgorithmVersionResponse)
-	err := c.cc.Invoke(ctx, "/distro.v2.Query/ActiveAlgorithmVersion", in, out, opts...)
+func (c *queryClient) ActiveAlgorithm(ctx context.Context, in *QueryActiveAlgorithmRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmResponse, error) {
+	out := new(QueryActiveAlgorithmResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/ActiveAlgorithm", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *queryClient) SupportedAlgorithmVersions(ctx context.Context, in *QuerySupportedAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QuerySupportedAlgorithmVersionsResponse, error) {
-	out := new(QuerySupportedAlgorithmVersionsResponse)
-	err := c.cc.Invoke(ctx, "/distro.v2.Query/SupportedAlgorithmVersions", in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) AlgorithmVersionsInUse(ctx context.Context, in *QueryAlgorithmVersionsInUseRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsInUseResponse, error) {
-	out := new(QueryAlgorithmVersionsInUseResponse)
-	err := c.cc.Invoke(ctx, "/distro.v2.Query/AlgorithmVersionsInUse", in, out, opts...)
+func (c *queryClient) AlgorithmsInUse(ctx context.Context, in *QueryAlgorithmsInUseRequest, opts ...grpc.CallOption) (*QueryAlgorithmsInUseResponse, error) {
+	out := new(QueryAlgorithmsInUseResponse)
+	err := c.cc.Invoke(ctx, "/distro.v2.Query/AlgorithmsInUse", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -6240,8 +5972,6 @@ type QueryServer interface {
 	GrantsByScope(context.Context, *QueryGrantsByScopeRequest) (*QueryGrantsByScopeResponse, error)
 	// Can reports whether a grantee holds an (action, scope) grant.
 	Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error)
-	// EmissionSettings queries the emission settings.
-	EmissionSettings(context.Context, *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error)
 	// Totals queries the module's running totals, minted_total and
 	// finalized_total (D-166), the schedule's emission from the earliest
 	// type's start date through yesterday, and, when supply.check is on, the
@@ -6255,34 +5985,35 @@ type QueryServer interface {
 	// (D-154). The count is the page response's total: given by default, and
 	// on request (count_total) for a first page with a limit.
 	TrustedMembers(context.Context, *QueryTrustedMembersRequest) (*QueryTrustedMembersResponse, error)
-	// DistributionType queries one distribution type: its definition from code
-	// (first and last dates) and its state (the last finalized date and the
-	// pause). Its reward types are defined per algorithm version
-	// (Query/RewardTypes).
+	// DistributionType queries one distribution type: its first and last
+	// dates, worked out from the algorithms in code (D-192), and its state
+	// (the last finalized date and the pause). Its reward types are listed by
+	// each algorithm (Query/RewardTypes).
 	DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error)
-	// DistributionTypes queries every distribution type defined in code, with
-	// its state.
+	// DistributionTypes queries every distribution type an algorithm in code
+	// lists, with its state.
 	DistributionTypes(context.Context, *QueryDistributionTypesRequest) (*QueryDistributionTypesResponse, error)
-	// RewardType queries one reward type as an algorithm version defines it
-	// in the running code (FB-6).
+	// RewardType queries one reward type as an algorithm in the running code
+	// lists it (D-192).
 	RewardType(context.Context, *QueryRewardTypeRequest) (*QueryRewardTypeResponse, error)
-	// RewardTypes queries the reward types an algorithm version defines in the
-	// running code, optionally of one distribution type (FB-6).
+	// RewardTypes queries the reward types an algorithm in the running code
+	// lists, optionally of one distribution type (D-192).
 	RewardTypes(context.Context, *QueryRewardTypesRequest) (*QueryRewardTypesResponse, error)
-	// AlgorithmVersion queries one algorithm version.
-	AlgorithmVersion(context.Context, *QueryAlgorithmVersionRequest) (*QueryAlgorithmVersionResponse, error)
-	// AlgorithmVersions queries every algorithm version.
-	AlgorithmVersions(context.Context, *QueryAlgorithmVersionsRequest) (*QueryAlgorithmVersionsResponse, error)
-	// ActiveAlgorithmVersion queries the version active for a day (D-82).
-	ActiveAlgorithmVersion(context.Context, *QueryActiveAlgorithmVersionRequest) (*QueryActiveAlgorithmVersionResponse, error)
-	// SupportedAlgorithmVersions queries, for each registered algorithm
-	// version, whether the network's limit rules support it (D-150) and
-	// whether the running code defines its reward types (FB-6).
-	SupportedAlgorithmVersions(context.Context, *QuerySupportedAlgorithmVersionsRequest) (*QuerySupportedAlgorithmVersionsResponse, error)
-	// AlgorithmVersionsInUse queries the algorithm versions used by
-	// distributions that are not closed, and whether the running code defines
-	// each, so a release can be checked before it drops one (FB-6).
-	AlgorithmVersionsInUse(context.Context, *QueryAlgorithmVersionsInUseRequest) (*QueryAlgorithmVersionsInUseResponse, error)
+	// Algorithm queries one algorithm in the running code (D-192), and
+	// whether its limit rules support it (D-150). It fails with
+	// ErrAlgorithmNotFound for a number the code does not define.
+	Algorithm(context.Context, *QueryAlgorithmRequest) (*QueryAlgorithmResponse, error)
+	// Algorithms queries every algorithm in the running code, in number
+	// order, and whether its limit rules support each.
+	Algorithms(context.Context, *QueryAlgorithmsRequest) (*QueryAlgorithmsResponse, error)
+	// ActiveAlgorithm queries the algorithm the running code gives a date:
+	// the one with the latest effective date on or before it. It fails with
+	// ErrAlgorithmNotFound for a date before the first algorithm.
+	ActiveAlgorithm(context.Context, *QueryActiveAlgorithmRequest) (*QueryActiveAlgorithmResponse, error)
+	// AlgorithmsInUse queries the algorithms used by distributions that are
+	// not closed, and whether the running code still defines each, so a
+	// release can be checked before it drops one (D-192).
+	AlgorithmsInUse(context.Context, *QueryAlgorithmsInUseRequest) (*QueryAlgorithmsInUseResponse, error)
 	// TreeFormatVersion queries the SDK Tree Format version the network's code
 	// gives a date, and whether the running code supports it (D-173).
 	TreeFormatVersion(context.Context, *QueryTreeFormatVersionRequest) (*QueryTreeFormatVersionResponse, error)
@@ -6292,8 +6023,8 @@ type QueryServer interface {
 	TreeFormatVersionsInUse(context.Context, *QueryTreeFormatVersionsInUseRequest) (*QueryTreeFormatVersionsInUseResponse, error)
 	// Limits queries the limits the network's code gives a type's date now:
 	// the maximum and each reward-type group (D-148). Nothing about them is
-	// stored. It fails with ErrUnsupportedAlgorithmVersion or
-	// ErrLimitUnavailable when they cannot be read (D-150).
+	// stored. It fails with ErrUnsupportedAlgorithm or ErrLimitUnavailable
+	// when they cannot be read (D-150).
 	Limits(context.Context, *QueryLimitsRequest) (*QueryLimitsResponse, error)
 	// Snapshot queries one day's snapshot record (D-5).
 	Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error)
@@ -6334,7 +6065,7 @@ type QueryServer interface {
 	// Votes queries the full vote records of a distribution, every round's
 	// until it is finalized (D-169), optionally of one round, root or
 	// implementation id, for analysis off chain. A vote's
-	// algorithm version is in its root's VotedRoot record (VotedRoots).
+	// algorithm is in its root's VotedRoot record (VotedRoots).
 	Votes(context.Context, *QueryVotesRequest) (*QueryVotesResponse, error)
 	// VotedRoots queries the roots voted for on a distribution in a round,
 	// with their halves and summaries, by default its current round.
@@ -6394,9 +6125,6 @@ func (*UnimplementedQueryServer) GrantsByScope(ctx context.Context, req *QueryGr
 func (*UnimplementedQueryServer) Can(ctx context.Context, req *QueryCanRequest) (*QueryCanResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Can not implemented")
 }
-func (*UnimplementedQueryServer) EmissionSettings(ctx context.Context, req *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method EmissionSettings not implemented")
-}
 func (*UnimplementedQueryServer) Totals(ctx context.Context, req *QueryTotalsRequest) (*QueryTotalsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Totals not implemented")
 }
@@ -6418,20 +6146,17 @@ func (*UnimplementedQueryServer) RewardType(ctx context.Context, req *QueryRewar
 func (*UnimplementedQueryServer) RewardTypes(ctx context.Context, req *QueryRewardTypesRequest) (*QueryRewardTypesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RewardTypes not implemented")
 }
-func (*UnimplementedQueryServer) AlgorithmVersion(ctx context.Context, req *QueryAlgorithmVersionRequest) (*QueryAlgorithmVersionResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method AlgorithmVersion not implemented")
+func (*UnimplementedQueryServer) Algorithm(ctx context.Context, req *QueryAlgorithmRequest) (*QueryAlgorithmResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Algorithm not implemented")
 }
-func (*UnimplementedQueryServer) AlgorithmVersions(ctx context.Context, req *QueryAlgorithmVersionsRequest) (*QueryAlgorithmVersionsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method AlgorithmVersions not implemented")
+func (*UnimplementedQueryServer) Algorithms(ctx context.Context, req *QueryAlgorithmsRequest) (*QueryAlgorithmsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Algorithms not implemented")
 }
-func (*UnimplementedQueryServer) ActiveAlgorithmVersion(ctx context.Context, req *QueryActiveAlgorithmVersionRequest) (*QueryActiveAlgorithmVersionResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ActiveAlgorithmVersion not implemented")
+func (*UnimplementedQueryServer) ActiveAlgorithm(ctx context.Context, req *QueryActiveAlgorithmRequest) (*QueryActiveAlgorithmResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ActiveAlgorithm not implemented")
 }
-func (*UnimplementedQueryServer) SupportedAlgorithmVersions(ctx context.Context, req *QuerySupportedAlgorithmVersionsRequest) (*QuerySupportedAlgorithmVersionsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SupportedAlgorithmVersions not implemented")
-}
-func (*UnimplementedQueryServer) AlgorithmVersionsInUse(ctx context.Context, req *QueryAlgorithmVersionsInUseRequest) (*QueryAlgorithmVersionsInUseResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method AlgorithmVersionsInUse not implemented")
+func (*UnimplementedQueryServer) AlgorithmsInUse(ctx context.Context, req *QueryAlgorithmsInUseRequest) (*QueryAlgorithmsInUseResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AlgorithmsInUse not implemented")
 }
 func (*UnimplementedQueryServer) TreeFormatVersion(ctx context.Context, req *QueryTreeFormatVersionRequest) (*QueryTreeFormatVersionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TreeFormatVersion not implemented")
@@ -6615,24 +6340,6 @@ func _Query_Can_Handler(srv interface{}, ctx context.Context, dec func(interface
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_EmissionSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryEmissionSettingsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).EmissionSettings(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: "/distro.v2.Query/EmissionSettings",
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).EmissionSettings(ctx, req.(*QueryEmissionSettingsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _Query_Totals_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(QueryTotalsRequest)
 	if err := dec(in); err != nil {
@@ -6759,92 +6466,74 @@ func _Query_RewardTypes_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_AlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryAlgorithmVersionRequest)
+func _Query_Algorithm_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAlgorithmRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).AlgorithmVersion(ctx, in)
+		return srv.(QueryServer).Algorithm(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: "/distro.v2.Query/AlgorithmVersion",
+		FullMethod: "/distro.v2.Query/Algorithm",
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).AlgorithmVersion(ctx, req.(*QueryAlgorithmVersionRequest))
+		return srv.(QueryServer).Algorithm(ctx, req.(*QueryAlgorithmRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_AlgorithmVersions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryAlgorithmVersionsRequest)
+func _Query_Algorithms_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAlgorithmsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).AlgorithmVersions(ctx, in)
+		return srv.(QueryServer).Algorithms(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: "/distro.v2.Query/AlgorithmVersions",
+		FullMethod: "/distro.v2.Query/Algorithms",
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).AlgorithmVersions(ctx, req.(*QueryAlgorithmVersionsRequest))
+		return srv.(QueryServer).Algorithms(ctx, req.(*QueryAlgorithmsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_ActiveAlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryActiveAlgorithmVersionRequest)
+func _Query_ActiveAlgorithm_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryActiveAlgorithmRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).ActiveAlgorithmVersion(ctx, in)
+		return srv.(QueryServer).ActiveAlgorithm(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: "/distro.v2.Query/ActiveAlgorithmVersion",
+		FullMethod: "/distro.v2.Query/ActiveAlgorithm",
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).ActiveAlgorithmVersion(ctx, req.(*QueryActiveAlgorithmVersionRequest))
+		return srv.(QueryServer).ActiveAlgorithm(ctx, req.(*QueryActiveAlgorithmRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_SupportedAlgorithmVersions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QuerySupportedAlgorithmVersionsRequest)
+func _Query_AlgorithmsInUse_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAlgorithmsInUseRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).SupportedAlgorithmVersions(ctx, in)
+		return srv.(QueryServer).AlgorithmsInUse(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: "/distro.v2.Query/SupportedAlgorithmVersions",
+		FullMethod: "/distro.v2.Query/AlgorithmsInUse",
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).SupportedAlgorithmVersions(ctx, req.(*QuerySupportedAlgorithmVersionsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_AlgorithmVersionsInUse_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryAlgorithmVersionsInUseRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).AlgorithmVersionsInUse(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: "/distro.v2.Query/AlgorithmVersionsInUse",
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).AlgorithmVersionsInUse(ctx, req.(*QueryAlgorithmVersionsInUseRequest))
+		return srv.(QueryServer).AlgorithmsInUse(ctx, req.(*QueryAlgorithmsInUseRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -7292,10 +6981,6 @@ var _Query_serviceDesc = grpc.ServiceDesc{
 			Handler:    _Query_Can_Handler,
 		},
 		{
-			MethodName: "EmissionSettings",
-			Handler:    _Query_EmissionSettings_Handler,
-		},
-		{
 			MethodName: "Totals",
 			Handler:    _Query_Totals_Handler,
 		},
@@ -7324,24 +7009,20 @@ var _Query_serviceDesc = grpc.ServiceDesc{
 			Handler:    _Query_RewardTypes_Handler,
 		},
 		{
-			MethodName: "AlgorithmVersion",
-			Handler:    _Query_AlgorithmVersion_Handler,
+			MethodName: "Algorithm",
+			Handler:    _Query_Algorithm_Handler,
 		},
 		{
-			MethodName: "AlgorithmVersions",
-			Handler:    _Query_AlgorithmVersions_Handler,
+			MethodName: "Algorithms",
+			Handler:    _Query_Algorithms_Handler,
 		},
 		{
-			MethodName: "ActiveAlgorithmVersion",
-			Handler:    _Query_ActiveAlgorithmVersion_Handler,
+			MethodName: "ActiveAlgorithm",
+			Handler:    _Query_ActiveAlgorithm_Handler,
 		},
 		{
-			MethodName: "SupportedAlgorithmVersions",
-			Handler:    _Query_SupportedAlgorithmVersions_Handler,
-		},
-		{
-			MethodName: "AlgorithmVersionsInUse",
-			Handler:    _Query_AlgorithmVersionsInUse_Handler,
+			MethodName: "AlgorithmsInUse",
+			Handler:    _Query_AlgorithmsInUse_Handler,
 		},
 		{
 			MethodName: "TreeFormatVersion",
@@ -7910,62 +7591,6 @@ func (m *QueryCanResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
-func (m *QueryEmissionSettingsRequest) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *QueryEmissionSettingsRequest) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *QueryEmissionSettingsRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	return len(dAtA) - i, nil
-}
-
-func (m *QueryEmissionSettingsResponse) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *QueryEmissionSettingsResponse) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *QueryEmissionSettingsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	{
-		size, err := m.EmissionSettings.MarshalToSizedBuffer(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = encodeVarintQuery(dAtA, i, uint64(size))
-	}
-	i--
-	dAtA[i] = 0xa
-	return len(dAtA) - i, nil
-}
-
 func (m *QueryTotalsRequest) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
@@ -8009,6 +7634,18 @@ func (m *QueryTotalsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
+	if m.MaxSupply != nil {
+		{
+			size := m.MaxSupply.Size()
+			i -= size
+			if _, err := m.MaxSupply.MarshalTo(dAtA[i:]); err != nil {
+				return 0, err
+			}
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x52
+	}
 	if len(m.ScheduleError) > 0 {
 		i -= len(m.ScheduleError)
 		copy(dAtA[i:], m.ScheduleError)
@@ -8422,8 +8059,8 @@ func (m *QueryRewardTypeRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) 
 	_ = i
 	var l int
 	_ = l
-	if m.AlgorithmVersion != 0 {
-		i = encodeVarintQuery(dAtA, i, uint64(m.AlgorithmVersion))
+	if m.Algorithm != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.Algorithm))
 		i--
 		dAtA[i] = 0x10
 	}
@@ -8457,13 +8094,6 @@ func (m *QueryRewardTypeResponse) MarshalToSizedBuffer(dAtA []byte) (int, error)
 	_ = i
 	var l int
 	_ = l
-	if len(m.Fingerprint) > 0 {
-		i -= len(m.Fingerprint)
-		copy(dAtA[i:], m.Fingerprint)
-		i = encodeVarintQuery(dAtA, i, uint64(len(m.Fingerprint)))
-		i--
-		dAtA[i] = 0x1a
-	}
 	{
 		size, err := m.RewardType.MarshalToSizedBuffer(dAtA[:i])
 		if err != nil {
@@ -8504,8 +8134,8 @@ func (m *QueryRewardTypesRequest) MarshalToSizedBuffer(dAtA []byte) (int, error)
 	_ = i
 	var l int
 	_ = l
-	if m.AlgorithmVersion != 0 {
-		i = encodeVarintQuery(dAtA, i, uint64(m.AlgorithmVersion))
+	if m.Algorithm != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.Algorithm))
 		i--
 		dAtA[i] = 0x10
 	}
@@ -8539,13 +8169,6 @@ func (m *QueryRewardTypesResponse) MarshalToSizedBuffer(dAtA []byte) (int, error
 	_ = i
 	var l int
 	_ = l
-	if len(m.Fingerprint) > 0 {
-		i -= len(m.Fingerprint)
-		copy(dAtA[i:], m.Fingerprint)
-		i = encodeVarintQuery(dAtA, i, uint64(len(m.Fingerprint)))
-		i--
-		dAtA[i] = 0x12
-	}
 	if len(m.RewardTypes) > 0 {
 		for iNdEx := len(m.RewardTypes) - 1; iNdEx >= 0; iNdEx-- {
 			{
@@ -8563,7 +8186,7 @@ func (m *QueryRewardTypesResponse) MarshalToSizedBuffer(dAtA []byte) (int, error
 	return len(dAtA) - i, nil
 }
 
-func (m *QueryAlgorithmVersionRequest) Marshal() (dAtA []byte, err error) {
+func (m *AlgorithmEntry) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -8573,46 +8196,56 @@ func (m *QueryAlgorithmVersionRequest) Marshal() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *QueryAlgorithmVersionRequest) MarshalTo(dAtA []byte) (int, error) {
+func (m *AlgorithmEntry) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *QueryAlgorithmVersionRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *AlgorithmEntry) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
 	_ = l
-	if m.Version != 0 {
-		i = encodeVarintQuery(dAtA, i, uint64(m.Version))
+	if len(m.LimitsDay) > 0 {
+		i -= len(m.LimitsDay)
+		copy(dAtA[i:], m.LimitsDay)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.LimitsDay)))
 		i--
-		dAtA[i] = 0x8
+		dAtA[i] = 0x32
 	}
-	return len(dAtA) - i, nil
-}
-
-func (m *QueryAlgorithmVersionResponse) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
+	if len(m.LimitsDistributionType) > 0 {
+		i -= len(m.LimitsDistributionType)
+		copy(dAtA[i:], m.LimitsDistributionType)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.LimitsDistributionType)))
+		i--
+		dAtA[i] = 0x2a
 	}
-	return dAtA[:n], nil
-}
-
-func (m *QueryAlgorithmVersionResponse) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *QueryAlgorithmVersionResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
+	if len(m.LimitsDetail) > 0 {
+		i -= len(m.LimitsDetail)
+		copy(dAtA[i:], m.LimitsDetail)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.LimitsDetail)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.LimitsReason) > 0 {
+		i -= len(m.LimitsReason)
+		copy(dAtA[i:], m.LimitsReason)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.LimitsReason)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if m.LimitsSupported {
+		i--
+		if m.LimitsSupported {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x10
+	}
 	{
-		size, err := m.AlgorithmVersion.MarshalToSizedBuffer(dAtA[:i])
+		size, err := m.Algorithm.MarshalToSizedBuffer(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -8624,7 +8257,7 @@ func (m *QueryAlgorithmVersionResponse) MarshalToSizedBuffer(dAtA []byte) (int, 
 	return len(dAtA) - i, nil
 }
 
-func (m *QueryAlgorithmVersionsRequest) Marshal() (dAtA []byte, err error) {
+func (m *QueryAlgorithmRequest) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -8634,32 +8267,25 @@ func (m *QueryAlgorithmVersionsRequest) Marshal() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *QueryAlgorithmVersionsRequest) MarshalTo(dAtA []byte) (int, error) {
+func (m *QueryAlgorithmRequest) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *QueryAlgorithmVersionsRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *QueryAlgorithmRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
 	_ = l
-	if m.Pagination != nil {
-		{
-			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
-			if err != nil {
-				return 0, err
-			}
-			i -= size
-			i = encodeVarintQuery(dAtA, i, uint64(size))
-		}
+	if m.Number != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.Number))
 		i--
-		dAtA[i] = 0xa
+		dAtA[i] = 0x8
 	}
 	return len(dAtA) - i, nil
 }
 
-func (m *QueryAlgorithmVersionsResponse) Marshal() (dAtA []byte, err error) {
+func (m *QueryAlgorithmResponse) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -8669,32 +8295,76 @@ func (m *QueryAlgorithmVersionsResponse) Marshal() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *QueryAlgorithmVersionsResponse) MarshalTo(dAtA []byte) (int, error) {
+func (m *QueryAlgorithmResponse) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *QueryAlgorithmVersionsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *QueryAlgorithmResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
 	_ = l
-	if m.Pagination != nil {
-		{
-			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
-			if err != nil {
-				return 0, err
-			}
-			i -= size
-			i = encodeVarintQuery(dAtA, i, uint64(size))
+	{
+		size, err := m.Entry.MarshalToSizedBuffer(dAtA[:i])
+		if err != nil {
+			return 0, err
 		}
-		i--
-		dAtA[i] = 0x12
+		i -= size
+		i = encodeVarintQuery(dAtA, i, uint64(size))
 	}
-	if len(m.AlgorithmVersions) > 0 {
-		for iNdEx := len(m.AlgorithmVersions) - 1; iNdEx >= 0; iNdEx-- {
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryAlgorithmsRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryAlgorithmsRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryAlgorithmsRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryAlgorithmsResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryAlgorithmsResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryAlgorithmsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Entries) > 0 {
+		for iNdEx := len(m.Entries) - 1; iNdEx >= 0; iNdEx-- {
 			{
-				size, err := m.AlgorithmVersions[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				size, err := m.Entries[iNdEx].MarshalToSizedBuffer(dAtA[:i])
 				if err != nil {
 					return 0, err
 				}
@@ -8708,7 +8378,7 @@ func (m *QueryAlgorithmVersionsResponse) MarshalToSizedBuffer(dAtA []byte) (int,
 	return len(dAtA) - i, nil
 }
 
-func (m *QueryActiveAlgorithmVersionRequest) Marshal() (dAtA []byte, err error) {
+func (m *QueryActiveAlgorithmRequest) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -8718,12 +8388,12 @@ func (m *QueryActiveAlgorithmVersionRequest) Marshal() (dAtA []byte, err error) 
 	return dAtA[:n], nil
 }
 
-func (m *QueryActiveAlgorithmVersionRequest) MarshalTo(dAtA []byte) (int, error) {
+func (m *QueryActiveAlgorithmRequest) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *QueryActiveAlgorithmVersionRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *QueryActiveAlgorithmRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
@@ -8738,7 +8408,7 @@ func (m *QueryActiveAlgorithmVersionRequest) MarshalToSizedBuffer(dAtA []byte) (
 	return len(dAtA) - i, nil
 }
 
-func (m *QueryActiveAlgorithmVersionResponse) Marshal() (dAtA []byte, err error) {
+func (m *QueryActiveAlgorithmResponse) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -8748,18 +8418,18 @@ func (m *QueryActiveAlgorithmVersionResponse) Marshal() (dAtA []byte, err error)
 	return dAtA[:n], nil
 }
 
-func (m *QueryActiveAlgorithmVersionResponse) MarshalTo(dAtA []byte) (int, error) {
+func (m *QueryActiveAlgorithmResponse) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *QueryActiveAlgorithmVersionResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *QueryActiveAlgorithmResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
 	_ = l
 	{
-		size, err := m.AlgorithmVersion.MarshalToSizedBuffer(dAtA[:i])
+		size, err := m.Entry.MarshalToSizedBuffer(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -8771,7 +8441,7 @@ func (m *QueryActiveAlgorithmVersionResponse) MarshalToSizedBuffer(dAtA []byte) 
 	return len(dAtA) - i, nil
 }
 
-func (m *QuerySupportedAlgorithmVersionsRequest) Marshal() (dAtA []byte, err error) {
+func (m *QueryAlgorithmsInUseRequest) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -8781,32 +8451,20 @@ func (m *QuerySupportedAlgorithmVersionsRequest) Marshal() (dAtA []byte, err err
 	return dAtA[:n], nil
 }
 
-func (m *QuerySupportedAlgorithmVersionsRequest) MarshalTo(dAtA []byte) (int, error) {
+func (m *QueryAlgorithmsInUseRequest) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *QuerySupportedAlgorithmVersionsRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *QueryAlgorithmsInUseRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
 	_ = l
-	if m.Pagination != nil {
-		{
-			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
-			if err != nil {
-				return 0, err
-			}
-			i -= size
-			i = encodeVarintQuery(dAtA, i, uint64(size))
-		}
-		i--
-		dAtA[i] = 0xa
-	}
 	return len(dAtA) - i, nil
 }
 
-func (m *QuerySupportedAlgorithmVersionsResponse) Marshal() (dAtA []byte, err error) {
+func (m *QueryAlgorithmsInUseResponse) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -8816,32 +8474,20 @@ func (m *QuerySupportedAlgorithmVersionsResponse) Marshal() (dAtA []byte, err er
 	return dAtA[:n], nil
 }
 
-func (m *QuerySupportedAlgorithmVersionsResponse) MarshalTo(dAtA []byte) (int, error) {
+func (m *QueryAlgorithmsInUseResponse) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *QuerySupportedAlgorithmVersionsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *QueryAlgorithmsInUseResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
 	_ = l
-	if m.Pagination != nil {
-		{
-			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
-			if err != nil {
-				return 0, err
-			}
-			i -= size
-			i = encodeVarintQuery(dAtA, i, uint64(size))
-		}
-		i--
-		dAtA[i] = 0x12
-	}
-	if len(m.Versions) > 0 {
-		for iNdEx := len(m.Versions) - 1; iNdEx >= 0; iNdEx-- {
+	if len(m.Algorithms) > 0 {
+		for iNdEx := len(m.Algorithms) - 1; iNdEx >= 0; iNdEx-- {
 			{
-				size, err := m.Versions[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				size, err := m.Algorithms[iNdEx].MarshalToSizedBuffer(dAtA[:i])
 				if err != nil {
 					return 0, err
 				}
@@ -8855,7 +8501,7 @@ func (m *QuerySupportedAlgorithmVersionsResponse) MarshalToSizedBuffer(dAtA []by
 	return len(dAtA) - i, nil
 }
 
-func (m *AlgorithmVersionSupport) Marshal() (dAtA []byte, err error) {
+func (m *AlgorithmInUse) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -8865,153 +8511,12 @@ func (m *AlgorithmVersionSupport) Marshal() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *AlgorithmVersionSupport) MarshalTo(dAtA []byte) (int, error) {
+func (m *AlgorithmInUse) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *AlgorithmVersionSupport) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if m.RewardTypesDefined {
-		i--
-		if m.RewardTypesDefined {
-			dAtA[i] = 1
-		} else {
-			dAtA[i] = 0
-		}
-		i--
-		dAtA[i] = 0x40
-	}
-	if len(m.LimitsDay) > 0 {
-		i -= len(m.LimitsDay)
-		copy(dAtA[i:], m.LimitsDay)
-		i = encodeVarintQuery(dAtA, i, uint64(len(m.LimitsDay)))
-		i--
-		dAtA[i] = 0x3a
-	}
-	if len(m.LimitsDistributionType) > 0 {
-		i -= len(m.LimitsDistributionType)
-		copy(dAtA[i:], m.LimitsDistributionType)
-		i = encodeVarintQuery(dAtA, i, uint64(len(m.LimitsDistributionType)))
-		i--
-		dAtA[i] = 0x32
-	}
-	if len(m.LimitsDetail) > 0 {
-		i -= len(m.LimitsDetail)
-		copy(dAtA[i:], m.LimitsDetail)
-		i = encodeVarintQuery(dAtA, i, uint64(len(m.LimitsDetail)))
-		i--
-		dAtA[i] = 0x2a
-	}
-	if len(m.LimitsReason) > 0 {
-		i -= len(m.LimitsReason)
-		copy(dAtA[i:], m.LimitsReason)
-		i = encodeVarintQuery(dAtA, i, uint64(len(m.LimitsReason)))
-		i--
-		dAtA[i] = 0x22
-	}
-	if m.LimitsSupported {
-		i--
-		if m.LimitsSupported {
-			dAtA[i] = 1
-		} else {
-			dAtA[i] = 0
-		}
-		i--
-		dAtA[i] = 0x18
-	}
-	{
-		size, err := m.AlgorithmVersion.MarshalToSizedBuffer(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = encodeVarintQuery(dAtA, i, uint64(size))
-	}
-	i--
-	dAtA[i] = 0xa
-	return len(dAtA) - i, nil
-}
-
-func (m *QueryAlgorithmVersionsInUseRequest) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *QueryAlgorithmVersionsInUseRequest) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *QueryAlgorithmVersionsInUseRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	return len(dAtA) - i, nil
-}
-
-func (m *QueryAlgorithmVersionsInUseResponse) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *QueryAlgorithmVersionsInUseResponse) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *QueryAlgorithmVersionsInUseResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if len(m.Versions) > 0 {
-		for iNdEx := len(m.Versions) - 1; iNdEx >= 0; iNdEx-- {
-			{
-				size, err := m.Versions[iNdEx].MarshalToSizedBuffer(dAtA[:i])
-				if err != nil {
-					return 0, err
-				}
-				i -= size
-				i = encodeVarintQuery(dAtA, i, uint64(size))
-			}
-			i--
-			dAtA[i] = 0xa
-		}
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *AlgorithmVersionInUse) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *AlgorithmVersionInUse) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *AlgorithmVersionInUse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *AlgorithmInUse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
@@ -9026,8 +8531,8 @@ func (m *AlgorithmVersionInUse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x10
 	}
-	if m.AlgorithmVersion != 0 {
-		i = encodeVarintQuery(dAtA, i, uint64(m.AlgorithmVersion))
+	if m.Algorithm != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.Algorithm))
 		i--
 		dAtA[i] = 0x8
 	}
@@ -9257,8 +8762,8 @@ func (m *QueryLimitsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
-	if m.AlgorithmVersion != 0 {
-		i = encodeVarintQuery(dAtA, i, uint64(m.AlgorithmVersion))
+	if m.Algorithm != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.Algorithm))
 		i--
 		dAtA[i] = 0x18
 	}
@@ -9741,12 +9246,12 @@ func (m *UnfinalizedDistribution) MarshalToSizedBuffer(dAtA []byte) (int, error)
 		i--
 		dAtA[i] = 0x40
 	}
-	n30, err30 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.ChallengePeriodEndTime, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.ChallengePeriodEndTime):])
-	if err30 != nil {
-		return 0, err30
+	n25, err25 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.ChallengePeriodEndTime, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.ChallengePeriodEndTime):])
+	if err25 != nil {
+		return 0, err25
 	}
-	i -= n30
-	i = encodeVarintQuery(dAtA, i, uint64(n30))
+	i -= n25
+	i = encodeVarintQuery(dAtA, i, uint64(n25))
 	i--
 	dAtA[i] = 0x3a
 	if len(m.ApprovedRoot) > 0 {
@@ -9756,12 +9261,12 @@ func (m *UnfinalizedDistribution) MarshalToSizedBuffer(dAtA []byte) (int, error)
 		i--
 		dAtA[i] = 0x32
 	}
-	n31, err31 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.NextTallyTime, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.NextTallyTime):])
-	if err31 != nil {
-		return 0, err31
+	n26, err26 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.NextTallyTime, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.NextTallyTime):])
+	if err26 != nil {
+		return 0, err26
 	}
-	i -= n31
-	i = encodeVarintQuery(dAtA, i, uint64(n31))
+	i -= n26
+	i = encodeVarintQuery(dAtA, i, uint64(n26))
 	i--
 	dAtA[i] = 0x2a
 	if m.SnapshotHeight != 0 {
@@ -11096,20 +10601,20 @@ func (m *QueryClaimStatusRequest) MarshalToSizedBuffer(dAtA []byte) (int, error)
 	var l int
 	_ = l
 	if len(m.Indexes) > 0 {
-		dAtA54 := make([]byte, len(m.Indexes)*10)
-		var j53 int
+		dAtA49 := make([]byte, len(m.Indexes)*10)
+		var j48 int
 		for _, num := range m.Indexes {
 			for num >= 1<<7 {
-				dAtA54[j53] = uint8(uint64(num)&0x7f | 0x80)
+				dAtA49[j48] = uint8(uint64(num)&0x7f | 0x80)
 				num >>= 7
-				j53++
+				j48++
 			}
-			dAtA54[j53] = uint8(num)
-			j53++
+			dAtA49[j48] = uint8(num)
+			j48++
 		}
-		i -= j53
-		copy(dAtA[i:], dAtA54[:j53])
-		i = encodeVarintQuery(dAtA, i, uint64(j53))
+		i -= j48
+		copy(dAtA[i:], dAtA49[:j48])
+		i = encodeVarintQuery(dAtA, i, uint64(j48))
 		i--
 		dAtA[i] = 0x1a
 	}
@@ -11569,26 +11074,6 @@ func (m *QueryCanResponse) Size() (n int) {
 	return n
 }
 
-func (m *QueryEmissionSettingsRequest) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	return n
-}
-
-func (m *QueryEmissionSettingsResponse) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = m.EmissionSettings.Size()
-	n += 1 + l + sovQuery(uint64(l))
-	return n
-}
-
 func (m *QueryTotalsRequest) Size() (n int) {
 	if m == nil {
 		return 0
@@ -11633,6 +11118,10 @@ func (m *QueryTotalsResponse) Size() (n int) {
 	}
 	l = len(m.ScheduleError)
 	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	if m.MaxSupply != nil {
+		l = m.MaxSupply.Size()
 		n += 1 + l + sovQuery(uint64(l))
 	}
 	return n
@@ -11763,8 +11252,8 @@ func (m *QueryRewardTypeRequest) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovQuery(uint64(l))
 	}
-	if m.AlgorithmVersion != 0 {
-		n += 1 + sovQuery(uint64(m.AlgorithmVersion))
+	if m.Algorithm != 0 {
+		n += 1 + sovQuery(uint64(m.Algorithm))
 	}
 	return n
 }
@@ -11781,10 +11270,6 @@ func (m *QueryRewardTypeResponse) Size() (n int) {
 	}
 	l = m.RewardType.Size()
 	n += 1 + l + sovQuery(uint64(l))
-	l = len(m.Fingerprint)
-	if l > 0 {
-		n += 1 + l + sovQuery(uint64(l))
-	}
 	return n
 }
 
@@ -11798,8 +11283,8 @@ func (m *QueryRewardTypesRequest) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovQuery(uint64(l))
 	}
-	if m.AlgorithmVersion != 0 {
-		n += 1 + sovQuery(uint64(m.AlgorithmVersion))
+	if m.Algorithm != 0 {
+		n += 1 + sovQuery(uint64(m.Algorithm))
 	}
 	return n
 }
@@ -11816,131 +11301,16 @@ func (m *QueryRewardTypesResponse) Size() (n int) {
 			n += 1 + l + sovQuery(uint64(l))
 		}
 	}
-	l = len(m.Fingerprint)
-	if l > 0 {
-		n += 1 + l + sovQuery(uint64(l))
-	}
 	return n
 }
 
-func (m *QueryAlgorithmVersionRequest) Size() (n int) {
+func (m *AlgorithmEntry) Size() (n int) {
 	if m == nil {
 		return 0
 	}
 	var l int
 	_ = l
-	if m.Version != 0 {
-		n += 1 + sovQuery(uint64(m.Version))
-	}
-	return n
-}
-
-func (m *QueryAlgorithmVersionResponse) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = m.AlgorithmVersion.Size()
-	n += 1 + l + sovQuery(uint64(l))
-	return n
-}
-
-func (m *QueryAlgorithmVersionsRequest) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	if m.Pagination != nil {
-		l = m.Pagination.Size()
-		n += 1 + l + sovQuery(uint64(l))
-	}
-	return n
-}
-
-func (m *QueryAlgorithmVersionsResponse) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	if len(m.AlgorithmVersions) > 0 {
-		for _, e := range m.AlgorithmVersions {
-			l = e.Size()
-			n += 1 + l + sovQuery(uint64(l))
-		}
-	}
-	if m.Pagination != nil {
-		l = m.Pagination.Size()
-		n += 1 + l + sovQuery(uint64(l))
-	}
-	return n
-}
-
-func (m *QueryActiveAlgorithmVersionRequest) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Day)
-	if l > 0 {
-		n += 1 + l + sovQuery(uint64(l))
-	}
-	return n
-}
-
-func (m *QueryActiveAlgorithmVersionResponse) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = m.AlgorithmVersion.Size()
-	n += 1 + l + sovQuery(uint64(l))
-	return n
-}
-
-func (m *QuerySupportedAlgorithmVersionsRequest) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	if m.Pagination != nil {
-		l = m.Pagination.Size()
-		n += 1 + l + sovQuery(uint64(l))
-	}
-	return n
-}
-
-func (m *QuerySupportedAlgorithmVersionsResponse) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	if len(m.Versions) > 0 {
-		for _, e := range m.Versions {
-			l = e.Size()
-			n += 1 + l + sovQuery(uint64(l))
-		}
-	}
-	if m.Pagination != nil {
-		l = m.Pagination.Size()
-		n += 1 + l + sovQuery(uint64(l))
-	}
-	return n
-}
-
-func (m *AlgorithmVersionSupport) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = m.AlgorithmVersion.Size()
+	l = m.Algorithm.Size()
 	n += 1 + l + sovQuery(uint64(l))
 	if m.LimitsSupported {
 		n += 2
@@ -11961,13 +11331,33 @@ func (m *AlgorithmVersionSupport) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovQuery(uint64(l))
 	}
-	if m.RewardTypesDefined {
-		n += 2
+	return n
+}
+
+func (m *QueryAlgorithmRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Number != 0 {
+		n += 1 + sovQuery(uint64(m.Number))
 	}
 	return n
 }
 
-func (m *QueryAlgorithmVersionsInUseRequest) Size() (n int) {
+func (m *QueryAlgorithmResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.Entry.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	return n
+}
+
+func (m *QueryAlgorithmsRequest) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -11976,14 +11366,14 @@ func (m *QueryAlgorithmVersionsInUseRequest) Size() (n int) {
 	return n
 }
 
-func (m *QueryAlgorithmVersionsInUseResponse) Size() (n int) {
+func (m *QueryAlgorithmsResponse) Size() (n int) {
 	if m == nil {
 		return 0
 	}
 	var l int
 	_ = l
-	if len(m.Versions) > 0 {
-		for _, e := range m.Versions {
+	if len(m.Entries) > 0 {
+		for _, e := range m.Entries {
 			l = e.Size()
 			n += 1 + l + sovQuery(uint64(l))
 		}
@@ -11991,14 +11381,62 @@ func (m *QueryAlgorithmVersionsInUseResponse) Size() (n int) {
 	return n
 }
 
-func (m *AlgorithmVersionInUse) Size() (n int) {
+func (m *QueryActiveAlgorithmRequest) Size() (n int) {
 	if m == nil {
 		return 0
 	}
 	var l int
 	_ = l
-	if m.AlgorithmVersion != 0 {
-		n += 1 + sovQuery(uint64(m.AlgorithmVersion))
+	l = len(m.Day)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryActiveAlgorithmResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.Entry.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	return n
+}
+
+func (m *QueryAlgorithmsInUseRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	return n
+}
+
+func (m *QueryAlgorithmsInUseResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Algorithms) > 0 {
+		for _, e := range m.Algorithms {
+			l = e.Size()
+			n += 1 + l + sovQuery(uint64(l))
+		}
+	}
+	return n
+}
+
+func (m *AlgorithmInUse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Algorithm != 0 {
+		n += 1 + sovQuery(uint64(m.Algorithm))
 	}
 	if m.Defined {
 		n += 2
@@ -12104,8 +11542,8 @@ func (m *QueryLimitsResponse) Size() (n int) {
 			n += 1 + l + sovQuery(uint64(l))
 		}
 	}
-	if m.AlgorithmVersion != 0 {
-		n += 1 + sovQuery(uint64(m.AlgorithmVersion))
+	if m.Algorithm != 0 {
+		n += 1 + sovQuery(uint64(m.Algorithm))
 	}
 	return n
 }
@@ -14195,139 +13633,6 @@ func (m *QueryCanResponse) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *QueryEmissionSettingsRequest) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowQuery
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: QueryEmissionSettingsRequest: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: QueryEmissionSettingsRequest: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		default:
-			iNdEx = preIndex
-			skippy, err := skipQuery(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *QueryEmissionSettingsResponse) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowQuery
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: QueryEmissionSettingsResponse: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: QueryEmissionSettingsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field EmissionSettings", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthQuery
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if err := m.EmissionSettings.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := skipQuery(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
 func (m *QueryTotalsRequest) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
@@ -14698,6 +14003,42 @@ func (m *QueryTotalsResponse) Unmarshal(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.ScheduleError = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 10:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field MaxSupply", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			var v cosmossdk_io_math.Int
+			m.MaxSupply = &v
+			if err := m.MaxSupply.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -15538,9 +14879,9 @@ func (m *QueryRewardTypeRequest) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 2:
 			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field AlgorithmVersion", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Algorithm", wireType)
 			}
-			m.AlgorithmVersion = 0
+			m.Algorithm = 0
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return ErrIntOverflowQuery
@@ -15550,7 +14891,7 @@ func (m *QueryRewardTypeRequest) Unmarshal(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				m.AlgorithmVersion |= uint32(b&0x7F) << shift
+				m.Algorithm |= uint32(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
@@ -15670,40 +15011,6 @@ func (m *QueryRewardTypeResponse) Unmarshal(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
-		case 3:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Fingerprint", wireType)
-			}
-			var byteLen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				byteLen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if byteLen < 0 {
-				return ErrInvalidLengthQuery
-			}
-			postIndex := iNdEx + byteLen
-			if postIndex < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Fingerprint = append(m.Fingerprint[:0], dAtA[iNdEx:postIndex]...)
-			if m.Fingerprint == nil {
-				m.Fingerprint = []byte{}
-			}
-			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := skipQuery(dAtA[iNdEx:])
@@ -15788,9 +15095,9 @@ func (m *QueryRewardTypesRequest) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 2:
 			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field AlgorithmVersion", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Algorithm", wireType)
 			}
-			m.AlgorithmVersion = 0
+			m.Algorithm = 0
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return ErrIntOverflowQuery
@@ -15800,7 +15107,7 @@ func (m *QueryRewardTypesRequest) Unmarshal(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				m.AlgorithmVersion |= uint32(b&0x7F) << shift
+				m.Algorithm |= uint32(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
@@ -15884,45 +15191,11 @@ func (m *QueryRewardTypesResponse) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.RewardTypes = append(m.RewardTypes, RewardType{})
+			m.RewardTypes = append(m.RewardTypes, AlgorithmRewardType{})
 			if err := m.RewardTypes[len(m.RewardTypes)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
-		case 2:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Fingerprint", wireType)
-			}
-			var byteLen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				byteLen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if byteLen < 0 {
-				return ErrInvalidLengthQuery
-			}
-			postIndex := iNdEx + byteLen
-			if postIndex < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Fingerprint = append(m.Fingerprint[:0], dAtA[iNdEx:postIndex]...)
-			if m.Fingerprint == nil {
-				m.Fingerprint = []byte{}
-			}
-			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := skipQuery(dAtA[iNdEx:])
@@ -15944,7 +15217,7 @@ func (m *QueryRewardTypesResponse) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *QueryAlgorithmVersionRequest) Unmarshal(dAtA []byte) error {
+func (m *AlgorithmEntry) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -15967,17 +15240,248 @@ func (m *QueryAlgorithmVersionRequest) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: QueryAlgorithmVersionRequest: wiretype end group for non-group")
+			return fmt.Errorf("proto: AlgorithmEntry: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: QueryAlgorithmVersionRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: AlgorithmEntry: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Algorithm", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Algorithm.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field LimitsSupported", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.LimitsSupported = bool(v != 0)
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field LimitsReason", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.LimitsReason = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field LimitsDetail", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.LimitsDetail = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 5:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field LimitsDistributionType", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.LimitsDistributionType = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 6:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field LimitsDay", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.LimitsDay = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryAlgorithmRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryAlgorithmRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryAlgorithmRequest: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
 			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Version", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Number", wireType)
 			}
-			m.Version = 0
+			m.Number = 0
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return ErrIntOverflowQuery
@@ -15987,7 +15491,7 @@ func (m *QueryAlgorithmVersionRequest) Unmarshal(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				m.Version |= uint32(b&0x7F) << shift
+				m.Number |= uint32(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
@@ -16013,7 +15517,7 @@ func (m *QueryAlgorithmVersionRequest) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *QueryAlgorithmVersionResponse) Unmarshal(dAtA []byte) error {
+func (m *QueryAlgorithmResponse) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -16036,15 +15540,15 @@ func (m *QueryAlgorithmVersionResponse) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: QueryAlgorithmVersionResponse: wiretype end group for non-group")
+			return fmt.Errorf("proto: QueryAlgorithmResponse: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: QueryAlgorithmVersionResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: QueryAlgorithmResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field AlgorithmVersion", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Entry", wireType)
 			}
 			var msglen int
 			for shift := uint(0); ; shift += 7 {
@@ -16071,7 +15575,7 @@ func (m *QueryAlgorithmVersionResponse) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if err := m.AlgorithmVersion.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+			if err := m.Entry.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -16096,7 +15600,7 @@ func (m *QueryAlgorithmVersionResponse) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *QueryAlgorithmVersionsRequest) Unmarshal(dAtA []byte) error {
+func (m *QueryAlgorithmsRequest) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -16119,15 +15623,65 @@ func (m *QueryAlgorithmVersionsRequest) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: QueryAlgorithmVersionsRequest: wiretype end group for non-group")
+			return fmt.Errorf("proto: QueryAlgorithmsRequest: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: QueryAlgorithmVersionsRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: QueryAlgorithmsRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryAlgorithmsResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryAlgorithmsResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryAlgorithmsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Entries", wireType)
 			}
 			var msglen int
 			for shift := uint(0); ; shift += 7 {
@@ -16154,10 +15708,8 @@ func (m *QueryAlgorithmVersionsRequest) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Pagination == nil {
-				m.Pagination = &query.PageRequest{}
-			}
-			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+			m.Entries = append(m.Entries, AlgorithmEntry{})
+			if err := m.Entries[len(m.Entries)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -16182,7 +15734,7 @@ func (m *QueryAlgorithmVersionsRequest) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *QueryAlgorithmVersionsResponse) Unmarshal(dAtA []byte) error {
+func (m *QueryActiveAlgorithmRequest) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -16205,130 +15757,10 @@ func (m *QueryAlgorithmVersionsResponse) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: QueryAlgorithmVersionsResponse: wiretype end group for non-group")
+			return fmt.Errorf("proto: QueryActiveAlgorithmRequest: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: QueryAlgorithmVersionsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field AlgorithmVersions", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthQuery
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.AlgorithmVersions = append(m.AlgorithmVersions, AlgorithmVersion{})
-			if err := m.AlgorithmVersions[len(m.AlgorithmVersions)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		case 2:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthQuery
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if m.Pagination == nil {
-				m.Pagination = &query.PageResponse{}
-			}
-			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := skipQuery(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *QueryActiveAlgorithmVersionRequest) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowQuery
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: QueryActiveAlgorithmVersionRequest: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: QueryActiveAlgorithmVersionRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: QueryActiveAlgorithmRequest: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
@@ -16384,7 +15816,7 @@ func (m *QueryActiveAlgorithmVersionRequest) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *QueryActiveAlgorithmVersionResponse) Unmarshal(dAtA []byte) error {
+func (m *QueryActiveAlgorithmResponse) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -16407,15 +15839,15 @@ func (m *QueryActiveAlgorithmVersionResponse) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: QueryActiveAlgorithmVersionResponse: wiretype end group for non-group")
+			return fmt.Errorf("proto: QueryActiveAlgorithmResponse: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: QueryActiveAlgorithmVersionResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: QueryActiveAlgorithmResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field AlgorithmVersion", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Entry", wireType)
 			}
 			var msglen int
 			for shift := uint(0); ; shift += 7 {
@@ -16442,7 +15874,7 @@ func (m *QueryActiveAlgorithmVersionResponse) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if err := m.AlgorithmVersion.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+			if err := m.Entry.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -16467,7 +15899,7 @@ func (m *QueryActiveAlgorithmVersionResponse) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *QuerySupportedAlgorithmVersionsRequest) Unmarshal(dAtA []byte) error {
+func (m *QueryAlgorithmsInUseRequest) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -16490,15 +15922,65 @@ func (m *QuerySupportedAlgorithmVersionsRequest) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: QuerySupportedAlgorithmVersionsRequest: wiretype end group for non-group")
+			return fmt.Errorf("proto: QueryAlgorithmsInUseRequest: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: QuerySupportedAlgorithmVersionsRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: QueryAlgorithmsInUseRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryAlgorithmsInUseResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryAlgorithmsInUseResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryAlgorithmsInUseResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Algorithms", wireType)
 			}
 			var msglen int
 			for shift := uint(0); ; shift += 7 {
@@ -16525,10 +16007,8 @@ func (m *QuerySupportedAlgorithmVersionsRequest) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Pagination == nil {
-				m.Pagination = &query.PageRequest{}
-			}
-			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+			m.Algorithms = append(m.Algorithms, AlgorithmInUse{})
+			if err := m.Algorithms[len(m.Algorithms)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -16553,7 +16033,7 @@ func (m *QuerySupportedAlgorithmVersionsRequest) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *QuerySupportedAlgorithmVersionsResponse) Unmarshal(dAtA []byte) error {
+func (m *AlgorithmInUse) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -16576,522 +16056,17 @@ func (m *QuerySupportedAlgorithmVersionsResponse) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: QuerySupportedAlgorithmVersionsResponse: wiretype end group for non-group")
+			return fmt.Errorf("proto: AlgorithmInUse: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: QuerySupportedAlgorithmVersionsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Versions", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthQuery
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Versions = append(m.Versions, AlgorithmVersionSupport{})
-			if err := m.Versions[len(m.Versions)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		case 2:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthQuery
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if m.Pagination == nil {
-				m.Pagination = &query.PageResponse{}
-			}
-			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := skipQuery(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *AlgorithmVersionSupport) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowQuery
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: AlgorithmVersionSupport: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: AlgorithmVersionSupport: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field AlgorithmVersion", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthQuery
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if err := m.AlgorithmVersion.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		case 3:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field LimitsSupported", wireType)
-			}
-			var v int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				v |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			m.LimitsSupported = bool(v != 0)
-		case 4:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field LimitsReason", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthQuery
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.LimitsReason = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 5:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field LimitsDetail", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthQuery
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.LimitsDetail = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 6:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field LimitsDistributionType", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthQuery
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.LimitsDistributionType = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 7:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field LimitsDay", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthQuery
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.LimitsDay = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 8:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field RewardTypesDefined", wireType)
-			}
-			var v int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				v |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			m.RewardTypesDefined = bool(v != 0)
-		default:
-			iNdEx = preIndex
-			skippy, err := skipQuery(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *QueryAlgorithmVersionsInUseRequest) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowQuery
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: QueryAlgorithmVersionsInUseRequest: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: QueryAlgorithmVersionsInUseRequest: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		default:
-			iNdEx = preIndex
-			skippy, err := skipQuery(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *QueryAlgorithmVersionsInUseResponse) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowQuery
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: QueryAlgorithmVersionsInUseResponse: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: QueryAlgorithmVersionsInUseResponse: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Versions", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowQuery
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthQuery
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Versions = append(m.Versions, AlgorithmVersionInUse{})
-			if err := m.Versions[len(m.Versions)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := skipQuery(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthQuery
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *AlgorithmVersionInUse) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowQuery
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: AlgorithmVersionInUse: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: AlgorithmVersionInUse: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: AlgorithmInUse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
 			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field AlgorithmVersion", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Algorithm", wireType)
 			}
-			m.AlgorithmVersion = 0
+			m.Algorithm = 0
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return ErrIntOverflowQuery
@@ -17101,7 +16076,7 @@ func (m *AlgorithmVersionInUse) Unmarshal(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				m.AlgorithmVersion |= uint32(b&0x7F) << shift
+				m.Algorithm |= uint32(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
@@ -17754,9 +16729,9 @@ func (m *QueryLimitsResponse) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 3:
 			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field AlgorithmVersion", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Algorithm", wireType)
 			}
-			m.AlgorithmVersion = 0
+			m.Algorithm = 0
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return ErrIntOverflowQuery
@@ -17766,7 +16741,7 @@ func (m *QueryLimitsResponse) Unmarshal(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				m.AlgorithmVersion |= uint32(b&0x7F) << shift
+				m.Algorithm |= uint32(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}

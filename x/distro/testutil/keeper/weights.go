@@ -18,7 +18,7 @@ import (
 // with no per-holder cap, so a holder's weight is its count of it.
 const TestLicenseType = "node"
 
-// License stands in for x/license's counts (D-179): each holder's active
+// License stands in for x/license's counts (D-177): each holder's active
 // count per license type, and the license types x/license has. Reads counts
 // CurrentCount calls, Walks counts IterateActiveCounts calls and TypeReads
 // counts HasLicenseType calls. Err, when set, is returned by every call.

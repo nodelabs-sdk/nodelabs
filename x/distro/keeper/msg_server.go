@@ -25,6 +25,17 @@ var _ types.MsgServer = msgServer{}
 // NewMsgServerImpl returns the Msg server.
 func NewMsgServerImpl(k Keeper) types.MsgServer { return &msgServer{k: k} }
 
+// requireAuthority fails for any signer but the module authority. Every
+// check a message's ValidateBasic makes is made again in its handler, so a
+// message run without ValidateBasic (from a governance proposal) is held to
+// the same rules.
+func (ms msgServer) requireAuthority(signer string) error {
+	if signer != ms.k.authority {
+		return types.ErrUnauthorized.Wrapf("expected authority %s, got %s", ms.k.authority, signer)
+	}
+	return nil
+}
+
 // UpdateParams replaces every parameter except the owner, after validation,
 // and the slash destination must be one this app can send to (D-139,
 // checkSlashDestination). The voter groups are not parameters: they are in

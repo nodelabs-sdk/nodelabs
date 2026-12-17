@@ -194,7 +194,7 @@ func TestLeafLayout(t *testing.T) {
 	s := merkle.SummaryLeaf{
 		TreeFormatVersion: 1,
 		ChainIDHash:       merkle.HashBytes([]byte("c")), DistributionTypeID: merkle.TypeIDWord("network"),
-		Day: 20406, AlgorithmVersion: 4, SnapshotHeight: 9400000, RewardDenom: mustDenom(t, "utsc"),
+		Day: 20406, Algorithm: 4, SnapshotHeight: 9400000, RewardDenom: mustDenom(t, "utsc"),
 		RewardCount: 9, RewardTotal: big.NewInt(77), RewardTypeTotalsHash: merkle.HashBytes([]byte("totals")),
 		SummaryLeafCount: 3,
 	}
@@ -207,7 +207,7 @@ func TestLeafLayout(t *testing.T) {
 	require.Equal(t, s.ChainIDHash.Bytes(), sb[64:96])
 	require.Equal(t, s.DistributionTypeID.Bytes(), sb[96:128])
 	require.Equal(t, merkle.Uint64Word(20406).Bytes(), sb[128:160])
-	require.Equal(t, merkle.Uint64Word(4).Bytes(), sb[160:192], "the algorithm version")
+	require.Equal(t, merkle.Uint64Word(4).Bytes(), sb[160:192], "the algorithm")
 	require.Equal(t, merkle.Uint64Word(9400000).Bytes(), sb[192:224], "the snapshot height")
 	require.Equal(t, append([]byte("utsc"), make([]byte, 28)...), sb[224:256], "the denomination, right-padded")
 	require.Equal(t, merkle.Uint64Word(9).Bytes(), sb[256:288], "the reward count")
@@ -429,7 +429,7 @@ func TestVoteRoot(t *testing.T) {
 
 	summary := merkle.SummaryLeaf{
 		ChainIDHash: leaves[0].ChainIDHash, DistributionTypeID: leaves[0].DistributionTypeID, Day: 20406,
-		RewardCount: 3, RewardTotal: big.NewInt(3003), AlgorithmVersion: 1,
+		RewardCount: 3, RewardTotal: big.NewInt(3003), Algorithm: 1,
 		SnapshotHeight: 100, TreeFormatVersion: 1, SummaryLeafCount: 4,
 	}
 	extra := [][]byte{[]byte("x"), []byte("y"), []byte("z")}

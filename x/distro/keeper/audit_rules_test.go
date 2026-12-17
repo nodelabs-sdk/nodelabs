@@ -12,8 +12,7 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
-	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -23,14 +22,8 @@ import (
 // lc's voters and owner, at height 0, with no votes sent.
 func importLive(t *testing.T, lc *liveChain, gs *types.GenesisState) *liveChain {
 	t.Helper()
-	f := keepertest.NewFixture(t)
-	f.Rules.BaseDecimals = lc.Rules.BaseDecimals
-	f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
-	f.Rules.Types = lc.Rules.Types
-	f.SetTypes(lc.Types...)
-	f.Ctx = f.Ctx.WithChainID(voteChain)
-	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
-	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
+	f, err := lc.ImportFresh(t, gs, lc.Bank.ModuleBalance())
+	require.NoError(t, err)
 	return &liveChain{Fixture: f, ms: newMsgServer(f), voted: map[string]bool{}, trees: lc.trees,
 		owner: lc.owner, challenger: lc.challenger, voters: lc.voters, noVotes: true}
 }
@@ -86,12 +79,10 @@ func TestGenesisRefusesBondsPastMaxAmount(t *testing.T) {
 
 	err := exported.ValidateWithTypes(lc.Keeper.TypeDefinitions())
 	require.ErrorContains(t, err, "challenge 2: the bonds of the OPEN and UNDER_REVIEW challenges in "+exported.Challenges[0].Bond.Denom+" add up to more than 2^256 - 1")
-	f := keepertest.NewFixture(t)
-	f.Rules.BaseDecimals = lc.Rules.BaseDecimals
-	f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
-	f.Rules.Types = lc.Rules.Types
-	f.SetTypes(lc.Types...)
-	require.NotPanics(t, func() { require.Error(t, f.Keeper.InitGenesis(f.Ctx, exported)) })
+	require.NotPanics(t, func() {
+		_, err := lc.ImportFresh(t, exported, nil)
+		require.Error(t, err)
+	})
 
 	// The largest bond alone passes validation (InitGenesis then checks
 	// the module account holds it).
@@ -152,5 +143,5 @@ func TestVoteCodedLimits(t *testing.T) {
 	ctx, _ = vf.Ctx.CacheContext()
 	_, err = vf.ms.Vote(ctx, vote(1<<32+1, "nodelabs.distributor"))
 	require.ErrorIs(t, err, types.ErrInvalidVote)
-	require.ErrorContains(t, err, "needs up to 33 aunts, more than limits.max_proof_depth 32")
+	require.ErrorContains(t, err, "needs up to 33 proof hashes, more than limits.max_proof_depth 32")
 }

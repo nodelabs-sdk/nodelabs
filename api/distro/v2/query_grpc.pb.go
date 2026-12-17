@@ -19,48 +19,46 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	Query_Params_FullMethodName                     = "/distro.v2.Query/Params"
-	Query_Actions_FullMethodName                    = "/distro.v2.Query/Actions"
-	Query_Grants_FullMethodName                     = "/distro.v2.Query/Grants"
-	Query_GrantsByGrantee_FullMethodName            = "/distro.v2.Query/GrantsByGrantee"
-	Query_GrantsByScope_FullMethodName              = "/distro.v2.Query/GrantsByScope"
-	Query_Can_FullMethodName                        = "/distro.v2.Query/Can"
-	Query_EmissionSettings_FullMethodName           = "/distro.v2.Query/EmissionSettings"
-	Query_Totals_FullMethodName                     = "/distro.v2.Query/Totals"
-	Query_Config_FullMethodName                     = "/distro.v2.Query/Config"
-	Query_TrustedMembers_FullMethodName             = "/distro.v2.Query/TrustedMembers"
-	Query_DistributionType_FullMethodName           = "/distro.v2.Query/DistributionType"
-	Query_DistributionTypes_FullMethodName          = "/distro.v2.Query/DistributionTypes"
-	Query_RewardType_FullMethodName                 = "/distro.v2.Query/RewardType"
-	Query_RewardTypes_FullMethodName                = "/distro.v2.Query/RewardTypes"
-	Query_AlgorithmVersion_FullMethodName           = "/distro.v2.Query/AlgorithmVersion"
-	Query_AlgorithmVersions_FullMethodName          = "/distro.v2.Query/AlgorithmVersions"
-	Query_ActiveAlgorithmVersion_FullMethodName     = "/distro.v2.Query/ActiveAlgorithmVersion"
-	Query_SupportedAlgorithmVersions_FullMethodName = "/distro.v2.Query/SupportedAlgorithmVersions"
-	Query_AlgorithmVersionsInUse_FullMethodName     = "/distro.v2.Query/AlgorithmVersionsInUse"
-	Query_TreeFormatVersion_FullMethodName          = "/distro.v2.Query/TreeFormatVersion"
-	Query_TreeFormatVersionsInUse_FullMethodName    = "/distro.v2.Query/TreeFormatVersionsInUse"
-	Query_Limits_FullMethodName                     = "/distro.v2.Query/Limits"
-	Query_Snapshot_FullMethodName                   = "/distro.v2.Query/Snapshot"
-	Query_Snapshots_FullMethodName                  = "/distro.v2.Query/Snapshots"
-	Query_Distribution_FullMethodName               = "/distro.v2.Query/Distribution"
-	Query_Distributions_FullMethodName              = "/distro.v2.Query/Distributions"
-	Query_UnfinalizedDistributions_FullMethodName   = "/distro.v2.Query/UnfinalizedDistributions"
-	Query_VotingAgent_FullMethodName                = "/distro.v2.Query/VotingAgent"
-	Query_VotingAgents_FullMethodName               = "/distro.v2.Query/VotingAgents"
-	Query_AgentChanges_FullMethodName               = "/distro.v2.Query/AgentChanges"
-	Query_Vote_FullMethodName                       = "/distro.v2.Query/Vote"
-	Query_Votes_FullMethodName                      = "/distro.v2.Query/Votes"
-	Query_VotedRoots_FullMethodName                 = "/distro.v2.Query/VotedRoots"
-	Query_VoteAllowance_FullMethodName              = "/distro.v2.Query/VoteAllowance"
-	Query_RootTallies_FullMethodName                = "/distro.v2.Query/RootTallies"
-	Query_DistributionRounds_FullMethodName         = "/distro.v2.Query/DistributionRounds"
-	Query_Challenge_FullMethodName                  = "/distro.v2.Query/Challenge"
-	Query_Challenges_FullMethodName                 = "/distro.v2.Query/Challenges"
-	Query_ChallengeSupports_FullMethodName          = "/distro.v2.Query/ChallengeSupports"
-	Query_ClaimStatus_FullMethodName                = "/distro.v2.Query/ClaimStatus"
-	Query_WalletHold_FullMethodName                 = "/distro.v2.Query/WalletHold"
-	Query_WalletHolds_FullMethodName                = "/distro.v2.Query/WalletHolds"
+	Query_Params_FullMethodName                   = "/distro.v2.Query/Params"
+	Query_Actions_FullMethodName                  = "/distro.v2.Query/Actions"
+	Query_Grants_FullMethodName                   = "/distro.v2.Query/Grants"
+	Query_GrantsByGrantee_FullMethodName          = "/distro.v2.Query/GrantsByGrantee"
+	Query_GrantsByScope_FullMethodName            = "/distro.v2.Query/GrantsByScope"
+	Query_Can_FullMethodName                      = "/distro.v2.Query/Can"
+	Query_Totals_FullMethodName                   = "/distro.v2.Query/Totals"
+	Query_Config_FullMethodName                   = "/distro.v2.Query/Config"
+	Query_TrustedMembers_FullMethodName           = "/distro.v2.Query/TrustedMembers"
+	Query_DistributionType_FullMethodName         = "/distro.v2.Query/DistributionType"
+	Query_DistributionTypes_FullMethodName        = "/distro.v2.Query/DistributionTypes"
+	Query_RewardType_FullMethodName               = "/distro.v2.Query/RewardType"
+	Query_RewardTypes_FullMethodName              = "/distro.v2.Query/RewardTypes"
+	Query_Algorithm_FullMethodName                = "/distro.v2.Query/Algorithm"
+	Query_Algorithms_FullMethodName               = "/distro.v2.Query/Algorithms"
+	Query_ActiveAlgorithm_FullMethodName          = "/distro.v2.Query/ActiveAlgorithm"
+	Query_AlgorithmsInUse_FullMethodName          = "/distro.v2.Query/AlgorithmsInUse"
+	Query_TreeFormatVersion_FullMethodName        = "/distro.v2.Query/TreeFormatVersion"
+	Query_TreeFormatVersionsInUse_FullMethodName  = "/distro.v2.Query/TreeFormatVersionsInUse"
+	Query_Limits_FullMethodName                   = "/distro.v2.Query/Limits"
+	Query_Snapshot_FullMethodName                 = "/distro.v2.Query/Snapshot"
+	Query_Snapshots_FullMethodName                = "/distro.v2.Query/Snapshots"
+	Query_Distribution_FullMethodName             = "/distro.v2.Query/Distribution"
+	Query_Distributions_FullMethodName            = "/distro.v2.Query/Distributions"
+	Query_UnfinalizedDistributions_FullMethodName = "/distro.v2.Query/UnfinalizedDistributions"
+	Query_VotingAgent_FullMethodName              = "/distro.v2.Query/VotingAgent"
+	Query_VotingAgents_FullMethodName             = "/distro.v2.Query/VotingAgents"
+	Query_AgentChanges_FullMethodName             = "/distro.v2.Query/AgentChanges"
+	Query_Vote_FullMethodName                     = "/distro.v2.Query/Vote"
+	Query_Votes_FullMethodName                    = "/distro.v2.Query/Votes"
+	Query_VotedRoots_FullMethodName               = "/distro.v2.Query/VotedRoots"
+	Query_VoteAllowance_FullMethodName            = "/distro.v2.Query/VoteAllowance"
+	Query_RootTallies_FullMethodName              = "/distro.v2.Query/RootTallies"
+	Query_DistributionRounds_FullMethodName       = "/distro.v2.Query/DistributionRounds"
+	Query_Challenge_FullMethodName                = "/distro.v2.Query/Challenge"
+	Query_Challenges_FullMethodName               = "/distro.v2.Query/Challenges"
+	Query_ChallengeSupports_FullMethodName        = "/distro.v2.Query/ChallengeSupports"
+	Query_ClaimStatus_FullMethodName              = "/distro.v2.Query/ClaimStatus"
+	Query_WalletHold_FullMethodName               = "/distro.v2.Query/WalletHold"
+	Query_WalletHolds_FullMethodName              = "/distro.v2.Query/WalletHolds"
 )
 
 // QueryClient is the client API for Query service.
@@ -84,8 +82,6 @@ type QueryClient interface {
 	GrantsByScope(ctx context.Context, in *QueryGrantsByScopeRequest, opts ...grpc.CallOption) (*QueryGrantsByScopeResponse, error)
 	// Can reports whether a grantee holds an (action, scope) grant.
 	Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error)
-	// EmissionSettings queries the emission settings.
-	EmissionSettings(ctx context.Context, in *QueryEmissionSettingsRequest, opts ...grpc.CallOption) (*QueryEmissionSettingsResponse, error)
 	// Totals queries the module's running totals, minted_total and
 	// finalized_total (D-166), the schedule's emission from the earliest
 	// type's start date through yesterday, and, when supply.check is on, the
@@ -99,34 +95,35 @@ type QueryClient interface {
 	// (D-154). The count is the page response's total: given by default, and
 	// on request (count_total) for a first page with a limit.
 	TrustedMembers(ctx context.Context, in *QueryTrustedMembersRequest, opts ...grpc.CallOption) (*QueryTrustedMembersResponse, error)
-	// DistributionType queries one distribution type: its definition from code
-	// (first and last dates) and its state (the last finalized date and the
-	// pause). Its reward types are defined per algorithm version
-	// (Query/RewardTypes).
+	// DistributionType queries one distribution type: its first and last
+	// dates, worked out from the algorithms in code (D-192), and its state
+	// (the last finalized date and the pause). Its reward types are listed by
+	// each algorithm (Query/RewardTypes).
 	DistributionType(ctx context.Context, in *QueryDistributionTypeRequest, opts ...grpc.CallOption) (*QueryDistributionTypeResponse, error)
-	// DistributionTypes queries every distribution type defined in code, with
-	// its state.
+	// DistributionTypes queries every distribution type an algorithm in code
+	// lists, with its state.
 	DistributionTypes(ctx context.Context, in *QueryDistributionTypesRequest, opts ...grpc.CallOption) (*QueryDistributionTypesResponse, error)
-	// RewardType queries one reward type as an algorithm version defines it
-	// in the running code (FB-6).
+	// RewardType queries one reward type as an algorithm in the running code
+	// lists it (D-192).
 	RewardType(ctx context.Context, in *QueryRewardTypeRequest, opts ...grpc.CallOption) (*QueryRewardTypeResponse, error)
-	// RewardTypes queries the reward types an algorithm version defines in the
-	// running code, optionally of one distribution type (FB-6).
+	// RewardTypes queries the reward types an algorithm in the running code
+	// lists, optionally of one distribution type (D-192).
 	RewardTypes(ctx context.Context, in *QueryRewardTypesRequest, opts ...grpc.CallOption) (*QueryRewardTypesResponse, error)
-	// AlgorithmVersion queries one algorithm version.
-	AlgorithmVersion(ctx context.Context, in *QueryAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionResponse, error)
-	// AlgorithmVersions queries every algorithm version.
-	AlgorithmVersions(ctx context.Context, in *QueryAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsResponse, error)
-	// ActiveAlgorithmVersion queries the version active for a day (D-82).
-	ActiveAlgorithmVersion(ctx context.Context, in *QueryActiveAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmVersionResponse, error)
-	// SupportedAlgorithmVersions queries, for each registered algorithm
-	// version, whether the network's limit rules support it (D-150) and
-	// whether the running code defines its reward types (FB-6).
-	SupportedAlgorithmVersions(ctx context.Context, in *QuerySupportedAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QuerySupportedAlgorithmVersionsResponse, error)
-	// AlgorithmVersionsInUse queries the algorithm versions used by
-	// distributions that are not closed, and whether the running code defines
-	// each, so a release can be checked before it drops one (FB-6).
-	AlgorithmVersionsInUse(ctx context.Context, in *QueryAlgorithmVersionsInUseRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsInUseResponse, error)
+	// Algorithm queries one algorithm in the running code (D-192), and
+	// whether its limit rules support it (D-150). It fails with
+	// ErrAlgorithmNotFound for a number the code does not define.
+	Algorithm(ctx context.Context, in *QueryAlgorithmRequest, opts ...grpc.CallOption) (*QueryAlgorithmResponse, error)
+	// Algorithms queries every algorithm in the running code, in number
+	// order, and whether its limit rules support each.
+	Algorithms(ctx context.Context, in *QueryAlgorithmsRequest, opts ...grpc.CallOption) (*QueryAlgorithmsResponse, error)
+	// ActiveAlgorithm queries the algorithm the running code gives a date:
+	// the one with the latest effective date on or before it. It fails with
+	// ErrAlgorithmNotFound for a date before the first algorithm.
+	ActiveAlgorithm(ctx context.Context, in *QueryActiveAlgorithmRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmResponse, error)
+	// AlgorithmsInUse queries the algorithms used by distributions that are
+	// not closed, and whether the running code still defines each, so a
+	// release can be checked before it drops one (D-192).
+	AlgorithmsInUse(ctx context.Context, in *QueryAlgorithmsInUseRequest, opts ...grpc.CallOption) (*QueryAlgorithmsInUseResponse, error)
 	// TreeFormatVersion queries the SDK Tree Format version the network's code
 	// gives a date, and whether the running code supports it (D-173).
 	TreeFormatVersion(ctx context.Context, in *QueryTreeFormatVersionRequest, opts ...grpc.CallOption) (*QueryTreeFormatVersionResponse, error)
@@ -136,8 +133,8 @@ type QueryClient interface {
 	TreeFormatVersionsInUse(ctx context.Context, in *QueryTreeFormatVersionsInUseRequest, opts ...grpc.CallOption) (*QueryTreeFormatVersionsInUseResponse, error)
 	// Limits queries the limits the network's code gives a type's date now:
 	// the maximum and each reward-type group (D-148). Nothing about them is
-	// stored. It fails with ErrUnsupportedAlgorithmVersion or
-	// ErrLimitUnavailable when they cannot be read (D-150).
+	// stored. It fails with ErrUnsupportedAlgorithm or ErrLimitUnavailable
+	// when they cannot be read (D-150).
 	Limits(ctx context.Context, in *QueryLimitsRequest, opts ...grpc.CallOption) (*QueryLimitsResponse, error)
 	// Snapshot queries one day's snapshot record (D-5).
 	Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error)
@@ -178,7 +175,7 @@ type QueryClient interface {
 	// Votes queries the full vote records of a distribution, every round's
 	// until it is finalized (D-169), optionally of one round, root or
 	// implementation id, for analysis off chain. A vote's
-	// algorithm version is in its root's VotedRoot record (VotedRoots).
+	// algorithm is in its root's VotedRoot record (VotedRoots).
 	Votes(ctx context.Context, in *QueryVotesRequest, opts ...grpc.CallOption) (*QueryVotesResponse, error)
 	// VotedRoots queries the roots voted for on a distribution in a round,
 	// with their halves and summaries, by default its current round.
@@ -278,15 +275,6 @@ func (c *queryClient) Can(ctx context.Context, in *QueryCanRequest, opts ...grpc
 	return out, nil
 }
 
-func (c *queryClient) EmissionSettings(ctx context.Context, in *QueryEmissionSettingsRequest, opts ...grpc.CallOption) (*QueryEmissionSettingsResponse, error) {
-	out := new(QueryEmissionSettingsResponse)
-	err := c.cc.Invoke(ctx, Query_EmissionSettings_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *queryClient) Totals(ctx context.Context, in *QueryTotalsRequest, opts ...grpc.CallOption) (*QueryTotalsResponse, error) {
 	out := new(QueryTotalsResponse)
 	err := c.cc.Invoke(ctx, Query_Totals_FullMethodName, in, out, opts...)
@@ -350,45 +338,36 @@ func (c *queryClient) RewardTypes(ctx context.Context, in *QueryRewardTypesReque
 	return out, nil
 }
 
-func (c *queryClient) AlgorithmVersion(ctx context.Context, in *QueryAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionResponse, error) {
-	out := new(QueryAlgorithmVersionResponse)
-	err := c.cc.Invoke(ctx, Query_AlgorithmVersion_FullMethodName, in, out, opts...)
+func (c *queryClient) Algorithm(ctx context.Context, in *QueryAlgorithmRequest, opts ...grpc.CallOption) (*QueryAlgorithmResponse, error) {
+	out := new(QueryAlgorithmResponse)
+	err := c.cc.Invoke(ctx, Query_Algorithm_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *queryClient) AlgorithmVersions(ctx context.Context, in *QueryAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsResponse, error) {
-	out := new(QueryAlgorithmVersionsResponse)
-	err := c.cc.Invoke(ctx, Query_AlgorithmVersions_FullMethodName, in, out, opts...)
+func (c *queryClient) Algorithms(ctx context.Context, in *QueryAlgorithmsRequest, opts ...grpc.CallOption) (*QueryAlgorithmsResponse, error) {
+	out := new(QueryAlgorithmsResponse)
+	err := c.cc.Invoke(ctx, Query_Algorithms_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *queryClient) ActiveAlgorithmVersion(ctx context.Context, in *QueryActiveAlgorithmVersionRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmVersionResponse, error) {
-	out := new(QueryActiveAlgorithmVersionResponse)
-	err := c.cc.Invoke(ctx, Query_ActiveAlgorithmVersion_FullMethodName, in, out, opts...)
+func (c *queryClient) ActiveAlgorithm(ctx context.Context, in *QueryActiveAlgorithmRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmResponse, error) {
+	out := new(QueryActiveAlgorithmResponse)
+	err := c.cc.Invoke(ctx, Query_ActiveAlgorithm_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *queryClient) SupportedAlgorithmVersions(ctx context.Context, in *QuerySupportedAlgorithmVersionsRequest, opts ...grpc.CallOption) (*QuerySupportedAlgorithmVersionsResponse, error) {
-	out := new(QuerySupportedAlgorithmVersionsResponse)
-	err := c.cc.Invoke(ctx, Query_SupportedAlgorithmVersions_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) AlgorithmVersionsInUse(ctx context.Context, in *QueryAlgorithmVersionsInUseRequest, opts ...grpc.CallOption) (*QueryAlgorithmVersionsInUseResponse, error) {
-	out := new(QueryAlgorithmVersionsInUseResponse)
-	err := c.cc.Invoke(ctx, Query_AlgorithmVersionsInUse_FullMethodName, in, out, opts...)
+func (c *queryClient) AlgorithmsInUse(ctx context.Context, in *QueryAlgorithmsInUseRequest, opts ...grpc.CallOption) (*QueryAlgorithmsInUseResponse, error) {
+	out := new(QueryAlgorithmsInUseResponse)
+	err := c.cc.Invoke(ctx, Query_AlgorithmsInUse_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -623,8 +602,6 @@ type QueryServer interface {
 	GrantsByScope(context.Context, *QueryGrantsByScopeRequest) (*QueryGrantsByScopeResponse, error)
 	// Can reports whether a grantee holds an (action, scope) grant.
 	Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error)
-	// EmissionSettings queries the emission settings.
-	EmissionSettings(context.Context, *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error)
 	// Totals queries the module's running totals, minted_total and
 	// finalized_total (D-166), the schedule's emission from the earliest
 	// type's start date through yesterday, and, when supply.check is on, the
@@ -638,34 +615,35 @@ type QueryServer interface {
 	// (D-154). The count is the page response's total: given by default, and
 	// on request (count_total) for a first page with a limit.
 	TrustedMembers(context.Context, *QueryTrustedMembersRequest) (*QueryTrustedMembersResponse, error)
-	// DistributionType queries one distribution type: its definition from code
-	// (first and last dates) and its state (the last finalized date and the
-	// pause). Its reward types are defined per algorithm version
-	// (Query/RewardTypes).
+	// DistributionType queries one distribution type: its first and last
+	// dates, worked out from the algorithms in code (D-192), and its state
+	// (the last finalized date and the pause). Its reward types are listed by
+	// each algorithm (Query/RewardTypes).
 	DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error)
-	// DistributionTypes queries every distribution type defined in code, with
-	// its state.
+	// DistributionTypes queries every distribution type an algorithm in code
+	// lists, with its state.
 	DistributionTypes(context.Context, *QueryDistributionTypesRequest) (*QueryDistributionTypesResponse, error)
-	// RewardType queries one reward type as an algorithm version defines it
-	// in the running code (FB-6).
+	// RewardType queries one reward type as an algorithm in the running code
+	// lists it (D-192).
 	RewardType(context.Context, *QueryRewardTypeRequest) (*QueryRewardTypeResponse, error)
-	// RewardTypes queries the reward types an algorithm version defines in the
-	// running code, optionally of one distribution type (FB-6).
+	// RewardTypes queries the reward types an algorithm in the running code
+	// lists, optionally of one distribution type (D-192).
 	RewardTypes(context.Context, *QueryRewardTypesRequest) (*QueryRewardTypesResponse, error)
-	// AlgorithmVersion queries one algorithm version.
-	AlgorithmVersion(context.Context, *QueryAlgorithmVersionRequest) (*QueryAlgorithmVersionResponse, error)
-	// AlgorithmVersions queries every algorithm version.
-	AlgorithmVersions(context.Context, *QueryAlgorithmVersionsRequest) (*QueryAlgorithmVersionsResponse, error)
-	// ActiveAlgorithmVersion queries the version active for a day (D-82).
-	ActiveAlgorithmVersion(context.Context, *QueryActiveAlgorithmVersionRequest) (*QueryActiveAlgorithmVersionResponse, error)
-	// SupportedAlgorithmVersions queries, for each registered algorithm
-	// version, whether the network's limit rules support it (D-150) and
-	// whether the running code defines its reward types (FB-6).
-	SupportedAlgorithmVersions(context.Context, *QuerySupportedAlgorithmVersionsRequest) (*QuerySupportedAlgorithmVersionsResponse, error)
-	// AlgorithmVersionsInUse queries the algorithm versions used by
-	// distributions that are not closed, and whether the running code defines
-	// each, so a release can be checked before it drops one (FB-6).
-	AlgorithmVersionsInUse(context.Context, *QueryAlgorithmVersionsInUseRequest) (*QueryAlgorithmVersionsInUseResponse, error)
+	// Algorithm queries one algorithm in the running code (D-192), and
+	// whether its limit rules support it (D-150). It fails with
+	// ErrAlgorithmNotFound for a number the code does not define.
+	Algorithm(context.Context, *QueryAlgorithmRequest) (*QueryAlgorithmResponse, error)
+	// Algorithms queries every algorithm in the running code, in number
+	// order, and whether its limit rules support each.
+	Algorithms(context.Context, *QueryAlgorithmsRequest) (*QueryAlgorithmsResponse, error)
+	// ActiveAlgorithm queries the algorithm the running code gives a date:
+	// the one with the latest effective date on or before it. It fails with
+	// ErrAlgorithmNotFound for a date before the first algorithm.
+	ActiveAlgorithm(context.Context, *QueryActiveAlgorithmRequest) (*QueryActiveAlgorithmResponse, error)
+	// AlgorithmsInUse queries the algorithms used by distributions that are
+	// not closed, and whether the running code still defines each, so a
+	// release can be checked before it drops one (D-192).
+	AlgorithmsInUse(context.Context, *QueryAlgorithmsInUseRequest) (*QueryAlgorithmsInUseResponse, error)
 	// TreeFormatVersion queries the SDK Tree Format version the network's code
 	// gives a date, and whether the running code supports it (D-173).
 	TreeFormatVersion(context.Context, *QueryTreeFormatVersionRequest) (*QueryTreeFormatVersionResponse, error)
@@ -675,8 +653,8 @@ type QueryServer interface {
 	TreeFormatVersionsInUse(context.Context, *QueryTreeFormatVersionsInUseRequest) (*QueryTreeFormatVersionsInUseResponse, error)
 	// Limits queries the limits the network's code gives a type's date now:
 	// the maximum and each reward-type group (D-148). Nothing about them is
-	// stored. It fails with ErrUnsupportedAlgorithmVersion or
-	// ErrLimitUnavailable when they cannot be read (D-150).
+	// stored. It fails with ErrUnsupportedAlgorithm or ErrLimitUnavailable
+	// when they cannot be read (D-150).
 	Limits(context.Context, *QueryLimitsRequest) (*QueryLimitsResponse, error)
 	// Snapshot queries one day's snapshot record (D-5).
 	Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error)
@@ -717,7 +695,7 @@ type QueryServer interface {
 	// Votes queries the full vote records of a distribution, every round's
 	// until it is finalized (D-169), optionally of one round, root or
 	// implementation id, for analysis off chain. A vote's
-	// algorithm version is in its root's VotedRoot record (VotedRoots).
+	// algorithm is in its root's VotedRoot record (VotedRoots).
 	Votes(context.Context, *QueryVotesRequest) (*QueryVotesResponse, error)
 	// VotedRoots queries the roots voted for on a distribution in a round,
 	// with their halves and summaries, by default its current round.
@@ -778,9 +756,6 @@ func (UnimplementedQueryServer) GrantsByScope(context.Context, *QueryGrantsBySco
 func (UnimplementedQueryServer) Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Can not implemented")
 }
-func (UnimplementedQueryServer) EmissionSettings(context.Context, *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method EmissionSettings not implemented")
-}
 func (UnimplementedQueryServer) Totals(context.Context, *QueryTotalsRequest) (*QueryTotalsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Totals not implemented")
 }
@@ -802,20 +777,17 @@ func (UnimplementedQueryServer) RewardType(context.Context, *QueryRewardTypeRequ
 func (UnimplementedQueryServer) RewardTypes(context.Context, *QueryRewardTypesRequest) (*QueryRewardTypesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RewardTypes not implemented")
 }
-func (UnimplementedQueryServer) AlgorithmVersion(context.Context, *QueryAlgorithmVersionRequest) (*QueryAlgorithmVersionResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method AlgorithmVersion not implemented")
+func (UnimplementedQueryServer) Algorithm(context.Context, *QueryAlgorithmRequest) (*QueryAlgorithmResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Algorithm not implemented")
 }
-func (UnimplementedQueryServer) AlgorithmVersions(context.Context, *QueryAlgorithmVersionsRequest) (*QueryAlgorithmVersionsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method AlgorithmVersions not implemented")
+func (UnimplementedQueryServer) Algorithms(context.Context, *QueryAlgorithmsRequest) (*QueryAlgorithmsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Algorithms not implemented")
 }
-func (UnimplementedQueryServer) ActiveAlgorithmVersion(context.Context, *QueryActiveAlgorithmVersionRequest) (*QueryActiveAlgorithmVersionResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ActiveAlgorithmVersion not implemented")
+func (UnimplementedQueryServer) ActiveAlgorithm(context.Context, *QueryActiveAlgorithmRequest) (*QueryActiveAlgorithmResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ActiveAlgorithm not implemented")
 }
-func (UnimplementedQueryServer) SupportedAlgorithmVersions(context.Context, *QuerySupportedAlgorithmVersionsRequest) (*QuerySupportedAlgorithmVersionsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SupportedAlgorithmVersions not implemented")
-}
-func (UnimplementedQueryServer) AlgorithmVersionsInUse(context.Context, *QueryAlgorithmVersionsInUseRequest) (*QueryAlgorithmVersionsInUseResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method AlgorithmVersionsInUse not implemented")
+func (UnimplementedQueryServer) AlgorithmsInUse(context.Context, *QueryAlgorithmsInUseRequest) (*QueryAlgorithmsInUseResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AlgorithmsInUse not implemented")
 }
 func (UnimplementedQueryServer) TreeFormatVersion(context.Context, *QueryTreeFormatVersionRequest) (*QueryTreeFormatVersionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TreeFormatVersion not implemented")
@@ -1007,24 +979,6 @@ func _Query_Can_Handler(srv interface{}, ctx context.Context, dec func(interface
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_EmissionSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryEmissionSettingsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).EmissionSettings(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_EmissionSettings_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).EmissionSettings(ctx, req.(*QueryEmissionSettingsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _Query_Totals_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(QueryTotalsRequest)
 	if err := dec(in); err != nil {
@@ -1151,92 +1105,74 @@ func _Query_RewardTypes_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_AlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryAlgorithmVersionRequest)
+func _Query_Algorithm_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAlgorithmRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).AlgorithmVersion(ctx, in)
+		return srv.(QueryServer).Algorithm(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_AlgorithmVersion_FullMethodName,
+		FullMethod: Query_Algorithm_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).AlgorithmVersion(ctx, req.(*QueryAlgorithmVersionRequest))
+		return srv.(QueryServer).Algorithm(ctx, req.(*QueryAlgorithmRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_AlgorithmVersions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryAlgorithmVersionsRequest)
+func _Query_Algorithms_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAlgorithmsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).AlgorithmVersions(ctx, in)
+		return srv.(QueryServer).Algorithms(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_AlgorithmVersions_FullMethodName,
+		FullMethod: Query_Algorithms_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).AlgorithmVersions(ctx, req.(*QueryAlgorithmVersionsRequest))
+		return srv.(QueryServer).Algorithms(ctx, req.(*QueryAlgorithmsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_ActiveAlgorithmVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryActiveAlgorithmVersionRequest)
+func _Query_ActiveAlgorithm_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryActiveAlgorithmRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).ActiveAlgorithmVersion(ctx, in)
+		return srv.(QueryServer).ActiveAlgorithm(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_ActiveAlgorithmVersion_FullMethodName,
+		FullMethod: Query_ActiveAlgorithm_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).ActiveAlgorithmVersion(ctx, req.(*QueryActiveAlgorithmVersionRequest))
+		return srv.(QueryServer).ActiveAlgorithm(ctx, req.(*QueryActiveAlgorithmRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_SupportedAlgorithmVersions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QuerySupportedAlgorithmVersionsRequest)
+func _Query_AlgorithmsInUse_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAlgorithmsInUseRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).SupportedAlgorithmVersions(ctx, in)
+		return srv.(QueryServer).AlgorithmsInUse(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_SupportedAlgorithmVersions_FullMethodName,
+		FullMethod: Query_AlgorithmsInUse_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).SupportedAlgorithmVersions(ctx, req.(*QuerySupportedAlgorithmVersionsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_AlgorithmVersionsInUse_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryAlgorithmVersionsInUseRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).AlgorithmVersionsInUse(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_AlgorithmVersionsInUse_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).AlgorithmVersionsInUse(ctx, req.(*QueryAlgorithmVersionsInUseRequest))
+		return srv.(QueryServer).AlgorithmsInUse(ctx, req.(*QueryAlgorithmsInUseRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1687,10 +1623,6 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_Can_Handler,
 		},
 		{
-			MethodName: "EmissionSettings",
-			Handler:    _Query_EmissionSettings_Handler,
-		},
-		{
 			MethodName: "Totals",
 			Handler:    _Query_Totals_Handler,
 		},
@@ -1719,24 +1651,20 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_RewardTypes_Handler,
 		},
 		{
-			MethodName: "AlgorithmVersion",
-			Handler:    _Query_AlgorithmVersion_Handler,
+			MethodName: "Algorithm",
+			Handler:    _Query_Algorithm_Handler,
 		},
 		{
-			MethodName: "AlgorithmVersions",
-			Handler:    _Query_AlgorithmVersions_Handler,
+			MethodName: "Algorithms",
+			Handler:    _Query_Algorithms_Handler,
 		},
 		{
-			MethodName: "ActiveAlgorithmVersion",
-			Handler:    _Query_ActiveAlgorithmVersion_Handler,
+			MethodName: "ActiveAlgorithm",
+			Handler:    _Query_ActiveAlgorithm_Handler,
 		},
 		{
-			MethodName: "SupportedAlgorithmVersions",
-			Handler:    _Query_SupportedAlgorithmVersions_Handler,
-		},
-		{
-			MethodName: "AlgorithmVersionsInUse",
-			Handler:    _Query_AlgorithmVersionsInUse_Handler,
+			MethodName: "AlgorithmsInUse",
+			Handler:    _Query_AlgorithmsInUse_Handler,
 		},
 		{
 			MethodName: "TreeFormatVersion",

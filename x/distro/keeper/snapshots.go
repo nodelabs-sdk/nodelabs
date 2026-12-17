@@ -48,18 +48,6 @@ func (k Keeper) edgeSnapshotDay(ctx context.Context, descending bool) (uint32, b
 	return day, err == nil, err
 }
 
-// earliestStartDay returns the earliest start day of any type in code.
-func (k Keeper) earliestStartDay() (uint32, bool) {
-	var earliest uint32
-	found := false
-	for _, t := range k.defs.List() {
-		if !found || t.StartDay < earliest {
-			earliest, found = t.StartDay, true
-		}
-	}
-	return earliest, found
-}
-
 // recordDueSnapshots is the first half of step 1 (Technical reference 8.2).
 // If yesterday has a snapshot it does nothing: on an ordinary block that is
 // one read, and nothing is written. Otherwise it records every date from the
@@ -94,7 +82,7 @@ func (k Keeper) recordDueSnapshots(ctx context.Context) error {
 	if found {
 		first = int64(newest) + 1
 	} else {
-		earliest, ok := k.earliestStartDay()
+		earliest, ok := k.defs.EarliestStartDay()
 		if !ok {
 			return nil
 		}
@@ -125,10 +113,7 @@ func (k Keeper) createDueDistributions(ctx context.Context) error {
 		return nil
 	}
 	for _, t := range k.defs.List() {
-		last := uint32(yesterday)
-		if t.EndDay != 0 && t.EndDay < last {
-			last = t.EndDay
-		}
+		last := types.LastDayThrough(t, uint32(yesterday))
 		if last < t.StartDay {
 			continue
 		}

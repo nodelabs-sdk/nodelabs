@@ -22,24 +22,22 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "Can", Use: "can [grantee] [action]", Short: "Check whether a grantee holds an action, for a distribution type (--scope) or module-wide when --scope is omitted",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "grantee"}, {ProtoField: "action"}},
 					FlagOptions:    map[string]*autocliv1.FlagOptions{"scope": {Usage: "distribution type; omit for a module-wide action"}}},
-				{RpcMethod: "EmissionSettings", Use: "emission-settings", Short: "Query the emission settings"},
-				{RpcMethod: "Totals", Use: "totals", Short: "Query the module's minted and finalized totals and the schedule and supply limits a claim checks them against"},
+				{RpcMethod: "Totals", Use: "totals", Short: "Query the module's minted and finalized totals, the schedule and supply limits a claim checks them against, and supply.max_supply when set"},
 				{RpcMethod: "Config", Use: "config", Short: "Query the network's coded config"},
 				{RpcMethod: "TrustedMembers", Use: "trusted-members", Short: "Query the trusted voter group's members"},
 				{RpcMethod: "DistributionType", Use: "distribution-type [id]", Short: "Query a distribution type defined in code with its type state",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "id"}}},
 				{RpcMethod: "DistributionTypes", Use: "distribution-types", Short: "Query every distribution type defined in code with its type state"},
-				{RpcMethod: "RewardType", Use: "reward-type [algorithm-version] [id]", Short: "Query a reward type as an algorithm version defines it in this node's code, with the version's fingerprint",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "algorithm_version"}, {ProtoField: "id"}}},
-				{RpcMethod: "RewardTypes", Use: "reward-types [algorithm-version]", Short: "Query the reward types an algorithm version defines in this node's code, of one distribution type with --distribution-type, with the version's fingerprint",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "algorithm_version"}}},
-				{RpcMethod: "AlgorithmVersion", Use: "algorithm-version [version]", Short: "Query an algorithm version",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "version"}}},
-				{RpcMethod: "AlgorithmVersions", Use: "algorithm-versions", Short: "Query every algorithm version"},
-				{RpcMethod: "ActiveAlgorithmVersion", Use: "active-algorithm-version [day]", Short: "Query the algorithm version active for a YYYY-MM-DD date",
+				{RpcMethod: "RewardType", Use: "reward-type [algorithm] [id]", Short: "Query a reward type as an algorithm in this node's code defines it",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "algorithm"}, {ProtoField: "id"}}},
+				{RpcMethod: "RewardTypes", Use: "reward-types [algorithm]", Short: "Query the reward types an algorithm in this node's code defines, of one distribution type with --distribution-type",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "algorithm"}}},
+				{RpcMethod: "Algorithm", Use: "algorithm [number]", Short: "Query an algorithm in this node's code: its effective date, distribution types, reward types and attribute fields, and whether the limit rules support it",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "number"}}},
+				{RpcMethod: "Algorithms", Use: "algorithms", Short: "Query every algorithm in this node's code, and whether the limit rules support each"},
+				{RpcMethod: "ActiveAlgorithm", Use: "active-algorithm [day]", Short: "Query the algorithm this node's code gives a YYYY-MM-DD date",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "day"}}},
-				{RpcMethod: "SupportedAlgorithmVersions", Use: "supported-algorithm-versions", Short: "Query, for each algorithm version, whether the limit rules support it and whether this node's code defines its reward types"},
-				{RpcMethod: "AlgorithmVersionsInUse", Use: "algorithm-versions-in-use", Short: "Query the algorithm versions used by distributions that are not closed, and whether this node's code defines each"},
+				{RpcMethod: "AlgorithmsInUse", Use: "algorithms-in-use", Short: "Query the algorithms used by distributions that are not closed, and whether this node's code defines each"},
 				{RpcMethod: "TreeFormatVersion", Use: "tree-format-version [day]", Short: "Query the SDK Tree Format version the network's code gives a YYYY-MM-DD date, and whether this node supports it",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "day"}}},
 				{RpcMethod: "TreeFormatVersionsInUse", Use: "tree-format-versions-in-use", Short: "Query the SDK Tree Format versions used by distributions that are not closed, and whether this node supports each"},
@@ -95,13 +93,10 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 			RpcCommandOptions: []*autocliv1.RpcCommandOptions{
 				{RpcMethod: "TransferOwnership", Use: "transfer-ownership [new-owner]", Short: "Transfer module ownership",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "new_owner"}}},
-				{RpcMethod: "UpdateParams", Skip: true},             // governance only
-				{RpcMethod: "SetOwner", Skip: true},                 // governance only
-				{RpcMethod: "GrantAccess", Skip: true},              // custom command
-				{RpcMethod: "RevokeAccess", Skip: true},             // custom command
-				{RpcMethod: "RegisterAlgorithmVersion", Skip: true}, // governance only
-				{RpcMethod: "UpdateAlgorithmVersion", Skip: true},   // governance only
-				{RpcMethod: "RemoveAlgorithmVersion", Skip: true},   // governance only
+				{RpcMethod: "UpdateParams", Skip: true}, // governance only
+				{RpcMethod: "SetOwner", Skip: true},     // governance only
+				{RpcMethod: "GrantAccess", Skip: true},  // custom command
+				{RpcMethod: "RevokeAccess", Skip: true}, // custom command
 				{RpcMethod: "AddTrustedMembers", Use: "add-trusted-members [member]...",
 					Short: "Add accounts to the trusted voter group (needs trusted.operators.add; governance can too)",
 					Long: "Add one or more accounts to the trusted voter group. Each must be a canonical address, named once and not a " +
@@ -147,7 +142,7 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "RejectChallenge", Skip: true}, // custom command: the slash fraction is a decimal
 				{RpcMethod: "CloseChallenge", Skip: true},  // custom command: the slash fraction is a decimal
 				{RpcMethod: "ExtendChallengePeriod", Use: "extend-challenge-period [distribution-type] [day] [min-remaining]",
-					Short:          "Leave at least min-remaining of a VOTING, APPROVED or STALE distribution's challenge period (needs challenge.extend for the distribution type)",
+					Short:          "Leave at least min-remaining of a VOTING or APPROVED distribution's challenge period (needs challenge.extend for the distribution type)",
 					Example:        `nodelabsd tx distro extend-challenge-period network 2026-11-14 48h --reason "More time to check" --from reviewer`,
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}, {ProtoField: "min_remaining"}}},
 				{RpcMethod: "PauseDistributions", Use: "pause-distributions [distribution-type]",
@@ -173,10 +168,11 @@ nodelabsd tx distro resume-distributions network --effective-day 2026-11-21 --fr
 					Example:        `nodelabsd tx distro reset-distribution network 2026-11-01 --reason "Fixed in v1.4.1, challenge 7" --from owner`,
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}}},
 				{RpcMethod: "HoldWallets", Use: "hold-wallets [wallet]...",
-					Short: "Put wallets on hold: their claims fail in every distribution until released (needs wallet.hold)",
+					Short: "Put wallets on hold: their rewards are ineligible in every distribution until released (needs wallet.hold)",
 					Long: "Put 1 to limits.max_wallets_per_hold_msg wallets on hold. While held, no claim pays a wallet, in any " +
-						"distribution of any type; no distribution's status changes. Every wallet is held or none: one already on hold, " +
-						"or named twice, fails the transaction.",
+						"distribution of any type: its rewards are ineligible (claim.wallet_hold), so a claim naming one fails unless " +
+						"it lists claim.wallet_hold in skip, which skips the reward unpaid. No distribution's status changes. " +
+						"Every wallet is held or none: one already on hold, or named twice, fails the transaction.",
 					Example:        `nodelabsd tx distro hold-wallets nodelabs1... nodelabs1... --reason "Reported stolen" --from owner`,
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "wallets", Varargs: true}}},
 				{RpcMethod: "ReleaseWallets", Use: "release-wallets [wallet]...",

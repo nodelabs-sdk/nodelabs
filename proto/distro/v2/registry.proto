@@ -8,25 +8,27 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
-// DistributionType is a distribution type as a network defines it in its
-// code (D-136, D-137). The app passes its types to the keeper when it is
-// built; they are never stored, and change only in a software upgrade. Its
-// emission limits are the network's limit rules (D-61). Its reward types are
-// not part of it: each algorithm version the network's code defines lists
-// the reward types of each distribution type (FB-6).
+// DistributionType is a distribution type as the algorithms in a network's
+// code give it (D-137, D-192): its id, and its first and last dates worked
+// out from the algorithms. It is never stored, and changes only in a
+// software upgrade. Its emission limits are the network's limit rules
+// (D-61). Its reward types are listed by each algorithm that lists it.
 message DistributionType {
   // id matches [a-z0-9_]{1,32}, for example "network".
   string id = 1;
-  // description is free text.
-  string description = 2;
-  // start_day is the type's first date, as a Unix day number, 1 or later.
-  // It cannot change once the type has distributions.
+  // 2 held description. A distribution type is only its id (D-195).
+  reserved 2;
+  reserved "description";
+  // start_day is the type's first date, as a Unix day number: the effective
+  // date of the first algorithm that lists it. It cannot change once the
+  // type has distributions.
   uint32 start_day = 3;
-  // end_day, when not 0, is the type's last date: no distribution is created
-  // after it, and its existing dates carry on. At least start_day.
+  // end_day, when not 0, is the type's last date: the day before the first
+  // later algorithm that leaves it out. No distribution is created after it,
+  // and its existing dates carry on.
   uint32 end_day = 4;
-  // 5 held reward_types. A type's reward types are defined per algorithm
-  // version, in the network's code (FB-6).
+  // 5 held reward_types. A type's reward types are listed by each algorithm
+  // (D-192).
   reserved 5;
   reserved "reward_types";
 }
@@ -58,19 +60,20 @@ message AttributeField {
   bool optional = 3;
 }
 
-// RewardType is a reward type as one algorithm version defines it in a
-// network's code, within its distribution type (D-4, D-137, FB-6). Its id
-// and description are the same in every version that lists it; a later
-// version may give it other attribute fields, or other optional ones. It
-// applies on the dates whose algorithm version lists it.
-message RewardType {
+// AlgorithmRewardType is a reward type as one algorithm lists it in a
+// network's code, within its distribution type (D-4, D-192). Its id is the
+// same in every algorithm that lists it; a later algorithm may give it other
+// attribute fields, or other optional ones. It applies on the dates whose
+// algorithm lists it, and has no dates of its own.
+message AlgorithmRewardType {
   // id starts with its distribution type's id and a dot, and matches
   // [a-z0-9._]{1,64}, for example "network.node.lite". It is at most 32
   // bytes unless the network's config allows longer ones
   // (limits.allow_long_reward_type_ids).
   string id = 1;
-  // description is free text.
-  string description = 2;
+  // 2 held description. A reward type is only its id (D-195).
+  reserved 2;
+  reserved "description";
   // attribute_fields are the ordered attribute fields of its leaves.
   repeated AttributeField attribute_fields = 3 [(gogoproto.nullable) = false];
   // 4 held claim_rule. Reward types have no claim rules: a network's code
@@ -78,9 +81,35 @@ message RewardType {
   reserved 4;
   reserved "claim_rule";
   // 5 held end_day. A reward type applies on the dates whose algorithm
-  // version lists it (FB-6).
+  // lists it (D-192).
   reserved 5;
   reserved "end_day";
+}
+
+// AlgorithmDistributionType is one distribution type as an algorithm lists
+// it: the type has a distribution on the algorithm's dates, with these
+// reward types (D-192).
+message AlgorithmDistributionType {
+  // id matches [a-z0-9_]{1,32}, for example "network".
+  string id = 1;
+  // reward_types are its reward types under the algorithm: at least one.
+  repeated AlgorithmRewardType reward_types = 2 [(gogoproto.nullable) = false];
+}
+
+// Algorithm is one algorithm as a network defines it in its code (D-190,
+// D-191, D-192): a number, the date it takes effect from, and the
+// distribution types that have a distribution on its dates, each with its
+// reward types. It is never stored, and changes only in a software upgrade.
+// The algorithm for a date is the one with the latest effective date on or
+// before it; a date before the first algorithm has none.
+message Algorithm {
+  // number is at least 1. Numbers and effective dates both strictly
+  // increase.
+  uint32 number = 1;
+  // effective_day is the first Unix day the algorithm applies to.
+  uint32 effective_day = 2;
+  // distribution_types are the types that have a distribution on its dates.
+  repeated AlgorithmDistributionType distribution_types = 3 [(gogoproto.nullable) = false];
 }
 
 // DistributionTypeState is what changes about a distribution type while the
@@ -89,15 +118,16 @@ message RewardType {
 message DistributionTypeState {
   // distribution_type is the type's id.
   string distribution_type = 1;
-  // last_finalized_day is the type's last finalized date. It starts at
-  // start_day - 1 and is set to each date as it is finalized. The block
-  // step walks the type's dates from the day after it. Every date from
-  // start_day to it is FINALIZED or CLOSED, and no later date is.
+  // last_finalized_day is the type's last finalized date. It starts at the
+  // day before the type's first date and is set to each date as it is
+  // finalized. The block step walks the type's dates from the day after it.
+  // Every date from the first date to it is FINALIZED or CLOSED, and no
+  // later date is.
   uint32 last_finalized_day = 2;
   // pause is the type's current pause, unset when the type is not paused.
   DistributionTypePause pause = 3;
-  // start_day is the type's first date in code when this record was
-  // written, or rewritten after the first date moved before the type had a
+  // start_day is the type's first date, worked out from the algorithms in
+  // code, when this record was written, or rewritten after the first date moved before the type had a
   // distribution. While the chain runs it equals the first date in code. The
   // block step compares the two to find a moved first date with one read
   // per type, however many dates are finalized. Added by this plan; the
@@ -137,28 +167,4 @@ message DistributionTypePause {
   string updated_by = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // reason is the reason given for that change, if any.
   string reason = 5;
-}
-
-// AlgorithmVersion is a registered algorithm version (D-82, D-83, D-170,
-// D-173): a number and an effective date. It names no tree format: each
-// network's code sets which SDK Tree Format version a date uses.
-// Key version. Version N applies to the dates from its effective_day until
-// the next version's. It has no status. It can be updated or removed only
-// before it takes effect: while its effective_day is on or after the date of
-// the block. What the version changes, and why, is in the governance
-// proposal that registers it; who registered it and when is in its event.
-message AlgorithmVersion {
-  // version is greater than every earlier version.
-  uint32 version = 1;
-  // effective_day is the first Unix day the version applies to.
-  uint32 effective_day = 2;
-  // 3 held precision. The precision an algorithm truncates to is part of
-  // the algorithm, in the network's code, and may change by date: the
-  // module never records or checks it (D-170).
-  reserved 3;
-  reserved "precision";
-  // 4 held format_version. Which SDK Tree Format version a date uses is set
-  // in each network's code, separately from algorithm versions (D-173).
-  reserved 4;
-  reserved "format_version";
 }

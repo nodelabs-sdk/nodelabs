@@ -17,11 +17,10 @@ import (
 	storetypes "cosmossdk.io/store/types"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	"github.com/cosmos/cosmos-sdk/types/query"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -46,13 +45,13 @@ func fixedRule(amount math.Int, rtl ...types.RewardTypeLimit) limits.Rule {
 }
 
 // failWith is a keepertest.Rules.Before that makes every call fail with err.
-func failWith(err error) func(context.Context, string, uint32, types.AlgorithmVersion) error {
-	return func(context.Context, string, uint32, types.AlgorithmVersion) error { return err }
+func failWith(err error) func(context.Context, string, uint32, uint32) error {
+	return func(context.Context, string, uint32, uint32) error { return err }
 }
 
 // panicWith is a keepertest.Rules.Before that makes every call panic with v.
-func panicWith(v any) func(context.Context, string, uint32, types.AlgorithmVersion) error {
-	return func(context.Context, string, uint32, types.AlgorithmVersion) error { panic(v) }
+func panicWith(v any) func(context.Context, string, uint32, uint32) error {
+	return func(context.Context, string, uint32, uint32) error { panic(v) }
 }
 
 // allocationNow is a date's allocation as the Limits query reads it now.
@@ -157,7 +156,7 @@ func TestLimitLoweredAfterVote(t *testing.T) {
 	require.Len(t, approved, 1)
 	require.Equal(t, hex.EncodeToString(m.Root), attr(t, approved[0], types.AttributeKeyRoot))
 	require.Equal(t, units(9).String(), attr(t, approved[0], types.AttributeKeyAllocation))
-	require.Equal(t, "1", attr(t, approved[0], types.AttributeKeyAlgorithmVersion))
+	require.Equal(t, "1", attr(t, approved[0], types.AttributeKeyAlgorithm))
 	require.Equal(t, "", attr(t, approved[0], types.AttributeKeyRewardTypeLimits))
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
 }
@@ -203,7 +202,7 @@ func TestLimitLoweredAfterApproval(t *testing.T) {
 	require.Equal(t, types.BlockedAllocationExceeded, attr(t, blocked[0], types.AttributeKeyReason))
 	require.Equal(t, units(10).String(), attr(t, blocked[0], types.AttributeKeyRewardTotal))
 	require.Equal(t, units(9).String(), attr(t, blocked[0], types.AttributeKeyAllocation))
-	require.Equal(t, "1", attr(t, blocked[0], types.AttributeKeyAlgorithmVersion))
+	require.Equal(t, "1", attr(t, blocked[0], types.AttributeKeyAlgorithm))
 	_, hasReason := blocked[0].GetAttribute(types.AttributeKeyLimitReason)
 	require.False(t, hasReason, "the limits were read")
 	d := lc.dist(t, "2026-11-14")
@@ -228,7 +227,7 @@ func TestLimitLoweredAfterApproval(t *testing.T) {
 	require.Len(t, finalized, 1)
 	require.Equal(t, units(9).String(), attr(t, finalized[0], types.AttributeKeyAllocation))
 	require.Equal(t, units(9).String(), attr(t, finalized[0], types.AttributeKeyRewardTotal))
-	require.Equal(t, "1", attr(t, finalized[0], types.AttributeKeyAlgorithmVersion))
+	require.Equal(t, "1", attr(t, finalized[0], types.AttributeKeyAlgorithm))
 	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
 }
 
@@ -275,7 +274,7 @@ func TestClaimsBoundOnlyByApprovedTotal(t *testing.T) {
 	require.Equal(t, math.NewInt(10), d.Summary.RewardTotal)
 	lc.Rules.Types["network"] = []limits.Rule{fixedRule(math.ZeroInt())}
 	calls := 0
-	lc.Rules.Before = func(context.Context, string, uint32, types.AlgorithmVersion) error { calls++; panic("not asked") }
+	lc.Rules.Before = func(context.Context, string, uint32, uint32) error { calls++; panic("not asked") }
 
 	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
 	require.NoError(t, err)
@@ -300,7 +299,7 @@ func TestClaimsBoundOnlyByApprovedTotal(t *testing.T) {
 }
 
 // Rules that fail, at the vote, the tally and finalization, each way they
-// can: an error, ErrUnsupportedAlgorithmVersion plain or wrapped, and a
+// can: an error, ErrUnsupportedAlgorithm plain or wrapped, and a
 // panic. The vote fails with the error for the reason; no block fails; the
 // tally approves nothing, reports limit_unavailable with the reason and
 // detail (none for a panic) and moves its next tally by the interval;
@@ -329,11 +328,6 @@ type panickyIsError struct{}
 func (panickyIsError) Error() string { return "panicky" }
 func (panickyIsError) Is(error) bool { panic("Is") }
 
-// panickyDecimals is working rules whose Decimals panics.
-type panickyDecimals struct{ types.LimitRules }
-
-func (panickyDecimals) Decimals() uint32 { panic("Decimals") }
-
 // workingCopy is a copy of the chain's rules, without its hooks.
 func workingCopy(lc *liveChain) *keepertest.Rules {
 	return &keepertest.Rules{Rules: lc.Rules.Rules, Uncovered: lc.Rules.Uncovered}
@@ -341,7 +335,7 @@ func workingCopy(lc *liveChain) *keepertest.Rules {
 
 func TestLimitRulesFailing(t *testing.T) {
 	for name, c := range map[string]struct {
-		before func(context.Context, string, uint32, types.AlgorithmVersion) error
+		before func(context.Context, string, uint32, uint32) error
 		is     error
 		reason string
 		detail string
@@ -349,8 +343,8 @@ func TestLimitRulesFailing(t *testing.T) {
 		override func(lc *liveChain) types.LimitRules
 	}{
 		"error":                       {failWith(errors.New("rules broken")), types.ErrLimitUnavailable, types.LimitReasonError, "rules broken", nil},
-		"unsupported":                 {failWith(types.ErrUnsupportedAlgorithmVersion), types.ErrUnsupportedAlgorithmVersion, types.LimitReasonUnsupportedVersion, "1", nil},
-		"unsupported wrapped":         {failWith(fmt.Errorf("waiting for an upgrade: %w", types.ErrUnsupportedAlgorithmVersion)), types.ErrUnsupportedAlgorithmVersion, types.LimitReasonUnsupportedVersion, "1", nil},
+		"unsupported":                 {failWith(types.ErrUnsupportedAlgorithm), types.ErrUnsupportedAlgorithm, types.LimitReasonUnsupportedAlgorithm, "1", nil},
+		"unsupported wrapped":         {failWith(fmt.Errorf("waiting for an upgrade: %w", types.ErrUnsupportedAlgorithm)), types.ErrUnsupportedAlgorithm, types.LimitReasonUnsupportedAlgorithm, "1", nil},
 		"panic":                       {panicWith("secret from the rules"), types.ErrLimitUnavailable, types.LimitReasonPanic, "", nil},
 		"out-of-gas panic in a block": {panicWith(storetypes.ErrorOutOfGas{Descriptor: "rules"}), types.ErrLimitUnavailable, types.LimitReasonPanic, "", nil},
 		// Methods of a value the rules returned run under the recover too.
@@ -358,11 +352,8 @@ func TestLimitRulesFailing(t *testing.T) {
 		"error whose Unwrap panics": {failWith(panickyError{panicIn: "Unwrap"}), types.ErrLimitUnavailable, types.LimitReasonPanic, "", nil},
 		"error whose Is panics":     {failWith(panickyIsError{}), types.ErrLimitUnavailable, types.LimitReasonPanic, "", nil},
 		"a 1 MiB error":             {failWith(errors.New(strings.Repeat("x", 1<<20))), types.ErrLimitUnavailable, types.LimitReasonError, strings.Repeat("x", types.MaxLimitDetailBytes), nil},
-		"Decimals panics": {nil, types.ErrLimitUnavailable, types.LimitReasonPanic, "", func(lc *liveChain) types.LimitRules {
-			return panickyDecimals{workingCopy(lc)}
-		}},
 		// A nil entry is a version with no rules, not a crash.
-		"Versioned with a nil entry": {nil, types.ErrUnsupportedAlgorithmVersion, types.LimitReasonUnsupportedVersion, "1", func(lc *liveChain) types.LimitRules {
+		"Versioned with a nil entry": {nil, types.ErrUnsupportedAlgorithm, types.LimitReasonUnsupportedAlgorithm, "1", func(lc *liveChain) types.LimitRules {
 			return limits.Versioned{1: nil, 2: workingCopy(lc)}
 		}},
 	} {
@@ -379,7 +370,7 @@ func TestLimitRulesFailing(t *testing.T) {
 			_, err := lc.voteFor(t, lc.Ctx, lc.voters[0], "2026-11-14", "other", totalsOf(7, 3)...)
 			require.ErrorIs(t, err, c.is)
 			if c.is == types.ErrLimitUnavailable {
-				require.NotErrorIs(t, err, types.ErrUnsupportedAlgorithmVersion)
+				require.NotErrorIs(t, err, types.ErrUnsupportedAlgorithm)
 			}
 			le, ok := types.AsLimitError(err)
 			require.True(t, ok)
@@ -440,7 +431,7 @@ func TestLimitRulesWritesDropped(t *testing.T) {
 	lc.blockAtString(t, "2026-11-15T00:00:02Z")
 	lc.noVotes = true
 	calls := 0
-	lc.Rules.Before = func(ctx context.Context, _ string, _ uint32, _ types.AlgorithmVersion) error {
+	lc.Rules.Before = func(ctx context.Context, _ string, _ uint32, _ uint32) error {
 		calls++
 		return lc.Keeper.Snapshots.Set(ctx, 1, types.Snapshot{Day: 1, Height: 1})
 	}
@@ -482,7 +473,7 @@ func TestLimitRulesOutOfGasInVotePropagates(t *testing.T) {
 				_, _ = lc.voteFor(t, limited(), lc.voters[0], "2026-11-14", "other", totalsOf(6, 3)...)
 			})
 			// Rules that use up the meter themselves.
-			lc.Rules.Before = func(ctx context.Context, _ string, _ uint32, _ types.AlgorithmVersion) error {
+			lc.Rules.Before = func(ctx context.Context, _ string, _ uint32, _ uint32) error {
 				sdk.UnwrapSDKContext(ctx).GasMeter().ConsumeGas(1<<40, "rules")
 				return nil
 			}
@@ -501,7 +492,7 @@ func TestLimitRulesOutOfGasInVotePropagates(t *testing.T) {
 // this code does not support (D-151, D-173): the node keeps running and
 // restarts, genesis exports, validates and imports, the date is created,
 // opened and tallied with nothing built for it, and a vote for it fails
-// with ErrUnsupportedFormatVersion after the active-version check, while a
+// with ErrUnsupportedFormatVersion after the algorithm check, while a
 // vote stating another version fails with ErrWrongFormatVersion. (A claim
 // under a stored version it does not support fails the same way:
 // TestClaimStoredRecordFaults.)
@@ -518,15 +509,15 @@ func TestUnsupportedFormatVersion(t *testing.T) {
 	lc.run(t, at(t, "2026-11-15T07:00:02Z"), at(t, "2026-11-17T01:00:02Z"), time.Hour, nil)
 	require.Equal(t, types.StatusVoting, lc.dist(t, "2026-11-16").Status)
 
-	vote := func(version, format uint32) error {
+	vote := func(algorithm, format uint32) error {
 		v := lc.voters[0]
-		m := votetest.New(v.agent, "network", "2026-11-16", 1, version, snapshotOf(t, lc.Fixture, "2026-11-16").Height, "f",
+		m := votetest.New(v.agent, "network", "2026-11-16", 1, algorithm, snapshotOf(t, lc.Fixture, "2026-11-16").Height, "f",
 			totalsOf(7, 3)...)
 		m.Summary.TreeFormatVersion = format
 		_, err := lc.ms.Vote(lc.Ctx, votetest.Seal(m, voteChain, 3))
 		return err
 	}
-	require.ErrorIs(t, vote(2, 2), types.ErrWrongAlgorithmVersion, "the active-version check comes first")
+	require.ErrorIs(t, vote(2, 2), types.ErrUnsupportedAlgorithm, "the algorithm check comes first")
 	require.ErrorIs(t, vote(1, 1), types.ErrWrongFormatVersion)
 	// A summary in version 2 cannot even be built by this code, and the
 	// vote fails before it would be.
@@ -567,63 +558,62 @@ func (lc *liveChain) hasTallyRecord(t *testing.T, date string) bool {
 	return has
 }
 
-// SupportedAlgorithmVersions asks the rules, for each version, on each
-// type's first date under it, and reports the first failure with its reason
-// and where it was found; a type with no date under a version is skipped.
-// The Limits query fails with the error for the reason.
-func TestSupportedAlgorithmVersionsAndLimits(t *testing.T) {
+// The Algorithms query asks the rules, for each algorithm, on its effective
+// date for each type it lists, and reports the first failure with its
+// reason and where it was found; a type the algorithm leaves out is not
+// asked. The Limits query fails with the error for the reason.
+func TestAlgorithmsQueryAndLimits(t *testing.T) {
 	f := lifecycle(t)
 	ts := lifecycleTypes(t, "2026-11-14")
-	ts[1].EndDay = day(t, "2026-11-22") // staking has no date under versions 3 to 5
-	f.SetTypes(ts...)
+	network, both := ts[:1], ts
+	// Algorithms 3 to 5 leave staking out: its last date is 2026-11-24.
+	f.SetAlgorithms(
+		keepertest.Algorithm(1, day(t, "2026-11-14"), both...),
+		keepertest.Algorithm(2, day(t, "2026-11-20"), both...),
+		keepertest.Algorithm(3, day(t, "2026-11-25"), network...),
+		keepertest.Algorithm(4, day(t, "2026-11-28"), network...),
+		keepertest.Algorithm(5, day(t, "2026-12-01"), network...),
+	)
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
-	ms := newMsgServer(f)
-	for _, v := range []struct {
-		version uint32
-		from    string
-	}{{2, "2026-11-20"}, {3, "2026-11-25"}, {4, "2026-11-28"}, {5, "2026-12-01"}} {
-		_, err := ms.RegisterAlgorithmVersion(f.Ctx, &types.MsgRegisterAlgorithmVersion{Authority: f.Authority, Version: v.version,
-			EffectiveDay: v.from})
-		require.NoError(t, err)
-	}
-	f.Rules.Before = func(_ context.Context, id string, _ uint32, v types.AlgorithmVersion) error {
+	f.Rules.Before = func(_ context.Context, id string, _ uint32, v uint32) error {
 		switch {
-		case v.Version == 2 && id == "staking":
+		case v == 2 && id == "staking":
 			panic("staking broke")
-		case v.Version == 3:
-			return types.ErrUnsupportedAlgorithmVersion
-		case v.Version == 4 && id == "network":
+		case v == 3:
+			return types.ErrUnsupportedAlgorithm
+		case v == 4 && id == "network":
 			return errors.New("network broke")
-		case v.Version == 5 && id == "staking":
+		case v == 5 && id == "staking":
 			return errors.New("never asked: staking has ended")
 		}
 		return nil
 	}
 	q := queryServer(f)
-	res, err := q.SupportedAlgorithmVersions(f.Ctx, &types.QuerySupportedAlgorithmVersionsRequest{})
+	res, err := q.Algorithms(f.Ctx, &types.QueryAlgorithmsRequest{})
 	require.NoError(t, err)
 	type row struct {
-		version        uint32
+		number         uint32
 		limits         bool
 		reason, detail string
 		typ, date      string
 	}
 	var got []row
-	for _, s := range res.Versions {
-		got = append(got, row{s.AlgorithmVersion.Version, s.LimitsSupported, s.LimitsReason, s.LimitsDetail, s.LimitsDistributionType, s.LimitsDay})
+	for _, s := range res.Entries {
+		got = append(got, row{s.Algorithm.Number, s.LimitsSupported, s.LimitsReason, s.LimitsDetail, s.LimitsDistributionType, s.LimitsDay})
 	}
 	require.Equal(t, []row{
 		{1, true, "", "", "", ""},
 		{2, false, types.LimitReasonPanic, "", "staking", "2026-11-20"},
-		{3, false, types.LimitReasonUnsupportedVersion, "3", "network", "2026-11-25"},
+		{3, false, types.LimitReasonUnsupportedAlgorithm, "3", "network", "2026-11-25"},
 		{4, false, types.LimitReasonError, "network broke", "network", "2026-11-28"},
 		{5, true, "", "", "", ""},
 	}, got)
-
-	page, err := q.SupportedAlgorithmVersions(f.Ctx, &types.QuerySupportedAlgorithmVersionsRequest{Pagination: &query.PageRequest{Limit: 2}})
+	one, err := q.Algorithm(f.Ctx, &types.QueryAlgorithmRequest{Number: 4})
 	require.NoError(t, err)
-	require.Len(t, page.Versions, 2)
-	require.NotEmpty(t, page.Pagination.NextKey)
+	require.Equal(t, res.Entries[3], one.Entry)
+	active, err := q.ActiveAlgorithm(f.Ctx, &types.QueryActiveAlgorithmRequest{Day: "2026-11-27"})
+	require.NoError(t, err)
+	require.Equal(t, res.Entries[2], active.Entry)
 
 	limitsErr := func(typ, date string) error {
 		_, err := q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: typ, Day: date})
@@ -631,25 +621,54 @@ func TestSupportedAlgorithmVersionsAndLimits(t *testing.T) {
 	}
 	require.NoError(t, limitsErr("network", "2026-11-20"))
 	require.ErrorIs(t, limitsErr("staking", "2026-11-21"), types.ErrLimitUnavailable)
-	require.ErrorIs(t, limitsErr("network", "2026-11-26"), types.ErrUnsupportedAlgorithmVersion)
+	require.ErrorIs(t, limitsErr("network", "2026-11-26"), types.ErrUnsupportedAlgorithm)
 	require.ErrorIs(t, limitsErr("network", "2026-11-29"), types.ErrLimitUnavailable)
 	require.ErrorContains(t, limitsErr("network", "2026-11-29"), "network broke")
-	require.ErrorIs(t, limitsErr("staking", "2026-11-26"), types.ErrDistributionNotFound, "after staking's last date")
+	require.ErrorIs(t, limitsErr("staking", "2026-11-24"), types.ErrLimitUnavailable, "staking's last date, under algorithm 2")
+	require.ErrorIs(t, limitsErr("staking", "2026-11-25"), types.ErrDistributionNotFound, "after staking's last date")
+}
+
+// Base decimals above limits.MaxBaseDecimals give a limit failure on a
+// limits read, not a hang: the rules refuse them before raising 10 to their
+// power. 19 comes first, so that with the bound removed the test fails at
+// once on the error text rather than computing 10^4,000,000,000; the
+// timeout is a second guard.
+func TestLimitRulesBaseDecimalsBound(t *testing.T) {
+	f := lifecycle(t)
+	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
+	q := queryServer(f)
+	_, err := q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-14"})
+	require.NoError(t, err)
+	for _, d := range []uint32{19, 4_000_000_000} {
+		f.Rules.BaseDecimals = d
+		done := make(chan error, 1)
+		go func() {
+			_, err := q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-14"})
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			require.ErrorIs(t, err, types.ErrLimitUnavailable, "base decimals %d", d)
+			require.ErrorContains(t, err, fmt.Sprintf("base_decimals %d is more than 18", d))
+		case <-time.After(30 * time.Second):
+			t.Fatalf("the limits read with base decimals %d did not return", d)
+		}
+	}
 }
 
 // The start-up check reads each type's limits on its first date not yet
 // finalized (here, with nothing finalized, its first date): it passes
-// when the rules answer ErrUnsupportedAlgorithmVersion, plain or wrapped,
-// and logs any other failure, a panic included, at a restart. Genesis import asks
-// the rules only for the types' first dates, never for the distributions it
-// imports.
+// when the rules answer ErrUnsupportedAlgorithm, plain or wrapped, and logs
+// any other failure, a panic included, at a restart. Genesis import asks
+// the rules only for the types' first dates, never for the distributions
+// it imports.
 func TestStartupLimitCoverage(t *testing.T) {
 	for name, c := range map[string]struct {
-		before func(context.Context, string, uint32, types.AlgorithmVersion) error
+		before func(context.Context, string, uint32, uint32) error
 		ok     bool
 	}{
-		"unsupported":         {failWith(types.ErrUnsupportedAlgorithmVersion), true},
-		"unsupported wrapped": {failWith(fmt.Errorf("later: %w", types.ErrUnsupportedAlgorithmVersion)), true},
+		"unsupported":         {failWith(types.ErrUnsupportedAlgorithm), true},
+		"unsupported wrapped": {failWith(fmt.Errorf("later: %w", types.ErrUnsupportedAlgorithm)), true},
 		"error":               {failWith(errors.New("rules broken")), false},
 		"panic":               {panicWith("rules broken"), false},
 	} {
@@ -676,19 +695,14 @@ func TestStartupLimitCoverage(t *testing.T) {
 	gs, err := lc.Keeper.ExportGenesis(lc.Ctx)
 	require.NoError(t, err)
 	require.Greater(t, len(gs.Distributions), 10)
-	f := keepertest.NewFixture(t)
-	f.Rules.BaseDecimals = lc.Rules.BaseDecimals
-	f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
-	f.Rules.Types = lc.Rules.Types
 	var asked []string
-	f.Rules.Before = func(_ context.Context, id string, d uint32, _ types.AlgorithmVersion) error {
-		asked = append(asked, id+"/"+types.DateFromDay(d))
-		return nil
-	}
-	f.SetTypes(lc.Types...)
-	f.Ctx = f.Ctx.WithChainID(voteChain)
-	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
-	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
+	_, err = lc.ImportFresh(t, gs, lc.Bank.ModuleBalance(), func(f *keepertest.Fixture) {
+		f.Rules.Before = func(_ context.Context, id string, d uint32, _ uint32) error {
+			asked = append(asked, id+"/"+types.DateFromDay(d))
+			return nil
+		}
+	})
+	require.NoError(t, err)
 	// Each type's allocation and reward-type limits, on its first date not
 	// yet finalized only: network finalized 2026-11-14, staking nothing.
 	require.Equal(t, []string{"network/2026-11-15", "network/2026-11-15", "staking/2026-11-14", "staking/2026-11-14"}, asked)
@@ -706,28 +720,6 @@ func TestExportHasNoLimits(t *testing.T) {
 	require.NotContains(t, strings.ToLower(string(bz)), "allocation")
 	require.NotContains(t, strings.ToLower(string(bz)), "reward_type_limits")
 	require.NotContains(t, strings.ToLower(string(bz)), "rewardtypelimits")
-}
-
-// A type added in code whose first date no algorithm version covers yet
-// passes the limit-coverage check: the network is waiting for a version,
-// as votes on the date report.
-func TestStartupLimitCoverageWithNoVersion(t *testing.T) {
-	f := keepertest.NewFixture(t)
-	tscRules(f)
-	gs := types.DefaultGenesis()
-	gs.Params = validParams()
-	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []types.AlgorithmVersion{{Version: 1, EffectiveDay: day(t, "2026-12-31")}}
-	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
-	block(t, f, 1, at(t, "2026-11-14T10:00:00Z"))
-	asked := 0
-	f.Rules.Before = func(context.Context, string, uint32, types.AlgorithmVersion) error { asked++; return nil }
-	f.SetTypes(lifecycleTypes(t, "2026-11-15")...)
-	block(t, f, 2, at(t, "2026-11-14T10:00:05Z"))
-	require.Zero(t, asked)
-	_, err := queryServer(f).Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-15"})
-	require.ErrorIs(t, err, types.ErrLimitUnavailable)
-	require.ErrorContains(t, err, "no algorithm version covers 2026-11-15")
 }
 
 // restartLiveAt runs the first block of a node restarted, with the chain's
@@ -796,7 +788,7 @@ func TestStartupLimitCoverageSkipsEndedType(t *testing.T) {
 		lc.noVotes = true
 		return lc
 	}
-	historyDropped := func(_ context.Context, id string, _ uint32, _ types.AlgorithmVersion) error {
+	historyDropped := func(_ context.Context, id string, _ uint32, _ uint32) error {
 		if id == "network" {
 			return errors.New("network's history dropped")
 		}
@@ -824,48 +816,11 @@ func TestStartupLimitCoverageSkipsEndedType(t *testing.T) {
 	require.Equal(t, "2026-11-14", logs[0].Day)
 }
 
-// Limit rules whose Decimals panics refuse genesis import with an error, are
-// logged at a restart, and make the queries answer with an error: none of
-// them crashes.
-func TestLimitRulesDecimalsPanicAtStartupAndQueries(t *testing.T) {
-	lc := approvedLimitChain(t)
-	gs, err := lc.Keeper.ExportGenesis(lc.Ctx)
-	require.NoError(t, err)
-
-	lc.Rules.Override = panickyDecimals{workingCopy(lc)}
-	q := queryServer(lc.Fixture)
-	_, err = q.Limits(lc.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-20"})
-	require.ErrorIs(t, err, types.ErrLimitUnavailable)
-	le, ok := types.AsLimitError(err)
-	require.True(t, ok)
-	require.Equal(t, types.LimitReasonPanic, le.Reason)
-	res, err := q.SupportedAlgorithmVersions(lc.Ctx, &types.QuerySupportedAlgorithmVersionsRequest{})
-	require.NoError(t, err)
-	require.False(t, res.Versions[0].LimitsSupported)
-	require.Equal(t, types.LimitReasonPanic, res.Versions[0].LimitsReason)
-
-	lc.Logs.Reset()
-	require.NoError(t, lc.restartLiveAt(t, "2026-11-18T00:00:04Z"))
-	logs := ruleLogs(t, lc.Fixture)
-	require.NotEmpty(t, logs)
-	require.Equal(t, "decimals", logs[0].Reason)
-	require.Contains(t, logs[0].Detail, "the limit rules panicked when asked for their decimals")
-
-	f := keepertest.NewFixture(t)
-	f.Rules.Override = panickyDecimals{workingCopy(lc)}
-	f.SetTypes(lc.Types...)
-	f.Ctx = f.Ctx.WithChainID(voteChain)
-	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
-	err = f.Keeper.InitGenesis(f.Ctx, gs)
-	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
-	require.ErrorContains(t, err, "the limit rules panicked when asked for their decimals")
-}
-
 // hugeIDRules is working rules whose reward-type limit names a 1 MiB
 // reward type id.
 type hugeIDRules struct{ *keepertest.Rules }
 
-func (r hugeIDRules) RewardTypeLimits(context.Context, string, uint32, types.AlgorithmVersion) ([]types.RewardTypeLimit, error) {
+func (r hugeIDRules) RewardTypeLimits(context.Context, string, uint32, uint32) ([]types.RewardTypeLimit, error) {
 	return []types.RewardTypeLimit{{ID: "group", Share: math.LegacyOneDec(), RewardTypes: []string{strings.Repeat("y", 1<<20)}}}, nil
 }
 
@@ -931,12 +886,10 @@ func ruleLogs(t *testing.T, f *keepertest.Fixture) []ruleLog {
 
 // badRuleCase is limit rules that fail on the first date not yet finalized,
 // as genesis import refuses them and a restart logs them. set installs them
-// on the chain; types are the types whose limits fail; decimals says the
-// decimals check fails too.
+// on the chain; types are the types whose limits fail.
 type badRuleCase struct {
-	set      func(lc *liveChain)
-	types    []string
-	decimals bool
+	set   func(lc *liveChain)
+	types []string
 	// genesisErr is the error genesis import gives, with want in it.
 	genesisErr error
 	want       string
@@ -945,7 +898,7 @@ type badRuleCase struct {
 func badRuleCases(t *testing.T) map[string]badRuleCase {
 	onlyNetwork := func(err error, panics bool) func(lc *liveChain) {
 		return func(lc *liveChain) {
-			lc.Rules.Before = func(_ context.Context, id string, _ uint32, _ types.AlgorithmVersion) error {
+			lc.Rules.Before = func(_ context.Context, id string, _ uint32, _ uint32) error {
 				if id != "network" {
 					return nil
 				}
@@ -957,21 +910,14 @@ func badRuleCases(t *testing.T) map[string]badRuleCase {
 		}
 	}
 	return map[string]badRuleCase{
-		"error": {onlyNetwork(errors.New("rules broken"), false), []string{"network"}, false,
-			types.ErrInvalidTypeConfig, `the limit rules do not cover distribution type "network"`},
-		"panic": {onlyNetwork(nil, true), []string{"network"}, false,
-			types.ErrInvalidTypeConfig, `the limit rules do not cover distribution type "network"`},
-		"other decimals": {func(lc *liveChain) {
-			c := workingCopy(lc)
-			c.BaseDecimals = 6
-			lc.Rules.Override = c
-		}, []string{"network", "staking"}, true, types.ErrInvalidLimitRule, mismatch(6, 18)},
-		"Decimals panics": {func(lc *liveChain) { lc.Rules.Override = panickyDecimals{workingCopy(lc)} },
-			[]string{"network", "staking"}, true, types.ErrInvalidLimitRule, "the limit rules panicked when asked for their decimals"},
+		"error": {onlyNetwork(errors.New("rules broken"), false), []string{"network"},
+			types.ErrInvalidLimitRule, `the limit rules do not cover distribution type "network"`},
+		"panic": {onlyNetwork(nil, true), []string{"network"},
+			types.ErrInvalidLimitRule, `the limit rules do not cover distribution type "network"`},
 		"another type's reward type": {func(lc *liveChain) {
 			lc.Rules.Types["network"] = []limits.Rule{fixedRule(units(10),
 				types.RewardTypeLimit{ID: "g", Share: math.LegacyOneDec(), RewardTypes: []string{"staking.standard"}})}
-		}, []string{"network"}, false, types.ErrInvalidTypeConfig, `names "staking.standard", which is not a reward type of "network"`},
+		}, []string{"network"}, types.ErrInvalidLimitRule, `names "staking.standard", which is not a reward type of "network"`},
 	}
 }
 
@@ -1022,25 +968,14 @@ func TestLimitRulesLoggedAtRestart(t *testing.T) {
 
 			logs := ruleLogs(t, lc.Fixture)
 			var typesLogged []string
-			decimalsLogged := 0
 			for _, l := range logs {
-				if l.DistributionType == "" {
-					decimalsLogged++
-					require.Equal(t, "decimals", l.Reason)
-					require.NotEmpty(t, l.Detail)
-					continue
-				}
+				require.NotEmpty(t, l.DistributionType, "every log names a type")
 				typesLogged = append(typesLogged, l.DistributionType)
 				require.Equal(t, "2026-11-14", l.Day)
 				require.Contains(t, []string{types.LimitReasonError, types.LimitReasonPanic}, l.Reason)
 				require.Contains(t, l.Message, "votes fail")
 			}
 			require.ElementsMatch(t, c.types, typesLogged, "each failing type once")
-			if c.decimals {
-				require.Equal(t, 1, decimalsLogged)
-			} else {
-				require.Zero(t, decimalsLogged)
-			}
 
 			// The restarted node goes on: later blocks log nothing more.
 			lc.Logs.Reset()
@@ -1075,15 +1010,7 @@ func TestLimitRulesRefusedAtGenesis(t *testing.T) {
 			gs, err := lc.Keeper.ExportGenesis(lc.Ctx)
 			require.NoError(t, err)
 			c.set(lc)
-			f := keepertest.NewFixture(t)
-			f.Rules.BaseDecimals = lc.Rules.BaseDecimals
-			f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
-			f.Rules.Types = lc.Rules.Types
-			f.Rules.Before, f.Rules.Override = lc.Rules.Before, lc.Rules.Override
-			f.SetTypes(lc.Types...)
-			f.Ctx = f.Ctx.WithChainID(voteChain)
-			f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
-			err = f.Keeper.InitGenesis(f.Ctx, gs)
+			f, err := lc.ImportFresh(t, gs, lc.Bank.ModuleBalance())
 			require.ErrorIs(t, err, c.genesisErr)
 			require.ErrorContains(t, err, c.want)
 			require.Empty(t, ruleLogs(t, f), "refused, not logged")

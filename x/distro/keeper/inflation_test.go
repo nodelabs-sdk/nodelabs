@@ -12,7 +12,7 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -218,7 +218,7 @@ func TestScenarioLicenseInflationAttack(t *testing.T) {
 	ic.run(t, "2026-11-30T10:00:02Z", "2026-12-03T02:00:00Z")
 	require.Equal(t, types.StatusFinalized, ic.dist(t, "2026-11-26").Status)
 	_, err := ic.claim(t, "2026-12-03T03:00:00Z", tr.claim(honest, 1))
-	require.ErrorIs(t, err, types.ErrRewardsIneligible)
+	require.ErrorIs(t, err, types.ErrClaimIneligible)
 	_, err = ic.claim(t, "2026-12-03T03:01:00Z", tr.claim(honest, 0))
 	require.NoError(t, err)
 	d := ic.dist(t, "2026-11-26")

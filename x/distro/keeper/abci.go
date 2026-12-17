@@ -36,9 +36,9 @@ import (
 //     dates, up to performance.max_prune_per_block in all (prune).
 //
 // On a block with no work due it writes nothing: no record of the block is
-// kept. It still reads: each type's state record, yesterday's snapshot, each
-// type's date for yesterday or its last date, the parameters and, in the
-// walk, each type's dates from the day after its last_finalized_day to its
+// kept. It still reads: each type's state record, once (addTypeStates),
+// yesterday's snapshot, each type's date for yesterday or its last date
+// and, in the walk, each type's dates from the day after its last_finalized_day to its
 // first STALE date or its newest date (walkTypes). When a type's first
 // unfinalized date is APPROVED, past its challenge period, not paused and
 // not held by a challenge, and waits only on finalization.min_interval, the
@@ -60,7 +60,7 @@ import (
 // and tries again after approval.tally_interval, and finalization waits and
 // checks again in later blocks. Only genesis import refuses rules that fail
 // on a type's first date not yet finalized for a reason other than an
-// unsupported version; at a restart the start-up checks log such a failure
+// unsupported algorithm; at a restart the start-up checks log such a failure
 // and go on (checkLimitRules).
 func (k Keeper) BeginBlock(ctx context.Context) error {
 	if !k.startup.checked {
@@ -72,7 +72,8 @@ func (k Keeper) BeginBlock(ctx context.Context) error {
 	// Not behind the flag: the flag is set by the first execution of a block
 	// in this process, and that execution's writes may be discarded
 	// (optimistic execution), so the kept one must write the records itself.
-	if err := k.addTypeStates(ctx); err != nil {
+	states, err := k.addTypeStates(ctx)
+	if err != nil {
 		return err
 	}
 	if err := k.recordDueSnapshots(ctx); err != nil {
@@ -81,8 +82,7 @@ func (k Keeper) BeginBlock(ctx context.Context) error {
 	if err := k.createDueDistributions(ctx); err != nil {
 		return err
 	}
-	states, err := k.walkTypes(ctx)
-	if err != nil {
+	if err := k.walkTypes(ctx, states); err != nil {
 		return err
 	}
 	return k.prune(ctx, states)
@@ -104,38 +104,20 @@ func (k Keeper) createDistribution(ctx context.Context, typeID string, day uint3
 	if err := k.Distributions.Set(ctx, collections.Join(typeID, day), d); err != nil {
 		return err
 	}
-	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionCreated,
-		sdk.NewAttribute(types.AttributeKeyDistributionType, d.DistributionType),
-		sdk.NewAttribute(types.AttributeKeyDay, types.DateFromDay(d.Day)),
-		sdk.NewAttribute(types.AttributeKeyRound, strconv.FormatUint(uint64(d.Round), 10)),
-		sdk.NewAttribute(types.AttributeKeyStatus, d.Status.String())))
+	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionCreated, append(distributionAttrs(d),
+		sdk.NewAttribute(types.AttributeKeyStatus, d.Status.String()))...))
 	return nil
 }
 
-// checkRuleDecimals requires the app's limit rules and the decimals they are
-// written in: an amount in base units of other decimals than the stored
-// base_decimals is a different number of tokens, and truncation to a
-// precision cannot tell when the figure happens to be round. Genesis import
-// and the start-up checks run it (checkLimitRules), under guardRules, so a
-// Decimals that panics gives an error rather than crashing the node: genesis
-// import refuses on it, and a restart logs it. readLimits makes the same
-// check (askLimitRules) and treats a mismatch as an answer it cannot use.
-func (k Keeper) checkRuleDecimals(ctx context.Context, baseDecimals uint32) error {
-	var err error
-	if guardRules(sdk.UnwrapSDKContext(ctx), func() { err = k.checkRuleDecimalsUnguarded(baseDecimals) }) {
-		return types.ErrInvalidLimitRule.Wrap("the limit rules panicked when asked for their decimals")
-	}
-	return err
-}
-
-// checkRuleDecimalsUnguarded is checkRuleDecimals for a caller already
-// under guardRules. It builds its error from numbers only.
-func (k Keeper) checkRuleDecimalsUnguarded(baseDecimals uint32) error {
+// checkRulesGiven requires the app to have given the keeper limit rules.
+// NewKeeper refuses none when the code defines algorithms. With none
+// defined, nothing asks for limits, but the Totals query with supply.check
+// on still reads the schedule through yesterday (readSchedule); this makes
+// that a limit failure naming the missing rules rather than a recovered
+// panic.
+func (k Keeper) checkRulesGiven() error {
 	if k.limitRules == nil {
 		return types.ErrInvalidLimitRule.Wrap("the app supplied no limit rules")
-	}
-	if d := k.limitRules.Decimals(); d != baseDecimals {
-		return types.ErrInvalidLimitRule.Wrapf("the limit rules are written for %d base decimals but the module's base_decimals is %d; they must be equal", d, baseDecimals)
 	}
 	return nil
 }
@@ -169,8 +151,9 @@ func (k Keeper) checkRuleDecimalsUnguarded(baseDecimals uint32) error {
 // stale one. The only finalized date it reads is the type's last, as the
 // date before an APPROVED date otherwise due (finalizeIfDue).
 //
-// The parameters are read once for the block, and every tally in it shares
-// one read of each voter's weights (P-19).
+// The parameters are read once for the block, when a date is first due to
+// finalize, tally or open, and every tally in it shares one read of each
+// voter's weights (P-19), built at the block's first tally (blockInputs).
 //
 // A round record that is missing, or that does not match the key it is
 // stored under, is reported with EventRecordMismatch and its date is not
@@ -179,27 +162,50 @@ func (k Keeper) checkRuleDecimalsUnguarded(baseDecimals uint32) error {
 // A distribution record that does not match the key it is read from ends
 // the type's walk in the block at that date (typeDates.at).
 //
-// It returns the type states as the walk leaves them, last_finalized_day
-// moved, for pruning.
-func (k Keeper) walkTypes(ctx context.Context) ([]types.DistributionTypeState, error) {
-	states, err := values(ctx, k.DistributionTypeStates)
-	if err != nil {
-		return nil, err
-	}
-	params, err := k.GetParams(ctx)
-	if err != nil {
-		return nil, err
-	}
-	weights := newBlockWeights(k, params)
+// states are every stored type state record in key order, as addTypeStates
+// returns them; the walk leaves them with last_finalized_day moved, for
+// pruning.
+func (k Keeper) walkTypes(ctx context.Context, states []types.DistributionTypeState) error {
+	in := &blockInputs{k: k}
 	for i := range states {
-		if err := k.walkType(ctx, &states[i], params, weights); err != nil {
-			return nil, err
+		if err := k.walkType(ctx, &states[i], in); err != nil {
+			return err
 		}
 	}
-	return states, nil
+	return nil
 }
 
-func (k Keeper) walkType(ctx context.Context, s *types.DistributionTypeState, p types.Params, weights *blockWeights) error {
+// blockInputs is what the walk reads or builds once for the block, on first
+// use: the parameters, read when a date is first otherwise due to finalize,
+// tally or open, and the tallies' shared weights, built at the block's first
+// tally. No step of the block before or during the walk writes the
+// parameters (only genesis and the owner's and authority's messages do), so
+// a read on first use gives what a read at the start of the walk would.
+type blockInputs struct {
+	k       Keeper
+	params  *types.Params
+	weights *blockWeights
+}
+
+func (in *blockInputs) Params(ctx context.Context) (types.Params, error) {
+	if in.params == nil {
+		p, err := in.k.GetParams(ctx)
+		if err != nil {
+			return types.Params{}, err
+		}
+		in.params = &p
+	}
+	return *in.params, nil
+}
+
+func (in *blockInputs) Weights() *blockWeights {
+	if in.weights == nil {
+		in.weights = newBlockWeights(in.k)
+	}
+	return in.weights
+}
+
+func (k Keeper) walkType(ctx context.Context, s *types.DistributionTypeState, in *blockInputs) error {
 	// The type's first date comes from code: the start-up checks pin a type
 	// with distributions to its coded first date (CheckTypesAgainstState),
 	// and every type with a state record is in code. The stored start_day
@@ -209,16 +215,16 @@ func (k Keeper) walkType(ctx context.Context, s *types.DistributionTypeState, p 
 		return types.ErrInvalidTypeConfig.Wrapf("distribution type %q has a state record but is not defined in code", s.DistributionType)
 	}
 	dates := &typeDates{k: k, typ: s.DistributionType, first: s.LastFinalizedDay + 1}
-	finalized, err := k.finalizePass(ctx, s, p, dates, startDay)
+	finalized, err := k.finalizePass(ctx, s, in, dates, startDay)
 	if err != nil {
 		return err
 	}
 	// The approve and open walks start after the dates just finalized, as
 	// they would from the moved last_finalized_day.
-	if err := k.approvePass(ctx, *s, p, weights, dates, finalized); err != nil {
+	if err := k.approvePass(ctx, *s, in, dates, finalized); err != nil {
 		return err
 	}
-	return k.openPass(ctx, p, dates, finalized)
+	return k.openPass(ctx, in, dates, finalized)
 }
 
 // typeDates reads a type's dates for the walks: the i-th is the date first
@@ -298,7 +304,7 @@ func distributionKeyString(key collections.Pair[string, uint32]) string {
 // since the first was finalized at this block's time; with 0 the limit
 // bounds a backlog's catch-up. startDay is the type's first date in code,
 // which has no date before it.
-func (k Keeper) finalizePass(ctx context.Context, s *types.DistributionTypeState, p types.Params, dates *typeDates, startDay uint32) (int, error) {
+func (k Keeper) finalizePass(ctx context.Context, s *types.DistributionTypeState, in *blockInputs, dates *typeDates, startDay uint32) (int, error) {
 	n := 0
 	for n < int(k.config.Performance.MaxFinalizationsPerBlock) {
 		d, err := dates.at(ctx, n)
@@ -321,7 +327,7 @@ func (k Keeper) finalizePass(ctx context.Context, s *types.DistributionTypeState
 			}
 			return k.previousFinalized(ctx, *d)
 		}
-		done, err := k.finalizeIfDue(ctx, *s, p, d, prev)
+		done, err := k.finalizeIfDue(ctx, *s, in, d, prev)
 		if err != nil {
 			return n, err
 		}
@@ -392,7 +398,10 @@ var errHeldBack = errors.New("held back")
 //     finalized date, read from the store; the type's first date in code
 //     has none;
 //  5. the checks at finalization (finalizationFaults): its round record is
-//     usable, its subtree roots join to the round's approved root, and its
+//     usable, its subtree roots join to the round's approved root, its
+//     summary names the algorithm the network's code defines and gives for
+//     the date (D-194; else algorithm_mismatch, a defensive check, since a
+//     node does not start with such a date), and its
 //     total and each reward-type group are within the limits read from the
 //     network's code now (readLimits, D-148). A date that fails one, or
 //     whose limits cannot be read (D-150), is not finalized and holds back
@@ -414,7 +423,11 @@ var errHeldBack = errors.New("held back")
 //
 // The date before it is read after check 3, and its round record only
 // after check 4, so a date waiting only on the spacing costs the one read of
-// the date before it.
+// the date before it. A date already flagged finalization_blocked that
+// still fails check 5 stops there: checks 6 and 7 could only add reasons,
+// and nothing is written or emitted for a flagged date, so it costs its
+// round record and its own limits each block. A flagged date that passes
+// check 5 goes on to checks 6 and 7 as any other.
 //
 // Finalizing sets FINALIZED with finalized_height and finalized_time, clears
 // finalization_blocked, and emits EventDistributionFinalized; a date with
@@ -425,7 +438,7 @@ var errHeldBack = errors.New("held back")
 // A STALE or WAITING date never reaches here: it is not APPROVED, so the
 // walk stops at it, and an uphold or a reset clears finalization_blocked
 // as the date leaves APPROVED.
-func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState, p types.Params, d *types.Distribution,
+func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState, in *blockInputs, d *types.Distribution,
 	prev func() (*types.Distribution, error),
 ) (bool, error) {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
@@ -443,8 +456,14 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 	if err != nil {
 		return false, err
 	}
-	if pd != nil && now.Before(pd.FinalizedTime.Add(p.Finalization.MinInterval)) {
-		return false, nil
+	if pd != nil {
+		p, err := in.Params(ctx)
+		if err != nil {
+			return false, err
+		}
+		if now.Before(pd.FinalizedTime.Add(p.Finalization.MinInterval)) {
+			return false, nil
+		}
 	}
 	round, roundFault, err := k.roundRecord(ctx, *d)
 	if err != nil {
@@ -455,7 +474,13 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 	if limErr != nil && !isLimitErr {
 		return false, limErr
 	}
-	reasons := finalizationFaults(*d, round, roundFault, lim, limFault)
+	algorithmOK := k.defs.CheckAlgorithmFor(d.Summary.Algorithm, d.Day) == nil
+	reasons := finalizationFaults(*d, round, roundFault, algorithmOK, lim, limFault)
+	if d.FinalizationBlocked && len(reasons) > 0 {
+		// Already flagged and still failing: nothing is written or emitted
+		// for it, so checks 6 and 7 would change nothing.
+		return false, nil
+	}
 	sched, err := k.scheduleFaults(ctx, *d, lim, limFault)
 	if err != nil {
 		return false, err
@@ -525,8 +550,10 @@ func (k Keeper) finalizedTotalAfter(ctx context.Context, d types.Distribution) (
 // finalizationFaults returns the checks at finalization an APPROVED date
 // fails, in the order the event lists them: its round record cannot be used
 // (roundFault, from roundRecord), its subtree roots do not join to the
-// round's approved root, its total or a reward-type group's is over the
-// limits read now (lim), or those limits cannot be read (limFault, D-150).
+// round's approved root, its summary names an algorithm other than the one
+// the network's code defines and gives for the date (algorithmOK false,
+// D-194), its total or a reward-type group's is over the limits read now
+// (lim), or those limits cannot be read (limFault, D-150).
 // Approval and voting never write the first two; the checks are there so a
 // faulty record is never paid. The limits are code a software upgrade can
 // change, so the last two can hold a date that was within its limits when
@@ -547,12 +574,17 @@ func (k Keeper) finalizedTotalAfter(ctx context.Context, d types.Distribution) (
 // EventFinalizationBlocked is emitted once, in the first block in which the
 // date is due and fails, with that block's reasons; finalization_blocked
 // then keeps it silent, and it is not emitted again if the reasons change.
-func finalizationFaults(d types.Distribution, round types.DistributionRound, roundFault string, lim types.Limits, limFault *types.LimitError) []string {
+func finalizationFaults(d types.Distribution, round types.DistributionRound, roundFault string, algorithmOK bool,
+	lim types.Limits, limFault *types.LimitError,
+) []string {
 	var reasons []string
 	if roundFault != "" {
 		reasons = append(reasons, types.BlockedRoundRecord)
 	} else if !types.JoinsTo(d.SummaryRoot, d.RewardsRoot, round.ApprovedRoot) {
 		reasons = append(reasons, types.BlockedApprovedRootMismatch)
+	}
+	if !algorithmOK {
+		reasons = append(reasons, types.BlockedAlgorithmMismatch)
 	}
 	switch {
 	case limFault != nil:
@@ -626,7 +658,7 @@ func (k Keeper) scheduleFaults(ctx context.Context, d types.Distribution, lim ty
 			}
 			other = o
 		}
-		if approvedOrLater(other.Status) && !other.Summary.RewardTotal.IsNil() {
+		if other.Status.ApprovedOrLater() && !other.Summary.RewardTotal.IsNil() {
 			c.approved.Add(c.approved, other.Summary.RewardTotal.BigInt())
 		}
 		if !allocationsKnown {
@@ -742,7 +774,7 @@ func (k Keeper) finalize(ctx context.Context, d *types.Distribution, lim types.L
 // approval.min_interval 0 the next date is tallied in the next block. It
 // reads no date after the first that is not APPROVED, except the next date
 // after an approval.
-func (k Keeper) approvePass(ctx context.Context, s types.DistributionTypeState, p types.Params, weights *blockWeights, dates *typeDates, from int) error {
+func (k Keeper) approvePass(ctx context.Context, s types.DistributionTypeState, in *blockInputs, dates *typeDates, from int) error {
 	now := sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
 	for i := from; ; i++ {
 		d, err := dates.at(ctx, i)
@@ -761,11 +793,15 @@ func (k Keeper) approvePass(ctx context.Context, s types.DistributionTypeState, 
 				return err
 			}
 		}
+		p, err := in.Params(ctx)
+		if err != nil {
+			return err
+		}
 		passed, err := k.tallyMinimumsPassed(ctx, p, d, prev)
 		if err != nil || !passed {
 			return err
 		}
-		approved, err := k.tallyDistribution(ctx, weights, d)
+		approved, err := k.tallyDistribution(ctx, p, in.Weights(), d)
 		if err != nil || !approved {
 			return err
 		}
@@ -904,7 +940,7 @@ func (k Keeper) previousApprovedTime(ctx context.Context, d types.Distribution, 
 	default:
 		return time.Time{}, false, true, nil
 	}
-	if !approvedOrLater(pd.Status) {
+	if !pd.Status.ApprovedOrLater() {
 		return time.Time{}, false, true, nil
 	}
 	r, usable, err := k.currentRound(ctx, pd)
@@ -919,7 +955,7 @@ func (k Keeper) previousApprovedTime(ctx context.Context, d types.Distribution, 
 // and APPROVED dates for the WAITING ones after them, such as the date
 // created in this block, so it reads to the first STALE date or the type's
 // newest date.
-func (k Keeper) openPass(ctx context.Context, p types.Params, dates *typeDates, from int) error {
+func (k Keeper) openPass(ctx context.Context, in *blockInputs, dates *typeDates, from int) error {
 	for i := from; ; i++ {
 		d, err := dates.at(ctx, i)
 		if err != nil || d == nil {
@@ -936,6 +972,10 @@ func (k Keeper) openPass(ctx context.Context, p types.Params, dates *typeDates, 
 			if prev, err = dates.at(ctx, i-1); err != nil {
 				return err
 			}
+		}
+		p, err := in.Params(ctx)
+		if err != nil {
+			return err
 		}
 		if err := k.openDistribution(ctx, d, p, prev); err != nil {
 			return err
@@ -975,18 +1015,9 @@ func (k Keeper) openDistribution(ctx context.Context, d *types.Distribution, p t
 	if err := k.DistributionRounds.Set(ctx, collections.Join3(d.DistributionType, d.Day, d.Round), round); err != nil {
 		return err
 	}
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionOpened,
-		sdk.NewAttribute(types.AttributeKeyDistributionType, d.DistributionType),
-		sdk.NewAttribute(types.AttributeKeyDay, types.DateFromDay(d.Day)),
-		sdk.NewAttribute(types.AttributeKeyRound, strconv.FormatUint(uint64(d.Round), 10)),
-		sdk.NewAttribute(types.AttributeKeyNextTallyTime, formatTime(d.NextTallyTime))))
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionOpened, append(distributionAttrs(*d),
+		sdk.NewAttribute(types.AttributeKeyNextTallyTime, formatTime(d.NextTallyTime)))...))
 	return nil
-}
-
-// approvedOrLater reports whether a date is approved, finalized or closed:
-// the statuses whose round record carries an approved_time.
-func approvedOrLater(s types.DistributionStatus) bool {
-	return s == types.StatusApproved || s == types.StatusFinalized || s == types.StatusClosed
 }
 
 // formatTime is the event form of a time: RFC 3339 in UTC.

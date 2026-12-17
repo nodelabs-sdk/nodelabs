@@ -28,36 +28,36 @@ type leafSpec struct {
 }
 
 // rewardTree is a real rewards subtree of a network date, for chainID
-// voteChain: its leaves, root and every leaf's aunts, and the algorithm
-// version its votes state.
+// voteChain: its leaves, root and every leaf's aunts, and the
+// algorithm its votes state.
 type rewardTree struct {
 	typ, date string
-	// version is the algorithm version whose fields encode the leaves'
-	// attributes, the version the vote states.
-	version uint32
-	specs   []leafSpec
-	leaves  []merkle.RewardLeaf
-	root    merkle.Word
-	aunts   [][]merkle.Word
+	// algorithm is the algorithm whose fields encode the leaves'
+	// attributes, the algorithm the vote states.
+	algorithm uint32
+	specs     []leafSpec
+	leaves    []merkle.RewardLeaf
+	root      merkle.Word
+	aunts     [][]merkle.Word
 }
 
 // newRewardTree builds the tree of specs for typ's date, encoding each
-// leaf's attributes with its reward type's fields in algorithm version 1 of
+// leaf's attributes with its reward type's fields in algorithm 1 of
 // defs.
 func newRewardTree(t testing.TB, defs types.TypeDefinitions, typ, date string, specs []leafSpec) *rewardTree {
 	t.Helper()
 	return newRewardTreeV(t, defs, 1, typ, date, specs)
 }
 
-// newRewardTreeV is newRewardTree with the fields of algorithm version
-// version.
-func newRewardTreeV(t testing.TB, defs types.TypeDefinitions, version uint32, typ, date string, specs []leafSpec) *rewardTree {
+// newRewardTreeV is newRewardTree with the fields of algorithm
+// algorithm.
+func newRewardTreeV(t testing.TB, defs types.TypeDefinitions, algorithm uint32, typ, date string, specs []leafSpec) *rewardTree {
 	t.Helper()
 	d, err := types.DayFromDate(date)
 	require.NoError(t, err)
-	tr := &rewardTree{typ: typ, date: date, version: version, specs: specs, leaves: make([]merkle.RewardLeaf, len(specs))}
+	tr := &rewardTree{typ: typ, date: date, algorithm: algorithm, specs: specs, leaves: make([]merkle.RewardLeaf, len(specs))}
 	for i, s := range specs {
-		tr.leaves[i] = rewardLeaf(t, defs, version, typ, d, uint64(i), s)
+		tr.leaves[i] = rewardLeaf(t, defs, algorithm, typ, d, uint64(i), s)
 	}
 	tr.root, tr.aunts, err = merkletest.RewardsTree(tr.leaves)
 	require.NoError(t, err)
@@ -65,8 +65,8 @@ func newRewardTreeV(t testing.TB, defs types.TypeDefinitions, version uint32, ty
 }
 
 // rewardLeaf encodes one leaf as the chain builds it, with the attribute
-// fields algorithm version version gives the reward type.
-func rewardLeaf(t testing.TB, defs types.TypeDefinitions, version uint32, typ string, day uint32, index uint64, s leafSpec) merkle.RewardLeaf {
+// fields algorithm algorithm gives the reward type.
+func rewardLeaf(t testing.TB, defs types.TypeDefinitions, algorithm uint32, typ string, day uint32, index uint64, s leafSpec) merkle.RewardLeaf {
 	t.Helper()
 	addr, err := sdk.AccAddressFromBech32(s.recipient)
 	require.NoError(t, err)
@@ -74,7 +74,7 @@ func rewardLeaf(t testing.TB, defs types.TypeDefinitions, version uint32, typ st
 	require.NoError(t, err)
 	var words []*merkle.Word
 	if len(s.attrs) > 0 {
-		rt, ok := defs.RewardTypeOf(version, typ, s.rewardType)
+		rt, ok := defs.RewardTypeOf(algorithm, typ, s.rewardType)
 		require.True(t, ok, s.rewardType)
 		words, err = types.EncodeAttributes(rt, s.attrs)
 		require.NoError(t, err)
@@ -120,7 +120,7 @@ func (tr *rewardTree) voteIn(agent string, round uint32, height int64, format ui
 	for i, id := range ids {
 		totals[i] = types.RewardTypeAmount{RewardType: id, Amount: byType[id]}
 	}
-	m := votetest.New(agent, tr.typ, tr.date, round, tr.version, height, "tree/"+tr.date, totals...)
+	m := votetest.New(agent, tr.typ, tr.date, round, tr.algorithm, height, "tree/"+tr.date, totals...)
 	m.Summary.RewardDenom = keepertest.TestRewardDenom
 	m.RewardsRoot = tr.root.Bytes()
 	m.Summary.RewardCount = uint64(len(tr.specs))
@@ -155,16 +155,20 @@ func claimOf(claimer string, items ...types.ClaimItem) *types.MsgClaim {
 	return &types.MsgClaim{Claimer: claimer, Items: items}
 }
 
-// skipPaid sets the message's skip_already_paid.
-func skipPaid(m *types.MsgClaim) *types.MsgClaim {
-	m.SkipAlreadyPaid = true
+// skip adds reasons to the message's skip list (D-190).
+func skip(m *types.MsgClaim, reasons ...string) *types.MsgClaim {
+	m.Skip = append(m.Skip, reasons...)
 	return m
 }
 
-// skipIneligible sets the message's skip_ineligible.
-func skipIneligible(m *types.MsgClaim) *types.MsgClaim {
-	m.SkipIneligible = true
-	return m
+// skipPaid adds claim.already_paid to the message's skip list.
+func skipPaid(m *types.MsgClaim) *types.MsgClaim {
+	return skip(m, types.ReasonAlreadyPaid)
+}
+
+// skipHeld adds claim.wallet_hold to the message's skip list.
+func skipHeld(m *types.MsgClaim) *types.MsgClaim {
+	return skip(m, types.ReasonWalletHold)
 }
 
 // outcomes lists a response's results, one per item in message order, as

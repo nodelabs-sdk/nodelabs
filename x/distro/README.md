@@ -31,12 +31,13 @@ Its state version is 1. The releases `v0.4.3-alpha.1` to
 
 ## Overview
 
-- **Distribution types** are written in the network's code, not voted on. Each
-  has an id (`network`, `staking`), a first date and an optional last date.
-  Its reward types (`network.node.lite`, `staking.delegator`, ...) are
-  defined in code for each algorithm version. The module
-  creates one *distribution* per type per UTC date, from the type's first
-  date on.
+- **Algorithms** are written in the network's code, not voted on. Each has
+  a number, an effective date, and the *distribution types* it lists
+  (`network`, `staking`) with their reward types (`network.node.lite`,
+  `staking.delegator`, ...). A type's first and last dates follow from the
+  algorithms. The module creates one *distribution* per type per UTC date,
+  from the type's first date on, and each date's votes and claims use the
+  algorithm the code gives that date.
 - **Snapshots.** After each UTC midnight, the first block records the height
   of the block before it as the snapshot of the date that just ended. Every
   tree for that date is computed at that height.
@@ -57,8 +58,8 @@ Its state version is 1. The releases `v0.4.3-alpha.1` to
   the reward goes to the leaf's recipient. The module mints the amount. A date
   is *closed* when every leaf is paid.
 - **Holds.** Accounts granted the right can pause a type's dates and hold
-  wallets; a reward on a paused date or to a held wallet is *ineligible* and
-  waits. A network can add a claim check of its own, in code, that makes a
+  wallets; a claim naming a paused date fails, and a reward to a held wallet
+  is *ineligible* and waits. A network can add a claim check of its own, in code, that makes a
   reward ineligible for its own reasons (TSC holds Nano rewards this way).
 - **Emission limits** are code: each date's *allocation*, and optional limits
   within it, come from rules the network writes with the
@@ -66,7 +67,8 @@ Its state version is 1. The releases `v0.4.3-alpha.1` to
   a date's limits from the rules each time it checks them, until the date is
   finalized. The rules also give the network's whole schedule, which bounds
   each date's types together at finalization and what the module has minted
-  at each claim. A supply cap is set at genesis.
+  at each claim. A maximum supply of the reward coin, `supply.max_supply`,
+  is coded configuration too.
 - **Ownership and access** follow the shared [`access`](../../access)
   library: an owner grants actions to accounts; nobody, the owner included,
   holds an action by default.
@@ -107,14 +109,13 @@ app.DistroKeeper = distrokeeper.NewKeeper(
     appCodec,
     runtime.NewKVStoreService(keys[distrotypes.StoreKey]),
     logger,
-    authAddr,                  // "" means the gov module account
-    DistroConfig(),            // types.Config, in code
-    DistroTypes(),             // []types.DistributionType, in code
-    DistroAlgorithmVersions(), // []types.AlgorithmVersionDefinition, in code
-    DistroLimitRules,          // types.LimitRules, in code
-    DistroTreeFormats,         // types.TreeFormats, in code
-    nil,                       // types.ClaimCheck: the network's own, or nil
-    nil,                       // []types.NetworkAction: the network's own, or nil
+    authAddr,           // "" means the gov module account
+    DistroConfig(),     // types.Config, in code
+    DistroAlgorithms(), // []types.Algorithm, in code
+    DistroLimitRules,   // types.LimitRules, in code
+    DistroTreeFormats,  // types.TreeFormats, in code
+    nil,                // types.ClaimCheck: the network's own, or nil
+    nil,                // []types.NetworkAction: the network's own, or nil
     app.NetworkKeeper,
     app.LicenseKeeper,
     app.StakingKeeper,
@@ -129,7 +130,7 @@ and distribution keepers, and before the fee-exemption gate (below).
 
 ```go
 func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string,
-    config types.Config, distTypes []types.DistributionType, versions []types.AlgorithmVersionDefinition,
+    config types.Config, algorithms []types.Algorithm,
     limitRules types.LimitRules, treeFormats types.TreeFormats,
     claimCheck types.ClaimCheck, networkActions []types.NetworkAction,
     networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
@@ -141,10 +142,9 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 | `cdc` | The app codec. | |
 | `storeService` | The KV store service for `distro`. | |
 | `logger` | The app logger; the keeper logs under `x/distro`. | |
-| `authority` | The account that may send the authority messages (parameters, owner, algorithm versions), and the trusted-members messages, which holders of `trusted.operators.add` and `trusted.operators.remove` may also send. | `""` means the gov module account. |
+| `authority` | The account that may send the authority messages (parameters, owner), and the trusted-members messages, which holders of `trusted.operators.add` and `trusted.operators.remove` may also send. | `""` means the gov module account. |
 | `config` | The network's `types.Config` (below), voter groups included. | Panics if `config.Validate()` fails. |
-| `distTypes` | The network's distribution types (below). | Panics if `types.NewTypeDefinitions` refuses them (`ErrInvalidTypeConfig`). |
-| `versions` | The reward types of each algorithm version the network defines (below). | Panics if `types.NewTypeDefinitions` refuses them (`ErrInvalidTypeConfig`). Nil defines no version: no version can be registered, and every vote and claim fails with `ErrUnsupportedAlgorithmVersion`. |
+| `algorithms` | The network's algorithms (below): the distribution types and reward types, and the dates each applies from. | Panics if `types.NewTypeDefinitions` refuses them (`ErrInvalidTypeConfig`). Nil defines no type: no distribution is created. |
 | `limitRules` | The network's emission rules, a `types.LimitRules`. | May be nil only when no type is defined; otherwise panics. |
 | `treeFormats` | The network's SDK Tree Format version for each date, a `types.TreeFormats` (see [Tree formats](#tree-formats)). | Required, even with no type defined: nil panics. A value with a `Validate() error` method that fails, such as an invalid `types.TreeFormatSchedule`, panics. |
 | `claimCheck` | The network's own claim check, a `types.ClaimCheck` (see [The claim check](#the-claim-check)). | Optional: nil for none. |
@@ -218,8 +218,10 @@ with `nodelabsd query distro config`. Durations must be whole minutes.
 | `limits.allow_long_reward_type_ids` | false | true or false; see [Reward type ids in the leaves](#reward-type-ids-in-the-leaves) |
 | `performance.max_finalizations_per_block` | 10 | 1 to 1000 |
 | `performance.max_prune_per_block` | 500 | 0 to 10000; 0 turns pruning off |
+| `performance.prune_claim_chunks` | false | true or false; when on, a closed distribution's claim chunks are pruned once every reward is paid (see [Pruning](#pruning)) |
 | `supply.check` | false | true or false; when on, each claim checks the reward coin's supply against the schedule (turn it on only where nothing else mints the coin) |
 | `supply.base` | 0 | at least 0, whether or not `supply.check` is on |
+| `supply.max_supply` | 0 (no maximum) | at least 0, in base units; when above 0, a claim fails if the reward coin's whole supply plus what it pays would pass it (see [Emission limits and the maximum supply](#emission-limits-and-the-maximum-supply)) |
 | `voting.groups.{license,validator,stakeholder,trusted}.enabled` | license and validator on, the others off | at least one on; see [Voter groups](#voter-groups-and-thresholds) |
 | `voting.groups.*.threshold` | 0.667 for license and validator, 0 for the others | in (0.5, 1] when enabled, 0 when disabled; at least one enabled group above 0.5 |
 | `voting.groups.license.weights` | none: the app must set them while the group is on | each `{license_type, weight}` once, weight above 0 and at most 10^18 (18 decimal places); at least one while the group is on |
@@ -244,155 +246,132 @@ func DistroConfig() distrotypes.Config {
 A license type the weights name that `x/license` does not have counts 0; the
 node logs it at start (see [Start-up checks](#start-up-checks)).
 
-### Distribution types and reward types
+### Algorithms, distribution types and reward types
 
-Types are code too. `types.DistributionType` has `id`, `description`,
-`start_day` and `end_day` (Unix day numbers; 0 means no last date). Its
-reward types are not part of it: they belong to an algorithm version.
+Algorithms are code, and only code (D-190): nothing about them is stored or
+registered on chain. `types.Algorithm` has a `number`, an `effective_day`
+(a Unix day number) and the `distribution_types` it lists, each a
+`types.AlgorithmDistributionType` with an `id` and its `reward_types`.
+`types.AlgorithmRewardType` has an `id` and `attribute_fields`. Each
+attribute field has a `name`, a `kind` and `optional`: an optional field may
+have no value in a leaf (see [Attributes](#attributes)). There are no
+descriptions.
 
 ```go
 start, _ := distrotypes.DayFromDate("2026-12-07")
-types := []distrotypes.DistributionType{
-    {Id: "network", Description: "Node rewards", StartDay: start},
-}
-```
-
-#### Reward types per algorithm version
-
-The network defines the reward types of each algorithm version in code, as
-a list of `types.AlgorithmVersionDefinition`. Nothing about them is kept in
-state. Each definition has a `Version` number and, for each distribution
-type, the reward types that version gives it. `types.RewardType` has `id`,
-`description` and `attribute_fields`. Each attribute field has a `name`, a
-`kind` and `optional`: an optional field may have no value in a leaf (see
-[Attributes](#attributes)).
-
-```go
-versions := []distrotypes.AlgorithmVersionDefinition{{
-    Version: 1,
-    DistributionTypes: []distrotypes.VersionRewardTypes{{
-        DistributionType: "network",
-        RewardTypes: []distrotypes.RewardType{
-            {Id: "network.node.lite", Description: "Rewards for lite nodes"},
-            {Id: "network.node.trust", Description: "Rewards for trust nodes"},
+algorithms := []distrotypes.Algorithm{{
+    Number:       1,
+    EffectiveDay: start,
+    DistributionTypes: []distrotypes.AlgorithmDistributionType{{
+        Id: "network",
+        RewardTypes: []distrotypes.AlgorithmRewardType{
+            {Id: "network.node.lite"},
+            {Id: "network.node.trust"},
         },
     }},
 }}
 ```
 
-The versions in code and the versions registered on chain
-(`MsgRegisterAlgorithmVersion`) are separate lists. A version must be in
-code before it can be registered. The code may define versions that are not
-registered yet, so a release can carry the next version before the
-authority registers it.
+The algorithm for a date is the one with the latest effective date on or
+before it. A date before the first algorithm's effective date has none.
 
-How the module uses the definitions:
+A distribution type's dates follow from the algorithms, worked out once when
+the keeper is built:
 
-- A vote is checked against the version active for its date. Its summary's
-  reward types must all be in that version's list for the distribution type
+- its **first date** is the effective date of the first algorithm that lists
+  it;
+- its **last date**, if any, is the day before the effective date of the
+  first later algorithm that leaves it out. A type an algorithm leaves out
+  never returns: no later algorithm may list it (D-193).
+
+The module creates a type's distributions from its first date through its
+last, and none outside them.
+
+How the module uses the algorithms:
+
+- A vote's summary must name the algorithm the code gives its date (D-194):
+  one the code does not define fails with `ErrUnsupportedAlgorithm`, and
+  another defined one with `ErrWrongAlgorithm`. Its reward types must all be
+  in that algorithm's list for the distribution type
   (`ErrUnknownRewardType`).
-- A claim is checked against the version stored with its distribution's
-  approved summary, not the version active today. That version's list must
-  hold the claimed reward type (`ErrUnknownRewardType`). Its attribute
-  fields encode the leaf. Whether the leaf is paid now is the claim's
-  eligibility checks (see [Claims](#claims-and-claim-chunks)), not the
-  version.
-- If the code does not define the version a vote or a claim needs, it fails
-  with `ErrUnsupportedAlgorithmVersion`.
+- A tally never approves a root whose summary names another algorithm than
+  the code's for the date, whatever its weight: after an upgrade that moves
+  a date to another algorithm, apps vote again under the new one.
+- Finalization blocks an approved date whose summary names another
+  algorithm, with the reason `algorithm_mismatch`. It is a defensive check:
+  the start-up check below stops a node with such a date first.
+- A claim uses the algorithm its distribution's approved summary names. The
+  code must still define it and give it for the date (`ErrUnsupportedAlgorithm`,
+  `ErrWrongAlgorithm`); no skip applies to this check. That algorithm's list
+  must hold the claimed reward type (`ErrUnknownRewardType`), and its
+  attribute fields encode the leaf. Whether the leaf is paid now is the
+  claim's eligibility checks (see [Claims](#claims-and-claim-chunks)).
+- A node does not start, at genesis import or at a restart, while a date
+  still to be paid, APPROVED, or FINALIZED and not CLOSED, has an approved
+  summary under an algorithm the code does not define or does not give for
+  the date (`ErrInvalidTypeConfig`, naming each such date). A VOTING date
+  and a CLOSED date are not checked.
 
-A registered version's definitions must never change, because votes and
-claims on its dates rely on them. To change a reward type, add a new
-version number beside the old one, with the new definitions, and register
-it with an effective date. Keep the old version in code while any
-distribution under it is not closed: `AlgorithmVersionsInUse` lists those
-versions.
+An algorithm that a date has been voted under must never change, because
+votes and claims on its dates rely on it. To change a reward type, add a
+new algorithm, with a later number and a later effective date, with the new
+definitions. Keep the old one in code while any distribution under it is
+not closed: `AlgorithmsInUse` lists those algorithms.
 
-What happens if a release drops or changes a version anyway:
+What happens if a release changes the algorithms anyway:
 
-- **A version dropped from code.** No node stops. A restarted node logs it
-  once, at error level, if the version is active on a type's next date (see
-  [Start-up checks](#start-up-checks)). Votes and claims under that version
-  fail with `ErrUnsupportedAlgorithmVersion` until a release defines it
-  again. Genesis import refuses a state whose next date needs it.
-- **A reward type dropped from a version.** No node stops, and nothing is
-  logged. Votes may no longer name it, and claims of it on that version's
+- **An algorithm dropped, or its effective date moved, while a date to be
+  paid was approved under it.** The node does not start; the error names
+  the dates.
+- **A reward type dropped from an algorithm.** No node stops, and nothing is
+  logged. Votes may no longer name it, and claims of it on that algorithm's
   dates fail with `ErrUnknownRewardType`, until a release defines it again.
 - **A field changed in place.** Nothing detects it on chain. Leaves built
   with the old fields no longer match their proofs, so their claims fail.
-  The fingerprint test below catches this before release.
+  The comparison test below catches this before release.
 
-#### The fingerprint
+#### Compare the algorithms with a written-out copy
 
-`types.AlgorithmVersionFingerprint(def)` is a SHA-256 hash of one version's
-definitions. It changes with the version number, with any reward type added,
-removed, renamed or moved to another distribution type, and with any field's
-name, kind, order or whether it is optional. It does not change with
-descriptions, or with the order in which the code lists the types and reward
-types. The `RewardType` and `RewardTypes` queries return it.
-
-The hash input is this module's own encoding. Each `u32` is 4 bytes,
-big-endian. Each `str` is a `u32` byte length followed by the bytes:
-
-```
-u32(version)
-u32(number of distribution types with at least one reward type)
-for each such type, in id byte order:
-    str(type id)
-    u32(number of reward types)
-    for each reward type, in id byte order:
-        str(reward type id)
-        u32(number of attribute fields)
-        for each field, in the order declared:
-            str(name)  u32(kind)  u32(optional: 1 or 0)
-```
-
-Kinds are the proto enum numbers: DATE 1, UINT 2, ADDRESS 3, BYTES32 4. A
-type listed twice in one version is merged; a type listed with no reward
-types is left out.
-
-For example, version 3 with type `net`, giving `net.a` a required date field
-`d` and an optional uint field `n`, and `net.b` no field, encodes to these
-bytes (hex), whose SHA-256 is the fingerprint:
-
-```
-00000003 00000001 00000003 6e6574 00000002
-00000005 6e65742e61 00000002 00000001 64 00000001 00000000 00000001 6e 00000002 00000001
-00000005 6e65742e62 00000000
-```
-
-Its fingerprint is
-`5c008856f9942781d43e3f160ec909f92356eb84fe34040e2e25487854e89876`.
-
-A network pins each version's fingerprint in a test, so any change to a
-registered version fails the build. This repository's app does it in
-`TestDistroAlgorithmVersionFingerprints`:
+A network keeps a written-out copy of its algorithms, by hand, in a test,
+and compares the code with it field by field, so any change to a released
+algorithm fails before it ships. `limits.CheckNetwork` takes the copy and
+calls `limits.CheckAlgorithmsMatch`, which names the first difference (an
+algorithm missing, an effective date, a type or reward type added or
+removed, an attribute field's name, kind or whether it is optional). The
+order in which the code lists the types and reward types does not count.
+This repository's app does it in `TestDistroNetworkCheck`:
 
 ```go
-func TestDistroAlgorithmVersionFingerprints(t *testing.T) {
-    pinned := map[uint32]string{
-        1: "352732786aea3ae353ac04ca74b9df8eea3bf5fbff2beca15270a9d043d49b80",
-    }
-    ...
-}
+var writtenDistroAlgorithms = []distrotypes.Algorithm{{
+    Number:       1,
+    EffectiveDay: 20794, // 2026-12-07
+    DistributionTypes: []distrotypes.AlgorithmDistributionType{
+        {Id: "network", RewardTypes: []distrotypes.AlgorithmRewardType{
+            {Id: "network.node.lite"}, {Id: "network.node.trust"},
+        }},
+        ...
+    },
+}}
 ```
 
-If that test fails, do not update the hex. Add a new version number
-instead.
+If that comparison fails, do not change the copy to make it pass. Add a new
+algorithm instead. Only an algorithm no chain has used may be changed in
+place.
 
 #### The rules
 
-`types.ValidateTypeDefinitions` checks the types and the versions:
+`types.ValidateAlgorithms` checks the algorithms when the keeper is built:
 
-- At most 32 types. A type id matches `[a-z0-9_]{1,32}` and is unique.
-- `start_day` is at least 1 (1970-01-02); `end_day`, when set, is not before
-  it. Descriptions are at most 1024 bytes.
-- Version numbers are at least 1 and unique. Each version names only types in
-  code, each at most once.
-- At most 32 reward types per type in each version. A reward type id
+- Numbers are at least 1 and unique. Effective dates are at least 1
+  (1970-01-02). Numbers and effective dates both strictly increase: in
+  number order, each algorithm takes effect after the one before.
+- Each algorithm lists a type at most once, and at least one reward type for
+  each type it lists. At most 32 types across every algorithm. A type id
+  matches `[a-z0-9_]{1,32}`.
+- A type an algorithm leaves out is not listed by a later one (D-193).
+- At most 32 reward types per type in each algorithm. A reward type id
   matches `[a-z0-9._]{1,64}`, starts with its type's id and a dot, and
-  appears once in a version. By default it is at most 32 bytes (below).
-- A reward type id belongs to one type in every version, and has the same
-  description in every version that lists it.
+  appears once in an algorithm. By default it is at most 32 bytes (below).
 - At most 16 attribute fields, with distinct names of at most 64 bytes, each
   of kind `ATTRIBUTE_KIND_DATE`, `ATTRIBUTE_KIND_UINT`,
   `ATTRIBUTE_KIND_ADDRESS` or `ATTRIBUTE_KIND_BYTES32`, required or optional.
@@ -418,11 +397,10 @@ refuses any reward type id over 32 bytes when the keeper is built. Every
 reward type id is then plain text in the leaves. A network that needs longer
 ids sets the value to true; those ids go into the leaves hashed.
 
-This repository's app defines `network` and `staking`, and algorithm
-version 1 (`app.DistroAlgorithmVersions`), which gives `network`
-`network.node.lite` and `network.node.trust`, and `staking`
-`staking.delegator`, `staking.extended.delegator` and
-`staking.validator`. Both types start from
+This repository's app defines algorithm 1 (`app.DistroAlgorithms`), which
+lists `network`, with `network.node.lite` and `network.node.trust`, and
+`staking`, with `staking.delegator`, `staking.extended.delegator` and
+`staking.validator`. It takes effect, and both types start, on
 `app.DistroStartDate` (default `2026-12-07`; a build may set it with
 `-X github.com/nodelabs-sdk/nodelabs/app.DistroStartDate=...`, which the
 Makefile does from `DISTRO_START_DATE`).
@@ -433,9 +411,8 @@ Makefile does from `DISTRO_START_DATE`).
 
 ```go
 type LimitRules interface {
-    Decimals() uint32
-    Allocation(ctx context.Context, distributionType string, day uint32, version AlgorithmVersion) (math.Int, error)
-    RewardTypeLimits(ctx context.Context, distributionType string, day uint32, version AlgorithmVersion) ([]RewardTypeLimit, error)
+    Allocation(ctx context.Context, distributionType string, day uint32, algorithm uint32) (math.Int, error)
+    RewardTypeLimits(ctx context.Context, distributionType string, day uint32, algorithm uint32) ([]RewardTypeLimit, error)
     ScheduledEmission(ctx context.Context, day uint32) (math.Int, error)
     ScheduledEmissionThrough(ctx context.Context, day uint32) (math.Int, error)
 }
@@ -454,35 +431,37 @@ date through a date, inclusive, and 0 before the first date. Neither may read
 state, and `ScheduledEmissionThrough` must be a cheap closed form, with no
 loop over days. The module asks `ScheduledEmission` at each finalization
 (see [Finalization](#finalization)), and `ScheduledEmissionThrough` at each
-claim that pays (see [Emission limits and the supply cap](#emission-limits-and-the-supply-cap))
+claim that pays (see [Emission limits and the maximum supply](#emission-limits-and-the-maximum-supply))
 and in the `Totals` query.
 
 The precision amounts are truncated to belongs to the rules, not to the
 chain. The rules truncate what they return; the module never truncates or
-checks precision.
+checks precision. Nor does the chain record or check decimals: the rules'
+amounts are in base units of the reward coin, and the network's own test
+checks, with `limits.CheckNetwork`, that the rules are written for the
+coin's decimals (see [Check the network in its own tests](#check-the-network-in-its-own-tests)).
 
-`version` is the algorithm version in effect for the date. The rules may
-depend only on the type, the date and that version, and must not read or
-write state. The module calls them in a cached context that it never writes
+`algorithm` is the number of the algorithm the code gives the date. The
+rules may depend only on the type, the date and that algorithm, and must not
+read or write state. The module calls them in a cached context that it never writes
 back, and recovers a panic, so they cannot change state or stop a block.
 Everything that touches what the rules supply runs under that recover: the
-calls themselves, `Decimals()`, the methods of an error they return
+calls themselves, the methods of an error they return
 (`Error`, `Is`, `Unwrap`), and the checks and arithmetic on their answer;
 only copies of the amounts, ids and shares leave it. A rule error or panic
 never halts the chain:
 
-- the rules return an error that `errors.Is` `ErrUnsupportedAlgorithmVersion`:
-  the reason is `unsupported_version`, with the version number;
-- any other error, or an answer the module cannot use (rules written for
-  other decimals than `base_decimals`, a nil or negative allocation or
-  scheduled emission, reward-type limits outside the list
+- the rules return an error that `errors.Is` `ErrUnsupportedAlgorithm`:
+  the reason is `unsupported_algorithm`, with the algorithm's number;
+- any other error, or an answer the module cannot use (a nil or negative
+  allocation or scheduled emission, reward-type limits outside the list
   bounds or naming a reward type that is not the type's own), or no
-  algorithm version covering the date: the reason is `error`, with the
+  algorithm in code for the date: the reason is `error`, with the
   message, cut to 256 bytes on a UTF-8 boundary;
 - a panic: the reason is `panic`, with no message, so every node records
   the same bytes.
 
-A vote then fails with `ErrUnsupportedAlgorithmVersion` or
+A vote then fails with `ErrUnsupportedAlgorithm` or
 `ErrLimitUnavailable`. A tally approves nothing, emits `limit_unavailable`
 and tallies again after `approval.tally_interval`. A finalization emits
 `finalization_blocked` once and is checked again in later blocks. On a
@@ -537,15 +516,16 @@ cannot be read.
 precision, and `ScheduledEmissionThrough` the sum of those amounts from
 `Emission.OriginDay`, worked out in a bounded number of steps.
 
-`limits.Rules` gives limits for every algorithm version.
-`limits.Versioned` ties rules to versions: a map from version number to the
-rules for it, which answers a version with no entry with
-`ErrUnsupportedAlgorithmVersion`, a nil entry included. The schedule belongs
-to the network, not to a version: the lowest-numbered entry that is not nil
-answers `ScheduledEmission` and `ScheduledEmissionThrough`, as it answers
-`Decimals()`. Its `Validate` checks each entry, that all are written in the
-same decimals, that every `limits.Rules` entry has the same `Emission` and
-`Precision`, and probes other entries for the same schedule answers. This
+`limits.Rules` gives limits for every algorithm.
+`limits.Versioned` ties rules to algorithms: a map from algorithm number to
+the rules for it, which answers an algorithm with no entry with
+`ErrUnsupportedAlgorithm`, a nil entry included. The schedule belongs
+to the network, not to an algorithm: the lowest-numbered entry that is not nil
+answers `ScheduledEmission` and `ScheduledEmissionThrough`. Its `Validate`
+checks each entry, that every entry that states its decimals (a
+`Decimals()` method, as `limits.Rules` has) states the same, that every
+`limits.Rules` entry has the same `Emission` and `Precision`, and probes
+other entries for the same schedule answers. This
 app's rules (`app/distro_limits.go`), plain `limits.Rules`, give 8 decimal
 places in cycles 1 to 3, one more every 3 cycles after, up to 18:
 
@@ -570,8 +550,16 @@ var tscSchedule = limits.Schedule{
 }
 ```
 
-`Decimals()` must equal the genesis emission setting `base_decimals`. A
-reward-type limit caps the sum of some reward types' totals at
+`BaseDecimals` is the decimals the rules' amounts are written in; the
+arithmetic needs it to truncate to a precision. It is at most
+`limits.MaxBaseDecimals` (18, D-196): `Validate` refuses more, and so does
+the arithmetic, before it raises 10 to that power. A coin with more decimals
+needs an SDK release that raises it; nothing is stored, so raising it needs
+no migration. The chain does not record
+it or compare it with the reward coin: `limits.CheckNetwork` does, with the
+decimals the network states in its test.
+
+A reward-type limit caps the sum of some reward types' totals at
 `floor(allocation × share)`, to a whole base unit, with no further
 truncation; its reward types must be the type's own. A network whose
 algorithm truncates its group pools to its precision therefore gets a
@@ -579,42 +567,52 @@ module cap that can be up to one precision unit above its own pool, and
 never below it: the cap still holds every distribution the algorithm can
 produce, and the algorithm, not the module, keeps each pool to its
 precision. The
-`Limits` query reads a date's limits as a check would, and
-`SupportedAlgorithmVersions` says, for each version, whether the rules
-support it.
+`Limits` query reads a date's limits as a check would, and the
+`Algorithms`, `Algorithm` and `ActiveAlgorithm` queries say, for each
+algorithm, whether the rules support it (read on its effective date for each
+type it lists).
 
 ### Check the network in its own tests
 
 `limits.CheckNetwork` catches, before release, what the module would refuse
-at genesis import, log at a restart, or meet only on a later date, where it would fail votes and hold
-back approval and finalization until an upgrade fixed the rules. It reports
-every problem, not just the first:
+at genesis import, log at a restart, or meet only on a later date, where it
+would fail votes and hold back approval and finalization until an upgrade
+fixed the rules. It reports every problem, not just the first:
 
 ```go
 func TestDistroNetworkCheck(t *testing.T) {
-    network := distrotypes.Definitions{Config: DistroConfig(), DistributionTypes: DistroTypes(),
-        AlgorithmVersions: DistroAlgorithmVersions()}
-    require.NoError(t, limits.CheckNetwork(network, DistroLimitRules, DistroGenesis()))
+    const rewardDecimals = 18 // anodelabs: 1 nodelabs is 10^18 anodelabs
+    network := distrotypes.Definitions{Config: DistroConfig(), Algorithms: DistroAlgorithms()}
+    require.NoError(t, limits.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, rewardDecimals, distrotypes.DefaultGenesis()))
 }
 ```
 
-`CheckNetwork` takes a `limits.Rules`. A network using `limits.Versioned`
-runs it on each version's rules. Entries keyed under the wrong version
-numbers are not caught there or at start-up: `SupportedAlgorithmVersions`
-reports those versions with `limits_supported: false`, and votes on their
-dates fail with `ErrUnsupportedAlgorithmVersion`.
+The network states its reward coin's decimals in the test. The chain records
+no decimals, so this is the only check that the rules are written for them:
+rules for 18 decimals on a coin of 6 would give allocations 10^12 too large.
 
-It checks the config, the types and versions, the rules (including that
-types sharing a schedule never together exceed it), that every type has
-rules from its first date and every rule names a type in code, and that
-reward-type limits name only reward types some version in code gives the
-type. With a genesis it also checks that the genesis is valid for the types,
-the decimals match, the first algorithm version covers every type's first
-date, the code defines every version the genesis registers, and the rules
-give a valid allocation on each date a rule, version or precision step takes
-effect, with the allocations of the types that have a date that day together
-within its scheduled emission, and reward-type limits naming only reward
-types the version in effect that day gives the type.
+`writtenDistroAlgorithms` is the written-out copy (see
+[Compare the algorithms with a written-out copy](#compare-the-algorithms-with-a-written-out-copy)).
+
+`CheckNetwork` takes a `limits.Rules`. A network using `limits.Versioned`
+runs it on each algorithm's rules. Entries keyed under the wrong algorithm
+numbers are not caught there or at start-up: the `Algorithms` query
+reports those algorithms with `limits_supported: false`, and votes on their
+dates fail with `ErrUnsupportedAlgorithm`.
+
+It checks that the algorithms match the written-out copy, that the rules'
+`BaseDecimals` is the reward coin's decimals, the config, the
+algorithms (`types.ValidateAlgorithms`), the rules (including that types
+sharing a schedule never together exceed it), that every type has rules
+from its first date and every rule names a type some algorithm in code
+lists, and that reward-type limits name only reward types some algorithm in
+code gives the type. With a genesis it also checks that the genesis is
+valid for the algorithms, and the rules give a valid
+allocation on each date a rule, algorithm or precision step takes effect,
+up to the type's last date, with the allocations of the types that have a
+date that day together within its scheduled emission, and reward-type
+limits naming only reward types the algorithm the code gives that day gives
+the type.
 
 ### Tree formats
 
@@ -630,7 +628,7 @@ type TreeFormats interface {
 
 It says which SDK Tree Format version (see [Tree format](#tree-format)) each
 date's trees use. It is in the network's code and changes only with a
-software upgrade, separately from algorithm versions, which name no format.
+software upgrade, separately from the algorithms, which name no format.
 The module asks it:
 
 - at each vote: the summary's `tree_format_version` must be the date's
@@ -707,7 +705,7 @@ app's fee-exemption gate (see [`feeexempt`](../../feeexempt/README.md)):
 
 | List | Message | Measured gas / bytes | Published `MaxGas` / `MaxBytes` | Per tx |
 |---|---|---|---|---|
-| `RequiredFeeExemptMessages()` | `MsgVote` | 256,792 / 6,222 | 321,000 / 7,808 | 1 |
+| `RequiredFeeExemptMessages()` | `MsgVote` | 254,183 / 6,222 | 318,000 / 7,808 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,018 / 161 | 82,000 / 256 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,682 / 158 | 15,000 / 256 | 1 |
 
@@ -741,7 +739,7 @@ The app must also:
    group `MsgExec`).
 
 With this app's base figures (80,000 gas, 256 bytes), a zero-fee transaction
-with one vote may declare at most 80,000 + 321,000 = **401,000 gas** and be at
+with one vote may declare at most 80,000 + 318,000 = **398,000 gas** and be at
 most 256 + 7,808 = **8,064 bytes**, signature included. A vote that pays a fee
 has no such limit, and a paid transaction may carry several votes.
 
@@ -756,40 +754,38 @@ when:
 - a type with state is no longer in code, a type with distributions has a
   different first date, or a type's last date is before its newest
   distribution (`ErrInvalidTypeConfig`);
-- nothing about reward types: no node stops over the reward type
-  definitions (see [Reward types per algorithm version](#reward-types-per-algorithm-version)).
+- an APPROVED date, or a FINALIZED date not yet CLOSED, has an approved
+  summary under an algorithm the code does not define or does not give for
+  the date (`ErrInvalidTypeConfig`, D-194; see
+  [Algorithms, distribution types and reward types](#algorithms-distribution-types-and-reward-types)).
+  It walks every distribution once per node start, about one record per
+  type per day of the chain's life, outside any transaction; the error names
+  every such date. Nothing else about reward types stops a node.
 
-Three checks refuse **only at `InitGenesis`**, and at the first block after
-a restart are **only logged**. Two are on the network's limit rules, and one
-on its algorithm versions:
+The algorithms themselves are checked when the keeper is built
+(`types.ValidateAlgorithms`): invalid ones panic in `NewKeeper`, before any
+block.
 
-- the limit rules' `Decimals()` differ from `base_decimals`, or panic, when
-  a type is defined (`ErrInvalidLimitRule`);
-- for a type: its limits cannot be read on its first date not yet
-  finalized (the day after its `last_finalized_day`, or its first date in
-  code when it has no state record yet) for any reason but two, which pass:
-  no algorithm version covers the date yet, and the rules answer
-  `ErrUnsupportedAlgorithmVersion`. An error, a panic, or an answer the
-  module cannot use, such as reward-type limits naming reward types that
-  are not the type's own, fails (`ErrInvalidTypeConfig`). A type whose
-  last date is before that date is skipped. Nothing reads a finalized
-  date's limits again, so a network may drop finalized dates from its rules
-  in an upgrade; the date checked is the next one to be voted, approved and
-  finalized.
-- for a type: the code does not define the algorithm version active on that
-  same first date not yet finalized (`ErrUnsupportedAlgorithmVersion` at
-  `InitGenesis`). A type with no version active on that date yet, or whose
-  last date is before it, is skipped. The design does not ask for this
-  check; the module adds it so a release that drops a version still in use
-  is caught early.
+One check, on the network's limit rules, refuses **only at
+`InitGenesis`**, and at the first block after a restart is **only logged**:
+for each type, its limits cannot be read on its first date not yet
+finalized (the day after its `last_finalized_day`, or its first date in
+code when it has no state record yet) for any reason but one, which
+passes: the rules answer `ErrUnsupportedAlgorithm`. An error, a panic, or
+an answer the module cannot use, such as reward-type limits naming reward
+types that are not the type's own, fails (`ErrInvalidLimitRule`). A type
+whose last date is before that date is skipped. Nothing reads a finalized
+date's limits again, so a network may drop finalized dates from its rules
+in an upgrade; the date checked is the next one to be voted, approved and
+finalized. Nothing about the rules' decimals is checked: the chain records
+none (see [Limit rules](#limit-rules)).
 
 Every node imports a genesis in the same block, so a refusal there stops
 them all together, before the chain has run. After that, rules that fail
 must not stop a node or the chain: only a restarted node runs the start-up
 checks, and refusing would leave it stopped while the others carry on. A
 restarted node therefore logs each failure once, at error level, with the
-type, the date, the reason and the bounded detail (for a version, the type,
-the date and the version), and goes on. It writes
+type, the date, the reason and the bounded detail, and goes on. It writes
 no state and emits no event for it, so it stays in step with nodes that did
 not restart. The chain meets the same failure where every node does, in the
 blocks and votes that read the limits (see [Limit rules](#limit-rules)):
@@ -908,7 +904,7 @@ The module registers `distro.module.v2.Module` (field `authority`) with
 | Input | Required |
 |---|---|
 | `*modulev2.Module`, `codec.Codec`, `store.KVStoreService`, `log.Logger` | yes |
-| `types.Definitions{Config, DistributionTypes, AlgorithmVersions}` | yes |
+| `types.Definitions{Config, Algorithms, ClaimCheck, NetworkActions}` | yes (the claim check and actions may be nil) |
 | `types.TreeFormats` | yes |
 | `types.BankKeeper`, `types.AccountKeeper` | yes |
 | `types.LimitRules`, `types.NetworkKeeper`, `types.LicenseKeeper`, `types.StakingKeeper`, `types.CommunityPoolKeeper` | optional |
@@ -920,12 +916,12 @@ means the gov module account). The gate cannot be an input; call
 
 ### Default genesis
 
-The module's own default genesis has no algorithm version and
-`base_decimals` 0, which a network with types refuses. An app overrides it.
-This app's basic manager uses `DistroGenesis()`: `base_decimals` 18 and
-algorithm version 1, effective from `DistroStartDate`. The SDK Tree Format
-version is not in genesis: `DistroTreeFormats` gives version 1 for every
-date.
+This app uses the module's own default genesis, which holds nothing about
+emission: the chain records no precision and no decimals. Algorithms are not
+in genesis (they
+are code: `DistroAlgorithms` gives algorithm 1 from `DistroStartDate`), nor
+is the SDK Tree Format version: `DistroTreeFormats` gives version 1 for
+every date.
 
 The default parameters (`types.DefaultParams()`) send slashed bonds to the
 community pool: `challenges.slashing.destination` is
@@ -958,19 +954,20 @@ A vote names the height its tree was computed at. A vote with another height
 is recorded, with `snapshot_height_mismatch`, but its root can never be
 approved.
 
-### Algorithm versions
+### Algorithms
 
-An algorithm version (`version`, `effective_day`) says how trees are
-computed from a date on. It names no tree format: the SDK Tree Format version
-of each date is the network's, in its code (see [Tree formats](#tree-formats)).
-The precision amounts
-are truncated to is not part of it: it is the network's, in its limit rules
-(see [Limit rules](#limit-rules)). The version active for a date is
-the one with the latest `effective_day` on or before it. A vote must name it.
-Versions are added, changed and removed by the authority; a version whose
-effective date has passed is fixed. A version can only be registered if the
-code defines its reward types (see
-[Reward types per algorithm version](#reward-types-per-algorithm-version)).
+An algorithm (`number`, `effective_day`, the distribution types it lists
+and their reward types) says how trees are computed from a date on. It is
+defined only in the network's code, and changes only with a software
+upgrade (see
+[Algorithms, distribution types and reward types](#algorithms-distribution-types-and-reward-types)).
+It names no tree format: the SDK Tree Format version of each date is the
+network's, in its code (see [Tree formats](#tree-formats)). The precision
+amounts are truncated to is not part of it either: it is the network's, in
+its limit rules (see [Limit rules](#limit-rules)). The algorithm for a date
+is the one with the latest `effective_day` on or before it. A vote must
+name it, and a claim uses the one its date's approved summary names, which
+must still be the code's for the date.
 
 ### Lifecycle of a distribution
 
@@ -1195,9 +1192,10 @@ dates may be reset in any order.
 ### Pause and resume
 
 `MsgPauseDistributions` (`distribution.pause`) pauses a type's dates from a
-date on, or all of them. A paused date is not approved or finalized, and its
-rewards are ineligible for claims (`claim.date_paused`); voting, challenges
-and opening go on. A pause may only move
+date on, or all of them. A paused date is not approved or finalized, and a
+claim naming any reward of it fails with `ErrDistributionPaused`, whatever it
+skips and whether or not the reward is already paid; voting, challenges and
+opening go on. A pause may only move
 earlier.
 
 `MsgResumeDistributions` (`distribution.resume`) lifts the pause, or moves it
@@ -1247,7 +1245,8 @@ stored with its first claim. A date closes when `leaves_claimed` reaches the
 reward count.
 
 The module mints what a claim pays into its own account and sends each
-recipient its sum. A leaf that pays 0 is marked claimed without a mint or send.
+recipient its sum. Every leaf pays at least 1: a reward of 0 gets no leaf,
+and an item of amount 0 fails with `ErrInvalidAmount`.
 
 A claim pays every reward it names, or fails (D-180). Each valid reward is
 one of:
@@ -1255,19 +1254,30 @@ one of:
 | Result | Meaning |
 |---|---|
 | `PAID` | Paid by this claim. |
-| `ALREADY_PAID` | Its leaf was paid before (its bit is set, or its date is `CLOSED`). |
+| `ALREADY_PAID` | Its leaf was paid before (its bit is set, or its date is `CLOSED`), with the reason `claim.already_paid`. |
 | `INELIGIBLE` | It cannot be paid now, for the reasons given. |
 
-A reward is *ineligible* when its recipient's wallet is on hold
-(`claim.wallet_hold`), its date is paused (`claim.date_paused`), or the
-network's own claim check refuses it (the network's reasons), in that order;
-every reason that applies is given. The sender chooses what happens to the
-rest: with `skip_already_paid` an already paid reward is skipped, with
-`skip_ineligible` an ineligible one is skipped; otherwise the claim fails
-(`ErrRewardsAlreadyPaid`, `ErrRewardsIneligible`; an ineligible reward is
-reported first). A skipped reward pays nothing and stays claimable later
-if ineligible. An invalid item always fails the claim. The response gives
-each item's result and reasons. See [MsgClaim](#msgclaim).
+An already paid reward is found first and is not checked for eligibility. A
+reward is *ineligible* when its recipient's wallet is on hold
+(`claim.wallet_hold`) or the network's own claim check refuses it (the
+network's reasons, in the order it gives them), in that order; every reason
+that applies is given. A paused date is not a reason: it fails the claim.
+
+The sender chooses what to skip with `skip`, a list of reasons (D-180): each
+must be `claim.already_paid`, `claim.wallet_hold` or a reason the network's
+claim check lists, each once (`ErrInvalidSkipReason`). An ineligible reward
+is skipped only when every one of its reasons is in `skip`; otherwise the
+claim fails with `ErrClaimIneligible`. Then an already paid reward is
+skipped when `claim.already_paid` is in `skip`; otherwise the claim fails
+with `ErrClaimAlreadyPaid`. A skipped reward pays nothing and an ineligible
+one stays claimable later. An invalid item always fails the claim. The
+response gives each item's result and reasons. See [MsgClaim](#msgclaim).
+
+A distribution's status must match what has been paid (D-187): a
+`FINALIZED` one has `leaves_claimed` below its reward count R and no
+`closed_height`, a `CLOSED` one has `leaves_claimed` = R, and a claim never
+takes `leaves_claimed` above R; anything else fails with `ErrRecordMismatch`.
+Nothing clears `leaves_claimed`, `amount_claimed` or `finalized_height`.
 
 ### The claim check
 
@@ -1276,12 +1286,20 @@ passed to `NewKeeper` (D-179), nil for none:
 
 ```go
 type ClaimCheck interface {
+    Reasons() []string
     CheckClaim(ctx context.Context, reward types.ClaimReward) (reasons []string, err error)
 }
 ```
 
-`ClaimReward` gives the distribution type, the day, the algorithm version
-stored with the approved summary, the reward type, the recipient, the amount,
+`Reasons` lists every reason the check may give, each of which a claim may
+name in `skip`. It is read once, when the keeper is built: each reason has
+at least two dot-separated parts of the characters an action name has, is
+at most 128 bytes (`types.MaxSkipReasonBytes`, the longest reason `skip`
+takes), is listed once, and does not start with `claim.` (the module's own
+reasons); otherwise `NewKeeper` panics with `ErrInvalidTypeConfig`.
+
+`ClaimReward` gives the distribution type, the day, the algorithm the
+approved summary names (`Algorithm`), the reward type, the recipient, the amount,
 and the attributes by field name as the claim sent them (an optional field
 with no value is left out).
 
@@ -1291,7 +1309,8 @@ with no value is left out).
   or emits is kept. The gas it uses counts.
 - It returns reasons, which should start with the network's name (for
   example `example.claim.not_released`, D-183); the module reports them as
-  given. No reasons means the reward can be paid.
+  given. No reasons means the reward can be paid. A reason `Reasons` does
+  not list fails the claim with `ErrInvalidTypeConfig`.
 - An error fails the whole message with that error, whatever the sender
   chose to skip, so the module never pays a reward it could not check.
 - A panic is not caught.
@@ -1321,17 +1340,31 @@ The block step deletes:
 - the votes and vote counters of every round of finalized dates: within a
   type, the votes in key order (date, round, operator), then the counters in
   key order (date, round, agent);
-- the claim chunks of closed dates, with what is left of the budget.
+- the claim chunks of closed dates, with what is left of the budget, only
+  when `performance.prune_claim_chunks` is on (D-188). It is off by default:
+  claim chunks are then kept for good, and which leaves were paid stays
+  readable with `ClaimStatus`.
 
 All share `performance.max_prune_per_block` (default 500), votes first. A
 type's state records how far its votes and counters are pruned
-(`votes_pruned_day`, one cursor for both) and how many closed dates still
-have chunks (`closed_days_to_prune`). Nothing is pruned when a date goes
-stale, is reset or reopens: only finalization makes a date's votes and
-counters prunable. Voted roots, root tallies, tally records and round
-records are kept for good. Pruning emits no event.
+(`votes_pruned_day`, one cursor for both) and how many closed dates are
+queued for their chunks to be pruned (`closed_days_to_prune`). Nothing is
+pruned when a date goes stale, is reset or reopens: only finalization makes
+a date's votes and counters prunable. Voted roots, root tallies, tally
+records and round records are kept for good.
 
-### Emission limits and the supply cap
+A date is queued when the claim that closes it leaves `leaves_claimed` = R
+and `amount_claimed` = `summary.reward_total`, whatever the setting, so
+turning pruning on later prunes the dates closed before, in the same bounded
+batches. A date that closes with less paid than its total is never queued:
+its closing claim emits `claim_chunks_kept`. Before pruning a queued date the
+module reads the distribution again and prunes only if it is `CLOSED` with
+`leaves_claimed` = R and `amount_claimed` = `summary.reward_total`;
+otherwise it keeps the chunks, takes the date off the queue so it is not
+tried again, and emits `claim_chunks_kept` with the status and the figures.
+Pruning emits no other event.
+
+### Emission limits and the maximum supply
 
 A date's limits are read from the rules, never stored (see
 [Limit rules](#limit-rules)). A vote's total must be within the allocation,
@@ -1343,13 +1376,9 @@ also checks the date's types together against the date's scheduled emission
 approved `reward_total`; the module's mints in all are bound by the totals
 and the schedule below.
 
-`EmissionSettings` are set at genesis and no message changes them:
-
-| Field | Meaning |
-|---|---|
-| `base_decimals` | Decimals of the base unit, 0 to 36. Must equal the limit rules' `Decimals()`. |
-| `supply_cap` | Optional. When set, `emitted_before + minted_total` may never pass it. |
-| `emitted_before` | What was emitted before this module, for the cap. |
+Nothing about emission is stored: no precision, no decimals and no supply
+cap. The rules' amounts are in base units of the reward coin, and the
+maximum supply is coded config, `supply.max_supply` (D-189).
 
 `ModuleTotals` holds two totals:
 
@@ -1366,15 +1395,18 @@ checks, with Y the day before the block's UTC date:
 | `minted_total` + T ≤ `finalized_total` | `ErrMintExceedsFinalized` |
 | `minted_total` + T ≤ the schedule's emission from the earliest type's `start_day` through Y | `ErrMintExceedsSchedule` |
 | when `supply.check` is on: the reward coin's supply + T ≤ `supply.base` + the schedule's total through Y | `ErrSupplyExceedsSchedule` |
-| when `supply_cap` is set: `emitted_before` + `minted_total` + T ≤ `supply_cap` | `ErrSupplyCapExceeded` |
+| when `supply.max_supply` is above 0: the reward coin's whole supply, whoever minted it, + T ≤ `supply.max_supply` | `ErrMaxSupplyExceeded` |
+| the module account has the `Minter` permission | `ErrMinterUnavailable` |
 
 The schedule is read with `ScheduledEmissionThrough`; one the rules cannot
-answer fails the claim with `ErrLimitUnavailable`. `supply.check` and
-`supply.base` are coded config (see [Config](#config)). `supply.base` is any
+answer fails the claim with `ErrLimitUnavailable`. The reward coin's supply
+is read once per claim, and only when `supply.check` is on or
+`supply.max_supply` is above 0. `supply.check`, `supply.base` and
+`supply.max_supply` are coded config (see [Config](#config)). `supply.base` is any
 supply of the reward coin the schedule's totals do not include, such as a
 genesis supply. Turn the check on only where nothing else mints the reward
 coin. The `Totals` query
-shows the totals and these limits.
+shows the totals and these limits, with `max_supply` when it is set.
 
 ### Ownership and access actions
 
@@ -1444,12 +1476,10 @@ command; send them in a governance proposal. Find the authority with
 |---|---|---|---|
 | `MsgUpdateParams` | `authority`, `params` | Signer is the authority (`ErrUnauthorized`); the parameters, with `owner` ignored and kept, pass validation (`ErrInvalidParams`); the slash destination is available (`ErrSlashDestinationUnavailable`). | `params_updated` |
 | `MsgSetOwner` | `authority`, `owner` | Authority; `owner` empty (clears it) or a canonical address (`ErrInvalidAddress`). Grants are unchanged. | `transfer_ownership` |
-| `MsgRegisterAlgorithmVersion` | `authority`, `version`, `effective_day` (`YYYY-MM-DD`) | Authority; a valid date (`ErrInvalidDate`); version at least 1 (`ErrInvalidRequest`); effective date the block's date or later (`ErrInvalidEffectiveDay`); version above every registered one (`ErrAlgorithmVersionExists`); effective date after the latest version's (`ErrInvalidEffectiveDay`). | `algorithm_version_registered` |
-| `MsgUpdateAlgorithmVersion` | as register | Changes only the effective date. Authority; a valid date; the version exists (`ErrAlgorithmVersionNotFound`) and is not in effect (`ErrAlgorithmVersionInEffect`); the new values pass registration's value rules; versions and effective dates still increase together and the first version still covers every type's first date (`ErrAlgorithmVersionExists`, `ErrInvalidEffectiveDay`). | `algorithm_version_updated` |
-| `MsgRemoveAlgorithmVersion` | `authority`, `version` | Authority; version at least 1; the version exists (`ErrAlgorithmVersionNotFound`) and is the latest (`ErrNotLatestAlgorithmVersion`); not in effect (`ErrAlgorithmVersionInEffect`); what remains still covers every type's first date (`ErrInvalidEffectiveDay`). | `algorithm_version_removed` |
 
-A version is *in effect* once its effective date has ended, that is, once
-the block's date is after it. `MsgUpdateParams` replaces every parameter except `owner`:
+There are no messages for algorithms: they are code (see
+[Algorithms, distribution types and reward types](#algorithms-distribution-types-and-reward-types)).
+`MsgUpdateParams` replaces every parameter except `owner`:
 
 | Parameter | Default | Range |
 |---|---|---|
@@ -1575,7 +1605,7 @@ transaction.
 | `round` | Its current round. |
 | `root` | The 32-byte root: `SHA-256(0x02 ‖ summary_root ‖ rewards_root)`. |
 | `rewards_root` | The 32-byte rewards subtree root. |
-| `summary` | The `DistributionSummary`, exactly as stored: `reward_count`, `reward_denom`, `reward_total`, `reward_type_totals` (`reward_type`, `amount`, in any order), `algorithm_version` (the version active for the date), `snapshot_height`, `summary_leaf_count` (the summary subtree's leaves, the distribution summary included, at least 1), `tree_format_version` (the date's SDK Tree Format version, at least 1). |
+| `summary` | The `DistributionSummary`, exactly as stored: `reward_count`, `reward_denom`, `reward_total`, `reward_type_totals` (`reward_type`, `amount`, in any order), `algorithm` (the algorithm the code gives the date), `snapshot_height`, `summary_leaf_count` (the summary subtree's leaves, the distribution summary included, at least 1), `tree_format_version` (the date's SDK Tree Format version, at least 1). |
 | `summary_proof` | The aunts of the distribution summary leaf, at position 0 of a summary subtree of `summary_leaf_count` leaves (at most 32). |
 | `implementation` | Optional. If sent: `id` (required, 1 to `limits.max_implementation_id_bytes` characters from `[a-z0-9._-]`), `major`, `minor`, `patch` of the software that calculated the tree. |
 
@@ -1608,8 +1638,8 @@ Checks, in order:
 7. For a paid vote, the agent's allowance (`ErrVoteLimitReached`); a
    zero-fee vote used it at admission, where checks 1 to 6 also ran.
 8. `summary.reward_denom` is the chain's (`ErrRewardDenomMismatch`).
-9. `summary.algorithm_version` is the one active for the date
-   (`ErrWrongAlgorithmVersion`). Then the date's SDK Tree Format version, from
+9. The code defines `summary.algorithm` (`ErrUnsupportedAlgorithm`) and
+   gives it for the date (`ErrWrongAlgorithm`, D-194). Then the date's SDK Tree Format version, from
    the network's code: none usable (0, or a panic) is
    `ErrUnsupportedFormatVersion`; `summary.tree_format_version` other than it
    is `ErrWrongFormatVersion`; a version this build does not support is
@@ -1617,19 +1647,18 @@ Checks, in order:
 10. The distribution summary leaf and proof give a summary root
     (`ErrInvalidSummaryProof`)
     that joins with `rewards_root` to `root` (`ErrRootMismatch`).
-11. The code defines the vote's algorithm version
-    (`ErrUnsupportedAlgorithmVersion`). The reward-type totals add up to
-    `reward_total` (`ErrSummaryTotalsMismatch`), each reward type is in that
-    version's list for the type (`ErrUnknownRewardType`), and the total and each
+11. The reward-type totals add up to `reward_total`
+    (`ErrSummaryTotalsMismatch`), each reward type is in the algorithm's list
+    for the type (`ErrUnknownRewardType`), and the total and each
     reward-type limit are within the date's limits, read from the rules
-    for the vote's version when the vote is cast (`ErrAllocationExceeded`;
-    `ErrUnsupportedAlgorithmVersion` if the rules do not support the
-    version, `ErrLimitUnavailable` if they fail or give an answer the module
-    cannot use).
+    for the algorithm when the vote is cast (`ErrAllocationExceeded`;
+    `ErrUnsupportedAlgorithm` if the rules do not support the algorithm,
+    `ErrLimitUnavailable` if they fail or give an answer the module cannot
+    use).
 
 The vote replaces the operator's previous one. A vote that sends no
 implementation stores an empty one. The first vote for a root in a round
-stores the root's distribution summary, whose `algorithm_version` is the
+stores the root's distribution summary, whose `algorithm` is the
 vote's. No weight is read. Events: `vote`, and
 `snapshot_height_mismatch` if `summary.snapshot_height` differs from the
 recorded snapshot.
@@ -1649,7 +1678,7 @@ strings); the agent is the `--from` key:
     "reward_denom": "anodelabs",
     "reward_total": "5749486652970000000000",
     "reward_type_totals": [{"reward_type": "network.node.lite", "amount": "5749486652970000000000"}],
-    "algorithm_version": 1,
+    "algorithm": 1,
     "snapshot_height": "1234",
     "summary_leaf_count": 1,
     "tree_format_version": 1
@@ -1660,8 +1689,8 @@ strings); the agent is the `--from` key:
 ```
 
 ```bash
-# zero-fee: no fee, at most 401,000 gas, no memo
-nodelabsd tx distro vote vote.json --from dev0 --chain-id nodelabs --keyring-backend test --gas 400000 -y
+# zero-fee: no fee, at most 398,000 gas, no memo
+nodelabsd tx distro vote vote.json --from dev0 --chain-id nodelabs --keyring-backend test --gas 398000 -y
 ```
 
 ### MsgFileChallenge
@@ -1672,10 +1701,12 @@ Signer: anyone. Fields: `challenger`, `distribution_type`, `day`, `summary`
 Checks: the summary is at most `limits.max_evidence_summary_bytes` and passes
 the text rule; the link is empty or `ipfs://` with a valid CID and path, at
 most `limits.max_uri_bytes` (`ErrInvalidChallenge`, `ErrInvalidText`); the
+challenger is an address the chain can pay, since the bond may be returned to
+it: one the bank module does not send to fails (`ErrInvalidAddress`); the
 distribution exists and is `VOTING`, `APPROVED` or `STALE`
-(`ErrNotChallengeable`); `challenges.bond` is set and the bank module sends to
-the challenger (`ErrInvalidChallenge`); the challenger pays the bond
-(`ErrInsufficientBond`). Event: `challenge_filed`.
+(`ErrNotChallengeable`); `challenges.bond` is set (`ErrChallengeBondNotSet`);
+the challenger pays the bond (`ErrInsufficientBond`). Event:
+`challenge_filed`.
 
 *Text rule*: valid UTF-8; no control character except line feed; none of the
 bidirectional controls U+202A to U+202E and U+2066 to U+2069; a required field
@@ -1749,9 +1780,8 @@ Signer: a holder of `challenge.reject` or `challenge.close`. Fields:
 `min_remaining` (optional), `reason` (required).
 
 Checks, in order: the reason; the fraction (`ErrInvalidSlashFraction`);
-`min_remaining`, default `extensions.challenge.min`, at least that min
-(`ErrBelowMinExtend`) and at most `extensions.challenge.max`
-(`ErrInvalidDuration`); the challenge; the grant; `UNDER_REVIEW`; the date's
+`min_remaining`, default `extensions.challenge.min`, from that min to
+`extensions.challenge.max` (`ErrInvalidDuration`); the challenge; the grant; `UNDER_REVIEW`; the date's
 record (`ErrRecordMismatch`); for a slash above zero, the destination
 (`ErrSlashDestinationUnavailable`). Effects: slash and return the bond; leave
 at least `min_remaining` of the date's challenge period. Events:
@@ -1769,10 +1799,12 @@ Signer: a holder of `challenge.extend`. Fields: `signer`,
 `distribution_type`, `day`, `min_remaining` (above 0, at most
 `extensions.challenge.max`), `reason` (optional). Checks: the reason; the
 duration (`ErrInvalidDuration`); the type (`ErrUnknownDistributionType`); the
-grant; the date exists and is `VOTING`, `APPROVED` or `STALE`
-(`ErrNotChallengeable`). On an `APPROVED` date the end moves to
-`now + min_remaining` if later; on a `VOTING` or `STALE` date the minimum end,
-applied at approval, does. A period already long enough changes nothing and
+grant; the date exists and is `VOTING` or `APPROVED`
+(`ErrChallengePeriodNotExtendable`; a `STALE` date's reset would clear the
+extension, so it is extended once voting reopens, D-50; a ruling on a `STALE`
+date's challenge still goes through). On an `APPROVED` date the end moves to
+`now + min_remaining` if later; on a `VOTING` date the minimum end, applied
+at approval, does. A period already long enough changes nothing and
 emits nothing. Event: `challenge_period_extended` (cause `extension`).
 
 ```bash
@@ -1823,94 +1855,109 @@ nodelabsd tx distro reset-distribution network $DAY --reason "Fixed in v1.4.1, c
 
 ### MsgClaim
 
-Signer: anyone. **May carry a memo.** Fields: `claimer`, `items`,
-`skip_already_paid`, `skip_ineligible` (both default false). Each
-`ClaimItem` has `distribution_type`, `day`, `index`, `recipient`,
-`reward_type`, `amount` (base units), `attributes` (one value per field in
-the reward type's order, as text, `""` only for an optional field with no
-value; or empty when the reward type has no fields) and `proof` (the
-rewards-subtree aunts). The reward goes to each leaf's `recipient`, whoever
-claims.
+Signer: anyone. **May carry a memo.** Fields: `claimer`, `items`, `skip`
+(reasons to skip, default none). Each `ClaimItem` has `distribution_type`,
+`day`, `index`, `recipient`, `reward_type`, `amount` (base units),
+`attributes` (one value per field in the reward type's order, as text, `""`
+only for an optional field with no value; or empty when the reward type has
+no fields) and `proof` (the rewards-subtree aunts). The reward goes to each
+leaf's `recipient`, whoever claims.
 
 Response: `results`, one `RewardClaimResult` per item in message order
 (`distribution_type`, `day`, `index`, `recipient`, `reward_type`, `amount`,
 `result` and `reasons`), and `amount_paid`, the total paid, a coin of the
 reward denom (0 when every item was skipped). `result` is
-`CLAIM_RESULT_PAID`, `CLAIM_RESULT_ALREADY_PAID` or
-`CLAIM_RESULT_INELIGIBLE`; `reasons` are given for an ineligible reward.
+`CLAIM_RESULT_PAID`, `CLAIM_RESULT_ALREADY_PAID` (reason
+`claim.already_paid`) or `CLAIM_RESULT_INELIGIBLE` (with every reason).
 
-A claim pays every reward it names or fails (D-180). An already paid reward
-(its bit set, or its date `CLOSED`) fails the claim with
-`ErrRewardsAlreadyPaid` unless `skip_already_paid`; an ineligible reward
-fails it with `ErrRewardsIneligible` unless `skip_ineligible`. A skipped
-reward is not paid, not counted and emits no `reward_claimed`. A message
-whose every item is skipped succeeds and mints nothing, so a wallet that
-sends `skip_already_paid` may resend a claim whose first send it never saw
-confirmed.
+A claim pays every reward it names or fails (D-180). An ineligible reward
+fails the claim with `ErrClaimIneligible` unless every one of its reasons is
+in `skip`; then an already paid reward (its bit set, or its date `CLOSED`)
+fails it with `ErrClaimAlreadyPaid` unless `claim.already_paid` is in
+`skip`. A skipped reward is not paid, not counted and emits no
+`reward_claimed`. A message whose every item is skipped succeeds and mints
+nothing, so a wallet that sends `claim.already_paid` in `skip` may resend a
+claim whose first send it never saw confirmed.
 
 Checks, all before any write, in this order:
 
-1. Each item on its own: 1 to `limits.max_claims_per_msg` items
-   (`ErrTooManyClaims`); valid ids, date and canonical recipient, an amount
-   from 0 to 2^256 − 1 (`ErrInvalidAttributes`), at most
-   `limits.max_proof_depth` aunts of 32 bytes (`ErrInvalidProof`); the type
-   in code (`ErrUnknownDistributionType`); a recipient the leaf can encode
+1. The message: 1 to `limits.max_claims_per_msg` items (`ErrNoClaims`,
+   `ErrTooManyClaims`); `skip` names only reasons this network has
+   (`claim.already_paid`, `claim.wallet_hold` and those its claim check
+   lists), each once, each at most 128 bytes (`ErrInvalidSkipReason`).
+2. Each item on its own: valid ids and date, a canonical recipient
+   (`ErrInvalidAddress`), an amount from 1 to 2^256 − 1 (`ErrInvalidAmount`),
+   at most `limits.max_proof_depth` aunts of 32 bytes (`ErrInvalidProof`),
+   the type in code (`ErrUnknownDistributionType`), a recipient the leaf can
+   encode; a recipient the chain can pay, one the bank module sends to
    (`ErrInvalidAddress`). No two items for the same leaf
    (`ErrDuplicateClaim`).
-2. Every item valid. Each date: exists, `FINALIZED` or `CLOSED`
-   (`ErrDistributionNotFinalized` before); records match
-   (`ErrRecordMismatch`); pays in the chain's denom
+3. Each date: exists (`ErrDistributionNotFound`), its record under its own
+   key (`ErrRecordMismatch`), `FINALIZED` or `CLOSED`
+   (`ErrDistributionNotFinalized`). Then, over every date of the message,
+   none is paused, whether or not its rewards are already paid
+   (`ErrDistributionPaused`, naming every paused date). Then each date: its
+   status matches what has been paid, a `FINALIZED` date with
+   `leaves_claimed` below R and no `closed_height`, a `CLOSED` one with
+   `leaves_claimed` = R (`ErrRecordMismatch`, D-187); its round record
+   matches (`ErrRecordMismatch`); pays in the chain's denom
    (`ErrRewardDenomMismatch`); its roots join to the approved root
    (`ErrApprovedRootMismatch`); the SDK Tree Format version stored with its
    summary supported by this build (`ErrUnsupportedFormatVersion`; the
-   network's code is not asked); the algorithm version stored with its
-   summary defined by the code (`ErrUnsupportedAlgorithmVersion`); every
-   index below the reward count (`ErrIndexOutOfRange`). Then each item: its
-   reward type in that version's list for the type (`ErrUnknownRewardType`);
-   its attributes one per field and in canonical form
-   (`ErrInvalidAttributes`); its proof against the rewards root, on a
-   `CLOSED` date too (`ErrInvalidProof`); a recipient the bank sends to
-   (`ErrInvalidAddress`). Any failure here fails the message whatever the
-   skip flags.
-3. Already paid: every item of a `CLOSED` date, whose chunk is not read (it
+   network's code is not asked); the algorithm its summary names defined by
+   the code (`ErrUnsupportedAlgorithm`) and the one the code gives the date
+   (`ErrWrongAlgorithm`, D-194); every index below the reward count
+   (`ErrIndexOutOfRange`); each item's reward type in that algorithm's list
+   for the type (`ErrUnknownRewardType`) and its attributes one per field and
+   in canonical form (`ErrInvalidAttributes`). Then each item's proof
+   against the rewards root, on a `CLOSED` date too (`ErrInvalidProof`). Any
+   failure here fails the message whatever `skip` names.
+4. Already paid: every item of a `CLOSED` date, whose chunk is not read (it
    may be pruned); else an item whose bit is set, the chunk's key fields
-   matching (`ErrRecordMismatch`).
-4. Eligibility of every other item, every reason collected in this order:
-   `claim.wallet_hold` (the recipient is held), `claim.date_paused` (the
-   date is paused), then the network's [claim check](#the-claim-check)'s
-   reasons. The check runs once per item, in message order, even for an
-   item already ineligible; an error from it fails the message.
-5. The sender's choice: any ineligible item without `skip_ineligible` fails
-   with `ErrRewardsIneligible`; then any already paid item without
-   `skip_already_paid` fails with `ErrRewardsAlreadyPaid`. The others are
-   skipped.
-6. The totals, of the items paid only: each date's claimed amount plus its
+   matching (`ErrRecordMismatch`). Its reason is `claim.already_paid`; it is
+   not checked for eligibility.
+5. Eligibility of every other item, every reason collected in this order:
+   `claim.wallet_hold` (the recipient is held), then the network's
+   [claim check](#the-claim-check)'s reasons, as it gives them. The check
+   runs once per item, in message order, even for an item already
+   ineligible; an error from it fails the message, and so does a reason it
+   does not list (`ErrInvalidTypeConfig`).
+6. The sender's choice: any ineligible item with a reason not in `skip`
+   fails with `ErrClaimIneligible`; then any already paid item, unless
+   `claim.already_paid` is in `skip`, fails with `ErrClaimAlreadyPaid`. The
+   others are skipped.
+7. The totals, of the items paid only: each date's claimed amount plus its
    paid items within its approved `reward_total` (`ErrClaimExceedsTotal`;
-   the type's limits are not read); once, when the message pays anything
-   (T > 0), with Y the day before the block's UTC date: `minted_total` + T
-   within `finalized_total` (`ErrMintExceedsFinalized`); `minted_total` + T
-   within the schedule's emission from the earliest type's `start_day`
-   through Y (`ErrMintExceedsSchedule`); when `supply.check` is on, the
-   reward coin's supply + T within `supply.base` + the schedule's total
-   through Y (`ErrSupplyExceedsSchedule`); a schedule the rules cannot answer
-   (`ErrLimitUnavailable`); the supply cap (`ErrSupplyCapExceeded`); and the
-   module account can mint (`ErrMinterUnavailable`).
+   the type's limits are not read) and its `leaves_claimed` plus the number
+   paid at most R (`ErrRecordMismatch`, D-187); once, when the message pays
+   anything (T > 0), with Y the day before the block's UTC date:
+   `minted_total` + T within `finalized_total` and 2^256 − 1
+   (`ErrMintExceedsFinalized`); `minted_total` + T within the schedule's
+   emission from the earliest type's `start_day` through Y
+   (`ErrMintExceedsSchedule`); when `supply.check` is on, the reward coin's
+   supply + T within `supply.base` + the schedule's total through Y
+   (`ErrSupplyExceedsSchedule`); a schedule the rules cannot answer
+   (`ErrLimitUnavailable`); when `supply.max_supply` is above 0, the reward
+   coin's whole supply + T within it (`ErrMaxSupplyExceeded`); and the
+   module account has the `Minter` permission (`ErrMinterUnavailable`).
 
-The error of `ErrRewardsIneligible` or `ErrRewardsAlreadyPaid` names up to
-10 rewards, in message order, and how many more:
+The error of `ErrClaimIneligible` or `ErrClaimAlreadyPaid` says how many of
+the message's rewards stopped it and names up to 10 of them, in message
+order, with their reasons, then how many more:
 
 ```
-2 of the message's rewards cannot be paid now: network 2026-12-08 index 4117 (claim.wallet_hold); network 2026-12-08 index 9 (claim.date_paused, example.claim.not_released): rewards ineligible
-1 of the message's rewards already paid: network 2026-12-08 index 60: rewards already paid
+2 of 50 rewards can't be paid: network 2026-12-08 index 4117 (claim.wallet_hold); network 2026-12-08 index 9 (claim.wallet_hold, example.claim.not_released): claim ineligible
+1 of 3 rewards can't be paid: network 2026-12-08 index 60 (claim.already_paid): claim already paid
 ```
 
 A claim chunk is written only if a bit in it changed. Events: one
 `reward_claimed` per paid item, in message order, then `distribution_closed`
-for each date closed.
+for each date closed, and `claim_chunks_kept` for a date that closes with
+less paid than its total (see [Pruning](#pruning)).
 
 ```bash
 nodelabsd tx distro claim claim.json --from dev1 $FLAGS
-nodelabsd tx distro claim claim.json --skip-already-paid --skip-ineligible --from dev1 $FLAGS
+nodelabsd tx distro claim claim.json --skip claim.already_paid,claim.wallet_hold --from dev1 $FLAGS
 ```
 
 with `claim.json`:
@@ -1921,8 +1968,8 @@ with `claim.json`:
   "attributes": [], "proof": ["3q2+7w...=", "..."]}]}
 ```
 
-The claimer is the `--from` key. `--skip-already-paid` and
-`--skip-ineligible` set the two fields, replacing the file's.
+The claimer is the `--from` key. `--skip` lists the reasons to skip,
+comma-separated or repeated, replacing the file's `skip`.
 
 ### MsgHoldWallets and MsgReleaseWallets
 
@@ -1930,13 +1977,13 @@ Signer: a holder of `wallet.hold` or `wallet.release` (unscoped). Fields:
 `signer`, `wallets`, `reason` (optional). A wallet is canonical bech32 of 20
 or 32 bytes, not 32 bytes starting with twelve zero bytes.
 
-Checks: the fields; 1 to `limits.max_wallets_per_hold_msg` wallets
-(`ErrTooManyWallets`); the reason; the grant (`ErrUnauthorized`). A hold then
-needs every wallet not on hold and listed once (`ErrWalletOnHold`, which
-only this message returns: a claim reports a held wallet as
-`claim.wallet_hold`); a release
-needs every wallet on hold and listed once (`ErrWalletHoldNotFound`). All or
-none. Events: one `wallet_held` or `wallet_released` per wallet.
+Checks: the fields: at least one wallet (`ErrNoWallets`), at most
+`limits.max_wallets_per_hold_msg` (`ErrTooManyWallets`), each a valid
+address (`ErrInvalidAddress`), none listed twice (`ErrDuplicateWallet`); the
+reason; the grant (`ErrUnauthorized`). A hold then needs every wallet not on
+hold (`ErrWalletAlreadyOnHold`, which only this message returns: a claim
+reports a held wallet as `claim.wallet_hold`); a release needs every wallet
+on hold (`ErrWalletHoldNotFound`). If any check fails, no wallet changes. Events: one `wallet_held` or `wallet_released` per wallet.
 
 ```bash
 nodelabsd tx distro hold-wallets $(nodelabsd keys show dev1 -a --keyring-backend test) --reason "Reported stolen" --from validator $FLAGS
@@ -1980,22 +2027,20 @@ base64 or a file.
 | `GrantsByGrantee` | `grants-by-grantee [grantee]` | `/nodelabs/distro/grants/{grantee}` |
 | `GrantsByScope` | `grants-by-scope --scope --action` | `/nodelabs/distro/grants_by_scope` |
 | `Can` | `can [grantee] [action] --scope` | `/nodelabs/distro/can/{grantee}/{action}` |
-| `EmissionSettings` | `emission-settings` | `/nodelabs/distro/emission_settings` |
 | `Totals` | `totals` | `/nodelabs/distro/totals` |
 | `Config` | `config` | `/nodelabs/distro/config` |
 | `TrustedMembers` | `trusted-members` | `/nodelabs/distro/trusted_members` |
 | `DistributionType` (with its state) | `distribution-type [id]` | `/nodelabs/distro/distribution_types/{id}` |
 | `DistributionTypes` | `distribution-types` | `/nodelabs/distro/distribution_types` |
-| `RewardType` (with the version's fingerprint) | `reward-type [algorithm-version] [id]` | `/nodelabs/distro/reward_types/{algorithm_version}/{id}` |
-| `RewardTypes` (with the version's fingerprint) | `reward-types [algorithm-version] --distribution-type` | `/nodelabs/distro/reward_types/{algorithm_version}` |
-| `AlgorithmVersion` | `algorithm-version [version]` | `/nodelabs/distro/algorithm_versions/{version}` |
-| `AlgorithmVersions` | `algorithm-versions` | `/nodelabs/distro/algorithm_versions` |
-| `ActiveAlgorithmVersion` | `active-algorithm-version [day]` | `/nodelabs/distro/active_algorithm_version/{day}` |
+| `RewardType` | `reward-type [algorithm] [id]` | `/nodelabs/distro/reward_types/{algorithm}/{id}` |
+| `RewardTypes` | `reward-types [algorithm] --distribution-type` | `/nodelabs/distro/reward_types/{algorithm}` |
+| `Algorithm` | `algorithm [number]` | `/nodelabs/distro/algorithms/{number}` |
+| `Algorithms` | `algorithms` | `/nodelabs/distro/algorithms` |
+| `ActiveAlgorithm` | `active-algorithm [day]` | `/nodelabs/distro/active_algorithm/{day}` |
 | `Limits` | `limits [distribution-type] [day]` | `/nodelabs/distro/limits/{distribution_type}/{day}` |
-| `SupportedAlgorithmVersions` | `supported-algorithm-versions` | `/nodelabs/distro/supported_algorithm_versions` |
 | `TreeFormatVersion` | `tree-format-version [day]` | `/nodelabs/distro/tree_format_version/{day}` |
 | `TreeFormatVersionsInUse` | `tree-format-versions-in-use` | `/nodelabs/distro/tree_format_versions_in_use` |
-| `AlgorithmVersionsInUse` | `algorithm-versions-in-use` | `/nodelabs/distro/algorithm_versions_in_use` |
+| `AlgorithmsInUse` | `algorithms-in-use` | `/nodelabs/distro/algorithms_in_use` |
 | `Snapshot` | `snapshot [day]` | `/nodelabs/distro/snapshots/{day}` |
 | `Snapshots` | `snapshots --from-day --to-day` | `/nodelabs/distro/snapshots` |
 | `Distribution` (with `paused` and the current round record) | `distribution [distribution-type] [day]` | `/nodelabs/distro/distributions/{distribution_type}/{day}` |
@@ -2036,39 +2081,47 @@ and `reverse` are refused.
 `scheduled_emission` (the schedule's emission from `start_day` through
 `through_day`, which `minted_total` may not pass), `supply_check`, and, when
 it is on, `supply` and `supply_limit` (`supply.base` plus the schedule's
-total through `through_day`). `schedule_error` says why the schedule cannot
-be read, when it cannot; a claim then fails with `ErrLimitUnavailable`.
+total through `through_day`), and `max_supply` when `supply.max_supply` is
+above 0. `schedule_error` says why the schedule cannot be read, when it
+cannot; a claim then fails with `ErrLimitUnavailable`.
 
-`limits` reads a date's limits from the rules now, under the algorithm
-version active for it, for any date in the type's range in code, created or
-not: the version, the allocation and each reward-type limit with its amount.
-It fails with `ErrUnsupportedAlgorithmVersion` or `ErrLimitUnavailable` as a
-vote would. `supported-algorithm-versions` lists each registered version with
-whether the rules answer for it (`limits_supported`): it asks the rules for each type's first date
-the version covers, and a version the rules refuse carries the reason, the
-detail, the type and the date of the first refusal. Each entry also says
-whether the running code defines the version's reward types
-(`reward_types_defined`).
+`limits` reads a date's limits from the rules now, under the algorithm the
+code gives it, for any date from the type's first date through its last,
+created or not: the algorithm, the allocation and each reward-type limit
+with its amount. It fails with `ErrUnsupportedAlgorithm` or
+`ErrLimitUnavailable` as a vote would, and with `ErrDistributionNotFound`
+for a date outside the type's dates.
+
+`algorithms` lists every algorithm in the running code, in number order:
+its effective date, the distribution types it lists and their reward types
+with their attribute fields, and whether the rules answer for it
+(`limits_supported`). The rules are asked, as a vote asks them, on the
+algorithm's effective date for each type it lists; an algorithm the rules
+refuse carries the reason (`unsupported_algorithm`, `error` or `panic`), the
+detail, the type and the date of the first refusal. `algorithm` returns one
+(`ErrAlgorithmNotFound` for a number the code does not define), and
+`active-algorithm` the one the code gives a date (`ErrAlgorithmNotFound`
+before the first effective date).
 
 `reward-type` and `reward-types` read the running code, not state. Both need
-an algorithm version: 0 is an invalid request, and a version the code does
-not define fails with `ErrUnsupportedAlgorithmVersion`. The version need not
-be registered on chain. `reward-type` returns the reward type as that version
-defines it and its distribution type (`ErrUnknownRewardType` if the version
-does not list it). `reward-types` returns the version's reward types in id
-order, of one distribution type with `--distribution-type`
-(`ErrUnknownDistributionType` for a type not in code). Both return the
-version's `fingerprint` (see [The fingerprint](#the-fingerprint)).
-`distribution-type` and `distribution-types` no longer return reward types.
+an algorithm: 0 is an invalid request, and one the code does not define
+fails with `ErrAlgorithmNotFound`. `reward-type` returns the reward type as
+that algorithm defines it and its distribution type
+(`ErrUnknownRewardType` if the algorithm does not list it). `reward-types`
+returns the algorithm's reward types in id order, of one distribution type
+with `--distribution-type` (`ErrUnknownDistributionType` for a type no
+algorithm in code lists). `distribution-type` and `distribution-types`
+return no reward types.
 
-`algorithm-versions-in-use` lists, once each and ascending, the algorithm
-versions of the distributions that are not `CLOSED`, and whether the running
-code defines each (`defined`). A distribution with an approved summary counts
-under the version stored with it, which its claims use; one without counts
-under the version active for its date, which its votes use. Before a release
-drops a version, check that it is not listed here. It walks every
-distribution, as `tree-format-versions-in-use` does, so it is meant for
-release checks, not for apps to poll.
+`algorithms-in-use` lists, once each and ascending, the algorithms of the
+distributions that are not `CLOSED`, and whether the running code defines
+each (`defined`). A distribution with an approved summary counts under the
+algorithm it names, which its claims use; one without counts under the
+algorithm the code gives its date, which its votes use. Before a release
+drops an algorithm or moves its effective date, check that no APPROVED or
+FINALIZED date under it is listed here: the node would not start (D-194).
+It walks every distribution, as `tree-format-versions-in-use` does, so it is
+meant for release checks, not for apps to poll.
 
 `tree-format-version` returns the SDK Tree Format version the network's code
 gives a date (`tree_format_version`) and whether this build supports it
@@ -2092,10 +2145,8 @@ only a `VOTING` date is tallied. For a date at or before its type's last
 finalized date, `vote` (when the operator's vote is gone), `votes` and
 `vote-allowance` (always) answer `NotFound` with "the votes on ... are pruned
 once it is finalized": the votes and vote counters of a finalized date are
-pruned a few at a block, so what is left says nothing about who voted. A
-vote record does not carry an algorithm
-version: a vote's algorithm version is in its root's distribution summary, in
-the `VotedRoots` record.
+pruned a few at a block, so what is left says nothing about who voted. A vote record does not carry an algorithm: a vote's algorithm is in its
+root's distribution summary, in the `VotedRoots` record.
 
 ```bash
 nodelabsd query distro distributions --distribution-type network --status voting
@@ -2108,9 +2159,8 @@ curl -s http://localhost:1317/nodelabs/distro/distributions/network/$DAY
 
 ## Events
 
-No event is emitted about the reward type definitions of algorithm versions:
-they are code, and a version the code does not define is only logged (see
-[Start-up checks](#start-up-checks)).
+No event is emitted about algorithms: they are code, checked when the
+keeper is built and at start-up (see [Start-up checks](#start-up-checks)).
 
 Every event about a distribution carries `distribution_type`, `day`
 (`YYYY-MM-DD`) and `round`; every challenge event carries `challenge_id`,
@@ -2127,12 +2177,13 @@ RFC 3339 in UTC. An empty value means "none".
 | `distribution_created` | distribution, `status` | A date is created (`WAITING`, round 0). |
 | `distribution_opened` | distribution, `next_tally_time` | A date opens for voting in a new round. |
 | `tally_run` | distribution, `approved`, `root`, `next_tally_time`, `roots`, `votes_counted`, `votes_skipped`, `top_roots`, `other_roots`, `limit_check`, `limit_root`, groups | Every tally. `root` is empty and `next_tally_time` set when nothing is approved. `limit_root` is the root that met the thresholds, if any, and `limit_check` is `within`, `over` or `unavailable` for its limits read then (empty when no root met them). |
-| `limit_unavailable` | distribution, `reason`, `detail` | A tally found a root to approve but could not read the limits; it tallies again after `approval.tally_interval`. `reason` is `unsupported_version`, `error` or `panic`; `detail` the version, the error's message (at most 256 bytes), or empty. |
-| `distribution_approved` | distribution, `root`, `summary_root`, `rewards_root`, `reward_total`, `reward_count`, `root_totals`, `roots`, `top_roots`, `other_roots`, `trusted_members`, `trusted_voters`, `challenge_period_end_time`, `algorithm_version`, `allocation`, `reward_type_limits`, groups | A tally approves a root, with the limits it checked. |
-| `distribution_finalized` | distribution, `reward_count`, `reward_total`, `algorithm_version`, `allocation`, `reward_type_limits` | A date is finalized, with the limits it checked. |
+| `limit_unavailable` | distribution, `reason`, `detail` | A tally found a root to approve but could not read the limits; it tallies again after `approval.tally_interval`. `reason` is `unsupported_algorithm`, `error` or `panic`; `detail` the algorithm's number, the error's message (at most 256 bytes), or empty. |
+| `distribution_approved` | distribution, `root`, `summary_root`, `rewards_root`, `reward_total`, `reward_count`, `root_totals`, `roots`, `top_roots`, `other_roots`, `trusted_members`, `trusted_voters`, `challenge_period_end_time`, `algorithm`, `allocation`, `reward_type_limits`, groups | A tally approves a root, with the limits it checked. |
+| `distribution_finalized` | distribution, `reward_count`, `reward_total`, `algorithm`, `allocation`, `reward_type_limits` | A date is finalized, with the limits it checked. |
 | `distribution_closed` | distribution, `reward_count` (`0`) | A date with no leaves is closed at finalization. |
-| `finalization_blocked` | distribution, `reason`, `reward_total`, `root`, `summary_root`, `rewards_root`, then `algorithm_version`, `allocation`, `reward_type_limits` or, if the limits could not be read, `limit_reason`, `limit_detail`; then `scheduled_emission` (when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the schedule or another type's limits could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. `reason` lists `round_record`, `approved_root_mismatch`, `allocation_exceeded`, `limit_unavailable`, `scheduled_emission_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its scheduled emission; a sum that would not fit in 256 bits counts as over), `schedule_unavailable` and `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped). |
+| `finalization_blocked` | distribution, `reason`, `reward_total`, `root`, `summary_root`, `rewards_root`, then `algorithm`, `allocation`, `reward_type_limits` or, if the limits could not be read, `limit_reason`, `limit_detail`; then `scheduled_emission` (when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the schedule or another type's limits could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. `reason` lists `round_record`, `approved_root_mismatch`, `algorithm_mismatch` (the approved summary names an algorithm the code does not define or does not give for the date, D-194), `allocation_exceeded`, `limit_unavailable`, `scheduled_emission_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its scheduled emission; a sum that would not fit in 256 bits counts as over), `schedule_unavailable` and `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped). |
 | `record_mismatch` | distribution, `record`, `key`, `fields` | A tally finds a record not matching its key (`vote`, `voted_root`, `round`, `distribution`). Never expected. |
+| `claim_chunks_kept` | distribution, `status`, `leaves_claimed`, `reward_count`, `amount_claimed`, `reward_total` | With `performance.prune_claim_chunks` on, a queued date fails the check before its chunks are pruned (not `CLOSED`, `leaves_claimed` below R, or `amount_claimed` below its total): its chunks are kept and it is not tried again. |
 
 *Groups* are `groups_valid` (always `true`: the groups are coded config,
 checked when the keeper is built), `license_group`, `validator_group`,
@@ -2153,13 +2204,11 @@ root in the same form.
 |---|---|---|
 | `params_updated` | `signer`, then `parameter`, `old_value`, `new_value` for each changed parameter (full path, JSON values) | `MsgUpdateParams` |
 | `trusted_members_changed` | `added`, `removed` (comma-joined), `signer` (the authority or the holder of `trusted.operators.add` or `trusted.operators.remove`) | add or remove trusted members |
-| `algorithm_version_registered` / `_removed` | `version`, `effective_day`, `signer` | register / remove |
-| `algorithm_version_updated` | as above, plus `previous_effective_day` | update |
 | `transfer_ownership` | `module`, `owner` | `MsgSetOwner`, `MsgTransferOwnership` |
 | `grant_access` | `module`, `grantee`, `actions`, `scopes` | `MsgGrantAccess` |
 | `revoke_access` | `module`, `grantee`, `actions`, `scopes` | `MsgRevokeAccess` |
 | `voting_agent_authorized` / `voting_agent_revoked` | `operator`, `agent` | authorize / revoke |
-| `vote` | distribution, `operator`, `agent`, `root`, `previous_root`, `algorithm_version` (the summary's), and, only if the vote sent an implementation, `implementation_id` and `implementation_version` (`major.minor.patch`) | `MsgVote`. `previous_root` is the operator's vote in this round, or empty. |
+| `vote` | distribution, `operator`, `agent`, `root`, `previous_root`, `algorithm` (the summary's), and, only if the vote sent an implementation, `implementation_id` and `implementation_version` (`major.minor.patch`) | `MsgVote`. `previous_root` is the operator's vote in this round, or empty. |
 | `snapshot_height_mismatch` | distribution, `operator`, `agent`, `root`, `vote_snapshot_height`, `snapshot_height` | `MsgVote` with another height |
 | `challenge_filed` | challenge, `challenger`, `summary`, `evidence_uri`, `bond` | file |
 | `challenge_evidence_added` | challenge, `challenger`, `entry`, `summary`, `evidence_uri` | add evidence |
@@ -2173,22 +2222,32 @@ root in the same form.
 | `distribution_reset` | distribution, `root` (the ended round's approved root), `signer`, `reason` | reset |
 | `reward_claimed` | distribution, `index`, `recipient`, `reward_type`, `amount`, `denom`, `claimer` | `MsgClaim`, one per paid item; a skipped item emits none |
 | `distribution_closed` | distribution, `reward_count`, `leaves_claimed`, `amount_claimed` | `MsgClaim` that pays a date's last leaf |
+| `claim_chunks_kept` | distribution, `status`, `leaves_claimed`, `reward_count`, `amount_claimed`, `reward_total` | `MsgClaim` that closes a date with less paid than its `reward_total`: its chunks are never pruned |
 | `wallet_held` / `wallet_released` | `wallet`, `reason`, `signer` | hold / release, one per wallet |
 
 `slash_destination` is empty when nothing is slashed, and for a recipient it
 is `SLASH_DESTINATION_RECIPIENT:<address>`. On an `APPROVED` date
 `challenge_period_extended` sets `challenge_period_end_time`; on a `VOTING` or
-`STALE` date only `min_challenge_period_end_time` moves.
+`STALE` date (a ruling; an extension refuses a `STALE` date) only
+`min_challenge_period_end_time` moves.
 
 **From genesis and upgrade handlers:** `snapshot_seeded` (`day`,
 `snapshot_height`) for each snapshot imported or seeded, and
 `snapshot_corrected` (`day`, `snapshot_height`, `previous_snapshot_height`).
 
-Counters (the allowance, daily changes) and pruning emit no event.
+Counters (the allowance, daily changes) and pruning emit no event, except
+`claim_chunks_kept`.
 
 ## Errors
 
 Codespace `distro`. The access library's errors have codespace `access`.
+[ERRORS.md](ERRORS.md) lists every registered code with its exact text and
+gRPC status, generated from the registered errors (a test fails when it is
+out of date). A query for something that does not exist fails with the gRPC
+status `NotFound` (404 over REST) for `ErrUnknownDistributionType`,
+`ErrDistributionNotFound`, `ErrVotingAgentNotFound`, `ErrChallengeNotFound`,
+`ErrWalletHoldNotFound` and `ErrAlgorithmNotFound`. Error texts name
+statuses by their short names, such as `VOTING`.
 
 | Code | Error | Raised when |
 |---|---|---|
@@ -2196,23 +2255,23 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1101 | `ErrInvalidParams` | A parameter is out of range. |
 | 1102 | (retired) | Was `ErrInvalidVoterGroups`. The voter groups are coded config, refused with `ErrInvalidConfig` when the keeper is built; the code is never reused. |
 | 1103 | `ErrInvalidDate` | A date is not canonical `YYYY-MM-DD`. |
-| 1104 | `ErrInvalidAddress` | An address is not canonical; a claim recipient the leaf cannot encode, or the bank module will not pay. |
+| 1104 | `ErrInvalidAddress` | An address is not canonical; a claim recipient the leaf cannot encode, or the bank module will not pay; a challenger the bank module will not pay. |
 | 1105 | `ErrInvalidConfig` | The config is invalid, voter groups and license weights included (`NewKeeper` panics with it); the start-up check finds the vote not fee-exempt; `ReplaceEarlierModule` gets no genesis. |
 | 1106 | `ErrAlreadyTrusted` | Adding a trusted member who is one. |
 | 1107 | `ErrNotTrusted` | Removing an account that is not one. |
 | 1108 | `ErrUnknownDistributionType` | A type id is malformed or not in code. |
-| 1109 | `ErrInvalidTypeConfig` | Type definitions or the network's actions are invalid; start-up checks on types, and on the reward types stored summaries name; a date with no snapshot; types without limit rules; limit rules that fail on a type's first date not yet finalized at genesis import for any reason but an unsupported version (a restart logs it). |
-| 1110 | `ErrUnknownRewardType` | A reward type is malformed or not in the algorithm version's list for the distribution type: for a vote, the version active for its date; for a claim, the version stored with its distribution's summary. |
-| 1111 | `ErrAlgorithmVersionExists` | A new version is not above every existing one. |
-| 1112 | `ErrAlgorithmVersionNotFound` | A version does not exist. |
-| 1113 | `ErrInvalidEffectiveDay` | An effective date that has ended, out of order, or not covering a type's first date. |
+| 1109 | `ErrInvalidTypeConfig` | The algorithms, the network's actions or its claim check's reasons are invalid (`NewKeeper` panics with it); a claim check gives a reason it does not list; start-up checks on types; an APPROVED, or FINALIZED and not CLOSED, date whose approved summary names an algorithm the code does not define or give for the date (D-194, at genesis and at a restart); a date with no snapshot; types without limit rules (`NewKeeper` panics). |
+| 1110 | `ErrUnknownRewardType` | A reward type is malformed or not in the algorithm's list for the distribution type: for a vote, the algorithm the code gives its date; for a claim, the algorithm its distribution's summary names. |
+| 1111 | (retired) | Was `ErrAlgorithmVersionExists`. Algorithms are code; the code is never reused. |
+| 1112 | (retired) | Was `ErrAlgorithmVersionNotFound`; the code is never reused. |
+| 1113 | (retired) | Was `ErrInvalidEffectiveDay`; the code is never reused. |
 | 1114 | (retired) | Was `ErrInvalidPrecision`. Precision left the chain; the code is never reused. |
-| 1115 | `ErrWrongAlgorithmVersion` | A vote names a version not active for its date. |
-| 1116 | `ErrAlgorithmVersionInEffect` | Changing or removing a version whose effective date has ended. |
-| 1117 | `ErrNotLatestAlgorithmVersion` | Removing a version that is not the latest. |
+| 1115 | `ErrWrongAlgorithm` | A summary names an algorithm the code defines but does not give for the date: a vote, or a claim whose distribution's approved summary names it (D-194). Was `ErrWrongAlgorithmVersion`. |
+| 1116 | (retired) | Was `ErrAlgorithmVersionInEffect`; the code is never reused. |
+| 1117 | (retired) | Was `ErrNotLatestAlgorithmVersion`; the code is never reused. |
 | 1118 | `ErrUnsupportedFormatVersion` | The SDK Tree Format version needed is not supported by this build: for a vote, the date's version from the network's code (or none usable: 0, or a panic); for a claim, the version stored with the approved summary. Genesis and start-up do not check whether a version is supported. |
-| 1119 | `ErrInvalidLimitRule` | Limit rules are invalid or give an invalid figure, or their decimals differ from `base_decimals` or cannot be read. |
-| 1120 | `ErrInvalidEmissionSettings` | Emission settings out of range at genesis. |
+| 1119 | `ErrInvalidLimitRule` | Limit rules are invalid or give an invalid figure (the `limits` package, and so a network's tests); limit rules that fail on a type's first date not yet finalized at genesis import for any reason but an unsupported algorithm (a restart logs it); the app gave the keeper none. |
+| 1120 | (retired) | Was `ErrInvalidEmissionSettings`. Nothing about emission is stored; the code is never reused. |
 | 1121 | `ErrAllocationExceeded` | A vote's total or a reward-type group is over the date's limits read now. |
 | 1122 | `ErrDistributionNotFound` | No distribution for the type and date. |
 | 1123 | `ErrDistributionNotVoting` | A vote on a `WAITING` or `STALE` date. |
@@ -2232,14 +2291,14 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1137 | `ErrInvalidSummaryProof` | The summary proof has the wrong shape or does not verify, or `summary_leaf_count` is 0. |
 | 1138 | `ErrRootMismatch` | The summary and rewards roots do not join to the vote's root. |
 | 1139 | `ErrSummaryTotalsMismatch` | Reward-type totals do not add up to the reward total. |
-| 1140 | `ErrInvalidVoteLimit` | Not raised: kept for the vote-limit raise, which has no message. |
+| 1140 | (retired) | Was `ErrInvalidVoteLimit`, which nothing raised; the code is never reused. |
 | 1141 | `ErrMemoNotAllowed` | A memo on a transaction with a distro message other than a claim. |
 | 1142 | `ErrRewardDenomMismatch` | A vote's or a date's denom is not the chain's. |
-| 1143 | `ErrNotChallengeable` | Filing on, or extending, a date not `VOTING`, `APPROVED` or `STALE`. |
+| 1143 | `ErrNotChallengeable` | Filing on a date not `VOTING`, `APPROVED` or `STALE`. |
 | 1144 | `ErrChallengeNotUnderReview` | Ruling on an `OPEN` challenge. |
 | 1145 | `ErrSlashDestinationUnavailable` | The app cannot send a slash where the parameters say. |
 | 1146 | `ErrInsufficientBond` | The challenger cannot pay the bond. |
-| 1147 | `ErrInvalidChallenge` | A bad summary or link; the bond is unset; the bank module will not pay the challenger. |
+| 1147 | `ErrInvalidChallenge` | A bad summary or link when filing. |
 | 1148 | `ErrInvalidEvidence` | A bad evidence summary or link. |
 | 1149 | `ErrNotChallenger` | Adding evidence to another's challenge. |
 | 1150 | `ErrTooManyEvidenceAdditions` | The challenge has the most added entries. |
@@ -2249,48 +2308,57 @@ Codespace `distro`. The access library's errors have codespace `access`.
 | 1154 | `ErrAlreadySupported` | The account already supports the challenge. |
 | 1155 | `ErrNoVotingWeight` | The supporter has no weight in an enabled group. |
 | 1156 | `ErrInvalidSlashFraction` | A slash fraction outside 0 to 1. |
-| 1157 | `ErrBelowMinExtend` | A ruling's `min_remaining` below `extensions.challenge.min`. |
-| 1158 | `ErrInvalidDuration` | A duration negative, zero where it must be above 0, or above its maximum. |
+| 1157 | (retired) | Was `ErrBelowMinExtend`. A ruling's `min_remaining` outside `extensions.challenge.min` to `.max` fails with `ErrInvalidDuration`; the code is never reused. |
+| 1158 | `ErrInvalidDuration` | A duration negative, zero where it must be above 0, below its minimum or above its maximum. |
 | 1159 | `ErrAlreadyPaused` | Pausing from a later date than the current pause. |
 | 1160 | `ErrNotPaused` | Resuming a type not paused. |
 | 1161 | `ErrInvalidResumeDate` | Resuming to a date not after the pause's. |
-| 1162 | (retired) | Was `ErrDistributionPaused`. A paused date's rewards are ineligible (`claim.date_paused`, `ErrRewardsIneligible`); the code is never reused. |
+| 1162 | `ErrDistributionPaused` | A claim names a reward of a paused date, whether or not it is already paid, whatever `skip` names. The error names every paused date. |
 | 1163 | `ErrNotStale` | Resetting a date that is not `STALE`. |
 | 1164 | `ErrDistributionFinalized` | Resetting a finalized date. |
 | 1165 | `ErrClaimsPaid` | Resetting a date with a claim. |
 | 1166 | `ErrDistributionNotFinalized` | Claiming on a date not yet finalized. |
-| 1167 | (retired) | Was `ErrDistributionClosed`. A closed date's rewards are already paid (`ErrRewardsAlreadyPaid`); the code is never reused. |
+| 1167 | (retired) | Was `ErrDistributionClosed`. A closed date's rewards are already paid (`ErrClaimAlreadyPaid`); the code is never reused. |
 | 1168 | `ErrIndexOutOfRange` | A leaf index at or above the reward count. |
-| 1169 | (retired) | Was `ErrAlreadyClaimed`. An already paid reward fails with `ErrRewardsAlreadyPaid` or is skipped (`skip_already_paid`); the code is never reused. |
-| 1170 | `ErrInvalidAttributes` | Attributes not one per field (or empty for a reward type with none), not canonical, empty for a required field; an amount out of range. |
+| 1169 | (retired) | Was `ErrAlreadyClaimed`. An already paid reward fails with `ErrClaimAlreadyPaid` or is skipped (`claim.already_paid` in `skip`); the code is never reused. |
+| 1170 | `ErrInvalidAttributes` | Attributes not one per field (or empty for a reward type with none), not canonical, empty for a required field. |
 | 1171 | `ErrInvalidProof` | A proof too long, with aunts not 32 bytes, or not verifying. |
 | 1172 | (retired) | Was `ErrClaimRuleNotMet`. Reward types have no claim rules; a network's own conditions are its claim check; the code is never reused. |
 | 1173 | `ErrClaimExceedsTotal` | A date's claimed amount would pass its approved total. |
-| 1174 | `ErrSupplyCapExceeded` | The claim would pass the supply cap. |
-| 1175 | `ErrTooManyClaims` | No items, or more than `limits.max_claims_per_msg`. |
-| 1176 | `ErrFeeExemptClaimForOthers` | Not raised. |
-| 1177 | `ErrClaimQuotaExceeded` | Not raised. |
-| 1178 | `ErrWalletOnHold` | `MsgHoldWallets`: holding a held wallet or one listed twice. A claim reports a held recipient as `claim.wallet_hold`. |
-| 1179 | `ErrWalletHoldNotFound` | Releasing, or querying, a wallet not on hold; one listed twice. |
-| 1180 | `ErrTooManyWallets` | No wallet, or more than `limits.max_wallets_per_hold_msg`. |
+| 1174 | (retired) | Was `ErrSupplyCapExceeded`, for a stored supply cap. The maximum supply is coded config (`ErrMaxSupplyExceeded`); the code is never reused. |
+| 1175 | `ErrTooManyClaims` | More than `limits.max_claims_per_msg` items. |
+| 1176 | (retired) | Was `ErrFeeExemptClaimForOthers`, for zero-fee self-claims, which nothing raised: claims pay a fee; the code is never reused. |
+| 1177 | (retired) | Was `ErrClaimQuotaExceeded`, likewise; the code is never reused. |
+| 1178 | `ErrWalletAlreadyOnHold` | `MsgHoldWallets`: holding a held wallet. A claim reports a held recipient as `claim.wallet_hold`. Was `ErrWalletOnHold`. |
+| 1179 | `ErrWalletHoldNotFound` | Releasing, or querying, a wallet not on hold. |
+| 1180 | `ErrTooManyWallets` | More than `limits.max_wallets_per_hold_msg` wallets. |
 | 1181 | `ErrInvalidVote` | A distribution summary out of shape, or stating a non-zero total with no reward leaves; a reward count whose leaves need more than `limits.max_proof_depth` aunts, or above 2^63 − 1. |
 | 1182 | `ErrInvalidSeededSnapshot` | `SeedSnapshots` refused, or `ReplaceEarlierModule` refused the genesis's snapshots. |
 | 1183 | `ErrRecordMismatch` | A stored record does not match its key or its date (state fault). |
-| 1184 | `ErrApprovedRootMismatch` | A date's roots do not join to its approved root. |
+| 1184 | `ErrApprovedRootMismatch` | A date's summary and rewards roots do not join to its approved root. |
 | 1185 | `ErrInvalidReason` | A reason too long, missing where required, or without a visible character. |
 | 1186 | `ErrInvalidText` | Text with a refused character. |
 | 1187 | `ErrChallengesOpen` | Resetting a date with an open challenge. |
 | 1188 | `ErrDuplicateClaim` | Two claim items for one leaf. |
-| 1189 | `ErrMinterUnavailable` | The stored module account cannot mint, or, at genesis, the account at the module address is not the `distro` module account. |
-| 1190 | `ErrInvalidSnapshotCorrection` | `CorrectSnapshot` refused. |
-| 1191 | `ErrUnsupportedAlgorithmVersion` | The running code does not support an algorithm version: the limit rules do not support it (a vote or the `limits` query), or the code does not define its reward types (registering it, a vote or a claim under it, the `reward-type` and `reward-types` queries, and genesis import when it is active on a type's next date). |
+| 1189 | `ErrMinterUnavailable` | The app gives the module account no `Minter` permission or the stored module account cannot mint (checked before a claim mints), or, at genesis, the account at the module address is not the `distro` module account. |
+| 1190 | `ErrInvalidSnapshotCorrection` | `CorrectSnapshot` refused: the date has no snapshot or already has the height; the height is not below the block's or not between its neighbours'; a distribution of the date is not `WAITING` or `STALE`. |
+| 1191 | `ErrUnsupportedAlgorithm` | The running code does not support an algorithm: the limit rules do not support it (a vote or the `limits` query), or the code does not define it (a vote naming it, or a claim whose distribution's approved summary names it). Was `ErrUnsupportedAlgorithmVersion`. |
 | 1192 | `ErrLimitUnavailable` | The limit rules failed, panicked or gave an answer the module cannot use: a vote or the `limits` query, or a claim that pays, whose schedule read (`ScheduledEmissionThrough`) failed. At finalization an unreadable schedule or limits blocks the date instead (`finalization_blocked`). |
-| 1193 | `ErrMintExceedsFinalized` | A claim would take `minted_total` past `finalized_total`. |
+| 1193 | `ErrMintExceedsFinalized` | A claim would take `minted_total` past `finalized_total`, or past 2^256 − 1. |
 | 1194 | `ErrMintExceedsSchedule` | A claim would take `minted_total` past the schedule's emission from the earliest type's first date through yesterday. |
 | 1195 | `ErrSupplyExceedsSchedule` | With `supply.check` on, a claim would take the reward coin's supply past `supply.base` plus the schedule's total through yesterday. |
 | 1196 | `ErrWrongFormatVersion` | A vote's summary states an SDK Tree Format version other than the date's version from the network's code. |
-| 1197 | `ErrRewardsIneligible` | A claim names a reward that cannot be paid now (a held recipient, a paused date, or the network's claim check) and does not set `skip_ineligible`. The error names the rewards and their reasons. |
-| 1198 | `ErrRewardsAlreadyPaid` | A claim names a reward already paid (its bit set, or its date `CLOSED`) and does not set `skip_already_paid`. The error names the rewards. |
+| 1197 | `ErrClaimIneligible` | A claim names a reward that cannot be paid now (a held recipient or the network's claim check) with a reason not in `skip`. The error names the rewards and their reasons. Was `ErrRewardsIneligible`. |
+| 1198 | `ErrClaimAlreadyPaid` | A claim names a reward already paid (its bit set, or its date `CLOSED`) without `claim.already_paid` in `skip`. The error names the rewards. Was `ErrRewardsAlreadyPaid`. |
+| 1199 | `ErrAlgorithmNotFound` | A query names an algorithm the running code does not define (`algorithm`, `reward-type`, `reward-types`), or a date it gives no algorithm (`active-algorithm`). |
+| 1200 | `ErrNoClaims` | A claim with no items. |
+| 1201 | `ErrInvalidSkipReason` | A claim's `skip` names a reason the network does not have, one twice, an empty one, or one over 128 bytes. |
+| 1202 | `ErrMaxSupplyExceeded` | With `supply.max_supply` above 0, a claim would take the reward coin's whole supply past it. |
+| 1203 | `ErrNoWallets` | `MsgHoldWallets` or `MsgReleaseWallets` with no wallet. |
+| 1204 | `ErrDuplicateWallet` | `MsgHoldWallets` or `MsgReleaseWallets` listing a wallet twice. |
+| 1205 | `ErrChallengeBondNotSet` | Filing a challenge while `challenges.bond` is unset. |
+| 1206 | `ErrChallengePeriodNotExtendable` | Extending the challenge period of a date not `VOTING` or `APPROVED`. |
+| 1207 | `ErrInvalidAmount` | A claim item's amount below 1 or not fitting in 256 bits. |
 
 Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
 
@@ -2301,10 +2369,8 @@ Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
   "params": { ... },
   "trusted_members": [],
   "grants": [],
-  "emission_settings": {"base_decimals": 18, "supply_cap": null, "emitted_before": "0"},
   "module_totals": {"minted_total": "0", "finalized_total": "0"},
   "type_states": [],
-  "algorithm_versions": [{"version": 1, "effective_day": 20794}],
   "snapshots": [],
   "distributions": [],
   "distribution_rounds": [],
@@ -2324,13 +2390,18 @@ round from 1 to its date's current one, at most one per operator and round;
 no vote or counter is left for a date up to its type's `votes_pruned_day`;
 every approved date has its tally and a round record
 whose root met the thresholds in force; claim chunks agree with
-`leaves_claimed`; `minted_total` is the sum of `amount_claimed`,
+`leaves_claimed`; a `FINALIZED` date has `leaves_claimed` below its reward
+count and a `CLOSED` one equal to it; `minted_total` is the sum of `amount_claimed`,
 `finalized_total` the sum of `reward_total` over `FINALIZED` and `CLOSED`
 dates, and `minted_total` is at most `finalized_total`; each type's
-`closed_days_to_prune` counts its closed dates with chunks; the bonds of the
+`closed_days_to_prune` counts its queued dates: the `CLOSED` dates with
+chunks, every reward paid and `amount_claimed` equal to `reward_total` (a
+closed date's chunks may have been pruned, if the network turns that on); the bonds of the
 `OPEN` and `UNDER_REVIEW` challenges add up to at most 2^256 − 1 in each
-denomination; every voted root's reward types are usable on its date under
-the code (the start-up rule above); `vote_limit_raises` is empty; and more.
+denomination; every voted root's reward types are named for its
+distribution type (each id starts with the type's id and a dot), and an
+`APPROVED` or `FINALIZED` date's summary names the algorithm the code gives
+its date; `vote_limit_raises` is empty; and more.
 Heights recorded in different blocks are not compared, only times: a chain
 restarted from an export starts again at a lower height, so a date finalized
 before the restart and closed after it has a `closed_height` below its
@@ -2364,7 +2435,7 @@ store.
 | 3 | `TrustedMembers` | address | (key set) |
 | 4 | `ChallengeSeq` | (sequence) | last challenge id |
 | 5 | `DistributionTypeStates` | type | `DistributionTypeState` |
-| 6 | `AlgorithmVersions` | version | `AlgorithmVersion` |
+| 6 | (retired) | | Was `AlgorithmVersions`; never reused. |
 | 7 | `Snapshots` | day | `Snapshot` |
 | 8 | `Distributions` | (type, day) | `Distribution` |
 | 9 | `DistributionRounds` | (type, day, round) | `DistributionRound` |
@@ -2381,7 +2452,7 @@ store.
 | 20 | `ChallengeSupports` | (challenge id, supporter) | `ChallengeSupport` |
 | 21 | `ClaimChunks` | (type, day, chunk) | `ClaimChunk` |
 | 22 | `WalletHolds` | address bytes | `WalletHold` |
-| 23 | `EmissionSettings` | (item) | `EmissionSettings` |
+| 23 | (retired) | | Was `EmissionSettings`; never reused. |
 | 24 | `ModuleTotals` | (item) | `ModuleTotals` |
 | 33 | `ClosedDaysToPrune` | (type, day) | (key set; rebuilt at genesis) |
 
@@ -2461,7 +2532,7 @@ python3 -I x/distro/merkle/testdata/crosscheck.py x/distro/merkle/testdata/vecto
 | 3 | 64 | chain id | `SHA-256(chain id)` |
 | 4 | 96 | distribution type | `id(type id)` |
 | 5 | 128 | day | Unix day number |
-| 6 | 160 | algorithm version | |
+| 6 | 160 | algorithm | the algorithm's number |
 | 7 | 192 | snapshot height | |
 | 8 | 224 | reward denom | UTF-8 bytes, right-padded with zeros (at most 32 bytes) |
 | 9 | 256 | reward count | R |
@@ -2473,8 +2544,8 @@ A vote may list its reward-type totals in any order; the chain sorts them
 before hashing.
 
 The leaf type is the whole first field: 1 is a reward leaf, 2 the
-distribution summary leaf, 3 a commitment leaf (reserved; the module reads
-none), and 4 and above are reserved. Only the distribution summary leaf
+distribution summary leaf, and 3 and above are reserved for later
+versions; version 1 builds and reads none. Only the distribution summary leaf
 carries the SDK Tree Format version; a reward leaf has no version field.
 
 ### Addresses
@@ -2531,17 +2602,19 @@ optional field with no value, each other value in one canonical form only:
 5. **Send** with enough gas. Measured on this app with a tree of 120 leaves:
    one item 135,568 gas, 50 items 346,903 (this repository's app test, `TestDistroClaims`).
    Proofs are longer on larger trees. Use `--gas auto` or simulate.
-6. **Choose what to skip.** Set `skip_already_paid` to let rewards someone
-   already claimed pass without failing the message, and `skip_ineligible`
-   to let rewards that cannot be paid now (a held wallet, a paused date, the
-   network's own check) pass; without them such a reward fails the whole
-   message.
+6. **Choose what to skip.** List reasons in `skip`: `claim.already_paid`
+   lets rewards someone already claimed pass without failing the message,
+   `claim.wallet_hold` lets rewards to a held wallet pass, and a reason of
+   the network's own claim check lets the rewards it refuses for that reason
+   pass. An ineligible reward passes only if every one of its reasons is
+   listed; otherwise it fails the whole message. A paused date always fails
+   the message: leave its rewards out until it resumes.
 7. **Read the result.** The response gives each item's `result`
    (`PAID`, `ALREADY_PAID`, `INELIGIBLE` with its `reasons`) and
    `amount_paid`. One `reward_claimed` per paid item; `distribution_closed`
    when a date's last leaf is paid. If you never saw a send confirmed,
-   resend it with `skip_already_paid`: items already paid are skipped, not
-   paid twice. An ineligible reward stays claimable: send it again later.
+   resend it with `claim.already_paid` in `skip`: items already paid are
+   skipped, not paid twice. An ineligible reward stays claimable: send it again later.
 
 Anyone may claim for anyone; each reward goes to the leaf's `recipient`, not
 the claimer. A claim may carry a memo; no other distro message may.
@@ -2551,10 +2624,10 @@ the claimer. A claim may carry a memo; no other distro message may.
 Send `attributes` with one entry per field of the reward type, in the
 reward type's order, each in the canonical text above, `""` for an optional
 field the leaf has no value for; a reward type with no fields takes none. A
-leaf must be claimed with the values it was built with. The fields are those of the algorithm version stored with the
-distribution's summary (`algorithm_version` in `nodelabsd query distro
-distribution`). Find them with `nodelabsd query distro reward-type <version>
-<id>`.
+leaf must be claimed with the values it was built with. The fields are
+those of the algorithm the distribution's summary names (`algorithm` in
+`nodelabsd query distro distribution`). Find them with `nodelabsd query
+distro reward-type <algorithm> <id>`.
 
 ### ClaimStatus
 
@@ -2567,18 +2640,24 @@ reward count is `InvalidArgument`.
 ### When a claim fails
 
 The whole message fails; nothing is paid. Fix or drop the item and resend.
-With `skip_already_paid` and `skip_ineligible` set, only an invalid item or a
-failed total check fails the message.
+With every reason the rewards have in `skip`, only an invalid item, a paused
+date or a failed total check fails the message.
 
 | Error | Meaning | What to do |
 |---|---|---|
-| `ErrRewardsAlreadyPaid` (1198) | A reward is already paid (its date may be `CLOSED`). The error names up to 10. | Drop them, or resend with `skip_already_paid`. |
-| `ErrRewardsIneligible` (1197) | A reward cannot be paid now. The error names up to 10, each with its reasons: `claim.wallet_hold` (wait for `wallet_released`; the `wallet-hold` query says who held it and why), `claim.date_paused` (wait for `distributions_resumed`), or the network's own. | Drop them, or resend with `skip_ineligible`, and claim them later. |
+| `ErrClaimAlreadyPaid` (1198) | A reward is already paid (its date may be `CLOSED`). The error names up to 10. | Drop them, or resend with `claim.already_paid` in `skip`. |
+| `ErrClaimIneligible` (1197) | A reward cannot be paid now. The error names up to 10, each with its reasons: `claim.wallet_hold` (wait for `wallet_released`; the `wallet-hold` query says who held it and why) or the network's own. | Drop them, or resend with their reasons in `skip`, and claim them later. |
+| `ErrDistributionPaused` (1162) | A date of the message is paused. The error names every paused date. | Drop its rewards; wait for `distributions_resumed`. |
+| `ErrInvalidSkipReason` (1201) | `skip` names a reason the network does not have, or one twice. | Send only `claim.already_paid`, `claim.wallet_hold` and the network's own reasons. |
+| `ErrNoClaims` (1200) | The message has no items. | Add items. |
+| `ErrInvalidAmount` (1207) | An amount below 1 or not fitting in 256 bits. | Get the reward's data again. |
 | `ErrDistributionNotFinalized` (1166) | The date is not finalized yet. | Wait for `distribution_finalized`. |
 | `ErrInvalidProof` (1171) / `ErrIndexOutOfRange` (1168) | The proof does not verify against the stored rewards root and reward count. | Get the leaf and proof again; check the date and index. |
-| `ErrInvalidAttributes` (1170) | Attributes not one per field, not canonical, or empty for a required field; or an amount out of range. | Send the reward type's fields in order and in canonical text. |
+| `ErrInvalidAttributes` (1170) | Attributes not one per field, not canonical, or empty for a required field. | Send the reward type's fields in order and in canonical text. |
 | `ErrClaimExceedsTotal` (1173) | The date's paid amount would pass its committed total: the tree's leaves add up to more than it. | Report it; the date cannot close. |
-| `ErrSupplyCapExceeded` (1174) | The mint would pass the supply cap. | Report it. |
+| `ErrMaxSupplyExceeded` (1202) | The mint would take the reward coin's supply past `supply.max_supply`. | Report it; the `totals` query shows `max_supply`. |
+| `ErrRecordMismatch` (1183) | A date's records disagree, or its status does not match what has been paid. | Report it. |
+| `ErrMinterUnavailable` (1189) | The module account cannot mint. | Report it. |
 | `ErrMintExceedsFinalized` (1193) / `ErrMintExceedsSchedule` (1194) / `ErrSupplyExceedsSchedule` (1195) | The mint would pass the finalized total, the schedule's emission to yesterday, or the supply the schedule allows. | Report it; the `totals` query shows the figures. |
 | `ErrLimitUnavailable` (1192) | The network's rules could not give the schedule. | Report it; `totals` shows `schedule_error`. |
 | `ErrUnsupportedFormatVersion` (1118) | This node does not support the SDK Tree Format version stored with the date's summary. | Wait for an upgrade that supports it; `tree-format-versions-in-use` shows it. |
@@ -2601,7 +2680,7 @@ failed total check fails the message.
   `challenge_supported`, `challenge_under_review`, `challenge_resolved`.
 - Payments: `reward_claimed`, `wallet_held`, `wallet_released`.
 - Configuration: `params_updated`, `trusted_members_changed`,
-  `algorithm_version_*`, `snapshot_*`, `distribution_type_*`,
+  `snapshot_*`, `distribution_type_*`,
   `transfer_ownership`, `grant_access`, `revoke_access`.
 
 The events in the first table of [Events](#events) come from `BeginBlock`, not
@@ -2699,43 +2778,58 @@ counters, in key order, then claim chunks.
   their approval or finalization, and a raised one lets them through.
 - **A failing limit rule halts only the dates it fails for**: their tally
   tries again every `approval.tally_interval` and their finalization is
-  checked again every block, at the cost of one rule call each time.
+  checked again every block. Once a date is flagged `finalization_blocked`,
+  a block in which its own checks still fail reads its round record and asks
+  the rules for its own limits (two rule calls) and stops there. A flagged
+  date whose own checks pass, held only by the day's checks across types,
+  also reads the other types' distributions on the day, asks for every
+  type's limits and the day's schedule (up to 2T+1 rule calls for T types)
+  and reads the module's totals.
 - **A change of a date's SDK Tree Format version** in an upgrade applies to
   dates not yet approved: votes already cast in the old version stop
   counting, and those dates are voted again in the new one. Approved dates
   keep the version stored with their summary.
-- **A version no limit rule supports** registers and takes effect; votes on
-  its dates fail with `ErrUnsupportedAlgorithmVersion` until an upgrade adds
-  it. `supported-algorithm-versions` shows it ahead of time.
+- **An algorithm no limit rule supports** takes effect as the code says;
+  votes on its dates fail with `ErrUnsupportedAlgorithm` until an upgrade
+  adds it. `algorithms` shows it ahead of time (`limits_supported`).
 - **The license group's eligible total walks every holder's counts** in
   `x/license` at every tally, so a tally's cost grows with the number of
   holders and license types. An out-of-order walk (one holder's entries not
-  in one run) fails the tally with an error.
+  in one run) is an error, and so is any error the license, staking or
+  network keeper returns while a tally reads weights: the block step
+  returns it, `FinalizeBlock` fails, and the chain stops at that height,
+  again at every restart, until the cause is fixed. Unlike a failing limit
+  rule, it does not only hold the date.
 - **A network's claim check runs once per reward** that is not already paid,
   and its gas counts. A panic in it is not caught; an error fails the whole
-  claim. Its reasons are not bounded by the module.
+  claim. Each of its reasons is at most 128 bytes
+  (`types.MaxSkipReasonBytes`): `NewKeeper` refuses a longer one.
 - **A license type the weights name that `x/license` lacks** counts 0 and is
   only logged at start.
 - **A network's own state** under prefix 128 and up is not in the module's
   genesis export, invariants or queries; the network exports and checks it
   itself. `ReplaceEarlierModule` deletes it.
-- **The vote-limit raise** has an action (`distribution.votes.raise_limit`), a
-  genesis list (`vote_limit_raises`, which must be empty) and an error code,
-  but no message.
+- **The vote-limit raise** has an action (`distribution.votes.raise_limit`)
+  and a genesis list (`vote_limit_raises`, which must be empty), but no
+  message and no error.
+- **Nothing on chain checks the limit rules' decimals.** The chain records
+  none: rules written for other decimals than the reward coin's give
+  allocations off by a power of ten, and only the network's own test
+  (`limits.CheckNetwork`, with the decimals it states) catches them.
 
 ## Versioning
 
-The module's earlier releases were `x/distro/v0.4.3-alpha.1`,
-`x/distro/v0.4.3-alpha.2`, `x/distro/v0.4.3-alpha.3` and
-`x/distro/v0.4.3-alpha.4`; this code is released as
-`x/distro/v0.4.3-alpha.5`. All five are pre-releases. `v0.4.3-alpha.3` and
-`v0.4.3-alpha.4` are the same code; `v0.4.3-alpha.4` and
-`v0.4.3-alpha.5` are tagged on `main`. Its
+The module's releases are `x/distro/v0.4.3-alpha.1`,
+`x/distro/v0.4.3-alpha.2`, `x/distro/v0.4.3-alpha.3`,
+`x/distro/v0.4.3-alpha.4` and `x/distro/v0.4.3-alpha.5`; this code is
+released as `x/distro/v0.4.3-alpha.6`. All six are pre-releases.
+`v0.4.3-alpha.3` and `v0.4.3-alpha.4` are the same code; `v0.4.3-alpha.4`,
+`v0.4.3-alpha.5` and `v0.4.3-alpha.6` are tagged on `main`. Its
 `ConsensusVersion` is 1 and it has no migrations. The version it reports is
 `ConsensusVersion` plus the app's offset (see
 [Consensus version offset](#consensus-version-offset)). Every Go module in
 the repository is tagged at the same version with its own prefix, such as
-`x/license/v0.4.3-alpha.5` and `feeexempt/v0.4.3-alpha.5`, and each module's
+`x/license/v0.4.3-alpha.6` and `feeexempt/v0.4.3-alpha.6`, and each module's
 `go.mod` requires the others at that version.
 
 State written by any earlier release is not readable by this code, and a
@@ -2745,10 +2839,16 @@ distribution summary and the algorithm version record changed. After
 `v0.4.3-alpha.4` the voter groups left the parameters for the config, the
 tally's stored license weights became decimals, reward types lost their
 claim rules and gained optional fields, the attributes hash changed (D-186),
-and a claim's response changed.
+and a claim's response changed. After `v0.4.3-alpha.5` algorithms left
+state for code: the stored algorithm versions (genesis field 7, store
+prefix 6) and their three messages are gone, types lost their description
+and take their dates from the algorithms, the summary's field 5 is named `algorithm`, the
+stored emission settings (genesis field 4, store prefix 23), their query
+and the errors 1120, 1140, 1176 and 1177 are gone, and the vote's
+fee-exempt gas figure changed. Leaf bytes did not change.
 
 Rules that are consensus and change only with a coordinated upgrade: the
-config, the types, the limit rules, the fee-exempt figures, the tree format
+config, the algorithms, the limit rules, the fee-exempt figures, the tree format
 and the address rule. A network that replaces an earlier distribution module
 does so in its own upgrade handler with `ReplaceEarlierModule`, setting the
 module's version itself.
@@ -2763,7 +2863,9 @@ module's version itself.
 
 The keeper tests cover every handler and query, the block step, tallies,
 challenges, pausing, staleness, resets, finalization, claims, wallet holds,
-pruning, genesis round trips, the invariants and the upgrade helpers. The
+pruning, genesis round trips, the invariants, the upgrade helpers, and the
+algorithms: the algorithm for a date, each type's first and last dates, and
+the algorithm checks at vote, tally, finalization, claim and start-up. The
 `merkle` tests check the golden vectors, and `merkle/testdata/crosscheck.py`
 checks them again with Python's `hashlib` alone; `TestCrosscheck` runs it,
 and skips when `python3` is not on the PATH.
@@ -2771,7 +2873,8 @@ and skips when `python3` is not on the PATH.
 The app tests run the module in the full app with real transactions: voting,
 tallies, challenge bonds, claims, a network's own claim check and action
 wired through `NewKeeper` (`TestDistroNetworkClaimCheck`), wallet holds, the
-begin-block order, the network check (`limits.CheckNetwork`), the start-up
+begin-block order, the network check (`limits.CheckNetwork`, with the
+written-out copy of the algorithms), the start-up
 refusal without a fee-exempt vote, and the measurements behind the fee-exempt
 figures:
 

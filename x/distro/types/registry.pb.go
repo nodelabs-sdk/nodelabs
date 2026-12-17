@@ -70,22 +70,21 @@ func (AttributeKind) EnumDescriptor() ([]byte, []int) {
 	return fileDescriptor_16253d08de10b8d4, []int{0}
 }
 
-// DistributionType is a distribution type as a network defines it in its
-// code (D-136, D-137). The app passes its types to the keeper when it is
-// built; they are never stored, and change only in a software upgrade. Its
-// emission limits are the network's limit rules (D-61). Its reward types are
-// not part of it: each algorithm version the network's code defines lists
-// the reward types of each distribution type (FB-6).
+// DistributionType is a distribution type as the algorithms in a network's
+// code give it (D-137, D-192): its id, and its first and last dates worked
+// out from the algorithms. It is never stored, and changes only in a
+// software upgrade. Its emission limits are the network's limit rules
+// (D-61). Its reward types are listed by each algorithm that lists it.
 type DistributionType struct {
 	// id matches [a-z0-9_]{1,32}, for example "network".
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// description is free text.
-	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
-	// start_day is the type's first date, as a Unix day number, 1 or later.
-	// It cannot change once the type has distributions.
+	// start_day is the type's first date, as a Unix day number: the effective
+	// date of the first algorithm that lists it. It cannot change once the
+	// type has distributions.
 	StartDay uint32 `protobuf:"varint,3,opt,name=start_day,json=startDay,proto3" json:"start_day,omitempty"`
-	// end_day, when not 0, is the type's last date: no distribution is created
-	// after it, and its existing dates carry on. At least start_day.
+	// end_day, when not 0, is the type's last date: the day before the first
+	// later algorithm that leaves it out. No distribution is created after it,
+	// and its existing dates carry on.
 	EndDay uint32 `protobuf:"varint,4,opt,name=end_day,json=endDay,proto3" json:"end_day,omitempty"`
 }
 
@@ -125,13 +124,6 @@ var xxx_messageInfo_DistributionType proto.InternalMessageInfo
 func (m *DistributionType) GetId() string {
 	if m != nil {
 		return m.Id
-	}
-	return ""
-}
-
-func (m *DistributionType) GetDescription() string {
-	if m != nil {
-		return m.Description
 	}
 	return ""
 }
@@ -216,35 +208,33 @@ func (m *AttributeField) GetOptional() bool {
 	return false
 }
 
-// RewardType is a reward type as one algorithm version defines it in a
-// network's code, within its distribution type (D-4, D-137, FB-6). Its id
-// and description are the same in every version that lists it; a later
-// version may give it other attribute fields, or other optional ones. It
-// applies on the dates whose algorithm version lists it.
-type RewardType struct {
+// AlgorithmRewardType is a reward type as one algorithm lists it in a
+// network's code, within its distribution type (D-4, D-192). Its id is the
+// same in every algorithm that lists it; a later algorithm may give it other
+// attribute fields, or other optional ones. It applies on the dates whose
+// algorithm lists it, and has no dates of its own.
+type AlgorithmRewardType struct {
 	// id starts with its distribution type's id and a dot, and matches
 	// [a-z0-9._]{1,64}, for example "network.node.lite". It is at most 32
 	// bytes unless the network's config allows longer ones
 	// (limits.allow_long_reward_type_ids).
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// description is free text.
-	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
 	// attribute_fields are the ordered attribute fields of its leaves.
 	AttributeFields []AttributeField `protobuf:"bytes,3,rep,name=attribute_fields,json=attributeFields,proto3" json:"attribute_fields"`
 }
 
-func (m *RewardType) Reset()         { *m = RewardType{} }
-func (m *RewardType) String() string { return proto.CompactTextString(m) }
-func (*RewardType) ProtoMessage()    {}
-func (*RewardType) Descriptor() ([]byte, []int) {
+func (m *AlgorithmRewardType) Reset()         { *m = AlgorithmRewardType{} }
+func (m *AlgorithmRewardType) String() string { return proto.CompactTextString(m) }
+func (*AlgorithmRewardType) ProtoMessage()    {}
+func (*AlgorithmRewardType) Descriptor() ([]byte, []int) {
 	return fileDescriptor_16253d08de10b8d4, []int{2}
 }
-func (m *RewardType) XXX_Unmarshal(b []byte) error {
+func (m *AlgorithmRewardType) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
 }
-func (m *RewardType) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+func (m *AlgorithmRewardType) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
 	if deterministic {
-		return xxx_messageInfo_RewardType.Marshal(b, m, deterministic)
+		return xxx_messageInfo_AlgorithmRewardType.Marshal(b, m, deterministic)
 	} else {
 		b = b[:cap(b)]
 		n, err := m.MarshalToSizedBuffer(b)
@@ -254,35 +244,155 @@ func (m *RewardType) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
 		return b[:n], nil
 	}
 }
-func (m *RewardType) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_RewardType.Merge(m, src)
+func (m *AlgorithmRewardType) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_AlgorithmRewardType.Merge(m, src)
 }
-func (m *RewardType) XXX_Size() int {
+func (m *AlgorithmRewardType) XXX_Size() int {
 	return m.Size()
 }
-func (m *RewardType) XXX_DiscardUnknown() {
-	xxx_messageInfo_RewardType.DiscardUnknown(m)
+func (m *AlgorithmRewardType) XXX_DiscardUnknown() {
+	xxx_messageInfo_AlgorithmRewardType.DiscardUnknown(m)
 }
 
-var xxx_messageInfo_RewardType proto.InternalMessageInfo
+var xxx_messageInfo_AlgorithmRewardType proto.InternalMessageInfo
 
-func (m *RewardType) GetId() string {
+func (m *AlgorithmRewardType) GetId() string {
 	if m != nil {
 		return m.Id
 	}
 	return ""
 }
 
-func (m *RewardType) GetDescription() string {
+func (m *AlgorithmRewardType) GetAttributeFields() []AttributeField {
 	if m != nil {
-		return m.Description
+		return m.AttributeFields
+	}
+	return nil
+}
+
+// AlgorithmDistributionType is one distribution type as an algorithm lists
+// it: the type has a distribution on the algorithm's dates, with these
+// reward types (D-192).
+type AlgorithmDistributionType struct {
+	// id matches [a-z0-9_]{1,32}, for example "network".
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// reward_types are its reward types under the algorithm: at least one.
+	RewardTypes []AlgorithmRewardType `protobuf:"bytes,2,rep,name=reward_types,json=rewardTypes,proto3" json:"reward_types"`
+}
+
+func (m *AlgorithmDistributionType) Reset()         { *m = AlgorithmDistributionType{} }
+func (m *AlgorithmDistributionType) String() string { return proto.CompactTextString(m) }
+func (*AlgorithmDistributionType) ProtoMessage()    {}
+func (*AlgorithmDistributionType) Descriptor() ([]byte, []int) {
+	return fileDescriptor_16253d08de10b8d4, []int{3}
+}
+func (m *AlgorithmDistributionType) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *AlgorithmDistributionType) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_AlgorithmDistributionType.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *AlgorithmDistributionType) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_AlgorithmDistributionType.Merge(m, src)
+}
+func (m *AlgorithmDistributionType) XXX_Size() int {
+	return m.Size()
+}
+func (m *AlgorithmDistributionType) XXX_DiscardUnknown() {
+	xxx_messageInfo_AlgorithmDistributionType.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_AlgorithmDistributionType proto.InternalMessageInfo
+
+func (m *AlgorithmDistributionType) GetId() string {
+	if m != nil {
+		return m.Id
 	}
 	return ""
 }
 
-func (m *RewardType) GetAttributeFields() []AttributeField {
+func (m *AlgorithmDistributionType) GetRewardTypes() []AlgorithmRewardType {
 	if m != nil {
-		return m.AttributeFields
+		return m.RewardTypes
+	}
+	return nil
+}
+
+// Algorithm is one algorithm as a network defines it in its code (D-190,
+// D-191, D-192): a number, the date it takes effect from, and the
+// distribution types that have a distribution on its dates, each with its
+// reward types. It is never stored, and changes only in a software upgrade.
+// The algorithm for a date is the one with the latest effective date on or
+// before it; a date before the first algorithm has none.
+type Algorithm struct {
+	// number is at least 1. Numbers and effective dates both strictly
+	// increase.
+	Number uint32 `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
+	// effective_day is the first Unix day the algorithm applies to.
+	EffectiveDay uint32 `protobuf:"varint,2,opt,name=effective_day,json=effectiveDay,proto3" json:"effective_day,omitempty"`
+	// distribution_types are the types that have a distribution on its dates.
+	DistributionTypes []AlgorithmDistributionType `protobuf:"bytes,3,rep,name=distribution_types,json=distributionTypes,proto3" json:"distribution_types"`
+}
+
+func (m *Algorithm) Reset()         { *m = Algorithm{} }
+func (m *Algorithm) String() string { return proto.CompactTextString(m) }
+func (*Algorithm) ProtoMessage()    {}
+func (*Algorithm) Descriptor() ([]byte, []int) {
+	return fileDescriptor_16253d08de10b8d4, []int{4}
+}
+func (m *Algorithm) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *Algorithm) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_Algorithm.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *Algorithm) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_Algorithm.Merge(m, src)
+}
+func (m *Algorithm) XXX_Size() int {
+	return m.Size()
+}
+func (m *Algorithm) XXX_DiscardUnknown() {
+	xxx_messageInfo_Algorithm.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_Algorithm proto.InternalMessageInfo
+
+func (m *Algorithm) GetNumber() uint32 {
+	if m != nil {
+		return m.Number
+	}
+	return 0
+}
+
+func (m *Algorithm) GetEffectiveDay() uint32 {
+	if m != nil {
+		return m.EffectiveDay
+	}
+	return 0
+}
+
+func (m *Algorithm) GetDistributionTypes() []AlgorithmDistributionType {
+	if m != nil {
+		return m.DistributionTypes
 	}
 	return nil
 }
@@ -293,15 +403,16 @@ func (m *RewardType) GetAttributeFields() []AttributeField {
 type DistributionTypeState struct {
 	// distribution_type is the type's id.
 	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
-	// last_finalized_day is the type's last finalized date. It starts at
-	// start_day - 1 and is set to each date as it is finalized. The block
-	// step walks the type's dates from the day after it. Every date from
-	// start_day to it is FINALIZED or CLOSED, and no later date is.
+	// last_finalized_day is the type's last finalized date. It starts at the
+	// day before the type's first date and is set to each date as it is
+	// finalized. The block step walks the type's dates from the day after it.
+	// Every date from the first date to it is FINALIZED or CLOSED, and no
+	// later date is.
 	LastFinalizedDay uint32 `protobuf:"varint,2,opt,name=last_finalized_day,json=lastFinalizedDay,proto3" json:"last_finalized_day,omitempty"`
 	// pause is the type's current pause, unset when the type is not paused.
 	Pause *DistributionTypePause `protobuf:"bytes,3,opt,name=pause,proto3" json:"pause,omitempty"`
-	// start_day is the type's first date in code when this record was
-	// written, or rewritten after the first date moved before the type had a
+	// start_day is the type's first date, worked out from the algorithms in
+	// code, when this record was written, or rewritten after the first date moved before the type had a
 	// distribution. While the chain runs it equals the first date in code. The
 	// block step compares the two to find a moved first date with one read
 	// per type, however many dates are finalized. Added by this plan; the
@@ -328,7 +439,7 @@ func (m *DistributionTypeState) Reset()         { *m = DistributionTypeState{} }
 func (m *DistributionTypeState) String() string { return proto.CompactTextString(m) }
 func (*DistributionTypeState) ProtoMessage()    {}
 func (*DistributionTypeState) Descriptor() ([]byte, []int) {
-	return fileDescriptor_16253d08de10b8d4, []int{3}
+	return fileDescriptor_16253d08de10b8d4, []int{5}
 }
 func (m *DistributionTypeState) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -418,7 +529,7 @@ func (m *DistributionTypePause) Reset()         { *m = DistributionTypePause{} }
 func (m *DistributionTypePause) String() string { return proto.CompactTextString(m) }
 func (*DistributionTypePause) ProtoMessage()    {}
 func (*DistributionTypePause) Descriptor() ([]byte, []int) {
-	return fileDescriptor_16253d08de10b8d4, []int{4}
+	return fileDescriptor_16253d08de10b8d4, []int{6}
 }
 func (m *DistributionTypePause) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -482,134 +593,75 @@ func (m *DistributionTypePause) GetReason() string {
 	return ""
 }
 
-// AlgorithmVersion is a registered algorithm version (D-82, D-83, D-170,
-// D-173): a number and an effective date. It names no tree format: each
-// network's code sets which SDK Tree Format version a date uses.
-// Key version. Version N applies to the dates from its effective_day until
-// the next version's. It has no status. It can be updated or removed only
-// before it takes effect: while its effective_day is on or after the date of
-// the block. What the version changes, and why, is in the governance
-// proposal that registers it; who registered it and when is in its event.
-type AlgorithmVersion struct {
-	// version is greater than every earlier version.
-	Version uint32 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
-	// effective_day is the first Unix day the version applies to.
-	EffectiveDay uint32 `protobuf:"varint,2,opt,name=effective_day,json=effectiveDay,proto3" json:"effective_day,omitempty"`
-}
-
-func (m *AlgorithmVersion) Reset()         { *m = AlgorithmVersion{} }
-func (m *AlgorithmVersion) String() string { return proto.CompactTextString(m) }
-func (*AlgorithmVersion) ProtoMessage()    {}
-func (*AlgorithmVersion) Descriptor() ([]byte, []int) {
-	return fileDescriptor_16253d08de10b8d4, []int{5}
-}
-func (m *AlgorithmVersion) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *AlgorithmVersion) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_AlgorithmVersion.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *AlgorithmVersion) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_AlgorithmVersion.Merge(m, src)
-}
-func (m *AlgorithmVersion) XXX_Size() int {
-	return m.Size()
-}
-func (m *AlgorithmVersion) XXX_DiscardUnknown() {
-	xxx_messageInfo_AlgorithmVersion.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_AlgorithmVersion proto.InternalMessageInfo
-
-func (m *AlgorithmVersion) GetVersion() uint32 {
-	if m != nil {
-		return m.Version
-	}
-	return 0
-}
-
-func (m *AlgorithmVersion) GetEffectiveDay() uint32 {
-	if m != nil {
-		return m.EffectiveDay
-	}
-	return 0
-}
-
 func init() {
 	proto.RegisterEnum("distro.v2.AttributeKind", AttributeKind_name, AttributeKind_value)
 	proto.RegisterType((*DistributionType)(nil), "distro.v2.DistributionType")
 	proto.RegisterType((*AttributeField)(nil), "distro.v2.AttributeField")
-	proto.RegisterType((*RewardType)(nil), "distro.v2.RewardType")
+	proto.RegisterType((*AlgorithmRewardType)(nil), "distro.v2.AlgorithmRewardType")
+	proto.RegisterType((*AlgorithmDistributionType)(nil), "distro.v2.AlgorithmDistributionType")
+	proto.RegisterType((*Algorithm)(nil), "distro.v2.Algorithm")
 	proto.RegisterType((*DistributionTypeState)(nil), "distro.v2.DistributionTypeState")
 	proto.RegisterType((*DistributionTypePause)(nil), "distro.v2.DistributionTypePause")
-	proto.RegisterType((*AlgorithmVersion)(nil), "distro.v2.AlgorithmVersion")
 }
 
 func init() { proto.RegisterFile("distro/v2/registry.proto", fileDescriptor_16253d08de10b8d4) }
 
 var fileDescriptor_16253d08de10b8d4 = []byte{
-	// 822 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x9c, 0x54, 0x41, 0x6f, 0xe3, 0x44,
-	0x14, 0x8e, 0x13, 0x37, 0x9b, 0xbc, 0x36, 0xc1, 0x1d, 0xca, 0xae, 0x1b, 0xa4, 0x34, 0x0a, 0x42,
-	0xaa, 0x96, 0xdd, 0x58, 0xca, 0x4a, 0x70, 0x4e, 0x70, 0x2a, 0xd2, 0x45, 0x55, 0x35, 0x71, 0x91,
-	0xe0, 0x62, 0x4d, 0x32, 0x13, 0x77, 0xb4, 0xb6, 0x27, 0xf2, 0x4c, 0xc2, 0x86, 0x1f, 0x81, 0xf6,
-	0xca, 0x95, 0x13, 0x12, 0x17, 0x0e, 0xfc, 0x88, 0x3d, 0xae, 0x38, 0x71, 0x02, 0xd4, 0x1e, 0xf8,
-	0x0b, 0x1c, 0xd1, 0x8c, 0x9d, 0xa8, 0x0d, 0x3d, 0x71, 0x89, 0xe6, 0xbd, 0xef, 0x7b, 0x99, 0x6f,
-	0xbe, 0xf7, 0x9e, 0xc1, 0xa5, 0x5c, 0xaa, 0x4c, 0x78, 0xab, 0xbe, 0x97, 0xb1, 0x48, 0x9f, 0xd7,
-	0xbd, 0x45, 0x26, 0x94, 0x40, 0xf5, 0x1c, 0xe9, 0xad, 0xfa, 0xad, 0x43, 0x92, 0xf0, 0x54, 0x78,
-	0xe6, 0x37, 0x47, 0x5b, 0xc7, 0x33, 0x21, 0x13, 0x21, 0x43, 0x13, 0x79, 0x79, 0x50, 0x40, 0x47,
-	0x91, 0x88, 0x44, 0x9e, 0xd7, 0xa7, 0x22, 0x7b, 0x12, 0x09, 0x11, 0xc5, 0xcc, 0x33, 0xd1, 0x74,
-	0x39, 0xf7, 0x14, 0x4f, 0x98, 0x54, 0x24, 0x59, 0xe4, 0x84, 0xee, 0xf7, 0x16, 0x38, 0xbe, 0xbe,
-	0x92, 0x4f, 0x97, 0x8a, 0x8b, 0x34, 0x58, 0x2f, 0x18, 0x6a, 0x42, 0x99, 0x53, 0xd7, 0xea, 0x58,
-	0xa7, 0x75, 0x5c, 0xe6, 0x14, 0x75, 0x60, 0x9f, 0x32, 0x39, 0xcb, 0xf8, 0x42, 0x53, 0xdc, 0xb2,
-	0x01, 0xee, 0xa6, 0xd0, 0x87, 0x50, 0x97, 0x8a, 0x64, 0x2a, 0xa4, 0x64, 0xed, 0x56, 0x3a, 0xd6,
-	0x69, 0x03, 0xd7, 0x4c, 0xc2, 0x27, 0x6b, 0xf4, 0x04, 0x1e, 0xb1, 0x94, 0x1a, 0xc8, 0x36, 0x50,
-	0x95, 0xa5, 0xd4, 0x27, 0xeb, 0x73, 0xbb, 0xb6, 0xe7, 0x54, 0xf1, 0x41, 0xc6, 0xbe, 0x25, 0x19,
-	0x0d, 0xd5, 0x7a, 0xc1, 0x64, 0x37, 0x85, 0xe6, 0x40, 0xe5, 0x72, 0xd8, 0x19, 0x67, 0x31, 0x45,
-	0x08, 0xec, 0x94, 0x24, 0xac, 0xd0, 0x63, 0xce, 0xe8, 0x19, 0xd8, 0xaf, 0x78, 0x4a, 0x8d, 0x94,
-	0x66, 0xdf, 0xed, 0x6d, 0x5d, 0xeb, 0x6d, 0x8b, 0x5f, 0xf2, 0x94, 0x62, 0xc3, 0x42, 0x2d, 0xa8,
-	0x09, 0xa3, 0x93, 0xc4, 0x46, 0x5c, 0x0d, 0x6f, 0xe3, 0xee, 0xcf, 0x16, 0x00, 0x36, 0x02, 0xfe,
-	0xe7, 0xd3, 0xcf, 0xc1, 0x21, 0x9b, 0x3b, 0xc3, 0xb9, 0x56, 0x2c, 0xdd, 0x4a, 0xa7, 0x72, 0xba,
-	0xdf, 0x3f, 0x7e, 0x48, 0x96, 0x79, 0xd3, 0xd0, 0x7e, 0xfb, 0xc7, 0x49, 0x09, 0xbf, 0x47, 0xee,
-	0x65, 0xe5, 0xb9, 0x5d, 0xb3, 0x9d, 0xbd, 0xc2, 0x16, 0x98, 0xc5, 0x84, 0x27, 0x61, 0xb6, 0x8c,
-	0x19, 0xde, 0xf8, 0xd7, 0xfd, 0xb1, 0x0c, 0x1f, 0xec, 0xb6, 0x6b, 0xa2, 0x88, 0x62, 0xe8, 0x13,
-	0x38, 0xa4, 0x77, 0x00, 0xe3, 0x66, 0xf1, 0x0e, 0x87, 0xee, 0x36, 0xf8, 0x19, 0xa0, 0x98, 0x48,
-	0x15, 0xce, 0x79, 0x4a, 0x62, 0xfe, 0x1d, 0xcb, 0x9b, 0x53, 0x36, 0xcd, 0x71, 0x34, 0x72, 0xb6,
-	0x01, 0x74, 0xff, 0x3e, 0x85, 0xbd, 0x05, 0x59, 0x4a, 0x66, 0xbc, 0xdb, 0xef, 0x77, 0xee, 0x3c,
-	0x6b, 0x57, 0xcb, 0xa5, 0xe6, 0xe1, 0x9c, 0x7e, 0x7f, 0x28, 0xec, 0x9d, 0xa1, 0x38, 0x05, 0x67,
-	0x25, 0x14, 0xd3, 0xb3, 0xbc, 0x4c, 0x0b, 0x01, 0x7b, 0x86, 0xd3, 0x34, 0xf9, 0x4b, 0x93, 0xd6,
-	0x4c, 0x0f, 0x8e, 0x66, 0xb1, 0x90, 0x39, 0x47, 0x86, 0x4a, 0xe4, 0x25, 0x6e, 0xd5, 0xb0, 0x0f,
-	0x73, 0xcc, 0x27, 0x6b, 0x19, 0x08, 0x53, 0xd4, 0xfd, 0xc7, 0xfa, 0xaf, 0x49, 0x46, 0x18, 0x3a,
-	0x86, 0xda, 0x3c, 0x13, 0x89, 0xb9, 0xcc, 0x32, 0xe5, 0x8f, 0x74, 0xac, 0x6f, 0xf9, 0x18, 0x9a,
-	0xcb, 0x05, 0x25, 0x8a, 0xd1, 0xf0, 0x9a, 0xf1, 0xe8, 0x5a, 0x19, 0x3b, 0x2a, 0xb8, 0x51, 0x64,
-	0xbf, 0x30, 0x49, 0xf4, 0x25, 0x1c, 0x6c, 0x68, 0x7a, 0x95, 0x0a, 0x4b, 0x5a, 0xbd, 0x7c, 0xcf,
-	0x7a, 0x9b, 0x3d, 0xeb, 0x05, 0x9b, 0x3d, 0x1b, 0x36, 0x74, 0xab, 0xdf, 0xfc, 0x79, 0x62, 0xfd,
-	0xf4, 0xf7, 0x2f, 0x4f, 0x2d, 0xbc, 0x5f, 0x94, 0x6b, 0x02, 0xfa, 0x0c, 0x60, 0xf3, 0x6f, 0xd3,
-	0xdc, 0xa2, 0xfa, 0xd0, 0xfd, 0xed, 0xd7, 0xe7, 0x47, 0xc5, 0x6a, 0x0f, 0x28, 0xcd, 0x98, 0x94,
-	0x13, 0x95, 0xf1, 0x34, 0xc2, 0xf5, 0x82, 0x3b, 0x5c, 0xa3, 0xc7, 0x50, 0xcd, 0x18, 0x91, 0x22,
-	0x35, 0x9e, 0xd5, 0x71, 0x11, 0x75, 0x5f, 0x83, 0x33, 0x88, 0x23, 0x91, 0x71, 0x75, 0x9d, 0x7c,
-	0xc5, 0x32, 0xa9, 0x07, 0xd4, 0x85, 0x47, 0xab, 0xfc, 0xb8, 0x79, 0x73, 0x11, 0xa2, 0x8f, 0xa0,
-	0xc1, 0xe6, 0x73, 0x36, 0x53, 0x7c, 0xc5, 0xee, 0x4c, 0xc0, 0xc1, 0x36, 0x99, 0x2f, 0x69, 0xc5,
-	0xb1, 0xf3, 0xc9, 0xc4, 0xf5, 0x45, 0xc6, 0x66, 0x5c, 0xd7, 0xe2, 0xe6, 0x5c, 0x64, 0x09, 0x51,
-	0x61, 0xf1, 0x5f, 0x4f, 0x7f, 0xb0, 0xa0, 0x71, 0x6f, 0xf7, 0x50, 0x1b, 0x5a, 0x83, 0x20, 0xc0,
-	0xe3, 0xe1, 0x55, 0x30, 0x0a, 0x5f, 0x8e, 0x2f, 0xfc, 0xf0, 0xea, 0x62, 0x72, 0x39, 0xfa, 0x7c,
-	0x7c, 0x36, 0x1e, 0xf9, 0x4e, 0x09, 0x3d, 0x81, 0xf7, 0x77, 0x70, 0x7f, 0x10, 0x8c, 0x1c, 0xeb,
-	0x01, 0xe0, 0x6a, 0x7c, 0x11, 0x38, 0x65, 0xd4, 0x82, 0xc7, 0x3b, 0xc0, 0xc0, 0xf7, 0xf1, 0x68,
-	0x32, 0x71, 0x2a, 0x0f, 0x60, 0xc3, 0xaf, 0x83, 0xd1, 0xe4, 0x45, 0xdf, 0xb1, 0x87, 0xe3, 0xb7,
-	0x37, 0x6d, 0xeb, 0xdd, 0x4d, 0xdb, 0xfa, 0xeb, 0xa6, 0x6d, 0xbd, 0xb9, 0x6d, 0x97, 0xde, 0xdd,
-	0xb6, 0x4b, 0xbf, 0xdf, 0xb6, 0x4b, 0xdf, 0x78, 0x11, 0x57, 0xd7, 0xcb, 0x69, 0x6f, 0x26, 0x12,
-	0x2f, 0x15, 0x94, 0xc5, 0x64, 0x2a, 0x9f, 0x4b, 0xfa, 0x6a, 0x1b, 0x78, 0xaf, 0xbd, 0xe2, 0x5b,
-	0x6d, 0x3e, 0x4f, 0xd3, 0xaa, 0xe9, 0xf0, 0x8b, 0x7f, 0x03, 0x00, 0x00, 0xff, 0xff, 0xcd, 0x85,
-	0xeb, 0xa1, 0xc2, 0x05, 0x00, 0x00,
+	// 849 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x84, 0x55, 0x41, 0x6f, 0xe3, 0x44,
+	0x14, 0x8e, 0x13, 0x37, 0x9b, 0x4c, 0x9a, 0xe0, 0xce, 0x96, 0x5d, 0x37, 0x48, 0x69, 0x14, 0x40,
+	0x8a, 0x96, 0xdd, 0x58, 0xca, 0x4a, 0x70, 0x4e, 0x70, 0x0a, 0xe9, 0xa2, 0xaa, 0x9a, 0xb8, 0x87,
+	0xe5, 0x62, 0x4d, 0x32, 0x13, 0x77, 0xb4, 0xb6, 0x27, 0xf2, 0x4c, 0x0a, 0xe1, 0xc2, 0x5f, 0xd8,
+	0x2b, 0x57, 0x10, 0x12, 0x47, 0x0e, 0xfc, 0x88, 0x3d, 0x56, 0x9c, 0x38, 0x01, 0x6a, 0x0f, 0xfc,
+	0x05, 0x8e, 0x68, 0xc6, 0x8e, 0xd5, 0xba, 0x91, 0xb8, 0x44, 0x7e, 0xef, 0xfb, 0x66, 0xde, 0xf7,
+	0xbe, 0x99, 0x79, 0x01, 0x36, 0x61, 0x42, 0x26, 0xdc, 0xb9, 0x1a, 0x3a, 0x09, 0x0d, 0xd4, 0xf7,
+	0x66, 0xb0, 0x4a, 0xb8, 0xe4, 0xb0, 0x9e, 0x22, 0x83, 0xab, 0x61, 0xfb, 0x00, 0x47, 0x2c, 0xe6,
+	0x8e, 0xfe, 0x4d, 0xd1, 0xf6, 0xd1, 0x82, 0x8b, 0x88, 0x0b, 0x5f, 0x47, 0x4e, 0x1a, 0x64, 0xd0,
+	0x61, 0xc0, 0x03, 0x9e, 0xe6, 0xd5, 0x57, 0x96, 0x3d, 0x0e, 0x38, 0x0f, 0x42, 0xea, 0xe8, 0x68,
+	0xbe, 0x5e, 0x3a, 0x92, 0x45, 0x54, 0x48, 0x1c, 0xad, 0x52, 0x42, 0xef, 0x7b, 0x60, 0xb9, 0xaa,
+	0x22, 0x9b, 0xaf, 0x25, 0xe3, 0xb1, 0xb7, 0x59, 0x51, 0xd8, 0x02, 0x65, 0x46, 0x6c, 0xa3, 0x6b,
+	0xf4, 0xeb, 0xa8, 0xcc, 0x08, 0xfc, 0x00, 0xd4, 0x85, 0xc4, 0x89, 0xf4, 0x09, 0xde, 0xd8, 0x95,
+	0xae, 0xd1, 0x6f, 0xa2, 0x9a, 0x4e, 0xb8, 0x78, 0x03, 0x9f, 0x82, 0x47, 0x34, 0x26, 0x1a, 0x32,
+	0x35, 0x54, 0xa5, 0x31, 0x71, 0xf1, 0xe6, 0xd4, 0xac, 0x95, 0xad, 0xca, 0xa9, 0x59, 0xdb, 0xb3,
+	0xaa, 0xa8, 0x41, 0xa8, 0x58, 0x24, 0x6c, 0xa5, 0x4a, 0xa0, 0xfd, 0x84, 0x7e, 0x83, 0x13, 0xe2,
+	0xcb, 0xcd, 0x8a, 0x8a, 0x5e, 0x0c, 0x5a, 0x23, 0x99, 0xd6, 0xa7, 0x27, 0x8c, 0x86, 0x04, 0x42,
+	0x60, 0xc6, 0x38, 0xa2, 0x99, 0x00, 0xfd, 0x0d, 0x9f, 0x03, 0xf3, 0x0d, 0x8b, 0x89, 0x5d, 0xee,
+	0x1a, 0xfd, 0xd6, 0xd0, 0x1e, 0xe4, 0x2e, 0x0d, 0xf2, 0xc5, 0xaf, 0x58, 0x4c, 0x90, 0x66, 0xc1,
+	0x36, 0xa8, 0x71, 0x5d, 0x0b, 0x87, 0x5a, 0x6f, 0x0d, 0xe5, 0x71, 0xef, 0x67, 0x03, 0x3c, 0x1e,
+	0x85, 0x01, 0x4f, 0x98, 0xbc, 0x8c, 0x90, 0x56, 0xb2, 0xb3, 0xe9, 0x53, 0x60, 0xe1, 0xed, 0xd6,
+	0xfe, 0x52, 0x09, 0x13, 0x76, 0xa5, 0x5b, 0xe9, 0x37, 0x86, 0x47, 0xbb, 0xaa, 0x6b, 0xe9, 0x63,
+	0xf3, 0xdd, 0x9f, 0xc7, 0x25, 0xf4, 0x1e, 0xbe, 0x97, 0x15, 0xb9, 0x15, 0xa6, 0xb5, 0xb7, 0xcb,
+	0x10, 0xb0, 0x08, 0x31, 0x8b, 0xfc, 0x64, 0x1d, 0x52, 0xb4, 0x35, 0xb3, 0x27, 0xc1, 0x51, 0x2e,
+	0xf3, 0x7f, 0x4f, 0xe8, 0x0b, 0x70, 0xcf, 0x54, 0xbb, 0xac, 0x85, 0x76, 0xee, 0x0a, 0x7d, 0xd8,
+	0x72, 0xa6, 0xb6, 0x91, 0xe4, 0x19, 0xd1, 0xfb, 0xc9, 0x00, 0xf5, 0x9c, 0x0a, 0x9f, 0x80, 0x6a,
+	0xbc, 0x8e, 0xe6, 0x34, 0xd1, 0xa5, 0x9a, 0x28, 0x8b, 0xe0, 0x87, 0xa0, 0x49, 0x97, 0x4b, 0xba,
+	0x90, 0xec, 0x8a, 0xea, 0x93, 0x2f, 0x6b, 0x78, 0x3f, 0x4f, 0xaa, 0x8b, 0xf1, 0x1a, 0x40, 0x72,
+	0x47, 0x77, 0xa6, 0x2c, 0xb5, 0xf0, 0xa3, 0x5d, 0xca, 0x8a, 0x5d, 0x66, 0xfa, 0x0e, 0x48, 0x21,
+	0x2f, 0x7a, 0x3f, 0x96, 0xc1, 0xfb, 0x45, 0xf6, 0x4c, 0x62, 0x49, 0xe1, 0x27, 0xe0, 0xe0, 0x41,
+	0xd1, 0xcc, 0x27, 0xab, 0xb8, 0x0f, 0x7c, 0x0e, 0x60, 0x88, 0x85, 0xf4, 0x97, 0x2c, 0xc6, 0x21,
+	0xfb, 0x8e, 0x92, 0x3b, 0xbd, 0x58, 0x0a, 0x39, 0xd9, 0x02, 0xaa, 0x9f, 0x4f, 0xc1, 0xde, 0x0a,
+	0xaf, 0x05, 0xd5, 0x37, 0xaa, 0x31, 0xec, 0xde, 0x69, 0xa1, 0xa8, 0xe5, 0x5c, 0xf1, 0x50, 0x4a,
+	0xbf, 0xff, 0x7a, 0xcc, 0xc2, 0xeb, 0xe9, 0x03, 0xeb, 0x8a, 0x4b, 0xaa, 0x5e, 0xf4, 0x3a, 0xce,
+	0x04, 0xec, 0x69, 0x4e, 0x4b, 0xe7, 0xcf, 0x75, 0x5a, 0x31, 0x1d, 0x70, 0xb8, 0x08, 0xb9, 0x48,
+	0x39, 0xc2, 0x97, 0x3c, 0x5d, 0x62, 0x57, 0x35, 0xfb, 0x20, 0xc5, 0x5c, 0xbc, 0x11, 0x1e, 0xd7,
+	0x8b, 0x7a, 0xff, 0x1a, 0x0f, 0x4d, 0xd2, 0xc2, 0xe0, 0x11, 0xa8, 0x2d, 0x13, 0x1e, 0xe9, 0x62,
+	0xe9, 0xc1, 0x3e, 0x52, 0xb1, 0xaa, 0xf2, 0x31, 0x68, 0xad, 0x57, 0x04, 0x4b, 0x4a, 0xfc, 0x4b,
+	0xca, 0x82, 0x4b, 0xa9, 0xed, 0xa8, 0xa0, 0x66, 0x96, 0xfd, 0x52, 0x27, 0xe1, 0x57, 0x60, 0x7f,
+	0x4b, 0x53, 0x03, 0x25, 0xb3, 0xa4, 0x3d, 0x48, 0xa7, 0xcd, 0x60, 0x3b, 0x6d, 0x06, 0xde, 0x76,
+	0xda, 0x8c, 0x9b, 0xea, 0x2c, 0xdf, 0xfe, 0x75, 0x6c, 0xfc, 0xf2, 0xcf, 0xaf, 0xcf, 0x0c, 0xd4,
+	0xc8, 0x96, 0x2b, 0x02, 0xfc, 0x0c, 0x80, 0xed, 0x6e, 0xf3, 0xd4, 0xa2, 0xfa, 0xd8, 0xfe, 0xfd,
+	0xb7, 0x17, 0x87, 0xd9, 0x80, 0x1b, 0x11, 0x92, 0x50, 0x21, 0x66, 0x32, 0x61, 0x71, 0x80, 0xea,
+	0x19, 0x77, 0xbc, 0x51, 0xf7, 0x33, 0xa1, 0x58, 0xf0, 0x58, 0x7b, 0x56, 0x47, 0x59, 0xf4, 0xec,
+	0x07, 0x03, 0x34, 0xef, 0xcd, 0x05, 0xd8, 0x01, 0xed, 0x91, 0xe7, 0xa1, 0xe9, 0xf8, 0xc2, 0x9b,
+	0xf8, 0xaf, 0xa6, 0x67, 0xae, 0x7f, 0x71, 0x36, 0x3b, 0x9f, 0x7c, 0x3e, 0x3d, 0x99, 0x4e, 0x5c,
+	0xab, 0x04, 0x9f, 0x82, 0xc7, 0x05, 0xdc, 0x1d, 0x79, 0x13, 0xcb, 0xd8, 0x01, 0x5c, 0x4c, 0xcf,
+	0x3c, 0xab, 0x0c, 0xdb, 0xe0, 0x49, 0x01, 0x18, 0xb9, 0x2e, 0x9a, 0xcc, 0x66, 0x56, 0x65, 0x07,
+	0x36, 0x7e, 0xed, 0x4d, 0x66, 0x2f, 0x87, 0x96, 0x39, 0x9e, 0xbe, 0xbb, 0xe9, 0x18, 0xd7, 0x37,
+	0x1d, 0xe3, 0xef, 0x9b, 0x8e, 0xf1, 0xf6, 0xb6, 0x53, 0xba, 0xbe, 0xed, 0x94, 0xfe, 0xb8, 0xed,
+	0x94, 0xbe, 0x76, 0x02, 0x26, 0x2f, 0xd7, 0xf3, 0xc1, 0x82, 0x47, 0x4e, 0xcc, 0x09, 0x0d, 0xf1,
+	0x5c, 0xbc, 0x10, 0xe4, 0x4d, 0x1e, 0x38, 0xdf, 0x3a, 0xd9, 0xff, 0x86, 0x7e, 0x4b, 0xf3, 0xaa,
+	0xf6, 0xf9, 0xe5, 0x7f, 0x01, 0x00, 0x00, 0xff, 0xff, 0xc5, 0x5a, 0xbb, 0xcb, 0x4e, 0x06, 0x00,
+	0x00,
 }
 
 func (m *DistributionType) Marshal() (dAtA []byte, err error) {
@@ -641,13 +693,6 @@ func (m *DistributionType) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i = encodeVarintRegistry(dAtA, i, uint64(m.StartDay))
 		i--
 		dAtA[i] = 0x18
-	}
-	if len(m.Description) > 0 {
-		i -= len(m.Description)
-		copy(dAtA[i:], m.Description)
-		i = encodeVarintRegistry(dAtA, i, uint64(len(m.Description)))
-		i--
-		dAtA[i] = 0x12
 	}
 	if len(m.Id) > 0 {
 		i -= len(m.Id)
@@ -704,7 +749,7 @@ func (m *AttributeField) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
-func (m *RewardType) Marshal() (dAtA []byte, err error) {
+func (m *AlgorithmRewardType) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -714,12 +759,12 @@ func (m *RewardType) Marshal() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *RewardType) MarshalTo(dAtA []byte) (int, error) {
+func (m *AlgorithmRewardType) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *RewardType) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *AlgorithmRewardType) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
@@ -738,12 +783,49 @@ func (m *RewardType) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 			dAtA[i] = 0x1a
 		}
 	}
-	if len(m.Description) > 0 {
-		i -= len(m.Description)
-		copy(dAtA[i:], m.Description)
-		i = encodeVarintRegistry(dAtA, i, uint64(len(m.Description)))
+	if len(m.Id) > 0 {
+		i -= len(m.Id)
+		copy(dAtA[i:], m.Id)
+		i = encodeVarintRegistry(dAtA, i, uint64(len(m.Id)))
 		i--
-		dAtA[i] = 0x12
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *AlgorithmDistributionType) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *AlgorithmDistributionType) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *AlgorithmDistributionType) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.RewardTypes) > 0 {
+		for iNdEx := len(m.RewardTypes) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.RewardTypes[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintRegistry(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x12
+		}
 	}
 	if len(m.Id) > 0 {
 		i -= len(m.Id)
@@ -751,6 +833,53 @@ func (m *RewardType) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i = encodeVarintRegistry(dAtA, i, uint64(len(m.Id)))
 		i--
 		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *Algorithm) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *Algorithm) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *Algorithm) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.DistributionTypes) > 0 {
+		for iNdEx := len(m.DistributionTypes) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.DistributionTypes[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintRegistry(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x1a
+		}
+	}
+	if m.EffectiveDay != 0 {
+		i = encodeVarintRegistry(dAtA, i, uint64(m.EffectiveDay))
+		i--
+		dAtA[i] = 0x10
+	}
+	if m.Number != 0 {
+		i = encodeVarintRegistry(dAtA, i, uint64(m.Number))
+		i--
+		dAtA[i] = 0x8
 	}
 	return len(dAtA) - i, nil
 }
@@ -872,39 +1001,6 @@ func (m *DistributionTypePause) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
-func (m *AlgorithmVersion) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *AlgorithmVersion) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *AlgorithmVersion) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if m.EffectiveDay != 0 {
-		i = encodeVarintRegistry(dAtA, i, uint64(m.EffectiveDay))
-		i--
-		dAtA[i] = 0x10
-	}
-	if m.Version != 0 {
-		i = encodeVarintRegistry(dAtA, i, uint64(m.Version))
-		i--
-		dAtA[i] = 0x8
-	}
-	return len(dAtA) - i, nil
-}
-
 func encodeVarintRegistry(dAtA []byte, offset int, v uint64) int {
 	offset -= sovRegistry(v)
 	base := offset
@@ -923,10 +1019,6 @@ func (m *DistributionType) Size() (n int) {
 	var l int
 	_ = l
 	l = len(m.Id)
-	if l > 0 {
-		n += 1 + l + sovRegistry(uint64(l))
-	}
-	l = len(m.Description)
 	if l > 0 {
 		n += 1 + l + sovRegistry(uint64(l))
 	}
@@ -958,7 +1050,7 @@ func (m *AttributeField) Size() (n int) {
 	return n
 }
 
-func (m *RewardType) Size() (n int) {
+func (m *AlgorithmRewardType) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -968,12 +1060,48 @@ func (m *RewardType) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovRegistry(uint64(l))
 	}
-	l = len(m.Description)
+	if len(m.AttributeFields) > 0 {
+		for _, e := range m.AttributeFields {
+			l = e.Size()
+			n += 1 + l + sovRegistry(uint64(l))
+		}
+	}
+	return n
+}
+
+func (m *AlgorithmDistributionType) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Id)
 	if l > 0 {
 		n += 1 + l + sovRegistry(uint64(l))
 	}
-	if len(m.AttributeFields) > 0 {
-		for _, e := range m.AttributeFields {
+	if len(m.RewardTypes) > 0 {
+		for _, e := range m.RewardTypes {
+			l = e.Size()
+			n += 1 + l + sovRegistry(uint64(l))
+		}
+	}
+	return n
+}
+
+func (m *Algorithm) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Number != 0 {
+		n += 1 + sovRegistry(uint64(m.Number))
+	}
+	if m.EffectiveDay != 0 {
+		n += 1 + sovRegistry(uint64(m.EffectiveDay))
+	}
+	if len(m.DistributionTypes) > 0 {
+		for _, e := range m.DistributionTypes {
 			l = e.Size()
 			n += 1 + l + sovRegistry(uint64(l))
 		}
@@ -1031,21 +1159,6 @@ func (m *DistributionTypePause) Size() (n int) {
 	l = len(m.Reason)
 	if l > 0 {
 		n += 1 + l + sovRegistry(uint64(l))
-	}
-	return n
-}
-
-func (m *AlgorithmVersion) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	if m.Version != 0 {
-		n += 1 + sovRegistry(uint64(m.Version))
-	}
-	if m.EffectiveDay != 0 {
-		n += 1 + sovRegistry(uint64(m.EffectiveDay))
 	}
 	return n
 }
@@ -1116,38 +1229,6 @@ func (m *DistributionType) Unmarshal(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Id = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 2:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Description", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowRegistry
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthRegistry
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthRegistry
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Description = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 3:
 			if wireType != 0 {
@@ -1329,7 +1410,7 @@ func (m *AttributeField) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *RewardType) Unmarshal(dAtA []byte) error {
+func (m *AlgorithmRewardType) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -1352,10 +1433,126 @@ func (m *RewardType) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: RewardType: wiretype end group for non-group")
+			return fmt.Errorf("proto: AlgorithmRewardType: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: RewardType: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: AlgorithmRewardType: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowRegistry
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthRegistry
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthRegistry
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Id = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field AttributeFields", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowRegistry
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthRegistry
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthRegistry
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.AttributeFields = append(m.AttributeFields, AttributeField{})
+			if err := m.AttributeFields[len(m.AttributeFields)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipRegistry(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthRegistry
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *AlgorithmDistributionType) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowRegistry
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: AlgorithmDistributionType: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: AlgorithmDistributionType: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
@@ -1392,39 +1589,7 @@ func (m *RewardType) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Description", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowRegistry
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthRegistry
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthRegistry
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Description = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 3:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field AttributeFields", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field RewardTypes", wireType)
 			}
 			var msglen int
 			for shift := uint(0); ; shift += 7 {
@@ -1451,8 +1616,130 @@ func (m *RewardType) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.AttributeFields = append(m.AttributeFields, AttributeField{})
-			if err := m.AttributeFields[len(m.AttributeFields)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+			m.RewardTypes = append(m.RewardTypes, AlgorithmRewardType{})
+			if err := m.RewardTypes[len(m.RewardTypes)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipRegistry(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthRegistry
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *Algorithm) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowRegistry
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: Algorithm: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: Algorithm: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Number", wireType)
+			}
+			m.Number = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowRegistry
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Number |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field EffectiveDay", wireType)
+			}
+			m.EffectiveDay = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowRegistry
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.EffectiveDay |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field DistributionTypes", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowRegistry
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthRegistry
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthRegistry
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.DistributionTypes = append(m.DistributionTypes, AlgorithmDistributionType{})
+			if err := m.DistributionTypes[len(m.DistributionTypes)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -1835,94 +2122,6 @@ func (m *DistributionTypePause) Unmarshal(dAtA []byte) error {
 			}
 			m.Reason = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := skipRegistry(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthRegistry
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *AlgorithmVersion) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowRegistry
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: AlgorithmVersion: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: AlgorithmVersion: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Version", wireType)
-			}
-			m.Version = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowRegistry
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.Version |= uint32(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		case 2:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field EffectiveDay", wireType)
-			}
-			m.EffectiveDay = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowRegistry
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.EffectiveDay |= uint32(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
 		default:
 			iNdEx = preIndex
 			skippy, err := skipRegistry(dAtA[iNdEx:])

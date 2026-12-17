@@ -483,10 +483,9 @@ func NewApp(
 	// and votes, and is built before the fee-exemption gate, which takes it
 	// as the admission check of its zero-fee votes. Its module
 	// account (Minter, Burner) is declared in moduleAccountPermissions. It
-	// takes this app's coded config, distribution types and the reward types
-	// of each algorithm version (DistroConfig, DistroTypes,
-	// DistroAlgorithmVersions), which NewKeeper checks, refusing to build
-	// the app if any is invalid, and its emission limits, DistroLimitRules, validated
+	// takes this app's coded config and algorithms (DistroConfig,
+	// DistroAlgorithms), which NewKeeper checks, refusing to build the app if
+	// either is invalid, and its emission limits, DistroLimitRules, validated
 	// here in full: the module asks the rules only for the dates it checks,
 	// so an invalid later rule would otherwise be found when its first date
 	// is voted on, and hold back votes, approval and finalization of that
@@ -507,8 +506,7 @@ func NewApp(
 		logger,
 		authAddr,
 		distroConfig(),
-		distroTypes(),
-		distroAlgorithmVersions(),
+		distroAlgorithms(),
 		DistroLimitRules,
 		// Each date's SDK Tree Format version (D-173): version 1 for every
 		// date. NewKeeper validates it.
@@ -690,9 +688,6 @@ func NewApp(
 			stakingtypes.ModuleName:     staking.AppModuleBasic{},
 			govtypes.ModuleName:         gov.NewAppModuleBasic(nil),
 			ibctransfertypes.ModuleName: transfer.AppModuleBasic{},
-			// This app's distro genesis, so `init` writes one the app
-			// accepts.
-			distrotypes.ModuleName: distroModuleBasic{distroModule},
 		},
 	)
 	app.BasicModuleManager.RegisterLegacyAminoCodec(legacyAmino)

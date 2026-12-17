@@ -1,6 +1,7 @@
 package types
 
 import (
+	"strings"
 	"time"
 )
 
@@ -42,4 +43,36 @@ func NextTallyTimeAtOpening(day uint32, opened time.Time, p ApprovalParams, tole
 		}
 	}
 	return t.UTC()
+}
+
+// ShortName is the status's short name, such as VOTING, which error texts
+// use (Technical reference 11).
+func (s DistributionStatus) ShortName() string {
+	return strings.TrimPrefix(s.String(), "DISTRIBUTION_STATUS_")
+}
+
+// ApprovedOrLater reports whether a status is APPROVED, FINALIZED or
+// CLOSED: a date with an approved root, whose round record carries an
+// approved_time.
+func (s DistributionStatus) ApprovedOrLater() bool {
+	return s == StatusApproved || s == StatusFinalized || s == StatusClosed
+}
+
+// ShortName is the status's short name, such as UNDER_REVIEW, which error
+// texts use (Technical reference 11).
+func (s ChallengeStatus) ShortName() string {
+	return strings.TrimPrefix(s.String(), "CHALLENGE_STATUS_")
+}
+
+// ClaimChunksPrunable reports whether a distribution's claim chunks may be
+// pruned, when the network turns performance.prune_claim_chunks on
+// (Technical reference 8.6, D-188): it is CLOSED, leaves_claimed is R and
+// amount_claimed is its summary's reward_total. So chunks are never pruned
+// while the distribution has any amount left to pay. The prune queue holds
+// exactly the dates with a claim chunk for which it holds.
+func ClaimChunksPrunable(d Distribution) bool {
+	return d.Status == StatusClosed &&
+		d.LeavesClaimed == d.Summary.RewardCount &&
+		!d.AmountClaimed.IsNil() && !d.Summary.RewardTotal.IsNil() &&
+		d.AmountClaimed.Equal(d.Summary.RewardTotal)
 }

@@ -16,10 +16,10 @@ import (
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
 	"github.com/cosmos/cosmos-sdk/runtime"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -269,7 +269,7 @@ func TestNewKeeperTreeFormats(t *testing.T) {
 	build := func(formats types.TreeFormats) {
 		keeper.NewKeeper(codec.NewProtoCodec(codectypes.NewInterfaceRegistry()),
 			runtime.NewKVStoreService(storetypes.NewKVStoreKey("tree_formats")), log.NewNopLogger(), sample.AccAddress(),
-			keepertest.TestConfig(), nil, nil, nil, formats, nil, nil, nil, nil, nil, bondKeepers())
+			keepertest.TestConfig(), nil, nil, formats, nil, nil, nil, nil, nil, bondKeepers())
 	}
 	require.NotPanics(t, func() { build(types.OneTreeFormat(1)) })
 	require.NotPanics(t, func() { build(keepertest.NewFormats()) })

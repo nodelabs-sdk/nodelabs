@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"errors"
+	"sort"
 
 	"cosmossdk.io/collections"
 
@@ -21,13 +22,13 @@ import (
 //   - the rules that need state (types.CheckTypesAgainstState): every type
 //     with state is in code, and a type with distributions keeps its first
 //     date and has no last date before its newest distribution;
-//   - the limit rules are written for the stored base_decimals
-//     (checkRuleDecimals), and give usable limits for each type on its first
-//     date not yet finalized (checkLimitCoverage); at a restart a failure
-//     is logged, not returned;
-//   - the code defines the algorithm version active on each type's first
-//     date not yet finalized (checkVersionCoverage, FB-6); at a restart a
-//     failure is logged, not returned, as for the limit rules;
+//   - the limit rules give usable limits for each type on its first date
+//     not yet finalized (checkLimitCoverage); at a restart a failure is
+//     logged, not returned;
+//   - every APPROVED date and every FINALIZED date not yet CLOSED has an
+//     approved summary under the algorithm the code defines and gives for
+//     its date (checkApprovedAlgorithms, D-194); this refuses at genesis
+//     and at a restart alike, like the rules on types;
 //   - the fee-exemption checker the app gave the keeper lists every
 //     required message, the vote, as fee-exempt (checkFeeExemptGate, D-19;
 //     it does not prove the app's ante chain uses that gate).
@@ -37,11 +38,10 @@ import (
 // version under the network's code it does not support, never stops a
 // node. Votes and claims that need such a version fail with
 // ErrUnsupportedFormatVersion until an upgrade adds it. Nor is any reward
-// type a stored summary names checked against the code (FB-6): a summary
-// whose algorithm version the code no longer defines fails the claims on
-// its distribution with ErrUnsupportedAlgorithmVersion, and one whose
-// reward type the version no longer lists fails them with
-// ErrUnknownRewardType, until an upgrade restores the definitions.
+// type a stored summary names checked against the code (FB-6): one whose
+// reward type the algorithm no longer lists fails the claims on its
+// distribution with ErrUnknownRewardType, until an upgrade restores the
+// definitions.
 //
 // It only reads, and what it reads is the code and the state at the start
 // of the block, never the block's header, so every execution of the same
@@ -80,7 +80,7 @@ func (k Keeper) runStartupChecks(ctx context.Context, atGenesis bool) error {
 	if err := k.checkLimitRules(ctx, atGenesis); err != nil {
 		return err
 	}
-	if err := k.checkVersionCoverage(ctx, atGenesis); err != nil {
+	if err := k.checkApprovedAlgorithms(ctx); err != nil {
 		return err
 	}
 	k.logMissingLicenseTypes(ctx)
@@ -110,43 +110,35 @@ func (k Keeper) logMissingLicenseTypes(ctx context.Context) {
 	}
 }
 
-// checkVersionCoverage checks that the running code defines the reward
-// types of the algorithm version active on each type's first date not yet
-// finalized (firstOpenDay), the next date to be voted (FB-6). A type whose
-// last date in code is before that date, or whose date no version covers
-// yet, is skipped. A failure is treated as checkLimitRules treats one: at
-// genesis import it refuses with ErrUnsupportedAlgorithmVersion; at the
-// first block after a process start it is only logged, once, at error
-// level, naming the type, the date and the version, and nothing is written
-// or emitted. What it means for the chain is what the design says of a
-// version dropped from code: votes and claims under it fail, and nothing
-// else does. The design asks for no such check; this rule is ours, in the
-// spirit of the limit rules' coverage check. A failed store read is
-// returned either way.
-func (k Keeper) checkVersionCoverage(ctx context.Context, atGenesis bool) error {
-	for _, t := range k.defs.List() {
-		day, open, err := k.firstOpenDay(ctx, t)
-		if err != nil {
-			return err
+// checkApprovedAlgorithms is the start-up rule of D-194: every APPROVED
+// date, which finalization will pay, and every FINALIZED date not yet
+// CLOSED, which claims still pay, has an approved summary naming the
+// algorithm the running code defines and gives for its date
+// (types.CheckApprovedAlgorithm). Otherwise the node does not start, at
+// genesis import and at the first block after a process start alike, and
+// the error names every such date (types.ApprovedAlgorithmsError): a
+// network that changes an algorithm resets those dates before the
+// upgrade. CLOSED dates pay nothing more and are not checked; VOTING,
+// WAITING and STALE dates have no approved summary to check.
+//
+// Nothing about an algorithm is in state and there is no index by status
+// (D-125), so it walks every distribution once, in key order (type, then
+// date), reading each record: its cost grows with the chain's age, about
+// one record per distribution type per day, read once per node start,
+// outside any transaction. It only reads. err is a failed store read, or
+// the refusal.
+func (k Keeper) checkApprovedAlgorithms(ctx context.Context) error {
+	var found []types.ApprovedAlgorithmMismatch
+	err := k.Distributions.Walk(ctx, nil, func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
+		if m, bad := types.CheckApprovedAlgorithm(k.defs, d); bad {
+			found = append(found, m)
 		}
-		if !open {
-			continue
-		}
-		v, found, err := k.activeAlgorithmVersion(ctx, day)
-		if err != nil {
-			return err
-		}
-		if !found || k.defs.HasVersion(v.Version) {
-			continue
-		}
-		if atGenesis {
-			return types.ErrUnsupportedAlgorithmVersion.Wrapf("the running code does not define algorithm version %d, active for distribution type %q on its first date not yet finalized, %s",
-				v.Version, t.Id, types.DateFromDay(day))
-		}
-		k.logger.Error("the running code does not define the algorithm version active for a distribution type's next date: votes and claims under it fail until an upgrade defines it",
-			"distribution_type", t.Id, "day", types.DateFromDay(day), "algorithm_version", v.Version)
+		return false, nil
+	})
+	if err != nil {
+		return err
 	}
-	return nil
+	return types.ApprovedAlgorithmsError(k.defs, found)
 }
 
 // firstOpenDay returns a type's first date not yet finalized: the day
@@ -168,33 +160,20 @@ func (k Keeper) firstOpenDay(ctx context.Context, t types.DistributionType) (day
 	return day, true, nil
 }
 
-// checkLimitRules checks the network's limit rules: their decimals
-// (checkRuleDecimals) and each type's limits on its first date not yet
-// finalized (checkLimitCoverage). At genesis import a failure refuses: every
-// node imports the same genesis in the same block, so all stop together.
-// At the first block after a process start a failure is only logged, once,
-// at error level, naming the type, the date, the reason and the bounded
-// detail: only the restarted node runs this path, so it must neither stop
-// that node, which would leave it behind a chain the others keep running,
-// nor write state or emit events, which would put it out of step with
-// nodes that did not restart. What the failure means for the chain is what
+// checkLimitRules checks the network's limit rules: each type's limits on
+// its first date not yet finalized (checkLimitCoverage). At genesis import
+// a failure refuses, with ErrInvalidLimitRule: every node imports the same
+// genesis in the same block, so all stop together. At the first block
+// after a process start a failure is only logged, once, at error level,
+// naming the type, the date, the reason and the bounded detail: only the
+// restarted node runs this path, so it must neither stop that node, which
+// would leave it behind a chain the others keep running, nor write state
+// or emit events, which would put it out of step with nodes that did not
+// restart. What the failure means for the chain is what
 // any limit failure means (D-150): votes for the type fail, and its tallies
 // and finalizations wait until an upgrade fixes the rules. A failed store
 // read is not a rule failure and is returned either way.
 func (k Keeper) checkLimitRules(ctx context.Context, atGenesis bool) error {
-	if k.defs.Len() > 0 {
-		es, err := k.GetEmissionSettings(ctx)
-		if err != nil {
-			return err
-		}
-		if err := k.checkRuleDecimals(ctx, es.BaseDecimals); err != nil {
-			if atGenesis {
-				return err
-			}
-			k.logger.Error("the limit rules cannot be used: votes fail, and tallies and finalizations wait, until the rules are fixed",
-				"reason", "decimals", "detail", err.Error())
-		}
-	}
 	for _, t := range k.defs.List() {
 		day, le, err := k.checkLimitCoverage(ctx, t)
 		if err != nil {
@@ -204,7 +183,7 @@ func (k Keeper) checkLimitRules(ctx context.Context, atGenesis bool) error {
 			continue
 		}
 		if atGenesis {
-			return types.ErrInvalidTypeConfig.Wrapf("the limit rules do not cover distribution type %q on its first date not yet finalized, %s: %v",
+			return types.ErrInvalidLimitRule.Wrapf("the limit rules do not cover distribution type %q on its first date not yet finalized, %s: %v",
 				t.Id, types.DateFromDay(day), le)
 		}
 		k.logger.Error("the limit rules fail for a distribution type: its votes fail, and its tallies and finalizations wait, until the rules are fixed",
@@ -305,26 +284,22 @@ func (k Keeper) edgeDistributionDay(ctx context.Context, typeID string, descendi
 // may drop past dates from its rules in an upgrade, and the date that
 // matters is the next one to be voted, approved and finalized. A type whose
 // last date in code is before that date has nothing left to read and is
-// skipped. Two failures pass: no algorithm version covers the date yet, and
-// the rules answer ErrUnsupportedAlgorithmVersion. Both are a network
-// waiting for an upgrade, which votes report (D-150). Any other failure, a
-// panic included, is rules that cannot work, returned as the date and its
-// *types.LimitError for checkLimitRules to refuse or log. readLimits checks
-// the answer: the decimals, the allocation, the reward-type limits' form,
-// and that every reward type a limit names is one the version gives the
-// type, when the code defines the version (FB-6).
+// skipped. Every such date has an algorithm, since a type's dates are those
+// of the algorithms that list it. One failure passes: the rules answer
+// ErrUnsupportedAlgorithm, a network waiting for an upgrade, which votes
+// report (D-150). Any other failure, a panic included, is rules that cannot
+// work, returned as the date and its *types.LimitError for checkLimitRules
+// to refuse or log. readLimits checks the answer: the allocation, the
+// reward-type limits' form, and that every reward type a limit names is one
+// the algorithm gives the type (FB-6).
 // err is a failed store read only.
 func (k Keeper) checkLimitCoverage(ctx context.Context, t types.DistributionType) (day uint32, fault *types.LimitError, err error) {
 	day, open, err := k.firstOpenDay(ctx, t)
 	if err != nil || !open {
 		return day, nil, err
 	}
-	_, found, err := k.activeAlgorithmVersion(ctx, day)
-	if err != nil || !found {
-		return day, nil, err
-	}
 	_, err = k.readLimits(ctx, t.Id, day)
-	if err == nil || errors.Is(err, types.ErrUnsupportedAlgorithmVersion) {
+	if err == nil || errors.Is(err, types.ErrUnsupportedAlgorithm) {
 		return day, nil, nil
 	}
 	le, ok := types.AsLimitError(err)
@@ -355,12 +330,41 @@ func (k Keeper) checkLimitCoverage(ctx context.Context, t types.DistributionType
 // It compares the record's start_day, not its last_finalized_day, with the
 // code: the record repeats the start day it was written for, so a type
 // whose dates have been finalized is told from a moved one without reading
-// its distributions. With every type recorded at its coded start day it
-// reads one key per type, however many dates are finalized, and writes
-// nothing. A record whose start_day differs costs one more seek, for the
-// type's first distribution: only a moved type, in the block that rewrites
-// it.
-func (k Keeper) addTypeStates(ctx context.Context) error {
+// its distributions. It reads every stored record once, in one walk of the
+// records, however many dates are finalized, and with every type recorded
+// at its coded start day writes nothing. A record whose start_day differs
+// costs one more seek, for the type's first distribution: only a moved
+// type, in the block that rewrites it.
+//
+// It returns every stored record, in key order, as it leaves them: what a
+// walk of the records after it would read, since nothing else in the block
+// step writes them before the date walk (walkTypes), which takes them from
+// here. A record of a type not in code is returned too, and the walk
+// refuses it.
+func (k Keeper) addTypeStates(ctx context.Context) ([]types.DistributionTypeState, error) {
+	type record struct {
+		key   string
+		state types.DistributionTypeState
+	}
+	var records []record
+	if err := k.DistributionTypeStates.Walk(ctx, nil, func(key string, s types.DistributionTypeState) (bool, error) {
+		records = append(records, record{key: key, state: s})
+		return false, nil
+	}); err != nil {
+		return nil, err
+	}
+	byKey := make(map[string]int, len(records))
+	for i, r := range records {
+		byKey[r.key] = i
+	}
+	result := func() []types.DistributionTypeState {
+		sort.Slice(records, func(i, j int) bool { return records[i].key < records[j].key })
+		out := make([]types.DistributionTypeState, len(records))
+		for i, r := range records {
+			out[i] = r.state
+		}
+		return out
+	}
 	type change struct {
 		def   types.DistributionType
 		state *types.DistributionTypeState // nil for a type new in code
@@ -370,21 +374,19 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 	// block ran with it.
 	seen := make([]uint32, 0, k.defs.Len())
 	for _, t := range k.defs.List() {
-		s, err := k.DistributionTypeStates.Get(ctx, t.Id)
-		if errors.Is(err, collections.ErrNotFound) {
+		i, ok := byKey[t.Id]
+		if !ok {
 			changes = append(changes, change{def: t})
 			continue
 		}
-		if err != nil {
-			return err
-		}
+		s := records[i].state
 		if s.StartDay == t.StartDay {
 			seen = append(seen, t.StartDay)
 			continue
 		}
 		_, hasDistributions, err := k.edgeDistributionDay(ctx, t.Id, false)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if hasDistributions {
 			// Its start day is pinned to its first distribution.
@@ -395,7 +397,7 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 		changes = append(changes, change{def: t, state: &s})
 	}
 	if len(changes) == 0 {
-		return nil
+		return result(), nil
 	}
 	check := make([]types.DistributionType, len(changes))
 	for i, c := range changes {
@@ -403,10 +405,10 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 	}
 	snaps, err := k.snapshotRun(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := types.CheckStartDaysCovered(check, seen, snaps, lastEndedDay(ctx)); err != nil {
-		return err
+		return nil, err
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	for _, c := range changes {
@@ -422,8 +424,9 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 			s.LastFinalizedDay = t.StartDay - 1
 			s.VotesPrunedDay = t.StartDay - 1
 			if err := k.DistributionTypeStates.Set(ctx, t.Id, s); err != nil {
-				return err
+				return nil, err
 			}
+			records[byKey[t.Id]].state = s
 			sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTypeStartMoved,
 				sdk.NewAttribute(types.AttributeKeyID, t.Id),
 				sdk.NewAttribute(types.AttributeKeyPreviousStartDay, types.DateFromDay(previous)),
@@ -435,12 +438,13 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 			DistributionType: t.Id, StartDay: t.StartDay, LastFinalizedDay: t.StartDay - 1, VotesPrunedDay: t.StartDay - 1,
 		}
 		if err := k.DistributionTypeStates.Set(ctx, t.Id, s); err != nil {
-			return err
+			return nil, err
 		}
+		records = append(records, record{key: t.Id, state: s})
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTypeAdded,
 			sdk.NewAttribute(types.AttributeKeyID, t.Id),
 			sdk.NewAttribute(types.AttributeKeyStartDay, types.DateFromDay(t.StartDay)),
 			sdk.NewAttribute(types.AttributeKeyEndDay, end)))
 	}
-	return nil
+	return result(), nil
 }

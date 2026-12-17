@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -69,15 +68,12 @@ func dayOf(t *testing.T, date string) uint32 {
 	return d
 }
 
-// distroGenesis is a working distro genesis for an app whose distribution
-// types start on start: base_decimals 18 and version 1 at precision 8
-// covering it, and a challenge bond. The types themselves are code
-// (DistroTypes); useDistroStartDate makes them start on start.
-func distroGenesis(start uint32) *distrotypes.GenesisState {
+// distroGenesis is a working distro genesis: the module's default with a
+// challenge bond. The types and their first date are code
+// (DistroAlgorithms); useDistroStartDate sets the first date.
+func distroGenesis() *distrotypes.GenesisState {
 	gs := distrotypes.DefaultGenesis()
 	gs.Params.Challenges.Bond = sdk.NewInt64Coin("stake", 1000)
-	gs.EmissionSettings.BaseDecimals = 18
-	gs.AlgorithmVersions = []distrotypes.AlgorithmVersion{{Version: 1, EffectiveDay: start}}
 	return gs
 }
 
@@ -151,7 +147,7 @@ func newDistroChain(t *testing.T, genesisTime time.Time) *distroChain {
 		Base: evmGenesis.Params.EvmDenom, Display: "atom", Name: "Atom", Symbol: "ATOM",
 	})
 	genesis[banktypes.ModuleName] = app.AppCodec().MustMarshalJSON(&bankGenesis)
-	genesis[distrotypes.ModuleName] = app.AppCodec().MustMarshalJSON(distroGenesis(uint32(distrotypes.DayOf(genesisTime))))
+	genesis[distrotypes.ModuleName] = app.AppCodec().MustMarshalJSON(distroGenesis())
 	stateBytes, err := json.Marshal(genesis)
 	require.NoError(t, err)
 
@@ -331,20 +327,16 @@ func TestUpgradeAtFirstBlockAfterMidnight(t *testing.T) {
 }
 
 // The basic manager, which `nodelabsd init` and `genesis validate-genesis`
-// use, gives this app's distro genesis (DistroGenesis) as the default, and
-// the whole default genesis passes the manager's validation, which checks
-// distro's against the types in code. The module's own default has no
-// algorithm version and base_decimals 0, which the app refuses.
+// use, gives the module's own default distro genesis, which holds nothing
+// about emission, and the whole default genesis passes the manager's
+// validation, which checks distro's against the algorithms in code.
 func TestBasicManagerDefaultGenesisValidates(t *testing.T) {
 	app := newTestApp(t)
 	cdc := app.AppCodec()
 	gen := app.BasicModuleManager.DefaultGenesis(cdc)
 	require.NoError(t, app.BasicModuleManager.ValidateGenesis(cdc, app.TxConfig(), gen))
-	require.JSONEq(t, string(cdc.MustMarshalJSON(DistroGenesis())), string(gen[distrotypes.ModuleName]))
+	require.JSONEq(t, string(cdc.MustMarshalJSON(distrotypes.DefaultGenesis())), string(gen[distrotypes.ModuleName]))
 	require.Equal(t, app.DefaultGenesis()[distrotypes.ModuleName], gen[distrotypes.ModuleName])
-
-	gen[distrotypes.ModuleName] = cdc.MustMarshalJSON(distrotypes.DefaultGenesis())
-	require.Error(t, app.BasicModuleManager.ValidateGenesis(cdc, app.TxConfig(), gen), "the module's own default")
 }
 
 // The distro module account mints and burns and cannot receive funds
@@ -360,12 +352,11 @@ func TestDistroModuleAccount(t *testing.T) {
 }
 
 // An upgrade that adds distro to a running chain initialises it from the
-// app's distro genesis (DistroGenesis): no owner, a state record for each
-// type in code, and the module's first block rule applied. The module's own
-// default genesis has no algorithm version or base_decimals, so it cannot
-// cover the coded types: the chain's handler imports the app's genesis and
-// marks the module current before the migrations. This app registers no
-// upgrade handlers, so the test registers the one a chain's own app would.
+// module's default genesis: no owner, a state record for each type in code,
+// and the module's first block rule applied. The chain's handler imports the
+// genesis and marks the module current before the migrations. This app
+// registers no upgrade handlers, so the test registers the one a chain's own
+// app would.
 func TestDistroV2UpgradeAddsInertModule(t *testing.T) {
 	app := newTestApp(t)
 	ctx := blockCtx(app, 10, time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC))
@@ -374,7 +365,7 @@ func TestDistroV2UpgradeAddsInertModule(t *testing.T) {
 	require.NoError(t, app.UpgradeKeeper.SetModuleVersionMap(ctx, fromVM))
 	const name = "test-add-distro"
 	app.UpgradeKeeper.SetUpgradeHandler(name, func(ctx context.Context, _ upgradetypes.Plan, vm module.VersionMap) (module.VersionMap, error) {
-		if err := app.DistroKeeper.InitGenesis(ctx, DistroGenesis()); err != nil {
+		if err := app.DistroKeeper.InitGenesis(ctx, distrotypes.DefaultGenesis()); err != nil {
 			return nil, err
 		}
 		vm[distrotypes.ModuleName] = distro.ConsensusVersion
@@ -405,47 +396,65 @@ func TestDistroV2UpgradeAddsInertModule(t *testing.T) {
 // figures: TSC's.
 func TestDistroLimitRulesExample(t *testing.T) {
 	require.NoError(t, DistroLimitRules.Validate())
-	a, err := DistroLimitRules.Allocation(context.Background(), "staking", dayOf(t, "2026-11-14"),
-		distrotypes.AlgorithmVersion{Version: 1, EffectiveDay: dayOf(t, "2026-11-14")})
+	a, err := DistroLimitRules.Allocation(context.Background(), "staking", dayOf(t, "2026-11-14"), 1)
 	require.NoError(t, err)
 	require.Equal(t, "1437371663240000000000", a.String())
 }
 
-// This app's config, distribution types, algorithm versions, limit rules
-// and default distro genesis pass the module's network test helper
-// (limits.CheckNetwork): the rules cover both types from their start,
-// network's and staking's shares of the one schedule cannot exceed it,
-// staking's reward-type limits name only reward types its versions give it,
-// the code defines the genesis's version, and the genesis's base_decimals
-// and version fit the rules.
-func TestDistroNetworkCheck(t *testing.T) {
-	useDistroStartDate(t, testDistroStartDate)
-	network := distrotypes.Definitions{Config: DistroConfig(), DistributionTypes: DistroTypes(), AlgorithmVersions: DistroAlgorithmVersions()}
-	require.NoError(t, limits.CheckNetwork(network, DistroLimitRules, DistroGenesis()))
-}
-
-// TestDistroAlgorithmVersionFingerprints pins the fingerprint of each
-// algorithm version this app defines (DistroAlgorithmVersions), so a change
-// to a registered version's reward types, fields or claim rules fails here
-// before it ships.
+// writtenDistroAlgorithms is DistroAlgorithms written out by hand, as
+// released: the copy TestDistroNetworkCheck compares the code with, field
+// by field (limits.CheckAlgorithmsMatch), so a change to an algorithm fails
+// here before it ships.
 //
-// If this test fails, do not update the hex to make it pass. A registered
-// version's definitions must never change: votes and claims on its dates
-// already rely on them. Put the change in a new version number, beside the
-// old one, register it on chain with an effective date, and add its
-// fingerprint here. Only a version that has never been registered on any
-// chain may be changed in place, and then its new fingerprint is recorded
-// here with the reason in the commit.
-func TestDistroAlgorithmVersionFingerprints(t *testing.T) {
-	pinned := map[uint32]string{
-		1: "352732786aea3ae353ac04ca74b9df8eea3bf5fbff2beca15270a9d043d49b80",
-	}
-	vs := DistroAlgorithmVersions()
-	require.Len(t, vs, len(pinned), "every version defined is pinned")
-	for _, v := range vs {
-		fp := distrotypes.AlgorithmVersionFingerprint(v)
-		require.Equal(t, pinned[v.Version], hex.EncodeToString(fp[:]), "algorithm version %d", v.Version)
-	}
+// If the comparison fails, do not change this copy to make it pass. An
+// algorithm a date has been voted under must never change: votes and
+// claims on its dates rely on it (D-194). Put the change in a new
+// algorithm, with a later number and effective date, beside the old one in
+// DistroAlgorithms, and add it here. Only an algorithm no chain has used may
+// be changed in place, and then here too, with the reason in the commit.
+var writtenDistroAlgorithms = []distrotypes.Algorithm{{
+	Number:       1,
+	EffectiveDay: 20794, // 2026-12-07
+	DistributionTypes: []distrotypes.AlgorithmDistributionType{
+		{Id: "network", RewardTypes: []distrotypes.AlgorithmRewardType{
+			{Id: "network.node.lite"},
+			{Id: "network.node.trust"},
+		}},
+		{Id: "staking", RewardTypes: []distrotypes.AlgorithmRewardType{
+			{Id: "staking.delegator"},
+			{Id: "staking.extended.delegator"},
+			{Id: "staking.validator"},
+		}},
+	},
+}}
+
+// This app's config, algorithms, limit rules and default distro genesis
+// pass the module's network test helper (limits.CheckNetwork): the
+// algorithms are the written-out copy, field by field, and valid (a type
+// left out never returns, D-193); the rules cover both types from their
+// first date, network's and staking's shares of the one schedule cannot
+// exceed it, staking's reward-type limits name only reward types its
+// algorithms give it, and the rules are written for the decimals of the
+// reward coin, DistroRewardDenom, which this test states: the chain records
+// no decimals, so only this test catches rules written for others. The
+// written-out copy is for the default DistroStartDate, 2026-12-07.
+func TestDistroNetworkCheck(t *testing.T) {
+	const rewardDecimals = 18 // anodelabs: 1 nodelabs is 10^18 anodelabs
+	useDistroStartDate(t, "2026-12-07")
+	require.Equal(t, dayOf(t, "2026-12-07"), writtenDistroAlgorithms[0].EffectiveDay)
+	network := distrotypes.Definitions{Config: DistroConfig(), Algorithms: DistroAlgorithms()}
+	require.NoError(t, limits.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, rewardDecimals, distrotypes.DefaultGenesis()))
+
+	// Rules written for other decimals are caught.
+	require.ErrorContains(t, limits.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, 6, distrotypes.DefaultGenesis()),
+		"the limit rules are written for 18 decimals, the reward coin has 6")
+
+	// Any change to the code's algorithms is caught: here, a reward type
+	// renamed.
+	changed := DistroAlgorithms()
+	changed[0].DistributionTypes[0].RewardTypes[0].Id = "network.node.light"
+	network.Algorithms = changed
+	require.ErrorContains(t, limits.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, rewardDecimals, distrotypes.DefaultGenesis()), "algorithm 1")
 }
 
 // The trusted-members messages pay a normal fee, whoever signs them: the
@@ -473,11 +482,11 @@ func TestDistroRefusesToStartWithoutVoteFeeExempt(t *testing.T) {
 	require.False(t, withoutVote.IsFeeExempt(voteURL))
 	app.DistroKeeper.SetFeeExemptChecker(withoutVote)
 	ctx, _ := blockCtx(app, 1, start).CacheContext()
-	err = app.DistroKeeper.InitGenesis(ctx, DistroGenesis())
+	err = app.DistroKeeper.InitGenesis(ctx, distrotypes.DefaultGenesis())
 	require.ErrorIs(t, err, distrotypes.ErrInvalidConfig)
 	require.ErrorContains(t, err, voteURL)
 
 	app.DistroKeeper.SetFeeExemptChecker(app.FeeExemptGate)
 	ctx, _ = blockCtx(app, 1, start).CacheContext()
-	require.NoError(t, app.DistroKeeper.InitGenesis(ctx, DistroGenesis()))
+	require.NoError(t, app.DistroKeeper.InitGenesis(ctx, distrotypes.DefaultGenesis()))
 }

@@ -116,21 +116,13 @@ func (q Querier) Can(ctx context.Context, req *types.QueryCanRequest) (*types.Qu
 	return &types.QueryCanResponse{Can: ok}, nil
 }
 
-// EmissionSettings returns the emission settings.
-func (q Querier) EmissionSettings(ctx context.Context, _ *types.QueryEmissionSettingsRequest) (*types.QueryEmissionSettingsResponse, error) {
-	e, err := q.GetEmissionSettings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &types.QueryEmissionSettingsResponse{EmissionSettings: e}, nil
-}
-
 // Totals returns the module's minted and finalized totals and the limits a
 // claim checks them against at this block (D-164, D-166): the schedule's
 // emission from the earliest type's start date through yesterday and, when
 // supply.check is on, the reward coin's supply and supply.base plus the
-// schedule's total through yesterday. A schedule the rules cannot answer
-// is reported in schedule_error, with its amounts unset, not as an error.
+// schedule's total through yesterday; and supply.max_supply when it is set
+// (D-189). A schedule the rules cannot answer is reported in
+// schedule_error, with its amounts unset, not as an error.
 // supply_limit is worked out in big.Int and left unset when it does not fit
 // in 256 bits, so no configuration or answer can make the query panic.
 func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*types.QueryTotalsResponse, error) {
@@ -149,15 +141,16 @@ func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*type
 	if resp.FinalizedTotal.IsNil() {
 		resp.FinalizedTotal = sdkmath.ZeroInt()
 	}
-	y := lastEndedDay(ctx)
-	if y > int64(^uint32(0)) {
-		y = int64(^uint32(0))
+	if m := q.config.Supply.MaxSupply; !m.IsNil() && m.IsPositive() {
+		resp.MaxSupply = &m
 	}
+	// The schedule's total through yesterday, asked of the rules once for
+	// both amounts that use it.
+	y, throughY := scheduleWindow(ctx)
 	if y >= 0 {
 		resp.ThroughDay = types.DateFromDay(uint32(y))
 	}
-	start, hasStart := q.defs.EarliestStartDay()
-	if hasStart {
+	if start, ok := q.defs.EarliestStartDay(); ok {
 		resp.StartDay = types.DateFromDay(start)
 	}
 	unreadable := func(err error) bool {
@@ -167,16 +160,12 @@ func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*type
 		}
 		return false
 	}
-	scheduled := sdkmath.ZeroInt()
-	if hasStart && y >= int64(start) {
-		s, err := q.scheduleSince(ctx, start, uint32(y))
-		if err != nil {
-			if unreadable(err) {
-				return resp, nil
-			}
-			return nil, err
+	scheduled, err := q.scheduledFromStart(ctx, y, throughY)
+	if err != nil {
+		if unreadable(err) {
+			return resp, nil
 		}
-		scheduled = s
+		return nil, err
 	}
 	resp.ScheduledEmission = &scheduled
 	if !resp.SupplyCheck {
@@ -188,8 +177,8 @@ func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*type
 	}
 	resp.Supply = &supply
 	through := sdkmath.ZeroInt()
-	if y >= 0 {
-		s, err := q.readSchedule(ctx, uint32(y), true)
+	if throughY != nil {
+		s, err := q.scheduleThrough(ctx, throughY)
 		if err != nil {
 			if unreadable(err) {
 				resp.ScheduledEmission = nil

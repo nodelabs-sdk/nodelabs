@@ -1,15 +1,11 @@
 package app
 
 import (
-	"encoding/json"
 	"fmt"
 
 	"cosmossdk.io/core/store"
 	"cosmossdk.io/math"
 
-	"github.com/cosmos/cosmos-sdk/codec"
-
-	"github.com/nodelabs-sdk/nodelabs/x/distro"
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -58,45 +54,40 @@ var (
 // longest reward denomination.
 var distroConfig = DistroConfig
 
-// DistroTypes is this app's distribution types (D-137), both from
-// DistroStartDate with no last date: network, for node rewards, and
-// staking, for validator and delegator rewards. Their reward types are
-// defined per algorithm version (DistroAlgorithmVersions). DistroLimitRules
-// covers both, and its staking reward-type limits name the staking reward
-// types.
-func DistroTypes() []distrotypes.DistributionType {
+// DistroAlgorithms is the algorithms this app defines (D-190, D-191):
+// algorithm 1, effective from DistroStartDate, lists network, for node
+// rewards, with the lite and trust node rewards, and staking, for validator
+// and delegator rewards, with the delegator, extended delegator and
+// validator rewards, each with no attribute fields. A type's first date is
+// the effective date of the first algorithm that lists it, and its last
+// date the day before the first later algorithm that leaves it out; a type
+// left out never returns (D-193). Once a date has been voted under an
+// algorithm, that algorithm must not change: a change takes a new
+// algorithm, with a later number and effective date, added here beside the
+// old one, which stays while any distribution under it is not closed
+// (D-194). TestDistroAlgorithms compares them with a written-out copy.
+// DistroLimitRules covers both types, and its staking reward-type limits
+// name the staking reward types.
+func DistroAlgorithms() []distrotypes.Algorithm {
 	start, err := distrotypes.DayFromDate(DistroStartDate)
 	if err != nil {
 		panic(fmt.Sprintf("invalid distro start date %q: %s", DistroStartDate, err))
 	}
-	return []distrotypes.DistributionType{
-		{Id: "network", Description: "Node rewards", StartDay: start},
-		{Id: "staking", Description: "Staking rewards", StartDay: start},
+	rt := func(id string) distrotypes.AlgorithmRewardType {
+		return distrotypes.AlgorithmRewardType{Id: id}
 	}
-}
-
-// DistroAlgorithmVersions is the reward types of each algorithm version
-// this app defines (FB-6): version 1, which DistroGenesis registers, gives
-// network the lite and trust node rewards and staking the delegator,
-// extended delegator and validator rewards, each with no attribute fields. A registered version's definitions must never
-// change: a change takes a new version number, defined here beside the old
-// one, which stays while any distribution under it is not closed.
-// TestDistroAlgorithmVersionFingerprints pins each version's fingerprint.
-func DistroAlgorithmVersions() []distrotypes.AlgorithmVersionDefinition {
-	rt := func(id, description string) distrotypes.RewardType {
-		return distrotypes.RewardType{Id: id, Description: description}
-	}
-	return []distrotypes.AlgorithmVersionDefinition{{
-		Version: 1,
-		DistributionTypes: []distrotypes.VersionRewardTypes{
-			{DistributionType: "network", RewardTypes: []distrotypes.RewardType{
-				rt("network.node.lite", "Rewards for lite nodes"),
-				rt("network.node.trust", "Rewards for trust nodes"),
+	return []distrotypes.Algorithm{{
+		Number:       1,
+		EffectiveDay: start,
+		DistributionTypes: []distrotypes.AlgorithmDistributionType{
+			{Id: "network", RewardTypes: []distrotypes.AlgorithmRewardType{
+				rt("network.node.lite"),
+				rt("network.node.trust"),
 			}},
-			{DistributionType: "staking", RewardTypes: []distrotypes.RewardType{
-				rt("staking.delegator", "Rewards for delegators"),
-				rt("staking.extended.delegator", "Rewards for extended delegators"),
-				rt("staking.validator", "Rewards for validators"),
+			{Id: "staking", RewardTypes: []distrotypes.AlgorithmRewardType{
+				rt("staking.delegator"),
+				rt("staking.extended.delegator"),
+				rt("staking.validator"),
 			}},
 		},
 	}}
@@ -109,41 +100,7 @@ func DistroAlgorithmVersions() []distrotypes.AlgorithmVersionDefinition {
 // should start it far enough ahead for operators to update their apps.
 var DistroTreeFormats = distrotypes.OneTreeFormat(1)
 
-// distroTypes is what NewApp passes the distro keeper: DistroTypes. Tests
-// that need a type of their own in code replace it before NewApp.
-var distroTypes = DistroTypes
-
-// distroAlgorithmVersions is what NewApp passes the distro keeper:
-// DistroAlgorithmVersions. Tests that need reward types of their own in
+// distroAlgorithms is what NewApp passes the distro keeper:
+// DistroAlgorithms. Tests that need types or reward types of their own in
 // code replace it before NewApp.
-var distroAlgorithmVersions = DistroAlgorithmVersions
-
-// DistroGenesis is this app's default distro genesis: the module's default
-// with base_decimals 18, the decimals DistroLimitRules is written in, and
-// algorithm version 1 in effect
-// from DistroStartDate, so the start-up checks pass for DistroTypes and
-// DistroAlgorithmVersions.
-func DistroGenesis() *distrotypes.GenesisState {
-	start, err := distrotypes.DayFromDate(DistroStartDate)
-	if err != nil {
-		panic(fmt.Sprintf("invalid distro start date %q: %s", DistroStartDate, err))
-	}
-	gs := distrotypes.DefaultGenesis()
-	gs.EmissionSettings.BaseDecimals = DistroLimitRules.BaseDecimals
-	gs.AlgorithmVersions = []distrotypes.AlgorithmVersion{{
-		Version: 1, EffectiveDay: start,
-	}}
-	return gs
-}
-
-// distroModuleBasic is the distro module as the app's basic manager holds
-// it: the module, with DistroGenesis as its default genesis. The module's
-// own default has no algorithm version and base_decimals 0, which this
-// app's types and limit rules refuse, so `init`, and anything else that
-// asks the basic manager for a default, gets this app's instead.
-type distroModuleBasic struct{ *distro.AppModule }
-
-// DefaultGenesis returns DistroGenesis.
-func (distroModuleBasic) DefaultGenesis(cdc codec.JSONCodec) json.RawMessage {
-	return cdc.MustMarshalJSON(DistroGenesis())
-}
+var distroAlgorithms = DistroAlgorithms

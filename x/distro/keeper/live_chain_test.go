@@ -12,9 +12,9 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -51,8 +51,8 @@ type liveChain struct {
 	// format, when set, is the SDK Tree Format version the voters' summaries
 	// state; otherwise version 1.
 	format uint32
-	// algorithm, when set, gives the algorithm version the voters state for
-	// a network date without a tree; otherwise version 1.
+	// algorithm, when set, gives the algorithm the voters state for a
+	// network date without a tree; otherwise algorithm 1.
 	algorithm func(date string) uint32
 }
 
@@ -173,11 +173,11 @@ func (lc *liveChain) vote(t testing.TB, ctx sdk.Context) {
 				if lc.totals != nil {
 					totals = lc.totals(date)
 				}
-				version := uint32(1)
+				algorithm := uint32(1)
 				if lc.algorithm != nil {
-					version = lc.algorithm(date)
+					algorithm = lc.algorithm(date)
 				}
-				m = votetest.New(v.agent, "network", date, d.Round, version, s.Height, lc.rootOf(date, d.Round), totals...)
+				m = votetest.New(v.agent, "network", date, d.Round, algorithm, s.Height, lc.rootOf(date, d.Round), totals...)
 				m.Summary.TreeFormatVersion = lc.formatVersion()
 				m = votetest.Seal(m, voteChain, 3)
 			}
@@ -255,7 +255,7 @@ func (lc *liveChain) state(t testing.TB) types.DistributionTypeState {
 
 // roundTrip checks the invariants, exports, validates the export with the
 // type definitions, imports it into a fresh node with the same config,
-// types and algorithm versions in code, whose module account holds
+// types and algorithms in code, whose module account holds
 // the bonds, exports again and compares, and checks the invariants there.
 func (lc *liveChain) roundTrip(t testing.TB) *types.GenesisState {
 	t.Helper()
@@ -263,17 +263,8 @@ func (lc *liveChain) roundTrip(t testing.TB) *types.GenesisState {
 	exported, err := lc.Keeper.ExportGenesis(lc.Ctx)
 	require.NoError(t, err)
 	require.NoError(t, exported.ValidateWithTypes(lc.Keeper.TypeDefinitions()))
-	f := keepertest.NewFixture(t)
-	f.Rules.BaseDecimals = lc.Rules.BaseDecimals
-	f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
-	f.Rules.Types = lc.Rules.Types
-	f.Versions = lc.Versions
-	f.Config = lc.Config
-	f.ClaimCheck, f.NetworkActions = lc.ClaimCheck, lc.NetworkActions
-	f.SetTypes(lc.Types...)
-	f.Ctx = f.Ctx.WithChainID(voteChain)
-	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
-	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, exported))
+	f, err := lc.ImportFresh(t, exported, lc.Bank.ModuleBalance())
+	require.NoError(t, err)
 	again, err := f.Keeper.ExportGenesis(f.Ctx)
 	require.NoError(t, err)
 	require.Equal(t, exported, again)

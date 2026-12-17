@@ -3,33 +3,17 @@ package types
 import (
 	"time"
 
-	"cosmossdk.io/math"
-
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 )
 
-// paramUint is one uint32 parameter's inclusive range, by full path.
-type paramUint struct {
-	name     string
-	min, max uint32
-	get      func(p Params) uint32
-}
-
-// paramUints lists every uint32 parameter with its range (Technical
-// reference 4.2).
-var paramUints = []paramUint{
+// paramUints lists every uint32 parameter with its inclusive range, by full
+// path (Technical reference 4.2).
+var paramUints = []uintRange[Params]{
 	{"voting.agents.max_per_operator", 1, 50, func(p Params) uint32 { return p.Voting.Agents.MaxPerOperator }},
 	{"voting.agents.max_changes_per_day", 1, 1000, func(p Params) uint32 { return p.Voting.Agents.MaxChangesPerDay }},
 	{"voting.agents.max_votes_per_round", 1, 1000, func(p Params) uint32 { return p.Voting.Agents.MaxVotesPerRound }},
-}
-
-// paramDuration is one duration parameter's inclusive range, by full path.
-type paramDuration struct {
-	name     string
-	min, max time.Duration
-	get      func(p Params) time.Duration
 }
 
 // paramDurations lists every duration parameter with its range. Two
@@ -40,7 +24,7 @@ type paramDuration struct {
 // is 0, where the reference has 24 hours, so an approved date can finalize
 // at once. A network sets the reference's values or longer in its own
 // parameters.
-var paramDurations = []paramDuration{
+var paramDurations = []durationRange[Params]{
 	{"approval.voting_period", time.Hour, 30 * Day, func(p Params) time.Duration { return p.Approval.VotingPeriod }},
 	{"approval.min_interval", 0, 7 * Day, func(p Params) time.Duration { return p.Approval.MinInterval }},
 	{"approval.tally_interval", time.Minute, Day, func(p Params) time.Duration { return p.Approval.TallyInterval }},
@@ -52,11 +36,6 @@ var paramDurations = []paramDuration{
 // reason is bounded by it, not by the configured value, which a later
 // software upgrade may lower.
 const MaxReasonBytesCeiling = 4096
-
-// MaxBaseDecimals is the largest base_decimals. The design gives no range;
-// 36 is twice the 18 decimals of an EVM-style denom and keeps every power of
-// ten the arithmetic builds small.
-const MaxBaseDecimals = 36
 
 // DefaultParams returns the Technical reference's defaults. The challenge
 // bond has no default and is left unset: the parameters are valid, and a
@@ -92,15 +71,11 @@ func (p Params) Validate() error {
 			return ErrInvalidParams.Wrap(err.Error())
 		}
 	}
-	for _, d := range paramDurations {
-		if err := checkDuration(d.name, d.get(p), d.min, d.max); err != nil {
-			return ErrInvalidParams.Wrap(err.Error())
-		}
+	if err := checkDurations(p, paramDurations); err != nil {
+		return ErrInvalidParams.Wrap(err.Error())
 	}
-	for _, r := range paramUints {
-		if v := r.get(p); v < r.min || v > r.max {
-			return ErrInvalidParams.Wrapf("%s %d outside %d-%d", r.name, v, r.min, r.max)
-		}
+	if err := checkUints(p, paramUints); err != nil {
+		return ErrInvalidParams.Wrap(err.Error())
 	}
 	if !p.ChallengeBondUnset() {
 		if err := p.Challenges.Bond.Validate(); err != nil || !p.Challenges.Bond.IsPositive() {
@@ -144,48 +119,6 @@ func ValidateTrustedMembers(members []string) error {
 			return ErrInvalidAddress.Wrapf("trusted member %s listed twice", m)
 		}
 		seen[m] = struct{}{}
-	}
-	return nil
-}
-
-// DefaultEmissionSettings has no supply cap and nothing emitted before.
-// base_decimals has no default: a network sets it in genesis, equal to the
-// decimals its limit rules are written in.
-func DefaultEmissionSettings() EmissionSettings {
-	return EmissionSettings{BaseDecimals: 0, SupplyCap: nil, EmittedBefore: math.ZeroInt()}
-}
-
-// Validate checks the emission settings on their own. The rule against
-// minted_total is checked by ValidateAgainst.
-func (e EmissionSettings) Validate() error {
-	if e.BaseDecimals > MaxBaseDecimals {
-		return ErrInvalidEmissionSettings.Wrapf("base_decimals %d outside 0-%d", e.BaseDecimals, MaxBaseDecimals)
-	}
-	if e.EmittedBefore.IsNil() || e.EmittedBefore.IsNegative() {
-		return ErrInvalidEmissionSettings.Wrap("emitted_before must be >= 0")
-	}
-	if e.SupplyCap != nil {
-		if e.SupplyCap.IsNil() || e.SupplyCap.IsNegative() {
-			return ErrInvalidEmissionSettings.Wrap("supply_cap must be >= 0 when set")
-		}
-	}
-	return nil
-}
-
-// ValidateAgainst checks supply_cap >= emitted_before + minted_total, so the
-// cap never sits below what has already been emitted.
-func (e EmissionSettings) ValidateAgainst(mintedTotal math.Int) error {
-	if err := e.Validate(); err != nil {
-		return err
-	}
-	if e.SupplyCap == nil {
-		return nil
-	}
-	if mintedTotal.IsNil() {
-		mintedTotal = math.ZeroInt()
-	}
-	if need := e.EmittedBefore.Add(mintedTotal); e.SupplyCap.LT(need) {
-		return ErrInvalidEmissionSettings.Wrapf("supply_cap %s is below emitted_before + minted_total = %s", e.SupplyCap, need)
 	}
 	return nil
 }

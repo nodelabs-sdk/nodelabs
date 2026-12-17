@@ -13,8 +13,8 @@ import (
 // limits from them each time it checks a vote, a tally that would approve
 // and a finalization (D-148), so a software upgrade that changes them
 // changes the limits of every date not yet finalized. Plain limits.Rules
-// gives limits for every algorithm version; a network whose limits change
-// with a new version uses limits.Versioned instead (D-149).
+// gives limits for every algorithm; a network whose limits change with a
+// new algorithm uses limits.Versioned instead (D-149).
 //
 // The example follows TSC's schedule: 18 decimals, origin 2025-03-29 (day
 // 20,176), 10,500,000 tokens over each 1,461-day cycle, halving each cycle,
@@ -25,13 +25,14 @@ import (
 // claim (D-164 to D-166). Amounts are truncated to 8 decimal places in
 // cycles 1 to 3, one more every 3 cycles after, up to 18: the precision is
 // the network's, not stored on chain (D-170). Those
-// are the types this app defines (DistroTypes); the node refuses to start if
-// the rules fail on a defined type's first date. The rules are written for
-// 18 decimals, and the module requires its base_decimals, set at genesis, to
-// equal that: genesis import and the start-up checks refuse a chain whose
-// base_decimals is anything else, and every read of the limits treats it as
-// limits unavailable. NewApp validates the rules and refuses to start if
-// they are invalid.
+// are the types this app's algorithms list (DistroAlgorithms). If the rules
+// fail for a defined type on its first date not yet finalized, genesis
+// import refuses the chain and a restart only logs the failure (the
+// start-up checks). The rules are written for
+// 18 decimals, the decimals of DistroRewardDenom. The chain records no
+// decimals and does not check this: the app's test does
+// (TestDistroNetworkCheck, with limits.CheckNetwork). NewApp validates the
+// rules and refuses to start if they are invalid.
 var DistroLimitRules = limits.Rules{
 	BaseDecimals: 18,
 	Precision:    mustPrecision(limits.PrecisionByCycles(tscSchedule, 8, 3, 18)),

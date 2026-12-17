@@ -1,6 +1,11 @@
 package types
 
-import "sort"
+import (
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+)
 
 // DayRange is the first and last date of a type's distributions.
 type DayRange struct {
@@ -19,8 +24,8 @@ type DayRange struct {
 //     one: a last date cannot remove a date that exists.
 //
 // Nothing about reward types is checked against state (FB-6): they are
-// defined per algorithm version, and a version the code no longer defines
-// fails the votes and claims under it and never stops a node.
+// defined per algorithm. An approved summary's algorithm is
+// CheckApprovedAlgorithms's rule (D-194).
 //
 // distributions gives each type's first and last date; a type absent from
 // it has none. A first date in the past is CheckStartDaysCovered's rule.
@@ -30,12 +35,7 @@ func CheckTypesAgainstState(defs TypeDefinitions, stateTypes []string, distribut
 			return ErrInvalidTypeConfig.Wrapf("distribution type %q has a type state but is not defined in code", id)
 		}
 	}
-	ids := make([]string, 0, len(distributions))
-	for id := range distributions {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	for _, id := range ids {
+	for _, id := range slices.Sorted(maps.Keys(distributions)) {
 		r := distributions[id]
 		t, ok := defs.Get(id)
 		if !ok {
@@ -123,4 +123,62 @@ func CheckStartDaysCovered(check []DistributionType, seen []uint32, snaps Snapsh
 		}
 	}
 	return nil
+}
+
+// ApprovedAlgorithmMismatch is one date whose approved summary names an
+// algorithm the code does not define, or not the one the code gives for the
+// date (D-194).
+type ApprovedAlgorithmMismatch struct {
+	DistributionType string
+	Day              uint32
+	Status           DistributionStatus
+	Algorithm        uint32
+}
+
+// NeedsCodedAlgorithm reports whether a date's approved summary must name
+// the algorithm the code gives for its date (D-194): an APPROVED date, which
+// finalization will pay, and a FINALIZED date not yet CLOSED, which claims
+// still pay. A CLOSED date pays nothing more, and a VOTING, WAITING or
+// STALE date's summary is not approved, so neither is checked.
+func NeedsCodedAlgorithm(d Distribution) bool {
+	return d.Status == StatusApproved || d.Status == StatusFinalized
+}
+
+// CheckApprovedAlgorithm returns the mismatch for one date, if any: d needs
+// the coded algorithm (NeedsCodedAlgorithm) and its summary's algorithm is
+// not defined in code or is not the one the code gives for its date.
+func CheckApprovedAlgorithm(defs TypeDefinitions, d Distribution) (ApprovedAlgorithmMismatch, bool) {
+	if !NeedsCodedAlgorithm(d) || defs.CheckAlgorithmFor(d.Summary.Algorithm, d.Day) == nil {
+		return ApprovedAlgorithmMismatch{}, false
+	}
+	return ApprovedAlgorithmMismatch{
+		DistributionType: d.DistributionType,
+		Day:              d.Day,
+		Status:           d.Status,
+		Algorithm:        d.Summary.Algorithm,
+	}, true
+}
+
+// ApprovedAlgorithmsError is the start-up refusal for the dates found by
+// CheckApprovedAlgorithm (D-194), naming each, or nil for none. A node
+// whose code fails it does not start: the code must define, for every date
+// still to be paid, the algorithm its approved summary was calculated with.
+func ApprovedAlgorithmsError(defs TypeDefinitions, found []ApprovedAlgorithmMismatch) error {
+	if len(found) == 0 {
+		return nil
+	}
+	parts := make([]string, len(found))
+	for i, m := range found {
+		why := "which the code does not define"
+		if defs.HasAlgorithm(m.Algorithm) {
+			if n, ok := defs.AlgorithmFor(m.Day); ok {
+				why = "but the code gives algorithm " + strconv.FormatUint(uint64(n), 10) + " for the date"
+			} else {
+				why = "but the code gives no algorithm for the date"
+			}
+		}
+		parts[i] = m.DistributionType + " " + DateFromDay(m.Day) + " (" + m.Status.ShortName() + "): summary names algorithm " + strconv.FormatUint(uint64(m.Algorithm), 10) + ", " + why
+	}
+	return ErrInvalidTypeConfig.Wrapf("%d dates still to be paid have an approved summary under an algorithm the code does not give for them: %s",
+		len(found), strings.Join(parts, "; "))
 }

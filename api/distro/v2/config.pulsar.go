@@ -3225,6 +3225,7 @@ var (
 	md_PerformanceConfig                             protoreflect.MessageDescriptor
 	fd_PerformanceConfig_max_finalizations_per_block protoreflect.FieldDescriptor
 	fd_PerformanceConfig_max_prune_per_block         protoreflect.FieldDescriptor
+	fd_PerformanceConfig_prune_claim_chunks          protoreflect.FieldDescriptor
 )
 
 func init() {
@@ -3232,6 +3233,7 @@ func init() {
 	md_PerformanceConfig = File_distro_v2_config_proto.Messages().ByName("PerformanceConfig")
 	fd_PerformanceConfig_max_finalizations_per_block = md_PerformanceConfig.Fields().ByName("max_finalizations_per_block")
 	fd_PerformanceConfig_max_prune_per_block = md_PerformanceConfig.Fields().ByName("max_prune_per_block")
+	fd_PerformanceConfig_prune_claim_chunks = md_PerformanceConfig.Fields().ByName("prune_claim_chunks")
 }
 
 var _ protoreflect.Message = (*fastReflection_PerformanceConfig)(nil)
@@ -3311,6 +3313,12 @@ func (x *fastReflection_PerformanceConfig) Range(f func(protoreflect.FieldDescri
 			return
 		}
 	}
+	if x.PruneClaimChunks != false {
+		value := protoreflect.ValueOfBool(x.PruneClaimChunks)
+		if !f(fd_PerformanceConfig_prune_claim_chunks, value) {
+			return
+		}
+	}
 }
 
 // Has reports whether a field is populated.
@@ -3330,6 +3338,8 @@ func (x *fastReflection_PerformanceConfig) Has(fd protoreflect.FieldDescriptor) 
 		return x.MaxFinalizationsPerBlock != uint32(0)
 	case "distro.v2.PerformanceConfig.max_prune_per_block":
 		return x.MaxPrunePerBlock != uint32(0)
+	case "distro.v2.PerformanceConfig.prune_claim_chunks":
+		return x.PruneClaimChunks != false
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PerformanceConfig"))
@@ -3350,6 +3360,8 @@ func (x *fastReflection_PerformanceConfig) Clear(fd protoreflect.FieldDescriptor
 		x.MaxFinalizationsPerBlock = uint32(0)
 	case "distro.v2.PerformanceConfig.max_prune_per_block":
 		x.MaxPrunePerBlock = uint32(0)
+	case "distro.v2.PerformanceConfig.prune_claim_chunks":
+		x.PruneClaimChunks = false
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PerformanceConfig"))
@@ -3372,6 +3384,9 @@ func (x *fastReflection_PerformanceConfig) Get(descriptor protoreflect.FieldDesc
 	case "distro.v2.PerformanceConfig.max_prune_per_block":
 		value := x.MaxPrunePerBlock
 		return protoreflect.ValueOfUint32(value)
+	case "distro.v2.PerformanceConfig.prune_claim_chunks":
+		value := x.PruneClaimChunks
+		return protoreflect.ValueOfBool(value)
 	default:
 		if descriptor.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PerformanceConfig"))
@@ -3396,6 +3411,8 @@ func (x *fastReflection_PerformanceConfig) Set(fd protoreflect.FieldDescriptor, 
 		x.MaxFinalizationsPerBlock = uint32(value.Uint())
 	case "distro.v2.PerformanceConfig.max_prune_per_block":
 		x.MaxPrunePerBlock = uint32(value.Uint())
+	case "distro.v2.PerformanceConfig.prune_claim_chunks":
+		x.PruneClaimChunks = value.Bool()
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PerformanceConfig"))
@@ -3420,6 +3437,8 @@ func (x *fastReflection_PerformanceConfig) Mutable(fd protoreflect.FieldDescript
 		panic(fmt.Errorf("field max_finalizations_per_block of message distro.v2.PerformanceConfig is not mutable"))
 	case "distro.v2.PerformanceConfig.max_prune_per_block":
 		panic(fmt.Errorf("field max_prune_per_block of message distro.v2.PerformanceConfig is not mutable"))
+	case "distro.v2.PerformanceConfig.prune_claim_chunks":
+		panic(fmt.Errorf("field prune_claim_chunks of message distro.v2.PerformanceConfig is not mutable"))
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PerformanceConfig"))
@@ -3437,6 +3456,8 @@ func (x *fastReflection_PerformanceConfig) NewField(fd protoreflect.FieldDescrip
 		return protoreflect.ValueOfUint32(uint32(0))
 	case "distro.v2.PerformanceConfig.max_prune_per_block":
 		return protoreflect.ValueOfUint32(uint32(0))
+	case "distro.v2.PerformanceConfig.prune_claim_chunks":
+		return protoreflect.ValueOfBool(false)
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PerformanceConfig"))
@@ -3512,6 +3533,9 @@ func (x *fastReflection_PerformanceConfig) ProtoMethods() *protoiface.Methods {
 		if x.MaxPrunePerBlock != 0 {
 			n += 1 + runtime.Sov(uint64(x.MaxPrunePerBlock))
 		}
+		if x.PruneClaimChunks {
+			n += 2
+		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
 		}
@@ -3540,6 +3564,16 @@ func (x *fastReflection_PerformanceConfig) ProtoMethods() *protoiface.Methods {
 		if x.unknownFields != nil {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
+		}
+		if x.PruneClaimChunks {
+			i--
+			if x.PruneClaimChunks {
+				dAtA[i] = 1
+			} else {
+				dAtA[i] = 0
+			}
+			i--
+			dAtA[i] = 0x18
 		}
 		if x.MaxPrunePerBlock != 0 {
 			i = runtime.EncodeVarint(dAtA, i, uint64(x.MaxPrunePerBlock))
@@ -3638,6 +3672,26 @@ func (x *fastReflection_PerformanceConfig) ProtoMethods() *protoiface.Methods {
 						break
 					}
 				}
+			case 3:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field PruneClaimChunks", wireType)
+				}
+				var v int
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					v |= int(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				x.PruneClaimChunks = bool(v != 0)
 			default:
 				iNdEx = preIndex
 				skippy, err := runtime.Skip(dAtA[iNdEx:])
@@ -3674,9 +3728,10 @@ func (x *fastReflection_PerformanceConfig) ProtoMethods() *protoiface.Methods {
 }
 
 var (
-	md_SupplyConfig       protoreflect.MessageDescriptor
-	fd_SupplyConfig_check protoreflect.FieldDescriptor
-	fd_SupplyConfig_base  protoreflect.FieldDescriptor
+	md_SupplyConfig            protoreflect.MessageDescriptor
+	fd_SupplyConfig_check      protoreflect.FieldDescriptor
+	fd_SupplyConfig_base       protoreflect.FieldDescriptor
+	fd_SupplyConfig_max_supply protoreflect.FieldDescriptor
 )
 
 func init() {
@@ -3684,6 +3739,7 @@ func init() {
 	md_SupplyConfig = File_distro_v2_config_proto.Messages().ByName("SupplyConfig")
 	fd_SupplyConfig_check = md_SupplyConfig.Fields().ByName("check")
 	fd_SupplyConfig_base = md_SupplyConfig.Fields().ByName("base")
+	fd_SupplyConfig_max_supply = md_SupplyConfig.Fields().ByName("max_supply")
 }
 
 var _ protoreflect.Message = (*fastReflection_SupplyConfig)(nil)
@@ -3763,6 +3819,12 @@ func (x *fastReflection_SupplyConfig) Range(f func(protoreflect.FieldDescriptor,
 			return
 		}
 	}
+	if x.MaxSupply != "" {
+		value := protoreflect.ValueOfString(x.MaxSupply)
+		if !f(fd_SupplyConfig_max_supply, value) {
+			return
+		}
+	}
 }
 
 // Has reports whether a field is populated.
@@ -3782,6 +3844,8 @@ func (x *fastReflection_SupplyConfig) Has(fd protoreflect.FieldDescriptor) bool 
 		return x.Check != false
 	case "distro.v2.SupplyConfig.base":
 		return x.Base != ""
+	case "distro.v2.SupplyConfig.max_supply":
+		return x.MaxSupply != ""
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.SupplyConfig"))
@@ -3802,6 +3866,8 @@ func (x *fastReflection_SupplyConfig) Clear(fd protoreflect.FieldDescriptor) {
 		x.Check = false
 	case "distro.v2.SupplyConfig.base":
 		x.Base = ""
+	case "distro.v2.SupplyConfig.max_supply":
+		x.MaxSupply = ""
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.SupplyConfig"))
@@ -3823,6 +3889,9 @@ func (x *fastReflection_SupplyConfig) Get(descriptor protoreflect.FieldDescripto
 		return protoreflect.ValueOfBool(value)
 	case "distro.v2.SupplyConfig.base":
 		value := x.Base
+		return protoreflect.ValueOfString(value)
+	case "distro.v2.SupplyConfig.max_supply":
+		value := x.MaxSupply
 		return protoreflect.ValueOfString(value)
 	default:
 		if descriptor.IsExtension() {
@@ -3848,6 +3917,8 @@ func (x *fastReflection_SupplyConfig) Set(fd protoreflect.FieldDescriptor, value
 		x.Check = value.Bool()
 	case "distro.v2.SupplyConfig.base":
 		x.Base = value.Interface().(string)
+	case "distro.v2.SupplyConfig.max_supply":
+		x.MaxSupply = value.Interface().(string)
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.SupplyConfig"))
@@ -3872,6 +3943,8 @@ func (x *fastReflection_SupplyConfig) Mutable(fd protoreflect.FieldDescriptor) p
 		panic(fmt.Errorf("field check of message distro.v2.SupplyConfig is not mutable"))
 	case "distro.v2.SupplyConfig.base":
 		panic(fmt.Errorf("field base of message distro.v2.SupplyConfig is not mutable"))
+	case "distro.v2.SupplyConfig.max_supply":
+		panic(fmt.Errorf("field max_supply of message distro.v2.SupplyConfig is not mutable"))
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.SupplyConfig"))
@@ -3888,6 +3961,8 @@ func (x *fastReflection_SupplyConfig) NewField(fd protoreflect.FieldDescriptor) 
 	case "distro.v2.SupplyConfig.check":
 		return protoreflect.ValueOfBool(false)
 	case "distro.v2.SupplyConfig.base":
+		return protoreflect.ValueOfString("")
+	case "distro.v2.SupplyConfig.max_supply":
 		return protoreflect.ValueOfString("")
 	default:
 		if fd.IsExtension() {
@@ -3965,6 +4040,10 @@ func (x *fastReflection_SupplyConfig) ProtoMethods() *protoiface.Methods {
 		if l > 0 {
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
+		l = len(x.MaxSupply)
+		if l > 0 {
+			n += 1 + l + runtime.Sov(uint64(l))
+		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
 		}
@@ -3993,6 +4072,13 @@ func (x *fastReflection_SupplyConfig) ProtoMethods() *protoiface.Methods {
 		if x.unknownFields != nil {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
+		}
+		if len(x.MaxSupply) > 0 {
+			i -= len(x.MaxSupply)
+			copy(dAtA[i:], x.MaxSupply)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.MaxSupply)))
+			i--
+			dAtA[i] = 0x1a
 		}
 		if len(x.Base) > 0 {
 			i -= len(x.Base)
@@ -4111,6 +4197,38 @@ func (x *fastReflection_SupplyConfig) ProtoMethods() *protoiface.Methods {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
 				}
 				x.Base = string(dAtA[iNdEx:postIndex])
+				iNdEx = postIndex
+			case 3:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MaxSupply", wireType)
+				}
+				var stringLen uint64
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					stringLen |= uint64(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				intStringLen := int(stringLen)
+				if intStringLen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + intStringLen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.MaxSupply = string(dAtA[iNdEx:postIndex])
 				iNdEx = postIndex
 			default:
 				iNdEx = preIndex
@@ -7267,6 +7385,18 @@ type PerformanceConfig struct {
 	MaxFinalizationsPerBlock uint32 `protobuf:"varint,1,opt,name=max_finalizations_per_block,json=maxFinalizationsPerBlock,proto3" json:"max_finalizations_per_block,omitempty"`
 	// max_prune_per_block is records pruned in one block; 0 disables pruning.
 	MaxPrunePerBlock uint32 `protobuf:"varint,2,opt,name=max_prune_per_block,json=maxPrunePerBlock,proto3" json:"max_prune_per_block,omitempty"`
+	// prune_claim_chunks is whether a CLOSED distribution's claim chunks are
+	// pruned (Technical reference 8.6, D-188). Off, the default, they are kept
+	// for good; the module still queues each distribution that closes with
+	// every reward and its whole total paid, so turning it on later prunes the
+	// earlier ones too. On, a queued distribution's chunks are pruned only if,
+	// read again first, it is CLOSED with leaves_claimed equal to R and
+	// amount_claimed equal to its summary's reward_total; otherwise they are
+	// kept, the date leaves the queue and is not tried again, and
+	// EventClaimChunksKept says why. A distribution that closes with less than
+	// its total paid is never queued, and the claim that closes it emits
+	// EventClaimChunksKept.
+	PruneClaimChunks bool `protobuf:"varint,3,opt,name=prune_claim_chunks,json=pruneClaimChunks,proto3" json:"prune_claim_chunks,omitempty"`
 }
 
 func (x *PerformanceConfig) Reset() {
@@ -7303,7 +7433,14 @@ func (x *PerformanceConfig) GetMaxPrunePerBlock() uint32 {
 	return 0
 }
 
-// SupplyConfig is the supply check at each claim (D-164).
+func (x *PerformanceConfig) GetPruneClaimChunks() bool {
+	if x != nil {
+		return x.PruneClaimChunks
+	}
+	return false
+}
+
+// SupplyConfig is the supply checks at each claim (D-164, D-189).
 type SupplyConfig struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -7318,6 +7455,12 @@ type SupplyConfig struct {
 	// of the reward coin the schedule's totals do not include, such as a
 	// genesis supply; 0 if they include all of it. At least 0; default 0.
 	Base string `protobuf:"bytes,2,opt,name=base,proto3" json:"base,omitempty"`
+	// max_supply is the most of the reward coin that can ever be in supply, in
+	// base units (D-189): a claim fails with ErrMaxSupplyExceeded if the reward
+	// coin's total supply plus what it pays would pass it. It counts every coin
+	// in supply, whoever minted it. 0, the default, means no maximum. At least
+	// 0.
+	MaxSupply string `protobuf:"bytes,3,opt,name=max_supply,json=maxSupply,proto3" json:"max_supply,omitempty"`
 }
 
 func (x *SupplyConfig) Reset() {
@@ -7350,6 +7493,13 @@ func (x *SupplyConfig) GetCheck() bool {
 func (x *SupplyConfig) GetBase() string {
 	if x != nil {
 		return x.Base
+	}
+	return ""
+}
+
+func (x *SupplyConfig) GetMaxSupply() string {
+	if x != nil {
+		return x.MaxSupply
 	}
 	return ""
 }
@@ -7727,7 +7877,7 @@ var file_distro_v2_config_proto_rawDesc = []byte{
 	0x3a, 0x0a, 0x1a, 0x61, 0x6c, 0x6c, 0x6f, 0x77, 0x5f, 0x6c, 0x6f, 0x6e, 0x67, 0x5f, 0x72, 0x65,
 	0x77, 0x61, 0x72, 0x64, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x5f, 0x69, 0x64, 0x73, 0x18, 0x09, 0x20,
 	0x01, 0x28, 0x08, 0x52, 0x16, 0x61, 0x6c, 0x6c, 0x6f, 0x77, 0x4c, 0x6f, 0x6e, 0x67, 0x52, 0x65,
-	0x77, 0x61, 0x72, 0x64, 0x54, 0x79, 0x70, 0x65, 0x49, 0x64, 0x73, 0x22, 0x81, 0x01, 0x0a, 0x11,
+	0x77, 0x61, 0x72, 0x64, 0x54, 0x79, 0x70, 0x65, 0x49, 0x64, 0x73, 0x22, 0xaf, 0x01, 0x0a, 0x11,
 	0x50, 0x65, 0x72, 0x66, 0x6f, 0x72, 0x6d, 0x61, 0x6e, 0x63, 0x65, 0x43, 0x6f, 0x6e, 0x66, 0x69,
 	0x67, 0x12, 0x3d, 0x0a, 0x1b, 0x6d, 0x61, 0x78, 0x5f, 0x66, 0x69, 0x6e, 0x61, 0x6c, 0x69, 0x7a,
 	0x61, 0x74, 0x69, 0x6f, 0x6e, 0x73, 0x5f, 0x70, 0x65, 0x72, 0x5f, 0x62, 0x6c, 0x6f, 0x63, 0x6b,
@@ -7735,14 +7885,22 @@ var file_distro_v2_config_proto_rawDesc = []byte{
 	0x69, 0x7a, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x73, 0x50, 0x65, 0x72, 0x42, 0x6c, 0x6f, 0x63, 0x6b,
 	0x12, 0x2d, 0x0a, 0x13, 0x6d, 0x61, 0x78, 0x5f, 0x70, 0x72, 0x75, 0x6e, 0x65, 0x5f, 0x70, 0x65,
 	0x72, 0x5f, 0x62, 0x6c, 0x6f, 0x63, 0x6b, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x10, 0x6d,
-	0x61, 0x78, 0x50, 0x72, 0x75, 0x6e, 0x65, 0x50, 0x65, 0x72, 0x42, 0x6c, 0x6f, 0x63, 0x6b, 0x22,
-	0x6a, 0x0a, 0x0c, 0x53, 0x75, 0x70, 0x70, 0x6c, 0x79, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x12,
-	0x14, 0x0a, 0x05, 0x63, 0x68, 0x65, 0x63, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x05,
-	0x63, 0x68, 0x65, 0x63, 0x6b, 0x12, 0x44, 0x0a, 0x04, 0x62, 0x61, 0x73, 0x65, 0x18, 0x02, 0x20,
-	0x01, 0x28, 0x09, 0x42, 0x30, 0xc8, 0xde, 0x1f, 0x00, 0xda, 0xde, 0x1f, 0x15, 0x63, 0x6f, 0x73,
-	0x6d, 0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x49,
-	0x6e, 0x74, 0xd2, 0xb4, 0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x49, 0x6e, 0x74,
-	0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x04, 0x62, 0x61, 0x73, 0x65, 0x22, 0x49, 0x0a, 0x0c, 0x56,
+	0x61, 0x78, 0x50, 0x72, 0x75, 0x6e, 0x65, 0x50, 0x65, 0x72, 0x42, 0x6c, 0x6f, 0x63, 0x6b, 0x12,
+	0x2c, 0x0a, 0x12, 0x70, 0x72, 0x75, 0x6e, 0x65, 0x5f, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x5f, 0x63,
+	0x68, 0x75, 0x6e, 0x6b, 0x73, 0x18, 0x03, 0x20, 0x01, 0x28, 0x08, 0x52, 0x10, 0x70, 0x72, 0x75,
+	0x6e, 0x65, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x43, 0x68, 0x75, 0x6e, 0x6b, 0x73, 0x22, 0xbb, 0x01,
+	0x0a, 0x0c, 0x53, 0x75, 0x70, 0x70, 0x6c, 0x79, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x12, 0x14,
+	0x0a, 0x05, 0x63, 0x68, 0x65, 0x63, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x05, 0x63,
+	0x68, 0x65, 0x63, 0x6b, 0x12, 0x44, 0x0a, 0x04, 0x62, 0x61, 0x73, 0x65, 0x18, 0x02, 0x20, 0x01,
+	0x28, 0x09, 0x42, 0x30, 0xc8, 0xde, 0x1f, 0x00, 0xda, 0xde, 0x1f, 0x15, 0x63, 0x6f, 0x73, 0x6d,
+	0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x49, 0x6e,
+	0x74, 0xd2, 0xb4, 0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x49, 0x6e, 0x74, 0xa8,
+	0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x04, 0x62, 0x61, 0x73, 0x65, 0x12, 0x4f, 0x0a, 0x0a, 0x6d, 0x61,
+	0x78, 0x5f, 0x73, 0x75, 0x70, 0x70, 0x6c, 0x79, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x42, 0x30,
+	0xc8, 0xde, 0x1f, 0x00, 0xda, 0xde, 0x1f, 0x15, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x73, 0x64,
+	0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x49, 0x6e, 0x74, 0xd2, 0xb4, 0x2d,
+	0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x49, 0x6e, 0x74, 0xa8, 0xe7, 0xb0, 0x2a, 0x01,
+	0x52, 0x09, 0x6d, 0x61, 0x78, 0x53, 0x75, 0x70, 0x70, 0x6c, 0x79, 0x22, 0x49, 0x0a, 0x0c, 0x56,
 	0x6f, 0x74, 0x69, 0x6e, 0x67, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x12, 0x39, 0x0a, 0x06, 0x67,
 	0x72, 0x6f, 0x75, 0x70, 0x73, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x16, 0x2e, 0x64, 0x69,
 	0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x56, 0x6f, 0x74, 0x65, 0x72, 0x47, 0x72, 0x6f,

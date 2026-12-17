@@ -4,6 +4,7 @@ package keeper
 import (
 	"bytes"
 	"context"
+	"sort"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -22,9 +23,9 @@ import (
 	"github.com/cosmos/cosmos-sdk/runtime"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -34,13 +35,13 @@ import (
 // the node registry the keeper reads for voting; License and Staking are
 // the weights the tally reads. Formats is the tree formats the keeper was
 // given; a test may change them. Config and Types are the coded config and
-// distribution types the keeper was built with, each type with the reward
-// types the fixture's algorithm versions give it; SetTypes rebuilds the
-// keeper with others over the same store, as a software upgrade would.
-// Versions, when not nil, are the algorithm version definitions the keeper
-// is built with (SetVersions); while it is nil the keeper is built with
-// DefaultVersions, versions 1 to FixtureVersions, each giving every type
-// the reward types its Type lists.
+// distribution types the keeper was built with, each type with its first
+// and last dates and the reward types the fixture's algorithms give it;
+// SetTypes rebuilds the keeper with others over the same store, as a
+// software upgrade would. Algorithms, when not nil, are the algorithms the
+// keeper is built with (SetAlgorithms); while it is nil the keeper is built
+// with DefaultAlgorithms, worked out from Types so that each type's first
+// and last dates are the ones its Type gives.
 type Fixture struct {
 	Keeper    keeper.Keeper
 	Ctx       sdk.Context
@@ -54,12 +55,12 @@ type Fixture struct {
 	Staking   *Staking
 	// Bank, Accounts and Pool are the keepers challenge bonds use. Pool is
 	// nil after SetCommunityPool(nil): a chain with no community pool.
-	Bank     *Bank
-	Accounts *Accounts
-	Pool     *Pool
-	Config   types.Config
-	Types    []Type
-	Versions []types.AlgorithmVersionDefinition
+	Bank       *Bank
+	Accounts   *Accounts
+	Pool       *Pool
+	Config     types.Config
+	Types      []Type
+	Algorithms []types.Algorithm
 	// FeeExempt is the fee-exemption gate the keeper is given: by default
 	// it exempts the required messages, so the start-up checks pass.
 	FeeExempt types.FeeExemptChecker
@@ -96,101 +97,101 @@ func TestConfig() types.Config {
 	return c
 }
 
-// Type is a distribution type as a test defines it: the type in code and
-// the reward types the fixture's default algorithm versions give it
-// (DefaultVersions). The module itself keeps reward types per algorithm
-// version (FB-6); this pairing is the tests' shorthand for a network whose
-// every version lists the same reward types.
+// Type is a distribution type as a test defines it: its id, the first and
+// last dates the fixture's algorithms give it (DefaultAlgorithms), and the
+// reward types they give it. The module keeps reward types per algorithm
+// (D-192); this pairing is the tests' shorthand for a network whose every
+// algorithm lists the same reward types for a type.
 type Type struct {
 	types.DistributionType
-	RewardTypes []types.RewardType
+	RewardTypes []types.AlgorithmRewardType
 }
 
 // NewType returns a Type with the given reward types.
-func NewType(t types.DistributionType, rts ...types.RewardType) Type {
+func NewType(t types.DistributionType, rts ...types.AlgorithmRewardType) Type {
 	return Type{DistributionType: t, RewardTypes: rts}
 }
 
-// FixtureVersions is the highest algorithm version DefaultVersions defines.
-const FixtureVersions = 16
-
-// DistributionTypes returns the types in code, without their reward types.
-func DistributionTypes(ts []Type) []types.DistributionType {
-	out := make([]types.DistributionType, len(ts))
-	for i, t := range ts {
-		out[i] = t.DistributionType
-	}
-	return out
-}
-
-// Version returns algorithm version v's definition giving each type the
-// reward types its Type lists.
-func Version(v uint32, ts ...Type) types.AlgorithmVersionDefinition {
-	def := types.AlgorithmVersionDefinition{Version: v}
+// Algorithm returns algorithm number n, taking effect on effectiveDay and
+// listing each type with the reward types its Type lists.
+func Algorithm(n, effectiveDay uint32, ts ...Type) types.Algorithm {
+	a := types.Algorithm{Number: n, EffectiveDay: effectiveDay}
 	for _, t := range ts {
-		def.DistributionTypes = append(def.DistributionTypes, types.VersionRewardTypes{
-			DistributionType: t.Id, RewardTypes: append([]types.RewardType(nil), t.RewardTypes...),
+		a.DistributionTypes = append(a.DistributionTypes, types.AlgorithmDistributionType{
+			Id: t.Id, RewardTypes: append([]types.AlgorithmRewardType(nil), t.RewardTypes...),
 		})
 	}
-	return def
+	return a
 }
 
-// DefaultVersions returns versions 1 to FixtureVersions, each giving each
-// type the reward types its Type lists.
-func DefaultVersions(ts []Type) []types.AlgorithmVersionDefinition {
-	out := make([]types.AlgorithmVersionDefinition, 0, FixtureVersions)
-	for v := uint32(1); v <= FixtureVersions; v++ {
-		out = append(out, Version(v, ts...))
+// DefaultAlgorithms works algorithms out from the types' StartDay and
+// EndDay, so that the first and last dates the module works out from them
+// are the types' own: one algorithm on each day a type starts or the day
+// after one ends, numbered from 1 in date order, listing every type whose
+// dates cover that day. Types that all start on one day and never end give
+// one algorithm, number 1, on that day. A type with no StartDay is left out.
+// A type with no reward types is listed with one, "<id>.default", since an
+// algorithm must list at least one for each type it lists.
+func DefaultAlgorithms(ts []Type) []types.Algorithm {
+	set := map[uint32]bool{}
+	for _, t := range ts {
+		if t.StartDay == 0 {
+			continue
+		}
+		set[t.StartDay] = true
+		if t.EndDay != 0 {
+			set[t.EndDay+1] = true
+		}
+	}
+	days := make([]uint32, 0, len(set))
+	for d := range set {
+		days = append(days, d)
+	}
+	sort.Slice(days, func(i, j int) bool { return days[i] < days[j] })
+	out := make([]types.Algorithm, 0, len(days))
+	for i, d := range days {
+		var listed []Type
+		for _, t := range ts {
+			if t.StartDay != 0 && types.CreatesDistributionFor(t.DistributionType, d) {
+				if len(t.RewardTypes) == 0 {
+					t.RewardTypes = []types.AlgorithmRewardType{{Id: t.Id + ".default"}}
+				}
+				listed = append(listed, t)
+			}
+		}
+		out = append(out, Algorithm(uint32(i+1), d, listed...))
 	}
 	return out
 }
 
-// Definitions returns what the keeper is built with: the config, the types
-// in code and the algorithm version definitions, Versions or, while it is
-// nil, DefaultVersions.
+// Definitions returns what the keeper is built with: the config and the
+// algorithms, Algorithms or, while it is nil, DefaultAlgorithms.
 func (f *Fixture) Definitions() types.Definitions {
-	vs := f.Versions
-	if vs == nil {
-		vs = DefaultVersions(f.Types)
+	as := f.Algorithms
+	if as == nil {
+		as = DefaultAlgorithms(f.Types)
 	}
 	return types.Definitions{
-		Config: f.Config, DistributionTypes: DistributionTypes(f.Types), AlgorithmVersions: vs,
+		Config: f.Config, Algorithms: as,
 		ClaimCheck: f.ClaimCheck, NetworkActions: f.NetworkActions,
 	}
 }
 
-// TypeDefinitions returns the checked definitions Definitions gives, or the
-// error the keeper would panic with.
-func (f *Fixture) TypeDefinitions() (types.TypeDefinitions, error) {
-	d := f.Definitions()
-	defs, err := types.NewTypeDefinitions(d.DistributionTypes, d.AlgorithmVersions, d.Config.Limits.AllowLongRewardTypeIds)
-	if err != nil {
-		return defs, err
-	}
-	return defs.WithNetworkActions(d.NetworkActions)
-}
-
 // SetTypes rebuilds the keeper with the given distribution types and the
-// fixture's config, versions, rules and other keepers, over the same store.
-// The new keeper has not run its start-up checks: its first BeginBlock runs
-// them, as after a restart.
+// fixture's config, rules and other keepers, over the same store, with
+// DefaultAlgorithms worked out from them unless Algorithms is set. The new
+// keeper has not run its start-up checks: its first BeginBlock runs them,
+// as after a restart.
 func (f *Fixture) SetTypes(ts ...Type) {
 	f.Types = ts
 	f.Keeper = f.build()
 }
 
-// SetVersions rebuilds the keeper with the given algorithm version
-// definitions in place of DefaultVersions, as SetTypes does. With none the
-// code defines no version.
-func (f *Fixture) SetVersions(vs ...types.AlgorithmVersionDefinition) {
-	f.Versions = append([]types.AlgorithmVersionDefinition{}, vs...)
-	f.Keeper = f.build()
-}
-
-// UseDefaultVersions rebuilds the keeper with DefaultVersions, as SetTypes
-// does.
-func (f *Fixture) UseDefaultVersions() {
-	f.Versions = nil
+// SetAlgorithms rebuilds the keeper with the given algorithms in place of
+// DefaultAlgorithms, as SetTypes does. With none the code defines no
+// algorithm and no type.
+func (f *Fixture) SetAlgorithms(as ...types.Algorithm) {
+	f.Algorithms = append([]types.Algorithm{}, as...)
 	f.Keeper = f.build()
 }
 
@@ -238,6 +239,36 @@ func (f *Fixture) SetCommunityPool(present bool) {
 	f.Keeper = f.build()
 }
 
+// ImportFresh builds a fresh node like f's and imports gs into it: a new
+// fixture on an empty store, with f's chain ID, a copy of f's Rules (its
+// limits.Rules, Uncovered and hooks, sharing their maps and functions), and
+// f's types, algorithms, config, claim check and network actions. Each edit
+// then changes the new fixture before its keeper is built. Its module
+// account is given funds, if any, as bank's genesis would, and gs is
+// imported with InitGenesis, whose error is returned with the fixture.
+// Everything else (the other keepers, the tree formats, the fee-exemption
+// gate) is NewFixture's.
+func (f *Fixture) ImportFresh(t testing.TB, gs *types.GenesisState, funds sdk.Coins, edits ...func(*Fixture)) (*Fixture, error) {
+	t.Helper()
+	g := NewFixture(t)
+	if f.Rules != nil {
+		*g.Rules = *f.Rules
+	}
+	g.Types = f.Types
+	g.Algorithms = f.Algorithms
+	g.Config = f.Config
+	g.ClaimCheck, g.NetworkActions = f.ClaimCheck, f.NetworkActions
+	for _, edit := range edits {
+		edit(g)
+	}
+	g.Keeper = g.build()
+	g.Ctx = g.Ctx.WithChainID(f.Ctx.ChainID())
+	if !funds.IsZero() {
+		g.Bank.Fund(ModuleAddress(types.ModuleName).String(), funds...)
+	}
+	return g, g.Keeper.InitGenesis(g.Ctx, gs)
+}
+
 // KVStore is the module's raw store under ctx, for tests that write or read
 // keys the keeper's collections do not name.
 func (f *Fixture) KVStore(ctx sdk.Context) storetypes.KVStore {
@@ -255,7 +286,7 @@ func (f *Fixture) build() keeper.Keeper {
 	}
 	d := f.Definitions()
 	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewLogger(f.Logs, log.OutputJSONOption()), f.Authority, f.Config,
-		d.DistributionTypes, d.AlgorithmVersions, f.limitRules, f.Formats, f.ClaimCheck, f.NetworkActions, f.Network, license, f.Staking, bonds)
+		d.Algorithms, f.limitRules, f.Formats, f.ClaimCheck, f.NetworkActions, f.Network, license, f.Staking, bonds)
 	if f.FeeExempt != nil {
 		k.SetFeeExemptChecker(f.FeeExempt)
 	}
@@ -344,8 +375,8 @@ func DefaultEmission() limits.Schedule {
 
 // Rules is the fixture's limit rules. A type named in Types uses its rules;
 // every other type uses DefaultRule, unless it is in Uncovered, which no rule
-// covers. BaseDecimals is 0, the default emission setting, with precision 0
-// and DefaultEmission as the schedule. Before, when set, runs first on every
+// covers. BaseDecimals is 0, with precision 0 and DefaultEmission as the
+// schedule. Before, when set, runs first on every
 // call to Allocation and RewardTypeLimits: a test makes the rules fail,
 // panic or write state with it, and its error is returned. BeforeSchedule
 // does the same for ScheduledEmission (through false) and
@@ -355,17 +386,9 @@ func DefaultEmission() limits.Schedule {
 type Rules struct {
 	limits.Rules
 	Uncovered      map[string]bool
-	Before         func(ctx context.Context, id string, day uint32, version types.AlgorithmVersion) error
+	Before         func(ctx context.Context, id string, day uint32, algorithm uint32) error
 	BeforeSchedule func(ctx context.Context, day uint32, through bool) error
 	Override       types.LimitRules
-}
-
-// Decimals implements types.LimitRules.
-func (r *Rules) Decimals() uint32 {
-	if r.Override != nil {
-		return r.Override.Decimals()
-	}
-	return r.Rules.Decimals()
 }
 
 var _ types.LimitRules = (*Rules)(nil)
@@ -412,29 +435,29 @@ func (r *Rules) ScheduledEmissionThrough(ctx context.Context, day uint32) (math.
 }
 
 // Allocation implements types.LimitRules.
-func (r *Rules) Allocation(ctx context.Context, id string, day uint32, version types.AlgorithmVersion) (math.Int, error) {
+func (r *Rules) Allocation(ctx context.Context, id string, day uint32, algorithm uint32) (math.Int, error) {
 	if r.Before != nil {
-		if err := r.Before(ctx, id, day, version); err != nil {
+		if err := r.Before(ctx, id, day, algorithm); err != nil {
 			return math.Int{}, err
 		}
 	}
 	if r.Override != nil {
-		return r.Override.Allocation(ctx, id, day, version)
+		return r.Override.Allocation(ctx, id, day, algorithm)
 	}
-	return r.forType(id).Allocation(ctx, id, day, version)
+	return r.forType(id).Allocation(ctx, id, day, algorithm)
 }
 
 // RewardTypeLimits implements types.LimitRules.
-func (r *Rules) RewardTypeLimits(ctx context.Context, id string, day uint32, version types.AlgorithmVersion) ([]types.RewardTypeLimit, error) {
+func (r *Rules) RewardTypeLimits(ctx context.Context, id string, day uint32, algorithm uint32) ([]types.RewardTypeLimit, error) {
 	if r.Before != nil {
-		if err := r.Before(ctx, id, day, version); err != nil {
+		if err := r.Before(ctx, id, day, algorithm); err != nil {
 			return nil, err
 		}
 	}
 	if r.Override != nil {
-		return r.Override.RewardTypeLimits(ctx, id, day, version)
+		return r.Override.RewardTypeLimits(ctx, id, day, algorithm)
 	}
-	return r.forType(id).RewardTypeLimits(ctx, id, day, version)
+	return r.forType(id).RewardTypeLimits(ctx, id, day, algorithm)
 }
 
 // NewFixture builds the fixture with rules that cover every type.

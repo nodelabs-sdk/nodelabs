@@ -194,7 +194,7 @@ def summary_leaf(inp):
         id_word(inp["chain_id"]),                             # 64
         type_id_word(inp["distribution_type"]),               # 96
         uint256(inp["day"]),                                  # 128
-        uint256(inp["algorithm_version"]),                    # 160
+        uint256(inp["algorithm"]),                    # 160
         uint256(inp["snapshot_height"]),                      # 192
         denom_word(inp["reward_denom"]),                      # 224
         uint256(inp["reward_count"]),                         # 256

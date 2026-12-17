@@ -29,11 +29,12 @@ import (
 // day, VOTING in round 1 from the first block of the next day.
 const voteDate = "2026-01-05"
 
-// votingGenesis is distroGenesis from voteDate. The network type's reward
-// types, network.node.lite and network.node.trust, are the app's code
-// (DistroTypes).
+// votingGenesis is distroGenesis. The network type's reward types,
+// network.node.lite and network.node.trust, and its first date are the
+// app's code (DistroAlgorithms).
 func votingGenesis(t *testing.T) *distrotypes.GenesisState {
-	return distroGenesis(dayOf(t, voteDate))
+	t.Helper()
+	return distroGenesis()
 }
 
 // newVotingAppFixture is the app fixture with votingGenesis, run to the first

@@ -45,19 +45,11 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 			return err
 		}
 	}
-	if err := k.EmissionSettings.Set(ctx, gs.EmissionSettings); err != nil {
-		return err
-	}
 	if err := k.ModuleTotals.Set(ctx, gs.ModuleTotals); err != nil {
 		return err
 	}
 	for _, s := range gs.TypeStates {
 		if err := k.DistributionTypeStates.Set(ctx, s.DistributionType, s); err != nil {
-			return err
-		}
-	}
-	for _, v := range gs.AlgorithmVersions {
-		if err := k.AlgorithmVersions.Set(ctx, v.Version, v); err != nil {
 			return err
 		}
 	}
@@ -140,7 +132,7 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := k.runStartupChecks(ctx, true); err != nil {
 		return err
 	}
-	if err := k.addTypeStates(ctx); err != nil {
+	if _, err := k.addTypeStates(ctx); err != nil {
 		return err
 	}
 	// Stored now, so that no other module can store an ordinary account at
@@ -181,9 +173,6 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	if gs.Params, err = k.GetParams(ctx); err != nil {
 		return nil, err
 	}
-	if gs.EmissionSettings, err = k.GetEmissionSettings(ctx); err != nil {
-		return nil, err
-	}
 	if gs.ModuleTotals, err = k.GetModuleTotals(ctx); err != nil {
 		return nil, err
 	}
@@ -197,9 +186,6 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 		gs.TrustedMembers = []string{}
 	}
 	if gs.TypeStates, err = values(ctx, k.DistributionTypeStates); err != nil {
-		return nil, err
-	}
-	if gs.AlgorithmVersions, err = values(ctx, k.AlgorithmVersions); err != nil {
 		return nil, err
 	}
 	if gs.Snapshots, err = values(ctx, k.Snapshots); err != nil {
@@ -254,8 +240,10 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 }
 
 // initClaimChunks imports the claim chunks and rebuilds the prune queue,
-// which is not exported: every CLOSED date with a chunk. Genesis validation
-// has checked that each type state's closed_days_to_prune counts them.
+// which is not exported: every date with a chunk that is CLOSED with every
+// reward and its whole total paid (types.ClaimChunksPrunable, D-188).
+// Genesis validation has checked that each type state's
+// closed_days_to_prune counts them.
 func (k Keeper) initClaimChunks(ctx context.Context, gs *types.GenesisState) error {
 	type dateKey struct {
 		typ string
@@ -263,7 +251,7 @@ func (k Keeper) initClaimChunks(ctx context.Context, gs *types.GenesisState) err
 	}
 	closed := map[dateKey]bool{}
 	for _, d := range gs.Distributions {
-		if d.Status == types.StatusClosed {
+		if types.ClaimChunksPrunable(d) {
 			closed[dateKey{d.DistributionType, d.Day}] = true
 		}
 	}
@@ -271,10 +259,12 @@ func (k Keeper) initClaimChunks(ctx context.Context, gs *types.GenesisState) err
 		if err := k.ClaimChunks.Set(ctx, collections.Join3(c.DistributionType, c.Day, c.Chunk), c); err != nil {
 			return err
 		}
-		if closed[dateKey{c.DistributionType, c.Day}] {
+		// Queued once, with the date's first chunk.
+		if key := (dateKey{c.DistributionType, c.Day}); closed[key] {
 			if err := k.ClosedDaysToPrune.Set(ctx, collections.Join(c.DistributionType, c.Day)); err != nil {
 				return err
 			}
+			delete(closed, key)
 		}
 	}
 	return nil

@@ -18,7 +18,8 @@ import (
 // a distribution is claimed (Technical reference 9). A date not finalized
 // has no leaf claimed. On a FINALIZED or CLOSED date each index must be
 // below R (InvalidArgument). Every leaf of a CLOSED date is claimed, so its
-// chunks, which the block step prunes, are not read. Each chunk named is
+// chunks, which the block step prunes while performance.prune_claim_chunks
+// is on, are not read. Each chunk named is
 // read once.
 func (q Querier) ClaimStatus(ctx context.Context, req *types.QueryClaimStatusRequest) (*types.QueryClaimStatusResponse, error) {
 	if req == nil {

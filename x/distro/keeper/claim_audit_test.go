@@ -11,7 +11,7 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -78,6 +78,7 @@ func TestScenarioClosedDatePrunesOneChunkPerBlock(t *testing.T) {
 	lc.setConfig(func(c *types.Config) {
 		c.Limits.MaxClaimsPerMsg = 500
 		c.Performance.MaxPrunePerBlock = 1
+		c.Performance.PruneClaimChunks = true
 	})
 	all := make([]int, 600)
 	for i := range all {
@@ -112,32 +113,20 @@ func TestScenarioClosedDatePrunesOneChunkPerBlock(t *testing.T) {
 	}
 }
 
-// A tree whose leaves all pay 0: each claim succeeds, sets its bit and mints
-// and sends nothing; the last closes the date and genesis round-trips.
+// A reward of 0 gets no leaf (Tree Format): an item of amount 0 fails
+// with ErrInvalidAmount, even when a tree holds such a leaf, and nothing
+// is written, minted or sent.
 func TestScenarioZeroAmountTree(t *testing.T) {
 	a, b := sample.AccAddress(), sample.AccAddress()
 	specs := append(fill(2, a, "network.node.lite", 0), fill(1, b, "network.node.trust", 0)...)
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", specs)
 	mints, sends := lc.Bank.MintCalls, lc.Bank.Sends
-
-	res, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(b, 0, 2))
-	require.NoError(t, err)
-	require.True(t, res.AmountPaid.Amount.IsZero())
-	require.Equal(t, []bool{true, false, true}, claimStatus(t, lc, "2026-11-14", 0, 1, 2))
-	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
-	lc.roundTrip(t)
-
-	_, err = lc.claim(t, "2026-11-22T11:00:00Z", tr.claim(a, 1))
-	require.NoError(t, err)
-	d := lc.dist(t, "2026-11-14")
-	require.Equal(t, types.StatusClosed, d.Status)
-	require.Equal(t, uint64(3), d.LeavesClaimed)
-	require.True(t, d.AmountClaimed.IsZero())
-	require.Len(t, eventsOf(lc.Ctx, types.EventTypeDistributionClosed), 1)
+	ctx := lc.tx(t, "2026-11-22T10:00:00Z")
+	var err error
+	writes := storeOps(t, lc.Fixture, func() { _, err = lc.ms.Claim(ctx, tr.claim(b, 0, 2)) })
+	require.ErrorIs(t, err, types.ErrInvalidAmount)
+	require.Empty(t, writes)
 	require.Equal(t, mints, lc.Bank.MintCalls, "no mint")
 	require.Equal(t, sends, lc.Bank.Sends, "no send")
-	require.True(t, balance(lc.Fixture, a).IsZero())
-	require.True(t, balance(lc.Fixture, b).IsZero())
-	require.True(t, mintedTotal(t, lc.Fixture).IsZero())
-	lc.roundTrip(t)
+	require.ErrorIs(t, tr.claim(b, 0).ValidateBasic(), types.ErrInvalidAmount)
 }

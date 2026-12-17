@@ -38,8 +38,9 @@ import (
 //     with a 64-character id, the longest, each amount (2^256 - 1) / 32;
 //   - summary_leaf_count 2^32 - 1, the largest, so the summary proof has
 //     MaxSummaryProofAunts (32) aunts;
-//   - reward_count, snapshot_height, the algorithm version and the
-//     implementation's version numbers at their largest varints, and an
+//   - reward_count, snapshot_height, the algorithm and the implementation's
+//     version numbers at their largest varints (the algorithm 2^32 - 2, the
+//     one the code gives the date), and an
 //     implementation id of 64 characters (MaxImplementationIDBytes, with
 //     limits.max_implementation_id_bytes at its upper bound);
 //
@@ -47,11 +48,8 @@ import (
 //   - limit rules that give the date an allocation of 2^256 - 1 with 32
 //     reward-type limits, each with a 64-character id naming one reward type
 //     (the most the limit rules allow), which the vote reads from the rules
-//     and checks its totals against (nothing about them is stored);
-//   - the emission settings, which the vote reads with the limits, with a
-//     supply cap and an amount emitted before of 2^256 - 1 each;
-//   - the active algorithm version and the next one, which the version check
-//     reads, at their largest varints;
+//     and checks its totals against (nothing about them is stored, and no
+//     emission settings either, D-170, D-189);
 //   - a reward denomination of 32 bytes, the longest (maxRewardDenom), in
 //     the chain's config and the vote's summary;
 //   - params with a long challenge bond denom, and every voter group
@@ -115,17 +113,18 @@ func useMaxLimits(t *testing.T) {
 	}
 }
 
-// useMaxVoteType adds maxVoteType to the app's types in code, from
-// voteDate, with MaxRewardTypesPerDistributionType reward types, and gives
+// useMaxVoteType adds maxVoteType to the app's algorithms in code, with
+// MaxRewardTypesPerDistributionType reward types, and algorithm 2^32 - 2
+// from voteDate and 2^32 - 1 after it, and gives
 // it limit rules of its own, for the apps the test builds after it: from
 // voteDate an allocation of 2^256 - 1 with 32 reward-type limits of 1/32,
 // each with a 64-character id naming one reward type, so the largest vote is
 // within them and the vote checks the most groups.
 func useMaxVoteType(t *testing.T) {
 	t.Helper()
-	prevTypes, prevVersions, prevConfig, prevRules := distroTypes, distroAlgorithmVersions, distroConfig, DistroLimitRules.Types[maxVoteType]
+	prevAlgorithms, prevConfig, prevRules := distroAlgorithms, distroConfig, DistroLimitRules.Types[maxVoteType]
 	t.Cleanup(func() {
-		distroTypes, distroAlgorithmVersions, distroConfig = prevTypes, prevVersions, prevConfig
+		distroAlgorithms, distroConfig = prevAlgorithms, prevConfig
 		if prevRules == nil {
 			delete(DistroLimitRules.Types, maxVoteType)
 		} else {
@@ -156,31 +155,30 @@ func useMaxVoteType(t *testing.T) {
 		rules = []limits.Rule{own, largest}
 	}
 	DistroLimitRules.Types[maxVoteType] = rules
-	distroTypes = func() []distrotypes.DistributionType {
-		start, err := distrotypes.DayFromDate(DistroStartDate)
-		require.NoError(t, err)
-		return append(prevTypes(), distrotypes.DistributionType{Id: maxVoteType, StartDay: start})
-	}
-	// Its reward types in every version, with ids of 64 bytes, which need
-	// the 32-byte limit off (FB-4); and versions maxUint32 - 1 and
-	// maxUint32, which setMaxVoteState registers, defined in code as
-	// version 1 is (FB-6).
-	distroAlgorithmVersions = func() []distrotypes.AlgorithmVersionDefinition {
-		g := distrotypes.VersionRewardTypes{DistributionType: maxVoteType}
+	// Its reward types in every algorithm, with ids of 64 bytes, which need
+	// the 32-byte limit off (FB-4). The algorithm the code gives voteDate is
+	// 2^32 - 2, the largest a vote can name with a later one defined, and
+	// 2^32 - 1 follows it, both listing the types the app's algorithms do.
+	distroAlgorithms = func() []distrotypes.Algorithm {
+		g := distrotypes.AlgorithmDistributionType{Id: maxVoteType}
 		for i := range distrotypes.MaxRewardTypesPerDistributionType {
-			g.RewardTypes = append(g.RewardTypes, distrotypes.RewardType{Id: maxRewardTypeID(i)})
+			g.RewardTypes = append(g.RewardTypes, distrotypes.AlgorithmRewardType{Id: maxRewardTypeID(i)})
 		}
-		vs := prevVersions()
-		for v := range vs {
-			vs[v].DistributionTypes = append(vs[v].DistributionTypes, g)
+		as := prevAlgorithms()
+		for a := range as {
+			as[a].DistributionTypes = append(as[a].DistributionTypes, g)
 		}
-		for _, n := range []uint32{maxUint32 - 1, maxUint32} {
-			last := prevVersions()[0]
-			last.Version = n
-			last.DistributionTypes = append(last.DistributionTypes, g)
-			vs = append(vs, last)
+		last := as[len(as)-1]
+		require.LessOrEqual(t, last.EffectiveDay, vday, "the app's algorithms start by voteDate")
+		if last.EffectiveDay == vday {
+			as[len(as)-1].Number = maxUint32 - 1
+		} else {
+			last.Number, last.EffectiveDay = maxUint32-1, vday
+			as = append(as, last)
 		}
-		return vs
+		next := as[len(as)-1]
+		next.Number, next.EffectiveDay = maxUint32, vday+1000
+		return append(as, next)
 	}
 	distroConfig = func() distrotypes.Config {
 		c := prevConfig()
@@ -215,12 +213,6 @@ func maxAmount() sdkmath.Int {
 	return maxAllocation().Quo(unit).Mul(unit).QuoRaw(32)
 }
 
-// maxVersion is an algorithm version record at its largest: every field a
-// varint, each at its widest the rules allow.
-func maxVersion(version, effectiveDay uint32) distrotypes.AlgorithmVersion {
-	return distrotypes.AlgorithmVersion{Version: version, EffectiveDay: effectiveDay}
-}
-
 // setMaxVoteState writes the stored state described above, for voteDate.
 func setMaxVoteState(t *testing.T, f *appFixture) {
 	t.Helper()
@@ -231,18 +223,6 @@ func setMaxVoteState(t *testing.T, f *appFixture) {
 	d := f.distribution(t, "network", voteDate)
 	d.DistributionType = maxVoteType
 	require.NoError(t, k.Distributions.Set(ctx, collections.Join(maxVoteType, day), d))
-
-	// The emission settings, which the vote reads with the limits, at their
-	// largest: a supply cap and an amount emitted before, each 2^256 - 1.
-	es, err := k.GetEmissionSettings(ctx)
-	require.NoError(t, err)
-	supplyCap := maxAllocation()
-	es.SupplyCap, es.EmittedBefore = &supplyCap, maxAllocation()
-	require.NoError(t, es.Validate())
-	require.NoError(t, k.EmissionSettings.Set(ctx, es))
-
-	require.NoError(t, k.AlgorithmVersions.Set(ctx, maxUint32-1, maxVersion(maxUint32-1, day)))
-	require.NoError(t, k.AlgorithmVersions.Set(ctx, maxUint32, maxVersion(maxUint32, day+1000)))
 
 	p, err := k.Params.Get(ctx)
 	require.NoError(t, err)

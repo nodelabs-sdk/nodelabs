@@ -115,7 +115,7 @@ func (m *Implementation) GetPatch() uint32 {
 // agent of the vote's operator, authorized no later than the vote, and the
 // agent is an active node of the operator (P-20): revoking the agent and
 // authorizing it again does not bring the vote back. A vote's algorithm
-// version is in its root's VotedRoot record.
+// is in its root's VotedRoot record.
 type Vote struct {
 	// distribution_type is the type's id.
 	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
@@ -253,8 +253,7 @@ type VotedRoot struct {
 	SummaryRoot []byte `protobuf:"bytes,5,opt,name=summary_root,json=summaryRoot,proto3" json:"summary_root,omitempty"`
 	// rewards_root is the rewards subtree root.
 	RewardsRoot []byte `protobuf:"bytes,6,opt,name=rewards_root,json=rewardsRoot,proto3" json:"rewards_root,omitempty"`
-	// summary is the distribution summary values, the algorithm version
-	// included.
+	// summary is the distribution summary values, the algorithm included.
 	Summary DistributionSummary `protobuf:"bytes,7,opt,name=summary,proto3" json:"summary"`
 }
 

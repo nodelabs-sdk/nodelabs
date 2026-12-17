@@ -34,7 +34,7 @@ message Implementation {
 // agent of the vote's operator, authorized no later than the vote, and the
 // agent is an active node of the operator (P-20): revoking the agent and
 // authorizing it again does not bring the vote back. A vote's algorithm
-// version is in its root's VotedRoot record.
+// is in its root's VotedRoot record.
 message Vote {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -76,8 +76,7 @@ message VotedRoot {
   bytes summary_root = 5;
   // rewards_root is the rewards subtree root.
   bytes rewards_root = 6;
-  // summary is the distribution summary values, the algorithm version
-  // included.
+  // summary is the distribution summary values, the algorithm included.
   DistributionSummary summary = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
