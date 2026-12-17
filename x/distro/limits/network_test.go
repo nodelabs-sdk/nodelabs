@@ -118,9 +118,9 @@ func TestCheckNetwork(t *testing.T) {
 			return withAlgorithm2(ts, func(a *types.Algorithm) { a.Number, a.EffectiveDay = 3, 21100 })
 		}, "a type cannot return once an algorithm leaves it out"},
 		"rules in other decimals than the reward coin's": {func(ts *types.Definitions, r *limits.Rules, _ *types.GenesisState) []types.Algorithm {
-			r.BaseDecimals = 19
+			r.BaseDecimals = 17
 			return same(ts)
-		}, "the limit rules are written for 19 decimals, the reward coin has 18"},
+		}, "the limit rules are written for 17 decimals, the reward coin has 18"},
 		"a precision step above base_decimals": {func(ts *types.Definitions, r *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			r.Precision = append(r.Precision, limits.PrecisionStep{FromDay: 20500, Decimals: 19})
 			return same(ts)

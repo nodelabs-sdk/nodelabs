@@ -8,10 +8,8 @@ import (
 
 const (
 	// ModuleName and StoreKey are "distro" (D-1, D-2).
-	ModuleName   = "distro"
-	StoreKey     = ModuleName
-	RouterKey    = ModuleName
-	QuerierRoute = ModuleName
+	ModuleName = "distro"
+	StoreKey   = ModuleName
 )
 
 // Actions (D-39, D-183). The first nine are scoped to a distribution type;
@@ -82,8 +80,7 @@ func (td TypeDefinitions) SpecFor(scopeExists accesstypes.ScopeExistsFn) accesst
 // Each collection the Technical reference lists has the
 // prefix of its place in the reference's list, starting at 1. Prefix 0 is
 // never used: the module this replaces on TSC kept its parameters there, so
-// an entry left behind by mistake is never read as new state. A collection
-// a later stage adds takes the number reserved for it here. Collections the
+// an entry left behind by mistake is never read as new state. Collections the
 // reference does not list are numbered after its list: the module totals,
 // and prefix 23, which held the emission settings and is retired. Never
 // reuse a number once released. TestModulePrefixesBelowNetworkRange checks that
@@ -140,14 +137,13 @@ var (
 	// (limits.CheckNetwork). It is retired and never reused.
 
 	// Not in the reference's list. ModuleTotalsPrefix holds the running
-	// totals: minted_total, which each claim adds to and the mint checks
-	// read.
+	// totals: minted_total, which each claim adds to, and finalized_total,
+	// which each finalization adds to; a claim's mint checks read both.
 	ModuleTotalsPrefix = collections.NewPrefix(24)
-	// 25 and 26 held the last block and the last snapshot day, which stage 4a
-	// part 2 removed: midnight is found from the snapshots themselves. 27 to
-	// 32 held the voting-agent grant records and their indexes, which stage
-	// 4a part 3 replaced with VotingAgents and AgentsByOperator. Nothing is
-	// released, so the numbers are free, but they are left unused.
+	// 25 and 26 held the last block and the last snapshot day: midnight is
+	// found from the snapshots themselves. 27 to 32 held the voting-agent
+	// grant records and their indexes, which VotingAgents and
+	// AgentsByOperator replaced. They are left unused.
 
 	// ClosedDaysToPrunePrefix is the prune queue: (type, day) of each CLOSED
 	// date that still has claim chunks. Not in the reference's list; rebuilt

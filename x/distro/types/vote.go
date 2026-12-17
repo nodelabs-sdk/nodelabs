@@ -27,12 +27,7 @@ const (
 	// limits.max_implementation_id_bytes's range. The configured limit is
 	// checked by MsgVote.CheckLimits.
 	MaxImplementationIDBytes = 64
-	// HashBytes is the length of a root, a subtree root and an aunt.
-	HashBytes = 32
 )
-
-// maxUint256 is 2^256 - 1, the largest amount a leaf field can hold.
-var maxUint256 = new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
 
 // implementationIDPattern is an implementation id's characters: lowercase
 // letters, digits, '.', '_' and '-', at least one and at most
@@ -65,9 +60,11 @@ func ValidateStoredImplementation(i Implementation) error {
 	return ValidateImplementation(&i)
 }
 
-// validUint256 reports whether a is set and from 0 to 2^256 - 1.
+// validUint256 reports whether a is set and from 0 to 2^256 - 1, the
+// amounts a leaf field holds (merkle.Uint256Word).
 func validUint256(a math.Int) bool {
-	return !a.IsNil() && !a.IsNegative() && a.BigInt().Cmp(maxUint256) <= 0
+	_, err := merkle.Uint256Word(a.BigInt())
+	return err == nil
 }
 
 // ValidateDistributionSummary checks a distribution summary on its own, as a
@@ -82,7 +79,7 @@ func validUint256(a math.Int) bool {
 // is ErrInvalidSummaryProof: the summary subtree holds at least the
 // distribution summary. Whether the denomination is the chain's is the
 // handler's check (ErrRewardDenomMismatch), and so is whether the algorithm
-// version is the one active for the date (ErrWrongAlgorithm), and
+// is the one the code gives the date (ErrWrongAlgorithm), and
 // whether the tree format version is the date's under the running code
 // (ErrWrongFormatVersion) and supported (ErrUnsupportedFormatVersion).
 // Whether the totals add up, and whether each reward type is one of the
@@ -147,11 +144,11 @@ func (m *MsgVote) Validate() error {
 	if _, err := DayFromDate(m.Day); err != nil {
 		return err
 	}
-	if len(m.Root) != HashBytes {
-		return ErrInvalidVote.Wrapf("root is %d bytes, not %d", len(m.Root), HashBytes)
+	if len(m.Root) != merkle.WordSize {
+		return ErrInvalidVote.Wrapf("root is %d bytes, not %d", len(m.Root), merkle.WordSize)
 	}
-	if len(m.RewardsRoot) != HashBytes {
-		return ErrInvalidVote.Wrapf("rewards_root is %d bytes, not %d", len(m.RewardsRoot), HashBytes)
+	if len(m.RewardsRoot) != merkle.WordSize {
+		return ErrInvalidVote.Wrapf("rewards_root is %d bytes, not %d", len(m.RewardsRoot), merkle.WordSize)
 	}
 	if err := ValidateDistributionSummary(m.Summary); err != nil {
 		return err
@@ -163,8 +160,8 @@ func (m *MsgVote) Validate() error {
 		return ErrInvalidSummaryProof.Wrapf("%d proof hashes given, a summary subtree of %d leaves needs %d", len(m.SummaryProof), m.Summary.SummaryLeafCount, want)
 	}
 	for i, a := range m.SummaryProof {
-		if len(a) != HashBytes {
-			return ErrInvalidSummaryProof.Wrapf("proof hash %d is %d bytes, not %d", i, len(a), HashBytes)
+		if len(a) != merkle.WordSize {
+			return ErrInvalidSummaryProof.Wrapf("proof hash %d is %d bytes, not %d", i, len(a), merkle.WordSize)
 		}
 	}
 	return ValidateImplementation(m.Implementation)

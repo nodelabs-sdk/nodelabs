@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"errors"
+	"sort"
 
 	"cosmossdk.io/collections"
 
@@ -329,12 +330,41 @@ func (k Keeper) checkLimitCoverage(ctx context.Context, t types.DistributionType
 // It compares the record's start_day, not its last_finalized_day, with the
 // code: the record repeats the start day it was written for, so a type
 // whose dates have been finalized is told from a moved one without reading
-// its distributions. With every type recorded at its coded start day it
-// reads one key per type, however many dates are finalized, and writes
-// nothing. A record whose start_day differs costs one more seek, for the
-// type's first distribution: only a moved type, in the block that rewrites
-// it.
-func (k Keeper) addTypeStates(ctx context.Context) error {
+// its distributions. It reads every stored record once, in one walk of the
+// records, however many dates are finalized, and with every type recorded
+// at its coded start day writes nothing. A record whose start_day differs
+// costs one more seek, for the type's first distribution: only a moved
+// type, in the block that rewrites it.
+//
+// It returns every stored record, in key order, as it leaves them: what a
+// walk of the records after it would read, since nothing else in the block
+// step writes them before the date walk (walkTypes), which takes them from
+// here. A record of a type not in code is returned too, and the walk
+// refuses it.
+func (k Keeper) addTypeStates(ctx context.Context) ([]types.DistributionTypeState, error) {
+	type record struct {
+		key   string
+		state types.DistributionTypeState
+	}
+	var records []record
+	if err := k.DistributionTypeStates.Walk(ctx, nil, func(key string, s types.DistributionTypeState) (bool, error) {
+		records = append(records, record{key: key, state: s})
+		return false, nil
+	}); err != nil {
+		return nil, err
+	}
+	byKey := make(map[string]int, len(records))
+	for i, r := range records {
+		byKey[r.key] = i
+	}
+	result := func() []types.DistributionTypeState {
+		sort.Slice(records, func(i, j int) bool { return records[i].key < records[j].key })
+		out := make([]types.DistributionTypeState, len(records))
+		for i, r := range records {
+			out[i] = r.state
+		}
+		return out
+	}
 	type change struct {
 		def   types.DistributionType
 		state *types.DistributionTypeState // nil for a type new in code
@@ -344,21 +374,19 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 	// block ran with it.
 	seen := make([]uint32, 0, k.defs.Len())
 	for _, t := range k.defs.List() {
-		s, err := k.DistributionTypeStates.Get(ctx, t.Id)
-		if errors.Is(err, collections.ErrNotFound) {
+		i, ok := byKey[t.Id]
+		if !ok {
 			changes = append(changes, change{def: t})
 			continue
 		}
-		if err != nil {
-			return err
-		}
+		s := records[i].state
 		if s.StartDay == t.StartDay {
 			seen = append(seen, t.StartDay)
 			continue
 		}
 		_, hasDistributions, err := k.edgeDistributionDay(ctx, t.Id, false)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if hasDistributions {
 			// Its start day is pinned to its first distribution.
@@ -369,7 +397,7 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 		changes = append(changes, change{def: t, state: &s})
 	}
 	if len(changes) == 0 {
-		return nil
+		return result(), nil
 	}
 	check := make([]types.DistributionType, len(changes))
 	for i, c := range changes {
@@ -377,10 +405,10 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 	}
 	snaps, err := k.snapshotRun(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := types.CheckStartDaysCovered(check, seen, snaps, lastEndedDay(ctx)); err != nil {
-		return err
+		return nil, err
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	for _, c := range changes {
@@ -396,8 +424,9 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 			s.LastFinalizedDay = t.StartDay - 1
 			s.VotesPrunedDay = t.StartDay - 1
 			if err := k.DistributionTypeStates.Set(ctx, t.Id, s); err != nil {
-				return err
+				return nil, err
 			}
+			records[byKey[t.Id]].state = s
 			sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTypeStartMoved,
 				sdk.NewAttribute(types.AttributeKeyID, t.Id),
 				sdk.NewAttribute(types.AttributeKeyPreviousStartDay, types.DateFromDay(previous)),
@@ -409,12 +438,13 @@ func (k Keeper) addTypeStates(ctx context.Context) error {
 			DistributionType: t.Id, StartDay: t.StartDay, LastFinalizedDay: t.StartDay - 1, VotesPrunedDay: t.StartDay - 1,
 		}
 		if err := k.DistributionTypeStates.Set(ctx, t.Id, s); err != nil {
-			return err
+			return nil, err
 		}
+		records = append(records, record{key: t.Id, state: s})
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTypeAdded,
 			sdk.NewAttribute(types.AttributeKeyID, t.Id),
 			sdk.NewAttribute(types.AttributeKeyStartDay, types.DateFromDay(t.StartDay)),
 			sdk.NewAttribute(types.AttributeKeyEndDay, end)))
 	}
-	return nil
+	return result(), nil
 }

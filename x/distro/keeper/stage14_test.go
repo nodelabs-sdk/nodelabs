@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -12,8 +13,8 @@ import (
 	errorsmod "cosmossdk.io/errors"
 	"cosmossdk.io/math"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -130,6 +131,7 @@ func TestKeeperRefusesBadClaimReasons(t *testing.T) {
 		"trailing dot":     {"example.held."},
 		"module's paid":    {types.ReasonAlreadyPaid},
 		"claim alone part": {"claim.x.y"},
+		"129 bytes":        {"example." + strings.Repeat("a", 121)},
 	}
 	for name, reasons := range bad {
 		require.ErrorIs(t, types.ValidateClaimReasons(reasons), types.ErrInvalidTypeConfig, name)
@@ -145,7 +147,8 @@ func TestKeeperRefusesBadClaimReasons(t *testing.T) {
 			f.SetClaimCheck(listedCheck{reasons: reasons})
 		}()
 	}
-	for _, good := range [][]string{nil, {"example.held"}, {"example.claim.held", "tsc.nano.not_released"}, {"claimx.held"}} {
+	for _, good := range [][]string{nil, {"example.held"}, {"example.claim.held", "tsc.nano.not_released"}, {"claimx.held"},
+		{"example." + strings.Repeat("a", 120)}} {
 		require.NoError(t, types.ValidateClaimReasons(good), "%v", good)
 		f := keepertest.NewFixture(t)
 		require.NotPanics(t, func() { f.SetClaimCheck(listedCheck{reasons: good}) }, fmt.Sprint(good))

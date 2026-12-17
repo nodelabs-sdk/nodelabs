@@ -8,26 +8,12 @@ import (
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 )
 
-// paramUint is one uint32 parameter's inclusive range, by full path.
-type paramUint struct {
-	name     string
-	min, max uint32
-	get      func(p Params) uint32
-}
-
-// paramUints lists every uint32 parameter with its range (Technical
-// reference 4.2).
-var paramUints = []paramUint{
+// paramUints lists every uint32 parameter with its inclusive range, by full
+// path (Technical reference 4.2).
+var paramUints = []uintRange[Params]{
 	{"voting.agents.max_per_operator", 1, 50, func(p Params) uint32 { return p.Voting.Agents.MaxPerOperator }},
 	{"voting.agents.max_changes_per_day", 1, 1000, func(p Params) uint32 { return p.Voting.Agents.MaxChangesPerDay }},
 	{"voting.agents.max_votes_per_round", 1, 1000, func(p Params) uint32 { return p.Voting.Agents.MaxVotesPerRound }},
-}
-
-// paramDuration is one duration parameter's inclusive range, by full path.
-type paramDuration struct {
-	name     string
-	min, max time.Duration
-	get      func(p Params) time.Duration
 }
 
 // paramDurations lists every duration parameter with its range. Two
@@ -38,7 +24,7 @@ type paramDuration struct {
 // is 0, where the reference has 24 hours, so an approved date can finalize
 // at once. A network sets the reference's values or longer in its own
 // parameters.
-var paramDurations = []paramDuration{
+var paramDurations = []durationRange[Params]{
 	{"approval.voting_period", time.Hour, 30 * Day, func(p Params) time.Duration { return p.Approval.VotingPeriod }},
 	{"approval.min_interval", 0, 7 * Day, func(p Params) time.Duration { return p.Approval.MinInterval }},
 	{"approval.tally_interval", time.Minute, Day, func(p Params) time.Duration { return p.Approval.TallyInterval }},
@@ -85,15 +71,11 @@ func (p Params) Validate() error {
 			return ErrInvalidParams.Wrap(err.Error())
 		}
 	}
-	for _, d := range paramDurations {
-		if err := checkDuration(d.name, d.get(p), d.min, d.max); err != nil {
-			return ErrInvalidParams.Wrap(err.Error())
-		}
+	if err := checkDurations(p, paramDurations); err != nil {
+		return ErrInvalidParams.Wrap(err.Error())
 	}
-	for _, r := range paramUints {
-		if v := r.get(p); v < r.min || v > r.max {
-			return ErrInvalidParams.Wrapf("%s %d outside %d-%d", r.name, v, r.min, r.max)
-		}
+	if err := checkUints(p, paramUints); err != nil {
+		return ErrInvalidParams.Wrap(err.Error())
 	}
 	if !p.ChallengeBondUnset() {
 		if err := p.Challenges.Bond.Validate(); err != nil || !p.Challenges.Bond.IsPositive() {

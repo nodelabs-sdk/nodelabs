@@ -205,12 +205,6 @@ func NewLicenseWeights(g LicenseVoterGroup) LicenseWeights {
 	return lw
 }
 
-// Has reports whether licenseType has a weight.
-func (lw LicenseWeights) Has(licenseType string) bool {
-	_, ok := lw.byType[licenseType]
-	return ok
-}
-
 // AddCount adds count licenses of licenseType to acc, the integer form of a
 // holder's uncapped weight: acc += count × weight. A license type with no
 // weight adds nothing. The product is exact: an 18-place weight times a

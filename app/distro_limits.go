@@ -25,8 +25,10 @@ import (
 // claim (D-164 to D-166). Amounts are truncated to 8 decimal places in
 // cycles 1 to 3, one more every 3 cycles after, up to 18: the precision is
 // the network's, not stored on chain (D-170). Those
-// are the types this app's algorithms list (DistroAlgorithms); the node refuses to start if
-// the rules fail on a defined type's first date. The rules are written for
+// are the types this app's algorithms list (DistroAlgorithms). If the rules
+// fail for a defined type on its first date not yet finalized, genesis
+// import refuses the chain and a restart only logs the failure (the
+// start-up checks). The rules are written for
 // 18 decimals, the decimals of DistroRewardDenom. The chain records no
 // decimals and does not check this: the app's test does
 // (TestDistroNetworkCheck, with limits.CheckNetwork). NewApp validates the

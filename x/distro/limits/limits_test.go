@@ -196,20 +196,36 @@ func TestTruncP(t *testing.T) {
 
 // Base decimals above MaxBaseDecimals are refused: by Validate, and by
 // TruncP and every function that reaches it, before 10 is raised to a power
-// of the decimals. 37 comes first, so that with the bound removed the test
-// fails at once rather than computing 10^4,000,000,000.
+// of the decimals: 18 is accepted (D-196), 19 and 4,000,000,000 are not.
+// 19 comes first, so that with the bound removed the test fails at once
+// rather than computing 10^4,000,000,000.
 func TestBaseDecimalsBound(t *testing.T) {
-	require.Equal(t, uint32(36), uint32(limits.MaxBaseDecimals))
+	require.Equal(t, uint32(18), uint32(limits.MaxBaseDecimals))
 	r := tscRules()
-	r.BaseDecimals = limits.MaxBaseDecimals
+	r.BaseDecimals = 18
 	require.NoError(t, r.Validate())
-	v, err := limits.TruncP(amt("5").BigInt(), limits.MaxBaseDecimals, 0)
+	v, err := limits.TruncP(amt("5").BigInt(), 18, 0)
 	require.NoError(t, err)
 	require.Equal(t, "0", v.String())
 	ctx := context.Background()
 	one := amt("1000000000000000000")
-	for _, d := range []uint32{limits.MaxBaseDecimals + 1, 4_000_000_000} {
-		want := fmt.Sprintf("base_decimals %d is more than 36", d)
+	// Every function that reaches the bound accepts 18.
+	_, err = limits.ApplyShare(one, dec("0.5"), 18, 0)
+	require.NoError(t, err)
+	_, err = limits.BaseAmount(tscBase(), 20176, 18, 0)
+	require.NoError(t, err)
+	_, err = limits.EmissionThrough(tscBase(), limits.FixedPrecision(0), 20176, 18)
+	require.NoError(t, err)
+	_, err = limits.Allocation(r.Types["network"][0], 20176, 18, 0)
+	require.NoError(t, err)
+	_, err = r.Allocation(ctx, "network", 20176, 1)
+	require.NoError(t, err)
+	_, err = r.ScheduledEmission(ctx, 20176)
+	require.NoError(t, err)
+	_, err = r.ScheduledEmissionThrough(ctx, 20176)
+	require.NoError(t, err)
+	for _, d := range []uint32{19, 4_000_000_000} {
+		want := fmt.Sprintf("base_decimals %d is more than 18", d)
 		r := tscRules()
 		r.BaseDecimals = d
 		check := func(name string, err error) {

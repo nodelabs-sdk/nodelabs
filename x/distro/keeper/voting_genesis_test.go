@@ -12,8 +12,8 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -42,14 +42,8 @@ func votedFixture(t *testing.T) (*votingFixture, voter, voter, voter) {
 // importInto imports gs into a fresh fixture with vf's limit rules.
 func importInto(t *testing.T, vf *votingFixture, gs *types.GenesisState) *keepertest.Fixture {
 	t.Helper()
-	f := keepertest.NewFixture(t)
-	f.Rules.BaseDecimals = vf.Rules.BaseDecimals
-	f.Rules.Precision, f.Rules.Emission = vf.Rules.Precision, vf.Rules.Emission
-	f.Rules.Types = vf.Rules.Types
-	f.Algorithms = vf.Algorithms
-	f.SetTypes(vf.Types...)
-	f.Ctx = f.Ctx.WithChainID(voteChain)
-	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
+	f, err := vf.ImportFresh(t, gs, nil)
+	require.NoError(t, err)
 	return f
 }
 

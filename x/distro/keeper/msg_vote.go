@@ -91,13 +91,7 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 		return t, types.ErrNodeNotActive.Wrapf("node %s is not active under %s", msg.Agent, t.agent.Operator)
 	}
 
-	t.dist, err = k.Distributions.Get(ctx, collections.Join(msg.DistributionType, day))
-	if errors.Is(err, collections.ErrNotFound) {
-		if !k.defs.Has(msg.DistributionType) {
-			return t, types.ErrUnknownDistributionType.Wrapf("distribution type %q", msg.DistributionType)
-		}
-		return t, types.ErrDistributionNotFound.Wrapf("%s %s", msg.DistributionType, msg.Day)
-	}
+	t.dist, err = k.getDistribution(ctx, msg.DistributionType, day)
 	if err != nil {
 		return t, err
 	}
@@ -254,8 +248,7 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 
 	if err := types.CheckSummaryAmounts(msg.DistributionType, msg.Summary.RewardTotal, msg.Summary.RewardTypeTotals,
 		func(rewardType string) (bool, error) {
-			_, ok := k.defs.RewardTypeOf(algorithm, msg.DistributionType, rewardType)
-			return ok, nil
+			return k.defs.HasRewardType(algorithm, msg.DistributionType, rewardType), nil
 		}); err != nil {
 		return nil, err
 	}

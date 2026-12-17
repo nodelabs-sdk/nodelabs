@@ -65,7 +65,7 @@ var (
 )
 
 // AppModuleBasic is the module's basic part.
-type AppModuleBasic struct{ cdc codec.Codec }
+type AppModuleBasic struct{}
 
 // AppModule is the distro module. All of its block work runs in its
 // BeginBlocker, in any position among the app's BeginBlockers (D-8); it has
@@ -78,9 +78,10 @@ type AppModule struct {
 }
 
 // NewAppModule builds the module. It reports ConsensusVersion until
-// WithConsensusVersionOffset says otherwise.
-func NewAppModule(cdc codec.Codec, k keeper.Keeper) *AppModule {
-	return &AppModule{AppModuleBasic: AppModuleBasic{cdc: cdc}, keeper: k}
+// WithConsensusVersionOffset says otherwise. The codec is not used; the
+// parameter stays so that callers need not change.
+func NewAppModule(_ codec.Codec, k keeper.Keeper) *AppModule {
+	return &AppModule{keeper: k}
 }
 
 // WithConsensusVersionOffset sets the app's ConsensusVersionOffset and
@@ -143,7 +144,9 @@ func (AppModuleBasic) RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 // RegisterInterfaces registers the messages.
 func (AppModuleBasic) RegisterInterfaces(r codectypes.InterfaceRegistry) { types.RegisterInterfaces(r) }
 
-// GetTxCmd returns the custom access commands.
+// GetTxCmd returns the six hand-written transaction commands (cli.GetTxCmd):
+// grant and revoke access, vote, claim, and the two challenge rulings that
+// take a decimal.
 func (AppModuleBasic) GetTxCmd() *cobra.Command { return cli.GetTxCmd() }
 
 // InitGenesis imports genesis.

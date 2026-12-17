@@ -277,16 +277,6 @@ func (td TypeDefinitions) AlgorithmFor(day uint32) (number uint32, found bool) {
 	return td.algorithms[i-1].def.Number, true
 }
 
-// NextEffectiveDay returns the effective date of the algorithm after number
-// n, and false when n is the last or the code does not define it.
-func (td TypeDefinitions) NextEffectiveDay(n uint32) (uint32, bool) {
-	i, ok := td.byNumber[n]
-	if !ok || i+1 >= len(td.algorithms) {
-		return 0, false
-	}
-	return td.algorithms[i+1].def.EffectiveDay, true
-}
-
 // CheckAlgorithmFor checks a summary's algorithm against the code for day
 // (D-194): the code defines it, else ErrUnsupportedAlgorithm, and it is
 // the algorithm the code gives day, else ErrWrongAlgorithm. Votes and claims
@@ -351,12 +341,33 @@ func (td TypeDefinitions) RewardTypeOf(n uint32, distributionType, id string) (A
 	return rt, true
 }
 
+// HasRewardType reports whether algorithm n lists reward type id for
+// distributionType, as RewardTypeOf does, without copying the definition.
+func (td TypeDefinitions) HasRewardType(n uint32, distributionType, id string) bool {
+	i, ok := td.byNumber[n]
+	if !ok {
+		return false
+	}
+	r, ok := td.algorithms[i].rewardTypes[id]
+	return ok && r.distributionType == distributionType
+}
+
 // CreatesDistributionFor reports whether a type gets a distribution for day:
 // day is on or after its first date and on or before its last date, if it
 // has one, which is whether the algorithm for day lists it (D-192). A type's
 // last date stops new dates and nothing else.
 func CreatesDistributionFor(t DistributionType, day uint32) bool {
 	return day >= t.StartDay && (t.EndDay == 0 || day <= t.EndDay)
+}
+
+// LastDayThrough returns the last date up to day that a type gets a
+// distribution for, as far as its last date goes: day, or the type's last
+// date if it has one before day. It does not look at the first date.
+func LastDayThrough(t DistributionType, day uint32) uint32 {
+	if t.EndDay != 0 && t.EndDay < day {
+		return t.EndDay
+	}
+	return day
 }
 
 // ValidateAlgorithms checks a network's algorithms on their own, the

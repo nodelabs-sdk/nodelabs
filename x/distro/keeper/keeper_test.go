@@ -23,6 +23,7 @@ import (
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	modulev2 "github.com/nodelabs-sdk/nodelabs/api/distro/module/v2"
 	distrov2 "github.com/nodelabs-sdk/nodelabs/api/distro/v2"
@@ -30,7 +31,6 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 

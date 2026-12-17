@@ -51,6 +51,13 @@ func (s DistributionStatus) ShortName() string {
 	return strings.TrimPrefix(s.String(), "DISTRIBUTION_STATUS_")
 }
 
+// ApprovedOrLater reports whether a status is APPROVED, FINALIZED or
+// CLOSED: a date with an approved root, whose round record carries an
+// approved_time.
+func (s DistributionStatus) ApprovedOrLater() bool {
+	return s == StatusApproved || s == StatusFinalized || s == StatusClosed
+}
+
 // ShortName is the status's short name, such as UNDER_REVIEW, which error
 // texts use (Technical reference 11).
 func (s ChallengeStatus) ShortName() string {

@@ -17,7 +17,9 @@ package limits
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math/big"
+	"slices"
 	"sort"
 
 	"cosmossdk.io/math"
@@ -194,10 +196,12 @@ type Rules struct {
 
 var _ types.LimitRules = Rules{}
 
-// MaxBaseDecimals bounds BaseDecimals. The arithmetic raises 10 to the
-// power of BaseDecimals less a precision (TruncP), so a larger value is
-// refused before that power is computed.
-const MaxBaseDecimals = 36
+// MaxBaseDecimals bounds BaseDecimals: a network's limit rules use at most
+// 18 decimals (D-196). The arithmetic raises 10 to the power of
+// BaseDecimals less a precision (TruncP), so a larger value is refused
+// before that power is computed. Nothing about it is stored, so a release
+// that raises it for a coin with more decimals needs no migration.
+const MaxBaseDecimals = 18
 
 // Decimals returns BaseDecimals, the decimals the rules' schedules are
 // written in. Versioned.Validate compares it across entries.
@@ -243,7 +247,7 @@ func (r Rules) ScheduledEmissionThrough(_ context.Context, day uint32) (math.Int
 	if err := validateSchedule(r.Emission); err != nil {
 		return math.Int{}, fmt.Errorf("emission schedule: %w", err)
 	}
-	return EmissionThrough(r.Emission, r.Precision, day, r.BaseDecimals)
+	return emissionThrough(r.Emission, r.Precision, day, r.BaseDecimals)
 }
 
 func (r Rules) precisionOn(day uint32) (uint32, error) {
@@ -299,12 +303,7 @@ func (r Rules) Validate() error {
 		return fmt.Errorf("emission schedule: %w", err)
 	}
 	first := r.Emission.OriginDay
-	ids := make([]string, 0, len(r.Types))
-	for id := range r.Types {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	for _, id := range ids {
+	for _, id := range slices.Sorted(maps.Keys(r.Types)) {
 		if err := types.ValidateDistributionTypeID(id); err != nil {
 			return err
 		}
@@ -404,22 +403,18 @@ func (v Versioned) entry(algorithm uint32) (types.LimitRules, error) {
 }
 
 func (v Versioned) versions() []uint32 {
-	out := make([]uint32, 0, len(v))
-	for n := range v {
-		out = append(out, n)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
-	return out
+	return slices.Sorted(maps.Keys(v))
 }
 
 // Validate checks every entry, with its own Validate when it has one, that
 // every entry that states its decimals (a Decimals method, as Rules has)
 // states the same, since the schedule's amounts are shared, and that every
-// entry gives the schedule the lowest-numbered entry gives, since that
-// entry answers for all (Versioned): entries that are Rules must have the
-// same Emission and Precision as each other; an entry of another kind must
-// give the same ScheduledEmission and ScheduledEmissionThrough on every day
-// where a Rules entry's schedule or precision changes, and the day before.
+// entry gives the same schedule, since the lowest-numbered entry answers for
+// all (Versioned): entries that are Rules must have the same Emission and
+// Precision as each other; an entry of another kind must give the same
+// ScheduledEmission and ScheduledEmissionThrough as the lowest-numbered
+// Rules entry on every day where that entry's schedule or precision
+// changes, and the day before, whichever of the two is numbered lower.
 // With no Rules entry there is nothing to probe, and only the entries' own
 // Validate applies. An app calls it when it is built and refuses to start
 // on an error.
@@ -461,17 +456,13 @@ func (v Versioned) Validate() error {
 	if ref == nil {
 		return nil
 	}
-	answer, err := v.scheduleEntry()
-	if err != nil {
-		return err
-	}
 	ctx := context.Background()
 	for _, n := range v.versions() {
 		if _, ok := asRules(v[n]); ok {
 			continue
 		}
 		for _, d := range scheduleProbeDays(*ref) {
-			if err := sameAnswers(ctx, answer, v[n], d); err != nil {
+			if err := sameAnswers(ctx, *ref, v[n], d); err != nil {
 				return fmt.Errorf("algorithm %d: %w", n, err)
 			}
 		}
@@ -658,6 +649,12 @@ func EmissionThrough(b Schedule, steps []PrecisionStep, day, baseDecimals uint32
 	if err := validateSchedule(b); err != nil {
 		return math.Int{}, err
 	}
+	return emissionThrough(b, steps, day, baseDecimals)
+}
+
+// emissionThrough is EmissionThrough for a schedule its caller has already
+// validated.
+func emissionThrough(b Schedule, steps []PrecisionStep, day, baseDecimals uint32) (math.Int, error) {
 	total := new(big.Int)
 	if day < b.OriginDay {
 		return math.ZeroInt(), nil
@@ -902,20 +899,14 @@ func ValidateRules(rules []Rule) error {
 // A type counts from its first rule. The check walks every day on which any
 // type's rule changes, so every overlapping range is covered.
 func CheckShares(byType map[string][]Rule) error {
-	ids := make([]string, 0, len(byType))
 	boundaries := map[uint32]struct{}{}
-	for id, rules := range byType {
-		ids = append(ids, id)
+	for _, rules := range byType {
 		for _, r := range rules {
 			boundaries[r.FromDay] = struct{}{}
 		}
 	}
-	sort.Strings(ids)
-	days := make([]uint32, 0, len(boundaries))
-	for d := range boundaries {
-		days = append(days, d)
-	}
-	sort.Slice(days, func(i, j int) bool { return days[i] < days[j] })
+	ids := slices.Sorted(maps.Keys(byType))
+	days := slices.Sorted(maps.Keys(boundaries))
 
 	one := big.NewRat(1, 1)
 	for _, d := range days {
@@ -939,12 +930,7 @@ func CheckShares(byType map[string][]Rule) error {
 		}
 		// Sorted, so when several groups are over the error always names the
 		// same one.
-		keys := make([]string, 0, len(sums))
-		for key := range sums {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		for _, key := range keys {
+		for _, key := range slices.Sorted(maps.Keys(sums)) {
 			if s := sums[key]; s.Cmp(one) > 0 {
 				return types.ErrInvalidLimitRule.Wrapf("from %s, types %v sharing one schedule sum their shares to %s, over 1",
 					types.DateFromDay(d), members[key], s.FloatString(18))

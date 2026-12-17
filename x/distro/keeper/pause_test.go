@@ -7,10 +7,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"cosmossdk.io/collections"
+
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -117,7 +120,27 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 		case at(t, "2026-11-27T09:00:02Z"):
 			require.NoError(t, lc.pause(t, kim, "2026-11-27T10:00:00Z", "2026-11-20"))
 		case at(t, "2026-11-28T07:00:02Z"):
+			// The APPROVED dates as the resume will find them, on a branch
+			// of the state at the resume's block.
+			branch, _ := lc.Ctx.CacheContext()
+			branch = branch.WithBlockHeight(lc.height + 1).WithBlockTime(at(t, "2026-11-28T08:00:00Z")).WithEventManager(sdk.NewEventManager())
+			var approved []types.Distribution
+			require.NoError(t, lc.Keeper.Distributions.Walk(branch, collections.NewPrefixedPairRange[string, uint32]("network"),
+				func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
+					if d.Status == types.StatusApproved {
+						approved = append(approved, d)
+					}
+					return false, nil
+				}))
 			require.NoError(t, lc.resume(t, "2026-11-28T08:00:00Z", "", 2*time.Hour))
+			// The resume's challenge_period_extended events are the ones a
+			// ruling's hold of the same length emits with cause resume: one
+			// builder, the same attributes in the same order.
+			for i := range approved {
+				require.NoError(t, keeper.ApplyMinRemainingForTest(branch, lc.Keeper, &approved[i], 6*time.Hour, types.CauseResume, "", lc.owner))
+			}
+			require.Len(t, eventsOf(branch, types.EventTypeChallengePeriodExtended), 2)
+			require.Equal(t, eventsOf(branch, types.EventTypeChallengePeriodExtended), eventsOf(lc.Ctx, types.EventTypeChallengePeriodExtended))
 			require.Equal(t, at(t, "2026-11-28T14:00:00Z"), lc.dist(t, "2026-11-20").ChallengePeriodEndTime)
 			require.Equal(t, at(t, "2026-11-28T14:00:00Z"), lc.dist(t, "2026-11-21").ChallengePeriodEndTime)
 			// One challenge_period_extended per APPROVED date whose end moved.

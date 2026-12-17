@@ -1,7 +1,8 @@
 package types
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -34,12 +35,7 @@ func CheckTypesAgainstState(defs TypeDefinitions, stateTypes []string, distribut
 			return ErrInvalidTypeConfig.Wrapf("distribution type %q has a type state but is not defined in code", id)
 		}
 	}
-	ids := make([]string, 0, len(distributions))
-	for id := range distributions {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	for _, id := range ids {
+	for _, id := range slices.Sorted(maps.Keys(distributions)) {
 		r := distributions[id]
 		t, ok := defs.Get(id)
 		if !ok {
@@ -181,7 +177,7 @@ func ApprovedAlgorithmsError(defs TypeDefinitions, found []ApprovedAlgorithmMism
 				why = "but the code gives no algorithm for the date"
 			}
 		}
-		parts[i] = m.DistributionType + " " + DateFromDay(m.Day) + " (" + strings.TrimPrefix(m.Status.String(), "DISTRIBUTION_STATUS_") + "): summary names algorithm " + strconv.FormatUint(uint64(m.Algorithm), 10) + ", " + why
+		parts[i] = m.DistributionType + " " + DateFromDay(m.Day) + " (" + m.Status.ShortName() + "): summary names algorithm " + strconv.FormatUint(uint64(m.Algorithm), 10) + ", " + why
 	}
 	return ErrInvalidTypeConfig.Wrapf("%d dates still to be paid have an approved summary under an algorithm the code does not give for them: %s",
 		len(found), strings.Join(parts, "; "))

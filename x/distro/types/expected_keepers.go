@@ -12,9 +12,7 @@ import (
 
 // The interfaces below are narrow and return plain values, so this module's
 // go.mod imports neither x/license nor x/network (plan section 5.3). An app
-// whose keepers do not match exactly wires a small adapter. The keeper takes
-// NetworkKeeper from stage 3 and LicenseKeeper and StakingKeeper from stage 4;
-// later stages take the others.
+// whose keepers do not match exactly wires a small adapter.
 
 // LicenseKeeper is what the tally reads from x/license (D-26, D-27, D-176,
 // D-177): current active license counts. The weights and the per-holder cap

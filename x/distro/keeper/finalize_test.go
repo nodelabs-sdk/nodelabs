@@ -12,10 +12,10 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -869,13 +869,8 @@ func TestBlockedDateExportsAndDoesNotImport(t *testing.T) {
 			if c.is != nil {
 				require.ErrorIs(t, err, c.is)
 			}
-			f := keepertest.NewFixture(t)
-			f.Rules.BaseDecimals = tf.Rules.BaseDecimals
-			f.Rules.Precision, f.Rules.Emission = tf.Rules.Precision, tf.Rules.Emission
-			f.Rules.Types = tf.Rules.Types
-			f.SetTypes(tf.Types...)
-			f.Ctx = f.Ctx.WithChainID(voteChain)
-			require.ErrorContains(t, f.Keeper.InitGenesis(f.Ctx, gs), c.want, "import is refused")
+			_, err = tf.ImportFresh(t, gs, nil)
+			require.ErrorContains(t, err, c.want, "import is refused")
 			require.ErrorContains(t, tf.Keeper.CheckInvariants(tf.Ctx), c.want)
 		})
 	}

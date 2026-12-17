@@ -7,6 +7,7 @@ import (
 	"cosmossdk.io/math"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 )
 
 // DefaultGenesis is the default genesis state. Its challenge bond is unset.
@@ -17,8 +18,14 @@ func DefaultGenesis() *GenesisState {
 		Params:         DefaultParams(),
 		TrustedMembers: []string{},
 		Grants:         []accesstypes.Grant{},
-		ModuleTotals:   ModuleTotals{MintedTotal: math.ZeroInt(), FinalizedTotal: math.ZeroInt()},
+		ModuleTotals:   DefaultModuleTotals(),
 	}
+}
+
+// DefaultModuleTotals is the module totals before anything is finalized or
+// minted: both zero.
+func DefaultModuleTotals() ModuleTotals {
+	return ModuleTotals{MintedTotal: math.ZeroInt(), FinalizedTotal: math.ZeroInt()}
 }
 
 // Validate checks the genesis state on its own, without the network's type
@@ -328,11 +335,11 @@ func (gs GenesisState) indexRounds() (map[roundKey]DistributionRound, error) {
 	return rounds, nil
 }
 
-// validateDistributions checks the distributions this stage imports: each of
-// a type with a state record, unique, for a day from the type's start day
-// with a snapshot record, WAITING, VOTING, APPROVED, STALE, FINALIZED or
-// CLOSED, with the round record of its current round once opened, and none
-// of the fields that only a later stage sets (validateDistribution). No
+// validateDistributions checks the distributions: each of a type with a
+// state record, unique, for a day from the type's start day with a
+// snapshot record, WAITING, VOTING, APPROVED, STALE, FINALIZED or CLOSED,
+// with the round record of its current round once opened, and each field
+// as its status allows (validateDistribution). No
 // limit is stored on a distribution (D-148), so none is checked here. It returns each type's
 // first and last date. validate then applies the start-up rules and checks each type's
 // dates as a whole (validateDateRuns).
@@ -449,7 +456,7 @@ func (gs GenesisState) validateDateRuns(typesByID map[string]DistributionType, s
 				continue
 			}
 			prev := days[d-1]
-			if approvedOrLater(dist.Status) && !approvedOrLater(prev.Status) {
+			if dist.Status.ApprovedOrLater() && !prev.Status.ApprovedOrLater() {
 				return fmt.Errorf("distribution type %q has %s approved but not the date before it", t.Id, DateFromDay(d))
 			}
 			if prev.Status == StatusStale {
@@ -466,22 +473,13 @@ func (gs GenesisState) validateDateRuns(typesByID map[string]DistributionType, s
 		if !withDefs || !run.Any || run.Newest < t.StartDay {
 			continue
 		}
-		last := run.Newest
-		if t.EndDay != 0 && t.EndDay < last {
-			last = t.EndDay
-		}
+		last := LastDayThrough(t, run.Newest)
 		if want := last - t.StartDay + 1; n != want {
 			return fmt.Errorf("distribution type %q has %d distributions; it needs one for each day from its start day %s to %s",
 				t.Id, n, DateFromDay(t.StartDay), DateFromDay(last))
 		}
 	}
 	return nil
-}
-
-// approvedOrLater reports whether a status is APPROVED, FINALIZED or CLOSED:
-// a date with an approved root.
-func approvedOrLater(s DistributionStatus) bool {
-	return s == StatusApproved || s == StatusFinalized || s == StatusClosed
 }
 
 // validateDistribution checks one distribution with its snapshot and the
@@ -559,7 +557,7 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 		if d.Status == StatusWaiting {
 			return fmt.Errorf("a WAITING distribution carries min_challenge_period_end_time")
 		}
-		if approvedOrLater(d.Status) && d.ChallengePeriodEndTime.Before(d.MinChallengePeriodEndTime) {
+		if d.Status.ApprovedOrLater() && d.ChallengePeriodEndTime.Before(d.MinChallengePeriodEndTime) {
 			return fmt.Errorf("challenge_period_end_time is before min_challenge_period_end_time, which approval applies")
 		}
 	}
@@ -605,7 +603,7 @@ func validateClaimFields(d Distribution) error {
 // approval: APPROVED or later, or STALE from APPROVED (its round record is
 // approved; an uphold keeps the approval until a reset).
 func carriesApproval(d Distribution, round DistributionRound) bool {
-	return approvedOrLater(d.Status) || (d.Status == StatusStale && roundApprovalSet(round))
+	return d.Status.ApprovedOrLater() || (d.Status == StatusStale && roundApprovalSet(round))
 }
 
 // roundApprovalSet reports whether a round record carries any approval field.
@@ -684,9 +682,9 @@ func (gs GenesisState) validateRoundRecords(rounds map[roundKey]DistributionRoun
 		if !roundApprovalSet(r) {
 			continue
 		}
-		if r.ApprovedHeight < 1 || r.ApprovedTime.Before(r.OpenedTime) || len(r.ApprovedRoot) != HashBytes || r.ApprovedTally == nil {
+		if r.ApprovedHeight < 1 || r.ApprovedTime.Before(r.OpenedTime) || len(r.ApprovedRoot) != merkle.WordSize || r.ApprovedTally == nil {
 			return fmt.Errorf("%s: an approved round was approved at a height of at least 1, no earlier than it opened, with a %d-byte root and its approved tally",
-				where, HashBytes)
+				where, merkle.WordSize)
 		}
 		if r.ResetTime.Before(r.ApprovedTime) {
 			return fmt.Errorf("%s: reset before it was approved", where)
@@ -783,8 +781,8 @@ func validateApproval(d Distribution, r DistributionRound) error {
 	if r.ApprovedTime.Before(r.OpenedTime) || r.ApprovedTime.Before(d.NextTallyTime) {
 		return fmt.Errorf("approved_time is before the round opened or before next_tally_time")
 	}
-	if len(r.ApprovedRoot) != HashBytes || len(d.SummaryRoot) != HashBytes || len(d.RewardsRoot) != HashBytes {
-		return fmt.Errorf("approved_root, summary_root and rewards_root must be %d bytes", HashBytes)
+	if len(r.ApprovedRoot) != merkle.WordSize || len(d.SummaryRoot) != merkle.WordSize || len(d.RewardsRoot) != merkle.WordSize {
+		return fmt.Errorf("approved_root, summary_root and rewards_root must be %d bytes", merkle.WordSize)
 	}
 	if !JoinsTo(d.SummaryRoot, d.RewardsRoot, r.ApprovedRoot) {
 		return ErrApprovedRootMismatch.Wrap("the join of summary_root and rewards_root is not the round's approved root")

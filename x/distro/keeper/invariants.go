@@ -23,7 +23,7 @@ func (k Keeper) CheckInvariants(ctx context.Context) error {
 	return errors.Join(
 		k.CheckVotingIndexes(ctx),
 		k.CheckRecordKeys(ctx),
-		k.CheckVotingRecords(ctx),
+		k.CheckExportedGenesis(ctx),
 		k.CheckChallenges(ctx),
 		k.CheckClaims(ctx),
 		k.CheckWalletHolds(ctx),
@@ -47,7 +47,7 @@ func (k Keeper) CheckWalletHolds(ctx context.Context) error {
 	return sortedJoin(errs)
 }
 
-// CheckClaims checks the claim state beyond what CheckVotingRecords'
+// CheckClaims checks the claim state beyond what CheckExportedGenesis'
 // genesis validation covers (validateClaims: chunks against their dates,
 // leaves_claimed against the bits, minted_total and finalized_total against
 // the distributions,
@@ -224,18 +224,19 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 	return sortedJoin(errs)
 }
 
-// CheckVotingRecords exports the state and validates it as genesis, with
-// the network's coded types, as InitGenesis would (ValidateWithTypes): the
-// state agrees with the types in code, every vote has its voted root,
-// every vote, voted root, counter, root tally and tally record is on a
-// distribution that is VOTING, APPROVED, FINALIZED or CLOSED, in its current
-// round, each summary names reward types usable on its date and its totals
-// add up, each date's amount_claimed is within its summary's reward_total
-// (nothing about the limits is stored to compare with, D-148), and every distribution approved or later (APPROVED, FINALIZED or CLOSED) has
-// its approving tally and a round record
-// whose root's tally meets every threshold in force at that tally against
-// that tally's eligible totals and the groups stored with it (D-6, D-22,
-// D-121, D-178).
+// CheckExportedGenesis exports the whole state and validates it as genesis,
+// with the network's coded types, as InitGenesis would (ValidateWithTypes).
+// Among much else: the state agrees with the types in code, every vote has
+// its voted root, every vote, voted root, counter, root tally and tally
+// record is on a distribution that is VOTING, APPROVED, FINALIZED or
+// CLOSED, in its current round, each voted summary's reward types are named
+// for its distribution type and its totals add up, each date's
+// amount_claimed is within its summary's reward_total (nothing about the
+// limits is stored to compare with, D-148), and every distribution approved
+// or later (APPROVED, FINALIZED or CLOSED) has its approving tally and a
+// round record whose root's tally meets every threshold in force at that
+// tally against that tally's eligible totals and the groups stored with it
+// (D-6, D-22, D-121, D-178).
 //
 // It also checks the operators' daily counts of voting-agent changes
 // (AgentChangeCounters) with genesis validation's own rule
@@ -243,7 +244,7 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 // least 1 and a time. A counter's record does not repeat its key, so the
 // export names each counter by its key, and a counter stored under anything
 // but a canonical operator address is reported as a bad operator address.
-func (k Keeper) CheckVotingRecords(ctx context.Context) error {
+func (k Keeper) CheckExportedGenesis(ctx context.Context) error {
 	gs, err := k.ExportGenesis(ctx)
 	if err != nil {
 		return err
@@ -261,44 +262,30 @@ func sortedJoin(errs []error) error {
 	return errors.Join(errs...)
 }
 
-// CheckChallenges checks the challenges against their index, their dates
-// and the module account:
+// CheckChallenges checks the challenges beyond what CheckExportedGenesis'
+// genesis validation covers (validateChallengeRecords: ids from 1 to
+// challenge_seq, each challenge's date exists, open_challenges equals each
+// date's OPEN and UNDER_REVIEW challenges, and each support names a
+// challenge). Export writes the records only, so what it adds is about the
+// keys and the module account:
 //
-//   - each challenge is stored under its own id, at most challenge_seq, and
+//   - each challenge is stored under its own id, and
 //     ChallengesByDistribution holds exactly one (type, day, id) entry per
 //     challenge;
-//   - each challenge's date exists, and its open_challenges equals its OPEN
-//     and UNDER_REVIEW challenges, for every date;
-//   - each support is stored under its challenge id and supporter, and names
-//     a challenge;
+//   - each support is stored under its challenge id and supporter;
 //   - the module account holds at least the bonds of the OPEN and
 //     UNDER_REVIEW challenges. It may hold more: anyone can send coins to
 //     it.
 func (k Keeper) CheckChallenges(ctx context.Context) error {
 	var errs []error
-	seq, err := k.ChallengeSeq.Peek(ctx)
-	if err != nil {
-		return err
-	}
 	index := map[string]bool{}
-	open := map[string]uint64{}
 	held := sdk.NewCoins()
 	if err := k.Challenges.Walk(ctx, nil, func(id uint64, c types.Challenge) (bool, error) {
 		if c.ChallengeId != id {
 			errs = append(errs, fmt.Errorf("challenge stored under %d has id %d", id, c.ChallengeId))
 		}
-		if id == 0 || id > seq {
-			errs = append(errs, fmt.Errorf("challenge %d: ids run from 1 to challenge_seq %d", id, seq))
-		}
-		dateKey := c.DistributionType + "/" + types.DateFromDay(c.Day)
-		index[fmt.Sprintf("%s/%d", dateKey, id)] = true
-		if has, err := k.Distributions.Has(ctx, collections.Join(c.DistributionType, c.Day)); err != nil {
-			return true, err
-		} else if !has {
-			errs = append(errs, fmt.Errorf("challenge %d: no distribution %s", id, dateKey))
-		}
+		index[fmt.Sprintf("%s/%s/%d", c.DistributionType, types.DateFromDay(c.Day), id)] = true
 		if types.IsUnresolved(c.Status) {
-			open[dateKey]++
 			held = held.Add(c.Bond)
 		}
 		return false, nil
@@ -313,24 +300,9 @@ func (k Keeper) CheckChallenges(ctx context.Context) error {
 		return err
 	}
 	errs = append(errs, idxErrs...)
-	if err := k.Distributions.Walk(ctx, nil, func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
-		dateKey := d.DistributionType + "/" + types.DateFromDay(d.Day)
-		if d.OpenChallenges != open[dateKey] {
-			errs = append(errs, fmt.Errorf("distribution %s has open_challenges %d, but %d of its challenges are OPEN or UNDER_REVIEW",
-				dateKey, d.OpenChallenges, open[dateKey]))
-		}
-		return false, nil
-	}); err != nil {
-		return err
-	}
 	if err := k.ChallengeSupports.Walk(ctx, nil, func(key collections.Pair[uint64, string], s types.ChallengeSupport) (bool, error) {
 		if s.ChallengeId != key.K1() || s.Supporter != key.K2() {
 			errs = append(errs, fmt.Errorf("support stored under %d/%s is %d/%s", key.K1(), key.K2(), s.ChallengeId, s.Supporter))
-		}
-		if has, err := k.Challenges.Has(ctx, key.K1()); err != nil {
-			return true, err
-		} else if !has {
-			errs = append(errs, fmt.Errorf("support %d/%s: no such challenge", key.K1(), key.K2()))
 		}
 		return false, nil
 	}); err != nil {

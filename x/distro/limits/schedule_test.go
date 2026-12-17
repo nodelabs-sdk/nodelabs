@@ -198,3 +198,42 @@ func TestVersionedSchedule(t *testing.T) {
 	_, err = limits.Versioned{1: nil}.ScheduledEmission(ctx, 20176)
 	require.Error(t, err)
 }
+
+// constSchedule is limit rules of another kind than Rules whose schedule is
+// a constant amount every day, through-totals included: it answers a
+// different schedule than tscRules on every probe day.
+type constSchedule struct{ limits.Rules }
+
+func (constSchedule) ScheduledEmission(context.Context, uint32) (math.Int, error) {
+	return math.NewInt(7), nil
+}
+
+func (constSchedule) ScheduledEmissionThrough(context.Context, uint32) (math.Int, error) {
+	return math.NewInt(7), nil
+}
+
+// Validate compares an entry of another kind with the Rules entry whichever
+// of the two is numbered lower, so a custom entry that answers for the
+// schedule cannot disagree with the Rules entry's allocations. An entry of
+// another kind that gives the Rules schedule passes in either order.
+func TestVersionedValidateComparesEveryOrder(t *testing.T) {
+	custom := constSchedule{tscRules()}
+	for _, v := range []limits.Versioned{
+		{1: custom, 2: tscRules()},
+		{1: tscRules(), 2: custom},
+	} {
+		require.ErrorContains(t, v.Validate(), "differs from the schedule the versioned rules give")
+	}
+
+	same := wrapped{tscRules()}
+	require.NoError(t, limits.Versioned{1: same, 2: tscRules()}.Validate())
+	require.NoError(t, limits.Versioned{1: tscRules(), 2: same}.Validate())
+
+	// With no Rules entry there is nothing to compare with: only each
+	// entry's own Validate applies, as before.
+	require.NoError(t, limits.Versioned{1: custom, 2: same}.Validate())
+}
+
+// wrapped is limit rules of another kind than Rules that give the Rules'
+// own answers.
+type wrapped struct{ limits.Rules }

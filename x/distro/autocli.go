@@ -142,7 +142,7 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "RejectChallenge", Skip: true}, // custom command: the slash fraction is a decimal
 				{RpcMethod: "CloseChallenge", Skip: true},  // custom command: the slash fraction is a decimal
 				{RpcMethod: "ExtendChallengePeriod", Use: "extend-challenge-period [distribution-type] [day] [min-remaining]",
-					Short:          "Leave at least min-remaining of a VOTING, APPROVED or STALE distribution's challenge period (needs challenge.extend for the distribution type)",
+					Short:          "Leave at least min-remaining of a VOTING or APPROVED distribution's challenge period (needs challenge.extend for the distribution type)",
 					Example:        `nodelabsd tx distro extend-challenge-period network 2026-11-14 48h --reason "More time to check" --from reviewer`,
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}, {ProtoField: "min_remaining"}}},
 				{RpcMethod: "PauseDistributions", Use: "pause-distributions [distribution-type]",
@@ -168,10 +168,11 @@ nodelabsd tx distro resume-distributions network --effective-day 2026-11-21 --fr
 					Example:        `nodelabsd tx distro reset-distribution network 2026-11-01 --reason "Fixed in v1.4.1, challenge 7" --from owner`,
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}}},
 				{RpcMethod: "HoldWallets", Use: "hold-wallets [wallet]...",
-					Short: "Put wallets on hold: their claims fail in every distribution until released (needs wallet.hold)",
+					Short: "Put wallets on hold: their rewards are ineligible in every distribution until released (needs wallet.hold)",
 					Long: "Put 1 to limits.max_wallets_per_hold_msg wallets on hold. While held, no claim pays a wallet, in any " +
-						"distribution of any type; no distribution's status changes. Every wallet is held or none: one already on hold, " +
-						"or named twice, fails the transaction.",
+						"distribution of any type: its rewards are ineligible (claim.wallet_hold), so a claim naming one fails unless " +
+						"it lists claim.wallet_hold in skip, which skips the reward unpaid. No distribution's status changes. " +
+						"Every wallet is held or none: one already on hold, or named twice, fails the transaction.",
 					Example:        `nodelabsd tx distro hold-wallets nodelabs1... nodelabs1... --reason "Reported stolen" --from owner`,
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "wallets", Varargs: true}}},
 				{RpcMethod: "ReleaseWallets", Use: "release-wallets [wallet]...",

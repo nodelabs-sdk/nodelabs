@@ -132,7 +132,7 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := k.runStartupChecks(ctx, true); err != nil {
 		return err
 	}
-	if err := k.addTypeStates(ctx); err != nil {
+	if _, err := k.addTypeStates(ctx); err != nil {
 		return err
 	}
 	// Stored now, so that no other module can store an ordinary account at
@@ -259,10 +259,12 @@ func (k Keeper) initClaimChunks(ctx context.Context, gs *types.GenesisState) err
 		if err := k.ClaimChunks.Set(ctx, collections.Join3(c.DistributionType, c.Day, c.Chunk), c); err != nil {
 			return err
 		}
-		if closed[dateKey{c.DistributionType, c.Day}] {
+		// Queued once, with the date's first chunk.
+		if key := (dateKey{c.DistributionType, c.Day}); closed[key] {
 			if err := k.ClosedDaysToPrune.Set(ctx, collections.Join(c.DistributionType, c.Day)); err != nil {
 				return err
 			}
+			delete(closed, key)
 		}
 	}
 	return nil

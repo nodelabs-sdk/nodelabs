@@ -29,9 +29,10 @@ import (
 type ClaimCheck interface {
 	// Reasons returns every reason CheckClaim can give, so a claim can name
 	// them in skip (D-180). NewKeeper reads it once and refuses, with
-	// ErrInvalidTypeConfig, a reason that breaks the naming rule
-	// (ValidateClaimReasons) or is listed twice. Each should start with the
-	// network's name, for example "example.claim.not_released" (D-183).
+	// ErrInvalidTypeConfig, a reason that breaks the naming rule, is longer
+	// than MaxSkipReasonBytes (ValidateClaimReasons) or is listed twice. Each
+	// should start with the network's name, for example
+	// "example.claim.not_released" (D-183).
 	Reasons() []string
 
 	// CheckClaim returns why the reward cannot be paid now, or none if it
@@ -81,7 +82,8 @@ var ModuleClaimReasons = []string{ReasonAlreadyPaid, ReasonWalletHold}
 // ValidateClaimReasons checks the reasons a network's claim check lists
 // (Technical reference 7.7): each named as an action is (ValidateActionName:
 // at least two dot-separated parts of lowercase letters, digits, '_' and
-// '-'), its first part not claim, which the module's own reasons use, and
+// '-'), at most MaxSkipReasonBytes long, so that a claim can name it in
+// skip, its first part not claim, which the module's own reasons use, and
 // none listed twice. Every failure wraps ErrInvalidTypeConfig and names the
 // reason; NewKeeper panics with it.
 func ValidateClaimReasons(reasons []string) error {
@@ -89,6 +91,10 @@ func ValidateClaimReasons(reasons []string) error {
 	for _, r := range reasons {
 		if err := ValidateActionName(r); err != nil {
 			return errorsmod.Wrapf(err, "claim check reason %q", r)
+		}
+		if len(r) > MaxSkipReasonBytes {
+			return ErrInvalidTypeConfig.Wrapf("claim check reason %q is %d bytes, more than %d: a claim could not name it in skip",
+				r, len(r), MaxSkipReasonBytes)
 		}
 		if r[:strings.IndexByte(r, '.')] == "claim" {
 			return ErrInvalidTypeConfig.Wrapf("claim check reason %q starts with \"claim\", the module's own category", r)
@@ -181,11 +187,6 @@ func (td TypeDefinitions) WithNetworkActions(actions []NetworkAction) (TypeDefin
 	}
 	td.networkActions = append([]NetworkAction(nil), actions...)
 	return td, nil
-}
-
-// NetworkActions returns a copy of the network's own actions.
-func (td TypeDefinitions) NetworkActions() []NetworkAction {
-	return append([]NetworkAction(nil), td.networkActions...)
 }
 
 // ActionSpecLists returns the vocabulary for td: the module's own actions

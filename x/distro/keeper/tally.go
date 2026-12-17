@@ -59,7 +59,6 @@ import (
 // block and dropped at its end.
 type blockWeights struct {
 	k      Keeper
-	params types.Params
 	groups types.VoterGroups
 	// groupsValid is whether the settings meet the voter-group rule and each
 	// group's range (D-121). While they do not, a tally approves nothing.
@@ -123,10 +122,10 @@ type voterDelegation struct {
 
 type validityKey struct{ agent, operator string }
 
-func newBlockWeights(k Keeper, p types.Params) *blockWeights {
+func newBlockWeights(k Keeper) *blockWeights {
 	g := k.config.Voting.Groups
 	return &blockWeights{
-		k: k, params: p, groups: g,
+		k: k, groups: g,
 		groupsValid: types.ValidateVoterGroupSettings(g) == nil,
 		voters:      map[string]*voterWeights{},
 		standing:    map[validityKey]agentStanding{},
@@ -685,7 +684,7 @@ func emitRecordMismatch(ctx sdk.Context, d types.Distribution, record, key, fiel
 // limit_root names it. Limits that could not be read are also reported
 // with EventLimitUnavailable (D-150). Either way the date is tallied again
 // after approval.tally_interval, like any tally that approves nothing.
-func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types.Distribution) (bool, error) {
+func (k Keeper) tallyDistribution(ctx context.Context, p types.Params, b *blockWeights, d *types.Distribution) (bool, error) {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
 	snap, err := k.Snapshots.Get(ctx, d.Day)
@@ -721,7 +720,7 @@ func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types
 	}
 
 	if !res.record.Approved {
-		d.NextTallyTime = now.Add(b.params.Approval.TallyInterval)
+		d.NextTallyTime = now.Add(p.Approval.TallyInterval)
 		if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
 			return false, err
 		}
@@ -747,7 +746,7 @@ func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types
 	if !res.record.Approved {
 		return false, nil
 	}
-	return true, k.approve(ctx, b, d, res, top, others)
+	return true, k.approve(ctx, p, b, d, res, top, others)
 }
 
 // approve approves a date (D-6): APPROVED, with the subtree roots and the
@@ -757,7 +756,7 @@ func (k Keeper) tallyDistribution(ctx context.Context, b *blockWeights, d *types
 // the approval and the approving tally (D-80); and EventDistributionApproved
 // (D-81), with the limits the root was checked against. The next date's
 // spacing term is the walk's.
-func (k Keeper) approve(ctx context.Context, b *blockWeights, d *types.Distribution, res tallyResult, top, others string) error {
+func (k Keeper) approve(ctx context.Context, p types.Params, b *blockWeights, d *types.Distribution, res tallyResult, top, others string) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
 	round, usable, err := k.currentRound(ctx, *d)
@@ -773,7 +772,7 @@ func (k Keeper) approve(ctx context.Context, b *blockWeights, d *types.Distribut
 	d.Status = types.StatusApproved
 	d.SummaryRoot, d.RewardsRoot = vr.SummaryRoot, vr.RewardsRoot
 	d.Summary = vr.Summary
-	d.ChallengePeriodEndTime = now.Add(b.params.Finalization.ChallengePeriod)
+	d.ChallengePeriodEndTime = now.Add(p.Finalization.ChallengePeriod)
 	if d.MinChallengePeriodEndTime.After(d.ChallengePeriodEndTime) {
 		d.ChallengePeriodEndTime = d.MinChallengePeriodEndTime.UTC()
 	}

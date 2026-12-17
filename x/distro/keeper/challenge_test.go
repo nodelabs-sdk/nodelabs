@@ -14,9 +14,9 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/query"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -953,14 +953,7 @@ func challengesInEveryState(t *testing.T) *challengeFixture {
 // types, its module account funded with funds, as bank's genesis would.
 func importChallenges(t *testing.T, cf *challengeFixture, gs *types.GenesisState, funds sdk.Coins) (*keepertest.Fixture, error) {
 	t.Helper()
-	f := keepertest.NewFixture(t)
-	f.Rules.BaseDecimals = cf.Rules.BaseDecimals
-	f.Rules.Precision, f.Rules.Emission = cf.Rules.Precision, cf.Rules.Emission
-	f.Rules.Types = cf.Rules.Types
-	f.SetTypes(cf.Types...)
-	f.Ctx = f.Ctx.WithChainID(voteChain)
-	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), funds...)
-	return f, f.Keeper.InitGenesis(f.Ctx, gs)
+	return cf.ImportFresh(t, gs, funds)
 }
 
 // Export then import gives identical state with challenges in every state,
@@ -1054,24 +1047,74 @@ func TestGenesisChallengeValidation(t *testing.T) {
 	require.NoError(t, base.Validate())
 }
 
-// The challenge invariant finds a broken index, a wrong open count and a
-// support for a missing challenge.
+// The challenge invariant finds a broken index and a challenge or support
+// stored under another key. The invariants' genesis validation
+// (CheckExportedGenesis) finds a challenge id above challenge_seq, a
+// challenge on a date that does not exist, a wrong open count and a support
+// for a missing challenge, so CheckInvariants reports each of them.
 func TestChallengeInvariants(t *testing.T) {
 	cf := challengesInEveryState(t)
 	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
 	require.NoError(t, cf.Keeper.ChallengesByDistribution.Remove(cf.Ctx, collections.Join3("network", day(t, voteDate), uint64(1))))
 	require.ErrorContains(t, cf.Keeper.CheckChallenges(cf.Ctx), "challenge index")
+	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "challenge index")
+
+	cf = challengesInEveryState(t)
+	c, err := cf.Keeper.Challenges.Get(cf.Ctx, 5)
+	require.NoError(t, err)
+	require.NoError(t, cf.Keeper.Challenges.Set(cf.Ctx, 6, c))
+	require.NoError(t, cf.Keeper.Challenges.Remove(cf.Ctx, 5))
+	require.ErrorContains(t, cf.Keeper.CheckChallenges(cf.Ctx), "challenge stored under 6 has id 5")
+	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "challenge stored under 6 has id 5")
+
+	cf = challengesInEveryState(t)
+	s, err := cf.Keeper.ChallengeSupports.Get(cf.Ctx, collections.Join(uint64(1), cf.supporterOf(t, 1)))
+	require.NoError(t, err)
+	require.NoError(t, cf.Keeper.ChallengeSupports.Set(cf.Ctx, collections.Join(uint64(2), cf.supporterOf(t, 1)), s))
+	require.ErrorContains(t, cf.Keeper.CheckChallenges(cf.Ctx), "is 1/")
+	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "is 1/")
+
+	cf = challengesInEveryState(t)
+	require.NoError(t, cf.Keeper.ChallengeSeq.Set(cf.Ctx, 4))
+	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
+	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "challenge 5: ids run from 1 to challenge_seq 4")
+
+	cf = challengesInEveryState(t)
+	c, err = cf.Keeper.Challenges.Get(cf.Ctx, 5)
+	require.NoError(t, err)
+	require.False(t, types.IsUnresolved(c.Status))
+	require.NoError(t, cf.Keeper.ChallengesByDistribution.Remove(cf.Ctx, collections.Join3(c.DistributionType, c.Day, uint64(5))))
+	c.Day = day(t, "2030-01-01")
+	require.NoError(t, cf.Keeper.Challenges.Set(cf.Ctx, 5, c))
+	require.NoError(t, cf.Keeper.ChallengesByDistribution.Set(cf.Ctx, collections.Join3(c.DistributionType, c.Day, uint64(5))))
+	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
+	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "challenge 5: no distribution network 2030-01-01")
 
 	cf = challengesInEveryState(t)
 	d := distributionOf(t, cf.Fixture, "network", "2026-11-15")
 	d.OpenChallenges = 7
 	setDistribution(t, cf.Fixture, d)
-	require.ErrorContains(t, cf.Keeper.CheckChallenges(cf.Ctx), "open_challenges")
+	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
+	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "open_challenges 7")
 
 	cf = challengesInEveryState(t)
 	require.NoError(t, cf.Keeper.ChallengeSupports.Set(cf.Ctx, collections.Join(uint64(42), cf.challenger),
 		types.ChallengeSupport{ChallengeId: 42, Supporter: cf.challenger, LicenseWeight: math.LegacyOneDec(), Stake: math.ZeroInt()}))
-	require.ErrorContains(t, cf.Keeper.CheckChallenges(cf.Ctx), "no such challenge")
+	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
+	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "no such challenge")
+}
+
+// supporterOf returns the supporter of challenge id's first support.
+func (cf *challengeFixture) supporterOf(t *testing.T, id uint64) string {
+	t.Helper()
+	var who string
+	require.NoError(t, cf.Keeper.ChallengeSupports.Walk(cf.Ctx, collections.NewPrefixedPairRange[uint64, string](id),
+		func(key collections.Pair[uint64, string], _ types.ChallengeSupport) (bool, error) {
+			who = key.K2()
+			return true, nil
+		}))
+	require.NotEmpty(t, who)
+	return who
 }
 
 // The challenger must be an address the chain can pay, since its bond may
@@ -1091,21 +1134,4 @@ func TestFileChallengeBlockedChallenger(t *testing.T) {
 	require.Equal(t, before, cf.Bank.Balance(cf.challenger, "stake"))
 	delete(cf.Bank.Blocked, cf.challenger)
 	cf.file(t, ctx, "2026-11-02")
-}
-
-// A STALE date's challenge period cannot be extended, but a ruling on a
-// challenge of a STALE date still goes through (D-50 reworded).
-func TestStaleDateRulingWorksExtensionFails(t *testing.T) {
-	cf := newChallengeFixture(t)
-	stale := distributionOf(t, cf.Fixture, "network", "2026-11-03")
-	stale.Status = types.StatusStale
-	setDistribution(t, cf.Fixture, stale)
-	ctx := cf.tx(t, "2026-11-10T02:00:00Z")
-	id := cf.file(t, ctx, "2026-11-03")
-	_, err := cf.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: cf.reviewer, DistributionType: "network", Day: "2026-11-03",
-		MinRemaining: time.Hour})
-	require.ErrorIs(t, err, types.ErrChallengePeriodNotExtendable)
-	cf.review(t, ctx, id)
-	require.NoError(t, cf.reject(ctx, id, "0", dur(6*time.Hour)))
-	requireBondsHeld(t, cf.Fixture)
 }

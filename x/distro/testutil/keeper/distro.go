@@ -23,9 +23,9 @@ import (
 	"github.com/cosmos/cosmos-sdk/runtime"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -112,16 +112,6 @@ func NewType(t types.DistributionType, rts ...types.AlgorithmRewardType) Type {
 	return Type{DistributionType: t, RewardTypes: rts}
 }
 
-// DistributionTypes returns the types' ids and dates, without their reward
-// types.
-func DistributionTypes(ts []Type) []types.DistributionType {
-	out := make([]types.DistributionType, len(ts))
-	for i, t := range ts {
-		out[i] = t.DistributionType
-	}
-	return out
-}
-
 // Algorithm returns algorithm number n, taking effect on effectiveDay and
 // listing each type with the reward types its Type lists.
 func Algorithm(n, effectiveDay uint32, ts ...Type) types.Algorithm {
@@ -187,17 +177,6 @@ func (f *Fixture) Definitions() types.Definitions {
 	}
 }
 
-// TypeDefinitions returns the checked definitions Definitions gives, or the
-// error the keeper would panic with.
-func (f *Fixture) TypeDefinitions() (types.TypeDefinitions, error) {
-	d := f.Definitions()
-	defs, err := types.NewTypeDefinitions(d.Algorithms, d.Config.Limits.AllowLongRewardTypeIds)
-	if err != nil {
-		return defs, err
-	}
-	return defs.WithNetworkActions(d.NetworkActions)
-}
-
 // SetTypes rebuilds the keeper with the given distribution types and the
 // fixture's config, rules and other keepers, over the same store, with
 // DefaultAlgorithms worked out from them unless Algorithms is set. The new
@@ -213,13 +192,6 @@ func (f *Fixture) SetTypes(ts ...Type) {
 // algorithm and no type.
 func (f *Fixture) SetAlgorithms(as ...types.Algorithm) {
 	f.Algorithms = append([]types.Algorithm{}, as...)
-	f.Keeper = f.build()
-}
-
-// UseDefaultAlgorithms rebuilds the keeper with DefaultAlgorithms, as
-// SetTypes does.
-func (f *Fixture) UseDefaultAlgorithms() {
-	f.Algorithms = nil
 	f.Keeper = f.build()
 }
 
@@ -265,6 +237,36 @@ func (f *Fixture) SetCommunityPool(present bool) {
 		f.Pool = &Pool{bank: f.Bank}
 	}
 	f.Keeper = f.build()
+}
+
+// ImportFresh builds a fresh node like f's and imports gs into it: a new
+// fixture on an empty store, with f's chain ID, a copy of f's Rules (its
+// limits.Rules, Uncovered and hooks, sharing their maps and functions), and
+// f's types, algorithms, config, claim check and network actions. Each edit
+// then changes the new fixture before its keeper is built. Its module
+// account is given funds, if any, as bank's genesis would, and gs is
+// imported with InitGenesis, whose error is returned with the fixture.
+// Everything else (the other keepers, the tree formats, the fee-exemption
+// gate) is NewFixture's.
+func (f *Fixture) ImportFresh(t testing.TB, gs *types.GenesisState, funds sdk.Coins, edits ...func(*Fixture)) (*Fixture, error) {
+	t.Helper()
+	g := NewFixture(t)
+	if f.Rules != nil {
+		*g.Rules = *f.Rules
+	}
+	g.Types = f.Types
+	g.Algorithms = f.Algorithms
+	g.Config = f.Config
+	g.ClaimCheck, g.NetworkActions = f.ClaimCheck, f.NetworkActions
+	for _, edit := range edits {
+		edit(g)
+	}
+	g.Keeper = g.build()
+	g.Ctx = g.Ctx.WithChainID(f.Ctx.ChainID())
+	if !funds.IsZero() {
+		g.Bank.Fund(ModuleAddress(types.ModuleName).String(), funds...)
+	}
+	return g, g.Keeper.InitGenesis(g.Ctx, gs)
 }
 
 // KVStore is the module's raw store under ctx, for tests that write or read

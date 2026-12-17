@@ -2,6 +2,7 @@ package types
 
 import (
 	"encoding/base32"
+	"encoding/binary"
 	"fmt"
 	"math/big"
 	"strings"
@@ -24,8 +25,9 @@ const (
 )
 
 // IsChallengeable reports whether a distribution in status s can be
-// challenged or have its challenge period extended: VOTING, APPROVED or
-// STALE, from when voting opens until finalization (D-45, D-47).
+// challenged: VOTING, APPROVED or STALE, from when voting opens until
+// finalization (D-45, D-47). A challenge period can be extended only on a
+// VOTING or APPROVED date (MsgExtendChallengePeriod).
 func IsChallengeable(s DistributionStatus) bool {
 	return s == StatusVoting || s == StatusApproved || s == StatusStale
 }
@@ -211,16 +213,13 @@ func checkCIDv1(cid string, b []byte) error {
 }
 
 // uvarint reads an unsigned varint of at most 9 bytes, as multiformats
-// limits it.
+// limits it, and returns the bytes after it.
 func uvarint(b []byte) (uint64, []byte, bool) {
-	var v uint64
-	for i := 0; i < len(b) && i < 9; i++ {
-		v |= uint64(b[i]&0x7f) << (7 * i)
-		if b[i]&0x80 == 0 {
-			return v, b[i+1:], true
-		}
+	v, n := binary.Uvarint(b)
+	if n <= 0 || n > 9 {
+		return 0, nil, false
 	}
-	return 0, nil, false
+	return v, b[n:], true
 }
 
 const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"

@@ -21,15 +21,13 @@ import (
 )
 
 // Keeper is the distro keeper. It holds the network's coded config and type
-// definitions, the params, access, trusted members, module totals, the
-// type states,
-// snapshots and distributions, voting agents and votes, root tallies,
-// tally records and round records, challenges with their index and
-// supports, the network's limit rules, and the x/network, x/license,
-// x/staking, bank, account and community pool keepers. Later stages add the
-// other lifecycle collections under the prefixes numbered in types/keys.go.
+// definitions, the params, access, trusted members, module totals, the type
+// states, snapshots and distributions, voting agents and votes, root
+// tallies, tally records and round records, challenges with their index and
+// supports, claim chunks and the prune queue, wallet holds, the network's
+// limit rules, and the x/network, x/license, x/staking, bank, account and
+// community pool keepers. Every store prefix is numbered in types/keys.go.
 type Keeper struct {
-	cdc    codec.BinaryCodec
 	logger log.Logger
 
 	Schema collections.Schema
@@ -99,13 +97,16 @@ type Keeper struct {
 
 	// ClaimChunks are the claim bits, 256 leaves a chunk (D-75), keyed
 	// (type, day, chunk). A chunk is written with the first claim of one of
-	// its leaves and pruned once its date is CLOSED.
+	// its leaves. Once its date is CLOSED the block step prunes it, but only
+	// while performance.prune_claim_chunks is on; off, the default, chunks
+	// are kept for good (D-188).
 	ClaimChunks collections.Map[collections.Triple[string, uint32, uint64], types.ClaimChunk]
 	// ClosedDaysToPrune is the prune queue: (type, day) of each CLOSED date
-	// that still has claim chunks. A claim that closes a date adds it; the
-	// block step removes it once the date's chunks are gone. Each type
-	// state's closed_days_to_prune counts its entries, so a type with none
-	// is never walked.
+	// that still has claim chunks. A claim that closes a date adds it,
+	// whether or not pruning is on; while performance.prune_claim_chunks is
+	// on, the block step removes it once the date's chunks are gone. Each
+	// type state's closed_days_to_prune counts its entries, so a type with
+	// none is never walked.
 	ClosedDaysToPrune collections.KeySet[collections.Pair[string, uint32]]
 	// WalletHolds are the wallets on hold (D-78), keyed by the wallet's
 	// address bytes, the form a claim has for its recipient. A hold writes
@@ -272,7 +273,6 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 	sb := collections.NewSchemaBuilder(storeService)
 
 	k := Keeper{
-		cdc:    cdc,
 		logger: logger.With(log.ModuleKey, "x/"+types.ModuleName),
 
 		Params:       collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
@@ -376,7 +376,7 @@ func (k Keeper) GetParams(ctx context.Context) (types.Params, error) {
 func (k Keeper) GetModuleTotals(ctx context.Context) (types.ModuleTotals, error) {
 	t, err := k.ModuleTotals.Get(ctx)
 	if errors.Is(err, collections.ErrNotFound) {
-		return types.DefaultGenesis().ModuleTotals, nil
+		return types.DefaultModuleTotals(), nil
 	}
 	return t, err
 }
@@ -389,7 +389,7 @@ func (k Keeper) HasAction(ctx context.Context, address, action, scope string) (b
 }
 
 // RequireAction returns ErrUnauthorized unless address holds the action.
-// Later stages call it from every permissioned handler.
+// Every permissioned handler calls it.
 func (k Keeper) RequireAction(ctx context.Context, address, action, scope string) error {
 	ok, err := k.HasAction(ctx, address, action, scope)
 	if err != nil {

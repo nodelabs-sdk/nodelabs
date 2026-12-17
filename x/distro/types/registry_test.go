@@ -85,6 +85,18 @@ func TestTypeDefinitions(t *testing.T) {
 	require.False(t, ok, "another type's reward type")
 	_, ok = defs.RewardTypeOf(4, "staking", "staking.validator")
 	require.False(t, ok, "an algorithm the code does not define lists none")
+	// HasRewardType answers as RewardTypeOf does.
+	for _, c := range []struct {
+		n       uint32
+		typ, id string
+	}{
+		{1, "staking", "staking.delegator"}, {2, "staking", "staking.delegator"}, {3, "network", "network.node"},
+		{1, "network", "staking.validator"}, {4, "staking", "staking.validator"}, {2, "network", "network.node"},
+		{1, "network", "network.other"},
+	} {
+		_, ok := defs.RewardTypeOf(c.n, c.typ, c.id)
+		require.Equal(t, ok, defs.HasRewardType(c.n, c.typ, c.id), "%d %s %s", c.n, c.typ, c.id)
+	}
 	_, _, ok = defs.RewardType(1, "network.other")
 	require.False(t, ok)
 
@@ -191,14 +203,6 @@ func TestAlgorithmFor(t *testing.T) {
 			}
 		}
 	}
-	next, ok := defs.NextEffectiveDay(1)
-	require.True(t, ok)
-	require.Equal(t, uint32(150), next)
-	_, ok = defs.NextEffectiveDay(3)
-	require.False(t, ok)
-	_, ok = defs.NextEffectiveDay(9)
-	require.False(t, ok)
-
 	// The algorithms may be given in any order.
 	as := codedAlgorithms()
 	as[0], as[2] = as[2], as[0]

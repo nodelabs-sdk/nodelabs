@@ -144,15 +144,13 @@ func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*type
 	if m := q.config.Supply.MaxSupply; !m.IsNil() && m.IsPositive() {
 		resp.MaxSupply = &m
 	}
-	y := lastEndedDay(ctx)
-	if y > int64(^uint32(0)) {
-		y = int64(^uint32(0))
-	}
+	// The schedule's total through yesterday, asked of the rules once for
+	// both amounts that use it.
+	y, throughY := scheduleWindow(ctx)
 	if y >= 0 {
 		resp.ThroughDay = types.DateFromDay(uint32(y))
 	}
-	start, hasStart := q.defs.EarliestStartDay()
-	if hasStart {
+	if start, ok := q.defs.EarliestStartDay(); ok {
 		resp.StartDay = types.DateFromDay(start)
 	}
 	unreadable := func(err error) bool {
@@ -162,16 +160,12 @@ func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*type
 		}
 		return false
 	}
-	scheduled := sdkmath.ZeroInt()
-	if hasStart && y >= int64(start) {
-		s, err := q.scheduleSince(ctx, start, uint32(y))
-		if err != nil {
-			if unreadable(err) {
-				return resp, nil
-			}
-			return nil, err
+	scheduled, err := q.scheduledFromStart(ctx, y, throughY)
+	if err != nil {
+		if unreadable(err) {
+			return resp, nil
 		}
-		scheduled = s
+		return nil, err
 	}
 	resp.ScheduledEmission = &scheduled
 	if !resp.SupplyCheck {
@@ -183,8 +177,8 @@ func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*type
 	}
 	resp.Supply = &supply
 	through := sdkmath.ZeroInt()
-	if y >= 0 {
-		s, err := q.readSchedule(ctx, uint32(y), true)
+	if throughY != nil {
+		s, err := q.scheduleThrough(ctx, throughY)
 		if err != nil {
 			if unreadable(err) {
 				resp.ScheduledEmission = nil

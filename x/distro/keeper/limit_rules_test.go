@@ -15,7 +15,7 @@ import (
 
 // The chain records no decimals and never asks the rules for any (D-170,
 // D-189): rules a software upgrade changes to other decimals are used as
-// they are, and their figures, here truncated to precision 8 of 19
+// they are, and their figures, here truncated to precision 8 of 17
 // decimals, are the chain's limits. Whether the rules are
 // written for the reward coin's decimals is the network's tests' to check
 // (limits.CheckNetwork). A restart logs nothing about them.
@@ -27,12 +27,12 @@ func TestLimitRulesDecimalsNotChecked(t *testing.T) {
 	before, err := queryServer(f).Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-20"})
 	require.NoError(t, err)
 
-	f.Rules.BaseDecimals = 19
+	f.Rules.BaseDecimals = 17
 	block(t, f, 12, at(t, "2026-11-16T00:00:01Z"))
 	require.Equal(t, 4, countDistributions(t, f))
 	after, err := queryServer(f).Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-20"})
 	require.NoError(t, err)
-	require.False(t, before.Allocation.Equal(after.Allocation), "the rules' own figures, truncated in 19 decimals")
+	require.False(t, before.Allocation.Equal(after.Allocation), "the rules' own figures, truncated in 17 decimals")
 
 	f.SetTypes(f.Types...)
 	f.Logs.Reset()

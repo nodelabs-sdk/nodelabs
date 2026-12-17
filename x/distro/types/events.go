@@ -206,7 +206,7 @@ const (
 	// block, and the finalize pass for a type whose last finalized date is
 	// missing or not finalized, which holds the type's next date back. The
 	// CheckRecordKeys invariant reports the records under a wrong key, and
-	// genesis validation (CheckVotingRecords) the missing ones.
+	// genesis validation (CheckExportedGenesis) the missing ones.
 	EventTypeRecordMismatch = "record_mismatch"
 	// EventTypeVotingAgentAuthorized is EventVotingAgentAuthorized: the
 	// operator and the agent.

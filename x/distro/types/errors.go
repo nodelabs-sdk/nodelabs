@@ -213,8 +213,10 @@ var (
 	// height out of order (D-135).
 	ErrInvalidSeededSnapshot = errors.Register(ModuleName, 1182, "invalid seeded snapshot")
 	// ErrRecordMismatch: a stored record's key fields do not match the key it
-	// is stored under, or a record does not join to its root. A state fault,
-	// reported by the CheckRecordKeys invariant.
+	// is stored under, or a record does not join to its root, or records
+	// disagree with each other. A state fault, which the CheckRecordKeys
+	// invariant reports and claims, rulings, resets, the tally and genesis
+	// import return.
 	ErrRecordMismatch = errors.Register(ModuleName, 1183, "record mismatch")
 	// ErrApprovedRootMismatch: a distribution's summary and rewards roots do
 	// not join to its round's approved root. Genesis validation refuses such

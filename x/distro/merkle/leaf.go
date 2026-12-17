@@ -9,9 +9,10 @@ import (
 
 // Leaf types (D-172). The first field of every leaf holds only its type, in
 // byte 31; bytes 0 to 30 are reserved and zero. The types and their place
-// are permanent: no later format version changes them. Commitment leaves
-// (type 3) are further summary leaves the module only counts, never builds
-// or reads; types 4 and above are reserved.
+// are permanent: no later format version changes them. Types 3 and above
+// are reserved for later versions; version 1 builds and reads none.
+// LeafTypeCommitment names type 3, which the design no longer gives to any
+// leaf: it is kept so that the number stays taken.
 const (
 	LeafTypeReward     uint8 = 1
 	LeafTypeSummary    uint8 = 2

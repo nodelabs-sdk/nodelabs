@@ -552,8 +552,10 @@ var tscSchedule = limits.Schedule{
 
 `BaseDecimals` is the decimals the rules' amounts are written in; the
 arithmetic needs it to truncate to a precision. It is at most
-`limits.MaxBaseDecimals` (36): `Validate` refuses more, and so does the
-arithmetic, before it raises 10 to that power. The chain does not record
+`limits.MaxBaseDecimals` (18, D-196): `Validate` refuses more, and so does
+the arithmetic, before it raises 10 to that power. A coin with more decimals
+needs an SDK release that raises it; nothing is stored, so raising it needs
+no migration. The chain does not record
 it or compare it with the reward coin: `limits.CheckNetwork` does, with the
 decimals the network states in its test.
 
@@ -1292,8 +1294,9 @@ type ClaimCheck interface {
 `Reasons` lists every reason the check may give, each of which a claim may
 name in `skip`. It is read once, when the keeper is built: each reason has
 at least two dot-separated parts of the characters an action name has, is
-listed once, and does not start with `claim.` (the module's own reasons);
-otherwise `NewKeeper` panics with `ErrInvalidTypeConfig`.
+at most 128 bytes (`types.MaxSkipReasonBytes`, the longest reason `skip`
+takes), is listed once, and does not start with `claim.` (the module's own
+reasons); otherwise `NewKeeper` panics with `ErrInvalidTypeConfig`.
 
 `ClaimReward` gives the distribution type, the day, the algorithm the
 approved summary names (`Algorithm`), the reward type, the recipient, the amount,
@@ -2395,8 +2398,10 @@ dates, and `minted_total` is at most `finalized_total`; each type's
 chunks, every reward paid and `amount_claimed` equal to `reward_total` (a
 closed date's chunks may have been pruned, if the network turns that on); the bonds of the
 `OPEN` and `UNDER_REVIEW` challenges add up to at most 2^256 − 1 in each
-denomination; every voted root's reward types are usable on its date under
-the code (the start-up rule above); `vote_limit_raises` is empty; and more.
+denomination; every voted root's reward types are named for its
+distribution type (each id starts with the type's id and a dot), and an
+`APPROVED` or `FINALIZED` date's summary names the algorithm the code gives
+its date; `vote_limit_raises` is empty; and more.
 Heights recorded in different blocks are not compared, only times: a chain
 restarted from an export starts again at a lower height, so a date finalized
 before the restart and closed after it has a `closed_height` below its
@@ -2539,8 +2544,8 @@ A vote may list its reward-type totals in any order; the chain sorts them
 before hashing.
 
 The leaf type is the whole first field: 1 is a reward leaf, 2 the
-distribution summary leaf, 3 a commitment leaf (reserved; the module reads
-none), and 4 and above are reserved. Only the distribution summary leaf
+distribution summary leaf, and 3 and above are reserved for later
+versions; version 1 builds and reads none. Only the distribution summary leaf
 carries the SDK Tree Format version; a reward leaf has no version field.
 
 ### Addresses
@@ -2773,7 +2778,13 @@ counters, in key order, then claim chunks.
   their approval or finalization, and a raised one lets them through.
 - **A failing limit rule halts only the dates it fails for**: their tally
   tries again every `approval.tally_interval` and their finalization is
-  checked again every block, at the cost of one rule call each time.
+  checked again every block. Once a date is flagged `finalization_blocked`,
+  a block in which its own checks still fail reads its round record and asks
+  the rules for its own limits (two rule calls) and stops there. A flagged
+  date whose own checks pass, held only by the day's checks across types,
+  also reads the other types' distributions on the day, asks for every
+  type's limits and the day's schedule (up to 2T+1 rule calls for T types)
+  and reads the module's totals.
 - **A change of a date's SDK Tree Format version** in an upgrade applies to
   dates not yet approved: votes already cast in the old version stop
   counting, and those dates are voted again in the new one. Approved dates
@@ -2784,10 +2795,15 @@ counters, in key order, then claim chunks.
 - **The license group's eligible total walks every holder's counts** in
   `x/license` at every tally, so a tally's cost grows with the number of
   holders and license types. An out-of-order walk (one holder's entries not
-  in one run) fails the tally with an error.
+  in one run) is an error, and so is any error the license, staking or
+  network keeper returns while a tally reads weights: the block step
+  returns it, `FinalizeBlock` fails, and the chain stops at that height,
+  again at every restart, until the cause is fixed. Unlike a failing limit
+  rule, it does not only hold the date.
 - **A network's claim check runs once per reward** that is not already paid,
   and its gas counts. A panic in it is not caught; an error fails the whole
-  claim. Its reasons are not bounded by the module.
+  claim. Each of its reasons is at most 128 bytes
+  (`types.MaxSkipReasonBytes`): `NewKeeper` refuses a longer one.
 - **A license type the weights name that `x/license` lacks** counts 0 and is
   only logged at start.
 - **A network's own state** under prefix 128 and up is not in the module's
@@ -2803,10 +2819,11 @@ counters, in key order, then claim chunks.
 
 ## Versioning
 
-The module's earlier releases were `x/distro/v0.4.3-alpha.1`,
-`x/distro/v0.4.3-alpha.2`, `x/distro/v0.4.3-alpha.3` and
-`x/distro/v0.4.3-alpha.4`; this code is released as
-`x/distro/v0.4.3-alpha.5`. All five are pre-releases. `v0.4.3-alpha.3` and
+The module's releases are `x/distro/v0.4.3-alpha.1`,
+`x/distro/v0.4.3-alpha.2`, `x/distro/v0.4.3-alpha.3`,
+`x/distro/v0.4.3-alpha.4` and `x/distro/v0.4.3-alpha.5`, the latest. All
+five are pre-releases. This code is later than `v0.4.3-alpha.5` and is not
+released. `v0.4.3-alpha.3` and
 `v0.4.3-alpha.4` are the same code; `v0.4.3-alpha.4` and
 `v0.4.3-alpha.5` are tagged on `main`. Its
 `ConsensusVersion` is 1 and it has no migrations. The version it reports is

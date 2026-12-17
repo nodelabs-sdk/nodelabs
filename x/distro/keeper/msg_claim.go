@@ -54,8 +54,10 @@ import (
 // reads for the message (module totals, the module account, the reward
 // coin's supply once when supply.check is on or supply.max_supply is set)
 // and the schedule's answers (at most three), so at most 5 × items + 3
-// reads and 2 × items + 3 writes, plus whatever the network's claim check
-// reads, once per item. A claim builds its leaves in the tree format version
+// reads and 2 × items + 3 writes, plus, for each date the message closes
+// with its whole total paid, its prune-queue entry and, once per type, the
+// type's state, and whatever the network's claim check reads, once per
+// item. A claim builds its leaves in the tree format version
 // stored with the approved summary (D-173), with the reward type definitions
 // of the algorithm it names, which the running code must define and give
 // for the date (D-194).
@@ -255,20 +257,19 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 	if len(paused) > 0 {
 		return nil, types.ErrDistributionPaused.Wrapf("the message names %d paused date(s): %s", len(paused), strings.Join(paused, "; "))
 	}
+	chainIDHash := types.ChainIDHash(sdk.UnwrapSDKContext(ctx).ChainID())
 	for _, g := range groups {
-		if err := k.claimDistribution(ctx, g); err != nil {
+		if err := k.claimDistribution(ctx, g, chainIDHash); err != nil {
 			return nil, err
 		}
 	}
 	// Every item's proof, those that end up skipped included, so a claim
-	// from a wrong tree always fails.
+	// from a wrong tree always fails. claimDistribution has refused every
+	// index at or above the reward count (ErrIndexOutOfRange), so the only
+	// failure left here is the proof's.
 	for _, g := range groups {
 		for _, e := range g.entries {
-			err := merkle.VerifyRewardProof(g.root, g.d.Summary.RewardCount, e.leaf.Leaf, e.leaf.Aunts)
-			switch {
-			case errors.Is(err, merkle.ErrIndexOutOfRange):
-				return nil, types.ErrIndexOutOfRange.Wrapf("item %d: %s", e.pos, err)
-			case err != nil:
+			if err := merkle.VerifyRewardProof(g.root, g.d.Summary.RewardCount, e.leaf.Leaf, e.leaf.Aunts); err != nil {
 				return nil, types.ErrInvalidProof.Wrapf("item %d: %s", e.pos, err)
 			}
 		}
@@ -644,17 +645,12 @@ func (k Keeper) checkMintLimits(ctx context.Context, totals types.ModuleTotals, 
 	if minted.Cmp(finalized) > 0 {
 		return types.ErrMintExceedsFinalized.Wrapf("minted_total would be %s, the finalized total is %s", minted, finalized)
 	}
-	y := lastEndedDay(ctx)
-	if y > int64(^uint32(0)) {
-		y = int64(^uint32(0))
-	}
-	scheduled := math.ZeroInt()
-	if start, ok := k.defs.EarliestStartDay(); ok && y >= int64(start) {
-		s, err := k.scheduleSince(ctx, start, uint32(y))
-		if err != nil {
-			return err
-		}
-		scheduled = s
+	// The schedule's total through Y, asked of the rules once for both
+	// checks that use it.
+	y, throughY := scheduleWindow(ctx)
+	scheduled, err := k.scheduledFromStart(ctx, y, throughY)
+	if err != nil {
+		return err
 	}
 	if minted.Cmp(scheduled.BigInt()) > 0 {
 		return types.ErrMintExceedsSchedule.Wrapf("minted_total would be %s, the schedule's emission through %s is %s",
@@ -672,8 +668,8 @@ func (k Keeper) checkMintLimits(ctx context.Context, totals types.ModuleTotals, 
 	}
 	if sc.Check {
 		through := math.ZeroInt()
-		if y >= 0 {
-			s, err := k.readSchedule(ctx, uint32(y), true)
+		if throughY != nil {
+			s, err := k.scheduleThrough(ctx, throughY)
 			if err != nil {
 				return err
 			}
@@ -740,8 +736,9 @@ func (k Keeper) claimDistributionStatus(ctx context.Context, g *claimDistGroup, 
 // status matches what has been paid (D-187); its current round record; its
 // denomination, approved root and tree format; and builds each entry's leaf
 // under the algorithm the approved summary names, once the running code is
-// found to define it and give it for the date (D-194).
-func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup) error {
+// found to define it and give it for the date (D-194). chainIDHash is
+// types.ChainIDHash of the chain ID, worked out once for the message.
+func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, chainIDHash merkle.Word) error {
 	day := g.key.K2()
 	where := claimWhere(g.key)
 	d := g.d
@@ -771,9 +768,7 @@ func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup) error 
 	if d.Summary.RewardDenom != k.config.RewardDenom {
 		return types.ErrRewardDenomMismatch.Wrapf("%s pays in %q, the chain's reward denomination is %q", where, d.Summary.RewardDenom, k.config.RewardDenom)
 	}
-	summaryRoot, err1 := merkle.WordFromBytes(d.SummaryRoot)
-	rewardsRoot, err2 := merkle.WordFromBytes(d.RewardsRoot)
-	if err1 != nil || err2 != nil || !bytes.Equal(merkle.Join(summaryRoot, rewardsRoot).Bytes(), round.ApprovedRoot) {
+	if !types.JoinsTo(d.SummaryRoot, d.RewardsRoot, round.ApprovedRoot) {
 		return types.ErrApprovedRootMismatch.Wrapf("%s: its summary and rewards roots do not join to round %d's approved root", where, d.Round)
 	}
 	if v := d.Summary.TreeFormatVersion; !merkle.IsSupportedFormat(v) {
@@ -792,13 +787,14 @@ func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup) error 
 			return types.ErrIndexOutOfRange.Wrapf("item %d: index %d, %s has %d reward leaves", e.pos, e.item.Index, where, r)
 		}
 	}
-	chainID := sdk.UnwrapSDKContext(ctx).ChainID()
+	typeID := merkle.TypeIDWord(g.key.K1())
 	for _, e := range g.entries {
-		if err := e.leaf.Build(e.pos, e.item, k.defs, algorithm, chainID); err != nil {
+		if err := e.leaf.Build(e.pos, e.item, k.defs, algorithm, chainIDHash, typeID); err != nil {
 			return err
 		}
 	}
-	g.root = rewardsRoot
+	// 32 bytes: JoinsTo checked it.
+	copy(g.root[:], d.RewardsRoot)
 	return nil
 }
 

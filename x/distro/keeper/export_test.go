@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"time"
 
 	sdkmath "cosmossdk.io/math"
 
@@ -12,11 +13,7 @@ import (
 // them, every bonded validator read first: license weight, validator power
 // and stake. A test compares a support's recorded weights with them.
 func TallyWeightsForTest(ctx context.Context, k Keeper, voter string) (sdkmath.LegacyDec, int64, sdkmath.Int, error) {
-	p, err := k.GetParams(ctx)
-	if err != nil {
-		return sdkmath.LegacyDec{}, 0, sdkmath.Int{}, err
-	}
-	b := newBlockWeights(k, p)
+	b := newBlockWeights(k)
 	if _, err := b.eligibleTotals(ctx); err != nil {
 		return sdkmath.LegacyDec{}, 0, sdkmath.Int{}, err
 	}
@@ -42,6 +39,14 @@ func PruneVotesForTest(ctx context.Context, k Keeper, states []types.Distributio
 // them.
 func RunStartupChecksForTest(ctx context.Context, k Keeper, atGenesis bool) error {
 	return k.runStartupChecks(ctx, atGenesis)
+}
+
+// ApplyMinRemainingForTest runs a ruling's or a close's challenge-period
+// hold on d, as a test of the event it emits needs.
+func ApplyMinRemainingForTest(ctx context.Context, k Keeper, d *types.Distribution, minRemaining time.Duration,
+	cause, challengeID, signer string,
+) error {
+	return k.applyMinRemaining(ctx, d, minRemaining, cause, challengeID, signer)
 }
 
 // MarkStartupCheckedForTest marks the start-up checks as run in this

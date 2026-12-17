@@ -1,7 +1,6 @@
 package types
 
 import (
-	"bytes"
 	"fmt"
 	"strings"
 
@@ -9,8 +8,8 @@ import (
 )
 
 // validateVoting checks the voting agents, the daily counts of
-// voting-agent changes, votes, voted roots and vote counters: exactly what stages 3 to 5
-// can produce. Votes, voted roots and counters belong to a round from 1 to
+// voting-agent changes, votes, voted roots and vote counters: exactly what
+// the handlers and the block step can produce. Votes, voted roots and counters belong to a round from 1 to
 // their distribution's current one: votes are kept per round (D-168), a
 // reset keeps the ended round's records until the date is finalized
 // (D-169), and a distribution not yet reopened, WAITING, keeps its ended
@@ -78,15 +77,14 @@ func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound, sta
 			return fmt.Errorf("vote of %s on %s %s round %d listed twice", v.Operator, v.DistributionType, DateFromDay(v.Day), v.Round)
 		}
 		votes[k] = struct{}{}
-		d, err := voting("vote", v.DistributionType, v.Day, v.Round)
-		if err != nil {
+		if _, err := voting("vote", v.DistributionType, v.Day, v.Round); err != nil {
 			return err
 		}
 		if v.Day <= states[v.DistributionType].VotesPrunedDay {
 			return fmt.Errorf("vote of %s on %s %s: its type's votes are pruned to %s", v.Operator, v.DistributionType, DateFromDay(v.Day),
 				DateFromDay(states[v.DistributionType].VotesPrunedDay))
 		}
-		if err := gs.validateVote(v, d, rounds[roundKey{v.DistributionType, v.Day, v.Round}]); err != nil {
+		if err := gs.validateVote(v, rounds[roundKey{v.DistributionType, v.Day, v.Round}]); err != nil {
 			return fmt.Errorf("vote of %s on %s %s: %w", v.Operator, v.DistributionType, DateFromDay(v.Day), err)
 		}
 		if _, ok := summaries[summaryKey{v.DistributionType, v.Day, v.Round, string(v.Root)}]; !ok {
@@ -185,7 +183,7 @@ func (gs GenesisState) validateAgentChangeCounters() error {
 // 32-byte root, and an implementation that is empty (the vote sent none) or
 // valid. Its agent need not be a voting agent now: a revoke deletes the
 // voting agent and keeps the vote, which then does not count (P-20).
-func (gs GenesisState) validateVote(v Vote, _ Distribution, round DistributionRound) error {
+func (gs GenesisState) validateVote(v Vote, round DistributionRound) error {
 	if err := ValidateAddress("vote operator", v.Operator); err != nil {
 		return err
 	}
@@ -203,8 +201,8 @@ func (gs GenesisState) validateVote(v Vote, _ Distribution, round DistributionRo
 	if round.ResetHeight != 0 && v.Time.After(round.ResetTime) {
 		return fmt.Errorf("recorded after its round was reset")
 	}
-	if len(v.Root) != HashBytes {
-		return fmt.Errorf("root is %d bytes, not %d", len(v.Root), HashBytes)
+	if len(v.Root) != merkle.WordSize {
+		return fmt.Errorf("root is %d bytes, not %d", len(v.Root), merkle.WordSize)
 	}
 	if err := ValidateStoredImplementation(v.Implementation); err != nil {
 		return err
@@ -224,13 +222,10 @@ func (gs GenesisState) validateVote(v Vote, _ Distribution, round DistributionRo
 // network's limit rules (D-148). The summary root cannot be rebuilt without
 // the vote's proof.
 func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution) error {
-	if len(r.Root) != HashBytes || len(r.SummaryRoot) != HashBytes || len(r.RewardsRoot) != HashBytes {
-		return fmt.Errorf("root, summary_root and rewards_root must be %d bytes", HashBytes)
+	if len(r.Root) != merkle.WordSize || len(r.SummaryRoot) != merkle.WordSize || len(r.RewardsRoot) != merkle.WordSize {
+		return fmt.Errorf("root, summary_root and rewards_root must be %d bytes", merkle.WordSize)
 	}
-	var sr, rr merkle.Word
-	copy(sr[:], r.SummaryRoot)
-	copy(rr[:], r.RewardsRoot)
-	if j := merkle.Join(sr, rr); !bytes.Equal(j[:], r.Root) {
+	if !JoinsTo(r.SummaryRoot, r.RewardsRoot, r.Root) {
 		return ErrRootMismatch.Wrap("the join of summary_root and rewards_root is not the root")
 	}
 	s := r.Summary

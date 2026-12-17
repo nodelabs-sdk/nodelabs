@@ -18,9 +18,9 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -630,7 +630,7 @@ func TestAlgorithmsQueryAndLimits(t *testing.T) {
 
 // Base decimals above limits.MaxBaseDecimals give a limit failure on a
 // limits read, not a hang: the rules refuse them before raising 10 to their
-// power. 37 comes first, so that with the bound removed the test fails at
+// power. 19 comes first, so that with the bound removed the test fails at
 // once on the error text rather than computing 10^4,000,000,000; the
 // timeout is a second guard.
 func TestLimitRulesBaseDecimalsBound(t *testing.T) {
@@ -639,7 +639,7 @@ func TestLimitRulesBaseDecimalsBound(t *testing.T) {
 	q := queryServer(f)
 	_, err := q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-14"})
 	require.NoError(t, err)
-	for _, d := range []uint32{limits.MaxBaseDecimals + 1, 4_000_000_000} {
+	for _, d := range []uint32{19, 4_000_000_000} {
 		f.Rules.BaseDecimals = d
 		done := make(chan error, 1)
 		go func() {
@@ -649,7 +649,7 @@ func TestLimitRulesBaseDecimalsBound(t *testing.T) {
 		select {
 		case err := <-done:
 			require.ErrorIs(t, err, types.ErrLimitUnavailable, "base decimals %d", d)
-			require.ErrorContains(t, err, fmt.Sprintf("base_decimals %d is more than 36", d))
+			require.ErrorContains(t, err, fmt.Sprintf("base_decimals %d is more than 18", d))
 		case <-time.After(30 * time.Second):
 			t.Fatalf("the limits read with base decimals %d did not return", d)
 		}
@@ -695,19 +695,14 @@ func TestStartupLimitCoverage(t *testing.T) {
 	gs, err := lc.Keeper.ExportGenesis(lc.Ctx)
 	require.NoError(t, err)
 	require.Greater(t, len(gs.Distributions), 10)
-	f := keepertest.NewFixture(t)
-	f.Rules.BaseDecimals = lc.Rules.BaseDecimals
-	f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
-	f.Rules.Types = lc.Rules.Types
 	var asked []string
-	f.Rules.Before = func(_ context.Context, id string, d uint32, _ uint32) error {
-		asked = append(asked, id+"/"+types.DateFromDay(d))
-		return nil
-	}
-	f.SetTypes(lc.Types...)
-	f.Ctx = f.Ctx.WithChainID(voteChain)
-	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
-	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
+	_, err = lc.ImportFresh(t, gs, lc.Bank.ModuleBalance(), func(f *keepertest.Fixture) {
+		f.Rules.Before = func(_ context.Context, id string, d uint32, _ uint32) error {
+			asked = append(asked, id+"/"+types.DateFromDay(d))
+			return nil
+		}
+	})
+	require.NoError(t, err)
 	// Each type's allocation and reward-type limits, on its first date not
 	// yet finalized only: network finalized 2026-11-14, staking nothing.
 	require.Equal(t, []string{"network/2026-11-15", "network/2026-11-15", "staking/2026-11-14", "staking/2026-11-14"}, asked)
@@ -1015,15 +1010,7 @@ func TestLimitRulesRefusedAtGenesis(t *testing.T) {
 			gs, err := lc.Keeper.ExportGenesis(lc.Ctx)
 			require.NoError(t, err)
 			c.set(lc)
-			f := keepertest.NewFixture(t)
-			f.Rules.BaseDecimals = lc.Rules.BaseDecimals
-			f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
-			f.Rules.Types = lc.Rules.Types
-			f.Rules.Before, f.Rules.Override = lc.Rules.Before, lc.Rules.Override
-			f.SetTypes(lc.Types...)
-			f.Ctx = f.Ctx.WithChainID(voteChain)
-			f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
-			err = f.Keeper.InitGenesis(f.Ctx, gs)
+			f, err := lc.ImportFresh(t, gs, lc.Bank.ModuleBalance())
 			require.ErrorIs(t, err, c.genesisErr)
 			require.ErrorContains(t, err, c.want)
 			require.Empty(t, ruleLogs(t, f), "refused, not logged")

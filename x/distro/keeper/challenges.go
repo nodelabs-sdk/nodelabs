@@ -140,43 +140,52 @@ func (k Keeper) settleBond(ctx context.Context, c types.Challenge, slashed, retu
 // or later). A time left already at least
 // minRemaining changes nothing, so repeated rulings do not add up. It writes
 // the date and emits EventChallengePeriodExtended only when something
-// moved, and reports whether it did.
+// moved.
 func (k Keeper) applyMinRemaining(ctx context.Context, d *types.Distribution, minRemaining time.Duration,
 	cause, challengeID, signer string,
-) (bool, error) {
+) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	least := sdkCtx.BlockTime().UTC().Add(minRemaining)
 	endAttr := ""
 	switch {
 	case d.Status == types.StatusApproved:
 		if !d.ChallengePeriodEndTime.Before(least) {
-			return false, nil
+			return nil
 		}
 		d.ChallengePeriodEndTime = least
 		endAttr = formatTime(least)
 	case types.IsChallengeable(d.Status):
 		if !d.MinChallengePeriodEndTime.Before(least) {
-			return false, nil
+			return nil
 		}
 		d.MinChallengePeriodEndTime = least
 	default:
-		return false, nil
+		return nil
 	}
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
-		return false, err
+		return err
 	}
+	sdkCtx.EventManager().EmitEvent(challengePeriodExtendedEvent(*d, cause, challengeID, signer, minRemaining, endAttr))
+	return nil
+}
+
+// challengePeriodExtendedEvent is EventChallengePeriodExtended for d after
+// its times moved: the cause, the challenge (empty for none), the signer,
+// the hold applied, challenge_period_end as given (empty when it did not
+// move) and d's min_challenge_period_end_time (empty when unset). A ruling,
+// a close and a resume all emit it through this one builder.
+func challengePeriodExtendedEvent(d types.Distribution, cause, challengeID, signer string, minRemaining time.Duration, endAttr string) sdk.Event {
 	minAttr := ""
 	if !d.MinChallengePeriodEndTime.IsZero() {
 		minAttr = formatTime(d.MinChallengePeriodEndTime)
 	}
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengePeriodExtended, append(distributionAttrs(*d),
+	return sdk.NewEvent(types.EventTypeChallengePeriodExtended, append(distributionAttrs(d),
 		sdk.NewAttribute(types.AttributeKeyCause, cause),
 		sdk.NewAttribute(types.AttributeKeyChallengeID, challengeID),
 		sdk.NewAttribute(types.AttributeKeySigner, signer),
 		sdk.NewAttribute(types.AttributeKeyMinRemaining, minRemaining.String()),
 		sdk.NewAttribute(types.AttributeKeyChallengePeriodEnd, endAttr),
-		sdk.NewAttribute(types.AttributeKeyMinChallengePeriodEnd, minAttr))...))
-	return true, nil
+		sdk.NewAttribute(types.AttributeKeyMinChallengePeriodEnd, minAttr))...)
 }
 
 // supporterWeights reads a supporter's weight in each enabled voter group,
@@ -186,9 +195,9 @@ func (k Keeper) applyMinRemaining(ctx context.Context, d *types.Distribution, mi
 // A disabled group's weight is not read and is zero. For the stakeholder
 // group it reads only the validators of the supporter's own delegations
 // (lookupValidators), not every bonded validator as a tally does.
-func (k Keeper) supporterWeights(ctx context.Context, p types.Params, supporter string) (types.ChallengeSupport, error) {
+func (k Keeper) supporterWeights(ctx context.Context, supporter string) (types.ChallengeSupport, error) {
 	s := types.ChallengeSupport{Supporter: supporter, Stake: sdkmath.ZeroInt(), LicenseWeight: sdkmath.LegacyZeroDec()}
-	b := newBlockWeights(k, p)
+	b := newBlockWeights(k)
 	if sk := k.stakingKeeper; sk != nil && b.groups.Stakeholder.Enabled {
 		b.validatorCodec = sk.ValidatorAddressCodec()
 		b.validators = map[string]*bondedValidator{}

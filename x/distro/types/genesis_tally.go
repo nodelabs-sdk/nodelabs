@@ -10,8 +10,7 @@ import (
 )
 
 // validateTallies checks the root tallies, tally records and round records
-// against the distributions, votes and voted roots, as the tally writes them
-// (stage 4):
+// against the distributions, votes and voted roots, as the tally writes them:
 //
 //   - a tally record and its root tallies belong to a round from 1 to its
 //     distribution's current one (a reset keeps the ended round's, Q-46),
@@ -145,7 +144,7 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 		// states the height it was approved at. Neither is paid: a STALE
 		// date pays nothing, and once reset it reopens in a new round,
 		// whose approval is compared again.
-		if r.Round == d.Round && approvedOrLater(d.Status) && s.Summary.SnapshotHeight != snapshotHeights[d.Day] {
+		if r.Round == d.Round && d.Status.ApprovedOrLater() && s.Summary.SnapshotHeight != snapshotHeights[d.Day] {
 			return fmt.Errorf("%s states snapshot height %d, not the recorded %d", where, s.Summary.SnapshotHeight, snapshotHeights[d.Day])
 		}
 		t, ok := tallies[tallyKey{k, string(r.ApprovedRoot)}]

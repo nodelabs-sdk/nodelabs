@@ -11,8 +11,8 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -20,14 +20,8 @@ import (
 // account holds lc's module balance, as roundTrip does.
 func importGenesis(t *testing.T, lc *liveChain, gs *types.GenesisState) *keepertest.Fixture {
 	t.Helper()
-	f := keepertest.NewFixture(t)
-	f.Rules.BaseDecimals = lc.Rules.BaseDecimals
-	f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
-	f.Rules.Types = lc.Rules.Types
-	f.SetTypes(lc.Types...)
-	f.Ctx = f.Ctx.WithChainID(voteChain)
-	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
-	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
+	f, err := lc.ImportFresh(t, gs, lc.Bank.ModuleBalance())
+	require.NoError(t, err)
 	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
 	return f
 }
@@ -217,15 +211,8 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 	})
 
 	t.Run("10 genesis with too little in the module account", func(t *testing.T) {
-		f := keepertest.NewFixture(t)
-		f.Rules.BaseDecimals = p.Rules.BaseDecimals
-		f.Rules.Precision, f.Rules.Emission = p.Rules.Precision, p.Rules.Emission
-		f.Rules.Types = p.Rules.Types
-		f.SetTypes(p.Types...)
-		f.Ctx = f.Ctx.WithChainID(voteChain)
-		bal := p.Bank.ModuleBalance()
-		f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), bal.Sub(stake(1))...)
-		require.ErrorContains(t, f.Keeper.InitGenesis(f.Ctx, gs), "bond")
+		_, err := p.ImportFresh(t, gs, p.Bank.ModuleBalance().Sub(stake(1)))
+		require.ErrorContains(t, err, "bond")
 	})
 }
 

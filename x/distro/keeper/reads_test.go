@@ -113,8 +113,9 @@ func idleChain(t *testing.T, finalized, n int, shape func(f *keepertest.Fixture,
 // dates cost no read: the walk starts after them, and the type-state step compares start
 // days without seeking a type's first distribution. Dates after a stale one
 // cost no read. VOTING dates before the first stale one are read, because
-// the open walk must look past them for WAITING dates (walkTypes). The
-// counts are logged; run with -v.
+// the open walk must look past them for WAITING dates (walkTypes). Each
+// type's state record is read once, and the parameters only when a date is
+// due to finalize, tally or open. The counts are logged; run with -v.
 func TestIdleBlockReads(t *testing.T) {
 	stale := func(f *keepertest.Fixture, first uint32) {
 		for _, typ := range []string{"network", "staking"} {
@@ -153,13 +154,17 @@ func TestIdleBlockReads(t *testing.T) {
 			counts[c.name] = r
 		}
 		require.Equal(t, counts["voting"], counts["30 finalized, then voting"], "finalized dates cost no read")
-		// Each type's state, the parameters, and per type the stale date and
-		// nothing after it.
-		require.Equal(t, 2+1+2, counts["30 finalized, first unfinalized stale"].Gets)
+		// Per type the stale date and nothing after it. Each type's state is
+		// read once, by the walk of the records (the 2 by iteration), not
+		// also by a get; the parameters are not read, since no date is due
+		// to finalize, tally or open.
+		require.Equal(t, 2, counts["30 finalized, first unfinalized stale"].Gets)
+		require.Equal(t, 2, counts["30 finalized, first unfinalized stale"].Entries)
 		require.Equal(t, counts["30 finalized, first unfinalized stale"], counts["first date stale"])
-		// Each voting date of each type, the miss after the newest, the
-		// parameters and each type's state.
-		require.Equal(t, 2*n+2+1+2, counts["voting"].Gets)
+		// Each voting date of each type and the miss after the newest; each
+		// type's state by iteration only, and no parameters.
+		require.Equal(t, 2*n+2, counts["voting"].Gets)
+		require.Equal(t, 2, counts["voting"].Entries)
 		staleReads = append(staleReads, counts["30 finalized, first unfinalized stale"].Total())
 	}
 	require.Equal(t, staleReads[0], staleReads[2], "dates after a stale one cost no read")

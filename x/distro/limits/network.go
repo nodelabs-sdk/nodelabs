@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 
 	"cosmossdk.io/math"
@@ -86,12 +88,7 @@ func CheckNetwork(network types.Definitions, written []types.Algorithm, rules Ru
 		defined[t.Id] = true
 		errs = append(errs, checkTypeRules(t, network.Algorithms, rules.Types[t.Id])...)
 	}
-	ruleTypes := make([]string, 0, len(rules.Types))
-	for id := range rules.Types {
-		ruleTypes = append(ruleTypes, id)
-	}
-	sort.Strings(ruleTypes)
-	for _, id := range ruleTypes {
+	for _, id := range slices.Sorted(maps.Keys(rules.Types)) {
 		if !defined[id] {
 			errs = append(errs, fmt.Errorf("limit rules name distribution type %q, which no algorithm in code lists", id))
 		}
@@ -255,11 +252,7 @@ func checkNetworkGenesis(defs types.TypeDefinitions, rules Rules, gs *types.Gene
 // (D-165), made on each of days: the allocations of the types with a date
 // that day together are within the day's scheduled emission.
 func checkScheduleOn(defs types.TypeDefinitions, rules Rules, days map[uint32]bool) []error {
-	list := make([]uint32, 0, len(days))
-	for d := range days {
-		list = append(list, d)
-	}
-	sort.Slice(list, func(i, j int) bool { return list[i] < list[j] })
+	list := slices.Sorted(maps.Keys(days))
 	ctx := context.Background()
 	var errs []error
 	for _, d := range list {

@@ -318,14 +318,7 @@ func (q Querier) Distribution(ctx context.Context, req *types.QueryDistributionR
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	day, err := types.DayFromDate(req.Day)
-	if err != nil {
-		return nil, err
-	}
-	d, err := q.Keeper.Distributions.Get(ctx, collections.Join(req.DistributionType, day))
-	if errors.Is(err, collections.ErrNotFound) {
-		return nil, types.ErrDistributionNotFound.Wrapf("%s %s", req.DistributionType, req.Day)
-	}
+	d, _, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
 	if err != nil {
 		return nil, err
 	}

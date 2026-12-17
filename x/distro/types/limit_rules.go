@@ -112,8 +112,8 @@ const (
 const (
 	// MaxAttributeFields bounds a reward type's attribute fields.
 	MaxAttributeFields = 16
-	// MaxNameBytes bounds an attribute field name, a claim rule's
-	// license_type and a reward-type limit's id.
+	// MaxNameBytes bounds an attribute field name and a reward-type
+	// limit's id.
 	MaxNameBytes = 64
 )
 

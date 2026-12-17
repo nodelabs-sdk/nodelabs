@@ -183,17 +183,7 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 	// (Technical reference 10), with cause resume and the hold applied as
 	// min_remaining.
 	for _, d := range extended {
-		minAttr := ""
-		if !d.MinChallengePeriodEndTime.IsZero() {
-			minAttr = formatTime(d.MinChallengePeriodEndTime)
-		}
-		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengePeriodExtended, append(distributionAttrs(d),
-			sdk.NewAttribute(types.AttributeKeyCause, types.CauseResume),
-			sdk.NewAttribute(types.AttributeKeyChallengeID, ""),
-			sdk.NewAttribute(types.AttributeKeySigner, msg.Signer),
-			sdk.NewAttribute(types.AttributeKeyMinRemaining, hold.String()),
-			sdk.NewAttribute(types.AttributeKeyChallengePeriodEnd, formatTime(m)),
-			sdk.NewAttribute(types.AttributeKeyMinChallengePeriodEnd, minAttr))...))
+		sdkCtx.EventManager().EmitEvent(challengePeriodExtendedEvent(d, types.CauseResume, "", msg.Signer, hold, formatTime(m)))
 	}
 	effective := ""
 	if moved {
@@ -241,10 +231,7 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 		return nil, err
 	}
 	day, _ := types.DayFromDate(msg.Day)
-	if !k.defs.Has(msg.DistributionType) {
-		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", msg.DistributionType)
-	}
-	if err := k.RequireAction(ctx, msg.Signer, types.ActionDistributionReset, msg.DistributionType); err != nil {
+	if err := k.requireTypeAction(ctx, msg.Signer, types.ActionDistributionReset, msg.DistributionType); err != nil {
 		return nil, err
 	}
 	d, err := k.getDistribution(ctx, msg.DistributionType, day)
@@ -311,14 +298,20 @@ func (k Keeper) walkReleased(ctx context.Context, rng collections.Ranger[collect
 	return k.Distributions.Walk(ctx, rng, func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) { return fn(d) })
 }
 
-// typeStateFor checks that a type is defined and the signer holds action for
-// it, and returns the type's state record. A type defined in code has one
-// from the first block on (addTypeStates).
-func (k Keeper) typeStateFor(ctx context.Context, signer, action, typ string) (types.DistributionTypeState, error) {
+// requireTypeAction checks that a type is defined (ErrUnknownDistributionType)
+// and then that the signer holds action for it (RequireAction).
+func (k Keeper) requireTypeAction(ctx context.Context, signer, action, typ string) error {
 	if !k.defs.Has(typ) {
-		return types.DistributionTypeState{}, types.ErrUnknownDistributionType.Wrapf("distribution type %q", typ)
+		return types.ErrUnknownDistributionType.Wrapf("distribution type %q", typ)
 	}
-	if err := k.RequireAction(ctx, signer, action, typ); err != nil {
+	return k.RequireAction(ctx, signer, action, typ)
+}
+
+// typeStateFor checks that a type is defined and the signer holds action for
+// it (requireTypeAction), and returns the type's state record. A type
+// defined in code has one from the first block on (addTypeStates).
+func (k Keeper) typeStateFor(ctx context.Context, signer, action, typ string) (types.DistributionTypeState, error) {
+	if err := k.requireTypeAction(ctx, signer, action, typ); err != nil {
 		return types.DistributionTypeState{}, err
 	}
 	s, err := k.DistributionTypeStates.Get(ctx, typ)

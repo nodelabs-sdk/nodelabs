@@ -13,11 +13,11 @@ import (
 
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -395,17 +395,10 @@ func TestStartupRefusesApprovedDatesUnderAnotherAlgorithm(t *testing.T) {
 		return keeper.RunStartupChecksForTest(lc.Ctx, lc.Keeper, false)
 	}
 	importWith := func(as ...types.Algorithm) error {
-		f := keepertest.NewFixture(t)
-		f.Rules.BaseDecimals = lc.Rules.BaseDecimals
-		f.Rules.Precision, f.Rules.Emission = lc.Rules.Precision, lc.Rules.Emission
-		f.Rules.Types = lc.Rules.Types
-		f.Config = lc.Config
-		f.ClaimCheck = lc.ClaimCheck
-		f.Types = lc.Types
-		f.SetAlgorithms(as...)
-		f.Ctx = f.Ctx.WithChainID(voteChain)
-		f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
-		return f.Keeper.InitGenesis(f.Ctx, exported)
+		_, err := lc.ImportFresh(t, exported, lc.Bank.ModuleBalance(), func(f *keepertest.Fixture) {
+			f.Algorithms = append([]types.Algorithm{}, as...)
+		})
+		return err
 	}
 	require.NoError(t, restart(a1, a2))
 	require.NoError(t, importWith(a1, a2))

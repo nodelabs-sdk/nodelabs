@@ -19,11 +19,12 @@ import (
 // readLimits reads a date's limits now (D-148): it finds the algorithm the
 // code gives day (TypeDefinitions.AlgorithmFor), asks the network's limit
 // rules for the allocation and the reward-type limits for that algorithm
-// (D-149), and
-// returns the allocation and each group's amount, floor(allocation x
-// share) to a whole base unit, with no truncation to a precision. It is the only caller of the rules: the vote handler, the
-// approving tally, finalization, the start-up checks and the queries all
-// read limits through it, so they agree.
+// (D-149), and returns the allocation and each group's amount,
+// floor(allocation x share) to a whole base unit, with no truncation to a
+// precision. It and readLimitsAt, which it calls, are the only way limits
+// are read: the vote handler, the approving tally, finalization, the
+// start-up checks and the queries all read them through it, so they agree.
+// The schedule is read the same way through readSchedule.
 //
 // Everything that touches what the rules supply runs in askLimitRules,
 // under a recover and in a cached context that is never written back, so
@@ -222,19 +223,66 @@ func (k Keeper) readSchedule(ctx context.Context, day uint32, through bool) (sdk
 	return out, nil
 }
 
-// scheduleSince is the schedule's emission from startDay through day,
-// inclusive: ScheduledEmissionThrough(day) less ScheduledEmissionThrough(
-// startDay - 1), and 0 when day is before startDay. Each claim checks the
+// scheduleTotal is the schedule's total through one day, asked of the rules
+// at most once (readSchedule, through true): a paying claim and the Totals
+// query use it for two checks, the schedule's emission since the earliest
+// start date (scheduleSince) and, with supply.check on, the supply limit.
+// Every use gets the first answer, or the first failure.
+type scheduleTotal struct {
+	day   uint32
+	asked bool
+	v     sdkmath.Int
+	err   error
+}
+
+// scheduleWindow returns Y, the last day that has ended, clamped to the
+// last day a uint32 holds, and the schedule's total through Y to ask at
+// most once, nil when Y is before 1970. A paying claim and the Totals query
+// both start from it.
+func scheduleWindow(ctx context.Context) (int64, *scheduleTotal) {
+	y := lastEndedDay(ctx)
+	if y > int64(^uint32(0)) {
+		y = int64(^uint32(0))
+	}
+	if y < 0 {
+		return y, nil
+	}
+	return y, &scheduleTotal{day: uint32(y)}
+}
+
+// scheduledFromStart is the schedule's emission from the earliest first
+// date of any type through y (scheduleSince, D-166): 0 when no type is
+// defined or y is before that date.
+func (k Keeper) scheduledFromStart(ctx context.Context, y int64, throughY *scheduleTotal) (sdkmath.Int, error) {
+	start, ok := k.defs.EarliestStartDay()
+	if !ok || y < int64(start) {
+		return sdkmath.ZeroInt(), nil
+	}
+	return k.scheduleSince(ctx, start, throughY)
+}
+
+func (k Keeper) scheduleThrough(ctx context.Context, s *scheduleTotal) (sdkmath.Int, error) {
+	if !s.asked {
+		s.v, s.err = k.readSchedule(ctx, s.day, true)
+		s.asked = true
+	}
+	return s.v, s.err
+}
+
+// scheduleSince is the schedule's emission from startDay through to.day,
+// inclusive: ScheduledEmissionThrough(to.day) less ScheduledEmissionThrough(
+// startDay - 1), and 0 when to.day is before startDay. Each claim checks the
 // module's minted total against it, from the earliest type's start date
 // (D-166), so a schedule whose first date is earlier, as when an earlier
 // mechanism paid its first years, does not count what this module never
 // minted. A schedule whose total falls from one day to a later one is an
 // answer the module cannot use (ErrLimitUnavailable).
-func (k Keeper) scheduleSince(ctx context.Context, startDay, day uint32) (sdkmath.Int, error) {
+func (k Keeper) scheduleSince(ctx context.Context, startDay uint32, through *scheduleTotal) (sdkmath.Int, error) {
+	day := through.day
 	if day < startDay {
 		return sdkmath.ZeroInt(), nil
 	}
-	to, err := k.readSchedule(ctx, day, true)
+	to, err := k.scheduleThrough(ctx, through)
 	if err != nil {
 		return sdkmath.Int{}, err
 	}

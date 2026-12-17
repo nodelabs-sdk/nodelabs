@@ -142,7 +142,7 @@ func TestVoterGroupRule(t *testing.T) {
 // TestLicenseWeightsValidation: while the license group is enabled at least
 // one weight is needed; each weight names a license type once and is in
 // (0, 10^18]; the cap is in [0, 10^18], 0 for none. A disabled group may
-// list none (D-179).
+// list none (D-176).
 func TestLicenseWeightsValidation(t *testing.T) {
 	dec := math.LegacyMustNewDecFromStr
 	w := func(lt, v string) types.LicenseWeight { return types.LicenseWeight{LicenseType: lt, Weight: dec(v)} }
@@ -195,7 +195,7 @@ func TestLicenseWeightsValidation(t *testing.T) {
 
 // TestLicenseWeightMath: a holder's weight is the sum of count × weight over
 // the weighted types, then capped; types with no weight add nothing; the
-// arithmetic is exact in the LegacyDec's integer form (D-179).
+// arithmetic is exact in the LegacyDec's integer form (D-176).
 func TestLicenseWeightMath(t *testing.T) {
 	dec := math.LegacyMustNewDecFromStr
 	g := types.LicenseVoterGroup{Enabled: true, Threshold: dec("0.667"), Weights: []types.LicenseWeight{
@@ -203,8 +203,6 @@ func TestLicenseWeightMath(t *testing.T) {
 		{LicenseType: "b", Weight: dec("2")},
 	}, MaxWeightPerHolder: dec("5")}
 	lw := types.NewLicenseWeights(g)
-	require.True(t, lw.Has("a"))
-	require.False(t, lw.Has("c"))
 
 	acc := new(big.Int)
 	lw.AddCount(acc, "a", 3)
@@ -232,7 +230,7 @@ func TestLicenseWeightMath(t *testing.T) {
 
 // TestMeetsDecThreshold: the license group's comparison is exact: support
 // meets the threshold when support × 10^18 ≥ threshold × eligible in
-// integer form, with no rounding (D-155, D-179).
+// integer form, with no rounding (D-155, D-176).
 func TestMeetsDecThreshold(t *testing.T) {
 	dec := math.LegacyMustNewDecFromStr
 	th := dec("0.667")

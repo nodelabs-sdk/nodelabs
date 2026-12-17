@@ -31,9 +31,8 @@
 //   - Reward leaf: 9 fields, 288 bytes, leaf type 1. Distribution summary
 //     leaf: 12 fields, 384 bytes, leaf type 2, whose second field is the SDK
 //     Tree Format version of the whole tree (SummaryLeaf.Encode gives the
-//     offsets). No other leaf carries the version. Type 3 is a commitment,
-//     a further summary leaf the module only counts; types 4 and above are
-//     reserved.
+//     offsets). No other leaf carries the version. Types 3 and above are
+//     reserved for later versions.
 //
 // Which version a date uses is set by each network's code, not by this
 // package (D-173). SupportedFormatVersions lists the versions this code

@@ -21,12 +21,9 @@ const MaxWalletsPerHoldMsgBound = 1000
 // any other address could never stop a claim. ErrInvalidAddress otherwise;
 // field names the address in the error.
 func ParseWallet(field, wallet string) (sdk.AccAddress, error) {
-	if err := ValidateAddress(field, wallet); err != nil {
-		return nil, err
-	}
-	addr, err := sdk.AccAddressFromBech32(wallet)
+	addr, err := ParseAddress(field, wallet)
 	if err != nil {
-		return nil, ErrInvalidAddress.Wrapf("%s: %s", field, err)
+		return nil, err
 	}
 	if _, err := merkle.AddressWord(addr); err != nil {
 		return nil, ErrInvalidAddress.Wrapf("%s %s: %s", field, wallet, err)

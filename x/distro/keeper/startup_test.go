@@ -12,9 +12,9 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -400,12 +400,8 @@ func TestSeedSnapshotsStartsPastType(t *testing.T) {
 	// The state exports to a genesis that imports identically.
 	gs, err := f.Keeper.ExportGenesis(f.Ctx)
 	require.NoError(t, err)
-	g := keepertest.NewFixture(t)
-	g.Rules.BaseDecimals = f.Rules.BaseDecimals
-	g.Rules.Precision, g.Rules.Emission = f.Rules.Precision, f.Rules.Emission
-	g.Rules.Types = f.Rules.Types
-	g.SetTypes(f.Types...)
-	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, gs))
+	g, err := f.ImportFresh(t, gs, nil)
+	require.NoError(t, err)
 	again, err := g.Keeper.ExportGenesis(g.Ctx)
 	require.NoError(t, err)
 	require.Equal(t, gs, again)

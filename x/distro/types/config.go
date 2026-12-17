@@ -67,38 +67,24 @@ func DefaultConfig() Config {
 // Day is 24 hours, for writing durations in days.
 const Day = 24 * time.Hour
 
-// configUint is one uint32 config value's inclusive range.
-type configUint struct {
-	name     string
-	min, max uint32
-	get      func(c Config) uint32
-}
-
-// configUints lists every uint32 config value with its range (Technical
-// reference 5.2).
-var configUints = []configUint{
-	{"limits.max_evidence_summary_bytes", 64, 4096, func(c Config) uint32 { return c.Limits.MaxEvidenceSummaryBytes }},
-	{"limits.max_evidence_additions", 0, 50, func(c Config) uint32 { return c.Limits.MaxEvidenceAdditions }},
+// configUints lists every uint32 config value with its inclusive range
+// (Technical reference 5.2).
+var configUints = []uintRange[Config]{
+	{"limits.max_evidence_summary_bytes", 64, MaxEvidenceSummaryBytesCeiling, func(c Config) uint32 { return c.Limits.MaxEvidenceSummaryBytes }},
+	{"limits.max_evidence_additions", 0, MaxEvidenceAdditionsCeiling, func(c Config) uint32 { return c.Limits.MaxEvidenceAdditions }},
 	{"limits.max_reason_bytes", 32, MaxReasonBytesCeiling, func(c Config) uint32 { return c.Limits.MaxReasonBytes }},
 	{"limits.max_implementation_id_bytes", 16, MaxImplementationIDBytes, func(c Config) uint32 { return c.Limits.MaxImplementationIdBytes }},
-	{"limits.max_uri_bytes", 32, 2048, func(c Config) uint32 { return c.Limits.MaxUriBytes }},
-	{"limits.max_proof_depth", 1, 64, func(c Config) uint32 { return c.Limits.MaxProofDepth }},
-	{"limits.max_claims_per_msg", 1, 500, func(c Config) uint32 { return c.Limits.MaxClaimsPerMsg }},
+	{"limits.max_uri_bytes", 32, MaxURIBytesCeiling, func(c Config) uint32 { return c.Limits.MaxUriBytes }},
+	{"limits.max_proof_depth", 1, MaxProofDepthBound, func(c Config) uint32 { return c.Limits.MaxProofDepth }},
+	{"limits.max_claims_per_msg", 1, MaxClaimsPerMsgBound, func(c Config) uint32 { return c.Limits.MaxClaimsPerMsg }},
 	{"limits.max_wallets_per_hold_msg", 1, MaxWalletsPerHoldMsgBound, func(c Config) uint32 { return c.Limits.MaxWalletsPerHoldMsg }},
 	{"performance.max_finalizations_per_block", 1, 1000, func(c Config) uint32 { return c.Performance.MaxFinalizationsPerBlock }},
 	{"performance.max_prune_per_block", 0, 10000, func(c Config) uint32 { return c.Performance.MaxPrunePerBlock }},
 }
 
-// configDuration is one duration config value's inclusive range.
-type configDuration struct {
-	name     string
-	min, max time.Duration
-	get      func(c Config) time.Duration
-}
-
 // configDurations lists every duration config value with its fixed range.
 // Each extension's minimum is also checked against its maximum.
-var configDurations = []configDuration{
+var configDurations = []durationRange[Config]{
 	{"approval.voting_period_tolerance", 0, time.Hour, func(c Config) time.Duration { return c.Approval.VotingPeriodTolerance }},
 	{"extensions.challenge.min", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Challenge.Min }},
 	{"extensions.challenge.max", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Challenge.Max }},
@@ -127,10 +113,8 @@ func (c Config) Validate() error {
 	if err := sdk.ValidateDenom(c.RewardDenom); err != nil {
 		return ErrInvalidConfig.Wrapf("reward_denom: %v", err)
 	}
-	for _, d := range configDurations {
-		if err := checkDuration(d.name, d.get(c), d.min, d.max); err != nil {
-			return ErrInvalidConfig.Wrap(err.Error())
-		}
+	if err := checkDurations(c, configDurations); err != nil {
+		return ErrInvalidConfig.Wrap(err.Error())
 	}
 	if c.Extensions.Challenge.Min > c.Extensions.Challenge.Max {
 		return ErrInvalidConfig.Wrapf("extensions.challenge.min %s is more than extensions.challenge.max %s",
@@ -149,10 +133,8 @@ func (c Config) Validate() error {
 	if c.Supply.MaxSupply.IsNil() || c.Supply.MaxSupply.IsNegative() {
 		return ErrInvalidConfig.Wrap("supply.max_supply must be set and at least 0; 0 is no maximum")
 	}
-	for _, u := range configUints {
-		if v := u.get(c); v < u.min || v > u.max {
-			return ErrInvalidConfig.Wrapf("%s %d outside %d-%d", u.name, v, u.min, u.max)
-		}
+	if err := checkUints(c, configUints); err != nil {
+		return ErrInvalidConfig.Wrap(err.Error())
 	}
 	if err := ValidateVoterGroupSettings(c.Voting.Groups); err != nil {
 		return err
@@ -160,14 +142,45 @@ func (c Config) Validate() error {
 	return ValidateLicenseWeights(c.Voting.Groups.License)
 }
 
-// checkDuration checks a duration is whole minutes and within [lo, hi]. It is
-// the one duration rule for parameters and config values.
-func checkDuration(name string, d, lo, hi time.Duration) error {
-	if d%time.Minute != 0 {
-		return fmt.Errorf("%s %s is not a whole number of minutes", name, d)
+// uintRange is one uint32 value's inclusive range, by full path, in the
+// parameters (T is Params) or the config (T is Config).
+type uintRange[T any] struct {
+	name     string
+	min, max uint32
+	get      func(T) uint32
+}
+
+// durationRange is one duration value's inclusive range, by full path, in
+// the parameters or the config.
+type durationRange[T any] struct {
+	name     string
+	min, max time.Duration
+	get      func(T) time.Duration
+}
+
+// checkUints checks v's values against their ranges, in list order, and
+// returns the first that is outside its range.
+func checkUints[T any](v T, ranges []uintRange[T]) error {
+	for _, r := range ranges {
+		if x := r.get(v); x < r.min || x > r.max {
+			return fmt.Errorf("%s %d outside %d-%d", r.name, x, r.min, r.max)
+		}
 	}
-	if d < lo || d > hi {
-		return fmt.Errorf("%s %s outside %s-%s", name, d, lo, hi)
+	return nil
+}
+
+// checkDurations checks v's durations, in list order: each is whole
+// minutes and within its range. It is the one duration rule for parameters
+// and config values.
+func checkDurations[T any](v T, ranges []durationRange[T]) error {
+	for _, r := range ranges {
+		d := r.get(v)
+		if d%time.Minute != 0 {
+			return fmt.Errorf("%s %s is not a whole number of minutes", r.name, d)
+		}
+		if d < r.min || d > r.max {
+			return fmt.Errorf("%s %s outside %s-%s", r.name, d, r.min, r.max)
+		}
 	}
 	return nil
 }

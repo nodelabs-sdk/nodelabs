@@ -5,9 +5,9 @@ import (
 
 	"cosmossdk.io/collections"
 	"encoding/hex"
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"testing"
 	"time"
 
