@@ -21,10 +21,9 @@ import (
 //   - the rules that need state (types.CheckTypesAgainstState): every type
 //     with state is in code, and a type with distributions keeps its first
 //     date and has no last date before its newest distribution;
-//   - the limit rules are written for the stored base_decimals
-//     (checkRuleDecimals), and give usable limits for each type on its first
-//     date not yet finalized (checkLimitCoverage); at a restart a failure
-//     is logged, not returned;
+//   - the limit rules give usable limits for each type on its first date
+//     not yet finalized (checkLimitCoverage); at a restart a failure is
+//     logged, not returned;
 //   - every APPROVED date and every FINALIZED date not yet CLOSED has an
 //     approved summary under the algorithm the code defines and gives for
 //     its date (checkApprovedAlgorithms, D-194); this refuses at genesis
@@ -160,33 +159,20 @@ func (k Keeper) firstOpenDay(ctx context.Context, t types.DistributionType) (day
 	return day, true, nil
 }
 
-// checkLimitRules checks the network's limit rules: their decimals
-// (checkRuleDecimals) and each type's limits on its first date not yet
-// finalized (checkLimitCoverage). At genesis import a failure refuses: every
-// node imports the same genesis in the same block, so all stop together.
-// At the first block after a process start a failure is only logged, once,
-// at error level, naming the type, the date, the reason and the bounded
-// detail: only the restarted node runs this path, so it must neither stop
-// that node, which would leave it behind a chain the others keep running,
-// nor write state or emit events, which would put it out of step with
-// nodes that did not restart. What the failure means for the chain is what
+// checkLimitRules checks the network's limit rules: each type's limits on
+// its first date not yet finalized (checkLimitCoverage). At genesis import
+// a failure refuses, with ErrInvalidLimitRule: every node imports the same
+// genesis in the same block, so all stop together. At the first block
+// after a process start a failure is only logged, once, at error level,
+// naming the type, the date, the reason and the bounded detail: only the
+// restarted node runs this path, so it must neither stop that node, which
+// would leave it behind a chain the others keep running, nor write state
+// or emit events, which would put it out of step with nodes that did not
+// restart. What the failure means for the chain is what
 // any limit failure means (D-150): votes for the type fail, and its tallies
 // and finalizations wait until an upgrade fixes the rules. A failed store
 // read is not a rule failure and is returned either way.
 func (k Keeper) checkLimitRules(ctx context.Context, atGenesis bool) error {
-	if k.defs.Len() > 0 {
-		es, err := k.GetEmissionSettings(ctx)
-		if err != nil {
-			return err
-		}
-		if err := k.checkRuleDecimals(ctx, es.BaseDecimals); err != nil {
-			if atGenesis {
-				return err
-			}
-			k.logger.Error("the limit rules cannot be used: votes fail, and tallies and finalizations wait, until the rules are fixed",
-				"reason", "decimals", "detail", err.Error())
-		}
-	}
 	for _, t := range k.defs.List() {
 		day, le, err := k.checkLimitCoverage(ctx, t)
 		if err != nil {
@@ -196,7 +182,7 @@ func (k Keeper) checkLimitRules(ctx context.Context, atGenesis bool) error {
 			continue
 		}
 		if atGenesis {
-			return types.ErrInvalidTypeConfig.Wrapf("the limit rules do not cover distribution type %q on its first date not yet finalized, %s: %v",
+			return types.ErrInvalidLimitRule.Wrapf("the limit rules do not cover distribution type %q on its first date not yet finalized, %s: %v",
 				t.Id, types.DateFromDay(day), le)
 		}
 		k.logger.Error("the limit rules fail for a distribution type: its votes fail, and its tallies and finalizations wait, until the rules are fixed",
@@ -300,12 +286,11 @@ func (k Keeper) edgeDistributionDay(ctx context.Context, typeID string, descendi
 // skipped. Every such date has an algorithm, since a type's dates are those
 // of the algorithms that list it. One failure passes: the rules answer
 // ErrUnsupportedAlgorithm, a network waiting for an upgrade, which votes
-// report (D-150). Any other failure, a
-// panic included, is rules that cannot work, returned as the date and its
-// *types.LimitError for checkLimitRules to refuse or log. readLimits checks
-// the answer: the decimals, the allocation, the reward-type limits' form,
-// and that every reward type a limit names is one the algorithm gives the
-// type (FB-6).
+// report (D-150). Any other failure, a panic included, is rules that cannot
+// work, returned as the date and its *types.LimitError for checkLimitRules
+// to refuse or log. readLimits checks the answer: the allocation, the
+// reward-type limits' form, and that every reward type a limit names is one
+// the algorithm gives the type (FB-6).
 // err is a failed store read only.
 func (k Keeper) checkLimitCoverage(ctx context.Context, t types.DistributionType) (day uint32, fault *types.LimitError, err error) {
 	day, open, err := k.firstOpenDay(ctx, t)

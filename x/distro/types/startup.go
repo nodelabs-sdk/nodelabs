@@ -183,6 +183,6 @@ func ApprovedAlgorithmsError(defs TypeDefinitions, found []ApprovedAlgorithmMism
 		}
 		parts[i] = m.DistributionType + " " + DateFromDay(m.Day) + " (" + strings.TrimPrefix(m.Status.String(), "DISTRIBUTION_STATUS_") + "): summary names algorithm " + strconv.FormatUint(uint64(m.Algorithm), 10) + ", " + why
 	}
-	return ErrInvalidTypeConfig.Wrapf("%d dates still to be paid have an approved summary under an algorithm the code does not give for them (D-194): %s",
+	return ErrInvalidTypeConfig.Wrapf("%d dates still to be paid have an approved summary under an algorithm the code does not give for them: %s",
 		len(found), strings.Join(parts, "; "))
 }

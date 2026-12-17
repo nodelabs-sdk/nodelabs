@@ -328,11 +328,6 @@ type panickyIsError struct{}
 func (panickyIsError) Error() string { return "panicky" }
 func (panickyIsError) Is(error) bool { panic("Is") }
 
-// panickyDecimals is working rules whose Decimals panics.
-type panickyDecimals struct{ types.LimitRules }
-
-func (panickyDecimals) Decimals() uint32 { panic("Decimals") }
-
 // workingCopy is a copy of the chain's rules, without its hooks.
 func workingCopy(lc *liveChain) *keepertest.Rules {
 	return &keepertest.Rules{Rules: lc.Rules.Rules, Uncovered: lc.Rules.Uncovered}
@@ -357,9 +352,6 @@ func TestLimitRulesFailing(t *testing.T) {
 		"error whose Unwrap panics": {failWith(panickyError{panicIn: "Unwrap"}), types.ErrLimitUnavailable, types.LimitReasonPanic, "", nil},
 		"error whose Is panics":     {failWith(panickyIsError{}), types.ErrLimitUnavailable, types.LimitReasonPanic, "", nil},
 		"a 1 MiB error":             {failWith(errors.New(strings.Repeat("x", 1<<20))), types.ErrLimitUnavailable, types.LimitReasonError, strings.Repeat("x", types.MaxLimitDetailBytes), nil},
-		"Decimals panics": {nil, types.ErrLimitUnavailable, types.LimitReasonPanic, "", func(lc *liveChain) types.LimitRules {
-			return panickyDecimals{workingCopy(lc)}
-		}},
 		// A nil entry is a version with no rules, not a crash.
 		"Versioned with a nil entry": {nil, types.ErrUnsupportedAlgorithm, types.LimitReasonUnsupportedAlgorithm, "1", func(lc *liveChain) types.LimitRules {
 			return limits.Versioned{1: nil, 2: workingCopy(lc)}
@@ -636,12 +628,40 @@ func TestAlgorithmsQueryAndLimits(t *testing.T) {
 	require.ErrorIs(t, limitsErr("staking", "2026-11-25"), types.ErrDistributionNotFound, "after staking's last date")
 }
 
+// Base decimals above limits.MaxBaseDecimals give a limit failure on a
+// limits read, not a hang: the rules refuse them before raising 10 to their
+// power. 37 comes first, so that with the bound removed the test fails at
+// once on the error text rather than computing 10^4,000,000,000; the
+// timeout is a second guard.
+func TestLimitRulesBaseDecimalsBound(t *testing.T) {
+	f := lifecycle(t)
+	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
+	q := queryServer(f)
+	_, err := q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-14"})
+	require.NoError(t, err)
+	for _, d := range []uint32{limits.MaxBaseDecimals + 1, 4_000_000_000} {
+		f.Rules.BaseDecimals = d
+		done := make(chan error, 1)
+		go func() {
+			_, err := q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-14"})
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			require.ErrorIs(t, err, types.ErrLimitUnavailable, "base decimals %d", d)
+			require.ErrorContains(t, err, fmt.Sprintf("base_decimals %d is more than 36", d))
+		case <-time.After(30 * time.Second):
+			t.Fatalf("the limits read with base decimals %d did not return", d)
+		}
+	}
+}
+
 // The start-up check reads each type's limits on its first date not yet
 // finalized (here, with nothing finalized, its first date): it passes
-// when the rules answer ErrUnsupportedAlgorithm, plain or wrapped,
-// and logs any other failure, a panic included, at a restart. Genesis import asks
-// the rules only for the types' first dates, never for the distributions it
-// imports.
+// when the rules answer ErrUnsupportedAlgorithm, plain or wrapped, and logs
+// any other failure, a panic included, at a restart. Genesis import asks
+// the rules only for the types' first dates, never for the distributions
+// it imports.
 func TestStartupLimitCoverage(t *testing.T) {
 	for name, c := range map[string]struct {
 		before func(context.Context, string, uint32, uint32) error
@@ -801,43 +821,6 @@ func TestStartupLimitCoverageSkipsEndedType(t *testing.T) {
 	require.Equal(t, "2026-11-14", logs[0].Day)
 }
 
-// Limit rules whose Decimals panics refuse genesis import with an error, are
-// logged at a restart, and make the queries answer with an error: none of
-// them crashes.
-func TestLimitRulesDecimalsPanicAtStartupAndQueries(t *testing.T) {
-	lc := approvedLimitChain(t)
-	gs, err := lc.Keeper.ExportGenesis(lc.Ctx)
-	require.NoError(t, err)
-
-	lc.Rules.Override = panickyDecimals{workingCopy(lc)}
-	q := queryServer(lc.Fixture)
-	_, err = q.Limits(lc.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-20"})
-	require.ErrorIs(t, err, types.ErrLimitUnavailable)
-	le, ok := types.AsLimitError(err)
-	require.True(t, ok)
-	require.Equal(t, types.LimitReasonPanic, le.Reason)
-	res, err := q.Algorithms(lc.Ctx, &types.QueryAlgorithmsRequest{})
-	require.NoError(t, err)
-	require.False(t, res.Entries[0].LimitsSupported)
-	require.Equal(t, types.LimitReasonPanic, res.Entries[0].LimitsReason)
-
-	lc.Logs.Reset()
-	require.NoError(t, lc.restartLiveAt(t, "2026-11-18T00:00:04Z"))
-	logs := ruleLogs(t, lc.Fixture)
-	require.NotEmpty(t, logs)
-	require.Equal(t, "decimals", logs[0].Reason)
-	require.Contains(t, logs[0].Detail, "the limit rules panicked when asked for their decimals")
-
-	f := keepertest.NewFixture(t)
-	f.Rules.Override = panickyDecimals{workingCopy(lc)}
-	f.SetTypes(lc.Types...)
-	f.Ctx = f.Ctx.WithChainID(voteChain)
-	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
-	err = f.Keeper.InitGenesis(f.Ctx, gs)
-	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
-	require.ErrorContains(t, err, "the limit rules panicked when asked for their decimals")
-}
-
 // hugeIDRules is working rules whose reward-type limit names a 1 MiB
 // reward type id.
 type hugeIDRules struct{ *keepertest.Rules }
@@ -908,12 +891,10 @@ func ruleLogs(t *testing.T, f *keepertest.Fixture) []ruleLog {
 
 // badRuleCase is limit rules that fail on the first date not yet finalized,
 // as genesis import refuses them and a restart logs them. set installs them
-// on the chain; types are the types whose limits fail; decimals says the
-// decimals check fails too.
+// on the chain; types are the types whose limits fail.
 type badRuleCase struct {
-	set      func(lc *liveChain)
-	types    []string
-	decimals bool
+	set   func(lc *liveChain)
+	types []string
 	// genesisErr is the error genesis import gives, with want in it.
 	genesisErr error
 	want       string
@@ -934,21 +915,14 @@ func badRuleCases(t *testing.T) map[string]badRuleCase {
 		}
 	}
 	return map[string]badRuleCase{
-		"error": {onlyNetwork(errors.New("rules broken"), false), []string{"network"}, false,
-			types.ErrInvalidTypeConfig, `the limit rules do not cover distribution type "network"`},
-		"panic": {onlyNetwork(nil, true), []string{"network"}, false,
-			types.ErrInvalidTypeConfig, `the limit rules do not cover distribution type "network"`},
-		"other decimals": {func(lc *liveChain) {
-			c := workingCopy(lc)
-			c.BaseDecimals = 6
-			lc.Rules.Override = c
-		}, []string{"network", "staking"}, true, types.ErrInvalidLimitRule, mismatch(6, 18)},
-		"Decimals panics": {func(lc *liveChain) { lc.Rules.Override = panickyDecimals{workingCopy(lc)} },
-			[]string{"network", "staking"}, true, types.ErrInvalidLimitRule, "the limit rules panicked when asked for their decimals"},
+		"error": {onlyNetwork(errors.New("rules broken"), false), []string{"network"},
+			types.ErrInvalidLimitRule, `the limit rules do not cover distribution type "network"`},
+		"panic": {onlyNetwork(nil, true), []string{"network"},
+			types.ErrInvalidLimitRule, `the limit rules do not cover distribution type "network"`},
 		"another type's reward type": {func(lc *liveChain) {
 			lc.Rules.Types["network"] = []limits.Rule{fixedRule(units(10),
 				types.RewardTypeLimit{ID: "g", Share: math.LegacyOneDec(), RewardTypes: []string{"staking.standard"}})}
-		}, []string{"network"}, false, types.ErrInvalidTypeConfig, `names "staking.standard", which is not a reward type of "network"`},
+		}, []string{"network"}, types.ErrInvalidLimitRule, `names "staking.standard", which is not a reward type of "network"`},
 	}
 }
 
@@ -999,25 +973,14 @@ func TestLimitRulesLoggedAtRestart(t *testing.T) {
 
 			logs := ruleLogs(t, lc.Fixture)
 			var typesLogged []string
-			decimalsLogged := 0
 			for _, l := range logs {
-				if l.DistributionType == "" {
-					decimalsLogged++
-					require.Equal(t, "decimals", l.Reason)
-					require.NotEmpty(t, l.Detail)
-					continue
-				}
+				require.NotEmpty(t, l.DistributionType, "every log names a type")
 				typesLogged = append(typesLogged, l.DistributionType)
 				require.Equal(t, "2026-11-14", l.Day)
 				require.Contains(t, []string{types.LimitReasonError, types.LimitReasonPanic}, l.Reason)
 				require.Contains(t, l.Message, "votes fail")
 			}
 			require.ElementsMatch(t, c.types, typesLogged, "each failing type once")
-			if c.decimals {
-				require.Equal(t, 1, decimalsLogged)
-			} else {
-				require.Zero(t, decimalsLogged)
-			}
 
 			// The restarted node goes on: later blocks log nothing more.
 			lc.Logs.Reset()

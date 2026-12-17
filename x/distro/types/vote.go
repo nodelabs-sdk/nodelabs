@@ -160,11 +160,11 @@ func (m *MsgVote) Validate() error {
 	// count here bounds the message before any state is read: a uint32
 	// summary_leaf_count needs at most MaxSummaryProofAunts aunts.
 	if want := merkle.AuntCount(0, uint64(m.Summary.SummaryLeafCount)); len(m.SummaryProof) != want {
-		return ErrInvalidSummaryProof.Wrapf("%d aunts given, a summary subtree of %d leaves needs %d", len(m.SummaryProof), m.Summary.SummaryLeafCount, want)
+		return ErrInvalidSummaryProof.Wrapf("%d proof hashes given, a summary subtree of %d leaves needs %d", len(m.SummaryProof), m.Summary.SummaryLeafCount, want)
 	}
 	for i, a := range m.SummaryProof {
 		if len(a) != HashBytes {
-			return ErrInvalidSummaryProof.Wrapf("aunt %d is %d bytes, not %d", i, len(a), HashBytes)
+			return ErrInvalidSummaryProof.Wrapf("proof hash %d is %d bytes, not %d", i, len(a), HashBytes)
 		}
 	}
 	return ValidateImplementation(m.Implementation)
@@ -191,7 +191,7 @@ func (m *MsgVote) CheckLimits(l LimitsConfig) error {
 		return ErrInvalidVote.Wrapf("reward_count %d is more than %d, the largest tree whose proofs are checked", c, uint64(merkle.MaxProofLeaves))
 	}
 	if need := merkle.MaxAuntCount(c); need > int(l.MaxProofDepth) {
-		return ErrInvalidVote.Wrapf("reward_count %d: a leaf of a tree that size needs up to %d aunts, more than limits.max_proof_depth %d",
+		return ErrInvalidVote.Wrapf("reward_count %d: a leaf of a tree that size needs up to %d proof hashes, more than limits.max_proof_depth %d",
 			c, need, l.MaxProofDepth)
 	}
 	return nil

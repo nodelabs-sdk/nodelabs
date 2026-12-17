@@ -23,7 +23,10 @@ import (
 //
 // The precision amounts are truncated to is part of the rules, not of the
 // chain (D-170): the rules truncate what they return, and the module never
-// truncates or checks precision.
+// truncates or checks precision. Nor does the chain record or check the
+// decimals of the reward coin's base unit: the rules' amounts are in base
+// units of the reward coin, and a network's tests check that its rules are
+// written for the coin's decimals (limits.CheckNetwork).
 //
 // The rules may depend only on the distribution type, the date and the
 // number of the algorithm the network's code gives for that date, which the
@@ -40,7 +43,7 @@ import (
 // failures, so operators can tell they are waiting for an upgrade.
 //
 // At genesis import, and at the first block after a node starts, the module
-// checks Decimals and reads each type's limits on its first date not yet
+// reads each type's limits on its first date not yet
 // finalized; an algorithm the rules do not support, or a date no
 // algorithm covers, passes. Any other failure refuses only at genesis import, where every
 // node stops together before the chain has run. At a restart it is logged
@@ -50,14 +53,8 @@ import (
 // tallies and finalizations. Finalized dates are not read: nothing reads
 // their limits again, so the rules may drop them in an upgrade.
 type LimitRules interface {
-	// Decimals returns the number of decimals of the base unit the rules'
-	// amounts are written in. The module requires it to equal its emission
-	// setting base_decimals at genesis import and at the start-up checks,
-	// and treats any other answer as unusable when it reads limits, because
-	// an amount written for other decimals is a different amount of tokens.
-	Decimals() uint32
 	// Allocation returns the maximum for one distribution type on one date,
-	// in base units of Decimals decimals, already truncated to the precision
+	// in base units of the reward coin, already truncated to the precision
 	// the network's algorithm sets for day. algorithm is the number of the
 	// algorithm the network's code gives for day.
 	Allocation(ctx context.Context, distributionType string, day uint32, algorithm uint32) (math.Int, error)
@@ -67,7 +64,7 @@ type LimitRules interface {
 	// floored to a whole base unit (no further truncation, D-170).
 	RewardTypeLimits(ctx context.Context, distributionType string, day uint32, algorithm uint32) ([]RewardTypeLimit, error)
 	// ScheduledEmission returns the schedule's emission for one date, every
-	// distribution type together, in base units of Decimals decimals (D-165).
+	// distribution type together, in base units of the reward coin (D-165).
 	// Must not read state.
 	ScheduledEmission(ctx context.Context, day uint32) (math.Int, error)
 	// ScheduledEmissionThrough returns the schedule's total emission from its

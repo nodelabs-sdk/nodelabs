@@ -259,11 +259,7 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 		}); err != nil {
 		return nil, err
 	}
-	es, err := k.GetEmissionSettings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	lim, err := k.readLimitsAt(ctx, msg.DistributionType, t.day, algorithm, es)
+	lim, err := k.readLimitsAt(ctx, msg.DistributionType, t.day, algorithm)
 	if err != nil {
 		return nil, err
 	}

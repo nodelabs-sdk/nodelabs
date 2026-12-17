@@ -425,7 +425,7 @@ func TestStartupRefusesApprovedDatesUnderAnotherAlgorithm(t *testing.T) {
 	require.NotEmpty(t, voting, "a VOTING date")
 	for _, err := range []error{restart(a1), importWith(a1)} {
 		require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
-		require.ErrorContains(t, err, "D-194")
+		require.ErrorContains(t, err, "an approved summary under an algorithm the code does not give for them")
 		require.ErrorContains(t, err, "network 2026-11-16 (FINALIZED): summary names algorithm 2, which the code does not define")
 		require.ErrorContains(t, err, "network 2026-11-17 (APPROVED): summary names algorithm 2")
 		require.NotContains(t, err.Error(), "2026-11-15")

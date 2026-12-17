@@ -11,7 +11,8 @@ import (
 // stages never renumber. The names follow the Technical reference. A
 // renamed error keeps its code where its meaning is unchanged. A code that
 // was released and then retired is never reused: 1102, 1111, 1112, 1113,
-// 1114, 1116, 1117, 1157, 1167, 1169, 1172 and 1174 are left empty.
+// 1114, 1116, 1117, 1120, 1140, 1157, 1167, 1169, 1172, 1174, 1176 and 1177
+// are left empty.
 // Every registered code and its exact text are listed in ERRORS.md, which
 // TestErrorsFile writes and checks.
 //
@@ -74,12 +75,14 @@ var (
 
 	// Emission limits (D-61 to D-64, D-148 to D-150). ErrInvalidLimitRule is
 	// a network's limit rules failing their own validation (the limits
-	// package) or written for other decimals than base_decimals, which the
-	// start-up checks refuse. ErrAllocationExceeded is a total over the
-	// limits read now.
-	ErrInvalidLimitRule        = errors.Register(ModuleName, 1119, "invalid limit rule")
-	ErrInvalidEmissionSettings = errors.Register(ModuleName, 1120, "invalid emission settings")
-	ErrAllocationExceeded      = errors.Register(ModuleName, 1121, "allocation exceeded")
+	// package, and so a network's tests), or failing at genesis import for a
+	// type on its first date not yet finalized (a restart only logs that).
+	// ErrAllocationExceeded is a total over the limits read now.
+	ErrInvalidLimitRule = errors.Register(ModuleName, 1119, "invalid limit rule")
+	// 1120 was ErrInvalidEmissionSettings. The chain stores no emission
+	// settings: no precision and no decimals (D-170, D-189). Never reuse the
+	// code.
+	ErrAllocationExceeded = errors.Register(ModuleName, 1121, "allocation exceeded")
 
 	// Distributions.
 	ErrDistributionNotFound  = errors.RegisterWithGRPCCode(ModuleName, 1122, grpccodes.NotFound, "distribution not found")
@@ -106,8 +109,9 @@ var (
 	ErrInvalidSummaryProof   = errors.Register(ModuleName, 1137, "invalid summary proof")
 	ErrRootMismatch          = errors.Register(ModuleName, 1138, "root mismatch")
 	ErrSummaryTotalsMismatch = errors.Register(ModuleName, 1139, "reward-type totals do not add up to the reward total")
-	ErrInvalidVoteLimit      = errors.Register(ModuleName, 1140, "invalid vote limit")
-	ErrMemoNotAllowed        = errors.Register(ModuleName, 1141, "memo not allowed")
+	// 1140 was ErrInvalidVoteLimit, which nothing returned. Never reuse the
+	// code.
+	ErrMemoNotAllowed = errors.Register(ModuleName, 1141, "memo not allowed")
 	// ErrRewardDenomMismatch: the summary's reward denomination is not the
 	// chain's reward denomination (D-146).
 	ErrRewardDenomMismatch = errors.Register(ModuleName, 1142, "reward denomination does not match the chain's")
@@ -182,11 +186,9 @@ var (
 	// coded configuration, supply.max_supply, against the reward coin's
 	// whole supply (ErrMaxSupplyExceeded, D-189). Never reuse the code.
 	ErrTooManyClaims = errors.Register(ModuleName, 1175, "too many claims")
-	// ErrFeeExemptClaimForOthers and ErrClaimQuotaExceeded are used only if
-	// self-claims become zero-fee (Q-33). Claims pay a fee in the first
-	// release (D-70).
-	ErrFeeExemptClaimForOthers = errors.Register(ModuleName, 1176, "claims for other recipients must pay a fee")
-	ErrClaimQuotaExceeded      = errors.Register(ModuleName, 1177, "daily self-claim quota exceeded")
+	// 1176 and 1177 were ErrFeeExemptClaimForOthers and
+	// ErrClaimQuotaExceeded, for zero-fee self-claims, which nothing
+	// returned: claims pay a fee (D-70). Never reuse the codes.
 
 	// Wallet holds (D-78). ErrWalletAlreadyOnHold: a hold names a wallet
 	// already on hold. Renamed from ErrWalletOnHold, with the same code. A
@@ -218,7 +220,7 @@ var (
 	// not join to its round's approved root. Genesis validation refuses such
 	// a distribution; the finalize pass does not finalize one, and reports it
 	// with EventTypeFinalizationBlocked; a claim fails on it.
-	ErrApprovedRootMismatch = errors.Register(ModuleName, 1184, "subtree roots do not join to the approved root")
+	ErrApprovedRootMismatch = errors.Register(ModuleName, 1184, "the distribution's roots don't match its approved root")
 	// ErrInvalidReason: a reason longer than limits.max_reason_bytes or not
 	// UTF-8 text, or one with no visible character on a ruling (D-126).
 	ErrInvalidReason = errors.Register(ModuleName, 1185, "invalid reason")

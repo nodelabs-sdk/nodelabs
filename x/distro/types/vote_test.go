@@ -74,10 +74,10 @@ func TestMsgVoteValidate(t *testing.T) {
 		"summary leaf count 0 with aunts": {func(m *types.MsgVote) { m.Summary.SummaryLeafCount = 0 },
 			"summary_leaf_count is 0"},
 		"summary leaf count 2 with the aunts of 4": {func(m *types.MsgVote) { m.Summary.SummaryLeafCount = 2 },
-			"2 aunts given, a summary subtree of 2 leaves needs 1"},
+			"2 proof hashes given, a summary subtree of 2 leaves needs 1"},
 		"aunt missing": {func(m *types.MsgVote) { m.SummaryProof = m.SummaryProof[1:] },
-			"1 aunts given, a summary subtree of 4 leaves needs 2"},
-		"short aunt": {func(m *types.MsgVote) { m.SummaryProof[1] = m.SummaryProof[1][:31] }, "aunt 1 is 31 bytes, not 32"},
+			"1 proof hashes given, a summary subtree of 4 leaves needs 2"},
+		"short aunt": {func(m *types.MsgVote) { m.SummaryProof[1] = m.SummaryProof[1][:31] }, "proof hash 1 is 31 bytes, not 32"},
 		"bad implementation": {func(m *types.MsgVote) { m.Implementation.Id = "Nodelabs" },
 			`implementation id "Nodelabs" is not 1 to 64 characters of a-z, 0-9, '.', '_' and '-'`},
 		"implementation with an empty id": {func(m *types.MsgVote) { m.Implementation = &types.Implementation{Major: 1} },
@@ -142,7 +142,7 @@ func TestMsgVoteCheckLimits(t *testing.T) {
 		require.NoError(t, vote(1<<depth, "x").CheckLimits(l), depth)
 		err := vote(1<<depth+1, "x").CheckLimits(l)
 		require.ErrorIs(t, err, types.ErrInvalidVote, depth)
-		require.ErrorContains(t, err, fmt.Sprintf("needs up to %d aunts, more than limits.max_proof_depth %d", depth+1, depth))
+		require.ErrorContains(t, err, fmt.Sprintf("needs up to %d proof hashes, more than limits.max_proof_depth %d", depth+1, depth))
 	}
 	require.Equal(t, uint32(32), limits.MaxProofDepth, "the default")
 	require.NoError(t, vote(1<<32, "x").CheckLimits(limits))

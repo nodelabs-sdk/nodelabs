@@ -22,7 +22,6 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "Can", Use: "can [grantee] [action]", Short: "Check whether a grantee holds an action, for a distribution type (--scope) or module-wide when --scope is omitted",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "grantee"}, {ProtoField: "action"}},
 					FlagOptions:    map[string]*autocliv1.FlagOptions{"scope": {Usage: "distribution type; omit for a module-wide action"}}},
-				{RpcMethod: "EmissionSettings", Use: "emission-settings", Short: "Query the emission settings"},
 				{RpcMethod: "Totals", Use: "totals", Short: "Query the module's minted and finalized totals, the schedule and supply limits a claim checks them against, and supply.max_supply when set"},
 				{RpcMethod: "Config", Use: "config", Short: "Query the network's coded config"},
 				{RpcMethod: "TrustedMembers", Use: "trusted-members", Short: "Query the trusted voter group's members"},

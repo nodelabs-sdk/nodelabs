@@ -116,15 +116,6 @@ func (q Querier) Can(ctx context.Context, req *types.QueryCanRequest) (*types.Qu
 	return &types.QueryCanResponse{Can: ok}, nil
 }
 
-// EmissionSettings returns the emission settings.
-func (q Querier) EmissionSettings(ctx context.Context, _ *types.QueryEmissionSettingsRequest) (*types.QueryEmissionSettingsResponse, error) {
-	e, err := q.GetEmissionSettings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &types.QueryEmissionSettingsResponse{EmissionSettings: e}, nil
-}
-
 // Totals returns the module's minted and finalized totals and the limits a
 // claim checks them against at this block (D-164, D-166): the schedule's
 // emission from the earliest type's start date through yesterday and, when

@@ -168,8 +168,10 @@ type Rule struct {
 // It implements types.LimitRules.
 type Rules struct {
 	// BaseDecimals is the number of decimals of the reward denom's base unit
-	// that the schedules' amounts are written in. The module refuses the
-	// rules unless it equals its emission setting base_decimals.
+	// that the schedules' amounts are written in; the arithmetic needs it to
+	// truncate to a precision. It is at most MaxBaseDecimals. The chain does
+	// not record it or compare it with the reward coin: a network's tests
+	// check that it is the reward coin's decimals (CheckNetwork).
 	BaseDecimals uint32
 	// Precision is the decimal places amounts are truncated to, by date
 	// (D-170): ordered steps, each from its FromDay until the next step's.
@@ -192,8 +194,13 @@ type Rules struct {
 
 var _ types.LimitRules = Rules{}
 
-// Decimals implements types.LimitRules: BaseDecimals, the decimals the
-// rules' schedules are written in.
+// MaxBaseDecimals bounds BaseDecimals. The arithmetic raises 10 to the
+// power of BaseDecimals less a precision (TruncP), so a larger value is
+// refused before that power is computed.
+const MaxBaseDecimals = 36
+
+// Decimals returns BaseDecimals, the decimals the rules' schedules are
+// written in. Versioned.Validate compares it across entries.
 func (r Rules) Decimals() uint32 { return r.BaseDecimals }
 
 // Allocation implements types.LimitRules: the base amount of the type's rule
@@ -276,15 +283,18 @@ func (r Rules) rule(distributionType string, day uint32) (Rule, error) {
 	return rule, nil
 }
 
-// Validate checks the emission schedule, every type's rules, that types
-// sharing a base schedule can never together exceed it (CheckShares), and
-// the precision steps (ValidatePrecision): in increasing FromDay order, each
-// at most BaseDecimals, and the first on or before the emission schedule's
-// first date and every rule's FromDay, so every date the rules or the
-// schedule give an amount for has a precision. An app calls it when it is
-// built, before giving the rules to the module, and refuses to start on an
-// error.
+// Validate checks that BaseDecimals is at most MaxBaseDecimals, the
+// emission schedule, every type's rules, that types sharing a base schedule
+// can never together exceed it (CheckShares), and the precision steps
+// (ValidatePrecision): in increasing FromDay order, each at most
+// BaseDecimals, and the first on or before the emission schedule's first
+// date and every rule's FromDay, so every date the rules or the schedule
+// give an amount for has a precision. An app calls it when it is built,
+// before giving the rules to the module, and refuses to start on an error.
 func (r Rules) Validate() error {
+	if err := checkBaseDecimals(r.BaseDecimals); err != nil {
+		return err
+	}
 	if err := validateSchedule(r.Emission); err != nil {
 		return fmt.Errorf("emission schedule: %w", err)
 	}
@@ -321,9 +331,9 @@ func (r Rules) Validate() error {
 // The schedule, ScheduledEmission and ScheduledEmissionThrough, belongs to
 // the network, not to an algorithm: the module asks for it with no
 // algorithm and the answer may not read state, so Versioned cannot pick the
-// entry of the algorithm for the date. The lowest-numbered entry that is not nil answers
-// both, as it answers Decimals, and Validate refuses entries that would
-// answer differently, as far as it can tell (Validate).
+// entry of the algorithm for the date. The lowest-numbered entry that is not
+// nil answers both, and Validate refuses entries that would answer
+// differently, as far as it can tell (Validate).
 //
 // CheckNetwork takes a Rules: a network using Versioned runs it on each
 // algorithm's Rules. Entries keyed under the wrong algorithm numbers are not
@@ -333,18 +343,6 @@ func (r Rules) Validate() error {
 type Versioned map[uint32]types.LimitRules
 
 var _ types.LimitRules = Versioned{}
-
-// Decimals implements types.LimitRules: the decimals every entry shares,
-// which Validate checks: those of the lowest-numbered entry that is not
-// nil. 0 when there is none.
-func (v Versioned) Decimals() uint32 {
-	for _, n := range v.versions() {
-		if v[n] != nil {
-			return v[n].Decimals()
-		}
-	}
-	return 0
-}
 
 // Allocation implements types.LimitRules: the entry for algorithm's
 // allocation.
@@ -415,24 +413,25 @@ func (v Versioned) versions() []uint32 {
 }
 
 // Validate checks every entry, with its own Validate when it has one, that
-// all entries give amounts in the same decimals, since the module checks
-// one Decimals answer against base_decimals, and that every entry gives the
-// schedule the lowest-numbered entry gives, since that entry answers for all
-// (Versioned): entries that are Rules must have the same Emission and
-// Precision as each other; an entry of another kind must give the same
-// ScheduledEmission and ScheduledEmissionThrough on every day where a Rules
-// entry's schedule or precision changes, and the day before. With no Rules
-// entry there is nothing to probe, and only the entries' own Validate
-// applies. An app calls it when it is built and refuses to start on an
-// error.
+// every entry that states its decimals (a Decimals method, as Rules has)
+// states the same, since the schedule's amounts are shared, and that every
+// entry gives the schedule the lowest-numbered entry gives, since that
+// entry answers for all (Versioned): entries that are Rules must have the
+// same Emission and Precision as each other; an entry of another kind must
+// give the same ScheduledEmission and ScheduledEmissionThrough on every day
+// where a Rules entry's schedule or precision changes, and the day before.
+// With no Rules entry there is nothing to probe, and only the entries' own
+// Validate applies. An app calls it when it is built and refuses to start
+// on an error.
 func (v Versioned) Validate() error {
 	if len(v) == 0 {
 		return fmt.Errorf("versioned limit rules have no entries")
 	}
 	var decimals uint32
+	hasDecimals := false
 	var ref *Rules
 	var refVersion uint32
-	for i, n := range v.versions() {
+	for _, n := range v.versions() {
 		r := v[n]
 		if r == nil {
 			return fmt.Errorf("algorithm %d: no limit rules", n)
@@ -442,10 +441,13 @@ func (v Versioned) Validate() error {
 				return fmt.Errorf("algorithm %d: %w", n, err)
 			}
 		}
-		if i == 0 {
-			decimals = r.Decimals()
-		} else if r.Decimals() != decimals {
-			return fmt.Errorf("algorithm %d: limit rules in %d decimals, other algorithms' in %d", n, r.Decimals(), decimals)
+		if d, ok := r.(interface{ Decimals() uint32 }); ok {
+			switch {
+			case !hasDecimals:
+				decimals, hasDecimals = d.Decimals(), true
+			case d.Decimals() != decimals:
+				return fmt.Errorf("algorithm %d: limit rules in %d decimals, other algorithms' in %d", n, d.Decimals(), decimals)
+			}
 		}
 		if rr, ok := asRules(r); ok {
 			if ref == nil {
@@ -560,8 +562,13 @@ func sameAnswers(ctx context.Context, a, b types.LimitRules, day uint32) error {
 var decScale = new(big.Int).Exp(big.NewInt(10), big.NewInt(math.LegacyPrecision), nil)
 
 // TruncP returns trunc_p(x) = floor(x / 10^(base_decimals - p)) x 10^(base_decimals - p)
-// for x >= 0. A precision above base_decimals is an error.
+// for x >= 0. A base_decimals above MaxBaseDecimals, or a precision above
+// base_decimals, is an error, found before the power is computed. It is the
+// only place the package raises 10 to a power of the decimals.
 func TruncP(x *big.Int, baseDecimals, precision uint32) (*big.Int, error) {
+	if err := checkBaseDecimals(baseDecimals); err != nil {
+		return nil, err
+	}
 	if precision > baseDecimals {
 		return nil, types.ErrInvalidLimitRule.Wrapf("precision %d exceeds base_decimals %d", precision, baseDecimals)
 	}
@@ -571,6 +578,14 @@ func TruncP(x *big.Int, baseDecimals, precision uint32) (*big.Int, error) {
 	unit := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(baseDecimals-precision)), nil)
 	q := new(big.Int).Quo(x, unit)
 	return q.Mul(q, unit), nil
+}
+
+// checkBaseDecimals refuses base decimals above MaxBaseDecimals.
+func checkBaseDecimals(baseDecimals uint32) error {
+	if baseDecimals > MaxBaseDecimals {
+		return types.ErrInvalidLimitRule.Wrapf("base_decimals %d is more than %d", baseDecimals, MaxBaseDecimals)
+	}
+	return nil
 }
 
 // BaseAmount returns base(d) for one schedule.

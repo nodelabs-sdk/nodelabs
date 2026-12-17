@@ -45,9 +45,6 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 			return err
 		}
 	}
-	if err := k.EmissionSettings.Set(ctx, gs.EmissionSettings); err != nil {
-		return err
-	}
 	if err := k.ModuleTotals.Set(ctx, gs.ModuleTotals); err != nil {
 		return err
 	}
@@ -174,9 +171,6 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	gs := types.DefaultGenesis()
 	var err error
 	if gs.Params, err = k.GetParams(ctx); err != nil {
-		return nil, err
-	}
-	if gs.EmissionSettings, err = k.GetEmissionSettings(ctx); err != nil {
 		return nil, err
 	}
 	if gs.ModuleTotals, err = k.GetModuleTotals(ctx); err != nil {

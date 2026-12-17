@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -137,4 +138,34 @@ func TestErrorsNotFoundStatus(t *testing.T) {
 		}
 		require.Equal(t, want, e.grpc, e.name)
 	}
+}
+
+// errorTextFault matches what no error text may hold: "aunt", where the
+// texts say "proof hash", and a decision or question number such as D-123,
+// Q-4, P-2 or FB-6, which a text explains in words instead.
+var errorTextFault = regexp.MustCompile(`(?i)aunt|\b(D|Q|P|FB)-[0-9]+`)
+
+// No registered error text, and no text in the error list, says "aunt" or
+// names a decision or question number; the retired codes are not registered
+// and the errors they held are not in the list.
+func TestErrorTexts(t *testing.T) {
+	for _, e := range registeredErrors(t) {
+		require.False(t, errorTextFault.MatchString(e.text), "%s: %q", e.name, e.text)
+	}
+	file, err := os.ReadFile(errorsFile)
+	require.NoError(t, err)
+	for i, line := range strings.Split(string(file), "\n") {
+		require.False(t, errorTextFault.MatchString(line), "ERRORS.md line %d: %s", i+1, line)
+	}
+	for code, name := range map[uint32]string{
+		1120: "ErrInvalidEmissionSettings", 1140: "ErrInvalidVoteLimit",
+		1176: "ErrFeeExemptClaimForOthers", 1177: "ErrClaimQuotaExceeded",
+	} {
+		require.NotContains(t, string(file), name)
+		require.NotContains(t, string(file), fmt.Sprintf("| %d |", code))
+		var e *errorsmod.Error
+		require.True(t, errors.As(errorsmod.ABCIError(types.ModuleName, code, ""), &e))
+		require.Equal(t, "unknown", e.Error(), "code %d is retired", code)
+	}
+	require.Equal(t, "the distribution's roots don't match its approved root", types.ErrApprovedRootMismatch.Error())
 }

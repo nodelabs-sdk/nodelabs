@@ -30,11 +30,13 @@ func tscAlgorithms() []types.Algorithm {
 	}}}
 }
 
-// tscGenesis is a genesis for tscTypes: base_decimals 18.
+// tscDecimals is the decimals of TSC's reward coin's base unit, as a
+// network states them in its test.
+const tscDecimals = 18
+
+// tscGenesis is a genesis for tscTypes.
 func tscGenesis() *types.GenesisState {
-	gs := types.DefaultGenesis()
-	gs.EmissionSettings.BaseDecimals = 18
-	return gs
+	return types.DefaultGenesis()
 }
 
 // withAlgorithm2 adds algorithm 2 from day 21,000 (2027-07-01) to ts, as
@@ -55,14 +57,15 @@ func withAlgorithm2(ts *types.Definitions, edit func(*types.Algorithm)) []types.
 // only from after its first date; rules for a type not in code; a
 // reward-type limit naming another type's reward type, in a later rule too;
 // algorithms the module refuses, a type listed again after an algorithm
-// left it out (D-193) included; and, with a genesis, base_decimals other
-// than the rules', and an invalid genesis; and in the rules, a precision
-// step above base_decimals and types whose allocations together pass the
+// left it out (D-193) included; rules written for other decimals than the
+// reward coin's, which the network states; with a genesis, an invalid
+// genesis; and in the rules, a precision step above their own decimals and
+// types whose allocations together pass the
 // scheduled emission (D-165, D-170). A rule after a type's last date is not
 // checked against it.
 func TestCheckNetwork(t *testing.T) {
-	require.NoError(t, limits.CheckNetwork(tscTypes(), tscAlgorithms(), tscRules(), tscGenesis()))
-	require.NoError(t, limits.CheckNetwork(tscTypes(), tscAlgorithms(), tscRules(), nil))
+	require.NoError(t, limits.CheckNetwork(tscTypes(), tscAlgorithms(), tscRules(), tscDecimals, tscGenesis()))
+	require.NoError(t, limits.CheckNetwork(tscTypes(), tscAlgorithms(), tscRules(), tscDecimals, nil))
 
 	later := func(r limits.Rule, from uint32) limits.Rule {
 		r.FromDay = from
@@ -113,11 +116,11 @@ func TestCheckNetwork(t *testing.T) {
 		"a type listed again after an algorithm left it out": {func(ts *types.Definitions, _ *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			withAlgorithm2(ts, func(a *types.Algorithm) { a.DistributionTypes = a.DistributionTypes[:1] })
 			return withAlgorithm2(ts, func(a *types.Algorithm) { a.Number, a.EffectiveDay = 3, 21100 })
-		}, "D-193"},
-		"base_decimals differ": {func(ts *types.Definitions, _ *limits.Rules, gs *types.GenesisState) []types.Algorithm {
-			gs.EmissionSettings.BaseDecimals = 6
+		}, "a type cannot return once an algorithm leaves it out"},
+		"rules in other decimals than the reward coin's": {func(ts *types.Definitions, r *limits.Rules, _ *types.GenesisState) []types.Algorithm {
+			r.BaseDecimals = 19
 			return same(ts)
-		}, "the limit rules are written for 18 base decimals, genesis has base_decimals 6"},
+		}, "the limit rules are written for 19 decimals, the reward coin has 18"},
 		"a precision step above base_decimals": {func(ts *types.Definitions, r *limits.Rules, _ *types.GenesisState) []types.Algorithm {
 			r.Precision = append(r.Precision, limits.PrecisionStep{FromDay: 20500, Decimals: 19})
 			return same(ts)
@@ -162,7 +165,7 @@ func TestCheckNetwork(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ts, r, gs := tscTypes(), tscRules(), tscGenesis()
 			written := c.change(&ts, &r, gs)
-			require.ErrorContains(t, limits.CheckNetwork(ts, written, r, gs), c.want)
+			require.ErrorContains(t, limits.CheckNetwork(ts, written, r, tscDecimals, gs), c.want)
 		})
 	}
 
@@ -170,7 +173,7 @@ func TestCheckNetwork(t *testing.T) {
 		ts := tscTypes()
 		ts.Config.Limits.AllowLongRewardTypeIds = true
 		ts.Algorithms[0].DistributionTypes[0].RewardTypes[0].Id = "network.node.thirty_three_bytes_x"
-		require.NoError(t, limits.CheckNetwork(ts, types.NormalizeAlgorithms(ts.Algorithms), tscRules(), tscGenesis()))
+		require.NoError(t, limits.CheckNetwork(ts, types.NormalizeAlgorithms(ts.Algorithms), tscRules(), tscDecimals, tscGenesis()))
 	})
 
 	// Algorithm 2 from 2027-07-01 leaves staking out: its last date is
@@ -185,7 +188,7 @@ func TestCheckNetwork(t *testing.T) {
 		s.FromDay = 21000
 		s.RewardTypeLimits = []types.RewardTypeLimit{{ID: "all", Share: dec("1"), RewardTypes: []string{"staking.gone"}}}
 		r.Types["staking"] = append(r.Types["staking"], s)
-		require.NoError(t, limits.CheckNetwork(ts, written, r, tscGenesis()))
+		require.NoError(t, limits.CheckNetwork(ts, written, r, tscDecimals, tscGenesis()))
 	})
 
 	t.Run("a rule from the type's last date is checked", func(t *testing.T) {
@@ -195,7 +198,7 @@ func TestCheckNetwork(t *testing.T) {
 		s.FromDay = 20999
 		s.RewardTypeLimits = []types.RewardTypeLimit{{ID: "all", Share: dec("1"), RewardTypes: []string{"staking.gone"}}}
 		r.Types["staking"] = append(r.Types["staking"], s)
-		require.ErrorContains(t, limits.CheckNetwork(ts, written, r, tscGenesis()), `naming "staking.gone"`)
+		require.ErrorContains(t, limits.CheckNetwork(ts, written, r, tscDecimals, tscGenesis()), `naming "staking.gone"`)
 	})
 
 	t.Run("a rule replaced on the type's first date is not checked against it", func(t *testing.T) {
@@ -208,10 +211,10 @@ func TestCheckNetwork(t *testing.T) {
 		current := r.Types["staking"][0]
 		current.FromDay = ts.Algorithms[0].EffectiveDay
 		r.Types["staking"] = []limits.Rule{old, current}
-		require.NoError(t, limits.CheckNetwork(ts, tscAlgorithms(), r, tscGenesis()))
+		require.NoError(t, limits.CheckNetwork(ts, tscAlgorithms(), r, tscDecimals, tscGenesis()))
 		// One day later, the first rule applies on the first date.
 		r.Types["staking"][1].FromDay = ts.Algorithms[0].EffectiveDay + 1
-		require.ErrorContains(t, limits.CheckNetwork(ts, tscAlgorithms(), r, tscGenesis()), `naming "staking.gone"`)
+		require.ErrorContains(t, limits.CheckNetwork(ts, tscAlgorithms(), r, tscDecimals, tscGenesis()), `naming "staking.gone"`)
 	})
 
 	t.Run("every problem is reported", func(t *testing.T) {
@@ -220,7 +223,7 @@ func TestCheckNetwork(t *testing.T) {
 		r.Types["other"] = r.Types["staking"]
 		written := tscAlgorithms()
 		written[0].EffectiveDay++
-		err := limits.CheckNetwork(tscTypes(), written, r, nil)
+		err := limits.CheckNetwork(tscTypes(), written, r, tscDecimals, nil)
 		require.ErrorContains(t, err, `distribution type "network": no limit rule applies`)
 		require.ErrorContains(t, err, `limit rules name distribution type "other"`)
 		require.ErrorContains(t, err, "algorithm 1 differs from the written-out copy: effective date 2025-11-14 in code, 2025-11-15 written out")
@@ -299,5 +302,18 @@ func TestCheckAlgorithmsMatch(t *testing.T) {
 			err := limits.CheckAlgorithmsMatch(withFields(), c.edit(withFields()))
 			require.ErrorContains(t, err, c.want)
 		})
+	}
+}
+
+// CheckNetwork refuses rules written for other decimals than the reward
+// coin's, as the network states them in its test, with a genesis or
+// without: the chain records no decimals, so nothing else would catch it.
+// Rules for 18 decimals on a coin of 6 would give allocations 10^12 too
+// large.
+func TestCheckNetworkRewardDecimals(t *testing.T) {
+	for _, gs := range []*types.GenesisState{nil, tscGenesis()} {
+		require.NoError(t, limits.CheckNetwork(tscTypes(), tscAlgorithms(), tscRules(), 18, gs))
+		err := limits.CheckNetwork(tscTypes(), tscAlgorithms(), tscRules(), 6, gs)
+		require.EqualError(t, err, "the limit rules are written for 18 decimals, the reward coin has 6")
 	}
 }

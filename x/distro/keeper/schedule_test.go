@@ -14,6 +14,7 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -132,6 +133,32 @@ func TestTotalsQuery(t *testing.T) {
 	require.NotNil(t, res.Supply)
 	require.Nil(t, res.SupplyLimit)
 	require.Empty(t, res.ScheduleError)
+}
+
+// A keeper with no algorithms may be built with no limit rules. The Totals
+// query, with supply.check on, still reads the schedule through yesterday:
+// that is a limit failure in schedule_error naming the missing rules, with
+// no amounts, not a panic. With supply.check off the schedule is not read.
+func TestTotalsWithNoLimitRules(t *testing.T) {
+	f := keepertest.NewFixtureWithRules(t, nil)
+	f.Ctx = f.Ctx.WithBlockTime(at(t, "2026-11-14T10:00:00Z"))
+	q := queryServer(f)
+	res, err := q.Totals(f.Ctx, &types.QueryTotalsRequest{})
+	require.NoError(t, err)
+	require.Empty(t, res.ScheduleError, "with supply.check off nothing asks the rules")
+	require.Empty(t, res.StartDay, "no algorithms, no start date")
+
+	c := keepertest.TestConfig()
+	c.Supply = types.SupplyConfig{Check: true, Base: math.NewInt(5), MaxSupply: math.ZeroInt()}
+	f.SetConfig(c)
+	q = queryServer(f)
+	require.NotPanics(t, func() { res, err = q.Totals(f.Ctx, &types.QueryTotalsRequest{}) })
+	require.NoError(t, err)
+	require.Equal(t, "2026-11-13", res.ThroughDay)
+	require.Contains(t, res.ScheduleError, types.ErrLimitUnavailable.Error())
+	require.Contains(t, res.ScheduleError, "the app supplied no limit rules")
+	require.Nil(t, res.ScheduledEmission)
+	require.Nil(t, res.SupplyLimit)
 }
 
 // At finalization a date's types are checked together against the date's

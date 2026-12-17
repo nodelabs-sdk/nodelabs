@@ -21,8 +21,8 @@ import (
 )
 
 // Keeper is the distro keeper. It holds the network's coded config and type
-// definitions, the params, access, trusted members, emission settings,
-// module totals, the type states,
+// definitions, the params, access, trusted members, module totals, the
+// type states,
 // snapshots and distributions, voting agents and votes, root tallies,
 // tally records and round records, challenges with their index and
 // supports, the network's limit rules, and the x/network, x/license,
@@ -34,10 +34,9 @@ type Keeper struct {
 
 	Schema collections.Schema
 
-	Params           collections.Item[types.Params]
-	EmissionSettings collections.Item[types.EmissionSettings]
-	ModuleTotals     collections.Item[types.ModuleTotals]
-	Grants           accesskeeper.Grants
+	Params       collections.Item[types.Params]
+	ModuleTotals collections.Item[types.ModuleTotals]
+	Grants       accesskeeper.Grants
 	// TrustedMembers is the trusted voter group's members (D-154), with no
 	// upper limit.
 	TrustedMembers collections.KeySet[string]
@@ -276,9 +275,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		cdc:    cdc,
 		logger: logger.With(log.ModuleKey, "x/"+types.ModuleName),
 
-		Params:           collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
-		EmissionSettings: collections.NewItem(sb, types.EmissionSettingsPrefix, "emission_settings", codec.CollValue[types.EmissionSettings](cdc)),
-		ModuleTotals:     collections.NewItem(sb, types.ModuleTotalsPrefix, "module_totals", codec.CollValue[types.ModuleTotals](cdc)),
+		Params:       collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
+		ModuleTotals: collections.NewItem(sb, types.ModuleTotalsPrefix, "module_totals", codec.CollValue[types.ModuleTotals](cdc)),
 		// Scoped actions, the module's and the network's, name a
 		// distribution type defined in code.
 		Grants: accesskeeper.NewGrants(sb, types.GrantsPrefix, "grants", types.ModuleName,
@@ -372,15 +370,6 @@ func (k Keeper) GetParams(ctx context.Context) (types.Params, error) {
 		return types.DefaultParams(), nil
 	}
 	return p, err
-}
-
-// GetEmissionSettings returns the emission settings, or the defaults.
-func (k Keeper) GetEmissionSettings(ctx context.Context) (types.EmissionSettings, error) {
-	e, err := k.EmissionSettings.Get(ctx)
-	if errors.Is(err, collections.ErrNotFound) {
-		return types.DefaultEmissionSettings(), nil
-	}
-	return e, err
 }
 
 // GetModuleTotals returns the module totals, zero when never set.

@@ -61,7 +61,7 @@ func VerifyRewardProof(rewardsRoot Word, rewardCount uint64, leaf RewardLeaf, au
 		return err
 	}
 	if root != rewardsRoot {
-		return fmt.Errorf("%w: the leaf and its aunts give root %s, not %s", ErrInvalidProof, root, rewardsRoot)
+		return fmt.Errorf("%w: the leaf and its proof hashes give root %s, not %s", ErrInvalidProof, root, rewardsRoot)
 	}
 	return nil
 }
@@ -128,7 +128,7 @@ func rootFromProof(index, total uint64, leaf []byte, aunts []Word) (Word, error)
 		return Word{}, fmt.Errorf("%w: index %d, total %d", ErrInvalidProof, index, total)
 	}
 	if want := AuntCount(index, total); len(aunts) != want {
-		return Word{}, fmt.Errorf("%w: %d aunts given, position %d of %d needs %d", ErrInvalidProof, len(aunts), index, total, want)
+		return Word{}, fmt.Errorf("%w: %d proof hashes given, position %d of %d needs %d", ErrInvalidProof, len(aunts), index, total, want)
 	}
 	leafHash := LeafHash(leaf)
 	p := &cmtmerkle.Proof{

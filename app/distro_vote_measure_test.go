@@ -48,9 +48,8 @@ import (
 //   - limit rules that give the date an allocation of 2^256 - 1 with 32
 //     reward-type limits, each with a 64-character id naming one reward type
 //     (the most the limit rules allow), which the vote reads from the rules
-//     and checks its totals against (nothing about them is stored);
-//   - the emission settings, which the vote reads with the limits, holding
-//     only base_decimals (D-189);
+//     and checks its totals against (nothing about them is stored, and no
+//     emission settings either, D-170, D-189);
 //   - a reward denomination of 32 bytes, the longest (maxRewardDenom), in
 //     the chain's config and the vote's summary;
 //   - params with a long challenge bond denom, and every voter group
@@ -224,9 +223,6 @@ func setMaxVoteState(t *testing.T, f *appFixture) {
 	d := f.distribution(t, "network", voteDate)
 	d.DistributionType = maxVoteType
 	require.NoError(t, k.Distributions.Set(ctx, collections.Join(maxVoteType, day), d))
-
-	// The emission settings, which the vote reads with the limits, hold
-	// only base_decimals (D-189): their size does not vary.
 
 	p, err := k.Params.Get(ctx)
 	require.NoError(t, err)

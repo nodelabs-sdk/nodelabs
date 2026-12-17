@@ -314,7 +314,7 @@ func prefixOps(t testing.TB, f *keepertest.Fixture, fn func()) map[string][2]int
 		types.DistributionsPrefix[0]: "distributions", types.DistributionRoundsPrefix[0]: "rounds",
 		types.DistributionTypeStatesPrefix[0]: "type states", 6: "retired prefix 6",
 		types.ClaimChunksPrefix[0]: "chunks", types.ModuleTotalsPrefix[0]: "module totals",
-		types.EmissionSettingsPrefix[0]: "emission settings", types.ClosedDaysToPrunePrefix[0]: "prune queue",
+		23: "retired prefix 23", types.ClosedDaysToPrunePrefix[0]: "prune queue",
 		types.WalletHoldsPrefix[0]: "wallet holds",
 	}
 	out := map[string][2]int{}
@@ -397,9 +397,9 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 	require.NotContains(t, ops, "retired prefix 6", "a claim reads nothing about algorithms from state (D-192)")
 	require.Equal(t, [2]int{5, 5}, ops["chunks"], "each chunk read and written once")
 	require.Equal(t, [2]int{1, 1}, ops["module totals"])
-	require.Equal(t, [2]int{1, 0}, ops["emission settings"])
+	require.NotContains(t, ops, "retired prefix 23", "a claim reads no emission settings: none are stored")
 	require.Equal(t, [2]int{4, 0}, ops["wallet holds"], "each recipient's hold read once")
-	require.Len(t, ops, 7, "nothing else: %v", ops)
+	require.Len(t, ops, 6, "nothing else: %v", ops)
 	require.Equal(t, 1, lc.Bank.MintCalls)
 	require.Equal(t, 4, lc.Bank.Sends, "one transfer per recipient")
 	require.Len(t, ctx.EventManager().Events(), 50, "one reward_claimed per item")

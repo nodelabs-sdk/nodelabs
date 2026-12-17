@@ -95,8 +95,7 @@ func (am *AppModule) WithConsensusVersionOffset(offset ConsensusVersionOffset) *
 // Name returns "distro".
 func (AppModuleBasic) Name() string { return types.ModuleName }
 
-// DefaultGenesis returns the default genesis. A network whose code defines
-// algorithms sets its emission settings in its own default genesis.
+// DefaultGenesis returns the default genesis.
 func (AppModuleBasic) DefaultGenesis(cdc codec.JSONCodec) json.RawMessage {
 	return cdc.MustMarshalJSON(types.DefaultGenesis())
 }

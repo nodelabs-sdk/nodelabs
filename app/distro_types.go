@@ -1,15 +1,11 @@
 package app
 
 import (
-	"encoding/json"
 	"fmt"
 
 	"cosmossdk.io/core/store"
 	"cosmossdk.io/math"
 
-	"github.com/cosmos/cosmos-sdk/codec"
-
-	"github.com/nodelabs-sdk/nodelabs/x/distro"
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -108,23 +104,3 @@ var DistroTreeFormats = distrotypes.OneTreeFormat(1)
 // DistroAlgorithms. Tests that need types or reward types of their own in
 // code replace it before NewApp.
 var distroAlgorithms = DistroAlgorithms
-
-// DistroGenesis is this app's default distro genesis: the module's default
-// with base_decimals 18, the decimals DistroLimitRules is written in, so
-// the start-up checks pass for DistroAlgorithms.
-func DistroGenesis() *distrotypes.GenesisState {
-	gs := distrotypes.DefaultGenesis()
-	gs.EmissionSettings.BaseDecimals = DistroLimitRules.BaseDecimals
-	return gs
-}
-
-// distroModuleBasic is the distro module as the app's basic manager holds
-// it: the module, with DistroGenesis as its default genesis. The module's
-// own default has base_decimals 0, which this app's limit rules refuse, so `init`, and anything else that
-// asks the basic manager for a default, gets this app's instead.
-type distroModuleBasic struct{ *distro.AppModule }
-
-// DefaultGenesis returns DistroGenesis.
-func (distroModuleBasic) DefaultGenesis(cdc codec.JSONCodec) json.RawMessage {
-	return cdc.MustMarshalJSON(DistroGenesis())
-}

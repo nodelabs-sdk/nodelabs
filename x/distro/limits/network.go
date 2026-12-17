@@ -14,11 +14,12 @@ import (
 // CheckNetwork is the test helper of Technical reference 12: a network calls
 // it from its own tests with its coded definitions (its config and its
 // algorithms, D-192), a copy of those algorithms written out in the test,
-// its limit rules and, optionally, its genesis, so a mistake the module
-// would refuse at start-up, or meet only on a later date, where it would
-// fail votes and hold back approval and finalization until an upgrade fixed
-// the rules (D-150), is caught before release. It reports every problem it
-// finds, not just the first:
+// its limit rules, the decimals of its reward coin's base unit as the
+// network states them in its test, and, optionally, its genesis, so a
+// mistake the module would refuse at start-up, or meet only on a later
+// date, where it would fail votes and hold back approval and finalization
+// until an upgrade fixed the rules (D-150), is caught before release. It
+// reports every problem it finds, not just the first:
 //
 //   - each algorithm in code is, field by field, the one written out in the
 //     test (CheckAlgorithmsMatch): the chain cannot see an algorithm's
@@ -29,6 +30,10 @@ import (
 //     and reward type ids well formed and unique, every listed type with a
 //     reward type, attribute fields valid, and no type listed again after an
 //     algorithm left it out (D-193);
+//   - the rules are written for the reward coin's decimals: their
+//     BaseDecimals is rewardDecimals. The chain records no decimals and
+//     cannot check this, and an amount written for other decimals is a
+//     different number of tokens;
 //   - the rules are valid, types sharing a base schedule can never
 //     together exceed it, and their precision covers every date they give
 //     an amount for (Rules.Validate, CheckShares, ValidatePrecision);
@@ -42,7 +47,6 @@ import (
 // start-up checks would:
 //
 //   - gs is valid for the algorithms (GenesisState.ValidateWithTypes);
-//   - the rules are written for gs's base_decimals;
 //   - the rules give a valid allocation and reward-type limits for each
 //     type on its first date and on each later day a rule, an algorithm or
 //     a precision step takes effect, up to the type's last date if it has
@@ -56,10 +60,13 @@ import (
 // It reads no state; a chain's own state can hold more than its genesis
 // (distributions approved under an algorithm), which the module checks at
 // start-up (D-194).
-func CheckNetwork(network types.Definitions, written []types.Algorithm, rules Rules, gs *types.GenesisState) error {
+func CheckNetwork(network types.Definitions, written []types.Algorithm, rules Rules, rewardDecimals uint32, gs *types.GenesisState) error {
 	var errs []error
 	if err := CheckAlgorithmsMatch(network.Algorithms, written); err != nil {
 		errs = append(errs, err)
+	}
+	if rules.BaseDecimals != rewardDecimals {
+		errs = append(errs, fmt.Errorf("the limit rules are written for %d decimals, the reward coin has %d", rules.BaseDecimals, rewardDecimals))
 	}
 	if err := network.Config.Validate(); err != nil {
 		errs = append(errs, fmt.Errorf("config: %w", err))
@@ -218,11 +225,6 @@ func checkNetworkGenesis(defs types.TypeDefinitions, rules Rules, gs *types.Gene
 	if err := gs.ValidateWithTypes(defs); err != nil {
 		errs = append(errs, fmt.Errorf("genesis: %w", err))
 	}
-	es := gs.EmissionSettings
-	if rules.BaseDecimals != es.BaseDecimals {
-		errs = append(errs, fmt.Errorf("the limit rules are written for %d base decimals, genesis has base_decimals %d", rules.BaseDecimals, es.BaseDecimals))
-		return errs
-	}
 	distTypes := defs.List()
 	allDays := map[uint32]bool{}
 	for _, t := range distTypes {
@@ -240,7 +242,7 @@ func checkNetworkGenesis(defs types.TypeDefinitions, rules Rules, gs *types.Gene
 			if !ok {
 				continue // reported by Rules.Validate
 			}
-			if err := checkAllocationOn(t.Id, rs, d, es.BaseDecimals, p); err != nil {
+			if err := checkAllocationOn(t.Id, rs, d, rules.BaseDecimals, p); err != nil {
 				errs = append(errs, err)
 			}
 			errs = append(errs, checkLimitNamesOn(defs, t.Id, rs, d, n)...)
@@ -282,7 +284,7 @@ func checkScheduleOn(defs types.TypeDefinitions, rules Rules, days map[uint32]bo
 			sum = sum.Add(a)
 		}
 		if sum.GT(sched) {
-			errs = append(errs, fmt.Errorf("on %s the types' allocations together, %s, are over the scheduled emission %s: the module would not finalize the date (D-165)",
+			errs = append(errs, fmt.Errorf("on %s the types' allocations together, %s, are over the scheduled emission %s: the module would not finalize the date",
 				types.DateFromDay(d), sum, sched))
 		}
 	}

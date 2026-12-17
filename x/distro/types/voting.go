@@ -121,7 +121,7 @@ func ValidateVoterGroupSettings(g VoterGroups) error {
 func validateGroup(name string, g VoterGroup) error {
 	if !g.Enabled {
 		if !ThresholdUnset(g.Threshold) {
-			return ErrInvalidConfig.Wrapf("%s is disabled with threshold %s: a disabled group's threshold is 0 (D-156)", name, g.Threshold)
+			return ErrInvalidConfig.Wrapf("%s is disabled with threshold %s: a disabled group's threshold is 0", name, g.Threshold)
 		}
 		return nil
 	}

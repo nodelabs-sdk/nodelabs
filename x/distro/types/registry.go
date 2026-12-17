@@ -418,7 +418,7 @@ func ValidateAlgorithms(algorithms []Algorithm, allowLongRewardTypeIDs bool) err
 			}
 			listed[dt.Id] = struct{}{}
 			if by, gone := ended[dt.Id]; gone {
-				return ErrInvalidTypeConfig.Wrapf("algorithm %d lists distribution type %q, which algorithm %d left out: a type cannot return once an algorithm leaves it out (D-193)",
+				return ErrInvalidTypeConfig.Wrapf("algorithm %d lists distribution type %q, which algorithm %d left out: a type cannot return once an algorithm leaves it out",
 					a.Number, dt.Id, by)
 			}
 			if len(dt.RewardTypes) == 0 {

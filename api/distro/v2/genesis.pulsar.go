@@ -933,7 +933,6 @@ var (
 	fd_GenesisState_params                protoreflect.FieldDescriptor
 	fd_GenesisState_trusted_members       protoreflect.FieldDescriptor
 	fd_GenesisState_grants                protoreflect.FieldDescriptor
-	fd_GenesisState_emission_settings     protoreflect.FieldDescriptor
 	fd_GenesisState_module_totals         protoreflect.FieldDescriptor
 	fd_GenesisState_type_states           protoreflect.FieldDescriptor
 	fd_GenesisState_snapshots             protoreflect.FieldDescriptor
@@ -960,7 +959,6 @@ func init() {
 	fd_GenesisState_params = md_GenesisState.Fields().ByName("params")
 	fd_GenesisState_trusted_members = md_GenesisState.Fields().ByName("trusted_members")
 	fd_GenesisState_grants = md_GenesisState.Fields().ByName("grants")
-	fd_GenesisState_emission_settings = md_GenesisState.Fields().ByName("emission_settings")
 	fd_GenesisState_module_totals = md_GenesisState.Fields().ByName("module_totals")
 	fd_GenesisState_type_states = md_GenesisState.Fields().ByName("type_states")
 	fd_GenesisState_snapshots = md_GenesisState.Fields().ByName("snapshots")
@@ -1061,12 +1059,6 @@ func (x *fastReflection_GenesisState) Range(f func(protoreflect.FieldDescriptor,
 	if len(x.Grants) != 0 {
 		value := protoreflect.ValueOfList(&_GenesisState_3_list{list: &x.Grants})
 		if !f(fd_GenesisState_grants, value) {
-			return
-		}
-	}
-	if x.EmissionSettings != nil {
-		value := protoreflect.ValueOfMessage(x.EmissionSettings.ProtoReflect())
-		if !f(fd_GenesisState_emission_settings, value) {
 			return
 		}
 	}
@@ -1199,8 +1191,6 @@ func (x *fastReflection_GenesisState) Has(fd protoreflect.FieldDescriptor) bool 
 		return len(x.TrustedMembers) != 0
 	case "distro.v2.GenesisState.grants":
 		return len(x.Grants) != 0
-	case "distro.v2.GenesisState.emission_settings":
-		return x.EmissionSettings != nil
 	case "distro.v2.GenesisState.module_totals":
 		return x.ModuleTotals != nil
 	case "distro.v2.GenesisState.type_states":
@@ -1259,8 +1249,6 @@ func (x *fastReflection_GenesisState) Clear(fd protoreflect.FieldDescriptor) {
 		x.TrustedMembers = nil
 	case "distro.v2.GenesisState.grants":
 		x.Grants = nil
-	case "distro.v2.GenesisState.emission_settings":
-		x.EmissionSettings = nil
 	case "distro.v2.GenesisState.module_totals":
 		x.ModuleTotals = nil
 	case "distro.v2.GenesisState.type_states":
@@ -1328,9 +1316,6 @@ func (x *fastReflection_GenesisState) Get(descriptor protoreflect.FieldDescripto
 		}
 		listValue := &_GenesisState_3_list{list: &x.Grants}
 		return protoreflect.ValueOfList(listValue)
-	case "distro.v2.GenesisState.emission_settings":
-		value := x.EmissionSettings
-		return protoreflect.ValueOfMessage(value.ProtoReflect())
 	case "distro.v2.GenesisState.module_totals":
 		value := x.ModuleTotals
 		return protoreflect.ValueOfMessage(value.ProtoReflect())
@@ -1463,8 +1448,6 @@ func (x *fastReflection_GenesisState) Set(fd protoreflect.FieldDescriptor, value
 		lv := value.List()
 		clv := lv.(*_GenesisState_3_list)
 		x.Grants = *clv.list
-	case "distro.v2.GenesisState.emission_settings":
-		x.EmissionSettings = value.Message().Interface().(*EmissionSettings)
 	case "distro.v2.GenesisState.module_totals":
 		x.ModuleTotals = value.Message().Interface().(*ModuleTotals)
 	case "distro.v2.GenesisState.type_states":
@@ -1570,11 +1553,6 @@ func (x *fastReflection_GenesisState) Mutable(fd protoreflect.FieldDescriptor) p
 		}
 		value := &_GenesisState_3_list{list: &x.Grants}
 		return protoreflect.ValueOfList(value)
-	case "distro.v2.GenesisState.emission_settings":
-		if x.EmissionSettings == nil {
-			x.EmissionSettings = new(EmissionSettings)
-		}
-		return protoreflect.ValueOfMessage(x.EmissionSettings.ProtoReflect())
 	case "distro.v2.GenesisState.module_totals":
 		if x.ModuleTotals == nil {
 			x.ModuleTotals = new(ModuleTotals)
@@ -1700,9 +1678,6 @@ func (x *fastReflection_GenesisState) NewField(fd protoreflect.FieldDescriptor) 
 	case "distro.v2.GenesisState.grants":
 		list := []*v1.Grant{}
 		return protoreflect.ValueOfList(&_GenesisState_3_list{list: &list})
-	case "distro.v2.GenesisState.emission_settings":
-		m := new(EmissionSettings)
-		return protoreflect.ValueOfMessage(m.ProtoReflect())
 	case "distro.v2.GenesisState.module_totals":
 		m := new(ModuleTotals)
 		return protoreflect.ValueOfMessage(m.ProtoReflect())
@@ -1840,10 +1815,6 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				l = options.Size(e)
 				n += 1 + l + runtime.Sov(uint64(l))
 			}
-		}
-		if x.EmissionSettings != nil {
-			l = options.Size(x.EmissionSettings)
-			n += 1 + l + runtime.Sov(uint64(l))
 		}
 		if x.ModuleTotals != nil {
 			l = options.Size(x.ModuleTotals)
@@ -2268,20 +2239,6 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 			i--
 			dAtA[i] = 0x2a
 		}
-		if x.EmissionSettings != nil {
-			encoded, err := options.Marshal(x.EmissionSettings)
-			if err != nil {
-				return protoiface.MarshalOutput{
-					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-					Buf:               input.Buf,
-				}, err
-			}
-			i -= len(encoded)
-			copy(dAtA[i:], encoded)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
-			i--
-			dAtA[i] = 0x22
-		}
 		if len(x.Grants) > 0 {
 			for iNdEx := len(x.Grants) - 1; iNdEx >= 0; iNdEx-- {
 				encoded, err := options.Marshal(x.Grants[iNdEx])
@@ -2469,42 +2426,6 @@ func (x *fastReflection_GenesisState) ProtoMethods() *protoiface.Methods {
 				}
 				x.Grants = append(x.Grants, &v1.Grant{})
 				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.Grants[len(x.Grants)-1]); err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				iNdEx = postIndex
-			case 4:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field EmissionSettings", wireType)
-				}
-				var msglen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					msglen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if msglen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + msglen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if x.EmissionSettings == nil {
-					x.EmissionSettings = &EmissionSettings{}
-				}
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.EmissionSettings); err != nil {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
 				iNdEx = postIndex
@@ -3158,12 +3079,12 @@ const (
 // GenesisState is the distro module's genesis state. The algorithms, with
 // their distribution types and reward types, are not in it: they come from
 // the network's code (D-137, D-191, D-192), and so does the coded
-// configuration. Params, the trusted members, access grants, emission
-// settings, module totals, the sequences, each type's state, snapshots, distributions in every status with
-// their votes, tallies and round records, voting agents, the daily counts of
-// voting-agent changes, challenges with their supports, claim chunks and wallet
-// holds are imported and exported; vote_limit_raises must be empty until
-// the stage that owns it.
+// configuration. Params, the trusted members, access grants, module totals,
+// the sequences, each type's state, snapshots, distributions in every
+// status with their votes, tallies and round records, voting agents, the
+// daily counts of voting-agent changes, challenges with their supports,
+// claim chunks and wallet holds are imported and exported;
+// vote_limit_raises must be empty until the stage that owns it.
 type GenesisState struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -3177,8 +3098,6 @@ type GenesisState struct {
 	// grants are the module's access grants; scoped grants name a
 	// distribution type defined in code.
 	Grants []*v1.Grant `protobuf:"bytes,3,rep,name=grants,proto3" json:"grants,omitempty"`
-	// emission_settings are the emission settings.
-	EmissionSettings *EmissionSettings `protobuf:"bytes,4,opt,name=emission_settings,json=emissionSettings,proto3" json:"emission_settings,omitempty"`
 	// module_totals are the running totals.
 	ModuleTotals *ModuleTotals `protobuf:"bytes,5,opt,name=module_totals,json=moduleTotals,proto3" json:"module_totals,omitempty"`
 	// type_states are the states of the types the module has seen. A type
@@ -3264,13 +3183,6 @@ func (x *GenesisState) GetTrustedMembers() []string {
 func (x *GenesisState) GetGrants() []*v1.Grant {
 	if x != nil {
 		return x.Grants
-	}
-	return nil
-}
-
-func (x *GenesisState) GetEmissionSettings() *EmissionSettings {
-	if x != nil {
-		return x.EmissionSettings
 	}
 	return nil
 }
@@ -3420,7 +3332,7 @@ var file_distro_v2_genesis_proto_rawDesc = []byte{
 	0x74, 0x72, 0x79, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x14, 0x64, 0x69, 0x73, 0x74, 0x72,
 	0x6f, 0x2f, 0x76, 0x32, 0x2f, 0x76, 0x6f, 0x74, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a,
 	0x14, 0x67, 0x6f, 0x67, 0x6f, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x2f, 0x67, 0x6f, 0x67, 0x6f, 0x2e,
-	0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0xe2, 0x0b, 0x0a, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69,
+	0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0xab, 0x0b, 0x0a, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69,
 	0x73, 0x53, 0x74, 0x61, 0x74, 0x65, 0x12, 0x2f, 0x0a, 0x06, 0x70, 0x61, 0x72, 0x61, 0x6d, 0x73,
 	0x18, 0x01, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x11, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
 	0x76, 0x32, 0x2e, 0x50, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52,
@@ -3431,12 +3343,7 @@ var file_distro_v2_genesis_proto_rawDesc = []byte{
 	0x74, 0x65, 0x64, 0x4d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x73, 0x12, 0x2e, 0x0a, 0x06, 0x67, 0x72,
 	0x61, 0x6e, 0x74, 0x73, 0x18, 0x03, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x10, 0x2e, 0x61, 0x63, 0x63,
 	0x65, 0x73, 0x73, 0x2e, 0x76, 0x31, 0x2e, 0x47, 0x72, 0x61, 0x6e, 0x74, 0x42, 0x04, 0xc8, 0xde,
-	0x1f, 0x00, 0x52, 0x06, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x73, 0x12, 0x4e, 0x0a, 0x11, 0x65, 0x6d,
-	0x69, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x73, 0x65, 0x74, 0x74, 0x69, 0x6e, 0x67, 0x73, 0x18,
-	0x04, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1b, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76,
-	0x32, 0x2e, 0x45, 0x6d, 0x69, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x53, 0x65, 0x74, 0x74, 0x69, 0x6e,
-	0x67, 0x73, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x10, 0x65, 0x6d, 0x69, 0x73, 0x73, 0x69,
-	0x6f, 0x6e, 0x53, 0x65, 0x74, 0x74, 0x69, 0x6e, 0x67, 0x73, 0x12, 0x42, 0x0a, 0x0d, 0x6d, 0x6f,
+	0x1f, 0x00, 0x52, 0x06, 0x67, 0x72, 0x61, 0x6e, 0x74, 0x73, 0x12, 0x42, 0x0a, 0x0d, 0x6d, 0x6f,
 	0x64, 0x75, 0x6c, 0x65, 0x5f, 0x74, 0x6f, 0x74, 0x61, 0x6c, 0x73, 0x18, 0x05, 0x20, 0x01, 0x28,
 	0x0b, 0x32, 0x17, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4d, 0x6f,
 	0x64, 0x75, 0x6c, 0x65, 0x54, 0x6f, 0x74, 0x61, 0x6c, 0x73, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00,
@@ -3511,20 +3418,22 @@ var file_distro_v2_genesis_proto_rawDesc = []byte{
 	0x68, 0x75, 0x6e, 0x6b, 0x73, 0x18, 0x18, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x15, 0x2e, 0x64, 0x69,
 	0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x43, 0x68, 0x75,
 	0x6e, 0x6b, 0x42, 0x04, 0xc8, 0xde, 0x1f, 0x00, 0x52, 0x0b, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x43,
-	0x68, 0x75, 0x6e, 0x6b, 0x73, 0x4a, 0x04, 0x08, 0x07, 0x10, 0x08, 0x4a, 0x04, 0x08, 0x17, 0x10,
-	0x18, 0x52, 0x12, 0x61, 0x6c, 0x67, 0x6f, 0x72, 0x69, 0x74, 0x68, 0x6d, 0x5f, 0x76, 0x65, 0x72,
-	0x73, 0x69, 0x6f, 0x6e, 0x73, 0x52, 0x13, 0x77, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x5f, 0x68, 0x6f,
-	0x6c, 0x64, 0x5f, 0x68, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x42, 0x9b, 0x01, 0x0a, 0x0d, 0x63,
-	0x6f, 0x6d, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x42, 0x0c, 0x47, 0x65,
-	0x6e, 0x65, 0x73, 0x69, 0x73, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x37, 0x67, 0x69,
-	0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62,
-	0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61,
-	0x70, 0x69, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x3b, 0x64, 0x69, 0x73,
-	0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02, 0x03, 0x44, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x44, 0x69,
-	0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32, 0xca, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f,
-	0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0x5c,
-	0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x44, 0x69,
-	0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56, 0x32, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x68, 0x75, 0x6e, 0x6b, 0x73, 0x4a, 0x04, 0x08, 0x04, 0x10, 0x05, 0x4a, 0x04, 0x08, 0x07, 0x10,
+	0x08, 0x4a, 0x04, 0x08, 0x17, 0x10, 0x18, 0x52, 0x11, 0x65, 0x6d, 0x69, 0x73, 0x73, 0x69, 0x6f,
+	0x6e, 0x5f, 0x73, 0x65, 0x74, 0x74, 0x69, 0x6e, 0x67, 0x73, 0x52, 0x12, 0x61, 0x6c, 0x67, 0x6f,
+	0x72, 0x69, 0x74, 0x68, 0x6d, 0x5f, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x73, 0x52, 0x13,
+	0x77, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x5f, 0x68, 0x6f, 0x6c, 0x64, 0x5f, 0x68, 0x69, 0x73, 0x74,
+	0x6f, 0x72, 0x79, 0x42, 0x9b, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69, 0x73, 0x74,
+	0x72, 0x6f, 0x2e, 0x76, 0x32, 0x42, 0x0c, 0x47, 0x65, 0x6e, 0x65, 0x73, 0x69, 0x73, 0x50, 0x72,
+	0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x37, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f,
+	0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e,
+	0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x64, 0x69, 0x73, 0x74,
+	0x72, 0x6f, 0x2f, 0x76, 0x32, 0x3b, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02,
+	0x03, 0x44, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32,
+	0xca, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15, 0x44,
+	0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61,
+	0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56,
+	0x32, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -3544,51 +3453,49 @@ var file_distro_v2_genesis_proto_goTypes = []interface{}{
 	(*GenesisState)(nil),          // 0: distro.v2.GenesisState
 	(*Params)(nil),                // 1: distro.v2.Params
 	(*v1.Grant)(nil),              // 2: access.v1.Grant
-	(*EmissionSettings)(nil),      // 3: distro.v2.EmissionSettings
-	(*ModuleTotals)(nil),          // 4: distro.v2.ModuleTotals
-	(*DistributionTypeState)(nil), // 5: distro.v2.DistributionTypeState
-	(*Snapshot)(nil),              // 6: distro.v2.Snapshot
-	(*Distribution)(nil),          // 7: distro.v2.Distribution
-	(*DistributionRound)(nil),     // 8: distro.v2.DistributionRound
-	(*Vote)(nil),                  // 9: distro.v2.Vote
-	(*VotedRoot)(nil),             // 10: distro.v2.VotedRoot
-	(*RootTally)(nil),             // 11: distro.v2.RootTally
-	(*TallyRecord)(nil),           // 12: distro.v2.TallyRecord
-	(*VoteCounter)(nil),           // 13: distro.v2.VoteCounter
-	(*VoteLimitRaise)(nil),        // 14: distro.v2.VoteLimitRaise
-	(*VotingAgent)(nil),           // 15: distro.v2.VotingAgent
-	(*AgentChangeCounter)(nil),    // 16: distro.v2.AgentChangeCounter
-	(*Challenge)(nil),             // 17: distro.v2.Challenge
-	(*ChallengeSupport)(nil),      // 18: distro.v2.ChallengeSupport
-	(*WalletHold)(nil),            // 19: distro.v2.WalletHold
-	(*ClaimChunk)(nil),            // 20: distro.v2.ClaimChunk
+	(*ModuleTotals)(nil),          // 3: distro.v2.ModuleTotals
+	(*DistributionTypeState)(nil), // 4: distro.v2.DistributionTypeState
+	(*Snapshot)(nil),              // 5: distro.v2.Snapshot
+	(*Distribution)(nil),          // 6: distro.v2.Distribution
+	(*DistributionRound)(nil),     // 7: distro.v2.DistributionRound
+	(*Vote)(nil),                  // 8: distro.v2.Vote
+	(*VotedRoot)(nil),             // 9: distro.v2.VotedRoot
+	(*RootTally)(nil),             // 10: distro.v2.RootTally
+	(*TallyRecord)(nil),           // 11: distro.v2.TallyRecord
+	(*VoteCounter)(nil),           // 12: distro.v2.VoteCounter
+	(*VoteLimitRaise)(nil),        // 13: distro.v2.VoteLimitRaise
+	(*VotingAgent)(nil),           // 14: distro.v2.VotingAgent
+	(*AgentChangeCounter)(nil),    // 15: distro.v2.AgentChangeCounter
+	(*Challenge)(nil),             // 16: distro.v2.Challenge
+	(*ChallengeSupport)(nil),      // 17: distro.v2.ChallengeSupport
+	(*WalletHold)(nil),            // 18: distro.v2.WalletHold
+	(*ClaimChunk)(nil),            // 19: distro.v2.ClaimChunk
 }
 var file_distro_v2_genesis_proto_depIdxs = []int32{
 	1,  // 0: distro.v2.GenesisState.params:type_name -> distro.v2.Params
 	2,  // 1: distro.v2.GenesisState.grants:type_name -> access.v1.Grant
-	3,  // 2: distro.v2.GenesisState.emission_settings:type_name -> distro.v2.EmissionSettings
-	4,  // 3: distro.v2.GenesisState.module_totals:type_name -> distro.v2.ModuleTotals
-	5,  // 4: distro.v2.GenesisState.type_states:type_name -> distro.v2.DistributionTypeState
-	6,  // 5: distro.v2.GenesisState.snapshots:type_name -> distro.v2.Snapshot
-	7,  // 6: distro.v2.GenesisState.distributions:type_name -> distro.v2.Distribution
-	8,  // 7: distro.v2.GenesisState.distribution_rounds:type_name -> distro.v2.DistributionRound
-	9,  // 8: distro.v2.GenesisState.votes:type_name -> distro.v2.Vote
-	10, // 9: distro.v2.GenesisState.voted_roots:type_name -> distro.v2.VotedRoot
-	11, // 10: distro.v2.GenesisState.root_tallies:type_name -> distro.v2.RootTally
-	12, // 11: distro.v2.GenesisState.tally_records:type_name -> distro.v2.TallyRecord
-	13, // 12: distro.v2.GenesisState.vote_counters:type_name -> distro.v2.VoteCounter
-	14, // 13: distro.v2.GenesisState.vote_limit_raises:type_name -> distro.v2.VoteLimitRaise
-	15, // 14: distro.v2.GenesisState.voting_agents:type_name -> distro.v2.VotingAgent
-	16, // 15: distro.v2.GenesisState.agent_change_counters:type_name -> distro.v2.AgentChangeCounter
-	17, // 16: distro.v2.GenesisState.challenges:type_name -> distro.v2.Challenge
-	18, // 17: distro.v2.GenesisState.challenge_supports:type_name -> distro.v2.ChallengeSupport
-	19, // 18: distro.v2.GenesisState.wallet_holds:type_name -> distro.v2.WalletHold
-	20, // 19: distro.v2.GenesisState.claim_chunks:type_name -> distro.v2.ClaimChunk
-	20, // [20:20] is the sub-list for method output_type
-	20, // [20:20] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	3,  // 2: distro.v2.GenesisState.module_totals:type_name -> distro.v2.ModuleTotals
+	4,  // 3: distro.v2.GenesisState.type_states:type_name -> distro.v2.DistributionTypeState
+	5,  // 4: distro.v2.GenesisState.snapshots:type_name -> distro.v2.Snapshot
+	6,  // 5: distro.v2.GenesisState.distributions:type_name -> distro.v2.Distribution
+	7,  // 6: distro.v2.GenesisState.distribution_rounds:type_name -> distro.v2.DistributionRound
+	8,  // 7: distro.v2.GenesisState.votes:type_name -> distro.v2.Vote
+	9,  // 8: distro.v2.GenesisState.voted_roots:type_name -> distro.v2.VotedRoot
+	10, // 9: distro.v2.GenesisState.root_tallies:type_name -> distro.v2.RootTally
+	11, // 10: distro.v2.GenesisState.tally_records:type_name -> distro.v2.TallyRecord
+	12, // 11: distro.v2.GenesisState.vote_counters:type_name -> distro.v2.VoteCounter
+	13, // 12: distro.v2.GenesisState.vote_limit_raises:type_name -> distro.v2.VoteLimitRaise
+	14, // 13: distro.v2.GenesisState.voting_agents:type_name -> distro.v2.VotingAgent
+	15, // 14: distro.v2.GenesisState.agent_change_counters:type_name -> distro.v2.AgentChangeCounter
+	16, // 15: distro.v2.GenesisState.challenges:type_name -> distro.v2.Challenge
+	17, // 16: distro.v2.GenesisState.challenge_supports:type_name -> distro.v2.ChallengeSupport
+	18, // 17: distro.v2.GenesisState.wallet_holds:type_name -> distro.v2.WalletHold
+	19, // 18: distro.v2.GenesisState.claim_chunks:type_name -> distro.v2.ClaimChunk
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_distro_v2_genesis_proto_init() }

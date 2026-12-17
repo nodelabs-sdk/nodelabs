@@ -152,5 +152,5 @@ func TestVoteCodedLimits(t *testing.T) {
 	ctx, _ = vf.Ctx.CacheContext()
 	_, err = vf.ms.Vote(ctx, vote(1<<32+1, "nodelabs.distributor"))
 	require.ErrorIs(t, err, types.ErrInvalidVote)
-	require.ErrorContains(t, err, "needs up to 33 aunts, more than limits.max_proof_depth 32")
+	require.ErrorContains(t, err, "needs up to 33 proof hashes, more than limits.max_proof_depth 32")
 }

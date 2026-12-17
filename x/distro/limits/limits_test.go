@@ -194,6 +194,53 @@ func TestTruncP(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
 }
 
+// Base decimals above MaxBaseDecimals are refused: by Validate, and by
+// TruncP and every function that reaches it, before 10 is raised to a power
+// of the decimals. 37 comes first, so that with the bound removed the test
+// fails at once rather than computing 10^4,000,000,000.
+func TestBaseDecimalsBound(t *testing.T) {
+	require.Equal(t, uint32(36), uint32(limits.MaxBaseDecimals))
+	r := tscRules()
+	r.BaseDecimals = limits.MaxBaseDecimals
+	require.NoError(t, r.Validate())
+	v, err := limits.TruncP(amt("5").BigInt(), limits.MaxBaseDecimals, 0)
+	require.NoError(t, err)
+	require.Equal(t, "0", v.String())
+	ctx := context.Background()
+	one := amt("1000000000000000000")
+	for _, d := range []uint32{limits.MaxBaseDecimals + 1, 4_000_000_000} {
+		want := fmt.Sprintf("base_decimals %d is more than 36", d)
+		r := tscRules()
+		r.BaseDecimals = d
+		check := func(name string, err error) {
+			t.Helper()
+			require.ErrorIs(t, err, types.ErrInvalidLimitRule, "%s at %d", name, d)
+			require.ErrorContains(t, err, want, "%s at %d", name, d)
+		}
+		check("Validate", r.Validate())
+		_, err := limits.TruncP(amt("5").BigInt(), d, 0)
+		check("TruncP", err)
+		_, err = limits.ApplyShare(one, dec("0.5"), d, 0)
+		check("ApplyShare", err)
+		_, err = limits.BaseAmount(tscBase(), 20176, d, 0)
+		check("BaseAmount", err)
+		_, err = limits.EmissionThrough(tscBase(), limits.FixedPrecision(0), 20176, d)
+		check("EmissionThrough", err)
+		_, err = limits.Allocation(r.Types["network"][0], 20176, d, 0)
+		check("Allocation", err)
+		_, err = r.Allocation(ctx, "network", 20176, 1)
+		check("Rules.Allocation", err)
+		_, err = r.ScheduledEmission(ctx, 20176)
+		check("Rules.ScheduledEmission", err)
+		_, err = r.ScheduledEmissionThrough(ctx, 20176)
+		check("Rules.ScheduledEmissionThrough", err)
+	}
+	// The keeper applies limit shares with no truncation: 0 and 0.
+	v2, err := limits.ApplyShare(amt("7"), dec("0.5"), 0, 0)
+	require.NoError(t, err)
+	require.Equal(t, "3", v2.String())
+}
+
 // One test per rule condition.
 func TestRuleValidation(t *testing.T) {
 	good := func() limits.Rule {
@@ -364,7 +411,6 @@ func TestVersionedRules(t *testing.T) {
 	v2.Types["network"] = []limits.Rule{{FromDay: 20176, Base: tscBase(), Shares: []math.LegacyDec{dec("0.5")}}}
 	v := limits.Versioned{1: v1, 2: v2}
 	require.NoError(t, v.Validate())
-	require.Equal(t, uint32(18), v.Decimals())
 
 	at := func(n uint32) uint32 { return n }
 	a1, err := v.Allocation(ctx, "network", 20176, at(1))
@@ -404,10 +450,6 @@ func TestVersionedRulesValidate(t *testing.T) {
 
 	require.ErrorContains(t, limits.Versioned{1: nil}.Validate(), "algorithm 1: no limit rules")
 	require.Error(t, limits.Versioned{}.Validate())
-	require.Equal(t, uint32(0), limits.Versioned{}.Decimals())
-	// Decimals skips nil entries rather than panicking on them.
-	require.Equal(t, uint32(18), limits.Versioned{1: nil, 2: tscRules()}.Decimals())
-	require.Equal(t, uint32(0), limits.Versioned{1: nil}.Decimals())
 
 	// A nil entry is an unsupported algorithm when asked.
 	_, err = limits.Versioned{1: nil}.Allocation(context.Background(), "network", 20176, atPrecision(8))

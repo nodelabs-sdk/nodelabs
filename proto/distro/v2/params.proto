@@ -120,19 +120,3 @@ message VotingAgentParams {
   // (D-20). 1 to 1,000.
   uint32 max_votes_per_round = 3;
 }
-
-// EmissionSettings are the module-wide emission values a network sets at
-// genesis or in the upgrade that adds the module. No message changes them:
-// a limit must not change by a vote (D-61). How base precision is set is
-// Q-21, and what a switch-over needs is Q-7.
-message EmissionSettings {
-  // base_decimals is the number of decimals of the reward denom's base unit,
-  // from 0 to 36. No algorithm's precision may exceed it.
-  uint32 base_decimals = 1;
-
-  // Fields 2 and 3 were supply_cap and emitted_before. The maximum supply is
-  // coded configuration, supply.max_supply, counted against the reward
-  // coin's whole supply, so no amount emitted before is stored (D-189, D-2).
-  reserved 2, 3;
-  reserved "supply_cap", "emitted_before";
-}

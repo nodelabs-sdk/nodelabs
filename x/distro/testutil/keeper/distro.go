@@ -373,8 +373,8 @@ func DefaultEmission() limits.Schedule {
 
 // Rules is the fixture's limit rules. A type named in Types uses its rules;
 // every other type uses DefaultRule, unless it is in Uncovered, which no rule
-// covers. BaseDecimals is 0, the default emission setting, with precision 0
-// and DefaultEmission as the schedule. Before, when set, runs first on every
+// covers. BaseDecimals is 0, with precision 0 and DefaultEmission as the
+// schedule. Before, when set, runs first on every
 // call to Allocation and RewardTypeLimits: a test makes the rules fail,
 // panic or write state with it, and its error is returned. BeforeSchedule
 // does the same for ScheduledEmission (through false) and
@@ -387,14 +387,6 @@ type Rules struct {
 	Before         func(ctx context.Context, id string, day uint32, algorithm uint32) error
 	BeforeSchedule func(ctx context.Context, day uint32, through bool) error
 	Override       types.LimitRules
-}
-
-// Decimals implements types.LimitRules.
-func (r *Rules) Decimals() uint32 {
-	if r.Override != nil {
-		return r.Override.Decimals()
-	}
-	return r.Rules.Decimals()
 }
 
 var _ types.LimitRules = (*Rules)(nil)

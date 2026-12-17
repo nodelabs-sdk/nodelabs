@@ -411,7 +411,6 @@ Makefile does from `DISTRO_START_DATE`).
 
 ```go
 type LimitRules interface {
-    Decimals() uint32
     Allocation(ctx context.Context, distributionType string, day uint32, algorithm uint32) (math.Int, error)
     RewardTypeLimits(ctx context.Context, distributionType string, day uint32, algorithm uint32) ([]RewardTypeLimit, error)
     ScheduledEmission(ctx context.Context, day uint32) (math.Int, error)
@@ -437,23 +436,25 @@ and in the `Totals` query.
 
 The precision amounts are truncated to belongs to the rules, not to the
 chain. The rules truncate what they return; the module never truncates or
-checks precision.
+checks precision. Nor does the chain record or check decimals: the rules'
+amounts are in base units of the reward coin, and the network's own test
+checks, with `limits.CheckNetwork`, that the rules are written for the
+coin's decimals (see [Check the network in its own tests](#check-the-network-in-its-own-tests)).
 
 `algorithm` is the number of the algorithm the code gives the date. The
 rules may depend only on the type, the date and that algorithm, and must not
 read or write state. The module calls them in a cached context that it never writes
 back, and recovers a panic, so they cannot change state or stop a block.
 Everything that touches what the rules supply runs under that recover: the
-calls themselves, `Decimals()`, the methods of an error they return
+calls themselves, the methods of an error they return
 (`Error`, `Is`, `Unwrap`), and the checks and arithmetic on their answer;
 only copies of the amounts, ids and shares leave it. A rule error or panic
 never halts the chain:
 
 - the rules return an error that `errors.Is` `ErrUnsupportedAlgorithm`:
   the reason is `unsupported_algorithm`, with the algorithm's number;
-- any other error, or an answer the module cannot use (rules written for
-  other decimals than `base_decimals`, a nil or negative allocation or
-  scheduled emission, reward-type limits outside the list
+- any other error, or an answer the module cannot use (a nil or negative
+  allocation or scheduled emission, reward-type limits outside the list
   bounds or naming a reward type that is not the type's own), or no
   algorithm in code for the date: the reason is `error`, with the
   message, cut to 256 bytes on a UTF-8 boundary;
@@ -520,10 +521,11 @@ precision, and `ScheduledEmissionThrough` the sum of those amounts from
 the rules for it, which answers an algorithm with no entry with
 `ErrUnsupportedAlgorithm`, a nil entry included. The schedule belongs
 to the network, not to an algorithm: the lowest-numbered entry that is not nil
-answers `ScheduledEmission` and `ScheduledEmissionThrough`, as it answers
-`Decimals()`. Its `Validate` checks each entry, that all are written in the
-same decimals, that every `limits.Rules` entry has the same `Emission` and
-`Precision`, and probes other entries for the same schedule answers. This
+answers `ScheduledEmission` and `ScheduledEmissionThrough`. Its `Validate`
+checks each entry, that every entry that states its decimals (a
+`Decimals()` method, as `limits.Rules` has) states the same, that every
+`limits.Rules` entry has the same `Emission` and `Precision`, and probes
+other entries for the same schedule answers. This
 app's rules (`app/distro_limits.go`), plain `limits.Rules`, give 8 decimal
 places in cycles 1 to 3, one more every 3 cycles after, up to 18:
 
@@ -548,8 +550,14 @@ var tscSchedule = limits.Schedule{
 }
 ```
 
-`Decimals()` must equal the genesis emission setting `base_decimals`. A
-reward-type limit caps the sum of some reward types' totals at
+`BaseDecimals` is the decimals the rules' amounts are written in; the
+arithmetic needs it to truncate to a precision. It is at most
+`limits.MaxBaseDecimals` (36): `Validate` refuses more, and so does the
+arithmetic, before it raises 10 to that power. The chain does not record
+it or compare it with the reward coin: `limits.CheckNetwork` does, with the
+decimals the network states in its test.
+
+A reward-type limit caps the sum of some reward types' totals at
 `floor(allocation × share)`, to a whole base unit, with no further
 truncation; its reward types must be the type's own. A network whose
 algorithm truncates its group pools to its precision therefore gets a
@@ -565,16 +573,21 @@ type it lists).
 ### Check the network in its own tests
 
 `limits.CheckNetwork` catches, before release, what the module would refuse
-at genesis import, log at a restart, or meet only on a later date, where it would fail votes and hold
-back approval and finalization until an upgrade fixed the rules. It reports
-every problem, not just the first:
+at genesis import, log at a restart, or meet only on a later date, where it
+would fail votes and hold back approval and finalization until an upgrade
+fixed the rules. It reports every problem, not just the first:
 
 ```go
 func TestDistroNetworkCheck(t *testing.T) {
+    const rewardDecimals = 18 // anodelabs: 1 nodelabs is 10^18 anodelabs
     network := distrotypes.Definitions{Config: DistroConfig(), Algorithms: DistroAlgorithms()}
-    require.NoError(t, limits.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, DistroGenesis()))
+    require.NoError(t, limits.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, rewardDecimals, distrotypes.DefaultGenesis()))
 }
 ```
+
+The network states its reward coin's decimals in the test. The chain records
+no decimals, so this is the only check that the rules are written for them:
+rules for 18 decimals on a coin of 6 would give allocations 10^12 too large.
 
 `writtenDistroAlgorithms` is the written-out copy (see
 [Compare the algorithms with a written-out copy](#compare-the-algorithms-with-a-written-out-copy)).
@@ -585,13 +598,14 @@ numbers are not caught there or at start-up: the `Algorithms` query
 reports those algorithms with `limits_supported: false`, and votes on their
 dates fail with `ErrUnsupportedAlgorithm`.
 
-It checks that the algorithms match the written-out copy, the config, the
+It checks that the algorithms match the written-out copy, that the rules'
+`BaseDecimals` is the reward coin's decimals, the config, the
 algorithms (`types.ValidateAlgorithms`), the rules (including that types
 sharing a schedule never together exceed it), that every type has rules
 from its first date and every rule names a type some algorithm in code
 lists, and that reward-type limits name only reward types some algorithm in
 code gives the type. With a genesis it also checks that the genesis is
-valid for the algorithms, the decimals match, and the rules give a valid
+valid for the algorithms, and the rules give a valid
 allocation on each date a rule, algorithm or precision step takes effect,
 up to the type's last date, with the allocations of the types that have a
 date that day together within its scheduled emission, and reward-type
@@ -689,7 +703,7 @@ app's fee-exemption gate (see [`feeexempt`](../../feeexempt/README.md)):
 
 | List | Message | Measured gas / bytes | Published `MaxGas` / `MaxBytes` | Per tx |
 |---|---|---|---|---|
-| `RequiredFeeExemptMessages()` | `MsgVote` | 255,192 / 6,222 | 319,000 / 7,808 | 1 |
+| `RequiredFeeExemptMessages()` | `MsgVote` | 254,183 / 6,222 | 318,000 / 7,808 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,018 / 161 | 82,000 / 256 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,682 / 158 | 15,000 / 256 | 1 |
 
@@ -723,7 +737,7 @@ The app must also:
    group `MsgExec`).
 
 With this app's base figures (80,000 gas, 256 bytes), a zero-fee transaction
-with one vote may declare at most 80,000 + 319,000 = **399,000 gas** and be at
+with one vote may declare at most 80,000 + 318,000 = **398,000 gas** and be at
 most 256 + 7,808 = **8,064 bytes**, signature included. A vote that pays a fee
 has no such limit, and a paid transaction may carry several votes.
 
@@ -750,22 +764,19 @@ The algorithms themselves are checked when the keeper is built
 (`types.ValidateAlgorithms`): invalid ones panic in `NewKeeper`, before any
 block.
 
-Two checks, both on the network's limit rules, refuse **only at
-`InitGenesis`**, and at the first block after a restart are **only logged**:
-
-- the limit rules' `Decimals()` differ from `base_decimals`, or panic, when
-  a type is defined (`ErrInvalidLimitRule`);
-- for a type: its limits cannot be read on its first date not yet
-  finalized (the day after its `last_finalized_day`, or its first date in
-  code when it has no state record yet) for any reason but one, which
-  passes: the rules answer `ErrUnsupportedAlgorithm`. An error, a panic, or
-  an answer the
-  module cannot use, such as reward-type limits naming reward types that
-  are not the type's own, fails (`ErrInvalidTypeConfig`). A type whose
-  last date is before that date is skipped. Nothing reads a finalized
-  date's limits again, so a network may drop finalized dates from its rules
-  in an upgrade; the date checked is the next one to be voted, approved and
-  finalized.
+One check, on the network's limit rules, refuses **only at
+`InitGenesis`**, and at the first block after a restart is **only logged**:
+for each type, its limits cannot be read on its first date not yet
+finalized (the day after its `last_finalized_day`, or its first date in
+code when it has no state record yet) for any reason but one, which
+passes: the rules answer `ErrUnsupportedAlgorithm`. An error, a panic, or
+an answer the module cannot use, such as reward-type limits naming reward
+types that are not the type's own, fails (`ErrInvalidLimitRule`). A type
+whose last date is before that date is skipped. Nothing reads a finalized
+date's limits again, so a network may drop finalized dates from its rules
+in an upgrade; the date checked is the next one to be voted, approved and
+finalized. Nothing about the rules' decimals is checked: the chain records
+none (see [Limit rules](#limit-rules)).
 
 Every node imports a genesis in the same block, so a refusal there stops
 them all together, before the chain has run. After that, rules that fail
@@ -903,9 +914,9 @@ means the gov module account). The gate cannot be an input; call
 
 ### Default genesis
 
-The module's own default genesis has `base_decimals` 0, which a network
-with types refuses. An app overrides it. This app's basic manager uses
-`DistroGenesis()`: `base_decimals` 18. Algorithms are not in genesis (they
+This app uses the module's own default genesis, which holds nothing about
+emission: the chain records no precision and no decimals. Algorithms are not
+in genesis (they
 are code: `DistroAlgorithms` gives algorithm 1 from `DistroStartDate`), nor
 is the SDK Tree Format version: `DistroTreeFormats` gives version 1 for
 every date.
@@ -1362,14 +1373,9 @@ also checks the date's types together against the date's scheduled emission
 approved `reward_total`; the module's mints in all are bound by the totals
 and the schedule below.
 
-`EmissionSettings` are set at genesis and no message changes them:
-
-| Field | Meaning |
-|---|---|
-| `base_decimals` | Decimals of the base unit, 0 to 36. Must equal the limit rules' `Decimals()`. |
-
-There is no stored supply cap: the maximum supply is coded config,
-`supply.max_supply` (D-189).
+Nothing about emission is stored: no precision, no decimals and no supply
+cap. The rules' amounts are in base units of the reward coin, and the
+maximum supply is coded config, `supply.max_supply` (D-189).
 
 `ModuleTotals` holds two totals:
 
@@ -1680,8 +1686,8 @@ strings); the agent is the `--from` key:
 ```
 
 ```bash
-# zero-fee: no fee, at most 399,000 gas, no memo
-nodelabsd tx distro vote vote.json --from dev0 --chain-id nodelabs --keyring-backend test --gas 399000 -y
+# zero-fee: no fee, at most 398,000 gas, no memo
+nodelabsd tx distro vote vote.json --from dev0 --chain-id nodelabs --keyring-backend test --gas 398000 -y
 ```
 
 ### MsgFileChallenge
@@ -2018,7 +2024,6 @@ base64 or a file.
 | `GrantsByGrantee` | `grants-by-grantee [grantee]` | `/nodelabs/distro/grants/{grantee}` |
 | `GrantsByScope` | `grants-by-scope --scope --action` | `/nodelabs/distro/grants_by_scope` |
 | `Can` | `can [grantee] [action] --scope` | `/nodelabs/distro/can/{grantee}/{action}` |
-| `EmissionSettings` | `emission-settings` | `/nodelabs/distro/emission_settings` |
 | `Totals` | `totals` | `/nodelabs/distro/totals` |
 | `Config` | `config` | `/nodelabs/distro/config` |
 | `TrustedMembers` | `trusted-members` | `/nodelabs/distro/trusted_members` |
@@ -2252,7 +2257,7 @@ statuses by their short names, such as `VOTING`.
 | 1106 | `ErrAlreadyTrusted` | Adding a trusted member who is one. |
 | 1107 | `ErrNotTrusted` | Removing an account that is not one. |
 | 1108 | `ErrUnknownDistributionType` | A type id is malformed or not in code. |
-| 1109 | `ErrInvalidTypeConfig` | The algorithms, the network's actions or its claim check's reasons are invalid (`NewKeeper` panics with it); a claim check gives a reason it does not list; start-up checks on types; an APPROVED, or FINALIZED and not CLOSED, date whose approved summary names an algorithm the code does not define or give for the date (D-194, at genesis and at a restart); a date with no snapshot; types without limit rules; limit rules that fail on a type's first date not yet finalized at genesis import for any reason but an unsupported algorithm (a restart logs it). |
+| 1109 | `ErrInvalidTypeConfig` | The algorithms, the network's actions or its claim check's reasons are invalid (`NewKeeper` panics with it); a claim check gives a reason it does not list; start-up checks on types; an APPROVED, or FINALIZED and not CLOSED, date whose approved summary names an algorithm the code does not define or give for the date (D-194, at genesis and at a restart); a date with no snapshot; types without limit rules (`NewKeeper` panics). |
 | 1110 | `ErrUnknownRewardType` | A reward type is malformed or not in the algorithm's list for the distribution type: for a vote, the algorithm the code gives its date; for a claim, the algorithm its distribution's summary names. |
 | 1111 | (retired) | Was `ErrAlgorithmVersionExists`. Algorithms are code; the code is never reused. |
 | 1112 | (retired) | Was `ErrAlgorithmVersionNotFound`; the code is never reused. |
@@ -2262,8 +2267,8 @@ statuses by their short names, such as `VOTING`.
 | 1116 | (retired) | Was `ErrAlgorithmVersionInEffect`; the code is never reused. |
 | 1117 | (retired) | Was `ErrNotLatestAlgorithmVersion`; the code is never reused. |
 | 1118 | `ErrUnsupportedFormatVersion` | The SDK Tree Format version needed is not supported by this build: for a vote, the date's version from the network's code (or none usable: 0, or a panic); for a claim, the version stored with the approved summary. Genesis and start-up do not check whether a version is supported. |
-| 1119 | `ErrInvalidLimitRule` | Limit rules are invalid or give an invalid figure, or their decimals differ from `base_decimals` or cannot be read. |
-| 1120 | `ErrInvalidEmissionSettings` | Emission settings out of range at genesis. |
+| 1119 | `ErrInvalidLimitRule` | Limit rules are invalid or give an invalid figure (the `limits` package, and so a network's tests); limit rules that fail on a type's first date not yet finalized at genesis import for any reason but an unsupported algorithm (a restart logs it); the app gave the keeper none. |
+| 1120 | (retired) | Was `ErrInvalidEmissionSettings`. Nothing about emission is stored; the code is never reused. |
 | 1121 | `ErrAllocationExceeded` | A vote's total or a reward-type group is over the date's limits read now. |
 | 1122 | `ErrDistributionNotFound` | No distribution for the type and date. |
 | 1123 | `ErrDistributionNotVoting` | A vote on a `WAITING` or `STALE` date. |
@@ -2283,7 +2288,7 @@ statuses by their short names, such as `VOTING`.
 | 1137 | `ErrInvalidSummaryProof` | The summary proof has the wrong shape or does not verify, or `summary_leaf_count` is 0. |
 | 1138 | `ErrRootMismatch` | The summary and rewards roots do not join to the vote's root. |
 | 1139 | `ErrSummaryTotalsMismatch` | Reward-type totals do not add up to the reward total. |
-| 1140 | `ErrInvalidVoteLimit` | Not raised: kept for the vote-limit raise, which has no message. |
+| 1140 | (retired) | Was `ErrInvalidVoteLimit`, which nothing raised; the code is never reused. |
 | 1141 | `ErrMemoNotAllowed` | A memo on a transaction with a distro message other than a claim. |
 | 1142 | `ErrRewardDenomMismatch` | A vote's or a date's denom is not the chain's. |
 | 1143 | `ErrNotChallengeable` | Filing on a date not `VOTING`, `APPROVED` or `STALE`. |
@@ -2319,15 +2324,15 @@ statuses by their short names, such as `VOTING`.
 | 1173 | `ErrClaimExceedsTotal` | A date's claimed amount would pass its approved total. |
 | 1174 | (retired) | Was `ErrSupplyCapExceeded`, for a stored supply cap. The maximum supply is coded config (`ErrMaxSupplyExceeded`); the code is never reused. |
 | 1175 | `ErrTooManyClaims` | More than `limits.max_claims_per_msg` items. |
-| 1176 | `ErrFeeExemptClaimForOthers` | Not raised: kept for zero-fee self-claims (Q-33). |
-| 1177 | `ErrClaimQuotaExceeded` | Not raised: kept for zero-fee self-claims (Q-33). |
+| 1176 | (retired) | Was `ErrFeeExemptClaimForOthers`, for zero-fee self-claims, which nothing raised: claims pay a fee; the code is never reused. |
+| 1177 | (retired) | Was `ErrClaimQuotaExceeded`, likewise; the code is never reused. |
 | 1178 | `ErrWalletAlreadyOnHold` | `MsgHoldWallets`: holding a held wallet. A claim reports a held recipient as `claim.wallet_hold`. Was `ErrWalletOnHold`. |
 | 1179 | `ErrWalletHoldNotFound` | Releasing, or querying, a wallet not on hold. |
 | 1180 | `ErrTooManyWallets` | More than `limits.max_wallets_per_hold_msg` wallets. |
 | 1181 | `ErrInvalidVote` | A distribution summary out of shape, or stating a non-zero total with no reward leaves; a reward count whose leaves need more than `limits.max_proof_depth` aunts, or above 2^63 − 1. |
 | 1182 | `ErrInvalidSeededSnapshot` | `SeedSnapshots` refused, or `ReplaceEarlierModule` refused the genesis's snapshots. |
 | 1183 | `ErrRecordMismatch` | A stored record does not match its key or its date (state fault). |
-| 1184 | `ErrApprovedRootMismatch` | A date's roots do not join to its approved root. |
+| 1184 | `ErrApprovedRootMismatch` | A date's summary and rewards roots do not join to its approved root. |
 | 1185 | `ErrInvalidReason` | A reason too long, missing where required, or without a visible character. |
 | 1186 | `ErrInvalidText` | Text with a refused character. |
 | 1187 | `ErrChallengesOpen` | Resetting a date with an open challenge. |
@@ -2361,7 +2366,6 @@ Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
   "params": { ... },
   "trusted_members": [],
   "grants": [],
-  "emission_settings": {"base_decimals": 18},
   "module_totals": {"minted_total": "0", "finalized_total": "0"},
   "type_states": [],
   "snapshots": [],
@@ -2443,7 +2447,7 @@ store.
 | 20 | `ChallengeSupports` | (challenge id, supporter) | `ChallengeSupport` |
 | 21 | `ClaimChunks` | (type, day, chunk) | `ClaimChunk` |
 | 22 | `WalletHolds` | address bytes | `WalletHold` |
-| 23 | `EmissionSettings` | (item) | `EmissionSettings` |
+| 23 | (retired) | | Was `EmissionSettings`; never reused. |
 | 24 | `ModuleTotals` | (item) | `ModuleTotals` |
 | 33 | `ClosedDaysToPrune` | (type, day) | (key set; rebuilt at genesis) |
 
@@ -2789,9 +2793,13 @@ counters, in key order, then claim chunks.
 - **A network's own state** under prefix 128 and up is not in the module's
   genesis export, invariants or queries; the network exports and checks it
   itself. `ReplaceEarlierModule` deletes it.
-- **The vote-limit raise** has an action (`distribution.votes.raise_limit`), a
-  genesis list (`vote_limit_raises`, which must be empty) and an error code,
-  but no message.
+- **The vote-limit raise** has an action (`distribution.votes.raise_limit`)
+  and a genesis list (`vote_limit_raises`, which must be empty), but no
+  message and no error.
+- **Nothing on chain checks the limit rules' decimals.** The chain records
+  none: rules written for other decimals than the reward coin's give
+  allocations off by a power of ten, and only the network's own test
+  (`limits.CheckNetwork`, with the decimals it states) catches them.
 
 ## Versioning
 
@@ -2818,8 +2826,10 @@ claim rules and gained optional fields, the attributes hash changed (D-186),
 and a claim's response changed. After `v0.4.3-alpha.5` algorithms left
 state for code: the stored algorithm versions (genesis field 7, store
 prefix 6) and their three messages are gone, types lost their description
-and take their dates from the algorithms, the summary's field 5 is named `algorithm`, and the
-vote's fee-exempt gas figure changed. Leaf bytes did not change.
+and take their dates from the algorithms, the summary's field 5 is named `algorithm`, the
+stored emission settings (genesis field 4, store prefix 23), their query
+and the errors 1120, 1140, 1176 and 1177 are gone, and the vote's
+fee-exempt gas figure changed. Leaf bytes did not change.
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the algorithms, the limit rules, the fee-exempt figures, the tree format

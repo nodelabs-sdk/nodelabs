@@ -84,9 +84,9 @@ func (td TypeDefinitions) SpecFor(scopeExists accesstypes.ScopeExistsFn) accesst
 // never used: the module this replaces on TSC kept its parameters there, so
 // an entry left behind by mistake is never read as new state. A collection
 // a later stage adds takes the number reserved for it here. Collections the
-// reference does not list are numbered after its list: the emission
-// settings, which this plan keeps (P-2), and the module totals. Never reuse
-// a number once released. TestModulePrefixesBelowNetworkRange checks that
+// reference does not list are numbered after its list: the module totals,
+// and prefix 23, which held the emission settings and is retired. Never
+// reuse a number once released. TestModulePrefixesBelowNetworkRange checks that
 // every collection's prefix is below FirstNetworkPrefix.
 var (
 	// Module-wide values (Technical reference 2.1).
@@ -134,10 +134,14 @@ var (
 	ClaimChunksPrefix = collections.NewPrefix(21)
 	WalletHoldsPrefix = collections.NewPrefix(22)
 
-	// Not in the reference's list. EmissionSettingsPrefix stays (P-2).
-	EmissionSettingsPrefix = collections.NewPrefix(23)
-	// ModuleTotalsPrefix holds the running totals: minted_total, which each
-	// claim adds to and the mint checks read.
+	// Prefix 23 held the emission settings (base_decimals). The chain stores
+	// no precision and no decimals (D-170, D-189): the network's limit rules
+	// are written in the reward coin's decimals, which its own tests check
+	// (limits.CheckNetwork). It is retired and never reused.
+
+	// Not in the reference's list. ModuleTotalsPrefix holds the running
+	// totals: minted_total, which each claim adds to and the mint checks
+	// read.
 	ModuleTotalsPrefix = collections.NewPrefix(24)
 	// 25 and 26 held the last block and the last snapshot day, which stage 4a
 	// part 2 removed: midnight is found from the snapshots themselves. 27 to

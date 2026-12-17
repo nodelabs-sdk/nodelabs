@@ -9,26 +9,23 @@ import (
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 )
 
-// DefaultGenesis is the default genesis state. Its emission settings carry
-// no base_decimals, because the design gives none, and its challenge bond is
-// unset. It passes Validate. A network whose code defines algorithms sets
-// the emission settings in its own default genesis, which the keeper's
-// start-up checks require.
+// DefaultGenesis is the default genesis state. Its challenge bond is unset.
+// It passes Validate. It holds nothing about emission: the chain stores no
+// precision and no decimals (D-170, D-189).
 func DefaultGenesis() *GenesisState {
 	return &GenesisState{
-		Params:           DefaultParams(),
-		TrustedMembers:   []string{},
-		Grants:           []accesstypes.Grant{},
-		EmissionSettings: DefaultEmissionSettings(),
-		ModuleTotals:     ModuleTotals{MintedTotal: math.ZeroInt(), FinalizedTotal: math.ZeroInt()},
+		Params:         DefaultParams(),
+		TrustedMembers: []string{},
+		Grants:         []accesstypes.Grant{},
+		ModuleTotals:   ModuleTotals{MintedTotal: math.ZeroInt(), FinalizedTotal: math.ZeroInt()},
 	}
 }
 
 // Validate checks the genesis state on its own, without the network's type
-// definitions: params, trusted members, grants, emission settings, module
-// totals, type states, snapshots, distributions and their round records,
-// voting agents and their change counters, votes, voted roots and vote
-// counters, root tallies and tally records, challenges and their supports
+// definitions: params, trusted members, grants, module totals, type
+// states, snapshots, distributions and their round records, voting agents
+// and their change counters, votes, voted roots and vote counters, root
+// tallies and tally records, challenges and their supports
 // (validateChallengeRecords), claim chunks (validateClaims) and wallet holds
 // (validateWalletHolds). Whether the module account holds the bonds of
 // the challenges not yet ruled on needs the bank module: InitGenesis checks
@@ -86,11 +83,8 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 		return fmt.Errorf("module_totals.finalized_total must be >= 0")
 	}
 	if gs.ModuleTotals.MintedTotal.GT(gs.ModuleTotals.FinalizedTotal) {
-		return fmt.Errorf("module_totals.minted_total %s is above finalized_total %s (D-166)",
+		return fmt.Errorf("module_totals.minted_total %s is above finalized_total %s: the module never mints more than it has finalized",
 			gs.ModuleTotals.MintedTotal, gs.ModuleTotals.FinalizedTotal)
-	}
-	if err := gs.EmissionSettings.Validate(); err != nil {
-		return err
 	}
 
 	if len(gs.TypeStates) > MaxDistributionTypes {

@@ -22,7 +22,6 @@ after what the module adds. A code missing from the list is retired and is never
 | 1115 | `ErrWrongAlgorithm` | algorithm is not the one the network's code gives for the date | Unknown |
 | 1118 | `ErrUnsupportedFormatVersion` | unsupported tree format version | Unknown |
 | 1119 | `ErrInvalidLimitRule` | invalid limit rule | Unknown |
-| 1120 | `ErrInvalidEmissionSettings` | invalid emission settings | Unknown |
 | 1121 | `ErrAllocationExceeded` | allocation exceeded | Unknown |
 | 1122 | `ErrDistributionNotFound` | distribution not found | NotFound |
 | 1123 | `ErrDistributionNotVoting` | distribution is not open for voting | Unknown |
@@ -42,7 +41,6 @@ after what the module adds. A code missing from the list is retired and is never
 | 1137 | `ErrInvalidSummaryProof` | invalid summary proof | Unknown |
 | 1138 | `ErrRootMismatch` | root mismatch | Unknown |
 | 1139 | `ErrSummaryTotalsMismatch` | reward-type totals do not add up to the reward total | Unknown |
-| 1140 | `ErrInvalidVoteLimit` | invalid vote limit | Unknown |
 | 1141 | `ErrMemoNotAllowed` | memo not allowed | Unknown |
 | 1142 | `ErrRewardDenomMismatch` | reward denomination does not match the chain's | Unknown |
 | 1143 | `ErrNotChallengeable` | distribution cannot be challenged | Unknown |
@@ -73,15 +71,13 @@ after what the module adds. A code missing from the list is retired and is never
 | 1171 | `ErrInvalidProof` | invalid proof | Unknown |
 | 1173 | `ErrClaimExceedsTotal` | claim exceeds the committed total | Unknown |
 | 1175 | `ErrTooManyClaims` | too many claims | Unknown |
-| 1176 | `ErrFeeExemptClaimForOthers` | claims for other recipients must pay a fee | Unknown |
-| 1177 | `ErrClaimQuotaExceeded` | daily self-claim quota exceeded | Unknown |
 | 1178 | `ErrWalletAlreadyOnHold` | wallet already on hold | Unknown |
 | 1179 | `ErrWalletHoldNotFound` | wallet hold not found | NotFound |
 | 1180 | `ErrTooManyWallets` | too many wallets | Unknown |
 | 1181 | `ErrInvalidVote` | invalid vote | Unknown |
 | 1182 | `ErrInvalidSeededSnapshot` | invalid seeded snapshot | Unknown |
 | 1183 | `ErrRecordMismatch` | record mismatch | Unknown |
-| 1184 | `ErrApprovedRootMismatch` | subtree roots do not join to the approved root | Unknown |
+| 1184 | `ErrApprovedRootMismatch` | the distribution's roots don't match its approved root | Unknown |
 | 1185 | `ErrInvalidReason` | invalid reason | Unknown |
 | 1186 | `ErrInvalidText` | invalid text | Unknown |
 | 1187 | `ErrChallengesOpen` | challenges still open | Unknown |

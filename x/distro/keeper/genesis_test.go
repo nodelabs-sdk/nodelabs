@@ -386,7 +386,6 @@ func TestInitGenesisStartDayAgainstBlockTime(t *testing.T) {
 	mk := func(f *keepertest.Fixture, start string) *types.GenesisState {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
-		gs.EmissionSettings.BaseDecimals = 18
 		dt := tscType(t, "network")
 		dt.StartDay = day(t, start)
 		f.SetTypes(dt)

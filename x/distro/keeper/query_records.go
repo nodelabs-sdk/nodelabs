@@ -254,12 +254,8 @@ func (q Querier) algorithmEntry(ctx context.Context, n uint32) (types.AlgorithmE
 	if len(a.DistributionTypes) == 0 {
 		return e, nil
 	}
-	es, err := q.GetEmissionSettings(ctx)
-	if err != nil {
-		return e, err
-	}
 	for _, t := range a.DistributionTypes {
-		_, err := q.readLimitsAt(ctx, t.Id, a.EffectiveDay, n, es)
+		_, err := q.readLimitsAt(ctx, t.Id, a.EffectiveDay, n)
 		if err == nil {
 			continue
 		}

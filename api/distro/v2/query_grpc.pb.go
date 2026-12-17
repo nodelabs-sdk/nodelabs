@@ -25,7 +25,6 @@ const (
 	Query_GrantsByGrantee_FullMethodName          = "/distro.v2.Query/GrantsByGrantee"
 	Query_GrantsByScope_FullMethodName            = "/distro.v2.Query/GrantsByScope"
 	Query_Can_FullMethodName                      = "/distro.v2.Query/Can"
-	Query_EmissionSettings_FullMethodName         = "/distro.v2.Query/EmissionSettings"
 	Query_Totals_FullMethodName                   = "/distro.v2.Query/Totals"
 	Query_Config_FullMethodName                   = "/distro.v2.Query/Config"
 	Query_TrustedMembers_FullMethodName           = "/distro.v2.Query/TrustedMembers"
@@ -83,8 +82,6 @@ type QueryClient interface {
 	GrantsByScope(ctx context.Context, in *QueryGrantsByScopeRequest, opts ...grpc.CallOption) (*QueryGrantsByScopeResponse, error)
 	// Can reports whether a grantee holds an (action, scope) grant.
 	Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error)
-	// EmissionSettings queries the emission settings.
-	EmissionSettings(ctx context.Context, in *QueryEmissionSettingsRequest, opts ...grpc.CallOption) (*QueryEmissionSettingsResponse, error)
 	// Totals queries the module's running totals, minted_total and
 	// finalized_total (D-166), the schedule's emission from the earliest
 	// type's start date through yesterday, and, when supply.check is on, the
@@ -272,15 +269,6 @@ func (c *queryClient) GrantsByScope(ctx context.Context, in *QueryGrantsByScopeR
 func (c *queryClient) Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error) {
 	out := new(QueryCanResponse)
 	err := c.cc.Invoke(ctx, Query_Can_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) EmissionSettings(ctx context.Context, in *QueryEmissionSettingsRequest, opts ...grpc.CallOption) (*QueryEmissionSettingsResponse, error) {
-	out := new(QueryEmissionSettingsResponse)
-	err := c.cc.Invoke(ctx, Query_EmissionSettings_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -614,8 +602,6 @@ type QueryServer interface {
 	GrantsByScope(context.Context, *QueryGrantsByScopeRequest) (*QueryGrantsByScopeResponse, error)
 	// Can reports whether a grantee holds an (action, scope) grant.
 	Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error)
-	// EmissionSettings queries the emission settings.
-	EmissionSettings(context.Context, *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error)
 	// Totals queries the module's running totals, minted_total and
 	// finalized_total (D-166), the schedule's emission from the earliest
 	// type's start date through yesterday, and, when supply.check is on, the
@@ -769,9 +755,6 @@ func (UnimplementedQueryServer) GrantsByScope(context.Context, *QueryGrantsBySco
 }
 func (UnimplementedQueryServer) Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Can not implemented")
-}
-func (UnimplementedQueryServer) EmissionSettings(context.Context, *QueryEmissionSettingsRequest) (*QueryEmissionSettingsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method EmissionSettings not implemented")
 }
 func (UnimplementedQueryServer) Totals(context.Context, *QueryTotalsRequest) (*QueryTotalsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Totals not implemented")
@@ -992,24 +975,6 @@ func _Query_Can_Handler(srv interface{}, ctx context.Context, dec func(interface
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(QueryServer).Can(ctx, req.(*QueryCanRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_EmissionSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryEmissionSettingsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).EmissionSettings(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_EmissionSettings_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).EmissionSettings(ctx, req.(*QueryEmissionSettingsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1656,10 +1621,6 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Can",
 			Handler:    _Query_Can_Handler,
-		},
-		{
-			MethodName: "EmissionSettings",
-			Handler:    _Query_EmissionSettings_Handler,
 		},
 		{
 			MethodName: "Totals",

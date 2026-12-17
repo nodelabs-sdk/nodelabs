@@ -688,9 +688,6 @@ func NewApp(
 			stakingtypes.ModuleName:     staking.AppModuleBasic{},
 			govtypes.ModuleName:         gov.NewAppModuleBasic(nil),
 			ibctransfertypes.ModuleName: transfer.AppModuleBasic{},
-			// This app's distro genesis, so `init` writes one the app
-			// accepts.
-			distrotypes.ModuleName: distroModuleBasic{distroModule},
 		},
 	)
 	app.BasicModuleManager.RegisterLegacyAminoCodec(legacyAmino)

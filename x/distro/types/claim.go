@@ -153,11 +153,11 @@ func (it *ClaimItem) validateShape(i int, maxProof uint32) (uint32, error) {
 		return 0, ErrInvalidAttributes.Wrapf("item %d: %d attributes, more than %d", i, len(it.Attributes), MaxAttributeFields)
 	}
 	if uint32(len(it.Proof)) > maxProof {
-		return 0, ErrInvalidProof.Wrapf("item %d: proof of %d aunts, more than %d", i, len(it.Proof), maxProof)
+		return 0, ErrInvalidProof.Wrapf("item %d: proof of %d proof hashes, more than %d", i, len(it.Proof), maxProof)
 	}
 	for j, a := range it.Proof {
 		if len(a) != merkle.WordSize {
-			return 0, ErrInvalidProof.Wrapf("item %d: aunt %d is %d bytes, not %d", i, j, len(a), merkle.WordSize)
+			return 0, ErrInvalidProof.Wrapf("item %d: proof hash %d is %d bytes, not %d", i, j, len(a), merkle.WordSize)
 		}
 	}
 	return day, nil

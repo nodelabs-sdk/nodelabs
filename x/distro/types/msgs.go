@@ -61,7 +61,7 @@ var (
 // limits.max_implementation_id_bytes 64), replacing the operator's earlier
 // vote, to a distribution whose limits, read from the network's rules at
 // the vote (D-148), are an allocation of 2^256 - 1 with the most reward-type
-// limits, and whose emission settings are at their largest.
+// limits.
 // It is sent by a 20-byte agent, the signer, for a 32-byte operator, whose
 // address the vote record stores.
 //
@@ -81,7 +81,7 @@ var (
 // message from a multisig signer may exceed its transaction's fee-exempt
 // limit; it is then refused as a zero-fee transaction and must pay a fee.
 const (
-	voteGas   uint64 = 255_192
+	voteGas   uint64 = 254_183
 	voteBytes uint64 = 6_222
 	// voteMaxPerTx is one vote per zero-fee transaction (D-131). A
 	// transaction that pays a fee may carry several (P-15).

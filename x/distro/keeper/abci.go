@@ -112,30 +112,15 @@ func (k Keeper) createDistribution(ctx context.Context, typeID string, day uint3
 	return nil
 }
 
-// checkRuleDecimals requires the app's limit rules and the decimals they are
-// written in: an amount in base units of other decimals than the stored
-// base_decimals is a different number of tokens, and truncation to a
-// precision cannot tell when the figure happens to be round. Genesis import
-// and the start-up checks run it (checkLimitRules), under guardRules, so a
-// Decimals that panics gives an error rather than crashing the node: genesis
-// import refuses on it, and a restart logs it. readLimits makes the same
-// check (askLimitRules) and treats a mismatch as an answer it cannot use.
-func (k Keeper) checkRuleDecimals(ctx context.Context, baseDecimals uint32) error {
-	var err error
-	if guardRules(sdk.UnwrapSDKContext(ctx), func() { err = k.checkRuleDecimalsUnguarded(baseDecimals) }) {
-		return types.ErrInvalidLimitRule.Wrap("the limit rules panicked when asked for their decimals")
-	}
-	return err
-}
-
-// checkRuleDecimalsUnguarded is checkRuleDecimals for a caller already
-// under guardRules. It builds its error from numbers only.
-func (k Keeper) checkRuleDecimalsUnguarded(baseDecimals uint32) error {
+// checkRulesGiven requires the app to have given the keeper limit rules.
+// NewKeeper refuses none when the code defines algorithms. With none
+// defined, nothing asks for limits, but the Totals query with supply.check
+// on still reads the schedule through yesterday (readSchedule); this makes
+// that a limit failure naming the missing rules rather than a recovered
+// panic.
+func (k Keeper) checkRulesGiven() error {
 	if k.limitRules == nil {
 		return types.ErrInvalidLimitRule.Wrap("the app supplied no limit rules")
-	}
-	if d := k.limitRules.Decimals(); d != baseDecimals {
-		return types.ErrInvalidLimitRule.Wrapf("the limit rules are written for %d base decimals but the module's base_decimals is %d; they must be equal", d, baseDecimals)
 	}
 	return nil
 }

@@ -141,7 +141,7 @@ func (c Config) Validate() error {
 			c.Extensions.Resume.Min, c.Extensions.Resume.Max)
 	}
 	if c.Approval.Lockstep {
-		return ErrInvalidConfig.Wrap("approval.lockstep is deferred (Q-4) and must be false")
+		return ErrInvalidConfig.Wrap("approval.lockstep is not supported yet and must be false")
 	}
 	if c.Supply.Base.IsNil() || c.Supply.Base.IsNegative() {
 		return ErrInvalidConfig.Wrap("supply.base must be set and at least 0")

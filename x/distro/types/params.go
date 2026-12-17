@@ -51,11 +51,6 @@ var paramDurations = []paramDuration{
 // software upgrade may lower.
 const MaxReasonBytesCeiling = 4096
 
-// MaxBaseDecimals is the largest base_decimals. The design gives no range;
-// 36 is twice the 18 decimals of an EVM-style denom and keeps every power of
-// ten the arithmetic builds small.
-const MaxBaseDecimals = 36
-
 // DefaultParams returns the Technical reference's defaults. The challenge
 // bond has no default and is left unset: the parameters are valid, and a
 // challenge cannot be filed until a network sets it.
@@ -142,23 +137,6 @@ func ValidateTrustedMembers(members []string) error {
 			return ErrInvalidAddress.Wrapf("trusted member %s listed twice", m)
 		}
 		seen[m] = struct{}{}
-	}
-	return nil
-}
-
-// DefaultEmissionSettings are zero. base_decimals has no default: a network
-// sets it in genesis, equal to the decimals its limit rules are written in.
-// The settings once held a supply cap and an amount emitted before; the
-// maximum supply is coded configuration now, supply.max_supply (D-189).
-func DefaultEmissionSettings() EmissionSettings {
-	return EmissionSettings{BaseDecimals: 0}
-}
-
-// Validate checks the emission settings: base_decimals from 0 to
-// MaxBaseDecimals.
-func (e EmissionSettings) Validate() error {
-	if e.BaseDecimals > MaxBaseDecimals {
-		return ErrInvalidEmissionSettings.Wrapf("base_decimals %d outside 0-%d", e.BaseDecimals, MaxBaseDecimals)
 	}
 	return nil
 }

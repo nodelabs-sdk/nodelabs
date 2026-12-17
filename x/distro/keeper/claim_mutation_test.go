@@ -116,6 +116,7 @@ func TestClaimReadsTypeStateOnceAndNoVersion(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, raw[types.DistributionTypeStatesPrefix[0]], "type state")
 	require.Zero(t, raw[6], "nothing under the retired prefix 6, where algorithm versions were")
+	require.Zero(t, raw[23], "nothing under the retired prefix 23, where the emission settings were")
 	require.Equal(t, 2, raw[types.DistributionsPrefix[0]], "one get per distribution")
 }
 

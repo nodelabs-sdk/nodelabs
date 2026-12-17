@@ -62,8 +62,8 @@ func tscRule(share string) limits.Rule {
 	}
 }
 
-// configuredWith imports into f a genesis with params configured and
-// base_decimals 18, and runs its first block on 2026-11-14, so the last
+// configuredWith imports into f a genesis with params configured, with the
+// rules in 18 decimals, and runs its first block on 2026-11-14, so the last
 // date that has ended is 2026-11-13. f's code defines no type unless the
 // caller set some. The limit rules give network TSC's 0.8 share and staking
 // its 0.2; any other type gets the fixture's default rule.
@@ -75,7 +75,6 @@ func configuredWith(t *testing.T, f *keepertest.Fixture) *keepertest.Fixture {
 	}
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
-	gs.EmissionSettings.BaseDecimals = 18
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	f.Ctx = block(t, f, 100, at(t, "2026-11-14T10:00:00Z"))
 	return f
@@ -87,7 +86,7 @@ func TestDayConversion(t *testing.T) {
 	require.Equal(t, "2025-03-29", types.DateFromDay(20176))
 }
 
-// tscRules gives the fixture's rules TSC's figures: base_decimals 18, the
+// tscRules gives the fixture's rules TSC's figures: 18 decimals, the
 // network type 0.80 of the base schedule and staking 0.20.
 func tscRules(f *keepertest.Fixture) {
 	f.Rules.BaseDecimals = 18
@@ -97,7 +96,7 @@ func tscRules(f *keepertest.Fixture) {
 	f.Rules.Types["staking"] = []limits.Rule{tscRule("0.2")}
 }
 
-// lifecycle returns a fixture configured as TSC is: base_decimals 18,
+// lifecycle returns a fixture configured as TSC is: rules in 18 decimals,
 // precision 8 in the rules, and the network (0.80) and
 // staking (0.20) types from 2026-11-14, listed by algorithm 1 from that day, the day most tests run their first
 // block on. No block has run; genesis runs at time zero. A first block on a
@@ -149,7 +148,6 @@ func lifecycleFromTypes(t testing.TB, ts []keepertest.Type) *keepertest.Fixture 
 	tscRules(f)
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
-	gs.EmissionSettings.BaseDecimals = 18
 	withTypes(f, gs, ts...)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	return f
@@ -541,7 +539,6 @@ func TestLastDateAndStartDay(t *testing.T) {
 	tscRules(f)
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
-	gs.EmissionSettings.BaseDecimals = 18
 	// Network starts on the first block's day, so its first distribution
 	// is its start day and the restart below passes the start-up checks.
 	network := tscType(t, "network")

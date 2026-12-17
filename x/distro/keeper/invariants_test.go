@@ -105,7 +105,7 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 				d.AmountClaimed = d.Summary.RewardTotal.AddRaw(1)
 				putDist(t, f, d)
 			}},
-		{name: "7 roots do not join to the approved root", genesis: true, want: "do not join to the approved root",
+		{name: "7 roots do not join to the approved root", genesis: true, want: "the distribution's roots don't match its approved root",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				d := getDist(t, f, "2026-11-16")
 				d.RewardsRoot = append([]byte(nil), d.RewardsRoot...)
