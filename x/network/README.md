@@ -546,13 +546,40 @@ upgrade handler. Activation still fails closed out of the box — that comes fro
 the empty node type registry rather than a param.
 
 Fields 8 to 10 (`max_gasless_gas`, `max_gasless_msgs`, `max_gasless_tx_bytes`)
-were removed in consensus version 3; the limits on a zero-fee transaction are
-now code (this module's figures and the options the app passes to the
-fee-exemption gate). The field numbers and names are reserved. A genesis file
-that still sets them is rejected. The 2→3 migration drops them from the stored
-settings and copies them nowhere. This repository's app ships no upgrade
-handler; the upgrade guide in `feeexempt/README.md` describes the standard one
-a chain needs.
+were removed as settings in consensus version 3; the limits on a zero-fee
+transaction are now code (this module's figures and the options the app passes
+to the fee-exemption gate). Field 10 is reserved, and a genesis file that sets
+it is rejected. The 2→3 migration drops all three from the stored settings and
+copies them nowhere. This repository's app ships no upgrade handler; the
+upgrade guide in `feeexempt/README.md` describes the standard one a chain
+needs.
+
+Fields 8 and 9 are back as deprecated, read-only fields, for node software
+built when they were settings: it reads them before every zero-fee
+transaction, declares `max_gasless_gas` as the transaction's gas and sends no
+more than `max_gasless_msgs` messages in one.
+
+| Field | Description |
+|-------|-------------|
+| `max_gasless_gas` (8) | Deprecated, read-only. The `Params` query returns the value the chain passes in code, for nodes on older software; zero when it passes none |
+| `max_gasless_msgs` (9) | Deprecated, read-only. As above |
+
+- A chain sets them when it builds the keeper:
+  `NewKeeper(..., keeper.WithLegacyGaslessParams(700_000, 10))`. They are
+  code: governance cannot change them.
+- They are never stored. Every write of the settings (`MsgUpdateParams`,
+  `MsgTransferOwnership`, genesis import and the 2→3 migration) clears them
+  first, so an update or a genesis file that sets them is not refused, and the
+  values it sends are ignored. A genesis export never carries them (it shows
+  them as zero). `CheckInvariants` reports a stored record that carries them.
+- Only the `Params` query fills them in. Every other read of the settings sees
+  zero.
+- A chain that sets them also turns on the fee-exemption gate's exception for
+  old node software (`Options.LegacyGas` and `LegacyTypeURLs`, see
+  `feeexempt/README.md`): otherwise the gas those nodes declare is rejected.
+  Both are off by default, and a chain removes both in a later release.
+- This repository's app sets neither: its query returns zero in both.
+- The stored bytes are the same as before, so the consensus version stays 3.
 
 ## Genesis
 
@@ -567,6 +594,8 @@ a chain needs.
       "recent_key_window": "86400s",
       "status_daily_limit": "10",
       "deauthorize_fee": [],
+      "max_gasless_gas": "0",
+      "max_gasless_msgs": "0",
       "owner": "nodelabs1owneraddress..."
     },
     "node_types": [

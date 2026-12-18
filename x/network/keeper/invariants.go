@@ -36,7 +36,26 @@ func (k Keeper) CheckInvariants(ctx context.Context) error {
 	return errors.Join(
 		k.CheckOperatorNodeCounts(ctx),
 		k.CheckRecentNodeCounts(ctx),
+		k.CheckStoredParams(ctx),
 	)
+}
+
+// CheckStoredParams verifies that the stored parameters carry neither
+// deprecated field, max_gasless_gas nor max_gasless_msgs. Every write clears
+// them (setParams); only the Params query fills them in, from the chain's
+// code. Parameters not yet stored are not a fault here.
+func (k Keeper) CheckStoredParams(ctx context.Context) error {
+	params, err := k.Params.Get(ctx)
+	if errors.Is(err, collections.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("stored params: %w", err)
+	}
+	if params.MaxGaslessGas != 0 || params.MaxGaslessMsgs != 0 {
+		return fmt.Errorf("stored params carry the deprecated fields: max_gasless_gas %d, max_gasless_msgs %d; they are never stored", params.MaxGaslessGas, params.MaxGaslessMsgs)
+	}
+	return nil
 }
 
 // tallyKey is the (operator, nodeType) pair as a plain comparable value.

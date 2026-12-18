@@ -40,7 +40,9 @@ owner must grant itself `type.create` like anyone else.
 | 5 | `recent_key_window` | `google.protobuf.Duration` (stdduration, non-nullable) | `24h` | must be > 0 |
 | 6 | `status_daily_limit` | `uint64` | `10` | must be > 0 |
 | 7 | `deauthorize_fee` | `repeated cosmos.base.v1beta1.Coin` (cast to `sdk.Coins`) | `sdk.NewCoins()` (empty — charge disabled) | must pass `Coins.Validate()` |
-| 8–10 | *(reserved)* | | | Removed in consensus version 3: `max_gasless_gas`, `max_gasless_msgs` and `max_gasless_tx_bytes`. The limits on a zero-fee transaction are now code, not parameters (see [Fee exemption](#fee-exemption-no-parameters)) |
+| 8 | `max_gasless_gas` | `uint64` | `0` | Deprecated and read-only; not a setting. The `Params` query returns the value the chain passes in code (`keeper.WithLegacyGaslessParams`), for nodes on older software, and zero when the chain passes none. Never stored; ignored in an update and in a genesis file; a genesis export shows `"0"` |
+| 9 | `max_gasless_msgs` | `uint64` | `0` | As field 8 |
+| 10 | *(reserved)* | | | `max_gasless_tx_bytes`, removed in consensus version 3. The limits on a zero-fee transaction are code, not parameters (see [Fee exemption](#fee-exemption-no-parameters)) |
 | 11 | `owner` | `string` (bech32 address) | `""` | Empty is valid and means "not yet set"; a non-empty value must be a valid bech32 address |
 
 ### Grouped by what they govern

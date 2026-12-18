@@ -3793,6 +3793,43 @@ paths:
 
                       disables the charge; chains that want it seed a
                       denominated value.
+                  max_gasless_gas:
+                    type: string
+                    format: uint64
+                    description: >-
+                      max_gasless_gas is deprecated and read-only. The Params
+                      query returns it
+
+                      for nodes on older software, which declare it as the gas
+                      of every
+
+                      zero-fee transaction; its value comes from the chain's
+                      code, zero when
+
+                      the chain sets none. It is never stored, and it is ignored
+                      when sent in
+
+                      an update or a genesis. The limits on a zero-fee
+                      transaction are code
+
+                      (the feeexempt package).
+                  max_gasless_msgs:
+                    type: string
+                    format: uint64
+                    description: >-
+                      max_gasless_msgs is deprecated and read-only. The Params
+                      query returns it
+
+                      for nodes on older software, which send no zero-fee
+                      transaction with
+
+                      more messages than it; its value comes from the chain's
+                      code, zero when
+
+                      the chain sets none. It is never stored, and it is ignored
+                      when sent in
+
+                      an update or a genesis.
                   owner:
                     type: string
                     description: >-
@@ -4639,6 +4676,43 @@ paths:
 
                       disables the charge; chains that want it seed a
                       denominated value.
+                  max_gasless_gas:
+                    type: string
+                    format: uint64
+                    description: >-
+                      max_gasless_gas is deprecated and read-only. The Params
+                      query returns it
+
+                      for nodes on older software, which declare it as the gas
+                      of every
+
+                      zero-fee transaction; its value comes from the chain's
+                      code, zero when
+
+                      the chain sets none. It is never stored, and it is ignored
+                      when sent in
+
+                      an update or a genesis. The limits on a zero-fee
+                      transaction are code
+
+                      (the feeexempt package).
+                  max_gasless_msgs:
+                    type: string
+                    format: uint64
+                    description: >-
+                      max_gasless_msgs is deprecated and read-only. The Params
+                      query returns it
+
+                      for nodes on older software, which send no zero-fee
+                      transaction with
+
+                      more messages than it; its value comes from the chain's
+                      code, zero when
+
+                      the chain sets none. It is never stored, and it is ignored
+                      when sent in
+
+                      an update or a genesis.
                   owner:
                     type: string
                     description: >-
@@ -15562,6 +15636,39 @@ definitions:
           a bank transfer to the fee collector, on top of regular gas. Empty
 
           disables the charge; chains that want it seed a denominated value.
+      max_gasless_gas:
+        type: string
+        format: uint64
+        description: >-
+          max_gasless_gas is deprecated and read-only. The Params query returns
+          it
+
+          for nodes on older software, which declare it as the gas of every
+
+          zero-fee transaction; its value comes from the chain's code, zero when
+
+          the chain sets none. It is never stored, and it is ignored when sent
+          in
+
+          an update or a genesis. The limits on a zero-fee transaction are code
+
+          (the feeexempt package).
+      max_gasless_msgs:
+        type: string
+        format: uint64
+        description: >-
+          max_gasless_msgs is deprecated and read-only. The Params query returns
+          it
+
+          for nodes on older software, which send no zero-fee transaction with
+
+          more messages than it; its value comes from the chain's code, zero
+          when
+
+          the chain sets none. It is never stored, and it is ignored when sent
+          in
+
+          an update or a genesis.
       owner:
         type: string
         description: >-
@@ -16281,6 +16388,42 @@ definitions:
               a bank transfer to the fee collector, on top of regular gas. Empty
 
               disables the charge; chains that want it seed a denominated value.
+          max_gasless_gas:
+            type: string
+            format: uint64
+            description: >-
+              max_gasless_gas is deprecated and read-only. The Params query
+              returns it
+
+              for nodes on older software, which declare it as the gas of every
+
+              zero-fee transaction; its value comes from the chain's code, zero
+              when
+
+              the chain sets none. It is never stored, and it is ignored when
+              sent in
+
+              an update or a genesis. The limits on a zero-fee transaction are
+              code
+
+              (the feeexempt package).
+          max_gasless_msgs:
+            type: string
+            format: uint64
+            description: >-
+              max_gasless_msgs is deprecated and read-only. The Params query
+              returns it
+
+              for nodes on older software, which send no zero-fee transaction
+              with
+
+              more messages than it; its value comes from the chain's code, zero
+              when
+
+              the chain sets none. It is never stored, and it is ignored when
+              sent in
+
+              an update or a genesis.
           owner:
             type: string
             description: >-
@@ -16628,6 +16771,42 @@ definitions:
               a bank transfer to the fee collector, on top of regular gas. Empty
 
               disables the charge; chains that want it seed a denominated value.
+          max_gasless_gas:
+            type: string
+            format: uint64
+            description: >-
+              max_gasless_gas is deprecated and read-only. The Params query
+              returns it
+
+              for nodes on older software, which declare it as the gas of every
+
+              zero-fee transaction; its value comes from the chain's code, zero
+              when
+
+              the chain sets none. It is never stored, and it is ignored when
+              sent in
+
+              an update or a genesis. The limits on a zero-fee transaction are
+              code
+
+              (the feeexempt package).
+          max_gasless_msgs:
+            type: string
+            format: uint64
+            description: >-
+              max_gasless_msgs is deprecated and read-only. The Params query
+              returns it
+
+              for nodes on older software, which send no zero-fee transaction
+              with
+
+              more messages than it; its value comes from the chain's code, zero
+              when
+
+              the chain sets none. It is never stored, and it is ignored when
+              sent in
+
+              an update or a genesis.
           owner:
             type: string
             description: >-

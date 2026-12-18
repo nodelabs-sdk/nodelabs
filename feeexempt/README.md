@@ -176,6 +176,29 @@ The quantity check reuses the SDK's `ErrTooManySignatures`, as the
 `max_gasless_msgs` cap on `main` did, so a client keying on that code keeps
 working; the message names the actual limit.
 
+### The exception for old node software
+
+Node software built when the limit was one cap for every transaction declares
+that cap (`max_gasless_gas`, read from `x/network`'s `Params` query) as the gas
+of every zero-fee transaction, and is rejected under the limits above. A chain
+that still serves such nodes can let them keep working: it passes
+`Options.LegacyGas`, the gas they declare, and `Options.LegacyTypeURLs`, the
+messages they send, and gives `x/network`'s keeper the old values to return
+(`WithLegacyGaslessParams`, see `x/network/README.md`). A zero-fee transaction
+whose every message is of a listed type may then declare up to `LegacyGas`;
+its other limits do not change, and a transaction with any other message (an
+`x/distro` vote, for example) keeps its own gas limit. The exception is off by
+default. Its cost: until it is removed, such a transaction can reserve as much
+block space as one could before this package, although it uses only the gas
+it needs. A chain removes it in a later release, once its nodes declare gas
+within each transaction's limit. `NewGate` refuses the exception half set,
+with a type URL that is not listed or is named twice, or with `LegacyGas`
+above a non-zero `MaxGas`. A gas rejection under it says so:
+
+```
+zero-fee tx declares 700001 gas, its limit is 700000: the legacy gas for old node software (base gas 80000 + max gas 68000 of its 1 msgs is smaller): invalid gas limit
+```
+
 ### What a client should declare
 
 The limits cannot be queried on chain. Each release states them: every
@@ -191,7 +214,9 @@ figures and ceilings. A client sending a zero-fee transaction must:
 
 Declaring a fixed gas figure, as clients did when the limit was one cap for
 every transaction, is rejected for any transaction whose figures add up to
-less.
+less, unless the chain has turned on
+[the exception for old node software](#the-exception-for-old-node-software)
+and the transaction is made only of the messages it lists.
 
 **Simulating a paid transaction.** Whether a transaction is zero-fee is
 decided by its fee, in simulation as in a block. Clients usually estimate gas
@@ -470,8 +495,11 @@ From v0.4.0-alpha.2, where the caps on a zero-fee transaction were the
   that declares gas at or under each transaction's limit and sends each status
   update on its own before upgrading (plan section 7).
 
-A genesis file that still sets the three old `x/network` fields is rejected by
-the new binary.
+A genesis file that still sets `max_gasless_tx_bytes` (field 10) is rejected
+by the new binary. `max_gasless_gas` and `max_gasless_msgs` (fields 8 and 9)
+are known again as deprecated read-only fields, for old node software (see
+[the exception](#the-exception-for-old-node-software)): a genesis file that
+sets them is accepted and the values are ignored.
 
 This repository's app (`nodelabsd`, a test chain) ships no upgrade handler, so
 a live upgrade cannot be run with this binary. The app's test
@@ -492,7 +520,11 @@ are recorded here.
   the four figures for each message; `CheckAndConsumeGaslessQuota` is now
   `AdmitFeeExempt`.
 - **`x/network` settings no longer have `max_gasless_gas`, `max_gasless_msgs`
-  or `max_gasless_tx_bytes`.** Genesis files that set them are rejected.
+  or `max_gasless_tx_bytes`.** Genesis files that set `max_gasless_tx_bytes`
+  are rejected; `max_gasless_gas` and `max_gasless_msgs` are deprecated
+  read-only fields that the `Params` query fills in from the chain's code
+  (zero unless the chain turns on the exception for old node software), and
+  are ignored in a genesis file or an update.
   Governance can no longer change these limits: they are code and consensus
   rules, and changing one needs a coordinated chain upgrade at a set height.
   Existing chains need an upgrade (`x/network` consensus

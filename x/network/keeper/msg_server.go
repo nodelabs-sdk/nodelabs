@@ -297,7 +297,9 @@ func (ms msgServer) UpdateNodeStatus(ctx context.Context, msg *types.MsgUpdateNo
 // Signer must be the module authority (x/gov by default). It is how an owner
 // is first established outside genesis, and the recovery path when an owner
 // key is lost or compromised — so it deliberately does not require the current
-// owner's cooperation.
+// owner's cooperation. The deprecated fields max_gasless_gas and
+// max_gasless_msgs are not settings: if the update sets them they are
+// cleared, not stored, and the update is not refused.
 func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams) (*types.MsgUpdateParamsResponse, error) {
 	if ms.k.authority != msg.Authority {
 		return nil, errorsmod.Wrapf(govtypes.ErrInvalidSigner, "invalid authority; expected %s, got %s", ms.k.authority, msg.Authority)
@@ -305,7 +307,7 @@ func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams
 	if err := msg.Params.Validate(); err != nil {
 		return nil, err
 	}
-	if err := ms.k.Params.Set(ctx, msg.Params); err != nil {
+	if err := ms.k.setParams(ctx, msg.Params); err != nil {
 		return nil, err
 	}
 	return &types.MsgUpdateParamsResponse{}, nil
@@ -335,7 +337,7 @@ func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransfe
 		return nil, err
 	}
 	params.Owner = msg.NewOwner
-	if err := ms.k.Params.Set(ctx, params); err != nil {
+	if err := ms.k.setParams(ctx, params); err != nil {
 		return nil, err
 	}
 

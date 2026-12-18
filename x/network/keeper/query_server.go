@@ -23,11 +23,17 @@ func NewQuerier(keeper Keeper) Querier {
 	return Querier{Keeper: keeper}
 }
 
+// Params returns the stored parameters with the deprecated fields
+// max_gasless_gas and max_gasless_msgs set from the chain's code
+// (WithLegacyGaslessParams), for nodes on older software that read them.
+// They are never stored; this is the only place they are set.
 func (q Querier) Params(ctx context.Context, _ *types.QueryParamsRequest) (*types.QueryParamsResponse, error) {
 	params, err := q.Keeper.Params.Get(ctx)
 	if err != nil {
 		return nil, err
 	}
+	params.MaxGaslessGas = q.Keeper.legacyGaslessGas
+	params.MaxGaslessMsgs = q.Keeper.legacyGaslessMsgs
 	return &types.QueryParamsResponse{Params: params}, nil
 }
 
