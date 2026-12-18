@@ -444,20 +444,22 @@ type tallyResult struct {
 	approved      types.RootTally
 	approvedVoted types.VotedRoot
 	// limitCheck is empty when no root met every group with the recorded
-	// snapshot height and the date's tree format version, so no limits were
-	// read; otherwise the outcome for
-	// limitRoot: within (approved, with limits), over, or unavailable (with
-	// limitFault).
+	// snapshot height, the date's tree format version and the code's
+	// algorithm, so no limits were read; otherwise the outcome for
+	// limitRoot: within (approved, with allocation), over, summary_check
+	// (the network's summary check gave reasons), or unavailable (the limit
+	// rules or the summary check failed, with limitFault).
 	limitCheck string
 	limitRoot  []byte
-	limits     types.Limits
+	allocation sdkmath.Int
 	limitFault *types.LimitError
 }
 
 // computeTally counts a distribution's current-round votes. It reads nothing
 // but the block's shared reads, the votes, the voted roots and, only when a
-// root would otherwise be approved, the date's limits (readLimits), and
-// writes nothing. snapshotHeight is the date's recorded snapshot height.
+// root would otherwise be approved, the distribution type's allocation
+// (readAllocation) and the network's summary check (checkSummary), in that
+// order, and writes nothing. snapshotHeight is the date's recorded snapshot height.
 //
 // A record that does not match the key it is stored under is a state fault
 // the design never produces, and it cannot add weight to a root or be
@@ -570,9 +572,11 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 	// eligible weight is never met (D-7). At most one root can, because at
 	// least one enabled threshold is above half (D-121); roots are tried in
 	// byte order all the same. A root that qualifies is approved only if its
-	// total and each reward-type group are within the date's limits read now
-	// (D-148); the limits are read only then. Over them, or if they cannot
-	// be read (D-150), nothing is approved: no other root can qualify.
+	// total is within the distribution type's allocation read now (D-148,
+	// D-197) and then the network's summary check gives no reason (D-198);
+	// both are asked only then. Over the allocation, with a reason, or if the
+	// limit rules or the summary check fail (D-150), nothing is approved: no
+	// other root can qualify.
 	res.record.SetEligible(eligible)
 	if !b.groupsValid {
 		return res, nil
@@ -615,8 +619,10 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 		if !algorithmFound || vr.Summary.Algorithm != algorithm {
 			continue
 		}
+		// Only the root that meets every group gets this far, so the limits
+		// are read at most once per tally.
 		res.limitRoot = rt.Root
-		lim, err := k.readLimits(ctx, d.DistributionType, d.Day)
+		allocation, err := k.readAllocation(ctx, d.DistributionType, d.Day)
 		if le, ok := types.AsLimitError(err); ok {
 			res.limitCheck, res.limitFault = types.LimitCheckUnavailable, le
 			break
@@ -624,9 +630,21 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 		if err != nil {
 			return tallyResult{}, err
 		}
-		res.limits = lim
-		if types.CheckWithinLimits(vr.Summary.RewardTotal, vr.Summary.RewardTypeTotals, lim) != nil {
+		res.allocation = allocation
+		if types.CheckAllocation(vr.Summary.RewardTotal, allocation) != nil {
 			res.limitCheck = types.LimitCheckOver
+			break
+		}
+		reasons, err := k.checkSummary(ctx, d.DistributionType, d.Day, vr.Summary)
+		if le, ok := types.AsLimitError(err); ok {
+			res.limitCheck, res.limitFault = types.LimitCheckUnavailable, le
+			break
+		}
+		if err != nil {
+			return tallyResult{}, err
+		}
+		if len(reasons) > 0 {
+			res.limitCheck = types.LimitCheckSummaryCheck
 			break
 		}
 		res.limitCheck = types.LimitCheckWithin
@@ -680,10 +698,11 @@ func emitRecordMismatch(ctx sdk.Context, d types.Distribution, record, key, fiel
 // next tally. d is updated in place. It returns whether it approved.
 //
 // A root that met every group but was not approved because of its limits
-// is visible on EventTallyRun: limit_check is over or unavailable and
-// limit_root names it. Limits that could not be read are also reported
-// with EventLimitUnavailable (D-150). Either way the date is tallied again
-// after approval.tally_interval, like any tally that approves nothing.
+// is visible on EventTallyRun: limit_check is over, summary_check or
+// unavailable and limit_root names it. Limit rules or a summary check that
+// failed are also reported with EventLimitUnavailable, saying which (D-150).
+// Either way the date is tallied again after approval.tally_interval, like
+// any tally that approves nothing.
 func (k Keeper) tallyDistribution(ctx context.Context, p types.Params, b *blockWeights, d *types.Distribution) (bool, error) {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
@@ -740,6 +759,7 @@ func (k Keeper) tallyDistribution(ctx context.Context, p types.Params, b *blockW
 		groupAttrs(res.record)...)...))
 	if res.limitFault != nil {
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeLimitUnavailable, append(distributionAttrs(*d),
+			sdk.NewAttribute(types.AttributeKeySource, res.limitFault.Source),
 			sdk.NewAttribute(types.AttributeKeyReason, res.limitFault.Reason),
 			sdk.NewAttribute(types.AttributeKeyDetail, res.limitFault.Detail))...))
 	}
@@ -754,7 +774,8 @@ func (k Keeper) tallyDistribution(ctx context.Context, p types.Params, b *blockW
 // later of now + finalization.challenge_period and any minimum set before
 // approval (D-50, D-51); the round record completed with the approved root,
 // the approval and the approving tally (D-80); and EventDistributionApproved
-// (D-81), with the limits the root was checked against. The next date's
+// (D-81), with the distribution type's allocation the root was checked
+// against. The next date's
 // spacing term is the walk's.
 func (k Keeper) approve(ctx context.Context, p types.Params, b *blockWeights, d *types.Distribution, res tallyResult, top, others string) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
@@ -803,7 +824,7 @@ func (k Keeper) approve(ctx context.Context, p types.Params, b *blockWeights, d 
 		sdk.NewAttribute(types.AttributeKeyTrustedMembers, strings.Join(members, ",")),
 		sdk.NewAttribute(types.AttributeKeyTrustedVoters, strings.Join(voters, ",")),
 		sdk.NewAttribute(types.AttributeKeyChallengePeriodEnd, formatTime(d.ChallengePeriodEndTime))),
-		append(groupAttrs(res.record), limitAttrs(res.limits)...)...)...))
+		append(groupAttrs(res.record), allocationAttr(res.allocation))...)...))
 	return nil
 }
 

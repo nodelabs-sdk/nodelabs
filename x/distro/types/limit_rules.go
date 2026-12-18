@@ -1,105 +1,110 @@
 package types
 
 import (
-	"context"
 	"regexp"
 
 	"cosmossdk.io/math"
 )
 
-// LimitRules is how a network's code gives this module its emission limits
-// (D-61, D-62). The chain app supplies an implementation when it builds the
-// module; the package x/distro/limits has the schedule arithmetic one can be
-// built from. Nothing about the limits is stored or changed by a vote.
+// LimitRules is a network's emission schedule and limit rules, written in
+// its own code and given to the keeper when the app is built (D-61, D-199).
+// The module provides no schedule and no limit rules of its own, and stores
+// no limit. It limits only two things (D-197): each distribution's
+// reward_total to its distribution type's allocation for the date, and a
+// date's distributions together to the date's schedule (D-165). Any limit
+// within a distribution type is the network's own, in its summary check
+// (SummaryCheck, D-198).
 //
 // The module asks for a date's limits each time it checks them: when a vote
 // is cast, at the tally that would approve a root, and at finalization
 // (D-148). A software upgrade that changes the rules therefore changes the
 // limits of every date not yet finalized. After finalization the approved
 // total is the only limit on a distribution's claims; the schedule bounds
-// what the module mints in all (D-164 to D-166). It asks for the schedule at
-// each finalization (ScheduledEmission, D-165) and at each claim that pays
-// (ScheduledEmissionThrough, D-164, D-166).
+// what the module mints in all (D-164 to D-166).
 //
-// The precision amounts are truncated to is part of the rules, not of the
-// chain (D-170): the rules truncate what they return, and the module never
-// truncates or checks precision. Nor does the chain record or check the
-// decimals of the reward coin's base unit: the rules' amounts are in base
-// units of the reward coin, and a network's tests check that its rules are
-// written for the coin's decimals (limits.CheckNetwork).
+// The methods take only the day, and the distribution type where it
+// applies: no context, so they cannot read chain state, and no algorithm. A
+// network that ties its limits to an algorithm looks the algorithm up from
+// the day with AlgorithmForDay over its own algorithms. Amounts are in base
+// units of the reward coin, already truncated to the network's precision:
+// the module never truncates a reward amount, and records and checks no
+// precision (D-170).
 //
-// The rules may depend only on the distribution type, the date and the
-// number of the algorithm the network's code gives for that date, which the
-// module passes in
-// (D-149), and must not read or write any other state. The module calls
-// them in a cached context it never writes back, and recovers a panic, in
-// them or in a method of a value they return, so they cannot change state
-// or stop a block (D-150). An error, a panic or an answer the module cannot
-// use fails the check without halting the chain: a vote fails, and a tally
-// or a finalization waits and tries again in a later block. Code that never
-// returns or exhausts memory cannot be guarded, so the rules must be simple
-// arithmetic. An algorithm the rules do not know should be answered with
-// ErrUnsupportedAlgorithm, which the module reports apart from other
-// failures, so operators can tell they are waiting for an upgrade.
+// The module calls them under a recover (D-150): an error, a panic, or an
+// answer it cannot use (an amount that is nil or negative) fails the check
+// with ErrLimitUnavailable without halting the chain. A vote fails, and a
+// tally or a finalization waits and tries again in a later block. Code that
+// never returns or exhausts memory cannot be guarded, so the rules must be
+// simple arithmetic.
 //
-// At genesis import, and at the first block after a node starts, the module
-// reads each type's limits on its first date not yet
-// finalized; an algorithm the rules do not support, or a date no
-// algorithm covers, passes. Any other failure refuses only at genesis import, where every
-// node stops together before the chain has run. At a restart it is logged
-// and the node goes on, writing no state and emitting no event, since only
-// that node runs the check and refusing would stop it alone while the chain
-// carries on; the chain meets the failure where every node does, in votes,
-// tallies and finalizations. Finalized dates are not read: nothing reads
-// their limits again, so the rules may drop them in an upgrade.
+// When the module's state is first set up (InitGenesis, and so
+// ReplaceEarlierModule) it asks each type's allocation on its first date not
+// yet finalized, and refuses, with ErrInvalidTypeConfig, rules that fail
+// there. At the first block after any later start it asks the same and only
+// logs a failure, writing no state and emitting no event, since only that
+// node runs the check: the chain meets the failure where every node does, in
+// votes, tallies and finalizations (Technical reference 12.2).
 type LimitRules interface {
-	// Allocation returns the maximum for one distribution type on one date,
-	// in base units of the reward coin, already truncated to the precision
-	// the network's algorithm sets for day. algorithm is the number of the
-	// algorithm the network's code gives for day.
-	Allocation(ctx context.Context, distributionType string, day uint32, algorithm uint32) (math.Int, error)
-	// RewardTypeLimits returns the optional limits on groups of reward types
-	// within the type, as shares of the allocation. None is an empty list.
-	// The module works out each group's amount as allocation x share,
-	// floored to a whole base unit (no further truncation, D-170).
-	RewardTypeLimits(ctx context.Context, distributionType string, day uint32, algorithm uint32) ([]RewardTypeLimit, error)
-	// ScheduledEmission returns the schedule's emission for one date, every
-	// distribution type together, in base units of the reward coin (D-165).
-	// Must not read state.
-	ScheduledEmission(ctx context.Context, day uint32) (math.Int, error)
-	// ScheduledEmissionThrough returns the schedule's total emission from its
-	// first date through day, inclusive (D-164, D-166): 0 before the first
-	// date. It is asked at every claim that pays, so it must be cheap for any
-	// day: no loop over days. Must not read state.
-	ScheduledEmissionThrough(ctx context.Context, day uint32) (math.Int, error)
+	// AllocationForDay is the most the network can emit on day, every
+	// distribution type together (D-165).
+	AllocationForDay(day uint32) (math.Int, error)
+	// AllocationThroughDay is the most the network can emit from its
+	// schedule's first day through day, inclusive (D-164, D-166): 0 before
+	// the schedule's first day. It is asked at every claim that pays, so it
+	// must be cheap for any day: no loop over days.
+	AllocationThroughDay(day uint32) (math.Int, error)
+	// DistributionTypeAllocationForDay is the most one distribution type
+	// can pay for day.
+	DistributionTypeAllocationForDay(distributionType string, day uint32) (math.Int, error)
 }
 
-// RewardTypeLimit caps the sum of some reward types' summary totals at
-// floor(allocation x share), to a whole base unit, with no truncation to a
-// precision (D-170).
-type RewardTypeLimit struct {
-	// ID names the limit, for example "standard".
-	ID string
-	// Share is the fraction of the allocation, in (0, 1].
-	Share math.LegacyDec
-	// RewardTypes are the reward types of the distribution type it caps.
-	RewardTypes []string
+// SummaryCheck is a network's own rules on each summary (D-198), such as a
+// share of a distribution type's allocation for some of its reward types.
+// Every network supplies one; a network with no rules of its own passes
+// NoSummaryCheck.
+//
+// The module calls it after the allocation check, at each vote, for the
+// root that meets every enabled group at the approving tally, and at
+// finalization; never at a claim. It is given a copy of the summary, so it
+// cannot change the one the module goes on to use, and takes no context, so
+// it reads no state. It runs under the same recover as the limit rules: an
+// error, a panic, a reason Reasons does not list, or a reason given twice in
+// one answer is a failure of the check (ErrLimitUnavailable), handled as a
+// failure of the limit rules is.
+type SummaryCheck interface {
+	// Reasons returns every reason CheckSummary can give. NewKeeper reads it
+	// once and refuses, with ErrInvalidTypeConfig, a reason that breaks the
+	// rules a claim check's reasons follow (ValidateSummaryCheckReasons).
+	// Each should start with the network's name, for example
+	// "example.summary.staking_standard_over".
+	Reasons() []string
+	// CheckSummary returns why the summary breaks the network's rules, or
+	// none if it does not. An error means the check itself failed.
+	CheckSummary(distributionType string, day uint32, summary DistributionSummary) (reasons []string, err error)
+}
+
+// NoSummaryCheck is the summary check of a network with no rules of its
+// own: it lists no reason and never fails.
+type NoSummaryCheck struct{}
+
+var _ SummaryCheck = NoSummaryCheck{}
+
+// Reasons implements SummaryCheck: none.
+func (NoSummaryCheck) Reasons() []string { return nil }
+
+// CheckSummary implements SummaryCheck: no reason, no error.
+func (NoSummaryCheck) CheckSummary(string, uint32, DistributionSummary) ([]string, error) {
+	return nil, nil
 }
 
 // List maximums. The module reads these lists at the start of a block,
 // unmetered, so every one is bounded. The design gives no numbers; these are set
 // well above any configuration it describes.
 const (
-	// MaxRewardTypeLimits bounds the reward-type limits of one type on one
-	// date.
-	MaxRewardTypeLimits = 32
-	// MaxRewardTypesPerLimit bounds the reward types one limit covers.
-	MaxRewardTypesPerLimit = 32
 	// MaxRewardTypesPerDistributionType bounds the reward types defined
-	// for one distribution type, the reward types its reward-type limits name
-	// together, and the reward-type totals a vote may carry. A vote reads
-	// each of its reward types and the distribution's limits, so this bounds
-	// a vote's cost, which its fee-exempt figures must cover.
+	// for one distribution type and the reward-type totals a vote may
+	// carry. A vote reads each of its reward types, so this bounds a vote's
+	// cost, which its fee-exempt figures must cover.
 	MaxRewardTypesPerDistributionType = 32
 	// MaxDistributionTypes bounds the distribution types a network defines.
 	// Each midnight creates one distribution per type for every day it
@@ -112,8 +117,7 @@ const (
 const (
 	// MaxAttributeFields bounds a reward type's attribute fields.
 	MaxAttributeFields = 16
-	// MaxNameBytes bounds an attribute field name and a reward-type
-	// limit's id.
+	// MaxNameBytes bounds an attribute field name.
 	MaxNameBytes = 64
 )
 
@@ -146,95 +150,6 @@ func ValidateDistributionTypeID(id string) error {
 func ValidateRewardTypeID(id string) error {
 	if !rewardTypeIDPattern.MatchString(id) {
 		return ErrUnknownRewardType.Wrapf("id %q does not match [a-z0-9._]{1,64}", id)
-	}
-	return nil
-}
-
-// ValidShare reports whether s is a share in (0, 1].
-func ValidShare(s math.LegacyDec) bool {
-	return !s.IsNil() && s.IsPositive() && s.LTE(math.LegacyOneDec())
-}
-
-// ValidateRewardTypeLimits checks the reward-type limits a network's rules
-// give for one type and date: at most MaxRewardTypeLimits, each with a
-// unique non-empty id and a share in (0, 1], naming 1 to
-// MaxRewardTypesPerLimit valid reward type ids, no reward type in two
-// limits, at most MaxRewardTypesPerDistributionType reward types named in
-// all, and shares summing to at most 1. Errors wrap ErrInvalidLimitRule.
-func ValidateRewardTypeLimits(limits []RewardTypeLimit) error {
-	if len(limits) > MaxRewardTypeLimits {
-		return ErrInvalidLimitRule.Wrapf("%d reward-type limits, more than %d", len(limits), MaxRewardTypeLimits)
-	}
-	sum := math.LegacyZeroDec()
-	names := newLimitNames()
-	for _, l := range limits {
-		if err := names.check(l.ID, l.RewardTypes); err != nil {
-			return err
-		}
-		if !ValidShare(l.Share) {
-			return ErrInvalidLimitRule.Wrapf("reward-type limit %q share %s is outside (0, 1]", l.ID, l.Share)
-		}
-		sum = sum.Add(l.Share)
-	}
-	if sum.GT(math.LegacyOneDec()) {
-		return ErrInvalidLimitRule.Wrapf("reward-type limit shares sum to %s, over 1", sum)
-	}
-	return nil
-}
-
-// limitNames is the id and name rules of a list of reward-type limits: each
-// id non-empty, at most MaxNameBytes and unique; each limit naming 1 to
-// MaxRewardTypesPerLimit valid reward type ids; no reward type named twice,
-// in one limit or in two; and at most MaxRewardTypesPerDistributionType
-// named in all.
-type limitNames struct {
-	ids  map[string]struct{}
-	seen map[string]string
-}
-
-func newLimitNames() limitNames {
-	return limitNames{ids: map[string]struct{}{}, seen: map[string]string{}}
-}
-
-func (n limitNames) check(id string, rewardTypes []string) error {
-	if id == "" {
-		return ErrInvalidLimitRule.Wrap("reward-type limit with an empty id")
-	}
-	if len(id) > MaxNameBytes {
-		return ErrInvalidLimitRule.Wrapf("reward-type limit id is %d bytes, more than %d", len(id), MaxNameBytes)
-	}
-	if _, dup := n.ids[id]; dup {
-		return ErrInvalidLimitRule.Wrapf("reward-type limit %q listed twice", id)
-	}
-	n.ids[id] = struct{}{}
-	if len(rewardTypes) == 0 {
-		return ErrInvalidLimitRule.Wrapf("reward-type limit %q names no reward types", id)
-	}
-	if len(rewardTypes) > MaxRewardTypesPerLimit {
-		return ErrInvalidLimitRule.Wrapf("reward-type limit %q names %d reward types, more than %d", id, len(rewardTypes), MaxRewardTypesPerLimit)
-	}
-	for _, rt := range rewardTypes {
-		if err := ValidateRewardTypeID(rt); err != nil {
-			return ErrInvalidLimitRule.Wrapf("reward-type limit %q: %v", id, err)
-		}
-		if other, dup := n.seen[rt]; dup {
-			return ErrInvalidLimitRule.Wrapf("reward type %q is in limits %q and %q", rt, other, id)
-		}
-		n.seen[rt] = id
-	}
-	if len(n.seen) > MaxRewardTypesPerDistributionType {
-		return ErrInvalidLimitRule.Wrapf("reward-type limits name %d reward types together, more than %d", len(n.seen), MaxRewardTypesPerDistributionType)
-	}
-	return nil
-}
-
-// ValidateAllocation checks an amount a network's rules returned, an
-// allocation or a scheduled emission: set and not negative. Its precision is
-// the rules' own and is not checked (D-170). Errors wrap
-// ErrInvalidLimitRule.
-func ValidateAllocation(a math.Int) error {
-	if a.IsNil() || a.IsNegative() {
-		return ErrInvalidLimitRule.Wrap("the amount must be >= 0")
 	}
 	return nil
 }

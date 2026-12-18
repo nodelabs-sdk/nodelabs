@@ -66,8 +66,8 @@ var distroConfig = DistroConfig
 // algorithm, with a later number and effective date, added here beside the
 // old one, which stays while any distribution under it is not closed
 // (D-194). TestDistroAlgorithms compares them with a written-out copy.
-// DistroLimitRules covers both types, and its staking reward-type limits
-// name the staking reward types.
+// DistroLimitRules covers both types, and DistroSummaryCheck names the
+// staking reward types.
 func DistroAlgorithms() []distrotypes.Algorithm {
 	start, err := distrotypes.DayFromDate(DistroStartDate)
 	if err != nil {

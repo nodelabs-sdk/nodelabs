@@ -39,6 +39,9 @@ type TypeDefinitions struct {
 	// order.
 	algorithms []algorithmDefinition
 	byNumber   map[uint32]int
+	// defs are the algorithms' definitions, in the same order, which
+	// AlgorithmFor reads (AlgorithmForDay).
+	defs []Algorithm
 	// networkActions are the network's own actions (D-182), checked by
 	// WithNetworkActions; none by default.
 	networkActions []NetworkAction
@@ -87,6 +90,7 @@ func NewTypeDefinitions(algorithms []Algorithm, allowLongRewardTypeIDs bool) (Ty
 		}
 		td.algorithms[i] = ad
 		td.byNumber[a.Number] = i
+		td.defs = append(td.defs, a)
 	}
 	return td, nil
 }
@@ -267,14 +271,25 @@ func (td TypeDefinitions) Algorithm(n uint32) (Algorithm, bool) {
 // which algorithm applies to a date, used by votes, the tally,
 // finalization, claims, the limits and the queries. It reads no state.
 func (td TypeDefinitions) AlgorithmFor(day uint32) (number uint32, found bool) {
-	// Effective dates strictly increase with the numbers, so the
-	// algorithms are in effective-date order: find the first that takes
-	// effect after day, and take the one before it.
-	i := sort.Search(len(td.algorithms), func(i int) bool { return td.algorithms[i].def.EffectiveDay > day })
-	if i == 0 {
-		return 0, false
+	return AlgorithmForDay(td.defs, day)
+}
+
+// AlgorithmForDay returns the number of the algorithm a list of algorithms
+// gives day: the one with the latest effective date on or before it (D-192),
+// and found false for a date before every one. It is the rule
+// TypeDefinitions.AlgorithmFor applies, for a network's own code, such as
+// limit rules that change with an algorithm, to look the algorithm up from
+// the day with its own list (Technical reference 14). The list need not be
+// in any order. Two algorithms with the same effective date, which a valid
+// list never has, give the one listed first. It reads no state.
+func AlgorithmForDay(algorithms []Algorithm, day uint32) (number uint32, found bool) {
+	var best uint32
+	for _, a := range algorithms {
+		if a.EffectiveDay <= day && (!found || a.EffectiveDay > best) {
+			number, best, found = a.Number, a.EffectiveDay, true
+		}
 	}
-	return td.algorithms[i-1].def.Number, true
+	return number, found
 }
 
 // CheckAlgorithmFor checks a summary's algorithm against the code for day

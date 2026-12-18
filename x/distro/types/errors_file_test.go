@@ -158,7 +158,7 @@ func TestErrorTexts(t *testing.T) {
 		require.False(t, errorTextFault.MatchString(line), "ERRORS.md line %d: %s", i+1, line)
 	}
 	for code, name := range map[uint32]string{
-		1120: "ErrInvalidEmissionSettings", 1140: "ErrInvalidVoteLimit",
+		1119: "ErrInvalidLimitRule", 1120: "ErrInvalidEmissionSettings", 1140: "ErrInvalidVoteLimit",
 		1176: "ErrFeeExemptClaimForOthers", 1177: "ErrClaimQuotaExceeded",
 	} {
 		require.NotContains(t, string(file), name)

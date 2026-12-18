@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -8,12 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"cosmossdk.io/collections"
-	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -104,14 +103,15 @@ func TestStartupLimitRuleFailuresLogged(t *testing.T) {
 			f.Rules.Uncovered["staking"] = true
 			f.SetTypes(lifecycleTypes(t, "2026-11-14")...)
 		}, `staking`},
-		"a reward-type limit names another type's reward type": {func(t *testing.T, f *keepertest.Fixture) {
-			split := tscRule("0.2")
-			split.RewardTypeLimits = []types.RewardTypeLimit{
-				{ID: "all", Share: math.LegacyOneDec(), RewardTypes: []string{"network.node.lite"}},
+		"limit rules give a negative allocation": {func(t *testing.T, f *keepertest.Fixture) {
+			f.Rules.Before = func(id string, _ uint32) error {
+				if id == "staking" {
+					return errors.New("staking: negative")
+				}
+				return nil
 			}
-			f.Rules.Types["staking"] = []limits.Rule{split}
 			f.SetTypes(lifecycleTypes(t, "2026-11-14")...)
-		}, `reward-type limit "all" names "network.node.lite", which is not a reward type of "staking"`},
+		}, `staking: negative`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := recorded(t)
@@ -134,7 +134,7 @@ func addExtra(t *testing.T, f *keepertest.Fixture, start string) {
 	t.Helper()
 	extra := tscType(t, "extra")
 	extra.StartDay = day(t, start)
-	f.Rules.Types["extra"] = []limits.Rule{tscRule("0.1")}
+	f.Rules.Types["extra"] = []keepertest.Rule{tscRule("0.1")}
 	f.SetTypes(append(lifecycleTypes(t, "2026-11-14"), extra)...)
 }
 
@@ -250,7 +250,7 @@ func TestStartupChecksAcceptValidChanges(t *testing.T) {
 	extra := tscType(t, "extra")
 	extra.StartDay = day(t, "2026-11-17")
 	extra.EndDay = day(t, "2026-12-31")
-	f.Rules.Types["extra"] = []limits.Rule{tscRule("0.1")}
+	f.Rules.Types["extra"] = []keepertest.Rule{tscRule("0.1")}
 	f.SetTypes(append(ts, extra)...)
 	ctx := f.Ctx.WithBlockHeight(12).WithBlockTime(at(t, "2026-11-16T06:00:00Z")).WithEventManager(sdk.NewEventManager())
 	require.NoError(t, f.Keeper.BeginBlock(ctx))
@@ -306,10 +306,6 @@ func TestKeeperRefusesBadTypes(t *testing.T) {
 		f.Types = []keepertest.Type{nt}
 		require.Panics(t, func() { f.SetAlgorithms(as...) }, name)
 	}
-
-	f := keepertest.NewFixtureWithRules(t, nil)
-	require.Panics(t, func() { f.SetTypes(tscType(t, "network")) }, "types without limit rules")
-	require.NotPanics(t, func() { f.SetTypes() }, "no types needs no rules")
 }
 
 // The config query returns the config the keeper was built with, and an
@@ -535,7 +531,7 @@ func TestStartMovedIntoUncoveredPastRefused(t *testing.T) {
 	g := beforeFirstDates(t)
 	extra := tscType(t, "extra")
 	extra.StartDay = day(t, "2026-11-14")
-	g.Rules.Types["extra"] = []limits.Rule{tscRule("0.1")}
+	g.Rules.Types["extra"] = []keepertest.Rule{tscRule("0.1")}
 	g.SetTypes(append(lifecycleTypes(t, "2026-11-20"), extra)...)
 	err = g.Keeper.BeginBlock(upgrade(g))
 	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
@@ -608,7 +604,7 @@ func TestSeedSnapshotsMustReachYesterday(t *testing.T) {
 	}
 	extra := tscType(t, "extra")
 	extra.StartDay = day(t, "2026-11-10")
-	f.Rules.Types["extra"] = []limits.Rule{tscRule("0.1")}
+	f.Rules.Types["extra"] = []keepertest.Rule{tscRule("0.1")}
 	f.SetTypes(append(lifecycleTypes(t, "2026-11-20"), extra)...)
 	ctx := f.Ctx.WithBlockHeight(16).WithBlockTime(at(t, "2026-11-16T12:00:00Z")).WithEventManager(sdk.NewEventManager())
 

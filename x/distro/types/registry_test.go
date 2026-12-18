@@ -191,6 +191,18 @@ func TestAlgorithmFor(t *testing.T) {
 		n, found := defs.AlgorithmFor(c.day)
 		require.Equal(t, c.found, found, "day %d", c.day)
 		require.Equal(t, c.want, n, "day %d", c.day)
+		// The exported helper a network calls with its own list gives the
+		// same, in any order.
+		list := codedAlgorithms()
+		n, found = types.AlgorithmForDay(list, c.day)
+		require.Equal(t, c.found, found, "day %d", c.day)
+		require.Equal(t, c.want, n, "day %d", c.day)
+		for i, j := 0, len(list)-1; i < j; i, j = i+1, j-1 {
+			list[i], list[j] = list[j], list[i]
+		}
+		n, found = types.AlgorithmForDay(list, c.day)
+		require.Equal(t, c.found, found, "day %d, reversed", c.day)
+		require.Equal(t, c.want, n, "day %d, reversed", c.day)
 		for m := uint32(0); m <= 4; m++ {
 			err := defs.CheckAlgorithmFor(m, c.day)
 			switch {

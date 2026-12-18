@@ -278,8 +278,9 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
 
   # Distro V2. The algorithms (algorithm 1 lists network and staking, with
   # their reward types, and takes effect on the start date, the types' first
-  # date), the reward denom and the limit rules (app/distro_limits.go) are
-  # code in the binary (app/distro_types.go); `init` wrote the module's
+  # date), the reward denom, and the emission schedule, limit rules and
+  # summary check (app/distro_limits.go) are code in the binary
+  # (app/distro_types.go); `init` wrote the module's
   # default distro genesis, which holds nothing about emission. The binary's
   # start date is read from its build settings: the linker flag `make
   # install DISTRO_START_DATE=...` sets, or, with none, the default in

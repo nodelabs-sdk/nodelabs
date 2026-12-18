@@ -80,27 +80,42 @@ const (
 var ModuleClaimReasons = []string{ReasonAlreadyPaid, ReasonWalletHold}
 
 // ValidateClaimReasons checks the reasons a network's claim check lists
-// (Technical reference 7.7): each named as an action is (ValidateActionName:
-// at least two dot-separated parts of lowercase letters, digits, '_' and
-// '-'), at most MaxSkipReasonBytes long, so that a claim can name it in
-// skip, its first part not claim, which the module's own reasons use, and
-// none listed twice. Every failure wraps ErrInvalidTypeConfig and names the
-// reason; NewKeeper panics with it.
+// (Technical reference 7.7) by the reason rules (validateCheckReasons).
+// Every failure wraps ErrInvalidTypeConfig and names the reason; NewKeeper
+// panics with it.
 func ValidateClaimReasons(reasons []string) error {
+	return validateCheckReasons("claim check", reasons)
+}
+
+// ValidateSummaryCheckReasons checks the reasons a network's summary check
+// lists (D-198) by the same rules as a claim check's (validateCheckReasons).
+// Every failure wraps ErrInvalidTypeConfig and names the reason; NewKeeper
+// panics with it.
+func ValidateSummaryCheckReasons(reasons []string) error {
+	return validateCheckReasons("summary check", reasons)
+}
+
+// validateCheckReasons is the reason rules of a network's claim check and
+// summary check: each reason named as an action is (ValidateActionName: at
+// least two dot-separated parts of lowercase letters, digits, '_' and '-'),
+// at most MaxSkipReasonBytes long, so that a claim can name a claim check's
+// in skip, its first part not claim, which the module's own reasons use, and
+// none listed twice. what names the check in the error.
+func validateCheckReasons(what string, reasons []string) error {
 	seen := make(map[string]struct{}, len(reasons))
 	for _, r := range reasons {
 		if err := ValidateActionName(r); err != nil {
-			return errorsmod.Wrapf(err, "claim check reason %q", r)
+			return errorsmod.Wrapf(err, "%s reason %q", what, r)
 		}
 		if len(r) > MaxSkipReasonBytes {
-			return ErrInvalidTypeConfig.Wrapf("claim check reason %q is %d bytes, more than %d: a claim could not name it in skip",
-				r, len(r), MaxSkipReasonBytes)
+			return ErrInvalidTypeConfig.Wrapf("%s reason %q is %d bytes, more than %d",
+				what, r, len(r), MaxSkipReasonBytes)
 		}
 		if r[:strings.IndexByte(r, '.')] == "claim" {
-			return ErrInvalidTypeConfig.Wrapf("claim check reason %q starts with \"claim\", the module's own category", r)
+			return ErrInvalidTypeConfig.Wrapf("%s reason %q starts with \"claim\", the module's own category", what, r)
 		}
 		if _, dup := seen[r]; dup {
-			return ErrInvalidTypeConfig.Wrapf("claim check reason %q is listed twice", r)
+			return ErrInvalidTypeConfig.Wrapf("%s reason %q is listed twice", what, r)
 		}
 		seen[r] = struct{}{}
 	}

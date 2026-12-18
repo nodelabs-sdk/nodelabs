@@ -133,8 +133,8 @@ var (
 
 	// Prefix 23 held the emission settings (base_decimals). The chain stores
 	// no precision and no decimals (D-170, D-189): the network's limit rules
-	// are written in the reward coin's decimals, which its own tests check
-	// (limits.CheckNetwork). It is retired and never reused.
+	// are written in the reward coin's decimals, which its own tests check.
+	// It is retired and never reused.
 
 	// Not in the reference's list. ModuleTotalsPrefix holds the running
 	// totals: minted_total, which each claim adds to, and finalized_total,

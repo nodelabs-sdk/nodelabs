@@ -107,31 +107,34 @@ const (
 	// subtree roots do not join to its round's approved root),
 	// algorithm_mismatch (its summary names an algorithm other than the one
 	// the network's code gives for the date, or one the code does not
-	// define, D-194), allocation_exceeded (its total, or a reward-type
-	// group's, is over the
-	// limits the network's code gives for the date now), limit_unavailable
-	// (those limits cannot be read; limit_reason and limit_detail say why,
-	// as on EventLimitUnavailable), scheduled_emission_exceeded (D-165: for
-	// the date, the allocations of every type with a distribution that date
+	// define, D-194), allocation_exceeded (its total is over its
+	// distribution type's allocation the network's code gives for the date
+	// now, D-197), summary_check (the network's summary check gives reasons,
+	// D-198; summary_check_reasons lists them, separated by commas),
+	// limit_unavailable (the limit rules or the summary check failed, D-150;
+	// limit_source, limit_reason and limit_detail say which and why, as on
+	// EventLimitUnavailable), scheduled_emission_exceeded (D-165: for the
+	// date, the allocations of every type with a distribution that date
 	// together, or the reward totals of every APPROVED, FINALIZED or CLOSED
 	// distribution that date together, this one included, are over the
-	// date's scheduled emission; allocations_total and approved_total are
-	// the two sums) and schedule_unavailable (the date's scheduled emission,
-	// or another type's limits that date, cannot be read; schedule_reason
-	// and schedule_detail say why), and finalized_total_overflow (the
-	// module's finalized total with this date's reward_total added would not
-	// fit in 256 bits; finalized_total is the total before it). It carries
-	// the reward total and, when
-	// they were read, the limits and the scheduled emission. It is emitted once:
-	// the date's finalization_blocked flag records that it was (P-13). The
-	// date stays APPROVED and is checked again in later blocks (D-150).
+	// date's allocation, AllocationForDay; allocations_total and
+	// approved_total are the two sums) and schedule_unavailable (the date's
+	// allocation, or another type's allocation that date, cannot be read;
+	// schedule_reason and schedule_detail say why), and
+	// finalized_total_overflow (the module's finalized total with this date's
+	// reward_total added would not fit in 256 bits; finalized_total is the
+	// total before it). It carries the reward total and, when they were
+	// read, distribution_type_allocation and allocation_for_day. It is
+	// emitted once: the date's finalization_blocked flag records that it was
+	// (P-13). The date stays APPROVED and is checked again in later blocks
+	// (D-150).
 	EventTypeFinalizationBlocked = "finalization_blocked"
 	// EventTypeLimitUnavailable is EventLimitUnavailable, a block-level
-	// event: a tally found a root to approve but could not read the date's
-	// limits, so it approved nothing and tallies again after
-	// approval.tally_interval (D-150). reason is unsupported_algorithm,
-	// error or panic, and detail the algorithm number, the error's message,
-	// or empty for a panic.
+	// event: a tally found a root that meets every group but the network's
+	// limit rules or summary check failed for it, so it approved nothing and
+	// tallies again after approval.tally_interval (D-150). source is
+	// limit_rules or summary_check, reason is error or panic, and detail the
+	// error's message, or empty for a panic.
 	EventTypeLimitUnavailable = "limit_unavailable"
 	// EventTypeChallengePeriodExtended is EventChallengePeriodExtended: a
 	// least time left was applied to a date and moved its challenge period's
@@ -264,35 +267,42 @@ const (
 	AttributeKeyRound         = "round"
 	AttributeKeyStatus        = "status"
 	AttributeKeyNextTallyTime = "next_tally_time"
-	// AttributeKeyAllocation and AttributeKeyRewardTypeLimits are the limits
-	// read from the network's code (D-148): the maximum, and each
-	// reward-type group as id:amount separated by ";" (Limits). With them,
-	// algorithm is the number of the algorithm they were read for.
-	AttributeKeyAllocation       = "allocation"
-	AttributeKeyRewardTypeLimits = "reward_type_limits"
-	// AttributeKeyDetail is a limit failure's detail on limit_unavailable;
-	// AttributeKeyLimitReason and AttributeKeyLimitDetail are the same on
-	// finalization_blocked, whose reason attribute lists its checks.
+	// AttributeKeyDistributionTypeAllocation is a distribution type's
+	// allocation for the date, read from the network's code (D-148, D-197).
+	AttributeKeyDistributionTypeAllocation = "distribution_type_allocation"
+	// AttributeKeyDetail and AttributeKeySource are a limit failure's detail
+	// and which of the network's limit rules and summary check failed, on
+	// limit_unavailable; AttributeKeyLimitSource, AttributeKeyLimitReason
+	// and AttributeKeyLimitDetail are the same on finalization_blocked,
+	// whose reason attribute lists its checks.
 	AttributeKeyDetail      = "detail"
+	AttributeKeySource      = "source"
+	AttributeKeyLimitSource = "limit_source"
 	AttributeKeyLimitReason = "limit_reason"
 	AttributeKeyLimitDetail = "limit_detail"
-	// AttributeKeyScheduledEmission is a date's scheduled emission, every
-	// type together (D-165); AttributeKeyAllocationsTotal and
+	// AttributeKeySummaryCheckReasons is the reasons the network's summary
+	// check gave, separated by commas, on finalization_blocked when its
+	// reason includes summary_check (D-198).
+	AttributeKeySummaryCheckReasons = "summary_check_reasons"
+	// AttributeKeyAllocationForDay is a date's allocation, every type
+	// together (AllocationForDay, D-165); AttributeKeyAllocationsTotal and
 	// AttributeKeyApprovedTotal are the sums checked against it at
 	// finalization; AttributeKeyScheduleReason and AttributeKeyScheduleDetail
-	// say why the schedule could not be read.
-	AttributeKeyScheduledEmission = "scheduled_emission"
-	AttributeKeyAllocationsTotal  = "allocations_total"
-	AttributeKeyApprovedTotal     = "approved_total"
-	AttributeKeyScheduleReason    = "schedule_reason"
-	AttributeKeyScheduleDetail    = "schedule_detail"
+	// say why it, or another type's allocation, could not be read.
+	AttributeKeyAllocationForDay = "allocation_for_day"
+	AttributeKeyAllocationsTotal = "allocations_total"
+	AttributeKeyApprovedTotal    = "approved_total"
+	AttributeKeyScheduleReason   = "schedule_reason"
+	AttributeKeyScheduleDetail   = "schedule_detail"
 	// AttributeKeyFinalizedTotal is the module's finalized total, on
 	// finalization_blocked when the reason includes finalized_total_overflow.
 	AttributeKeyFinalizedTotal = "finalized_total"
 	// AttributeKeyLimitCheck is on tally_run: empty when the tally read no
 	// limits (no root met every group with the recorded snapshot height),
-	// else within, over or unavailable, for the root in limit_root. A root
-	// over the limits, or whose limits cannot be read, is not approved.
+	// else within, over, summary_check or unavailable, for the root in
+	// limit_root. A root over its allocation, one the network's summary
+	// check gives a reason for, or one whose limit rules or summary check
+	// failed, is not approved.
 	AttributeKeyLimitCheck = "limit_check"
 	AttributeKeyLimitRoot  = "limit_root"
 	// AttributeKeyRecord, AttributeKeyKey and AttributeKeyFields describe a
@@ -313,8 +323,8 @@ const (
 	// previous root is empty on an operator's first vote in a distribution.
 	AttributeKeyRoot         = "root"
 	AttributeKeyPreviousRoot = "previous_root"
-	// AttributeKeyAlgorithm is the number of an algorithm: the one a vote's
-	// summary names, or the one limits were read for.
+	// AttributeKeyAlgorithm is the number of the algorithm a vote's summary
+	// names.
 	AttributeKeyAlgorithm = "algorithm"
 	// AttributeKeyImplementationID and AttributeKeyImplementationVersion are
 	// a vote's implementation: its id, and major.minor.patch.
@@ -435,9 +445,13 @@ const (
 	// such a date.
 	BlockedAlgorithmMismatch  = "algorithm_mismatch"
 	BlockedAllocationExceeded = "allocation_exceeded"
-	BlockedLimitUnavailable   = "limit_unavailable"
+	// BlockedSummaryCheck: the network's summary check gives reasons for the
+	// approved summary (D-198).
+	BlockedSummaryCheck     = "summary_check"
+	BlockedLimitUnavailable = "limit_unavailable"
 	// BlockedScheduledEmissionExceeded and BlockedScheduleUnavailable are
-	// the check across every type of the date (D-165).
+	// the check across every type of the date against its allocation,
+	// AllocationForDay (D-165).
 	BlockedScheduledEmissionExceeded = "scheduled_emission_exceeded"
 	BlockedScheduleUnavailable       = "schedule_unavailable"
 	// BlockedFinalizedTotalOverflow: the module's finalized total with the
@@ -449,7 +463,8 @@ const (
 
 // The values of AttributeKeyLimitCheck on EventTypeTallyRun.
 const (
-	LimitCheckWithin      = "within"
-	LimitCheckOver        = "over"
-	LimitCheckUnavailable = "unavailable"
+	LimitCheckWithin       = "within"
+	LimitCheckOver         = "over"
+	LimitCheckSummaryCheck = "summary_check"
+	LimitCheckUnavailable  = "unavailable"
 )

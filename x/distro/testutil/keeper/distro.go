@@ -3,7 +3,6 @@ package keeper
 
 import (
 	"bytes"
-	"context"
 	"sort"
 	"testing"
 
@@ -25,13 +24,15 @@ import (
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
 // Fixture is a distro keeper with a fresh authority. No owner is set. Store
 // is the multistore under Ctx, for tests that trace store access. Rules is
-// the limit rules the keeper was given; a test may change them. Network is
+// the limit rules the keeper was given; a test may change them. Summary is
+// the summary check the keeper was given: a test changes its answers in
+// place, and its reasons with SetSummaryCheck, which rebuilds the keeper,
+// since the keeper reads them once. Network is
 // the node registry the keeper reads for voting; License and Staking are
 // the weights the tally reads. Formats is the tree formats the keeper was
 // given; a test may change them. Config and Types are the coded config and
@@ -41,7 +42,8 @@ import (
 // software upgrade would. Algorithms, when not nil, are the algorithms the
 // keeper is built with (SetAlgorithms); while it is nil the keeper is built
 // with DefaultAlgorithms, worked out from Types so that each type's first
-// and last dates are the ones its Type gives.
+// and last dates are the ones its Type gives, or, when that gives none,
+// with NoTypesAlgorithm, since the keeper needs at least one algorithm.
 type Fixture struct {
 	Keeper    keeper.Keeper
 	Ctx       sdk.Context
@@ -49,6 +51,7 @@ type Fixture struct {
 	Cdc       codec.Codec
 	Store     storetypes.CommitMultiStore
 	Rules     *Rules
+	Summary   *SummaryCheck
 	Formats   *Formats
 	Network   *Network
 	License   *License
@@ -72,9 +75,10 @@ type Fixture struct {
 	ClaimCheck     types.ClaimCheck
 	NetworkActions []types.NetworkAction
 
-	key        *storetypes.KVStoreKey
-	limitRules types.LimitRules
-	noLicense  bool
+	key          *storetypes.KVStoreKey
+	limitRules   types.LimitRules
+	summaryCheck types.SummaryCheck
+	noLicense    bool
 }
 
 // DropLicense rebuilds the keeper with no license keeper, as on a chain
@@ -164,12 +168,21 @@ func DefaultAlgorithms(ts []Type) []types.Algorithm {
 	return out
 }
 
+// NoTypesAlgorithm is the algorithm the fixture's keeper is built with when
+// its types give none: number 1 from 1970-01-02, listing no type. The
+// keeper refuses an empty algorithm list.
+func NoTypesAlgorithm() types.Algorithm { return types.Algorithm{Number: 1, EffectiveDay: 1} }
+
 // Definitions returns what the keeper is built with: the config and the
-// algorithms, Algorithms or, while it is nil, DefaultAlgorithms.
+// algorithms, Algorithms or, while it is nil, DefaultAlgorithms, or
+// NoTypesAlgorithm when those give none.
 func (f *Fixture) Definitions() types.Definitions {
 	as := f.Algorithms
 	if as == nil {
 		as = DefaultAlgorithms(f.Types)
+		if len(as) == 0 {
+			as = []types.Algorithm{NoTypesAlgorithm()}
+		}
 	}
 	return types.Definitions{
 		Config: f.Config, Algorithms: as,
@@ -188,8 +201,8 @@ func (f *Fixture) SetTypes(ts ...Type) {
 }
 
 // SetAlgorithms rebuilds the keeper with the given algorithms in place of
-// DefaultAlgorithms, as SetTypes does. With none the code defines no
-// algorithm and no type.
+// DefaultAlgorithms, as SetTypes does. With none NewKeeper panics: a
+// network defines at least one algorithm.
 func (f *Fixture) SetAlgorithms(as ...types.Algorithm) {
 	f.Algorithms = append([]types.Algorithm{}, as...)
 	f.Keeper = f.build()
@@ -212,6 +225,14 @@ func (f *Fixture) SetVoterGroups(edit func(*types.VoterGroups)) {
 // does. nil gives the keeper none.
 func (f *Fixture) SetClaimCheck(c types.ClaimCheck) {
 	f.ClaimCheck = c
+	f.Keeper = f.build()
+}
+
+// SetSummaryCheck rebuilds the keeper with the given summary check, as
+// SetTypes does; Summary is left as it is. NewKeeper panics on nil or on
+// reasons that break the rules.
+func (f *Fixture) SetSummaryCheck(c types.SummaryCheck) {
+	f.summaryCheck = c
 	f.Keeper = f.build()
 }
 
@@ -241,8 +262,9 @@ func (f *Fixture) SetCommunityPool(present bool) {
 
 // ImportFresh builds a fresh node like f's and imports gs into it: a new
 // fixture on an empty store, with f's chain ID, a copy of f's Rules (its
-// limits.Rules, Uncovered and hooks, sharing their maps and functions), and
-// f's types, algorithms, config, claim check and network actions. Each edit
+// rules, Uncovered and hooks, sharing their maps and functions), f's
+// summary check, and f's types, algorithms, config, claim check and network
+// actions. Each edit
 // then changes the new fixture before its keeper is built. Its module
 // account is given funds, if any, as bank's genesis would, and gs is
 // imported with InitGenesis, whose error is returned with the fixture.
@@ -258,6 +280,7 @@ func (f *Fixture) ImportFresh(t testing.TB, gs *types.GenesisState, funds sdk.Co
 	g.Algorithms = f.Algorithms
 	g.Config = f.Config
 	g.ClaimCheck, g.NetworkActions = f.ClaimCheck, f.NetworkActions
+	g.Summary, g.summaryCheck = f.Summary, f.summaryCheck
 	for _, edit := range edits {
 		edit(g)
 	}
@@ -285,8 +308,9 @@ func (f *Fixture) build() keeper.Keeper {
 		license = nil
 	}
 	d := f.Definitions()
-	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewLogger(f.Logs, log.OutputJSONOption()), f.Authority, f.Config,
-		d.Algorithms, f.limitRules, f.Formats, f.ClaimCheck, f.NetworkActions, f.Network, license, f.Staking, bonds)
+	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewLogger(f.Logs, log.OutputJSONOption()), f.Authority,
+		f.Network, license, f.Staking, bonds,
+		f.Config, d.Algorithms, f.limitRules, f.summaryCheck, f.ClaimCheck, f.NetworkActions, f.Formats)
 	if f.FeeExempt != nil {
 		k.SetFeeExemptChecker(f.FeeExempt)
 	}
@@ -346,121 +370,8 @@ func RequiredFeeExempt() FeeExemptList {
 	return l
 }
 
-// DefaultCycleAmount is the cycle amount of DefaultRule: 365,000 base units
-// over a 365-day cycle, so 1,000 a day in the first cycle at any precision
-// of 0 base decimals.
-var DefaultCycleAmount = math.NewInt(365_000)
-
-// DefaultRule covers every day from 1970-01-02: 1,000 base units a day,
-// halving every 365 days from that origin, with one share of 1.
-func DefaultRule() limits.Rule {
-	return limits.Rule{
-		FromDay: 1,
-		Base: limits.Schedule{
-			OriginDay: 1, CycleAmount: DefaultCycleAmount, CycleDays: 365, DecayNumerator: 1, DecayDenominator: 2,
-		},
-		Shares: []math.LegacyDec{math.LegacyOneDec()},
-	}
-}
-
-// DefaultEmission is the fixture's schedule: DefaultRule's shape at
-// MaxDistributionTypes times its amount, so every type at DefaultRule's
-// allocation together stays within it (D-165).
-func DefaultEmission() limits.Schedule {
-	return limits.Schedule{
-		OriginDay: 1, CycleAmount: DefaultCycleAmount.MulRaw(types.MaxDistributionTypes), CycleDays: 365,
-		DecayNumerator: 1, DecayDenominator: 2,
-	}
-}
-
-// Rules is the fixture's limit rules. A type named in Types uses its rules;
-// every other type uses DefaultRule, unless it is in Uncovered, which no rule
-// covers. BaseDecimals is 0, with precision 0 and DefaultEmission as the
-// schedule. Before, when set, runs first on every
-// call to Allocation and RewardTypeLimits: a test makes the rules fail,
-// panic or write state with it, and its error is returned. BeforeSchedule
-// does the same for ScheduledEmission (through false) and
-// ScheduledEmissionThrough (through true). Override, when set, answers
-// every method after Before or BeforeSchedule: a test gives the keeper
-// other rules, such as a limits.Versioned, without rebuilding it.
-type Rules struct {
-	limits.Rules
-	Uncovered      map[string]bool
-	Before         func(ctx context.Context, id string, day uint32, algorithm uint32) error
-	BeforeSchedule func(ctx context.Context, day uint32, through bool) error
-	Override       types.LimitRules
-}
-
-var _ types.LimitRules = (*Rules)(nil)
-
-// NewRules returns rules that cover every type with DefaultRule.
-func NewRules() *Rules {
-	return &Rules{Rules: limits.Rules{
-		Types: map[string][]limits.Rule{}, Precision: limits.FixedPrecision(0), Emission: DefaultEmission(),
-	}, Uncovered: map[string]bool{}}
-}
-
-func (r *Rules) forType(id string) limits.Rules {
-	if _, ok := r.Types[id]; ok || r.Uncovered[id] {
-		return r.Rules
-	}
-	return limits.Rules{BaseDecimals: r.BaseDecimals, Precision: r.Precision, Emission: r.Emission,
-		Types: map[string][]limits.Rule{id: {DefaultRule()}}}
-}
-
-// ScheduledEmission implements types.LimitRules.
-func (r *Rules) ScheduledEmission(ctx context.Context, day uint32) (math.Int, error) {
-	if r.BeforeSchedule != nil {
-		if err := r.BeforeSchedule(ctx, day, false); err != nil {
-			return math.Int{}, err
-		}
-	}
-	if r.Override != nil {
-		return r.Override.ScheduledEmission(ctx, day)
-	}
-	return r.Rules.ScheduledEmission(ctx, day)
-}
-
-// ScheduledEmissionThrough implements types.LimitRules.
-func (r *Rules) ScheduledEmissionThrough(ctx context.Context, day uint32) (math.Int, error) {
-	if r.BeforeSchedule != nil {
-		if err := r.BeforeSchedule(ctx, day, true); err != nil {
-			return math.Int{}, err
-		}
-	}
-	if r.Override != nil {
-		return r.Override.ScheduledEmissionThrough(ctx, day)
-	}
-	return r.Rules.ScheduledEmissionThrough(ctx, day)
-}
-
-// Allocation implements types.LimitRules.
-func (r *Rules) Allocation(ctx context.Context, id string, day uint32, algorithm uint32) (math.Int, error) {
-	if r.Before != nil {
-		if err := r.Before(ctx, id, day, algorithm); err != nil {
-			return math.Int{}, err
-		}
-	}
-	if r.Override != nil {
-		return r.Override.Allocation(ctx, id, day, algorithm)
-	}
-	return r.forType(id).Allocation(ctx, id, day, algorithm)
-}
-
-// RewardTypeLimits implements types.LimitRules.
-func (r *Rules) RewardTypeLimits(ctx context.Context, id string, day uint32, algorithm uint32) ([]types.RewardTypeLimit, error) {
-	if r.Before != nil {
-		if err := r.Before(ctx, id, day, algorithm); err != nil {
-			return nil, err
-		}
-	}
-	if r.Override != nil {
-		return r.Override.RewardTypeLimits(ctx, id, day, algorithm)
-	}
-	return r.forType(id).RewardTypeLimits(ctx, id, day, algorithm)
-}
-
-// NewFixture builds the fixture with rules that cover every type.
+// NewFixture builds the fixture with rules that cover every type and a
+// summary check that lists no reason and gives none.
 func NewFixture(t testing.TB) *Fixture {
 	t.Helper()
 	rules := NewRules()
@@ -478,8 +389,9 @@ func NewFixtureWithTypes(t testing.TB, ts ...Type) *Fixture {
 	return f
 }
 
-// NewFixtureWithRules builds the fixture with the given limit rules, which
-// may be nil, and no distribution types. Rules is left nil.
+// NewFixtureWithRules builds the fixture with the given limit rules and no
+// distribution types. Rules is left nil unless rules is a *Rules. The
+// keeper refuses nil rules.
 func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
 	t.Helper()
 	key := storetypes.NewKVStoreKey(types.StoreKey)
@@ -495,11 +407,15 @@ func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
 	network, license, staking := NewNetwork(), NewLicense(), NewStaking()
 	ctx := sdk.NewContext(ms, tmproto.Header{}, false, log.NewNopLogger())
 	bank := NewBank()
+	summary := &SummaryCheck{}
 	f := &Fixture{
 		Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms, Network: network, License: license, Staking: staking,
 		Bank: bank, Accounts: NewAccounts(bank), Pool: &Pool{bank: bank},
 		Config: TestConfig(), FeeExempt: RequiredFeeExempt(), Logs: new(bytes.Buffer), key: key, limitRules: rules,
-		Formats: NewFormats(),
+		Formats: NewFormats(), Summary: summary, summaryCheck: summary,
+	}
+	if r, ok := rules.(*Rules); ok {
+		f.Rules = r
 	}
 	f.Keeper = f.build()
 	return f

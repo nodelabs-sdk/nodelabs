@@ -12,7 +12,6 @@ import (
 
 	errorsmod "cosmossdk.io/errors"
 	"cosmossdk.io/log"
-	"cosmossdk.io/math"
 	storetypes "cosmossdk.io/store/types"
 
 	"github.com/cosmos/cosmos-sdk/codec"
@@ -29,7 +28,6 @@ import (
 	distrov2 "github.com/nodelabs-sdk/nodelabs/api/distro/v2"
 	"github.com/nodelabs-sdk/nodelabs/x/distro"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -356,7 +354,8 @@ func TestAuthorityDefault(t *testing.T) {
 	registry := codectypes.NewInterfaceRegistry()
 	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
 		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil),
-		keepertest.TestConfig(), nil, nil, types.OneTreeFormat(1), nil, nil, nil, nil, nil, bondKeepers())
+		nil, nil, nil, bondKeepers(),
+		keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, types.OneTreeFormat(1))
 	require.Equal(t, gov, defaulted.GetAuthority())
 }
 
@@ -549,45 +548,26 @@ func TestGenesisValidation(t *testing.T) {
 	require.NoError(t, base().Validate())
 }
 
-// The node refuses to start unless the network's limit rules cover every
-// type on its start date, and name only the type's own reward types. With
-// no rules at all, a keeper with types is never built.
+// Genesis import asks the limit rules for each type's allocation on its
+// first date, and refuses rules that do not cover a type with
+// ErrInvalidTypeConfig, naming the type. Genesis validation does not ask
+// the rules.
 func TestGenesisLimitRulesCoverage(t *testing.T) {
 	gs := func() *types.GenesisState {
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
 		return gs
 	}
-	trust := types.AlgorithmRewardType{Id: "network.node.trust"}
-	network := distType("network")
-	network.RewardTypes = []types.AlgorithmRewardType{trust}
-
-	f := keepertest.NewFixtureWithTypes(t, network, distType("staking"))
+	f := keepertest.NewFixtureWithTypes(t, distType("network"), distType("staking"))
 	f.Rules.Uncovered["staking"] = true
 	require.NoError(t, gs().ValidateWithTypes(f.Keeper.TypeDefinitions()), "validation has no rules to ask")
 	err := f.Keeper.InitGenesis(f.Ctx, gs())
-	requireRegistered(t, err, types.ErrInvalidLimitRule)
-	require.NotErrorIs(t, err, types.ErrInvalidTypeConfig, "staking is not covered")
-	require.ErrorContains(t, err, `the limit rules do not cover distribution type "staking"`)
+	requireRegistered(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorContains(t, err, `the limit rules fail for distribution type "staking"`)
+	require.ErrorContains(t, err, `no limit rules for distribution type "staking"`)
 
-	limited := func(f *keepertest.Fixture, rewardType string) {
-		r := keepertest.DefaultRule()
-		r.RewardTypeLimits = []types.RewardTypeLimit{{ID: "trust", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{rewardType}}}
-		f.Rules.Types["network"] = []limits.Rule{r}
-	}
-	f = keepertest.NewFixtureWithTypes(t, network, distType("staking"))
-	limited(f, "network.node.trust")
-	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs()), "a limit naming the type's own reward type")
-
-	f = keepertest.NewFixtureWithTypes(t, network, distType("staking"))
-	limited(f, "network.node.lite")
-	err = f.Keeper.InitGenesis(f.Ctx, gs())
-	require.ErrorIs(t, err, types.ErrInvalidLimitRule)
-	require.ErrorContains(t, err, `names "network.node.lite", which is not a reward type of "network"`)
-
-	// With no rules at all, a keeper with types is never built.
-	g := keepertest.NewFixtureWithRules(t, nil)
-	require.Panics(t, func() { g.SetTypes(distType("network")) })
+	f = keepertest.NewFixtureWithTypes(t, distType("network"), distType("staking"))
+	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs()))
 }
 
 // The module-wide grants are stored under the empty scope and can be listed

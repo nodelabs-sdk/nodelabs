@@ -11,8 +11,8 @@ import (
 // stages never renumber. The names follow the Technical reference. A
 // renamed error keeps its code where its meaning is unchanged. A code that
 // was released and then retired is never reused: 1102, 1111, 1112, 1113,
-// 1114, 1116, 1117, 1120, 1140, 1157, 1167, 1169, 1172, 1174, 1176 and 1177
-// are left empty.
+// 1114, 1116, 1117, 1119, 1120, 1140, 1157, 1167, 1169, 1172, 1174, 1176
+// and 1177 are left empty.
 // Every registered code and its exact text are listed in ERRORS.md, which
 // TestErrorsFile writes and checks.
 //
@@ -73,12 +73,13 @@ var (
 	// panics) is treated the same way.
 	ErrUnsupportedFormatVersion = errors.Register(ModuleName, 1118, "unsupported tree format version")
 
-	// Emission limits (D-61 to D-64, D-148 to D-150). ErrInvalidLimitRule is
-	// a network's limit rules failing their own validation (the limits
-	// package, and so a network's tests), or failing at genesis import for a
-	// type on its first date not yet finalized (a restart only logs that).
-	// ErrAllocationExceeded is a total over the limits read now.
-	ErrInvalidLimitRule = errors.Register(ModuleName, 1119, "invalid limit rule")
+	// Emission limits (D-61 to D-64, D-148, D-150, D-197).
+	// ErrAllocationExceeded is a summary's reward_total over its distribution
+	// type's allocation read now.
+	// 1119 was ErrInvalidLimitRule. The module has no limit rules of its own
+	// to validate (D-199), and limit rules that fail when the module's state
+	// is first set up are refused with ErrInvalidTypeConfig. Never reuse the
+	// code.
 	// 1120 was ErrInvalidEmissionSettings. The chain stores no emission
 	// settings: no precision and no decimals (D-170, D-189). Never reuse the
 	// code.
@@ -248,23 +249,18 @@ var (
 	// upgrade's correction of a recorded snapshot height breaks one of
 	// Keeper.CorrectSnapshot's rules (plan P-10).
 	ErrInvalidSnapshotCorrection = errors.Register(ModuleName, 1190, "invalid snapshot correction")
-	// ErrUnsupportedAlgorithm: the running code does not support an
-	// algorithm, in one of two ways (D-150, D-192, D-194). Renamed from
+	// ErrUnsupportedAlgorithm: the running code does not define the
+	// algorithm a summary names (D-192, D-194). A vote, and a claim on a
+	// distribution whose approved summary names it, fail with it. An
+	// approved, or finalized and not closed, distribution under it stops the
+	// node from starting (ErrInvalidTypeConfig, D-194). Renamed from
 	// ErrUnsupportedAlgorithmVersion, with the same code (D-190).
-	//
-	//   - The network's limit rules do not support the algorithm in effect
-	//     for a date. A network's LimitRules return it (wrapped or not) for an
-	//     algorithm they do not know. A vote fails with it; a tally or
-	//     finalization waits and tries again (D-150).
-	//   - The network's code does not define the algorithm a summary names.
-	//     A vote, and a claim on a distribution whose approved summary names
-	//     it, fail with it. An approved, or finalized and not closed,
-	//     distribution under it stops the node from starting
-	//     (ErrInvalidTypeConfig, D-194).
-	ErrUnsupportedAlgorithm = errors.Register(ModuleName, 1191, "algorithm not supported by the running code: it does not define it, or its limit rules do not cover it")
-	// ErrLimitUnavailable: the network's limit rules failed for another
-	// reason, panicked, or gave an answer the module cannot use. Handled as
-	// ErrUnsupportedAlgorithm is (D-150).
+	ErrUnsupportedAlgorithm = errors.Register(ModuleName, 1191, "algorithm not defined by the running code")
+	// ErrLimitUnavailable: the network's limit rules or summary check
+	// failed, panicked, or gave an answer the module cannot use (D-150). A
+	// vote, a claim and the Limits and Totals queries fail with it; a tally
+	// approves nothing and tries again after approval.tally_interval, and a
+	// finalization waits and tries again in a later block.
 	ErrLimitUnavailable = errors.Register(ModuleName, 1192, "limits unavailable")
 
 	// Emission to date (D-164 to D-166). ErrMintExceedsFinalized: a claim
@@ -323,4 +319,8 @@ var (
 	// ErrInvalidAmount: a claim item's amount is below 1 or does not fit in
 	// 256 bits (Technical reference 7.7). A reward of 0 gets no leaf.
 	ErrInvalidAmount = errors.Register(ModuleName, 1207, "invalid amount")
+
+	// ErrSummaryCheckFailed: the network's summary check gave a reason for a
+	// vote's summary (D-198). The text names the reasons.
+	ErrSummaryCheckFailed = errors.Register(ModuleName, 1208, "summary breaks the network's rules")
 )

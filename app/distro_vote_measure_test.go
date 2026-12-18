@@ -23,7 +23,6 @@ import (
 
 	"github.com/nodelabs-sdk/nodelabs/feeexempt"
 	distrokeeper "github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -45,11 +44,11 @@ import (
 //     limits.max_implementation_id_bytes at its upper bound);
 //
 // in the stored state that makes it cost most:
-//   - limit rules that give the date an allocation of 2^256 - 1 with 32
-//     reward-type limits, each with a 64-character id naming one reward type
-//     (the most the limit rules allow), which the vote reads from the rules
-//     and checks its totals against (nothing about them is stored, and no
-//     emission settings either, D-170, D-189);
+//   - limit rules that give the date an allocation of 2^256 - 1 truncated
+//     to the app's 8 decimal places, which the vote reads from the rules and
+//     checks its total against, and the app's summary check, which the vote
+//     then runs (nothing about either is stored, and no emission settings
+//     either, D-170, D-189, D-197, D-198);
 //   - a reward denomination of 32 bytes, the longest (maxRewardDenom), in
 //     the chain's config and the vote's summary;
 //   - params with a long challenge bond denom, and every voter group
@@ -113,48 +112,41 @@ func useMaxLimits(t *testing.T) {
 	}
 }
 
+// maxVoteRules is the app's limit rules with maxVoteType added: the
+// network type's allocation before voteDay, then maxTruncated from it.
+type maxVoteRules struct {
+	distrotypes.LimitRules
+	voteDay uint32
+}
+
+// DistributionTypeAllocationForDay implements distrotypes.LimitRules.
+func (r maxVoteRules) DistributionTypeAllocationForDay(id string, day uint32) (sdkmath.Int, error) {
+	switch {
+	case id != maxVoteType:
+		return r.LimitRules.DistributionTypeAllocationForDay(id, day)
+	case day >= r.voteDay:
+		return maxTruncated(), nil
+	default:
+		return r.LimitRules.DistributionTypeAllocationForDay("network", day)
+	}
+}
+
 // useMaxVoteType adds maxVoteType to the app's algorithms in code, with
 // MaxRewardTypesPerDistributionType reward types, and algorithm 2^32 - 2
-// from voteDate and 2^32 - 1 after it, and gives
-// it limit rules of its own, for the apps the test builds after it: from
-// voteDate an allocation of 2^256 - 1 with 32 reward-type limits of 1/32,
-// each with a 64-character id naming one reward type, so the largest vote is
-// within them and the vote checks the most groups.
+// from voteDate and 2^32 - 1 after it, and gives it limit rules of its own,
+// for the apps the test builds after it: the network type's allocation
+// before voteDate, which the start-up checks read for the type's first date
+// when that is earlier, and from voteDate an allocation of 2^256 - 1
+// truncated to 8 decimal places, so the largest vote is within it.
 func useMaxVoteType(t *testing.T) {
 	t.Helper()
-	prevAlgorithms, prevConfig, prevRules := distroAlgorithms, distroConfig, DistroLimitRules.Types[maxVoteType]
+	prevAlgorithms, prevConfig, prevRules := distroAlgorithms, distroConfig, distroLimitRules
 	t.Cleanup(func() {
-		distroAlgorithms, distroConfig = prevAlgorithms, prevConfig
-		if prevRules == nil {
-			delete(DistroLimitRules.Types, maxVoteType)
-		} else {
-			DistroLimitRules.Types[maxVoteType] = prevRules
-		}
+		distroAlgorithms, distroConfig, distroLimitRules = prevAlgorithms, prevConfig, prevRules
 	})
-	// Rules of its own schedules, so the shares of the app's schedule are
-	// unchanged: network's figures to the day before voteDate, which the
-	// start-up checks read for the type's first date when that is earlier,
-	// then the largest allocation from voteDate.
-	start, err := distrotypes.DayFromDate(DistroStartDate)
-	require.NoError(t, err)
 	vday, err := distrotypes.DayFromDate(voteDate)
 	require.NoError(t, err)
-	largest := limits.Rule{FromDay: vday,
-		Base:   limits.Schedule{OriginDay: vday, CycleAmount: maxAllocation(), CycleDays: 1, DecayNumerator: 1, DecayDenominator: 1},
-		Shares: []sdkmath.LegacyDec{sdkmath.LegacyOneDec()}}
-	for i := range distrotypes.MaxRewardTypesPerDistributionType {
-		largest.RewardTypeLimits = append(largest.RewardTypeLimits, distrotypes.RewardTypeLimit{
-			ID:    fmt.Sprintf("l%02d%s", i, strings.Repeat("y", distrotypes.MaxNameBytes-3)),
-			Share: sdkmath.LegacyNewDecWithPrec(3125, 5), RewardTypes: []string{maxRewardTypeID(i)}})
-	}
-	rules := []limits.Rule{largest}
-	if start < vday {
-		own := DistroLimitRules.Types["network"][0]
-		own.FromDay = start
-		own.Base.CycleAmount = own.Base.CycleAmount.AddRaw(1)
-		rules = []limits.Rule{own, largest}
-	}
-	DistroLimitRules.Types[maxVoteType] = rules
+	distroLimitRules = func() distrotypes.LimitRules { return maxVoteRules{LimitRules: prevRules(), voteDay: vday} }
 	// Its reward types in every algorithm, with ids of 64 bytes, which need
 	// the 32-byte limit off (FB-4). The algorithm the code gives voteDate is
 	// 2^32 - 2, the largest a vote can name with a later one defined, and
@@ -196,21 +188,17 @@ func maxAllocation() sdkmath.Int {
 	return sdkmath.NewIntFromBigInt(new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1)))
 }
 
-// maxAmount is the date's allocation over 32: 32 of them add up to less
-// than 2^256, and each is within a 1/32 reward-type limit. The allocation
-// is 2^256 - 1 truncated by the app's rules to their precision on voteDate
-// (D-170).
+// maxTruncated is 2^256 - 1 truncated to the app's 8 decimal places of an
+// 18-decimal coin (D-170).
+func maxTruncated() sdkmath.Int {
+	unit := sdkmath.NewIntWithDecimal(1, 10)
+	return maxAllocation().Quo(unit).Mul(unit)
+}
+
+// maxAmount is the date's allocation over 32: 32 of them add up to no more
+// than it.
 func maxAmount() sdkmath.Int {
-	vday, err := distrotypes.DayFromDate(voteDate)
-	if err != nil {
-		panic(err)
-	}
-	p, ok := limits.PrecisionOn(DistroLimitRules.Precision, vday)
-	if !ok {
-		panic("no precision step covers voteDate")
-	}
-	unit := sdkmath.NewIntWithDecimal(1, int(DistroLimitRules.BaseDecimals-p))
-	return maxAllocation().Quo(unit).Mul(unit).QuoRaw(32)
+	return maxTruncated().QuoRaw(32)
 }
 
 // setMaxVoteState writes the stored state described above, for voteDate.

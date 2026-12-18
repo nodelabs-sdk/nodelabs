@@ -174,9 +174,9 @@ func TestClaimMintLimitsExact(t *testing.T) {
 	// day before the block's date (2026-11-21), with the minted total set
 	// so the next leaf lands exactly on it.
 	start, through := day(t, "2026-11-14"), day(t, "2026-11-21")
-	upTo, err := lc.Rules.ScheduledEmissionThrough(lc.Ctx, through)
+	upTo, err := lc.Rules.AllocationThroughDay(through)
 	require.NoError(t, err)
-	before, err := lc.Rules.ScheduledEmissionThrough(lc.Ctx, start-1)
+	before, err := lc.Rules.AllocationThroughDay(start - 1)
 	require.NoError(t, err)
 	since := upTo.Sub(before)
 	high := saved

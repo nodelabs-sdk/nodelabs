@@ -182,3 +182,20 @@ func ApprovedAlgorithmsError(defs TypeDefinitions, found []ApprovedAlgorithmMism
 	return ErrInvalidTypeConfig.Wrapf("%d dates still to be paid have an approved summary under an algorithm the code does not give for them: %s",
 		len(found), strings.Join(parts, "; "))
 }
+
+// FirstOpenDay returns a type's first date not yet finalized: the day after
+// its state's last_finalized_day, or its first date in code when it has no
+// state record (state nil). open is false when its last date in code is
+// before that date, so it has no date left to vote. The start-up check of
+// the limit rules (Technical reference 12.2) asks the rules for the type's
+// allocation on it, in the keeper and in the network test helper.
+func FirstOpenDay(t DistributionType, state *DistributionTypeState) (day uint32, open bool) {
+	day = t.StartDay
+	if state != nil {
+		day = state.LastFinalizedDay + 1
+	}
+	if t.EndDay != 0 && day > t.EndDay {
+		return day, false
+	}
+	return day, true
+}

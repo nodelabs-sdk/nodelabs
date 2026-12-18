@@ -83,10 +83,11 @@ type QueryClient interface {
 	// Can reports whether a grantee holds an (action, scope) grant.
 	Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error)
 	// Totals queries the module's running totals, minted_total and
-	// finalized_total (D-166), the schedule's emission from the earliest
-	// type's start date through yesterday, and, when supply.check is on, the
-	// reward coin's supply and its limit through yesterday (D-164): the
-	// figures each claim is checked against.
+	// finalized_total (D-166), the network's schedule through yesterday and
+	// the part of it from the earliest type's start date, and, when
+	// supply.check is on, the reward coin's supply and its limit through
+	// yesterday (D-164): the figures each claim is checked against. It fails
+	// with ErrLimitUnavailable when the schedule cannot be read (D-150).
 	Totals(ctx context.Context, in *QueryTotalsRequest, opts ...grpc.CallOption) (*QueryTotalsResponse, error)
 	// Config queries the coded configuration in force: the values the app
 	// passed to the keeper when it was built. They are never stored.
@@ -109,12 +110,11 @@ type QueryClient interface {
 	// RewardTypes queries the reward types an algorithm in the running code
 	// lists, optionally of one distribution type (D-192).
 	RewardTypes(ctx context.Context, in *QueryRewardTypesRequest, opts ...grpc.CallOption) (*QueryRewardTypesResponse, error)
-	// Algorithm queries one algorithm in the running code (D-192), and
-	// whether its limit rules support it (D-150). It fails with
-	// ErrAlgorithmNotFound for a number the code does not define.
+	// Algorithm queries one algorithm in the running code (D-192). It fails
+	// with ErrAlgorithmNotFound for a number the code does not define.
 	Algorithm(ctx context.Context, in *QueryAlgorithmRequest, opts ...grpc.CallOption) (*QueryAlgorithmResponse, error)
 	// Algorithms queries every algorithm in the running code, in number
-	// order, and whether its limit rules support each.
+	// order.
 	Algorithms(ctx context.Context, in *QueryAlgorithmsRequest, opts ...grpc.CallOption) (*QueryAlgorithmsResponse, error)
 	// ActiveAlgorithm queries the algorithm the running code gives a date:
 	// the one with the latest effective date on or before it. It fails with
@@ -131,10 +131,10 @@ type QueryClient interface {
 	// distributions that are not closed, and whether the running code
 	// supports each, so a release can be checked before it drops one (D-151).
 	TreeFormatVersionsInUse(ctx context.Context, in *QueryTreeFormatVersionsInUseRequest, opts ...grpc.CallOption) (*QueryTreeFormatVersionsInUseResponse, error)
-	// Limits queries the limits the network's code gives a type's date now:
-	// the maximum and each reward-type group (D-148). Nothing about them is
-	// stored. It fails with ErrUnsupportedAlgorithm or ErrLimitUnavailable
-	// when they cannot be read (D-150).
+	// Limits queries the distribution type's allocation the network's code
+	// gives a date now (D-148, D-197). Nothing about it is stored. Limits the
+	// network applies in its summary check are not included. It fails with
+	// ErrLimitUnavailable when the limit rules fail (D-150).
 	Limits(ctx context.Context, in *QueryLimitsRequest, opts ...grpc.CallOption) (*QueryLimitsResponse, error)
 	// Snapshot queries one day's snapshot record (D-5).
 	Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error)
@@ -603,10 +603,11 @@ type QueryServer interface {
 	// Can reports whether a grantee holds an (action, scope) grant.
 	Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error)
 	// Totals queries the module's running totals, minted_total and
-	// finalized_total (D-166), the schedule's emission from the earliest
-	// type's start date through yesterday, and, when supply.check is on, the
-	// reward coin's supply and its limit through yesterday (D-164): the
-	// figures each claim is checked against.
+	// finalized_total (D-166), the network's schedule through yesterday and
+	// the part of it from the earliest type's start date, and, when
+	// supply.check is on, the reward coin's supply and its limit through
+	// yesterday (D-164): the figures each claim is checked against. It fails
+	// with ErrLimitUnavailable when the schedule cannot be read (D-150).
 	Totals(context.Context, *QueryTotalsRequest) (*QueryTotalsResponse, error)
 	// Config queries the coded configuration in force: the values the app
 	// passed to the keeper when it was built. They are never stored.
@@ -629,12 +630,11 @@ type QueryServer interface {
 	// RewardTypes queries the reward types an algorithm in the running code
 	// lists, optionally of one distribution type (D-192).
 	RewardTypes(context.Context, *QueryRewardTypesRequest) (*QueryRewardTypesResponse, error)
-	// Algorithm queries one algorithm in the running code (D-192), and
-	// whether its limit rules support it (D-150). It fails with
-	// ErrAlgorithmNotFound for a number the code does not define.
+	// Algorithm queries one algorithm in the running code (D-192). It fails
+	// with ErrAlgorithmNotFound for a number the code does not define.
 	Algorithm(context.Context, *QueryAlgorithmRequest) (*QueryAlgorithmResponse, error)
 	// Algorithms queries every algorithm in the running code, in number
-	// order, and whether its limit rules support each.
+	// order.
 	Algorithms(context.Context, *QueryAlgorithmsRequest) (*QueryAlgorithmsResponse, error)
 	// ActiveAlgorithm queries the algorithm the running code gives a date:
 	// the one with the latest effective date on or before it. It fails with
@@ -651,10 +651,10 @@ type QueryServer interface {
 	// distributions that are not closed, and whether the running code
 	// supports each, so a release can be checked before it drops one (D-151).
 	TreeFormatVersionsInUse(context.Context, *QueryTreeFormatVersionsInUseRequest) (*QueryTreeFormatVersionsInUseResponse, error)
-	// Limits queries the limits the network's code gives a type's date now:
-	// the maximum and each reward-type group (D-148). Nothing about them is
-	// stored. It fails with ErrUnsupportedAlgorithm or ErrLimitUnavailable
-	// when they cannot be read (D-150).
+	// Limits queries the distribution type's allocation the network's code
+	// gives a date now (D-148, D-197). Nothing about it is stored. Limits the
+	// network applies in its summary check are not included. It fails with
+	// ErrLimitUnavailable when the limit rules fail (D-150).
 	Limits(context.Context, *QueryLimitsRequest) (*QueryLimitsResponse, error)
 	// Snapshot queries one day's snapshot record (D-5).
 	Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error)

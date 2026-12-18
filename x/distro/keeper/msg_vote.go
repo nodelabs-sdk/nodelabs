@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"strconv"
+	"strings"
 
 	"cosmossdk.io/collections"
 
@@ -187,11 +188,13 @@ func (k Keeper) useVoteAllowance(ctx context.Context, msg *types.MsgVote, t vote
 // built in that version, and its proof give a summary root (ErrInvalidSummaryProof) whose join
 // with the rewards root is the root (ErrRootMismatch); the reward-type totals
 // add up to the reward total (ErrSummaryTotalsMismatch); every reward type is in
-// that algorithm's list for the distribution type (ErrUnknownRewardType); and the
-// total and each reward-type group are within the date's limits, read from
-// the network's code now (readLimits, D-148; ErrAllocationExceeded). Limits
-// that cannot be read fail the vote with ErrUnsupportedAlgorithm when
-// the rules do not support the algorithm, else ErrLimitUnavailable (D-150).
+// that algorithm's list for the distribution type (ErrUnknownRewardType); the
+// total is within the distribution type's allocation for the date, read from
+// the network's code now (readAllocation, D-148, D-197;
+// ErrAllocationExceeded); and then the network's summary check, given a copy
+// of the summary, gives no reason (checkSummary, D-198; ErrSummaryCheckFailed,
+// naming every reason). Limit rules or a summary check that fail give
+// ErrLimitUnavailable (D-150).
 //
 // A vote whose snapshot height differs from the recorded one is recorded,
 // with EventSnapshotHeightMismatch; its root can never be approved (D-5).
@@ -252,12 +255,20 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 		}); err != nil {
 		return nil, err
 	}
-	lim, err := k.readLimitsAt(ctx, msg.DistributionType, t.day, algorithm)
+	allocation, err := k.readAllocation(ctx, msg.DistributionType, t.day)
 	if err != nil {
 		return nil, err
 	}
-	if err := types.CheckWithinLimits(msg.Summary.RewardTotal, msg.Summary.RewardTypeTotals, lim); err != nil {
+	if err := types.CheckAllocation(msg.Summary.RewardTotal, allocation); err != nil {
 		return nil, err
+	}
+	reasons, err := k.checkSummary(ctx, msg.DistributionType, t.day, msg.Summary)
+	if err != nil {
+		return nil, err
+	}
+	if len(reasons) > 0 {
+		return nil, types.ErrSummaryCheckFailed.Wrapf("the network's summary check gives %s %s: %s",
+			msg.DistributionType, msg.Day, strings.Join(reasons, ", "))
 	}
 
 	snapshot, err := k.Snapshots.Get(ctx, t.day)

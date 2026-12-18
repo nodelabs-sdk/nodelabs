@@ -47,7 +47,8 @@ Its state version is 1. The releases `v0.4.3-alpha.1` to
 - **Tally and approval.** At set times the module counts the votes by four
   voter groups (license holders, validators, trusted members and
   stakeholders). The first root that meets every enabled group's threshold,
-  and is within the date's limits read at that tally, is approved.
+  is within its type's allocation read at that tally, and passes the
+  network's own summary check, is approved.
 - **Challenges.** Anyone who pays a bond can challenge a date from when voting
   opens until it is finalized. Accounts granted the right review and rule on
   challenges. An upheld challenge makes the date and the later voting or
@@ -61,13 +62,13 @@ Its state version is 1. The releases `v0.4.3-alpha.1` to
   wallets; a claim naming a paused date fails, and a reward to a held wallet
   is *ineligible* and waits. A network can add a claim check of its own, in code, that makes a
   reward ineligible for its own reasons (TSC holds Nano rewards this way).
-- **Emission limits** are code: each date's *allocation*, and optional limits
-  within it, come from rules the network writes with the
-  [`limits`](limits) package. Nothing about them is stored: the module reads
-  a date's limits from the rules each time it checks them, until the date is
-  finalized. The rules also give the network's whole schedule, which bounds
-  each date's types together at finalization and what the module has minted
-  at each claim. A maximum supply of the reward coin, `supply.max_supply`,
+- **Emission limits** are code: each network writes its own schedule and
+  limit rules, which give each type's *allocation* for a date, and its own
+  *summary check* for any limit within a type. The module provides neither.
+  Nothing about them is stored: the module reads a date's limits from the
+  rules each time it checks them, until the date is finalized. The rules
+  also give the network's whole schedule, which bounds each date's types
+  together at finalization and what the module has minted at each claim. A maximum supply of the reward coin, `supply.max_supply`,
   is coded configuration too.
 - **Ownership and access** follow the shared [`access`](../../access)
   library: an owner grants actions to accounts; nobody, the owner included,
@@ -102,24 +103,22 @@ keys := storetypes.NewKVStoreKeys(
     distrotypes.StoreKey, // "distro"
 )
 
-if err := DistroLimitRules.Validate(); err != nil {
-    panic(fmt.Sprintf("invalid distro limit rules: %s", err))
-}
 app.DistroKeeper = distrokeeper.NewKeeper(
     appCodec,
     runtime.NewKVStoreService(keys[distrotypes.StoreKey]),
     logger,
-    authAddr,           // "" means the gov module account
-    DistroConfig(),     // types.Config, in code
-    DistroAlgorithms(), // []types.Algorithm, in code
-    DistroLimitRules,   // types.LimitRules, in code
-    DistroTreeFormats,  // types.TreeFormats, in code
-    nil,                // types.ClaimCheck: the network's own, or nil
-    nil,                // []types.NetworkAction: the network's own, or nil
+    authAddr, // "" means the gov module account
     app.NetworkKeeper,
     app.LicenseKeeper,
     app.StakingKeeper,
     distrotypes.BondKeepers{Bank: app.BankKeeper, Account: app.AccountKeeper, CommunityPool: app.DistrKeeper},
+    DistroConfig(),     // types.Config, in code
+    DistroAlgorithms(), // []types.Algorithm, in code
+    DistroLimitRules,   // types.LimitRules: the network's own schedule and limits
+    DistroSummaryCheck, // types.SummaryCheck: the network's own, or types.NoSummaryCheck{}
+    nil,                // types.ClaimCheck: the network's own, or nil
+    nil,                // []types.NetworkAction: the network's own, or nil
+    DistroTreeFormats,  // types.TreeFormats, in code
 )
 ```
 
@@ -130,12 +129,15 @@ and distribution keepers, and before the fee-exemption gate (below).
 
 ```go
 func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string,
-    config types.Config, algorithms []types.Algorithm,
-    limitRules types.LimitRules, treeFormats types.TreeFormats,
-    claimCheck types.ClaimCheck, networkActions []types.NetworkAction,
     networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
-    bonds types.BondKeepers) Keeper
+    bonds types.BondKeepers,
+    config types.Config, algorithms []types.Algorithm, limitRules types.LimitRules, summaryCheck types.SummaryCheck,
+    claimCheck types.ClaimCheck, networkActions []types.NetworkAction, treeFormats types.TreeFormats) Keeper
 ```
+
+The network's own parts come last, in the order the design gives them:
+config, algorithms, limit rules, summary check, claim check, network actions,
+tree formats.
 
 | Argument | What it is | If missing or wrong |
 |---|---|---|
@@ -144,8 +146,9 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 | `logger` | The app logger; the keeper logs under `x/distro`. | |
 | `authority` | The account that may send the authority messages (parameters, owner), and the trusted-members messages, which holders of `trusted.operators.add` and `trusted.operators.remove` may also send. | `""` means the gov module account. |
 | `config` | The network's `types.Config` (below), voter groups included. | Panics if `config.Validate()` fails. |
-| `algorithms` | The network's algorithms (below): the distribution types and reward types, and the dates each applies from. | Panics if `types.NewTypeDefinitions` refuses them (`ErrInvalidTypeConfig`). Nil defines no type: no distribution is created. |
-| `limitRules` | The network's emission rules, a `types.LimitRules`. | May be nil only when no type is defined; otherwise panics. |
+| `algorithms` | The network's algorithms (below): the distribution types and reward types, and the dates each applies from. | Required: an empty list panics (`ErrInvalidTypeConfig`). Panics if `types.NewTypeDefinitions` refuses them (`ErrInvalidTypeConfig`). An algorithm may define no type: then no distribution is created on its dates. |
+| `limitRules` | The network's own emission schedule and limits, a `types.LimitRules` (see [Limit rules](#limit-rules)). | Required, even with no type defined: nil panics (`ErrInvalidTypeConfig`). |
+| `summaryCheck` | The network's check of each distribution summary, a `types.SummaryCheck` (see [The summary check](#the-summary-check)). | Required: nil panics (`ErrInvalidTypeConfig`). A network with no such rules passes `types.NoSummaryCheck{}`. Panics if a listed reason is badly named, too long or listed twice. |
 | `treeFormats` | The network's SDK Tree Format version for each date, a `types.TreeFormats` (see [Tree formats](#tree-formats)). | Required, even with no type defined: nil panics. A value with a `Validate() error` method that fails, such as an invalid `types.TreeFormatSchedule`, panics. |
 | `claimCheck` | The network's own claim check, a `types.ClaimCheck` (see [The claim check](#the-claim-check)). | Optional: nil for none. |
 | `networkActions` | The network's own actions, `[]types.NetworkAction` (see [Network actions](#network-actions)). | Optional: nil for none. Panics if `types.ValidateNetworkActions` refuses them (`ErrInvalidTypeConfig`). |
@@ -334,8 +337,8 @@ What happens if a release changes the algorithms anyway:
 
 A network keeps a written-out copy of its algorithms, by hand, in a test,
 and compares the code with it field by field, so any change to a released
-algorithm fails before it ships. `limits.CheckNetwork` takes the copy and
-calls `limits.CheckAlgorithmsMatch`, which names the first difference (an
+algorithm fails before it ships. `networktest.CheckNetwork` takes the copy
+and calls `networktest.CheckAlgorithmsMatch`, which names the first difference (an
 algorithm missing, an effective date, a type or reward type added or
 removed, an attribute field's name, kind or whether it is optional). The
 order in which the code lists the types and reward types does not count.
@@ -407,212 +410,206 @@ Makefile does from `DISTRO_START_DATE`).
 
 ### Limit rules
 
-`types.LimitRules` is an interface:
+The module provides no emission schedule and no limit rules of its own. Each
+network writes both in its own code, as a `types.LimitRules`:
 
 ```go
 type LimitRules interface {
-    Allocation(ctx context.Context, distributionType string, day uint32, algorithm uint32) (math.Int, error)
-    RewardTypeLimits(ctx context.Context, distributionType string, day uint32, algorithm uint32) ([]RewardTypeLimit, error)
-    ScheduledEmission(ctx context.Context, day uint32) (math.Int, error)
-    ScheduledEmissionThrough(ctx context.Context, day uint32) (math.Int, error)
+    // The most the network can emit on day, every distribution type together.
+    AllocationForDay(day uint32) (math.Int, error)
+    // The most it can emit from its schedule's first day through day,
+    // inclusive; 0 before the first day. Asked at every claim that pays: no
+    // loop over days.
+    AllocationThroughDay(day uint32) (math.Int, error)
+    // The most one distribution type can pay for day.
+    DistributionTypeAllocationForDay(distributionType string, day uint32) (math.Int, error)
 }
 ```
 
+The methods take no context, so they cannot read chain state, and no
+algorithm. A network that ties its limits to an algorithm looks it up from
+the day with `types.AlgorithmForDay(algorithms, day)` over its own
+algorithms.
+
+The module limits only two things:
+
+- a distribution's `reward_total` to its type's allocation for the date,
+  `DistributionTypeAllocationForDay`: at each vote, at the tally that would
+  approve a root, and at finalization (`ErrAllocationExceeded`);
+- a date's distributions together to the date's `AllocationForDay`, at
+  finalization (see [Finalization](#finalization)), and what it mints in all
+  to `AllocationThroughDay`, at each claim that pays (see
+  [Emission limits and the maximum supply](#emission-limits-and-the-maximum-supply))
+  and in the `Totals` query.
+
+Any limit within a distribution type, such as a share of the allocation for
+some of its reward types, is the network's own, in its summary check (see
+[The summary check](#the-summary-check)).
+
 Nothing about the limits is stored. The module reads a date's limits from
-the rules each time it checks them: when a vote is cast, at the tally that
-would approve a root, and at finalization. A software upgrade that changes
-the rules therefore changes the limits of every date not yet finalized.
-After finalization the approved total is the only limit on a distribution's
-claims, and its type's limits are not asked again.
+the rules each time it checks them. A software upgrade that changes the
+rules therefore changes the limits of every date not yet finalized. After
+finalization the approved total is the only limit on a distribution's
+claims, and its type's allocation is not asked again.
 
-`ScheduledEmission` is the schedule's emission for one date, every type
-together. `ScheduledEmissionThrough` is its total from the schedule's first
-date through a date, inclusive, and 0 before the first date. Neither may read
-state, and `ScheduledEmissionThrough` must be a cheap closed form, with no
-loop over days. The module asks `ScheduledEmission` at each finalization
-(see [Finalization](#finalization)), and `ScheduledEmissionThrough` at each
-claim that pays (see [Emission limits and the maximum supply](#emission-limits-and-the-maximum-supply))
-and in the `Totals` query.
+Amounts are in base units of the reward coin, already truncated to the
+network's precision. The module never truncates a reward amount, and the
+chain records and checks no precision and no decimals: the network's own
+test checks its schedule against amounts written out by hand (see
+[Check the network in its own tests](#check-the-network-in-its-own-tests)).
 
-The precision amounts are truncated to belongs to the rules, not to the
-chain. The rules truncate what they return; the module never truncates or
-checks precision. Nor does the chain record or check decimals: the rules'
-amounts are in base units of the reward coin, and the network's own test
-checks, with `limits.CheckNetwork`, that the rules are written for the
-coin's decimals (see [Check the network in its own tests](#check-the-network-in-its-own-tests)).
-
-`algorithm` is the number of the algorithm the code gives the date. The
-rules may depend only on the type, the date and that algorithm, and must not
-read or write state. The module calls them in a cached context that it never writes
-back, and recovers a panic, so they cannot change state or stop a block.
-Everything that touches what the rules supply runs under that recover: the
-calls themselves, the methods of an error they return
-(`Error`, `Is`, `Unwrap`), and the checks and arithmetic on their answer;
-only copies of the amounts, ids and shares leave it. A rule error or panic
+The module calls the rules, and the summary check, under a recover, so they
+cannot stop a block. Everything that touches what they supply runs under
+it: the calls themselves, the message of an error they return, and the
+checks on their answer; only copies of the amounts leave it. A failure
 never halts the chain:
 
-- the rules return an error that `errors.Is` `ErrUnsupportedAlgorithm`:
-  the reason is `unsupported_algorithm`, with the algorithm's number;
-- any other error, or an answer the module cannot use (a nil or negative
-  allocation or scheduled emission, reward-type limits outside the list
-  bounds or naming a reward type that is not the type's own), or no
-  algorithm in code for the date: the reason is `error`, with the
-  message, cut to 256 bytes on a UTF-8 boundary;
+- an error, or an answer the module cannot use (a nil or negative amount):
+  the reason is `error`, with the message, cut to 256 bytes on a UTF-8
+  boundary;
 - a panic: the reason is `panic`, with no message, so every node records
   the same bytes.
 
-A vote then fails with `ErrUnsupportedAlgorithm` or
-`ErrLimitUnavailable`. A tally approves nothing, emits `limit_unavailable`
-and tallies again after `approval.tally_interval`. A finalization emits
-`finalization_blocked` once and is checked again in later blocks. On a
-transaction's path, where the gas meter has a limit, an out-of-gas panic
-(`storetypes.ErrorOutOfGas`, `ErrorGasOverflow`) is not recovered: it is the
-transaction running out of the gas it paid for, and the SDK reports it as
-such. In a block, whose meter has no limit, it is recovered like any other
-panic.
+A vote then fails with `ErrLimitUnavailable`. A tally approves nothing,
+emits `limit_unavailable` and tallies again after `approval.tally_interval`.
+A finalization emits `finalization_blocked` once and is checked again in
+later blocks. The events say which failed: `source` (on `limit_unavailable`)
+or `limit_source` (on `finalization_blocked`) is `limit_rules` or
+`summary_check`. On a transaction's path, where the gas meter has a limit,
+an out-of-gas panic (`storetypes.ErrorOutOfGas`, `ErrorGasOverflow`) is not
+recovered: it is the transaction running out of the gas it paid for, and the
+SDK reports it as such. In a block, whose meter has no limit, it is
+recovered like any other panic.
 
 Code that never returns, or that exhausts memory, cannot be guarded: a
 recover does not reach it. That is why the rules must be simple arithmetic
 that reads no state.
 
-The [`limits`](limits) package builds an implementation, `limits.Rules`, from
-a decaying schedule:
-
-```
-base(d) = trunc_p(cycle_amount × decay_numerator^n / (days_n × decay_denominator^n))
-allocation = base, then each share applied in order, truncated after each
-```
-
-where n is the cycle `d` falls in, counted from 0 at `origin_day` (the base
-is 0 once n reaches 256), and `days_n` is that cycle's length. A schedule
-sets exactly one of two kinds of cycle:
-
-- **Fixed** (`CycleDays`): every cycle is `cycle_days` long, so
-  `n = floor((d − origin_day) / cycle_days)` and `days_n = cycle_days`.
-- **Calendar** (`CycleYears`, 1 to 1000): cycle n runs from the origin's month
-  and day in year `origin_year + n × cycle_years` to the day before the same
-  month and day `cycle_years` later, so each cycle emits its amount over its
-  own number of days. Four years from March 29 give 1,461 days with a leap
-  day and 1,460 without (2097-03-29 to 2101-03-28, as 2100 is not a leap
-  year). The origin must not be a February 29. `limits.Cycle` returns a
-  day's cycle, its first day and its length.
-
-The date arithmetic is integer-only and reads no clock.
-
-`trunc_p` truncates to the date's precision, from the rules' `Precision`:
-ordered steps (`limits.PrecisionStep`, a `FromDay` and a number of
-`Decimals`), each in force until the next step's `FromDay`. Two helpers
-build them: `limits.FixedPrecision(d)` is one precision for every date, and
-`limits.PrecisionByCycles(schedule, first, every, max)` gives `first`
-decimal places for the schedule's first `every` cycles, then one more at the
-start of every `every`-th cycle after, up to `max`. `Validate` checks that
-the steps are in increasing `FromDay` order, that each is at most
-`BaseDecimals`, and that the first covers the first date the rules give an
-amount for. A date before the first step has no precision, and its limits
-cannot be read.
-
-`Emission` is the network's whole schedule, every type together.
-`ScheduledEmission` is its amount for a date, truncated to the date's
-precision, and `ScheduledEmissionThrough` the sum of those amounts from
-`Emission.OriginDay`, worked out in a bounded number of steps.
-
-`limits.Rules` gives limits for every algorithm.
-`limits.Versioned` ties rules to algorithms: a map from algorithm number to
-the rules for it, which answers an algorithm with no entry with
-`ErrUnsupportedAlgorithm`, a nil entry included. The schedule belongs
-to the network, not to an algorithm: the lowest-numbered entry that is not nil
-answers `ScheduledEmission` and `ScheduledEmissionThrough`. Its `Validate`
-checks each entry, that every entry that states its decimals (a
-`Decimals()` method, as `limits.Rules` has) states the same, that every
-`limits.Rules` entry has the same `Emission` and `Precision`, and probes
-other entries for the same schedule answers. This
-app's rules (`app/distro_limits.go`), plain `limits.Rules`, give 8 decimal
-places in cycles 1 to 3, one more every 3 cycles after, up to 18:
+This app's rules (`app/distro_limits.go`) are an example. The schedule runs
+in four-calendar-year cycles from 2025-03-29: cycle n runs from March 29 of
+year 2025 + 4n to March 28 four years later, so a cycle has 1,461 days with a
+leap day and 1,460 without (2097-03-29 to 2101-03-28, as 2100 is not a leap
+year). The first cycle emits 10,500,000 tokens, each later cycle half the
+one before, spread evenly over its days, and each day's amount is truncated
+to 8 decimal places. The `network` type gets 0.80 of a day's amount and
+`staking` 0.20, each truncated the same way:
 
 ```go
-var DistroLimitRules = limits.Rules{
-    BaseDecimals: 18,
-    Precision:    mustPrecision(limits.PrecisionByCycles(tscSchedule, 8, 3, 18)),
-    Emission:     tscSchedule,
-    Types: map[string][]limits.Rule{
-        "network": {{FromDay: 20176, Base: tscSchedule, Shares: []math.LegacyDec{math.LegacyMustNewDecFromStr("0.80")}}},
-        "staking": {{FromDay: 20176, Base: tscSchedule, Shares: []math.LegacyDec{math.LegacyMustNewDecFromStr("0.20")},
-            RewardTypeLimits: []distrotypes.RewardTypeLimit{
-                {ID: "standard", Share: math.LegacyMustNewDecFromStr("0.50"), RewardTypes: []string{"staking.validator", "staking.delegator"}},
-                {ID: "extended", Share: math.LegacyMustNewDecFromStr("0.50"), RewardTypes: []string{"staking.extended.delegator"}},
-            }}},
-    },
-}
+var DistroLimitRules distrotypes.LimitRules = distroLimits{}
 
-var tscSchedule = limits.Schedule{
-    OriginDay: 20176, CycleAmount: math.NewIntWithDecimal(10_500_000, 18),
-    CycleDays: 1461, DecayNumerator: 1, DecayDenominator: 2,
+func (distroLimits) AllocationForDay(day uint32) (math.Int, error) {
+    return DistroScheduleForDay(day), nil
+}
+func (distroLimits) AllocationThroughDay(day uint32) (math.Int, error) {
+    return DistroScheduleThroughDay(day), nil // a sum per cycle, at most 64 steps
+}
+func (distroLimits) DistributionTypeAllocationForDay(distributionType string, day uint32) (math.Int, error) {
+    return DistroTypeAllocationForDay(distributionType, day) // an unknown type is an error
 }
 ```
 
-`BaseDecimals` is the decimals the rules' amounts are written in; the
-arithmetic needs it to truncate to a precision. It is at most
-`limits.MaxBaseDecimals` (18, D-196): `Validate` refuses more, and so does
-the arithmetic, before it raises 10 to that power. A coin with more decimals
-needs an SDK release that raises it; nothing is stored, so raising it needs
-no migration. The chain does not record
-it or compare it with the reward coin: `limits.CheckNetwork` does, with the
-decimals the network states in its test.
+Its test (`TestDistroSchedule` in `app/distro_test.go`) checks these against
+amounts written out as literals, never worked out from the schedule's own
+constants.
 
-A reward-type limit caps the sum of some reward types' totals at
-`floor(allocation × share)`, to a whole base unit, with no further
-truncation; its reward types must be the type's own. A network whose
-algorithm truncates its group pools to its precision therefore gets a
-module cap that can be up to one precision unit above its own pool, and
-never below it: the cap still holds every distribution the algorithm can
-produce, and the algorithm, not the module, keeps each pool to its
-precision. The
-`Limits` query reads a date's limits as a check would, and the
-`Algorithms`, `Algorithm` and `ActiveAlgorithm` queries say, for each
-algorithm, whether the rules support it (read on its effective date for each
-type it lists).
+The `Limits` query reads a type's allocation for a date as a check would.
+
+### The summary check
+
+Every network supplies a `types.SummaryCheck`, its own rules on each
+distribution summary:
+
+```go
+type SummaryCheck interface {
+    // Every reason CheckSummary can give.
+    Reasons() []string
+    // Why the summary breaks the network's rules, or none. An error means the
+    // check itself failed.
+    CheckSummary(distributionType string, day uint32, summary DistributionSummary) (reasons []string, err error)
+}
+```
+
+A network with no rules of its own passes `types.NoSummaryCheck{}`, which
+lists no reason and never gives one.
+
+`NewKeeper` reads `Reasons` once. Each reason follows the rules a claim
+check's reasons follow: named like a network action (for example
+`nodelabs.staking.standard_over_half`), at most 128 bytes, not starting with
+`claim`, none listed twice. A reason that breaks them stops the node
+(`ErrInvalidTypeConfig`).
+
+The module calls `CheckSummary` after the allocation check:
+
+- at each vote: a reason fails the vote with `ErrSummaryCheckFailed`, whose
+  text names the reasons;
+- at the approving tally, for the root that meets every enabled group: a
+  reason means the root does not qualify (`limit_check` is `summary_check`
+  on `tally_completed`), and the date is not approved;
+- at finalization: a reason holds the date back, with
+  `finalization_blocked` whose `reason` includes `summary_check` and whose
+  `summary_check_reasons` lists the reasons, separated by commas.
+
+It is never called at a claim, and not at start-up, where there is no
+summary to give it. It is given a copy of the summary, so it cannot change
+the one the module goes on to use, and it runs under the same recover as the
+limit rules. An error, a panic, a reason `Reasons` does not list, or a
+reason given twice in one answer is a failure of the check, handled as a
+failure of the limit rules is (`ErrLimitUnavailable`, with source
+`summary_check`).
+
+This app's check is an example: on the `staking` type, the standard
+staking rewards (`staking.validator` and `staking.delegator` together) and
+the extended ones (`staking.extended.delegator`) may each be at most half
+of the type's allocation for the date, the half truncated to 8 decimal
+places. The reasons are `nodelabs.staking.standard_over_half` and
+`nodelabs.staking.extended_over_half`.
 
 ### Check the network in its own tests
 
-`limits.CheckNetwork` catches, before release, what the module would refuse
-at genesis import, log at a restart, or meet only on a later date, where it
-would fail votes and hold back approval and finalization until an upgrade
-fixed the rules. It reports every problem, not just the first:
+`networktest.CheckNetwork` (package `x/distro/networktest`) catches, before
+release, what the module would refuse at genesis import, log at a restart,
+or meet only on a later date, where it would fail votes and hold back
+approval and finalization until an upgrade fixed the rules. It reports every
+problem, not just the first:
 
 ```go
+var writtenDistroSchedule = []networktest.ScheduleAmount{
+    {Day: 20176, ForDay: amount("7186858316220000000000"), ThroughDay: amount("7186858316220000000000")},
+    // ... more days, written out as literals
+}
+
 func TestDistroNetworkCheck(t *testing.T) {
-    const rewardDecimals = 18 // anodelabs: 1 nodelabs is 10^18 anodelabs
     network := distrotypes.Definitions{Config: DistroConfig(), Algorithms: DistroAlgorithms()}
-    require.NoError(t, limits.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, rewardDecimals, distrotypes.DefaultGenesis()))
+    require.NoError(t, networktest.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, DistroSummaryCheck,
+        writtenDistroSchedule, distrotypes.DefaultGenesis()))
 }
 ```
 
-The network states its reward coin's decimals in the test. The chain records
-no decimals, so this is the only check that the rules are written for them:
-rules for 18 decimals on a coin of 6 would give allocations 10^12 too large.
-
 `writtenDistroAlgorithms` is the written-out copy (see
-[Compare the algorithms with a written-out copy](#compare-the-algorithms-with-a-written-out-copy)).
+[Compare the algorithms with a written-out copy](#compare-the-algorithms-with-a-written-out-copy)),
+and `writtenDistroSchedule` amounts of the schedule written out in the test:
+at least one is required.
 
-`CheckNetwork` takes a `limits.Rules`. A network using `limits.Versioned`
-runs it on each algorithm's rules. Entries keyed under the wrong algorithm
-numbers are not caught there or at start-up: the `Algorithms` query
-reports those algorithms with `limits_supported: false`, and votes on their
-dates fail with `ErrUnsupportedAlgorithm`.
+It checks:
 
-It checks that the algorithms match the written-out copy, that the rules'
-`BaseDecimals` is the reward coin's decimals, the config, the
-algorithms (`types.ValidateAlgorithms`), the rules (including that types
-sharing a schedule never together exceed it), that every type has rules
-from its first date and every rule names a type some algorithm in code
-lists, and that reward-type limits name only reward types some algorithm in
-code gives the type. With a genesis it also checks that the genesis is
-valid for the algorithms, and the rules give a valid
-allocation on each date a rule, algorithm or precision step takes effect,
-up to the type's last date, with the allocations of the types that have a
-date that day together within its scheduled emission, and reward-type
-limits naming only reward types the algorithm the code gives that day gives
-the type.
+- that the algorithms match the written-out copy;
+- the config and the algorithms, as `NewKeeper` does;
+- that limit rules and a summary check are given, and that the summary
+  check's reasons pass the keeper's rules;
+- the start-up check of the limit rules (see [Start-up checks](#start-up-checks)):
+  each type's allocation on its first date not yet finalized, read from the
+  genesis's type states when it records them;
+- on each written day, that the rules give exactly the written
+  `AllocationForDay` and `AllocationThroughDay`, and that the total through
+  the day less the total through the day before is the day's amount;
+- on every written day, every algorithm's effective date and every type's
+  first date, that each type with a distribution that day has an allocation
+  the module can use, and that together they stay within the day's
+  `AllocationForDay`, the check the module makes at each finalization.
+
+With a genesis it also checks that the genesis is valid for the algorithms.
+The rules and the check are called as the module calls them, and a panic is
+reported as a failure.
 
 ### Tree formats
 
@@ -768,17 +765,17 @@ block.
 
 One check, on the network's limit rules, refuses **only at
 `InitGenesis`**, and at the first block after a restart is **only logged**:
-for each type, its limits cannot be read on its first date not yet
-finalized (the day after its `last_finalized_day`, or its first date in
-code when it has no state record yet) for any reason but one, which
-passes: the rules answer `ErrUnsupportedAlgorithm`. An error, a panic, or
-an answer the module cannot use, such as reward-type limits naming reward
-types that are not the type's own, fails (`ErrInvalidLimitRule`). A type
-whose last date is before that date is skipped. Nothing reads a finalized
-date's limits again, so a network may drop finalized dates from its rules
-in an upgrade; the date checked is the next one to be voted, approved and
-finalized. Nothing about the rules' decimals is checked: the chain records
-none (see [Limit rules](#limit-rules)).
+for each type, the rules are asked its allocation
+(`DistributionTypeAllocationForDay`) on its first date not yet finalized
+(the day after its `last_finalized_day`, or its first date in code when it
+has no state record yet). An error, a panic, or an answer the module cannot
+use (a nil or negative amount) fails (`ErrInvalidTypeConfig`). A type whose
+last date is before that date is skipped. Nothing reads a finalized date's
+allocation again, so a network may drop finalized dates from its rules in an
+upgrade; the date checked is the next one to be voted, approved and
+finalized. Nothing about the rules' decimals or precision is checked: the
+chain records none (see [Limit rules](#limit-rules)). The summary check is
+not run at start-up: there is no summary to give it.
 
 Every node imports a genesis in the same block, so a refusal there stops
 them all together, before the chain has run. After that, rules that fail
@@ -905,9 +902,9 @@ The module registers `distro.module.v2.Module` (field `authority`) with
 |---|---|
 | `*modulev2.Module`, `codec.Codec`, `store.KVStoreService`, `log.Logger` | yes |
 | `types.Definitions{Config, Algorithms, ClaimCheck, NetworkActions}` | yes (the claim check and actions may be nil) |
-| `types.TreeFormats` | yes |
+| `types.LimitRules`, `types.SummaryCheck` (`types.NoSummaryCheck{}` for none), `types.TreeFormats` | yes |
 | `types.BankKeeper`, `types.AccountKeeper` | yes |
-| `types.LimitRules`, `types.NetworkKeeper`, `types.LicenseKeeper`, `types.StakingKeeper`, `types.CommunityPoolKeeper` | optional |
+| `types.NetworkKeeper`, `types.LicenseKeeper`, `types.StakingKeeper`, `types.CommunityPoolKeeper` | optional |
 | `distro.ConsensusVersionOffset` | optional (0) |
 
 `distro.Authority(cfg)` turns the configured authority into an address (empty
@@ -1093,12 +1090,15 @@ app must add them), `validator` enabled at 0.667, `stakeholder` disabled
 
 The approved root is the first, in byte order, that meets every enabled
 group and whose voted snapshot height equals the recorded one, if its total
-and each reward-type group are within the date's limits read from the rules
-at that tally. The limits are read only when such a root exists. If it is
-over them, or they cannot be read, nothing is approved and the date is
-tallied again after `approval.tally_interval`; `tally_run` says so in
-`limit_check` (`over` or `unavailable`) and `limit_root`, and unreadable
-limits also emit `limit_unavailable`. Each tally rewrites the round's root
+is within its type's allocation for the date, read from the rules at that
+tally, and the network's summary check gives no reason for it. The
+allocation is read, and the summary check asked, only when such a root
+exists, and only for that root. If it is over the allocation, the summary
+check gives a reason, or the rules or the check fail, nothing is approved
+and the date is tallied again after `approval.tally_interval`; `tally_run`
+says so in `limit_check` (`over`, `summary_check` or `unavailable`) and
+`limit_root`, and a failure of the rules or the check also emits
+`limit_unavailable`. Each tally rewrites the round's root
 tallies and its tally record (eligible totals, groups in force, counts).
 
 ### Trusted members
@@ -1216,16 +1216,18 @@ when all of these hold:
 3. no challenge on it is `OPEN` or `UNDER_REVIEW`;
 4. the type's previous date was finalized at least
    `finalization.min_interval` earlier;
-5. its round record is usable, its roots join to the approved root, and its
-   total and each reward-type group are within the date's limits read from
-   the rules in that block;
-6. across every type of the date, with S the date's `ScheduledEmission`:
+5. its round record is usable, its roots join to the approved root, its
+   total is within its type's allocation for the date read from the rules in
+   that block, and the network's summary check gives no reason for its
+   approved summary;
+6. across every type of the date, with S the date's `AllocationForDay`:
    the sum of the allocations of every type with a distribution that date,
    and the sum of the `reward_total` of every `APPROVED`, `FINALIZED` or
    `CLOSED` distribution that date (this one included), are each at most S.
 
-If check 5 or 6 fails, or the limits, the schedule or another type's limits
-that date cannot be read, the date is not finalized, stays `APPROVED` and
+If check 5 or 6 fails, or the rules or the summary check fail for the date,
+or the date's `AllocationForDay` or another type's allocation that date
+cannot be read, the date is not finalized, stays `APPROVED` and
 holds back the dates after it; the first block that finds it emits
 `finalization_blocked` and sets `finalization_blocked` on the date. It is
 checked again in every later block in which it is otherwise due: rules that
@@ -1233,7 +1235,7 @@ work again, or a raised limit, let it finalize with no reset. A date blocked
 by a lowered limit stays blocked until a challenge on it is upheld and the
 date reset, after which a root within the new limit can be voted and
 approved. Finalization adds the date's `reward_total` to `finalized_total`.
-`distribution_finalized` carries the limits used. A date with no reward
+`distribution_finalized` carries the allocation used. A date with no reward
 leaves is closed at once.
 
 ### Claims and claim chunks
@@ -1367,11 +1369,12 @@ Pruning emits no other event.
 ### Emission limits and the maximum supply
 
 A date's limits are read from the rules, never stored (see
-[Limit rules](#limit-rules)). A vote's total must be within the allocation,
-and each reward-type limit's reward types within their amount
-(`ErrAllocationExceeded`), as read when the vote is cast; the approving tally
-and finalization check the same against the limits read then. Finalization
-also checks the date's types together against the date's scheduled emission
+[Limit rules](#limit-rules)). A vote's total must be within its type's
+allocation for the date (`ErrAllocationExceeded`), as read when the vote is
+cast; the approving tally and finalization check the same against the
+allocation read then. The network's summary check runs at the same three
+points (see [The summary check](#the-summary-check)). Finalization also
+checks the date's types together against the date's `AllocationForDay`
 (see [Finalization](#finalization)). A distribution's claims are bound by its
 approved `reward_total`; the module's mints in all are bound by the totals
 and the schedule below.
@@ -1393,13 +1396,15 @@ checks, with Y the day before the block's UTC date:
 | Check | Error |
 |---|---|
 | `minted_total` + T ≤ `finalized_total` | `ErrMintExceedsFinalized` |
-| `minted_total` + T ≤ the schedule's emission from the earliest type's `start_day` through Y | `ErrMintExceedsSchedule` |
-| when `supply.check` is on: the reward coin's supply + T ≤ `supply.base` + the schedule's total through Y | `ErrSupplyExceedsSchedule` |
+| `minted_total` + T ≤ the schedule's emission from the earliest type's `start_day` through Y: `AllocationThroughDay(Y)` less `AllocationThroughDay(start_day − 1)` | `ErrMintExceedsSchedule` |
+| when `supply.check` is on: the reward coin's supply + T ≤ `supply.base` + `AllocationThroughDay(Y)` | `ErrSupplyExceedsSchedule` |
 | when `supply.max_supply` is above 0: the reward coin's whole supply, whoever minted it, + T ≤ `supply.max_supply` | `ErrMaxSupplyExceeded` |
 | the module account has the `Minter` permission | `ErrMinterUnavailable` |
 
-The schedule is read with `ScheduledEmissionThrough`; one the rules cannot
-answer fails the claim with `ErrLimitUnavailable`. The reward coin's supply
+The schedule is read with `AllocationThroughDay`; one the rules cannot
+answer, or a total through the day before `start_day` above the total
+through Y, fails the claim with `ErrLimitUnavailable`. A claim never asks a
+type's allocation or the summary check. The reward coin's supply
 is read once per claim, and only when `supply.check` is on or
 `supply.max_supply` is above 0. `supply.check`, `supply.base` and
 `supply.max_supply` are coded config (see [Config](#config)). `supply.base` is any
@@ -1649,12 +1654,13 @@ Checks, in order:
     that joins with `rewards_root` to `root` (`ErrRootMismatch`).
 11. The reward-type totals add up to `reward_total`
     (`ErrSummaryTotalsMismatch`), each reward type is in the algorithm's list
-    for the type (`ErrUnknownRewardType`), and the total and each
-    reward-type limit are within the date's limits, read from the rules
-    for the algorithm when the vote is cast (`ErrAllocationExceeded`;
-    `ErrUnsupportedAlgorithm` if the rules do not support the algorithm,
-    `ErrLimitUnavailable` if they fail or give an answer the module cannot
-    use).
+    for the type (`ErrUnknownRewardType`), and the total is within the
+    type's allocation for the date, read from the rules when the vote is
+    cast (`ErrAllocationExceeded`; `ErrLimitUnavailable` if the rules fail
+    or give an answer the module cannot use).
+12. The network's summary check gives no reason for the summary
+    (`ErrSummaryCheckFailed`, naming the reasons; `ErrLimitUnavailable` if
+    the check fails).
 
 The vote replaces the operator's previous one. A vote that sends no
 implementation stores an empty one. The first vote for a root in a round
@@ -2078,27 +2084,26 @@ and `reverse` are refused.
 
 `totals` returns `minted_total`, `finalized_total`, `through_day`
 (yesterday), `start_day` (the earliest type's first date),
-`scheduled_emission` (the schedule's emission from `start_day` through
-`through_day`, which `minted_total` may not pass), `supply_check`, and, when
-it is on, `supply` and `supply_limit` (`supply.base` plus the schedule's
-total through `through_day`), and `max_supply` when `supply.max_supply` is
-above 0. `schedule_error` says why the schedule cannot be read, when it
-cannot; a claim then fails with `ErrLimitUnavailable`.
+`allocation_through_day` (the schedule's total from its first day through
+`through_day`, `AllocationThroughDay`), `allocation_from_start_day` (the
+part of it from `start_day`, which `minted_total` may not pass; 0 when
+`through_day` is before `start_day`), `supply_check`, and, when it is on,
+`supply` and `supply_limit` (`supply.base` plus `allocation_through_day`),
+and `max_supply` when `supply.max_supply` is above 0. When the schedule
+cannot be read the query fails with `ErrLimitUnavailable`, as a claim that
+pays then does.
 
-`limits` reads a date's limits from the rules now, under the algorithm the
-code gives it, for any date from the type's first date through its last,
-created or not: the algorithm, the allocation and each reward-type limit
-with its amount. It fails with `ErrUnsupportedAlgorithm` or
-`ErrLimitUnavailable` as a vote would, and with `ErrDistributionNotFound`
-for a date outside the type's dates.
+`limits` reads a type's allocation for a date from the rules now
+(`distribution_type_allocation`), for any date from the type's first date
+through its last, created or not. Limits the network applies in its summary
+check are not included. It fails with `ErrLimitUnavailable` as a vote
+would, and with `ErrDistributionNotFound` for a date outside the type's
+dates.
 
 `algorithms` lists every algorithm in the running code, in number order:
 its effective date, the distribution types it lists and their reward types
-with their attribute fields, and whether the rules answer for it
-(`limits_supported`). The rules are asked, as a vote asks them, on the
-algorithm's effective date for each type it lists; an algorithm the rules
-refuse carries the reason (`unsupported_algorithm`, `error` or `panic`), the
-detail, the type and the date of the first refusal. `algorithm` returns one
+with their attribute fields. The limit rules are not asked by algorithm,
+so nothing here says whether they answer for one. `algorithm` returns one
 (`ErrAlgorithmNotFound` for a number the code does not define), and
 `active-algorithm` the one the code gives a date (`ErrAlgorithmNotFound`
 before the first effective date).
@@ -2176,12 +2181,12 @@ RFC 3339 in UTC. An empty value means "none".
 | `snapshot_recorded` | `day`, `snapshot_height` | A date's snapshot is recorded. |
 | `distribution_created` | distribution, `status` | A date is created (`WAITING`, round 0). |
 | `distribution_opened` | distribution, `next_tally_time` | A date opens for voting in a new round. |
-| `tally_run` | distribution, `approved`, `root`, `next_tally_time`, `roots`, `votes_counted`, `votes_skipped`, `top_roots`, `other_roots`, `limit_check`, `limit_root`, groups | Every tally. `root` is empty and `next_tally_time` set when nothing is approved. `limit_root` is the root that met the thresholds, if any, and `limit_check` is `within`, `over` or `unavailable` for its limits read then (empty when no root met them). |
-| `limit_unavailable` | distribution, `reason`, `detail` | A tally found a root to approve but could not read the limits; it tallies again after `approval.tally_interval`. `reason` is `unsupported_algorithm`, `error` or `panic`; `detail` the algorithm's number, the error's message (at most 256 bytes), or empty. |
-| `distribution_approved` | distribution, `root`, `summary_root`, `rewards_root`, `reward_total`, `reward_count`, `root_totals`, `roots`, `top_roots`, `other_roots`, `trusted_members`, `trusted_voters`, `challenge_period_end_time`, `algorithm`, `allocation`, `reward_type_limits`, groups | A tally approves a root, with the limits it checked. |
-| `distribution_finalized` | distribution, `reward_count`, `reward_total`, `algorithm`, `allocation`, `reward_type_limits` | A date is finalized, with the limits it checked. |
+| `tally_run` | distribution, `approved`, `root`, `next_tally_time`, `roots`, `votes_counted`, `votes_skipped`, `top_roots`, `other_roots`, `limit_check`, `limit_root`, groups | Every tally. `root` is empty and `next_tally_time` set when nothing is approved. `limit_root` is the root that met the thresholds, if any, and `limit_check` is `within`, `over` (over its type's allocation), `summary_check` (the network's summary check gave a reason) or `unavailable` (the limit rules or the summary check failed) for that root, read then (empty when no root met them). |
+| `limit_unavailable` | distribution, `source`, `reason`, `detail` | A tally found a root that meets every group, but the network's limit rules or summary check failed for it; it tallies again after `approval.tally_interval`. `source` is `limit_rules` or `summary_check`; `reason` is `error` or `panic`; `detail` the error's message (at most 256 bytes), or empty. |
+| `distribution_approved` | distribution, `root`, `summary_root`, `rewards_root`, `reward_total`, `reward_count`, `root_totals`, `roots`, `top_roots`, `other_roots`, `trusted_members`, `trusted_voters`, `challenge_period_end_time`, groups, `distribution_type_allocation` | A tally approves a root, with the type's allocation it checked. |
+| `distribution_finalized` | distribution, `reward_count`, `reward_total`, `distribution_type_allocation` | A date is finalized, with the type's allocation it checked. |
 | `distribution_closed` | distribution, `reward_count` (`0`) | A date with no leaves is closed at finalization. |
-| `finalization_blocked` | distribution, `reason`, `reward_total`, `root`, `summary_root`, `rewards_root`, then `algorithm`, `allocation`, `reward_type_limits` or, if the limits could not be read, `limit_reason`, `limit_detail`; then `scheduled_emission` (when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the schedule or another type's limits could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. `reason` lists `round_record`, `approved_root_mismatch`, `algorithm_mismatch` (the approved summary names an algorithm the code does not define or does not give for the date, D-194), `allocation_exceeded`, `limit_unavailable`, `scheduled_emission_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its scheduled emission; a sum that would not fit in 256 bits counts as over), `schedule_unavailable` and `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped). |
+| `finalization_blocked` | distribution, `reason`, `reward_total`, `root`, `summary_root`, `rewards_root`, then `distribution_type_allocation` (when read), `summary_check_reasons` (the reasons the network's summary check gave, separated by commas, when it gave any) and, if the limit rules or the summary check failed, `limit_source` (`limit_rules` or `summary_check`), `limit_reason`, `limit_detail`; then `allocation_for_day` (the date's `AllocationForDay`, when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the date's or another type's allocation could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. `reason` lists `round_record`, `approved_root_mismatch`, `algorithm_mismatch` (the approved summary names an algorithm the code does not define or does not give for the date, D-194), `allocation_exceeded`, `summary_check` (the network's summary check gave reasons for the approved summary), `limit_unavailable`, `scheduled_emission_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its `AllocationForDay`; a sum that would not fit in 256 bits counts as over), `schedule_unavailable` and `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped). |
 | `record_mismatch` | distribution, `record`, `key`, `fields` | A tally finds a record not matching its key (`vote`, `voted_root`, `round`, `distribution`). Never expected. |
 | `claim_chunks_kept` | distribution, `status`, `leaves_claimed`, `reward_count`, `amount_claimed`, `reward_total` | With `performance.prune_claim_chunks` on, a queued date fails the check before its chunks are pruned (not `CLOSED`, `leaves_claimed` below R, or `amount_claimed` below its total): its chunks are kept and it is not tried again. |
 
@@ -2260,7 +2265,7 @@ statuses by their short names, such as `VOTING`.
 | 1106 | `ErrAlreadyTrusted` | Adding a trusted member who is one. |
 | 1107 | `ErrNotTrusted` | Removing an account that is not one. |
 | 1108 | `ErrUnknownDistributionType` | A type id is malformed or not in code. |
-| 1109 | `ErrInvalidTypeConfig` | The algorithms, the network's actions or its claim check's reasons are invalid (`NewKeeper` panics with it); a claim check gives a reason it does not list; start-up checks on types; an APPROVED, or FINALIZED and not CLOSED, date whose approved summary names an algorithm the code does not define or give for the date (D-194, at genesis and at a restart); a date with no snapshot; types without limit rules (`NewKeeper` panics). |
+| 1109 | `ErrInvalidTypeConfig` | The algorithms, the network's actions or its claim check's reasons are invalid (`NewKeeper` panics with it); a claim check gives a reason it does not list; start-up checks on types; an APPROVED, or FINALIZED and not CLOSED, date whose approved summary names an algorithm the code does not define or give for the date (D-194, at genesis and at a restart); a date with no snapshot; no algorithm, no limit rules or no summary check given, or a summary check reason badly named, too long or listed twice (`NewKeeper` panics); limit rules that fail on a type's first date not yet finalized when the module's state is first set up (a restart logs it). |
 | 1110 | `ErrUnknownRewardType` | A reward type is malformed or not in the algorithm's list for the distribution type: for a vote, the algorithm the code gives its date; for a claim, the algorithm its distribution's summary names. |
 | 1111 | (retired) | Was `ErrAlgorithmVersionExists`. Algorithms are code; the code is never reused. |
 | 1112 | (retired) | Was `ErrAlgorithmVersionNotFound`; the code is never reused. |
@@ -2270,9 +2275,9 @@ statuses by their short names, such as `VOTING`.
 | 1116 | (retired) | Was `ErrAlgorithmVersionInEffect`; the code is never reused. |
 | 1117 | (retired) | Was `ErrNotLatestAlgorithmVersion`; the code is never reused. |
 | 1118 | `ErrUnsupportedFormatVersion` | The SDK Tree Format version needed is not supported by this build: for a vote, the date's version from the network's code (or none usable: 0, or a panic); for a claim, the version stored with the approved summary. Genesis and start-up do not check whether a version is supported. |
-| 1119 | `ErrInvalidLimitRule` | Limit rules are invalid or give an invalid figure (the `limits` package, and so a network's tests); limit rules that fail on a type's first date not yet finalized at genesis import for any reason but an unsupported algorithm (a restart logs it); the app gave the keeper none. |
+| 1119 | (retired) | Was `ErrInvalidLimitRule`. The module has no limit rules of its own to validate; limit rules that fail when the module's state is first set up are refused with `ErrInvalidTypeConfig`. The code is never reused. |
 | 1120 | (retired) | Was `ErrInvalidEmissionSettings`. Nothing about emission is stored; the code is never reused. |
-| 1121 | `ErrAllocationExceeded` | A vote's total or a reward-type group is over the date's limits read now. |
+| 1121 | `ErrAllocationExceeded` | A vote's `reward_total` is over its type's allocation for the date, read now. |
 | 1122 | `ErrDistributionNotFound` | No distribution for the type and date. |
 | 1123 | `ErrDistributionNotVoting` | A vote on a `WAITING` or `STALE` date. |
 | 1124 | `ErrDistributionApproved` | A vote on an `APPROVED`, `FINALIZED` or `CLOSED` date. |
@@ -2342,8 +2347,8 @@ statuses by their short names, such as `VOTING`.
 | 1188 | `ErrDuplicateClaim` | Two claim items for one leaf. |
 | 1189 | `ErrMinterUnavailable` | The app gives the module account no `Minter` permission or the stored module account cannot mint (checked before a claim mints), or, at genesis, the account at the module address is not the `distro` module account. |
 | 1190 | `ErrInvalidSnapshotCorrection` | `CorrectSnapshot` refused: the date has no snapshot or already has the height; the height is not below the block's or not between its neighbours'; a distribution of the date is not `WAITING` or `STALE`. |
-| 1191 | `ErrUnsupportedAlgorithm` | The running code does not support an algorithm: the limit rules do not support it (a vote or the `limits` query), or the code does not define it (a vote naming it, or a claim whose distribution's approved summary names it). Was `ErrUnsupportedAlgorithmVersion`. |
-| 1192 | `ErrLimitUnavailable` | The limit rules failed, panicked or gave an answer the module cannot use: a vote or the `limits` query, or a claim that pays, whose schedule read (`ScheduledEmissionThrough`) failed. At finalization an unreadable schedule or limits blocks the date instead (`finalization_blocked`). |
+| 1191 | `ErrUnsupportedAlgorithm` | The running code does not define an algorithm: a vote naming it, or a claim whose distribution's approved summary names it. Was `ErrUnsupportedAlgorithmVersion`. |
+| 1192 | `ErrLimitUnavailable` | The limit rules or the summary check failed, panicked or gave an answer the module cannot use: a vote, the `limits` and `totals` queries, or a claim that pays, whose schedule read (`AllocationThroughDay`) failed. At a tally nothing is approved (`limit_unavailable`); at finalization the date is blocked (`finalization_blocked`). |
 | 1193 | `ErrMintExceedsFinalized` | A claim would take `minted_total` past `finalized_total`, or past 2^256 − 1. |
 | 1194 | `ErrMintExceedsSchedule` | A claim would take `minted_total` past the schedule's emission from the earliest type's first date through yesterday. |
 | 1195 | `ErrSupplyExceedsSchedule` | With `supply.check` on, a claim would take the reward coin's supply past `supply.base` plus the schedule's total through yesterday. |
@@ -2359,6 +2364,7 @@ statuses by their short names, such as `VOTING`.
 | 1205 | `ErrChallengeBondNotSet` | Filing a challenge while `challenges.bond` is unset. |
 | 1206 | `ErrChallengePeriodNotExtendable` | Extending the challenge period of a date not `VOTING` or `APPROVED`. |
 | 1207 | `ErrInvalidAmount` | A claim item's amount below 1 or not fitting in 256 bits. |
+| 1208 | `ErrSummaryCheckFailed` | The network's summary check gave a reason for a vote's summary; the text names the reasons. |
 
 Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
 
@@ -2659,7 +2665,7 @@ date or a failed total check fails the message.
 | `ErrRecordMismatch` (1183) | A date's records disagree, or its status does not match what has been paid. | Report it. |
 | `ErrMinterUnavailable` (1189) | The module account cannot mint. | Report it. |
 | `ErrMintExceedsFinalized` (1193) / `ErrMintExceedsSchedule` (1194) / `ErrSupplyExceedsSchedule` (1195) | The mint would pass the finalized total, the schedule's emission to yesterday, or the supply the schedule allows. | Report it; the `totals` query shows the figures. |
-| `ErrLimitUnavailable` (1192) | The network's rules could not give the schedule. | Report it; `totals` shows `schedule_error`. |
+| `ErrLimitUnavailable` (1192) | The network's rules could not give the schedule. | Report it; the `totals` query fails with the same error. |
 | `ErrUnsupportedFormatVersion` (1118) | This node does not support the SDK Tree Format version stored with the date's summary. | Wait for an upgrade that supports it; `tree-format-versions-in-use` shows it. |
 | `ErrInvalidAddress` (1104) | A recipient the bank module will not pay, or an address the leaf cannot encode. | The leaf cannot be paid. |
 | `ErrDuplicateClaim` (1188) | Two items name one leaf. | Remove the duplicate. |
@@ -2779,19 +2785,22 @@ counters, in key order, then claim chunks.
 - **A failing limit rule halts only the dates it fails for**: their tally
   tries again every `approval.tally_interval` and their finalization is
   checked again every block. Once a date is flagged `finalization_blocked`,
-  a block in which its own checks still fail reads its round record and asks
-  the rules for its own limits (two rule calls) and stops there. A flagged
-  date whose own checks pass, held only by the day's checks across types,
-  also reads the other types' distributions on the day, asks for every
-  type's limits and the day's schedule (up to 2T+1 rule calls for T types)
-  and reads the module's totals.
+  a block in which its own checks still fail reads its round record, asks
+  the rules for its type's allocation and, if it is within it, the summary
+  check (one call each), and stops there. A flagged date whose own checks
+  pass, held only by the day's checks across types, also reads the other
+  types' distributions on the day, asks for every other type's allocation
+  and the day's `AllocationForDay` (up to T+1 rule calls in all for T
+  types) and reads the module's totals.
 - **A change of a date's SDK Tree Format version** in an upgrade applies to
   dates not yet approved: votes already cast in the old version stop
   counting, and those dates are voted again in the new one. Approved dates
   keep the version stored with their summary.
-- **An algorithm no limit rule supports** takes effect as the code says;
-  votes on its dates fail with `ErrUnsupportedAlgorithm` until an upgrade
-  adds it. `algorithms` shows it ahead of time (`limits_supported`).
+- **Limit rules that do not cover a type or a date** fail the votes on it
+  with `ErrLimitUnavailable`, and hold back its approval and finalization,
+  until an upgrade fixes them. Only genesis refuses them, and only on each
+  type's first date not yet finalized; the network's own test
+  (`networktest.CheckNetwork`) checks more dates.
 - **The license group's eligible total walks every holder's counts** in
   `x/license` at every tally, so a tally's cost grows with the number of
   holders and license types. An out-of-order walk (one holder's entries not
@@ -2812,10 +2821,15 @@ counters, in key order, then claim chunks.
 - **The vote-limit raise** has an action (`distribution.votes.raise_limit`)
   and a genesis list (`vote_limit_raises`, which must be empty), but no
   message and no error.
-- **Nothing on chain checks the limit rules' decimals.** The chain records
-  none: rules written for other decimals than the reward coin's give
-  allocations off by a power of ten, and only the network's own test
-  (`limits.CheckNetwork`, with the decimals it states) catches them.
+- **Nothing on chain checks the limit rules' decimals or precision.** The
+  chain records none: rules written for other decimals than the reward
+  coin's give allocations off by a power of ten, and only the network's own
+  test, which checks the schedule against amounts written out by hand
+  (`networktest.CheckNetwork`), catches them.
+- **The module limits only each type's allocation and the date's schedule.**
+  Any limit within a type, such as on a group of reward types, is the
+  network's own summary check, which runs at the vote, the approving tally
+  and finalization, never at a claim.
 
 ## Versioning
 
@@ -2845,7 +2859,17 @@ prefix 6) and their three messages are gone, types lost their description
 and take their dates from the algorithms, the summary's field 5 is named `algorithm`, the
 stored emission settings (genesis field 4, store prefix 23), their query
 and the errors 1120, 1140, 1176 and 1177 are gone, and the vote's
-fee-exempt gas figure changed. Leaf bytes did not change.
+fee-exempt gas figure changed. Leaf bytes did not change. After
+`v0.4.3-alpha.6` the SDK's `limits` package is gone and each network writes
+its own schedule and limit rules, `types.LimitRules` has three methods with
+no context, every network supplies a summary check, `NewKeeper` takes its
+arguments in a new order, the `Limits` response keeps only field 1 (now
+`distribution_type_allocation`; 2 and 3 reserved), an algorithm entry keeps
+only field 1 (2 to 6 reserved), the `Totals` response's field 5 is
+`allocation_from_start_day`, field 9 is reserved and field 11
+(`allocation_through_day`) is new, error 1119 is retired and 1208 is new,
+and the limit events carry the type's allocation alone. Stored state and
+leaf bytes did not change.
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the algorithms, the limit rules, the fee-exempt figures, the tree format
@@ -2873,8 +2897,9 @@ and skips when `python3` is not on the PATH.
 The app tests run the module in the full app with real transactions: voting,
 tallies, challenge bonds, claims, a network's own claim check and action
 wired through `NewKeeper` (`TestDistroNetworkClaimCheck`), wallet holds, the
-begin-block order, the network check (`limits.CheckNetwork`, with the
-written-out copy of the algorithms), the start-up
+begin-block order, the example schedule and summary check against amounts
+written out as literals, the network check (`networktest.CheckNetwork`, with
+the written-out copy of the algorithms and of the schedule), the start-up
 refusal without a fee-exempt vote, and the measurements behind the fee-exempt
 figures:
 

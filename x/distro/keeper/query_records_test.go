@@ -68,7 +68,6 @@ func TestRecordQueries(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, uint32(1), av.Entry.Algorithm.Number)
 	require.Equal(t, day(t, "2026-11-14"), av.Entry.Algorithm.EffectiveDay)
-	require.True(t, av.Entry.LimitsSupported)
 	_, err = q.Algorithm(f.Ctx, &types.QueryAlgorithmRequest{Number: 2})
 	requireRegistered(t, err, types.ErrAlgorithmNotFound)
 	avs, err := q.Algorithms(f.Ctx, &types.QueryAlgorithmsRequest{})
