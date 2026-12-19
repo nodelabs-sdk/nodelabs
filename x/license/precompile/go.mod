@@ -12,7 +12,7 @@ require (
 	github.com/cosmos/evm v0.6.6
 	github.com/ethereum/go-ethereum v1.15.11
 	github.com/holiman/uint256 v1.3.2
-	github.com/nodelabs-sdk/nodelabs/x/license v0.4.3-alpha.6
+	github.com/nodelabs-sdk/nodelabs/x/license v0.4.3-alpha.7
 	github.com/stretchr/testify v1.11.1
 )
 
@@ -128,7 +128,7 @@ require (
 	github.com/mitchellh/mapstructure v1.5.0 // indirect
 	github.com/mtibben/percent v0.2.1 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
-	github.com/nodelabs-sdk/nodelabs/access v0.4.3-alpha.6 // indirect
+	github.com/nodelabs-sdk/nodelabs/access v0.4.3-alpha.7 // indirect
 	github.com/oasisprotocol/curve25519-voi v0.0.0-20230904125328-1f23a7beb09a // indirect
 	github.com/oklog/run v1.1.0 // indirect
 	github.com/olekukonko/tablewriter v0.0.5 // indirect
