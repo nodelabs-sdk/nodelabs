@@ -34,7 +34,7 @@ import (
 	feeexemptante "github.com/nodelabs-sdk/nodelabs/feeexempt/ante"
 	"github.com/nodelabs-sdk/nodelabs/x/distro"
 	distrokeeper "github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/networktest"
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 	networktypes "github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
@@ -273,7 +273,7 @@ func checkBeginBlockPosition(t *testing.T, place func(others []string) []string)
 	// The example rules' network figure for a cycle-1 day, read now.
 	l, err := distrokeeper.NewQuerier(c.app.DistroKeeper).Limits(c.queryCtx(), &distrotypes.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-14"})
 	require.NoError(t, err)
-	require.Equal(t, "5749486652970000000000", l.Allocation.String())
+	require.Equal(t, "5749486652970000000000", l.DistributionTypeAllocation.String())
 }
 
 // An upgrade block that is the first after midnight records the snapshot,
@@ -392,18 +392,134 @@ func TestDistroV2UpgradeAddsInertModule(t *testing.T) {
 	require.Empty(t, gs.Snapshots)
 }
 
-// The example limit rules are valid, and a chain on this binary gets their
-// figures: TSC's.
-func TestDistroLimitRulesExample(t *testing.T) {
-	require.NoError(t, DistroLimitRules.Validate())
-	a, err := DistroLimitRules.Allocation(context.Background(), "staking", dayOf(t, "2026-11-14"), 1)
+// writtenDistroSchedule is the app's schedule written out by hand for
+// fixed dates, in base units (18 decimals), never worked out from the
+// schedule's own constants: each day's amount and the total from
+// 2025-03-29 through the day. It covers the day before the first, the
+// first, the last day of the first cycle and the first of the second, and
+// a cycle of 1,460 days (2097-03-29 to 2101-03-28, since 2100 is not a
+// leap year) and the day after it.
+var writtenDistroSchedule = []networktest.ScheduleAmount{
+	{Day: 20175, ForDay: amount("0"), ThroughDay: amount("0")},                                               // 2025-03-28
+	{Day: 20176, ForDay: amount("7186858316220000000000"), ThroughDay: amount("7186858316220000000000")},     // 2025-03-29
+	{Day: 20794, ForDay: amount("7186858316220000000000"), ThroughDay: amount("4448665297740180000000000")},  // 2026-12-07
+	{Day: 20819, ForDay: amount("7186858316220000000000"), ThroughDay: amount("4628336755645680000000000")},  // 2027-01-01
+	{Day: 21636, ForDay: amount("7186858316220000000000"), ThroughDay: amount("10499999999997420000000000")}, // 2029-03-28
+	{Day: 21637, ForDay: amount("3593429158110000000000"), ThroughDay: amount("10503593429155530000000000")}, // 2029-03-29
+	{Day: 46474, ForDay: amount("27434460000000000"), ThroughDay: amount("20999919918695460000000000")},      // 2097-03-29
+	{Day: 47933, ForDay: amount("27434460000000000"), ThroughDay: amount("20999959945572600000000000")},      // 2101-03-28
+	{Day: 47934, ForDay: amount("13707840000000000"), ThroughDay: amount("20999959959280440000000000")},      // 2101-03-29
+}
+
+// amount parses a written-out amount in base units.
+func amount(s string) math.Int {
+	v, ok := math.NewIntFromString(s)
+	if !ok {
+		panic("bad amount " + s)
+	}
+	return v
+}
+
+// The app's schedule and limit rules give the written-out amounts: the
+// schedule's day and through-day amounts, and each type's allocation, with
+// the dates checked by their calendar date too.
+func TestDistroSchedule(t *testing.T) {
+	require.Equal(t, uint32(20819), dayOf(t, "2027-01-01"))
+	require.Equal(t, uint32(21636), dayOf(t, "2029-03-28"))
+	require.Equal(t, uint32(21637), dayOf(t, "2029-03-29"))
+	require.Equal(t, uint32(46474), dayOf(t, "2097-03-29"))
+	require.Equal(t, uint32(47934), dayOf(t, "2101-03-29"))
+	for _, s := range writtenDistroSchedule {
+		forDay, err := DistroLimitRules.AllocationForDay(s.Day)
+		require.NoError(t, err)
+		require.Equal(t, s.ForDay.String(), forDay.String(), distrotypes.DateFromDay(s.Day))
+		through, err := DistroLimitRules.AllocationThroughDay(s.Day)
+		require.NoError(t, err)
+		require.Equal(t, s.ThroughDay.String(), through.String(), distrotypes.DateFromDay(s.Day))
+	}
+	for _, c := range []struct {
+		day              string
+		network, staking string
+	}{
+		{"2025-03-28", "0", "0"},
+		{"2027-01-01", "5749486652970000000000", "1437371663240000000000"},
+		{"2029-03-29", "2874743326480000000000", "718685831620000000000"},
+		{"2097-03-29", "21947560000000000", "5486890000000000"},
+	} {
+		n, err := DistroLimitRules.DistributionTypeAllocationForDay("network", dayOf(t, c.day))
+		require.NoError(t, err)
+		require.Equal(t, c.network, n.String(), c.day)
+		st, err := DistroLimitRules.DistributionTypeAllocationForDay("staking", dayOf(t, c.day))
+		require.NoError(t, err)
+		require.Equal(t, c.staking, st.String(), c.day)
+	}
+	_, err := DistroLimitRules.DistributionTypeAllocationForDay("other", dayOf(t, "2027-01-01"))
+	require.ErrorContains(t, err, `no limit rule for distribution type "other"`)
+}
+
+// The app's summary check limits each half of a staking distribution to
+// half of the staking allocation, truncated to 8 decimal places: on
+// 2027-01-01, 718685831620000000000 each. It names each half that is over,
+// checks no other type, and lists exactly the reasons it gives, which pass
+// the module's reason rules.
+func TestDistroSummaryCheck(t *testing.T) {
+	day := dayOf(t, "2027-01-01")
+	require.Equal(t, "718685831620000000000", DistroStakingHalf(amount("1437371663240000000000")).String())
+	require.Equal(t, "359342915810000000000", DistroStakingHalf(amount("718685831620000000000")).String())
+	half, over := amount("718685831620000000000"), amount("718685831620000000001")
+	summary := func(validator, delegator, extended math.Int) distrotypes.DistributionSummary {
+		return distrotypes.DistributionSummary{RewardTypeTotals: []distrotypes.RewardTypeAmount{
+			{RewardType: "staking.delegator", Amount: delegator},
+			{RewardType: "staking.extended.delegator", Amount: extended},
+			{RewardType: "staking.validator", Amount: validator},
+		}}
+	}
+	for name, c := range map[string]struct {
+		s    distrotypes.DistributionSummary
+		want []string
+	}{
+		"both at half":      {summary(amount("700000000000000000000"), amount("18685831620000000000"), half), nil},
+		"standard over":     {summary(amount("700000000000000000000"), amount("18685831620000000001"), half), []string{DistroReasonStakingStandardOverHalf}},
+		"extended over":     {summary(math.ZeroInt(), half, over), []string{DistroReasonStakingExtendedOverHalf}},
+		"both over":         {summary(over, math.ZeroInt(), over), []string{DistroReasonStakingStandardOverHalf, DistroReasonStakingExtendedOverHalf}},
+		"no reward types":   {distrotypes.DistributionSummary{}, nil},
+		"one type, at half": {distrotypes.DistributionSummary{RewardTypeTotals: []distrotypes.RewardTypeAmount{{RewardType: "staking.validator", Amount: half}}}, nil},
+	} {
+		reasons, err := DistroSummaryCheck.CheckSummary("staking", day, c.s)
+		require.NoError(t, err, name)
+		require.Equal(t, c.want, reasons, name)
+	}
+	// The second cycle halves the limit.
+	reasons, err := DistroSummaryCheck.CheckSummary("staking", dayOf(t, "2029-03-29"), summary(math.ZeroInt(), amount("359342915810000000001"), math.ZeroInt()))
 	require.NoError(t, err)
-	require.Equal(t, "1437371663240000000000", a.String())
+	require.Equal(t, []string{DistroReasonStakingStandardOverHalf}, reasons)
+	// The half is truncated to 8 decimal places. In the third cycle
+	// (2033-03-29) the staking allocation, 359342915810000000000, is an odd
+	// multiple of the unit 10^10, so its half, 179671457905000000000, is
+	// truncated to 179671457900000000000: 5 * 10^9 below the untruncated half.
+	thirdCycle := dayOf(t, "2033-03-29")
+	allocation, err := DistroTypeAllocationForDay("staking", thirdCycle)
+	require.NoError(t, err)
+	require.Equal(t, "359342915810000000000", allocation.String())
+	require.Equal(t, "179671457900000000000", DistroStakingHalf(allocation).String())
+	reasons, err = DistroSummaryCheck.CheckSummary("staking", thirdCycle, summary(math.ZeroInt(), amount("179671457900000000000"), amount("179671457900000000000")))
+	require.NoError(t, err)
+	require.Empty(t, reasons)
+	reasons, err = DistroSummaryCheck.CheckSummary("staking", thirdCycle, summary(math.ZeroInt(), amount("179671457900000000001"), amount("179671457900000000001")))
+	require.NoError(t, err)
+	require.Equal(t, []string{DistroReasonStakingStandardOverHalf, DistroReasonStakingExtendedOverHalf}, reasons)
+	// Another type is not checked.
+	reasons, err = DistroSummaryCheck.CheckSummary("network", day, summary(over, over, over))
+	require.NoError(t, err)
+	require.Empty(t, reasons)
+	require.Equal(t, []string{DistroReasonStakingStandardOverHalf, DistroReasonStakingExtendedOverHalf}, DistroSummaryCheck.Reasons())
+	_, err = distrotypes.NewSummaryCheckReasons(DistroSummaryCheck)
+	require.NoError(t, err)
 }
 
 // writtenDistroAlgorithms is DistroAlgorithms written out by hand, as
 // released: the copy TestDistroNetworkCheck compares the code with, field
-// by field (limits.CheckAlgorithmsMatch), so a change to an algorithm fails
+// by field (networktest.CheckAlgorithmsMatch), so a change to an algorithm fails
 // here before it ships.
 //
 // If the comparison fails, do not change this copy to make it pass. An
@@ -428,33 +544,29 @@ var writtenDistroAlgorithms = []distrotypes.Algorithm{{
 	},
 }}
 
-// This app's config, algorithms, limit rules and default distro genesis
-// pass the module's network test helper (limits.CheckNetwork): the
-// algorithms are the written-out copy, field by field, and valid (a type
-// left out never returns, D-193); the rules cover both types from their
-// first date, network's and staking's shares of the one schedule cannot
-// exceed it, staking's reward-type limits name only reward types its
-// algorithms give it, and the rules are written for the decimals of the
-// reward coin, DistroRewardDenom, which this test states: the chain records
-// no decimals, so only this test catches rules written for others. The
-// written-out copy is for the default DistroStartDate, 2026-12-07.
+// This app's config, algorithms, limit rules, summary check, written-out
+// schedule and default distro genesis pass the module's network test
+// helper (networktest.CheckNetwork): the algorithms are the written-out
+// copy, field by field, and valid (a type left out never returns, D-193);
+// the rules give both types an allocation from their first date and give
+// the written-out amounts; network's and staking's allocations together
+// stay within the day's schedule (D-165); and the summary check's reasons
+// pass the module's rules. The written-out copy is for the default
+// DistroStartDate, 2026-12-07.
 func TestDistroNetworkCheck(t *testing.T) {
-	const rewardDecimals = 18 // anodelabs: 1 nodelabs is 10^18 anodelabs
 	useDistroStartDate(t, "2026-12-07")
 	require.Equal(t, dayOf(t, "2026-12-07"), writtenDistroAlgorithms[0].EffectiveDay)
 	network := distrotypes.Definitions{Config: DistroConfig(), Algorithms: DistroAlgorithms()}
-	require.NoError(t, limits.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, rewardDecimals, distrotypes.DefaultGenesis()))
-
-	// Rules written for other decimals are caught.
-	require.ErrorContains(t, limits.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, 6, distrotypes.DefaultGenesis()),
-		"the limit rules are written for 18 decimals, the reward coin has 6")
+	require.NoError(t, networktest.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, DistroSummaryCheck,
+		writtenDistroSchedule, distrotypes.DefaultGenesis()))
 
 	// Any change to the code's algorithms is caught: here, a reward type
 	// renamed.
 	changed := DistroAlgorithms()
 	changed[0].DistributionTypes[0].RewardTypes[0].Id = "network.node.light"
 	network.Algorithms = changed
-	require.ErrorContains(t, limits.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, rewardDecimals, distrotypes.DefaultGenesis()), "algorithm 1")
+	require.ErrorContains(t, networktest.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, DistroSummaryCheck,
+		writtenDistroSchedule, distrotypes.DefaultGenesis()), "algorithm 1")
 }
 
 // The trusted-members messages pay a normal fee, whoever signs them: the

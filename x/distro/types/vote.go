@@ -270,8 +270,9 @@ func ImplementationVersion(i Implementation) string {
 // every reward type is one the distribution type can use, as usable says
 // (ErrUnknownRewardType): for a vote, one the summary's algorithm lists
 // for the type in the running code (FB-6); in genesis, one whose id
-// starts with the type's. The limits are a separate check
-// (CheckWithinLimits), against what the network's code gives now.
+// starts with the type's. The allocation is a separate check
+// (CheckAllocation), against what the network's code gives now, and so is
+// the network's summary check (RunSummaryCheck).
 func CheckSummaryAmounts(distributionType string, total math.Int, totals []RewardTypeAmount,
 	usable func(rewardType string) (bool, error),
 ) error {

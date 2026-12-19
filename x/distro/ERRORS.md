@@ -21,7 +21,6 @@ after what the module adds. A code missing from the list is retired and is never
 | 1110 | `ErrUnknownRewardType` | reward type not in the algorithm's list for the distribution type | Unknown |
 | 1115 | `ErrWrongAlgorithm` | algorithm is not the one the network's code gives for the date | Unknown |
 | 1118 | `ErrUnsupportedFormatVersion` | unsupported tree format version | Unknown |
-| 1119 | `ErrInvalidLimitRule` | invalid limit rule | Unknown |
 | 1121 | `ErrAllocationExceeded` | allocation exceeded | Unknown |
 | 1122 | `ErrDistributionNotFound` | distribution not found | NotFound |
 | 1123 | `ErrDistributionNotVoting` | distribution is not open for voting | Unknown |
@@ -84,7 +83,7 @@ after what the module adds. A code missing from the list is retired and is never
 | 1188 | `ErrDuplicateClaim` | two claim items for the same leaf | Unknown |
 | 1189 | `ErrMinterUnavailable` | module account cannot mint | Unknown |
 | 1190 | `ErrInvalidSnapshotCorrection` | invalid snapshot correction | Unknown |
-| 1191 | `ErrUnsupportedAlgorithm` | algorithm not supported by the running code: it does not define it, or its limit rules do not cover it | Unknown |
+| 1191 | `ErrUnsupportedAlgorithm` | algorithm not defined by the running code | Unknown |
 | 1192 | `ErrLimitUnavailable` | limits unavailable | Unknown |
 | 1193 | `ErrMintExceedsFinalized` | minted total would exceed the finalized total | Unknown |
 | 1194 | `ErrMintExceedsSchedule` | minted total would exceed the schedule's emission | Unknown |
@@ -101,3 +100,4 @@ after what the module adds. A code missing from the list is retired and is never
 | 1205 | `ErrChallengeBondNotSet` | challenge bond not set | Unknown |
 | 1206 | `ErrChallengePeriodNotExtendable` | challenge period cannot be extended | Unknown |
 | 1207 | `ErrInvalidAmount` | invalid amount | Unknown |
+| 1208 | `ErrSummaryCheckFailed` | summary breaks the network's rules | Unknown |

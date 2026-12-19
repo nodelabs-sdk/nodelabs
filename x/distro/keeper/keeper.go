@@ -124,6 +124,10 @@ type Keeper struct {
 	wiring      *wiring
 	limitRules  types.LimitRules
 	treeFormats types.TreeFormats
+	// summaryCheck is the network's summary check (D-198); summaryReasons
+	// are the reasons it lists, read once when the keeper is built.
+	summaryCheck   types.SummaryCheck
+	summaryReasons types.SummaryCheckReasons
 	// claimCheck is the network's claim check (D-179), or nil for none.
 	claimCheck types.ClaimCheck
 	// networkReasons are the reasons claimCheck lists, read once when the
@@ -162,51 +166,61 @@ type wiring struct{ feeExempt types.FeeExemptChecker }
 func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExempt = c }
 
 // NewKeeper builds the keeper. An empty authority defaults to the governance
-// module account; depinject passes the configured one. config is the
-// network's coded config, algorithms its algorithms (D-190 to D-193): each
-// with its number, its effective date, the distribution types it lists and
-// their reward types, from which each type's first and last dates are
-// worked out once, here (types.NewTypeDefinitions). NewKeeper panics if any
-// of them is invalid (Config.Validate, types.NewTypeDefinitions,
-// ErrInvalidTypeConfig), so an app with a bad definition is never built.
-// Nothing about the algorithms is stored; the checks against state run
-// after genesis and at the first block after each start (D-194).
-// limitRules is the network's emission limits
-// (D-61, D-62). It may be nil only on a network that defines no type:
-// NewKeeper panics otherwise. treeFormats is the network's SDK Tree Format
-// version for each date (D-173); it is required, and NewKeeper panics
-// without it, or if it has a Validate method (as types.TreeFormatSchedule
-// does) that refuses it. claimCheck is the network's own claim check
-// (D-179), or nil for none: it runs once for each valid reward of a claim
-// that is not already paid, on a copy of state that is thrown away, and can
-// only refuse; NewKeeper panics with ErrInvalidTypeConfig, naming the
-// reason, if a reason its Reasons method lists is badly named, starts with
-// the claim category or is listed twice (types.ValidateClaimReasons). networkActions are the network's own actions (D-182), or
-// none: they join the module's vocabulary, scoped to a distribution type or
-// module-wide, and are granted, revoked, queried and checked like the
-// module's own (RequireAction, HasAction); NewKeeper panics with
-// ErrInvalidTypeConfig, naming the action, on one that is badly named,
-// repeats another action or starts with a category the module uses
-// (types.ValidateNetworkActions). networkKeeper is x/network's
-// keeper. It may be nil only on a chain with no voting: authorizing a voting
-// agent and voting fail without it, and a tally counts no vote.
-// licenseKeeper and stakingKeeper are what the tally reads weights from
-// (D-6). Either may be nil only on a chain that never tallies: without the
-// license keeper every license weight and the license group's eligible total
-// read zero, and the start-up check of the license weights' types is
-// skipped; without the staking keeper every validator and stake weight
-// and those groups' eligible totals read zero, so an enabled group that
-// depends on it is never met (D-7). bonds are the bank and account keepers
+// module account; depinject passes the configured one. networkKeeper is
+// x/network's keeper. It may be nil only on a chain with no voting:
+// authorizing a voting agent and voting fail without it, and a tally counts
+// no vote. licenseKeeper and stakingKeeper are what the tally reads weights
+// from (D-6). Either may be nil only on a chain that never tallies: without
+// the license keeper every license weight and the license group's eligible
+// total read zero, and the start-up check of the license weights' types is
+// skipped; without the staking keeper every validator and stake weight and
+// those groups' eligible totals read zero, so an enabled group that depends
+// on it is never met (D-7). bonds are the bank and account keepers
 // challenge bonds need, both required (NewKeeper panics without them), and
 // an optional community pool keeper: without one, a slash to the community
 // pool is refused (D-139). The account keeper's module account permissions
 // must have an entry for the module (NewKeeper panics without one).
+//
+// Then the network's parts, in the order of the Technical reference's
+// section 5 (Network Implementation Guide, section 2):
+//
+//   - config is the network's coded config. NewKeeper panics if it is
+//     invalid (Config.Validate).
+//   - algorithms are its algorithms (D-190 to D-193), at least one: each
+//     with its number, its effective date, the distribution types it lists
+//     and their reward types, from which each type's first and last dates
+//     are worked out once, here (types.NewTypeDefinitions). NewKeeper
+//     panics, with ErrInvalidTypeConfig, on none or on an invalid one.
+//     Nothing about the algorithms is stored; the checks against state run
+//     after genesis and at the first block after each start (D-194).
+//   - limitRules is its emission schedule and limit rules (D-61, D-199);
+//     required: NewKeeper panics without them.
+//   - summaryCheck is its summary check (D-198); required: a network with no
+//     rules of its own passes types.NoSummaryCheck{}. NewKeeper panics,
+//     with ErrInvalidTypeConfig, without one, or on a reason its Reasons
+//     method lists that breaks the reason rules
+//     (types.ValidateSummaryCheckReasons).
+//   - claimCheck is its own claim check (D-179), or nil for none: it runs
+//     once for each valid reward of a claim that is not already paid, on a
+//     copy of state that is thrown away, and can only refuse; NewKeeper
+//     panics with ErrInvalidTypeConfig, naming the reason, if a reason its
+//     Reasons method lists is badly named, starts with the claim category or
+//     is listed twice (types.ValidateClaimReasons).
+//   - networkActions are its own actions (D-182), or none: they join the
+//     module's vocabulary, scoped to a distribution type or module-wide, and
+//     are granted, revoked, queried and checked like the module's own
+//     (RequireAction, HasAction); NewKeeper panics with
+//     ErrInvalidTypeConfig, naming the action, on one that is badly named,
+//     repeats another action or starts with a category the module uses
+//     (types.ValidateNetworkActions).
+//   - treeFormats is its SDK Tree Format version for each date (D-173);
+//     required: NewKeeper panics without it, or if it has a Validate method
+//     (as types.TreeFormatSchedule does) that refuses it.
 func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string,
-	config types.Config, algorithms []types.Algorithm,
-	limitRules types.LimitRules, treeFormats types.TreeFormats,
-	claimCheck types.ClaimCheck, networkActions []types.NetworkAction,
 	networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
 	bonds types.BondKeepers,
+	config types.Config, algorithms []types.Algorithm, limitRules types.LimitRules, summaryCheck types.SummaryCheck,
+	claimCheck types.ClaimCheck, networkActions []types.NetworkAction, treeFormats types.TreeFormats,
 ) Keeper {
 	if authority == "" {
 		authority = authtypes.NewModuleAddress(govtypes.ModuleName).String()
@@ -233,6 +247,9 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 	if err := config.Validate(); err != nil {
 		panic(err)
 	}
+	if len(algorithms) == 0 {
+		panic(types.ErrInvalidTypeConfig.Wrap("no algorithm is given: a network defines at least one"))
+	}
 	defs, err := types.NewTypeDefinitions(algorithms, config.Limits.AllowLongRewardTypeIds)
 	if err != nil {
 		panic(err)
@@ -258,8 +275,14 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 			skipReasons[r] = struct{}{}
 		}
 	}
-	if defs.Len() > 0 && limitRules == nil {
-		panic(types.ErrInvalidTypeConfig.Wrap("distribution types are defined but no limit rules are given"))
+	if limitRules == nil {
+		panic(types.ErrInvalidTypeConfig.Wrap("no limit rules are given: every network supplies its emission schedule and limit rules"))
+	}
+	// The summary check lists every reason it can give, read once; a badly
+	// named or repeated one stops the node, as a claim check's does.
+	summaryReasons, err := types.NewSummaryCheckReasons(summaryCheck)
+	if err != nil {
+		panic(err)
 	}
 	if treeFormats == nil {
 		panic("distro: the network's tree formats (types.TreeFormats) are required: they give each date's SDK Tree Format version; " +
@@ -333,6 +356,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		wiring:         &wiring{},
 		limitRules:     limitRules,
 		treeFormats:    treeFormats,
+		summaryCheck:   summaryCheck,
+		summaryReasons: summaryReasons,
 		claimCheck:     claimCheck,
 		networkReasons: networkReasons,
 		skipReasons:    skipReasons,

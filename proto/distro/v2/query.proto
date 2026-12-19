@@ -65,10 +65,11 @@ service Query {
   }
 
   // Totals queries the module's running totals, minted_total and
-  // finalized_total (D-166), the schedule's emission from the earliest
-  // type's start date through yesterday, and, when supply.check is on, the
-  // reward coin's supply and its limit through yesterday (D-164): the
-  // figures each claim is checked against.
+  // finalized_total (D-166), the network's schedule through yesterday and
+  // the part of it from the earliest type's start date, and, when
+  // supply.check is on, the reward coin's supply and its limit through
+  // yesterday (D-164): the figures each claim is checked against. It fails
+  // with ErrLimitUnavailable when the schedule cannot be read (D-150).
   rpc Totals(QueryTotalsRequest) returns (QueryTotalsResponse) {
     option (google.api.http).get = "/nodelabs/distro/totals";
   }
@@ -112,15 +113,14 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/reward_types/{algorithm}";
   }
 
-  // Algorithm queries one algorithm in the running code (D-192), and
-  // whether its limit rules support it (D-150). It fails with
-  // ErrAlgorithmNotFound for a number the code does not define.
+  // Algorithm queries one algorithm in the running code (D-192). It fails
+  // with ErrAlgorithmNotFound for a number the code does not define.
   rpc Algorithm(QueryAlgorithmRequest) returns (QueryAlgorithmResponse) {
     option (google.api.http).get = "/nodelabs/distro/algorithms/{number}";
   }
 
   // Algorithms queries every algorithm in the running code, in number
-  // order, and whether its limit rules support each.
+  // order.
   rpc Algorithms(QueryAlgorithmsRequest) returns (QueryAlgorithmsResponse) {
     option (google.api.http).get = "/nodelabs/distro/algorithms";
   }
@@ -152,10 +152,10 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/tree_format_versions_in_use";
   }
 
-  // Limits queries the limits the network's code gives a type's date now:
-  // the maximum and each reward-type group (D-148). Nothing about them is
-  // stored. It fails with ErrUnsupportedAlgorithm or ErrLimitUnavailable
-  // when they cannot be read (D-150).
+  // Limits queries the distribution type's allocation the network's code
+  // gives a date now (D-148, D-197). Nothing about it is stored. Limits the
+  // network applies in its summary check are not included. It fails with
+  // ErrLimitUnavailable when the limit rules fail (D-150).
   rpc Limits(QueryLimitsRequest) returns (QueryLimitsResponse) {
     option (google.api.http).get = "/nodelabs/distro/limits/{distribution_type}/{day}";
   }
@@ -404,16 +404,17 @@ message QueryTotalsResponse {
   ];
   // through_day is yesterday, YYYY-MM-DD.
   string through_day = 3;
-  // start_day is the earliest type's start date, YYYY-MM-DD; empty when the
-  // network defines no type.
+  // start_day is the earliest type's start date, YYYY-MM-DD.
   string start_day = 4;
-  // scheduled_emission is the schedule's emission from start_day through
-  // through_day, which minted_total may not pass. Unset when the schedule
-  // cannot be read (schedule_error).
-  string scheduled_emission = 5 [
+  // allocation_from_start_day is the part of allocation_through_day from
+  // start_day: the schedule's total through through_day less its total
+  // through the day before start_day, which minted_total may not pass
+  // (D-166). 0 when through_day is before start_day.
+  string allocation_from_start_day = 5 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = true
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
   ];
   // supply_check is the coded supply.check.
   bool supply_check = 6;
@@ -423,24 +424,32 @@ message QueryTotalsResponse {
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
     (gogoproto.nullable) = true
   ];
-  // supply_limit is supply.base plus the schedule's total through
-  // through_day, which the supply may not pass, when supply_check is on and
-  // the schedule can be read. Unset when that sum does not fit in 256 bits:
-  // no supply can then pass it.
+  // supply_limit is supply.base plus allocation_through_day, which the
+  // supply may not pass, when supply_check is on. Unset when that sum does
+  // not fit in 256 bits: no supply can then pass it.
   string supply_limit = 8 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
     (gogoproto.nullable) = true
   ];
-  // schedule_error is why the schedule cannot be read, empty when it can.
-  // A claim in this state fails with ErrLimitUnavailable (D-150).
-  string schedule_error = 9;
+  // 9 held schedule_error. The query fails when the schedule cannot be
+  // read (D-150).
+  reserved 9;
+  reserved "schedule_error";
   // max_supply is the coded supply.max_supply, which the reward coin's
   // supply may not pass (D-189). Unset when it is 0, meaning no maximum.
   string max_supply = 10 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
     (gogoproto.nullable) = true
+  ];
+  // allocation_through_day is the network's schedule from its first day
+  // through through_day (AllocationThroughDay, D-164, D-166).
+  string allocation_through_day = 11 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
   ];
 }
 
@@ -542,29 +551,17 @@ message QueryRewardTypesResponse {
   reserved "fingerprint";
 }
 
-// AlgorithmEntry is one algorithm from the running code, with whether the
-// network's limit rules support it (D-150, D-192).
+// AlgorithmEntry is one algorithm from the running code (D-192).
 message AlgorithmEntry {
   // algorithm is the algorithm: its number, its effective date, and its
   // distribution types with their reward types and attribute fields, in id
   // order.
   Algorithm algorithm = 1 [(gogoproto.nullable) = false];
-  // limits_supported is whether the network's limit rules give limits for
-  // the algorithm. They are read, as a vote reads them, for each
-  // distribution type it lists, on the algorithm's effective date.
-  bool limits_supported = 2;
-  // limits_reason is empty when limits_supported is true, and otherwise
-  // why the first type that failed could not be read:
-  // unsupported_algorithm, error or panic (D-150).
-  string limits_reason = 3;
-  // limits_detail is the algorithm number for unsupported_algorithm, the
-  // error's message for error, and empty for panic.
-  string limits_detail = 4;
-  // limits_distribution_type and limits_day are the type and date whose
-  // read failed, when limits_supported is false.
-  string limits_distribution_type = 5;
-  // limits_day is a YYYY-MM-DD date.
-  string limits_day = 6;
+  // 2 to 6 held limits_supported, limits_reason, limits_detail,
+  // limits_distribution_type and limits_day. The limit rules are not asked
+  // by algorithm (D-199).
+  reserved 2 to 6;
+  reserved "limits_supported", "limits_reason", "limits_detail", "limits_distribution_type", "limits_day";
 }
 
 // QueryAlgorithmRequest is the request type for Query/Algorithm.
@@ -575,7 +572,7 @@ message QueryAlgorithmRequest {
 
 // QueryAlgorithmResponse is the response type for Query/Algorithm.
 message QueryAlgorithmResponse {
-  // entry is the algorithm, with whether the limit rules support it.
+  // entry is the algorithm.
   AlgorithmEntry entry = 1 [(gogoproto.nullable) = false];
 }
 
@@ -600,7 +597,7 @@ message QueryActiveAlgorithmRequest {
 // precision is in the network's code, not on chain (D-170), and so is the
 // date's tree format version (Query/TreeFormatVersion, D-173).
 message QueryActiveAlgorithmResponse {
-  // entry is the algorithm, with whether the limit rules support it.
+  // entry is the algorithm.
   AlgorithmEntry entry = 1 [(gogoproto.nullable) = false];
 }
 
@@ -684,48 +681,23 @@ message QueryLimitsRequest {
   string day = 2;
 }
 
-// QueryLimitsResponse is the response type for Query/Limits: the limits the
-// network's code gives the date now. The date need not have a distribution
-// yet.
+// QueryLimitsResponse is the response type for Query/Limits: the
+// distribution type's allocation the network's code gives the date now. The
+// date need not have a distribution yet.
 message QueryLimitsResponse {
-  // allocation is the maximum, in base units, already truncated to the
-  // algorithm's precision.
-  string allocation = 1 [
+  // distribution_type_allocation is the most the distribution type can pay
+  // for the date, in base units (DistributionTypeAllocationForDay).
+  string distribution_type_allocation = 1 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];
-  // reward_type_limits are the reward-type groups within it.
-  repeated RewardTypeLimitAmount reward_type_limits = 2 [(gogoproto.nullable) = false];
-  // algorithm is the number of the algorithm the running code gives the
-  // date, which the limits were read for (D-149).
-  uint32 algorithm = 3;
-}
-
-// RewardTypeLimitAmount is one of the network's reward-type limits for a
-// date, as the module reads it (D-148): its share of the allocation and the
-// amount, floor(allocation x share) to a whole base unit, with no
-// truncation to a precision (D-170). It is never stored.
-message RewardTypeLimitAmount {
-  // id is the limit's id in the network's rules.
-  string id = 1;
-  // share is the fraction of the allocation, in (0, 1].
-  string share = 2 [
-    (cosmos_proto.scalar) = "cosmos.Dec",
-    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
-  // reward_types are the reward types whose summary totals it caps together.
-  repeated string reward_types = 3;
-  // amount is the limit, in base units.
-  string amount = 4 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
+  // 2 held reward_type_limits and 3 algorithm. The module limits only the
+  // distribution type's allocation (D-197), and the limit rules are not
+  // asked by algorithm (D-199).
+  reserved 2, 3;
+  reserved "reward_type_limits", "algorithm";
 }
 
 // QuerySnapshotRequest is the request type for Query/Snapshot.

@@ -13,7 +13,6 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
-	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -51,27 +50,39 @@ func tscType(t testing.TB, id string) keepertest.Type {
 	return dt
 }
 
-// tscRule is TSC's limit rule from 2025-03-29 (day 20,176) with one share:
-// 10,500,000 tokens of 18 decimals over each 1,461-day cycle, halving.
-func tscRule(share string) limits.Rule {
-	return limits.Rule{
-		FromDay: 20176,
-		Base: limits.Schedule{OriginDay: 20176, CycleAmount: math.NewIntWithDecimal(10_500_000, 18),
-			CycleDays: 1461, DecayNumerator: 1, DecayDenominator: 2},
-		Shares: []math.LegacyDec{math.LegacyMustNewDecFromStr(share)},
-	}
+// tscSchedule is TSC's schedule from 2025-03-29 (day 20,176): 10,500,000
+// tokens of 18 decimals over each 1,461-day cycle, halving, truncated to a
+// multiple of unit.
+func tscSchedule(unit math.Int) keepertest.Schedule {
+	return keepertest.Schedule{OriginDay: 20176, CycleAmount: math.NewIntWithDecimal(10_500_000, 18),
+		CycleDays: 1461, DecayNumerator: 1, DecayDenominator: 2, Unit: unit}
 }
 
-// configuredWith imports into f a genesis with params configured, with the
-// rules in 18 decimals, and runs its first block on 2026-11-14, so the last
-// date that has ended is 2026-11-13. f's code defines no type unless the
-// caller set some. The limit rules give network TSC's 0.8 share and staking
-// its 0.2; any other type gets the fixture's default rule.
+// tscUnit is the smallest amount at 8 decimal places of 18 decimals.
+var tscUnit = math.NewIntWithDecimal(1, 10)
+
+// tscRule is TSC's limit rule from 2025-03-29 with one share of
+// tscSchedule, at 8 decimal places.
+func tscRule(share string) keepertest.Rule {
+	return keepertest.Rule{FromDay: 20176, Base: tscSchedule(tscUnit), Share: math.LegacyMustNewDecFromStr(share)}
+}
+
+// tscWholeRule is tscRule truncated to whole tokens.
+func tscWholeRule(share string) keepertest.Rule {
+	r := tscRule(share)
+	r.Base.Unit = math.NewIntWithDecimal(1, 18)
+	return r
+}
+
+// configuredWith imports into f a genesis with params configured and runs
+// its first block on 2026-11-14, so the last date that has ended is
+// 2026-11-13. f's code defines no type unless the caller set some. The
+// limit rules give network TSC's 0.8 share and staking its 0.2, in whole
+// tokens; any other type gets the fixture's default rule.
 func configuredWith(t *testing.T, f *keepertest.Fixture) *keepertest.Fixture {
 	if f.Rules != nil {
-		f.Rules.BaseDecimals = 18
-		f.Rules.Types["network"] = []limits.Rule{tscRule("0.8")}
-		f.Rules.Types["staking"] = []limits.Rule{tscRule("0.2")}
+		f.Rules.Types["network"] = []keepertest.Rule{tscWholeRule("0.8")}
+		f.Rules.Types["staking"] = []keepertest.Rule{tscWholeRule("0.2")}
 	}
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
@@ -86,14 +97,12 @@ func TestDayConversion(t *testing.T) {
 	require.Equal(t, "2025-03-29", types.DateFromDay(20176))
 }
 
-// tscRules gives the fixture's rules TSC's figures: 18 decimals, the
-// network type 0.80 of the base schedule and staking 0.20.
+// tscRules gives the fixture's rules TSC's figures at 8 decimal places of
+// 18: the schedule, the network type 0.80 of it and staking 0.20.
 func tscRules(f *keepertest.Fixture) {
-	f.Rules.BaseDecimals = 18
-	f.Rules.Precision = limits.FixedPrecision(8)
-	f.Rules.Emission = tscRule("1").Base
-	f.Rules.Types["network"] = []limits.Rule{tscRule("0.8")}
-	f.Rules.Types["staking"] = []limits.Rule{tscRule("0.2")}
+	f.Rules.Emission = tscSchedule(tscUnit)
+	f.Rules.Types["network"] = []keepertest.Rule{tscRule("0.8")}
+	f.Rules.Types["staking"] = []keepertest.Rule{tscRule("0.2")}
 }
 
 // lifecycle returns a fixture configured as TSC is: rules in 18 decimals,
@@ -289,7 +298,7 @@ func TestNewDateCreatedWaitingOpensSameBlock(t *testing.T) {
 	require.Equal(t, "2026-11-14", attr(t, created[0], types.AttributeKeyDay))
 	require.Equal(t, "0", attr(t, created[0], types.AttributeKeyRound))
 	require.Equal(t, types.StatusWaiting.String(), attr(t, created[0], types.AttributeKeyStatus))
-	_, hasAllocation := created[0].GetAttribute(types.AttributeKeyAllocation)
+	_, hasAllocation := created[0].GetAttribute(types.AttributeKeyDistributionTypeAllocation)
 	require.False(t, hasAllocation, "creation records no limit")
 	// ...and opened in the same block at round 1, after creation.
 	opened := eventsOf(ctx, types.EventTypeDistributionOpened)
@@ -674,22 +683,12 @@ func TestPausedAndDisabledDatesStillOpen(t *testing.T) {
 	require.Equal(t, types.StatusVoting, distributionOf(t, f, "staking", "2026-11-15").Status)
 }
 
-// The limits use the precision the rules set for the date (D-170), and
-// are read from the rules each time they are asked for (D-148): a later
-// software version that changes the rules changes the limits of every date,
-// created or not. The Limits query reads them as a check would.
-func TestLimitsPrecisionAndReadNow(t *testing.T) {
+// The allocation is read from the rules each time it is asked for
+// (D-148), in the rules' own precision (D-170): a later software version
+// that changes the rules changes the allocation of every date, created or
+// not. The Limits query reads it as a check would.
+func TestLimitsReadNow(t *testing.T) {
 	f := lifecycle(t)
-	split := tscRule("0.2")
-	split.RewardTypeLimits = []types.RewardTypeLimit{
-		{ID: "standard", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"staking.standard"}},
-		{ID: "extended", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"staking.extended"}},
-	}
-	f.Rules.Types["staking"] = []limits.Rule{split}
-	f.Rules.Precision = []limits.PrecisionStep{{FromDay: 0, Decimals: 8}, {FromDay: day(t, "2026-11-15"), Decimals: 2}}
-	// Algorithm 2 from 2026-11-15, listing the same types.
-	ts := lifecycleTypes(t, "2026-11-14")
-	f.SetAlgorithms(keepertest.Algorithm(1, day(t, "2026-11-14"), ts...), keepertest.Algorithm(2, day(t, "2026-11-15"), ts...))
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
 	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
 	block(t, f, 12, at(t, "2026-11-16T00:00:01Z"))
@@ -701,25 +700,17 @@ func TestLimitsPrecisionAndReadNow(t *testing.T) {
 		require.NoError(t, err)
 		return r
 	}
-	require.Equal(t, "5749486652970000000000", limitsOf("network", "2026-11-14").Allocation.String(), "p = 8")
-	require.Equal(t, uint32(1), limitsOf("network", "2026-11-14").Algorithm)
-	require.Equal(t, "5749480000000000000000", limitsOf("network", "2026-11-15").Allocation.String(), "p = 2")
-	require.Equal(t, uint32(2), limitsOf("network", "2026-11-15").Algorithm)
-	staking := limitsOf("staking", "2026-11-14")
-	require.Equal(t, "1437371663240000000000", staking.Allocation.String())
-	require.Equal(t, []types.RewardTypeLimitAmount{
-		{Id: "standard", Share: math.LegacyMustNewDecFromStr("0.5"), Amount: math.NewIntWithDecimal(71868583162, 10), RewardTypes: []string{"staking.standard"}},
-		{Id: "extended", Share: math.LegacyMustNewDecFromStr("0.5"), Amount: math.NewIntWithDecimal(71868583162, 10), RewardTypes: []string{"staking.extended"}},
-	}, staking.RewardTypeLimits)
-	require.Equal(t, "5749480000000000000000", limitsOf("network", "2026-11-20").Allocation.String())
+	require.Equal(t, "5749486652970000000000", limitsOf("network", "2026-11-14").DistributionTypeAllocation.String())
+	require.Equal(t, "1437371663240000000000", limitsOf("staking", "2026-11-14").DistributionTypeAllocation.String())
+	require.Equal(t, "5749486652970000000000", limitsOf("network", "2026-11-20").DistributionTypeAllocation.String())
 
 	// A later software version halves network's share from Nov 14: every
 	// date from then reads the new figure, the ones already created too.
 	half := tscRule("0.5")
 	half.FromDay = day(t, "2026-11-14")
-	f.Rules.Types["network"] = []limits.Rule{tscRule("0.8"), half}
-	require.Equal(t, "3593429158110000000000", limitsOf("network", "2026-11-14").Allocation.String(), "half of 7,186.85831622 at p = 8")
-	require.Equal(t, "3593420000000000000000", limitsOf("network", "2026-11-20").Allocation.String(), "half at p = 2")
+	f.Rules.Types["network"] = []keepertest.Rule{tscRule("0.8"), half}
+	require.Equal(t, "3593429158110000000000", limitsOf("network", "2026-11-14").DistributionTypeAllocation.String(), "half of 7,186.85831622")
+	require.Equal(t, "3593429158110000000000", limitsOf("network", "2026-11-20").DistributionTypeAllocation.String())
 
 	// A day after a type's last date, or before its first, gets nothing.
 	ended := tscType(t, "network")

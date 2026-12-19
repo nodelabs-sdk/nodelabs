@@ -2,99 +2,62 @@ package types
 
 import (
 	"errors"
-	"strings"
+	"fmt"
 	"unicode/utf8"
 
 	"cosmossdk.io/math"
+	storetypes "cosmossdk.io/store/types"
 )
 
-// Limits are a date's emission limits as the module reads them from the
-// network's code (D-148): the maximum and each reward-type group's amount,
-// for the algorithm the network's code gives the date (D-149). They are never
-// stored; approval and finalization record the ones they used in their
-// events.
-type Limits struct {
-	// Algorithm is the number of the algorithm the network's code gives the
-	// date, which the rules were asked for.
-	Algorithm uint32
-	// Allocation is the maximum, in base units.
-	Allocation math.Int
-	// RewardTypeLimits are the reward-type groups within it, with their
-	// amounts, floor(allocation x share) to a whole base unit, with no
-	// truncation to a precision (D-170).
-	RewardTypeLimits []RewardTypeLimitAmount
-}
-
-// CheckWithinLimits checks a summary's total against the allocation and the
-// totals each reward-type group names against the group's amount
-// (ErrAllocationExceeded). The vote handler, the approving tally and
-// finalization use it, each with the limits read at that moment.
-func CheckWithinLimits(total math.Int, totals []RewardTypeAmount, l Limits) error {
+// CheckAllocation checks a summary's reward_total against its distribution
+// type's allocation for the date (D-197): at most the allocation, else
+// ErrAllocationExceeded. The vote handler, the approving tally and
+// finalization use it, each with the allocation read at that moment.
+func CheckAllocation(total, allocation math.Int) error {
 	if total.IsNil() {
 		return ErrAllocationExceeded.Wrap("the reward total is unset")
 	}
-	if total.GT(l.Allocation) {
-		return ErrAllocationExceeded.Wrapf("reward total %s is over the allocation %s", total, l.Allocation)
-	}
-	byType := make(map[string]math.Int, len(totals))
-	for _, t := range totals {
-		byType[t.RewardType] = t.Amount
-	}
-	for _, g := range l.RewardTypeLimits {
-		in := make([]RewardTypeAmount, 0, len(g.RewardTypes))
-		for _, id := range g.RewardTypes {
-			if a, ok := byType[id]; ok {
-				in = append(in, RewardTypeAmount{RewardType: id, Amount: a})
-			}
-		}
-		if s := SumTotals(in); s.Cmp(g.Amount.BigInt()) > 0 {
-			return ErrAllocationExceeded.Wrapf("reward-type limit %q: totals %s are over its amount %s", g.Id, s, g.Amount)
-		}
+	if total.GT(allocation) {
+		return ErrAllocationExceeded.Wrapf("reward total %s is over the distribution type's allocation %s", total, allocation)
 	}
 	return nil
 }
 
-// RewardTypeLimitsString is the reward-type groups as events show them:
-// id:amount, separated by ";", in the rules' order. Empty when there are
-// none.
-func (l Limits) RewardTypeLimitsString() string {
-	parts := make([]string, len(l.RewardTypeLimits))
-	for i, g := range l.RewardTypeLimits {
-		parts[i] = g.Id + ":" + g.Amount.String()
-	}
-	return strings.Join(parts, ";")
-}
-
-// The reasons a date's limits could not be read (D-150), on
-// EventLimitUnavailable, EventFinalizationBlocked and the
-// Algorithm and Algorithms queries.
+// The two pieces of a network's code whose failure is a limit failure
+// (D-150), on EventLimitUnavailable and EventFinalizationBlocked.
 const (
-	// LimitReasonUnsupportedAlgorithm: the rules returned
-	// ErrUnsupportedAlgorithm. The detail is the algorithm number.
-	LimitReasonUnsupportedAlgorithm = "unsupported_algorithm"
-	// LimitReasonError: the rules returned another error, or an answer the
-	// module cannot use. The detail is the message.
+	// LimitSourceRules: the network's limit rules (LimitRules).
+	LimitSourceRules = "limit_rules"
+	// LimitSourceSummaryCheck: the network's summary check (SummaryCheck).
+	LimitSourceSummaryCheck = "summary_check"
+)
+
+// The reasons a limit failure records (D-150).
+const (
+	// LimitReasonError: the network's code returned an error, or an answer
+	// the module cannot use. The detail is the message.
 	LimitReasonError = "error"
-	// LimitReasonPanic: the rules panicked. There is no detail, so every
-	// node records the same bytes.
+	// LimitReasonPanic: the network's code panicked. There is no detail, so
+	// every node records the same bytes.
 	LimitReasonPanic = "panic"
 )
 
-// LimitError is a failure to read a date's limits (D-150). It wraps
-// ErrUnsupportedAlgorithm or ErrLimitUnavailable, so errors.Is tells
-// them apart, and carries the reason and detail events record.
+// LimitError is a failure of the network's limit rules or summary check
+// (D-150). It wraps ErrLimitUnavailable and carries what events record:
+// which of the two failed, the reason and the detail.
 type LimitError struct {
-	// Reason is one of LimitReasonUnsupportedAlgorithm, LimitReasonError and
-	// LimitReasonPanic.
+	// Source is LimitSourceRules or LimitSourceSummaryCheck.
+	Source string
+	// Reason is LimitReasonError or LimitReasonPanic.
 	Reason string
-	// Detail is the algorithm number, the error's message, or empty.
+	// Detail is the error's message, cut to MaxLimitDetailBytes, or empty.
 	Detail string
 	err    error
 }
 
 // MaxLimitDetailBytes bounds a limit failure's detail, which events and the
-// vote's error carry: the rules' own error message, or the module's message
-// about their answer, which may quote ids they supplied.
+// vote's error carry: the network's own error message, or the module's
+// message about its answer, which may quote values it supplied.
 const MaxLimitDetailBytes = 256
 
 // CutLimitDetail cuts s to at most MaxLimitDetailBytes, at the start of a
@@ -110,20 +73,23 @@ func CutLimitDetail(s string) string {
 	return s[:n]
 }
 
-// NewLimitError returns the failure for reason and detail. An unsupported
-// algorithm wraps ErrUnsupportedAlgorithm; anything else wraps
-// ErrLimitUnavailable. what says which date it was.
-func NewLimitError(reason, detail, what string) *LimitError {
+// NewLimitError returns the failure of source for reason and detail,
+// wrapping ErrLimitUnavailable. what says which date it was.
+func NewLimitError(source, reason, detail, what string) *LimitError {
 	var err error
-	switch reason {
-	case LimitReasonUnsupportedAlgorithm:
-		err = ErrUnsupportedAlgorithm.Wrapf("%s: the limit rules do not support algorithm %s", what, detail)
-	case LimitReasonPanic:
-		err = ErrLimitUnavailable.Wrapf("%s: the limit rules panicked", what)
-	default:
-		err = ErrLimitUnavailable.Wrapf("%s: %s", what, detail)
+	if reason == LimitReasonPanic {
+		err = ErrLimitUnavailable.Wrapf("%s: the network's %s panicked", what, sourceName(source))
+	} else {
+		err = ErrLimitUnavailable.Wrapf("%s: the network's %s failed: %s", what, sourceName(source), detail)
 	}
-	return &LimitError{Reason: reason, Detail: detail, err: err}
+	return &LimitError{Source: source, Reason: reason, Detail: detail, err: err}
+}
+
+func sourceName(source string) string {
+	if source == LimitSourceSummaryCheck {
+		return "summary check"
+	}
+	return "limit rules"
 }
 
 func (e *LimitError) Error() string { return e.err.Error() }
@@ -137,4 +103,190 @@ func AsLimitError(err error) (*LimitError, bool) {
 		return le, true
 	}
 	return nil, false
+}
+
+// GuardNetworkCode runs f, which calls the network's limit rules or summary
+// check or a method of a value they returned, and reports whether it
+// panicked. The panic value is dropped unread, since reading it could call
+// the network's code again. With passOutOfGas, the SDK's out-of-gas and
+// gas-overflow panics are passed on: on a transaction's path, or in a
+// gas-limited query, such a panic is the transaction running out of the gas
+// it paid for, and the SDK turns it into an out-of-gas result; recovering it
+// would charge the message as if the network's code had failed. The block
+// step's meter has no limit, so there such a panic can only come from the
+// network's code itself, and it is recovered like any other.
+func GuardNetworkCode(passOutOfGas bool, f func()) (panicked bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			if passOutOfGas && isOutOfGas(r) {
+				panic(r)
+			}
+			panicked = true
+		}
+	}()
+	f()
+	return false
+}
+
+// isOutOfGas reports whether a recovered panic value is the SDK's
+// out-of-gas or gas-overflow panic.
+func isOutOfGas(r any) bool {
+	switch r.(type) {
+	case storetypes.ErrorOutOfGas, storetypes.ErrorGasOverflow:
+		return true
+	}
+	return false
+}
+
+// ReadDistributionTypeAllocation asks the rules for a distribution type's
+// allocation for day (DistributionTypeAllocationForDay), under
+// GuardNetworkCode. The keeper, its start-up checks and the network test
+// helper all read it through here, so they agree. A failure is a
+// *LimitError (source limit_rules): reason error with the message, also for
+// an amount that is nil or negative, or panic with no detail. The amount
+// returned is a copy.
+func ReadDistributionTypeAllocation(rules LimitRules, distributionType string, day uint32, passOutOfGas bool) (math.Int, error) {
+	return readAmount(fmt.Sprintf("the allocation of %q on %s", distributionType, DateFromDay(day)), passOutOfGas, func() (math.Int, error) {
+		return rules.DistributionTypeAllocationForDay(distributionType, day)
+	})
+}
+
+// ReadAllocationForDay asks the rules for day's allocation, every type
+// together (AllocationForDay, D-165), as ReadDistributionTypeAllocation
+// does.
+func ReadAllocationForDay(rules LimitRules, day uint32, passOutOfGas bool) (math.Int, error) {
+	return readAmount("the allocation for "+DateFromDay(day), passOutOfGas, func() (math.Int, error) {
+		return rules.AllocationForDay(day)
+	})
+}
+
+// ReadAllocationThroughDay asks the rules for the schedule's total through
+// day (AllocationThroughDay, D-164, D-166), as
+// ReadDistributionTypeAllocation does.
+func ReadAllocationThroughDay(rules LimitRules, day uint32, passOutOfGas bool) (math.Int, error) {
+	return readAmount("the allocation through "+DateFromDay(day), passOutOfGas, func() (math.Int, error) {
+		return rules.AllocationThroughDay(day)
+	})
+}
+
+// readAmount runs ask under GuardNetworkCode and checks its answer: an
+// amount that is set and not negative. A math.Int cannot exceed 2^256 - 1,
+// so no range check is needed; its precision is the network's own and is
+// not checked (D-170). Only plain data leaves the guard: a copy of the
+// amount, or the failure message cut to MaxLimitDetailBytes.
+func readAmount(what string, passOutOfGas bool, ask func() (math.Int, error)) (math.Int, error) {
+	var out math.Int
+	var failure string
+	panicked := GuardNetworkCode(passOutOfGas, func() {
+		v, err := ask()
+		switch {
+		case err != nil:
+			failure = CutLimitDetail(err.Error())
+		case v.IsNil() || v.IsNegative():
+			failure = "the amount must be set and at least 0"
+		default:
+			out = math.NewIntFromBigInt(v.BigInt())
+		}
+	})
+	switch {
+	case panicked:
+		return math.Int{}, NewLimitError(LimitSourceRules, LimitReasonPanic, "", what)
+	case failure != "":
+		return math.Int{}, NewLimitError(LimitSourceRules, LimitReasonError, failure, what)
+	}
+	return out, nil
+}
+
+// SummaryCheckReasons is the set of reasons a network's summary check
+// lists, read once when the keeper is built (NewSummaryCheckReasons).
+type SummaryCheckReasons map[string]struct{}
+
+// NewSummaryCheckReasons reads check's reasons and checks them
+// (ValidateSummaryCheckReasons). A nil check is ErrInvalidTypeConfig: every
+// network supplies one, NoSummaryCheck if it has no rules (D-198).
+func NewSummaryCheckReasons(check SummaryCheck) (SummaryCheckReasons, error) {
+	if check == nil {
+		return nil, ErrInvalidTypeConfig.Wrap("no summary check is given: a network with no rules of its own passes types.NoSummaryCheck{}")
+	}
+	listed := check.Reasons()
+	if err := ValidateSummaryCheckReasons(listed); err != nil {
+		return nil, err
+	}
+	out := make(SummaryCheckReasons, len(listed))
+	for _, r := range listed {
+		out[r] = struct{}{}
+	}
+	return out, nil
+}
+
+// RunSummaryCheck asks the network's summary check about a summary (D-198),
+// under GuardNetworkCode. The check is given a copy of the summary
+// (CloneSummary), so it cannot change the caller's. It returns the reasons
+// the check gives, none when the summary passes, or a *LimitError (source
+// summary_check) when the check fails: it returned an error (reason error,
+// with the message), panicked (reason panic), or gave a reason that listed
+// does not hold or the same reason twice (reason error). The answer is
+// bounded: a valid one holds each listed reason at most once, so no more
+// than len(listed) reasons are copied out, and a longer one is a failure.
+func RunSummaryCheck(check SummaryCheck, listed SummaryCheckReasons, distributionType string, day uint32, summary DistributionSummary,
+	passOutOfGas bool,
+) ([]string, error) {
+	var out []string
+	var failure string
+	in := CloneSummary(summary)
+	panicked := GuardNetworkCode(passOutOfGas, func() {
+		reasons, err := check.CheckSummary(distributionType, day, in)
+		if err != nil {
+			failure = CutLimitDetail(err.Error())
+			return
+		}
+		if len(reasons) == 0 {
+			return
+		}
+		got := make([]string, 0, min(len(reasons), len(listed)))
+		seen := make(map[string]struct{}, cap(got))
+		for _, r := range reasons {
+			if _, ok := listed[r]; !ok {
+				failure = CutLimitDetail(fmt.Sprintf("it gave the reason %q, which it does not list", CutLimitDetail(r)))
+				return
+			}
+			if _, dup := seen[r]; dup {
+				failure = CutLimitDetail(fmt.Sprintf("it gave the reason %q twice", r))
+				return
+			}
+			seen[r] = struct{}{}
+			got = append(got, r)
+		}
+		out = got
+	})
+	what := fmt.Sprintf("the summary check of %q on %s", distributionType, DateFromDay(day))
+	switch {
+	case panicked:
+		return nil, NewLimitError(LimitSourceSummaryCheck, LimitReasonPanic, "", what)
+	case failure != "":
+		return nil, NewLimitError(LimitSourceSummaryCheck, LimitReasonError, failure, what)
+	}
+	return out, nil
+}
+
+// CloneSummary returns a deep copy of s: its reward-type totals in a new
+// slice, and every amount a new value.
+func CloneSummary(s DistributionSummary) DistributionSummary {
+	out := s
+	out.RewardTotal = cloneInt(s.RewardTotal)
+	if s.RewardTypeTotals != nil {
+		out.RewardTypeTotals = make([]RewardTypeAmount, len(s.RewardTypeTotals))
+		for i, t := range s.RewardTypeTotals {
+			out.RewardTypeTotals[i] = RewardTypeAmount{RewardType: t.RewardType, Amount: cloneInt(t.Amount)}
+		}
+	}
+	return out
+}
+
+// cloneInt copies an amount, keeping an unset one unset.
+func cloneInt(i math.Int) math.Int {
+	if i.IsNil() {
+		return math.Int{}
+	}
+	return math.NewIntFromBigInt(i.BigInt())
 }

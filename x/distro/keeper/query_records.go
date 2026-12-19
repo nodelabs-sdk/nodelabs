@@ -148,9 +148,8 @@ func (q Querier) AlgorithmsInUse(ctx context.Context, _ *types.QueryAlgorithmsIn
 	return &types.QueryAlgorithmsInUseResponse{Algorithms: out}, nil
 }
 
-// Algorithm returns an algorithm from the running code (D-192) with whether
-// the limit rules support it (algorithmEntry); ErrAlgorithmNotFound for one
-// the code does not define.
+// Algorithm returns an algorithm from the running code (D-192);
+// ErrAlgorithmNotFound for one the code does not define.
 func (q Querier) Algorithm(ctx context.Context, req *types.QueryAlgorithmRequest) (*types.QueryAlgorithmResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -158,28 +157,19 @@ func (q Querier) Algorithm(ctx context.Context, req *types.QueryAlgorithmRequest
 	if err := q.requireAlgorithm(req.Number); err != nil {
 		return nil, err
 	}
-	e, err := q.algorithmEntry(ctx, req.Number)
-	if err != nil {
-		return nil, err
-	}
-	return &types.QueryAlgorithmResponse{Entry: e}, nil
+	return &types.QueryAlgorithmResponse{Entry: q.algorithmEntry(req.Number)}, nil
 }
 
-// Algorithms returns every algorithm in the running code, in number order,
-// each with whether the limit rules support it. The list is fixed in code
-// and bounded, so it is not paginated.
-func (q Querier) Algorithms(ctx context.Context, req *types.QueryAlgorithmsRequest) (*types.QueryAlgorithmsResponse, error) {
+// Algorithms returns every algorithm in the running code, in number order.
+// The list is fixed in code and bounded, so it is not paginated.
+func (q Querier) Algorithms(_ context.Context, req *types.QueryAlgorithmsRequest) (*types.QueryAlgorithmsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
 	nums := q.defs.Numbers()
 	out := make([]types.AlgorithmEntry, 0, len(nums))
 	for _, n := range nums {
-		e, err := q.algorithmEntry(ctx, n)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, e)
+		out = append(out, q.algorithmEntry(n))
 	}
 	return &types.QueryAlgorithmsResponse{Entries: out}, nil
 }
@@ -199,22 +189,17 @@ func (q Querier) ActiveAlgorithm(ctx context.Context, req *types.QueryActiveAlgo
 	if !found {
 		return nil, types.ErrAlgorithmNotFound.Wrapf("the running code gives no algorithm for %s", req.Day)
 	}
-	e, err := q.algorithmEntry(ctx, n)
-	if err != nil {
-		return nil, err
-	}
-	return &types.QueryActiveAlgorithmResponse{Entry: e}, nil
+	return &types.QueryActiveAlgorithmResponse{Entry: q.algorithmEntry(n)}, nil
 }
 
-// Limits returns a date's limits as the network's code gives them now
-// (readLimits, D-148): the maximum and each reward-type group with its
-// share, reward types and amount, for the algorithm the code gives the
-// date. They are what a vote, the approving tally and finalization would
-// check against if they ran in this block; a finalized date's claims are
-// bound only by its approved total. Limits that cannot be read fail with
-// ErrUnsupportedAlgorithm or ErrLimitUnavailable (D-150). A date
-// outside the type's first and last dates in code never has a distribution:
-// ErrDistributionNotFound.
+// Limits returns a date's distribution type allocation as the network's
+// code gives it now (readAllocation, D-148, D-197): what a vote, the
+// approving tally and finalization would check the date's reward_total
+// against if they ran in this block. Limits the network applies in its
+// summary check are not included; a finalized date's claims are bound only
+// by its approved total. Limit rules that fail give ErrLimitUnavailable
+// (D-150). A date outside the type's first and last dates in code never has
+// a distribution: ErrDistributionNotFound.
 func (q Querier) Limits(ctx context.Context, req *types.QueryLimitsRequest) (*types.QueryLimitsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -230,45 +215,20 @@ func (q Querier) Limits(ctx context.Context, req *types.QueryLimitsRequest) (*ty
 	if !types.CreatesDistributionFor(t, day) {
 		return nil, types.ErrDistributionNotFound.Wrapf("%s has no distribution for %s and will not get one", t.Id, req.Day)
 	}
-	lim, err := q.readLimits(ctx, t.Id, day)
+	allocation, err := q.readAllocation(ctx, t.Id, day)
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryLimitsResponse{Allocation: lim.Allocation, RewardTypeLimits: lim.RewardTypeLimits, Algorithm: lim.Algorithm}, nil
+	return &types.QueryLimitsResponse{DistributionTypeAllocation: allocation}, nil
 }
 
-// algorithmEntry is one algorithm the code defines, with whether the
-// network's limit rules support it (D-149, D-150). An algorithm names no
-// tree format (D-173): TreeFormatVersion and TreeFormatVersionsInUse report
-// on those. The rules are asked through readLimitsAt, as a vote would ask
-// them, for each distribution type the algorithm lists, in id order, on the
-// algorithm's effective date, which is one of that type's dates: a type an
-// algorithm lists has started by its effective date and has not ended. An
-// algorithm that lists no type is reported as supported, since nothing
-// would ask the rules for it. The first failure is reported, with its
-// reason (unsupported_algorithm, error or panic), its detail, and the type
-// and date it was found on.
-func (q Querier) algorithmEntry(ctx context.Context, n uint32) (types.AlgorithmEntry, error) {
+// algorithmEntry is one algorithm the code defines, from the code only
+// (D-192). An algorithm names no tree format (D-173): TreeFormatVersion and
+// TreeFormatVersionsInUse report on those. The caller has checked that the
+// code defines n.
+func (q Querier) algorithmEntry(n uint32) types.AlgorithmEntry {
 	a, _ := q.defs.Algorithm(n)
-	e := types.AlgorithmEntry{Algorithm: a, LimitsSupported: true}
-	if len(a.DistributionTypes) == 0 {
-		return e, nil
-	}
-	for _, t := range a.DistributionTypes {
-		_, err := q.readLimitsAt(ctx, t.Id, a.EffectiveDay, n)
-		if err == nil {
-			continue
-		}
-		le, ok := types.AsLimitError(err)
-		if !ok {
-			return e, err
-		}
-		e.LimitsSupported = false
-		e.LimitsReason, e.LimitsDetail = le.Reason, le.Detail
-		e.LimitsDistributionType, e.LimitsDay = t.Id, types.DateFromDay(a.EffectiveDay)
-		break
-	}
-	return e, nil
+	return types.AlgorithmEntry{Algorithm: a}
 }
 
 // Snapshot returns a day's snapshot record.

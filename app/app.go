@@ -483,16 +483,12 @@ func NewApp(
 	// and votes, and is built before the fee-exemption gate, which takes it
 	// as the admission check of its zero-fee votes. Its module
 	// account (Minter, Burner) is declared in moduleAccountPermissions. It
-	// takes this app's coded config and algorithms (DistroConfig,
-	// DistroAlgorithms), which NewKeeper checks, refusing to build the app if
-	// either is invalid, and its emission limits, DistroLimitRules, validated
-	// here in full: the module asks the rules only for the dates it checks,
-	// so an invalid later rule would otherwise be found when its first date
-	// is voted on, and hold back votes, approval and finalization of that
-	// date until an upgrade fixed it (D-150).
-	if err := DistroLimitRules.Validate(); err != nil {
-		panic(fmt.Sprintf("invalid distro limit rules: %s", err))
-	}
+	// takes this app's coded parts in the order the module names them: its
+	// config and algorithms (DistroConfig, DistroAlgorithms), which NewKeeper
+	// checks, refusing to build the app if either is invalid; its emission
+	// schedule and limit rules (DistroLimitRules) and its summary check
+	// (DistroSummaryCheck), both its own code (D-197 to D-199); its claim
+	// check and actions; and each date's SDK Tree Format version.
 	distroStore := runtime.NewKVStoreService(keys[distrotypes.StoreKey])
 	// This app has no claim check and no actions of its own (D-179, D-182):
 	// both are nil unless a test sets them (distroClaimCheck).
@@ -505,14 +501,6 @@ func NewApp(
 		distroStore,
 		logger,
 		authAddr,
-		distroConfig(),
-		distroAlgorithms(),
-		DistroLimitRules,
-		// Each date's SDK Tree Format version (D-173): version 1 for every
-		// date. NewKeeper validates it.
-		DistroTreeFormats,
-		distroCheck,
-		distroNetworkActions,
 		app.NetworkKeeper,
 		app.LicenseKeeper,
 		app.StakingKeeper,
@@ -520,13 +508,25 @@ func NewApp(
 		// x/distribution's community pool, is burned (the account has
 		// Burner) or goes to a recipient (D-139).
 		distrotypes.BondKeepers{Bank: app.BankKeeper, Account: app.AccountKeeper, CommunityPool: app.DistrKeeper},
+		distroConfig(),
+		distroAlgorithms(),
+		distroLimitRules(),
+		DistroSummaryCheck,
+		distroCheck,
+		distroNetworkActions,
+		// Each date's SDK Tree Format version (D-173): version 1 for every
+		// date. NewKeeper validates it.
+		DistroTreeFormats,
 	)
 
 	// Fee exemption. Every module with fee-exempt msgs registers them here
 	// together with the keeper that admits them. The limits are code: the
 	// base figures and ceilings below and each module's list. Nothing is
 	// stored. Distro registers its required list only: authorizing and
-	// revoking a voting agent pay a fee on this chain (P-22).
+	// revoking a voting agent pay a fee on this chain (P-22). The exception
+	// for old node software (Options.LegacyGas and LegacyTypeURLs, with
+	// x/network's WithLegacyGaslessParams) is left off: this chain serves no
+	// such nodes.
 	app.FeeExemptGate, err = feeexemptante.NewGate(
 		feeexemptante.Options{
 			BaseGas:     feeexempt.DefaultBaseGas,

@@ -18,7 +18,9 @@ func (k *Keeper) InitGenesis(ctx context.Context, data *types.GenesisState) erro
 		return err
 	}
 
-	if err := k.Params.Set(ctx, data.Params); err != nil {
+	// The deprecated fields max_gasless_gas and max_gasless_msgs are
+	// ignored: setParams clears them, so ExportGenesis never carries them.
+	if err := k.setParams(ctx, data.Params); err != nil {
 		return err
 	}
 

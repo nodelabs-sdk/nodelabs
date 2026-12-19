@@ -37,17 +37,19 @@ func (m Migrator) Migrate1to2(ctx sdk.Context) error {
 
 // Migrate2to3 rewrites the stored settings without fields 8 to 10, the caps
 // on a zero-fee transaction that version 2 held (max_gasless_gas,
-// max_gasless_msgs and max_gasless_tx_bytes). The version 3 settings type no
-// longer has those fields, so decoding and re-encoding the record drops them;
-// every other field is kept as stored. Nothing is carried over: the limits on
-// a zero-fee transaction are now code, built into the app's fee-exemption
-// gate.
+// max_gasless_msgs and max_gasless_tx_bytes); every other field is kept as
+// stored. Field 10 is unknown to the version 3 settings type, so decoding
+// and re-encoding the record drops it. Fields 8 and 9 are known again, as
+// deprecated read-only fields the Params query fills in from the chain's
+// code, so decoding keeps them: setParams clears them explicitly. Nothing is
+// carried over: the limits on a zero-fee transaction are now code, built into
+// the app's fee-exemption gate.
 func (m Migrator) Migrate2to3(ctx sdk.Context) error {
 	params, err := m.keeper.Params.Get(ctx)
 	if err != nil {
 		return err
 	}
-	return m.keeper.Params.Set(ctx, params)
+	return m.keeper.setParams(ctx, params)
 }
 
 // deletePrefix removes every key under prefix from the module store. Keys are

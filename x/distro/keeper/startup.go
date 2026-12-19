@@ -22,9 +22,9 @@ import (
 //   - the rules that need state (types.CheckTypesAgainstState): every type
 //     with state is in code, and a type with distributions keeps its first
 //     date and has no last date before its newest distribution;
-//   - the limit rules give usable limits for each type on its first date
-//     not yet finalized (checkLimitCoverage); at a restart a failure is
-//     logged, not returned;
+//   - the limit rules give a usable allocation for each type on its first
+//     date not yet finalized (checkTypeAllocation); at a restart a failure
+//     is logged, not returned;
 //   - every APPROVED date and every FINALIZED date not yet CLOSED has an
 //     approved summary under the algorithm the code defines and gives for
 //     its date (checkApprovedAlgorithms, D-194); this refuses at genesis
@@ -146,36 +146,36 @@ func (k Keeper) checkApprovedAlgorithms(ctx context.Context) error {
 // state record yet. open is false when its last date in code is before that
 // date, so it has no date left to vote. err is a failed store read only.
 func (k Keeper) firstOpenDay(ctx context.Context, t types.DistributionType) (day uint32, open bool, err error) {
-	day = t.StartDay
 	s, err := k.DistributionTypeStates.Get(ctx, t.Id)
 	switch {
 	case err == nil:
-		day = s.LastFinalizedDay + 1
-	case !errors.Is(err, collections.ErrNotFound):
-		return day, false, err
+		day, open = types.FirstOpenDay(t, &s)
+	case errors.Is(err, collections.ErrNotFound):
+		day, open = types.FirstOpenDay(t, nil)
+	default:
+		return t.StartDay, false, err
 	}
-	if t.EndDay != 0 && day > t.EndDay {
-		return day, false, nil
-	}
-	return day, true, nil
+	return day, open, nil
 }
 
-// checkLimitRules checks the network's limit rules: each type's limits on
-// its first date not yet finalized (checkLimitCoverage). At genesis import
-// a failure refuses, with ErrInvalidLimitRule: every node imports the same
-// genesis in the same block, so all stop together. At the first block
-// after a process start a failure is only logged, once, at error level,
-// naming the type, the date, the reason and the bounded detail: only the
-// restarted node runs this path, so it must neither stop that node, which
-// would leave it behind a chain the others keep running, nor write state
-// or emit events, which would put it out of step with nodes that did not
-// restart. What the failure means for the chain is what
-// any limit failure means (D-150): votes for the type fail, and its tallies
-// and finalizations wait until an upgrade fixes the rules. A failed store
-// read is not a rule failure and is returned either way.
+// checkLimitRules checks the network's limit rules (Technical reference
+// 12.2): each type's allocation on its first date not yet finalized
+// (checkTypeAllocation). When the module's state is first set up
+// (atGenesis: InitGenesis, and so ReplaceEarlierModule) a failure refuses,
+// with ErrInvalidTypeConfig: every node sets up the same state in the same
+// block, so all stop together. At the first block after any later start a
+// failure is only logged, once per type, at error level, naming the type,
+// the date, the reason and the bounded detail: only the restarted node runs
+// this path, so it must neither stop that node, which would leave it behind
+// a chain the others keep running, nor write state or emit events, which
+// would put it out of step with nodes that did not restart. What the failure
+// means for the chain is what any limit failure means (D-150): votes for the
+// type fail, and its tallies and finalizations wait until an upgrade fixes
+// the rules. The summary check is not asked: there is no summary to give
+// it. A failed store read is not a rule failure and is returned either way.
 func (k Keeper) checkLimitRules(ctx context.Context, atGenesis bool) error {
 	for _, t := range k.defs.List() {
-		day, le, err := k.checkLimitCoverage(ctx, t)
+		day, le, err := k.checkTypeAllocation(ctx, t)
 		if err != nil {
 			return err
 		}
@@ -183,7 +183,7 @@ func (k Keeper) checkLimitRules(ctx context.Context, atGenesis bool) error {
 			continue
 		}
 		if atGenesis {
-			return types.ErrInvalidLimitRule.Wrapf("the limit rules do not cover distribution type %q on its first date not yet finalized, %s: %v",
+			return types.ErrInvalidTypeConfig.Wrapf("the limit rules fail for distribution type %q on its first date not yet finalized, %s: %v",
 				t.Id, types.DateFromDay(day), le)
 		}
 		k.logger.Error("the limit rules fail for a distribution type: its votes fail, and its tallies and finalizations wait, until the rules are fixed",
@@ -277,29 +277,23 @@ func (k Keeper) edgeDistributionDay(ctx context.Context, typeID string, descendi
 	return key.K2(), true, nil
 }
 
-// checkLimitCoverage reads a type's limits through readLimits, as a vote
-// would, on its first date not yet finalized: the day after its
-// last_finalized_day, or its first date in code when it has no state record
-// yet. Nothing reads a finalized date's limits again (D-148), so a network
-// may drop past dates from its rules in an upgrade, and the date that
-// matters is the next one to be voted, approved and finalized. A type whose
-// last date in code is before that date has nothing left to read and is
-// skipped. Every such date has an algorithm, since a type's dates are those
-// of the algorithms that list it. One failure passes: the rules answer
-// ErrUnsupportedAlgorithm, a network waiting for an upgrade, which votes
-// report (D-150). Any other failure, a panic included, is rules that cannot
-// work, returned as the date and its *types.LimitError for checkLimitRules
-// to refuse or log. readLimits checks the answer: the allocation, the
-// reward-type limits' form, and that every reward type a limit names is one
-// the algorithm gives the type (FB-6).
-// err is a failed store read only.
-func (k Keeper) checkLimitCoverage(ctx context.Context, t types.DistributionType) (day uint32, fault *types.LimitError, err error) {
+// checkTypeAllocation asks the limit rules for a type's allocation, as a
+// vote would (readAllocation), on its first date not yet finalized: the day
+// after its last_finalized_day, or its first date in code when it has no
+// state record yet (types.FirstOpenDay). Nothing reads a finalized date's
+// limits again (D-148), so a network may drop past dates from its rules in
+// an upgrade, and the date that matters is the next one to be voted,
+// approved and finalized. A type whose last date in code is before that date
+// has nothing left to read and is skipped. Any failure, a panic included, is
+// returned as the date and its *types.LimitError for checkLimitRules to
+// refuse or log. err is a failed store read only.
+func (k Keeper) checkTypeAllocation(ctx context.Context, t types.DistributionType) (day uint32, fault *types.LimitError, err error) {
 	day, open, err := k.firstOpenDay(ctx, t)
 	if err != nil || !open {
 		return day, nil, err
 	}
-	_, err = k.readLimits(ctx, t.Id, day)
-	if err == nil || errors.Is(err, types.ErrUnsupportedAlgorithm) {
+	_, err = k.readAllocation(ctx, t.Id, day)
+	if err == nil {
 		return day, nil, nil
 	}
 	le, ok := types.AsLimitError(err)

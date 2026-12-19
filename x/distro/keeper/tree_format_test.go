@@ -269,7 +269,8 @@ func TestNewKeeperTreeFormats(t *testing.T) {
 	build := func(formats types.TreeFormats) {
 		keeper.NewKeeper(codec.NewProtoCodec(codectypes.NewInterfaceRegistry()),
 			runtime.NewKVStoreService(storetypes.NewKVStoreKey("tree_formats")), log.NewNopLogger(), sample.AccAddress(),
-			keepertest.TestConfig(), nil, nil, formats, nil, nil, nil, nil, nil, bondKeepers())
+			nil, nil, nil, bondKeepers(),
+			keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, formats)
 	}
 	require.NotPanics(t, func() { build(types.OneTreeFormat(1)) })
 	require.NotPanics(t, func() { build(keepertest.NewFormats()) })

@@ -15,7 +15,6 @@ import (
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
@@ -505,8 +504,7 @@ func TestAlgorithmQueries(t *testing.T) {
 	norm := func(a types.Algorithm) types.Algorithm { return types.NormalizeAlgorithms([]types.Algorithm{a})[0] }
 	one, err := q.Algorithm(ctx, &types.QueryAlgorithmRequest{Number: 2})
 	require.NoError(t, err)
-	require.Equal(t, norm(a2), one.Entry.Algorithm)
-	require.True(t, one.Entry.LimitsSupported)
+	require.Equal(t, types.AlgorithmEntry{Algorithm: norm(a2)}, one.Entry)
 	_, err = q.Algorithm(ctx, &types.QueryAlgorithmRequest{Number: 3})
 	require.ErrorIs(t, err, types.ErrAlgorithmNotFound)
 	_, err = q.Algorithm(ctx, &types.QueryAlgorithmRequest{})
@@ -523,18 +521,6 @@ func TestAlgorithmQueries(t *testing.T) {
 	}
 	_, err = q.ActiveAlgorithm(ctx, &types.QueryActiveAlgorithmRequest{Day: "2026-11-13"})
 	require.ErrorIs(t, err, types.ErrAlgorithmNotFound)
-
-	// The limit rules not supporting algorithm 2.
-	lc.Rules.Override = limits.Versioned{1: lc.Rules.Rules}
-	list, err = q.Algorithms(ctx, &types.QueryAlgorithmsRequest{})
-	require.NoError(t, err)
-	require.True(t, list.Entries[0].LimitsSupported)
-	require.False(t, list.Entries[1].LimitsSupported)
-	require.Equal(t, types.LimitReasonUnsupportedAlgorithm, list.Entries[1].LimitsReason)
-	require.Equal(t, "2", list.Entries[1].LimitsDetail)
-	require.Equal(t, "network", list.Entries[1].LimitsDistributionType)
-	require.Equal(t, "2026-11-16", list.Entries[1].LimitsDay)
-	lc.Rules.Override = nil
 
 	inUse := func() []types.AlgorithmInUse {
 		t.Helper()

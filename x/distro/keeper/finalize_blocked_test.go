@@ -2,7 +2,6 @@ package keeper_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -70,7 +69,7 @@ func TestFlaggedBlockedDateStopsAtItsOwnChecks(t *testing.T) {
 
 	var limitCalls, otherLimitCalls, scheduleCalls int
 	scheduleFails := false
-	f.Rules.Before = func(_ context.Context, id string, d uint32, _ uint32) error {
+	f.Rules.Before = func(id string, d uint32) error {
 		if id == "network" && d == target {
 			limitCalls++
 		} else if d == target {
@@ -78,7 +77,7 @@ func TestFlaggedBlockedDateStopsAtItsOwnChecks(t *testing.T) {
 		}
 		return nil
 	}
-	f.Rules.BeforeSchedule = func(context.Context, uint32, bool) error {
+	f.Rules.BeforeSchedule = func(uint32, bool) error {
 		scheduleCalls++
 		if scheduleFails {
 			return errors.New("no schedule")
@@ -109,7 +108,7 @@ func TestFlaggedBlockedDateStopsAtItsOwnChecks(t *testing.T) {
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized))
 	require.Zero(t, writes)
 	require.Equal(t, flagged, distributionOf(t, f, "network", "2026-11-01"))
-	require.Equal(t, 2, limitCalls, "its own allocation and reward-type limits")
+	require.Equal(t, 1, limitCalls, "its own allocation")
 	require.Zero(t, otherLimitCalls, "no other type's limits")
 	require.Zero(t, scheduleCalls, "no schedule")
 	require.Zero(t, totalsReads(reads), "no module totals")
@@ -138,7 +137,7 @@ func TestFlaggedBlockedDateStopsAtItsOwnChecks(t *testing.T) {
 	require.Zero(t, writes)
 	require.Equal(t, flagged, distributionOf(t, f, "network", "2026-11-01"))
 	require.Equal(t, 1, scheduleCalls, "the day's schedule")
-	require.Equal(t, 2, otherLimitCalls, "the other type's limits")
+	require.Equal(t, 1, otherLimitCalls, "the other type's allocation")
 	require.Equal(t, 1, totalsReads(reads), "the module totals")
 	require.Less(t, stopped, len(reads), "a flagged date that stops at check 5 reads less than one that runs every check")
 

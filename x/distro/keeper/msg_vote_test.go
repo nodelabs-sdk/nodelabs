@@ -18,7 +18,6 @@ import (
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/feeexempt"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -37,8 +36,7 @@ type voter struct{ operator, agent string }
 // votingFixture is lifecycle, the types starting on 2026-11-14, with
 // network and staking VOTING for 2026-11-14 in round 1, with the reward
 // types of tscType: network.node.trust and network.node.lite for network,
-// staking.standard and staking.extended for staking, whose limits are half
-// the allocation each.
+// staking.standard and staking.extended for staking.
 type votingFixture struct {
 	*keepertest.Fixture
 	ms types.MsgServer
@@ -47,12 +45,6 @@ type votingFixture struct {
 func newVotingFixture(t testing.TB) *votingFixture {
 	t.Helper()
 	f := lifecycleFrom(t, voteDate)
-	split := tscRule("0.2")
-	split.RewardTypeLimits = []types.RewardTypeLimit{
-		{ID: "standard", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"staking.standard"}},
-		{ID: "extended", Share: math.LegacyMustNewDecFromStr("0.5"), RewardTypes: []string{"staking.extended"}},
-	}
-	f.Rules.Types["staking"] = []limits.Rule{split}
 	f.Ctx = f.Ctx.WithChainID(voteChain)
 	block(t, f, 9_399_999, at(t, "2026-11-14T23:59:52Z"))
 	block(t, f, 9_400_000, at(t, "2026-11-14T23:59:57Z"))
@@ -431,7 +423,7 @@ func TestVoteRules(t *testing.T) {
 			m.Summary.RewardTypeTotals = []types.RewardTypeAmount{{RewardType: "network.node.trust", Amount: networkAlloc.AddRaw(1)}}
 			m.Summary.RewardTotal = networkAlloc.AddRaw(1)
 		}), types.ErrAllocationExceeded},
-		"over a limit": {staking(half.AddRaw(1), math.ZeroInt()), types.ErrAllocationExceeded},
+		"over the staking allocation": {staking(half.AddRaw(1), stakingAlloc.Sub(half)), types.ErrAllocationExceeded},
 	}
 	for name, c := range shared {
 		t.Run("shared/"+name, func(t *testing.T) {
@@ -449,7 +441,7 @@ func TestVoteRules(t *testing.T) {
 			require.ErrorIs(t, err, c.want)
 		})
 	}
-	// Within the limits, at them exactly, is accepted.
+	// Within the allocation, at it exactly, is accepted.
 	ctx, _ := vf.Ctx.CacheContext()
 	_, err = vf.ms.Vote(ctx, staking(half, stakingAlloc.Sub(half)))
 	require.NoError(t, err)

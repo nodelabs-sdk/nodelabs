@@ -68,6 +68,23 @@ type Options struct {
 	// MaxTxBytes is a ceiling on the encoded size of any zero-fee
 	// transaction. Zero means none.
 	MaxTxBytes uint64
+
+	// LegacyGas and LegacyTypeURLs are an exception for node software that
+	// still declares one fixed gas figure for every zero-fee transaction, as
+	// clients did when the limit was the x/network setting max_gasless_gas.
+	// A zero-fee transaction whose every message has a type in
+	// LegacyTypeURLs may declare up to LegacyGas, even when its own figures
+	// add up to less. Nothing else about it changes: the quantity, message
+	// size and transaction size limits and admission apply as to any other.
+	//
+	// Both are optional and set together: zero and empty mean off, and then
+	// the gate behaves as if they did not exist. Each type URL must be a
+	// listed fee-exempt message, listed once, and LegacyGas must not exceed
+	// MaxGas when MaxGas is set. A chain removes the exception in a later
+	// release, once the node software it serves declares gas within each
+	// transaction's limit.
+	LegacyGas      uint64
+	LegacyTypeURLs []string
 }
 
 // Validate checks that both base figures are set.
@@ -98,6 +115,9 @@ type Gate struct {
 	// routes is used for lookups only and is never iterated, so its order
 	// cannot reach state or errors.
 	routes map[string]route
+	// legacy is the set of Options.LegacyTypeURLs, empty when the exception
+	// is off. Like routes it is used for lookups only.
+	legacy map[string]struct{}
 }
 
 // NewGate builds the gate from the chain's options and every module's
@@ -108,7 +128,9 @@ type Gate struct {
 // zero-fee transaction could fit it: a non-zero MaxGas below BaseGas plus the
 // smallest listed MaxGas, or a non-zero MaxTxBytes below BaseTxBytes plus the
 // smallest listed MaxBytes. Every listed message therefore has an admission
-// check by construction.
+// check by construction. It also fails if the legacy exception is half set
+// (LegacyGas without LegacyTypeURLs or the reverse), names a type URL that is
+// not listed or names one twice, or has a LegacyGas above a non-zero MaxGas.
 func NewGate(opts Options, regs ...Registration) (*Gate, error) {
 	if err := opts.Validate(); err != nil {
 		return nil, err
@@ -137,7 +159,50 @@ func NewGate(opts Options, regs ...Registration) (*Gate, error) {
 	if err := checkCeilings(opts, merged); err != nil {
 		return nil, err
 	}
-	return &Gate{opts: opts, messages: merged, routes: routes}, nil
+	legacy, err := legacySet(opts, routes)
+	if err != nil {
+		return nil, err
+	}
+	// The gate keeps a copy of the list, so the caller cannot change it
+	// after the checks above.
+	opts.LegacyTypeURLs = cloneStrings(opts.LegacyTypeURLs)
+	return &Gate{opts: opts, messages: merged, routes: routes, legacy: legacy}, nil
+}
+
+// legacySet checks the legacy exception of opts and returns its type URLs as
+// a set: empty when the exception is off.
+func legacySet(opts Options, routes map[string]route) (map[string]struct{}, error) {
+	set := make(map[string]struct{}, len(opts.LegacyTypeURLs))
+	if opts.LegacyGas == 0 && len(opts.LegacyTypeURLs) == 0 {
+		return set, nil
+	}
+	if opts.LegacyGas == 0 {
+		return nil, fmt.Errorf("fee-exempt options: legacy type URLs are set but legacy gas is zero: set both or neither")
+	}
+	if len(opts.LegacyTypeURLs) == 0 {
+		return nil, fmt.Errorf("fee-exempt options: legacy gas %d is set but no legacy type URLs: set both or neither", opts.LegacyGas)
+	}
+	if opts.MaxGas != 0 && opts.LegacyGas > opts.MaxGas {
+		return nil, fmt.Errorf("fee-exempt options: legacy gas %d is above max gas %d", opts.LegacyGas, opts.MaxGas)
+	}
+	for _, url := range opts.LegacyTypeURLs {
+		if _, ok := routes[url]; !ok {
+			return nil, fmt.Errorf("fee-exempt options: legacy type URL %q is not a listed fee-exempt message", url)
+		}
+		if _, dup := set[url]; dup {
+			return nil, fmt.Errorf("fee-exempt options: legacy type URL %s is listed twice", url)
+		}
+		set[url] = struct{}{}
+	}
+	return set, nil
+}
+
+// cloneStrings copies s, keeping nil as nil.
+func cloneStrings(s []string) []string {
+	if s == nil {
+		return nil
+	}
+	return append([]string{}, s...)
 }
 
 // checkCeilings rejects a ceiling that no zero-fee transaction could fit: the
@@ -165,8 +230,13 @@ func checkCeilings(opts Options, msgs []feeexempt.Message) error {
 	return nil
 }
 
-// Options returns the options the gate was built with.
-func (g *Gate) Options() Options { return g.opts }
+// Options returns the options the gate was built with. The caller owns the
+// returned LegacyTypeURLs.
+func (g *Gate) Options() Options {
+	o := g.opts
+	o.LegacyTypeURLs = cloneStrings(o.LegacyTypeURLs)
+	return o
+}
 
 // Messages returns the merged list of fee-exempt messages, sorted by type
 // URL. The caller owns the returned slice.
@@ -243,9 +313,14 @@ func (d skipIfZeroFeeDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate 
 // each was reached.
 type Limits struct {
 	// Gas is BaseGas + MsgGas, or Options.MaxGas if that is set and smaller.
+	// When Legacy is true it is Options.LegacyGas instead, which is larger.
 	Gas uint64
 	// MsgGas is the sum of the messages' MaxGas.
 	MsgGas uint64
+	// Legacy is true when the legacy exception raised Gas: every message is
+	// of a legacy type and Options.LegacyGas is above the limit the
+	// transaction would otherwise have.
+	Legacy bool
 	// Bytes is BaseTxBytes + MsgBytes, or Options.MaxTxBytes if that is set
 	// and smaller.
 	Bytes uint64
@@ -256,14 +331,27 @@ type Limits struct {
 // LimitsFor computes the gas and size limits on a zero-fee transaction
 // carrying msgs. Sums saturate at the largest uint64 rather than wrap. A
 // message that is not listed adds nothing; IsZeroFee admits none.
+//
+// With the legacy exception on, a transaction of at least one message whose
+// every message is of a legacy type has a gas limit of the larger of its own
+// and Options.LegacyGas. Nothing else differs: the size limit is the same for
+// every transaction.
 func (g *Gate) LimitsFor(msgs []sdk.Msg) Limits {
 	var l Limits
+	allLegacy := len(msgs) > 0 && len(g.legacy) > 0
 	for _, msg := range msgs {
-		r := g.routes[sdk.MsgTypeURL(msg)]
+		url := sdk.MsgTypeURL(msg)
+		r := g.routes[url]
 		l.MsgGas = addSat(l.MsgGas, r.message.MaxGas)
 		l.MsgBytes = addSat(l.MsgBytes, r.message.MaxBytes)
+		if _, ok := g.legacy[url]; !ok {
+			allLegacy = false
+		}
 	}
 	l.Gas = ceiling(addSat(g.opts.BaseGas, l.MsgGas), g.opts.MaxGas)
+	if allLegacy && g.opts.LegacyGas > l.Gas {
+		l.Gas, l.Legacy = g.opts.LegacyGas, true
+	}
 	l.Bytes = ceiling(addSat(g.opts.BaseTxBytes, l.MsgBytes), g.opts.MaxTxBytes)
 	return l
 }
@@ -410,7 +498,8 @@ var errNoTxBytes = errors.New("no transaction bytes")
 //   - message size: each message is at most its type's MaxBytes, both as
 //     sent (the value of its Any in the transaction bytes) and as this
 //     binary re-encodes it (MsgSize);
-//   - transaction gas: the declared gas is at most LimitsFor(msgs).Gas;
+//   - transaction gas: the declared gas is at most LimitsFor(msgs).Gas,
+//     which the legacy exception (Options.LegacyGas) may raise;
 //   - transaction size: the transaction bytes are at most
 //     LimitsFor(msgs).Bytes. It applies whenever the transaction bytes are
 //     present, which in this SDK includes simulation. A simulated
@@ -468,8 +557,11 @@ func (d capsDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, nex
 
 	l := d.gate.LimitsFor(msgs)
 	if feeTx.GetGas() > l.Gas {
-		return rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrInvalidGasLimit, "zero-fee tx declares %d gas, its limit is %d: %s", feeTx.GetGas(), l.Gas,
-			limitReason("base gas", "max gas", d.gate.opts.BaseGas, l.MsgGas, d.gate.opts.MaxGas, len(msgs)))
+		why := limitReason("base gas", "max gas", d.gate.opts.BaseGas, l.MsgGas, d.gate.opts.MaxGas, len(msgs))
+		if l.Legacy {
+			why = fmt.Sprintf("the legacy gas for old node software (%s is smaller)", why)
+		}
+		return rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrInvalidGasLimit, "zero-fee tx declares %d gas, its limit is %d: %s", feeTx.GetGas(), l.Gas, why)
 	}
 	// The size limit applies whenever the transaction bytes are present; in
 	// this SDK every mode, simulation included, carries them. Empty bytes

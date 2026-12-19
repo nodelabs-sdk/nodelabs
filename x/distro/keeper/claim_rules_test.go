@@ -2,7 +2,6 @@ package keeper_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,7 +23,6 @@ import (
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -220,16 +218,16 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		}, types.ErrMintExceedsFinalized},
 		{"minted past the schedule", item16(0, nil), func() func() {
 			saved := rc.Rules.Emission
-			rc.Rules.Emission = limits.Schedule{OriginDay: saved.OriginDay, CycleAmount: math.NewInt(1461), CycleDays: 1461,
+			rc.Rules.Emission = keepertest.Schedule{OriginDay: saved.OriginDay, CycleAmount: math.NewInt(1461), CycleDays: 1461,
 				DecayNumerator: 1, DecayDenominator: 2}
 			return func() { rc.Rules.Emission = saved }
 		}, types.ErrMintExceedsSchedule},
 		{"schedule unreadable", item16(0, nil), func() func() {
-			rc.Rules.BeforeSchedule = func(context.Context, uint32, bool) error { return fmt.Errorf("no schedule") }
+			rc.Rules.BeforeSchedule = func(uint32, bool) error { return fmt.Errorf("no schedule") }
 			return func() { rc.Rules.BeforeSchedule = nil }
 		}, types.ErrLimitUnavailable},
 		{"schedule panics", item16(0, nil), func() func() {
-			rc.Rules.BeforeSchedule = func(context.Context, uint32, bool) error { panic("schedule") }
+			rc.Rules.BeforeSchedule = func(uint32, bool) error { panic("schedule") }
 			return func() { rc.Rules.BeforeSchedule = nil }
 		}, types.ErrLimitUnavailable},
 		{"supply past the schedule", item16(0, nil), func() func() {
@@ -408,7 +406,7 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 
 	// The same items, one a message, on a copy of the state before.
 	f := keepertest.NewFixture(t)
-	f.Rules.Rules = lc.Rules.Rules
+	f.Rules.Types, f.Rules.Uncovered, f.Rules.Emission = lc.Rules.Types, lc.Rules.Uncovered, lc.Rules.Emission
 	f.SetTypes(lc.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
 	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
@@ -666,7 +664,8 @@ func TestNewKeeperNeedsMinter(t *testing.T) {
 	}()
 	registry := codectypes.NewInterfaceRegistry()
 	keeper.NewKeeper(codec.NewProtoCodec(registry), runtime.NewKVStoreService(storetypes.NewKVStoreKey("minter")), log.NewNopLogger(), "",
-		keepertest.TestConfig(), nil, nil, types.OneTreeFormat(1), nil, nil, nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts})
+		nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts},
+		keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, types.OneTreeFormat(1))
 }
 
 // ClaimStatus: 1 to 100 indexes, each below R once the date is finalized;

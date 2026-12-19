@@ -1,7 +1,6 @@
 package keeper_test
 
 import (
-	"context"
 	"errors"
 	"math/big"
 	"strings"
@@ -67,7 +66,7 @@ func TestClaimSkipsClaimedItems(t *testing.T) {
 
 	// An all-skipped message is not checked against the schedule: it mints
 	// nothing, so even an unreadable schedule does not fail it.
-	rc.Rules.BeforeSchedule = func(context.Context, uint32, bool) error { return errors.New("no schedule") }
+	rc.Rules.BeforeSchedule = func(uint32, bool) error { return errors.New("no schedule") }
 	_, err = rc.claim(t, "2026-11-25T03:00:00Z", skipPaid(claimOf(sample.AccAddress(), rc.tr15.item(11))))
 	require.NoError(t, err)
 	_, err = rc.claim(t, "2026-11-25T03:00:00Z", claimOf(sample.AccAddress(), rc.tr15.item(9)))
@@ -91,15 +90,34 @@ func TestTotalsQuery(t *testing.T) {
 	require.Positive(t, res.MintedTotal.Int64(), "leaf 11 was paid")
 	require.Equal(t, "2026-11-14", res.StartDay)
 	require.Equal(t, types.DateFromDay(uint32(types.DayOf(rc.Ctx.BlockTime())-1)), res.ThroughDay)
-	require.NotNil(t, res.ScheduledEmission)
-	require.True(t, res.ScheduledEmission.IsPositive())
+	// The schedule's total through yesterday, and its part from the
+	// earliest type's first date.
+	through, err := rc.Rules.AllocationThroughDay(day(t, res.ThroughDay))
+	require.NoError(t, err)
+	beforeStart, err := rc.Rules.AllocationThroughDay(day(t, res.StartDay) - 1)
+	require.NoError(t, err)
+	require.Equal(t, through, res.AllocationThroughDay)
+	require.Equal(t, through.Sub(beforeStart), res.AllocationFromStartDay)
+	require.True(t, res.AllocationFromStartDay.IsPositive())
+	require.True(t, res.AllocationThroughDay.GT(res.AllocationFromStartDay))
 	require.False(t, res.SupplyCheck)
 	require.Nil(t, res.Supply)
 	require.Nil(t, res.SupplyLimit)
-	require.Empty(t, res.ScheduleError)
+
+	// The schedule unreadable, by an error or a panic: the query fails with
+	// ErrLimitUnavailable.
+	for name, before := range map[string]func(uint32, bool) error{
+		"error": func(uint32, bool) error { return errors.New("no schedule") },
+		"panic": func(uint32, bool) error { panic("no schedule") },
+	} {
+		rc.Rules.BeforeSchedule = before
+		_, err = q.Totals(rc.Ctx, &types.QueryTotalsRequest{})
+		require.ErrorIs(t, err, types.ErrLimitUnavailable, name)
+		rc.Rules.BeforeSchedule = nil
+	}
 
 	// With supply.check on, the supply and its limit; with the schedule
-	// unreadable, the error and no amounts.
+	// unreadable, the query fails.
 	rc.setConfig(func(c *types.Config) {
 		c.Supply = types.SupplyConfig{Check: true, Base: math.NewInt(5), MaxSupply: math.ZeroInt()}
 	})
@@ -109,15 +127,11 @@ func TestTotalsQuery(t *testing.T) {
 	require.True(t, res.SupplyCheck)
 	require.NotNil(t, res.Supply)
 	require.NotNil(t, res.SupplyLimit)
-	through, err := rc.Rules.ScheduledEmissionThrough(rc.Ctx, day(t, res.ThroughDay))
-	require.NoError(t, err)
 	require.Equal(t, through.AddRaw(5), *res.SupplyLimit)
-	rc.Rules.BeforeSchedule = func(context.Context, uint32, bool) error { return errors.New("no schedule") }
-	res, err = q.Totals(rc.Ctx, &types.QueryTotalsRequest{})
-	require.NoError(t, err)
-	require.Contains(t, res.ScheduleError, "no schedule")
-	require.Nil(t, res.ScheduledEmission)
-	require.Nil(t, res.SupplyLimit)
+	rc.Rules.BeforeSchedule = func(uint32, bool) error { return errors.New("no schedule") }
+	_, err = q.Totals(rc.Ctx, &types.QueryTotalsRequest{})
+	require.ErrorIs(t, err, types.ErrLimitUnavailable)
+	require.ErrorContains(t, err, "no schedule")
 	rc.Rules.BeforeSchedule = nil
 
 	// supply.base plus the schedule's total past 2^256 - 1 leaves the
@@ -129,40 +143,38 @@ func TestTotalsQuery(t *testing.T) {
 	q = queryServer(rc.Fixture)
 	res, err = q.Totals(rc.Ctx, &types.QueryTotalsRequest{})
 	require.NoError(t, err)
-	require.NotNil(t, res.ScheduledEmission)
+	require.True(t, res.AllocationThroughDay.IsPositive())
 	require.NotNil(t, res.Supply)
 	require.Nil(t, res.SupplyLimit)
-	require.Empty(t, res.ScheduleError)
 }
 
-// A keeper with no algorithms may be built with no limit rules. The Totals
-// query, with supply.check on, still reads the schedule through yesterday:
-// that is a limit failure in schedule_error naming the missing rules, with
-// no amounts, not a panic. With supply.check off the schedule is not read.
-func TestTotalsWithNoLimitRules(t *testing.T) {
-	f := keepertest.NewFixtureWithRules(t, nil)
+// With no type in code the Totals query has no start date and its part
+// from it is zero; the schedule through yesterday is still read, and with
+// supply.check on, is the supply limit with supply.base.
+func TestTotalsWithNoTypes(t *testing.T) {
+	f := keepertest.NewFixture(t)
 	f.Ctx = f.Ctx.WithBlockTime(at(t, "2026-11-14T10:00:00Z"))
 	q := queryServer(f)
 	res, err := q.Totals(f.Ctx, &types.QueryTotalsRequest{})
 	require.NoError(t, err)
-	require.Empty(t, res.ScheduleError, "with supply.check off nothing asks the rules")
-	require.Empty(t, res.StartDay, "no algorithms, no start date")
+	require.Empty(t, res.StartDay, "no type, no start date")
+	require.Equal(t, "2026-11-13", res.ThroughDay)
+	require.True(t, res.AllocationFromStartDay.IsZero())
+	through, err := f.Rules.AllocationThroughDay(day(t, "2026-11-13"))
+	require.NoError(t, err)
+	require.Equal(t, through, res.AllocationThroughDay)
 
 	c := keepertest.TestConfig()
 	c.Supply = types.SupplyConfig{Check: true, Base: math.NewInt(5), MaxSupply: math.ZeroInt()}
 	f.SetConfig(c)
 	q = queryServer(f)
-	require.NotPanics(t, func() { res, err = q.Totals(f.Ctx, &types.QueryTotalsRequest{}) })
+	res, err = q.Totals(f.Ctx, &types.QueryTotalsRequest{})
 	require.NoError(t, err)
-	require.Equal(t, "2026-11-13", res.ThroughDay)
-	require.Contains(t, res.ScheduleError, types.ErrLimitUnavailable.Error())
-	require.Contains(t, res.ScheduleError, "the app supplied no limit rules")
-	require.Nil(t, res.ScheduledEmission)
-	require.Nil(t, res.SupplyLimit)
+	require.Equal(t, through.AddRaw(5), *res.SupplyLimit)
 }
 
 // At finalization a date's types are checked together against the date's
-// scheduled emission (D-165): the allocations of every type with a
+// AllocationForDay (D-165): the allocations of every type with a
 // distribution that day, and the reward totals of the approved, finalized
 // and closed ones. A failure, or a schedule that cannot be read, leaves the
 // date APPROVED with one EventFinalizationBlocked; once it clears, the date
@@ -175,14 +187,14 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 	maxUint256 := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
 	half := math.NewIntFromBigInt(new(big.Int).Lsh(big.NewInt(1), 255))
 	scheduled := func(lc *liveChain, date string) math.Int {
-		s, err := lc.Rules.ScheduledEmission(lc.Ctx, day(t, date))
+		s, err := lc.Rules.AllocationForDay(day(t, date))
 		require.NoError(t, err)
 		return s
 	}
 	for name, c := range map[string]struct {
 		block  func(lc *liveChain) func()
 		reason string
-		read   bool        // the scheduled emission was read
+		read   bool        // the day's allocation was read
 		attrs  [][2]string // further attributes the event carries
 	}{
 		"allocations together past 2^256 - 1": {func(lc *liveChain) func() {
@@ -216,15 +228,15 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			return func() { setDistribution(t, lc.Fixture, saved) }
 		}, types.BlockedScheduledEmissionExceeded, true, nil},
 		"schedule unreadable": {func(lc *liveChain) func() {
-			lc.Rules.BeforeSchedule = func(context.Context, uint32, bool) error { return errors.New("no schedule") }
+			lc.Rules.BeforeSchedule = func(uint32, bool) error { return errors.New("no schedule") }
 			return func() { lc.Rules.BeforeSchedule = nil }
 		}, types.BlockedScheduleUnavailable, false, nil},
 		"schedule panics": {func(lc *liveChain) func() {
-			lc.Rules.BeforeSchedule = func(context.Context, uint32, bool) error { panic("schedule") }
+			lc.Rules.BeforeSchedule = func(uint32, bool) error { panic("schedule") }
 			return func() { lc.Rules.BeforeSchedule = nil }
 		}, types.BlockedScheduleUnavailable, false, nil},
 		"another type's limits unreadable": {func(lc *liveChain) func() {
-			lc.Rules.Before = func(_ context.Context, id string, _ uint32, _ uint32) error {
+			lc.Rules.Before = func(id string, _ uint32) error {
 				if id == "staking" {
 					return errors.New("no staking limits")
 				}
@@ -242,7 +254,7 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			require.Len(t, blocked, 1, "reported once")
 			require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
 			require.Contains(t, strings.Split(attr(t, blocked[0], types.AttributeKeyReason), ","), c.reason)
-			_, hasScheduled := blocked[0].GetAttribute(types.AttributeKeyScheduledEmission)
+			_, hasScheduled := blocked[0].GetAttribute(types.AttributeKeyAllocationForDay)
 			require.Equal(t, c.read, hasScheduled)
 			_, hasApproved := blocked[0].GetAttribute(types.AttributeKeyApprovedTotal)
 			require.True(t, hasApproved)
@@ -277,7 +289,7 @@ type allocationRules struct {
 	allocation math.Int
 }
 
-func (r *allocationRules) Allocation(context.Context, string, uint32, uint32) (math.Int, error) {
+func (r *allocationRules) DistributionTypeAllocationForDay(string, uint32) (math.Int, error) {
 	return r.allocation, nil
 }
 

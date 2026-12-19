@@ -53,15 +53,15 @@ import (
 //
 // An error here stops the chain. Every stored input it reads was validated
 // when it entered state, by a message handler or by genesis validation. The
-// network's limit rules are an input that is not stored: they are code, a
-// software upgrade can change them, and they are read for a date only when
-// a tally would approve it and when it is due to finalize (readLimits). A
-// failure there never stops the chain (D-150): the tally approves nothing
-// and tries again after approval.tally_interval, and finalization waits and
-// checks again in later blocks. Only genesis import refuses rules that fail
-// on a type's first date not yet finalized for a reason other than an
-// unsupported algorithm; at a restart the start-up checks log such a failure
-// and go on (checkLimitRules).
+// network's limit rules and summary check are inputs that are not stored:
+// they are code, a software upgrade can change them, and they are asked about
+// a date only when a tally would approve it and when it is due to finalize
+// (readAllocation, checkSummary). A failure there never stops the chain
+// (D-150): the tally approves nothing and tries again after
+// approval.tally_interval, and finalization waits and checks again in later
+// blocks. Only setting up the module's state (InitGenesis) refuses limit
+// rules that fail on a type's first date not yet finalized; at a restart the
+// start-up checks log such a failure and go on (checkLimitRules).
 func (k Keeper) BeginBlock(ctx context.Context) error {
 	if !k.startup.checked {
 		if err := k.runStartupChecks(ctx, false); err != nil {
@@ -106,19 +106,6 @@ func (k Keeper) createDistribution(ctx context.Context, typeID string, day uint3
 	}
 	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionCreated, append(distributionAttrs(d),
 		sdk.NewAttribute(types.AttributeKeyStatus, d.Status.String()))...))
-	return nil
-}
-
-// checkRulesGiven requires the app to have given the keeper limit rules.
-// NewKeeper refuses none when the code defines algorithms. With none
-// defined, nothing asks for limits, but the Totals query with supply.check
-// on still reads the schedule through yesterday (readSchedule); this makes
-// that a limit failure naming the missing rules rather than a recovered
-// panic.
-func (k Keeper) checkRulesGiven() error {
-	if k.limitRules == nil {
-		return types.ErrInvalidLimitRule.Wrap("the app supplied no limit rules")
-	}
 	return nil
 }
 
@@ -397,26 +384,29 @@ var errHeldBack = errors.New("held back")
 //     one finalized just before it in this walk, or else the type's last
 //     finalized date, read from the store; the type's first date in code
 //     has none;
-//  5. the checks at finalization (finalizationFaults): its round record is
+//  5. the checks at finalization (finalizationChecks): its round record is
 //     usable, its subtree roots join to the round's approved root, its
 //     summary names the algorithm the network's code defines and gives for
 //     the date (D-194; else algorithm_mismatch, a defensive check, since a
-//     node does not start with such a date), and its
-//     total and each reward-type group are within the limits read from the
-//     network's code now (readLimits, D-148). A date that fails one, or
-//     whose limits cannot be read (D-150), is not finalized and holds back
-//     the dates after it; it stays APPROVED and is checked again in every
-//     later block in which it is otherwise due, so rules that work again, or
-//     a raised limit, let it finalize with no reset. A lowered limit keeps
-//     it blocked until a challenge is upheld and the date reset. The first
-//     block that finds it emits EventFinalizationBlocked and sets
+//     node does not start with such a date), its total is within its
+//     distribution type's allocation read from the network's code now
+//     (readAllocation, D-148, D-197; else allocation_exceeded), and then the
+//     network's summary check gives no reason (checkSummary, D-198; else
+//     summary_check, with the reasons). A date that fails one, or whose limit
+//     rules or summary check fail (D-150; limit_unavailable), is not
+//     finalized and holds back the dates after it; it stays APPROVED and is
+//     checked again in every later block in which it is otherwise due, so
+//     rules that work again, a raised limit, or a check that passes again,
+//     let it finalize with no reset. A lowered limit, or a stricter check,
+//     keeps it blocked until a challenge is upheld and the date reset. The
+//     first block that finds it emits EventFinalizationBlocked and sets
 //     finalization_blocked, so later blocks stay silent (P-13);
 //  6. the date's checks across every type (scheduleFaults, D-165): the
 //     allocations of every type with a distribution on the day, and the
 //     reward_total of every APPROVED, FINALIZED or CLOSED distribution on
-//     the day, this one included, are each within the day's scheduled
-//     emission. A failure, or a schedule or another type's limits that
-//     cannot be read, blocks it as check 5 does;
+//     the day, this one included, are each within the day's allocation
+//     (AllocationForDay). A failure, or a day's allocation or another
+//     type's allocation that cannot be read, blocks it as check 5 does;
 //  7. the module's finalized total with its reward_total added fits in 256
 //     bits (finalizedTotalAfter); one that would not blocks it as check 5
 //     does, with finalized_total_overflow.
@@ -426,7 +416,8 @@ var errHeldBack = errors.New("held back")
 // the date before it. A date already flagged finalization_blocked that
 // still fails check 5 stops there: checks 6 and 7 could only add reasons,
 // and nothing is written or emitted for a flagged date, so it costs its
-// round record and its own limits each block. A flagged date that passes
+// round record, its own allocation and, if that passes, the summary check,
+// each block. A flagged date that passes
 // check 5 goes on to checks 6 and 7 as any other.
 //
 // Finalizing sets FINALIZED with finalized_height and finalized_time, clears
@@ -469,19 +460,18 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 	if err != nil {
 		return false, err
 	}
-	lim, limErr := k.readLimits(ctx, d.DistributionType, d.Day)
-	limFault, isLimitErr := types.AsLimitError(limErr)
-	if limErr != nil && !isLimitErr {
-		return false, limErr
-	}
 	algorithmOK := k.defs.CheckAlgorithmFor(d.Summary.Algorithm, d.Day) == nil
-	reasons := finalizationFaults(*d, round, roundFault, algorithmOK, lim, limFault)
+	own, err := k.finalizationChecks(ctx, *d, round, roundFault, algorithmOK)
+	if err != nil {
+		return false, err
+	}
+	reasons := own.reasons
 	if d.FinalizationBlocked && len(reasons) > 0 {
 		// Already flagged and still failing: nothing is written or emitted
 		// for it, so checks 6 and 7 would change nothing.
 		return false, nil
 	}
-	sched, err := k.scheduleFaults(ctx, *d, lim, limFault)
+	sched, err := k.scheduleFaults(ctx, *d, own.allocation, own.allocationFault)
 	if err != nil {
 		return false, err
 	}
@@ -507,13 +497,7 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 			sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(round.ApprovedRoot)),
 			sdk.NewAttribute(types.AttributeKeySummaryRoot, hex.EncodeToString(d.SummaryRoot)),
 			sdk.NewAttribute(types.AttributeKeyRewardsRoot, hex.EncodeToString(d.RewardsRoot)))
-		if limFault != nil {
-			attrs = append(attrs,
-				sdk.NewAttribute(types.AttributeKeyLimitReason, limFault.Reason),
-				sdk.NewAttribute(types.AttributeKeyLimitDetail, limFault.Detail))
-		} else {
-			attrs = append(attrs, limitAttrs(lim)...)
-		}
+		attrs = append(attrs, own.attrs()...)
 		attrs = append(attrs, sched.attrs()...)
 		if finalized == nil {
 			attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyFinalizedTotal, k.finalizedTotalString(ctx)))
@@ -521,7 +505,7 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeFinalizationBlocked, attrs...))
 		return false, nil
 	}
-	return true, k.finalize(ctx, d, lim, sdkmath.NewIntFromBigInt(finalized))
+	return true, k.finalize(ctx, d, own.allocation, sdkmath.NewIntFromBigInt(finalized))
 }
 
 // finalizedTotalAfter is the module's finalized total with d's reward_total
@@ -547,17 +531,56 @@ func (k Keeper) finalizedTotalAfter(ctx context.Context, d types.Distribution) (
 	return sum, nil
 }
 
-// finalizationFaults returns the checks at finalization an APPROVED date
-// fails, in the order the event lists them: its round record cannot be used
-// (roundFault, from roundRecord), its subtree roots do not join to the
-// round's approved root, its summary names an algorithm other than the one
-// the network's code defines and gives for the date (algorithmOK false,
-// D-194), its total or a reward-type group's is over the limits read now
-// (lim), or those limits cannot be read (limFault, D-150).
+// finalizationCheck is what finalizationChecks found for a date: the
+// reasons it blocks finalization, in the order the event lists them, and
+// the values the event reports.
+type finalizationCheck struct {
+	reasons []string
+	// allocation is the distribution type's allocation for the date, set
+	// when it was read (allocationFault nil).
+	allocation      sdkmath.Int
+	allocationFault *types.LimitError
+	// summaryReasons are the reasons the network's summary check gave;
+	// fault is the failure of the limit rules or of the summary check, if
+	// either failed.
+	summaryReasons []string
+	fault          *types.LimitError
+}
+
+// attrs are the check's values for EventFinalizationBlocked: the
+// distribution type's allocation when it was read, the summary check's
+// reasons when it gave any, and which of the network's limit rules and
+// summary check failed, and why, when one did.
+func (c finalizationCheck) attrs() []sdk.Attribute {
+	var attrs []sdk.Attribute
+	if c.allocationFault == nil {
+		attrs = append(attrs, allocationAttr(c.allocation))
+	}
+	if len(c.summaryReasons) > 0 {
+		attrs = append(attrs, sdk.NewAttribute(types.AttributeKeySummaryCheckReasons, strings.Join(c.summaryReasons, ",")))
+	}
+	if c.fault != nil {
+		attrs = append(attrs,
+			sdk.NewAttribute(types.AttributeKeyLimitSource, c.fault.Source),
+			sdk.NewAttribute(types.AttributeKeyLimitReason, c.fault.Reason),
+			sdk.NewAttribute(types.AttributeKeyLimitDetail, c.fault.Detail))
+	}
+	return attrs
+}
+
+// finalizationChecks makes the checks at finalization of an APPROVED date,
+// in the order the event lists them: its round record can be used
+// (roundFault, from roundRecord), its subtree roots join to the round's
+// approved root, its summary names the algorithm the network's code defines
+// and gives for the date (algorithmOK, D-194), its total is within its
+// distribution type's allocation read now (readAllocation, D-197), and the
+// network's summary check, asked only when the total is within the
+// allocation, gives no reason (checkSummary, D-198). Limit rules or a
+// summary check that fail give limit_unavailable (D-150).
 // Approval and voting never write the first two; the checks are there so a
-// faulty record is never paid. The limits are code a software upgrade can
-// change, so the last two can hold a date that was within its limits when
-// it was approved.
+// faulty record is never paid. The limit rules and the summary check are
+// code a software upgrade can change, so the last three can hold a date
+// that passed them when it was approved. err is a failed store read only.
 //
 // A date blocked by a round record or a root mismatch is a fault to repair,
 // not a state genesis accepts. A chain holding one exports, and that export
@@ -565,54 +588,78 @@ func (k Keeper) finalizedTotalAfter(ctx context.Context, d types.Distribution) (
 // date's round, ErrApprovedRootMismatch), because it accepts only states
 // that satisfy the invariants, and the invariant that validates an export
 // reports it. This is kept on purpose. A date blocked only by its limits
-// imports: nothing about the limits is stored, so genesis has nothing to
-// compare. A blocked date is cleared by repairing its record or the rules
-// in a software upgrade, or by a challenge that is upheld and a reset: the
-// uphold makes it STALE and clears finalization_blocked (only an APPROVED
-// date may carry it, and genesis refuses any other that does), and the
-// reset clears its approval, after which its state imports again.
-// EventFinalizationBlocked is emitted once, in the first block in which the
-// date is due and fails, with that block's reasons; finalization_blocked
-// then keeps it silent, and it is not emitted again if the reasons change.
-func finalizationFaults(d types.Distribution, round types.DistributionRound, roundFault string, algorithmOK bool,
-	lim types.Limits, limFault *types.LimitError,
-) []string {
-	var reasons []string
+// or its summary check imports: nothing about them is stored, so genesis has
+// nothing to compare. A blocked date is cleared by repairing its record,
+// the rules or the check in a software upgrade, or by a challenge that is
+// upheld and a reset: the uphold makes it STALE and clears
+// finalization_blocked (only an APPROVED date may carry it, and genesis
+// refuses any other that does), and the reset clears its approval, after
+// which its state imports again. EventFinalizationBlocked is emitted once,
+// in the first block in which the date is due and fails, with that block's
+// reasons; finalization_blocked then keeps it silent, and it is not emitted
+// again if the reasons change.
+func (k Keeper) finalizationChecks(ctx context.Context, d types.Distribution, round types.DistributionRound, roundFault string,
+	algorithmOK bool,
+) (finalizationCheck, error) {
+	var c finalizationCheck
 	if roundFault != "" {
-		reasons = append(reasons, types.BlockedRoundRecord)
+		c.reasons = append(c.reasons, types.BlockedRoundRecord)
 	} else if !types.JoinsTo(d.SummaryRoot, d.RewardsRoot, round.ApprovedRoot) {
-		reasons = append(reasons, types.BlockedApprovedRootMismatch)
+		c.reasons = append(c.reasons, types.BlockedApprovedRootMismatch)
 	}
 	if !algorithmOK {
-		reasons = append(reasons, types.BlockedAlgorithmMismatch)
+		c.reasons = append(c.reasons, types.BlockedAlgorithmMismatch)
 	}
-	switch {
-	case limFault != nil:
-		reasons = append(reasons, types.BlockedLimitUnavailable)
-	case types.CheckWithinLimits(d.Summary.RewardTotal, d.Summary.RewardTypeTotals, lim) != nil:
-		reasons = append(reasons, types.BlockedAllocationExceeded)
+	allocation, err := k.readAllocation(ctx, d.DistributionType, d.Day)
+	if err != nil {
+		le, ok := types.AsLimitError(err)
+		if !ok {
+			return c, err
+		}
+		c.allocationFault, c.fault = le, le
+		c.reasons = append(c.reasons, types.BlockedLimitUnavailable)
+		return c, nil
 	}
-	return reasons
+	c.allocation = allocation
+	if types.CheckAllocation(d.Summary.RewardTotal, allocation) != nil {
+		c.reasons = append(c.reasons, types.BlockedAllocationExceeded)
+		return c, nil
+	}
+	reasons, err := k.checkSummary(ctx, d.DistributionType, d.Day, d.Summary)
+	if err != nil {
+		le, ok := types.AsLimitError(err)
+		if !ok {
+			return c, err
+		}
+		c.fault = le
+		c.reasons = append(c.reasons, types.BlockedLimitUnavailable)
+		return c, nil
+	}
+	if len(reasons) > 0 {
+		c.summaryReasons = reasons
+		c.reasons = append(c.reasons, types.BlockedSummaryCheck)
+	}
+	return c, nil
 }
 
 // scheduleCheck is what scheduleFaults found for a date: the reasons it
 // blocks finalization, and the values the event reports.
 type scheduleCheck struct {
 	reasons     []string
-	scheduled   *big.Int // the day's scheduled emission, when read
+	forDay      *big.Int // the day's allocation, every type together, when read
 	allocations *big.Int // the allocations' sum, when every one was read
 	approved    *big.Int // the approved, finalized and closed reward_totals' sum
 	fault       *types.LimitError
 }
 
 // attrs are the check's values for EventFinalizationBlocked, whatever
-// blocked the date: the scheduled emission and the allocations' sum when
-// they were worked out, the approved totals' sum, and why the schedule or
-// another type's limits could not be read.
+// blocked the date: the day's allocation and the types' allocations' sum
+// when they were worked out, the approved totals' sum, and why the day's
+// allocation or another type's could not be read.
 func (c scheduleCheck) attrs() []sdk.Attribute {
 	var attrs []sdk.Attribute
-	if c.scheduled != nil {
-		attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyScheduledEmission, c.scheduled.String()))
+	if c.forDay != nil {
+		attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyAllocationForDay, c.forDay.String()))
 	}
 	if c.allocations != nil {
 		attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyAllocationsTotal, c.allocations.String()))
@@ -627,25 +674,27 @@ func (c scheduleCheck) attrs() []sdk.Attribute {
 }
 
 // scheduleFaults makes the date's checks across every type at finalization
-// (D-165): with S the day's scheduled emission (ScheduledEmission), the sum
-// of the allocations of every defined type with a distribution on the day,
-// and the sum of the reward_total of every APPROVED, FINALIZED or CLOSED
-// distribution on the day, this one included, must each be at most S
-// (BlockedScheduledEmissionExceeded). A schedule, or another type's limits,
-// that cannot be read is BlockedScheduleUnavailable. This date's own limits
-// are lim, already read; when they could not be read (limFault) the date is
-// blocked by check 5 and the allocations' sum is not worked out.
+// (D-165): with S the day's allocation, every type together
+// (AllocationForDay), the sum of the distribution type allocations of every
+// defined type with a distribution on the day, and the sum of the
+// reward_total of every APPROVED, FINALIZED or CLOSED distribution on the
+// day, this one included, must each be at most S
+// (BlockedScheduledEmissionExceeded). S, or another type's allocation, that
+// cannot be read is BlockedScheduleUnavailable. This date's own allocation
+// is allocation, already read; when it could not be read (allocationFault)
+// the date is blocked by check 5 and the allocations' sum is not worked out.
 //
-// It reads one distribution record per defined type, and the limits of each
-// other type with a distribution on the day, at each finalization check.
+// It reads one distribution record per defined type, and the allocation of
+// each other type with a distribution on the day, at each finalization
+// check.
 // Amounts are exact integers. The sums are worked out and compared in
 // big.Int, never math.Int: each term fits in 256 bits but a sum of several
 // need not, and math.Int's Add would panic in the block step. A sum that
-// would not fit is simply over the scheduled emission, which does fit.
-func (k Keeper) scheduleFaults(ctx context.Context, d types.Distribution, lim types.Limits, limFault *types.LimitError) (scheduleCheck, error) {
+// would not fit is simply over the day's allocation, which does fit.
+func (k Keeper) scheduleFaults(ctx context.Context, d types.Distribution, allocation sdkmath.Int, allocationFault *types.LimitError) (scheduleCheck, error) {
 	c := scheduleCheck{approved: new(big.Int)}
 	allocations := new(big.Int)
-	allocationsKnown := limFault == nil
+	allocationsKnown := allocationFault == nil
 	for _, t := range k.defs.List() {
 		other := d
 		if t.Id != d.DistributionType {
@@ -665,10 +714,10 @@ func (k Keeper) scheduleFaults(ctx context.Context, d types.Distribution, lim ty
 			continue
 		}
 		if t.Id == d.DistributionType {
-			addAmount(allocations, lim.Allocation)
+			addAmount(allocations, allocation)
 			continue
 		}
-		ol, err := k.readLimits(ctx, t.Id, d.Day)
+		ol, err := k.readAllocation(ctx, t.Id, d.Day)
 		if err != nil {
 			lf, ok := types.AsLimitError(err)
 			if !ok {
@@ -680,12 +729,12 @@ func (k Keeper) scheduleFaults(ctx context.Context, d types.Distribution, lim ty
 			}
 			continue
 		}
-		addAmount(allocations, ol.Allocation)
+		addAmount(allocations, ol)
 	}
 	if allocationsKnown {
 		c.allocations = allocations
 	}
-	s, err := k.readSchedule(ctx, d.Day, false)
+	s, err := k.readAllocationForDay(ctx, d.Day)
 	if err != nil {
 		lf, ok := types.AsLimitError(err)
 		if !ok {
@@ -695,11 +744,11 @@ func (k Keeper) scheduleFaults(ctx context.Context, d types.Distribution, lim ty
 		c.reasons = append(c.reasons, types.BlockedScheduleUnavailable)
 		return c, nil
 	}
-	c.scheduled = s.BigInt()
+	c.forDay = s.BigInt()
 	if c.fault != nil {
 		c.reasons = append(c.reasons, types.BlockedScheduleUnavailable)
 	}
-	if (c.allocations != nil && c.allocations.Cmp(c.scheduled) > 0) || c.approved.Cmp(c.scheduled) > 0 {
+	if (c.allocations != nil && c.allocations.Cmp(c.forDay) > 0) || c.approved.Cmp(c.forDay) > 0 {
 		c.reasons = append(c.reasons, types.BlockedScheduledEmissionExceeded)
 	}
 	return c, nil
@@ -725,13 +774,13 @@ func addAmount(sum *big.Int, a sdkmath.Int) {
 	}
 }
 
-// finalize finalizes a due date (finalizeIfDue) with the limits it was
-// checked against: FINALIZED, finalized in this block, finalization_blocked
-// cleared, the module's finalized total set to finalized, the total with
-// its reward_total added (finalizedTotalAfter, D-166),
-// EventDistributionFinalized with the limits; and with no reward leaves,
-// CLOSED in this block too, with EventDistributionClosed.
-func (k Keeper) finalize(ctx context.Context, d *types.Distribution, lim types.Limits, finalized sdkmath.Int) error {
+// finalize finalizes a due date (finalizeIfDue) with the distribution type's
+// allocation it was checked against: FINALIZED, finalized in this block,
+// finalization_blocked cleared, the module's finalized total set to
+// finalized, the total with its reward_total added (finalizedTotalAfter,
+// D-166), EventDistributionFinalized with the allocation; and with no
+// reward leaves, CLOSED in this block too, with EventDistributionClosed.
+func (k Keeper) finalize(ctx context.Context, d *types.Distribution, allocation sdkmath.Int, finalized sdkmath.Int) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	totals, err := k.GetModuleTotals(ctx)
 	if err != nil {
@@ -756,7 +805,7 @@ func (k Keeper) finalize(ctx context.Context, d *types.Distribution, lim types.L
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionFinalized, append(append(distributionAttrs(*d),
 		sdk.NewAttribute(types.AttributeKeyRewardCount, strconv.FormatUint(d.Summary.RewardCount, 10)),
 		sdk.NewAttribute(types.AttributeKeyRewardTotal, d.Summary.RewardTotal.String())),
-		limitAttrs(lim)...)...))
+		allocationAttr(allocation))...))
 	if closed {
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionClosed, append(distributionAttrs(*d),
 			sdk.NewAttribute(types.AttributeKeyRewardCount, "0"))...))

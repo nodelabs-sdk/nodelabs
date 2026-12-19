@@ -13,7 +13,6 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/limits"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
@@ -261,10 +260,10 @@ func TestFinalizationBlockedReportedOnce(t *testing.T) {
 		},
 		"limit lowered under the total, then raised": {
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
-				f.Rules.Types["network"] = []limits.Rule{fixedRule(math.ZeroInt())}
+				f.Rules.Types["network"] = []keepertest.Rule{fixedRule(math.ZeroInt())}
 			},
 			repair: func(t *testing.T, f *keepertest.Fixture) {
-				f.Rules.Types["network"] = []limits.Rule{fixedRule(units(1))}
+				f.Rules.Types["network"] = []keepertest.Rule{fixedRule(units(1))}
 			},
 			reason: types.BlockedAllocationExceeded,
 		},

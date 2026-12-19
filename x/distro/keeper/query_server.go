@@ -2,7 +2,6 @@ package keeper
 
 import (
 	"context"
-	"errors"
 	"math/big"
 
 	"cosmossdk.io/collections"
@@ -116,24 +115,27 @@ func (q Querier) Can(ctx context.Context, req *types.QueryCanRequest) (*types.Qu
 	return &types.QueryCanResponse{Can: ok}, nil
 }
 
-// Totals returns the module's minted and finalized totals and the limits a
+// Totals returns the module's running totals and the figures a paying
 // claim checks them against at this block (D-164, D-166): the schedule's
-// emission from the earliest type's start date through yesterday and, when
+// total through yesterday (AllocationThroughDay) and its part from the
+// earliest type's start date, which minted_total may not pass; when
 // supply.check is on, the reward coin's supply and supply.base plus the
 // schedule's total through yesterday; and supply.max_supply when it is set
-// (D-189). A schedule the rules cannot answer is reported in
-// schedule_error, with its amounts unset, not as an error.
-// supply_limit is worked out in big.Int and left unset when it does not fit
-// in 256 bits, so no configuration or answer can make the query panic.
+// (D-189). A schedule the rules cannot give fails the query with
+// ErrLimitUnavailable (D-150), as it fails a paying claim. supply_limit is
+// worked out in big.Int and left unset when it does not fit in 256 bits, so
+// no configuration or answer can make the query panic.
 func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*types.QueryTotalsResponse, error) {
 	t, err := q.GetModuleTotals(ctx)
 	if err != nil {
 		return nil, err
 	}
 	resp := &types.QueryTotalsResponse{
-		MintedTotal:    t.MintedTotal,
-		FinalizedTotal: t.FinalizedTotal,
-		SupplyCheck:    q.config.Supply.Check,
+		MintedTotal:            t.MintedTotal,
+		FinalizedTotal:         t.FinalizedTotal,
+		SupplyCheck:            q.config.Supply.Check,
+		AllocationThroughDay:   sdkmath.ZeroInt(),
+		AllocationFromStartDay: sdkmath.ZeroInt(),
 	}
 	if resp.MintedTotal.IsNil() {
 		resp.MintedTotal = sdkmath.ZeroInt()
@@ -145,7 +147,7 @@ func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*type
 		resp.MaxSupply = &m
 	}
 	// The schedule's total through yesterday, asked of the rules once for
-	// both amounts that use it.
+	// every amount that uses it.
 	y, throughY := scheduleWindow(ctx)
 	if y >= 0 {
 		resp.ThroughDay = types.DateFromDay(uint32(y))
@@ -153,21 +155,18 @@ func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*type
 	if start, ok := q.defs.EarliestStartDay(); ok {
 		resp.StartDay = types.DateFromDay(start)
 	}
-	unreadable := func(err error) bool {
-		if errors.Is(err, types.ErrLimitUnavailable) {
-			resp.ScheduleError = err.Error()
-			return true
+	if throughY != nil {
+		through, err := q.scheduleThrough(ctx, throughY)
+		if err != nil {
+			return nil, err
 		}
-		return false
+		resp.AllocationThroughDay = through
 	}
-	scheduled, err := q.scheduledFromStart(ctx, y, throughY)
+	fromStart, err := q.scheduledFromStart(ctx, y, throughY)
 	if err != nil {
-		if unreadable(err) {
-			return resp, nil
-		}
 		return nil, err
 	}
-	resp.ScheduledEmission = &scheduled
+	resp.AllocationFromStartDay = fromStart
 	if !resp.SupplyCheck {
 		return resp, nil
 	}
@@ -176,19 +175,7 @@ func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*type
 		supply = sdkmath.ZeroInt()
 	}
 	resp.Supply = &supply
-	through := sdkmath.ZeroInt()
-	if throughY != nil {
-		s, err := q.scheduleThrough(ctx, throughY)
-		if err != nil {
-			if unreadable(err) {
-				resp.ScheduledEmission = nil
-				return resp, nil
-			}
-			return nil, err
-		}
-		through = s
-	}
-	sum := new(big.Int).Set(through.BigInt())
+	sum := new(big.Int).Set(resp.AllocationThroughDay.BigInt())
 	if !q.config.Supply.Base.IsNil() {
 		sum.Add(sum, q.config.Supply.Base.BigInt())
 	}

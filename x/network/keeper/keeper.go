@@ -106,6 +106,36 @@ type Keeper struct {
 	bankKeeper    types.BankKeeper
 
 	authority string
+
+	// legacyGaslessGas and legacyGaslessMsgs are the values the Params query
+	// returns in its deprecated fields max_gasless_gas and max_gasless_msgs,
+	// for nodes on older software. They come from the chain's code
+	// (WithLegacyGaslessParams), are never stored, and nothing else reads
+	// them. Zero means off.
+	legacyGaslessGas  uint64
+	legacyGaslessMsgs uint64
+}
+
+// Option sets an optional part of a Keeper when NewKeeper builds it.
+type Option func(*Keeper)
+
+// WithLegacyGaslessParams makes the Params query return maxGaslessGas and
+// maxGaslessMsgs in its deprecated fields max_gasless_gas (8) and
+// max_gasless_msgs (9). Node software built when those fields were settings
+// reads them before every zero-fee transaction: it declares max_gasless_gas
+// as the transaction's gas and sends no more than max_gasless_msgs messages
+// in one. A chain that still serves such nodes passes the values they were
+// built for, together with the fee-exemption gate's legacy exception
+// (feeexempt/ante Options.LegacyGas), and removes both in a later release.
+//
+// The values are code: they are never stored, governance cannot change
+// them, and nothing but the Params query reads them. Without this option, or
+// with zeros, the query returns zero in both fields.
+func WithLegacyGaslessParams(maxGaslessGas, maxGaslessMsgs uint64) Option {
+	return func(k *Keeper) {
+		k.legacyGaslessGas = maxGaslessGas
+		k.legacyGaslessMsgs = maxGaslessMsgs
+	}
 }
 
 func NewKeeper(
@@ -116,6 +146,7 @@ func NewKeeper(
 	licenseKeeper types.LicenseKeeper,
 	accountKeeper types.AccountKeeper,
 	bankKeeper types.BankKeeper,
+	opts ...Option,
 ) Keeper {
 	logger = logger.With(log.ModuleKey, "x/"+types.ModuleName)
 
@@ -160,6 +191,10 @@ func NewKeeper(
 
 	k.Schema = schema
 
+	for _, opt := range opts {
+		opt(&k)
+	}
+
 	return k
 }
 
@@ -173,8 +208,21 @@ func (k Keeper) GetAuthority() string {
 
 // GetParams returns the module parameters. A missing params item is
 // surfaced as an error: params are always seeded at genesis or upgrade.
+// The deprecated fields max_gasless_gas and max_gasless_msgs are never
+// stored, so they are zero here; only the Params query fills them in.
 func (k Keeper) GetParams(ctx context.Context) (types.Params, error) {
 	return k.Params.Get(ctx)
+}
+
+// setParams is the one write of the module parameters: UpdateParams,
+// TransferOwnership, InitGenesis and the migrations all go through it. It
+// clears the deprecated fields max_gasless_gas and max_gasless_msgs first,
+// so they are never stored whatever the caller sends; the Params query
+// fills them in from the chain's code instead.
+func (k Keeper) setParams(ctx context.Context, params types.Params) error {
+	params.MaxGaslessGas = 0
+	params.MaxGaslessMsgs = 0
+	return k.Params.Set(ctx, params)
 }
 
 // GetNode returns a node by address and whether it was found.

@@ -1,6 +1,6 @@
 # Fee exemption — implementation plan
 
-*Status: revision 12, 2026-12-07. Revision 12 records two additions to the package, as built (section 14). Revision 11, 2026-12-04, records the second audit and its fixes (section 12) and corrects sections 2, 3.2, 3.3, 3.6 and 9 to match. Revision 10, the same day, records the four build stages as built (section 8) and the corrections building made (listed there). Revision 9, 2026-12-03: revision 8 replaced the design; revision 9 records three answers given the same day (FE-11, FE-12, FE-13). Revisions 1 to 7 planned and built a settings module, `x/feeexempt`, with its own store. That module is removed. The limits on a zero-fee transaction are now written in code and checked by a shared package that each chain wires into its ante chain. Section 2 lists what is decided, section 4 what changes in the code already on the branch, and section 10 what is still open.*
+*Status: revision 13, 2026-12-18. Revision 13 records the exception for nodes on older software, as built (section 15), and notes it in sections 2, 3.3, 5, 6 and 7. Revision 12, 2026-12-07, records two additions to the package, as built (section 14). Revision 11, 2026-12-04, records the second audit and its fixes (section 12) and corrects sections 2, 3.2, 3.3, 3.6 and 9 to match. Revision 10, the same day, records the four build stages as built (section 8) and the corrections building made (listed there). Revision 9, 2026-12-03: revision 8 replaced the design; revision 9 records three answers given the same day (FE-11, FE-12, FE-13). Revisions 1 to 7 planned and built a settings module, `x/feeexempt`, with its own store. That module is removed. The limits on a zero-fee transaction are now written in code and checked by a shared package that each chain wires into its ante chain. Section 2 lists what is decided, section 4 what changes in the code already on the branch, and section 10 what is still open.*
 
 The design document is the *Plan* on feature F-43, *Fee-Exemption (Gasless Transactions)*, in the Node Labs SDK product in AppStudio. Its draft was updated on 2026-12-03 to describe this design.
 
@@ -37,6 +37,7 @@ The design document is the *Plan* on feature F-43, *Fee-Exemption (Gasless Trans
 | `x/network` gets no off switch of its own in this work. | Review, 2026-12-03 (FE-12) |
 | A message's size is checked by its bytes as sent as well as by its re-encoding. | Second audit, 2026-12-04 |
 | Simulation keeps deciding zero-fee by the fee. A paid send of a fee-exempt message simulates with a non-zero fee or sets its gas by hand; this is documented, not changed. | Second audit, 2026-12-04 |
+| A chain may keep nodes on older software working. `x/network`'s `Params` query returns `max_gasless_gas` and `max_gasless_msgs` again, from values the chain sets in code, and a zero-fee transaction made only of the messages the chain lists for those nodes may declare up to a gas figure the chain sets. Neither value is stored and governance cannot change them. Both parts are off by default, have no end date in code, and are removed by a later release. This narrows two rows above for such a chain: "Limits are code, and they cannot be queried on chain" and "A zero-fee transaction that declares more gas than its limit is rejected". | Owner, 2026-12-18 (design feedback FB-7); section 15 |
 
 Earlier decisions this revision replaces:
 
@@ -137,6 +138,8 @@ For a zero-fee transaction with messages m₁…mₙ:
 
 An error from any of these says which limit was exceeded and what the limit is, so a client can see the figure it must stay under.
 
+Revision 13: on a chain that turns on the exception for older node software, the gas limit of a transaction made only of the listed messages is the larger of the figure above and `Options.LegacyGas`. No other limit changes (section 15).
+
 As built (revision 11): a message is measured two ways, and the larger must be within its type's `MaxBytes`. One is its bytes as sent: the value of its `Any` in the transaction bytes, read from `ctx.TxBytes()`; this counts bytes the decoder drops or shortens (an unknown non-critical field, a varint written longer than it needs). The other is `ante.MsgSize`, the decoded message as the binary re-encodes it (gogoproto's `Size`). Neither counts the `Any` wrapper. The SDK's decoder re-encodes each message when it unpacks it, so the decoded transaction (including `GetProtoTx()`) does not hold the bytes as sent. A zero-fee transaction whose bytes are missing, cannot be read, or do not hold the same messages in the same order as the decoded transaction is rejected with `ErrTxDecode` (code 2). The transaction size check is on the raw bytes as sent. Quantity and message size are checked message by message in the transaction's order. A quantity rejection uses the SDK's `ErrTooManySignatures` (code 14), as `main`'s `max_gasless_msgs` cap did; message and transaction size use `ErrTxTooLarge` (21); gas uses `ErrInvalidGasLimit` (41).
 
 ### 3.4 `x/network`'s list
@@ -235,7 +238,7 @@ Of about 2,460 hand-written lines in `x/feeexempt` today, about 1,100 go with th
 - `x/network/ante` is deleted.
 - `GaslessMessages()` becomes `FeeExemptMessages()`, returning the four figures for each message.
 - `CheckAndConsumeGaslessQuota` becomes `AdmitFeeExempt`.
-- `Params` loses `max_gasless_gas`, `max_gasless_msgs` and `max_gasless_tx_bytes`, fields 8, 9 and 10. The field numbers and names are reserved.
+- `Params` loses `max_gasless_gas`, `max_gasless_msgs` and `max_gasless_tx_bytes`, fields 8, 9 and 10. The field numbers and names are reserved. (Revision 13: fields 8 and 9 are back as deprecated fields that only the `Params` query fills in; field 10 stays reserved. Section 15.)
 - The consensus version goes from 2 to 3. `Migrate2to3` rewrites the stored settings without the three fields.
 - Hand-written Go names and comments drop "gasless". Stored names stay (section 2).
 
@@ -253,7 +256,7 @@ The upgrade needs only the ordinary module migrations. `Migrate2to3` rewrites th
 
 A chain that had changed its caps decides what to pass as its ceilings in the new binary. TSC runs with 700,000 gas and 50,000 bytes, so it passes those. Its `max_gasless_msgs` of 10 has no single replacement; the per-type quantities stand in for it.
 
-A genesis file that sets the three old fields is rejected by the new binary.
+A genesis file that sets the three old fields is rejected by the new binary. (Revision 13: a genesis file that sets `max_gasless_tx_bytes` is still rejected. One that sets `max_gasless_gas` or `max_gasless_msgs` is accepted and the values are ignored. `Migrate2to3` now clears those two fields itself, because the settings type knows them again and decoding alone would keep them. Section 15.)
 
 This repository's app ships no upgrade handler. The README shows the handler a chain needs, which is the standard one that runs the module migrations.
 
@@ -267,6 +270,8 @@ A transaction that declares more gas than its limit is rejected, and today's cli
 4. The chain upgrades once the sample shows no transaction above its limit. A node that has not updated has its zero-fee transactions rejected from the upgrade on; it can still send them with a fee.
 
 The limits cannot be queried on chain. Each release states them: every module's README lists its messages' figures, the chain states its base figures and ceilings, and a rejection names the limit that was exceeded.
+
+Revision 13: a chain whose nodes cannot all be updated before the upgrade turns on the exception of section 15 instead of waiting at step 4. Its nodes keep sending what they send today, and the chain removes the exception in a later upgrade, once a sample shows no transaction above its own limit.
 
 ## 8. Build stages
 
@@ -398,3 +403,48 @@ Tests: the gate's tests show the mark in the next decorator and in a handler's c
 Not built: any check of transactions at block proposal (`PrepareProposal`, `ProcessProposal`).
 
 Audit fixes (2026-12-07): the docs now say the mark is true for everything run in an admitted transaction's context, including messages a handler dispatches, so a fee-exempt message's handler must not execute other messages whose handlers count; the admission decorator clears the mark for any transaction it does not admit, and a rejected one returns an unmarked context; `feeexempt.Admitted` returns false for a nil context and a zero-value `sdk.Context` instead of panicking; the docs no longer call the internal key a security boundary; and the README notes that a zero-fee transaction can pass `CheckTx` and fail admission in the block once a module counts paid messages in its handler.
+
+## 15. The exception for nodes on older software (2026-12-18)
+
+Design feedback FB-7 reported that nodes on today's Node Software stop working after an upgrade to this package. The owner decided on 2026-12-18 that they must keep working, that the values they read are fixed in each chain's code, and that the exception has no end date in the upgrade that brings it in.
+
+What the older software does, read from its code (`node-sdk`, `network/status.go`, `activate.go`, `deactivate.go`, `build.go`):
+
+- Before every zero-fee transaction it reads `x/network`'s `Params` query.
+- It declares `max_gasless_gas` as the transaction's gas. With the field gone it reads zero and declares zero gas.
+- It refuses to send a transaction with more messages than `max_gasless_msgs`. With the field gone it reads zero and sends nothing.
+- A status transaction carries one status update. An attestation transaction carries only the chain's own messages.
+
+What was built, in two parts that a chain turns on together:
+
+| Part | What it does |
+|---|---|
+| `x/network` | `Params` has `max_gasless_gas` (field 8) and `max_gasless_msgs` (field 9) again, marked deprecated. A chain passes the two values when it builds the keeper: `NewKeeper(..., keeper.WithLegacyGaslessParams(gas, msgs))`. Only the `Params` query fills them in. |
+| The gate | `Options.LegacyGas` and `Options.LegacyTypeURLs`. A zero-fee transaction with at least one message, whose every message is of a listed type, has a gas limit of the larger of its normal limit and `LegacyGas`. |
+
+Rules:
+
+- **Off by default.** Without the keeper option the query returns zero in both fields. Without the gate options the gate behaves as before. This repository's app turns neither on.
+- **Never stored.** One function, `setParams`, is the only write of the settings in the module's code. It clears both fields first. `MsgUpdateParams`, `MsgTransferOwnership`, genesis import and the 2→3 migration all go through it. An update or a genesis file that sets the fields is not refused; the values are ignored.
+- **Not readable anywhere else.** Every read of the settings but the `Params` query sees zero, and a genesis export shows zero.
+- **Checked.** `CheckInvariants` reports a stored record that carries either field (`CheckStoredParams`).
+- **No store change.** The stored bytes are what they were, so `x/network` stays at consensus version 3.
+- **Only the gas limit moves.** The per-type quantity, the message size, the transaction size and the admission check apply as to any other zero-fee transaction. The legacy figure never lowers a limit.
+- **Any other message keeps its own limit.** A transaction that carries a message outside the list, an `x/distro` vote for example, alone or beside a listed message, gets its normal gas limit.
+- **`NewGate` refuses** one of the two options without the other, a type URL that is not a listed fee-exempt message, a type URL named twice, and a `LegacyGas` above a non-zero `MaxGas`.
+- **A rejection says so:** `its limit is 700000: the legacy gas for old node software (base gas 80000 + max gas 68000 of its 1 msgs is smaller)`.
+- **The values are consensus rules,** like the other figures: changing or removing them needs a coordinated chain upgrade.
+
+What it costs: until a chain removes the exception, a zero-fee transaction of the listed messages can reserve as much of a block's gas as one could before this package, although it uses only the gas it needs.
+
+Known limits:
+
+- **A genesis file exported by this code names the two fields,** with the value zero. A binary from before this revision rejects such a file, since it treats the names as removed.
+- **A chain built with depinject cannot turn the keeper option on.** The module's depinject provider passes no options.
+- **`LegacyGas` has no upper bound when the chain sets no `MaxGas` ceiling.**
+- **Not run against a live node on the older software.** The reading above is from its code, and the tests build the query response and read it by the old field numbers.
+- **Older software is still rejected** when it sends a status update above 2,048 bytes, two status updates in one transaction, or more of one message type than the type's quantity. The exception changes none of these.
+
+Tests: the gate's tests show the limits without the exception unchanged; exactly the legacy figure accepted and one more rejected; a mixed transaction, in either order, and a transaction outside the list keeping their limits; the figure never lowering a higher limit; the quantity, message size and transaction size limits still applied; each configuration `NewGate` refuses; and the gate keeping its own copy of the list. `x/network`'s tests show the query returning the chain's values; the stored bytes holding none of fields 8 to 10 after an update, an ownership transfer, a genesis import and the migration from version 2 bytes written field by field; the invariant reporting a planted record; and a response read by the old field numbers alone giving the two values. An app test shows this app with both parts off, and a vote keeping its own limit when the exception is on for `x/network`'s three messages.
+
+Checked on 2026-12-18 by undoing each rule and running the tests; the record is stage 18 in `docs/distro-v2-implementation-plan.md`, section 6. Thirty-one edits by the reviewer: twenty-six caught at once, one that did not compile, one that changes no behaviour, and three in the invariant that were caught after a test was added.
