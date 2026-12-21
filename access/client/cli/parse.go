@@ -1,6 +1,6 @@
 // Package cli holds the argument grammar shared by every module's
-// grant-access and revoke-access commands, so the boundary syntax is identical
-// no matter which module a grant is filed under.
+// grant-access, revoke-access and renounce-access commands, so the boundary
+// syntax is identical no matter which module a grant is filed under.
 package cli
 
 import (
@@ -73,4 +73,29 @@ func ParseRevokePairs(args []string) ([]types.ActionScope, error) {
 		return nil, fmt.Errorf("at least one action must be specified")
 	}
 	return pairs, nil
+}
+
+// FlagAll is the flag of the revoke-access and renounce-access commands that
+// removes every grant the account holds instead of the pairs named.
+const FlagAll = "all"
+
+// FlagAllUsage is FlagAll's help text.
+const FlagAllUsage = "remove every grant the account holds, in every scope, instead of the pairs named (no pairs may be given)"
+
+// ParseRevokeSelection parses the pair arguments of revoke-access and
+// renounce-access together with FlagAll: with all set no pair may be given
+// and it returns no pairs; without it at least one must be, parsed as
+// ParseRevokePairs does. It is the CLI side of the messages' rule that a
+// revoke lists pairs or sets all, never both and never neither.
+func ParseRevokeSelection(args []string, all bool) ([]types.ActionScope, error) {
+	if all {
+		if len(args) != 0 {
+			return nil, fmt.Errorf("--%s removes every grant: give no pairs with it (got %d)", FlagAll, len(args))
+		}
+		return nil, nil
+	}
+	if len(args) == 0 {
+		return nil, fmt.Errorf("at least one action must be specified, or --%s", FlagAll)
+	}
+	return ParseRevokePairs(args)
 }

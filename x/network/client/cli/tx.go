@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	accesscli "github.com/nodelabs-sdk/nodelabs/access/client/cli"
+	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/x/network/types"
 )
 
@@ -27,6 +28,8 @@ func GetTxCmd() *cobra.Command {
 
 	cmd.AddCommand(CmdGrantAccess())
 	cmd.AddCommand(CmdRevokeAccess())
+	cmd.AddCommand(CmdClearAccess())
+	cmd.AddCommand(CmdRenounceAccess())
 
 	return cmd
 }
@@ -93,29 +96,35 @@ Example:
 	return cmd
 }
 
-// CmdRevokeAccess returns a command to remove actions from a grantee.
+// CmdRevokeAccess returns a command to remove actions from a grantee, or
+// with --all every grant the grantee holds.
 //
 // Usage:
 //
 //	revoke-access [grantee] [action1] [action2] ...
+//	revoke-access [grantee] --all
 //
 // Actions that aren't currently granted are silently ignored. The module owner
 // is taken from --from.
 func CmdRevokeAccess() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "revoke-access [grantee] [action ...]",
-		Short: "Revoke actions from a grantee",
-		Long: `Revoke actions from an address. The module owner (--from) must sign.
+		Short: "Revoke actions, or with --all every grant, from a grantee",
+		Long: `Revoke actions from an address, or with --all every grant the address holds.
+The module owner (--from) must sign.
 
 This module does not scope its actions, so each argument after the grantee is a
 bare action name.
 
-Actions that aren't currently granted are silently ignored.
+Actions that aren't currently granted are silently ignored. With --all, give no
+actions.
 
 Example:
   nodelabsd tx network revoke-access nodelabs1abc... wallet.create \
+    --from owner --gas auto --fees 100000aatom -y
+  nodelabsd tx network revoke-access nodelabs1abc... --all \
     --from owner --gas auto --fees 100000aatom -y`,
-		Args: cobra.MinimumNArgs(2),
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
 			if err != nil {
@@ -127,23 +136,52 @@ Example:
 				return fmt.Errorf("invalid grantee address %q: %w", grantee, err)
 			}
 
-			pairs, err := accesscli.ParseRevokePairs(args[1:])
+			pairs, all, err := parseActions(cmd, args[1:])
 			if err != nil {
 				return err
-			}
-			// A scope here could only ever miss: grants are filed under the
-			// empty scope, so reject it rather than silently no-op.
-			for i, p := range pairs {
-				if p.Scope != "" {
-					return fmt.Errorf("action %d: %q is module-wide, so it takes no scope (got %q)", i, p.Action, p.Scope)
-				}
 			}
 
 			msg := &types.MsgRevokeAccess{
 				Owner:   clientCtx.GetFromAddress().String(),
 				Grantee: grantee,
 				Actions: pairs,
+				All:     all,
 			}
+
+			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
+		},
+	}
+
+	cmd.Flags().Bool(accesscli.FlagAll, false, accesscli.FlagAllUsage)
+	flags.AddTxFlagsToCmd(cmd)
+	return cmd
+}
+
+// CmdClearAccess returns a command to remove every grant in the module.
+//
+// Usage:
+//
+//	clear-access
+//
+// The module owner is taken from --from.
+func CmdClearAccess() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "clear-access",
+		Short: "Remove every grant in the module, whoever holds it",
+		Long: `Remove every grant in the module, whoever holds it. The module owner (--from)
+must sign. Until the owner grants again, nobody can send a message that needs
+an action.
+
+Example:
+  nodelabsd tx network clear-access --from owner --gas auto --fees 100000aatom -y`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			clientCtx, err := client.GetClientTxContext(cmd)
+			if err != nil {
+				return err
+			}
+
+			msg := &types.MsgClearAccess{Owner: clientCtx.GetFromAddress().String()}
 
 			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
 		},
@@ -151,4 +189,75 @@ Example:
 
 	flags.AddTxFlagsToCmd(cmd)
 	return cmd
+}
+
+// CmdRenounceAccess returns a command to give up the signer's own actions,
+// or with --all every grant it holds.
+//
+// Usage:
+//
+//	renounce-access [action1] [action2] ...
+//	renounce-access --all
+//
+// The holder is taken from --from.
+func CmdRenounceAccess() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "renounce-access [action ...]",
+		Short: "Give up your own actions, or with --all every grant you hold",
+		Long: `Give up actions the signer (--from) holds, without the module owner. Only the
+signer's own grants can be removed.
+
+This module does not scope its actions, so each argument is a bare action name.
+Actions that aren't currently granted are silently ignored. With --all, give no
+actions: every grant the signer holds is removed.
+
+Example:
+  nodelabsd tx network renounce-access wallet.create \
+    --from admin --gas auto --fees 100000aatom -y
+  nodelabsd tx network renounce-access --all \
+    --from admin --gas auto --fees 100000aatom -y`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			clientCtx, err := client.GetClientTxContext(cmd)
+			if err != nil {
+				return err
+			}
+
+			pairs, all, err := parseActions(cmd, args)
+			if err != nil {
+				return err
+			}
+
+			msg := &types.MsgRenounceAccess{
+				Grantee: clientCtx.GetFromAddress().String(),
+				Actions: pairs,
+				All:     all,
+			}
+
+			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
+		},
+	}
+
+	cmd.Flags().Bool(accesscli.FlagAll, false, accesscli.FlagAllUsage)
+	flags.AddTxFlagsToCmd(cmd)
+	return cmd
+}
+
+// parseActions reads --all and the action arguments of revoke-access and
+// renounce-access. A scope could only ever miss here: grants are filed under
+// the empty scope, so it is rejected rather than silently no-op.
+func parseActions(cmd *cobra.Command, args []string) ([]accesstypes.ActionScope, bool, error) {
+	all, err := cmd.Flags().GetBool(accesscli.FlagAll)
+	if err != nil {
+		return nil, false, err
+	}
+	pairs, err := accesscli.ParseRevokeSelection(args, all)
+	if err != nil {
+		return nil, false, err
+	}
+	for i, p := range pairs {
+		if p.Scope != "" {
+			return nil, false, fmt.Errorf("action %d: %q is module-wide, so it takes no scope (got %q)", i, p.Action, p.Scope)
+		}
+	}
+	return pairs, all, nil
 }

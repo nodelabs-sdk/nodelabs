@@ -19,6 +19,8 @@ var (
 	_ sdk.Msg = &MsgTransferOwnership{}
 	_ sdk.Msg = &MsgGrantAccess{}
 	_ sdk.Msg = &MsgRevokeAccess{}
+	_ sdk.Msg = &MsgClearAccess{}
+	_ sdk.Msg = &MsgRenounceAccess{}
 	_ sdk.Msg = &MsgAddTrustedMembers{}
 	_ sdk.Msg = &MsgRemoveTrustedMembers{}
 	_ sdk.Msg = &MsgAuthorizeVotingAgent{}
@@ -290,7 +292,8 @@ func (m *MsgGrantAccess) ValidateBasic() error {
 	return nil
 }
 
-// ValidateBasic checks the addresses and the pairs' shape.
+// ValidateBasic checks the addresses and the selection: the pairs' shape,
+// or all with no pairs, never both and never neither (D-205).
 func (m *MsgRevokeAccess) ValidateBasic() error {
 	if err := ValidateAddress("owner", m.Owner); err != nil {
 		return err
@@ -298,7 +301,24 @@ func (m *MsgRevokeAccess) ValidateBasic() error {
 	if err := ValidateAddress("grantee", m.Grantee); err != nil {
 		return err
 	}
-	if err := accesstypes.ValidateRevokePairs(m.Actions); err != nil {
+	if err := accesstypes.ValidateRevokeSelection(m.Actions, m.All); err != nil {
+		return sdkerrors.ErrInvalidRequest.Wrap(err.Error())
+	}
+	return nil
+}
+
+// ValidateBasic checks the owner's address (D-206).
+func (m *MsgClearAccess) ValidateBasic() error {
+	return ValidateAddress("owner", m.Owner)
+}
+
+// ValidateBasic checks the grantee's address and the selection, as for
+// MsgRevokeAccess (D-207).
+func (m *MsgRenounceAccess) ValidateBasic() error {
+	if err := ValidateAddress("grantee", m.Grantee); err != nil {
+		return err
+	}
+	if err := accesstypes.ValidateRevokeSelection(m.Actions, m.All); err != nil {
 		return sdkerrors.ErrInvalidRequest.Wrap(err.Error())
 	}
 	return nil

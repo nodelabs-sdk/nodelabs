@@ -15,6 +15,8 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&MsgTransferOwnership{}, "nodelabs/x/distro/MsgTransferOwnership", nil)
 	cdc.RegisterConcrete(&MsgGrantAccess{}, "nodelabs/x/distro/MsgGrantAccess", nil)
 	cdc.RegisterConcrete(&MsgRevokeAccess{}, "nodelabs/x/distro/MsgRevokeAccess", nil)
+	cdc.RegisterConcrete(&MsgClearAccess{}, "nodelabs/x/distro/MsgClearAccess", nil)
+	cdc.RegisterConcrete(&MsgRenounceAccess{}, "nodelabs/x/distro/MsgRenounceAccess", nil)
 	cdc.RegisterConcrete(&MsgAddTrustedMembers{}, "nodelabs/x/distro/MsgAddTrustedMembers", nil)
 	cdc.RegisterConcrete(&MsgRemoveTrustedMembers{}, "nodelabs/x/distro/MsgRemoveTrustedMembers", nil)
 	cdc.RegisterConcrete(&MsgAuthorizeVotingAgent{}, "nodelabs/x/distro/MsgAuthorizeVotingAgent", nil)
@@ -42,6 +44,8 @@ func RegisterInterfaces(registry cdctypes.InterfaceRegistry) {
 		&MsgTransferOwnership{},
 		&MsgGrantAccess{},
 		&MsgRevokeAccess{},
+		&MsgClearAccess{},
+		&MsgRenounceAccess{},
 		&MsgAddTrustedMembers{},
 		&MsgRemoveTrustedMembers{},
 		&MsgAuthorizeVotingAgent{},

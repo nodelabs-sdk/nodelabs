@@ -83,12 +83,34 @@ service Msg {
     };
   }
 
-  // RevokeAccess removes the given (action, scope) pairs from a grantee. Pairs
-  // that are not currently granted are silently ignored. Signer must be the
-  // module owner.
+  // RevokeAccess removes the given (action, scope) pairs from a grantee, or
+  // with all every grant the grantee holds (D-205). Pairs that are not
+  // currently granted are silently ignored. Signer must be the module owner.
   rpc RevokeAccess(MsgRevokeAccess) returns (MsgRevokeAccessResponse) {
     option (google.api.http) = {
       post: "/nodelabs/license/tx/revoke_access"
+      body: "*"
+    };
+  }
+
+  // ClearAccess removes every grant in the module, whoever holds it (D-206).
+  // Signer must be the owner. It is a message of its own so that it cannot
+  // be sent by mistake as a revoke. Until the owner grants again, nobody can
+  // send a protected message. Emits one revoke_access event per account.
+  rpc ClearAccess(MsgClearAccess) returns (MsgClearAccessResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/license/tx/clear_access"
+      body: "*"
+    };
+  }
+
+  // RenounceAccess removes the signer's own grants: the listed (action,
+  // scope) pairs, ignoring pairs not held, or with all every grant it holds
+  // (D-207). Signer is the grantee; no owner is needed. It never touches
+  // another account's grants.
+  rpc RenounceAccess(MsgRenounceAccess) returns (MsgRenounceAccessResponse) {
+    option (google.api.http) = {
+      post: "/nodelabs/license/tx/renounce_access"
       body: "*"
     };
   }
@@ -244,9 +266,42 @@ message MsgRevokeAccess {
   // grantee is the address to remove grants from.
   string grantee = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // actions are the (action, scope) pairs to remove. Pairs that are not
-  // granted are ignored.
+  // granted are ignored. Empty if and only if all is set.
   repeated access.v1.ActionScope actions = 3 [(gogoproto.nullable) = false];
+  // all removes every grant the grantee holds, in every scope (D-205). Set
+  // if and only if actions is empty.
+  bool all = 4;
 }
 
 // MsgRevokeAccessResponse is the Msg/RevokeAccess response type.
 message MsgRevokeAccessResponse {}
+
+// MsgClearAccess is the Msg/ClearAccess request type.
+message MsgClearAccess {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "nodelabs/x/license/MsgClearAccess";
+
+  // owner is the signer and must be the current module owner.
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// MsgClearAccessResponse is the Msg/ClearAccess response type.
+message MsgClearAccessResponse {}
+
+// MsgRenounceAccess is the Msg/RenounceAccess request type.
+message MsgRenounceAccess {
+  option (cosmos.msg.v1.signer) = "grantee";
+  option (amino.name) = "nodelabs/x/license/MsgRenounceAccess";
+
+  // grantee is the signer, the account giving up its own grants.
+  string grantee = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // actions are the (action, scope) pairs to give up. Pairs that are not
+  // held are ignored. Empty if and only if all is set.
+  repeated access.v1.ActionScope actions = 2 [(gogoproto.nullable) = false];
+  // all gives up every grant the signer holds, in every scope. Set if and
+  // only if actions is empty.
+  bool all = 3;
+}
+
+// MsgRenounceAccessResponse is the Msg/RenounceAccess response type.
+message MsgRenounceAccessResponse {}

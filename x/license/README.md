@@ -91,7 +91,7 @@ from the DI container.
 
 The module owner is the `owner` parameter. It is the only address that can:
 - Update license types
-- Grant and revoke access (`MsgGrantAccess`, `MsgRevokeAccess`)
+- Grant and revoke access (`MsgGrantAccess`, `MsgRevokeAccess`) and clear every grant (`MsgClearAccess`)
 - Hand the module over (`MsgTransferOwnership`)
 
 Ownership confers no other rights. Creating license types is gated on the
@@ -201,6 +201,40 @@ Query the vocabulary, including which actions are unscoped, with:
 
 ```bash
 nodelabsd query license actions
+```
+
+### Removing grants
+
+Grants are removed three ways:
+
+| Message | Signer | Removes |
+|---|---|---|
+| `MsgRevokeAccess` | the owner | the listed pairs of one account, or with `all` every grant it holds |
+| `MsgClearAccess` | the owner | every grant in the module, whoever holds it |
+| `MsgRenounceAccess` | the holder | the signer's own listed pairs, or with `all` every grant it holds |
+
+A revoke or renounce lists pairs or sets `all`, never both and never neither
+(`ErrInvalidRequest`): an empty list is never read as "everything". Pairs
+that aren't held are ignored, so each message can be re-sent safely. `all`
+and clear also remove grants of actions the vocabulary no longer has. A
+renounce has no field naming another account, so it can never touch anyone
+else's grants, and needs no owner: a holder whose key is compromised can give
+its actions up at once.
+
+Each removal emits a `revoke_access` event naming the account and the pairs
+actually removed; a clear emits one per account, in key order. When nothing
+was removed there is no event. The work of `all` and of a clear grows with the
+number of grants and is paid in gas by the sender.
+
+Grants stay when the owner changes; the new owner can clear them. After a
+clear nobody can send a message that needs an action until the owner grants
+again.
+
+```bash
+nodelabsd tx license renounce-access issue:node.license --from admin
+nodelabsd tx license revoke-access nodelabs1admin... --all --from owner
+nodelabsd tx license clear-access --from owner
+nodelabsd tx license renounce-access --all --from admin
 ```
 
 ## Messages
@@ -463,7 +497,7 @@ Every state-changing message except `MsgUpdateParams` emits an event:
 | `revoke_licenses` | `license_type_id`, `count`, then for each revoked license `license_id` followed by its `holder` |
 | `transfer_ownership` | `module`, `owner` (the new owner) |
 | `grant_access` | `module`, `grantee`, `actions` (comma-joined), `scopes` (per-action scope lists, comma-joined within an entry and semicolon-joined between entries) |
-| `revoke_access` | `module`, `grantee`, `actions` (comma-joined), `scopes` (comma-joined, positionally paired with `actions`) |
+| `revoke_access` | `module`, `grantee`, `actions` (comma-joined), `scopes` (comma-joined, positionally paired with `actions`): the pairs actually removed by `MsgRevokeAccess` or `MsgRenounceAccess`, or one event per account for `MsgClearAccess`; none when nothing was removed |
 
 The ids one issue entry is given are consecutive, so `first_license_id` and
 `last_license_id` name every one of them and the event stays the same size

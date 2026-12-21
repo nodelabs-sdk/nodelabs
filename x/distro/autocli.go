@@ -89,10 +89,12 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 			RpcCommandOptions: []*autocliv1.RpcCommandOptions{
 				{RpcMethod: "TransferOwnership", Use: "transfer-ownership [new-owner]", Short: "Transfer module ownership",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "new_owner"}}},
-				{RpcMethod: "UpdateParams", Skip: true}, // governance only
-				{RpcMethod: "SetOwner", Skip: true},     // governance only
-				{RpcMethod: "GrantAccess", Skip: true},  // custom command
-				{RpcMethod: "RevokeAccess", Skip: true}, // custom command
+				{RpcMethod: "UpdateParams", Skip: true},   // governance only
+				{RpcMethod: "SetOwner", Skip: true},       // governance only
+				{RpcMethod: "GrantAccess", Skip: true},    // custom command
+				{RpcMethod: "RevokeAccess", Skip: true},   // custom command
+				{RpcMethod: "ClearAccess", Skip: true},    // custom command
+				{RpcMethod: "RenounceAccess", Skip: true}, // custom command
 				{RpcMethod: "AddTrustedMembers", Use: "add-trusted-members [member]...",
 					Short: "Add accounts to the trusted voter group (needs trusted.operators.add; governance can too)",
 					Long: "Add one or more accounts to the trusted voter group. Each must be a canonical address, named once and not a " +
