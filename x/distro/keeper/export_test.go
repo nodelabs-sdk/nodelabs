@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"cosmossdk.io/collections"
 	sdkmath "cosmossdk.io/math"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -53,3 +54,17 @@ func ApplyMinRemainingForTest(ctx context.Context, k Keeper, d *types.Distributi
 // process, as after a first block, so a test can reach a defensive check
 // the start-up checks would otherwise stop the node before.
 func MarkStartupCheckedForTest(k Keeper) { k.startup.checked = true }
+
+// TransientSchemaForTest returns the transient store's schema.
+func TransientSchemaForTest(k Keeper) collections.Schema { return k.transientSchema }
+
+// FreeClaimRewardForTest reports whether a reward is in FreeClaimRewards,
+// the rewards zero-fee self-claims have admitted in the current block.
+func FreeClaimRewardForTest(ctx context.Context, k Keeper, typ string, day uint32, index uint64) (bool, error) {
+	return k.freeClaimRewards.Has(ctx, collections.Join3(typ, day, index))
+}
+
+// ChallengeWindowEndForTest is challengeWindowEnd.
+func ChallengeWindowEndForTest(p types.Params, day uint32, now time.Time) time.Time {
+	return challengeWindowEnd(p, day, now)
+}

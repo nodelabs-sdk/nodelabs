@@ -20,7 +20,7 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // the sequences, each type's state, snapshots, distributions in every
 // status with their votes, tallies and round records, voting agents, the
 // daily counts of voting-agent changes, challenges with their supports,
-// claim chunks and wallet holds are imported and exported;
+// and claim chunks are imported and exported;
 // vote_limit_raises must be empty until the stage that owns it.
 message GenesisState {
   // params are the module parameters, including the owner.
@@ -80,13 +80,11 @@ message GenesisState {
   // challenge_seq is the last challenge id given out, 0 before the first:
   // the next challenge is challenge_seq + 1. No challenge's id is above it.
   uint64 challenge_seq = 21;
-  // wallet_holds are the wallets on hold, in key order (the wallet's
-  // bytes), one each, each stored under its own wallet.
-  repeated WalletHold wallet_holds = 22 [(gogoproto.nullable) = false];
-  // 23 held wallet_hold_history. No history of holds is stored: the hold and
-  // release events are the history.
-  reserved 23;
-  reserved "wallet_hold_history";
+  // 22 held wallet_holds and 23 wallet_hold_history. Wallet holds are each
+  // network's own code (D-204): a genesis that names either field fails to
+  // import.
+  reserved 22, 23;
+  reserved "wallet_holds", "wallet_hold_history";
   // claim_chunks are the claim chunks, in key order: those of FINALIZED
   // dates and those of CLOSED dates the block step has not pruned yet.
   repeated ClaimChunk claim_chunks = 24 [(gogoproto.nullable) = false];

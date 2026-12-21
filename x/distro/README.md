@@ -57,11 +57,13 @@ Its state version is 1. The releases `v0.4.3-alpha.1` to
   is finalized, in date order.
 - **Claims.** Anyone may claim any leaf of a finalized date's rewards tree;
   the reward goes to the leaf's recipient. The module mints the amount. A date
-  is *closed* when every leaf is paid.
-- **Holds.** Accounts granted the right can pause a type's dates and hold
-  wallets; a claim naming a paused date fails, and a reward to a held wallet
-  is *ineligible* and waits. A network can add a claim check of its own, in code, that makes a
-  reward ineligible for its own reasons (TSC holds Nano rewards this way).
+  is *closed* when every leaf is paid. A network may let a recipient claim its
+  own rewards with no fee (`fee_exemptions.self_claims`, D-203).
+- **Holds.** Accounts granted the right can pause a type's dates; a claim
+  naming a paused date fails. A network can add a claim check of its own, in
+  code, that makes a reward *ineligible* for its own reasons, so it waits
+  (TSC holds Nano rewards this way). The module holds no wallets: a network
+  that holds wallets does so in its claim check (D-204).
 - **Emission limits** are code: each network writes its own schedule and
   limit rules, which give each type's *allocation* for a date, and its own
   *summary check* for any limit within a type. The module provides neither.
@@ -102,17 +104,25 @@ keys := storetypes.NewKVStoreKeys(
     // ... existing keys
     distrotypes.StoreKey, // "distro"
 )
+tkeys := storetypes.NewTransientStoreKeys(
+    // ... existing transient keys
+    distrotypes.TransientStoreKey, // "transient_distro"
+)
+// Mount them with the app's other stores (app.MountKVStores(keys),
+// app.MountTransientStores(tkeys)).
 
+distroCfg := DistroConfig() // types.Config, in code
 app.DistroKeeper = distrokeeper.NewKeeper(
     appCodec,
     runtime.NewKVStoreService(keys[distrotypes.StoreKey]),
+    runtime.NewTransientStoreService(tkeys[distrotypes.TransientStoreKey]),
     logger,
     authAddr, // "" means the gov module account
     app.NetworkKeeper,
     app.LicenseKeeper,
     app.StakingKeeper,
     distrotypes.BondKeepers{Bank: app.BankKeeper, Account: app.AccountKeeper, CommunityPool: app.DistrKeeper},
-    DistroConfig(),     // types.Config, in code
+    distroCfg,          // types.Config, in code
     DistroAlgorithms(), // []types.Algorithm, in code
     DistroLimitRules,   // types.LimitRules: the network's own schedule and limits
     DistroSummaryCheck, // types.SummaryCheck: the network's own, or types.NoSummaryCheck{}
@@ -128,7 +138,8 @@ and distribution keepers, and before the fee-exemption gate (below).
 ### NewKeeper arguments
 
 ```go
-func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string,
+func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, transientStoreService storetypes.TransientStoreService,
+    logger log.Logger, authority string,
     networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
     bonds types.BondKeepers,
     config types.Config, algorithms []types.Algorithm, limitRules types.LimitRules, summaryCheck types.SummaryCheck,
@@ -142,7 +153,8 @@ tree formats.
 | Argument | What it is | If missing or wrong |
 |---|---|---|
 | `cdc` | The app codec. | |
-| `storeService` | The KV store service for `distro`. | |
+| `storeService` | The KV store service for `distro`. | Nil panics. |
+| `transientStoreService` | The transient store service for `transient_distro` (`types.TransientStoreKey`), which holds `FreeClaimRewards` for one block (see [Zero-fee claims of one's own rewards](#zero-fee-claims-of-ones-own-rewards)). The app mounts the transient store. | Nil panics. |
 | `logger` | The app logger; the keeper logs under `x/distro`. | |
 | `authority` | The account that may send the authority messages (parameters, owner), and the trusted-members messages, which holders of `trusted.operators.add` and `trusted.operators.remove` may also send. | `""` means the gov module account. |
 | `config` | The network's `types.Config` (below), voter groups included. | Panics if `config.Validate()` fails. |
@@ -217,34 +229,53 @@ with `nodelabsd query distro config`. Durations must be whole minutes.
 | `limits.max_uri_bytes` | 256 | 32 to 2048 |
 | `limits.max_proof_depth` | 32 (up to 2^32 leaves) | 1 to 64 |
 | `limits.max_claims_per_msg` | 50 | 1 to 500 |
-| `limits.max_wallets_per_hold_msg` | 100 | 1 to 1000 |
 | `limits.allow_long_reward_type_ids` | false | true or false; see [Reward type ids in the leaves](#reward-type-ids-in-the-leaves) |
 | `performance.max_finalizations_per_block` | 10 | 1 to 1000 |
 | `performance.max_prune_per_block` | 500 | 0 to 10000; 0 turns pruning off |
 | `performance.prune_claim_chunks` | false | true or false; when on, a closed distribution's claim chunks are pruned once every reward is paid (see [Pruning](#pruning)) |
-| `supply.check` | false | true or false; when on, each claim checks the reward coin's supply against the schedule (turn it on only where nothing else mints the coin) |
-| `supply.base` | 0 | at least 0, whether or not `supply.check` is on |
 | `supply.max_supply` | 0 (no maximum) | at least 0, in base units; when above 0, a claim fails if the reward coin's whole supply plus what it pays would pass it (see [Emission limits and the maximum supply](#emission-limits-and-the-maximum-supply)) |
-| `voting.groups.{license,validator,stakeholder,trusted}.enabled` | license and validator on, the others off | at least one on; see [Voter groups](#voter-groups-and-thresholds) |
-| `voting.groups.*.threshold` | 0.667 for license and validator, 0 for the others | in (0.5, 1] when enabled, 0 when disabled; at least one enabled group above 0.5 |
-| `voting.groups.license.weights` | none: the app must set them while the group is on | each `{license_type, weight}` once, weight above 0 and at most 10^18 (18 decimal places); at least one while the group is on |
-| `voting.groups.license.max_weight_per_holder` | 0 (no cap) | 0 to 10^18 |
+| `voting.groups.{license,validator,stakeholder,trusted}` | none: the app must define all four (D-202) | each defined; see [Voter groups](#voter-groups-and-thresholds) |
+| `voting.groups.*.enabled` | none | at least one on |
+| `voting.groups.*.threshold` | none | in (0.5, 1] when enabled, 0 when disabled; at least one enabled group above 0.5 |
+| `voting.groups.license.weights` | none | each `{license_type, weight}` once, weight above 0 and at most 10^18 (18 decimal places); at least one while the group is on, none while it is off |
+| `voting.groups.license.max_weight_per_holder` | none | 0 (no cap) to 10^18 while the group is on; 0 while it is off |
+| `fee_exemptions.voting_agent_messages` | false | true or false; when on, the app's gate must exempt `MsgAuthorizeVotingAgent` and `MsgRevokeVotingAgent` (D-143) |
+| `fee_exemptions.self_claims` | false | true or false; when on, the app's gate must exempt `MsgClaim` for the sender's own rewards (D-203) |
 
 The voter groups are part of the config (D-178): a change to a group, a
 threshold or a weight takes a software upgrade, and `MsgUpdateParams` cannot
-make one. `DefaultConfig()` has the license group on with no weights, so it
-is not valid until the app adds them:
+make one. The module has no default groups (D-202): `DefaultConfig()` leaves
+all four undefined, so it is not valid until the app defines every one,
+enabled or not. A disabled group is `{Enabled: false, Threshold: 0}`; a
+disabled license group has no weights and no cap. This app's
+(`app/distro_types.go`):
 
 ```go
 func DistroConfig() distrotypes.Config {
     c := distrotypes.DefaultConfig()
     c.RewardDenom = "anodelabs"
-    c.Voting.Groups.License.Weights = []distrotypes.LicenseWeight{
-        {LicenseType: "nodelabs.node", Weight: math.LegacyOneDec()},
+    c.Voting.Groups = distrotypes.VoterGroups{
+        License: &distrotypes.LicenseVoterGroup{
+            Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.667"),
+            Weights:            []distrotypes.LicenseWeight{{LicenseType: "nodelabs.node", Weight: math.LegacyOneDec()}},
+            MaxWeightPerHolder: math.LegacyZeroDec(),
+        },
+        Validator:   &distrotypes.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.667")},
+        Stakeholder: &distrotypes.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
+        Trusted:     &distrotypes.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
     }
     return c
 }
 ```
+
+A group left undefined is refused when the keeper is built
+(`ErrInvalidConfig`, naming the group), so the node does not start.
+
+`fee_exemptions` says which optional messages the network makes free of
+fees; both are off by default. Each must match the app's fee-exemption gate,
+which the app builds from it (see [Fee exemption](#fee-exemption)): a value
+that is on while the gate does not exempt its messages, or off while it
+does, stops the node at start-up, naming the value.
 
 A license type the weights name that `x/license` does not have counts 0; the
 node logs it at start (see [Start-up checks](#start-up-checks)).
@@ -702,13 +733,22 @@ app's fee-exemption gate (see [`feeexempt`](../../feeexempt/README.md)):
 
 | List | Message | Measured gas / bytes | Published `MaxGas` / `MaxBytes` | Per tx |
 |---|---|---|---|---|
-| `RequiredFeeExemptMessages()` | `MsgVote` | 254,183 / 6,222 | 318,000 / 7,808 | 1 |
-| `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,018 / 161 | 82,000 / 256 | 1 |
-| `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,682 / 158 | 15,000 / 256 | 1 |
+| `RequiredFeeExemptMessages()` | `MsgVote` | 254,189 / 6,222 | 318,000 / 7,808 | 1 |
+| `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,030 / 161 | 82,000 / 256 | 1 |
+| `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,688 / 158 | 15,000 / 256 | 1 |
+| `SelfClaimFeeExemptMessages()` | `MsgClaim` | 461,460 / 12,158 | 577,000 / 15,232 | 1 |
 
-`FeeExemptMessages(withAgentChanges bool)` returns the required list, plus
-the optional list when `withAgentChanges` is true. This app registers the
-required list only, so authorizing and revoking a voting agent pay a fee:
+Each published figure is the measured one plus 25%, rounded up to 1,000 gas
+or 64 bytes (`feeexempt.WithHeadroom`). The measurement tests in `app/`
+(`TestDistroVoteMeasure`, `TestDistroAgentsMeasure`,
+`TestDistroSelfClaimMeasure`) pin both.
+
+`FeeExemptMessages(f types.FeeExemptionsConfig)` returns the required list,
+plus the voting-agent messages when `f.VotingAgentMessages` is on and
+`MsgClaim` when `f.SelfClaims` is on, each on its own. Pass the coded
+configuration's `fee_exemptions`: the node refuses to start when the gate
+and the configuration differ. This app turns both off, so authorizing and
+revoking a voting agent, and every claim, pay a fee:
 
 ```go
 app.FeeExemptGate, err = feeexemptante.NewGate(
@@ -717,7 +757,7 @@ app.FeeExemptGate, err = feeexemptante.NewGate(
         MaxGas: FeeExemptMaxGas, MaxTxBytes: FeeExemptMaxTxBytes,
     },
     // ... other modules
-    feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(false), Admission: app.DistroKeeper},
+    feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(distroCfg.FeeExemptions), Admission: app.DistroKeeper},
 )
 app.DistroKeeper.SetFeeExemptChecker(app.FeeExemptGate)
 ```
@@ -728,10 +768,12 @@ The app must also:
    but the ante chain does not use exempts nothing.
 2. Register the messages with the distro keeper as their admission check
    (`Admission: app.DistroKeeper`). `Keeper.AdmitFeeExempt` makes the vote's
-   checks and counts the agent's allowance, or makes an authorization's or
-   revocation's checks and counts the operator's daily changes. The handlers
-   count nothing for a transaction the gate admitted, so any other admission
-   check would let zero-fee messages through uncounted.
+   checks and counts the agent's allowance, makes an authorization's or
+   revocation's checks and counts the operator's daily changes, or makes a
+   zero-fee claim's checks and keeps the rewards it will pay for the rest
+   of the block. The handlers count nothing for a transaction the gate
+   admitted, so any other admission check would let zero-fee messages
+   through uncounted.
 3. Never make fee-exempt a message that carries other messages (authz or
    group `MsgExec`).
 
@@ -739,6 +781,62 @@ With this app's base figures (80,000 gas, 256 bytes), a zero-fee transaction
 with one vote may declare at most 80,000 + 318,000 = **398,000 gas** and be at
 most 256 + 7,808 = **8,064 bytes**, signature included. A vote that pays a fee
 has no such limit, and a paid transaction may carry several votes.
+
+### Zero-fee claims of one's own rewards
+
+With `fee_exemptions.self_claims` on (D-203), a transaction with no fee may
+carry one `MsgClaim` whose every item pays the claimer. The gate limits it
+to 80,000 + 577,000 = **657,000 gas** and 256 + 15,232 = **15,488 bytes**
+with this app's base figures, enough for **10 rewards** each in a date of
+its own with 32 proof hashes (the costliest this app allows); rewards of
+fewer dates or with shorter proofs cost less. A claim the limits do not fit
+pays a fee, as does a claim for anyone else and every claim when the value
+is off. Paid claims do not change.
+
+Admission (`Keeper.AdmitFeeExempt`), in this order:
+
+1. `fee_exemptions.self_claims` is on (`ErrUnauthorized` otherwise; with it
+   off the gate does not list `MsgClaim`, so this is not reached).
+2. The claimer is the recipient of every item, compared as text
+   (`ErrFeeExemptClaimForOthers`, 1176).
+3. Every check of a claim passes (those of [MsgClaim](#msgclaim), with the
+   same errors), with the rewards already in `FreeClaimRewards` treated as
+   already paid.
+4. At least one item would be paid; otherwise `ErrClaimIneligible` if any
+   reward was ineligible, else `ErrClaimAlreadyPaid`, even when `skip`
+   names every reason.
+
+Each item that would be paid is then added to `FreeClaimRewards`, a key set
+of (type, day, index) in the module's transient store, which the store
+clears after every block and which is never exported. Only admission reads
+or writes it: the handler, paid claims, queries, genesis and the block step
+never touch it, so no call from an EVM precompile, which is given only the
+persistent stores, can reach it. It makes a copy of an admitted claim, with
+another sequence, fail at admission until the block ends, in `CheckTx` as
+in a block, where the first copy is not yet paid.
+
+What a node does for a refused zero-fee claim, for free: the gate's checks,
+the signature check, then the reads of the claim's checks (the date and
+type records and the claim chunk of each date, the network's claim check
+once per unpaid item, and one `FreeClaimRewards` read per unpaid item) and
+every item's proof hashes. The reads are metered by the transaction's gas
+meter, which the gate holds to 657,000; the proof hashes are not metered,
+and the size limit bounds them to about 470 (15,232 bytes of 32-byte
+hashes). A refused transaction uses no sequence, so a sender can send it
+again to `CheckTx` as often as it likes, as with any transaction refused
+before its fee is taken; it is not gossiped. In a block, a zero-fee claim
+admitted in `CheckTx` can still fail at admission if an earlier transaction
+in the block paid its rewards (a paid claim, say); it is then refused with
+no fee and no sequence used, and costs its block space and the work above.
+A zero-fee claim that declares enough gas for admission but too little for
+its handler passes admission and runs out of gas in its handler: it fails
+in the block with no fee, its sequence is used and its rewards stay unpaid.
+`FreeClaimRewards` is empty again in the next block, so the same sender can
+send it again there with its next sequence: one free failing transaction
+per unpaid reward per block, each taking block space and up to its
+declared gas. Votes do not have this, as admission counts their allowance.
+The design rejects a daily limit and a one-claim-per-recipient-per-block
+rule; there is none.
 
 ### Start-up checks
 
@@ -748,6 +846,9 @@ when:
 
 - the fee-exempt checker is not set, or does not exempt `MsgVote`
   (`ErrInvalidConfig`);
+- a value of `fee_exemptions` is on while the checker does not exempt every
+  one of its messages, or off while it exempts any (`ErrInvalidConfig`,
+  naming the value and the message);
 - a type with state is no longer in code, a type with distributions has a
   different first date, or a type's last date is before its newest
   distribution (`ErrInvalidTypeConfig`);
@@ -816,7 +917,7 @@ call:
 - **`ReplaceEarlierModule(ctx, gs *types.GenesisState) error`** replaces an
   earlier module stored under the same name and store key. It validates `gs`
   against the types in code, then, on a cached copy of the store, deletes every
-  key in the `distro` store, the network's own keys from prefix 128 up
+  key in the `distro` store, the network's own keys from prefix 100 up
   included, and runs `InitGenesis` with `gs`. The snapshots
   in `gs` must meet `SeedSnapshots`' rules for a seed into an empty store
   (below), or `ErrInvalidSeededSnapshot`. Nothing is written or emitted on
@@ -1210,8 +1311,11 @@ A type's `APPROVED` dates are finalized in date order. A date is finalized
 when all of these hold:
 
 1. the block time is at or after its `challenge_period_end_time`
-   (approval time plus `finalization.challenge_period`, or later if a ruling,
-   an extension or a resume moved it);
+   (set at approval to the later of the approval time plus
+   `finalization.challenge_period` and, when
+   `finalization.min_challenge_window` is above 0, the end of the date plus
+   the window; then never earlier than `min_challenge_period_end_time`; or
+   later if a ruling, an extension or a resume moved it);
 2. it is not paused;
 3. no challenge on it is `OPEN` or `UNDER_REVIEW`;
 4. the type's previous date was finalized at least
@@ -1260,14 +1364,14 @@ one of:
 | `INELIGIBLE` | It cannot be paid now, for the reasons given. |
 
 An already paid reward is found first and is not checked for eligibility. A
-reward is *ineligible* when its recipient's wallet is on hold
-(`claim.wallet_hold`) or the network's own claim check refuses it (the
-network's reasons, in the order it gives them), in that order; every reason
-that applies is given. A paused date is not a reason: it fails the claim.
+reward is *ineligible* when the network's own claim check refuses it (the
+network's reasons, in the order it gives them); every reason that applies is
+given. The module has no eligibility reason of its own (D-204). A paused
+date is not a reason: it fails the claim.
 
 The sender chooses what to skip with `skip`, a list of reasons (D-180): each
-must be `claim.already_paid`, `claim.wallet_hold` or a reason the network's
-claim check lists, each once (`ErrInvalidSkipReason`). An ineligible reward
+must be `claim.already_paid` or a reason the network's claim check lists,
+each once (`ErrInvalidSkipReason`). An ineligible reward
 is skipped only when every one of its reasons is in `skip`; otherwise the
 claim fails with `ErrClaimIneligible`. Then an already paid reward is
 skipped when `claim.already_paid` is in `skip`; otherwise the claim fails
@@ -1318,22 +1422,13 @@ with no value is left out).
 - A panic is not caught.
 
 The check reads current state, so a refused reward can be claimed later. Its
-state is the network's own, in the distro store from prefix 128 up (see
+state is the network's own, in the distro store from prefix 100 up (see
 [State storage](#state-storage)), changed by the network's own messages,
 gated on [network actions](#network-actions). TSC holds its Nano rewards
-this way, in its own code. `app/distro_claim_hold_test.go` is a worked
+this way, in its own code; a network that holds wallets holds them here,
+by the `recipient`. `app/distro_claim_hold_test.go` is a worked
 example: a check that refuses a reward with an optional `issued` date until
 a release record exists, and a release handler gated on a network action.
-
-### Wallet holds
-
-Accounts granted `wallet.hold` may put wallets on hold
-(`MsgHoldWallets`). A held wallet's rewards are ineligible
-(`claim.wallet_hold`), in any date of any type, until an account granted
-`wallet.release` releases it (`MsgReleaseWallets`). No date changes status:
-a date with a held leaf stays `FINALIZED`. Only the recipient is checked: a
-held wallet may still send claims for others. The hold and release events
-are the only history.
 
 ### Pruning
 
@@ -1397,21 +1492,20 @@ checks, with Y the day before the block's UTC date:
 |---|---|
 | `minted_total` + T ≤ `finalized_total` | `ErrMintExceedsFinalized` |
 | `minted_total` + T ≤ the schedule's emission from the earliest type's `start_day` through Y: `AllocationThroughDay(Y)` less `AllocationThroughDay(start_day − 1)` | `ErrMintExceedsSchedule` |
-| when `supply.check` is on: the reward coin's supply + T ≤ `supply.base` + `AllocationThroughDay(Y)` | `ErrSupplyExceedsSchedule` |
+| the reward coin's whole supply, whoever minted it, + T ≤ `AllocationThroughDay(Y)` | `ErrSupplyExceedsSchedule` |
 | when `supply.max_supply` is above 0: the reward coin's whole supply, whoever minted it, + T ≤ `supply.max_supply` | `ErrMaxSupplyExceeded` |
 | the module account has the `Minter` permission | `ErrMinterUnavailable` |
 
 The schedule is read with `AllocationThroughDay`; one the rules cannot
 answer, or a total through the day before `start_day` above the total
 through Y, fails the claim with `ErrLimitUnavailable`. A claim never asks a
-type's allocation or the summary check. The reward coin's supply
-is read once per claim, and only when `supply.check` is on or
-`supply.max_supply` is above 0. `supply.check`, `supply.base` and
-`supply.max_supply` are coded config (see [Config](#config)). `supply.base` is any
-supply of the reward coin the schedule's totals do not include, such as a
-genesis supply. Turn the check on only where nothing else mints the reward
-coin. The `Totals` query
-shows the totals and these limits, with `max_supply` when it is set.
+type's allocation or the summary check. The reward coin's supply is read
+once per claim that pays. The supply check is always on (D-164): the
+schedule must cover the reward coin's whole supply, a genesis supply and
+anything else that mints the coin included, or claims fail once it is
+passed. `supply.max_supply` is coded config (see [Config](#config)). The
+`Totals` query shows the totals and these limits, with `max_supply` when it
+is set.
 
 ### Ownership and access actions
 
@@ -1431,8 +1525,6 @@ or clears the owner with `MsgSetOwner`.
 | `challenge.reject` | type | `MsgRejectChallenge` |
 | `challenge.close` | type | `MsgCloseChallenge` |
 | `challenge.extend` | type | `MsgExtendChallengePeriod` |
-| `wallet.hold` | none | `MsgHoldWallets` |
-| `wallet.release` | none | `MsgReleaseWallets` |
 | `trusted.operators.add` | none | `MsgAddTrustedMembers` (the authority may send it too) |
 | `trusted.operators.remove` | none | `MsgRemoveTrustedMembers` (the authority may send it too) |
 
@@ -1449,8 +1541,8 @@ distribution type. They are granted, revoked, queried, exported and checked
 like the module's own. A network's own message handler checks one with
 `Keeper.RequireAction(ctx, signer, action, scope)` (or `HasAction`). A name
 must have the form above, start with the network's own name, and not start
-with a category the module uses (`distribution`, `challenge`, `wallet`,
-`trusted`, `claim`), nor repeat another action; `NewKeeper` panics otherwise
+with a category the module uses (`distribution`, `challenge`, `trusted`,
+`claim`), nor repeat another action; `NewKeeper` panics otherwise
 (`ErrInvalidTypeConfig`). Nothing about them is stored except the grants. `scripts/testnet.sh` makes the `validator`
 key the owner and grants it every action at genesis, for both types.
 
@@ -1493,11 +1585,24 @@ There are no messages for algorithms: they are code (see
 | `approval.tally_interval` | 60m | 1m to 24h |
 | `finalization.challenge_period` | 72h | 0 to 30d |
 | `finalization.min_interval` | 12h | 0 to 7d |
+| `finalization.min_challenge_window` | 0 (off) | 0, or from `approval.voting_period` + `finalization.challenge_period` to 60d |
 | `challenges.bond` | unset | a positive coin, or unset |
 | `challenges.slashing.destination` | `SLASH_DESTINATION_COMMUNITY_POOL` | `BURN`, `COMMUNITY_POOL`, or `RECIPIENT` with a `recipient` |
 | `voting.agents.max_per_operator` | 5 | 1 to 50 |
 | `voting.agents.max_changes_per_day` | 10 | 1 to 1000 |
 | `voting.agents.max_votes_per_round` | 5 | 1 to 1000 |
+
+`finalization.min_challenge_window` (D-201) is the least time from the end
+of a date to the end of its challenge period. At approval the challenge
+period ends at the latest of the approval time plus
+`finalization.challenge_period`, the end of the date (midnight UTC after it)
+plus the window when it is above 0, and `min_challenge_period_end_time`. A
+second approval after a reset ends no earlier than the first did by the
+window. The parameters are checked together: a window above 0 below
+`approval.voting_period` + `finalization.challenge_period`, or above 60
+days, fails with `ErrInvalidParams` naming it, and so does a change of
+either period that makes the window too short. Parameters stored without it
+read as 0.
 
 Example proposal (`proposal.json`), adding a trusted member (see
 [MsgAddTrustedMembers and MsgRemoveTrustedMembers](#msgaddtrustedmembers-and-msgremovetrustedmembers):
@@ -1539,14 +1644,12 @@ each scope a type in code, or empty for an unscoped action (`access` errors `Err
 or none are granted. Event: `grant_access`.
 
 The CLI takes comma-separated actions and comma-separated types; `-` means
-the empty scope of the `wallet.*` and `trusted.operators.*` actions and of a
+the empty scope of the `trusted.operators.*` actions and of a
 network's unscoped actions.
 
 ```bash
 nodelabsd tx distro grant-access $(nodelabsd keys show dev1 -a --keyring-backend test) \
   challenge.review,challenge.reject network,staking --from validator $FLAGS
-nodelabsd tx distro grant-access $(nodelabsd keys show dev1 -a --keyring-backend test) \
-  wallet.hold,wallet.release - --from validator $FLAGS
 nodelabsd tx distro grant-access $(nodelabsd keys show dev1 -a --keyring-backend test) \
   trusted.operators.add,trusted.operators.remove - --from validator $FLAGS
 ```
@@ -1558,7 +1661,7 @@ and `scope`). Pairs not held are ignored. Event: `revoke_access`.
 
 ```bash
 nodelabsd tx distro revoke-access $(nodelabsd keys show dev1 -a --keyring-backend test) \
-  challenge.review:network wallet.hold --from validator $FLAGS
+  challenge.review:network trusted.operators.add --from validator $FLAGS
 ```
 
 ### MsgAuthorizeVotingAgent
@@ -1889,8 +1992,7 @@ Checks, all before any write, in this order:
 
 1. The message: 1 to `limits.max_claims_per_msg` items (`ErrNoClaims`,
    `ErrTooManyClaims`); `skip` names only reasons this network has
-   (`claim.already_paid`, `claim.wallet_hold` and those its claim check
-   lists), each once, each at most 128 bytes (`ErrInvalidSkipReason`).
+   (`claim.already_paid` and those its claim check lists), each once, each at most 128 bytes (`ErrInvalidSkipReason`).
 2. Each item on its own: valid ids and date, a canonical recipient
    (`ErrInvalidAddress`), an amount from 1 to 2^256 − 1 (`ErrInvalidAmount`),
    at most `limits.max_proof_depth` aunts of 32 bytes (`ErrInvalidProof`),
@@ -1922,12 +2024,10 @@ Checks, all before any write, in this order:
    may be pruned); else an item whose bit is set, the chunk's key fields
    matching (`ErrRecordMismatch`). Its reason is `claim.already_paid`; it is
    not checked for eligibility.
-5. Eligibility of every other item, every reason collected in this order:
-   `claim.wallet_hold` (the recipient is held), then the network's
+5. Eligibility of every other item: the network's
    [claim check](#the-claim-check)'s reasons, as it gives them. The check
-   runs once per item, in message order, even for an item already
-   ineligible; an error from it fails the message, and so does a reason it
-   does not list (`ErrInvalidTypeConfig`).
+   runs once per item, in message order; an error from it fails the
+   message, and so does a reason it does not list (`ErrInvalidTypeConfig`).
 6. The sender's choice: any ineligible item with a reason not in `skip`
    fails with `ErrClaimIneligible`; then any already paid item, unless
    `claim.already_paid` is in `skip`, fails with `ErrClaimAlreadyPaid`. The
@@ -1940,9 +2040,8 @@ Checks, all before any write, in this order:
    `minted_total` + T within `finalized_total` and 2^256 − 1
    (`ErrMintExceedsFinalized`); `minted_total` + T within the schedule's
    emission from the earliest type's `start_day` through Y
-   (`ErrMintExceedsSchedule`); when `supply.check` is on, the reward coin's
-   supply + T within `supply.base` + the schedule's total through Y
-   (`ErrSupplyExceedsSchedule`); a schedule the rules cannot answer
+   (`ErrMintExceedsSchedule`); the reward coin's whole supply + T within
+   the schedule's total through Y (`ErrSupplyExceedsSchedule`); a schedule the rules cannot answer
    (`ErrLimitUnavailable`); when `supply.max_supply` is above 0, the reward
    coin's whole supply + T within it (`ErrMaxSupplyExceeded`); and the
    module account has the `Minter` permission (`ErrMinterUnavailable`).
@@ -1952,7 +2051,7 @@ the message's rewards stopped it and names up to 10 of them, in message
 order, with their reasons, then how many more:
 
 ```
-2 of 50 rewards can't be paid: network 2026-12-08 index 4117 (claim.wallet_hold); network 2026-12-08 index 9 (claim.wallet_hold, example.claim.not_released): claim ineligible
+2 of 50 rewards can't be paid: network 2026-12-08 index 4117 (example.claim.not_released); network 2026-12-08 index 9 (example.claim.not_released): claim ineligible
 1 of 3 rewards can't be paid: network 2026-12-08 index 60 (claim.already_paid): claim already paid
 ```
 
@@ -1963,7 +2062,7 @@ less paid than its total (see [Pruning](#pruning)).
 
 ```bash
 nodelabsd tx distro claim claim.json --from dev1 $FLAGS
-nodelabsd tx distro claim claim.json --skip claim.already_paid,claim.wallet_hold --from dev1 $FLAGS
+nodelabsd tx distro claim claim.json --skip claim.already_paid --from dev1 $FLAGS
 ```
 
 with `claim.json`:
@@ -1975,26 +2074,11 @@ with `claim.json`:
 ```
 
 The claimer is the `--from` key. `--skip` lists the reasons to skip,
-comma-separated or repeated, replacing the file's `skip`.
-
-### MsgHoldWallets and MsgReleaseWallets
-
-Signer: a holder of `wallet.hold` or `wallet.release` (unscoped). Fields:
-`signer`, `wallets`, `reason` (optional). A wallet is canonical bech32 of 20
-or 32 bytes, not 32 bytes starting with twelve zero bytes.
-
-Checks: the fields: at least one wallet (`ErrNoWallets`), at most
-`limits.max_wallets_per_hold_msg` (`ErrTooManyWallets`), each a valid
-address (`ErrInvalidAddress`), none listed twice (`ErrDuplicateWallet`); the
-reason; the grant (`ErrUnauthorized`). A hold then needs every wallet not on
-hold (`ErrWalletAlreadyOnHold`, which only this message returns: a claim
-reports a held wallet as `claim.wallet_hold`); a release needs every wallet
-on hold (`ErrWalletHoldNotFound`). If any check fails, no wallet changes. Events: one `wallet_held` or `wallet_released` per wallet.
-
-```bash
-nodelabsd tx distro hold-wallets $(nodelabsd keys show dev1 -a --keyring-backend test) --reason "Reported stolen" --from validator $FLAGS
-nodelabsd tx distro release-wallets $(nodelabsd keys show dev1 -a --keyring-backend test) --reason "Ownership confirmed" --from validator $FLAGS
-```
+comma-separated or repeated, replacing the file's `skip`. A claim pays a
+fee, unless the network has `fee_exemptions.self_claims` on and every item
+pays the claimer: then it may be sent with no fee, one `MsgClaim` per
+transaction, within the gate's limits (see
+[Zero-fee claims of one's own rewards](#zero-fee-claims-of-ones-own-rewards)).
 
 ### MsgAddTrustedMembers and MsgRemoveTrustedMembers
 
@@ -2065,8 +2149,6 @@ base64 or a file.
 | `Challenges` | `challenges [distribution-type] [day] --status` | `/nodelabs/distro/distribution_challenges/{distribution_type}/{day}` |
 | `ChallengeSupports` | `challenge-supports [challenge-id]` | `/nodelabs/distro/challenges/{challenge_id}/supports` |
 | `ClaimStatus` | `claim-status [distribution-type] [day] [indexes]` | `/nodelabs/distro/claim_status/{distribution_type}/{day}` |
-| `WalletHold` | `wallet-hold [wallet]` | `/nodelabs/distro/wallet_holds/{wallet}` |
-| `WalletHolds` | `wallet-holds` | `/nodelabs/distro/wallet_holds` |
 
 `--status` takes `waiting`, `voting`, `approved`, `stale`, `finalized`,
 `closed` for distributions, and `open`, `under-review`, `upheld`, `rejected`,
@@ -2087,9 +2169,9 @@ and `reverse` are refused.
 `allocation_through_day` (the schedule's total from its first day through
 `through_day`, `AllocationThroughDay`), `allocation_from_start_day` (the
 part of it from `start_day`, which `minted_total` may not pass; 0 when
-`through_day` is before `start_day`), `supply_check`, and, when it is on,
-`supply` and `supply_limit` (`supply.base` plus `allocation_through_day`),
-and `max_supply` when `supply.max_supply` is above 0. When the schedule
+`through_day` is before `start_day`), `supply` and `supply_limit`
+(`allocation_through_day`; the supply check is always on), and `max_supply`
+when `supply.max_supply` is above 0. When the schedule
 cannot be read the query fails with `ErrLimitUnavailable`, as a claim that
 pays then does.
 
@@ -2228,7 +2310,6 @@ root in the same form.
 | `reward_claimed` | distribution, `index`, `recipient`, `reward_type`, `amount`, `denom`, `claimer` | `MsgClaim`, one per paid item; a skipped item emits none |
 | `distribution_closed` | distribution, `reward_count`, `leaves_claimed`, `amount_claimed` | `MsgClaim` that pays a date's last leaf |
 | `claim_chunks_kept` | distribution, `status`, `leaves_claimed`, `reward_count`, `amount_claimed`, `reward_total` | `MsgClaim` that closes a date with less paid than its `reward_total`: its chunks are never pruned |
-| `wallet_held` / `wallet_released` | `wallet`, `reason`, `signer` | hold / release, one per wallet |
 
 `slash_destination` is empty when nothing is slashed, and for a recipient it
 is `SLASH_DESTINATION_RECIPIENT:<address>`. On an `APPROVED` date
@@ -2250,8 +2331,8 @@ Codespace `distro`. The access library's errors have codespace `access`.
 gRPC status, generated from the registered errors (a test fails when it is
 out of date). A query for something that does not exist fails with the gRPC
 status `NotFound` (404 over REST) for `ErrUnknownDistributionType`,
-`ErrDistributionNotFound`, `ErrVotingAgentNotFound`, `ErrChallengeNotFound`,
-`ErrWalletHoldNotFound` and `ErrAlgorithmNotFound`. Error texts name
+`ErrDistributionNotFound`, `ErrVotingAgentNotFound`, `ErrChallengeNotFound`
+and `ErrAlgorithmNotFound`. Error texts name
 statuses by their short names, such as `VOTING`.
 
 | Code | Error | Raised when |
@@ -2332,11 +2413,11 @@ statuses by their short names, such as `VOTING`.
 | 1173 | `ErrClaimExceedsTotal` | A date's claimed amount would pass its approved total. |
 | 1174 | (retired) | Was `ErrSupplyCapExceeded`, for a stored supply cap. The maximum supply is coded config (`ErrMaxSupplyExceeded`); the code is never reused. |
 | 1175 | `ErrTooManyClaims` | More than `limits.max_claims_per_msg` items. |
-| 1176 | (retired) | Was `ErrFeeExemptClaimForOthers`, for zero-fee self-claims, which nothing raised: claims pay a fee; the code is never reused. |
+| 1176 | `ErrFeeExemptClaimForOthers` | A zero-fee claim names a reward whose recipient is not the claimer (D-203): a claim for others pays a fee. |
 | 1177 | (retired) | Was `ErrClaimQuotaExceeded`, likewise; the code is never reused. |
-| 1178 | `ErrWalletAlreadyOnHold` | `MsgHoldWallets`: holding a held wallet. A claim reports a held recipient as `claim.wallet_hold`. Was `ErrWalletOnHold`. |
-| 1179 | `ErrWalletHoldNotFound` | Releasing, or querying, a wallet not on hold. |
-| 1180 | `ErrTooManyWallets` | More than `limits.max_wallets_per_hold_msg` wallets. |
+| 1178 | (retired) | Was `ErrWalletAlreadyOnHold`. The module holds no wallets (D-204); the code is never reused. |
+| 1179 | (retired) | Was `ErrWalletHoldNotFound`, likewise; the code is never reused. |
+| 1180 | (retired) | Was `ErrTooManyWallets`, likewise; the code is never reused. |
 | 1181 | `ErrInvalidVote` | A distribution summary out of shape, or stating a non-zero total with no reward leaves; a reward count whose leaves need more than `limits.max_proof_depth` aunts, or above 2^63 − 1. |
 | 1182 | `ErrInvalidSeededSnapshot` | `SeedSnapshots` refused, or `ReplaceEarlierModule` refused the genesis's snapshots. |
 | 1183 | `ErrRecordMismatch` | A stored record does not match its key or its date (state fault). |
@@ -2351,16 +2432,16 @@ statuses by their short names, such as `VOTING`.
 | 1192 | `ErrLimitUnavailable` | The limit rules or the summary check failed, panicked or gave an answer the module cannot use: a vote, the `limits` and `totals` queries, or a claim that pays, whose schedule read (`AllocationThroughDay`) failed. At a tally nothing is approved (`limit_unavailable`); at finalization the date is blocked (`finalization_blocked`). |
 | 1193 | `ErrMintExceedsFinalized` | A claim would take `minted_total` past `finalized_total`, or past 2^256 − 1. |
 | 1194 | `ErrMintExceedsSchedule` | A claim would take `minted_total` past the schedule's emission from the earliest type's first date through yesterday. |
-| 1195 | `ErrSupplyExceedsSchedule` | With `supply.check` on, a claim would take the reward coin's supply past `supply.base` plus the schedule's total through yesterday. |
+| 1195 | `ErrSupplyExceedsSchedule` | A claim would take the reward coin's whole supply past the schedule's total through yesterday (always checked, D-164). |
 | 1196 | `ErrWrongFormatVersion` | A vote's summary states an SDK Tree Format version other than the date's version from the network's code. |
-| 1197 | `ErrClaimIneligible` | A claim names a reward that cannot be paid now (a held recipient or the network's claim check) with a reason not in `skip`. The error names the rewards and their reasons. Was `ErrRewardsIneligible`. |
+| 1197 | `ErrClaimIneligible` | A claim names a reward that cannot be paid now (the network's claim check) with a reason not in `skip`, or a zero-fee claim would pay nothing and a reward was ineligible. The error names the rewards and their reasons. Was `ErrRewardsIneligible`. |
 | 1198 | `ErrClaimAlreadyPaid` | A claim names a reward already paid (its bit set, or its date `CLOSED`) without `claim.already_paid` in `skip`. The error names the rewards. Was `ErrRewardsAlreadyPaid`. |
 | 1199 | `ErrAlgorithmNotFound` | A query names an algorithm the running code does not define (`algorithm`, `reward-type`, `reward-types`), or a date it gives no algorithm (`active-algorithm`). |
 | 1200 | `ErrNoClaims` | A claim with no items. |
 | 1201 | `ErrInvalidSkipReason` | A claim's `skip` names a reason the network does not have, one twice, an empty one, or one over 128 bytes. |
 | 1202 | `ErrMaxSupplyExceeded` | With `supply.max_supply` above 0, a claim would take the reward coin's whole supply past it. |
-| 1203 | `ErrNoWallets` | `MsgHoldWallets` or `MsgReleaseWallets` with no wallet. |
-| 1204 | `ErrDuplicateWallet` | `MsgHoldWallets` or `MsgReleaseWallets` listing a wallet twice. |
+| 1203 | (retired) | Was `ErrNoWallets`. The module holds no wallets (D-204); the code is never reused. |
+| 1204 | (retired) | Was `ErrDuplicateWallet`, likewise; the code is never reused. |
 | 1205 | `ErrChallengeBondNotSet` | Filing a challenge while `challenges.bond` is unset. |
 | 1206 | `ErrChallengePeriodNotExtendable` | Extending the challenge period of a date not `VOTING` or `APPROVED`. |
 | 1207 | `ErrInvalidAmount` | A claim item's amount below 1 or not fitting in 256 bits. |
@@ -2384,7 +2465,6 @@ Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
   "vote_counters": [], "vote_limit_raises": [],
   "voting_agents": [], "agent_change_counters": [],
   "challenges": [], "challenge_supports": [], "challenge_seq": "0",
-  "wallet_holds": [],
   "claim_chunks": []
 }
 ```
@@ -2425,12 +2505,12 @@ a type whose first date has ended only if it carries snapshots for its dates.
 ## State storage
 
 Collections in the `distro` store. Prefix 0 is never used; prefixes 25 to 32
-and 34 to 127 are free for the module's own later use. Prefixes from 128
-(`types.FirstNetworkPrefix`) up are a network's own: the module never writes
+and 34 to 99 are free for the module's own later use. Prefixes from 100 to
+255 (`types.FirstNetworkPrefix`, T-12) are a network's own: the module never writes
 them, and a network's code (its claim check, its own messages) may keep its
 own records there with the store service it passed to the module.
 `TestModulePrefixesBelowNetworkRange` checks that every collection of the
-module is below 128. A network's keys are not in the module's genesis export
+module is below 100. A network's keys are not in the module's genesis export
 or invariants; `ReplaceEarlierModule` deletes them with the rest of the
 store.
 
@@ -2457,7 +2537,7 @@ store.
 | 19 | `ChallengesByDistribution` | (type, day, challenge id) | (key set; rebuilt at genesis) |
 | 20 | `ChallengeSupports` | (challenge id, supporter) | `ChallengeSupport` |
 | 21 | `ClaimChunks` | (type, day, chunk) | `ClaimChunk` |
-| 22 | `WalletHolds` | address bytes | `WalletHold` |
+| 22 | (retired) | | Was `WalletHolds`; never reused. |
 | 23 | (retired) | | Was `EmissionSettings`; never reused. |
 | 24 | `ModuleTotals` | (item) | `ModuleTotals` |
 | 33 | `ClosedDaysToPrune` | (type, day) | (key set; rebuilt at genesis) |
@@ -2474,7 +2554,14 @@ its reset.
 `keeper.CheckInvariants` runs the module's invariants: record keys, voting
 indexes, voting records (an export validated as genesis, which checks each
 recorded tally's groups: every enabled group's threshold in (0.5, 1] and
-every disabled group's 0), challenges, claims and wallet holds. They are keeper methods, not registered SDK invariants.
+every disabled group's 0), challenges and claims. They are keeper methods, not registered SDK invariants.
+
+The transient store `transient_distro` (`types.TransientStoreKey`) holds one
+collection, cleared after every block and never exported:
+
+| Prefix | Collection | Key | Value |
+|---|---|---|---|
+| 1 | `FreeClaimRewards` | (type, day, index) | (key set; only zero-fee claim admission reads or writes it) |
 
 ## Tree format
 
@@ -2607,12 +2694,14 @@ optional field with no value, each other value in one canonical form only:
    the same date makes each item cheaper.
 5. **Send** with enough gas. Measured on this app with a tree of 120 leaves:
    one item 135,568 gas, 50 items 346,903 (this repository's app test, `TestDistroClaims`).
-   Proofs are longer on larger trees. Use `--gas auto` or simulate.
+   Proofs are longer on larger trees. Use `--gas auto` or simulate. On a
+   network with `fee_exemptions.self_claims` on, a claim of your own
+   rewards alone may go with no fee: one `MsgClaim`, declaring at most the
+   gate's gas limit (657,000 here); split a larger one.
 6. **Choose what to skip.** List reasons in `skip`: `claim.already_paid`
    lets rewards someone already claimed pass without failing the message,
-   `claim.wallet_hold` lets rewards to a held wallet pass, and a reason of
-   the network's own claim check lets the rewards it refuses for that reason
-   pass. An ineligible reward passes only if every one of its reasons is
+   and a reason of the network's own claim check lets the rewards it
+   refuses for that reason pass. An ineligible reward passes only if every one of its reasons is
    listed; otherwise it fails the whole message. A paused date always fails
    the message: leave its rewards out until it resumes.
 7. **Read the result.** The response gives each item's `result`
@@ -2652,9 +2741,10 @@ date or a failed total check fails the message.
 | Error | Meaning | What to do |
 |---|---|---|
 | `ErrClaimAlreadyPaid` (1198) | A reward is already paid (its date may be `CLOSED`). The error names up to 10. | Drop them, or resend with `claim.already_paid` in `skip`. |
-| `ErrClaimIneligible` (1197) | A reward cannot be paid now. The error names up to 10, each with its reasons: `claim.wallet_hold` (wait for `wallet_released`; the `wallet-hold` query says who held it and why) or the network's own. | Drop them, or resend with their reasons in `skip`, and claim them later. |
+| `ErrClaimIneligible` (1197) | A reward cannot be paid now. The error names up to 10, each with the network's reasons. | Drop them, or resend with their reasons in `skip`, and claim them later. |
 | `ErrDistributionPaused` (1162) | A date of the message is paused. The error names every paused date. | Drop its rewards; wait for `distributions_resumed`. |
-| `ErrInvalidSkipReason` (1201) | `skip` names a reason the network does not have, or one twice. | Send only `claim.already_paid`, `claim.wallet_hold` and the network's own reasons. |
+| `ErrInvalidSkipReason` (1201) | `skip` names a reason the network does not have, or one twice. | Send only `claim.already_paid` and the network's own reasons. |
+| `ErrFeeExemptClaimForOthers` (1176) | A zero-fee claim names a reward of someone else. | Pay the fee, or claim only your own rewards. |
 | `ErrNoClaims` (1200) | The message has no items. | Add items. |
 | `ErrInvalidAmount` (1207) | An amount below 1 or not fitting in 256 bits. | Get the reward's data again. |
 | `ErrDistributionNotFinalized` (1166) | The date is not finalized yet. | Wait for `distribution_finalized`. |
@@ -2684,7 +2774,7 @@ date or a failed total check fails the message.
   `voting_agent_revoked`.
 - Challenges: `challenge_filed`, `challenge_evidence_added`,
   `challenge_supported`, `challenge_under_review`, `challenge_resolved`.
-- Payments: `reward_claimed`, `wallet_held`, `wallet_released`.
+- Payments: `reward_claimed`.
 - Configuration: `params_updated`, `trusted_members_changed`,
   `snapshot_*`, `distribution_type_*`,
   `transfer_ownership`, `grant_access`, `revoke_access`.
@@ -2728,7 +2818,6 @@ counters, in key order, then claim chunks.
 - `finalization_blocked` fires once per date; the date's
   `finalization_blocked` field stays set until an uphold or reset.
 - `challenge_period_extended` fires only when a time moved.
-- `wallet-holds` lists current holds only; the events are the history.
 
 ## Known limits
 
@@ -2762,8 +2851,6 @@ counters, in key order, then claim chunks.
   with twelve zero bytes cannot appear in a leaf.
 - **Chunk pruning waits behind vote pruning** when the budget is spent on
   votes and vote counters.
-- **Each wallet event repeats the reason**: up to about 51 kB of events per
-  hold message at the defaults.
 - **A blocked date** keeps its approval when made stale, so an export of it
   does not import until it is reset.
 - **Snapshot heights from before a restart** from an export may be above the
@@ -2815,9 +2902,12 @@ counters, in key order, then claim chunks.
   (`types.MaxSkipReasonBytes`): `NewKeeper` refuses a longer one.
 - **A license type the weights name that `x/license` lacks** counts 0 and is
   only logged at start.
-- **A network's own state** under prefix 128 and up is not in the module's
-  genesis export, invariants or queries; the network exports and checks it
-  itself. `ReplaceEarlierModule` deletes it.
+- **A network's own state** belongs in a store of its own (Network
+  implementation guide 8.1), which the module never reads, exports, checks
+  or deletes; the network exports and checks it itself. The module leaves
+  prefixes 100 to 255 of the `distro` store unused for a network, but a
+  network's data there would not be in the module's genesis export,
+  invariants or queries, and `ReplaceEarlierModule` would delete it.
 - **The vote-limit raise** has an action (`distribution.votes.raise_limit`)
   and a genesis list (`vote_limit_raises`, which must be empty), but no
   message and no error.
@@ -2826,6 +2916,23 @@ counters, in key order, then claim chunks.
   coin's give allocations off by a power of ten, and only the network's own
   test, which checks the schedule against amounts written out by hand
   (`networktest.CheckNetwork`), catches them.
+- **A refused zero-fee claim is free work.** With
+  `fee_exemptions.self_claims` on, a node checks a zero-fee claim before any
+  fee: up to 657,000 gas of reads and about 470 unmetered proof hashes in
+  `CheckTx`, again as often as the sender sends it. In a block, one that an
+  earlier transaction made pay nothing fails with no fee and no sequence
+  used. There is no daily or per-recipient limit (D-203).
+- **A zero-fee claim that runs out of gas in its handler can be sent again
+  for free in every block.** Once admitted, its rewards are reserved for the
+  rest of the block even though its handler failed: another zero-fee claim
+  for them fails until the next block, and a paid one pays them. The failed
+  claim took no fee, used its sequence and left its rewards unpaid, so in
+  the next block the sender can send it again with its next sequence: one
+  free failing transaction per unpaid reward per block, each taking block
+  space and up to its declared gas. There is no limit (D-203); a network
+  should weigh this before turning `fee_exemptions.self_claims` on.
+- **The supply check is always on**: a reward coin minted by anything else
+  must be within the schedule, or claims fail (`ErrSupplyExceedsSchedule`).
 - **The module limits only each type's allocation and the date's schedule.**
   Any limit within a type, such as on a group of reward types, is the
   network's own summary check, which runs at the vote, the approving tally
@@ -2835,16 +2942,17 @@ counters, in key order, then claim chunks.
 
 The module's releases are `x/distro/v0.4.3-alpha.1`,
 `x/distro/v0.4.3-alpha.2`, `x/distro/v0.4.3-alpha.3`,
-`x/distro/v0.4.3-alpha.4`, `x/distro/v0.4.3-alpha.5` and
-`x/distro/v0.4.3-alpha.6`; this code is released as
-`x/distro/v0.4.3-alpha.7`. All seven are pre-releases. `v0.4.3-alpha.3` and
-`v0.4.3-alpha.4` are the same code; `v0.4.3-alpha.4`, `v0.4.3-alpha.5`,
-`v0.4.3-alpha.6` and `v0.4.3-alpha.7` are tagged on `main`. Its
+`x/distro/v0.4.3-alpha.4`, `x/distro/v0.4.3-alpha.5`,
+`x/distro/v0.4.3-alpha.6` and `x/distro/v0.4.3-alpha.7`; this code is
+released as `x/distro/v0.4.3-alpha.8`. All eight are pre-releases.
+`v0.4.3-alpha.3` and `v0.4.3-alpha.4` are the same code; `v0.4.3-alpha.4`,
+`v0.4.3-alpha.5`, `v0.4.3-alpha.6`, `v0.4.3-alpha.7` and `v0.4.3-alpha.8`
+are tagged on `main`. Its
 `ConsensusVersion` is 1 and it has no migrations. The version it reports is
 `ConsensusVersion` plus the app's offset (see
 [Consensus version offset](#consensus-version-offset)). Every Go module in
 the repository is tagged at the same version with its own prefix, such as
-`x/license/v0.4.3-alpha.7` and `feeexempt/v0.4.3-alpha.7`, and each module's
+`x/license/v0.4.3-alpha.8` and `feeexempt/v0.4.3-alpha.8`, and each module's
 `go.mod` requires the others at that version.
 
 State written by any earlier release is not readable by this code, and a
@@ -2870,7 +2978,16 @@ only field 1 (2 to 6 reserved), the `Totals` response's field 5 is
 `allocation_from_start_day`, field 9 is reserved and field 11
 (`allocation_through_day`) is new, error 1119 is retired and 1208 is new,
 and the limit events carry the type's allocation alone. Stored state and
-leaf bytes did not change.
+leaf bytes did not change. After `v0.4.3-alpha.7` the wallet holds are gone
+(store prefix 22, genesis fields 22 and 23, their messages, queries,
+events, actions, reason and `limits.max_wallets_per_hold_msg`, errors 1178
+to 1180, 1203 and 1204), the supply check is always on (`supply.check` and
+`supply.base`, config fields 1 and 2, and the `Totals` response's
+`supply_check`, field 6, are gone), the voter groups have no defaults, the
+config gains `fee_exemptions` (field 8), the parameters gain
+`finalization.min_challenge_window` (field 3), error 1176 is back for
+zero-fee claims, `NewKeeper` takes a transient store service, and a
+network's prefixes start at 100. Leaf bytes did not change.
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the algorithms, the limit rules, the fee-exempt figures, the tree format
@@ -2887,8 +3004,8 @@ module's version itself.
 ```
 
 The keeper tests cover every handler and query, the block step, tallies,
-challenges, pausing, staleness, resets, finalization, claims, wallet holds,
-pruning, genesis round trips, the invariants, the upgrade helpers, and the
+challenges, pausing, staleness, resets, finalization, claims, zero-fee
+claim admission, pruning, genesis round trips, the invariants, the upgrade helpers, and the
 algorithms: the algorithm for a date, each type's first and last dates, and
 the algorithm checks at vote, tally, finalization, claim and start-up. The
 `merkle` tests check the golden vectors, and `merkle/testdata/crosscheck.py`
@@ -2897,7 +3014,8 @@ and skips when `python3` is not on the PATH.
 
 The app tests run the module in the full app with real transactions: voting,
 tallies, challenge bonds, claims, a network's own claim check and action
-wired through `NewKeeper` (`TestDistroNetworkClaimCheck`), wallet holds, the
+wired through `NewKeeper` (`TestDistroNetworkClaimCheck`), zero-fee claims
+of one's own rewards (`TestDistroSelfClaims`), the
 begin-block order, the example schedule and summary check against amounts
 written out as literals, the network check (`networktest.CheckNetwork`, with
 the written-out copy of the algorithms and of the schedule), the start-up

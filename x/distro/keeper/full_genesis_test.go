@@ -26,8 +26,8 @@ type populated struct {
 //
 //   - network Nov 14 with a tree of 300 leaves (two claim chunks), every
 //     leaf claimed, so CLOSED, and one of its two chunks pruned;
-//   - network Nov 15 with a tree of 3 leaves, one claimed, one for a held
-//     wallet: FINALIZED with one claim chunk;
+//   - network Nov 15 with a tree of 3 leaves, one claimed, one for a
+//     wallet that has not claimed: FINALIZED with one claim chunk;
 //   - challenge "rejected" on Nov 17, rejected; challenge "upheld" on Nov
 //     16, upheld, making Nov 16 to Nov 18 STALE; Nov 16 reset and reopened
 //     in round 2 with another root, and APPROVED there;
@@ -111,8 +111,7 @@ func populatedChain(t *testing.T) *populated {
 	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
 	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-15").Status)
 
-	// Nov 15: one leaf claimed, the held wallet's leaf not.
-	require.NoError(t, lc.hold(t, "2026-11-23T01:30:00Z", lc.warden(t), "reported stolen", held))
+	// Nov 15: one leaf claimed, the other wallet's leaf not.
 	_, err = lc.claim(t, "2026-11-23T02:00:00Z", tr15.claim(a, 0))
 	require.NoError(t, err)
 
@@ -197,7 +196,6 @@ func TestGenesisRoundTripFullyPopulated(t *testing.T) {
 	require.NotEmpty(t, exported.AgentChangeCounters)
 	require.NotEmpty(t, exported.ChallengeSupports)
 	require.Len(t, exported.TrustedMembers, 2)
-	require.Len(t, exported.WalletHolds, 1)
 	require.Equal(t, uint64(len(p.challenges)), exported.ChallengeSeq)
 	require.NotEmpty(t, exported.Grants)
 	var chunkDates []string

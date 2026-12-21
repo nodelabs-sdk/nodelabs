@@ -7,6 +7,7 @@ import (
 
 	"cosmossdk.io/math"
 
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -22,7 +23,7 @@ func TestGroupThresholdsRefusedInCode(t *testing.T) {
 		"enabled at 0.5":        func(g *types.VoterGroups) { g.Validator.Threshold = math.LegacyMustNewDecFromStr("0.5") },
 		"enabled at 1.5":        func(g *types.VoterGroups) { g.Validator.Threshold = math.LegacyMustNewDecFromStr("1.5") },
 		"disabled at 1": func(g *types.VoterGroups) {
-			g.Trusted = types.VoterGroup{Enabled: false, Threshold: math.LegacyOneDec()}
+			g.Trusted = &types.VoterGroup{Enabled: false, Threshold: math.LegacyOneDec()}
 		},
 		"license on, no weights": func(g *types.VoterGroups) { g.License.Weights = nil },
 	}
@@ -57,8 +58,10 @@ func TestRootMeetsGroupsThresholdRange(t *testing.T) {
 	eligible := types.EligibleTotals{LicenseWeight: math.LegacyNewDec(10), ValidatorPower: math.NewInt(10), Stake: math.ZeroInt()}
 	groups := func(th math.LegacyDec) types.VoterGroups {
 		return types.VoterGroups{
-			License:   types.LicenseVoterGroup{Enabled: true, Threshold: types.DefaultLicenseThreshold},
-			Validator: types.VoterGroup{Enabled: true, Threshold: th},
+			License:     &types.LicenseVoterGroup{Enabled: true, Threshold: keepertest.TestThreshold},
+			Validator:   &types.VoterGroup{Enabled: true, Threshold: th},
+			Stakeholder: &types.VoterGroup{},
+			Trusted:     &types.VoterGroup{},
 		}
 	}
 	require.True(t, types.RootMeetsGroups(rt, eligible, groups(math.LegacyOneDec())))
@@ -68,8 +71,12 @@ func TestRootMeetsGroupsThresholdRange(t *testing.T) {
 		require.False(t, types.RootMeetsGroups(rt, eligible, groups(th)), "%v", th)
 	}
 	disabled := groups(math.LegacyOneDec())
-	disabled.Trusted = types.VoterGroup{Enabled: false, Threshold: math.LegacyMustNewDecFromStr("0.3")}
+	disabled.Trusted = &types.VoterGroup{Enabled: false, Threshold: math.LegacyMustNewDecFromStr("0.3")}
 	require.True(t, types.RootMeetsGroups(rt, eligible, disabled))
+	// A record missing a group meets nothing (D-202).
+	undefined := groups(math.LegacyOneDec())
+	undefined.Stakeholder = nil
+	require.False(t, types.RootMeetsGroups(rt, eligible, undefined))
 
 	// The license group compares exactly: 6.669999999999999999 of 10 is
 	// short of 0.667; 6.67 meets it.

@@ -10,10 +10,16 @@ const (
 	// ModuleName and StoreKey are "distro" (D-1, D-2).
 	ModuleName = "distro"
 	StoreKey   = ModuleName
+	// TransientStoreKey is the module's transient store, which the Cosmos
+	// SDK clears after every block (Technical reference 2.8, D-203). It holds
+	// only FreeClaimRewards. An app that builds the keeper by hand mounts it
+	// with NewTransientStoreKeys; depinject's runtime provides it. Its name
+	// does not start with another store's whole name.
+	TransientStoreKey = "transient_" + ModuleName
 )
 
 // Actions (D-39, D-183). The first nine are scoped to a distribution type;
-// the last four are granted module-wide. trusted.operators.add and
+// the last two are granted module-wide. trusted.operators.add and
 // trusted.operators.remove let a grantee change the trusted voter group
 // (D-154). A pause covers a type from a date onward, so one pair of actions
 // pauses and resumes (D-127). There are no operator power caps, so no cap
@@ -32,10 +38,12 @@ const (
 	ActionChallengeClose              = "challenge.close"
 	ActionChallengeExtend             = "challenge.extend"
 
-	ActionWalletHold    = "wallet.hold"
-	ActionWalletRelease = "wallet.release"
 	ActionTrustedAdd    = "trusted.operators.add"
 	ActionTrustedRemove = "trusted.operators.remove"
+	// wallet.hold and wallet.release were the wallet-hold actions, which
+	// the module no longer has (D-204). They are retired: the module never
+	// uses them again, and the wallet category is free for a network's own
+	// actions.
 )
 
 // ScopedActions are scoped to a distribution type.
@@ -47,9 +55,9 @@ var ScopedActions = []string{
 }
 
 // UnscopedActions are granted module-wide (empty scope).
-var UnscopedActions = []string{ActionWalletHold, ActionWalletRelease, ActionTrustedAdd, ActionTrustedRemove}
+var UnscopedActions = []string{ActionTrustedAdd, ActionTrustedRemove}
 
-// ValidActions is the module's own vocabulary: 13 actions. A network's own
+// ValidActions is the module's own vocabulary: 11 actions. A network's own
 // actions are added to it in the keeper's spec (TypeDefinitions.SpecFor).
 var ValidActions = append(append([]string{}, ScopedActions...), UnscopedActions...)
 
@@ -72,10 +80,11 @@ func (td TypeDefinitions) SpecFor(scopeExists accesstypes.ScopeExistsFn) accesst
 	return accesstypes.Spec{Actions: actions, ScopeExists: scopeExists, Unscoped: unscoped}
 }
 
-// Store prefixes. Every prefix this module uses is below 128: prefixes from
-// 128 up are left to a network's own collections in the same store, so
-// anything a network's version of the module adds cannot clash with them
-// (Technical reference 2). The module never walks the whole store, except
+// Store prefixes. Every prefix this module uses is below 100
+// (FirstNetworkPrefix). A network keeps its own data in a store of its own,
+// with prefixes from 100 to 255, so the two cannot clash even if code opens
+// the wrong store (Technical reference 2; Network Implementation Guide 8.1).
+// The module never walks the whole store, except
 // ReplaceEarlierModule, which deletes every key of the module it replaces.
 // Each collection the Technical reference lists has the
 // prefix of its place in the reference's list, starting at 1. Prefix 0 is
@@ -126,10 +135,9 @@ var (
 	ChallengesByDistributionPrefix = collections.NewPrefix(19)
 	ChallengeSupportsPrefix        = collections.NewPrefix(20)
 
-	// Claims and wallet holds (2.8). WalletHolds is keyed by the held
-	// wallet's address bytes, the form a claim reads for its recipient.
+	// Claims (2.8). Prefix 22 held WalletHolds, the wallet holds the module
+	// no longer has (D-204). It is retired and never reused.
 	ClaimChunksPrefix = collections.NewPrefix(21)
-	WalletHoldsPrefix = collections.NewPrefix(22)
 
 	// Prefix 23 held the emission settings (base_decimals). The chain stores
 	// no precision and no decimals (D-170, D-189): the network's limit rules
@@ -152,9 +160,18 @@ var (
 	ClosedDaysToPrunePrefix = collections.NewPrefix(33)
 )
 
-// FirstNetworkPrefix is the first store prefix left to a network's own
-// collections. The module's own prefixes are all below it.
-const FirstNetworkPrefix = 128
+// Transient store prefixes (TransientStoreKey). The store is cleared after
+// every block, so nothing in it is exported or migrated.
+var (
+	// FreeClaimRewardsPrefix is FreeClaimRewards: (type, day, index) of each
+	// reward an admitted zero-fee claim will pay in this block (D-203).
+	FreeClaimRewardsPrefix = collections.NewPrefix(1)
+)
+
+// FirstNetworkPrefix is the first store prefix left to a network: a network
+// numbers the collections of its own store from 100 to 255 (Network
+// Implementation Guide 8.1). The module's own prefixes are all below it.
+const FirstNetworkPrefix = 100
 
 // Short aliases for generated enum constants.
 const (

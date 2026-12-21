@@ -79,12 +79,18 @@ func scaledMeets(total, eligible *big.Int, threshold math.LegacyDec) bool {
 // height or at whether the groups are otherwise valid; the tally checks
 // those first.
 func RootMeetsGroups(rt RootTally, eligible EligibleTotals, g VoterGroups) bool {
+	// A group left out is never met (D-202): the groups are checked when the
+	// keeper is built and when a genesis is read, so this only keeps a
+	// record that was never checked from counting as met.
+	if g.CheckDefined() != nil {
+		return false
+	}
 	lg := g.License.LicenseGroupSettings()
 	licenseMet := !lg.Enabled || (ThresholdInRange(lg.Threshold) && MeetsDecThreshold(rt.LicenseWeight, eligible.LicenseWeight, lg.Threshold))
 	return licenseMet &&
-		groupMet(g.Validator, rt.ValidatorPower, eligible.ValidatorPower) &&
-		groupMet(g.Trusted, math.NewIntFromUint64(rt.TrustedVotes), math.NewIntFromUint64(eligible.TrustedMemberCount)) &&
-		groupMet(g.Stakeholder, rt.Stake, eligible.Stake)
+		groupMet(*g.Validator, rt.ValidatorPower, eligible.ValidatorPower) &&
+		groupMet(*g.Trusted, math.NewIntFromUint64(rt.TrustedVotes), math.NewIntFromUint64(eligible.TrustedMemberCount)) &&
+		groupMet(*g.Stakeholder, rt.Stake, eligible.Stake)
 }
 
 // groupMet reports whether one group lets a root through: a disabled group
@@ -98,8 +104,12 @@ func groupMet(g VoterGroup, total, eligible math.Int) bool {
 }
 
 // GroupSetting is a group's setting as an event shows it: its threshold
-// when enabled, "disabled" otherwise.
-func GroupSetting(g VoterGroup) string {
+// when enabled, "disabled" otherwise, and "undefined" for a group left out,
+// which a checked configuration never has (D-202).
+func GroupSetting(g *VoterGroup) string {
+	if g == nil {
+		return "undefined"
+	}
 	if !g.Enabled {
 		return "disabled"
 	}
@@ -111,8 +121,12 @@ func GroupSetting(g VoterGroup) string {
 
 // LicenseWeightsSetting is the license group's weights and cap as an event
 // shows them: "type=weight" pairs in the configured order, separated by
-// ",", then ";cap=" and the cap (0 for no cap).
-func LicenseWeightsSetting(g LicenseVoterGroup) string {
+// ",", then ";cap=" and the cap (0 for no cap); "undefined" for a group
+// left out (D-202).
+func LicenseWeightsSetting(g *LicenseVoterGroup) string {
+	if g == nil {
+		return "undefined"
+	}
 	parts := make([]string, 0, len(g.Weights))
 	for _, w := range g.Weights {
 		parts = append(parts, w.LicenseType+"="+decString(w.Weight))

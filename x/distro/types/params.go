@@ -30,7 +30,12 @@ var paramDurations = []durationRange[Params]{
 	{"approval.tally_interval", time.Minute, Day, func(p Params) time.Duration { return p.Approval.TallyInterval }},
 	{"finalization.challenge_period", 0, 30 * Day, func(p Params) time.Duration { return p.Finalization.ChallengePeriod }},
 	{"finalization.min_interval", 0, 7 * Day, func(p Params) time.Duration { return p.Finalization.MinInterval }},
+	{"finalization.min_challenge_window", 0, MaxMinChallengeWindow, func(p Params) time.Duration { return p.Finalization.MinChallengeWindow }},
 }
+
+// MaxMinChallengeWindow is the longest finalization.min_challenge_window,
+// 60 days (D-201).
+const MaxMinChallengeWindow = 60 * Day
 
 // MaxReasonBytesCeiling is the largest limits.max_reason_bytes. A stored
 // reason is bounded by it, not by the configured value, which a later
@@ -51,6 +56,8 @@ func DefaultParams() Params {
 		Finalization: FinalizationParams{
 			ChallengePeriod: 72 * time.Hour,
 			MinInterval:     12 * time.Hour,
+			// Off (D-201).
+			MinChallengeWindow: 0,
 		},
 		Challenges: ChallengeParams{
 			Bond:     sdk.Coin{},
@@ -62,9 +69,13 @@ func DefaultParams() Params {
 	}
 }
 
-// Validate checks every parameter against its range. Every error wraps
-// ErrInvalidParams and names the parameter by its full path. The voter
-// groups are not parameters: Config.Validate checks them (D-178).
+// Validate checks every parameter against its range, and
+// finalization.min_challenge_window against the two periods it covers: 0,
+// or at least approval.voting_period plus finalization.challenge_period
+// (D-201). The whole set is checked together, so a change to either period
+// that leaves a window that is not 0 too short is refused too. Every error
+// wraps ErrInvalidParams and names the parameter by its full path. The
+// voter groups are not parameters: Config.Validate checks them (D-178).
 func (p Params) Validate() error {
 	if p.Owner != "" {
 		if err := accesstypes.ValidateCanonicalAddress("owner", p.Owner); err != nil {
@@ -73,6 +84,14 @@ func (p Params) Validate() error {
 	}
 	if err := checkDurations(p, paramDurations); err != nil {
 		return ErrInvalidParams.Wrap(err.Error())
+	}
+	// Each term is at most 30 days and checked above, so the sum cannot
+	// overflow.
+	if w := p.Finalization.MinChallengeWindow; w != 0 {
+		if least := p.Approval.VotingPeriod + p.Finalization.ChallengePeriod; w < least {
+			return ErrInvalidParams.Wrapf("finalization.min_challenge_window %s is less than approval.voting_period %s plus finalization.challenge_period %s: it is 0 or at least %s",
+				w, p.Approval.VotingPeriod, p.Finalization.ChallengePeriod, least)
+		}
 	}
 	if err := checkUints(p, paramUints); err != nil {
 		return ErrInvalidParams.Wrap(err.Error())

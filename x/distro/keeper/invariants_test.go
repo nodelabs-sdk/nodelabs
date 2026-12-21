@@ -138,17 +138,6 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				require.NoError(t, f.Keeper.AgentsByOperator.Set(f.Ctx, collections.Join(sample.AccAddress(), sample.AccAddress())))
 			}},
-		{name: "12 a record under another key", genesis: false, want: "wallet hold under",
-			breakIt: func(t *testing.T, f *keepertest.Fixture) {
-				var key sdk.AccAddress
-				var h types.WalletHold
-				require.NoError(t, f.Keeper.WalletHolds.Walk(f.Ctx, nil, func(k sdk.AccAddress, v types.WalletHold) (bool, error) {
-					key, h = k, v
-					return true, nil
-				}))
-				require.NoError(t, f.Keeper.WalletHolds.Remove(f.Ctx, key))
-				require.NoError(t, f.Keeper.WalletHolds.Set(f.Ctx, sdk.MustAccAddressFromBech32(sample.AccAddress()), h))
-			}},
 		{name: "12 a claim chunk under another key", genesis: false, want: "claim chunk under",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				key := collections.Join3("network", day(t, "2026-11-15"), uint64(0))

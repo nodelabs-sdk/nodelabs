@@ -27,10 +27,15 @@ message Config {
   LimitsConfig limits = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // performance are limits on work per block.
   PerformanceConfig performance = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // supply is the supply check at each claim (D-164).
+  // supply is the maximum supply, checked at each claim (D-189). The check
+  // against the schedule is always on and has no setting (D-164).
   SupplyConfig supply = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // voting is the voter groups (D-176, D-178).
   VotingConfig voting = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // fee_exemptions are the optional messages the network makes fee-exempt
+  // (D-143, D-203). Each must match what the app wires into the
+  // fee-exemption package, or the node does not start.
+  FeeExemptionsConfig fee_exemptions = 8 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
 // ApprovalConfig is the voting-period tolerance and lockstep.
@@ -82,9 +87,10 @@ message LimitsConfig {
   uint32 max_proof_depth = 6;
   // max_claims_per_msg is the most claims in one MsgClaim.
   uint32 max_claims_per_msg = 7;
-  // max_wallets_per_hold_msg is the most wallets in one MsgHoldWallets or
-  // MsgReleaseWallets.
-  uint32 max_wallets_per_hold_msg = 8;
+  // 8 held max_wallets_per_hold_msg. Wallet holds are each network's own
+  // code (D-204).
+  reserved 8;
+  reserved "max_wallets_per_hold_msg";
   // allow_long_reward_type_ids is whether the network's reward type ids may
   // be longer than 32 bytes, up to 64 (FB-4). Default false: every reward
   // type id is at most 32 bytes, so every leaf holds it as plain text. A
@@ -113,22 +119,17 @@ message PerformanceConfig {
   bool prune_claim_chunks = 3;
 }
 
-// SupplyConfig is the supply checks at each claim (D-164, D-189).
+// SupplyConfig is the maximum supply, checked at each claim (D-189). Every
+// claim that pays also checks the reward coin's total supply, plus what it
+// pays, against the schedule's total through the day before the block's
+// date (ErrSupplyExceedsSchedule, D-164): that check is always on, so the
+// schedule must cover all of the coin's supply, a genesis supply included,
+// and nothing else may mint the coin.
 message SupplyConfig {
-  // check is whether each claim checks the reward coin's total supply, plus
-  // what the claim pays, against base plus the schedule's total emission
-  // through the day before the block's date (ErrSupplyExceedsSchedule).
-  // Turn it on only where nothing else mints the reward coin. Default false.
-  bool check = 1;
-  // base is the supply the schedule starts from, in base units: any supply
-  // of the reward coin the schedule's totals do not include, such as a
-  // genesis supply; 0 if they include all of it. At least 0; default 0.
-  string base = 2 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
+  // 1 held check and 2 held base: the supply check is always on, with
+  // nothing added (D-164).
+  reserved 1, 2;
+  reserved "check", "base";
   // max_supply is the most of the reward coin that can ever be in supply, in
   // base units (D-189): a claim fails with ErrMaxSupplyExceeded if the reward
   // coin's total supply plus what it pays would pass it. It counts every coin
@@ -151,24 +152,27 @@ message VotingConfig {
   VoterGroups groups = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
-// VoterGroups are the four voter groups. At least one is enabled, and at
-// least one enabled group's threshold is above 0.5 (D-121); each enabled
-// group's threshold is in (0.5, 1] and each disabled group's is 0 (D-156).
-// Config.Validate checks it, so a node does not start without it. Each
-// tally records the groups it used (TallyRecord.groups).
+// VoterGroups are the four voter groups. Every network defines all four,
+// enabled or disabled (D-202): each is a pointer in Go, so a group left out
+// can be told from a disabled one, and the node does not start with one
+// left out. At least one is enabled, and at least one enabled group's
+// threshold is above 0.5 (D-121); each enabled group's threshold is in
+// (0.5, 1] and each disabled group's is 0 (D-156). Config.Validate checks
+// it, so a node does not start without it. Each tally records the groups
+// it used (TallyRecord.groups).
 message VoterGroups {
   // license is license holders, by license weight (D-22, D-176).
-  LicenseVoterGroup license = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // validator is validators, by voting power, with every bonded validator in
-  // the eligible total (D-24).
-  VoterGroup validator = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  LicenseVoterGroup license = 1 [(amino.dont_omitempty) = true];
+  // validator is validators, by voting power, with every validator in the
+  // active set in the eligible total (D-24).
+  VoterGroup validator = 2 [(amino.dont_omitempty) = true];
   // stakeholder is stakeholders, by their own bonded stake, tallied the way
   // governance tallies a proposal (D-122, D-123).
-  VoterGroup stakeholder = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  VoterGroup stakeholder = 3 [(amino.dont_omitempty) = true];
   // trusted is the trusted members, kept in their own store (D-154). An
   // enabled group with no members has no eligible weight and blocks
   // approval (D-7).
-  VoterGroup trusted = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  VoterGroup trusted = 4 [(amino.dont_omitempty) = true];
 }
 
 // VoterGroup is one voter group: the validator, stakeholder or trusted
@@ -203,11 +207,13 @@ message LicenseVoterGroup {
   // weights are each license type's weight (D-176), each type listed once.
   // A holder's license weight is the sum over these types of its current
   // active count times the type's weight, then capped (D-26). At least one
-  // while the group is enabled. A license type the License Module does not
-  // have counts 0, and is logged at start.
+  // while the group is enabled, and none while it is disabled (D-202). A
+  // license type the License Module does not have counts 0, and is logged
+  // at start.
   repeated LicenseWeight weights = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // max_weight_per_holder is the most license weight one holder counts for;
-  // 0 for no cap (D-27). At least 0.
+  // 0 for no cap (D-27). At least 0, and 0 while the group is disabled
+  // (D-202).
   string max_weight_per_holder = 4 [
     (cosmos_proto.scalar) = "cosmos.Dec",
     (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
@@ -227,4 +233,19 @@ message LicenseWeight {
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];
+}
+
+// FeeExemptionsConfig are the optional fee exemptions (D-143, D-203). The
+// vote is always fee-exempt and has no value here (D-19). At start-up, for
+// each value, the node refuses to run if it is on but its messages are not
+// wired into the fee-exemption package, or off but they are.
+message FeeExemptionsConfig {
+  // self_claims is whether a MsgClaim whose every item pays the claimer is
+  // fee-exempt (D-203): one per zero-fee transaction, admitted only if every
+  // check of a claim passes and at least one reward would be paid. Default
+  // false.
+  bool self_claims = 1;
+  // voting_agent_messages is whether MsgAuthorizeVotingAgent and
+  // MsgRevokeVotingAgent are fee-exempt (D-143). Default false.
+  bool voting_agent_messages = 2;
 }

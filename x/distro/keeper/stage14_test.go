@@ -54,10 +54,6 @@ func TestQueriesNotFoundStatus(t *testing.T) {
 			_, err := q.Challenge(ctx, &types.QueryChallengeRequest{ChallengeId: 99})
 			return err
 		}, types.ErrChallengeNotFound},
-		{"WalletHold", func() error {
-			_, err := q.WalletHold(ctx, &types.QueryWalletHoldRequest{Wallet: sample.AccAddress()})
-			return err
-		}, types.ErrWalletHoldNotFound},
 	}
 	for _, c := range cases {
 		err := c.run()
@@ -126,7 +122,7 @@ func TestKeeperRefusesBadClaimReasons(t *testing.T) {
 		"upper case":       {"Example.held"},
 		"space":            {"example.held now"},
 		"starts claim.":    {"claim.example"},
-		"module's own":     {types.ReasonWalletHold},
+		"retired reason":   {"claim.wallet_hold"},
 		"repeated":         {"example.held", "example.other", "example.held"},
 		"trailing dot":     {"example.held."},
 		"module's paid":    {types.ReasonAlreadyPaid},

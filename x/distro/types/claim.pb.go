@@ -5,23 +5,16 @@ package types
 
 import (
 	fmt "fmt"
-	_ "github.com/cosmos/cosmos-proto"
-	_ "github.com/cosmos/cosmos-sdk/types/tx/amino"
-	_ "github.com/cosmos/gogoproto/gogoproto"
 	proto "github.com/cosmos/gogoproto/proto"
-	github_com_cosmos_gogoproto_types "github.com/cosmos/gogoproto/types"
-	_ "google.golang.org/protobuf/types/known/timestamppb"
 	io "io"
 	math "math"
 	math_bits "math/bits"
-	time "time"
 )
 
 // Reference imports to suppress errors if they are not otherwise used.
 var _ = proto.Marshal
 var _ = fmt.Errorf
 var _ = math.Inf
-var _ = time.Kitchen
 
 // This is a compile-time assertion to ensure that this generated file
 // is compatible with the proto package it is being compiled against.
@@ -108,128 +101,28 @@ func (m *ClaimChunk) GetBits() []byte {
 	return nil
 }
 
-// WalletHold is a wallet on hold (D-78): no claim pays it, in any
-// distribution of any type, until the hold is released. Key wallet, as the
-// address's bytes. A release deletes the hold; no history is stored: the
-// wallet_held and wallet_released events are the history (Technical
-// reference 9).
-type WalletHold struct {
-	// wallet is the held wallet: an account address of 20 or 32 bytes, in its
-	// canonical bech32 form, that can be a reward leaf's recipient.
-	Wallet string `protobuf:"bytes,1,opt,name=wallet,proto3" json:"wallet,omitempty"`
-	// reason is why the wallet is held, as the hold's message gave it.
-	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
-	// held_by is the signer of the hold.
-	HeldBy string `protobuf:"bytes,3,opt,name=held_by,json=heldBy,proto3" json:"held_by,omitempty"`
-	// height is the block that held it.
-	Height int64 `protobuf:"varint,4,opt,name=height,proto3" json:"height,omitempty"`
-	// time is that block's time.
-	Time time.Time `protobuf:"bytes,5,opt,name=time,proto3,stdtime" json:"time"`
-}
-
-func (m *WalletHold) Reset()         { *m = WalletHold{} }
-func (m *WalletHold) String() string { return proto.CompactTextString(m) }
-func (*WalletHold) ProtoMessage()    {}
-func (*WalletHold) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ef6d4af43fc4e8f7, []int{1}
-}
-func (m *WalletHold) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *WalletHold) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_WalletHold.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *WalletHold) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_WalletHold.Merge(m, src)
-}
-func (m *WalletHold) XXX_Size() int {
-	return m.Size()
-}
-func (m *WalletHold) XXX_DiscardUnknown() {
-	xxx_messageInfo_WalletHold.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_WalletHold proto.InternalMessageInfo
-
-func (m *WalletHold) GetWallet() string {
-	if m != nil {
-		return m.Wallet
-	}
-	return ""
-}
-
-func (m *WalletHold) GetReason() string {
-	if m != nil {
-		return m.Reason
-	}
-	return ""
-}
-
-func (m *WalletHold) GetHeldBy() string {
-	if m != nil {
-		return m.HeldBy
-	}
-	return ""
-}
-
-func (m *WalletHold) GetHeight() int64 {
-	if m != nil {
-		return m.Height
-	}
-	return 0
-}
-
-func (m *WalletHold) GetTime() time.Time {
-	if m != nil {
-		return m.Time
-	}
-	return time.Time{}
-}
-
 func init() {
 	proto.RegisterType((*ClaimChunk)(nil), "distro.v2.ClaimChunk")
-	proto.RegisterType((*WalletHold)(nil), "distro.v2.WalletHold")
 }
 
 func init() { proto.RegisterFile("distro/v2/claim.proto", fileDescriptor_ef6d4af43fc4e8f7) }
 
 var fileDescriptor_ef6d4af43fc4e8f7 = []byte{
-	// 403 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x7c, 0x92, 0x31, 0x8f, 0xd3, 0x30,
-	0x14, 0xc7, 0x63, 0x9a, 0x2b, 0xaa, 0xe1, 0xa4, 0x3b, 0xab, 0xa0, 0xd0, 0x21, 0x8d, 0x6e, 0x8a,
-	0x40, 0x17, 0x43, 0x99, 0x19, 0xc8, 0x2d, 0xb0, 0x9a, 0x4a, 0x48, 0x2c, 0x55, 0x12, 0x9b, 0xc4,
-	0x6a, 0x12, 0x47, 0xb1, 0x53, 0xc8, 0xb7, 0xe8, 0xc7, 0x60, 0x64, 0xe0, 0x43, 0x74, 0xac, 0x98,
-	0x98, 0xa0, 0x6a, 0x07, 0xbe, 0x06, 0xb2, 0x9d, 0x22, 0x26, 0x96, 0xe8, 0xfd, 0xde, 0x7b, 0x79,
-	0xff, 0xe7, 0xbf, 0x0d, 0x1f, 0x51, 0x2e, 0x55, 0x2b, 0xf0, 0x66, 0x81, 0xb3, 0x32, 0xe1, 0x55,
-	0xd4, 0xb4, 0x42, 0x09, 0x34, 0xb1, 0xe9, 0x68, 0xb3, 0x98, 0x5d, 0x27, 0x15, 0xaf, 0x05, 0x36,
-	0x5f, 0x5b, 0x9d, 0x3d, 0xc9, 0x84, 0xac, 0x84, 0x5c, 0x19, 0xc2, 0x16, 0x86, 0xd2, 0x34, 0x17,
-	0xb9, 0xb0, 0x79, 0x1d, 0x0d, 0xd9, 0x79, 0x2e, 0x44, 0x5e, 0x32, 0x6c, 0x28, 0xed, 0x3e, 0x62,
-	0xc5, 0x2b, 0x26, 0x55, 0x52, 0x35, 0xb6, 0xe1, 0xa6, 0x83, 0xf0, 0x4e, 0xcb, 0xdf, 0x15, 0x5d,
-	0xbd, 0x46, 0xcf, 0xe0, 0xb5, 0xd1, 0xe7, 0x69, 0xa7, 0xb8, 0xa8, 0x57, 0xaa, 0x6f, 0x98, 0x07,
-	0x02, 0x10, 0x4e, 0xc8, 0xd5, 0xbf, 0x85, 0x65, 0xdf, 0x30, 0x74, 0x05, 0x47, 0x34, 0xe9, 0xbd,
-	0x7b, 0x01, 0x08, 0x2f, 0x89, 0x0e, 0xd1, 0x14, 0x5e, 0x64, 0x7a, 0x8e, 0x37, 0x0a, 0x40, 0xe8,
-	0x12, 0x0b, 0x08, 0x41, 0x37, 0xe5, 0x4a, 0x7a, 0x6e, 0x00, 0xc2, 0x87, 0xc4, 0xc4, 0x37, 0x07,
-	0x00, 0xe1, 0xfb, 0xa4, 0x2c, 0x99, 0x7a, 0x23, 0x4a, 0x8a, 0x9e, 0xc3, 0xf1, 0x27, 0x43, 0x56,
-	0x2c, 0xf6, 0xbe, 0x7f, 0xbb, 0x9d, 0x0e, 0xc7, 0x7b, 0x4d, 0x69, 0xcb, 0xa4, 0x7c, 0xa7, 0x5a,
-	0x5e, 0xe7, 0x64, 0xe8, 0x43, 0x8f, 0xe1, 0xb8, 0x65, 0x89, 0x14, 0xb5, 0xd1, 0x9f, 0x90, 0x81,
-	0xd0, 0x0b, 0x78, 0xbf, 0x60, 0x25, 0x5d, 0xa5, 0xbd, 0x59, 0xe2, 0xbf, 0xa3, 0x74, 0x63, 0xdc,
-	0xeb, 0x51, 0x05, 0xe3, 0x79, 0xa1, 0xcc, 0x86, 0x23, 0x32, 0x10, 0x7a, 0x05, 0x5d, 0xed, 0x96,
-	0x77, 0x11, 0x80, 0xf0, 0xc1, 0x62, 0x16, 0x59, 0x2b, 0xa3, 0xb3, 0x95, 0xd1, 0xf2, 0x6c, 0x65,
-	0x7c, 0xb9, 0xfb, 0x39, 0x77, 0xb6, 0xbf, 0xe6, 0xe0, 0xcb, 0xef, 0xaf, 0x4f, 0x01, 0x31, 0xbf,
-	0xc5, 0x6f, 0x77, 0x47, 0x1f, 0xec, 0x8f, 0x3e, 0x38, 0x1c, 0x7d, 0xb0, 0x3d, 0xf9, 0xce, 0xfe,
-	0xe4, 0x3b, 0x3f, 0x4e, 0xbe, 0xf3, 0x01, 0xe7, 0x5c, 0x15, 0x5d, 0x1a, 0x65, 0xa2, 0xc2, 0xb5,
-	0xa0, 0xac, 0x4c, 0x52, 0x79, 0x2b, 0xe9, 0xfa, 0x2f, 0xe0, 0xcf, 0x78, 0x78, 0x1d, 0xfa, 0x02,
-	0x64, 0x3a, 0x36, 0x9a, 0x2f, 0xff, 0x04, 0x00, 0x00, 0xff, 0xff, 0x9e, 0x14, 0x4d, 0xf9, 0x34,
-	0x02, 0x00, 0x00,
+	// 214 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xe2, 0x12, 0x4d, 0xc9, 0x2c, 0x2e,
+	0x29, 0xca, 0xd7, 0x2f, 0x33, 0xd2, 0x4f, 0xce, 0x49, 0xcc, 0xcc, 0xd5, 0x2b, 0x28, 0xca, 0x2f,
+	0xc9, 0x17, 0xe2, 0x84, 0x08, 0xeb, 0x95, 0x19, 0x29, 0x95, 0x72, 0x71, 0x39, 0x83, 0x64, 0x9c,
+	0x33, 0x4a, 0xf3, 0xb2, 0x85, 0xb4, 0xb9, 0x04, 0xc1, 0x52, 0x99, 0x49, 0xa5, 0x25, 0x99, 0xf9,
+	0x79, 0xf1, 0x25, 0x95, 0x05, 0xa9, 0x12, 0x8c, 0x0a, 0x8c, 0x1a, 0x9c, 0x41, 0x02, 0xc8, 0x12,
+	0x21, 0x95, 0x05, 0xa9, 0x42, 0x02, 0x5c, 0xcc, 0x29, 0x89, 0x95, 0x12, 0x4c, 0x0a, 0x8c, 0x1a,
+	0xbc, 0x41, 0x20, 0xa6, 0x90, 0x08, 0x17, 0x6b, 0x32, 0xc8, 0x1c, 0x09, 0x66, 0x05, 0x46, 0x0d,
+	0x96, 0x20, 0x08, 0x47, 0x48, 0x88, 0x8b, 0x25, 0x29, 0xb3, 0xa4, 0x58, 0x82, 0x45, 0x81, 0x51,
+	0x83, 0x27, 0x08, 0xcc, 0x76, 0xf2, 0x3c, 0xf1, 0x48, 0x8e, 0xf1, 0xc2, 0x23, 0x39, 0xc6, 0x07,
+	0x8f, 0xe4, 0x18, 0x27, 0x3c, 0x96, 0x63, 0xb8, 0xf0, 0x58, 0x8e, 0xe1, 0xc6, 0x63, 0x39, 0x86,
+	0x28, 0xfd, 0xf4, 0xcc, 0x92, 0x8c, 0xd2, 0x24, 0xbd, 0xe4, 0xfc, 0x5c, 0xfd, 0xbc, 0xfc, 0x94,
+	0xd4, 0x9c, 0xc4, 0xa4, 0x62, 0xdd, 0xe2, 0x94, 0x6c, 0x38, 0x47, 0xbf, 0x42, 0x1f, 0xea, 0x2b,
+	0x90, 0xeb, 0x8a, 0x93, 0xd8, 0xc0, 0x7e, 0x32, 0x06, 0x04, 0x00, 0x00, 0xff, 0xff, 0xaf, 0xa8,
+	0x09, 0xc5, 0xec, 0x00, 0x00, 0x00,
 }
 
 func (m *ClaimChunk) Marshal() (dAtA []byte, err error) {
@@ -279,63 +172,6 @@ func (m *ClaimChunk) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
-func (m *WalletHold) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *WalletHold) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *WalletHold) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	n1, err1 := github_com_cosmos_gogoproto_types.StdTimeMarshalTo(m.Time, dAtA[i-github_com_cosmos_gogoproto_types.SizeOfStdTime(m.Time):])
-	if err1 != nil {
-		return 0, err1
-	}
-	i -= n1
-	i = encodeVarintClaim(dAtA, i, uint64(n1))
-	i--
-	dAtA[i] = 0x2a
-	if m.Height != 0 {
-		i = encodeVarintClaim(dAtA, i, uint64(m.Height))
-		i--
-		dAtA[i] = 0x20
-	}
-	if len(m.HeldBy) > 0 {
-		i -= len(m.HeldBy)
-		copy(dAtA[i:], m.HeldBy)
-		i = encodeVarintClaim(dAtA, i, uint64(len(m.HeldBy)))
-		i--
-		dAtA[i] = 0x1a
-	}
-	if len(m.Reason) > 0 {
-		i -= len(m.Reason)
-		copy(dAtA[i:], m.Reason)
-		i = encodeVarintClaim(dAtA, i, uint64(len(m.Reason)))
-		i--
-		dAtA[i] = 0x12
-	}
-	if len(m.Wallet) > 0 {
-		i -= len(m.Wallet)
-		copy(dAtA[i:], m.Wallet)
-		i = encodeVarintClaim(dAtA, i, uint64(len(m.Wallet)))
-		i--
-		dAtA[i] = 0xa
-	}
-	return len(dAtA) - i, nil
-}
-
 func encodeVarintClaim(dAtA []byte, offset int, v uint64) int {
 	offset -= sovClaim(v)
 	base := offset
@@ -367,32 +203,6 @@ func (m *ClaimChunk) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovClaim(uint64(l))
 	}
-	return n
-}
-
-func (m *WalletHold) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Wallet)
-	if l > 0 {
-		n += 1 + l + sovClaim(uint64(l))
-	}
-	l = len(m.Reason)
-	if l > 0 {
-		n += 1 + l + sovClaim(uint64(l))
-	}
-	l = len(m.HeldBy)
-	if l > 0 {
-		n += 1 + l + sovClaim(uint64(l))
-	}
-	if m.Height != 0 {
-		n += 1 + sovClaim(uint64(m.Height))
-	}
-	l = github_com_cosmos_gogoproto_types.SizeOfStdTime(m.Time)
-	n += 1 + l + sovClaim(uint64(l))
 	return n
 }
 
@@ -533,204 +343,6 @@ func (m *ClaimChunk) Unmarshal(dAtA []byte) error {
 			m.Bits = append(m.Bits[:0], dAtA[iNdEx:postIndex]...)
 			if m.Bits == nil {
 				m.Bits = []byte{}
-			}
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := skipClaim(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthClaim
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *WalletHold) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowClaim
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: WalletHold: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: WalletHold: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Wallet", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowClaim
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthClaim
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthClaim
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Wallet = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 2:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Reason", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowClaim
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthClaim
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthClaim
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Reason = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 3:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field HeldBy", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowClaim
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthClaim
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthClaim
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.HeldBy = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 4:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Height", wireType)
-			}
-			m.Height = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowClaim
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.Height |= int64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		case 5:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Time", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowClaim
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthClaim
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthClaim
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			if err := github_com_cosmos_gogoproto_types.StdTimeUnmarshal(&m.Time, dAtA[iNdEx:postIndex]); err != nil {
-				return err
 			}
 			iNdEx = postIndex
 		default:

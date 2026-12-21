@@ -14,6 +14,7 @@ import (
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -165,8 +166,8 @@ func (tf *tallyFixture) scenarioGroups(t *testing.T, members ...string) {
 	setTrusted(t, tf.Fixture, members...)
 	tf.groups(t, func(g *types.VoterGroups) {
 		g.License.Enabled, g.License.Threshold = true, math.LegacyMustNewDecFromStr("0.667")
-		g.Validator = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.666666666666666666")}
-		g.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+		g.Validator = &types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.666666666666666666")}
+		g.Trusted = &types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 	})
 }
 
@@ -324,7 +325,7 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		require.True(t, rec.GroupsValid)
 		require.Zero(t, rec.TrustedMemberCount)
 
-		tf.groups(t, func(g *types.VoterGroups) { g.Trusted = types.VoterGroup{} })
+		tf.groups(t, func(g *types.VoterGroups) { g.Trusted = &types.VoterGroup{} })
 		tf.blockAt(t, "2026-11-18T02:00:02Z")
 		require.True(t, tf.record(t, "network", voteDate, 1).Approved)
 		require.Equal(t, types.StatusApproved, distributionOf(t, tf.Fixture, "network", voteDate).Status)
@@ -393,7 +394,7 @@ func TestTallyNoLicenseWeightsNeverMet(t *testing.T) {
 	require.True(t, rec.EligibleLicenseWeight.IsZero())
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(a, "R")), 2, 0, 1000, 0, 0)
 
-	tf.groups(t, func(g *types.VoterGroups) { g.License.Enabled, g.License.Threshold = false, math.LegacyZeroDec() })
+	tf.groups(t, func(g *types.VoterGroups) { *g.License = types.LicenseVoterGroup{Threshold: math.LegacyZeroDec()} })
 	tf.blockAt(t, "2026-11-18T01:00:02Z")
 	require.True(t, tf.record(t, "network", voteDate, 1).Approved)
 }
@@ -550,7 +551,7 @@ func TestScenarioStakeholders(t *testing.T) {
 	setup := func(t *testing.T) (*tallyFixture, voter, voter) {
 		tf := newTallyFixture(t)
 		tf.groups(t, func(g *types.VoterGroups) {
-			g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+			g.Stakeholder = &types.VoterGroup{Enabled: true, Threshold: keepertest.TestThreshold}
 		})
 		v7, dee := tf.newVoter(t), tf.newVoter(t)
 		v7acc := sdk.MustAccAddressFromBech32(v7.operator)
@@ -604,7 +605,7 @@ func TestScenarioStakeholders(t *testing.T) {
 func TestTallyStakeTruncatedPerDelegation(t *testing.T) {
 	tf := newTallyFixture(t)
 	tf.groups(t, func(g *types.VoterGroups) {
-		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+		g.Stakeholder = &types.VoterGroup{Enabled: true, Threshold: keepertest.TestThreshold}
 	})
 	val, a, b := tf.newVoter(t), tf.newVoter(t), tf.newVoter(t)
 	valAcc := sdk.MustAccAddressFromBech32(val.operator)
@@ -905,7 +906,7 @@ func TestTallyRewritesCurrentRoundOnly(t *testing.T) {
 func TestTallySharedPassMatchesTallyingAlone(t *testing.T) {
 	tf := newTallyFixture(t)
 	tf.groups(t, func(g *types.VoterGroups) {
-		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+		g.Stakeholder = &types.VoterGroup{Enabled: true, Threshold: keepertest.TestThreshold}
 	})
 	var vs []voter
 	for i := int64(1); i <= 4; i++ {

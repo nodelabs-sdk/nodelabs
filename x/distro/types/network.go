@@ -16,12 +16,13 @@ import (
 // (D-182). Neither is stored.
 
 // ClaimCheck is a network's own claim check (D-179). It is optional: a
-// network passes nil for none, and then the module's only condition of its
-// own that makes a reward ineligible is a wallet hold.
+// network passes nil for none, and then every valid reward that is not paid
+// yet can be paid: the module has no condition of its own that makes a
+// reward ineligible. Wallet holds are one use for it: the module has none of
+// its own (D-204).
 //
-// It runs once for each valid reward of a claim that is not already paid,
-// even one already ineligible for another reason, so every reason is
-// reported. It reads current state, so a refused reward can be claimed later,
+// It runs once for each valid reward of a claim that is not already paid.
+// It reads current state, so a refused reward can be claimed later,
 // once the check passes. It can only refuse: it cannot change the amount or
 // who is paid. It runs on a copy of state that is thrown away, so nothing it
 // writes is kept and no event it emits is kept either; the gas it uses
@@ -70,14 +71,14 @@ const (
 	// ReasonAlreadyPaid: the reward is already paid, its bit set or its
 	// distribution CLOSED (CLAIM_RESULT_ALREADY_PAID).
 	ReasonAlreadyPaid = "claim.already_paid"
-	// ReasonWalletHold: the recipient's wallet is on hold (D-78)
-	// (CLAIM_RESULT_INELIGIBLE).
-	ReasonWalletHold = "claim.wallet_hold"
+	// claim.wallet_hold was the reason for a recipient on a wallet hold,
+	// which the module no longer has (D-204). It is retired and never
+	// reused.
 )
 
 // ModuleClaimReasons are the module's own reasons, in the order they are
 // reported.
-var ModuleClaimReasons = []string{ReasonAlreadyPaid, ReasonWalletHold}
+var ModuleClaimReasons = []string{ReasonAlreadyPaid}
 
 // ValidateClaimReasons checks the reasons a network's claim check lists
 // (Technical reference 7.7) by the reason rules (validateCheckReasons).
@@ -141,7 +142,9 @@ type NetworkAction struct {
 // ModuleActionCategories are the first parts the module's own action names
 // and claim reasons use. A network's action may not start with one, so a
 // network's action can never be mistaken for one of the module's.
-var ModuleActionCategories = []string{"distribution", "challenge", "wallet", "trusted", "claim"}
+// "wallet" was one until the module's wallet holds were removed (D-204): a
+// network's own actions may now use it, as for its own wallet holds.
+var ModuleActionCategories = []string{"distribution", "challenge", "trusted", "claim"}
 
 // ValidateActionName checks an action name's form (D-183): at least two
 // parts separated by dots, each part non-empty and made of lowercase

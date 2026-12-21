@@ -279,7 +279,7 @@ func NewApp(
 		distrotypes.StoreKey,
 	)
 
-	tkeys := storetypes.NewTransientStoreKeys(evmtypes.TransientKey, feemarkettypes.TransientKey)
+	tkeys := storetypes.NewTransientStoreKeys(evmtypes.TransientKey, feemarkettypes.TransientKey, distrotypes.TransientStoreKey)
 
 	// load state streaming if enabled
 	if err := bApp.RegisterStreamingServices(appOpts, keys); err != nil {
@@ -488,8 +488,14 @@ func NewApp(
 	// checks, refusing to build the app if either is invalid; its emission
 	// schedule and limit rules (DistroLimitRules) and its summary check
 	// (DistroSummaryCheck), both its own code (D-197 to D-199); its claim
-	// check and actions; and each date's SDK Tree Format version.
+	// check and actions; and each date's SDK Tree Format version. Its
+	// transient store holds the rewards zero-fee self-claims have admitted in
+	// the current block (D-203); it is emptied at every commit.
 	distroStore := runtime.NewKVStoreService(keys[distrotypes.StoreKey])
+	// The config is read once: the keeper and the fee-exemption gate below
+	// must see the same fee_exemptions values, or the start-up checks stop
+	// the node.
+	distroCfg := distroConfig()
 	// This app has no claim check and no actions of its own (D-179, D-182):
 	// both are nil unless a test sets them (distroClaimCheck).
 	var distroCheck distrotypes.ClaimCheck
@@ -499,6 +505,7 @@ func NewApp(
 	app.DistroKeeper = distrokeeper.NewKeeper(
 		appCodec,
 		distroStore,
+		runtime.NewTransientStoreService(tkeys[distrotypes.TransientStoreKey]),
 		logger,
 		authAddr,
 		app.NetworkKeeper,
@@ -508,7 +515,7 @@ func NewApp(
 		// x/distribution's community pool, is burned (the account has
 		// Burner) or goes to a recipient (D-139).
 		distrotypes.BondKeepers{Bank: app.BankKeeper, Account: app.AccountKeeper, CommunityPool: app.DistrKeeper},
-		distroConfig(),
+		distroCfg,
 		distroAlgorithms(),
 		distroLimitRules(),
 		DistroSummaryCheck,
@@ -522,8 +529,12 @@ func NewApp(
 	// Fee exemption. Every module with fee-exempt msgs registers them here
 	// together with the keeper that admits them. The limits are code: the
 	// base figures and ceilings below and each module's list. Nothing is
-	// stored. Distro registers its required list only: authorizing and
-	// revoking a voting agent pay a fee on this chain (P-22). The exception
+	// stored. Distro registers its required list and each optional list its
+	// config turns on (fee_exemptions.voting_agent_messages and
+	// fee_exemptions.self_claims, both off in this app: authorizing and
+	// revoking a voting agent, and claims, pay a fee on this chain, P-22,
+	// D-203). The keeper's start-up checks stop the node if the gate and the
+	// config differ in either direction. The exception
 	// for old node software (Options.LegacyGas and LegacyTypeURLs, with
 	// x/network's WithLegacyGaslessParams) is left off: this chain serves no
 	// such nodes.
@@ -535,7 +546,7 @@ func NewApp(
 			MaxTxBytes:  FeeExemptMaxTxBytes,
 		},
 		feeexemptante.Registration{Messages: networktypes.FeeExemptMessages(), Admission: app.NetworkKeeper},
-		feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(false), Admission: app.DistroKeeper},
+		feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(distroCfg.FeeExemptions), Admission: app.DistroKeeper},
 	)
 	if err != nil {
 		panic(fmt.Sprintf("failed to build the fee-exemption gate: %s", err))

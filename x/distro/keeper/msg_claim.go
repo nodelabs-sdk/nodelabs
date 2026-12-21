@@ -22,8 +22,8 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// Claims (Technical reference 7.7; D-65 to D-70, D-75, D-77, D-78, D-179 to
-// D-181, D-187, D-189).
+// Claims (Technical reference 7.7; D-65 to D-70, D-75, D-77, D-164, D-179
+// to D-181, D-187, D-189, D-203).
 //
 // A claim message carries 1 to limits.max_claims_per_msg items, each one
 // leaf of a FINALIZED or CLOSED distribution's rewards subtree with its
@@ -36,7 +36,7 @@ import (
 // every item's result, with its reasons (D-181).
 //
 // The handler groups the work so that each distribution, its round record,
-// its type's state, each claim chunk and each recipient's hold is read once,
+// its type's state and each claim chunk is read once,
 // and each chunk and distribution written at most once, whatever the number
 // of items. The result is exactly what processing the items one by one would
 // give. All checks run before any write, so a message that fails writes
@@ -50,11 +50,10 @@ import (
 // and verifying it hashes one 288-byte leaf and one 65-byte node per aunt.
 // The store work is at most 3 reads per distribution named (the
 // distribution, its round record, its type's state the first time), one
-// read per chunk named, one hold read per recipient, and a fixed number of
-// reads for the message (module totals, the module account, the reward
-// coin's supply once when supply.check is on or supply.max_supply is set)
-// and the schedule's answers (at most three), so at most 5 × items + 3
-// reads and 2 × items + 3 writes, plus, for each date the message closes
+// read per chunk named, and a fixed number of reads for the message (module
+// totals, the module account, the reward coin's supply once) and the
+// schedule's answers (at most three), so at most 4 × items + 3 reads and
+// 2 × items + 3 writes, plus, for each date the message closes
 // with its whole total paid, its prune-queue entry and, once per type, the
 // type's state, and whatever the network's claim check reads, once per
 // item. A claim builds its leaves in the tree format version
@@ -75,10 +74,9 @@ type claimEntry struct {
 	// alreadyPaid is set when the item's bit is set or its distribution is
 	// CLOSED (D-67, D-180).
 	alreadyPaid bool
-	// reasons are why the reward is not paid, in the order checked:
-	// claim.already_paid alone for a reward already paid; otherwise
-	// claim.wallet_hold, then the network's, in the order its check gave
-	// them (D-181).
+	// reasons are why the reward is not paid: claim.already_paid alone for a
+	// reward already paid; otherwise the network's, in the order its check
+	// gave them (D-181).
 	reasons []string
 	// pay is set when the message pays the item.
 	pay bool
@@ -107,9 +105,48 @@ type claimDistGroup struct {
 	queued bool
 }
 
-// Claim pays the message's leaves (D-65, D-67, D-68, D-69, D-77, D-179 to
-// D-181, D-187, D-189), in the order of "Processing a claim message"
-// (Technical reference 7.7):
+// claimPlan is a claim message once every check has passed, before any
+// write: what the handler writes and pays, and what admission of a zero-fee
+// claim reads.
+type claimPlan struct {
+	entries    []*claimEntry
+	groups     []*claimDistGroup
+	states     map[string]*types.DistributionTypeState
+	recipients []sdk.AccAddress
+	sums       map[string]*big.Int
+	msgTotal   *big.Int
+	// totals and minted are read and worked out only when the message pays
+	// anything.
+	totals types.ModuleTotals
+	minted *big.Int
+	// skipped are the entries not paid because skip names every one of
+	// their reasons, in message order.
+	skipped []*claimEntry
+}
+
+// freeRewardFn reports whether a reward is already to be paid by a zero-fee
+// claim admitted earlier in the block (FreeClaimRewards, D-203). Only
+// admission passes one; the handler passes nil.
+type freeRewardFn func(ctx context.Context, key collections.Triple[string, uint32, uint64]) (bool, error)
+
+// Claim pays the message's leaves (D-65, D-67, D-68, D-69, D-77, D-164,
+// D-179 to D-181, D-187, D-189), in the order of "Processing a claim
+// message" (Technical reference 7.7). planClaim makes every check, steps 1
+// to 6; then the handler writes, step 7. The handler never reads or writes
+// FreeClaimRewards, whether or not the transaction paid a fee: only
+// admission of a zero-fee claim does (AdmitFeeExempt). So a paid claim is
+// processed exactly as before zero-fee claims existed.
+func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgClaimResponse, error) {
+	plan, err := ms.k.planClaim(ctx, msg, nil)
+	if err != nil {
+		return nil, err
+	}
+	return ms.k.applyClaim(ctx, msg, plan)
+}
+
+// planClaim makes every check of a claim message, steps 1 to 6, reading
+// state and writing none of it (the network's claim check runs on a copy
+// that is thrown away):
 //
 //  1. the message and each item on its own, reading nothing: 1 to
 //     limits.max_claims_per_msg items (ErrNoClaims, ErrTooManyClaims);
@@ -148,11 +185,10 @@ type claimDistGroup struct {
 //     distribution, whose chunk is not read since a network can prune it;
 //     else an item whose bit is set, the chunk's key fields matching
 //     (ErrRecordMismatch);
-//  4. the eligibility of every other item, collecting every reason: its
-//     recipient on hold (claim.wallet_hold, one read per recipient), and the
-//     network's claim check (claimCheckReasons), once per item, in message
-//     order, even for an item already ineligible; a reason the check did not
-//     list fails the message (ErrInvalidTypeConfig);
+//  4. the eligibility of every other item: the network's claim check
+//     (claimCheckReasons), once per item, in message order, collecting every
+//     reason it gives; a reason the check did not list fails the message
+//     (ErrInvalidTypeConfig);
 //  5. the sender's choice: an ineligible item is skipped if every one of its
 //     reasons is in skip, and any other fails the message with
 //     ErrClaimIneligible; then an item already paid is skipped if
@@ -164,23 +200,18 @@ type claimDistGroup struct {
 //     asked, D-148), and leaves_claimed plus its paid count within R
 //     (ErrRecordMismatch, D-187); once per message, when it pays anything,
 //     the minted total within the finalized total and the schedule, the
-//     reward coin's supply within supply.base and the schedule when
-//     supply.check is on, and within supply.max_supply when that is set
+//     reward coin's supply within the schedule, always, and within
+//     supply.max_supply when that is set
 //     (checkMintLimits, ErrMaxSupplyExceeded, D-189), and the stored module
 //     account can mint (checkMinter, ErrMinterUnavailable);
-//  7. the writes, once per group: each chunk with a bit set, each
-//     distribution with a paid item (closing it when leaves_claimed reaches
-//     R, D-67, and queueing its chunks for pruning when its whole total is
-//     paid, D-188), the module totals, one mint, one transfer per recipient;
-//     one EventRewardClaimed per paid item, in message order, then
-//     EventDistributionClosed for each date closed, and EventClaimChunksKept
-//     for each closed with less than its total paid.
+//
+// free, when not nil, is admission's: a reward it reports is treated as
+// already paid in step 3, as if its bit were set (D-203).
 //
 // Status is checked before the record and denomination checks, which the
 // reference's per-item list puts first: a date not finalized has no
 // approved summary or round to compare, and its error must say so.
-func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgClaimResponse, error) {
-	k := ms.k
+func (k Keeper) planClaim(ctx context.Context, msg *types.MsgClaim, free freeRewardFn) (*claimPlan, error) {
 	if err := types.ValidateAddress("claimer", msg.Claimer); err != nil {
 		return nil, err
 	}
@@ -288,39 +319,17 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 
 	// 3. Already paid, by claim chunk.
 	for _, g := range groups {
-		if err := k.claimChunks(ctx, g); err != nil {
+		if err := k.claimChunks(ctx, g, free); err != nil {
 			return nil, err
 		}
 	}
 
-	// 4. Eligibility of the items not already paid: wallet holds once per
-	// recipient, in address order; the network's check once per item, in
-	// message order.
-	held := map[string]bool{}
-	for _, r := range recipients {
-		need := false
-		for _, e := range entries {
-			if !e.alreadyPaid && bytes.Equal(e.leaf.Recipient, r) {
-				need = true
-				break
-			}
-		}
-		if !need {
-			continue
-		}
-		_, h, err := k.walletHold(ctx, r)
-		if err != nil {
-			return nil, err
-		}
-		held[string(r)] = h
-	}
+	// 4. Eligibility of the items not already paid: the network's check once
+	// per item, in message order.
 	for _, e := range entries {
 		if e.alreadyPaid {
 			e.reasons = []string{types.ReasonAlreadyPaid}
 			continue
-		}
-		if held[string(e.leaf.Recipient)] {
-			e.reasons = append(e.reasons, types.ReasonWalletHold)
 		}
 		rs, err := k.claimCheckReasons(sdkCtx, e)
 		if err != nil {
@@ -332,19 +341,27 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 	// 5. The sender's choice (D-180): a reward is skipped only if every one
 	// of its reasons is in skip. Ineligible rewards are reported first,
 	// since one may need someone to act.
-	var ineligible, alreadyPaid []*claimEntry
+	var ineligible, alreadyPaid, skipped []*claimEntry
 	for _, e := range entries {
 		switch {
 		case e.alreadyPaid:
 			if _, ok := skip[types.ReasonAlreadyPaid]; !ok {
 				alreadyPaid = append(alreadyPaid, e)
+			} else {
+				skipped = append(skipped, e)
 			}
 		case len(e.reasons) > 0:
+			named := true
 			for _, r := range e.reasons {
 				if _, ok := skip[r]; !ok {
-					ineligible = append(ineligible, e)
+					named = false
 					break
 				}
+			}
+			if named {
+				skipped = append(skipped, e)
+			} else {
+				ineligible = append(ineligible, e)
 			}
 		default:
 			e.pay = true
@@ -393,25 +410,41 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgC
 	for _, g := range groups {
 		msgTotal.Add(msgTotal, g.total)
 	}
-	var totals types.ModuleTotals
-	minted := new(big.Int)
+	plan := &claimPlan{entries: entries, groups: groups, states: states, recipients: recipients, sums: sums,
+		msgTotal: msgTotal, minted: new(big.Int), skipped: skipped}
 	if msgTotal.Sign() > 0 {
 		var err error
-		if totals, err = k.GetModuleTotals(ctx); err != nil {
+		if plan.totals, err = k.GetModuleTotals(ctx); err != nil {
 			return nil, err
 		}
-		minted.Add(totals.MintedTotal.BigInt(), msgTotal)
-		if minted.BitLen() > 256 {
+		plan.minted.Add(plan.totals.MintedTotal.BigInt(), msgTotal)
+		if plan.minted.BitLen() > 256 {
 			return nil, types.ErrMintExceedsFinalized.Wrap("the module's minted total would exceed 2^256 - 1")
 		}
-		if err := k.checkMintLimits(ctx, totals, msgTotal, minted); err != nil {
+		if err := k.checkMintLimits(ctx, plan.totals, msgTotal, plan.minted); err != nil {
 			return nil, err
 		}
 		if err := k.checkMinter(ctx); err != nil {
 			return nil, err
 		}
 	}
+	return plan, nil
+}
 
+// applyClaim makes a planned claim's writes and pays it, step 7 of
+// "Processing a claim message":
+//
+//  7. the writes, once per group: each chunk with a bit set, each
+//     distribution with a paid item (closing it when leaves_claimed reaches
+//     R, D-67, and queueing its chunks for pruning when its whole total is
+//     paid, D-188), the module totals, one mint, one transfer per recipient;
+//     one EventRewardClaimed per paid item, in message order, then
+//     EventDistributionClosed for each date closed, and EventClaimChunksKept
+//     for each closed with less than its total paid.
+func (k Keeper) applyClaim(ctx context.Context, msg *types.MsgClaim, plan *claimPlan) (*types.MsgClaimResponse, error) {
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	entries, groups, states, recipients, sums, msgTotal := plan.entries, plan.groups, plan.states, plan.recipients, plan.sums, plan.msgTotal
+	totals, minted := plan.totals, plan.minted
 	// 7. Writes, once per group, only for the items being paid.
 	now := sdkCtx.BlockTime().UTC()
 	var queuedTypes []string
@@ -564,7 +597,7 @@ func emitClaimChunksKept(ctx sdk.Context, d types.Distribution) {
 // how many of the message's n rewards stopped it, then the first
 // ClaimErrorItems of them in the message's order, each with its type, date,
 // index and reasons, for example "2 of 50 rewards can't be paid: network
-// 2027-01-04 index 14 (claim.wallet_hold); ...". stopped is in message
+// 2027-01-04 index 14 (example.claim.not_released); ...". stopped is in message
 // order.
 func claimFailureText(stopped []*claimEntry, n int) string {
 	var b strings.Builder
@@ -627,15 +660,17 @@ func (k Keeper) claimCheckReasons(ctx sdk.Context, e *claimEntry) ([]string, err
 //     date's reward_total (ErrMintExceedsFinalized);
 //   - minted is within the schedule's emission from the earliest type's
 //     first date through Y (scheduleSince, ErrMintExceedsSchedule);
-//   - when supply.check is on, the reward coin's supply plus t is within
-//     supply.base plus the schedule's total through Y
-//     (ErrSupplyExceedsSchedule);
+//   - always, the reward coin's supply plus t is within the schedule's
+//     total through Y, with nothing added (ErrSupplyExceedsSchedule, D-164):
+//     the schedule covers all of the coin's supply, and nothing else mints
+//     it, so a coin minted by anything else makes claims fail while the
+//     supply is above the schedule;
 //   - when supply.max_supply is above 0, the reward coin's supply plus t is
 //     within it (ErrMaxSupplyExceeded). It counts every coin in supply,
 //     whoever minted it (D-2, D-189).
 //
-// The reward coin's supply is read once, and only when one of the last two
-// needs it. A schedule the rules cannot answer fails the claim with the
+// The reward coin's supply is read once, for both of the last two. A
+// schedule the rules cannot answer fails the claim with the
 // *types.LimitError wrapping ErrLimitUnavailable, as limits do.
 func (k Keeper) checkMintLimits(ctx context.Context, totals types.ModuleTotals, t, minted *big.Int) error {
 	finalized := new(big.Int)
@@ -656,32 +691,25 @@ func (k Keeper) checkMintLimits(ctx context.Context, totals types.ModuleTotals, 
 		return types.ErrMintExceedsSchedule.Wrapf("minted_total would be %s, the schedule's emission through %s is %s",
 			minted, dateOrNone(y), scheduled)
 	}
-	sc := k.config.Supply
-	maxSupply := !sc.MaxSupply.IsNil() && sc.MaxSupply.IsPositive()
-	if !sc.Check && !maxSupply {
-		return nil
-	}
 	// The reward coin's supply after the claim, read once for both checks.
 	after := new(big.Int).Set(t)
 	if supply := k.bonds.Bank.GetSupply(ctx, k.config.RewardDenom).Amount; !supply.IsNil() {
 		after.Add(after, supply.BigInt())
 	}
-	if sc.Check {
-		through := math.ZeroInt()
-		if throughY != nil {
-			s, err := k.scheduleThrough(ctx, throughY)
-			if err != nil {
-				return err
-			}
-			through = s
+	through := math.ZeroInt()
+	if throughY != nil {
+		s, err := k.scheduleThrough(ctx, throughY)
+		if err != nil {
+			return err
 		}
-		limit := new(big.Int).Add(sc.Base.BigInt(), through.BigInt())
-		if after.Cmp(limit) > 0 {
-			return types.ErrSupplyExceedsSchedule.Wrapf("the supply would be %s, supply.base plus the schedule's total through %s is %s",
-				after, dateOrNone(y), limit)
-		}
+		through = s
 	}
-	if maxSupply && after.Cmp(sc.MaxSupply.BigInt()) > 0 {
+	if after.Cmp(through.BigInt()) > 0 {
+		return types.ErrSupplyExceedsSchedule.Wrapf("the supply of %s would be %s, the schedule's total through %s is %s",
+			k.config.RewardDenom, after, dateOrNone(y), through)
+	}
+	sc := k.config.Supply
+	if maxSupply := !sc.MaxSupply.IsNil() && sc.MaxSupply.IsPositive(); maxSupply && after.Cmp(sc.MaxSupply.BigInt()) > 0 {
 		return types.ErrMaxSupplyExceeded.Wrapf("the supply of %s would be %s, above supply.max_supply %s",
 			k.config.RewardDenom, after, sc.MaxSupply)
 	}
@@ -804,8 +832,9 @@ func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, chainI
 // Otherwise its entries, sorted by index, are split by chunk; each chunk is
 // read once and, if stored, must carry its key's fields and 32 bytes of bits
 // (ErrRecordMismatch); an entry whose bit is set is already paid. Bits are
-// set only when the message is written, for the entries it pays.
-func (k Keeper) claimChunks(ctx context.Context, g *claimDistGroup) error {
+// set only when the message is written, for the entries it pays. free is
+// planClaim's: nil in the handler.
+func (k Keeper) claimChunks(ctx context.Context, g *claimDistGroup, free freeRewardFn) error {
 	if g.d.Status == types.StatusClosed {
 		for _, e := range g.entries {
 			e.alreadyPaid = true
@@ -836,6 +865,18 @@ func (k Keeper) claimChunks(ctx context.Context, g *claimDistGroup) error {
 		if cg.chunk.Bits[byteIdx]&mask != 0 {
 			e.alreadyPaid = true
 			continue
+		}
+		if free != nil {
+			// Admission only: a reward an admitted zero-fee claim will pay in
+			// this block counts as already paid (D-203).
+			isFree, err := free(ctx, collections.Join3(g.key.K1(), g.key.K2(), e.item.Index))
+			if err != nil {
+				return err
+			}
+			if isFree {
+				e.alreadyPaid = true
+				continue
+			}
 		}
 		cg.entries = append(cg.entries, e)
 	}

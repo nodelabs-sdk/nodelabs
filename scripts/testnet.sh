@@ -327,10 +327,11 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
 
   # Grant the owner every distro action, so a fresh testnet can review and
   # rule on challenges, extend a challenge period, pause, resume and reset a
-  # type's dates, and hold and release wallets without a grant-access tx
-  # first. The scoped actions are granted for each distribution type the
-  # binary defines (app/distro_types.go: network and staking); the wallet and
-  # trusted-members actions are module-wide, so their scope is empty.
+  # type's dates, and add and remove trusted operators without a
+  # grant-access tx first. The scoped actions are granted for each
+  # distribution type the binary defines (app/distro_types.go: network and
+  # staking); the trusted-members actions are module-wide, so their scope is
+  # empty. Wallet holds are a network's own code, not the module's.
   jq --arg owner "$LICENSES_OWNER" '
     .app_state["distro"]["grants"] = (
       [ ("network", "staking") as $type
@@ -338,7 +339,7 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
            "distribution.votes.raise_limit", "challenge.review", "challenge.uphold",
            "challenge.reject", "challenge.close", "challenge.extend") as $action
         | { grantee: $owner, action: $action, scope: $type } ]
-      + [ ("wallet.hold", "wallet.release", "trusted.operators.add", "trusted.operators.remove") as $action
+      + [ ("trusted.operators.add", "trusted.operators.remove") as $action
         | { grantee: $owner, action: $action, scope: "" } ]
     )
   ' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
@@ -361,8 +362,15 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
     | .app_state.gov.params.expedited_voting_period = "15s"' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
   # ---------- Fund accounts ----------
+  # The reward coin is the chain's coin, and every claim checks that its
+  # whole supply stays within the emission schedule's total through
+  # yesterday (app/distro_limits.go: 10,500,000 tokens in the four years
+  # from 2025-03-29, about 7,187 a day). The genesis supply, 1,002,000
+  # tokens, is within it from mid-August 2025 on, so claims pay on a chain
+  # whose genesis is after that. Funding more would make every claim fail
+  # with ErrSupplyExceedsSchedule until the schedule caught up.
   echo "==> Funding genesis accounts..."
-  FUND_AMOUNT="100000000000000000000000000${DENOM}"
+  FUND_AMOUNT="1000000000000000000000000${DENOM}"
   $BINARY genesis add-genesis-account "$VAL_KEY" "$FUND_AMOUNT" --keyring-backend "$KEYRING" --home "$CHAINDIR"
   $BINARY genesis add-genesis-account dev0 "1000000000000000000000${DENOM}" --keyring-backend "$KEYRING" --home "$CHAINDIR"
   $BINARY genesis add-genesis-account dev1 "1000000000000000000000${DENOM}" --keyring-backend "$KEYRING" --home "$CHAINDIR"

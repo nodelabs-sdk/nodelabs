@@ -15,10 +15,10 @@ import (
 // archivedCitation matches requirement and question ids from the archived
 // specification (DV2.R…, O-, S-, I-, F-25, section marks) and the old
 // "gasless" name. Comments cite current decisions (D-1 to D-170 and D-172
-// to D-199, the design of 2026-12-18, less D-149, deprecated, and D-196,
+// to D-204, the design of 2026-12-21, less D-149, deprecated, and D-196,
 // superseded) or describe the rule in words; D-149, D-171, D-196 and
-// decision numbers from D-200 on are not current decisions of this module.
-var archivedCitation = regexp.MustCompile(`DV2\.|\b[OSI]-[0-9]+\b|\bD-(149|171|196|[2-9][0-9]{2})\b|\bF-25\b|§|[Ss]pecification|[Gg]asless`)
+// decision numbers from D-205 on are not current decisions of this module.
+var archivedCitation = regexp.MustCompile(`DV2\.|\b[OSI]-[0-9]+\b|\bD-(149|171|196|20[5-9]|2[1-9][0-9]|[3-9][0-9]{2})\b|\bF-25\b|§|[Ss]pecification|[Gg]asless`)
 
 // TestNoArchivedCitations fails if a source file of this module, one of its
 // protos, or one of the app's distro files cites an archived requirement.

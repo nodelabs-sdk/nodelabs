@@ -589,8 +589,8 @@ func TestSupportChallenge(t *testing.T) {
 	require.NoError(t, support(ctx, val))
 
 	cf.SetVoterGroups(func(g *types.VoterGroups) {
-		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
-		g.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+		g.Stakeholder = &types.VoterGroup{Enabled: true, Threshold: keepertest.TestThreshold}
+		g.Trusted = &types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 	})
 	cf.ms = newMsgServer(cf.Fixture)
 	require.NoError(t, support(ctx, delegator))

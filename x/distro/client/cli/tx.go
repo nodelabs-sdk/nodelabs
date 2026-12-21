@@ -35,18 +35,17 @@ func GetTxCmd() *cobra.Command {
 
 // CmdGrantAccess grants actions: grant-access [grantee] [actions] [scopes].
 // [scopes] is a comma-delimited list of distribution type ids, or "-" for
-// the module-wide wallet.*, trusted.operators.* and network actions.
+// the module-wide trusted.operators.* and the network's unscoped actions.
 func CmdGrantAccess() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "grant-access [grantee] [actions] [scopes]",
 		Short: "Grant actions to an address (owner signs)",
 		Long: "Grant actions to an address. [actions] is a comma-separated list of actions, each granted for every " +
 			"distribution type in [scopes], a comma-separated list of types defined in code. The module-wide actions " +
-			"(wallet.hold, wallet.release, trusted.operators.add, trusted.operators.remove) and the network's own actions take \"-\", " +
+			"(trusted.operators.add, trusted.operators.remove) and the network's own unscoped actions take \"-\", " +
 			"the empty scope, so they are granted in a command of their own. " +
 			"All are granted or none. The signer must be the module's owner.",
 		Example: `nodelabsd tx distro grant-access nodelabs1... challenge.review,challenge.reject network,staking --from validator
-nodelabsd tx distro grant-access nodelabs1... wallet.hold,wallet.release - --from validator
 nodelabsd tx distro grant-access nodelabs1... trusted.operators.add,trusted.operators.remove - --from validator`,
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -75,9 +74,9 @@ func CmdRevokeAccess() *cobra.Command {
 		Use:   "revoke-access [grantee] [action[:scope] ...]",
 		Short: "Revoke (action, scope) pairs from a grantee (owner signs)",
 		Long: "Revoke actions from an address. Each argument after the grantee is an action and the distribution type " +
-			"it was granted for, as action:type; a module-wide action (wallet.hold, wallet.release, trusted.operators.add, trusted.operators.remove) is given alone. " +
+			"it was granted for, as action:type; a module-wide action (trusted.operators.add, trusted.operators.remove, or a network's own unscoped one) is given alone. " +
 			"Pairs the grantee does not hold are ignored. The signer must be the module's owner.",
-		Example: `nodelabsd tx distro revoke-access nodelabs1... challenge.review:network wallet.hold --from validator`,
+		Example: `nodelabsd tx distro revoke-access nodelabs1... challenge.review:network trusted.operators.add --from validator`,
 		Args:    cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
@@ -146,12 +145,14 @@ func CmdClaim() *cobra.Command {
 			"field in the reward type's order, \"\" for an optional field with no value, and proof, the rewards-subtree " +
 			"proof hashes in base64), and optionally skip. The distributor service gives each leaf and its proof. The " +
 			"claimer is the --from address. Every item is paid, or the claim fails. A reward that can't be paid has its " +
-			"reasons: claim.already_paid, claim.wallet_hold, or one of the network's own. It is skipped instead, paying " +
+			"reasons: claim.already_paid, or one of the network's own. It is skipped instead, paying " +
 			"nothing, only if every one of its reasons is named in skip (--skip replaces the file's); the response gives " +
 			"each item's result and reasons. An invalid item, a paused date or a recipient the chain can't pay always " +
-			"fails the claim.",
+			"fails the claim. A claim pays the normal fee; where the network makes claims for the sender's own rewards " +
+			"fee-exempt (fee_exemptions.self_claims), a claim whose every item pays the --from address may be sent with no " +
+			"fee, alone in its transaction, if it would pay at least one reward.",
 		Example: `nodelabsd tx distro claim claim.json --from dev0 --gas auto --gas-adjustment 1.5 --gas-prices 10000000anodelabs
-nodelabsd tx distro claim claim.json --skip claim.already_paid,claim.wallet_hold --from dev0 --gas auto --gas-adjustment 1.5 --gas-prices 10000000anodelabs
+nodelabsd tx distro claim claim.json --skip claim.already_paid --from dev0 --gas auto --gas-adjustment 1.5 --gas-prices 10000000anodelabs
 
 where claim.json is
 {"items": [{"distribution_type": "network", "day": "2026-11-14", "index": "4117",
@@ -187,7 +188,7 @@ where claim.json is
 		},
 	}
 	cmd.Flags().StringSlice(flagSkip, nil, "the reasons for which a reward is skipped instead of failing the claim, comma-separated: "+
-		"claim.already_paid, claim.wallet_hold, or one of the network's own (sets skip, replacing the file's)")
+		"claim.already_paid, or one of the network's own (sets skip, replacing the file's)")
 	flags.AddTxFlagsToCmd(cmd)
 	return cmd
 }

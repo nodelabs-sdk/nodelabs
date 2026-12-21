@@ -115,7 +115,7 @@ func TestSlashDestinationReadsStoredModuleAccount(t *testing.T) {
 func TestNewKeeperNeedsModuleAccountPermissions(t *testing.T) {
 	build := func(accounts *keepertest.Accounts, bank *keepertest.Bank) {
 		registry := codectypes.NewInterfaceRegistry()
-		keeper.NewKeeper(codec.NewProtoCodec(registry), runtime.NewKVStoreService(storetypes.NewKVStoreKey("macc_perms")), log.NewNopLogger(), "",
+		keeper.NewKeeper(codec.NewProtoCodec(registry), runtime.NewKVStoreService(storetypes.NewKVStoreKey("macc_perms")), runtime.NewTransientStoreService(storetypes.NewTransientStoreKey("transient_macc_perms")), log.NewNopLogger(), "",
 			nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts},
 			keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, types.OneTreeFormat(1))
 	}
@@ -199,7 +199,7 @@ func TestChallengeHandlersTextRule(t *testing.T) {
 func TestSupportStakeReadsOnlyOwnValidators(t *testing.T) {
 	cf := newChallengeFixture(t)
 	cf.SetVoterGroups(func(g *types.VoterGroups) {
-		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+		g.Stakeholder = &types.VoterGroup{Enabled: true, Threshold: keepertest.TestThreshold}
 	})
 	cf.ms = newMsgServer(cf.Fixture)
 

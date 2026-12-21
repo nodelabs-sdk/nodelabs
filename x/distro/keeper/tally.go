@@ -769,10 +769,29 @@ func (k Keeper) tallyDistribution(ctx context.Context, p types.Params, b *blockW
 	return true, k.approve(ctx, p, b, d, res, top, others)
 }
 
+// challengeWindowEnd is the earliest challenge_period_end_time a date
+// approved now may have, before any minimum set before approval: the later
+// of now + finalization.challenge_period and, when
+// finalization.min_challenge_window is not 0, midnight(day+1) + the window
+// (D-201). Nothing new is stored: the window is read from the parameters at
+// approval. midnight(day+1) is computed in 64 bits, so the last uint32 day
+// does not wrap, and the window is at most 60 days, so the sum cannot
+// overflow a time.
+func challengeWindowEnd(p types.Params, day uint32, now time.Time) time.Time {
+	end := now.Add(p.Finalization.ChallengePeriod)
+	if w := p.Finalization.MinChallengeWindow; w != 0 {
+		if byWindow := time.Unix((int64(day)+1)*types.SecondsPerDay, 0).UTC().Add(w); byWindow.After(end) {
+			end = byWindow
+		}
+	}
+	return end
+}
+
 // approve approves a date (D-6): APPROVED, with the subtree roots and the
-// summary copied from the root's voted root; the challenge window to the
-// later of now + finalization.challenge_period and any minimum set before
-// approval (D-50, D-51); the round record completed with the approved root,
+// summary copied from the root's voted root; challenge_period_end_time to
+// the latest of now + finalization.challenge_period, midnight(day+1) +
+// finalization.min_challenge_window when that is not 0 (D-201), and any
+// minimum set before approval (D-50, D-51); the round record completed with the approved root,
 // the approval and the approving tally (D-80); and EventDistributionApproved
 // (D-81), with the distribution type's allocation the root was checked
 // against. The next date's
@@ -793,7 +812,7 @@ func (k Keeper) approve(ctx context.Context, p types.Params, b *blockWeights, d 
 	d.Status = types.StatusApproved
 	d.SummaryRoot, d.RewardsRoot = vr.SummaryRoot, vr.RewardsRoot
 	d.Summary = vr.Summary
-	d.ChallengePeriodEndTime = now.Add(p.Finalization.ChallengePeriod)
+	d.ChallengePeriodEndTime = challengeWindowEnd(p, d.Day, now)
 	if d.MinChallengePeriodEndTime.After(d.ChallengePeriodEndTime) {
 		d.ChallengePeriodEndTime = d.MinChallengePeriodEndTime.UTC()
 	}
@@ -842,7 +861,7 @@ func distributionAttrs(d types.Distribution) []sdk.Attribute {
 func groupAttrs(r types.TallyRecord) []sdk.Attribute {
 	return []sdk.Attribute{
 		sdk.NewAttribute(types.AttributeKeyGroupsValid, strconv.FormatBool(r.GroupsValid)),
-		sdk.NewAttribute(types.AttributeKeyLicenseGroup, types.GroupSetting(r.Groups.License.LicenseGroupSettings())),
+		sdk.NewAttribute(types.AttributeKeyLicenseGroup, licenseGroupSetting(r.Groups.License)),
 		sdk.NewAttribute(types.AttributeKeyLicenseWeights, types.LicenseWeightsSetting(r.Groups.License)),
 		sdk.NewAttribute(types.AttributeKeyValidatorGroup, types.GroupSetting(r.Groups.Validator)),
 		sdk.NewAttribute(types.AttributeKeyTrustedGroup, types.GroupSetting(r.Groups.Trusted)),
@@ -861,4 +880,15 @@ func nextTally(d types.Distribution, approved bool) string {
 		return ""
 	}
 	return formatTime(d.NextTallyTime)
+}
+
+// licenseGroupSetting is the license group's enabled flag and threshold as
+// an event shows them (types.GroupSetting), and "undefined" for a group left
+// out, which a checked configuration never has (D-202).
+func licenseGroupSetting(g *types.LicenseVoterGroup) string {
+	if g == nil {
+		return types.GroupSetting(nil)
+	}
+	s := g.LicenseGroupSettings()
+	return types.GroupSetting(&s)
 }

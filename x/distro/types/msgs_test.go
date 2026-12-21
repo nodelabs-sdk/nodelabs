@@ -11,9 +11,11 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// The required list is the vote; the optional list is authorize and
-// revoke, one per zero-fee transaction each. Every figure is the headroom
-// rule's value for its measurement.
+// The required list is the vote; the optional lists are authorize and
+// revoke (fee_exemptions.voting_agent_messages) and the claim
+// (fee_exemptions.self_claims), one per zero-fee transaction each, each
+// added on its own. Every figure is the headroom rule's value for its
+// measurement.
 func TestFeeExemptLists(t *testing.T) {
 	required := types.RequiredFeeExemptMessages()
 	require.Len(t, required, 1)
@@ -22,8 +24,30 @@ func TestFeeExemptLists(t *testing.T) {
 	require.Len(t, optional, 2)
 	require.Equal(t, sdk.MsgTypeURL(&types.MsgAuthorizeVotingAgent{}), optional[0].TypeURL)
 	require.Equal(t, sdk.MsgTypeURL(&types.MsgRevokeVotingAgent{}), optional[1].TypeURL)
-	require.Equal(t, required, types.FeeExemptMessages(false))
-	require.Equal(t, append(append([]feeexempt.Message{}, required...), optional...), types.FeeExemptMessages(true))
+	claims := types.SelfClaimFeeExemptMessages()
+	require.Len(t, claims, 1)
+	require.Equal(t, sdk.MsgTypeURL(&types.MsgClaim{}), claims[0].TypeURL)
+
+	cat := func(lists ...[]feeexempt.Message) []feeexempt.Message {
+		var out []feeexempt.Message
+		for _, l := range lists {
+			out = append(out, l...)
+		}
+		return out
+	}
+	require.Equal(t, required, types.FeeExemptMessages(types.FeeExemptionsConfig{}))
+	require.Equal(t, cat(required, optional), types.FeeExemptMessages(types.FeeExemptionsConfig{VotingAgentMessages: true}))
+	require.Equal(t, cat(required, claims), types.FeeExemptMessages(types.FeeExemptionsConfig{SelfClaims: true}))
+	require.Equal(t, cat(required, optional, claims), types.FeeExemptMessages(types.FeeExemptionsConfig{VotingAgentMessages: true, SelfClaims: true}))
+
+	opts := types.OptionalFeeExemptions(types.FeeExemptionsConfig{SelfClaims: true})
+	require.Len(t, opts, 2)
+	require.Equal(t, "fee_exemptions.voting_agent_messages", opts[0].Name)
+	require.False(t, opts[0].On)
+	require.Equal(t, optional, opts[0].Messages)
+	require.Equal(t, "fee_exemptions.self_claims", opts[1].Name)
+	require.True(t, opts[1].On)
+	require.Equal(t, claims, opts[1].Messages)
 
 	for _, c := range []struct {
 		m          feeexempt.Message
@@ -32,6 +56,7 @@ func TestFeeExemptLists(t *testing.T) {
 		{required[0], types.MeasuredVoteGas, types.MeasuredVoteBytes},
 		{optional[0], types.MeasuredAuthorizeGas, types.MeasuredAuthorizeBytes},
 		{optional[1], types.MeasuredRevokeGas, types.MeasuredRevokeBytes},
+		{claims[0], types.MeasuredSelfClaimGas, types.MeasuredSelfClaimBytes},
 	} {
 		require.NoError(t, c.m.Validate(), c.m.TypeURL)
 		require.Equal(t, uint64(1), c.m.MaxPerTx, c.m.TypeURL)

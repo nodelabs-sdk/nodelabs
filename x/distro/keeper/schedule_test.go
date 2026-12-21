@@ -100,9 +100,13 @@ func TestTotalsQuery(t *testing.T) {
 	require.Equal(t, through.Sub(beforeStart), res.AllocationFromStartDay)
 	require.True(t, res.AllocationFromStartDay.IsPositive())
 	require.True(t, res.AllocationThroughDay.GT(res.AllocationFromStartDay))
-	require.False(t, res.SupplyCheck)
-	require.Nil(t, res.Supply)
-	require.Nil(t, res.SupplyLimit)
+	// The supply and its limit, always (D-164): the limit is the
+	// schedule's total through yesterday.
+	require.NotNil(t, res.Supply)
+	require.Equal(t, rc.Bank.GetSupply(rc.Ctx, rc.Config.RewardDenom).Amount, *res.Supply)
+	require.NotNil(t, res.SupplyLimit)
+	require.Equal(t, through, *res.SupplyLimit)
+	require.True(t, res.Supply.LTE(*res.SupplyLimit), "the fixture's supply is within the schedule")
 
 	// The schedule unreadable, by an error or a panic: the query fails with
 	// ErrLimitUnavailable.
@@ -116,41 +120,19 @@ func TestTotalsQuery(t *testing.T) {
 		rc.Rules.BeforeSchedule = nil
 	}
 
-	// With supply.check on, the supply and its limit; with the schedule
-	// unreadable, the query fails.
-	rc.setConfig(func(c *types.Config) {
-		c.Supply = types.SupplyConfig{Check: true, Base: math.NewInt(5), MaxSupply: math.ZeroInt()}
-	})
-	q = queryServer(rc.Fixture)
+	// A supply past the schedule, from coins minted elsewhere, is shown as
+	// it is: the query reports it and does not fail.
+	rc.Bank.ExtraSupply = sdk.NewCoins(sdk.NewCoin(rc.Config.RewardDenom, through))
 	res, err = q.Totals(rc.Ctx, &types.QueryTotalsRequest{})
 	require.NoError(t, err)
-	require.True(t, res.SupplyCheck)
-	require.NotNil(t, res.Supply)
-	require.NotNil(t, res.SupplyLimit)
-	require.Equal(t, through.AddRaw(5), *res.SupplyLimit)
-	rc.Rules.BeforeSchedule = func(uint32, bool) error { return errors.New("no schedule") }
-	_, err = q.Totals(rc.Ctx, &types.QueryTotalsRequest{})
-	require.ErrorIs(t, err, types.ErrLimitUnavailable)
-	require.ErrorContains(t, err, "no schedule")
-	rc.Rules.BeforeSchedule = nil
-
-	// supply.base plus the schedule's total past 2^256 - 1 leaves the
-	// limit unset rather than panicking: no supply can pass it.
-	maxAmount := math.NewIntFromBigInt(new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1)))
-	rc.setConfig(func(c *types.Config) {
-		c.Supply = types.SupplyConfig{Check: true, Base: maxAmount, MaxSupply: math.ZeroInt()}
-	})
-	q = queryServer(rc.Fixture)
-	res, err = q.Totals(rc.Ctx, &types.QueryTotalsRequest{})
-	require.NoError(t, err)
-	require.True(t, res.AllocationThroughDay.IsPositive())
-	require.NotNil(t, res.Supply)
-	require.Nil(t, res.SupplyLimit)
+	require.True(t, res.Supply.GT(*res.SupplyLimit))
+	require.Equal(t, through, *res.SupplyLimit)
+	rc.Bank.ExtraSupply = nil
 }
 
 // With no type in code the Totals query has no start date and its part
-// from it is zero; the schedule through yesterday is still read, and with
-// supply.check on, is the supply limit with supply.base.
+// from it is zero; the schedule through yesterday is still read, and is the
+// supply limit.
 func TestTotalsWithNoTypes(t *testing.T) {
 	f := keepertest.NewFixture(t)
 	f.Ctx = f.Ctx.WithBlockTime(at(t, "2026-11-14T10:00:00Z"))
@@ -164,13 +146,8 @@ func TestTotalsWithNoTypes(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, through, res.AllocationThroughDay)
 
-	c := keepertest.TestConfig()
-	c.Supply = types.SupplyConfig{Check: true, Base: math.NewInt(5), MaxSupply: math.ZeroInt()}
-	f.SetConfig(c)
-	q = queryServer(f)
-	res, err = q.Totals(f.Ctx, &types.QueryTotalsRequest{})
-	require.NoError(t, err)
-	require.Equal(t, through.AddRaw(5), *res.SupplyLimit)
+	require.Equal(t, through, *res.SupplyLimit)
+	require.NotNil(t, res.Supply)
 }
 
 // At finalization a date's types are checked together against the date's

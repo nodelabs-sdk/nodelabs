@@ -14,16 +14,8 @@ import (
 // that break the voter-group rule; the tally keeps the rule as a guard and
 // approves nothing while it fails.
 
-// Default thresholds of the groups enabled by default (Technical reference
-// 5.2). Each network sets its own. The stakeholder and trusted groups are
-// disabled by default, so their default threshold is 0 (D-156).
-var (
-	// DefaultLicenseThreshold is 0.667.
-	DefaultLicenseThreshold = math.LegacyMustNewDecFromStr("0.667")
-	// DefaultValidatorThreshold is 0.667.
-	DefaultValidatorThreshold = math.LegacyMustNewDecFromStr("0.667")
-	thresholdFloor            = math.LegacyMustNewDecFromStr("0.5")
-)
+// thresholdFloor is 0.5: an enabled group's threshold is above it (D-156).
+var thresholdFloor = math.LegacyMustNewDecFromStr("0.5")
 
 // MaxLicenseWeight is the largest weight a license type may have, and the
 // largest per-holder cap: 10^18. The design gives no upper bound; this one
@@ -34,30 +26,32 @@ var (
 // under the 316 bits a LegacyDec holds.
 var MaxLicenseWeight = math.LegacyNewDecFromInt(math.NewIntWithDecimal(1, 18))
 
-// DefaultVoterGroups are the Technical reference's defaults (5.2): the
-// license group on at 0.667 with no weights, which a network sets; the
-// validator group on at 0.667; the stakeholder and trusted groups off.
-func DefaultVoterGroups() VoterGroups {
-	return VoterGroups{
-		License: LicenseVoterGroup{
-			Enabled: true, Threshold: DefaultLicenseThreshold,
-			Weights: []LicenseWeight{}, MaxWeightPerHolder: math.LegacyZeroDec(),
-		},
-		Validator: VoterGroup{Enabled: true, Threshold: DefaultValidatorThreshold},
-		// Disabled, so 0 (D-156).
-		Stakeholder: VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
-		Trusted:     VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
-	}
-}
-
 // LicenseGroupSettings returns the license group's enabled flag and
 // threshold as a VoterGroup, the form every group's rule reads.
 func (g LicenseVoterGroup) LicenseGroupSettings() VoterGroup {
 	return VoterGroup{Enabled: g.Enabled, Threshold: g.Threshold}
 }
 
+// CheckDefined fails, with ErrInvalidConfig naming the value, unless all
+// four groups are defined (D-202). A group left out is a nil pointer, which
+// is not the same as a disabled one. Every other check of the groups, and
+// everything that reads them, runs only after it passes.
+func (g VoterGroups) CheckDefined() error {
+	switch {
+	case g.License == nil:
+		return ErrInvalidConfig.Wrap("voting.groups.license is not defined: every network defines all four voter groups, enabled or disabled")
+	case g.Validator == nil:
+		return ErrInvalidConfig.Wrap("voting.groups.validator is not defined: every network defines all four voter groups, enabled or disabled")
+	case g.Stakeholder == nil:
+		return ErrInvalidConfig.Wrap("voting.groups.stakeholder is not defined: every network defines all four voter groups, enabled or disabled")
+	case g.Trusted == nil:
+		return ErrInvalidConfig.Wrap("voting.groups.trusted is not defined: every network defines all four voter groups, enabled or disabled")
+	}
+	return nil
+}
+
 // namedGroups lists the four groups' enabled flags and thresholds by their
-// full config path.
+// full config path. g must have passed CheckDefined.
 func (g VoterGroups) namedGroups() []struct {
 	name string
 	g    VoterGroup
@@ -67,16 +61,20 @@ func (g VoterGroups) namedGroups() []struct {
 		g    VoterGroup
 	}{
 		{"voting.groups.license", g.License.LicenseGroupSettings()},
-		{"voting.groups.validator", g.Validator},
-		{"voting.groups.stakeholder", g.Stakeholder},
-		{"voting.groups.trusted", g.Trusted},
+		{"voting.groups.validator", *g.Validator},
+		{"voting.groups.stakeholder", *g.Stakeholder},
+		{"voting.groups.trusted", *g.Trusted},
 	}
 }
 
-// ValidateVoterGroups is the voter-group rule (D-121): at least one of the
-// four groups is enabled, and at least one enabled group's threshold is above
-// 50%. Then at most one root can meet every enabled threshold.
+// ValidateVoterGroups is the voter-group rule (D-121, D-202): all four
+// groups are defined (CheckDefined), at least one of them is enabled, and at
+// least one enabled group's threshold is above 50%. Then at most one root
+// can meet every enabled threshold.
 func ValidateVoterGroups(g VoterGroups) error {
+	if err := g.CheckDefined(); err != nil {
+		return err
+	}
 	anyEnabled, anyAboveHalf := false, false
 	for _, ng := range g.namedGroups() {
 		if !ng.g.Enabled {
@@ -138,14 +136,23 @@ func validateGroup(name string, g VoterGroup) error {
 // (Technical reference 5.2): each license_type set and listed once, each
 // weight above 0 and at most MaxLicenseWeight, the cap from 0 to
 // MaxLicenseWeight (0 for no cap). While the group is enabled at least one
-// weight is required; a disabled group may list none, and any it lists are
-// checked all the same (this plan's choice). Whether each license type
+// weight is required; while it is disabled it has no weights and no cap
+// (D-202), so a disabled group is only enabled false. Whether each license type
 // exists in the License Module is not checked here: it is in that module's
 // state (the start-up check logs one that does not). Every failure wraps
 // ErrInvalidConfig and names the value.
 func ValidateLicenseWeights(g LicenseVoterGroup) error {
 	if g.Enabled && len(g.Weights) == 0 {
 		return ErrInvalidConfig.Wrap("voting.groups.license.weights: at least one weight is required while the license group is enabled")
+	}
+	if !g.Enabled {
+		if len(g.Weights) != 0 {
+			return ErrInvalidConfig.Wrapf("voting.groups.license.weights: the license group is disabled with %d weight(s): a disabled group has none", len(g.Weights))
+		}
+		if c := g.MaxWeightPerHolder; !c.IsNil() && !c.IsZero() {
+			return ErrInvalidConfig.Wrapf("voting.groups.license.max_weight_per_holder: the license group is disabled with a cap of %s: a disabled group has none", c)
+		}
+		return nil
 	}
 	seen := make(map[string]struct{}, len(g.Weights))
 	for i, w := range g.Weights {

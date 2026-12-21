@@ -30,8 +30,10 @@ import (
 //     its date (checkApprovedAlgorithms, D-194); this refuses at genesis
 //     and at a restart alike, like the rules on types;
 //   - the fee-exemption checker the app gave the keeper lists every
-//     required message, the vote, as fee-exempt (checkFeeExemptGate, D-19;
-//     it does not prove the app's ante chain uses that gate).
+//     required message, the vote, as fee-exempt, and lists the messages of
+//     each optional fee exemption exactly when the coded configuration
+//     turns it on (checkFeeExemptGate, D-19, D-143, D-203; it does not prove
+//     the app's ante chain uses that gate).
 //
 // Nothing about SDK Tree Format versions is checked (D-151, D-173): a
 // stored summary whose version this code does not support, or a date whose
@@ -194,8 +196,11 @@ func (k Keeper) checkLimitRules(ctx context.Context, atGenesis bool) error {
 
 // checkFeeExemptGate requires the object the app gave with
 // SetFeeExemptChecker to list every message in
-// types.RequiredFeeExemptMessages as fee-exempt (IsFeeExempt). The checker
-// is code, so this reads no state.
+// types.RequiredFeeExemptMessages as fee-exempt (IsFeeExempt), and, for
+// each value of fee_exemptions (types.OptionalFeeExemptions), to list every
+// one of its messages when the value is on and none of them when it is off
+// (D-143, D-203). A mismatch either way refuses with ErrInvalidConfig naming
+// the value. The checker is code, so this reads no state.
 //
 // That is all it proves. It does not prove that the same gate is installed
 // in the app's ante chain, that the listed messages are registered with
@@ -211,6 +216,18 @@ func (k Keeper) checkFeeExemptGate() error {
 	for _, m := range types.RequiredFeeExemptMessages() {
 		if !k.wiring.feeExempt.IsFeeExempt(m.TypeURL) {
 			return types.ErrInvalidConfig.Wrapf("the app's fee-exemption gate does not exempt %s, which must be fee-exempt", m.TypeURL)
+		}
+	}
+	for _, o := range types.OptionalFeeExemptions(k.config.FeeExemptions) {
+		for _, m := range o.Messages {
+			switch exempt := k.wiring.feeExempt.IsFeeExempt(m.TypeURL); {
+			case o.On && !exempt:
+				return types.ErrInvalidConfig.Wrapf("%s is on, but the app's fee-exemption gate does not exempt %s: wire its messages into the gate or turn it off",
+					o.Name, m.TypeURL)
+			case !o.On && exempt:
+				return types.ErrInvalidConfig.Wrapf("%s is off, but the app's fee-exemption gate exempts %s: turn it on or leave its messages out of the gate",
+					o.Name, m.TypeURL)
+			}
 		}
 	}
 	return nil

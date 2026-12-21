@@ -11,16 +11,16 @@ import (
 // stages never renumber. The names follow the Technical reference. A
 // renamed error keeps its code where its meaning is unchanged. A code that
 // was released and then retired is never reused: 1102, 1111, 1112, 1113,
-// 1114, 1116, 1117, 1119, 1120, 1140, 1157, 1167, 1169, 1172, 1174, 1176
-// and 1177 are left empty.
+// 1114, 1116, 1117, 1119, 1120, 1140, 1157, 1167, 1169, 1172, 1174, 1177,
+// 1178, 1179, 1180, 1203 and 1204 are left empty. 1176 was retired and is
+// back with its old name and meaning (ErrFeeExemptClaimForOthers).
 // Every registered code and its exact text are listed in ERRORS.md, which
 // TestErrorsFile writes and checks.
 //
 // The errors a query returns for something that does not exist carry the
 // gRPC status NotFound, a 404 over REST (Technical reference 9):
 // ErrUnknownDistributionType, ErrDistributionNotFound,
-// ErrVotingAgentNotFound, ErrChallengeNotFound, ErrWalletHoldNotFound and
-// ErrAlgorithmNotFound. A transaction that fails with one of them is
+// ErrVotingAgentNotFound, ErrChallengeNotFound and ErrAlgorithmNotFound. A transaction that fails with one of them is
 // unaffected: its result carries the module's codespace and code.
 var (
 	// Settings, access and input.
@@ -187,21 +187,15 @@ var (
 	// coded configuration, supply.max_supply, against the reward coin's
 	// whole supply (ErrMaxSupplyExceeded, D-189). Never reuse the code.
 	ErrTooManyClaims = errors.Register(ModuleName, 1175, "too many claims")
-	// 1176 and 1177 were ErrFeeExemptClaimForOthers and
-	// ErrClaimQuotaExceeded, for zero-fee self-claims, which nothing
-	// returned: claims pay a fee (D-70). Never reuse the codes.
-
-	// Wallet holds (D-78). ErrWalletAlreadyOnHold: a hold names a wallet
-	// already on hold. Renamed from ErrWalletOnHold, with the same code. A
-	// claim never fails with it: a held recipient makes a reward ineligible
-	// (claim.wallet_hold, D-180). ErrWalletHoldNotFound: a release names a
-	// wallet not on hold, or the WalletHold query asks about one.
-	// ErrTooManyWallets: a hold or release names more than
-	// limits.max_wallets_per_hold_msg wallets. ErrNoWallets and
-	// ErrDuplicateWallet are below.
-	ErrWalletAlreadyOnHold = errors.Register(ModuleName, 1178, "wallet already on hold")
-	ErrWalletHoldNotFound  = errors.RegisterWithGRPCCode(ModuleName, 1179, grpccodes.NotFound, "wallet hold not found")
-	ErrTooManyWallets      = errors.Register(ModuleName, 1180, "too many wallets")
+	// ErrFeeExemptClaimForOthers: a zero-fee claim names a reward whose
+	// recipient is not the claimer (D-203). It has the code and text it had
+	// before it was retired, when nothing returned it. 1177 was
+	// ErrClaimQuotaExceeded: there is no daily limit on self-claims. Never
+	// reuse that code.
+	ErrFeeExemptClaimForOthers = errors.Register(ModuleName, 1176, "claims for other recipients must pay a fee")
+	// 1178, 1179 and 1180 were ErrWalletAlreadyOnHold, ErrWalletHoldNotFound
+	// and ErrTooManyWallets: wallet holds are each network's own code
+	// (D-204). Never reuse the codes.
 
 	// ErrInvalidVote is added to the design's catalogue, which names no error
 	// for a vote whose fields are malformed: a root or hash that is not 32
@@ -267,9 +261,8 @@ var (
 	// would take the module's minted total past its finalized total.
 	// ErrMintExceedsSchedule: past the schedule's emission from the earliest
 	// type's start date through the day before the block's date.
-	// ErrSupplyExceedsSchedule: where supply.check is on, the reward coin's
-	// total supply past supply.base plus the schedule's total through that
-	// day.
+	// ErrSupplyExceedsSchedule: the reward coin's total supply past the
+	// schedule's total through that day. The check is always on (D-164).
 	ErrMintExceedsFinalized  = errors.Register(ModuleName, 1193, "minted total would exceed the finalized total")
 	ErrMintExceedsSchedule   = errors.Register(ModuleName, 1194, "minted total would exceed the schedule's emission")
 	ErrSupplyExceedsSchedule = errors.Register(ModuleName, 1195, "supply would exceed the schedule's total")
@@ -295,19 +288,16 @@ var (
 
 	// Claims (Technical reference 7.7, 11). ErrNoClaims: a claim with no
 	// item. ErrInvalidSkipReason: a claim's skip names a reason the network
-	// does not have (claim.already_paid, claim.wallet_hold, or one its
-	// claim check lists), or names one twice. ErrMaxSupplyExceeded: a claim
+	// does not have (claim.already_paid, or one its claim check lists), or
+	// names one twice. ErrMaxSupplyExceeded: a claim
 	// would take the reward coin's total supply above supply.max_supply
 	// (D-189).
 	ErrNoClaims          = errors.Register(ModuleName, 1200, "claim has no items")
 	ErrInvalidSkipReason = errors.Register(ModuleName, 1201, "invalid skip reason")
 	ErrMaxSupplyExceeded = errors.Register(ModuleName, 1202, "supply would exceed the maximum supply")
 
-	// Wallet holds (Technical reference 7.7, 11). ErrNoWallets: a hold or
-	// release names no wallet. ErrDuplicateWallet: it names one wallet
-	// twice.
-	ErrNoWallets       = errors.Register(ModuleName, 1203, "no wallets")
-	ErrDuplicateWallet = errors.Register(ModuleName, 1204, "wallet listed twice")
+	// 1203 and 1204 were ErrNoWallets and ErrDuplicateWallet, of the wallet
+	// holds the module no longer has (D-204). Never reuse the codes.
 
 	// Challenges (Technical reference 7.3, 7.4, 11). ErrChallengeBondNotSet:
 	// challenges.bond is not set, so no challenge can be filed.

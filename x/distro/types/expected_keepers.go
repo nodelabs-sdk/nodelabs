@@ -101,8 +101,8 @@ type BankKeeper interface {
 	// a challenger it could not be returned to, and a blocked recipient
 	// cannot be the slash destination.
 	BlockedAddr(addr sdk.AccAddress) bool
-	// GetSupply is the coin's total supply, which a claim checks when
-	// supply.check is on (D-164).
+	// GetSupply is the coin's total supply, which every paying claim checks
+	// against the schedule's total (D-164).
 	GetSupply(ctx context.Context, denom string) sdk.Coin
 }
 

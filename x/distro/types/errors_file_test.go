@@ -159,7 +159,8 @@ func TestErrorTexts(t *testing.T) {
 	}
 	for code, name := range map[uint32]string{
 		1119: "ErrInvalidLimitRule", 1120: "ErrInvalidEmissionSettings", 1140: "ErrInvalidVoteLimit",
-		1176: "ErrFeeExemptClaimForOthers", 1177: "ErrClaimQuotaExceeded",
+		1177: "ErrClaimQuotaExceeded", 1178: "ErrWalletAlreadyOnHold", 1179: "ErrWalletHoldNotFound",
+		1180: "ErrTooManyWallets", 1203: "ErrNoWallets", 1204: "ErrDuplicateWallet",
 	} {
 		require.NotContains(t, string(file), name)
 		require.NotContains(t, string(file), fmt.Sprintf("| %d |", code))
@@ -168,4 +169,8 @@ func TestErrorTexts(t *testing.T) {
 		require.Equal(t, "unknown", e.Error(), "code %d is retired", code)
 	}
 	require.Equal(t, "the distribution's roots don't match its approved root", types.ErrApprovedRootMismatch.Error())
+	// 1176 is restored at its old code and text for zero-fee self-claims
+	// (D-203).
+	require.Equal(t, uint32(1176), types.ErrFeeExemptClaimForOthers.ABCICode())
+	require.Equal(t, "claims for other recipients must pay a fee", types.ErrFeeExemptClaimForOthers.Error())
 }

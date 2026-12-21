@@ -39,9 +39,6 @@ var (
 	_ sdk.Msg = &MsgResetDistribution{}
 
 	_ sdk.Msg = &MsgClaim{}
-
-	_ sdk.Msg = &MsgHoldWallets{}
-	_ sdk.Msg = &MsgReleaseWallets{}
 )
 
 // The fee-exempt figures (D-19, D-131, D-143): each message's MaxGas and
@@ -65,6 +62,23 @@ var (
 // It is sent by a 20-byte agent, the signer, for a 32-byte operator, whose
 // address the vote record stores.
 //
+// The costliest zero-fee claim (app/distro_claim_measure_test.go,
+// TestDistroSelfClaimMeasure, D-203) is a claim of the sender's own
+// rewards whose items are each as costly as the app allows: each in a
+// network date of its own (so a distribution record, a type state and a
+// claim chunk are read and written per item), each with 32 proof hashes
+// (limits.max_proof_depth 32, a tree of 2^32 leaves), each of 1,000
+// tokens. A claim's cost grows with its items, so the figures fix how many
+// fit: 10 items, the most for which the headroom rule's figures, next to
+// the base figures, stay within the app's ceilings of 700,000 gas and
+// 50,000 bytes. With 11 items the gas would not (about 502,000 gas beyond
+// the base, 628,000 with headroom, 708,000 with the base). A zero-fee
+// claim that needs more gas than its limit runs out of gas; one larger than
+// its size limit is refused before admission. A claim of fewer items, from
+// fewer dates or with shorter proofs costs less. A network whose claim
+// check reads state, whose proofs are deeper or whose ceilings differ
+// measures its own figures.
+//
 // The costliest authorization and revocation
 // (app/distro_agents_measure_test.go, TestDistroAgentsMeasure) come from a
 // 20-byte operator, the signer, that already has
@@ -81,19 +95,24 @@ var (
 // message from a multisig signer may exceed its transaction's fee-exempt
 // limit; it is then refused as a zero-fee transaction and must pay a fee.
 const (
-	voteGas   uint64 = 254_183
+	voteGas   uint64 = 254_189
 	voteBytes uint64 = 6_222
 	// voteMaxPerTx is one vote per zero-fee transaction (D-131). A
 	// transaction that pays a fee may carry several (P-15).
 	voteMaxPerTx = 1
 
-	authorizeGas   uint64 = 65_018
+	authorizeGas   uint64 = 65_030
 	authorizeBytes uint64 = 161
-	revokeGas      uint64 = 11_682
+	revokeGas      uint64 = 11_688
 	revokeBytes    uint64 = 158
 	// agentChangeMaxPerTx is one authorization or revocation per zero-fee
 	// transaction, when a network makes them fee-exempt.
 	agentChangeMaxPerTx = 1
+
+	selfClaimGas   uint64 = 461_460
+	selfClaimBytes uint64 = 12_158
+	// selfClaimMaxPerTx is one MsgClaim per zero-fee transaction (D-203).
+	selfClaimMaxPerTx = 1
 )
 
 // The measurements behind the figures, for the measurement tests to compare
@@ -105,6 +124,8 @@ const (
 	MeasuredAuthorizeBytes = authorizeBytes
 	MeasuredRevokeGas      = revokeGas
 	MeasuredRevokeBytes    = revokeBytes
+	MeasuredSelfClaimGas   = selfClaimGas
+	MeasuredSelfClaimBytes = selfClaimBytes
 )
 
 func feeExemptMessage(msg sdk.Msg, gas, bytes, perTx uint64) feeexempt.Message {
@@ -123,11 +144,12 @@ func RequiredFeeExemptMessages() []feeexempt.Message {
 	return []feeexempt.Message{feeExemptMessage(&MsgVote{}, voteGas, voteBytes, voteMaxPerTx)}
 }
 
-// OptionalFeeExemptMessages returns the messages a network may make
-// fee-exempt: MsgAuthorizeVotingAgent and MsgRevokeVotingAgent (D-143). The
-// daily limit on voting-agent changes applies either way (D-142); when they are
-// exempt, admission counts a zero-fee one and the handler a paid one.
-// nodelabsd does not make them exempt (P-22).
+// OptionalFeeExemptMessages returns the voting-agent messages, which a
+// network may make fee-exempt with fee_exemptions.voting_agent_messages:
+// MsgAuthorizeVotingAgent and MsgRevokeVotingAgent (D-143). The daily limit
+// on voting-agent changes applies either way (D-142); when they are exempt,
+// admission counts a zero-fee one and the handler a paid one. nodelabsd
+// does not make them exempt (P-22).
 func OptionalFeeExemptMessages() []feeexempt.Message {
 	return []feeexempt.Message{
 		feeExemptMessage(&MsgAuthorizeVotingAgent{}, authorizeGas, authorizeBytes, agentChangeMaxPerTx),
@@ -135,9 +157,45 @@ func OptionalFeeExemptMessages() []feeexempt.Message {
 	}
 }
 
+// SelfClaimFeeExemptMessages returns MsgClaim, which a network may make
+// fee-exempt for the sender's own rewards with fee_exemptions.self_claims
+// (D-203): one per zero-fee transaction. Admission (Keeper.AdmitFeeExempt)
+// refuses a zero-fee claim with a reward that is not the claimer's own, one
+// that fails any check of a claim, and one that would pay nothing, and
+// keeps the rewards it will pay until the end of the block, so copies of it
+// are refused. A claim for others pays the fee as before. nodelabsd does not
+// make claims fee-exempt.
+func SelfClaimFeeExemptMessages() []feeexempt.Message {
+	return []feeexempt.Message{feeExemptMessage(&MsgClaim{}, selfClaimGas, selfClaimBytes, selfClaimMaxPerTx)}
+}
+
+// OptionalFeeExemption is one value of fee_exemptions with its messages.
+type OptionalFeeExemption struct {
+	// Name is the value's full path, such as fee_exemptions.self_claims.
+	Name string
+	// On is the value.
+	On bool
+	// Messages are its messages.
+	Messages []feeexempt.Message
+}
+
+// OptionalFeeExemptions lists each value of fee_exemptions with its
+// messages, in a fixed order: the voting-agent messages (D-143), then
+// self-claims (D-203). The start-up checks compare each with the app's
+// fee-exemption gate.
+func OptionalFeeExemptions(f FeeExemptionsConfig) []OptionalFeeExemption {
+	return []OptionalFeeExemption{
+		{Name: "fee_exemptions.voting_agent_messages", On: f.VotingAgentMessages, Messages: OptionalFeeExemptMessages()},
+		{Name: "fee_exemptions.self_claims", On: f.SelfClaims, Messages: SelfClaimFeeExemptMessages()},
+	}
+}
+
 // FeeExemptMessages returns this module's fee-exempt messages, for building
 // an app's fee-exemption gate together with Keeper.AdmitFeeExempt: the
-// required list, and the optional list when withAgentChanges is set.
+// required list, always, then the voting-agent messages when
+// f.VotingAgentMessages is on and MsgClaim when f.SelfClaims is on, each on
+// its own (D-143, D-203). Pass the coded configuration's fee_exemptions:
+// the node refuses to start when the gate and the configuration differ.
 //
 // Integrating them. The keeper's start-up check (Keeper.SetFeeExemptChecker)
 // proves only that the checker the app gives it lists the vote as
@@ -150,20 +208,25 @@ func OptionalFeeExemptMessages() []feeexempt.Message {
 //  2. Register these messages with the distro keeper as their admission
 //     check: feeexemptante.Registration{Messages: FeeExemptMessages(...),
 //     Admission: distroKeeper}. AdmitFeeExempt makes the vote's checks and
-//     counts its allowance, and makes an authorization's or revocation's
-//     checks and counts the operator's daily changes. Another admission
-//     check would let zero-fee messages through uncounted, because the
-//     handlers count nothing for a transaction the gate admitted
-//     (feeexempt.Admitted).
+//     counts its allowance, makes an authorization's or revocation's
+//     checks and counts the operator's daily changes, and makes a
+//     zero-fee claim's checks and keeps the rewards it will pay. Another
+//     admission check would let zero-fee messages through uncounted,
+//     because the handlers count nothing for a transaction the gate
+//     admitted (feeexempt.Admitted), and the claim handler never reads the
+//     rewards admission keeps.
 //  3. Never make fee-exempt a message type that carries other messages,
 //     such as authz's MsgExec or group's MsgExec. A vote or voting-agent
 //     change nested in one admitted as zero-fee would be counted nowhere:
 //     admission sees only the outer message, and the nested handler sees
 //     the transaction marked admitted and counts nothing.
-func FeeExemptMessages(withAgentChanges bool) []feeexempt.Message {
+func FeeExemptMessages(f FeeExemptionsConfig) []feeexempt.Message {
 	out := RequiredFeeExemptMessages()
-	if withAgentChanges {
+	if f.VotingAgentMessages {
 		out = append(out, OptionalFeeExemptMessages()...)
+	}
+	if f.SelfClaims {
+		out = append(out, SelfClaimFeeExemptMessages()...)
 	}
 	return out
 }

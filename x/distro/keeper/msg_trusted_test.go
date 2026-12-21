@@ -278,7 +278,7 @@ func TestTrustedGrantsGenesisRoundTrip(t *testing.T) {
 
 // Neither trusted-members message is fee-exempt: a grantee pays a normal fee.
 func TestTrustedMessagesAreNotFeeExempt(t *testing.T) {
-	for _, m := range types.FeeExemptMessages(true) {
+	for _, m := range types.FeeExemptMessages(types.FeeExemptionsConfig{VotingAgentMessages: true, SelfClaims: true}) {
 		require.NotEqual(t, sdk.MsgTypeURL(&types.MsgAddTrustedMembers{}), m.TypeURL)
 		require.NotEqual(t, sdk.MsgTypeURL(&types.MsgRemoveTrustedMembers{}), m.TypeURL)
 	}

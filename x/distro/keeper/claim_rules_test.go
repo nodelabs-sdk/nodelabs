@@ -180,19 +180,13 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		// ineligible ones decide the error, as someone may need to act
 		// (D-180, D-181).
 		{"already paid, for a held recipient with other items", rc.tr15.item(11), func() func() {
-			require.NoError(t, rc.Keeper.WalletHolds.Set(rc.Ctx, sdk.MustAccAddressFromBech32(rc.recipients[2]),
-				types.WalletHold{Wallet: rc.recipients[2], HeldBy: rc.Authority, Height: 1, Time: at(t, "2026-11-25T00:00:00Z")}))
-			return func() {
-				require.NoError(t, rc.Keeper.WalletHolds.Remove(rc.Ctx, sdk.MustAccAddressFromBech32(rc.recipients[2])))
-			}
+			rc.hold.HeldWallets[rc.recipients[2]] = true
+			return func() { delete(rc.hold.HeldWallets, rc.recipients[2]) }
 		}, types.ErrClaimIneligible},
 		{"already paid", rc.tr15.item(11), nil, types.ErrClaimAlreadyPaid},
 		{"held recipient", item16(0, nil), func() func() {
-			require.NoError(t, rc.Keeper.WalletHolds.Set(rc.Ctx, sdk.MustAccAddressFromBech32(rc.recipients[0]),
-				types.WalletHold{Wallet: rc.recipients[0], HeldBy: rc.Authority, Height: 1, Time: at(t, "2026-11-25T00:00:00Z")}))
-			return func() {
-				require.NoError(t, rc.Keeper.WalletHolds.Remove(rc.Ctx, sdk.MustAccAddressFromBech32(rc.recipients[0])))
-			}
+			rc.hold.HeldWallets[rc.recipients[0]] = true
+			return func() { delete(rc.hold.HeldWallets, rc.recipients[0]) }
 		}, types.ErrClaimIneligible},
 		{"duplicate item", rc.tr15.item(4), nil, types.ErrDuplicateClaim},
 		{"the network's check refuses", item16(1, nil), nil, types.ErrClaimIneligible},
@@ -231,15 +225,9 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 			return func() { rc.Rules.BeforeSchedule = nil }
 		}, types.ErrLimitUnavailable},
 		{"supply past the schedule", item16(0, nil), func() func() {
-			rc.setConfig(func(c *types.Config) {
-				c.Supply = types.SupplyConfig{Check: true, Base: math.ZeroInt(), MaxSupply: math.ZeroInt()}
-			})
 			saved := rc.Bank.ExtraSupply
 			rc.Bank.ExtraSupply = sdk.NewCoins(sdk.NewCoin(rc.Config.RewardDenom, math.NewIntWithDecimal(1, 40)))
-			return func() {
-				rc.Bank.ExtraSupply = saved
-				rc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Base: math.ZeroInt(), MaxSupply: math.ZeroInt()} })
-			}
+			return func() { rc.Bank.ExtraSupply = saved }
 		}, types.ErrSupplyExceedsSchedule},
 		{"recipient the bank refuses", item16(2, nil), func() func() {
 			rc.Bank.Blocked[rc.blocked] = true
@@ -313,7 +301,7 @@ func prefixOps(t testing.TB, f *keepertest.Fixture, fn func()) map[string][2]int
 		types.DistributionTypeStatesPrefix[0]: "type states", 6: "retired prefix 6",
 		types.ClaimChunksPrefix[0]: "chunks", types.ModuleTotalsPrefix[0]: "module totals",
 		23: "retired prefix 23", types.ClosedDaysToPrunePrefix[0]: "prune queue",
-		types.WalletHoldsPrefix[0]: "wallet holds",
+		22: "retired prefix 22",
 	}
 	out := map[string][2]int{}
 	seen := map[string]bool{}
@@ -396,8 +384,8 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 	require.Equal(t, [2]int{5, 5}, ops["chunks"], "each chunk read and written once")
 	require.Equal(t, [2]int{1, 1}, ops["module totals"])
 	require.NotContains(t, ops, "retired prefix 23", "a claim reads no emission settings: none are stored")
-	require.Equal(t, [2]int{4, 0}, ops["wallet holds"], "each recipient's hold read once")
-	require.Len(t, ops, 6, "nothing else: %v", ops)
+	require.NotContains(t, ops, "retired prefix 22", "a claim reads no wallet holds: the module has none (D-204)")
+	require.Len(t, ops, 5, "nothing else: %v", ops)
 	require.Equal(t, 1, lc.Bank.MintCalls)
 	require.Equal(t, 4, lc.Bank.Sends, "one transfer per recipient")
 	require.Len(t, ctx.EventManager().Events(), 50, "one reward_claimed per item")
@@ -633,10 +621,6 @@ func TestGenesisClaimValidation(t *testing.T) {
 	d := dist(gs, "2026-11-16")
 	d.ClosedHeight = d.FinalizedHeight - 1
 	require.NoError(t, gs.ValidateWithTypes(defs))
-	// Wallet holds are imported and validated (TestWalletHoldGenesis).
-	gs = cloneGenesis(t, rc.Fixture, base)
-	gs.WalletHolds = []types.WalletHold{{}}
-	require.ErrorContains(t, gs.ValidateWithTypes(defs), "wallet hold 0")
 
 	// The invariants catch a chunk under another key and a queue that
 	// does not match.
@@ -663,7 +647,7 @@ func TestNewKeeperNeedsMinter(t *testing.T) {
 		require.Contains(t, fmt.Sprint(r), authtypes.Minter)
 	}()
 	registry := codectypes.NewInterfaceRegistry()
-	keeper.NewKeeper(codec.NewProtoCodec(registry), runtime.NewKVStoreService(storetypes.NewKVStoreKey("minter")), log.NewNopLogger(), "",
+	keeper.NewKeeper(codec.NewProtoCodec(registry), runtime.NewKVStoreService(storetypes.NewKVStoreKey("minter")), runtime.NewTransientStoreService(storetypes.NewTransientStoreKey("transient_minter")), log.NewNopLogger(), "",
 		nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts},
 		keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, types.OneTreeFormat(1))
 }

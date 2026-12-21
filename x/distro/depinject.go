@@ -43,19 +43,23 @@ func init() {
 type ModuleInputs struct {
 	depinject.In
 
-	Config        *modulev2.Module
-	Cdc           codec.Codec
-	StoreService  store.KVStoreService
-	Logger        log.Logger
-	Definitions   types.Definitions
-	LimitRules    types.LimitRules
-	SummaryCheck  types.SummaryCheck
-	TreeFormats   types.TreeFormats
-	NetworkKeeper types.NetworkKeeper `optional:"true"`
-	LicenseKeeper types.LicenseKeeper `optional:"true"`
-	StakingKeeper types.StakingKeeper `optional:"true"`
-	BankKeeper    types.BankKeeper
-	AccountKeeper types.AccountKeeper
+	Config       *modulev2.Module
+	Cdc          codec.Codec
+	StoreService store.KVStoreService
+	// TransientStoreService is the module's transient store, which the
+	// runtime provides and clears after every block: it holds the rewards
+	// admitted zero-fee claims will pay in the block (D-203).
+	TransientStoreService store.TransientStoreService
+	Logger                log.Logger
+	Definitions           types.Definitions
+	LimitRules            types.LimitRules
+	SummaryCheck          types.SummaryCheck
+	TreeFormats           types.TreeFormats
+	NetworkKeeper         types.NetworkKeeper `optional:"true"`
+	LicenseKeeper         types.LicenseKeeper `optional:"true"`
+	StakingKeeper         types.StakingKeeper `optional:"true"`
+	BankKeeper            types.BankKeeper
+	AccountKeeper         types.AccountKeeper
 	// CommunityPoolKeeper is optional: without one, a slash to the
 	// community pool is refused (D-139).
 	CommunityPoolKeeper types.CommunityPoolKeeper `optional:"true"`
@@ -78,7 +82,7 @@ type ModuleOutputs struct {
 // here: a logger of their own on stderr, which ignores the node's log
 // settings, and in x/license a hard-coded governance address.
 func ProvideModule(in ModuleInputs) ModuleOutputs {
-	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.Logger, Authority(in.Config),
+	k := keeper.NewKeeper(in.Cdc, in.StoreService, in.TransientStoreService, in.Logger, Authority(in.Config),
 		in.NetworkKeeper, in.LicenseKeeper, in.StakingKeeper,
 		types.BondKeepers{Bank: in.BankKeeper, Account: in.AccountKeeper, CommunityPool: in.CommunityPoolKeeper},
 		in.Definitions.Config, in.Definitions.Algorithms, in.LimitRules, in.SummaryCheck,

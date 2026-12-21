@@ -39,7 +39,8 @@ message Params {
   string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // approval is voting and approval timing.
   ApprovalParams approval = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // finalization is the challenge period and finalization spacing.
+  // finalization is the challenge period, the minimum challenge window and
+  // finalization spacing.
   FinalizationParams finalization = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // challenges is the challenge bond and where slashed bonds go.
   ChallengeParams challenges = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
@@ -66,7 +67,8 @@ message ApprovalParams {
       [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
-// FinalizationParams are the challenge period and finalization spacing.
+// FinalizationParams are the challenge period, the minimum challenge window
+// and finalization spacing.
 message FinalizationParams {
   // challenge_period is the least time from approval before finalization.
   // 0 to 30 days: the minimum stays 0 so a local test chain can reach
@@ -75,6 +77,16 @@ message FinalizationParams {
       [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // min_interval spaces finalizations of one type (D-13). 0 to 7 days.
   google.protobuf.Duration min_interval = 2
+      [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // min_challenge_window is the least time from the end of the distribution
+  // date before finalization (D-201). It covers voting and the challenge
+  // period, since challenges can be filed in both (D-47). At approval,
+  // challenge_period_end_time is the latest of the block time plus
+  // challenge_period, the end of the date plus this window, and any minimum
+  // set before approval. 0, the default, is off; otherwise at least
+  // approval.voting_period plus challenge_period, and at most 60 days.
+  // Parameters stored before it existed read it as 0.
+  google.protobuf.Duration min_challenge_window = 3
       [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 

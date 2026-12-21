@@ -33,8 +33,8 @@ func DefaultModuleTotals() ModuleTotals {
 // states, snapshots, distributions and their round records, voting agents
 // and their change counters, votes, voted roots and vote counters, root
 // tallies and tally records, challenges and their supports
-// (validateChallengeRecords), claim chunks (validateClaims) and wallet holds
-// (validateWalletHolds). Whether the module account holds the bonds of
+// (validateChallengeRecords) and claim chunks (validateClaims). Whether the
+// module account holds the bonds of
 // the challenges not yet ruled on needs the bank module: InitGenesis checks
 // it. A type's start
 // day is taken from its state's start_day. The checks that need the
@@ -239,9 +239,6 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 		return err
 	}
 	if err := gs.validateChallengeRecords(rounds); err != nil {
-		return err
-	}
-	if err := gs.validateWalletHolds(); err != nil {
 		return err
 	}
 	if len(gs.VoteLimitRaises) != 0 {

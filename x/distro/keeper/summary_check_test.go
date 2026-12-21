@@ -347,7 +347,7 @@ func TestNewKeeperRefusesMissingParts(t *testing.T) {
 	}
 	build := func(p parts) {
 		keeper.NewKeeper(codec.NewProtoCodec(codectypes.NewInterfaceRegistry()),
-			runtime.NewKVStoreService(storetypes.NewKVStoreKey("parts")), log.NewNopLogger(), sample.AccAddress(),
+			runtime.NewKVStoreService(storetypes.NewKVStoreKey("parts")), runtime.NewTransientStoreService(storetypes.NewTransientStoreKey("transient_parts")), log.NewNopLogger(), sample.AccAddress(),
 			nil, nil, nil, bondKeepers(),
 			keepertest.TestConfig(), p.algorithms, p.rules, p.check, nil, nil, p.formats)
 	}

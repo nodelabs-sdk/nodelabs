@@ -121,7 +121,7 @@ func TestScenarioPausedAfterFinalization(t *testing.T) {
 	// A paused date is not a reason a sender can skip (D-180 reworded): one
 	// item on it fails the message, Nov 18's item with it, whatever skip
 	// names; nothing is written.
-	everyReason := []string{types.ReasonAlreadyPaid, types.ReasonWalletHold}
+	everyReason := []string{types.ReasonAlreadyPaid}
 	for _, s := range [][]string{nil, everyReason} {
 		ctx := lc.tx(t, "2026-11-27T11:31:00Z")
 		writes := storeOps(t, lc.Fixture, func() { _, err = lc.ms.Claim(ctx, skip(claimOf(b, tr18.item(1), tr19.item(0)), s...)) })
@@ -348,12 +348,15 @@ func heldTypes(t testing.TB, start string) []keepertest.Type {
 	return ts
 }
 
-// reasonHeld is holdCheck's reason; reasonExtra and reasonOther are the
-// other reasons it lists, which tests give through Extra.
+// reasonHeld is holdCheck's reason for a held nano reward and reasonWallet
+// its reason for a recipient on a wallet hold, which is a network's own code
+// (D-204); reasonExtra and reasonOther are the other reasons it lists,
+// which tests give through Extra.
 const (
-	reasonHeld  = "example.claim.license_held"
-	reasonExtra = "example.claim.extra"
-	reasonOther = "example.claim.other"
+	reasonHeld   = "example.claim.license_held"
+	reasonWallet = "example.claim.wallet_hold"
+	reasonExtra  = "example.claim.extra"
+	reasonOther  = "example.claim.other"
 )
 
 // holdCheck is a network's own claim check, as a test network writes one
@@ -364,20 +367,24 @@ const (
 // away. Calls counts the calls and Seen keeps what it was given; Err, when
 // set, is returned; Extra, when set, is added to every reward's reasons;
 // HeldExtra, when set, is added after reasonHeld to a held reward's.
+// HeldWallets, as a network's own wallet holds would (D-204), makes every
+// reward of a recipient it names ineligible with reasonWallet, before any
+// other reason.
 type holdCheck struct {
-	HeldExtra  []string
-	Released   map[string]bool
-	Algorithms map[uint32]bool
-	Calls      int
-	Seen       []types.ClaimReward
-	Err        error
-	Extra      []string
-	store      func(ctx context.Context) storetypes.KVStore
+	HeldExtra   []string
+	HeldWallets map[string]bool
+	Released    map[string]bool
+	Algorithms  map[uint32]bool
+	Calls       int
+	Seen        []types.ClaimReward
+	Err         error
+	Extra       []string
+	store       func(ctx context.Context) storetypes.KVStore
 }
 
 // useHoldCheck gives the chain's keeper a holdCheck.
 func useHoldCheck(lc *liveChain) *holdCheck {
-	h := &holdCheck{Released: map[string]bool{}, store: func(ctx context.Context) storetypes.KVStore {
+	h := &holdCheck{Released: map[string]bool{}, HeldWallets: map[string]bool{}, store: func(ctx context.Context) storetypes.KVStore {
 		return lc.KVStore(sdk.UnwrapSDKContext(ctx))
 	}}
 	lc.SetClaimCheck(h)
@@ -392,7 +399,9 @@ func claimCheckOf(lc *liveChain) *holdCheck { return lc.ClaimCheck.(*holdCheck) 
 var holdCheckKey = []byte{types.FirstNetworkPrefix, 'h'}
 
 // Reasons implements types.ClaimCheck: every reason it may give.
-func (h *holdCheck) Reasons() []string { return []string{reasonHeld, reasonExtra, reasonOther} }
+func (h *holdCheck) Reasons() []string {
+	return []string{reasonHeld, reasonWallet, reasonExtra, reasonOther}
+}
 
 // CheckClaim implements types.ClaimCheck.
 func (h *holdCheck) CheckClaim(ctx context.Context, r types.ClaimReward) ([]string, error) {
@@ -404,7 +413,11 @@ func (h *holdCheck) CheckClaim(ctx context.Context, r types.ClaimReward) ([]stri
 	if h.Err != nil {
 		return nil, h.Err
 	}
-	reasons := append([]string(nil), h.Extra...)
+	var reasons []string
+	if h.HeldWallets[r.Recipient.String()] {
+		reasons = append(reasons, reasonWallet)
+	}
+	reasons = append(reasons, h.Extra...)
 	if r.RewardType != "network.node.nano" || (h.Algorithms != nil && !h.Algorithms[r.Algorithm]) {
 		return reasons, nil
 	}

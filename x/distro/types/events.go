@@ -217,15 +217,6 @@ const (
 	// EventTypeVotingAgentRevoked is EventVotingAgentRevoked: the operator
 	// and the agent. The voting agent is deleted.
 	EventTypeVotingAgentRevoked = "voting_agent_revoked"
-	// EventTypeWalletHeld is EventWalletHeld: one per wallet a hold
-	// message puts on hold (D-78), in message order, with the wallet, the
-	// reason and the signer.
-	EventTypeWalletHeld = "wallet_held"
-	// EventTypeWalletReleased is EventWalletReleased: one per wallet a
-	// release message releases, in message order, with the wallet, the
-	// release's reason and its signer. With wallet_held, the history of
-	// holds: no other record of a released hold is kept.
-	EventTypeWalletReleased = "wallet_released"
 
 	// AttributeKeySigner is the message signer.
 	AttributeKeySigner = "signer"
@@ -377,8 +368,6 @@ const (
 	AttributeKeyClaimer       = "claimer"
 	AttributeKeyLeavesClaimed = "leaves_claimed"
 	AttributeKeyAmountClaimed = "amount_claimed"
-	// AttributeKeyWallet is a held or released wallet.
-	AttributeKeyWallet = "wallet"
 	// AttributeKeyCause is what moved a challenge period's end, on
 	// challenge_period_extended: one of the Cause values below.
 	AttributeKeyCause = "cause"

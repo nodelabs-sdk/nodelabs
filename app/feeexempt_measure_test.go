@@ -271,7 +271,7 @@ func (f *appFixture) liftLimits(t *testing.T) func() {
 	lifted, err := feeexemptante.NewGate(
 		feeexemptante.Options{BaseGas: 100_000_000, BaseTxBytes: 10_000_000},
 		feeexemptante.Registration{Messages: networktypes.FeeExemptMessages(), Admission: f.app.NetworkKeeper},
-		feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(true), Admission: f.app.DistroKeeper},
+		feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(distrotypes.FeeExemptionsConfig{VotingAgentMessages: true}), Admission: f.app.DistroKeeper},
 	)
 	require.NoError(t, err)
 	*f.app.FeeExemptGate = *lifted

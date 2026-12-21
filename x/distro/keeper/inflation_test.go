@@ -53,8 +53,8 @@ func newInflationChain(t *testing.T, groups func(g *types.VoterGroups)) *inflati
 	setTrusted(t, lc.Fixture, members...)
 	lc.SetVoterGroups(func(g *types.VoterGroups) {
 		g.License.Enabled, g.License.Threshold = true, math.LegacyMustNewDecFromStr("0.667")
-		g.Validator = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.666666666666666666")}
-		g.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+		g.Validator = &types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.666666666666666666")}
+		g.Trusted = &types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 		if groups != nil {
 			groups(g)
 		}
@@ -159,7 +159,8 @@ func (ic *inflationChain) issue(t *testing.T, when string, units uint64) {
 // 09:00 the licenses are revoked; Nov 23 of each type is approved at its
 // 09:00:02 tally, Nov 24 and 25 follow at their own times, and Network Nov
 // 26 is approved with RH at its first tally, Nov 30 00:00:02. RM is never
-// approved. Mallory's wallet is then held: Network Nov 26 is finalized,
+// approved. Mallory's wallet is then held by the network's own claim check
+// (wallet holds are a network's code, D-204): Network Nov 26 is finalized,
 // every other leaf is claimed, and the date stays FINALIZED, not CLOSED,
 // while the hold stands.
 func TestScenarioLicenseInflationAttack(t *testing.T) {
@@ -214,7 +215,8 @@ func TestScenarioLicenseInflationAttack(t *testing.T) {
 
 	// Mallory's wallet is held: her leaf is not paid, and Nov 26 stays
 	// FINALIZED after every other leaf is claimed.
-	require.NoError(t, ic.hold(t, "2026-11-30T09:00:00Z", ic.warden(t), "licenses issued with a compromised key", ic.mallory.operator))
+	h := useHoldCheck(ic.liveChain)
+	h.HeldWallets[ic.mallory.operator] = true
 	ic.run(t, "2026-11-30T10:00:02Z", "2026-12-03T02:00:00Z")
 	require.Equal(t, types.StatusFinalized, ic.dist(t, "2026-11-26").Status)
 	_, err := ic.claim(t, "2026-12-03T03:00:00Z", tr.claim(honest, 1))
@@ -255,8 +257,8 @@ func TestScenarioLicenseInflationVariants(t *testing.T) {
 
 	t.Run("license group alone", func(t *testing.T) {
 		ic := newInflationChain(t, func(g *types.VoterGroups) {
-			g.Validator = types.VoterGroup{}
-			g.Trusted = types.VoterGroup{}
+			g.Validator = &types.VoterGroup{}
+			g.Trusted = &types.VoterGroup{}
 		})
 		ic.run(t, "2026-11-23T00:00:02Z", "2026-11-26T10:00:00Z")
 		ic.issue(t, "2026-11-26T10:00:00Z", 500_000)

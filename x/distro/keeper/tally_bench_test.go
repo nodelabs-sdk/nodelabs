@@ -10,6 +10,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -33,8 +34,8 @@ func benchTallyFixture(b *testing.B, voters, delegations int, both bool) *voting
 	b.Helper()
 	vf := newVotingFixture(b)
 	vf.SetVoterGroups(func(g *types.VoterGroups) {
-		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
-		g.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.6")}
+		g.Stakeholder = &types.VoterGroup{Enabled: true, Threshold: keepertest.TestThreshold}
+		g.Trusted = &types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.6")}
 	})
 	vf.ms = newMsgServer(vf.Fixture)
 	p, err := vf.Keeper.Params.Get(vf.Ctx)

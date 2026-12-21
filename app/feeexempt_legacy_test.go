@@ -44,7 +44,7 @@ func TestFeeExemptLegacyExceptionLeavesTheVote(t *testing.T) {
 	}
 	on, err := feeexemptante.NewGate(opts,
 		feeexemptante.Registration{Messages: networktypes.FeeExemptMessages(), Admission: app.NetworkKeeper},
-		feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(false), Admission: app.DistroKeeper},
+		feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(distrotypes.FeeExemptionsConfig{}), Admission: app.DistroKeeper},
 	)
 	require.NoError(t, err)
 

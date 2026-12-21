@@ -170,6 +170,13 @@ func validateTallyRecord(r TallyRecord, d Distribution, round DistributionRound)
 	if err := validateEligible(r.Eligible()); err != nil {
 		return err
 	}
+	// Every tally records all four groups: the configuration it read has
+	// them all (D-202), and so did every earlier one, whose groups were
+	// always written. A record without one is refused before anything reads
+	// its groups.
+	if err := r.Groups.CheckDefined(); err != nil {
+		return fmt.Errorf("its groups: %w", err)
+	}
 	if got := ValidateVoterGroupSettings(r.Groups) == nil; got != r.GroupsValid {
 		return fmt.Errorf("groups_valid is %t but the recorded groups say %t", r.GroupsValid, got)
 	}
@@ -283,12 +290,20 @@ func decEqual(a, b math.LegacyDec) bool {
 	return a.Equal(b)
 }
 
-func groupEqual(a, b VoterGroup) bool {
+func groupEqual(a, b *VoterGroup) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
 	return a.Enabled == b.Enabled && decEqual(a.Threshold, b.Threshold)
 }
 
 func groupsEqual(a, b VoterGroups) bool {
-	if !groupEqual(a.License.LicenseGroupSettings(), b.License.LicenseGroupSettings()) ||
+	if a.License == nil || b.License == nil {
+		return a.License == nil && b.License == nil &&
+			groupEqual(a.Validator, b.Validator) && groupEqual(a.Trusted, b.Trusted) && groupEqual(a.Stakeholder, b.Stakeholder)
+	}
+	la, lb := a.License.LicenseGroupSettings(), b.License.LicenseGroupSettings()
+	if !groupEqual(&la, &lb) ||
 		!decEqual(a.License.MaxWeightPerHolder, b.License.MaxWeightPerHolder) || len(a.License.Weights) != len(b.License.Weights) {
 		return false
 	}

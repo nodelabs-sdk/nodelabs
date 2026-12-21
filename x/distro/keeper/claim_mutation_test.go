@@ -137,9 +137,10 @@ func TestClaimMintBounds(t *testing.T) {
 
 // The mint checks at each claim (D-166, D-164) take their limits exactly:
 // minted_total may reach the finalized total, the schedule's emission
-// since the first type's start date, and, with supply.check on, the supply
-// may reach supply.base plus the schedule's total; one base unit more is
-// refused, with nothing paid or written.
+// since the first type's start date, and the supply, checked always
+// (D-164), may reach the schedule's total; one base unit more is refused,
+// with nothing paid or written. Coins minted elsewhere count toward the
+// supply.
 func TestClaimMintLimitsExact(t *testing.T) {
 	r := sample.AccAddress()
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(6, r, "network.node.lite", 5))
@@ -190,22 +191,22 @@ func TestClaimMintLimitsExact(t *testing.T) {
 	require.NoError(t, err, "exactly at the schedule")
 	require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, saved))
 
-	// The supply, with supply.check on and supply.base 7: coins held
-	// elsewhere bring the supply to just below the limit.
-	lc.setConfig(func(c *types.Config) {
-		c.Supply = types.SupplyConfig{Check: true, Base: math.NewInt(7), MaxSupply: math.ZeroInt()}
-	})
+	// The supply: coins minted elsewhere (a foreign mint) bring the supply
+	// to just below the schedule's total.
 	setSupply := func(total math.Int) {
 		lc.Bank.ExtraSupply = nil
 		held := lc.Bank.GetSupply(lc.Ctx, lc.Config.RewardDenom).Amount
 		lc.Bank.ExtraSupply = sdk.NewCoins(sdk.NewCoin(lc.Config.RewardDenom, total.Sub(held)))
 	}
-	setSupply(upTo.AddRaw(7 - 4))
+	setSupply(upTo.SubRaw(4))
 	refused(t, 2, types.ErrSupplyExceedsSchedule)
-	setSupply(upTo.AddRaw(7 - 5))
 	_, err = lc.claim(t, when, tr.claim(r, 2))
-	require.NoError(t, err, "exactly at supply.base plus the schedule")
-	lc.setConfig(func(c *types.Config) { c.Supply = types.SupplyConfig{Base: math.ZeroInt(), MaxSupply: math.ZeroInt()} })
+	require.ErrorContains(t, err, "the schedule's total through 2026-11-21 is "+upTo.String())
+	setSupply(upTo.SubRaw(5))
+	_, err = lc.claim(t, when, tr.claim(r, 2))
+	require.NoError(t, err, "exactly at the schedule's total")
+	require.Equal(t, upTo, lc.Bank.GetSupply(lc.Ctx, lc.Config.RewardDenom).Amount)
+	lc.Bank.ExtraSupply = nil
 }
 
 // Stored records the module never writes but the claim still checks: an
@@ -329,16 +330,15 @@ func TestClaimCheckInOneMessage(t *testing.T) {
 	require.Len(t, eventsOf(ctx, types.EventTypeRewardClaimed), 2, "an event per paid reward only")
 	require.Equal(t, math.NewInt(14), balance(lc.Fixture, b))
 
-	// Every reason, in order: the wallet hold, then the network's in the
-	// order it gives them.
+	// Every reason, in the order the network's check gives them: here its
+	// wallet hold first (a network's own code, D-204).
 	h.Extra = []string{reasonExtra}
-	require.NoError(t, lc.Keeper.WalletHolds.Set(lc.Ctx, sdk.MustAccAddressFromBech32(b),
-		types.WalletHold{Wallet: b, HeldBy: lc.Authority, Height: 1, Time: at(t, "2026-11-22T00:00:00Z")}))
+	h.HeldWallets[b] = true
 	calls = h.Calls
-	res, err = lc.claim(t, "2026-11-22T10:04:00Z", skip(tr.claim(b, 2), types.ReasonWalletHold, reasonExtra, reasonHeld))
+	res, err = lc.claim(t, "2026-11-22T10:04:00Z", skip(tr.claim(b, 2), reasonWallet, reasonExtra, reasonHeld))
 	require.NoError(t, err)
 	require.Equal(t, calls+1, h.Calls, "the check runs even for a reward already ineligible")
-	require.Equal(t, []string{"2026-11-14/2:INELIGIBLE " + types.ReasonWalletHold + "," + reasonExtra + "," + reasonHeld}, outcomes(res))
+	require.Equal(t, []string{"2026-11-14/2:INELIGIBLE " + reasonWallet + "," + reasonExtra + "," + reasonHeld}, outcomes(res))
 	require.True(t, res.AmountPaid.Amount.IsZero())
 
 	// A paused date is not a reason: the message fails with
@@ -346,7 +346,7 @@ func TestClaimCheckInOneMessage(t *testing.T) {
 	s := lc.state(t)
 	s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-14"), UpdatedBy: sample.AccAddress(), UpdatedHeight: 1, UpdatedTime: at(t, "2026-11-22T00:00:00Z")}
 	require.NoError(t, lc.Keeper.DistributionTypeStates.Set(lc.Ctx, "network", s))
-	_, err = lc.claim(t, "2026-11-22T10:05:00Z", skip(tr.claim(b, 2), types.ReasonWalletHold, reasonExtra, reasonHeld))
+	_, err = lc.claim(t, "2026-11-22T10:05:00Z", skip(tr.claim(b, 2), reasonWallet, reasonExtra, reasonHeld))
 	require.ErrorIs(t, err, types.ErrDistributionPaused)
 }
 

@@ -70,9 +70,7 @@ after what the module adds. A code missing from the list is retired and is never
 | 1171 | `ErrInvalidProof` | invalid proof | Unknown |
 | 1173 | `ErrClaimExceedsTotal` | claim exceeds the committed total | Unknown |
 | 1175 | `ErrTooManyClaims` | too many claims | Unknown |
-| 1178 | `ErrWalletAlreadyOnHold` | wallet already on hold | Unknown |
-| 1179 | `ErrWalletHoldNotFound` | wallet hold not found | NotFound |
-| 1180 | `ErrTooManyWallets` | too many wallets | Unknown |
+| 1176 | `ErrFeeExemptClaimForOthers` | claims for other recipients must pay a fee | Unknown |
 | 1181 | `ErrInvalidVote` | invalid vote | Unknown |
 | 1182 | `ErrInvalidSeededSnapshot` | invalid seeded snapshot | Unknown |
 | 1183 | `ErrRecordMismatch` | record mismatch | Unknown |
@@ -95,8 +93,6 @@ after what the module adds. A code missing from the list is retired and is never
 | 1200 | `ErrNoClaims` | claim has no items | Unknown |
 | 1201 | `ErrInvalidSkipReason` | invalid skip reason | Unknown |
 | 1202 | `ErrMaxSupplyExceeded` | supply would exceed the maximum supply | Unknown |
-| 1203 | `ErrNoWallets` | no wallets | Unknown |
-| 1204 | `ErrDuplicateWallet` | wallet listed twice | Unknown |
 | 1205 | `ErrChallengeBondNotSet` | challenge bond not set | Unknown |
 | 1206 | `ErrChallengePeriodNotExtendable` | challenge period cannot be extended | Unknown |
 | 1207 | `ErrInvalidAmount` | invalid amount | Unknown |

@@ -41,10 +41,11 @@ func TestDefaultParams(t *testing.T) {
 	require.Equal(t, time.Hour, p.Approval.TallyInterval)
 	require.Equal(t, 72*time.Hour, p.Finalization.ChallengePeriod)
 	require.Equal(t, 12*time.Hour, p.Finalization.MinInterval)
+	require.Equal(t, time.Duration(0), p.Finalization.MinChallengeWindow, "off by default")
 	require.Equal(t, types.SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL, p.Challenges.Slashing.Destination)
 	require.Equal(t, types.VotingAgentParams{MaxPerOperator: 5, MaxChangesPerDay: 10, MaxVotesPerRound: 5}, p.Voting.Agents)
 	require.Len(t, types.ParamUints(), 3)
-	require.Len(t, types.ParamDurations(), 5)
+	require.Len(t, types.ParamDurations(), 6)
 }
 
 // TestUintParamRanges covers each uint32 parameter at both bounds and one
@@ -93,6 +94,9 @@ func TestDurationParamRanges(t *testing.T) {
 		"approval.tally_interval":       {time.Minute, 24 * time.Hour},
 		"finalization.challenge_period": {0, 30 * 24 * time.Hour},
 		"finalization.min_interval":     {0, 7 * 24 * time.Hour},
+		// Also at least voting_period + challenge_period when not 0
+		// (TestMinChallengeWindowParam).
+		"finalization.min_challenge_window": {0, 60 * 24 * time.Hour},
 	}
 	for _, r := range types.ParamDurations() {
 		require.Equal(t, want[r.Name()], [2]time.Duration{r.Min(), r.Max()}, r.Name())
@@ -112,6 +116,38 @@ func TestDurationParamRanges(t *testing.T) {
 			require.ErrorIs(t, set(-time.Minute).Validate(), types.ErrInvalidParams, "%s negative", r.Name())
 		}
 		require.ErrorIs(t, set(r.Min()+time.Minute+time.Second).Validate(), types.ErrInvalidParams, "%s not whole minutes", r.Name())
+	}
+}
+
+// TestMinChallengeWindowParam: finalization.min_challenge_window is 0 (off)
+// or from approval.voting_period + finalization.challenge_period up to 60
+// days, checked on the whole parameter set, so a change to either period
+// that leaves the window too short is refused as well. Every refusal is
+// ErrInvalidParams naming the parameter (D-201).
+func TestMinChallengeWindowParam(t *testing.T) {
+	set := func(vp, cp, w time.Duration) error {
+		p := validParams()
+		p.Approval.VotingPeriod, p.Finalization.ChallengePeriod, p.Finalization.MinChallengeWindow = vp, cp, w
+		return p.Validate()
+	}
+	day := 24 * time.Hour
+	require.NoError(t, set(72*time.Hour, 72*time.Hour, 0), "off")
+	require.NoError(t, set(72*time.Hour, 72*time.Hour, 6*day), "exactly the two periods")
+	require.NoError(t, set(72*time.Hour, 72*time.Hour, 60*day), "the most")
+	require.NoError(t, set(30*day, 30*day, 60*day), "both periods at their most")
+	require.NoError(t, set(time.Hour, 0, time.Hour), "the least periods")
+	for name, err := range map[string]error{
+		"a minute short":          set(72*time.Hour, 72*time.Hour, 6*day-time.Minute),
+		"one minute":              set(72*time.Hour, 72*time.Hour, time.Minute),
+		"over 60 days":            set(72*time.Hour, 72*time.Hour, 60*day+time.Minute),
+		"negative":                set(72*time.Hour, 72*time.Hour, -time.Minute),
+		"not whole minutes":       set(72*time.Hour, 72*time.Hour, 6*day+time.Second),
+		"voting period raised":    set(72*time.Hour+time.Minute, 72*time.Hour, 6*day),
+		"challenge period raised": set(72*time.Hour, 72*time.Hour+time.Minute, 6*day),
+	} {
+		require.ErrorIs(t, err, types.ErrInvalidParams, name)
+		require.ErrorContains(t, err, "finalization.min_challenge_window", name)
+		require.NotRegexp(t, `\b(D|Q|P|FB)-[0-9]+`, err.Error(), name)
 	}
 }
 
@@ -140,11 +176,12 @@ func TestTallyIntervalBounds(t *testing.T) {
 
 func setDuration(p *types.Params, name string, v time.Duration) {
 	m := map[string]*time.Duration{
-		"approval.voting_period":        &p.Approval.VotingPeriod,
-		"approval.min_interval":         &p.Approval.MinInterval,
-		"approval.tally_interval":       &p.Approval.TallyInterval,
-		"finalization.challenge_period": &p.Finalization.ChallengePeriod,
-		"finalization.min_interval":     &p.Finalization.MinInterval,
+		"approval.voting_period":            &p.Approval.VotingPeriod,
+		"approval.min_interval":             &p.Approval.MinInterval,
+		"approval.tally_interval":           &p.Approval.TallyInterval,
+		"finalization.challenge_period":     &p.Finalization.ChallengePeriod,
+		"finalization.min_interval":         &p.Finalization.MinInterval,
+		"finalization.min_challenge_window": &p.Finalization.MinChallengeWindow,
 	}
 	ptr, ok := m[name]
 	if !ok {
@@ -221,12 +258,16 @@ func TestUnsetChallengeBond(t *testing.T) {
 }
 
 func TestActions(t *testing.T) {
-	require.Len(t, types.ValidActions, 13)
+	require.Len(t, types.ValidActions, 11)
 	require.Len(t, types.ScopedActions, 9)
-	require.Equal(t, []string{"wallet.hold", "wallet.release", "trusted.operators.add", "trusted.operators.remove"}, types.UnscopedActions)
+	// wallet.hold and wallet.release are retired: wallet holds are a
+	// network's own code (D-204).
+	require.Equal(t, []string{"trusted.operators.add", "trusted.operators.remove"}, types.UnscopedActions)
+	require.NotContains(t, types.ValidActions, "wallet.hold")
+	require.NotContains(t, types.ValidActions, "wallet.release")
 	spec := types.Spec(func(_ context.Context, _ string) (bool, error) { return true, nil })
 	require.NoError(t, spec.Validate())
-	require.True(t, spec.IsUnscoped(types.ActionWalletHold))
+	require.False(t, spec.IsUnscoped("wallet.hold"))
 	require.True(t, spec.IsUnscoped(types.ActionTrustedAdd))
 	require.True(t, spec.IsUnscoped(types.ActionTrustedRemove))
 	require.False(t, spec.IsUnscoped(types.ActionDistributionReset))
