@@ -65,7 +65,7 @@ func (k Keeper) checkSummary(ctx context.Context, typeID string, day uint32, sum
 // scheduleTotal is the schedule's total through one day, asked of the rules
 // at most once (AllocationThroughDay): a paying claim and the Totals query
 // use it for two checks, the schedule's emission since the earliest start
-// date (scheduleSince) and, with supply.check on, the supply limit. Every
+// date (scheduleSince) and the supply limit, which is always checked (D-164). Every
 // use gets the first answer, or the first failure.
 type scheduleTotal struct {
 	day   uint32

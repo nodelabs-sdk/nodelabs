@@ -26,24 +26,44 @@ const DistroRewardDenom = "anodelabs"
 // the one scripts/testnet.sh seeds.
 const DistroLicenseType = "nodelabs.node"
 
+// DistroThreshold is the threshold of this app's two enabled voter groups.
+var DistroThreshold = math.LegacyMustNewDecFromStr("0.667")
+
 // DistroConfig is this app's coded distro config (D-136): the module's
-// defaults with this app's reward denom, and the license group, which is on
-// by default, weighing each DistroLicenseType license at 1 with no
-// per-holder cap (D-176). The voter groups are code: changing them takes a
-// software upgrade (D-178). NewApp refuses to start if it is invalid.
+// defaults with this app's reward denom and its four voter groups, each
+// defined here, as the module has no default groups (D-202). The license
+// group is on at a 66.7% threshold, weighing each DistroLicenseType license
+// at 1 with no per-holder cap (D-176); the validator group is on at 66.7%;
+// the stakeholder and trusted groups are off, so their thresholds are 0
+// (D-156). The voter groups are code: changing them takes a software
+// upgrade (D-178). Fee exemptions for agent messages and self-claims are
+// off. NewApp refuses to start if it is invalid.
 func DistroConfig() distrotypes.Config {
 	c := distrotypes.DefaultConfig()
 	c.RewardDenom = DistroRewardDenom
-	c.Voting.Groups.License.Weights = []distrotypes.LicenseWeight{{LicenseType: DistroLicenseType, Weight: math.LegacyOneDec()}}
+	c.Voting.Groups = distrotypes.VoterGroups{
+		License: &distrotypes.LicenseVoterGroup{
+			Enabled: true, Threshold: DistroThreshold,
+			Weights:            []distrotypes.LicenseWeight{{LicenseType: DistroLicenseType, Weight: math.LegacyOneDec()}},
+			MaxWeightPerHolder: math.LegacyZeroDec(),
+		},
+		Validator:   &distrotypes.VoterGroup{Enabled: true, Threshold: DistroThreshold},
+		Stakeholder: &distrotypes.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
+		Trusted:     &distrotypes.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
+	}
 	return c
 }
 
 // distroClaimCheck and distroNetworkActions are the claim check (D-179) and
 // the network's own actions (D-182) NewApp passes the distro keeper: none,
-// as this app has no network code of its own. distroClaimCheck, when set,
-// is given the distro module's store, whose prefixes from 128 up are a
-// network's own. Tests set them before NewApp to wire a network's code
-// through NewKeeper as a network would.
+// as this app has no network code of its own. Tests set them before NewApp
+// to wire a network's code through NewKeeper as a network would.
+// distroClaimCheck, when set, is given the distro module's own store: a
+// shortcut of this test hook, which keeps its test records at a prefix the
+// module leaves unused (types.FirstNetworkPrefix, 100 to 255). A network
+// does not do this: the design asks it to keep its data in a store of its
+// own (Network implementation guide 8.1), which the module never reads,
+// exports or deletes.
 var (
 	distroClaimCheck     func(store.KVStoreService) distrotypes.ClaimCheck
 	distroNetworkActions []distrotypes.NetworkAction

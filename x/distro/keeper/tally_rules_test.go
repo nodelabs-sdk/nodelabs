@@ -28,7 +28,7 @@ import (
 func TestTallyStakeholderGroupDecides(t *testing.T) {
 	tf := newTallyFixture(t)
 	tf.groups(t, func(g *types.VoterGroups) {
-		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.75")}
+		g.Stakeholder = &types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.75")}
 	})
 	a := tf.newVoter(t)
 	tf.License.Set(a.operator, 1000)
@@ -64,7 +64,7 @@ func TestTallyStakeholderGroupDecides(t *testing.T) {
 func TestTallyUnbondedValidatorCountsNoStake(t *testing.T) {
 	tf := newTallyFixture(t)
 	tf.groups(t, func(g *types.VoterGroups) {
-		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+		g.Stakeholder = &types.VoterGroup{Enabled: true, Threshold: keepertest.TestThreshold}
 	})
 	u, d := tf.newVoter(t), tf.newVoter(t)
 	uAcc, dAcc := sdk.MustAccAddressFromBech32(u.operator), sdk.MustAccAddressFromBech32(d.operator)
@@ -97,9 +97,9 @@ func TestTallyTrustedCountedOnlyWhileEnabled(t *testing.T) {
 			a := tf.voterWith(t, 1000, 1000)
 			setTrusted(t, tf.Fixture, a.operator)
 			tf.groups(t, func(g *types.VoterGroups) {
-				g.Trusted = types.VoterGroup{}
+				g.Trusted = &types.VoterGroup{}
 				if enabled {
-					g.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+					g.Trusted = &types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 				}
 			})
 			tf.cast(t, a, "R")
@@ -149,7 +149,7 @@ func TestTallyDisabledTrustedGroupReadsNoMembers(t *testing.T) {
 	setTrusted(t, tf.Fixture, members...)
 	sort.Strings(members)
 	tf.groups(t, func(g *types.VoterGroups) {
-		g.Trusted = types.VoterGroup{}
+		g.Trusted = &types.VoterGroup{}
 	})
 	tf.cast(t, a, "R")
 
@@ -169,7 +169,7 @@ func TestTallyDisabledTrustedGroupReadsNoMembers(t *testing.T) {
 
 	// Enabled, staking's next tally reads, counts and lists the members.
 	tf.groups(t, func(g *types.VoterGroups) {
-		g.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+		g.Trusted = &types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 	})
 	for _, v := range vs {
 		tf.castMsg(t, votetest.Seal(votetest.New(v.agent, "staking", voteDate, 1, 1, voteSnapshot, "S",
@@ -217,7 +217,7 @@ func trustedMemberReads(t *testing.T, tf *tallyFixture, fn func()) int {
 func TestTallyZeroSharesCountNoStake(t *testing.T) {
 	tf := newTallyFixture(t)
 	tf.groups(t, func(g *types.VoterGroups) {
-		g.Stakeholder = types.VoterGroup{Enabled: true, Threshold: types.DefaultValidatorThreshold}
+		g.Stakeholder = &types.VoterGroup{Enabled: true, Threshold: keepertest.TestThreshold}
 	})
 	empty, toEmpty := tf.newVoter(t), tf.newVoter(t)
 	emptyAcc := sdk.MustAccAddressFromBech32(empty.operator)
@@ -374,7 +374,7 @@ func TestTallyLicenseReadsPerBlock(t *testing.T) {
 	setup := func(t *testing.T, license bool) *tallyFixture {
 		tf := newTallyFixture(t)
 		if !license {
-			tf.groups(t, func(g *types.VoterGroups) { g.License.Enabled, g.License.Threshold = false, math.LegacyZeroDec() })
+			tf.groups(t, func(g *types.VoterGroups) { *g.License = types.LicenseVoterGroup{Threshold: math.LegacyZeroDec()} })
 		}
 		for i := 0; i < 3; i++ {
 			v := tf.voterWith(t, 100, 100)

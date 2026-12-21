@@ -215,7 +215,7 @@ func TestDistroAgentsMeasure(t *testing.T) {
 	appOpts := f.app.FeeExemptGate.Options()
 	testGate, err := feeexemptante.NewGate(appOpts,
 		feeexemptante.Registration{Messages: networktypes.FeeExemptMessages(), Admission: f.app.NetworkKeeper},
-		feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(true), Admission: f.app.DistroKeeper},
+		feeexemptante.Registration{Messages: distrotypes.FeeExemptMessages(distrotypes.FeeExemptionsConfig{VotingAgentMessages: true}), Admission: f.app.DistroKeeper},
 	)
 	require.NoError(t, err)
 	for _, m := range measuredTxs {

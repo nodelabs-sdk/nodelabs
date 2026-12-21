@@ -28,23 +28,17 @@ func (r *throughRules) AllocationThroughDay(day uint32) (math.Int, error) {
 }
 
 // A paying claim, and the Totals query, ask the rules for the schedule's
-// total through yesterday once, though two checks use it when supply.check
-// is on: the schedule's emission since the earliest start date and the
-// supply limit. An answer the module cannot use (an error, a panic, a nil
-// or a negative amount) fails the claim with ErrLimitUnavailable naming the
-// total through yesterday, with supply.check on or off, and fails the query
-// the same way.
+// total through yesterday once, though two checks use it: the schedule's
+// emission since the earliest start date and the supply limit, which is
+// always checked (D-164). An answer the module cannot use (an error, a
+// panic, a nil or a negative amount) fails the claim with
+// ErrLimitUnavailable naming the total through yesterday, and fails the
+// query the same way.
 func TestScheduleThroughYesterdayAskedOnce(t *testing.T) {
 	const when = "2026-11-25T01:00:00Z"
 	y := day(t, "2026-11-24")
-	supplyCheck := func(on bool) func(c *types.Config) {
-		return func(c *types.Config) {
-			c.Supply = types.SupplyConfig{Check: on, Base: math.NewIntWithDecimal(1, 30), MaxSupply: math.ZeroInt()}
-		}
-	}
-	for _, on := range []bool{true, false} {
+	{
 		rc := newRulesChain(t)
-		rc.setConfig(supplyCheck(on))
 		calls := 0
 		rc.Rules.BeforeSchedule = func(d uint32, through bool) error {
 			if through && d == y {
@@ -54,14 +48,15 @@ func TestScheduleThroughYesterdayAskedOnce(t *testing.T) {
 		}
 		_, err := rc.claim(t, when, claimOf(sample.AccAddress(), rc.tr15.item(9)))
 		require.NoError(t, err)
-		require.Equal(t, 1, calls, "supply.check %t: one ask of the total through yesterday per paying claim", on)
+		require.Equal(t, 1, calls, "one ask of the total through yesterday per paying claim")
 
 		calls = 0
 		res, err := queryServer(rc.Fixture).Totals(rc.tx(t, when), &types.QueryTotalsRequest{})
 		require.NoError(t, err)
-		require.Equal(t, 1, calls, "supply.check %t: one ask in the Totals query", on)
+		require.Equal(t, 1, calls, "one ask in the Totals query")
 		require.True(t, res.AllocationThroughDay.IsPositive())
-		require.Equal(t, on, res.SupplyLimit != nil)
+		require.NotNil(t, res.SupplyLimit)
+		require.Equal(t, res.AllocationThroughDay, *res.SupplyLimit)
 	}
 
 	for name, answer := range map[string]func() (math.Int, error){
@@ -70,20 +65,19 @@ func TestScheduleThroughYesterdayAskedOnce(t *testing.T) {
 		"nil":      func() (math.Int, error) { return math.Int{}, nil },
 		"negative": func() (math.Int, error) { return math.NewInt(-1), nil },
 	} {
-		for _, on := range []bool{true, false} {
+		{
 			rc := newRulesChain(t)
-			rc.setConfig(supplyCheck(on))
 			inner := *rc.Rules
 			rc.Rules.Override = &throughRules{LimitRules: &inner, day: y, answer: answer}
 			minted := rc.Bank.Minted
 			_, err := rc.claim(t, when, claimOf(sample.AccAddress(), rc.tr15.item(9)))
-			require.ErrorIs(t, err, types.ErrLimitUnavailable, "%s, supply.check %t", name, on)
-			require.ErrorContains(t, err, "the allocation through 2026-11-24", "%s, supply.check %t", name, on)
+			require.ErrorIs(t, err, types.ErrLimitUnavailable, name)
+			require.ErrorContains(t, err, "the allocation through 2026-11-24", name)
 			require.Equal(t, minted, rc.Bank.Minted)
 
 			_, err = queryServer(rc.Fixture).Totals(rc.tx(t, when), &types.QueryTotalsRequest{})
-			require.ErrorIs(t, err, types.ErrLimitUnavailable, "%s, supply.check %t", name, on)
-			require.ErrorContains(t, err, "the allocation through 2026-11-24", "%s, supply.check %t", name, on)
+			require.ErrorIs(t, err, types.ErrLimitUnavailable, name)
+			require.ErrorContains(t, err, "the allocation through 2026-11-24", name)
 		}
 	}
 }

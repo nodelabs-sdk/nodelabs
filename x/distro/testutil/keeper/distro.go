@@ -76,6 +76,7 @@ type Fixture struct {
 	NetworkActions []types.NetworkAction
 
 	key          *storetypes.KVStoreKey
+	tkey         *storetypes.TransientStoreKey
 	limitRules   types.LimitRules
 	summaryCheck types.SummaryCheck
 	noLicense    bool
@@ -91,13 +92,34 @@ func (f *Fixture) DropLicense() {
 // TestRewardDenom is the reward denom of TestConfig.
 const TestRewardDenom = "atoken"
 
-// TestConfig is the default config with TestRewardDenom, and the license
-// group weighing TestLicenseType at 1 with no per-holder cap, so a holder's
-// license weight is its count (License.Set).
+// TestThreshold is the threshold of TestConfig's enabled groups, 0.667.
+var TestThreshold = math.LegacyMustNewDecFromStr("0.667")
+
+// TestVoterGroups are TestConfig's voter groups, all four defined (D-202):
+// the license group on at TestThreshold, weighing TestLicenseType at 1 with
+// no per-holder cap, so a holder's license weight is its count
+// (License.Set); the validator group on at TestThreshold; the stakeholder
+// and trusted groups off. Each call returns new groups, so a test may
+// change them.
+func TestVoterGroups() types.VoterGroups {
+	return types.VoterGroups{
+		License: &types.LicenseVoterGroup{
+			Enabled: true, Threshold: TestThreshold,
+			Weights:            []types.LicenseWeight{{LicenseType: TestLicenseType, Weight: math.LegacyOneDec()}},
+			MaxWeightPerHolder: math.LegacyZeroDec(),
+		},
+		Validator:   &types.VoterGroup{Enabled: true, Threshold: TestThreshold},
+		Stakeholder: &types.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
+		Trusted:     &types.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
+	}
+}
+
+// TestConfig is the default config with TestRewardDenom and
+// TestVoterGroups.
 func TestConfig() types.Config {
 	c := types.DefaultConfig()
 	c.RewardDenom = TestRewardDenom
-	c.Voting.Groups.License.Weights = []types.LicenseWeight{{LicenseType: TestLicenseType, Weight: math.LegacyOneDec()}}
+	c.Voting.Groups = TestVoterGroups()
 	return c
 }
 
@@ -292,6 +314,13 @@ func (f *Fixture) ImportFresh(t testing.TB, gs *types.GenesisState, funds sdk.Co
 	return g, g.Keeper.InitGenesis(g.Ctx, gs)
 }
 
+// TransientStore is the module's raw transient store under ctx, for tests
+// that read what admission of a zero-fee claim kept (FreeClaimRewards),
+// which the keeper does not export.
+func (f *Fixture) TransientStore(ctx sdk.Context) storetypes.KVStore {
+	return ctx.TransientStore(f.tkey)
+}
+
 // KVStore is the module's raw store under ctx, for tests that write or read
 // keys the keeper's collections do not name.
 func (f *Fixture) KVStore(ctx sdk.Context) storetypes.KVStore {
@@ -308,7 +337,8 @@ func (f *Fixture) build() keeper.Keeper {
 		license = nil
 	}
 	d := f.Definitions()
-	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), log.NewLogger(f.Logs, log.OutputJSONOption()), f.Authority,
+	k := keeper.NewKeeper(f.Cdc, runtime.NewKVStoreService(f.key), runtime.NewTransientStoreService(f.tkey),
+		log.NewLogger(f.Logs, log.OutputJSONOption()), f.Authority,
 		f.Network, license, f.Staking, bonds,
 		f.Config, d.Algorithms, f.limitRules, f.summaryCheck, f.ClaimCheck, f.NetworkActions, f.Formats)
 	if f.FeeExempt != nil {
@@ -395,9 +425,11 @@ func NewFixtureWithTypes(t testing.TB, ts ...Type) *Fixture {
 func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
 	t.Helper()
 	key := storetypes.NewKVStoreKey(types.StoreKey)
+	tkey := storetypes.NewTransientStoreKey(types.TransientStoreKey)
 	db := dbm.NewMemDB()
 	ms := store.NewCommitMultiStore(db, log.NewNopLogger(), metrics.NewNoOpMetrics())
 	ms.MountStoreWithDB(key, storetypes.StoreTypeIAVL, db)
+	ms.MountStoreWithDB(tkey, storetypes.StoreTypeTransient, nil)
 	require.NoError(t, ms.LoadLatestVersion())
 
 	registry := codectypes.NewInterfaceRegistry()
@@ -411,7 +443,7 @@ func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
 	f := &Fixture{
 		Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms, Network: network, License: license, Staking: staking,
 		Bank: bank, Accounts: NewAccounts(bank), Pool: &Pool{bank: bank},
-		Config: TestConfig(), FeeExempt: RequiredFeeExempt(), Logs: new(bytes.Buffer), key: key, limitRules: rules,
+		Config: TestConfig(), FeeExempt: RequiredFeeExempt(), Logs: new(bytes.Buffer), key: key, tkey: tkey, limitRules: rules,
 		Formats: NewFormats(), Summary: summary, summaryCheck: summary,
 	}
 	if r, ok := rules.(*Rules); ok {

@@ -22,8 +22,9 @@ import (
 // holds it as text of at most 32 bytes padded with zeros (D-146).
 const MaxRewardDenomBytes = 32
 
-// DefaultConfig returns the SDK's defaults (Q-48). reward_denom has no
-// default: a network sets it, and a config without it is invalid.
+// DefaultConfig returns the SDK's defaults. reward_denom and the four voter
+// groups have no default: a network sets them, and a config without them is
+// invalid (D-202). Both fee exemptions are off (D-143, D-203).
 func DefaultConfig() Config {
 	return Config{
 		RewardDenom: "",
@@ -43,7 +44,6 @@ func DefaultConfig() Config {
 			MaxUriBytes:              256,
 			MaxProofDepth:            32,
 			MaxClaimsPerMsg:          50,
-			MaxWalletsPerHoldMsg:     100,
 			// Reward type ids are limited to 32 bytes, so every leaf holds
 			// them as plain text (FB-4).
 			AllowLongRewardTypeIds: false,
@@ -55,12 +55,14 @@ func DefaultConfig() Config {
 			// pruning them on (D-188).
 			PruneClaimChunks: false,
 		},
-		// Each network decides whether to check supply (D-164).
-		// supply.max_supply 0 is no maximum (D-189).
-		Supply: SupplyConfig{Check: false, Base: math.ZeroInt(), MaxSupply: math.ZeroInt()},
-		// The license group is on with no weights: a network sets them, and
-		// a config whose license group is on without one is invalid.
-		Voting: VotingConfig{Groups: DefaultVoterGroups()},
+		// supply.max_supply 0 is no maximum (D-189). The supply check
+		// against the schedule is always on and has no setting (D-164).
+		Supply: SupplyConfig{MaxSupply: math.ZeroInt()},
+		// The voter groups are left undefined: each network defines all
+		// four, enabled or disabled (D-202).
+		Voting: VotingConfig{Groups: VoterGroups{}},
+		// Both optional fee exemptions are off (D-143, D-203).
+		FeeExemptions: FeeExemptionsConfig{SelfClaims: false, VotingAgentMessages: false},
 	}
 }
 
@@ -77,7 +79,6 @@ var configUints = []uintRange[Config]{
 	{"limits.max_uri_bytes", 32, MaxURIBytesCeiling, func(c Config) uint32 { return c.Limits.MaxUriBytes }},
 	{"limits.max_proof_depth", 1, MaxProofDepthBound, func(c Config) uint32 { return c.Limits.MaxProofDepth }},
 	{"limits.max_claims_per_msg", 1, MaxClaimsPerMsgBound, func(c Config) uint32 { return c.Limits.MaxClaimsPerMsg }},
-	{"limits.max_wallets_per_hold_msg", 1, MaxWalletsPerHoldMsgBound, func(c Config) uint32 { return c.Limits.MaxWalletsPerHoldMsg }},
 	{"performance.max_finalizations_per_block", 1, 1000, func(c Config) uint32 { return c.Performance.MaxFinalizationsPerBlock }},
 	{"performance.max_prune_per_block", 0, 10000, func(c Config) uint32 { return c.Performance.MaxPrunePerBlock }},
 }
@@ -95,10 +96,12 @@ var configDurations = []durationRange[Config]{
 // Validate checks every config value against its range: reward_denom set,
 // a valid denomination of at most 32 bytes; every duration whole minutes
 // and in range; each extension's minimum no more than its maximum; lockstep
-// false, since it is deferred (Q-4); supply.base set and at least 0, whether
-// or not supply.check is on; the voter-group rule and each group's
-// threshold (ValidateVoterGroupSettings, D-121, D-155, D-156); and the
-// license weights and cap (ValidateLicenseWeights). Every error wraps
+// false, since it is deferred (Q-4); supply.max_supply set and at least 0;
+// every voter group defined, the voter-group rule and each group's
+// threshold (ValidateVoterGroupSettings, D-121, D-155, D-156, D-202); and
+// the license weights and cap (ValidateLicenseWeights). The fee exemptions
+// may take any values here; the start-up checks compare them with the
+// app's fee-exemption gate. Every error wraps
 // ErrInvalidConfig and names the value. limits.allow_long_reward_type_ids may take either value on its
 // own; NewKeeper checks it against the network's reward types
 // (NewTypeDefinitions), which refuse a reward type id longer than 32 bytes
@@ -127,9 +130,6 @@ func (c Config) Validate() error {
 	if c.Approval.Lockstep {
 		return ErrInvalidConfig.Wrap("approval.lockstep is not supported yet and must be false")
 	}
-	if c.Supply.Base.IsNil() || c.Supply.Base.IsNegative() {
-		return ErrInvalidConfig.Wrap("supply.base must be set and at least 0")
-	}
 	if c.Supply.MaxSupply.IsNil() || c.Supply.MaxSupply.IsNegative() {
 		return ErrInvalidConfig.Wrap("supply.max_supply must be set and at least 0; 0 is no maximum")
 	}
@@ -139,7 +139,7 @@ func (c Config) Validate() error {
 	if err := ValidateVoterGroupSettings(c.Voting.Groups); err != nil {
 		return err
 	}
-	return ValidateLicenseWeights(c.Voting.Groups.License)
+	return ValidateLicenseWeights(*c.Voting.Groups.License)
 }
 
 // uintRange is one uint32 value's inclusive range, by full path, in the

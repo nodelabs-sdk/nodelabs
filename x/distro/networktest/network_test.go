@@ -32,7 +32,15 @@ func exampleAlgorithms() []types.Algorithm {
 func exampleNetwork() types.Definitions {
 	cfg := types.DefaultConfig()
 	cfg.RewardDenom = "atoken"
-	cfg.Voting.Groups.License.Weights = []types.LicenseWeight{{LicenseType: "node", Weight: math.LegacyOneDec()}}
+	// Every network defines all four voter groups (D-202).
+	th := math.LegacyMustNewDecFromStr("0.667")
+	cfg.Voting.Groups = types.VoterGroups{
+		License: &types.LicenseVoterGroup{Enabled: true, Threshold: th,
+			Weights: []types.LicenseWeight{{LicenseType: "node", Weight: math.LegacyOneDec()}}},
+		Validator:   &types.VoterGroup{Enabled: true, Threshold: th},
+		Stakeholder: &types.VoterGroup{},
+		Trusted:     &types.VoterGroup{},
+	}
 	return types.Definitions{Config: cfg, Algorithms: exampleAlgorithms()}
 }
 

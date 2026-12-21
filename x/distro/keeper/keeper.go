@@ -24,7 +24,8 @@ import (
 // definitions, the params, access, trusted members, module totals, the type
 // states, snapshots and distributions, voting agents and votes, root
 // tallies, tally records and round records, challenges with their index and
-// supports, claim chunks and the prune queue, wallet holds, the network's
+// supports, claim chunks and the prune queue, the rewards admitted zero-fee
+// claims will pay in this block (in the transient store), the network's
 // limit rules, and the x/network, x/license, x/staking, bank, account and
 // community pool keepers. Every store prefix is numbered in types/keys.go.
 type Keeper struct {
@@ -108,10 +109,18 @@ type Keeper struct {
 	// type state's closed_days_to_prune counts its entries, so a type with
 	// none is never walked.
 	ClosedDaysToPrune collections.KeySet[collections.Pair[string, uint32]]
-	// WalletHolds are the wallets on hold (D-78), keyed by the wallet's
-	// address bytes, the form a claim has for its recipient. A hold writes
-	// one; a release deletes it.
-	WalletHolds collections.Map[sdk.AccAddress, types.WalletHold]
+	// freeClaimRewards is FreeClaimRewards (Technical reference 2.8,
+	// D-203): (type, day, index) of each reward an admitted zero-fee claim
+	// will pay in this block, in the transient store, which the SDK clears
+	// after every block. It is unexported on purpose: admission of a
+	// zero-fee claim (admitSelfClaim) is the only code that reads or writes
+	// it. The claim handler, paid claims, queries, genesis, invariants and
+	// the block step never touch it, so nothing that can run inside an EVM
+	// precompile, which is given only the persistent stores, reaches it.
+	freeClaimRewards collections.KeySet[collections.Triple[string, uint32, uint64]]
+	// transientSchema is the transient store's schema, kept so tests can
+	// read its prefixes.
+	transientSchema collections.Schema
 
 	// storeService opens the module's whole store, for ReplaceEarlierModule,
 	// which deletes every key in it, collections or not.
@@ -165,7 +174,11 @@ type wiring struct{ feeExempt types.FeeExemptChecker }
 // besides. Call it once, when the app is built, before the first block.
 func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExempt = c }
 
-// NewKeeper builds the keeper. An empty authority defaults to the governance
+// NewKeeper builds the keeper. storeService is the module's store and
+// transientStoreService its transient store (types.TransientStoreKey), which
+// the SDK clears after every block; both are required. The transient store
+// holds only FreeClaimRewards, which admission of a zero-fee claim reads and
+// writes (D-203). An empty authority defaults to the governance
 // module account; depinject passes the configured one. networkKeeper is
 // x/network's keeper. It may be nil only on a chain with no voting:
 // authorizing a voting agent and voting fail without it, and a tally counts
@@ -216,7 +229,8 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 //   - treeFormats is its SDK Tree Format version for each date (D-173);
 //     required: NewKeeper panics without it, or if it has a Validate method
 //     (as types.TreeFormatSchedule does) that refuses it.
-func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, logger log.Logger, authority string,
+func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, transientStoreService storetypes.TransientStoreService,
+	logger log.Logger, authority string,
 	networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
 	bonds types.BondKeepers,
 	config types.Config, algorithms []types.Algorithm, limitRules types.LimitRules, summaryCheck types.SummaryCheck,
@@ -224,6 +238,9 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 ) Keeper {
 	if authority == "" {
 		authority = authtypes.NewModuleAddress(govtypes.ModuleName).String()
+	}
+	if storeService == nil || transientStoreService == nil {
+		panic("distro: the module's store and its transient store (types.TransientStoreKey) are both required")
 	}
 	if bonds.Bank == nil || bonds.Account == nil {
 		panic("distro: the bank and account keepers are required for challenge bonds")
@@ -346,7 +363,6 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint64Key), codec.CollValue[types.ClaimChunk](cdc)),
 		ClosedDaysToPrune: collections.NewKeySet(sb, types.ClosedDaysToPrunePrefix, "closed_days_to_prune",
 			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key)),
-		WalletHolds: collections.NewMap(sb, types.WalletHoldsPrefix, "wallet_holds", sdk.AccAddressKey, codec.CollValue[types.WalletHold](cdc)),
 
 		storeService:   storeService,
 		authority:      authority,
@@ -361,7 +377,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		claimCheck:     claimCheck,
 		networkReasons: networkReasons,
 		skipReasons:    skipReasons,
-		licenseWeights: types.NewLicenseWeights(config.Voting.Groups.License),
+		// Validate has checked that every group is defined.
+		licenseWeights: types.NewLicenseWeights(*config.Voting.Groups.License),
 		networkKeeper:  networkKeeper,
 		licenseKeeper:  licenseKeeper,
 		stakingKeeper:  stakingKeeper,
@@ -372,6 +389,13 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, lo
 		panic(err)
 	}
 	k.Schema = schema
+	// The transient store has a schema of its own: it is a different store.
+	tsb := collections.NewSchemaBuilderFromAccessor(transientStoreService.OpenTransientStore)
+	k.freeClaimRewards = collections.NewKeySet(tsb, types.FreeClaimRewardsPrefix, "free_claim_rewards",
+		collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint64Key))
+	if k.transientSchema, err = tsb.Build(); err != nil {
+		panic(err)
+	}
 	return k
 }
 

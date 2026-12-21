@@ -268,7 +268,7 @@ func TestTreeFormatQueries(t *testing.T) {
 func TestNewKeeperTreeFormats(t *testing.T) {
 	build := func(formats types.TreeFormats) {
 		keeper.NewKeeper(codec.NewProtoCodec(codectypes.NewInterfaceRegistry()),
-			runtime.NewKVStoreService(storetypes.NewKVStoreKey("tree_formats")), log.NewNopLogger(), sample.AccAddress(),
+			runtime.NewKVStoreService(storetypes.NewKVStoreKey("tree_formats")), runtime.NewTransientStoreService(storetypes.NewTransientStoreKey("transient_tree_formats")), log.NewNopLogger(), sample.AccAddress(),
 			nil, nil, nil, bondKeepers(),
 			keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, formats)
 	}

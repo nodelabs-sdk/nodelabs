@@ -178,7 +178,8 @@ func useMaxVoteType(t *testing.T) {
 		// Every voter group on, each at a threshold of 1 (D-178: in code).
 		one := distrotypes.VoterGroup{Enabled: true, Threshold: sdkmath.LegacyOneDec()}
 		c.Voting.Groups.License.Enabled, c.Voting.Groups.License.Threshold = true, one.Threshold
-		c.Voting.Groups.Validator, c.Voting.Groups.Stakeholder, c.Voting.Groups.Trusted = one, one, one
+		v, st, tr := one, one, one
+		c.Voting.Groups.Validator, c.Voting.Groups.Stakeholder, c.Voting.Groups.Trusted = &v, &st, &tr
 		return c
 	}
 }

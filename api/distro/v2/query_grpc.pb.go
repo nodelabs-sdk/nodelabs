@@ -57,8 +57,6 @@ const (
 	Query_Challenges_FullMethodName               = "/distro.v2.Query/Challenges"
 	Query_ChallengeSupports_FullMethodName        = "/distro.v2.Query/ChallengeSupports"
 	Query_ClaimStatus_FullMethodName              = "/distro.v2.Query/ClaimStatus"
-	Query_WalletHold_FullMethodName               = "/distro.v2.Query/WalletHold"
-	Query_WalletHolds_FullMethodName              = "/distro.v2.Query/WalletHolds"
 )
 
 // QueryClient is the client API for Query service.
@@ -84,9 +82,9 @@ type QueryClient interface {
 	Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error)
 	// Totals queries the module's running totals, minted_total and
 	// finalized_total (D-166), the network's schedule through yesterday and
-	// the part of it from the earliest type's start date, and, when
-	// supply.check is on, the reward coin's supply and its limit through
-	// yesterday (D-164): the figures each claim is checked against. It fails
+	// the part of it from the earliest type's start date, the reward coin's
+	// supply and its limit through yesterday (D-164), and supply.max_supply
+	// when set (D-189): the figures each claim is checked against. It fails
 	// with ErrLimitUnavailable when the schedule cannot be read (D-150).
 	Totals(ctx context.Context, in *QueryTotalsRequest, opts ...grpc.CallOption) (*QueryTotalsResponse, error)
 	// Config queries the coded configuration in force: the values the app
@@ -204,13 +202,6 @@ type QueryClient interface {
 	// whether each is claimed. Every leaf of a CLOSED distribution is claimed,
 	// whether or not its claim chunks have been pruned.
 	ClaimStatus(ctx context.Context, in *QueryClaimStatusRequest, opts ...grpc.CallOption) (*QueryClaimStatusResponse, error)
-	// WalletHold returns a wallet's hold: who held it, when and why. A wallet
-	// not on hold fails with ErrWalletHoldNotFound, which says so.
-	WalletHold(ctx context.Context, in *QueryWalletHoldRequest, opts ...grpc.CallOption) (*QueryWalletHoldResponse, error)
-	// WalletHolds returns the wallets on hold, in key order (the wallet's
-	// bytes). Released holds are not kept: the history is in the
-	// wallet_held and wallet_released events.
-	WalletHolds(ctx context.Context, in *QueryWalletHoldsRequest, opts ...grpc.CallOption) (*QueryWalletHoldsResponse, error)
 }
 
 type queryClient struct {
@@ -563,24 +554,6 @@ func (c *queryClient) ClaimStatus(ctx context.Context, in *QueryClaimStatusReque
 	return out, nil
 }
 
-func (c *queryClient) WalletHold(ctx context.Context, in *QueryWalletHoldRequest, opts ...grpc.CallOption) (*QueryWalletHoldResponse, error) {
-	out := new(QueryWalletHoldResponse)
-	err := c.cc.Invoke(ctx, Query_WalletHold_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) WalletHolds(ctx context.Context, in *QueryWalletHoldsRequest, opts ...grpc.CallOption) (*QueryWalletHoldsResponse, error) {
-	out := new(QueryWalletHoldsResponse)
-	err := c.cc.Invoke(ctx, Query_WalletHolds_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // QueryServer is the server API for Query service.
 // All implementations must embed UnimplementedQueryServer
 // for forward compatibility
@@ -604,9 +577,9 @@ type QueryServer interface {
 	Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error)
 	// Totals queries the module's running totals, minted_total and
 	// finalized_total (D-166), the network's schedule through yesterday and
-	// the part of it from the earliest type's start date, and, when
-	// supply.check is on, the reward coin's supply and its limit through
-	// yesterday (D-164): the figures each claim is checked against. It fails
+	// the part of it from the earliest type's start date, the reward coin's
+	// supply and its limit through yesterday (D-164), and supply.max_supply
+	// when set (D-189): the figures each claim is checked against. It fails
 	// with ErrLimitUnavailable when the schedule cannot be read (D-150).
 	Totals(context.Context, *QueryTotalsRequest) (*QueryTotalsResponse, error)
 	// Config queries the coded configuration in force: the values the app
@@ -724,13 +697,6 @@ type QueryServer interface {
 	// whether each is claimed. Every leaf of a CLOSED distribution is claimed,
 	// whether or not its claim chunks have been pruned.
 	ClaimStatus(context.Context, *QueryClaimStatusRequest) (*QueryClaimStatusResponse, error)
-	// WalletHold returns a wallet's hold: who held it, when and why. A wallet
-	// not on hold fails with ErrWalletHoldNotFound, which says so.
-	WalletHold(context.Context, *QueryWalletHoldRequest) (*QueryWalletHoldResponse, error)
-	// WalletHolds returns the wallets on hold, in key order (the wallet's
-	// bytes). Released holds are not kept: the history is in the
-	// wallet_held and wallet_released events.
-	WalletHolds(context.Context, *QueryWalletHoldsRequest) (*QueryWalletHoldsResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }
 
@@ -851,12 +817,6 @@ func (UnimplementedQueryServer) ChallengeSupports(context.Context, *QueryChallen
 }
 func (UnimplementedQueryServer) ClaimStatus(context.Context, *QueryClaimStatusRequest) (*QueryClaimStatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ClaimStatus not implemented")
-}
-func (UnimplementedQueryServer) WalletHold(context.Context, *QueryWalletHoldRequest) (*QueryWalletHoldResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method WalletHold not implemented")
-}
-func (UnimplementedQueryServer) WalletHolds(context.Context, *QueryWalletHoldsRequest) (*QueryWalletHoldsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method WalletHolds not implemented")
 }
 func (UnimplementedQueryServer) mustEmbedUnimplementedQueryServer() {}
 
@@ -1555,42 +1515,6 @@ func _Query_ClaimStatus_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_WalletHold_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryWalletHoldRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).WalletHold(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_WalletHold_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).WalletHold(ctx, req.(*QueryWalletHoldRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_WalletHolds_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryWalletHoldsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).WalletHolds(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_WalletHolds_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).WalletHolds(ctx, req.(*QueryWalletHoldsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // Query_ServiceDesc is the grpc.ServiceDesc for Query service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1749,14 +1673,6 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ClaimStatus",
 			Handler:    _Query_ClaimStatus_Handler,
-		},
-		{
-			MethodName: "WalletHold",
-			Handler:    _Query_WalletHold_Handler,
-		},
-		{
-			MethodName: "WalletHolds",
-			Handler:    _Query_WalletHolds_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

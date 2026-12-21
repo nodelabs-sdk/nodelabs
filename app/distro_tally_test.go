@@ -154,8 +154,8 @@ func TestDistroTally(t *testing.T) {
 	// Trusted members must all vote; the stakeholder group is on so the
 	// second step can compare it with governance's tally.
 	useDistroGroups(t, func(g *distrotypes.VoterGroups) {
-		g.Trusted = distrotypes.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
-		g.Stakeholder = distrotypes.VoterGroup{Enabled: true, Threshold: distrotypes.DefaultValidatorThreshold}
+		g.Trusted = &distrotypes.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+		g.Stakeholder = &distrotypes.VoterGroup{Enabled: true, Threshold: DistroThreshold}
 	})
 	f := newVotingAppFixture(t)
 	s := &tallyState{}

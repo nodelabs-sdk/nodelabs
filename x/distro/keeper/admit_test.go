@@ -26,12 +26,20 @@ func (tx zeroFeeTx) FeePayer() []byte                      { return nil }
 func (tx zeroFeeTx) FeeGranter() []byte                    { return nil }
 
 // gate builds a fee-exemption gate over the fixture's keeper, with the
-// module's required list and, when withAgentChanges is set, its optional
-// list: a gate built in tests, since nodelabsd lists only the vote (P-22).
+// module's required list and, when withAgentChanges is set, the
+// voting-agent list: a gate built in tests, since nodelabsd lists only the
+// vote (P-22).
 func gate(t testing.TB, f *keepertest.Fixture, withAgentChanges bool) *feeexemptante.Gate {
 	t.Helper()
+	return gateFor(t, f, types.FeeExemptionsConfig{VotingAgentMessages: withAgentChanges})
+}
+
+// gateFor builds a fee-exemption gate over the fixture's keeper with the
+// lists fe turns on.
+func gateFor(t testing.TB, f *keepertest.Fixture, fe types.FeeExemptionsConfig) *feeexemptante.Gate {
+	t.Helper()
 	g, err := feeexemptante.NewGate(feeexemptante.Options{BaseGas: feeexempt.MeasuredBaseGas, BaseTxBytes: feeexempt.MeasuredBaseTxBytes},
-		feeexemptante.Registration{Messages: types.FeeExemptMessages(withAgentChanges), Admission: f.Keeper})
+		feeexemptante.Registration{Messages: types.FeeExemptMessages(fe), Admission: f.Keeper})
 	require.NoError(t, err)
 	return g
 }

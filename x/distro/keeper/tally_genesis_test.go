@@ -33,7 +33,7 @@ func newTallyGenesis(t *testing.T) *tallyGenesis {
 	a, b := tf.voterWith(t, 700, 700), tf.voterWith(t, 300, 300)
 	setTrusted(t, tf.Fixture, a.operator)
 	tf.groups(t, func(g *types.VoterGroups) {
-		g.Trusted = types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+		g.Trusted = &types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 	})
 	tf.cast(t, a, "R")
 	tf.cast(t, b, "S")
@@ -135,7 +135,7 @@ func (g *tallyGenesis) setTrusted(gs *types.GenesisState, members []string) {
 	a, rec := g.round(gs).ApprovedTally, g.record(gs, "network")
 	a.TrustedMembers = members
 	a.Tally.TrustedMemberCount, rec.TrustedMemberCount = uint64(len(members)), uint64(len(members))
-	a.Tally.Groups.Trusted, rec.Groups.Trusted = types.VoterGroup{}, types.VoterGroup{}
+	a.Tally.Groups.Trusted, rec.Groups.Trusted = &types.VoterGroup{}, &types.VoterGroup{}
 }
 
 // TestGenesisTallyValidation has one case for each rule of the tally state
@@ -287,12 +287,20 @@ func TestGenesisTallyValidation(t *testing.T) {
 		}, "groups_valid is false but the recorded groups say true"},
 		"groups_valid true for invalid groups": {func(gs *types.GenesisState) {
 			r := g.record(gs, "staking")
-			r.Groups = types.VoterGroups{}
+			r.Groups = allDisabled()
 		}, "groups_valid is true but the recorded groups say false"},
 		"approved with invalid groups": {func(gs *types.GenesisState) {
 			r := g.record(gs, "network")
-			r.Groups, r.GroupsValid = types.VoterGroups{}, false
+			r.Groups, r.GroupsValid = allDisabled(), false
 		}, "approved with invalid groups"},
+		// A record must hold all four groups (D-202): one left out is
+		// refused before anything reads it.
+		"tally record with an undefined group": {func(gs *types.GenesisState) {
+			g.record(gs, "staking").Groups.Trusted = nil
+		}, "tally record staking 2026-11-14 round 1: its groups: voting.groups.trusted is not defined"},
+		"tally record with no groups": {func(gs *types.GenesisState) {
+			g.record(gs, "network").Groups = types.VoterGroups{}
+		}, "voting.groups.license is not defined"},
 		"approved, but its distribution is VOTING": {func(gs *types.GenesisState) {
 			g.record(gs, "staking").Approved = true
 		}, "approved, but is not its round's approval"},
@@ -438,4 +446,15 @@ func TestGenesisAcceptsAnotherRewardDenom(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, exported, again)
 	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+}
+
+// allDisabled is four defined voter groups, all disabled: groups that break
+// the voter-group rule.
+func allDisabled() types.VoterGroups {
+	return types.VoterGroups{
+		License:     &types.LicenseVoterGroup{Threshold: math.LegacyZeroDec()},
+		Validator:   &types.VoterGroup{Threshold: math.LegacyZeroDec()},
+		Stakeholder: &types.VoterGroup{Threshold: math.LegacyZeroDec()},
+		Trusted:     &types.VoterGroup{Threshold: math.LegacyZeroDec()},
+	}
 }

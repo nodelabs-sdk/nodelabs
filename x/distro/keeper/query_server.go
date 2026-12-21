@@ -2,7 +2,6 @@ package keeper
 
 import (
 	"context"
-	"math/big"
 
 	"cosmossdk.io/collections"
 	sdkmath "cosmossdk.io/math"
@@ -118,13 +117,11 @@ func (q Querier) Can(ctx context.Context, req *types.QueryCanRequest) (*types.Qu
 // Totals returns the module's running totals and the figures a paying
 // claim checks them against at this block (D-164, D-166): the schedule's
 // total through yesterday (AllocationThroughDay) and its part from the
-// earliest type's start date, which minted_total may not pass; when
-// supply.check is on, the reward coin's supply and supply.base plus the
-// schedule's total through yesterday; and supply.max_supply when it is set
-// (D-189). A schedule the rules cannot give fails the query with
-// ErrLimitUnavailable (D-150), as it fails a paying claim. supply_limit is
-// worked out in big.Int and left unset when it does not fit in 256 bits, so
-// no configuration or answer can make the query panic.
+// earliest type's start date, which minted_total may not pass; the reward
+// coin's supply and its limit, the schedule's total through yesterday
+// (D-164), both always set; and supply.max_supply when it is set (D-189). A
+// schedule the rules cannot give fails the query with ErrLimitUnavailable
+// (D-150), as it fails a paying claim.
 func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*types.QueryTotalsResponse, error) {
 	t, err := q.GetModuleTotals(ctx)
 	if err != nil {
@@ -133,7 +130,6 @@ func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*type
 	resp := &types.QueryTotalsResponse{
 		MintedTotal:            t.MintedTotal,
 		FinalizedTotal:         t.FinalizedTotal,
-		SupplyCheck:            q.config.Supply.Check,
 		AllocationThroughDay:   sdkmath.ZeroInt(),
 		AllocationFromStartDay: sdkmath.ZeroInt(),
 	}
@@ -167,21 +163,14 @@ func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*type
 		return nil, err
 	}
 	resp.AllocationFromStartDay = fromStart
-	if !resp.SupplyCheck {
-		return resp, nil
-	}
 	supply := q.bonds.Bank.GetSupply(ctx, q.config.RewardDenom).Amount
 	if supply.IsNil() {
 		supply = sdkmath.ZeroInt()
 	}
 	resp.Supply = &supply
-	sum := new(big.Int).Set(resp.AllocationThroughDay.BigInt())
-	if !q.config.Supply.Base.IsNil() {
-		sum.Add(sum, q.config.Supply.Base.BigInt())
-	}
-	if sum.BitLen() <= sdkmath.MaxBitLen {
-		limit := sdkmath.NewIntFromBigInt(sum)
-		resp.SupplyLimit = &limit
-	}
+	// The supply's limit is the schedule's total through yesterday, with
+	// nothing added (D-164).
+	limit := resp.AllocationThroughDay
+	resp.SupplyLimit = &limit
 	return resp, nil
 }

@@ -86,9 +86,9 @@ func TestNoOwnerRejectsEveryGrant(t *testing.T) {
 	ms := keeper.NewMsgServerImpl(f.Keeper)
 	anyone := sample.AccAddress()
 	_, err := ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: anyone, Grantee: anyone,
-		Grants: []accesstypes.ActionScopes{{Action: types.ActionWalletHold}}})
+		Grants: []accesstypes.ActionScopes{{Action: types.ActionTrustedAdd}}})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
-	can, err := f.Keeper.HasAction(f.Ctx, anyone, types.ActionWalletHold, "")
+	can, err := f.Keeper.HasAction(f.Ctx, anyone, types.ActionTrustedAdd, "")
 	require.NoError(t, err)
 	require.False(t, can)
 }
@@ -100,18 +100,18 @@ func TestGrantRevokeTransfer(t *testing.T) {
 	// Scoped grants list several distribution types.
 	_, err := ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee, Grants: []accesstypes.ActionScopes{
 		{Action: types.ActionDistributionPause, Scopes: []string{"network", "staking"}},
-		{Action: types.ActionWalletRelease},
+		{Action: types.ActionTrustedRemove},
 	}})
 	require.NoError(t, err)
 	for _, s := range []string{"network", "staking"} {
 		require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionDistributionPause, s))
 	}
-	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionWalletRelease, ""))
+	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionTrustedRemove, ""))
 
-	// Holding pause does not allow resume; wallet.release does not allow
-	// wallet.hold.
+	// Holding pause does not allow resume; trusted.operators.remove does not allow
+	// trusted.operators.add.
 	require.ErrorIs(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionDistributionResume, "network"), types.ErrUnauthorized)
-	require.ErrorIs(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionWalletHold, ""), types.ErrUnauthorized)
+	require.ErrorIs(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionTrustedAdd, ""), types.ErrUnauthorized)
 
 	// A type not defined in code as scope, a scope on an unscoped
 	// action, and no scope on a scoped action are rejected.
@@ -121,7 +121,7 @@ func TestGrantRevokeTransfer(t *testing.T) {
 		want   *errorsmod.Error
 	}{
 		{[]accesstypes.ActionScopes{{Action: types.ActionDistributionReset, Scopes: []string{"nosuchtype"}}}, accesstypes.ErrInvalidScope},
-		{[]accesstypes.ActionScopes{{Action: types.ActionWalletHold, Scopes: []string{"network"}}}, accesstypes.ErrInvalidScope},
+		{[]accesstypes.ActionScopes{{Action: types.ActionTrustedAdd, Scopes: []string{"network"}}}, accesstypes.ErrInvalidScope},
 		{[]accesstypes.ActionScopes{{Action: types.ActionDistributionReset}}, accesstypes.ErrInvalidScope},
 		{[]accesstypes.ActionScopes{{Action: "not.an.action"}}, accesstypes.ErrInvalidAction},
 		{nil, sdkerrors.ErrInvalidRequest},
@@ -130,7 +130,7 @@ func TestGrantRevokeTransfer(t *testing.T) {
 		requireRegistered(t, err, c.want)
 	}
 	_, err = ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: "not-an-address",
-		Grants: []accesstypes.ActionScopes{{Action: types.ActionWalletHold}}})
+		Grants: []accesstypes.ActionScopes{{Action: types.ActionTrustedAdd}}})
 	requireRegistered(t, err, types.ErrInvalidAddress)
 
 	// Revoke does not check pairs against the vocabulary: a pair that cannot
@@ -138,27 +138,27 @@ func TestGrantRevokeTransfer(t *testing.T) {
 	// malformed requests are registered errors too.
 	_, err = ms.RevokeAccess(f.Ctx, &types.MsgRevokeAccess{Owner: owner, Grantee: grantee, Actions: []accesstypes.ActionScope{
 		{Action: "not.an.action"},
-		{Action: types.ActionWalletHold, Scope: "network"},
+		{Action: types.ActionTrustedAdd, Scope: "network"},
 	}})
 	require.NoError(t, err)
 	_, err = ms.RevokeAccess(f.Ctx, &types.MsgRevokeAccess{Owner: owner, Grantee: grantee,
 		Actions: []accesstypes.ActionScope{{Action: "Not An Action"}}})
 	requireRegistered(t, err, sdkerrors.ErrInvalidRequest)
 	_, err = ms.RevokeAccess(f.Ctx, &types.MsgRevokeAccess{Owner: owner, Grantee: "not-an-address",
-		Actions: []accesstypes.ActionScope{{Action: types.ActionWalletHold}}})
+		Actions: []accesstypes.ActionScope{{Action: types.ActionTrustedAdd}}})
 	requireRegistered(t, err, types.ErrInvalidAddress)
 	_, err = ms.RevokeAccess(f.Ctx, &types.MsgRevokeAccess{Owner: owner, Grantee: grantee})
 	requireRegistered(t, err, sdkerrors.ErrInvalidRequest)
 
 	// A non-owner cannot grant.
 	_, err = ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: grantee, Grantee: grantee,
-		Grants: []accesstypes.ActionScopes{{Action: types.ActionWalletHold}}})
+		Grants: []accesstypes.ActionScopes{{Action: types.ActionTrustedAdd}}})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
 
 	// Revoke removes listed pairs and ignores pairs not held.
 	_, err = ms.RevokeAccess(f.Ctx, &types.MsgRevokeAccess{Owner: owner, Grantee: grantee, Actions: []accesstypes.ActionScope{
 		{Action: types.ActionDistributionPause, Scope: "network"},
-		{Action: types.ActionWalletRelease, Scope: ""},
+		{Action: types.ActionTrustedRemove, Scope: ""},
 	}})
 	require.NoError(t, err)
 	require.ErrorIs(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionDistributionPause, "network"), types.ErrUnauthorized)
@@ -296,8 +296,8 @@ func TestQueries(t *testing.T) {
 
 	a, err := q.Actions(f.Ctx, &types.QueryActionsRequest{})
 	require.NoError(t, err)
-	require.Len(t, a.Actions, 13)
-	require.Equal(t, []string{"trusted.operators.add", "trusted.operators.remove", "wallet.hold", "wallet.release"}, a.Unscoped)
+	require.Len(t, a.Actions, 11)
+	require.Equal(t, []string{"trusted.operators.add", "trusted.operators.remove"}, a.Unscoped)
 
 	can, err := q.Can(f.Ctx, &types.QueryCanRequest{Grantee: grantee, Action: types.ActionChallengeUphold, Scope: "staking"})
 	require.NoError(t, err)
@@ -316,7 +316,7 @@ func TestQueries(t *testing.T) {
 func TestGenesisRoundTrip(t *testing.T) {
 	f, ms, owner := setup(t)
 	_, err := ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: owner,
-		Grants: []accesstypes.ActionScopes{{Action: types.ActionWalletHold}}})
+		Grants: []accesstypes.ActionScopes{{Action: types.ActionTrustedAdd}}})
 	require.NoError(t, err)
 	exported, err := f.Keeper.ExportGenesis(f.Ctx)
 	require.NoError(t, err)
@@ -353,7 +353,7 @@ func TestAuthorityDefault(t *testing.T) {
 	require.Equal(t, f.Authority, f.Keeper.GetAuthority())
 	registry := codectypes.NewInterfaceRegistry()
 	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
-		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), log.NewNopLogger(), distro.Authority(nil),
+		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), runtime.NewTransientStoreService(storetypes.NewTransientStoreKey("transient_authority_default")), log.NewNopLogger(), distro.Authority(nil),
 		nil, nil, nil, bondKeepers(),
 		keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, types.OneTreeFormat(1))
 	require.Equal(t, gov, defaulted.GetAuthority())
@@ -454,7 +454,7 @@ func TestSetOwner(t *testing.T) {
 	f, ms, owner := setup(t)
 	grantee := sample.AccAddress()
 	_, err := ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee,
-		Grants: []accesstypes.ActionScopes{{Action: types.ActionWalletHold}}})
+		Grants: []accesstypes.ActionScopes{{Action: types.ActionTrustedAdd}}})
 	require.NoError(t, err)
 	before, _ := f.Keeper.GetParams(f.Ctx)
 	next := sample.AccAddress()
@@ -480,9 +480,9 @@ func TestSetOwner(t *testing.T) {
 	evs := f.Ctx.EventManager().Events()
 	require.Len(t, evs, 1)
 	require.Equal(t, accesstypes.EventTypeTransferOwnership, evs[0].Type)
-	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionWalletHold, ""), "grants are unchanged")
+	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, types.ActionTrustedAdd, ""), "grants are unchanged")
 	_, err = ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee,
-		Grants: []accesstypes.ActionScopes{{Action: types.ActionWalletRelease}}})
+		Grants: []accesstypes.ActionScopes{{Action: types.ActionTrustedRemove}}})
 	require.ErrorIs(t, err, types.ErrUnauthorized, "the previous owner can no longer grant")
 
 	// An empty owner clears it: nobody can grant until one is set again.
@@ -491,7 +491,7 @@ func TestSetOwner(t *testing.T) {
 	cur, _ = f.Keeper.GetParams(f.Ctx)
 	require.Equal(t, "", cur.Owner)
 	_, err = ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: next, Grantee: grantee,
-		Grants: []accesstypes.ActionScopes{{Action: types.ActionWalletRelease}}})
+		Grants: []accesstypes.ActionScopes{{Action: types.ActionTrustedRemove}}})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
 
 	// It is also how the first owner is set on a module that has none.
@@ -576,8 +576,8 @@ func TestGrantsByEmptyScope(t *testing.T) {
 	f, ms, owner := setup(t)
 	grantee := sample.AccAddress()
 	_, err := ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee, Grants: []accesstypes.ActionScopes{
-		{Action: types.ActionWalletHold},
-		{Action: types.ActionWalletRelease},
+		{Action: types.ActionTrustedAdd},
+		{Action: types.ActionTrustedRemove},
 		{Action: types.ActionDistributionPause, Scopes: []string{"network"}},
 	}})
 	require.NoError(t, err)
@@ -588,7 +588,7 @@ func TestGrantsByEmptyScope(t *testing.T) {
 	for _, g := range wide.Grants {
 		require.Equal(t, "", g.Scope)
 	}
-	can, err := q.Can(f.Ctx, &types.QueryCanRequest{Grantee: grantee, Action: types.ActionWalletHold})
+	can, err := q.Can(f.Ctx, &types.QueryCanRequest{Grantee: grantee, Action: types.ActionTrustedAdd})
 	require.NoError(t, err)
 	require.True(t, can.Can)
 }

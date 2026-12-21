@@ -41,8 +41,6 @@ const (
 	Msg_ResumeDistributions_FullMethodName   = "/distro.v2.Msg/ResumeDistributions"
 	Msg_ResetDistribution_FullMethodName     = "/distro.v2.Msg/ResetDistribution"
 	Msg_Claim_FullMethodName                 = "/distro.v2.Msg/Claim"
-	Msg_HoldWallets_FullMethodName           = "/distro.v2.Msg/HoldWallets"
-	Msg_ReleaseWallets_FullMethodName        = "/distro.v2.Msg/ReleaseWallets"
 )
 
 // MsgClient is the client API for Msg service.
@@ -172,19 +170,12 @@ type MsgClient interface {
 	// distribution's rewards subtree, proved against its rewards root. Anyone
 	// can claim; each reward goes to its leaf's recipient (D-68). All items or
 	// none (D-69). The module mints what it pays (D-65), and a distribution
-	// whose every leaf is paid closes (D-67). Pays a normal fee (D-70).
+	// whose every leaf is paid closes (D-67). Pays a normal fee (D-70), or
+	// none where the network makes claims for the sender's own rewards
+	// fee-exempt (fee_exemptions.self_claims, D-203): one MsgClaim per
+	// zero-fee transaction, every item the claimer's own, and at least one
+	// reward that would be paid.
 	Claim(ctx context.Context, in *MsgClaim, opts ...grpc.CallOption) (*MsgClaimResponse, error)
-	// HoldWallets puts wallets on hold (D-78): while held, a wallet's claims
-	// fail in every distribution of every type. No distribution's status
-	// changes: a date with a leaf for a held wallet stays FINALIZED. Every
-	// wallet is held or none; one already on hold fails the message. Signer
-	// holds wallet.hold, which is unscoped. Pays a normal fee.
-	HoldWallets(ctx context.Context, in *MsgHoldWallets, opts ...grpc.CallOption) (*MsgHoldWalletsResponse, error)
-	// ReleaseWallets releases wallets' holds, deleting them: their claims pay
-	// again. Every wallet is released or none; one not on hold fails the
-	// message. Signer holds wallet.release, which is unscoped. Pays a normal
-	// fee.
-	ReleaseWallets(ctx context.Context, in *MsgReleaseWallets, opts ...grpc.CallOption) (*MsgReleaseWalletsResponse, error)
 }
 
 type msgClient struct {
@@ -393,24 +384,6 @@ func (c *msgClient) Claim(ctx context.Context, in *MsgClaim, opts ...grpc.CallOp
 	return out, nil
 }
 
-func (c *msgClient) HoldWallets(ctx context.Context, in *MsgHoldWallets, opts ...grpc.CallOption) (*MsgHoldWalletsResponse, error) {
-	out := new(MsgHoldWalletsResponse)
-	err := c.cc.Invoke(ctx, Msg_HoldWallets_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *msgClient) ReleaseWallets(ctx context.Context, in *MsgReleaseWallets, opts ...grpc.CallOption) (*MsgReleaseWalletsResponse, error) {
-	out := new(MsgReleaseWalletsResponse)
-	err := c.cc.Invoke(ctx, Msg_ReleaseWallets_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // MsgServer is the server API for Msg service.
 // All implementations must embed UnimplementedMsgServer
 // for forward compatibility
@@ -538,19 +511,12 @@ type MsgServer interface {
 	// distribution's rewards subtree, proved against its rewards root. Anyone
 	// can claim; each reward goes to its leaf's recipient (D-68). All items or
 	// none (D-69). The module mints what it pays (D-65), and a distribution
-	// whose every leaf is paid closes (D-67). Pays a normal fee (D-70).
+	// whose every leaf is paid closes (D-67). Pays a normal fee (D-70), or
+	// none where the network makes claims for the sender's own rewards
+	// fee-exempt (fee_exemptions.self_claims, D-203): one MsgClaim per
+	// zero-fee transaction, every item the claimer's own, and at least one
+	// reward that would be paid.
 	Claim(context.Context, *MsgClaim) (*MsgClaimResponse, error)
-	// HoldWallets puts wallets on hold (D-78): while held, a wallet's claims
-	// fail in every distribution of every type. No distribution's status
-	// changes: a date with a leaf for a held wallet stays FINALIZED. Every
-	// wallet is held or none; one already on hold fails the message. Signer
-	// holds wallet.hold, which is unscoped. Pays a normal fee.
-	HoldWallets(context.Context, *MsgHoldWallets) (*MsgHoldWalletsResponse, error)
-	// ReleaseWallets releases wallets' holds, deleting them: their claims pay
-	// again. Every wallet is released or none; one not on hold fails the
-	// message. Signer holds wallet.release, which is unscoped. Pays a normal
-	// fee.
-	ReleaseWallets(context.Context, *MsgReleaseWallets) (*MsgReleaseWalletsResponse, error)
 	mustEmbedUnimplementedMsgServer()
 }
 
@@ -623,12 +589,6 @@ func (UnimplementedMsgServer) ResetDistribution(context.Context, *MsgResetDistri
 }
 func (UnimplementedMsgServer) Claim(context.Context, *MsgClaim) (*MsgClaimResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Claim not implemented")
-}
-func (UnimplementedMsgServer) HoldWallets(context.Context, *MsgHoldWallets) (*MsgHoldWalletsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method HoldWallets not implemented")
-}
-func (UnimplementedMsgServer) ReleaseWallets(context.Context, *MsgReleaseWallets) (*MsgReleaseWalletsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ReleaseWallets not implemented")
 }
 func (UnimplementedMsgServer) mustEmbedUnimplementedMsgServer() {}
 
@@ -1039,42 +999,6 @@ func _Msg_Claim_Handler(srv interface{}, ctx context.Context, dec func(interface
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Msg_HoldWallets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgHoldWallets)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MsgServer).HoldWallets(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Msg_HoldWallets_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).HoldWallets(ctx, req.(*MsgHoldWallets))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Msg_ReleaseWallets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgReleaseWallets)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MsgServer).ReleaseWallets(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Msg_ReleaseWallets_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).ReleaseWallets(ctx, req.(*MsgReleaseWallets))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // Msg_ServiceDesc is the grpc.ServiceDesc for Msg service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1169,14 +1093,6 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Claim",
 			Handler:    _Msg_Claim_Handler,
-		},
-		{
-			MethodName: "HoldWallets",
-			Handler:    _Msg_HoldWallets_Handler,
-		},
-		{
-			MethodName: "ReleaseWallets",
-			Handler:    _Msg_ReleaseWallets_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

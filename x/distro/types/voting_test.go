@@ -11,19 +11,25 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// setGroup sets one group's enabled flag and threshold in c; the license
-// group keeps its weights.
+// setGroup sets one group's enabled flag and threshold in c. An enabled
+// license group gets one weight if it has none; a disabled one loses its
+// weights and cap, which a disabled group may not have (D-202).
 func setGroup(c *types.Config, name string, g types.VoterGroup) {
 	gs := &c.Voting.Groups
 	switch name {
 	case "license":
 		gs.License.Enabled, gs.License.Threshold = g.Enabled, g.Threshold
+		if !g.Enabled {
+			gs.License.Weights, gs.License.MaxWeightPerHolder = nil, math.LegacyDec{}
+		} else if len(gs.License.Weights) == 0 {
+			gs.License.Weights = []types.LicenseWeight{{LicenseType: "node", Weight: math.LegacyOneDec()}}
+		}
 	case "validator":
-		gs.Validator = g
+		gs.Validator = &g
 	case "stakeholder":
-		gs.Stakeholder = g
+		gs.Stakeholder = &g
 	case "trusted":
-		gs.Trusted = g
+		gs.Trusted = &g
 	default:
 		panic("unknown group " + name)
 	}
@@ -38,21 +44,63 @@ func offConfig() types.Config {
 	return c
 }
 
-// TestDefaultVoterGroups: the defaults are the Technical reference's (5.2):
-// license and validator on at 0.667, stakeholder and trusted off at 0, no
-// license weights and no cap. They are coded configuration, not parameters
-// (D-178).
-func TestDefaultVoterGroups(t *testing.T) {
+// TestNoDefaultVoterGroups: the module has no default voter groups; a
+// network defines all four, enabled or disabled, and a config with any of
+// them undefined is refused, naming the group (D-202). They are coded
+// configuration, not parameters (D-178).
+func TestNoDefaultVoterGroups(t *testing.T) {
 	g := types.DefaultConfig().Voting.Groups
-	require.True(t, g.License.Enabled && g.Validator.Enabled)
-	require.False(t, g.Stakeholder.Enabled || g.Trusted.Enabled)
-	require.Equal(t, "0.667000000000000000", g.License.Threshold.String())
-	require.Equal(t, "0.667000000000000000", g.Validator.Threshold.String())
-	require.True(t, g.Stakeholder.Threshold.IsZero())
-	require.True(t, g.Trusted.Threshold.IsZero())
-	require.Empty(t, g.License.Weights)
-	require.True(t, g.License.MaxWeightPerHolder.IsZero())
-	require.NoError(t, types.ValidateVoterGroupSettings(g), "the groups' rule holds; only the weights are missing")
+	require.Nil(t, g.License)
+	require.Nil(t, g.Validator)
+	require.Nil(t, g.Stakeholder)
+	require.Nil(t, g.Trusted)
+	require.ErrorIs(t, types.ValidateVoterGroupSettings(g), types.ErrInvalidConfig)
+
+	for _, c := range []struct {
+		name  string
+		unset func(*types.VoterGroups)
+	}{
+		{"license", func(g *types.VoterGroups) { g.License = nil }},
+		{"validator", func(g *types.VoterGroups) { g.Validator = nil }},
+		{"stakeholder", func(g *types.VoterGroups) { g.Stakeholder = nil }},
+		{"trusted", func(g *types.VoterGroups) { g.Trusted = nil }},
+	} {
+		cfg := validConfig()
+		c.unset(&cfg.Voting.Groups)
+		err := cfg.Validate()
+		require.ErrorIs(t, err, types.ErrInvalidConfig, c.name)
+		require.ErrorContains(t, err, "voting.groups."+c.name+" is not defined", c.name)
+		require.ErrorIs(t, cfg.Voting.Groups.CheckDefined(), types.ErrInvalidConfig, c.name)
+		require.ErrorIs(t, types.ValidateVoterGroups(cfg.Voting.Groups), types.ErrInvalidConfig, c.name)
+		// Nothing that reads the groups panics on the undefined one.
+		require.False(t, types.RootMeetsGroups(types.RootTally{}, types.EligibleTotals{}, cfg.Voting.Groups), c.name)
+		require.Equal(t, "undefined", types.GroupSetting(nil))
+		require.Equal(t, "undefined", types.LicenseWeightsSetting(nil))
+	}
+	require.NoError(t, validConfig().Validate())
+}
+
+// TestDisabledLicenseGroup: a disabled license group may not carry weights
+// or a cap; one with only enabled set (false) is valid, as is one with a
+// zero threshold and a zero cap (D-202).
+func TestDisabledLicenseGroup(t *testing.T) {
+	dec := math.LegacyMustNewDecFromStr
+	c := validConfig()
+	c.Voting.Groups.License = &types.LicenseVoterGroup{Enabled: false}
+	require.NoError(t, c.Validate(), "only enabled set")
+
+	c.Voting.Groups.License = &types.LicenseVoterGroup{Threshold: math.LegacyZeroDec(), MaxWeightPerHolder: math.LegacyZeroDec()}
+	require.NoError(t, c.Validate(), "zero threshold and cap")
+
+	c.Voting.Groups.License = &types.LicenseVoterGroup{Weights: []types.LicenseWeight{{LicenseType: "node", Weight: math.LegacyOneDec()}}}
+	err := c.Validate()
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
+	require.ErrorContains(t, err, "voting.groups.license.weights")
+
+	c.Voting.Groups.License = &types.LicenseVoterGroup{MaxWeightPerHolder: dec("2")}
+	err = c.Validate()
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
+	require.ErrorContains(t, err, "voting.groups.license.max_weight_per_holder")
 }
 
 // TestGroupThresholds: an enabled group's threshold is in (0.5, 1], a
@@ -91,7 +139,6 @@ func TestGroupThresholds(t *testing.T) {
 	// The stakeholder group alone satisfies the voter-group rule (D-121,
 	// D-122); with the license group off, no weight is needed.
 	c := offConfig()
-	c.Voting.Groups.License.Weights = nil
 	setGroup(&c, "stakeholder", types.VoterGroup{Enabled: true, Threshold: dec("0.7")})
 	require.NoError(t, c.Validate())
 
@@ -153,10 +200,9 @@ func TestLicenseWeightsValidation(t *testing.T) {
 		"largest weight": func(g *types.LicenseVoterGroup) {
 			g.Weights = []types.LicenseWeight{{LicenseType: "a", Weight: types.MaxLicenseWeight}}
 		},
-		"cap":                   func(g *types.LicenseVoterGroup) { g.MaxWeightPerHolder = dec("2.5") },
-		"largest cap":           func(g *types.LicenseVoterGroup) { g.MaxWeightPerHolder = types.MaxLicenseWeight },
-		"nil cap":               func(g *types.LicenseVoterGroup) { g.MaxWeightPerHolder = math.LegacyDec{} },
-		"disabled with weights": func(g *types.LicenseVoterGroup) { g.Enabled, g.Threshold = false, math.LegacyZeroDec() },
+		"cap":         func(g *types.LicenseVoterGroup) { g.MaxWeightPerHolder = dec("2.5") },
+		"largest cap": func(g *types.LicenseVoterGroup) { g.MaxWeightPerHolder = types.MaxLicenseWeight },
+		"nil cap":     func(g *types.LicenseVoterGroup) { g.MaxWeightPerHolder = math.LegacyDec{} },
 		"disabled with none": func(g *types.LicenseVoterGroup) {
 			g.Enabled, g.Threshold, g.Weights = false, math.LegacyZeroDec(), nil
 		},
@@ -175,18 +221,22 @@ func TestLicenseWeightsValidation(t *testing.T) {
 		"cap above the most": func(g *types.LicenseVoterGroup) {
 			g.MaxWeightPerHolder = types.MaxLicenseWeight.Add(math.LegacyOneDec())
 		},
+		"disabled with weights": func(g *types.LicenseVoterGroup) { g.Enabled, g.Threshold = false, math.LegacyZeroDec() },
+		"disabled with a cap": func(g *types.LicenseVoterGroup) {
+			g.Enabled, g.Threshold, g.Weights, g.MaxWeightPerHolder = false, math.LegacyZeroDec(), nil, dec("1")
+		},
 		"disabled, bad weight": func(g *types.LicenseVoterGroup) {
 			g.Enabled, g.Threshold, g.Weights = false, math.LegacyZeroDec(), []types.LicenseWeight{w("a", "0")}
 		},
 	}
 	for name, m := range ok {
 		c := validConfig()
-		m(&c.Voting.Groups.License)
+		m(c.Voting.Groups.License)
 		require.NoError(t, c.Validate(), name)
 	}
 	for name, m := range bad {
 		c := validConfig()
-		m(&c.Voting.Groups.License)
+		m(c.Voting.Groups.License)
 		err := c.Validate()
 		require.ErrorIs(t, err, types.ErrInvalidConfig, name)
 		require.ErrorContains(t, err, "voting.groups.license", name)

@@ -160,7 +160,7 @@ func TestMsgClaimValidateBasic(t *testing.T) {
 		"nil amount":    {func(m *types.MsgClaim) { m.Items[0].Amount = math.Int{} }, types.ErrInvalidAmount},
 		"amount 0":      {func(m *types.MsgClaim) { m.Items[0].Amount = math.ZeroInt() }, types.ErrInvalidAmount},
 		"empty skip":    {func(m *types.MsgClaim) { m.Skip = []string{""} }, types.ErrInvalidSkipReason},
-		"skip twice":    {func(m *types.MsgClaim) { m.Skip = []string{"claim.wallet_hold", "claim.wallet_hold"} }, types.ErrInvalidSkipReason},
+		"skip twice":    {func(m *types.MsgClaim) { m.Skip = []string{"example.claim.held", "example.claim.held"} }, types.ErrInvalidSkipReason},
 		"65 aunts":      {func(m *types.MsgClaim) { m.Items[0].Proof = aunts(65) }, types.ErrInvalidProof},
 		"short aunt":    {func(m *types.MsgClaim) { m.Items[0].Proof = [][]byte{make([]byte, 31)} }, types.ErrInvalidProof},
 		"17 attributes": {func(m *types.MsgClaim) { m.Items[0].Attributes = make([]string, 17) }, types.ErrInvalidAttributes},

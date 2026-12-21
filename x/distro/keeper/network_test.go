@@ -16,14 +16,20 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// Every collection the module keeps has a one-byte prefix below 128:
-// prefixes from 128 up are left to a network's own collections in the same
-// store (Technical reference 2).
+// TestModulePrefixesBelowNetworkRange: every collection the module keeps,
+// in its store and in its transient store, has a one-byte prefix below
+// FirstNetworkPrefix, which is 100: prefixes 100 to 255 of the module's
+// store are left to a network's own collections (Technical reference 2,
+// Network implementation guide 8.1).
 func TestModulePrefixesBelowNetworkRange(t *testing.T) {
+	require.Equal(t, 100, types.FirstNetworkPrefix)
 	f := keepertest.NewFixture(t)
 	colls := f.Keeper.Schema.ListCollections()
 	require.NotEmpty(t, colls)
-	for _, c := range colls {
+	transient := keeper.TransientSchemaForTest(f.Keeper).ListCollections()
+	require.Len(t, transient, 1)
+	require.Equal(t, "free_claim_rewards", transient[0].GetName())
+	for _, c := range append(colls, transient...) {
 		p := c.GetPrefix()
 		require.Len(t, p, 1, c.GetName())
 		require.Less(t, p[0], byte(types.FirstNetworkPrefix), c.GetName())
@@ -40,11 +46,10 @@ func TestNetworkActionsRefused(t *testing.T) {
 		"an upper-case letter":         {{Name: "example.Release"}},
 		"a space":                      {{Name: "example.re lease"}},
 		"a colon":                      {{Name: "example:release"}},
-		"the module's own action":      {{Name: types.ActionWalletHold}},
+		"the module's own action":      {{Name: types.ActionTrustedAdd}},
 		"a module category, distro":    {{Name: "distribution.example"}},
 		"a module category, claim":     {{Name: "claim.release"}},
 		"a module category, trusted":   {{Name: "trusted.example.add"}},
-		"a module category, wallet":    {{Name: "wallet.example"}},
 		"a module category, challenge": {{Name: "challenge.example"}},
 		"repeated":                     {{Name: "example.release"}, {Name: "example.release", Scoped: true}},
 	}

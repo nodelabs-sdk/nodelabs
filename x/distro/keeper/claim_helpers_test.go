@@ -166,14 +166,9 @@ func skipPaid(m *types.MsgClaim) *types.MsgClaim {
 	return skip(m, types.ReasonAlreadyPaid)
 }
 
-// skipHeld adds claim.wallet_hold to the message's skip list.
-func skipHeld(m *types.MsgClaim) *types.MsgClaim {
-	return skip(m, types.ReasonWalletHold)
-}
-
 // outcomes lists a response's results, one per item in message order, as
 // "day/index:result", with the reasons after a space: for example
-// "2026-11-15/10:PAID" or "2026-11-15/11:INELIGIBLE claim.wallet_hold".
+// "2026-11-15/10:PAID" or "2026-11-16/1:INELIGIBLE example.claim.license_held".
 func outcomes(res *types.MsgClaimResponse) []string {
 	out := make([]string, len(res.Results))
 	for i, r := range res.Results {

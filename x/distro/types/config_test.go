@@ -12,24 +12,48 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// validConfig is the default config with a reward denom and one license
-// weight, the two things a network must set.
+// threshold is the tests' threshold for an enabled group.
+var threshold = math.LegacyMustNewDecFromStr("0.667")
+
+// validGroups are four defined groups: license on with one weight, validator
+// on, stakeholder and trusted off. A network defines all four (D-202).
+func validGroups() types.VoterGroups {
+	return types.VoterGroups{
+		License: &types.LicenseVoterGroup{
+			Enabled: true, Threshold: threshold,
+			Weights:            []types.LicenseWeight{{LicenseType: "node", Weight: math.LegacyOneDec()}},
+			MaxWeightPerHolder: math.LegacyZeroDec(),
+		},
+		Validator:   &types.VoterGroup{Enabled: true, Threshold: threshold},
+		Stakeholder: &types.VoterGroup{Threshold: math.LegacyZeroDec()},
+		Trusted:     &types.VoterGroup{Threshold: math.LegacyZeroDec()},
+	}
+}
+
+// validConfig is the default config with a reward denom and the four voter
+// groups, the things a network must set.
 func validConfig() types.Config {
 	c := types.DefaultConfig()
 	c.RewardDenom = "atoken"
-	c.Voting.Groups.License.Weights = []types.LicenseWeight{{LicenseType: "node", Weight: math.LegacyOneDec()}}
+	c.Voting.Groups = validGroups()
 	return c
 }
 
 // TestDefaultConfig: the defaults are the Technical reference's; without a
-// reward denom, or with the license group on and no license weight, the
-// config is invalid.
+// reward denom, or without the voter groups, the config is invalid. The
+// module has no default groups (D-202), and both optional fee exemptions
+// are off (D-143, D-203).
 func TestDefaultConfig(t *testing.T) {
 	c := types.DefaultConfig()
 	require.ErrorIs(t, c.Validate(), types.ErrInvalidConfig, "reward_denom has no default")
 	c.RewardDenom = "atoken"
-	require.ErrorIs(t, c.Validate(), types.ErrInvalidConfig, "the license group is on and has no weights")
-	require.ErrorContains(t, c.Validate(), "voting.groups.license.weights")
+	require.ErrorIs(t, c.Validate(), types.ErrInvalidConfig, "the voter groups have no default")
+	require.ErrorContains(t, c.Validate(), "voting.groups.license is not defined")
+	require.Equal(t, types.VoterGroups{}, c.Voting.Groups)
+	require.Equal(t, types.FeeExemptionsConfig{}, c.FeeExemptions)
+	require.False(t, c.FeeExemptions.SelfClaims)
+	require.False(t, c.FeeExemptions.VotingAgentMessages)
+	require.True(t, c.Supply.MaxSupply.IsZero())
 	c = types.DefaultConfig()
 	require.NoError(t, validConfig().Validate())
 	require.Equal(t, 10*time.Minute, c.Approval.VotingPeriodTolerance)
@@ -38,7 +62,7 @@ func TestDefaultConfig(t *testing.T) {
 	require.Equal(t, types.ExtensionRange{Min: 6 * time.Hour, Max: 30 * 24 * time.Hour}, c.Extensions.Resume)
 	require.Equal(t, types.LimitsConfig{
 		MaxEvidenceSummaryBytes: 1024, MaxEvidenceAdditions: 10, MaxReasonBytes: 512, MaxImplementationIdBytes: 32,
-		MaxUriBytes: 256, MaxProofDepth: 32, MaxClaimsPerMsg: 50, MaxWalletsPerHoldMsg: 100,
+		MaxUriBytes: 256, MaxProofDepth: 32, MaxClaimsPerMsg: 50,
 	}, c.Limits)
 	require.False(t, c.Limits.AllowLongRewardTypeIds, "reward type ids are limited to 32 bytes by default (FB-4)")
 	require.Equal(t, types.PerformanceConfig{MaxFinalizationsPerBlock: 10, MaxPrunePerBlock: 500}, c.Performance)
@@ -66,7 +90,6 @@ func TestConfigValidation(t *testing.T) {
 		"proof depth 1":         func(c *types.Config) { c.Limits.MaxProofDepth = 1 },
 		"proof depth 64":        func(c *types.Config) { c.Limits.MaxProofDepth = 64 },
 		"claims 500":            func(c *types.Config) { c.Limits.MaxClaimsPerMsg = 500 },
-		"wallets 1000":          func(c *types.Config) { c.Limits.MaxWalletsPerHoldMsg = 1000 },
 		// Either way is valid on its own; the reward type ids in code are
 		// checked against it when the keeper is built (TestRewardTypeIDLength).
 		"long reward type ids allowed": func(c *types.Config) { c.Limits.AllowLongRewardTypeIds = true },
@@ -105,8 +128,6 @@ func TestConfigValidation(t *testing.T) {
 		"proof depth 65":        func(c *types.Config) { c.Limits.MaxProofDepth = 65 },
 		"claims 0":              func(c *types.Config) { c.Limits.MaxClaimsPerMsg = 0 },
 		"claims 501":            func(c *types.Config) { c.Limits.MaxClaimsPerMsg = 501 },
-		"wallets 0":             func(c *types.Config) { c.Limits.MaxWalletsPerHoldMsg = 0 },
-		"wallets 1001":          func(c *types.Config) { c.Limits.MaxWalletsPerHoldMsg = 1001 },
 		"finalizations 0":       func(c *types.Config) { c.Performance.MaxFinalizationsPerBlock = 0 },
 		"finalizations 1001":    func(c *types.Config) { c.Performance.MaxFinalizationsPerBlock = 1001 },
 		"prune 10001":           func(c *types.Config) { c.Performance.MaxPrunePerBlock = 10001 },

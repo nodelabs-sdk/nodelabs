@@ -22,9 +22,12 @@ import (
 // This file is the pattern a network follows for a condition of its own on
 // claims (D-179) and an action of its own (D-182, D-183), wired through
 // NewKeeper: a test network holds its nano rewards until it releases them.
-// The release record is the network's own state, kept in the distro store
-// under a prefix of 128 or more (Technical reference 2); the release is a
-// handler of the network's own, gated on the network's own action.
+// The release record is the network's own state. This test keeps it in the
+// distro module's store, at a prefix the module leaves unused (100 to 255,
+// types.FirstNetworkPrefix), through the distroClaimCheck hook; a real
+// network keeps its data in a store of its own (Network implementation
+// guide 8.1). The release is a handler of the network's own, gated on the
+// network's own action.
 
 const (
 	// heldRewardType is the network reward type the test network holds: its

@@ -17,15 +17,16 @@ import (
 )
 
 // The sender's choice (D-180 reworded), for every set of skip reasons over
-// a reward that is already paid, held by a wallet hold, refused by the
-// network's check with one reason and with two, and held and refused at
-// once, each beside a payable reward: an ineligible reward is skipped only
-// when every one of its reasons is in skip, an already paid one only when
+// a reward that is already paid, held by the network's wallet hold (a
+// network's own code, D-204), refused by the network's check with one
+// reason and with two, and on a wallet hold and refused at once, each
+// beside a payable reward: an ineligible reward is skipped only when every
+// one of its reasons is in skip, an already paid one only when
 // claim.already_paid is. A failed message writes, mints, sends and emits
 // nothing. Items are rulesChain's: Nov 15's leaf 11 is paid, leaf 0 is not;
 // Nov 16's leaf 1 (recipients[1]) is held by the network's check.
 func TestClaimSkipMatrix(t *testing.T) {
-	all := []string{types.ReasonAlreadyPaid, types.ReasonWalletHold, reasonHeld, reasonOther}
+	all := []string{types.ReasonAlreadyPaid, reasonWallet, reasonHeld, reasonOther}
 	cases := []struct {
 		name    string
 		reasons []string // the reward's reasons, in the order reported
@@ -33,8 +34,8 @@ func TestClaimSkipMatrix(t *testing.T) {
 		setup   func(rc *rulesChain) types.ClaimItem
 	}{
 		{"already paid", []string{types.ReasonAlreadyPaid}, true, func(rc *rulesChain) types.ClaimItem { return rc.tr15.item(11) }},
-		{"wallet hold", []string{types.ReasonWalletHold}, false, func(rc *rulesChain) types.ClaimItem {
-			holdWallet(t, rc, rc.recipients[2])
+		{"wallet hold", []string{reasonWallet}, false, func(rc *rulesChain) types.ClaimItem {
+			rc.hold.HeldWallets[rc.recipients[2]] = true
 			return rc.tr15.item(2)
 		}},
 		{"network, one reason", []string{reasonHeld}, false, func(rc *rulesChain) types.ClaimItem { return rc.tr16.item(1) }},
@@ -42,8 +43,8 @@ func TestClaimSkipMatrix(t *testing.T) {
 			rc.hold.HeldExtra = []string{reasonOther}
 			return rc.tr16.item(1)
 		}},
-		{"wallet hold and network", []string{types.ReasonWalletHold, reasonHeld}, false, func(rc *rulesChain) types.ClaimItem {
-			holdWallet(t, rc, rc.recipients[1])
+		{"wallet hold and network", []string{reasonWallet, reasonHeld}, false, func(rc *rulesChain) types.ClaimItem {
+			rc.hold.HeldWallets[rc.recipients[1]] = true
 			return rc.tr16.item(1)
 		}},
 	}
@@ -99,13 +100,6 @@ func TestClaimSkipMatrix(t *testing.T) {
 	}
 }
 
-// holdWallet puts wallet on hold, as MsgHoldWallets would.
-func holdWallet(t *testing.T, rc *rulesChain, wallet string) {
-	t.Helper()
-	require.NoError(t, rc.Keeper.WalletHolds.Set(rc.Ctx, sdk.MustAccAddressFromBech32(wallet),
-		types.WalletHold{Wallet: wallet, HeldBy: rc.Authority, Height: 1, Time: at(t, "2026-11-25T00:00:00Z")}))
-}
-
 // An ineligible reward decides the error over an already paid one, whatever
 // skip names of the paid one.
 func TestClaimIneligibleBeforeAlreadyPaid(t *testing.T) {
@@ -127,7 +121,7 @@ func TestClaimSkipReasonsValidated(t *testing.T) {
 	for _, s := range [][]string{
 		{"example.claim.unknown"},
 		{"claim.date_paused"},
-		{types.ReasonWalletHold, types.ReasonWalletHold},
+		{reasonWallet, reasonWallet},
 		{reasonHeld, types.ReasonAlreadyPaid, reasonHeld},
 		{""},
 		{strings.Repeat("a", types.MaxSkipReasonBytes) + ".b"},
@@ -139,12 +133,12 @@ func TestClaimSkipReasonsValidated(t *testing.T) {
 		require.ErrorIs(t, err, types.ErrInvalidSkipReason, "%q", s)
 		require.Empty(t, writes, "%q", s)
 	}
-	for _, s := range [][]string{{types.ReasonWalletHold, types.ReasonWalletHold}, {""}} {
+	for _, s := range [][]string{{reasonWallet, reasonWallet}, {""}} {
 		require.ErrorIs(t, skip(claimOf(sample.AccAddress(), rc.tr15.item(0)), s...).ValidateBasic(), types.ErrInvalidSkipReason, "%q", s)
 	}
 	// Every reason the network has is accepted.
 	_, err := rc.claim(t, "2026-11-25T01:00:00Z",
-		skip(claimOf(sample.AccAddress(), rc.tr15.item(0)), types.ReasonAlreadyPaid, types.ReasonWalletHold, reasonHeld, reasonExtra, reasonOther))
+		skip(claimOf(sample.AccAddress(), rc.tr15.item(0)), types.ReasonAlreadyPaid, reasonWallet, reasonHeld, reasonExtra, reasonOther))
 	require.NoError(t, err)
 }
 
@@ -204,7 +198,7 @@ func TestClaimPausedClosedDateFails(t *testing.T) {
 
 	every := append(append([]string{}, types.ModuleClaimReasons...), rc.hold.Reasons()...)
 	require.Contains(t, every, types.ReasonAlreadyPaid)
-	require.Contains(t, every, types.ReasonWalletHold)
+	require.Contains(t, every, reasonWallet)
 	minted, sends := rc.Bank.Minted, rc.Bank.Sends
 	ctx := rc.tx(t, "2026-11-25T03:00:00Z")
 	writes := storeOps(t, rc.Fixture, func() {
@@ -257,19 +251,19 @@ func TestClaimCheckCallsAndErrors(t *testing.T) {
 func TestClaimMixedBatchExact(t *testing.T) {
 	rc := newRulesChain(t)
 	r0, r1, r2 := rc.recipients[0], rc.recipients[1], rc.recipients[2]
-	// recipients[2] is held: Nov 15's leaves 2, 5 and 8 are ineligible.
-	require.NoError(t, rc.Keeper.WalletHolds.Set(rc.Ctx, sdk.MustAccAddressFromBech32(r2),
-		types.WalletHold{Wallet: r2, HeldBy: rc.Authority, Height: 1, Time: at(t, "2026-11-25T00:00:00Z")}))
+	// recipients[2] is on the network's wallet hold: Nov 15's leaves 2, 5
+	// and 8 are ineligible.
+	rc.hold.HeldWallets[r2] = true
 	minted0 := mintedTotal(t, rc.Fixture)
 	d15, d16 := rc.dist(t, "2026-11-15"), rc.dist(t, "2026-11-16")
 
 	m := skip(skipPaid(claimOf(sample.AccAddress(),
-		rc.tr16.item(2), rc.tr15.item(2), rc.tr15.item(11), rc.tr15.item(0), rc.tr16.item(1), rc.tr15.item(1), rc.tr16.item(0), rc.tr15.item(3))), types.ReasonWalletHold, reasonHeld)
+		rc.tr16.item(2), rc.tr15.item(2), rc.tr15.item(11), rc.tr15.item(0), rc.tr16.item(1), rc.tr15.item(1), rc.tr16.item(0), rc.tr15.item(3))), reasonWallet, reasonHeld)
 	ctx := rc.tx(t, "2026-11-25T01:00:00Z")
 	res, err := rc.ms.Claim(ctx, m)
 	require.NoError(t, err)
 	require.Equal(t, []string{
-		"2026-11-16/2:PAID", "2026-11-15/2:INELIGIBLE " + types.ReasonWalletHold, "2026-11-15/11:ALREADY_PAID claim.already_paid",
+		"2026-11-16/2:PAID", "2026-11-15/2:INELIGIBLE " + reasonWallet, "2026-11-15/11:ALREADY_PAID claim.already_paid",
 		"2026-11-15/0:PAID", "2026-11-16/1:INELIGIBLE " + reasonHeld, "2026-11-15/1:PAID", "2026-11-16/0:PAID",
 		"2026-11-15/3:PAID",
 	}, outcomes(res))
@@ -298,7 +292,7 @@ func TestClaimMixedBatchExact(t *testing.T) {
 	res, err = rc.claim(t, "2026-11-25T02:00:00Z", m)
 	require.NoError(t, err)
 	require.Equal(t, []string{
-		"2026-11-16/2:ALREADY_PAID claim.already_paid", "2026-11-15/2:INELIGIBLE " + types.ReasonWalletHold, "2026-11-15/11:ALREADY_PAID claim.already_paid",
+		"2026-11-16/2:ALREADY_PAID claim.already_paid", "2026-11-15/2:INELIGIBLE " + reasonWallet, "2026-11-15/11:ALREADY_PAID claim.already_paid",
 		"2026-11-15/0:ALREADY_PAID claim.already_paid", "2026-11-16/1:PAID", "2026-11-15/1:ALREADY_PAID claim.already_paid", "2026-11-16/0:ALREADY_PAID claim.already_paid",
 		"2026-11-15/3:ALREADY_PAID claim.already_paid",
 	}, outcomes(res))
@@ -327,19 +321,20 @@ func TestClaimTotalsCountPaidOnly(t *testing.T) {
 
 // supply.max_supply (D-189): the reward coin's whole supply, whoever minted
 // it, plus the message's total may reach the maximum but not pass it, with
-// the schedule's supply check on and off; 0 is no maximum. A failed claim
-// writes, mints and emits nothing.
+// and without coins minted elsewhere; 0 is no maximum. A failed claim
+// writes, mints and emits nothing. The supply check against the schedule
+// is always on (D-164); these supplies are within it.
 func TestClaimMaxSupply(t *testing.T) {
-	for _, check := range []bool{false, true} {
+	{
 		for _, extra := range []int64{0, 123_456} {
-			name := fmt.Sprintf("supply.check %v, minted elsewhere %d", check, extra)
+			name := fmt.Sprintf("minted elsewhere %d", extra)
 			rc := newRulesChain(t)
 			rc.Bank.ExtraSupply = sdk.NewCoins(sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(extra)))
 			supply := rc.Bank.GetSupply(rc.Ctx, rc.Config.RewardDenom).Amount
 			pay := math.NewInt(1000 + 1001) // Nov 15's leaves 0 and 1
 			set := func(maxSupply math.Int) {
 				rc.setConfig(func(c *types.Config) {
-					c.Supply = types.SupplyConfig{Check: check, Base: math.NewIntWithDecimal(1, 30), MaxSupply: maxSupply}
+					c.Supply = types.SupplyConfig{MaxSupply: maxSupply}
 				})
 			}
 			// Passed by 1.
@@ -362,7 +357,8 @@ func TestClaimMaxSupply(t *testing.T) {
 			_, err = rc.claim(t, "2026-11-25T01:00:00Z", claimOf(sample.AccAddress(), rc.tr15.item(3)))
 			require.ErrorIs(t, err, types.ErrMaxSupplyExceeded, name)
 			set(math.ZeroInt())
-			rc.Bank.ExtraSupply = sdk.NewCoins(sdk.NewCoin(rc.Config.RewardDenom, math.NewIntWithDecimal(1, 29)))
+			// Coins minted elsewhere, within the schedule's total.
+			rc.Bank.ExtraSupply = sdk.NewCoins(sdk.NewCoin(rc.Config.RewardDenom, math.NewIntWithDecimal(1, 24)))
 			_, err = rc.claim(t, "2026-11-25T01:00:00Z", claimOf(sample.AccAddress(), rc.tr15.item(3)))
 			require.NoError(t, err, name)
 		}
@@ -375,18 +371,18 @@ func TestClaimMaxSupply(t *testing.T) {
 func TestClaimErrorText(t *testing.T) {
 	rc := newRulesChain(t)
 	r2 := rc.recipients[2]
-	holdWallet(t, rc, r2)
+	rc.hold.HeldWallets[r2] = true
 	_, err := rc.claim(t, "2026-11-25T01:00:00Z", claimOf(sample.AccAddress(), rc.tr16.item(1), rc.tr15.item(2), rc.tr15.item(0)))
 	require.ErrorIs(t, err, types.ErrClaimIneligible)
 	require.Equal(t, "2 of 3 rewards can't be paid: network 2026-11-16 index 1 ("+reasonHeld+
-		"); network 2026-11-15 index 2 ("+types.ReasonWalletHold+"): claim ineligible", err.Error())
+		"); network 2026-11-15 index 2 ("+reasonWallet+"): claim ineligible", err.Error())
 
 	// Twelve already paid: ten named, then how many more.
 	var items []types.ClaimItem
 	for i := 0; i < 11; i++ {
 		items = append(items, rc.tr15.item(i))
 	}
-	require.NoError(t, rc.Keeper.WalletHolds.Remove(rc.Ctx, sdk.MustAccAddressFromBech32(r2)))
+	delete(rc.hold.HeldWallets, r2)
 	_, err = rc.claim(t, "2026-11-25T02:00:00Z", claimOf(sample.AccAddress(), items...))
 	require.NoError(t, err)
 	items = append(items, rc.tr15.item(11), rc.tr16.item(0))
