@@ -41,3 +41,23 @@ func ValidateRevokePairs(pairs []ActionScope) error {
 	}
 	return nil
 }
+
+// ValidateRevokeSelection is the stateless check every revoke and renounce
+// message makes of what it removes: a list of (action, scope) pairs or all,
+// never both and never neither (D-205, D-207). A list is held to
+// ValidateRevokePairs unchanged. An empty list is never read as everything:
+// all must be set for that, so a message whose list was lost fails instead
+// of removing every grant. The length limit applies to a list only; what all
+// removes is bounded by the gas its store reads and deletes cost.
+func ValidateRevokeSelection(pairs []ActionScope, all bool) error {
+	if all {
+		if len(pairs) != 0 {
+			return fmt.Errorf("actions must be empty when all is set, got %d", len(pairs))
+		}
+		return nil
+	}
+	if len(pairs) == 0 {
+		return fmt.Errorf("actions must not be empty unless all is set")
+	}
+	return ValidateRevokePairs(pairs)
+}

@@ -19,6 +19,8 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&MsgTransferOwnership{}, "nodelabs/x/network/MsgTransferOwnership", nil)
 	cdc.RegisterConcrete(&MsgGrantAccess{}, "nodelabs/x/network/MsgGrantAccess", nil)
 	cdc.RegisterConcrete(&MsgRevokeAccess{}, "nodelabs/x/network/MsgRevokeAccess", nil)
+	cdc.RegisterConcrete(&MsgClearAccess{}, "nodelabs/x/network/MsgClearAccess", nil)
+	cdc.RegisterConcrete(&MsgRenounceAccess{}, "nodelabs/x/network/MsgRenounceAccess", nil)
 }
 
 func RegisterInterfaces(registry cdctypes.InterfaceRegistry) {
@@ -34,6 +36,8 @@ func RegisterInterfaces(registry cdctypes.InterfaceRegistry) {
 		&MsgTransferOwnership{},
 		&MsgGrantAccess{},
 		&MsgRevokeAccess{},
+		&MsgClearAccess{},
+		&MsgRenounceAccess{},
 	)
 	msgservice.RegisterMsgServiceDesc(registry, &_Msg_serviceDesc)
 }

@@ -358,12 +358,201 @@ func TestRevokeFromRejectsOversizedInput(t *testing.T) {
 
 func TestRevokeFromEmitsEvent(t *testing.T) {
 	g, ctx := newOpen(t)
+	grantee := sample.AccAddress()
+	require.NoError(t, g.Set(ctx, grantee, "operate", ""))
 
-	require.NoError(t, g.RevokeFrom(ctx, sample.AccAddress(), []types.ActionScope{{Action: "operate"}}))
+	require.NoError(t, g.RevokeFrom(ctx, grantee, []types.ActionScope{{Action: "operate"}}))
 
 	events := ctx.EventManager().Events()
 	require.Len(t, events, 1)
 	require.Equal(t, types.EventTypeRevokeAccess, events[0].Type)
+}
+
+// revokeEvent is one revoke_access event, decoded.
+type revokeEvent struct {
+	module, grantee, actions, scopes string
+}
+
+// revokeEvents returns the revoke_access events emitted on ctx, in order.
+func revokeEvents(ctx sdk.Context) []revokeEvent {
+	var out []revokeEvent
+	for _, ev := range ctx.EventManager().Events() {
+		if ev.Type != types.EventTypeRevokeAccess {
+			continue
+		}
+		var r revokeEvent
+		for _, a := range ev.Attributes {
+			switch a.Key {
+			case types.AttributeKeyModule:
+				r.module = a.Value
+			case types.AttributeKeyGrantee:
+				r.grantee = a.Value
+			case types.AttributeKeyActions:
+				r.actions = a.Value
+			case types.AttributeKeyScopes:
+				r.scopes = a.Value
+			}
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func exportAll(t *testing.T, g keeper.Grants, ctx sdk.Context) []types.Grant {
+	t.Helper()
+	out, err := g.Export(ctx)
+	require.NoError(t, err)
+	return out
+}
+
+// The event lists only the pairs removed, in the order named, each once:
+// a pair not held and a pair named a second time are left out.
+func TestRevokeFromEventListsOnlyWhatWasRemoved(t *testing.T) {
+	g, ctx := newScoped(t)
+	grantee := sample.AccAddress()
+	require.NoError(t, g.Set(ctx, grantee, "issue", scopeA))
+	require.NoError(t, g.Set(ctx, grantee, "issue", scopeB))
+	require.NoError(t, g.Set(ctx, grantee, "type.create", ""))
+
+	require.NoError(t, g.RevokeFrom(ctx, grantee, []types.ActionScope{
+		{Action: "type.create"},
+		{Action: "revoke", Scope: scopeA}, // not held
+		{Action: "issue", Scope: scopeB},
+		{Action: "type.create"}, // named twice
+	}))
+
+	require.Equal(t, []revokeEvent{{module: "scopedmod", grantee: grantee, actions: "type.create,issue", scopes: "," + scopeB}},
+		revokeEvents(ctx))
+	require.Equal(t, []types.Grant{{Grantee: grantee, Action: "issue", Scope: scopeA}}, exportAll(t, g, ctx))
+}
+
+// A revoke that removes nothing succeeds and emits no event; so a revoke
+// sent again after it worked is a quiet success.
+func TestRevokeFromNothingRemovedEmitsNoEvent(t *testing.T) {
+	g, ctx := newScoped(t)
+	grantee := sample.AccAddress()
+	require.NoError(t, g.Set(ctx, grantee, "issue", scopeA))
+	pairs := []types.ActionScope{{Action: "issue", Scope: scopeA}}
+
+	require.NoError(t, g.RevokeFrom(ctx, grantee, pairs))
+	require.Len(t, revokeEvents(ctx), 1)
+
+	again := ctx.WithEventManager(sdk.NewEventManager())
+	require.NoError(t, g.RevokeFrom(again, grantee, pairs))
+	require.Empty(t, again.EventManager().Events())
+}
+
+// ---------------------------------------------------------------------------
+// RevokeAll
+// ---------------------------------------------------------------------------
+
+func TestRevokeAll(t *testing.T) {
+	g, ctx := newScoped(t)
+	grantee := sample.AccAddress()
+	// Accounts whose text is a prefix of the grantee's, or has the
+	// grantee's as a prefix, share a key prefix in bytes but not in
+	// grantee: they must be untouched.
+	shorter := grantee[:len(grantee)-1]
+	longer := grantee + "q"
+	other := sample.AccAddress()
+
+	for _, gr := range []types.Grant{
+		{Grantee: grantee, Action: "revoke", Scope: scopeB},
+		{Grantee: grantee, Action: "issue", Scope: scopeB},
+		{Grantee: grantee, Action: "issue", Scope: scopeA},
+		{Grantee: grantee, Action: "type.create"},
+		// An action the vocabulary no longer has: Set bypasses the spec as
+		// a migration would have left it.
+		{Grantee: grantee, Action: "retired.action", Scope: "gone"},
+		{Grantee: shorter, Action: "issue", Scope: scopeA},
+		{Grantee: longer, Action: "issue", Scope: scopeA},
+		{Grantee: other, Action: "revoke", Scope: scopeA},
+	} {
+		require.NoError(t, g.Set(ctx, gr.Grantee, gr.Action, gr.Scope))
+	}
+	before := exportAll(t, g, ctx)
+
+	require.NoError(t, g.RevokeAll(ctx, grantee))
+
+	var want []types.Grant
+	for _, gr := range before {
+		if gr.Grantee != grantee {
+			want = append(want, gr)
+		}
+	}
+	require.Len(t, want, 3)
+	require.Equal(t, want, exportAll(t, g, ctx))
+
+	// One event, the pairs in key order: action, then scope.
+	require.Equal(t, []revokeEvent{{
+		module:  "scopedmod",
+		grantee: grantee,
+		actions: "issue,issue,retired.action,revoke,type.create",
+		scopes:  scopeA + "," + scopeB + ",gone," + scopeB + ",",
+	}}, revokeEvents(ctx))
+}
+
+// The shorter and longer accounts are revoked on their own without touching
+// the grantee between them.
+func TestRevokeAllPrefixAccounts(t *testing.T) {
+	g, ctx := newOpen(t)
+	grantee := sample.AccAddress()
+	shorter := grantee[:len(grantee)-1]
+	longer := grantee + "q"
+	for _, a := range []string{shorter, grantee, longer} {
+		require.NoError(t, g.Set(ctx, a, "operate", ""))
+	}
+
+	require.NoError(t, g.RevokeAll(ctx, shorter))
+	require.NoError(t, g.RevokeAll(ctx, longer))
+	require.Equal(t, []types.Grant{{Grantee: grantee, Action: "operate"}}, exportAll(t, g, ctx))
+	require.Len(t, revokeEvents(ctx), 2)
+}
+
+func TestRevokeAllHoldingNothing(t *testing.T) {
+	g, ctx := newOpen(t)
+	other := sample.AccAddress()
+	require.NoError(t, g.Set(ctx, other, "operate", ""))
+
+	require.NoError(t, g.RevokeAll(ctx, sample.AccAddress()))
+	require.Empty(t, ctx.EventManager().Events())
+	require.Len(t, exportAll(t, g, ctx), 1)
+}
+
+// ---------------------------------------------------------------------------
+// Clear
+// ---------------------------------------------------------------------------
+
+func TestClear(t *testing.T) {
+	g, ctx := newScoped(t)
+	a, b := sample.AccAddress(), sample.AccAddress()
+	if a > b {
+		a, b = b, a
+	}
+	// Written out of key order, including an action the vocabulary no longer
+	// has.
+	require.NoError(t, g.Set(ctx, b, "type.create", ""))
+	require.NoError(t, g.Set(ctx, a, "revoke", scopeA))
+	require.NoError(t, g.Set(ctx, b, "issue", scopeB))
+	require.NoError(t, g.Set(ctx, a, "retired.action", ""))
+	require.NoError(t, g.Set(ctx, a, "issue", scopeA))
+
+	require.NoError(t, g.Clear(ctx))
+
+	require.Empty(t, exportAll(t, g, ctx))
+	// One event per account, in key order, each with its pairs in key order.
+	require.Equal(t, []revokeEvent{
+		{module: "scopedmod", grantee: a, actions: "issue,retired.action,revoke", scopes: scopeA + ",," + scopeA},
+		{module: "scopedmod", grantee: b, actions: "issue,type.create", scopes: scopeB + ","},
+	}, revokeEvents(ctx))
+}
+
+func TestClearEmptyStore(t *testing.T) {
+	g, ctx := newScoped(t)
+
+	require.NoError(t, g.Clear(ctx))
+	require.Empty(t, ctx.EventManager().Events())
+	require.Empty(t, exportAll(t, g, ctx))
 }
 
 // ---------------------------------------------------------------------------

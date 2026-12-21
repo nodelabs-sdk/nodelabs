@@ -380,8 +380,9 @@ check in this module — all of which look under the empty scope — would miss 
 ### Module owner
 
 The module owner is the `owner` parameter. It is the only address that can
-grant and revoke access or hand the module over. Ownership confers no other
-rights: the owner must grant itself `nodetype.create` like anyone else.
+grant and revoke access, clear every grant, or hand the module over. Ownership
+confers no other rights: the owner must grant itself `nodetype.create` like
+anyone else.
 
 The owner is empty until it is set, and while empty the module fails closed —
 every owner-gated message returns `ErrOwnerNotSet`. It is set in genesis or by
@@ -392,6 +393,41 @@ compromised key), and can be handed off directly by the current owner
 `MsgTransferOwnership` is the one message that lets a non-authority signer
 write a parameter. It reads the current parameter set back and replaces only
 `owner`, so a handoff can never reset an activation limit or a daily quota.
+
+### Removing grants
+
+Grants are removed three ways:
+
+| Message | Signer | Removes |
+|---|---|---|
+| `MsgRevokeAccess` | the owner | the listed pairs of one account, or with `all` every grant it holds |
+| `MsgClearAccess` | the owner | every grant in the module, whoever holds it |
+| `MsgRenounceAccess` | the holder | the signer's own listed pairs, or with `all` every grant it holds |
+
+A revoke or renounce lists pairs or sets `all`, never both and never neither
+(`ErrInvalidRequest`): an empty list is never read as "everything". Pairs
+here are bare actions: a scope is rejected, as in a grant. Pairs that aren't
+held are ignored, so each message can be re-sent safely. `all`
+and clear also remove grants of actions the vocabulary no longer has. A
+renounce has no field naming another account, so it can never touch anyone
+else's grants, and needs no owner: a holder whose key is compromised can give
+its actions up at once.
+
+Each removal emits a `revoke_access` event naming the account and the pairs
+actually removed; a clear emits one per account, in key order. When nothing
+was removed there is no event. The work of `all` and of a clear grows with the
+number of grants and is paid in gas by the sender.
+
+Grants stay when the owner changes; the new owner can clear them. After a
+clear nobody can send a message that needs an action until the owner grants
+again.
+
+```bash
+nodelabsd tx network renounce-access wallet.create --from admin
+nodelabsd tx network revoke-access nodelabs1admin... --all --from owner
+nodelabsd tx network clear-access --from owner
+nodelabsd tx network renounce-access --all --from admin
+```
 
 ## Messages
 

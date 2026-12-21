@@ -154,3 +154,25 @@ func TestParsedActionsSurviveValidation(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, types.ValidateRevokePairs(pairs))
 }
+
+// --all takes no pairs, and without it at least one is needed.
+func TestParseRevokeSelection(t *testing.T) {
+	pairs, err := cli.ParseRevokeSelection(nil, true)
+	require.NoError(t, err)
+	require.Empty(t, pairs)
+	require.NoError(t, types.ValidateRevokeSelection(pairs, true))
+
+	pairs, err = cli.ParseRevokeSelection([]string{"issue:a", "type.create"}, false)
+	require.NoError(t, err)
+	require.Equal(t, []types.ActionScope{{Action: "issue", Scope: "a"}, {Action: "type.create"}}, pairs)
+	require.NoError(t, types.ValidateRevokeSelection(pairs, false))
+
+	_, err = cli.ParseRevokeSelection([]string{"issue:a"}, true)
+	require.ErrorContains(t, err, "give no pairs with it")
+
+	_, err = cli.ParseRevokeSelection(nil, false)
+	require.ErrorContains(t, err, "at least one action must be specified, or --all")
+
+	_, err = cli.ParseRevokeSelection([]string{":a"}, false)
+	require.ErrorContains(t, err, "pair 0: action must be non-empty")
+}

@@ -1514,6 +1514,29 @@ revokes actions; it holds no action itself, so it must grant itself an
 action to use it. A revoked action stops working at once. The authority (governance) sets
 or clears the owner with `MsgSetOwner`.
 
+Grants are removed three ways:
+
+| Message | Signer | Removes |
+|---|---|---|
+| `MsgRevokeAccess` | the owner | the listed (action, scope) pairs of one account, or with `all` every grant it holds, in every scope (D-205) |
+| `MsgClearAccess` | the owner | every grant in the module, whoever holds it (D-206) |
+| `MsgRenounceAccess` | the holder | the signer's own listed pairs, or with `all` every grant it holds (D-207) |
+
+A revoke or renounce lists pairs or sets `all`, never both and never
+neither: an empty list is not "everything". Pairs not held are ignored, so
+each can be sent again safely. Removing all, and clearing, also remove
+grants of the network's own actions and of any action the vocabulary no
+longer has. Each removal emits a `revoke_access` event naming the account
+and the pairs actually removed, and clearing emits one for each account in
+key order; nothing removed means no event. The work of `all` and of
+clearing grows with the number of grants and is paid in gas by the sender.
+
+Grants stay when the owner changes (`MsgTransferOwnership`, `MsgSetOwner`);
+the new owner can clear them. After a clear nobody can send a message that
+needs an action until the owner grants again. Only the owner can clear:
+neither a holder of every action nor the authority can, unless the
+authority first makes itself the owner with `MsgSetOwner`.
+
 | Action | Scope | Allows |
 |---|---|---|
 | `distribution.pause` | type | `MsgPauseDistributions` |
@@ -1657,11 +1680,50 @@ nodelabsd tx distro grant-access $(nodelabsd keys show dev1 -a --keyring-backend
 ### MsgRevokeAccess
 
 Signer: the owner. Fields: `owner`, `grantee`, `actions` (pairs of `action`
-and `scope`). Pairs not held are ignored. Event: `revoke_access`.
+and `scope`), `all`. Checks: owner (`ErrUnauthorized`); canonical grantee
+(`ErrInvalidAddress`); `actions` or `all`, never both and never neither,
+and each action well formed (`ErrInvalidRequest`). Pairs are not checked
+against the vocabulary, and pairs not held are ignored. With `all`, every
+grant the grantee holds is removed, in every scope, the network's own
+actions and retired ones included (D-205). Event: `revoke_access` with the
+pairs removed, in the order named, or with `all` in key order; none when
+nothing was removed.
+
+The CLI takes `action:type` pairs, a module-wide action alone, or `--all`
+with no pairs.
 
 ```bash
 nodelabsd tx distro revoke-access $(nodelabsd keys show dev1 -a --keyring-backend test) \
   challenge.review:network trusted.operators.add --from validator $FLAGS
+nodelabsd tx distro revoke-access $(nodelabsd keys show dev1 -a --keyring-backend test) --all --from validator $FLAGS
+```
+
+### MsgClearAccess
+
+Signer: the owner. Fields: `owner`. Checks: owner (`ErrUnauthorized`; the
+authority only after making itself the owner). Removes every grant in the
+module (D-206). It is a message of its own so that it cannot be sent by
+mistake as a revoke. Until the owner grants again, nobody can send a
+message that needs an action. Event: `revoke_access` for each account, in
+key order, with its removed pairs; none on an empty store.
+
+```bash
+nodelabsd tx distro clear-access --from validator $FLAGS
+```
+
+### MsgRenounceAccess
+
+Signer: the holder. Fields: `grantee` (the signer), `actions`, `all`.
+Checks: canonical grantee (`ErrInvalidAddress`); `actions` or `all`, as for
+`MsgRevokeAccess` (`ErrInvalidRequest`). No owner is needed. Removes the
+signer's own listed pairs, ignoring pairs not held, or with `all` every
+grant it holds (D-207); no field names another account, so another's grants
+are never touched. An account holding nothing succeeds and changes nothing.
+Event: `revoke_access` as for `MsgRevokeAccess`.
+
+```bash
+nodelabsd tx distro renounce-access challenge.review:network --from dev1 $FLAGS
+nodelabsd tx distro renounce-access --all --from dev1 $FLAGS
 ```
 
 ### MsgAuthorizeVotingAgent
@@ -2293,7 +2355,7 @@ root in the same form.
 | `trusted_members_changed` | `added`, `removed` (comma-joined), `signer` (the authority or the holder of `trusted.operators.add` or `trusted.operators.remove`) | add or remove trusted members |
 | `transfer_ownership` | `module`, `owner` | `MsgSetOwner`, `MsgTransferOwnership` |
 | `grant_access` | `module`, `grantee`, `actions`, `scopes` | `MsgGrantAccess` |
-| `revoke_access` | `module`, `grantee`, `actions`, `scopes` | `MsgRevokeAccess` |
+| `revoke_access` | `module`, `grantee`, `actions`, `scopes` (the pairs removed, positionally paired; none emitted when nothing was removed) | `MsgRevokeAccess`, `MsgRenounceAccess`; `MsgClearAccess` emits one per account |
 | `voting_agent_authorized` / `voting_agent_revoked` | `operator`, `agent` | authorize / revoke |
 | `vote` | distribution, `operator`, `agent`, `root`, `previous_root`, `algorithm` (the summary's), and, only if the vote sent an implementation, `implementation_id` and `implementation_version` (`major.minor.patch`) | `MsgVote`. `previous_root` is the operator's vote in this round, or empty. |
 | `snapshot_height_mismatch` | distribution, `operator`, `agent`, `root`, `vote_snapshot_height`, `snapshot_height` | `MsgVote` with another height |
@@ -2943,16 +3005,17 @@ counters, in key order, then claim chunks.
 The module's releases are `x/distro/v0.4.3-alpha.1`,
 `x/distro/v0.4.3-alpha.2`, `x/distro/v0.4.3-alpha.3`,
 `x/distro/v0.4.3-alpha.4`, `x/distro/v0.4.3-alpha.5`,
-`x/distro/v0.4.3-alpha.6` and `x/distro/v0.4.3-alpha.7`; this code is
-released as `x/distro/v0.4.3-alpha.8`. All eight are pre-releases.
-`v0.4.3-alpha.3` and `v0.4.3-alpha.4` are the same code; `v0.4.3-alpha.4`,
-`v0.4.3-alpha.5`, `v0.4.3-alpha.6`, `v0.4.3-alpha.7` and `v0.4.3-alpha.8`
+`x/distro/v0.4.3-alpha.6`, `x/distro/v0.4.3-alpha.7` and
+`x/distro/v0.4.3-alpha.8`; this code is released as
+`x/distro/v0.4.3-alpha.9`. All nine are pre-releases. `v0.4.3-alpha.3` and
+`v0.4.3-alpha.4` are the same code; `v0.4.3-alpha.4`, `v0.4.3-alpha.5`,
+`v0.4.3-alpha.6`, `v0.4.3-alpha.7`, `v0.4.3-alpha.8` and `v0.4.3-alpha.9`
 are tagged on `main`. Its
 `ConsensusVersion` is 1 and it has no migrations. The version it reports is
 `ConsensusVersion` plus the app's offset (see
 [Consensus version offset](#consensus-version-offset)). Every Go module in
 the repository is tagged at the same version with its own prefix, such as
-`x/license/v0.4.3-alpha.8` and `feeexempt/v0.4.3-alpha.8`, and each module's
+`x/license/v0.4.3-alpha.9` and `feeexempt/v0.4.3-alpha.9`, and each module's
 `go.mod` requires the others at that version.
 
 State written by any earlier release is not readable by this code, and a

@@ -30,6 +30,8 @@ const (
 	Msg_TransferOwnership_FullMethodName        = "/network.v1.Msg/TransferOwnership"
 	Msg_GrantAccess_FullMethodName              = "/network.v1.Msg/GrantAccess"
 	Msg_RevokeAccess_FullMethodName             = "/network.v1.Msg/RevokeAccess"
+	Msg_ClearAccess_FullMethodName              = "/network.v1.Msg/ClearAccess"
+	Msg_RenounceAccess_FullMethodName           = "/network.v1.Msg/RenounceAccess"
 )
 
 // MsgClient is the client API for Msg service.
@@ -72,10 +74,20 @@ type MsgClient interface {
 	// GrantAccess merges access grants for a grantee. Signer must be the module
 	// owner. Existing grants are preserved; new actions are unioned in.
 	GrantAccess(ctx context.Context, in *MsgGrantAccess, opts ...grpc.CallOption) (*MsgGrantAccessResponse, error)
-	// RevokeAccess removes the given actions from a grantee. Actions that are
-	// not currently granted are silently ignored. Signer must be the module
-	// owner.
+	// RevokeAccess removes the given actions from a grantee, or with all every
+	// grant the grantee holds (D-205). Actions that are not currently granted
+	// are silently ignored. Signer must be the module owner.
 	RevokeAccess(ctx context.Context, in *MsgRevokeAccess, opts ...grpc.CallOption) (*MsgRevokeAccessResponse, error)
+	// ClearAccess removes every grant in the module, whoever holds it (D-206).
+	// Signer must be the owner. It is a message of its own so that it cannot
+	// be sent by mistake as a revoke. Until the owner grants again, nobody can
+	// send a protected message. Emits one revoke_access event per account.
+	ClearAccess(ctx context.Context, in *MsgClearAccess, opts ...grpc.CallOption) (*MsgClearAccessResponse, error)
+	// RenounceAccess removes the signer's own grants: the listed (action,
+	// scope) pairs, ignoring pairs not held, or with all every grant it holds
+	// (D-207). Signer is the grantee; no owner is needed. It never touches
+	// another account's grants.
+	RenounceAccess(ctx context.Context, in *MsgRenounceAccess, opts ...grpc.CallOption) (*MsgRenounceAccessResponse, error)
 }
 
 type msgClient struct {
@@ -185,6 +197,24 @@ func (c *msgClient) RevokeAccess(ctx context.Context, in *MsgRevokeAccess, opts 
 	return out, nil
 }
 
+func (c *msgClient) ClearAccess(ctx context.Context, in *MsgClearAccess, opts ...grpc.CallOption) (*MsgClearAccessResponse, error) {
+	out := new(MsgClearAccessResponse)
+	err := c.cc.Invoke(ctx, Msg_ClearAccess_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) RenounceAccess(ctx context.Context, in *MsgRenounceAccess, opts ...grpc.CallOption) (*MsgRenounceAccessResponse, error) {
+	out := new(MsgRenounceAccessResponse)
+	err := c.cc.Invoke(ctx, Msg_RenounceAccess_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MsgServer is the server API for Msg service.
 // All implementations must embed UnimplementedMsgServer
 // for forward compatibility
@@ -225,10 +255,20 @@ type MsgServer interface {
 	// GrantAccess merges access grants for a grantee. Signer must be the module
 	// owner. Existing grants are preserved; new actions are unioned in.
 	GrantAccess(context.Context, *MsgGrantAccess) (*MsgGrantAccessResponse, error)
-	// RevokeAccess removes the given actions from a grantee. Actions that are
-	// not currently granted are silently ignored. Signer must be the module
-	// owner.
+	// RevokeAccess removes the given actions from a grantee, or with all every
+	// grant the grantee holds (D-205). Actions that are not currently granted
+	// are silently ignored. Signer must be the module owner.
 	RevokeAccess(context.Context, *MsgRevokeAccess) (*MsgRevokeAccessResponse, error)
+	// ClearAccess removes every grant in the module, whoever holds it (D-206).
+	// Signer must be the owner. It is a message of its own so that it cannot
+	// be sent by mistake as a revoke. Until the owner grants again, nobody can
+	// send a protected message. Emits one revoke_access event per account.
+	ClearAccess(context.Context, *MsgClearAccess) (*MsgClearAccessResponse, error)
+	// RenounceAccess removes the signer's own grants: the listed (action,
+	// scope) pairs, ignoring pairs not held, or with all every grant it holds
+	// (D-207). Signer is the grantee; no owner is needed. It never touches
+	// another account's grants.
+	RenounceAccess(context.Context, *MsgRenounceAccess) (*MsgRenounceAccessResponse, error)
 	mustEmbedUnimplementedMsgServer()
 }
 
@@ -268,6 +308,12 @@ func (UnimplementedMsgServer) GrantAccess(context.Context, *MsgGrantAccess) (*Ms
 }
 func (UnimplementedMsgServer) RevokeAccess(context.Context, *MsgRevokeAccess) (*MsgRevokeAccessResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RevokeAccess not implemented")
+}
+func (UnimplementedMsgServer) ClearAccess(context.Context, *MsgClearAccess) (*MsgClearAccessResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClearAccess not implemented")
+}
+func (UnimplementedMsgServer) RenounceAccess(context.Context, *MsgRenounceAccess) (*MsgRenounceAccessResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RenounceAccess not implemented")
 }
 func (UnimplementedMsgServer) mustEmbedUnimplementedMsgServer() {}
 
@@ -480,6 +526,42 @@ func _Msg_RevokeAccess_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_ClearAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgClearAccess)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).ClearAccess(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_ClearAccess_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).ClearAccess(ctx, req.(*MsgClearAccess))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_RenounceAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgRenounceAccess)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).RenounceAccess(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_RenounceAccess_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).RenounceAccess(ctx, req.(*MsgRenounceAccess))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Msg_ServiceDesc is the grpc.ServiceDesc for Msg service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -530,6 +612,14 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RevokeAccess",
 			Handler:    _Msg_RevokeAccess_Handler,
+		},
+		{
+			MethodName: "ClearAccess",
+			Handler:    _Msg_ClearAccess_Handler,
+		},
+		{
+			MethodName: "RenounceAccess",
+			Handler:    _Msg_RenounceAccess_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

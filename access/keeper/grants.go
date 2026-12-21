@@ -141,20 +141,115 @@ func (g Grants) GrantTo(ctx context.Context, grantee string, entries []types.Act
 // longer recognises must stay possible, and removing a key that cannot exist
 // is a no-op either way.
 //
-// On success it emits the revoke event itself. ctx must be an SDK context.
+// It emits the revoke event itself, listing the pairs it removed in the
+// order they were named; a pair named twice is removed, and listed, once.
+// When it removed nothing it emits no event. ctx must be an SDK context.
 func (g Grants) RevokeFrom(ctx context.Context, grantee string, pairs []types.ActionScope) error {
 	if len(pairs) > types.MaxGrants {
 		return fmt.Errorf("actions length %d exceeds max %d", len(pairs), types.MaxGrants)
 	}
 
+	var removed []types.ActionScope
 	for _, p := range pairs {
-		if err := g.set.Remove(ctx, collections.Join3(grantee, p.Action, p.Scope)); err != nil {
+		key := collections.Join3(grantee, p.Action, p.Scope)
+		has, err := g.set.Has(ctx, key)
+		if err != nil {
+			return err
+		}
+		if !has {
+			continue
+		}
+		if err := g.set.Remove(ctx, key); err != nil {
+			return err
+		}
+		removed = append(removed, types.ActionScope{Action: p.Action, Scope: p.Scope})
+	}
+
+	g.emitRevoke(ctx, grantee, removed)
+	return nil
+}
+
+// RevokeAll removes every grant grantee holds, in every scope, whatever the
+// action: grants for an action the module's vocabulary no longer has go too
+// (D-205). Only grants whose grantee is exactly grantee are touched: the
+// walk is over grantee's own key prefix, which ends with the string key's
+// terminator, so an account whose text merely starts with grantee's is not
+// in it.
+//
+// The keys are collected first and deleted after the walk, never while
+// iterating. The work grows with the number of grants grantee holds and is
+// bounded by gas: every store read and delete is charged to the sender of
+// the message.
+//
+// It emits one revoke event listing the removed pairs in key order (action,
+// then scope), or none when grantee held nothing. ctx must be an SDK context.
+func (g Grants) RevokeAll(ctx context.Context, grantee string) error {
+	var keys []GrantKey
+	rng := collections.NewPrefixedTripleRange[string, string, string](grantee)
+	if err := g.set.Walk(ctx, rng, func(key GrantKey) (bool, error) {
+		keys = append(keys, key)
+		return false, nil
+	}); err != nil {
+		return err
+	}
+
+	removed := make([]types.ActionScope, 0, len(keys))
+	for _, key := range keys {
+		if err := g.set.Remove(ctx, key); err != nil {
+			return err
+		}
+		removed = append(removed, types.ActionScope{Action: key.K2(), Scope: key.K3()})
+	}
+
+	g.emitRevoke(ctx, grantee, removed)
+	return nil
+}
+
+// Clear removes every grant in the store, whoever holds it and whatever the
+// action (D-206). The keys are collected first and deleted after the walk,
+// never while iterating. The work grows with the number of grants in the
+// module and is bounded by gas: every store read and delete is charged to
+// the sender of the message.
+//
+// It emits one revoke event for each account, in key order, each listing
+// that account's removed pairs in key order; none when the store was empty.
+// ctx must be an SDK context.
+func (g Grants) Clear(ctx context.Context) error {
+	var keys []GrantKey
+	if err := g.set.Walk(ctx, nil, func(key GrantKey) (bool, error) {
+		keys = append(keys, key)
+		return false, nil
+	}); err != nil {
+		return err
+	}
+
+	for _, key := range keys {
+		if err := g.set.Remove(ctx, key); err != nil {
 			return err
 		}
 	}
 
-	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(types.RevokeEvent(g.module, grantee, pairs))
+	// The keys are in grantee order, so each account's pairs are contiguous.
+	for start := 0; start < len(keys); {
+		grantee := keys[start].K1()
+		var removed []types.ActionScope
+		end := start
+		for ; end < len(keys) && keys[end].K1() == grantee; end++ {
+			removed = append(removed, types.ActionScope{Action: keys[end].K2(), Scope: keys[end].K3()})
+		}
+		g.emitRevoke(ctx, grantee, removed)
+		start = end
+	}
 	return nil
+}
+
+// emitRevoke emits the revoke event for the pairs removed from grantee, or
+// nothing when none were.
+func (g Grants) emitRevoke(ctx context.Context, grantee string, removed []types.ActionScope) {
+	if len(removed) == 0 {
+		return
+	}
+	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(types.RevokeEvent(g.module, grantee, removed))
 }
 
 // Init imports grants during genesis, enforcing the same spec invariants the

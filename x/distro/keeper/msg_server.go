@@ -132,7 +132,9 @@ func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) 
 	return &types.MsgGrantAccessResponse{}, nil
 }
 
-// RevokeAccess removes pairs, ignoring pairs not held.
+// RevokeAccess removes pairs, ignoring pairs not held, or with all every
+// grant the grantee holds, in every scope, the network's own actions and
+// actions no longer in the vocabulary included (D-205).
 func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess) (*types.MsgRevokeAccessResponse, error) {
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
@@ -140,13 +142,57 @@ func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess
 	if err := types.ValidateAddress("grantee", msg.Grantee); err != nil {
 		return nil, err
 	}
-	if err := accesstypes.ValidateRevokePairs(msg.Actions); err != nil {
-		return nil, sdkerrors.ErrInvalidRequest.Wrap(err.Error())
-	}
-	if err := ms.k.Grants.RevokeFrom(ctx, msg.Grantee, msg.Actions); err != nil {
-		return nil, accessError(err)
+	if err := ms.removeGrants(ctx, msg.Grantee, msg.Actions, msg.All); err != nil {
+		return nil, err
 	}
 	return &types.MsgRevokeAccessResponse{}, nil
+}
+
+// ClearAccess removes every grant in the module (D-206). Only the owner may
+// send it, as only the owner may revoke: the module authority has no route
+// to it but setting itself as owner first. Until the owner grants again,
+// nobody can send a protected message.
+func (ms msgServer) ClearAccess(ctx context.Context, msg *types.MsgClearAccess) (*types.MsgClearAccessResponse, error) {
+	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
+		return nil, err
+	}
+	if err := ms.k.Grants.Clear(ctx); err != nil {
+		return nil, accessError(err)
+	}
+	return &types.MsgClearAccessResponse{}, nil
+}
+
+// RenounceAccess removes the signer's own grants: the listed pairs, or with
+// all every grant it holds (D-207). No owner is needed, and nothing but the
+// signer's own grants can be named. The grantee must be canonical: an alias
+// would authenticate as the account but match none of its grants, and a
+// miss is reported as success.
+func (ms msgServer) RenounceAccess(ctx context.Context, msg *types.MsgRenounceAccess) (*types.MsgRenounceAccessResponse, error) {
+	if err := types.ValidateAddress("grantee", msg.Grantee); err != nil {
+		return nil, err
+	}
+	if err := ms.removeGrants(ctx, msg.Grantee, msg.Actions, msg.All); err != nil {
+		return nil, err
+	}
+	return &types.MsgRenounceAccessResponse{}, nil
+}
+
+// removeGrants makes the selection check again, whatever ValidateBasic did,
+// and removes the pairs named, or with all every grant, from grantee.
+func (ms msgServer) removeGrants(ctx context.Context, grantee string, pairs []accesstypes.ActionScope, all bool) error {
+	if err := accesstypes.ValidateRevokeSelection(pairs, all); err != nil {
+		return sdkerrors.ErrInvalidRequest.Wrap(err.Error())
+	}
+	var err error
+	if all {
+		err = ms.k.Grants.RevokeAll(ctx, grantee)
+	} else {
+		err = ms.k.Grants.RevokeFrom(ctx, grantee, pairs)
+	}
+	if err != nil {
+		return accessError(err)
+	}
+	return nil
 }
 
 // accessError restores the registered error behind a failure from the access

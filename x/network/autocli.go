@@ -211,6 +211,18 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					RpcMethod: "RevokeAccess",
 					Skip:      true,
 				},
+				{
+					// Handled by the custom CmdClearAccess command, kept
+					// beside the other access commands.
+					RpcMethod: "ClearAccess",
+					Skip:      true,
+				},
+				{
+					// Handled by the custom CmdRenounceAccess command; the
+					// repeated actions field doesn't map to positional args.
+					RpcMethod: "RenounceAccess",
+					Skip:      true,
+				},
 			},
 		},
 	}

@@ -32,7 +32,9 @@
           "Msg_UpdateParams": "License_Msg_UpdateParams",
           "Msg_TransferOwnership": "License_Msg_TransferOwnership",
           "Msg_GrantAccess": "License_Msg_GrantAccess",
-          "Msg_RevokeAccess": "License_Msg_RevokeAccess"
+          "Msg_RevokeAccess": "License_Msg_RevokeAccess",
+          "Msg_ClearAccess": "License_Msg_ClearAccess",
+          "Msg_RenounceAccess": "License_Msg_RenounceAccess"
         }
       }
     },
@@ -55,7 +57,9 @@
           "Msg_UpdateParams": "Network_Msg_UpdateParams",
           "Msg_TransferOwnership": "Network_Msg_TransferOwnership",
           "Msg_GrantAccess": "Network_Msg_GrantAccess",
-          "Msg_RevokeAccess": "Network_Msg_RevokeAccess"
+          "Msg_RevokeAccess": "Network_Msg_RevokeAccess",
+          "Msg_ClearAccess": "Network_Msg_ClearAccess",
+          "Msg_RenounceAccess": "Network_Msg_RenounceAccess"
         }
       }
     },
@@ -79,7 +83,9 @@
           "Msg_UpdateParams": "Distro_Msg_UpdateParams",
           "Msg_TransferOwnership": "Distro_Msg_TransferOwnership",
           "Msg_GrantAccess": "Distro_Msg_GrantAccess",
-          "Msg_RevokeAccess": "Distro_Msg_RevokeAccess"
+          "Msg_RevokeAccess": "Distro_Msg_RevokeAccess",
+          "Msg_ClearAccess": "Distro_Msg_ClearAccess",
+          "Msg_RenounceAccess": "Distro_Msg_RenounceAccess"
         }
       }
     }

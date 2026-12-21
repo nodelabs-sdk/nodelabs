@@ -115,3 +115,41 @@ func TestValidateRevokePairs(t *testing.T) {
 		})
 	}
 }
+
+// A revoke or renounce lists pairs or sets all, never both and never
+// neither; a list is held to ValidateRevokePairs.
+func TestValidateRevokeSelection(t *testing.T) {
+	tooMany := make([]types.ActionScope, types.MaxGrants+1)
+	for i := range tooMany {
+		tooMany[i] = types.ActionScope{Action: "a" + strconv.Itoa(i)}
+	}
+	one := []types.ActionScope{{Action: "issue", Scope: "a"}}
+
+	tests := []struct {
+		name    string
+		pairs   []types.ActionScope
+		all     bool
+		wantErr string
+	}{
+		{name: "list only", pairs: one},
+		{name: "all only", all: true},
+		{name: "both", pairs: one, all: true, wantErr: "actions must be empty when all is set"},
+		{name: "neither", wantErr: "actions must not be empty unless all is set"},
+		{name: "empty non-nil list without all", pairs: []types.ActionScope{}, wantErr: "must not be empty"},
+		{name: "too many", pairs: tooMany, wantErr: "exceeds max"},
+		{name: "bad action name", pairs: []types.ActionScope{{Action: "Issue"}}, wantErr: "pair 0: invalid action"},
+		// all is not limited by MaxGrants: it names nothing.
+		{name: "too many with all", pairs: tooMany, all: true, wantErr: "actions must be empty when all is set"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := types.ValidateRevokeSelection(tc.pairs, tc.all)
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tc.wantErr)
+		})
+	}
+}

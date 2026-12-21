@@ -29,6 +29,8 @@ func GetTxCmd() *cobra.Command {
 	cmd.AddCommand(CmdRevokeLicenses())
 	cmd.AddCommand(CmdGrantAccess())
 	cmd.AddCommand(CmdRevokeAccess())
+	cmd.AddCommand(CmdClearAccess())
+	cmd.AddCommand(CmdRenounceAccess())
 
 	return cmd
 }
@@ -236,11 +238,12 @@ Example:
 }
 
 // CmdRevokeAccess returns a command to remove specific (action, scope) pairs
-// from a grantee.
+// from a grantee, or with --all every grant the grantee holds.
 //
 // Usage:
 //
 //	revoke-access [grantee] [pair1] [pair2] ...
+//	revoke-access [grantee] --all
 //
 // Each pair is colon-delimited: action:scope. A trailing colon (or a bare
 // action with no colon) targets the module-wide grant. Pairs that aren't
@@ -249,22 +252,25 @@ Example:
 func CmdRevokeAccess() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "revoke-access [grantee] [action:scope ...]",
-		Short: "Revoke specific (action, scope) pairs from a grantee",
-		Long: `Revoke specific (action, scope) pairs from an address. The module owner
-(--from) must sign.
+		Short: "Revoke specific (action, scope) pairs, or with --all every grant, from a grantee",
+		Long: `Revoke specific (action, scope) pairs from an address, or with --all every
+grant the address holds, in every scope. The module owner (--from) must sign.
 
 Each pair after the grantee is colon-delimited:
   action:scope
 
 A bare action with no colon targets the module-wide (empty scope) grant.
 
-Pairs that aren't currently granted are silently ignored.
+Pairs that aren't currently granted are silently ignored. With --all, give no
+pairs.
 
 Example:
   nodelabsd tx license revoke-access nodelabs1abc... \
     issue:node.license revoke:validator.license \
+    --from owner --gas auto --fees 100000aatom -y
+  nodelabsd tx license revoke-access nodelabs1abc... --all \
     --from owner --gas auto --fees 100000aatom -y`,
-		Args: cobra.MinimumNArgs(2),
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
 			if err != nil {
@@ -276,7 +282,11 @@ Example:
 				return fmt.Errorf("invalid grantee address %q: %w", grantee, err)
 			}
 
-			pairs, err := accesscli.ParseRevokePairs(args[1:])
+			all, err := cmd.Flags().GetBool(accesscli.FlagAll)
+			if err != nil {
+				return err
+			}
+			pairs, err := accesscli.ParseRevokeSelection(args[1:], all)
 			if err != nil {
 				return err
 			}
@@ -285,12 +295,107 @@ Example:
 				Owner:   clientCtx.GetFromAddress().String(),
 				Grantee: grantee,
 				Actions: pairs,
+				All:     all,
 			}
 
 			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
 		},
 	}
 
+	cmd.Flags().Bool(accesscli.FlagAll, false, accesscli.FlagAllUsage)
+	flags.AddTxFlagsToCmd(cmd)
+	return cmd
+}
+
+// CmdClearAccess returns a command to remove every grant in the module.
+//
+// Usage:
+//
+//	clear-access
+//
+// The module owner is taken from --from.
+func CmdClearAccess() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "clear-access",
+		Short: "Remove every grant in the module, whoever holds it",
+		Long: `Remove every grant in the module, whoever holds it. The module owner (--from)
+must sign. Until the owner grants again, nobody can send a message that needs
+an action.
+
+Example:
+  nodelabsd tx license clear-access --from owner --gas auto --fees 100000aatom -y`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			clientCtx, err := client.GetClientTxContext(cmd)
+			if err != nil {
+				return err
+			}
+
+			msg := &types.MsgClearAccess{Owner: clientCtx.GetFromAddress().String()}
+
+			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
+		},
+	}
+
+	flags.AddTxFlagsToCmd(cmd)
+	return cmd
+}
+
+// CmdRenounceAccess returns a command to give up the signer's own (action,
+// scope) pairs, or with --all every grant it holds.
+//
+// Usage:
+//
+//	renounce-access [pair1] [pair2] ...
+//	renounce-access --all
+//
+// Pairs are written as for revoke-access. The holder is taken from --from.
+func CmdRenounceAccess() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "renounce-access [action:scope ...]",
+		Short: "Give up your own (action, scope) pairs, or with --all every grant you hold",
+		Long: `Give up actions the signer (--from) holds, without the module owner. Only the
+signer's own grants can be removed.
+
+Each pair is colon-delimited:
+  action:scope
+
+A bare action with no colon targets the module-wide (empty scope) grant.
+
+Pairs that aren't currently granted are silently ignored. With --all, give no
+pairs: every grant the signer holds is removed, in every scope.
+
+Example:
+  nodelabsd tx license renounce-access issue:node.license \
+    --from issuer --gas auto --fees 100000aatom -y
+  nodelabsd tx license renounce-access --all \
+    --from issuer --gas auto --fees 100000aatom -y`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			clientCtx, err := client.GetClientTxContext(cmd)
+			if err != nil {
+				return err
+			}
+
+			all, err := cmd.Flags().GetBool(accesscli.FlagAll)
+			if err != nil {
+				return err
+			}
+			pairs, err := accesscli.ParseRevokeSelection(args, all)
+			if err != nil {
+				return err
+			}
+
+			msg := &types.MsgRenounceAccess{
+				Grantee: clientCtx.GetFromAddress().String(),
+				Actions: pairs,
+				All:     all,
+			}
+
+			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
+		},
+	}
+
+	cmd.Flags().Bool(accesscli.FlagAll, false, accesscli.FlagAllUsage)
 	flags.AddTxFlagsToCmd(cmd)
 	return cmd
 }

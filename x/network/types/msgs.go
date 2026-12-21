@@ -2,6 +2,7 @@ package types
 
 import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/feeexempt"
@@ -19,6 +20,8 @@ var (
 	_ sdk.Msg = &MsgTransferOwnership{}
 	_ sdk.Msg = &MsgGrantAccess{}
 	_ sdk.Msg = &MsgRevokeAccess{}
+	_ sdk.Msg = &MsgClearAccess{}
+	_ sdk.Msg = &MsgRenounceAccess{}
 )
 
 // Measured costs behind this module's fee-exempt allowances, recorded by
@@ -235,5 +238,28 @@ func (msg *MsgRevokeAccess) ValidateBasic() error {
 	if err := ValidateCanonicalAddress("grantee", msg.Grantee); err != nil {
 		return err
 	}
-	return accesstypes.ValidateRevokePairs(msg.Actions)
+	return ValidateRevokeSelection(msg.Actions, msg.All)
+}
+
+func (msg *MsgClearAccess) ValidateBasic() error {
+	return ValidateCanonicalAddress("owner", msg.Owner)
+}
+
+func (msg *MsgRenounceAccess) ValidateBasic() error {
+	// The grantee is the signer, and a state key: an alias would
+	// authenticate as the account but match none of its grants.
+	if err := ValidateCanonicalAddress("grantee", msg.Grantee); err != nil {
+		return err
+	}
+	return ValidateRevokeSelection(msg.Actions, msg.All)
+}
+
+// ValidateRevokeSelection is accesstypes.ValidateRevokeSelection with its
+// failure as ErrInvalidRequest: a revoke or renounce lists pairs or sets
+// all, never both and never neither (D-205, D-207).
+func ValidateRevokeSelection(pairs []accesstypes.ActionScope, all bool) error {
+	if err := accesstypes.ValidateRevokeSelection(pairs, all); err != nil {
+		return sdkerrors.ErrInvalidRequest.Wrap(err.Error())
+	}
+	return nil
 }
