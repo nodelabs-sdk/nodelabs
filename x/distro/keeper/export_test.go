@@ -68,3 +68,6 @@ func FreeClaimRewardForTest(ctx context.Context, k Keeper, typ string, day uint3
 func ChallengeWindowEndForTest(p types.Params, day uint32, now time.Time) time.Time {
 	return challengeWindowEnd(p, day, now)
 }
+
+// MetricsOnForTest is metricsOn: whether the module records metrics in ctx.
+func MetricsOnForTest(ctx context.Context) bool { return metricsOn(ctx) }

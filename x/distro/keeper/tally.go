@@ -453,6 +453,9 @@ type tallyResult struct {
 	limitRoot  []byte
 	allocation sdkmath.Int
 	limitFault *types.LimitError
+	// summaryReasons are the reasons the network's summary check gave when
+	// limitCheck is summary_check, kept for the module's metrics only.
+	summaryReasons []string
 }
 
 // computeTally counts a distribution's current-round votes. It reads nothing
@@ -644,7 +647,7 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 			return tallyResult{}, err
 		}
 		if len(reasons) > 0 {
-			res.limitCheck = types.LimitCheckSummaryCheck
+			res.limitCheck, res.summaryReasons = types.LimitCheckSummaryCheck, reasons
 			break
 		}
 		res.limitCheck = types.LimitCheckWithin
@@ -690,6 +693,7 @@ func emitRecordMismatch(ctx sdk.Context, d types.Distribution, record, key, fiel
 		sdk.NewAttribute(types.AttributeKeyRecord, record),
 		sdk.NewAttribute(types.AttributeKeyKey, key),
 		sdk.NewAttribute(types.AttributeKeyFields, fields))...))
+	recordRecordMismatch(ctx, d.DistributionType, record)
 }
 
 // tallyDistribution tallies a due VOTING date and records the result:
@@ -763,6 +767,7 @@ func (k Keeper) tallyDistribution(ctx context.Context, p types.Params, b *blockW
 			sdk.NewAttribute(types.AttributeKeyReason, res.limitFault.Reason),
 			sdk.NewAttribute(types.AttributeKeyDetail, res.limitFault.Detail))...))
 	}
+	recordTally(ctx, d.DistributionType, res)
 	if !res.record.Approved {
 		return false, nil
 	}

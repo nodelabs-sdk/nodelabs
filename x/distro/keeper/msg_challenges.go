@@ -35,7 +35,8 @@ import (
 // challenger able to pay it (ErrInsufficientBond). There is no limit on
 // challenges per date or per account, and none on filing again (D-144,
 // Q-50).
-func (ms msgServer) FileChallenge(ctx context.Context, msg *types.MsgFileChallenge) (*types.MsgFileChallengeResponse, error) {
+func (ms msgServer) FileChallenge(ctx context.Context, msg *types.MsgFileChallenge) (resp *types.MsgFileChallengeResponse, rerr error) {
+	defer trackMsg(ctx, "FileChallenge", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
@@ -97,6 +98,7 @@ func (ms msgServer) FileChallenge(ctx context.Context, msg *types.MsgFileChallen
 		sdk.NewAttribute(types.AttributeKeySummary, msg.Summary),
 		sdk.NewAttribute(types.AttributeKeyEvidenceURI, msg.EvidenceUri),
 		sdk.NewAttribute(types.AttributeKeyBond, bond.String()))...))
+	countType(ctx, MetricChallengeFiled, c.DistributionType, 1)
 	return &types.MsgFileChallengeResponse{ChallengeId: c.ChallengeId}, nil
 }
 
@@ -115,7 +117,8 @@ func (k Keeper) checkEvidence(summary, uri string, registered *errorsmod.Error) 
 
 // AddChallengeEvidence adds an evidence entry to an OPEN challenge: only its
 // challenger, and at most limits.max_evidence_additions times.
-func (ms msgServer) AddChallengeEvidence(ctx context.Context, msg *types.MsgAddChallengeEvidence) (*types.MsgAddChallengeEvidenceResponse, error) {
+func (ms msgServer) AddChallengeEvidence(ctx context.Context, msg *types.MsgAddChallengeEvidence) (resp *types.MsgAddChallengeEvidenceResponse, rerr error) {
+	defer trackMsg(ctx, "AddChallengeEvidence", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
@@ -185,7 +188,8 @@ func requireUnderReview(c types.Challenge) error {
 // block (supporterWeights). An account with no weight in any enabled group
 // fails with ErrNoVotingWeight. Support is a signal for reviewers: it
 // changes no status and no time.
-func (ms msgServer) SupportChallenge(ctx context.Context, msg *types.MsgSupportChallenge) (*types.MsgSupportChallengeResponse, error) {
+func (ms msgServer) SupportChallenge(ctx context.Context, msg *types.MsgSupportChallenge) (resp *types.MsgSupportChallengeResponse, rerr error) {
+	defer trackMsg(ctx, "SupportChallenge", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
@@ -227,7 +231,8 @@ func (ms msgServer) SupportChallenge(ctx context.Context, msg *types.MsgSupportC
 // ReviewChallenge moves an OPEN challenge to UNDER_REVIEW. Signer must hold
 // challenge.review for the date's distribution type. The reason is
 // optional. Evidence and support close with the review.
-func (ms msgServer) ReviewChallenge(ctx context.Context, msg *types.MsgReviewChallenge) (*types.MsgReviewChallengeResponse, error) {
+func (ms msgServer) ReviewChallenge(ctx context.Context, msg *types.MsgReviewChallenge) (resp *types.MsgReviewChallengeResponse, rerr error) {
+	defer trackMsg(ctx, "ReviewChallenge", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
@@ -262,7 +267,8 @@ func (ms msgServer) ReviewChallenge(ctx context.Context, msg *types.MsgReviewCha
 // open count, and makes the date, if VOTING or APPROVED, and every later
 // VOTING or APPROVED date of its type STALE (markStale; D-32, D-116).
 // Signer must hold challenge.uphold for the date's type.
-func (ms msgServer) UpholdChallenge(ctx context.Context, msg *types.MsgUpholdChallenge) (*types.MsgUpholdChallengeResponse, error) {
+func (ms msgServer) UpholdChallenge(ctx context.Context, msg *types.MsgUpholdChallenge) (resp *types.MsgUpholdChallengeResponse, rerr error) {
+	defer trackMsg(ctx, "UpholdChallenge", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
@@ -282,7 +288,8 @@ func (ms msgServer) UpholdChallenge(ctx context.Context, msg *types.MsgUpholdCha
 // min_remaining of the date's challenge period (D-52), by default
 // extensions.challenge.min. Signer must hold challenge.reject for the
 // date's type.
-func (ms msgServer) RejectChallenge(ctx context.Context, msg *types.MsgRejectChallenge) (*types.MsgRejectChallengeResponse, error) {
+func (ms msgServer) RejectChallenge(ctx context.Context, msg *types.MsgRejectChallenge) (resp *types.MsgRejectChallengeResponse, rerr error) {
+	defer trackMsg(ctx, "RejectChallenge", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
@@ -300,7 +307,8 @@ func (ms msgServer) RejectChallenge(ctx context.Context, msg *types.MsgRejectCha
 // CloseChallenge closes a challenge under review without a finding (D-145),
 // as RejectChallenge does: slash, return, least time left. Signer must hold
 // challenge.close for the date's type.
-func (ms msgServer) CloseChallenge(ctx context.Context, msg *types.MsgCloseChallenge) (*types.MsgCloseChallengeResponse, error) {
+func (ms msgServer) CloseChallenge(ctx context.Context, msg *types.MsgCloseChallenge) (resp *types.MsgCloseChallengeResponse, rerr error) {
+	defer trackMsg(ctx, "CloseChallenge", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
@@ -437,6 +445,7 @@ func (k Keeper) rule(ctx context.Context, r ruling) error {
 		sdk.NewAttribute(types.AttributeKeyAmountReturned, returned.String()),
 		sdk.NewAttribute(types.AttributeKeyMinRemaining, minAttr),
 		sdk.NewAttribute(types.AttributeKeyStaleDistributions, strings.Join(stale, ",")))...))
+	recordRuling(ctx, c.DistributionType, r.outcome, slashed, len(stale))
 	return nil
 }
 
@@ -448,7 +457,8 @@ func (k Keeper) rule(ctx context.Context, r ruling) error {
 // extension, so it is extended once voting reopens (D-50, reworded). A
 // time left already at least min_remaining changes nothing and emits
 // nothing.
-func (ms msgServer) ExtendChallengePeriod(ctx context.Context, msg *types.MsgExtendChallengePeriod) (*types.MsgExtendChallengePeriodResponse, error) {
+func (ms msgServer) ExtendChallengePeriod(ctx context.Context, msg *types.MsgExtendChallengePeriod) (resp *types.MsgExtendChallengePeriodResponse, rerr error) {
+	defer trackMsg(ctx, "ExtendChallengePeriod", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}

@@ -10,6 +10,7 @@ import (
 	"cosmossdk.io/math"
 
 	"github.com/cosmos/cosmos-sdk/crypto/keys/ed25519"
+	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	govv1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
 	minttypes "github.com/cosmos/cosmos-sdk/x/mint/types"
@@ -75,7 +76,7 @@ func (f *appFixture) makeValidator(t *testing.T, operator sdk.AccAddress, power 
 	require.NoError(t, err)
 	valoper, err := f.app.StakingKeeper.ValidatorAddressCodec().BytesToString(operator)
 	require.NoError(t, err)
-	msg, err := stakingtypes.NewMsgCreateValidator(valoper, ed25519.GenPrivKey().PubKey(), sdk.NewCoin(denom, tokens),
+	msg, err := stakingtypes.NewMsgCreateValidator(valoper, testValidatorConsKey(), sdk.NewCoin(denom, tokens),
 		stakingtypes.NewDescription("v", "", "", "", ""),
 		stakingtypes.NewCommissionRates(math.LegacyZeroDec(), math.LegacyZeroDec(), math.LegacyZeroDec()), math.OneInt())
 	require.NoError(t, err)
@@ -85,6 +86,15 @@ func (f *appFixture) makeValidator(t *testing.T, operator sdk.AccAddress, power 
 	v, err := f.app.StakingKeeper.GetValidator(f.queryCtx(), sdk.ValAddress(operator))
 	require.NoError(t, err)
 	require.True(t, v.IsBonded())
+}
+
+// testValidatorConsKey is a new consensus key for a validator a test
+// creates, from testKeys when they are set.
+func testValidatorConsKey() cryptotypes.PubKey {
+	if seed := nextTestKeySeed(); seed != nil {
+		return ed25519.GenPrivKeyFromSecret(seed).PubKey()
+	}
+	return ed25519.GenPrivKey().PubKey()
 }
 
 // delegate delegates power units of tokens from delegator to operator's

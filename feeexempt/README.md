@@ -415,6 +415,67 @@ declared 700,000 (the ceiling), used 654,193. Ten activations naming
 32-byte addresses use 779,097 to 798,127 gas, over the 700,000 ceiling: they
 fit in two transactions, not one.
 
+## Metrics
+
+The gate records Prometheus metrics through the Cosmos SDK's telemetry
+package: the fee-exempt messages it admitted and the zero-fee transactions it
+refused, and why.
+
+### Turning metrics on
+
+Metrics are off unless the node's `app.toml` turns them on. Set, for
+example:
+
+```toml
+[telemetry]
+enabled = true
+prometheus-retention-time = 600   # seconds; any value above 0 turns on the Prometheus output
+
+[api]
+enable = true                      # the metrics are served by the API server
+```
+
+and restart the node. Prometheus then scrapes
+`http://<node>:1317/metrics?format=prometheus` (the API server's address,
+`[api] address` in `app.toml`). CometBFT's own metrics are separate: they
+are turned on in `config.toml` (`[instrumentation] prometheus = true`) and
+served on their own port.
+
+Some settings in `[telemetry]` change what Prometheus shows. `service-name`,
+when set, is put in front of every name (`<service-name>_<module>_...`).
+`global-labels` adds labels to every counter and gauge, but not to the
+`_msg_duration` timings, which are recorded directly through go-metrics.
+`enable-hostname-label` adds a `host` label.
+
+A counter or timing that is not updated for longer than
+`prometheus-retention-time` is dropped from the output, and starts again from
+zero when it is next updated. Pick a retention time well above the scrape
+interval. Every count also starts from zero when the node restarts. Use
+Prometheus functions that handle resets, such as `rate` and `increase`.
+
+### What the metrics are, and are not
+
+A metric never changes what the chain does. It is recorded after the result
+is known, from values the code already holds; it never reads or writes a
+store, uses gas, returns an error or panics, so a node with metrics on
+computes the same blocks as one with them off. Unlike the modules' metrics, the gate also counts at mempool admission (`CheckTx` and `ReCheckTx`), not only in block execution, because most refusals happen at `CheckTx` and never reach a block. It never counts gas simulation, nor the ante runs of `PrepareProposal` and `ProcessProposal`. So one transaction can be counted at `check`, again at `recheck` after each block it waits through, and at `finalize`; use the `mode` label to tell them apart. Labels only take
+values from fixed sets defined in code (message names, results, error
+codespaces and codes, type IDs, statuses, reasons); never an address, a date,
+a height, a root, an ID, an amount or free text. Amounts are approximate:
+they are base units held as 32-bit floats, good for trends and alerts; use
+the chain's queries for exact figures.
+
+### The metrics
+
+| Name | Type | Labels | Meaning |
+|---|---|---|---|
+| `feeexempt_admitted` | counter | `mode`, `msg_type` | One per message of a zero-fee transaction every one of whose messages passed its admission check. `mode` is `check`, `recheck` or `finalize`; `msg_type` is the message's type URL, always one of the listed fee-exempt types. |
+| `feeexempt_refused` | counter | `mode`, `reason`, `msg_type`, `codespace`, `code` | One per zero-fee transaction the gate refused. `reason` is `tx_decode` (its messages could not be read as sent), `too_many_msgs`, `msg_too_large`, `gas_limit`, `tx_too_large`, `admission` (a module's admission check refused a message) or `no_route` (never expected). `msg_type` is the type URL of the message that caused it, or `""` for a refusal of the whole transaction (`tx_decode`, `gas_limit`, `tx_too_large`) and for `no_route`. `codespace` and `code` are the error's. |
+
+An admitted transaction can still fail later in the ante chain (its
+signature, for example) or in its messages; `feeexempt_admitted` counts what
+the gate let through, not what the block kept.
+
 ## Values
 
 | | `MaxGas` | `MaxBytes` | `MaxPerTx` | From |

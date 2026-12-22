@@ -19,6 +19,7 @@ Its state version is 1. The releases `v0.4.3-alpha.1` to
 - [Messages](#messages)
 - [Queries](#queries)
 - [Events](#events)
+- [Metrics](#metrics)
 - [Errors](#errors)
 - [Genesis](#genesis)
 - [State storage](#state-storage)
@@ -2413,6 +2414,125 @@ is `SLASH_DESTINATION_RECIPIENT:<address>`. On an `APPROVED` date
 
 Counters (the allowance, daily changes) and pruning emit no event, except
 `claim_chunks_kept`.
+
+## Metrics
+
+The module records Prometheus metrics through the Cosmos SDK's telemetry
+package. They show the block step's progress per distribution type, every
+message's result, and the failures the module logs or reports and carries on
+from, so an operator can alert on them. The events and queries stay the exact
+record.
+
+### Turning metrics on
+
+Metrics are off unless the node's `app.toml` turns them on. Set, for
+example:
+
+```toml
+[telemetry]
+enabled = true
+prometheus-retention-time = 600   # seconds; any value above 0 turns on the Prometheus output
+
+[api]
+enable = true                      # the metrics are served by the API server
+```
+
+and restart the node. Prometheus then scrapes
+`http://<node>:1317/metrics?format=prometheus` (the API server's address,
+`[api] address` in `app.toml`). CometBFT's own metrics are separate: they
+are turned on in `config.toml` (`[instrumentation] prometheus = true`) and
+served on their own port.
+
+Some settings in `[telemetry]` change what Prometheus shows. `service-name`,
+when set, is put in front of every name (`<service-name>_<module>_...`).
+`global-labels` adds labels to every counter and gauge, but not to the
+`_msg_duration` timings, which are recorded directly through go-metrics.
+`enable-hostname-label` adds a `host` label.
+
+A counter or timing that is not updated for longer than
+`prometheus-retention-time` is dropped from the output, and starts again from
+zero when it is next updated. Pick a retention time well above the scrape
+interval. Every count also starts from zero when the node restarts. Use
+Prometheus functions that handle resets, such as `rate` and `increase`.
+
+### What the metrics are, and are not
+
+A metric never changes what the chain does. It is recorded after the result
+is known, from values the code already holds; it never reads or writes a
+store, uses gas, returns an error or panics, so a node with metrics on
+computes the same blocks as one with them off. Everything is recorded only in a block's execution (`FinalizeBlock`), never in `CheckTx`, gas simulation or a query, so a transaction is counted once. The block step's metrics follow the same rule. With optimistic execution on, a block that is executed and then thrown away can be counted as well. Labels only take
+values from fixed sets defined in code (message names, results, error
+codespaces and codes, type IDs, statuses, reasons); never an address, a date,
+a height, a root, an ID, an amount or free text. Amounts are approximate:
+they are base units held as 32-bit floats, good for trends and alerts; use
+the module's queries for exact figures.
+
+A message counted `ok` can still be undone: when a later message in the same
+transaction fails, the whole transaction is reverted, but the count stays.
+Compare with the transaction's result when that matters.
+
+### The metrics
+
+Names are as Prometheus shows them. `distribution_type` is a type ID from the
+network's code.
+
+**Messages**
+
+| Name | Type | Labels | Meaning |
+|---|---|---|---|
+| `distro_msg` | counter | `msg`, `result`, `codespace`, `code` | One per message the module handled. `msg` is the handler's name (`AddChallengeEvidence`, `AddTrustedMembers`, `AuthorizeVotingAgent`, `Claim`, `ClearAccess`, `CloseChallenge`, `ExtendChallengePeriod`, `FileChallenge`, `GrantAccess`, `PauseDistributions`, `RejectChallenge`, `RemoveTrustedMembers`, `RenounceAccess`, `ResetDistribution`, `ResumeDistributions`, `ReviewChallenge`, `RevokeAccess`, `RevokeVotingAgent`, `SetOwner`, `SupportChallenge`, `TransferOwnership`, `UpdateParams`, `UpholdChallenge`, `Vote`). `result` is `ok`, `error` or `panic` (the handler panicked, usually out of gas). `codespace` and `code` are the error's (`""` and `0` when `ok`; an error the SDK does not know is codespace `undefined`, code `1`). |
+| `distro_msg_duration` | summary | `msg` | How long each handler took, in milliseconds. |
+| `distro_vote_accepted` | counter | `distribution_type` | Votes accepted. |
+| `distro_vote_snapshot_mismatch` | counter | `distribution_type` | Votes accepted whose snapshot height is not the date's (the `snapshot_height_mismatch` event). |
+| `distro_claim_rewards_paid` | counter | `distribution_type` | Rewards paid by claims. |
+| `distro_claim_amount_paid` | counter | `distribution_type` | Amount paid by claims, in base units of the reward denom (approximate). |
+| `distro_claim_rewards_skipped` | counter | `distribution_type`, `reason` | Rewards a successful claim did not pay, by reason (`claim.already_paid` or a reason the network's claim check lists). A reward skipped for two reasons counts under each. |
+| `distro_challenge_filed` | counter | `distribution_type` | Challenges filed. |
+| `distro_challenge_resolved` | counter | `distribution_type`, `outcome` | Rulings: `outcome` is `upheld`, `rejected` or `closed`. |
+| `distro_challenge_bond_slashed` | counter | `distribution_type` | Bond amount slashed by rulings, in base units (approximate). |
+| `distro_distribution_reset` | counter | `distribution_type` | Dates reset by `MsgResetDistribution`. |
+
+**The block step: gauges, set for every distribution type in every block**
+
+| Name | Type | Labels | Meaning |
+|---|---|---|---|
+| `begin_blocker` | summary | `module` (`distro`) | How long the module's block step took, in milliseconds, as the SDK's own modules report theirs. |
+| `distro_last_finalized_day` | gauge | `distribution_type` | The type's last finalized day, as days since 1970-01-01 (0 before the first). |
+| `distro_days_behind` | gauge | `distribution_type` | Days from the type's last finalized day to the last day that has ended (yesterday, or the type's end day), 0 when none. It rises by one a day while dates wait out voting and the challenge period; a steady rise beyond that means finalization has stalled. |
+| `distro_type_paused` | gauge | `distribution_type` | 1 while the type has a pause, else 0. |
+| `distro_first_open_status` | gauge | `distribution_type`, `status` | The status of the type's first date after its last finalized one: 1 for that status and 0 for the others. `status` is `WAITING`, `VOTING`, `APPROVED`, `STALE` or `NONE` (no such date read in this block). |
+| `distro_first_open_round` | gauge | `distribution_type` | That date's round (0 for none). |
+| `distro_first_open_finalization_blocked` | gauge | `distribution_type` | 1 when that date is blocked at finalization, else 0. |
+
+**The block step: counters**
+
+| Name | Type | Labels | Meaning |
+|---|---|---|---|
+| `distro_snapshot_recorded` | counter | none | Snapshots recorded (one per day). |
+| `distro_distribution_created` | counter | `distribution_type` | Dates created. |
+| `distro_distribution_opened` | counter | `distribution_type` | Dates opened for voting in a new round. |
+| `distro_tally_run` | counter | `distribution_type`, `result` | Tallies. `result` is `approved`, `no_root` (no root met every group), `groups_invalid`, `over_allocation`, `summary_check` (the network's summary check gave a reason) or `limit_unavailable` (the limit rules or the summary check failed). |
+| `distro_distribution_finalized` | counter | `distribution_type` | Dates finalized. |
+| `distro_distribution_closed` | counter | `distribution_type` | Dates closed: at finalization with no leaves, or by the claim that pays the last leaf. |
+| `distro_distribution_stale` | counter | `distribution_type` | Dates made `STALE` by an upheld challenge. |
+| `distro_finalization_blocked` | counter | `distribution_type`, `reason` | A due date failing its checks at finalization, once per date as the `finalization_blocked` event, and once per reason (`round_record`, `approved_root_mismatch`, `algorithm_mismatch`, `allocation_exceeded`, `summary_check`, `limit_unavailable`, `scheduled_emission_exceeded`, `schedule_unavailable`, `finalized_total_overflow`). |
+| `distro_summary_check_refused` | counter | `distribution_type`, `stage`, `reason` | A reason the network's summary check gave, by `stage`: `vote` (the vote was refused), `tally` or `finalization`. |
+| `distro_limit_unavailable` | counter | `distribution_type`, `stage`, `source`, `reason` | The network's limit rules or summary check failed: `stage` is `tally` or `finalization`, `source` `limit_rules` or `summary_check`, `reason` `error` or `panic`. |
+| `distro_record_mismatch` | counter | `distribution_type`, `record` | A record not matching its key (`vote`, `voted_root`, `round`, `distribution`). Never expected: alert on any. |
+| `distro_pruned` | counter | `distribution_type`, `record` | Records pruned: `vote`, `vote_counter` or `claim_chunk`. |
+| `distro_startup_limit_rules_failed` | counter | `distribution_type`, `reason` | The start-up check of a type's limit rules failed (`error` or `panic`). |
+| `distro_startup_license_type_missing` | counter | `license_type`, `reason` | The start-up check found a license type of the voter groups `missing` or could not read it (`read_failed`). |
+
+The start-up checks run in the first block after the node starts. Those run
+by `InitChain` at genesis are not counted. A date blocked at finalization is
+counted once, when it is first blocked, as its event is emitted once; the
+`distro_first_open_finalization_blocked` gauge shows it while it stays
+blocked.
+
+Useful alerts: `distro_days_behind` above its usual level, any increase of
+`distro_record_mismatch`, `distro_finalization_blocked`,
+`distro_limit_unavailable` or `distro_startup_*`, and
+`distro_msg{result="panic"}`.
 
 ## Errors
 

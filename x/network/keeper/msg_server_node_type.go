@@ -29,7 +29,8 @@ import (
 // node type records are never removed — activation resolves a node's type
 // through this registry, so a type that vanished or re-pointed would strand
 // every node already carrying it.
-func (ms msgServer) CreateNodeType(ctx context.Context, msg *types.MsgCreateNodeType) (*types.MsgCreateNodeTypeResponse, error) {
+func (ms msgServer) CreateNodeType(ctx context.Context, msg *types.MsgCreateNodeType) (resp *types.MsgCreateNodeTypeResponse, rerr error) {
+	defer trackMsg(ctx, "CreateNodeType", &resp, &rerr)()
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 
 	allowed, err := ms.k.can(ctx, msg.Creator, types.ActionNodeTypeCreate)

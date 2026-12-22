@@ -203,7 +203,8 @@ func (k Keeper) useVoteAllowance(ctx context.Context, msg *types.MsgVote, t vote
 // the vote sent it, is stored by the first vote for it in the round. A vote
 // that sent no implementation is stored with an empty one. No weight is read and no
 // tally changes (D-6, D-15).
-func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVoteResponse, error) {
+func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (resp *types.MsgVoteResponse, rerr error) {
+	defer trackMsg(ctx, "Vote", &resp, &rerr)()
 	if err := msg.Validate(); err != nil {
 		return nil, err
 	}
@@ -267,6 +268,7 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 		return nil, err
 	}
 	if len(reasons) > 0 {
+		recordSummaryRefused(ctx, msg.DistributionType, StageVote, reasons)
 		return nil, types.ErrSummaryCheckFailed.Wrapf("the network's summary check gives %s %s: %s",
 			msg.DistributionType, msg.Day, strings.Join(reasons, ", "))
 	}
@@ -327,6 +329,7 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (*types.MsgVot
 			sdk.NewAttribute(types.AttributeKeyVoteSnapshotHeight, strconv.FormatInt(msg.Summary.SnapshotHeight, 10)),
 			sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(snapshot.Height, 10)))...))
 	}
+	recordVote(ctx, msg.DistributionType, msg.Summary.SnapshotHeight != snapshot.Height)
 	return &types.MsgVoteResponse{}, nil
 }
 
