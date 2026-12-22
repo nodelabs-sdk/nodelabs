@@ -149,6 +149,10 @@ func (AppModuleBasic) RegisterInterfaces(r codectypes.InterfaceRegistry) { types
 // take a decimal.
 func (AppModuleBasic) GetTxCmd() *cobra.Command { return cli.GetTxCmd() }
 
+// GetQueryCmd returns the hand-written query command, claimed-rewards
+// (cli.GetQueryCmd); autocli adds the other query commands to it.
+func (AppModuleBasic) GetQueryCmd() *cobra.Command { return cli.GetQueryCmd() }
+
 // InitGenesis imports genesis.
 func (am AppModule) InitGenesis(ctx sdk.Context, cdc codec.JSONCodec, bz json.RawMessage) []abci.ValidatorUpdate {
 	var gs types.GenesisState

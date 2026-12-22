@@ -1,8 +1,9 @@
 // Package cli holds the distro commands autocli cannot express: the access
 // commands, whose repeated grant entries do not map to positional args, and
 // the vote and the claim, whose summary, items and proofs are read from a
-// JSON file, and the reject and close rulings, whose slash fraction is a
-// decimal.
+// JSON file, the reject and close rulings, whose slash fraction is a
+// decimal, and the claimed-rewards query, which lists the claimed indexes
+// its answer's bits hold.
 package cli
 
 import (

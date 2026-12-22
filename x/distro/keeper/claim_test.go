@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"math/bits"
 	"testing"
 	"time"
 
@@ -74,16 +75,43 @@ func chunkOf(t testing.TB, lc *liveChain, typ, date string, chunk uint64) (types
 	return c, true
 }
 
-func claimStatus(t testing.TB, lc *liveChain, date string, idx ...uint64) []bool {
+// claimedAt answers, for each index, whether it is claimed, read from
+// ClaimedRewards' bits. Every answer is checked against the query's rules:
+// ceil(R / 8) bytes, no bit set at or past R, and leaves_claimed 1 bits. An
+// index at or past R reads unclaimed, and is accepted only on a date not
+// yet finalized (where every reward is unclaimed).
+func claimedAt(t testing.TB, lc *liveChain, date string, idx ...uint64) []bool {
 	t.Helper()
-	res, err := queryServer(lc.Fixture).ClaimStatus(lc.Ctx, &types.QueryClaimStatusRequest{DistributionType: "network", Day: date, Indexes: idx})
-	require.NoError(t, err)
-	out := make([]bool, len(res.Claims))
-	for i, c := range res.Claims {
-		require.Equal(t, idx[i], c.Index)
-		out[i] = c.Claimed
+	res := claimedRewards(t, lc.Fixture, "network", date)
+	out := make([]bool, len(idx))
+	for i, x := range idx {
+		if x >= res.RewardCount {
+			require.NotContains(t, []types.DistributionStatus{types.StatusFinalized, types.StatusClosed}, res.Status,
+				"index %d of a finalized date with %d rewards", x, res.RewardCount)
+			continue
+		}
+		out[i] = res.Bits[x/8]>>(x%8)&1 == 1
 	}
 	return out
+}
+
+// claimedRewards queries ClaimedRewards and checks the rules every answer
+// keeps: bits is ceil(R / 8) bytes, nothing is set at or past R, and
+// leaves_claimed is the number of 1 bits.
+func claimedRewards(t testing.TB, f *keepertest.Fixture, typ, date string) *types.QueryClaimedRewardsResponse {
+	t.Helper()
+	res, err := queryServer(f).ClaimedRewards(f.Ctx, &types.QueryClaimedRewardsRequest{DistributionType: typ, Day: date})
+	require.NoError(t, err)
+	require.Len(t, res.Bits, int((res.RewardCount+7)/8), "ceil(R / 8) bytes")
+	if r := res.RewardCount % 8; r != 0 {
+		require.Zero(t, res.Bits[len(res.Bits)-1]>>r, "no bit set past R")
+	}
+	var ones uint64
+	for _, b := range res.Bits {
+		ones += uint64(bits.OnesCount8(b))
+	}
+	require.Equal(t, res.LeavesClaimed, ones, "leaves_claimed is the number of 1 bits")
+	return res
 }
 
 // "A normal day, end to end", through claims and closing. Network Nov 14
@@ -119,7 +147,7 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	ctx := lc.blockAtString(t, "2026-11-21T00:00:04Z")
 	require.Len(t, eventsOf(ctx, types.EventTypeDistributionFinalized), 1)
 	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
-	require.Equal(t, []bool{false, false, false, false, false}, claimStatus(t, lc, "2026-11-14", 0, 1, 2, 3, 4))
+	require.Equal(t, []bool{false, false, false, false, false}, claimedAt(t, lc, "2026-11-14", 0, 1, 2, 3, 4))
 
 	// Alice claims her first leaf.
 	res, err := lc.claim(t, "2026-11-21T10:00:00Z", tr.claim(alice, 0))
@@ -149,7 +177,7 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	require.Equal(t, specs[1].amount.Add(specs[3].amount), balance(lc.Fixture, bob))
 	require.Equal(t, specs[2].amount, balance(lc.Fixture, carol))
 	require.Len(t, eventsOf(lc.Ctx, types.EventTypeRewardClaimed), 3)
-	require.Equal(t, []bool{true, true, true, true, false}, claimStatus(t, lc, "2026-11-14", 0, 1, 2, 3, 4))
+	require.Equal(t, []bool{true, true, true, true, false}, claimedAt(t, lc, "2026-11-14", 0, 1, 2, 3, 4))
 	d = lc.dist(t, "2026-11-14")
 	require.Equal(t, uint64(4), d.LeavesClaimed)
 	require.Equal(t, types.StatusFinalized, d.Status)
@@ -191,7 +219,7 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	has, err := lc.Keeper.ClosedDaysToPrune.Has(lc.Ctx, collections.Join("network", day(t, "2026-11-14")))
 	require.NoError(t, err)
 	require.False(t, has)
-	require.Equal(t, []bool{true, true, true, true, true}, claimStatus(t, lc, "2026-11-14", 0, 1, 2, 3, 4))
+	require.Equal(t, []bool{true, true, true, true, true}, claimedAt(t, lc, "2026-11-14", 0, 1, 2, 3, 4))
 	_, err = lc.claim(t, "2026-11-22T10:01:00Z", tr.claim(bob, 4))
 	require.ErrorIs(t, err, types.ErrClaimAlreadyPaid)
 	// With claim.already_paid in skip it succeeds, reading no chunk: they are pruned.

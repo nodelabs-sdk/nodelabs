@@ -273,8 +273,8 @@ func TestClaimMixedBatchExact(t *testing.T) {
 	require.Len(t, eventsOf(ctx, types.EventTypeRewardClaimed), 5)
 
 	require.Equal(t, []bool{true, true, false, true, false, false, false, false, false, false, false, true},
-		claimStatus(t, rc.liveChain, "2026-11-15", 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11))
-	require.Equal(t, []bool{true, false, true}, claimStatus(t, rc.liveChain, "2026-11-16", 0, 1, 2))
+		claimedAt(t, rc.liveChain, "2026-11-15", 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11))
+	require.Equal(t, []bool{true, false, true}, claimedAt(t, rc.liveChain, "2026-11-16", 0, 1, 2))
 	a15, a16 := rc.dist(t, "2026-11-15"), rc.dist(t, "2026-11-16")
 	require.Equal(t, d15.LeavesClaimed+3, a15.LeavesClaimed)
 	require.Equal(t, d15.AmountClaimed.Add(paid15), a15.AmountClaimed)

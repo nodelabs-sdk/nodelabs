@@ -177,7 +177,7 @@ func TestScenarioDoubleClaim(t *testing.T) {
 	want := make([]byte, 32)
 	want[2] = 1 << 5 // bit 21: byte 2, bit 5
 	require.Equal(t, want, chunk.Bits)
-	require.Equal(t, []bool{false, true, false}, claimStatus(t, lc, "2026-11-14", 4116, 4117, 4118))
+	require.Equal(t, []bool{false, true, false}, claimedAt(t, lc, "2026-11-14", 4116, 4117, 4118))
 
 	// A resend fails with ErrClaimAlreadyPaid; with claim.already_paid in skip it
 	// succeeds, pays nothing, mints nothing (D-162, D-180).
@@ -203,7 +203,7 @@ func TestScenarioDoubleClaim(t *testing.T) {
 
 	_, err = lc.claim(t, "2026-11-22T10:11:00Z", tr.claim(c, 9000, 9001, 9000))
 	require.ErrorIs(t, err, types.ErrDuplicateClaim)
-	require.Equal(t, []bool{false, false}, claimStatus(t, lc, "2026-11-14", 9000, 9001))
+	require.Equal(t, []bool{false, false}, claimedAt(t, lc, "2026-11-14", 9000, 9001))
 
 	// Every other leaf, 500 a message.
 	lc.setConfig(func(c *types.Config) { c.Limits.MaxClaimsPerMsg = 500 })
@@ -323,7 +323,7 @@ func TestScenarioForgedProof(t *testing.T) {
 	}
 	require.True(t, balance(lc.Fixture, r).IsZero(), "nothing minted")
 	require.True(t, mintedTotal(t, lc.Fixture).IsZero())
-	require.Equal(t, []bool{false, false, false, false, false}, claimStatus(t, lc, "2026-11-14", 0, 1, 2, 3, 4), "no bit set")
+	require.Equal(t, []bool{false, false, false, false, false}, claimedAt(t, lc, "2026-11-14", 0, 1, 2, 3, 4), "no bit set")
 	// The honest claims all pass.
 	_, err = lc.claim(t, "2026-11-22T11:00:00Z", tr.claim(r, 0, 1, 2, 3, 4))
 	require.NoError(t, err)
@@ -467,7 +467,7 @@ func TestScenarioHeldReward(t *testing.T) {
 
 	_, err = lc.claim(t, "2026-12-03T14:06:00Z", tr.claim(b, 4119))
 	require.ErrorIs(t, err, types.ErrClaimIneligible, "hold still in force")
-	require.Equal(t, []bool{true, true, false}, claimStatus(t, lc, "2026-11-14", 4117, 4118, 4119))
+	require.Equal(t, []bool{true, true, false}, claimedAt(t, lc, "2026-11-14", 4117, 4118, 4119))
 	lc.roundTrip(t)
 
 	h.Released[b+"/2026-10-31"] = true

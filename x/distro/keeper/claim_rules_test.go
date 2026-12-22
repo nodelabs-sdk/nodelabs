@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"cosmossdk.io/collections"
 	"cosmossdk.io/log"
@@ -652,27 +654,27 @@ func TestNewKeeperNeedsMinter(t *testing.T) {
 		keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, types.OneTreeFormat(1))
 }
 
-// ClaimStatus: 1 to 100 indexes, each below R once the date is finalized;
-// a date not finalized has nothing claimed.
-func TestClaimStatusQuery(t *testing.T) {
+// ClaimedRewards gives the whole date's bits: on the finalized Nov 15, of
+// 12 rewards, only reward 11 is claimed (bit 3 of byte 1); a date not
+// finalized has nothing claimed. A nil request is InvalidArgument, a date
+// with no distribution ErrDistributionNotFound. (ClaimStatus refused more
+// than 100 indexes and an index at or past R; ClaimedRewards takes no
+// indexes, so neither rule has a counterpart.)
+func TestClaimedRewardsQuery(t *testing.T) {
 	rc := newRulesChain(t)
 	q := queryServer(rc.Fixture)
-	_, err := q.ClaimStatus(rc.Ctx, nil)
-	require.Error(t, err)
-	_, err = q.ClaimStatus(rc.Ctx, &types.QueryClaimStatusRequest{DistributionType: "network", Day: "2026-11-15"})
-	require.ErrorContains(t, err, "1 to 100")
-	_, err = q.ClaimStatus(rc.Ctx, &types.QueryClaimStatusRequest{DistributionType: "network", Day: "2026-11-15", Indexes: make([]uint64, 101)})
-	require.ErrorContains(t, err, "1 to 100")
-	_, err = q.ClaimStatus(rc.Ctx, &types.QueryClaimStatusRequest{DistributionType: "network", Day: "2026-11-15", Indexes: []uint64{12}})
-	require.ErrorContains(t, err, "12 reward leaves")
-	res, err := q.ClaimStatus(rc.Ctx, &types.QueryClaimStatusRequest{DistributionType: "network", Day: "2026-11-15", Indexes: []uint64{11, 0, 11}})
-	require.NoError(t, err)
-	require.Equal(t, []types.LeafClaimStatus{{Index: 11, Claimed: true}, {Index: 0}, {Index: 11, Claimed: true}}, res.Claims)
+	_, err := q.ClaimedRewards(rc.Ctx, nil)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	res := claimedRewards(t, rc.Fixture, "network", "2026-11-15")
+	require.Equal(t, types.StatusFinalized, res.Status)
 	require.Equal(t, uint64(12), res.RewardCount)
 	require.Equal(t, uint64(1), res.LeavesClaimed)
-	res, err = q.ClaimStatus(rc.Ctx, &types.QueryClaimStatusRequest{DistributionType: "network", Day: "2026-11-17", Indexes: []uint64{0, 99}})
-	require.NoError(t, err)
-	require.Equal(t, []types.LeafClaimStatus{{Index: 0}, {Index: 99}}, res.Claims)
-	_, err = q.ClaimStatus(rc.Ctx, &types.QueryClaimStatusRequest{DistributionType: "network", Day: "2027-01-01", Indexes: []uint64{0}})
+	require.Equal(t, []byte{0x00, 0x08}, res.Bits)
+	require.Equal(t, []uint64{11}, types.ClaimedIndexes(res.Bits, res.RewardCount))
+	res = claimedRewards(t, rc.Fixture, "network", "2026-11-17")
+	require.NotEqual(t, types.StatusFinalized, res.Status)
+	require.Zero(t, res.LeavesClaimed)
+	require.Equal(t, make([]byte, len(res.Bits)), res.Bits, "nothing claimed before finalization")
+	_, err = q.ClaimedRewards(rc.Ctx, &types.QueryClaimedRewardsRequest{DistributionType: "network", Day: "2027-01-01"})
 	require.ErrorIs(t, err, types.ErrDistributionNotFound)
 }

@@ -2,63 +2,89 @@ package keeper
 
 import (
 	"context"
-	"errors"
 
 	"cosmossdk.io/collections"
-
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// ClaimStatus returns whether each of 1 to MaxClaimStatusIndexes leaves of
-// a distribution is claimed (Technical reference 9). A date not finalized
-// has no leaf claimed. On a FINALIZED or CLOSED date each index must be
-// below R (InvalidArgument). Every leaf of a CLOSED date is claimed, so its
-// chunks, which the block step prunes while performance.prune_claim_chunks
-// is on, are not read. Each chunk named is
-// read once.
-func (q Querier) ClaimStatus(ctx context.Context, req *types.QueryClaimStatusRequest) (*types.QueryClaimStatusResponse, error) {
+// ClaimedRewards returns which of a distribution's rewards are claimed, one
+// bit per reward for the whole date (Technical reference 9), with its
+// status, reward count and leaves claimed. bits has ceil(R / 8) bytes, R
+// being the reward count of its approved summary: reward i is bit i % 8,
+// counting from the lowest, of byte i / 8.
+//
+//   - Before approval, and after a reset, R is 0 and bits is empty.
+//   - APPROVED, and STALE after approval, keep their summary: R bits, all 0.
+//     Nothing is claimed before a date is finalized, so no chunk is read.
+//   - FINALIZED: the date's claim chunks joined in chunk order, 32 zero bytes
+//     for a chunk that is not stored. A chunk's bits use the same positions
+//     (leaf i is bit i % 256 % 8 of byte i % 256 / 8 of chunk i / 256), so
+//     joining them needs no re-packing. The chunks are read with one range
+//     over the date's chunk keys, below chunk ceil(R / 256).
+//   - CLOSED: every bit 1, whether or not its chunks were pruned, which are
+//     not read.
+//
+// The bits past R in the last byte are 0: the claim path sets only bits
+// below R, and genesis refuses a chunk with one at or past R, but they are
+// cleared here all the same.
+//
+// It is not paginated: the answer is ceil(R / 8) bytes, and a FINALIZED
+// date's read is at most ceil(R / 256) chunks of 32 bytes. R is bounded only
+// by the approved summary: a vote's reward_count is at most
+// 2^limits.max_proof_depth (default 32, at most 64) and at most 2^63 - 1,
+// the largest tree whose proofs are checked. At the default depth that is
+// up to 512 MiB in one answer.
+//
+// An unknown type, or a date with no distribution, is
+// ErrDistributionNotFound.
+func (q Querier) ClaimedRewards(ctx context.Context, req *types.QueryClaimedRewardsRequest) (*types.QueryClaimedRewardsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
-	}
-	if len(req.Indexes) == 0 || len(req.Indexes) > types.MaxClaimStatusIndexes {
-		return nil, status.Errorf(codes.InvalidArgument, "ask about 1 to %d indexes, got %d", types.MaxClaimStatusIndexes, len(req.Indexes))
 	}
 	d, day, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
 	if err != nil {
 		return nil, err
 	}
-	resp := &types.QueryClaimStatusResponse{
-		Status: d.Status, RewardCount: d.Summary.RewardCount, LeavesClaimed: d.LeavesClaimed,
-		Claims: make([]types.LeafClaimStatus, len(req.Indexes)),
+	r := d.Summary.RewardCount
+	n := r / 8
+	if r%8 != 0 {
+		n++
 	}
-	finalized := d.Status == types.StatusFinalized || d.Status == types.StatusClosed
-	chunks := map[uint64][]byte{}
-	for i, idx := range req.Indexes {
-		resp.Claims[i].Index = idx
-		if !finalized {
-			continue
+	bits := make([]byte, n)
+	switch d.Status {
+	case types.StatusClosed:
+		for i := range bits {
+			bits[i] = 0xff
 		}
-		if idx >= d.Summary.RewardCount {
-			return nil, status.Errorf(codes.InvalidArgument, "index %d: the distribution has %d reward leaves", idx, d.Summary.RewardCount)
+	case types.StatusFinalized:
+		chunks := n / types.ChunkBytes
+		if n%types.ChunkBytes != 0 {
+			chunks++
 		}
-		if d.Status == types.StatusClosed {
-			resp.Claims[i].Claimed = true
-			continue
-		}
-		chunk, _, _ := types.ChunkOf(idx)
-		bits, ok := chunks[chunk]
-		if !ok {
-			c, err := q.Keeper.ClaimChunks.Get(ctx, collections.Join3(d.DistributionType, day, chunk))
-			if err != nil && !errors.Is(err, collections.ErrNotFound) {
-				return nil, err
+		rng := new(collections.Range[collections.Triple[string, uint32, uint64]]).
+			StartInclusive(collections.Join3(d.DistributionType, day, uint64(0))).
+			EndExclusive(collections.Join3(d.DistributionType, day, chunks))
+		err := q.Keeper.ClaimChunks.Walk(ctx, rng, func(k collections.Triple[string, uint32, uint64], c types.ClaimChunk) (bool, error) {
+			// A chunk whose bits are not 32 bytes reads as all 0, as
+			// types.ChunkBitSet reads it; genesis refuses one and a claim
+			// on it fails with ErrRecordMismatch.
+			if len(c.Bits) == types.ChunkBytes {
+				copy(bits[k.K3()*types.ChunkBytes:], c.Bits)
 			}
-			bits = c.Bits
-			chunks[chunk] = bits
+			return false, nil
+		})
+		if err != nil {
+			return nil, err
 		}
-		resp.Claims[i].Claimed = types.ChunkBitSet(bits, idx)
 	}
-	return resp, nil
+	if rem := r % 8; rem != 0 {
+		bits[n-1] &= byte(1)<<rem - 1
+	}
+	return &types.QueryClaimedRewardsResponse{
+		Status:        d.Status,
+		RewardCount:   r,
+		LeavesClaimed: d.LeavesClaimed,
+		Bits:          bits,
+	}, nil
 }

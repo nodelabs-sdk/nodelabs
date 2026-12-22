@@ -1439,8 +1439,8 @@ The block step deletes:
   key order (date, round, agent);
 - the claim chunks of closed dates, with what is left of the budget, only
   when `performance.prune_claim_chunks` is on (D-188). It is off by default:
-  claim chunks are then kept for good, and which leaves were paid stays
-  readable with `ClaimStatus`.
+  claim chunks are then kept for good. Which rewards were paid stays
+  readable with `ClaimedRewards` either way: a closed date's are all paid.
 
 All share `performance.max_prune_per_block` (default 500), votes first. A
 type's state records how far its votes and counters are pruned
@@ -2182,7 +2182,7 @@ base64 or a file.
 | `Totals` | `totals` | `/nodelabs/distro/totals` |
 | `Config` | `config` | `/nodelabs/distro/config` |
 | `TrustedMembers` | `trusted-members` | `/nodelabs/distro/trusted_members` |
-| `DistributionType` (with its state) | `distribution-type [id]` | `/nodelabs/distro/distribution_types/{id}` |
+| `DistributionType` (id, last finalized date, pause) | `distribution-type [id]` | `/nodelabs/distro/distribution_types/{id}` |
 | `DistributionTypes` | `distribution-types` | `/nodelabs/distro/distribution_types` |
 | `RewardType` | `reward-type [algorithm] [id]` | `/nodelabs/distro/reward_types/{algorithm}/{id}` |
 | `RewardTypes` | `reward-types [algorithm] --distribution-type` | `/nodelabs/distro/reward_types/{algorithm}` |
@@ -2196,7 +2196,7 @@ base64 or a file.
 | `Snapshot` | `snapshot [day]` | `/nodelabs/distro/snapshots/{day}` |
 | `Snapshots` | `snapshots --from-day --to-day` | `/nodelabs/distro/snapshots` |
 | `Distribution` (with `paused` and the current round record) | `distribution [distribution-type] [day]` | `/nodelabs/distro/distributions/{distribution_type}/{day}` |
-| `Distributions` | `distributions --distribution-type --status --from-day --to-day` | `/nodelabs/distro/distributions` |
+| `Distributions` (each with `paused`) | `distributions --distribution-type --status --from-day --to-day` | `/nodelabs/distro/distributions` |
 | `UnfinalizedDistributions` | `unfinalized-distributions --distribution-type` | `/nodelabs/distro/unfinalized_distributions` |
 | `VotingAgent` | `voting-agent [agent]` | `/nodelabs/distro/voting_agents/{agent}` |
 | `VotingAgents` | `voting-agents [operator]` | `/nodelabs/distro/operators/{operator}/voting_agents` |
@@ -2210,13 +2210,39 @@ base64 or a file.
 | `Challenge` (with support totals) | `challenge [challenge-id]` | `/nodelabs/distro/challenges/{challenge_id}` |
 | `Challenges` | `challenges [distribution-type] [day] --status` | `/nodelabs/distro/distribution_challenges/{distribution_type}/{day}` |
 | `ChallengeSupports` | `challenge-supports [challenge-id]` | `/nodelabs/distro/challenges/{challenge_id}/supports` |
-| `ClaimStatus` | `claim-status [distribution-type] [day] [indexes]` | `/nodelabs/distro/claim_status/{distribution_type}/{day}` |
+| `ClaimedRewards` | `claimed-rewards [distribution-type] [day]` | `/nodelabs/distro/claimed_rewards/{distribution_type}/{day}` |
 
 `--status` takes `waiting`, `voting`, `approved`, `stale`, `finalized`,
 `closed` for distributions, and `open`, `under-review`, `upheld`, `rejected`,
 `closed` for challenges. `vote`, `voted-roots` and `root-tallies` answer for
 the current round unless `--round` is given; `votes` lists every round's
 votes, in (round, operator) order, unless `--round` is given.
+
+`distribution-type` and `distribution-types` give each type as `id`,
+`last_finalized_day` (a Unix day number) and `pause` (`null` when the type
+is not paused: its `from_day`, `updated_height`, `updated_time`,
+`updated_by` and `reason`). The list is `distribution_types`, in id order.
+A type the module has not started yet has the day before its first date.
+The dates a type covers come from the algorithms that list it
+(`algorithms`), not from these queries.
+
+`distributions` gives each distribution flat: every field of its record, as
+`distribution` gives the record, and `paused`, worked out from its type's
+pause as `distribution` does. It reads from `--from-day` and stops after
+`--to-day`, for one type or for each type in id order, so dates outside the
+range are not read; the answer is in (type, day) order. `--status` is
+checked on the dates in the range. It pages over the distributions it
+selects: `--page-key` is the store key of the first one to return, as
+`next_key` gives it (a key from one type continues into the next);
+`--page-limit` defaults to 100, and with no limit the total is counted;
+`--page-count-total` counts every distribution selected, with no key;
+`--page-offset` skips that many selected ones, and not with a key;
+`--page-reverse` walks in descending (type, day) order.
+
+`claimed-rewards` prints the date's `status`, `reward_count`,
+`leaves_claimed` and `claimed_indexes`, every claimed reward's index,
+ascending, worked out from the query's `bits`: see
+[ClaimedRewards](#claimedrewards).
 
 `unfinalized-distributions` lists each type, in id order, with its
 `last_finalized_day`, its pause, and every distribution after
@@ -2301,7 +2327,9 @@ root's distribution summary, in the `VotedRoots` record.
 nodelabsd query distro distributions --distribution-type network --status voting
 nodelabsd query distro distribution network $DAY
 nodelabsd query distro root-tallies network $DAY
-nodelabsd query distro claim-status network $DAY 0,1,2
+nodelabsd query distro distributions --from-day $DAY --page-limit 500
+nodelabsd query distro claimed-rewards network $DAY
+curl -s http://localhost:1317/nodelabs/distro/claimed_rewards/network/$DAY
 nodelabsd query distro can $(nodelabsd keys show validator -a --keyring-backend test) challenge.review --scope network
 curl -s http://localhost:1317/nodelabs/distro/distributions/network/$DAY
 ```
@@ -2749,8 +2777,8 @@ optional field with no value, each other value in one canonical form only:
    attributes and aunts. The chain stores only roots.
 3. **Check them before sending.** Rebuild the leaf and verify the proof
    against the date's `rewards_root` (from the `distribution` query) with the
-   stored `summary.reward_count`. Ask `claim-status` which leaves are paid,
-   up to 100 indexes per query.
+   stored `summary.reward_count`. Ask `claimed-rewards` which rewards are
+   paid: one answer for the whole date.
 4. **Batch.** Put up to `limits.max_claims_per_msg` (50) items in one
    `MsgClaim`. They may span dates, types and recipients. Grouping items of
    the same date makes each item cheaper.
@@ -2786,13 +2814,34 @@ those of the algorithm the distribution's summary names (`algorithm` in
 `nodelabsd query distro distribution`). Find them with `nodelabsd query
 distro reward-type <algorithm> <id>`.
 
-### ClaimStatus
+### ClaimedRewards
 
-`claim-status [distribution-type] [day] [indexes]` returns the date's
-`status`, `reward_count`, `leaves_claimed` and, for each index, `claimed`. A
-date not finalized answers every index unclaimed. Every index of a `CLOSED`
-date is claimed. On a finalized or closed date, an index at or above the
-reward count is `InvalidArgument`.
+`ClaimedRewards` (type, date; `GET
+/nodelabs/distro/claimed_rewards/{distribution_type}/{day}`) returns the
+date's `status`, `reward_count` (R), `leaves_claimed` and `bits`: one bit per
+reward for the whole date, `ceil(R / 8)` bytes, base64 over REST. Reward
+*i* is bit *i* mod 8, counting from the lowest, of byte *i* ÷ 8, and 1 means
+paid; the bits past R in the last byte are 0. `leaves_claimed` is the number
+of 1 bits. It is not paginated.
+
+| Status | `reward_count` | `bits` |
+|---|---|---|
+| `WAITING`, `VOTING`, or `STALE` before approval | 0 | empty |
+| `APPROVED`, or `STALE` after approval | R | all 0 |
+| `FINALIZED` | R | the date's claim chunks joined in order, 0 for a chunk not stored |
+| `CLOSED` | R | all 1, whether or not its chunks were pruned |
+
+A reset clears the summary, so a reset date answers 0 and no bits until it
+is approved again. A date with 10 rewards, of which 0, 1, 3 and 9 are paid,
+gives `bits` `0B 02`, `CwI=` in base64. Read from the left, the same bits
+would give rewards 4, 6, 7 and 14, also four, so test against the example.
+An unknown type or a date with no distribution is `ErrDistributionNotFound`
+(`NotFound`).
+
+The answer grows with R: 1 KB for 8,192 rewards, about 6 KB for 50,000. R is
+bounded only by the approved summary: at most 2^`limits.max_proof_depth`
+(default 32). `claimed-rewards [distribution-type] [day]` prints the same
+fields with the bits decoded into `claimed_indexes`.
 
 ### When a claim fails
 
@@ -2865,8 +2914,8 @@ for any round with `--round`; `vote` says whether a round is `stale` or
   it is finalized" for any date at or before its type's last finalized date,
   even while some of its votes are left; `vote` gives the same answer once
   the operator's vote is gone. Keep vote history from the `vote` events.
-- **Claim chunks of closed dates.** `claim-status` still answers every leaf
-  of a closed date as claimed.
+- **Claim chunks of closed dates.** `claimed-rewards` still answers every
+  reward of a closed date as claimed.
 
 Nothing is pruned when a date goes stale, is reset or reopens. Voted roots,
 root tallies, tally records and round records are never pruned. Pruning
@@ -3005,17 +3054,17 @@ counters, in key order, then claim chunks.
 The module's releases are `x/distro/v0.4.3-alpha.1`,
 `x/distro/v0.4.3-alpha.2`, `x/distro/v0.4.3-alpha.3`,
 `x/distro/v0.4.3-alpha.4`, `x/distro/v0.4.3-alpha.5`,
-`x/distro/v0.4.3-alpha.6`, `x/distro/v0.4.3-alpha.7` and
-`x/distro/v0.4.3-alpha.8`; this code is released as
-`x/distro/v0.4.3-alpha.9`. All nine are pre-releases. `v0.4.3-alpha.3` and
-`v0.4.3-alpha.4` are the same code; `v0.4.3-alpha.4`, `v0.4.3-alpha.5`,
-`v0.4.3-alpha.6`, `v0.4.3-alpha.7`, `v0.4.3-alpha.8` and `v0.4.3-alpha.9`
-are tagged on `main`. Its
+`x/distro/v0.4.3-alpha.6`, `x/distro/v0.4.3-alpha.7`,
+`x/distro/v0.4.3-alpha.8` and `x/distro/v0.4.3-alpha.9`; this code is
+released as `x/distro/v0.4.3-alpha.10`. All ten are pre-releases.
+`v0.4.3-alpha.3` and `v0.4.3-alpha.4` are the same code; `v0.4.3-alpha.4`,
+`v0.4.3-alpha.5`, `v0.4.3-alpha.6`, `v0.4.3-alpha.7`, `v0.4.3-alpha.8`,
+`v0.4.3-alpha.9` and `v0.4.3-alpha.10` are tagged on `main`. Its
 `ConsensusVersion` is 1 and it has no migrations. The version it reports is
 `ConsensusVersion` plus the app's offset (see
 [Consensus version offset](#consensus-version-offset)). Every Go module in
 the repository is tagged at the same version with its own prefix, such as
-`x/license/v0.4.3-alpha.9` and `feeexempt/v0.4.3-alpha.9`, and each module's
+`x/license/v0.4.3-alpha.10` and `feeexempt/v0.4.3-alpha.10`, and each module's
 `go.mod` requires the others at that version.
 
 State written by any earlier release is not readable by this code, and a
@@ -3051,6 +3100,12 @@ config gains `fee_exemptions` (field 8), the parameters gain
 `finalization.min_challenge_window` (field 3), error 1176 is back for
 zero-fee claims, `NewKeeper` takes a transient store service, and a
 network's prefixes start at 100. Leaf bytes did not change.
+After `v0.4.3-alpha.8` a revoke takes `all`, and `MsgClearAccess` and
+`MsgRenounceAccess` are new. After `v0.4.3-alpha.9` the `DistributionType`
+and `DistributionTypes` answers are flat (response field 2; field 1 is
+reserved), a `Distributions` entry carries `paused` (field 19), and
+`ClaimedRewards` replaces `ClaimStatus`. Stored state and leaf bytes did
+not change in either.
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the algorithms, the limit rules, the fee-exempt figures, the tree format

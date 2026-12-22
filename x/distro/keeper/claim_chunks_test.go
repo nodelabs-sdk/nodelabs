@@ -85,7 +85,7 @@ func TestClaimChunksKeptWithPruningOff(t *testing.T) {
 	require.Empty(t, ofType(events, types.EventTypeClaimChunksKept))
 	require.Equal(t, 2, chunks(t, lc, "network", "2026-11-14"), "kept")
 	require.True(t, queued(t, lc, "2026-11-14"))
-	require.Equal(t, []bool{true, true}, claimStatus(t, lc, "2026-11-14", 0, 299))
+	require.Equal(t, []bool{true, true}, claimedAt(t, lc, "2026-11-14", 0, 299))
 	lc.roundTrip(t)
 
 	// Turned on later: the earlier date is pruned one chunk a block.
@@ -97,7 +97,7 @@ func TestClaimChunksKeptWithPruningOff(t *testing.T) {
 	require.Zero(t, chunks(t, lc, "network", "2026-11-14"))
 	require.False(t, queued(t, lc, "2026-11-14"))
 	require.Zero(t, lc.state(t).ClosedDaysToPrune)
-	require.Equal(t, []bool{true, true}, claimStatus(t, lc, "2026-11-14", 0, 299), "a CLOSED date still answers claimed")
+	require.Equal(t, []bool{true, true}, claimedAt(t, lc, "2026-11-14", 0, 299), "a CLOSED date still answers claimed")
 	_, err := lc.claim(t, "2026-11-22T11:02:00Z", tr.claim(r, 0))
 	require.ErrorIs(t, err, types.ErrClaimAlreadyPaid)
 	lc.roundTrip(t)

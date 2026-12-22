@@ -276,6 +276,46 @@ func checkBeginBlockPosition(t *testing.T, place func(others []string) []string)
 	require.Equal(t, "5749486652970000000000", l.DistributionTypeAllocation.String())
 }
 
+// The distro queries answer over the app's ABCI query router: ClaimedRewards
+// for a date voting, before approval (no bits), and Distributions with its
+// flat entries; ClaimStatus, which ClaimedRewards replaced, has no route.
+func TestDistroQueriesOverRouter(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
+	genesisTime := time.Date(2026, 11, 14, 23, 59, 40, 0, time.UTC)
+	c := newDistroChain(t, genesisTime)
+	c.blockAt(t, genesisTime)
+	c.blockAt(t, time.Date(2026, 11, 15, 0, 0, 3, 0, time.UTC))
+	query := func(path string, req interface{ Marshal() ([]byte, error) }) *abci.ResponseQuery {
+		bz, err := req.Marshal()
+		require.NoError(t, err)
+		out, err := c.app.Query(context.Background(), &abci.RequestQuery{Path: path, Data: bz, Height: c.height})
+		require.NoError(t, err)
+		return out
+	}
+	out := query("/distro.v2.Query/ClaimedRewards", &distrotypes.QueryClaimedRewardsRequest{DistributionType: "network", Day: "2026-11-14"})
+	require.Zero(t, out.Code, out.Log)
+	var claimed distrotypes.QueryClaimedRewardsResponse
+	require.NoError(t, claimed.Unmarshal(out.Value))
+	require.Equal(t, distrotypes.StatusVoting, claimed.Status)
+	require.Zero(t, claimed.RewardCount)
+	require.Empty(t, claimed.Bits)
+
+	out = query("/distro.v2.Query/Distributions", &distrotypes.QueryDistributionsRequest{FromDay: "2026-11-14"})
+	require.Zero(t, out.Code, out.Log)
+	var list distrotypes.QueryDistributionsResponse
+	require.NoError(t, list.Unmarshal(out.Value))
+	require.Len(t, list.Distributions, 2)
+	require.Equal(t, "network", list.Distributions[0].DistributionType)
+	require.False(t, list.Distributions[0].Paused)
+
+	require.Nil(t, c.app.GRPCQueryRouter().Route("/distro.v2.Query/ClaimStatus"))
+	require.NotNil(t, c.app.GRPCQueryRouter().Route("/distro.v2.Query/ClaimedRewards"))
+	out = query("/distro.v2.Query/ClaimStatus", &distrotypes.QueryClaimedRewardsRequest{DistributionType: "network", Day: "2026-11-14"})
+	require.NotZero(t, out.Code, "no such route")
+}
+
 // An upgrade block that is the first after midnight records the snapshot,
 // the previous block's height, and creates and opens the new
 // date, with no call from the upgrade handler (D-8). This app registers no

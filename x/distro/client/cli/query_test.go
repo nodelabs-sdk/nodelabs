@@ -1,0 +1,45 @@
+package cli_test
+
+import (
+	"bytes"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/cosmos/cosmos-sdk/client"
+	"github.com/cosmos/cosmos-sdk/client/flags"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/client/cli"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
+)
+
+// claimed-rewards prints the answer's status, reward_count and
+// leaves_claimed, and the claimed indexes decoded from its bits: for the
+// refresh guide's example (10 rewards, CwI=), 0, 1, 3 and 9. As JSON, and
+// as YAML for --output text.
+func TestPrintClaimedRewards(t *testing.T) {
+	res := &types.QueryClaimedRewardsResponse{Status: types.StatusFinalized, RewardCount: 10, LeavesClaimed: 4, Bits: []byte{0x0b, 0x02}}
+	var out bytes.Buffer
+	ctx := client.Context{}.WithOutput(&out).WithOutputFormat(flags.OutputFormatJSON)
+	require.NoError(t, cli.PrintClaimedRewards(ctx, res))
+	require.JSONEq(t, `{"status":"DISTRIBUTION_STATUS_FINALIZED","reward_count":"10","leaves_claimed":"4","claimed_indexes":["0","1","3","9"]}`, out.String())
+
+	out.Reset()
+	require.NoError(t, cli.PrintClaimedRewards(ctx.WithOutputFormat(flags.OutputFormatText), res))
+	require.Equal(t, "claimed_indexes:\n- \"0\"\n- \"1\"\n- \"3\"\n- \"9\"\nleaves_claimed: \"4\"\nreward_count: \"10\"\nstatus: DISTRIBUTION_STATUS_FINALIZED\n", out.String())
+
+	// Before approval: no bits, an empty list.
+	out.Reset()
+	require.NoError(t, cli.PrintClaimedRewards(ctx, &types.QueryClaimedRewardsResponse{Status: types.StatusVoting}))
+	require.JSONEq(t, `{"status":"DISTRIBUTION_STATUS_VOTING","reward_count":"0","leaves_claimed":"0","claimed_indexes":[]}`, out.String())
+}
+
+// The query root holds claimed-rewards, which takes a type and a date;
+// autocli adds the other query commands to it.
+func TestQueryCmdHasClaimedRewards(t *testing.T) {
+	cmd, _, err := cli.GetQueryCmd().Find([]string{"claimed-rewards"})
+	require.NoError(t, err)
+	require.Equal(t, "claimed-rewards", cmd.Name())
+	require.Error(t, cmd.Args(cmd, []string{"network"}))
+	require.NoError(t, cmd.Args(cmd, []string{"network", "2026-11-14"}))
+}
