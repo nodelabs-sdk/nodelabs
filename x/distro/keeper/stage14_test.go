@@ -38,6 +38,14 @@ func TestQueriesNotFoundStatus(t *testing.T) {
 			_, err := q.Distribution(ctx, &types.QueryDistributionRequest{DistributionType: "nosuch", Day: "2026-11-14"})
 			return err
 		}, types.ErrDistributionNotFound},
+		{"ClaimedRewards, no such date", func() error {
+			_, err := q.ClaimedRewards(ctx, &types.QueryClaimedRewardsRequest{DistributionType: "network", Day: "2030-01-01"})
+			return err
+		}, types.ErrDistributionNotFound},
+		{"ClaimedRewards, unknown type", func() error {
+			_, err := q.ClaimedRewards(ctx, &types.QueryClaimedRewardsRequest{DistributionType: "nosuch", Day: "2026-11-14"})
+			return err
+		}, types.ErrDistributionNotFound},
 		{"DistributionType", func() error {
 			_, err := q.DistributionType(ctx, &types.QueryDistributionTypeRequest{Id: "nosuch"})
 			return err

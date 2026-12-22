@@ -56,7 +56,7 @@ const (
 	Query_Challenge_FullMethodName                = "/distro.v2.Query/Challenge"
 	Query_Challenges_FullMethodName               = "/distro.v2.Query/Challenges"
 	Query_ChallengeSupports_FullMethodName        = "/distro.v2.Query/ChallengeSupports"
-	Query_ClaimStatus_FullMethodName              = "/distro.v2.Query/ClaimStatus"
+	Query_ClaimedRewards_FullMethodName           = "/distro.v2.Query/ClaimedRewards"
 )
 
 // QueryClient is the client API for Query service.
@@ -94,13 +94,13 @@ type QueryClient interface {
 	// (D-154). The count is the page response's total: given by default, and
 	// on request (count_total) for a first page with a limit.
 	TrustedMembers(ctx context.Context, in *QueryTrustedMembersRequest, opts ...grpc.CallOption) (*QueryTrustedMembersResponse, error)
-	// DistributionType queries one distribution type: its first and last
-	// dates, worked out from the algorithms in code (D-192), and its state
-	// (the last finalized date and the pause). Its reward types are listed by
-	// each algorithm (Query/RewardTypes).
+	// DistributionType queries one distribution type an algorithm in code
+	// lists: its id, its last finalized date and its pause. The dates it
+	// covers come from the algorithms that list it (Query/Algorithms, D-192),
+	// and its reward types from each algorithm (Query/RewardTypes).
 	DistributionType(ctx context.Context, in *QueryDistributionTypeRequest, opts ...grpc.CallOption) (*QueryDistributionTypeResponse, error)
 	// DistributionTypes queries every distribution type an algorithm in code
-	// lists, with its state.
+	// lists, in id order, each as Query/DistributionType gives it.
 	DistributionTypes(ctx context.Context, in *QueryDistributionTypesRequest, opts ...grpc.CallOption) (*QueryDistributionTypesResponse, error)
 	// RewardType queries one reward type as an algorithm in the running code
 	// lists it (D-192).
@@ -143,8 +143,10 @@ type QueryClient interface {
 	// root) and whether it is paused, worked out from its type (D-127).
 	Distribution(ctx context.Context, in *QueryDistributionRequest, opts ...grpc.CallOption) (*QueryDistributionResponse, error)
 	// Distributions queries distributions, optionally by type, status and day
-	// range. A status filter scans the dates; there is no status index
-	// (D-125).
+	// range, in (type, day) order: each its full record and whether it is
+	// paused. The read starts at from_day and stops after to_day, so dates
+	// outside the range are not read. A status filter scans the dates in the
+	// range; there is no status index (D-125).
 	Distributions(ctx context.Context, in *QueryDistributionsRequest, opts ...grpc.CallOption) (*QueryDistributionsResponse, error)
 	// UnfinalizedDistributions queries, for each type or the one named, its
 	// last_finalized_day, its pause, and every distribution after
@@ -198,10 +200,12 @@ type QueryClient interface {
 	// ChallengeSupports returns a challenge's support records in supporter
 	// order, with the weights recorded when each supported.
 	ChallengeSupports(ctx context.Context, in *QueryChallengeSupportsRequest, opts ...grpc.CallOption) (*QueryChallengeSupportsResponse, error)
-	// ClaimStatus returns, for up to 100 leaf indexes of a distribution,
-	// whether each is claimed. Every leaf of a CLOSED distribution is claimed,
-	// whether or not its claim chunks have been pruned.
-	ClaimStatus(ctx context.Context, in *QueryClaimStatusRequest, opts ...grpc.CallOption) (*QueryClaimStatusResponse, error)
+	// ClaimedRewards returns which of a distribution's rewards are claimed,
+	// one bit per reward for the whole date, with its status, reward count and
+	// leaves claimed. It is not paginated. Every reward of a CLOSED
+	// distribution is claimed, whether or not its claim chunks have been
+	// pruned. Before approval there are no bits.
+	ClaimedRewards(ctx context.Context, in *QueryClaimedRewardsRequest, opts ...grpc.CallOption) (*QueryClaimedRewardsResponse, error)
 }
 
 type queryClient struct {
@@ -545,9 +549,9 @@ func (c *queryClient) ChallengeSupports(ctx context.Context, in *QueryChallengeS
 	return out, nil
 }
 
-func (c *queryClient) ClaimStatus(ctx context.Context, in *QueryClaimStatusRequest, opts ...grpc.CallOption) (*QueryClaimStatusResponse, error) {
-	out := new(QueryClaimStatusResponse)
-	err := c.cc.Invoke(ctx, Query_ClaimStatus_FullMethodName, in, out, opts...)
+func (c *queryClient) ClaimedRewards(ctx context.Context, in *QueryClaimedRewardsRequest, opts ...grpc.CallOption) (*QueryClaimedRewardsResponse, error) {
+	out := new(QueryClaimedRewardsResponse)
+	err := c.cc.Invoke(ctx, Query_ClaimedRewards_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -589,13 +593,13 @@ type QueryServer interface {
 	// (D-154). The count is the page response's total: given by default, and
 	// on request (count_total) for a first page with a limit.
 	TrustedMembers(context.Context, *QueryTrustedMembersRequest) (*QueryTrustedMembersResponse, error)
-	// DistributionType queries one distribution type: its first and last
-	// dates, worked out from the algorithms in code (D-192), and its state
-	// (the last finalized date and the pause). Its reward types are listed by
-	// each algorithm (Query/RewardTypes).
+	// DistributionType queries one distribution type an algorithm in code
+	// lists: its id, its last finalized date and its pause. The dates it
+	// covers come from the algorithms that list it (Query/Algorithms, D-192),
+	// and its reward types from each algorithm (Query/RewardTypes).
 	DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error)
 	// DistributionTypes queries every distribution type an algorithm in code
-	// lists, with its state.
+	// lists, in id order, each as Query/DistributionType gives it.
 	DistributionTypes(context.Context, *QueryDistributionTypesRequest) (*QueryDistributionTypesResponse, error)
 	// RewardType queries one reward type as an algorithm in the running code
 	// lists it (D-192).
@@ -638,8 +642,10 @@ type QueryServer interface {
 	// root) and whether it is paused, worked out from its type (D-127).
 	Distribution(context.Context, *QueryDistributionRequest) (*QueryDistributionResponse, error)
 	// Distributions queries distributions, optionally by type, status and day
-	// range. A status filter scans the dates; there is no status index
-	// (D-125).
+	// range, in (type, day) order: each its full record and whether it is
+	// paused. The read starts at from_day and stops after to_day, so dates
+	// outside the range are not read. A status filter scans the dates in the
+	// range; there is no status index (D-125).
 	Distributions(context.Context, *QueryDistributionsRequest) (*QueryDistributionsResponse, error)
 	// UnfinalizedDistributions queries, for each type or the one named, its
 	// last_finalized_day, its pause, and every distribution after
@@ -693,10 +699,12 @@ type QueryServer interface {
 	// ChallengeSupports returns a challenge's support records in supporter
 	// order, with the weights recorded when each supported.
 	ChallengeSupports(context.Context, *QueryChallengeSupportsRequest) (*QueryChallengeSupportsResponse, error)
-	// ClaimStatus returns, for up to 100 leaf indexes of a distribution,
-	// whether each is claimed. Every leaf of a CLOSED distribution is claimed,
-	// whether or not its claim chunks have been pruned.
-	ClaimStatus(context.Context, *QueryClaimStatusRequest) (*QueryClaimStatusResponse, error)
+	// ClaimedRewards returns which of a distribution's rewards are claimed,
+	// one bit per reward for the whole date, with its status, reward count and
+	// leaves claimed. It is not paginated. Every reward of a CLOSED
+	// distribution is claimed, whether or not its claim chunks have been
+	// pruned. Before approval there are no bits.
+	ClaimedRewards(context.Context, *QueryClaimedRewardsRequest) (*QueryClaimedRewardsResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }
 
@@ -815,8 +823,8 @@ func (UnimplementedQueryServer) Challenges(context.Context, *QueryChallengesRequ
 func (UnimplementedQueryServer) ChallengeSupports(context.Context, *QueryChallengeSupportsRequest) (*QueryChallengeSupportsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ChallengeSupports not implemented")
 }
-func (UnimplementedQueryServer) ClaimStatus(context.Context, *QueryClaimStatusRequest) (*QueryClaimStatusResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ClaimStatus not implemented")
+func (UnimplementedQueryServer) ClaimedRewards(context.Context, *QueryClaimedRewardsRequest) (*QueryClaimedRewardsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClaimedRewards not implemented")
 }
 func (UnimplementedQueryServer) mustEmbedUnimplementedQueryServer() {}
 
@@ -1497,20 +1505,20 @@ func _Query_ChallengeSupports_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_ClaimStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryClaimStatusRequest)
+func _Query_ClaimedRewards_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryClaimedRewardsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).ClaimStatus(ctx, in)
+		return srv.(QueryServer).ClaimedRewards(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_ClaimStatus_FullMethodName,
+		FullMethod: Query_ClaimedRewards_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).ClaimStatus(ctx, req.(*QueryClaimStatusRequest))
+		return srv.(QueryServer).ClaimedRewards(ctx, req.(*QueryClaimedRewardsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1671,8 +1679,8 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_ChallengeSupports_Handler,
 		},
 		{
-			MethodName: "ClaimStatus",
-			Handler:    _Query_ClaimStatus_Handler,
+			MethodName: "ClaimedRewards",
+			Handler:    _Query_ClaimedRewards_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

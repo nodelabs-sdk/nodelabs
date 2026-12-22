@@ -368,28 +368,21 @@ func TestClaimWithoutLicenseModule(t *testing.T) {
 	require.Equal(t, reads, lc.License.Reads+lc.License.Walks+lc.License.TypeReads)
 }
 
-// ClaimStatus takes exactly MaxClaimStatusIndexes indexes, and reads each
-// chunk it needs once, however many indexes fall in it.
-func TestClaimStatusLimitsAndReads(t *testing.T) {
+// ClaimedRewards reads a date's chunks with one range, never chunk by chunk:
+// with leaves 1 and 299 of 300 claimed, the two stored chunks are iterated
+// once each and none is read by key. (ClaimStatus took 1 to 100 indexes;
+// ClaimedRewards takes none, so that limit has no counterpart.)
+func TestClaimedRewardsReadsChunksOnce(t *testing.T) {
 	r := sample.AccAddress()
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(300, r, "network.node.lite", 1))
 	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 1, 299))
 	require.NoError(t, err)
-	idx := make([]uint64, types.MaxClaimStatusIndexes)
-	for i := range idx {
-		idx[i] = uint64(i)
-	}
-	q := queryServer(lc.Fixture)
-	res, err := q.ClaimStatus(lc.Ctx, &types.QueryClaimStatusRequest{DistributionType: "network", Day: "2026-11-14", Indexes: idx})
-	require.NoError(t, err)
-	require.Len(t, res.Claims, types.MaxClaimStatusIndexes)
-	require.True(t, res.Claims[1].Claimed)
-	require.False(t, res.Claims[2].Claimed)
-	raw := rawReads(t, lc.Fixture, func() {
-		_, err = q.ClaimStatus(lc.Ctx, &types.QueryClaimStatusRequest{DistributionType: "network", Day: "2026-11-14", Indexes: []uint64{0, 1, 2, 299, 298}})
-	})
-	require.NoError(t, err)
-	require.Equal(t, 2, raw[types.ClaimChunksPrefix[0]], "chunks 0 and 1, once each")
+	var res *types.QueryClaimedRewardsResponse
+	ops := tracedOps(t, lc.Fixture, func() { res = claimedRewards(t, lc.Fixture, "network", "2026-11-14") })
+	require.Equal(t, []uint64{1, 299}, types.ClaimedIndexes(res.Bits, res.RewardCount))
+	reads, iterated := chunkOps(ops)
+	require.Zero(t, reads, "no chunk read by key")
+	require.Equal(t, 2, iterated, "chunks 0 and 1, once each")
 }
 
 // Pruning reads no more than it deletes: with a budget of 2, network's

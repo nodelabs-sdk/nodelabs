@@ -10,7 +10,8 @@ import (
 func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 	return &autocliv1.ModuleOptions{
 		Query: &autocliv1.ServiceCommandDescriptor{
-			Service: distrov2.Query_ServiceDesc.ServiceName,
+			Service:              distrov2.Query_ServiceDesc.ServiceName,
+			EnhanceCustomCommand: true,
 			RpcCommandOptions: []*autocliv1.RpcCommandOptions{
 				{RpcMethod: "Params", Use: "params", Short: "Query the module parameters, including the owner"},
 				{RpcMethod: "Actions", Use: "actions", Short: "Query the action vocabulary"},
@@ -25,9 +26,9 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "Totals", Use: "totals", Short: "Query the module's minted and finalized totals, the schedule's allocation through yesterday and the supply limit a claim checks them against, and supply.max_supply when set"},
 				{RpcMethod: "Config", Use: "config", Short: "Query the network's coded config"},
 				{RpcMethod: "TrustedMembers", Use: "trusted-members", Short: "Query the trusted voter group's members"},
-				{RpcMethod: "DistributionType", Use: "distribution-type [id]", Short: "Query a distribution type defined in code with its type state",
+				{RpcMethod: "DistributionType", Use: "distribution-type [id]", Short: "Query a distribution type an algorithm in code lists: its id, last finalized date and pause",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "id"}}},
-				{RpcMethod: "DistributionTypes", Use: "distribution-types", Short: "Query every distribution type defined in code with its type state"},
+				{RpcMethod: "DistributionTypes", Use: "distribution-types", Short: "Query every distribution type an algorithm in code lists: each one's id, last finalized date and pause"},
 				{RpcMethod: "RewardType", Use: "reward-type [algorithm] [id]", Short: "Query a reward type as an algorithm in this node's code defines it",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "algorithm"}, {ProtoField: "id"}}},
 				{RpcMethod: "RewardTypes", Use: "reward-types [algorithm]", Short: "Query the reward types an algorithm in this node's code defines, of one distribution type with --distribution-type",
@@ -48,11 +49,8 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "Snapshots", Use: "snapshots", Short: "Query the snapshot records, within --from-day and --to-day when given"},
 				{RpcMethod: "Distribution", Use: "distribution [distribution-type] [day]", Short: "Query a distribution's full record and its current round record",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}}},
-				{RpcMethod: "ClaimStatus", Use: "claim-status [distribution-type] [day] [indexes]",
-					Short:          "Query whether each of up to 100 leaves of a distribution is claimed; every leaf of a CLOSED distribution is",
-					Example:        `nodelabsd query distro claim-status network 2026-11-14 4117,4118,4119`,
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "day"}, {ProtoField: "indexes"}}},
-				{RpcMethod: "Distributions", Use: "distributions", Short: "Query distributions, filtered by --distribution-type, --status, --from-day and --to-day when given"},
+				{RpcMethod: "ClaimedRewards", Skip: true}, // custom command: lists the claimed indexes the bits hold
+				{RpcMethod: "Distributions", Use: "distributions", Short: "Query distributions, each with every field of its record and whether it is paused, filtered by --distribution-type, --status, --from-day and --to-day when given"},
 				{RpcMethod: "UnfinalizedDistributions", Use: "unfinalized-distributions", Short: "Query each type's last finalized date and pause, and every distribution after it with its status, round, snapshot height and times, of one type with --distribution-type"},
 				{RpcMethod: "VotingAgent", Use: "voting-agent [agent]", Short: "Query a voting agent and the operator it votes for",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "agent"}}},

@@ -29,17 +29,15 @@ func TestRecordQueries(t *testing.T) {
 
 	dt, err := q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "network"})
 	require.NoError(t, err)
-	require.Equal(t, "network", dt.Entry.DistributionType.Id)
-	require.Equal(t, "network", dt.Entry.State.DistributionType)
-	require.Equal(t, types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14")}, dt.Entry.DistributionType,
-		"its first date worked out from the algorithms, and no last date")
+	require.Equal(t, types.DistributionTypeInfo{Id: "network", LastFinalizedDay: day(t, "2026-11-13")}, dt.DistributionType,
+		"nothing finalized: the day before its first date, worked out from the algorithms")
 	_, err = q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "other"})
 	requireRegistered(t, err, types.ErrUnknownDistributionType)
 	dts, err := q.DistributionTypes(f.Ctx, &types.QueryDistributionTypesRequest{})
 	require.NoError(t, err)
-	require.Len(t, dts.Entries, 2)
-	require.Equal(t, "network", dts.Entries[0].DistributionType.Id)
-	require.Equal(t, "staking", dts.Entries[1].DistributionType.Id)
+	require.Len(t, dts.DistributionTypes, 2)
+	require.Equal(t, "network", dts.DistributionTypes[0].Id)
+	require.Equal(t, "staking", dts.DistributionTypes[1].Id)
 
 	rt, err := q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Algorithm: 1, Id: "network.node.trust"})
 	require.NoError(t, err)
@@ -179,6 +177,7 @@ func TestRecordQueries(t *testing.T) {
 		"Distribution":             func() error { _, err := q.Distribution(f.Ctx, nil); return err },
 		"Distributions":            func() error { _, err := q.Distributions(f.Ctx, nil); return err },
 		"UnfinalizedDistributions": func() error { _, err := q.UnfinalizedDistributions(f.Ctx, nil); return err },
+		"ClaimedRewards":           func() error { _, err := q.ClaimedRewards(f.Ctx, nil); return err },
 	} {
 		require.Equal(t, codes.InvalidArgument, status.Code(call()), name)
 	}

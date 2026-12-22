@@ -6,7 +6,6 @@ import "cosmos/base/query/v1beta1/pagination.proto";
 import "amino/amino.proto";
 import "cosmos_proto/cosmos.proto";
 import "distro/v2/challenge.proto";
-import "distro/v2/claim.proto";
 import "distro/v2/config.proto";
 import "distro/v2/distribution.proto";
 import "distro/v2/params.proto";
@@ -25,7 +24,8 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // the algorithm for a date and those in use, the SDK Tree Format version of
 // a date and those in use, snapshots, distributions, the limits the
 // network's code gives a date, voting agents, votes, root summaries, vote
-// allowances, root tallies, round records, challenges and claim status.
+// allowances, root tallies, round records, challenges and which rewards
+// are claimed.
 // Every day in a request is a YYYY-MM-DD date; records in a
 // response hold Unix day numbers (P-8).
 service Query {
@@ -87,16 +87,16 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/trusted_members";
   }
 
-  // DistributionType queries one distribution type: its first and last
-  // dates, worked out from the algorithms in code (D-192), and its state
-  // (the last finalized date and the pause). Its reward types are listed by
-  // each algorithm (Query/RewardTypes).
+  // DistributionType queries one distribution type an algorithm in code
+  // lists: its id, its last finalized date and its pause. The dates it
+  // covers come from the algorithms that list it (Query/Algorithms, D-192),
+  // and its reward types from each algorithm (Query/RewardTypes).
   rpc DistributionType(QueryDistributionTypeRequest) returns (QueryDistributionTypeResponse) {
     option (google.api.http).get = "/nodelabs/distro/distribution_types/{id}";
   }
 
   // DistributionTypes queries every distribution type an algorithm in code
-  // lists, with its state.
+  // lists, in id order, each as Query/DistributionType gives it.
   rpc DistributionTypes(QueryDistributionTypesRequest) returns (QueryDistributionTypesResponse) {
     option (google.api.http).get = "/nodelabs/distro/distribution_types";
   }
@@ -178,8 +178,10 @@ service Query {
   }
 
   // Distributions queries distributions, optionally by type, status and day
-  // range. A status filter scans the dates; there is no status index
-  // (D-125).
+  // range, in (type, day) order: each its full record and whether it is
+  // paused. The read starts at from_day and stops after to_day, so dates
+  // outside the range are not read. A status filter scans the dates in the
+  // range; there is no status index (D-125).
   rpc Distributions(QueryDistributionsRequest) returns (QueryDistributionsResponse) {
     option (google.api.http).get = "/nodelabs/distro/distributions";
   }
@@ -275,11 +277,13 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/challenges/{challenge_id}/supports";
   }
 
-  // ClaimStatus returns, for up to 100 leaf indexes of a distribution,
-  // whether each is claimed. Every leaf of a CLOSED distribution is claimed,
-  // whether or not its claim chunks have been pruned.
-  rpc ClaimStatus(QueryClaimStatusRequest) returns (QueryClaimStatusResponse) {
-    option (google.api.http).get = "/nodelabs/distro/claim_status/{distribution_type}/{day}";
+  // ClaimedRewards returns which of a distribution's rewards are claimed,
+  // one bit per reward for the whole date, with its status, reward count and
+  // leaves claimed. It is not paginated. Every reward of a CLOSED
+  // distribution is claimed, whether or not its claim chunks have been
+  // pruned. Before approval there are no bits.
+  rpc ClaimedRewards(QueryClaimedRewardsRequest) returns (QueryClaimedRewardsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/claimed_rewards/{distribution_type}/{day}";
   }
 
   // WalletHold and WalletHolds, with their request and response types, are
@@ -471,14 +475,17 @@ message QueryTrustedMembersResponse {
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }
 
-// DistributionTypeEntry is a distribution type, with its first and last
-// dates worked out from the algorithms in code, and its state.
-message DistributionTypeEntry {
-  // distribution_type is the type with its first and last dates.
-  DistributionType distribution_type = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // state is the type's state: the last finalized date and the pause. It is
-  // unset until the module has seen the type.
-  DistributionTypeState state = 2;
+// DistributionTypeInfo is one distribution type in Query/DistributionType
+// and Query/DistributionTypes. It is never stored.
+message DistributionTypeInfo {
+  // id is the type's id.
+  string id = 1;
+  // last_finalized_day is the type's last finalized date, as a Unix day
+  // number. Before its first date is finalized, and for a type the module
+  // has not started yet, it is the day before the type's first date in code.
+  uint32 last_finalized_day = 2;
+  // pause is the type's pause, unset when it is not paused.
+  DistributionTypePause pause = 3;
 }
 
 // QueryDistributionTypeRequest is the request type for Query/DistributionType.
@@ -489,8 +496,11 @@ message QueryDistributionTypeRequest {
 
 // QueryDistributionTypeResponse is the response type for Query/DistributionType.
 message QueryDistributionTypeResponse {
-  // entry is the type with its state.
-  DistributionTypeEntry entry = 1 [(gogoproto.nullable) = false];
+  // 1 held entry, the type's definition and state record.
+  reserved 1;
+  reserved "entry";
+  // distribution_type is the type.
+  DistributionTypeInfo distribution_type = 2 [(gogoproto.nullable) = false];
 }
 
 // QueryDistributionTypesRequest is the request type for Query/DistributionTypes.
@@ -498,9 +508,12 @@ message QueryDistributionTypesRequest {}
 
 // QueryDistributionTypesResponse is the response type for Query/DistributionTypes.
 message QueryDistributionTypesResponse {
-  // entries are the types with their states, in id order. The list is
-  // fixed in code and bounded, so it is not paginated.
-  repeated DistributionTypeEntry entries = 1 [(gogoproto.nullable) = false];
+  // 1 held entries, each type's definition and state record.
+  reserved 1;
+  reserved "entries";
+  // distribution_types are the types, in id order. The list is fixed in
+  // code and bounded, so it is not paginated.
+  repeated DistributionTypeInfo distribution_types = 2 [(gogoproto.nullable) = false];
 }
 
 // QueryRewardTypeRequest is the request type for Query/RewardType.
@@ -754,16 +767,75 @@ message QueryDistributionsRequest {
   string from_day = 3;
   // to_day, when set, is the last date included, YYYY-MM-DD.
   string to_day = 4;
-  // pagination is the page request.
+  // pagination is the page request, over the distributions the query
+  // selects in (type, day) order. key is the store key of the first
+  // distribution to return, as next_key gives it; limit defaults to 100;
+  // count_total counts every distribution the query selects, given with no
+  // key; offset skips that many of them; reverse returns them in
+  // descending (type, day) order.
   cosmos.base.query.v1beta1.PageRequest pagination = 5;
 }
 
 // QueryDistributionsResponse is the response type for Query/Distributions.
 message QueryDistributionsResponse {
-  // distributions are the records, in (type, day) order.
-  repeated Distribution distributions = 1 [(gogoproto.nullable) = false];
+  // distributions are the distributions, in (type, day) order.
+  repeated DistributionInfo distributions = 1 [(gogoproto.nullable) = false];
   // pagination is the page response.
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// DistributionInfo is one distribution in Query/Distributions: every field
+// of its record, with the record's field numbers and names, and whether it
+// is paused. It is never stored; the stored record is Distribution.
+message DistributionInfo {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // day is the Unix day number.
+  uint32 day = 2;
+  // status is the lifecycle status.
+  DistributionStatus status = 3;
+  // round is 0 until voting first opens, and goes up by one each time it
+  // opens.
+  uint32 round = 4;
+  // next_tally_time is when the next tally is due.
+  google.protobuf.Timestamp next_tally_time = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // summary_root is the approved root's summary half.
+  bytes summary_root = 6;
+  // rewards_root is the approved root's rewards half, which claims prove
+  // against.
+  bytes rewards_root = 7;
+  // summary is the approved root's distribution summary values.
+  DistributionSummary summary = 8 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // challenge_period_end_time is when the challenge period ends.
+  google.protobuf.Timestamp challenge_period_end_time = 9 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // min_challenge_period_end_time is a minimum challenge-period end set
+  // before approval, applied at approval.
+  google.protobuf.Timestamp min_challenge_period_end_time = 10 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // finalized_height is the block that finalized it.
+  int64 finalized_height = 11;
+  // finalized_time is when it was finalized.
+  google.protobuf.Timestamp finalized_time = 12 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // closed_height is the block that closed it.
+  int64 closed_height = 13;
+  // closed_time is when it was closed.
+  google.protobuf.Timestamp closed_time = 14 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // leaves_claimed is how many leaves have been claimed.
+  uint64 leaves_claimed = 15;
+  // amount_claimed is how much its claims have minted, in base units.
+  string amount_claimed = 16 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // finalization_blocked is set while an APPROVED date due for
+  // finalization fails a check made at finalization.
+  bool finalization_blocked = 17;
+  // open_challenges is how many of its challenges are OPEN or UNDER_REVIEW.
+  uint64 open_challenges = 18;
+  // paused is whether it is paused: its type is paused from a date on or
+  // before its day (D-127). It is worked out from its type, never stored.
+  bool paused = 19;
 }
 
 // UnfinalizedDistribution is a distribution after its type's
@@ -1082,33 +1154,29 @@ message QueryChallengeSupportsResponse {
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }
 
-// QueryClaimStatusRequest is the request type for Query/ClaimStatus.
-message QueryClaimStatusRequest {
+// QueryClaimedRewardsRequest is the request type for Query/ClaimedRewards.
+message QueryClaimedRewardsRequest {
   // distribution_type is the type.
   string distribution_type = 1;
   // day is the date, YYYY-MM-DD.
   string day = 2;
-  // indexes are the leaf indexes asked about, 1 to 100. Once the date is
-  // FINALIZED or CLOSED each must be below its reward count.
-  repeated uint64 indexes = 3;
 }
 
-// QueryClaimStatusResponse is the response type for Query/ClaimStatus.
-message QueryClaimStatusResponse {
+// QueryClaimedRewardsResponse is the response type for Query/ClaimedRewards.
+message QueryClaimedRewardsResponse {
   // status is the distribution's status.
   DistributionStatus status = 1;
-  // reward_count is R, the number of leaves; 0 before approval.
+  // reward_count is R, the number of rewards of its approved summary; 0
+  // before approval and after a reset.
   uint64 reward_count = 2;
-  // leaves_claimed is how many leaves have been paid.
+  // leaves_claimed is how many rewards have been paid: the number of 1 bits
+  // in bits.
   uint64 leaves_claimed = 3;
-  // claims are the answers, in the order asked.
-  repeated LeafClaimStatus claims = 4 [(gogoproto.nullable) = false];
-}
-
-// LeafClaimStatus is whether one leaf is claimed.
-message LeafClaimStatus {
-  // index is the leaf's index.
-  uint64 index = 1;
-  // claimed is whether it has been paid.
-  bool claimed = 2;
+  // bits holds one bit per reward, ceil(reward_count / 8) bytes: reward i is
+  // bit i % 8, counting from the lowest, of byte i / 8, and 1 means
+  // claimed. The bits past reward_count in the last byte are 0. It is the
+  // claim chunks joined in chunk order, 32 zero bytes for a chunk not
+  // stored, so the positions are the chunks' own. Every bit of a CLOSED
+  // distribution is 1; before approval it is empty.
+  bytes bits = 4;
 }

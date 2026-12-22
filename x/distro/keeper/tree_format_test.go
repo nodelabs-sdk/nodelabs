@@ -192,7 +192,7 @@ func TestClaimUsesStoredTreeFormatVersion(t *testing.T) {
 	_, err := lc.claim(t, next(), tr.claim(r, 0))
 	merkle.SupportedFormatVersions = old
 	require.ErrorIs(t, err, types.ErrUnsupportedFormatVersion)
-	require.Equal(t, []bool{false, false, false}, claimStatus(t, lc, "2026-11-14", 0, 1, 2))
+	require.Equal(t, []bool{false, false, false}, claimedAt(t, lc, "2026-11-14", 0, 1, 2))
 
 	// The network's code now gives the date version 9, or panics; the claim
 	// never asks it.
@@ -204,7 +204,7 @@ func TestClaimUsesStoredTreeFormatVersion(t *testing.T) {
 	_, err = lc.claim(t, next(), tr.claim(r, 1))
 	require.NoError(t, err)
 	require.Equal(t, calls, lc.Formats.Calls)
-	require.Equal(t, []bool{true, true, false}, claimStatus(t, lc, "2026-11-14", 0, 1, 2))
+	require.Equal(t, []bool{true, true, false}, claimedAt(t, lc, "2026-11-14", 0, 1, 2))
 }
 
 // TreeFormatVersion reports the network's code's answer for a date and

@@ -30,15 +30,30 @@ const (
 	MaxProofDepthBound   = 64
 )
 
-// MaxClaimStatusIndexes is the most indexes one ClaimStatus query asks
-// about (Technical reference section 9).
-const MaxClaimStatusIndexes = 100
-
 // ChunkOf returns the chunk holding leaf index, and the leaf's byte and bit
 // mask in the chunk's bits.
 func ChunkOf(index uint64) (chunk uint64, byteIdx int, mask byte) {
 	b := index % ChunkLeaves
 	return index / ChunkLeaves, int(b / 8), byte(1) << (b % 8)
+}
+
+// ClaimedIndexes lists, ascending, the indexes whose bit is 1 in claimed,
+// the bits of a whole date as Query/ClaimedRewards gives them: reward i is bit
+// i % 8, counting from the lowest, of byte i / 8. Bits at or past
+// rewardCount are not listed.
+func ClaimedIndexes(claimed []byte, rewardCount uint64) []uint64 {
+	out := []uint64{}
+	for j, b := range claimed {
+		for b != 0 {
+			i := uint64(j)*8 + uint64(bits.TrailingZeros8(b))
+			if i >= rewardCount {
+				return out
+			}
+			out = append(out, i)
+			b &= b - 1
+		}
+	}
+	return out
 }
 
 // ChunkBitSet reports whether leaf index's bit is set in bits, the bits of
