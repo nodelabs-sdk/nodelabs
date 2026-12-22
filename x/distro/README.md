@@ -3175,16 +3175,18 @@ The module's releases are `x/distro/v0.4.3-alpha.1`,
 `x/distro/v0.4.3-alpha.2`, `x/distro/v0.4.3-alpha.3`,
 `x/distro/v0.4.3-alpha.4`, `x/distro/v0.4.3-alpha.5`,
 `x/distro/v0.4.3-alpha.6`, `x/distro/v0.4.3-alpha.7`,
-`x/distro/v0.4.3-alpha.8` and `x/distro/v0.4.3-alpha.9`; this code is
-released as `x/distro/v0.4.3-alpha.10`. All ten are pre-releases.
+`x/distro/v0.4.3-alpha.8`, `x/distro/v0.4.3-alpha.9` and
+`x/distro/v0.4.3-alpha.10`; this code is released as
+`x/distro/v0.4.3-alpha.11`. All eleven are pre-releases.
 `v0.4.3-alpha.3` and `v0.4.3-alpha.4` are the same code; `v0.4.3-alpha.4`,
 `v0.4.3-alpha.5`, `v0.4.3-alpha.6`, `v0.4.3-alpha.7`, `v0.4.3-alpha.8`,
-`v0.4.3-alpha.9` and `v0.4.3-alpha.10` are tagged on `main`. Its
+`v0.4.3-alpha.9`, `v0.4.3-alpha.10` and `v0.4.3-alpha.11` are tagged on
+`main`. Its
 `ConsensusVersion` is 1 and it has no migrations. The version it reports is
 `ConsensusVersion` plus the app's offset (see
 [Consensus version offset](#consensus-version-offset)). Every Go module in
 the repository is tagged at the same version with its own prefix, such as
-`x/license/v0.4.3-alpha.10` and `feeexempt/v0.4.3-alpha.10`, and each module's
+`x/license/v0.4.3-alpha.11` and `feeexempt/v0.4.3-alpha.11`, and each module's
 `go.mod` requires the others at that version.
 
 State written by any earlier release is not readable by this code, and a
@@ -3224,8 +3226,10 @@ After `v0.4.3-alpha.8` a revoke takes `all`, and `MsgClearAccess` and
 `MsgRenounceAccess` are new. After `v0.4.3-alpha.9` the `DistributionType`
 and `DistributionTypes` answers are flat (response field 2; field 1 is
 reserved), a `Distributions` entry carries `paused` (field 19), and
-`ClaimedRewards` replaces `ClaimStatus`. Stored state and leaf bytes did
-not change in either.
+`ClaimedRewards` replaces `ClaimStatus`. After `v0.4.3-alpha.10` the
+modules record Prometheus metrics (see [Metrics](#metrics)); nothing a
+client or a chain's code uses changed. Stored state and leaf bytes did not
+change in any of the three.
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the algorithms, the limit rules, the fee-exempt figures, the tree format

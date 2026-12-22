@@ -21,8 +21,8 @@ require (
 	github.com/golang/protobuf v1.5.4
 	github.com/grpc-ecosystem/grpc-gateway v1.16.0
 	github.com/hashicorp/go-metrics v0.5.4
-	github.com/nodelabs-sdk/nodelabs/access v0.4.3-alpha.10
-	github.com/nodelabs-sdk/nodelabs/api v0.4.3-alpha.10
+	github.com/nodelabs-sdk/nodelabs/access v0.4.3-alpha.11
+	github.com/nodelabs-sdk/nodelabs/api v0.4.3-alpha.11
 	github.com/spf13/cobra v1.10.1
 	github.com/stretchr/testify v1.11.1
 	google.golang.org/genproto/googleapis/api v0.0.0-20260526163538-3dc84a4a5aaa
