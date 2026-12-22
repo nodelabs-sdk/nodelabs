@@ -144,7 +144,8 @@ func (k Keeper) agentChangesUsed(ctx context.Context, operator string) (uint32, 
 // authorized again after a revoke: an authorization in a later block than a
 // vote is later than it, so that vote does not count again (P-20;
 // within the vote's own block it does, agentStanding.counts).
-func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuthorizeVotingAgent) (*types.MsgAuthorizeVotingAgentResponse, error) {
+func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuthorizeVotingAgent) (resp *types.MsgAuthorizeVotingAgentResponse, rerr error) {
+	defer trackMsg(ctx, "AuthorizeVotingAgent", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
@@ -178,7 +179,8 @@ func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuth
 // authorizing does. A vote the agent already cast is kept but no longer
 // counts, even if the agent is authorized again in a later block (P-20;
 // within the vote's own block it counts again, agentStanding.counts).
-func (ms msgServer) RevokeVotingAgent(ctx context.Context, msg *types.MsgRevokeVotingAgent) (*types.MsgRevokeVotingAgentResponse, error) {
+func (ms msgServer) RevokeVotingAgent(ctx context.Context, msg *types.MsgRevokeVotingAgent) (resp *types.MsgRevokeVotingAgentResponse, rerr error) {
+	defer trackMsg(ctx, "RevokeVotingAgent", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}

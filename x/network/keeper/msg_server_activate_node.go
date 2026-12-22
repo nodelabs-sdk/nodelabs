@@ -26,7 +26,8 @@ import (
 //  5. Else if the recent-active count has reached spam_limit_multiplier x
 //     count, fail "recent activation limit exceeded".
 //  6. Else the currently-active count decides against the limit.
-func (ms msgServer) ActivateNode(ctx context.Context, msg *types.MsgActivateNode) (*types.MsgActivateNodeResponse, error) {
+func (ms msgServer) ActivateNode(ctx context.Context, msg *types.MsgActivateNode) (resp *types.MsgActivateNodeResponse, rerr error) {
+	defer trackMsg(ctx, "ActivateNode", &resp, &rerr)()
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 
 	// Step 0 — authorization. This is the core security property: only an
@@ -148,6 +149,7 @@ func (ms msgServer) ActivateNode(ctx context.Context, msg *types.MsgActivateNode
 		sdk.NewAttribute(types.AttributeKeyNodeAddress, msg.NodeAddress),
 		sdk.NewAttribute(types.AttributeKeyNodeType, msg.NodeType),
 	))
+	recordNode(ctx, MetricNodeActivated, msg.NodeType)
 
 	return &types.MsgActivateNodeResponse{}, nil
 }

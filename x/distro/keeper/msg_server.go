@@ -47,7 +47,8 @@ func (ms msgServer) requireAuthority(signer string) error {
 // settings change drafted before an ownership transfer would undo the
 // transfer when it executed, and one that left the field out would clear the
 // owner. SetOwner is how the authority changes the owner.
-func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams) (*types.MsgUpdateParamsResponse, error) {
+func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams) (resp *types.MsgUpdateParamsResponse, rerr error) {
+	defer trackMsg(ctx, "UpdateParams", &resp, &rerr)()
 	if err := ms.requireAuthority(msg.Authority); err != nil {
 		return nil, err
 	}
@@ -85,7 +86,8 @@ func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams
 // is how an owner is first set outside genesis and how governance takes the
 // module over: no cooperation from the current owner is needed.
 // Grants are unchanged.
-func (ms msgServer) SetOwner(ctx context.Context, msg *types.MsgSetOwner) (*types.MsgSetOwnerResponse, error) {
+func (ms msgServer) SetOwner(ctx context.Context, msg *types.MsgSetOwner) (resp *types.MsgSetOwnerResponse, rerr error) {
+	defer trackMsg(ctx, "SetOwner", &resp, &rerr)()
 	if err := ms.requireAuthority(msg.Authority); err != nil {
 		return nil, err
 	}
@@ -101,7 +103,8 @@ func (ms msgServer) SetOwner(ctx context.Context, msg *types.MsgSetOwner) (*type
 }
 
 // TransferOwnership replaces only the owner (D-39).
-func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransferOwnership) (*types.MsgTransferOwnershipResponse, error) {
+func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransferOwnership) (resp *types.MsgTransferOwnershipResponse, rerr error) {
+	defer trackMsg(ctx, "TransferOwnership", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
 	}
@@ -116,7 +119,8 @@ func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransfe
 
 // GrantAccess merges (action, scope) pairs (D-39). Rejected while no owner
 // is set.
-func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) (*types.MsgGrantAccessResponse, error) {
+func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) (resp *types.MsgGrantAccessResponse, rerr error) {
+	defer trackMsg(ctx, "GrantAccess", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
 	}
@@ -135,7 +139,8 @@ func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) 
 // RevokeAccess removes pairs, ignoring pairs not held, or with all every
 // grant the grantee holds, in every scope, the network's own actions and
 // actions no longer in the vocabulary included (D-205).
-func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess) (*types.MsgRevokeAccessResponse, error) {
+func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess) (resp *types.MsgRevokeAccessResponse, rerr error) {
+	defer trackMsg(ctx, "RevokeAccess", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
 	}
@@ -152,7 +157,8 @@ func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess
 // send it, as only the owner may revoke: the module authority has no route
 // to it but setting itself as owner first. Until the owner grants again,
 // nobody can send a protected message.
-func (ms msgServer) ClearAccess(ctx context.Context, msg *types.MsgClearAccess) (*types.MsgClearAccessResponse, error) {
+func (ms msgServer) ClearAccess(ctx context.Context, msg *types.MsgClearAccess) (resp *types.MsgClearAccessResponse, rerr error) {
+	defer trackMsg(ctx, "ClearAccess", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
 	}
@@ -167,7 +173,8 @@ func (ms msgServer) ClearAccess(ctx context.Context, msg *types.MsgClearAccess) 
 // signer's own grants can be named. The grantee must be canonical: an alias
 // would authenticate as the account but match none of its grants, and a
 // miss is reported as success.
-func (ms msgServer) RenounceAccess(ctx context.Context, msg *types.MsgRenounceAccess) (*types.MsgRenounceAccessResponse, error) {
+func (ms msgServer) RenounceAccess(ctx context.Context, msg *types.MsgRenounceAccess) (resp *types.MsgRenounceAccessResponse, rerr error) {
+	defer trackMsg(ctx, "RenounceAccess", &resp, &rerr)()
 	if err := types.ValidateAddress("grantee", msg.Grantee); err != nil {
 		return nil, err
 	}

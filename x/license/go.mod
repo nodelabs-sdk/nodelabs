@@ -20,8 +20,9 @@ require (
 	github.com/cosmos/gogoproto v1.7.2
 	github.com/golang/protobuf v1.5.4
 	github.com/grpc-ecosystem/grpc-gateway v1.16.0
-	github.com/nodelabs-sdk/nodelabs/access v0.4.3-alpha.10
-	github.com/nodelabs-sdk/nodelabs/api v0.4.3-alpha.10
+	github.com/hashicorp/go-metrics v0.5.4
+	github.com/nodelabs-sdk/nodelabs/access v0.4.3-alpha.11
+	github.com/nodelabs-sdk/nodelabs/api v0.4.3-alpha.11
 	github.com/spf13/cobra v1.10.1
 	github.com/stretchr/testify v1.11.1
 	google.golang.org/genproto/googleapis/api v0.0.0-20260526163538-3dc84a4a5aaa
@@ -91,7 +92,6 @@ require (
 	github.com/gsterjov/go-libsecret v0.0.0-20161001094733-a6f4afe4910c // indirect
 	github.com/hashicorp/go-hclog v1.6.3 // indirect
 	github.com/hashicorp/go-immutable-radix v1.3.1 // indirect
-	github.com/hashicorp/go-metrics v0.5.4 // indirect
 	github.com/hashicorp/go-plugin v1.6.3 // indirect
 	github.com/hashicorp/golang-lru v1.0.2 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect

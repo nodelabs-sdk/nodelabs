@@ -506,6 +506,71 @@ however large `count` is. A revoke names each license, but carries at most
 may belong to different holders, so each `license_id` is followed by its own
 `holder`.
 
+## Metrics
+
+The module records Prometheus metrics through the Cosmos SDK's telemetry
+package: every message's result, and licenses issued and revoked.
+
+### Turning metrics on
+
+Metrics are off unless the node's `app.toml` turns them on. Set, for
+example:
+
+```toml
+[telemetry]
+enabled = true
+prometheus-retention-time = 600   # seconds; any value above 0 turns on the Prometheus output
+
+[api]
+enable = true                      # the metrics are served by the API server
+```
+
+and restart the node. Prometheus then scrapes
+`http://<node>:1317/metrics?format=prometheus` (the API server's address,
+`[api] address` in `app.toml`). CometBFT's own metrics are separate: they
+are turned on in `config.toml` (`[instrumentation] prometheus = true`) and
+served on their own port.
+
+Some settings in `[telemetry]` change what Prometheus shows. `service-name`,
+when set, is put in front of every name (`<service-name>_<module>_...`).
+`global-labels` adds labels to every counter and gauge, but not to the
+`_msg_duration` timings, which are recorded directly through go-metrics.
+`enable-hostname-label` adds a `host` label.
+
+A counter or timing that is not updated for longer than
+`prometheus-retention-time` is dropped from the output, and starts again from
+zero when it is next updated. Pick a retention time well above the scrape
+interval. Every count also starts from zero when the node restarts. Use
+Prometheus functions that handle resets, such as `rate` and `increase`.
+
+### What the metrics are, and are not
+
+A metric never changes what the chain does. It is recorded after the result
+is known, from values the code already holds; it never reads or writes a
+store, uses gas, returns an error or panics, so a node with metrics on
+computes the same blocks as one with them off. Everything is recorded only in a block's execution (`FinalizeBlock`), never in `CheckTx`, gas simulation or a query, so a transaction is counted once. Labels only take
+values from fixed sets defined in code (message names, results, error
+codespaces and codes, type IDs, statuses, reasons); never an address, a date,
+a height, a root, an ID, an amount or free text. Amounts are approximate:
+they are base units held as 32-bit floats, good for trends and alerts; use
+the module's queries for exact figures.
+
+A message counted `ok` can still be undone: when a later message in the same
+transaction fails, the whole transaction is reverted, but the count stays.
+Compare with the transaction's result when that matters.
+
+### The metrics
+
+| Name | Type | Labels | Meaning |
+|---|---|---|---|
+| `license_msg` | counter | `msg`, `result`, `codespace`, `code` | One per message the module handled. `msg` is the handler's name (`ClearAccess`, `CreateLicenseType`, `GrantAccess`, `IssueLicenses`, `RenounceAccess`, `RevokeAccess`, `RevokeLicenses`, `TransferOwnership`, `UpdateLicenseType`, `UpdateParams`). `result` is `ok`, `error` or `panic` (the handler panicked, usually out of gas). `codespace` and `code` are the error's (`""` and `0` when `ok`; an error the SDK does not know is codespace `undefined`, code `1`). |
+| `license_msg_duration` | summary | `msg` | How long each handler took, in milliseconds. |
+| `license_issued` | counter | `license_type` | Licenses issued, by license type. |
+| `license_revoked` | counter | `license_type` | Licenses revoked, by license type. |
+
+Licenses the EVM precompile issues or revokes are counted the same way, under
+the message name of the handler the precompile calls.
+
 ## State Storage
 
 The module uses the `cosmossdk.io/collections` framework for type-safe state management:

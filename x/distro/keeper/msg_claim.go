@@ -136,12 +136,17 @@ type freeRewardFn func(ctx context.Context, key collections.Triple[string, uint3
 // FreeClaimRewards, whether or not the transaction paid a fee: only
 // admission of a zero-fee claim does (AdmitFeeExempt). So a paid claim is
 // processed exactly as before zero-fee claims existed.
-func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgClaimResponse, error) {
+func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (resp *types.MsgClaimResponse, rerr error) {
+	defer trackMsg(ctx, "Claim", &resp, &rerr)()
 	plan, err := ms.k.planClaim(ctx, msg, nil)
 	if err != nil {
 		return nil, err
 	}
-	return ms.k.applyClaim(ctx, msg, plan)
+	if resp, err = ms.k.applyClaim(ctx, msg, plan); err != nil {
+		return resp, err
+	}
+	recordClaim(ctx, plan)
+	return resp, nil
 }
 
 // planClaim makes every check of a claim message, steps 1 to 6, reading

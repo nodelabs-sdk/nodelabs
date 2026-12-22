@@ -13,6 +13,7 @@ import (
 	"cosmossdk.io/collections"
 	sdkmath "cosmossdk.io/math"
 
+	"github.com/cosmos/cosmos-sdk/telemetry"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -63,6 +64,7 @@ import (
 // rules that fail on a type's first date not yet finalized; at a restart the
 // start-up checks log such a failure and go on (checkLimitRules).
 func (k Keeper) BeginBlock(ctx context.Context) error {
+	defer recordBeginBlock(ctx, telemetry.Now())
 	if !k.startup.checked {
 		if err := k.runStartupChecks(ctx, false); err != nil {
 			return err
@@ -106,6 +108,7 @@ func (k Keeper) createDistribution(ctx context.Context, typeID string, day uint3
 	}
 	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionCreated, append(distributionAttrs(d),
 		sdk.NewAttribute(types.AttributeKeyStatus, d.Status.String()))...))
+	countType(ctx, MetricDistributionCreated, typeID, 1)
 	return nil
 }
 
@@ -211,7 +214,11 @@ func (k Keeper) walkType(ctx context.Context, s *types.DistributionTypeState, in
 	if err := k.approvePass(ctx, *s, in, dates, finalized); err != nil {
 		return err
 	}
-	return k.openPass(ctx, in, dates, finalized)
+	if err := k.openPass(ctx, in, dates, finalized); err != nil {
+		return err
+	}
+	k.recordTypeGauges(ctx, *s, dates, finalized)
+	return nil
 }
 
 // typeDates reads a type's dates for the walks: the i-th is the date first
@@ -503,6 +510,7 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 			attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyFinalizedTotal, k.finalizedTotalString(ctx)))
 		}
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeFinalizationBlocked, attrs...))
+		recordFinalizationBlocked(ctx, d.DistributionType, reasons, own, sched)
 		return false, nil
 	}
 	return true, k.finalize(ctx, d, own.allocation, sdkmath.NewIntFromBigInt(finalized))
@@ -810,6 +818,10 @@ func (k Keeper) finalize(ctx context.Context, d *types.Distribution, allocation 
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionClosed, append(distributionAttrs(*d),
 			sdk.NewAttribute(types.AttributeKeyRewardCount, "0"))...))
 	}
+	countType(ctx, MetricDistributionFinalized, d.DistributionType, 1)
+	if closed {
+		countType(ctx, MetricDistributionClosed, d.DistributionType, 1)
+	}
 	return nil
 }
 
@@ -1066,6 +1078,7 @@ func (k Keeper) openDistribution(ctx context.Context, d *types.Distribution, p t
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionOpened, append(distributionAttrs(*d),
 		sdk.NewAttribute(types.AttributeKeyNextTallyTime, formatTime(d.NextTallyTime)))...))
+	countType(ctx, MetricDistributionOpened, d.DistributionType, 1)
 	return nil
 }
 

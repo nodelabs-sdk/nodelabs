@@ -105,9 +105,11 @@ func (k Keeper) logMissingLicenseTypes(ctx context.Context) {
 		switch {
 		case err != nil:
 			k.logger.Error("could not read whether a license type in voting.groups.license.weights exists", "license_type", w.LicenseType, "error", err)
+			recordStartupLicenseType(ctx, w.LicenseType, LicenseTypeReadFailed)
 		case !has:
 			k.logger.Error("voting.groups.license.weights names a license type the License Module does not have: it counts 0 at every tally",
 				"license_type", w.LicenseType)
+			recordStartupLicenseType(ctx, w.LicenseType, LicenseTypeMissing)
 		}
 	}
 }
@@ -190,6 +192,7 @@ func (k Keeper) checkLimitRules(ctx context.Context, atGenesis bool) error {
 		}
 		k.logger.Error("the limit rules fail for a distribution type: its votes fail, and its tallies and finalizations wait, until the rules are fixed",
 			"distribution_type", t.Id, "day", types.DateFromDay(day), "reason", le.Reason, "detail", le.Detail)
+		recordStartupLimitRules(ctx, t.Id, le)
 	}
 	return nil
 }

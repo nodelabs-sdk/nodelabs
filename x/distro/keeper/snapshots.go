@@ -98,6 +98,7 @@ func (k Keeper) recordDueSnapshots(ctx context.Context) error {
 			sdk.NewAttribute(types.AttributeKeyDay, types.DateFromDay(snap.Day)),
 			sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(snap.Height, 10))))
 	}
+	recordSnapshots(ctx, int(yesterday-first+1))
 	return nil
 }
 

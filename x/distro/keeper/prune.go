@@ -61,18 +61,22 @@ func (k Keeper) pruneVotes(ctx context.Context, states []types.DistributionTypeS
 			continue
 		}
 		from, to := s.VotesPrunedDay+1, s.LastFinalizedDay
+		before := budget
 		voteLeft, err := pruneRange(ctx, k.Votes, s.DistributionType, from, to, &budget)
 		if err != nil {
 			return 0, err
 		}
+		recordPruned(ctx, s.DistributionType, PrunedVote, before-budget)
 		cursor := s.VotesPrunedDay
 		if voteLeft == nil {
 			// Every vote to last_finalized_day is gone: the counters next,
 			// reading at least one key to know where they stop.
+			before = budget
 			counterLeft, err := pruneRange(ctx, k.VoteCounters, s.DistributionType, from, to, &budget)
 			if err != nil {
 				return 0, err
 			}
+			recordPruned(ctx, s.DistributionType, PrunedVoteCounter, before-budget)
 			cursor = to
 			if counterLeft != nil {
 				cursor = *counterLeft - 1
@@ -236,6 +240,7 @@ func (k Keeper) pruneClaimChunks(ctx context.Context, states []types.Distributio
 				}
 			}
 			budget -= len(keys)
+			recordPruned(ctx, s.DistributionType, PrunedClaimChunk, len(keys))
 			if more {
 				break
 			}

@@ -29,7 +29,8 @@ import (
 // date may only move earlier, covering more (ErrAlreadyPaused otherwise); the
 // same date changes nothing and emits nothing. Signer must hold
 // distribution.pause for the type.
-func (ms msgServer) PauseDistributions(ctx context.Context, msg *types.MsgPauseDistributions) (*types.MsgPauseDistributionsResponse, error) {
+func (ms msgServer) PauseDistributions(ctx context.Context, msg *types.MsgPauseDistributions) (resp *types.MsgPauseDistributionsResponse, rerr error) {
+	defer trackMsg(ctx, "PauseDistributions", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
@@ -89,7 +90,8 @@ func (ms msgServer) PauseDistributions(ctx context.Context, msg *types.MsgPauseD
 // one: after a STALE date there is no VOTING or APPROVED date (an uphold
 // makes them all stale, and the open walk stops at a stale date), so none
 // has a time to move. That is at most the type's unfinalized dates.
-func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResumeDistributions) (*types.MsgResumeDistributionsResponse, error) {
+func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResumeDistributions) (resp *types.MsgResumeDistributionsResponse, rerr error) {
+	defer trackMsg(ctx, "ResumeDistributions", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
@@ -222,7 +224,8 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 // are untouched. The open walk reopens the date in round + 1 with a full
 // voting period once no earlier date of its type is STALE, so resets can be
 // sent in any order.
-func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDistribution) (*types.MsgResetDistributionResponse, error) {
+func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDistribution) (resp *types.MsgResetDistributionResponse, rerr error) {
+	defer trackMsg(ctx, "ResetDistribution", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
@@ -285,6 +288,7 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(round.ApprovedRoot)),
 		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer),
 		sdk.NewAttribute(types.AttributeKeyReason, msg.Reason))...))
+	countType(ctx, MetricDistributionReset, d.DistributionType, 1)
 	return &types.MsgResetDistributionResponse{}, nil
 }
 

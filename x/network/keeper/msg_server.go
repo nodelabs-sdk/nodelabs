@@ -29,7 +29,8 @@ func NewMsgServerImpl(keeper Keeper) types.MsgServer {
 // CreateOperatorAccount creates an on-chain account for an operator wallet.
 // The admin fallback for wallets that predate account creation on license
 // issuance or hold no licenses yet.
-func (ms msgServer) CreateOperatorAccount(ctx context.Context, msg *types.MsgCreateOperatorAccount) (*types.MsgCreateOperatorAccountResponse, error) {
+func (ms msgServer) CreateOperatorAccount(ctx context.Context, msg *types.MsgCreateOperatorAccount) (resp *types.MsgCreateOperatorAccountResponse, rerr error) {
+	defer trackMsg(ctx, "CreateOperatorAccount", &resp, &rerr)()
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 
 	allowed, err := ms.k.can(ctx, msg.Admin, types.ActionWalletCreate)
@@ -65,7 +66,8 @@ func (ms msgServer) CreateOperatorAccount(ctx context.Context, msg *types.MsgCre
 // operator. Activation addresses are globally unique and permanently bound
 // to the first operator that authorizes them; disabled records also block
 // re-authorization (the address is burned).
-func (ms msgServer) AuthorizeActivationKey(ctx context.Context, msg *types.MsgAuthorizeActivationKey) (*types.MsgAuthorizeActivationKeyResponse, error) {
+func (ms msgServer) AuthorizeActivationKey(ctx context.Context, msg *types.MsgAuthorizeActivationKey) (resp *types.MsgAuthorizeActivationKeyResponse, rerr error) {
+	defer trackMsg(ctx, "AuthorizeActivationKey", &resp, &rerr)()
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 
 	if msg.ActivationAddress == msg.Operator {
@@ -125,6 +127,7 @@ func (ms msgServer) AuthorizeActivationKey(ctx context.Context, msg *types.MsgAu
 		sdk.NewAttribute(types.AttributeKeyOperator, msg.Operator),
 		sdk.NewAttribute(types.AttributeKeyActivationAddress, msg.ActivationAddress),
 	))
+	recordKey(ctx, MetricKeyAuthorized)
 
 	return &types.MsgAuthorizeActivationKeyResponse{}, nil
 }
@@ -134,7 +137,8 @@ func (ms msgServer) AuthorizeActivationKey(ctx context.Context, msg *types.MsgAu
 // top of regular gas, the handler charges the deauthorize_fee param as a
 // bank transfer to the fee collector — a fee-checker-immune cost (an ante
 // check against the declared fee is bypassable under dynamic-fee semantics).
-func (ms msgServer) DeauthorizeActivationKey(ctx context.Context, msg *types.MsgDeauthorizeActivationKey) (*types.MsgDeauthorizeActivationKeyResponse, error) {
+func (ms msgServer) DeauthorizeActivationKey(ctx context.Context, msg *types.MsgDeauthorizeActivationKey) (resp *types.MsgDeauthorizeActivationKeyResponse, rerr error) {
+	defer trackMsg(ctx, "DeauthorizeActivationKey", &resp, &rerr)()
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 
 	key, err := ms.k.ActivationKeys.Get(ctx, msg.ActivationAddress)
@@ -173,6 +177,7 @@ func (ms msgServer) DeauthorizeActivationKey(ctx context.Context, msg *types.Msg
 		sdk.NewAttribute(types.AttributeKeyActivationAddress, msg.ActivationAddress),
 		sdk.NewAttribute(types.AttributeKeyFee, params.DeauthorizeFee.String()),
 	))
+	recordKey(ctx, MetricKeyDeauthorized)
 
 	return &types.MsgDeauthorizeActivationKeyResponse{}, nil
 }
@@ -183,7 +188,8 @@ func (ms msgServer) DeauthorizeActivationKey(ctx context.Context, msg *types.Msg
 // nodes — or the node itself. Deactivation is irreversible and deliberately
 // does not touch last_active_time or the recent-activity window: deactivated
 // nodes keep counting in the recent window.
-func (ms msgServer) DeactivateNode(ctx context.Context, msg *types.MsgDeactivateNode) (*types.MsgDeactivateNodeResponse, error) {
+func (ms msgServer) DeactivateNode(ctx context.Context, msg *types.MsgDeactivateNode) (resp *types.MsgDeactivateNodeResponse, rerr error) {
+	defer trackMsg(ctx, "DeactivateNode", &resp, &rerr)()
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 
 	node, err := ms.k.Nodes.Get(ctx, msg.NodeAddress)
@@ -233,6 +239,7 @@ func (ms msgServer) DeactivateNode(ctx context.Context, msg *types.MsgDeactivate
 		sdk.NewAttribute(types.AttributeKeyNodeAddress, msg.NodeAddress),
 		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer),
 	))
+	recordNode(ctx, MetricNodeDeactivated, node.Type)
 
 	return &types.MsgDeactivateNodeResponse{}, nil
 }
@@ -242,7 +249,8 @@ func (ms msgServer) DeactivateNode(ctx context.Context, msg *types.MsgDeactivate
 // spam is rejected at mempool admission); the handler re-reads the counter
 // and never increments it. The payload is emitted as an event, not stored;
 // only the time of the update is kept, as the node's last_status_time.
-func (ms msgServer) UpdateNodeStatus(ctx context.Context, msg *types.MsgUpdateNodeStatus) (*types.MsgUpdateNodeStatusResponse, error) {
+func (ms msgServer) UpdateNodeStatus(ctx context.Context, msg *types.MsgUpdateNodeStatus) (resp *types.MsgUpdateNodeStatusResponse, rerr error) {
+	defer trackMsg(ctx, "UpdateNodeStatus", &resp, &rerr)()
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 
 	node, active, err := ms.k.IsActiveNode(ctx, msg.NodeAddress)
@@ -289,6 +297,7 @@ func (ms msgServer) UpdateNodeStatus(ctx context.Context, msg *types.MsgUpdateNo
 		sdk.NewAttribute(types.AttributeKeyCPU, msg.Payload.Cpu),
 		sdk.NewAttribute(types.AttributeKeyStorage, msg.Payload.Storage),
 	))
+	recordNode(ctx, MetricNodeStatusUpdated, node.Type)
 
 	return &types.MsgUpdateNodeStatusResponse{}, nil
 }
@@ -300,7 +309,8 @@ func (ms msgServer) UpdateNodeStatus(ctx context.Context, msg *types.MsgUpdateNo
 // owner's cooperation. The deprecated fields max_gasless_gas and
 // max_gasless_msgs are not settings: if the update sets them they are
 // cleared, not stored, and the update is not refused.
-func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams) (*types.MsgUpdateParamsResponse, error) {
+func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams) (resp *types.MsgUpdateParamsResponse, rerr error) {
+	defer trackMsg(ctx, "UpdateParams", &resp, &rerr)()
 	if ms.k.authority != msg.Authority {
 		return nil, errorsmod.Wrapf(govtypes.ErrInvalidSigner, "invalid authority; expected %s, got %s", ms.k.authority, msg.Authority)
 	}
@@ -323,7 +333,8 @@ func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams
 // it reads the current set back and replaces only Owner. The rest of this
 // module's parameter set governs activation limits and fee-exempt admission; a
 // handoff that reset any of them to zero would silently change chain policy.
-func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransferOwnership) (*types.MsgTransferOwnershipResponse, error) {
+func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransferOwnership) (resp *types.MsgTransferOwnershipResponse, rerr error) {
+	defer trackMsg(ctx, "TransferOwnership", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
 	}
@@ -355,7 +366,8 @@ func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransfe
 // validator, which this module does not — so a scoped grant would be stored
 // happily and then never found, because every check here looks under the empty
 // scope. Rejecting it up front turns a silently dead grant into an error.
-func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) (*types.MsgGrantAccessResponse, error) {
+func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) (resp *types.MsgGrantAccessResponse, rerr error) {
+	defer trackMsg(ctx, "GrantAccess", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
 	}
@@ -385,7 +397,8 @@ func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) 
 // A non-empty scope is rejected rather than ignored: grants here only ever
 // exist under the empty scope, so a scoped revoke could not remove anything
 // and the caller would be told nothing.
-func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess) (*types.MsgRevokeAccessResponse, error) {
+func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess) (resp *types.MsgRevokeAccessResponse, rerr error) {
+	defer trackMsg(ctx, "RevokeAccess", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
 	}
@@ -407,7 +420,8 @@ func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess
 // ClearAccess removes every grant in the module (D-206). Only the owner may
 // send it. Until the owner grants again, nobody can send a message that
 // needs an action.
-func (ms msgServer) ClearAccess(ctx context.Context, msg *types.MsgClearAccess) (*types.MsgClearAccessResponse, error) {
+func (ms msgServer) ClearAccess(ctx context.Context, msg *types.MsgClearAccess) (resp *types.MsgClearAccessResponse, rerr error) {
+	defer trackMsg(ctx, "ClearAccess", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
 	}
@@ -423,7 +437,8 @@ func (ms msgServer) ClearAccess(ctx context.Context, msg *types.MsgClearAccess) 
 // with all every grant it holds (D-207). No owner is needed, and nothing but
 // the signer's own grants can be named. A scope is rejected as in
 // RevokeAccess.
-func (ms msgServer) RenounceAccess(ctx context.Context, msg *types.MsgRenounceAccess) (*types.MsgRenounceAccessResponse, error) {
+func (ms msgServer) RenounceAccess(ctx context.Context, msg *types.MsgRenounceAccess) (resp *types.MsgRenounceAccessResponse, rerr error) {
+	defer trackMsg(ctx, "RenounceAccess", &resp, &rerr)()
 	// As for RevokeAccess: an alias would authenticate as the account but
 	// match none of its grants, and a miss is reported as success.
 	if err := types.ValidateCanonicalAddress("grantee", msg.Grantee); err != nil {

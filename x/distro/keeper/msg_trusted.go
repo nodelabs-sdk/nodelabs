@@ -14,7 +14,8 @@ import (
 // authority's direct route is this module's own decision, which the design
 // leaves open (Q-56).
 // Fails, adding none, if any is already a member. Not fee-exempt.
-func (ms msgServer) AddTrustedMembers(ctx context.Context, msg *types.MsgAddTrustedMembers) (*types.MsgAddTrustedMembersResponse, error) {
+func (ms msgServer) AddTrustedMembers(ctx context.Context, msg *types.MsgAddTrustedMembers) (resp *types.MsgAddTrustedMembersResponse, rerr error) {
+	defer trackMsg(ctx, "AddTrustedMembers", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
@@ -43,7 +44,8 @@ func (ms msgServer) AddTrustedMembers(ctx context.Context, msg *types.MsgAddTrus
 // Signer is the module authority or holds trusted.operators.remove
 // (requireTrustedSigner). Fails, removing none, if any is not a member. Not
 // fee-exempt.
-func (ms msgServer) RemoveTrustedMembers(ctx context.Context, msg *types.MsgRemoveTrustedMembers) (*types.MsgRemoveTrustedMembersResponse, error) {
+func (ms msgServer) RemoveTrustedMembers(ctx context.Context, msg *types.MsgRemoveTrustedMembers) (resp *types.MsgRemoveTrustedMembersResponse, rerr error) {
+	defer trackMsg(ctx, "RemoveTrustedMembers", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}

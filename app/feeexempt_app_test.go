@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	abci "github.com/cometbft/cometbft/abci/types"
+	cmtcrypto "github.com/cometbft/cometbft/crypto"
 	cmted25519 "github.com/cometbft/cometbft/crypto/ed25519"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	cmttypes "github.com/cometbft/cometbft/types"
@@ -60,7 +62,34 @@ type testAccount struct {
 
 func newTestAccount() testAccount {
 	priv := secp256k1.GenPrivKey()
+	if seed := nextTestKeySeed(); seed != nil {
+		priv = secp256k1.GenPrivKeyFromSecret(seed)
+	}
 	return testAccount{priv: priv, addr: sdk.AccAddress(priv.PubKey().Address())}
+}
+
+// testKeys, when not nil, makes the keys the tests generate the same in
+// every run: each is derived from the next value of the counter instead of
+// read from the system's random source. A test that compares two runs of
+// one chain sets it (see TestMetricsDoNotChangeTheChain).
+var testKeys *uint64
+
+// nextTestKeySeed returns the secret of the next deterministic key, or nil
+// when keys are random.
+func nextTestKeySeed() []byte {
+	if testKeys == nil {
+		return nil
+	}
+	*testKeys++
+	return []byte(fmt.Sprintf("nodelabs test key %d", *testKeys))
+}
+
+// testConsPubKey is a new consensus key for the genesis validator.
+func testConsPubKey() cmtcrypto.PubKey {
+	if seed := nextTestKeySeed(); seed != nil {
+		return cmted25519.GenPrivKeyFromSecret(seed).PubKey()
+	}
+	return cmted25519.GenPrivKey().PubKey()
 }
 
 // appFixture is a whole app on an in-memory database, past genesis, with
@@ -100,7 +129,7 @@ func newAppFixtureWith(t *testing.T, distroGenesis *distrotypes.GenesisState) *a
 	app := NewApp(log.NewNopLogger(), dbm.NewMemDB(), nil, true,
 		simtestutil.AppOptionsMap{"home": t.TempDir()}, baseapp.SetChainID(testChainID))
 
-	valSet := cmttypes.NewValidatorSet([]*cmttypes.Validator{cmttypes.NewValidator(cmted25519.GenPrivKey().PubKey(), 1)})
+	valSet := cmttypes.NewValidatorSet([]*cmttypes.Validator{cmttypes.NewValidator(testConsPubKey(), 1)})
 	valAcc := newTestAccount()
 	genAcc := authtypes.NewBaseAccount(valAcc.addr, valAcc.priv.PubKey(), 0, 0)
 	balance := banktypes.Balance{
@@ -179,6 +208,10 @@ func (f *appFixture) queryCtx() sdk.Context {
 	return f.app.NewContextLegacy(true, f.header())
 }
 
+// onFinalizeBlock, when set, is given every block's FinalizeBlock response
+// before the block is committed.
+var onFinalizeBlock func(*abci.ResponseFinalizeBlock)
+
 // nextBlock produces a block holding txs and commits it.
 func (f *appFixture) nextBlock(t *testing.T, txs ...[]byte) []*abci.ExecTxResult {
 	t.Helper()
@@ -186,6 +219,9 @@ func (f *appFixture) nextBlock(t *testing.T, txs ...[]byte) []*abci.ExecTxResult
 	f.time = f.time.Add(5 * time.Second)
 	res, err := f.app.FinalizeBlock(&abci.RequestFinalizeBlock{Height: f.height, Time: f.time, Txs: txs})
 	require.NoError(t, err)
+	if onFinalizeBlock != nil {
+		onFinalizeBlock(res)
+	}
 	_, err = f.app.Commit()
 	require.NoError(t, err)
 	return res.TxResults

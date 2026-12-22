@@ -30,7 +30,8 @@ func NewMsgServerImpl(keeper Keeper) types.MsgServer {
 // module-wide "type.create" grant. Module ownership alone does not authorize
 // creation: as with "issue" and "revoke", the owner's role is to grant the
 // right, including to itself, not to exercise it implicitly.
-func (ms msgServer) CreateLicenseType(ctx context.Context, msg *types.MsgCreateLicenseType) (*types.MsgCreateLicenseTypeResponse, error) {
+func (ms msgServer) CreateLicenseType(ctx context.Context, msg *types.MsgCreateLicenseType) (resp *types.MsgCreateLicenseTypeResponse, rerr error) {
+	defer trackMsg(ctx, "CreateLicenseType", &resp, &rerr)()
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 
 	// The empty scope is the only key form a module-wide grant is stored
@@ -85,7 +86,8 @@ func (ms msgServer) CreateLicenseType(ctx context.Context, msg *types.MsgCreateL
 	return &types.MsgCreateLicenseTypeResponse{}, nil
 }
 
-func (ms msgServer) UpdateLicenseType(ctx context.Context, msg *types.MsgUpdateLicenseType) (*types.MsgUpdateLicenseTypeResponse, error) {
+func (ms msgServer) UpdateLicenseType(ctx context.Context, msg *types.MsgUpdateLicenseType) (resp *types.MsgUpdateLicenseTypeResponse, rerr error) {
+	defer trackMsg(ctx, "UpdateLicenseType", &resp, &rerr)()
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
@@ -120,7 +122,8 @@ func (ms msgServer) UpdateLicenseType(ctx context.Context, msg *types.MsgUpdateL
 // the "issue" grant for every referenced license type. All entries are
 // validated before any license is issued, and the returned ids are flattened
 // in entry order.
-func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicenses) (*types.MsgIssueLicensesResponse, error) {
+func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicenses) (resp *types.MsgIssueLicensesResponse, rerr error) {
+	defer trackMsg(ctx, "IssueLicenses", &resp, &rerr)()
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 
 	if len(msg.Entries) == 0 {
@@ -254,6 +257,9 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 		))
 	}
 
+	for _, entry := range msg.Entries {
+		recordLicenses(ctx, MetricIssued, entry.LicenseTypeId, entry.Count)
+	}
 	return &types.MsgIssueLicensesResponse{Ids: ids}, nil
 }
 
@@ -261,7 +267,8 @@ func (ms msgServer) IssueLicenses(ctx context.Context, msg *types.MsgIssueLicens
 // must be an active license of the message's license type; the signer must
 // hold the "revoke" grant for that type. All ids are checked before any
 // license is revoked, so no licenses are revoked if any id fails.
-func (ms msgServer) RevokeLicenses(ctx context.Context, msg *types.MsgRevokeLicenses) (*types.MsgRevokeLicensesResponse, error) {
+func (ms msgServer) RevokeLicenses(ctx context.Context, msg *types.MsgRevokeLicenses) (resp *types.MsgRevokeLicensesResponse, rerr error) {
+	defer trackMsg(ctx, "RevokeLicenses", &resp, &rerr)()
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 
 	allowed, err := ms.k.can(ctx, msg.Revoker, types.ActionRevoke, msg.LicenseTypeId)
@@ -353,6 +360,7 @@ func (ms msgServer) RevokeLicenses(ctx context.Context, msg *types.MsgRevokeLice
 		)
 	}
 	sdkCtx.EventManager().EmitEvent(event)
+	recordLicenses(ctx, MetricRevoked, msg.LicenseTypeId, uint64(len(revokedIDs)))
 
 	return &types.MsgRevokeLicensesResponse{Ids: revokedIDs}, nil
 }
@@ -365,7 +373,8 @@ func (ms msgServer) RevokeLicenses(ctx context.Context, msg *types.MsgRevokeLice
 // authority (governance). It is how an owner is first established outside
 // genesis, and the recovery path when an owner key is lost or compromised —
 // so it deliberately does not require the current owner's cooperation.
-func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams) (*types.MsgUpdateParamsResponse, error) {
+func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams) (resp *types.MsgUpdateParamsResponse, rerr error) {
+	defer trackMsg(ctx, "UpdateParams", &resp, &rerr)()
 	if ms.k.authority != msg.Authority {
 		return nil, errorsmod.Wrapf(govtypes.ErrInvalidSigner, "invalid authority; expected %s, got %s", ms.k.authority, msg.Authority)
 	}
@@ -386,7 +395,8 @@ func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams
 // This is the one path by which a non-authority signer writes a parameter, so
 // it reads the current set back and replaces only Owner: a transfer must never
 // be usable to reset an unrelated parameter to its zero value.
-func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransferOwnership) (*types.MsgTransferOwnershipResponse, error) {
+func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransferOwnership) (resp *types.MsgTransferOwnershipResponse, rerr error) {
+	defer trackMsg(ctx, "TransferOwnership", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
 	}
@@ -414,7 +424,8 @@ func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransfe
 // Nothing is ever removed by this message; use RevokeAccess for that. Every
 // (action, scope) pair is validated before anything is written, so a
 // partially-invalid message grants nothing.
-func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) (*types.MsgGrantAccessResponse, error) {
+func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) (resp *types.MsgGrantAccessResponse, rerr error) {
+	defer trackMsg(ctx, "GrantAccess", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
 	}
@@ -434,7 +445,8 @@ func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) 
 // all every grant the grantee holds, in every scope (D-205). Pairs that are
 // not currently granted are silently ignored, so the same revoke can be
 // safely re-sent.
-func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess) (*types.MsgRevokeAccessResponse, error) {
+func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess) (resp *types.MsgRevokeAccessResponse, rerr error) {
+	defer trackMsg(ctx, "RevokeAccess", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
 	}
@@ -456,7 +468,8 @@ func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess
 // ClearAccess removes every grant in the module (D-206). Only the owner may
 // send it. Until the owner grants again, nobody can send a message that
 // needs an action.
-func (ms msgServer) ClearAccess(ctx context.Context, msg *types.MsgClearAccess) (*types.MsgClearAccessResponse, error) {
+func (ms msgServer) ClearAccess(ctx context.Context, msg *types.MsgClearAccess) (resp *types.MsgClearAccessResponse, rerr error) {
+	defer trackMsg(ctx, "ClearAccess", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
 		return nil, err
 	}
@@ -471,7 +484,8 @@ func (ms msgServer) ClearAccess(ctx context.Context, msg *types.MsgClearAccess) 
 // RenounceAccess removes the signer's own grants: the listed pairs, or with
 // all every grant it holds (D-207). No owner is needed, and nothing but the
 // signer's own grants can be named.
-func (ms msgServer) RenounceAccess(ctx context.Context, msg *types.MsgRenounceAccess) (*types.MsgRenounceAccessResponse, error) {
+func (ms msgServer) RenounceAccess(ctx context.Context, msg *types.MsgRenounceAccess) (resp *types.MsgRenounceAccessResponse, rerr error) {
+	defer trackMsg(ctx, "RenounceAccess", &resp, &rerr)()
 	// As for RevokeAccess: an alias would authenticate as the account but
 	// match none of its grants, and a miss is reported as success.
 	if err := accesstypes.ValidateCanonicalAddress("grantee", msg.Grantee); err != nil {

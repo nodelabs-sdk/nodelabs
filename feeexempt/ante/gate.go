@@ -537,7 +537,7 @@ func (d capsDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, nex
 
 	sent, err := sentMsgsFor(ctx.TxBytes(), msgs)
 	if err != nil {
-		return rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrTxDecode, "zero-fee tx: cannot measure its msgs as sent: %s", err)
+		return refuse(ctx, simulate, RefusedTxDecode, "", rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrTxDecode, "zero-fee tx: cannot measure its msgs as sent: %s", err))
 	}
 
 	// counts is used for lookups only and is never iterated; the messages
@@ -548,10 +548,10 @@ func (d capsDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, nex
 		m := d.gate.routes[url].message
 		counts[url]++
 		if counts[url] > m.MaxPerTx {
-			return rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrTooManySignatures, "zero-fee tx carries more than %d %s msgs: max per tx of the type is %d", m.MaxPerTx, url, m.MaxPerTx)
+			return refuse(ctx, simulate, RefusedTooManyMsgs, url, rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrTooManySignatures, "zero-fee tx carries more than %d %s msgs: max per tx of the type is %d", m.MaxPerTx, url, m.MaxPerTx))
 		}
 		if size := max(uint64(len(sent[i].value)), MsgSize(msg)); size > m.MaxBytes {
-			return rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrTxTooLarge, "zero-fee tx msg %d (%s) is %d bytes: max bytes of the type is %d", i, url, size, m.MaxBytes)
+			return refuse(ctx, simulate, RefusedMsgTooLarge, url, rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrTxTooLarge, "zero-fee tx msg %d (%s) is %d bytes: max bytes of the type is %d", i, url, size, m.MaxBytes))
 		}
 	}
 
@@ -561,15 +561,15 @@ func (d capsDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, nex
 		if l.Legacy {
 			why = fmt.Sprintf("the legacy gas for old node software (%s is smaller)", why)
 		}
-		return rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrInvalidGasLimit, "zero-fee tx declares %d gas, its limit is %d: %s", feeTx.GetGas(), l.Gas, why)
+		return refuse(ctx, simulate, RefusedGasLimit, "", rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrInvalidGasLimit, "zero-fee tx declares %d gas, its limit is %d: %s", feeTx.GetGas(), l.Gas, why))
 	}
 	// The size limit applies whenever the transaction bytes are present; in
 	// this SDK every mode, simulation included, carries them. Empty bytes
 	// are never over the limit (and the messages check above has already
 	// rejected a zero-fee transaction without them).
 	if size := uint64(len(ctx.TxBytes())); size > l.Bytes {
-		return rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrTxTooLarge, "zero-fee tx is %d bytes, its limit is %d: %s", size, l.Bytes,
-			limitReason("base tx bytes", "max bytes", d.gate.opts.BaseTxBytes, l.MsgBytes, d.gate.opts.MaxTxBytes, len(msgs)))
+		return refuse(ctx, simulate, RefusedTxTooLarge, "", rejected(ctx, simulate), errorsmod.Wrapf(errortypes.ErrTxTooLarge, "zero-fee tx is %d bytes, its limit is %d: %s", size, l.Bytes,
+			limitReason("base tx bytes", "max bytes", d.gate.opts.BaseTxBytes, l.MsgBytes, d.gate.opts.MaxTxBytes, len(msgs))))
 	}
 
 	return next(ctx, tx, simulate)
@@ -640,10 +640,10 @@ func (d admissionDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool
 		if !ok {
 			// Unreachable: IsZeroFee admits only routed messages. Kept so a
 			// future change to IsZeroFee fails closed rather than open.
-			return unmarked, errorsmod.Wrapf(errortypes.ErrUnknownRequest, "no fee-exempt admission registered for %s", url)
+			return refuse(ctx, simulate, RefusedNoRoute, "", unmarked, errorsmod.Wrapf(errortypes.ErrUnknownRequest, "no fee-exempt admission registered for %s", url))
 		}
 		if err := r.admission.AdmitFeeExempt(unmarked, msg); err != nil {
-			return unmarked, err
+			return refuse(ctx, simulate, RefusedAdmission, url, unmarked, err)
 		}
 	}
 
@@ -651,5 +651,6 @@ func (d admissionDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool
 	// admitted for the rest of the ante chain and the message handlers
 	// (feeexempt.Admitted). sdk.Context is a value, so the caller's ctx is
 	// not changed.
+	recordAdmitted(ctx, simulate, tx.GetMsgs())
 	return next(unmarked.WithValue(admitted.Key(), true), tx, simulate)
 }
