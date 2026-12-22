@@ -3054,17 +3054,17 @@ counters, in key order, then claim chunks.
 The module's releases are `x/distro/v0.4.3-alpha.1`,
 `x/distro/v0.4.3-alpha.2`, `x/distro/v0.4.3-alpha.3`,
 `x/distro/v0.4.3-alpha.4`, `x/distro/v0.4.3-alpha.5`,
-`x/distro/v0.4.3-alpha.6`, `x/distro/v0.4.3-alpha.7` and
-`x/distro/v0.4.3-alpha.8`; this code is released as
-`x/distro/v0.4.3-alpha.9`. All nine are pre-releases. `v0.4.3-alpha.3` and
-`v0.4.3-alpha.4` are the same code; `v0.4.3-alpha.4`, `v0.4.3-alpha.5`,
-`v0.4.3-alpha.6`, `v0.4.3-alpha.7`, `v0.4.3-alpha.8` and `v0.4.3-alpha.9`
-are tagged on `main`. Its
+`x/distro/v0.4.3-alpha.6`, `x/distro/v0.4.3-alpha.7`,
+`x/distro/v0.4.3-alpha.8` and `x/distro/v0.4.3-alpha.9`; this code is
+released as `x/distro/v0.4.3-alpha.10`. All ten are pre-releases.
+`v0.4.3-alpha.3` and `v0.4.3-alpha.4` are the same code; `v0.4.3-alpha.4`,
+`v0.4.3-alpha.5`, `v0.4.3-alpha.6`, `v0.4.3-alpha.7`, `v0.4.3-alpha.8`,
+`v0.4.3-alpha.9` and `v0.4.3-alpha.10` are tagged on `main`. Its
 `ConsensusVersion` is 1 and it has no migrations. The version it reports is
 `ConsensusVersion` plus the app's offset (see
 [Consensus version offset](#consensus-version-offset)). Every Go module in
 the repository is tagged at the same version with its own prefix, such as
-`x/license/v0.4.3-alpha.9` and `feeexempt/v0.4.3-alpha.9`, and each module's
+`x/license/v0.4.3-alpha.10` and `feeexempt/v0.4.3-alpha.10`, and each module's
 `go.mod` requires the others at that version.
 
 State written by any earlier release is not readable by this code, and a
@@ -3100,6 +3100,12 @@ config gains `fee_exemptions` (field 8), the parameters gain
 `finalization.min_challenge_window` (field 3), error 1176 is back for
 zero-fee claims, `NewKeeper` takes a transient store service, and a
 network's prefixes start at 100. Leaf bytes did not change.
+After `v0.4.3-alpha.8` a revoke takes `all`, and `MsgClearAccess` and
+`MsgRenounceAccess` are new. After `v0.4.3-alpha.9` the `DistributionType`
+and `DistributionTypes` answers are flat (response field 2; field 1 is
+reserved), a `Distributions` entry carries `paused` (field 19), and
+`ClaimedRewards` replaces `ClaimStatus`. Stored state and leaf bytes did
+not change in either.
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the algorithms, the limit rules, the fee-exempt figures, the tree format
