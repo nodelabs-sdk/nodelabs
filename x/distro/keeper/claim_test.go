@@ -140,7 +140,7 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	lc.run(t, at(t, "2026-11-15T00:00:02Z"), at(t, "2026-11-21T00:00:00Z"), time.Hour, nil)
 	d := lc.dist(t, "2026-11-14")
 	require.Equal(t, types.StatusApproved, d.Status)
-	require.Equal(t, at(t, "2026-11-21T00:00:02Z"), d.ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-21T00:00:02Z"), d.ChallengePeriodEndTime)
 	// Not claimable before it is finalized.
 	_, err := lc.claim(t, "2026-11-20T23:59:59Z", tr.claim(alice, 0))
 	require.ErrorIs(t, err, types.ErrDistributionNotFinalized)
@@ -191,7 +191,7 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	require.Equal(t, uint64(5), d.LeavesClaimed)
 	require.Equal(t, tr.total(), d.AmountClaimed)
 	require.Equal(t, lc.Ctx.BlockHeight(), d.ClosedHeight)
-	require.Equal(t, at(t, "2026-11-22T09:30:00Z"), d.ClosedTime)
+	requireTime(t, at(t, "2026-11-22T09:30:00Z"), d.ClosedTime)
 	closed := eventsOf(lc.Ctx, types.EventTypeDistributionClosed)
 	require.Len(t, closed, 1)
 	require.Equal(t, "5", attr(t, closed[0], types.AttributeKeyRewardCount))

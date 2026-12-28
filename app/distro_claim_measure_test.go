@@ -43,7 +43,7 @@ const selfClaimMeasureDates = 41
 
 // selfClaimMeasureItems is the most items a zero-fee claim carries within
 // the published figures (see above).
-const selfClaimMeasureItems = 10
+const selfClaimMeasureItems = 11
 
 // liftedSelfClaimGate is a gate with the limits lifted that lists the
 // vote, the voting-agent messages and MsgClaim with no limit of their own,

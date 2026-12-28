@@ -108,9 +108,9 @@ func TestVoterGroups() types.VoterGroups {
 			Weights:            []types.LicenseWeight{{LicenseType: TestLicenseType, Weight: math.LegacyOneDec()}},
 			MaxWeightPerHolder: math.LegacyZeroDec(),
 		},
-		Validator:   &types.VoterGroup{Enabled: true, Threshold: TestThreshold},
-		Stakeholder: &types.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
-		Trusted:     &types.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
+		Validator:       &types.VoterGroup{Enabled: true, Threshold: TestThreshold},
+		Stakeholder:     &types.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
+		TrustedOperator: &types.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
 	}
 }
 
@@ -129,13 +129,13 @@ func TestConfig() types.Config {
 // (D-192); this pairing is the tests' shorthand for a network whose every
 // algorithm lists the same reward types for a type.
 type Type struct {
-	types.DistributionType
+	types.TypeDates
 	RewardTypes []types.AlgorithmRewardType
 }
 
 // NewType returns a Type with the given reward types.
-func NewType(t types.DistributionType, rts ...types.AlgorithmRewardType) Type {
-	return Type{DistributionType: t, RewardTypes: rts}
+func NewType(t types.TypeDates, rts ...types.AlgorithmRewardType) Type {
+	return Type{TypeDates: t, RewardTypes: rts}
 }
 
 // Algorithm returns algorithm number n, taking effect on effectiveDay and
@@ -150,21 +150,21 @@ func Algorithm(n, effectiveDay uint32, ts ...Type) types.Algorithm {
 	return a
 }
 
-// DefaultAlgorithms works algorithms out from the types' StartDay and
+// DefaultAlgorithms works algorithms out from the types' FirstDay and
 // EndDay, so that the first and last dates the module works out from them
 // are the types' own: one algorithm on each day a type starts or the day
 // after one ends, numbered from 1 in date order, listing every type whose
 // dates cover that day. Types that all start on one day and never end give
-// one algorithm, number 1, on that day. A type with no StartDay is left out.
+// one algorithm, number 1, on that day. A type with no FirstDay is left out.
 // A type with no reward types is listed with one, "<id>.default", since an
 // algorithm must list at least one for each type it lists.
 func DefaultAlgorithms(ts []Type) []types.Algorithm {
 	set := map[uint32]bool{}
 	for _, t := range ts {
-		if t.StartDay == 0 {
+		if t.FirstDay == 0 {
 			continue
 		}
-		set[t.StartDay] = true
+		set[t.FirstDay] = true
 		if t.EndDay != 0 {
 			set[t.EndDay+1] = true
 		}
@@ -178,7 +178,7 @@ func DefaultAlgorithms(ts []Type) []types.Algorithm {
 	for i, d := range days {
 		var listed []Type
 		for _, t := range ts {
-			if t.StartDay != 0 && types.CreatesDistributionFor(t.DistributionType, d) {
+			if t.FirstDay != 0 && types.CreatesDistributionFor(t.TypeDates, d) {
 				if len(t.RewardTypes) == 0 {
 					t.RewardTypes = []types.AlgorithmRewardType{{Id: t.Id + ".default"}}
 				}

@@ -91,10 +91,10 @@ func idleChain(t *testing.T, finalized, n int, shape func(f *keepertest.Fixture,
 			setDistribution(t, f, dist)
 		}
 		if finalized > 0 {
-			s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, typ)
+			s, err := f.Keeper.DistributionTypes.Get(f.Ctx, typ)
 			require.NoError(t, err)
 			s.LastFinalizedDay = first - 1
-			require.NoError(t, f.Keeper.DistributionTypeStates.Set(f.Ctx, typ, s))
+			require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, typ, s))
 		}
 	}
 	if shape != nil {
@@ -141,7 +141,7 @@ func TestIdleBlockReads(t *testing.T) {
 			// The settling block pruned up to the last finalized date, so
 			// pruning reads nothing here.
 			for _, typ := range []string{"network", "staking"} {
-				s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, typ)
+				s, err := f.Keeper.DistributionTypes.Get(f.Ctx, typ)
 				require.NoError(t, err)
 				require.Equal(t, s.LastFinalizedDay, s.VotesPrunedDay)
 			}
@@ -200,7 +200,7 @@ func TestUnfinalizedDistributionsReadsNoFinalizedDate(t *testing.T) {
 	}
 	var all []entry
 	for _, ut := range res.Types {
-		s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, ut.DistributionType)
+		s, err := f.Keeper.DistributionTypes.Get(f.Ctx, ut.DistributionType)
 		require.NoError(t, err)
 		require.Equal(t, s.LastFinalizedDay, ut.LastFinalizedDay)
 		require.Len(t, ut.Distributions, 6)
@@ -209,7 +209,11 @@ func TestUnfinalizedDistributionsReadsNoFinalizedDate(t *testing.T) {
 			stored := distributionOf(t, f, ut.DistributionType, types.DateFromDay(u.Day))
 			require.Equal(t, stored.Status, u.Status)
 			require.Equal(t, stored.Round, u.Round)
-			require.Equal(t, stored.NextTallyTime, u.NextTallyTime)
+			if stored.Status == types.StatusVoting {
+				requireTime(t, stored.NextTallyTime, u.NextTallyTime)
+			} else {
+				require.Nil(t, u.NextTallyTime, "a next tally only while VOTING")
+			}
 			all = append(all, entry{ut.DistributionType, u.Day})
 		}
 	}

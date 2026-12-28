@@ -24,7 +24,7 @@ import (
 // 8.6, D-169). A date after it may have been pruned in part: pruning works
 // in batches, so a finalized date's records may be any subset of what it
 // had.
-func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound, states map[string]DistributionTypeState) error {
+func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound, states map[string]DistributionType) error {
 	if err := gs.validateVotingAgents(); err != nil {
 		return err
 	}
@@ -182,7 +182,7 @@ func (gs GenesisState) validateAgentChangeCounters() error {
 // round opened, before the round's approval and no later than its reset, a
 // 32-byte root, and an implementation that is empty (the vote sent none) or
 // valid. Its agent need not be a voting agent now: a revoke deletes the
-// voting agent and keeps the vote, which then does not count (P-20).
+// voting agent and keeps the vote, which keeps counting (D-221).
 func (gs GenesisState) validateVote(v Vote, round DistributionRound) error {
 	if err := ValidateAddress("vote operator", v.Operator); err != nil {
 		return err
@@ -195,10 +195,10 @@ func (gs GenesisState) validateVote(v Vote, round DistributionRound) error {
 	if v.Height < 1 || v.Time.Before(round.OpenedTime) {
 		return fmt.Errorf("height must be at least 1 and time no earlier than its round opened")
 	}
-	if round.ApprovedHeight != 0 && !v.Time.Before(round.ApprovedTime) {
+	if round.ApprovedTime != nil && !v.Time.Before(*round.ApprovedTime) {
 		return fmt.Errorf("recorded at or after its round's approval")
 	}
-	if round.ResetHeight != 0 && v.Time.After(round.ResetTime) {
+	if TimeBefore(round.ResetTime, &v.Time) {
 		return fmt.Errorf("recorded after its round was reset")
 	}
 	if len(v.Root) != merkle.WordSize {

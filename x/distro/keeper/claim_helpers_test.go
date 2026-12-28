@@ -124,7 +124,7 @@ func (tr *rewardTree) voteIn(agent string, round uint32, height int64, format ui
 	m.Summary.RewardDenom = keepertest.TestRewardDenom
 	m.RewardsRoot = tr.root.Bytes()
 	m.Summary.RewardCount = uint64(len(tr.specs))
-	m.Summary.TreeFormatVersion = format
+	m.Summary.TreeFormat = format
 	return votetest.Seal(m, voteChain, 3)
 }
 

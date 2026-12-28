@@ -46,19 +46,19 @@ func TestStartupChecksAtRestart(t *testing.T) {
 	}{
 		"type removed from code": {func(t *testing.T, f *keepertest.Fixture) {
 			f.SetTypes(lifecycleTypes(t, "2026-11-14")[1:]...)
-		}, `distribution type "network" has a type state but is not defined in code`},
+		}, `distribution type "network" has a type record but is not defined in code`},
 		"type with distributions removed from code": {func(t *testing.T, f *keepertest.Fixture) {
-			require.NoError(t, f.Keeper.DistributionTypeStates.Remove(f.Ctx, "network"))
+			require.NoError(t, f.Keeper.DistributionTypes.Remove(f.Ctx, "network"))
 			f.SetTypes(lifecycleTypes(t, "2026-11-14")[1:]...)
 		}, `distribution type "network" has distributions but is not defined in code`},
 		"start date moved earlier": {func(t *testing.T, f *keepertest.Fixture) {
 			ts := lifecycleTypes(t, "2026-11-14")
-			ts[0].StartDay = day(t, "2026-11-13")
+			ts[0].FirstDay = day(t, "2026-11-13")
 			f.SetTypes(ts...)
 		}, `distribution type "network" starts on 2026-11-13 in code, but its first distribution is for 2026-11-14`},
 		"start date moved later": {func(t *testing.T, f *keepertest.Fixture) {
 			ts := lifecycleTypes(t, "2026-11-14")
-			ts[1].StartDay = day(t, "2026-11-15")
+			ts[1].FirstDay = day(t, "2026-11-15")
 			f.SetTypes(ts...)
 		}, `distribution type "staking" starts on 2026-11-15 in code, but its first distribution is for 2026-11-14`},
 		"last date before the newest distribution": {func(t *testing.T, f *keepertest.Fixture) {
@@ -82,7 +82,7 @@ func TestStartupChecksAtRestart(t *testing.T) {
 			// It keeps refusing: the checks run again at the next block.
 			require.ErrorIs(t, restart(t, f), types.ErrInvalidTypeConfig)
 			// Nothing was written for a refused new type.
-			has, err := f.Keeper.DistributionTypeStates.Has(f.Ctx, "extra")
+			has, err := f.Keeper.DistributionTypes.Has(f.Ctx, "extra")
 			require.NoError(t, err)
 			require.False(t, has)
 		})
@@ -133,7 +133,7 @@ func TestStartupLimitRuleFailuresLogged(t *testing.T) {
 func addExtra(t *testing.T, f *keepertest.Fixture, start string) {
 	t.Helper()
 	extra := tscType(t, "extra")
-	extra.StartDay = day(t, start)
+	extra.FirstDay = day(t, start)
 	f.Rules.Types["extra"] = []keepertest.Rule{tscRule("0.1")}
 	f.SetTypes(append(lifecycleTypes(t, "2026-11-14"), extra)...)
 }
@@ -182,7 +182,7 @@ func TestNewTypeStateSurvivesDiscardedFirstExecution(t *testing.T) {
 
 	kept := base.WithEventManager(sdk.NewEventManager())
 	require.NoError(t, f.Keeper.BeginBlock(kept))
-	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "extra")
+	s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "extra")
 	require.NoError(t, err)
 	require.Equal(t, day(t, "2026-11-16"), s.LastFinalizedDay)
 	added := eventsOf(kept, types.EventTypeDistributionTypeAdded)
@@ -248,7 +248,7 @@ func TestStartupChecksAcceptValidChanges(t *testing.T) {
 	ts[0].EndDay = day(t, "2026-11-15")
 	ts[1].RewardTypes = ts[1].RewardTypes[1:]
 	extra := tscType(t, "extra")
-	extra.StartDay = day(t, "2026-11-17")
+	extra.FirstDay = day(t, "2026-11-17")
 	extra.EndDay = day(t, "2026-12-31")
 	f.Rules.Types["extra"] = []keepertest.Rule{tscRule("0.1")}
 	f.SetTypes(append(ts, extra)...)
@@ -259,7 +259,7 @@ func TestStartupChecksAcceptValidChanges(t *testing.T) {
 	require.Equal(t, "extra", attr(t, added[0], types.AttributeKeyID))
 	require.Equal(t, "2026-11-17", attr(t, added[0], types.AttributeKeyStartDay))
 	require.Equal(t, "2026-12-31", attr(t, added[0], types.AttributeKeyEndDay))
-	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "extra")
+	s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "extra")
 	require.NoError(t, err)
 	require.Equal(t, day(t, "2026-11-16"), s.LastFinalizedDay)
 
@@ -274,9 +274,9 @@ func TestStartupChecksAcceptValidChanges(t *testing.T) {
 // IDs malformed or repeated, and types without limit rules, stop the
 // keeper being built, so the app is never built.
 func TestKeeperRefusesBadTypes(t *testing.T) {
-	network := types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14")}
+	network := types.TypeDates{Id: "network", FirstDay: day(t, "2026-11-14")}
 	bad := map[string][]keepertest.Type{
-		"malformed type id":       {keepertest.NewType(types.DistributionType{Id: "Network", StartDay: day(t, "2026-11-14")})},
+		"malformed type id":       {keepertest.NewType(types.TypeDates{Id: "Network", FirstDay: day(t, "2026-11-14")})},
 		"repeated type id":        {tscType(t, "network"), tscType(t, "network")},
 		"malformed reward id":     {keepertest.NewType(network, types.AlgorithmRewardType{Id: "network.Node"})},
 		"reward id of other type": {keepertest.NewType(network, types.AlgorithmRewardType{Id: "staking.x"})},
@@ -290,7 +290,7 @@ func TestKeeperRefusesBadTypes(t *testing.T) {
 	}
 	// Algorithms that are not valid stop it too.
 	nt := tscType(t, "network")
-	empty := keepertest.Type{DistributionType: network}
+	empty := keepertest.Type{TypeDates: network}
 	d := day(t, "2026-11-14")
 	badAlgorithms := map[string][]types.Algorithm{
 		"algorithm 0":               {keepertest.Algorithm(0, d, nt)},
@@ -387,7 +387,7 @@ func TestSeedSnapshotsStartsPastType(t *testing.T) {
 	// voting period less the tolerance from now.
 	for _, date := range opened {
 		require.Equal(t, int64(12), roundOf(t, f, "extra", date, 1).OpenedHeight, date)
-		require.Equal(t, at(t, "2026-11-19T05:50:00Z"), distributionOf(t, f, "extra", date).NextTallyTime, date)
+		requireTime(t, at(t, "2026-11-19T05:50:00Z"), distributionOf(t, f, "extra", date).NextTallyTime, date)
 	}
 	// The other types are unchanged: their dates were already there.
 	require.Equal(t, 4+5, countDistributions(t, f))
@@ -461,13 +461,13 @@ func moveNetwork(t *testing.T, f *keepertest.Fixture, start string) {
 	t.Helper()
 	ts := lifecycleTypes(t, "2026-11-20")
 	require.Equal(t, "network", ts[0].Id)
-	ts[0].StartDay = day(t, start)
+	ts[0].FirstDay = day(t, start)
 	f.SetTypes(ts...)
 }
 
 func lastFinalizedDay(t *testing.T, f *keepertest.Fixture, typ string) uint32 {
 	t.Helper()
-	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, typ)
+	s, err := f.Keeper.DistributionTypes.Get(f.Ctx, typ)
 	require.NoError(t, err)
 	return s.LastFinalizedDay
 }
@@ -530,7 +530,7 @@ func TestStartMovedIntoUncoveredPastRefused(t *testing.T) {
 	// A type new in code with the same first date is refused the same way.
 	g := beforeFirstDates(t)
 	extra := tscType(t, "extra")
-	extra.StartDay = day(t, "2026-11-14")
+	extra.FirstDay = day(t, "2026-11-14")
 	g.Rules.Types["extra"] = []keepertest.Rule{tscRule("0.1")}
 	g.SetTypes(append(lifecycleTypes(t, "2026-11-20"), extra)...)
 	err = g.Keeper.BeginBlock(upgrade(g))
@@ -579,7 +579,7 @@ func TestStartWithDistributionsCannotMove(t *testing.T) {
 	for _, start := range []string{"2026-11-13", "2026-11-17"} {
 		f := recorded(t)
 		ts := lifecycleTypes(t, "2026-11-14")
-		ts[0].StartDay = day(t, start)
+		ts[0].FirstDay = day(t, start)
 		f.SetTypes(ts...)
 		ctx := f.Ctx.WithBlockHeight(12).WithBlockTime(at(t, "2026-11-16T06:00:00Z")).WithEventManager(sdk.NewEventManager())
 		err := f.Keeper.BeginBlock(ctx)
@@ -603,7 +603,7 @@ func TestSeedSnapshotsMustReachYesterday(t *testing.T) {
 		block(t, f, int64(10+i), at(t, date+"T12:00:00Z"))
 	}
 	extra := tscType(t, "extra")
-	extra.StartDay = day(t, "2026-11-10")
+	extra.FirstDay = day(t, "2026-11-10")
 	f.Rules.Types["extra"] = []keepertest.Rule{tscRule("0.1")}
 	f.SetTypes(append(lifecycleTypes(t, "2026-11-20"), extra)...)
 	ctx := f.Ctx.WithBlockHeight(16).WithBlockTime(at(t, "2026-11-16T12:00:00Z")).WithEventManager(sdk.NewEventManager())
@@ -684,15 +684,15 @@ func TestStartupAcceptsUnsupportedFormat(t *testing.T) {
 	lc, _ := claimChain(t, "2026-11-14", "2026-11-14", fill(2, r, "network.node.lite", 5))
 	d := lc.dist(t, "2026-11-14")
 	require.Equal(t, types.StatusFinalized, d.Status)
-	require.Equal(t, uint32(1), d.Summary.TreeFormatVersion)
-	d.Summary.TreeFormatVersion = 7
+	require.Equal(t, uint32(1), d.Summary.TreeFormat)
+	d.Summary.TreeFormat = 7
 	setDistribution(t, lc.Fixture, d)
 	// Its voted root, if still stored, states the same summary, as genesis
 	// requires.
 	require.NoError(t, lc.Keeper.VotedRoots.Walk(lc.Ctx, nil,
 		func(k collections.Quad[string, uint32, uint32, []byte], vr types.VotedRoot) (bool, error) {
 			if k.K1() == "network" && k.K2() == d.Day {
-				vr.Summary.TreeFormatVersion = 7
+				vr.Summary.TreeFormat = 7
 				require.NoError(t, lc.Keeper.VotedRoots.Set(lc.Ctx, k, vr))
 			}
 			return false, nil
@@ -718,9 +718,65 @@ func TestStartupAcceptsUnsupportedFormat(t *testing.T) {
 	var found bool
 	for _, e := range exported.Distributions {
 		if e.DistributionType == "network" && e.Day == d.Day {
-			require.Equal(t, uint32(7), e.Summary.TreeFormatVersion)
+			require.Equal(t, uint32(7), e.Summary.TreeFormat)
 			found = true
 		}
 	}
 	require.True(t, found)
+}
+
+// A halt across the midnight that ends a type's first date: the first block
+// after it records the missed dates at the last height before the halt and
+// creates the type's dates from its first date. Its record still has
+// last_finalized_day the day before the first date, so it is not taken for a
+// moved one, and no EventDistributionTypeStartMoved is emitted.
+func TestHaltOverMidnightAtFirstDate(t *testing.T) {
+	f := beforeFirstDates(t) // types from 2026-11-20, last block Nov 16 noon at height 16
+	block(t, f, 17, at(t, "2026-11-19T22:00:00Z"))
+	ctx := block(t, f, 18, at(t, "2026-11-22T09:00:00Z"))
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTypeStartMoved))
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTypeAdded))
+	for _, date := range []string{"2026-11-20", "2026-11-21"} {
+		require.Equal(t, int64(17), snapshotOf(t, f, date).Height, date)
+		for _, typ := range []string{"network", "staking"} {
+			require.Equal(t, types.StatusVoting, distributionOf(t, f, typ, date).Status, typ+" "+date)
+		}
+	}
+	require.Equal(t, day(t, "2026-11-19"), lastFinalizedDay(t, f, "network"))
+	require.Equal(t, day(t, "2026-11-19"), lastFinalizedDay(t, f, "staking"))
+	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+}
+
+// A type's record written before the rename, with start_day in field 4, is
+// read as the renamed record: every other field keeps its number, and the
+// removed field is skipped.
+func TestTypeRecordWrittenBeforeRename(t *testing.T) {
+	f := lifecycleFrom(t, "2026-11-14")
+	pause := types.DistributionTypePause{FromDay: 20500, UpdatedHeight: 7, UpdatedTime: at(t, "2026-11-10T00:00:00Z"), UpdatedBy: sample.AccAddress(), Reason: "r"}
+	want := types.DistributionType{Id: "network", LastFinalizedDay: 20499, Pause: &pause, VotesPrunedDay: 20498, ClosedDaysToPrune: 2}
+	bz, err := want.Marshal()
+	require.NoError(t, err)
+	// Field 4, start_day, varint 20500, as the earlier record held it.
+	old := append(append([]byte{}, bz...), 0x20, 0x94, 0xa0, 0x01)
+	got, err := f.Keeper.DistributionTypes.ValueCodec().Decode(old)
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+}
+
+// A genesis file written before the rename names type_states and start_day:
+// it fails to import until its fields are renamed.
+func TestGenesisWrittenBeforeRenameRefused(t *testing.T) {
+	f := lifecycleFrom(t, "2026-11-14")
+	block(t, f, 10, at(t, "2026-11-15T00:00:05Z"))
+	gs, err := f.Keeper.ExportGenesis(f.Ctx)
+	require.NoError(t, err)
+	bz, err := f.Cdc.MarshalJSON(gs)
+	require.NoError(t, err)
+	require.Contains(t, string(bz), `"distribution_types":[{"id":"network"`)
+	old := strings.Replace(string(bz), `"distribution_types":[{"id":"network"`, `"type_states":[{"distribution_type":"network","start_day":20771`, 1)
+	var out types.GenesisState
+	require.Error(t, f.Cdc.UnmarshalJSON([]byte(old), &out))
+	var back types.GenesisState
+	require.NoError(t, f.Cdc.UnmarshalJSON(bz, &back))
+	require.Equal(t, gs.DistributionTypes, back.DistributionTypes)
 }

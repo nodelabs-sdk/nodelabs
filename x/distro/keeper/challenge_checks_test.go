@@ -8,7 +8,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"cosmossdk.io/collections"
 	"cosmossdk.io/log"
 	"cosmossdk.io/math"
 	storetypes "cosmossdk.io/store/types"
@@ -148,7 +147,7 @@ func TestRulingChecksBeforeMovingCoins(t *testing.T) {
 	setDistribution(t, cf.Fixture, d)
 
 	require.ErrorIs(t, cf.reject(ctx, id, "0.5", nil), types.ErrRecordMismatch)
-	_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: "found"})
+	_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "found"})
 	require.ErrorIs(t, err, types.ErrRecordMismatch)
 	require.Equal(t, before, challengeOf(t, cf.Fixture, id))
 	require.Equal(t, stake(9_000), cf.Bank.Balance(cf.challenger, "stake"))
@@ -159,8 +158,8 @@ func TestRulingChecksBeforeMovingCoins(t *testing.T) {
 
 // The handlers apply the text rule with the configured limits: a summary
 // with a line feed is filed, one with a carriage return, NUL, ESC or
-// U+202E is refused with ErrInvalidText, and a reason of one zero-width
-// space does not make a ruling.
+// U+202E is refused with ErrInvalidText, and a resolution summary of one
+// zero-width space does not make a ruling.
 func TestChallengeHandlersTextRule(t *testing.T) {
 	cf := newChallengeFixture(t)
 	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
@@ -183,9 +182,9 @@ func TestChallengeHandlersTextRule(t *testing.T) {
 	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: "\x1b[31m"})
 	require.ErrorIs(t, err, types.ErrInvalidText)
 	cf.review(t, ctx, id)
-	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: "\u200b"})
-	require.ErrorIs(t, err, types.ErrInvalidReason)
-	_, err = cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: "ok\u202e"})
+	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "\u200b"})
+	require.ErrorIs(t, err, types.ErrInvalidResolution)
+	_, err = cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "ok\u202e"})
 	require.ErrorIs(t, err, types.ErrInvalidText)
 	_, err = cf.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: cf.reviewer, DistributionType: "network", Day: "2026-11-02",
 		MinRemaining: time.Hour, Reason: "\x00"})
@@ -193,9 +192,9 @@ func TestChallengeHandlersTextRule(t *testing.T) {
 	require.Equal(t, types.ChallengeUnderReview, challengeOf(t, cf.Fixture, id).Status)
 }
 
-// With the stakeholder group enabled, a support records the stake the
-// tally would count, the delegations to bonded validators only, without
-// walking every bonded validator.
+// With the stakeholder group enabled, a challenge's support totals count
+// the stake the tally would count for each supporter now, the delegations
+// to bonded validators only, without walking every bonded validator.
 func TestSupportStakeReadsOnlyOwnValidators(t *testing.T) {
 	cf := newChallengeFixture(t)
 	cf.SetVoterGroups(func(g *types.VoterGroups) {
@@ -219,19 +218,23 @@ func TestSupportStakeReadsOnlyOwnValidators(t *testing.T) {
 
 	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
 	id := cf.file(t, ctx, "2026-11-02")
+	// Only the supporter supports it: the challenger withdraws.
+	_, err := cf.ms.WithdrawChallengeSupport(ctx, &types.MsgWithdrawChallengeSupport{Supporter: cf.challenger, ChallengeId: id})
+	require.NoError(t, err)
 	walks := cf.Staking.BondedWalks
-	_, err := cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: supporter.String(), ChallengeId: id})
+	_, err = cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: supporter.String(), ChallengeId: id})
 	require.NoError(t, err)
-	require.Equal(t, walks, cf.Staking.BondedWalks, "a support walks no bonded validators")
+	res, err := queryServer(cf.Fixture).Challenge(ctx, &types.QueryChallengeRequest{ChallengeId: id})
+	require.NoError(t, err)
+	require.Equal(t, walks, cf.Staking.BondedWalks, "the totals walk no bonded validators")
+	got := res.Challenge.Support
 
-	got, err := cf.Keeper.ChallengeSupports.Get(cf.Ctx, collections.Join(id, supporter.String()))
-	require.NoError(t, err)
 	license, power, tallyStake, err := keeper.TallyWeightsForTest(ctx, cf.Keeper, supporter.String())
 	require.NoError(t, err)
 	require.True(t, tallyStake.IsPositive())
 	require.Equal(t, tallyStake, got.Stake, "the stake a tally counts")
 	require.Equal(t, license, got.LicenseWeight)
-	require.Equal(t, power, got.ValidatorPower)
+	require.Equal(t, math.NewInt(power), got.ValidatorPower)
 	want := math.LegacyMustNewDecFromStr("333.3").MulInt(math.NewInt(1000)).QuoTruncate(math.LegacyNewDec(997)).TruncateInt().
 		Add(math.LegacyMustNewDecFromStr("77.77").MulInt(math.NewInt(1028)).QuoTruncate(math.LegacyNewDec(1009)).TruncateInt())
 	require.Equal(t, want, got.Stake)
@@ -291,9 +294,9 @@ func TestGenesisChallengeFilingChecks(t *testing.T) {
 	require.False(t, opened.IsZero())
 	early := opened.Add(-time.Second)
 	c.FiledTime, c.Evidence[0].Time = early, early
-	for i := range gs.ChallengeSupports {
-		if gs.ChallengeSupports[i].ChallengeId == c.ChallengeId {
-			gs.ChallengeSupports[i].Time = early
+	for i := range gs.ChallengeSupporters {
+		if gs.ChallengeSupporters[i].ChallengeId == c.Id {
+			gs.ChallengeSupporters[i].SupportedTime = early
 		}
 	}
 	require.ErrorContains(t, gs.Validate(), "before its round 1 opened")
@@ -305,9 +308,9 @@ func TestGenesisChallengeFilingChecks(t *testing.T) {
 	gs = fresh()
 	for i := range gs.Challenges {
 		if types.IsResolved(gs.Challenges[i].Status) {
-			gs.Challenges[i].RulingReason = "\u200b"
+			gs.Challenges[i].ResolutionSummary = "\u200b"
 		}
 	}
-	require.ErrorIs(t, gs.Validate(), types.ErrInvalidReason)
+	require.ErrorIs(t, gs.Validate(), types.ErrInvalidResolution)
 	require.True(t, strings.Contains(gs.Validate().Error(), "no visible character"))
 }

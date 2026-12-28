@@ -93,7 +93,7 @@ func scheduleWindow(ctx context.Context) (int64, *scheduleTotal) {
 // date of any type through y (scheduleSince, D-166): 0 when y is before
 // that date.
 func (k Keeper) scheduledFromStart(ctx context.Context, y int64, throughY *scheduleTotal) (sdkmath.Int, error) {
-	start, ok := k.defs.EarliestStartDay()
+	start, ok := k.defs.EarliestFirstDay()
 	if !ok || y < int64(start) {
 		return sdkmath.ZeroInt(), nil
 	}

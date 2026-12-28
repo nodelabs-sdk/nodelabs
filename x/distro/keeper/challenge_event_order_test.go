@@ -14,7 +14,7 @@ func TestChallengePeriodExtendedEventAttributeOrder(t *testing.T) {
 	tf, _, reviewer := scenarioUntilReview(t)
 	ctx := tf.blockAt(t, "2026-11-22T15:00:00Z")
 	_, err := tf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: reviewer, ChallengeId: 1,
-		SlashFraction: dec("0.2"), Reason: "the tree pays node X once"})
+		SlashFraction: dec("0.2"), ResolutionSummary: "the tree pays node X once"})
 	require.NoError(t, err)
 
 	extended := eventsOf(ctx, types.EventTypeChallengePeriodExtended)

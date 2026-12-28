@@ -130,17 +130,17 @@ type TotalsHashVector struct {
 // SummaryLeafInput is a distribution summary leaf's values, in the leaf's
 // order after the leaf type (Tree Format section 5).
 type SummaryLeafInput struct {
-	TreeFormatVersion uint32       `json:"tree_format_version"`
-	ChainID           string       `json:"chain_id"`
-	DistributionType  string       `json:"distribution_type"`
-	Day               uint64       `json:"day"`
-	Algorithm         uint64       `json:"algorithm"`
-	SnapshotHeight    uint64       `json:"snapshot_height"`
-	RewardDenom       string       `json:"reward_denom"`
-	RewardCount       uint64       `json:"reward_count"`
-	RewardTotal       string       `json:"reward_total"`
-	RewardTypeTotals  []TotalInput `json:"reward_type_totals"`
-	SummaryLeafCount  uint64       `json:"summary_leaf_count"`
+	TreeFormat       uint32       `json:"tree_format"`
+	ChainID          string       `json:"chain_id"`
+	DistributionType string       `json:"distribution_type"`
+	Day              uint64       `json:"day"`
+	Algorithm        uint64       `json:"algorithm"`
+	SnapshotHeight   uint64       `json:"snapshot_height"`
+	RewardDenom      string       `json:"reward_denom"`
+	RewardCount      uint64       `json:"reward_count"`
+	RewardTotal      string       `json:"reward_total"`
+	RewardTypeTotals []TotalInput `json:"reward_type_totals"`
+	SummaryLeafCount uint64       `json:"summary_leaf_count"`
 }
 
 type SummaryLeafVector struct {
@@ -346,7 +346,7 @@ func summaryLeaf(t testing.TB, in SummaryLeafInput) (merkle.SummaryLeaf, error) 
 		return merkle.SummaryLeaf{}, err
 	}
 	return merkle.SummaryLeaf{
-		TreeFormatVersion:    in.TreeFormatVersion,
+		TreeFormat:           in.TreeFormat,
 		ChainIDHash:          chainIDWord(in.ChainID),
 		DistributionTypeID:   typeIDWord(in.DistributionType),
 		Day:                  in.Day,
@@ -486,7 +486,7 @@ func inputs() Vectors {
 	// summary leaves.
 	summary := func(totalsIn []TotalInput, total string, r, leaves uint64) SummaryLeafInput {
 		return SummaryLeafInput{
-			TreeFormatVersion: 1, ChainID: vChainID, DistributionType: "staking", Day: 20406,
+			TreeFormat: 1, ChainID: vChainID, DistributionType: "staking", Day: 20406,
 			Algorithm: 1, SnapshotHeight: 9400000, RewardDenom: vDenom,
 			RewardCount: r, RewardTotal: total, RewardTypeTotals: totalsIn,
 			SummaryLeafCount: leaves,
@@ -790,7 +790,7 @@ func forged(t testing.TB) []ForgedProofVector {
 
 	// A summary subtree and the joined root for case D.
 	sl, err := summaryLeaf(t, SummaryLeafInput{
-		TreeFormatVersion: 1, ChainID: vChainID, DistributionType: "network", Day: tv.Day, Algorithm: 1,
+		TreeFormat: 1, ChainID: vChainID, DistributionType: "network", Day: tv.Day, Algorithm: 1,
 		SnapshotHeight: 9400000, RewardDenom: vDenom, RewardCount: 5, RewardTotal: "15000000000001370",
 		RewardTypeTotals: []TotalInput{}, SummaryLeafCount: 2,
 	})

@@ -24,9 +24,9 @@ func validGroups() types.VoterGroups {
 			Weights:            []types.LicenseWeight{{LicenseType: "node", Weight: math.LegacyOneDec()}},
 			MaxWeightPerHolder: math.LegacyZeroDec(),
 		},
-		Validator:   &types.VoterGroup{Enabled: true, Threshold: threshold},
-		Stakeholder: &types.VoterGroup{Threshold: math.LegacyZeroDec()},
-		Trusted:     &types.VoterGroup{Threshold: math.LegacyZeroDec()},
+		Validator:       &types.VoterGroup{Enabled: true, Threshold: threshold},
+		Stakeholder:     &types.VoterGroup{Threshold: math.LegacyZeroDec()},
+		TrustedOperator: &types.VoterGroup{Threshold: math.LegacyZeroDec()},
 	}
 }
 

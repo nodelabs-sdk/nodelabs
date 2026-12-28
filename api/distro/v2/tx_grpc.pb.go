@@ -19,30 +19,31 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	Msg_UpdateParams_FullMethodName          = "/distro.v2.Msg/UpdateParams"
-	Msg_SetOwner_FullMethodName              = "/distro.v2.Msg/SetOwner"
-	Msg_TransferOwnership_FullMethodName     = "/distro.v2.Msg/TransferOwnership"
-	Msg_GrantAccess_FullMethodName           = "/distro.v2.Msg/GrantAccess"
-	Msg_RevokeAccess_FullMethodName          = "/distro.v2.Msg/RevokeAccess"
-	Msg_ClearAccess_FullMethodName           = "/distro.v2.Msg/ClearAccess"
-	Msg_RenounceAccess_FullMethodName        = "/distro.v2.Msg/RenounceAccess"
-	Msg_AddTrustedMembers_FullMethodName     = "/distro.v2.Msg/AddTrustedMembers"
-	Msg_RemoveTrustedMembers_FullMethodName  = "/distro.v2.Msg/RemoveTrustedMembers"
-	Msg_AuthorizeVotingAgent_FullMethodName  = "/distro.v2.Msg/AuthorizeVotingAgent"
-	Msg_RevokeVotingAgent_FullMethodName     = "/distro.v2.Msg/RevokeVotingAgent"
-	Msg_Vote_FullMethodName                  = "/distro.v2.Msg/Vote"
-	Msg_FileChallenge_FullMethodName         = "/distro.v2.Msg/FileChallenge"
-	Msg_AddChallengeEvidence_FullMethodName  = "/distro.v2.Msg/AddChallengeEvidence"
-	Msg_SupportChallenge_FullMethodName      = "/distro.v2.Msg/SupportChallenge"
-	Msg_ReviewChallenge_FullMethodName       = "/distro.v2.Msg/ReviewChallenge"
-	Msg_UpholdChallenge_FullMethodName       = "/distro.v2.Msg/UpholdChallenge"
-	Msg_RejectChallenge_FullMethodName       = "/distro.v2.Msg/RejectChallenge"
-	Msg_CloseChallenge_FullMethodName        = "/distro.v2.Msg/CloseChallenge"
-	Msg_ExtendChallengePeriod_FullMethodName = "/distro.v2.Msg/ExtendChallengePeriod"
-	Msg_PauseDistributions_FullMethodName    = "/distro.v2.Msg/PauseDistributions"
-	Msg_ResumeDistributions_FullMethodName   = "/distro.v2.Msg/ResumeDistributions"
-	Msg_ResetDistribution_FullMethodName     = "/distro.v2.Msg/ResetDistribution"
-	Msg_Claim_FullMethodName                 = "/distro.v2.Msg/Claim"
+	Msg_UpdateParams_FullMethodName             = "/distro.v2.Msg/UpdateParams"
+	Msg_SetOwner_FullMethodName                 = "/distro.v2.Msg/SetOwner"
+	Msg_TransferOwnership_FullMethodName        = "/distro.v2.Msg/TransferOwnership"
+	Msg_GrantAccess_FullMethodName              = "/distro.v2.Msg/GrantAccess"
+	Msg_RevokeAccess_FullMethodName             = "/distro.v2.Msg/RevokeAccess"
+	Msg_ClearAccess_FullMethodName              = "/distro.v2.Msg/ClearAccess"
+	Msg_RenounceAccess_FullMethodName           = "/distro.v2.Msg/RenounceAccess"
+	Msg_AddTrustedOperators_FullMethodName      = "/distro.v2.Msg/AddTrustedOperators"
+	Msg_RemoveTrustedOperators_FullMethodName   = "/distro.v2.Msg/RemoveTrustedOperators"
+	Msg_AuthorizeVotingAgent_FullMethodName     = "/distro.v2.Msg/AuthorizeVotingAgent"
+	Msg_RevokeVotingAgent_FullMethodName        = "/distro.v2.Msg/RevokeVotingAgent"
+	Msg_Vote_FullMethodName                     = "/distro.v2.Msg/Vote"
+	Msg_FileChallenge_FullMethodName            = "/distro.v2.Msg/FileChallenge"
+	Msg_AddChallengeEvidence_FullMethodName     = "/distro.v2.Msg/AddChallengeEvidence"
+	Msg_SupportChallenge_FullMethodName         = "/distro.v2.Msg/SupportChallenge"
+	Msg_WithdrawChallengeSupport_FullMethodName = "/distro.v2.Msg/WithdrawChallengeSupport"
+	Msg_ReviewChallenge_FullMethodName          = "/distro.v2.Msg/ReviewChallenge"
+	Msg_UpholdChallenge_FullMethodName          = "/distro.v2.Msg/UpholdChallenge"
+	Msg_RejectChallenge_FullMethodName          = "/distro.v2.Msg/RejectChallenge"
+	Msg_CloseChallenge_FullMethodName           = "/distro.v2.Msg/CloseChallenge"
+	Msg_ExtendChallengePeriod_FullMethodName    = "/distro.v2.Msg/ExtendChallengePeriod"
+	Msg_PauseDistributions_FullMethodName       = "/distro.v2.Msg/PauseDistributions"
+	Msg_ResumeDistributions_FullMethodName      = "/distro.v2.Msg/ResumeDistributions"
+	Msg_ResetDistribution_FullMethodName        = "/distro.v2.Msg/ResetDistribution"
+	Msg_Claim_FullMethodName                    = "/distro.v2.Msg/Claim"
 )
 
 // MsgClient is the client API for Msg service.
@@ -60,32 +61,34 @@ type MsgClient interface {
 	// TransferOwnership replaces only the owner. Signer must be the current
 	// owner.
 	TransferOwnership(ctx context.Context, in *MsgTransferOwnership, opts ...grpc.CallOption) (*MsgTransferOwnershipResponse, error)
-	// GrantAccess merges (action, scope) pairs into a grantee's grants. Signer
-	// must be the owner; rejected while no owner is set (D-39, D-41).
+	// GrantAccess merges actions into a grantee's grants. Signer must be the
+	// owner; rejected while no owner is set (D-39, D-41). An action takes no
+	// scope: one given fails with ErrInvalidScope.
 	GrantAccess(ctx context.Context, in *MsgGrantAccess, opts ...grpc.CallOption) (*MsgGrantAccessResponse, error)
-	// RevokeAccess removes (action, scope) pairs, ignoring pairs not held, or
-	// with all every grant the grantee holds (D-205). Signer must be the owner.
+	// RevokeAccess removes actions, ignoring actions not held, or with all
+	// every grant the grantee holds (D-205). Signer must be the owner. A scope
+	// given fails with ErrInvalidScope.
 	RevokeAccess(ctx context.Context, in *MsgRevokeAccess, opts ...grpc.CallOption) (*MsgRevokeAccessResponse, error)
 	// ClearAccess removes every grant in the module, whoever holds it (D-206).
 	// Signer must be the owner. It is a message of its own so that it cannot
 	// be sent by mistake as a revoke. Until the owner grants again, nobody can
 	// send a protected message. Emits one revoke_access event per account.
 	ClearAccess(ctx context.Context, in *MsgClearAccess, opts ...grpc.CallOption) (*MsgClearAccessResponse, error)
-	// RenounceAccess removes the signer's own grants: the listed (action,
-	// scope) pairs, ignoring pairs not held, or with all every grant it holds
-	// (D-207). Signer is the grantee; no owner is needed. It never touches
+	// RenounceAccess removes the signer's own grants: the listed actions,
+	// ignoring actions not held, or with all every grant it holds (D-207). A
+	// scope given fails with ErrInvalidScope. Signer is the grantee; no owner is needed. It never touches
 	// another account's grants.
 	RenounceAccess(ctx context.Context, in *MsgRenounceAccess, opts ...grpc.CallOption) (*MsgRenounceAccessResponse, error)
-	// AddTrustedMembers adds accounts to the trusted group (D-154). Signer is
-	// the module authority or holds trusted.operators.add, which is unscoped.
-	// Adding one that already is a member fails, and there is no upper limit.
+	// AddTrustedOperators adds accounts to the trusted group (D-154). Signer is
+	// the module authority or holds trusted.operators.add.
+	// Adding one that already is a trusted operator fails, and there is no upper limit.
 	// Applies at the next tally. Pays a normal fee.
-	AddTrustedMembers(ctx context.Context, in *MsgAddTrustedMembers, opts ...grpc.CallOption) (*MsgAddTrustedMembersResponse, error)
-	// RemoveTrustedMembers removes accounts from the trusted group (D-154).
-	// Signer is the module authority or holds trusted.operators.remove, which
-	// is unscoped. Removing one that is not a member fails. Applies at the
+	AddTrustedOperators(ctx context.Context, in *MsgAddTrustedOperators, opts ...grpc.CallOption) (*MsgAddTrustedOperatorsResponse, error)
+	// RemoveTrustedOperators removes accounts from the trusted group (D-154).
+	// Signer is the module authority or holds trusted.operators.remove.
+	// Removing one that is not a trusted operator fails. Applies at the
 	// next tally. Pays a normal fee.
-	RemoveTrustedMembers(ctx context.Context, in *MsgRemoveTrustedMembers, opts ...grpc.CallOption) (*MsgRemoveTrustedMembersResponse, error)
+	RemoveTrustedOperators(ctx context.Context, in *MsgRemoveTrustedOperators, opts ...grpc.CallOption) (*MsgRemoveTrustedOperatorsResponse, error)
 	// AuthorizeVotingAgent authorizes one of the operator's own active nodes to
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
 	// its own operator account. It counts against the operator's
@@ -93,13 +96,8 @@ type MsgClient interface {
 	// A network may make it fee-exempt (D-143); nodelabsd does not.
 	AuthorizeVotingAgent(ctx context.Context, in *MsgAuthorizeVotingAgent, opts ...grpc.CallOption) (*MsgAuthorizeVotingAgentResponse, error)
 	// RevokeVotingAgent removes one of the operator's voting agents. A vote
-	// the agent already cast is kept, but counts at a tally only while its
-	// agent is a voting agent of the operator, authorized no later than the
-	// vote (P-20). So it no longer counts, and authorizing the agent again in
-	// a later block does not bring it back. Authorizing it again in the block
-	// the vote was cast in does: the new authorization's time is then the
-	// vote's. Signer is the
-	// operator. It counts against voting.agents.max_changes_per_day as
+	// the agent already cast is kept and keeps counting (D-221); the agent can
+	// send no new vote. Signer is the operator. It counts against voting.agents.max_changes_per_day as
 	// authorizing does.
 	RevokeVotingAgent(ctx context.Context, in *MsgRevokeVotingAgent, opts ...grpc.CallOption) (*MsgRevokeVotingAgentResponse, error)
 	// Vote records the operator's vote for a root, sent by one of its voting
@@ -122,18 +120,22 @@ type MsgClient interface {
 	// the challenger.
 	AddChallengeEvidence(ctx context.Context, in *MsgAddChallengeEvidence, opts ...grpc.CallOption) (*MsgAddChallengeEvidenceResponse, error)
 	// SupportChallenge records the signer's support of an OPEN challenge, with
-	// its current weights in the enabled voter groups (D-29). The signer must
-	// have weight in one, and supports a challenge once. Support is a signal
-	// only: it triggers nothing.
+	// no weights (D-29, D-223). Any account can support, once; filing
+	// records the challenger's support. Support is a signal only: it triggers
+	// nothing.
 	SupportChallenge(ctx context.Context, in *MsgSupportChallenge, opts ...grpc.CallOption) (*MsgSupportChallengeResponse, error)
+	// WithdrawChallengeSupport deletes the signer's support of an OPEN
+	// challenge (D-225), its challenger's included. The challenge and its bond
+	// don't change, and the account can support it again while it is OPEN.
+	WithdrawChallengeSupport(ctx context.Context, in *MsgWithdrawChallengeSupport, opts ...grpc.CallOption) (*MsgWithdrawChallengeSupportResponse, error)
 	// ReviewChallenge moves an OPEN challenge to UNDER_REVIEW, which freezes
 	// its evidence and support (D-59). Signer holds challenge.review for the
 	// distribution's type.
 	ReviewChallenge(ctx context.Context, in *MsgReviewChallenge, opts ...grpc.CallOption) (*MsgReviewChallengeResponse, error)
 	// UpholdChallenge upholds a challenge UNDER_REVIEW and returns its bond
 	// (D-53, D-145). A review and a ruling can be sent in one transaction.
-	// Signer holds challenge.uphold for the distribution's type; the reason is
-	// required (D-126). The challenged date, if VOTING or APPROVED, and every
+	// Signer holds challenge.uphold; a resolution summary and URI are
+	// optional (D-126). The challenged date, if VOTING or APPROVED, and every
 	// later VOTING or APPROVED date of its type become STALE (D-32, D-116);
 	// later WAITING dates stay waiting, and nothing is reset (D-33).
 	UpholdChallenge(ctx context.Context, in *MsgUpholdChallenge, opts ...grpc.CallOption) (*MsgUpholdChallengeResponse, error)
@@ -141,42 +143,40 @@ type MsgClient interface {
 	// of its bond to challenges.slashing.destination and returns the rest
 	// (D-54, D-139), and leaves at least min_remaining, or
 	// extensions.challenge.min, of the date's challenge period (D-51, D-52).
-	// Signer holds challenge.reject for the distribution's type; the reason is
-	// required (D-126).
+	// Signer holds challenge.reject; a resolution summary and URI are optional
+	// (D-126).
 	RejectChallenge(ctx context.Context, in *MsgRejectChallenge, opts ...grpc.CallOption) (*MsgRejectChallengeResponse, error)
 	// CloseChallenge closes a challenge UNDER_REVIEW without upholding or
 	// rejecting it, for example as a duplicate: it never makes anything stale,
 	// returns the bond less slash_fraction of it (default 0), and leaves the
 	// same least time as a rejection (D-51, D-52, D-53). Signer holds
-	// challenge.close for the distribution's type; the reason is required
-	// (D-126).
+	// challenge.close; a resolution summary and URI are optional (D-126).
 	CloseChallenge(ctx context.Context, in *MsgCloseChallenge, opts ...grpc.CallOption) (*MsgCloseChallengeResponse, error)
 	// ExtendChallengePeriod leaves at least min_remaining of a VOTING,
 	// APPROVED or STALE date's challenge period, counted from now (D-50). It
 	// never shortens the period, and extensions do not add up. Signer holds
-	// challenge.extend for the distribution's type.
+	// challenge.extend.
 	ExtendChallengePeriod(ctx context.Context, in *MsgExtendChallengePeriod, opts ...grpc.CallOption) (*MsgExtendChallengePeriodResponse, error)
 	// PauseDistributions pauses a distribution type from an effective date
 	// onward, dates not yet created included, or moves the effective date of
 	// its pause earlier (D-127). A paused date is not approved or finalized;
 	// voting, opening and challenges continue. A pause with the date already
 	// in force succeeds and changes nothing; one with a later date fails:
-	// releasing dates is a resume. Signer holds distribution.pause for the
-	// type. Pays a normal fee.
+	// releasing dates is a resume. Signer holds distribution.pause. Pays a
+	// normal fee.
 	PauseDistributions(ctx context.Context, in *MsgPauseDistributions, opts ...grpc.CallOption) (*MsgPauseDistributionsResponse, error)
 	// ResumeDistributions lifts a type's pause, or moves its effective date
 	// later, releasing the dates before it (D-37, D-127). Each released date
 	// still VOTING or APPROVED is held at least MAX(extend,
 	// extensions.resume.min) from now before its next approval or
 	// finalization (D-38, D-52); the extension is applied, not stored. Signer
-	// holds distribution.resume for the type. Pays a normal fee.
+	// holds distribution.resume. Pays a normal fee.
 	ResumeDistributions(ctx context.Context, in *MsgResumeDistributions, opts ...grpc.CallOption) (*MsgResumeDistributionsResponse, error)
 	// ResetDistribution ends the current round of a STALE distribution and
 	// returns it to WAITING, round unchanged (D-30, D-119). It reopens in the
 	// next round once no earlier date of its type is STALE. Refused while a
 	// challenge on the date is OPEN or UNDER_REVIEW, or once a claim has been
-	// paid (D-140). Signer holds distribution.reset for the type. Pays a
-	// normal fee.
+	// paid (D-140). Signer holds distribution.reset. Pays a normal fee.
 	ResetDistribution(ctx context.Context, in *MsgResetDistribution, opts ...grpc.CallOption) (*MsgResetDistributionResponse, error)
 	// Claim pays finalized rewards: each item is one leaf of a FINALIZED
 	// distribution's rewards subtree, proved against its rewards root. Anyone
@@ -261,18 +261,18 @@ func (c *msgClient) RenounceAccess(ctx context.Context, in *MsgRenounceAccess, o
 	return out, nil
 }
 
-func (c *msgClient) AddTrustedMembers(ctx context.Context, in *MsgAddTrustedMembers, opts ...grpc.CallOption) (*MsgAddTrustedMembersResponse, error) {
-	out := new(MsgAddTrustedMembersResponse)
-	err := c.cc.Invoke(ctx, Msg_AddTrustedMembers_FullMethodName, in, out, opts...)
+func (c *msgClient) AddTrustedOperators(ctx context.Context, in *MsgAddTrustedOperators, opts ...grpc.CallOption) (*MsgAddTrustedOperatorsResponse, error) {
+	out := new(MsgAddTrustedOperatorsResponse)
+	err := c.cc.Invoke(ctx, Msg_AddTrustedOperators_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *msgClient) RemoveTrustedMembers(ctx context.Context, in *MsgRemoveTrustedMembers, opts ...grpc.CallOption) (*MsgRemoveTrustedMembersResponse, error) {
-	out := new(MsgRemoveTrustedMembersResponse)
-	err := c.cc.Invoke(ctx, Msg_RemoveTrustedMembers_FullMethodName, in, out, opts...)
+func (c *msgClient) RemoveTrustedOperators(ctx context.Context, in *MsgRemoveTrustedOperators, opts ...grpc.CallOption) (*MsgRemoveTrustedOperatorsResponse, error) {
+	out := new(MsgRemoveTrustedOperatorsResponse)
+	err := c.cc.Invoke(ctx, Msg_RemoveTrustedOperators_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -327,6 +327,15 @@ func (c *msgClient) AddChallengeEvidence(ctx context.Context, in *MsgAddChalleng
 func (c *msgClient) SupportChallenge(ctx context.Context, in *MsgSupportChallenge, opts ...grpc.CallOption) (*MsgSupportChallengeResponse, error) {
 	out := new(MsgSupportChallengeResponse)
 	err := c.cc.Invoke(ctx, Msg_SupportChallenge_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) WithdrawChallengeSupport(ctx context.Context, in *MsgWithdrawChallengeSupport, opts ...grpc.CallOption) (*MsgWithdrawChallengeSupportResponse, error) {
+	out := new(MsgWithdrawChallengeSupportResponse)
+	err := c.cc.Invoke(ctx, Msg_WithdrawChallengeSupport_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -429,32 +438,34 @@ type MsgServer interface {
 	// TransferOwnership replaces only the owner. Signer must be the current
 	// owner.
 	TransferOwnership(context.Context, *MsgTransferOwnership) (*MsgTransferOwnershipResponse, error)
-	// GrantAccess merges (action, scope) pairs into a grantee's grants. Signer
-	// must be the owner; rejected while no owner is set (D-39, D-41).
+	// GrantAccess merges actions into a grantee's grants. Signer must be the
+	// owner; rejected while no owner is set (D-39, D-41). An action takes no
+	// scope: one given fails with ErrInvalidScope.
 	GrantAccess(context.Context, *MsgGrantAccess) (*MsgGrantAccessResponse, error)
-	// RevokeAccess removes (action, scope) pairs, ignoring pairs not held, or
-	// with all every grant the grantee holds (D-205). Signer must be the owner.
+	// RevokeAccess removes actions, ignoring actions not held, or with all
+	// every grant the grantee holds (D-205). Signer must be the owner. A scope
+	// given fails with ErrInvalidScope.
 	RevokeAccess(context.Context, *MsgRevokeAccess) (*MsgRevokeAccessResponse, error)
 	// ClearAccess removes every grant in the module, whoever holds it (D-206).
 	// Signer must be the owner. It is a message of its own so that it cannot
 	// be sent by mistake as a revoke. Until the owner grants again, nobody can
 	// send a protected message. Emits one revoke_access event per account.
 	ClearAccess(context.Context, *MsgClearAccess) (*MsgClearAccessResponse, error)
-	// RenounceAccess removes the signer's own grants: the listed (action,
-	// scope) pairs, ignoring pairs not held, or with all every grant it holds
-	// (D-207). Signer is the grantee; no owner is needed. It never touches
+	// RenounceAccess removes the signer's own grants: the listed actions,
+	// ignoring actions not held, or with all every grant it holds (D-207). A
+	// scope given fails with ErrInvalidScope. Signer is the grantee; no owner is needed. It never touches
 	// another account's grants.
 	RenounceAccess(context.Context, *MsgRenounceAccess) (*MsgRenounceAccessResponse, error)
-	// AddTrustedMembers adds accounts to the trusted group (D-154). Signer is
-	// the module authority or holds trusted.operators.add, which is unscoped.
-	// Adding one that already is a member fails, and there is no upper limit.
+	// AddTrustedOperators adds accounts to the trusted group (D-154). Signer is
+	// the module authority or holds trusted.operators.add.
+	// Adding one that already is a trusted operator fails, and there is no upper limit.
 	// Applies at the next tally. Pays a normal fee.
-	AddTrustedMembers(context.Context, *MsgAddTrustedMembers) (*MsgAddTrustedMembersResponse, error)
-	// RemoveTrustedMembers removes accounts from the trusted group (D-154).
-	// Signer is the module authority or holds trusted.operators.remove, which
-	// is unscoped. Removing one that is not a member fails. Applies at the
+	AddTrustedOperators(context.Context, *MsgAddTrustedOperators) (*MsgAddTrustedOperatorsResponse, error)
+	// RemoveTrustedOperators removes accounts from the trusted group (D-154).
+	// Signer is the module authority or holds trusted.operators.remove.
+	// Removing one that is not a trusted operator fails. Applies at the
 	// next tally. Pays a normal fee.
-	RemoveTrustedMembers(context.Context, *MsgRemoveTrustedMembers) (*MsgRemoveTrustedMembersResponse, error)
+	RemoveTrustedOperators(context.Context, *MsgRemoveTrustedOperators) (*MsgRemoveTrustedOperatorsResponse, error)
 	// AuthorizeVotingAgent authorizes one of the operator's own active nodes to
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
 	// its own operator account. It counts against the operator's
@@ -462,13 +473,8 @@ type MsgServer interface {
 	// A network may make it fee-exempt (D-143); nodelabsd does not.
 	AuthorizeVotingAgent(context.Context, *MsgAuthorizeVotingAgent) (*MsgAuthorizeVotingAgentResponse, error)
 	// RevokeVotingAgent removes one of the operator's voting agents. A vote
-	// the agent already cast is kept, but counts at a tally only while its
-	// agent is a voting agent of the operator, authorized no later than the
-	// vote (P-20). So it no longer counts, and authorizing the agent again in
-	// a later block does not bring it back. Authorizing it again in the block
-	// the vote was cast in does: the new authorization's time is then the
-	// vote's. Signer is the
-	// operator. It counts against voting.agents.max_changes_per_day as
+	// the agent already cast is kept and keeps counting (D-221); the agent can
+	// send no new vote. Signer is the operator. It counts against voting.agents.max_changes_per_day as
 	// authorizing does.
 	RevokeVotingAgent(context.Context, *MsgRevokeVotingAgent) (*MsgRevokeVotingAgentResponse, error)
 	// Vote records the operator's vote for a root, sent by one of its voting
@@ -491,18 +497,22 @@ type MsgServer interface {
 	// the challenger.
 	AddChallengeEvidence(context.Context, *MsgAddChallengeEvidence) (*MsgAddChallengeEvidenceResponse, error)
 	// SupportChallenge records the signer's support of an OPEN challenge, with
-	// its current weights in the enabled voter groups (D-29). The signer must
-	// have weight in one, and supports a challenge once. Support is a signal
-	// only: it triggers nothing.
+	// no weights (D-29, D-223). Any account can support, once; filing
+	// records the challenger's support. Support is a signal only: it triggers
+	// nothing.
 	SupportChallenge(context.Context, *MsgSupportChallenge) (*MsgSupportChallengeResponse, error)
+	// WithdrawChallengeSupport deletes the signer's support of an OPEN
+	// challenge (D-225), its challenger's included. The challenge and its bond
+	// don't change, and the account can support it again while it is OPEN.
+	WithdrawChallengeSupport(context.Context, *MsgWithdrawChallengeSupport) (*MsgWithdrawChallengeSupportResponse, error)
 	// ReviewChallenge moves an OPEN challenge to UNDER_REVIEW, which freezes
 	// its evidence and support (D-59). Signer holds challenge.review for the
 	// distribution's type.
 	ReviewChallenge(context.Context, *MsgReviewChallenge) (*MsgReviewChallengeResponse, error)
 	// UpholdChallenge upholds a challenge UNDER_REVIEW and returns its bond
 	// (D-53, D-145). A review and a ruling can be sent in one transaction.
-	// Signer holds challenge.uphold for the distribution's type; the reason is
-	// required (D-126). The challenged date, if VOTING or APPROVED, and every
+	// Signer holds challenge.uphold; a resolution summary and URI are
+	// optional (D-126). The challenged date, if VOTING or APPROVED, and every
 	// later VOTING or APPROVED date of its type become STALE (D-32, D-116);
 	// later WAITING dates stay waiting, and nothing is reset (D-33).
 	UpholdChallenge(context.Context, *MsgUpholdChallenge) (*MsgUpholdChallengeResponse, error)
@@ -510,42 +520,40 @@ type MsgServer interface {
 	// of its bond to challenges.slashing.destination and returns the rest
 	// (D-54, D-139), and leaves at least min_remaining, or
 	// extensions.challenge.min, of the date's challenge period (D-51, D-52).
-	// Signer holds challenge.reject for the distribution's type; the reason is
-	// required (D-126).
+	// Signer holds challenge.reject; a resolution summary and URI are optional
+	// (D-126).
 	RejectChallenge(context.Context, *MsgRejectChallenge) (*MsgRejectChallengeResponse, error)
 	// CloseChallenge closes a challenge UNDER_REVIEW without upholding or
 	// rejecting it, for example as a duplicate: it never makes anything stale,
 	// returns the bond less slash_fraction of it (default 0), and leaves the
 	// same least time as a rejection (D-51, D-52, D-53). Signer holds
-	// challenge.close for the distribution's type; the reason is required
-	// (D-126).
+	// challenge.close; a resolution summary and URI are optional (D-126).
 	CloseChallenge(context.Context, *MsgCloseChallenge) (*MsgCloseChallengeResponse, error)
 	// ExtendChallengePeriod leaves at least min_remaining of a VOTING,
 	// APPROVED or STALE date's challenge period, counted from now (D-50). It
 	// never shortens the period, and extensions do not add up. Signer holds
-	// challenge.extend for the distribution's type.
+	// challenge.extend.
 	ExtendChallengePeriod(context.Context, *MsgExtendChallengePeriod) (*MsgExtendChallengePeriodResponse, error)
 	// PauseDistributions pauses a distribution type from an effective date
 	// onward, dates not yet created included, or moves the effective date of
 	// its pause earlier (D-127). A paused date is not approved or finalized;
 	// voting, opening and challenges continue. A pause with the date already
 	// in force succeeds and changes nothing; one with a later date fails:
-	// releasing dates is a resume. Signer holds distribution.pause for the
-	// type. Pays a normal fee.
+	// releasing dates is a resume. Signer holds distribution.pause. Pays a
+	// normal fee.
 	PauseDistributions(context.Context, *MsgPauseDistributions) (*MsgPauseDistributionsResponse, error)
 	// ResumeDistributions lifts a type's pause, or moves its effective date
 	// later, releasing the dates before it (D-37, D-127). Each released date
 	// still VOTING or APPROVED is held at least MAX(extend,
 	// extensions.resume.min) from now before its next approval or
 	// finalization (D-38, D-52); the extension is applied, not stored. Signer
-	// holds distribution.resume for the type. Pays a normal fee.
+	// holds distribution.resume. Pays a normal fee.
 	ResumeDistributions(context.Context, *MsgResumeDistributions) (*MsgResumeDistributionsResponse, error)
 	// ResetDistribution ends the current round of a STALE distribution and
 	// returns it to WAITING, round unchanged (D-30, D-119). It reopens in the
 	// next round once no earlier date of its type is STALE. Refused while a
 	// challenge on the date is OPEN or UNDER_REVIEW, or once a claim has been
-	// paid (D-140). Signer holds distribution.reset for the type. Pays a
-	// normal fee.
+	// paid (D-140). Signer holds distribution.reset. Pays a normal fee.
 	ResetDistribution(context.Context, *MsgResetDistribution) (*MsgResetDistributionResponse, error)
 	// Claim pays finalized rewards: each item is one leaf of a FINALIZED
 	// distribution's rewards subtree, proved against its rewards root. Anyone
@@ -585,11 +593,11 @@ func (UnimplementedMsgServer) ClearAccess(context.Context, *MsgClearAccess) (*Ms
 func (UnimplementedMsgServer) RenounceAccess(context.Context, *MsgRenounceAccess) (*MsgRenounceAccessResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenounceAccess not implemented")
 }
-func (UnimplementedMsgServer) AddTrustedMembers(context.Context, *MsgAddTrustedMembers) (*MsgAddTrustedMembersResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method AddTrustedMembers not implemented")
+func (UnimplementedMsgServer) AddTrustedOperators(context.Context, *MsgAddTrustedOperators) (*MsgAddTrustedOperatorsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddTrustedOperators not implemented")
 }
-func (UnimplementedMsgServer) RemoveTrustedMembers(context.Context, *MsgRemoveTrustedMembers) (*MsgRemoveTrustedMembersResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RemoveTrustedMembers not implemented")
+func (UnimplementedMsgServer) RemoveTrustedOperators(context.Context, *MsgRemoveTrustedOperators) (*MsgRemoveTrustedOperatorsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveTrustedOperators not implemented")
 }
 func (UnimplementedMsgServer) AuthorizeVotingAgent(context.Context, *MsgAuthorizeVotingAgent) (*MsgAuthorizeVotingAgentResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AuthorizeVotingAgent not implemented")
@@ -608,6 +616,9 @@ func (UnimplementedMsgServer) AddChallengeEvidence(context.Context, *MsgAddChall
 }
 func (UnimplementedMsgServer) SupportChallenge(context.Context, *MsgSupportChallenge) (*MsgSupportChallengeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SupportChallenge not implemented")
+}
+func (UnimplementedMsgServer) WithdrawChallengeSupport(context.Context, *MsgWithdrawChallengeSupport) (*MsgWithdrawChallengeSupportResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method WithdrawChallengeSupport not implemented")
 }
 func (UnimplementedMsgServer) ReviewChallenge(context.Context, *MsgReviewChallenge) (*MsgReviewChallengeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReviewChallenge not implemented")
@@ -775,38 +786,38 @@ func _Msg_RenounceAccess_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Msg_AddTrustedMembers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgAddTrustedMembers)
+func _Msg_AddTrustedOperators_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgAddTrustedOperators)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(MsgServer).AddTrustedMembers(ctx, in)
+		return srv.(MsgServer).AddTrustedOperators(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Msg_AddTrustedMembers_FullMethodName,
+		FullMethod: Msg_AddTrustedOperators_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).AddTrustedMembers(ctx, req.(*MsgAddTrustedMembers))
+		return srv.(MsgServer).AddTrustedOperators(ctx, req.(*MsgAddTrustedOperators))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Msg_RemoveTrustedMembers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgRemoveTrustedMembers)
+func _Msg_RemoveTrustedOperators_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgRemoveTrustedOperators)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(MsgServer).RemoveTrustedMembers(ctx, in)
+		return srv.(MsgServer).RemoveTrustedOperators(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Msg_RemoveTrustedMembers_FullMethodName,
+		FullMethod: Msg_RemoveTrustedOperators_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).RemoveTrustedMembers(ctx, req.(*MsgRemoveTrustedMembers))
+		return srv.(MsgServer).RemoveTrustedOperators(ctx, req.(*MsgRemoveTrustedOperators))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -915,6 +926,24 @@ func _Msg_SupportChallenge_Handler(srv interface{}, ctx context.Context, dec fun
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(MsgServer).SupportChallenge(ctx, req.(*MsgSupportChallenge))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_WithdrawChallengeSupport_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgWithdrawChallengeSupport)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).WithdrawChallengeSupport(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_WithdrawChallengeSupport_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).WithdrawChallengeSupport(ctx, req.(*MsgWithdrawChallengeSupport))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1117,12 +1146,12 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Msg_RenounceAccess_Handler,
 		},
 		{
-			MethodName: "AddTrustedMembers",
-			Handler:    _Msg_AddTrustedMembers_Handler,
+			MethodName: "AddTrustedOperators",
+			Handler:    _Msg_AddTrustedOperators_Handler,
 		},
 		{
-			MethodName: "RemoveTrustedMembers",
-			Handler:    _Msg_RemoveTrustedMembers_Handler,
+			MethodName: "RemoveTrustedOperators",
+			Handler:    _Msg_RemoveTrustedOperators_Handler,
 		},
 		{
 			MethodName: "AuthorizeVotingAgent",
@@ -1147,6 +1176,10 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SupportChallenge",
 			Handler:    _Msg_SupportChallenge_Handler,
+		},
+		{
+			MethodName: "WithdrawChallengeSupport",
+			Handler:    _Msg_WithdrawChallengeSupport_Handler,
 		},
 		{
 			MethodName: "ReviewChallenge",

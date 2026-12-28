@@ -26,8 +26,8 @@ import (
 // steps, in the Technical reference's order (8.1):
 //
 //  0. At the first block after the process starts, run the start-up checks
-//     (runStartupChecks). In every block, create the state record of any
-//     type new in code (addTypeStates).
+//     (runStartupChecks). In every block, create the type record of any
+//     type new in code (addTypeRecords).
 //  1. If yesterday has no snapshot, record every missing date's snapshot at
 //     the previous block's height (recordDueSnapshots). Then create each
 //     type's missing distributions (createDueDistributions).
@@ -37,7 +37,7 @@ import (
 //     dates, up to performance.max_prune_per_block in all (prune).
 //
 // On a block with no work due it writes nothing: no record of the block is
-// kept. It still reads: each type's state record, once (addTypeStates),
+// kept. It still reads: each type's type record, once (addTypeRecords),
 // yesterday's snapshot, each type's date for yesterday or its last date
 // and, in the walk, each type's dates from the day after its last_finalized_day to its
 // first STALE date or its newest date (walkTypes). When a type's first
@@ -47,10 +47,10 @@ import (
 // date in code does not have, and not the date's round record
 // (finalizeIfDue);
 // a date still in its challenge period costs no more read. It reads no other finalized date, and nothing more for a type with
-// finalized dates (addTypeStates). Pruning reads nothing more on a block
+// finalized dates (addTypeRecords). Pruning reads nothing more on a block
 // whose types' votes are pruned up to their last finalized dates and whose
 // types have no CLOSED date with chunks left: the cursor and the count are
-// on the type's state record (pruneVotes, pruneClaimChunks).
+// on the type's type record (pruneVotes, pruneClaimChunks).
 //
 // An error here stops the chain. Every stored input it reads was validated
 // when it entered state, by a message handler or by genesis validation. The
@@ -74,14 +74,14 @@ func (k Keeper) BeginBlock(ctx context.Context) error {
 	// Not behind the flag: the flag is set by the first execution of a block
 	// in this process, and that execution's writes may be discarded
 	// (optimistic execution), so the kept one must write the records itself.
-	states, err := k.addTypeStates(ctx)
+	states, reads, err := k.addTypeRecords(ctx)
 	if err != nil {
 		return err
 	}
 	if err := k.recordDueSnapshots(ctx); err != nil {
 		return err
 	}
-	if err := k.createDueDistributions(ctx); err != nil {
+	if err := k.createDueDistributions(ctx, reads); err != nil {
 		return err
 	}
 	if err := k.walkTypes(ctx, states); err != nil {
@@ -112,7 +112,7 @@ func (k Keeper) createDistribution(ctx context.Context, typeID string, day uint3
 	return nil
 }
 
-// walkTypes is step 2: for each type with a state record, ended ones
+// walkTypes is step 2: for each type with a type record, ended ones
 // included, since their existing dates continue, walk its dates from the day
 // after last_finalized_day three times, in reverse order of a distribution's
 // life, so a distribution moves at most one step per block (D-125,
@@ -152,10 +152,10 @@ func (k Keeper) createDistribution(ctx context.Context, typeID string, day uint3
 // A distribution record that does not match the key it is read from ends
 // the type's walk in the block at that date (typeDates.at).
 //
-// states are every stored type state record in key order, as addTypeStates
+// states are every stored type record in key order, as addTypeRecords
 // returns them; the walk leaves them with last_finalized_day moved, for
 // pruning.
-func (k Keeper) walkTypes(ctx context.Context, states []types.DistributionTypeState) error {
+func (k Keeper) walkTypes(ctx context.Context, states []types.DistributionType) error {
 	in := &blockInputs{k: k}
 	for i := range states {
 		if err := k.walkType(ctx, &states[i], in); err != nil {
@@ -195,16 +195,15 @@ func (in *blockInputs) Weights() *blockWeights {
 	return in.weights
 }
 
-func (k Keeper) walkType(ctx context.Context, s *types.DistributionTypeState, in *blockInputs) error {
+func (k Keeper) walkType(ctx context.Context, s *types.DistributionType, in *blockInputs) error {
 	// The type's first date comes from code: the start-up checks pin a type
 	// with distributions to its coded first date (CheckTypesAgainstState),
-	// and every type with a state record is in code. The stored start_day
-	// is only addTypeStates' way to tell a moved first date.
-	startDay, ok := k.defs.StartDay(s.DistributionType)
+	// and every type with a type record is in code.
+	startDay, ok := k.defs.FirstDay(s.Id)
 	if !ok {
-		return types.ErrInvalidTypeConfig.Wrapf("distribution type %q has a state record but is not defined in code", s.DistributionType)
+		return types.ErrInvalidTypeConfig.Wrapf("distribution type %q has a type record but is not defined in code", s.Id)
 	}
-	dates := &typeDates{k: k, typ: s.DistributionType, first: s.LastFinalizedDay + 1}
+	dates := &typeDates{k: k, typ: s.Id, first: s.LastFinalizedDay + 1}
 	finalized, err := k.finalizePass(ctx, s, in, dates, startDay)
 	if err != nil {
 		return err
@@ -298,7 +297,7 @@ func distributionKeyString(key collections.Pair[string, uint32]) string {
 // since the first was finalized at this block's time; with 0 the limit
 // bounds a backlog's catch-up. startDay is the type's first date in code,
 // which has no date before it.
-func (k Keeper) finalizePass(ctx context.Context, s *types.DistributionTypeState, in *blockInputs, dates *typeDates, startDay uint32) (int, error) {
+func (k Keeper) finalizePass(ctx context.Context, s *types.DistributionType, in *blockInputs, dates *typeDates, startDay uint32) (int, error) {
 	n := 0
 	for n < int(k.config.Performance.MaxFinalizationsPerBlock) {
 		d, err := dates.at(ctx, n)
@@ -334,7 +333,7 @@ func (k Keeper) finalizePass(ctx context.Context, s *types.DistributionTypeState
 		return 0, nil
 	}
 	s.LastFinalizedDay = dates.first + uint32(n) - 1
-	return n, k.DistributionTypeStates.Set(ctx, s.DistributionType, *s)
+	return n, k.DistributionTypes.Set(ctx, s.Id, *s)
 }
 
 // previousFinalized returns the date before d when the walk starts at d: the
@@ -436,12 +435,15 @@ var errHeldBack = errors.New("held back")
 // A STALE or WAITING date never reaches here: it is not APPROVED, so the
 // walk stops at it, and an uphold or a reset clears finalization_blocked
 // as the date leaves APPROVED.
-func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState, in *blockInputs, d *types.Distribution,
+func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionType, in *blockInputs, d *types.Distribution,
 	prev func() (*types.Distribution, error),
 ) (bool, error) {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
-	if now.Before(d.ChallengePeriodEndTime) || types.IsPaused(s, d.Day) {
+	if missingTime(ctx, *d, "challenge_period_end_time", d.ChallengePeriodEndTime) {
+		return false, nil
+	}
+	if now.Before(*d.ChallengePeriodEndTime) || types.IsPaused(s, d.Day) {
 		return false, nil
 	}
 	if d.OpenChallenges > 0 {
@@ -458,6 +460,9 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionTypeState
 		p, err := in.Params(ctx)
 		if err != nil {
 			return false, err
+		}
+		if missingTime(ctx, *pd, "finalized_time", pd.FinalizedTime) {
+			return false, nil
 		}
 		if now.Before(pd.FinalizedTime.Add(p.Finalization.MinInterval)) {
 			return false, nil
@@ -800,12 +805,12 @@ func (k Keeper) finalize(ctx context.Context, d *types.Distribution, allocation 
 	}
 	now := sdkCtx.BlockTime().UTC()
 	d.Status = types.StatusFinalized
-	d.FinalizedHeight, d.FinalizedTime = sdkCtx.BlockHeight(), now
+	d.FinalizedHeight, d.FinalizedTime = sdkCtx.BlockHeight(), types.TimeRef(now)
 	d.FinalizationBlocked = false
 	closed := d.Summary.RewardCount == 0
 	if closed {
 		d.Status = types.StatusClosed
-		d.ClosedHeight, d.ClosedTime = sdkCtx.BlockHeight(), now
+		d.ClosedHeight, d.ClosedTime = sdkCtx.BlockHeight(), types.TimeRef(now)
 	}
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
 		return err
@@ -835,7 +840,7 @@ func (k Keeper) finalize(ctx context.Context, d *types.Distribution, allocation 
 // approval.min_interval 0 the next date is tallied in the next block. It
 // reads no date after the first that is not APPROVED, except the next date
 // after an approval.
-func (k Keeper) approvePass(ctx context.Context, s types.DistributionTypeState, in *blockInputs, dates *typeDates, from int) error {
+func (k Keeper) approvePass(ctx context.Context, s types.DistributionType, in *blockInputs, dates *typeDates, from int) error {
 	now := sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
 	for i := from; ; i++ {
 		d, err := dates.at(ctx, i)
@@ -845,7 +850,10 @@ func (k Keeper) approvePass(ctx context.Context, s types.DistributionTypeState, 
 		if d.Status == types.StatusApproved {
 			continue
 		}
-		if d.Status != types.StatusVoting || now.Before(d.NextTallyTime) || types.IsPaused(s, d.Day) {
+		if d.Status != types.StatusVoting || missingTime(ctx, *d, "next_tally_time", d.NextTallyTime) {
+			return nil
+		}
+		if now.Before(*d.NextTallyTime) || types.IsPaused(s, d.Day) {
 			return nil
 		}
 		var prev *types.Distribution
@@ -874,8 +882,10 @@ func (k Keeper) approvePass(ctx context.Context, s types.DistributionTypeState, 
 			return err
 		}
 		if next != nil && next.Day == d.Day+1 && next.Status == types.StatusVoting {
-			if spacing := now.Add(p.Approval.MinInterval); spacing.After(next.NextTallyTime) {
-				next.NextTallyTime = spacing
+			// A VOTING date always has a next tally; one without is
+			// reported when its own tally is due.
+			if spacing := now.Add(p.Approval.MinInterval); next.NextTallyTime != nil && spacing.After(*next.NextTallyTime) {
+				next.NextTallyTime = types.TimeRef(spacing)
 				if err := k.Distributions.Set(ctx, collections.Join(next.DistributionType, next.Day), *next); err != nil {
 					return err
 				}
@@ -915,7 +925,7 @@ func (k Keeper) tallyMinimumsPassed(ctx context.Context, p types.Params, d *type
 	if !now.Before(due) {
 		return true, nil
 	}
-	d.NextTallyTime = due.UTC()
+	d.NextTallyTime = types.TimeRef(due)
 	return false, k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d)
 }
 
@@ -1008,7 +1018,11 @@ func (k Keeper) previousApprovedTime(ctx context.Context, d types.Distribution, 
 	if err != nil || !usable {
 		return time.Time{}, false, false, err
 	}
-	return r.ApprovedTime, true, true, nil
+	if r.ApprovedTime == nil {
+		emitRecordMismatch(sdk.UnwrapSDKContext(ctx), pd, "round", roundKeyString(collections.Join3(pd.DistributionType, pd.Day, pd.Round)), "approved_time")
+		return time.Time{}, false, false, nil
+	}
+	return *r.ApprovedTime, true, true, nil
 }
 
 // openPass is walk 3: from the from-th date of the walk it opens each
@@ -1065,7 +1079,7 @@ func (k Keeper) openDistribution(ctx context.Context, d *types.Distribution, p t
 	}
 	d.Status = types.StatusVoting
 	d.Round++
-	d.NextTallyTime = types.NextTallyTimeAtOpening(d.Day, now, p.Approval, k.config.Approval.VotingPeriodTolerance, catchup)
+	d.NextTallyTime = types.TimeRef(types.NextTallyTimeAtOpening(d.Day, now, p.Approval, k.config.Approval.VotingPeriodTolerance, catchup))
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
 		return err
 	}
@@ -1077,7 +1091,7 @@ func (k Keeper) openDistribution(ctx context.Context, d *types.Distribution, p t
 		return err
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionOpened, append(distributionAttrs(*d),
-		sdk.NewAttribute(types.AttributeKeyNextTallyTime, formatTime(d.NextTallyTime)))...))
+		sdk.NewAttribute(types.AttributeKeyNextTallyTime, formatTime(*d.NextTallyTime)))...))
 	countType(ctx, MetricDistributionOpened, d.DistributionType, 1)
 	return nil
 }
@@ -1085,4 +1099,24 @@ func (k Keeper) openDistribution(ctx context.Context, d *types.Distribution, p t
 // formatTime is the event form of a time: RFC 3339 in UTC.
 func formatTime(t time.Time) string {
 	return t.UTC().Format(time.RFC3339Nano)
+}
+
+// formatOptionalTime formats an optional time, "" when it is unset.
+func formatOptionalTime(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return formatTime(*t)
+}
+
+// missingTime reports whether a time d needs in its status is unset. One
+// that is unset is a mismatch between records the design never produces: it
+// is reported with EventRecordMismatch, naming the field, and the caller
+// leaves the date as it is, without a panic.
+func missingTime(ctx context.Context, d types.Distribution, field string, t *time.Time) bool {
+	if t != nil {
+		return false
+	}
+	emitRecordMismatch(sdk.UnwrapSDKContext(ctx), d, "distribution", distributionKeyString(collections.Join(d.DistributionType, d.Day)), field)
+	return true
 }

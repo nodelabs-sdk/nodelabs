@@ -18,7 +18,7 @@ import (
 // every type, in status (any, when UNSPECIFIED) and in r, in (type, day)
 // order, each with whether it is paused.
 //
-// The types come from their state records, in id order: each type's record
+// The types come from their type records, in id order: each type's record
 // is read once per request, and gives the pause of all its dates. For each
 // type the store is read from (type, from_day) to (type, to_day) only, so a
 // date outside the range is never read, for any type. The status filter is
@@ -63,9 +63,9 @@ func (q Querier) pagedDistributions(ctx context.Context, distributionType string
 		at = &k
 	}
 
-	var states []types.DistributionTypeState
+	var states []types.DistributionType
 	if distributionType != "" {
-		s, err := q.Keeper.DistributionTypeStates.Get(ctx, distributionType)
+		s, err := q.Keeper.DistributionTypes.Get(ctx, distributionType)
 		switch {
 		case errors.Is(err, collections.ErrNotFound):
 		case err != nil:
@@ -75,7 +75,7 @@ func (q Querier) pagedDistributions(ctx context.Context, distributionType string
 		}
 	} else {
 		var err error
-		if states, err = values(ctx, q.Keeper.DistributionTypeStates); err != nil {
+		if states, err = values(ctx, q.Keeper.DistributionTypes); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -90,7 +90,7 @@ func (q Querier) pagedDistributions(ctx context.Context, distributionType string
 		nextKey  []byte
 	)
 	for _, s := range states {
-		rng, ok := distributionRange(s.DistributionType, r, at, page.Reverse)
+		rng, ok := distributionRange(s.Id, r, at, page.Reverse)
 		if !ok {
 			continue
 		}

@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/cosmos/cosmos-sdk/codec"
+	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/feeexempt"
@@ -62,5 +64,28 @@ func TestFeeExemptLists(t *testing.T) {
 		require.Equal(t, uint64(1), c.m.MaxPerTx, c.m.TypeURL)
 		require.Equal(t, feeexempt.WithHeadroom(c.gas, feeexempt.GasUnit), c.m.MaxGas, c.m.TypeURL)
 		require.Equal(t, feeexempt.WithHeadroom(c.bytes, feeexempt.BytesUnit), c.m.MaxBytes, c.m.TypeURL)
+	}
+}
+
+// MsgWithdrawChallengeSupport is registered for transactions and amino
+// signing, and pays the normal fee: it is in no fee-exempt list.
+func TestWithdrawChallengeSupportRegistered(t *testing.T) {
+	reg := codectypes.NewInterfaceRegistry()
+	types.RegisterInterfaces(reg)
+	url := sdk.MsgTypeURL(&types.MsgWithdrawChallengeSupport{})
+	require.Equal(t, "/distro.v2.MsgWithdrawChallengeSupport", url)
+	msg, err := reg.Resolve(url)
+	require.NoError(t, err)
+	require.IsType(t, &types.MsgWithdrawChallengeSupport{}, msg)
+
+	amino := codec.NewLegacyAmino()
+	types.RegisterLegacyAminoCodec(amino)
+	js, err := amino.MarshalJSON(&types.MsgWithdrawChallengeSupport{Supporter: "a", ChallengeId: 1})
+	require.NoError(t, err)
+	require.Contains(t, string(js), `"type":"nodelabs/x/distro/MsgWithdrawChallengeSupport"`)
+
+	all := types.FeeExemptMessages(types.FeeExemptionsConfig{VotingAgentMessages: true, SelfClaims: true})
+	for _, m := range all {
+		require.NotEqual(t, url, m.TypeURL)
 	}
 }

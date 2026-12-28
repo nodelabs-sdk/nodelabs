@@ -23,9 +23,10 @@ import (
 )
 
 // The tally (D-6, D-22 to D-24, D-154, D-120 to D-123). A due VOTING date is
-// tallied at the start of a block: every current-round vote that is still
-// valid counts for its root in every enabled voter group, with the voter's
-// weight in that group read from current state. A root that meets every
+// tallied at the start of a block: every current-round vote counts for its
+// root in every enabled voter group, with the voter's weight in that group
+// read from current state. What happened to the agent that sent it since,
+// a revoke or its node's deactivation, does not matter (D-221). A root that meets every
 // enabled threshold, against eligible totals read at the same time, and
 // whose summary states the recorded snapshot height and the date's SDK Tree
 // Format version under the running code (D-173), is approved if it is
@@ -37,8 +38,8 @@ import (
 // process reads the same ones.
 //
 // Reads are shared within a block (P-19): the settings, the eligible totals,
-// the bonded validators, the trusted set, each voter's weights and each
-// vote's validity are read once per block, the first time a tally needs
+// the bonded validators, the trusted set and each voter's weights are read
+// once per block, the first time a tally needs
 // them, and reused by every tally in the block. Nothing a tally writes is
 // read by these, so each type's figures are those of tallying it alone.
 //
@@ -52,7 +53,7 @@ import (
 //
 // The trusted set has no upper limit (D-154), so it is read only while the
 // trusted group is enabled. While it is disabled a tally does not walk the
-// members, its eligible trusted total is 0, and an approval records no
+// trusted operators, its eligible trusted total is 0, and an approval records no
 // trusted set.
 
 // blockWeights holds one block's reads for its tallies. It is built for each
@@ -63,7 +64,7 @@ type blockWeights struct {
 	// groupsValid is whether the settings meet the voter-group rule and each
 	// group's range (D-121). While they do not, a tally approves nothing.
 	groupsValid bool
-	// trusted and trustedList are the trusted members, read from the store
+	// trusted and trustedList are the trusted operators, read from the store
 	// with the eligible totals while the trusted group is enabled, and empty
 	// while it is disabled.
 	trusted     map[string]bool
@@ -77,7 +78,6 @@ type blockWeights struct {
 	// reading every bonded validator first.
 	lookupValidators bool
 	voters           map[string]*voterWeights
-	standing         map[validityKey]agentStanding
 	validatorCodec   interface {
 		BytesToString([]byte) (string, error)
 		StringToBytes(string) ([]byte, error)
@@ -120,15 +120,12 @@ type voterDelegation struct {
 	tokens    sdkmath.Int
 }
 
-type validityKey struct{ agent, operator string }
-
 func newBlockWeights(k Keeper) *blockWeights {
 	g := k.config.Voting.Groups
 	return &blockWeights{
 		k: k, groups: g,
 		groupsValid: types.ValidateVoterGroupSettings(g) == nil,
 		voters:      map[string]*voterWeights{},
-		standing:    map[validityKey]agentStanding{},
 	}
 }
 
@@ -136,28 +133,28 @@ func newBlockWeights(k Keeper) *blockWeights {
 // last total power (D-24, Q-19) and the bonded pool's tokens (D-122),
 // enabled or not, since each is one read; the license group's total
 // (licenseGroupTotal, D-177) only while the license group is enabled, since
-// it walks every holder; and the number of trusted members (D-154) only
+// it walks every holder; and the number of trusted operators (D-154) only
 // while the trusted group is enabled, since counting them walks every
-// member. For an enabled stakeholder group it also reads the bonded
+// one. For an enabled stakeholder group it also reads the bonded
 // validators.
 func (b *blockWeights) eligibleTotals(ctx context.Context) (types.EligibleTotals, error) {
 	if b.eligible != nil {
 		return *b.eligible, nil
 	}
 	b.trusted = map[string]bool{}
-	if b.groups.Trusted.Enabled {
-		members, err := b.k.trustedMembers(ctx)
+	if b.groups.TrustedOperator.Enabled {
+		operators, err := b.k.trustedOperators(ctx)
 		if err != nil {
 			return types.EligibleTotals{}, err
 		}
-		b.trustedList = members
-		for _, m := range members {
+		b.trustedList = operators
+		for _, m := range operators {
 			b.trusted[m] = true
 		}
 	}
 	e := types.EligibleTotals{
 		LicenseWeight: sdkmath.LegacyZeroDec(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
-		TrustedMemberCount: uint64(len(b.trustedList)),
+		TrustedOperatorCount: uint64(len(b.trustedList)),
 	}
 	if b.groups.License.Enabled {
 		t, err := b.k.licenseGroupTotal(ctx)
@@ -347,96 +344,11 @@ func (b *blockWeights) bondedValidatorAt(ctx context.Context, valoper string) (*
 	return bv, true, nil
 }
 
-// valid reports whether a vote still counts (voteStillValid), reading each
-// agent and operator's standing once per block.
-func (b *blockWeights) valid(ctx context.Context, v types.Vote) (bool, error) {
-	key := validityKey{v.Agent, v.Operator}
-	st, seen := b.standing[key]
-	if !seen {
-		var err error
-		if st, err = b.k.agentStanding(ctx, v.Agent, v.Operator); err != nil {
-			return false, err
-		}
-		b.standing[key] = st
-	}
-	return st.counts(v), nil
-}
-
-// agentStanding is what the validity rule reads of an agent for an
-// operator: whether the agent is a voting agent of the operator and an
-// active node of the operator in x/network, and when it was authorized.
-type agentStanding struct {
-	ok             bool
-	authorizedTime time.Time
-}
-
-// counts is the validity rule (P-20) for a vote by the agent for the
-// operator: the agent is a voting agent of the operator, authorized no
-// later than the vote, and is an active node of the operator.
-//
-// The vote of an agent revoked and authorized again in a later block than
-// the vote never counts: the new authorization's time is after the vote's.
-// Within the vote's own block it does, a recorded limit of the rule: a
-// revoke and a new authorization in that block share the vote's block time,
-// so the new authorization is no later than the vote and the vote counts
-// again. Block time is the
-// only order the rule reads, and it has none within a block. Only the
-// operator who owns the agent can do this, since only it can revoke and
-// authorize its agents, and it gains nothing it could not get by not
-// revoking: the vote is its own, and it counts just as it would have had
-// the agent been left alone. TestVoteRevokedAndAuthorizedInItsOwnBlockCounts
-// pins this, beside TestVoteUnderRevokedAgentStaysInvalid for a later block.
-func (s agentStanding) counts(v types.Vote) bool {
-	return s.ok && !s.authorizedTime.After(v.Time)
-}
-
-// agentStanding reads an agent's standing for an operator: its voting-agent
-// record, and x/network's record of the node.
-func (k Keeper) agentStanding(ctx context.Context, agent, operator string) (agentStanding, error) {
-	if k.networkKeeper == nil {
-		return agentStanding{}, nil
-	}
-	g, err := k.VotingAgents.Get(ctx, agent)
-	if errors.Is(err, collections.ErrNotFound) {
-		return agentStanding{}, nil
-	}
-	if err != nil {
-		return agentStanding{}, err
-	}
-	if g.Operator != operator {
-		return agentStanding{}, nil
-	}
-	node, err := sdk.AccAddressFromBech32(agent)
-	if err != nil {
-		return agentStanding{}, err
-	}
-	op, err := sdk.AccAddressFromBech32(operator)
-	if err != nil {
-		return agentStanding{}, err
-	}
-	active, err := k.networkKeeper.IsActiveNodeOf(ctx, node, op)
-	if err != nil {
-		return agentStanding{}, err
-	}
-	return agentStanding{ok: active, authorizedTime: g.AuthorizedTime}, nil
-}
-
-// voteStillValid is the validity rule for a recorded vote, checked at each
-// tally, by the duplicate rule and by the Vote query (P-20): see
-// agentStanding.counts.
-func (k Keeper) voteStillValid(ctx context.Context, v types.Vote) (bool, error) {
-	st, err := k.agentStanding(ctx, v.Agent, v.Operator)
-	if err != nil {
-		return false, err
-	}
-	return st.counts(v), nil
-}
-
 // tallyResult is one tally's outcome.
 type tallyResult struct {
 	record  types.TallyRecord
 	tallies []types.RootTally
-	// trustedVoted are, by root, the trusted members whose counted vote is
+	// trustedVoted are, by root, the trusted operators whose counted vote is
 	// for it, in operator order.
 	trustedVoted map[string][]string
 	// approved is the approved root's tally and voted root, read once when
@@ -501,17 +413,6 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 				emitRecordMismatch(sdkCtx, d, "vote", voteKeyString(key), fields)
 				return false, nil
 			}
-			ok, err := b.valid(ctx, v)
-			if err != nil {
-				return true, err
-			}
-			if !ok {
-				// Skipped in every group: it adds nothing to any root, and
-				// in the stakeholder group the voter is treated as not
-				// having voted (P-20).
-				res.record.VotesSkipped++
-				return false, nil
-			}
 			res.record.VotesCounted++
 			w, err := b.weights(ctx, v.Operator)
 			if err != nil {
@@ -529,8 +430,8 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 			rt.Votes++
 			rt.LicenseWeight = rt.LicenseWeight.Add(w.license)
 			rt.ValidatorPower = rt.ValidatorPower.Add(sdkmath.NewInt(w.power))
-			if b.groups.Trusted.Enabled && b.trusted[v.Operator] {
-				rt.TrustedVotes++
+			if b.groups.TrustedOperator.Enabled && b.trusted[v.Operator] {
+				rt.TrustedOperatorWeight++
 				res.trustedVoted[rootKey] = append(res.trustedVoted[rootKey], v.Operator)
 			}
 			if stake {
@@ -616,7 +517,7 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 		if vr.Summary.SnapshotHeight != snapshotHeight {
 			continue
 		}
-		if !formatUsable || vr.Summary.TreeFormatVersion != formatVersion {
+		if !formatUsable || vr.Summary.TreeFormat != formatVersion {
 			continue
 		}
 		if !algorithmFound || vr.Summary.Algorithm != algorithm {
@@ -743,7 +644,7 @@ func (k Keeper) tallyDistribution(ctx context.Context, p types.Params, b *blockW
 	}
 
 	if !res.record.Approved {
-		d.NextTallyTime = now.Add(p.Approval.TallyInterval)
+		d.NextTallyTime = types.TimeRef(now.Add(p.Approval.TallyInterval))
 		if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
 			return false, err
 		}
@@ -755,7 +656,6 @@ func (k Keeper) tallyDistribution(ctx context.Context, p types.Params, b *blockW
 		sdk.NewAttribute(types.AttributeKeyNextTallyTime, nextTally(*d, res.record.Approved)),
 		sdk.NewAttribute(types.AttributeKeyRoots, strconv.FormatUint(res.record.Roots, 10)),
 		sdk.NewAttribute(types.AttributeKeyVotesCounted, strconv.FormatUint(res.record.VotesCounted, 10)),
-		sdk.NewAttribute(types.AttributeKeyVotesSkipped, strconv.FormatUint(res.record.VotesSkipped, 10)),
 		sdk.NewAttribute(types.AttributeKeyTopRoots, top),
 		sdk.NewAttribute(types.AttributeKeyOtherRoots, others),
 		sdk.NewAttribute(types.AttributeKeyLimitCheck, res.limitCheck),
@@ -796,8 +696,9 @@ func challengeWindowEnd(p types.Params, day uint32, now time.Time) time.Time {
 // summary copied from the root's voted root; challenge_period_end_time to
 // the latest of now + finalization.challenge_period, midnight(day+1) +
 // finalization.min_challenge_window when that is not 0 (D-201), and any
-// minimum set before approval (D-50, D-51); the round record completed with the approved root,
-// the approval and the approving tally (D-80); and EventDistributionApproved
+// minimum set before approval (D-50, D-51); the round record completed with the approved root
+// and the approval (D-80), the approving tally staying in the round's tally
+// record and root tallies; and EventDistributionApproved
 // (D-81), with the distribution type's allocation the root was checked
 // against. The next date's
 // spacing term is the walk's.
@@ -817,21 +718,21 @@ func (k Keeper) approve(ctx context.Context, p types.Params, b *blockWeights, d 
 	d.Status = types.StatusApproved
 	d.SummaryRoot, d.RewardsRoot = vr.SummaryRoot, vr.RewardsRoot
 	d.Summary = vr.Summary
-	d.ChallengePeriodEndTime = challengeWindowEnd(p, d.Day, now)
-	if d.MinChallengePeriodEndTime.After(d.ChallengePeriodEndTime) {
-		d.ChallengePeriodEndTime = d.MinChallengePeriodEndTime.UTC()
+	d.ChallengePeriodEndTime = types.TimeRef(challengeWindowEnd(p, d.Day, now))
+	if types.TimeBefore(d.ChallengePeriodEndTime, d.MinChallengePeriodEndTime) {
+		d.ChallengePeriodEndTime = types.TimeRef(*d.MinChallengePeriodEndTime)
 	}
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
 		return err
 	}
-	// Empty while the trusted group is disabled (eligibleTotals).
-	members := append([]string{}, b.trustedList...)
+	// Empty while the trusted group is disabled (eligibleTotals). The
+	// trusted operators at this tally, and which of them voted for the
+	// root, are recorded only in the event: the tally record and the root
+	// tally are kept as they are, since no tally runs after approval.
+	operators := append([]string{}, b.trustedList...)
 	voters := append([]string{}, res.trustedVoted[string(tally.Root)]...)
 	round.ApprovedRoot = tally.Root
-	round.ApprovedHeight, round.ApprovedTime = sdkCtx.BlockHeight(), now
-	round.ApprovedTally = &types.ApprovedTally{
-		Tally: res.record, RootTally: tally, TrustedMembers: members, TrustedVoters: voters,
-	}
+	round.ApprovedHeight, round.ApprovedTime = sdkCtx.BlockHeight(), types.TimeRef(now)
 	if err := k.DistributionRounds.Set(ctx, collections.Join3(d.DistributionType, d.Day, d.Round), round); err != nil {
 		return err
 	}
@@ -845,9 +746,9 @@ func (k Keeper) approve(ctx context.Context, p types.Params, b *blockWeights, d 
 		sdk.NewAttribute(types.AttributeKeyRoots, strconv.FormatUint(res.record.Roots, 10)),
 		sdk.NewAttribute(types.AttributeKeyTopRoots, top),
 		sdk.NewAttribute(types.AttributeKeyOtherRoots, others),
-		sdk.NewAttribute(types.AttributeKeyTrustedMembers, strings.Join(members, ",")),
+		sdk.NewAttribute(types.AttributeKeyTrustedOperators, strings.Join(operators, ",")),
 		sdk.NewAttribute(types.AttributeKeyTrustedVoters, strings.Join(voters, ",")),
-		sdk.NewAttribute(types.AttributeKeyChallengePeriodEnd, formatTime(d.ChallengePeriodEndTime))),
+		sdk.NewAttribute(types.AttributeKeyChallengePeriodEnd, formatTime(*d.ChallengePeriodEndTime))),
 		append(groupAttrs(res.record), allocationAttr(res.allocation))...)...))
 	return nil
 }
@@ -869,11 +770,11 @@ func groupAttrs(r types.TallyRecord) []sdk.Attribute {
 		sdk.NewAttribute(types.AttributeKeyLicenseGroup, licenseGroupSetting(r.Groups.License)),
 		sdk.NewAttribute(types.AttributeKeyLicenseWeights, types.LicenseWeightsSetting(r.Groups.License)),
 		sdk.NewAttribute(types.AttributeKeyValidatorGroup, types.GroupSetting(r.Groups.Validator)),
-		sdk.NewAttribute(types.AttributeKeyTrustedGroup, types.GroupSetting(r.Groups.Trusted)),
+		sdk.NewAttribute(types.AttributeKeyTrustedOperatorGroup, types.GroupSetting(r.Groups.TrustedOperator)),
 		sdk.NewAttribute(types.AttributeKeyStakeholderGroup, types.GroupSetting(r.Groups.Stakeholder)),
 		sdk.NewAttribute(types.AttributeKeyEligibleLicenseWeight, r.EligibleLicenseWeight.String()),
 		sdk.NewAttribute(types.AttributeKeyEligibleValidatorPower, r.EligibleValidatorPower.String()),
-		sdk.NewAttribute(types.AttributeKeyTrustedMemberCount, strconv.FormatUint(r.TrustedMemberCount, 10)),
+		sdk.NewAttribute(types.AttributeKeyTrustedOperatorCount, strconv.FormatUint(r.TrustedOperatorCount, 10)),
 		sdk.NewAttribute(types.AttributeKeyEligibleStake, r.EligibleStake.String()),
 	}
 }
@@ -884,7 +785,7 @@ func nextTally(d types.Distribution, approved bool) string {
 	if approved {
 		return ""
 	}
-	return formatTime(d.NextTallyTime)
+	return formatOptionalTime(d.NextTallyTime)
 }
 
 // licenseGroupSetting is the license group's enabled flag and threshold as

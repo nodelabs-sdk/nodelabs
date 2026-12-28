@@ -258,7 +258,7 @@ func TestCorrectSnapshot(t *testing.T) {
 	// height, and genesis accepts it.
 	ctx = lc.tx(t, "2026-11-22T03:00:00Z")
 	for _, date := range dates(t, "2026-11-16", "2026-11-20") {
-		require.NoError(t, lc.reset(ctx, date, "snapshot corrected"), date)
+		require.NoError(t, lc.reset(ctx, date), date)
 	}
 	lc.run(t, at(t, "2026-11-22T04:00:02Z"), at(t, "2026-11-27T00:00:00Z"), time.Hour, nil)
 	d := lc.dist(t, "2026-11-17")
@@ -276,7 +276,7 @@ func TestCorrectSnapshot(t *testing.T) {
 // no Nov 15, while staking's Nov 15 is VOTING.
 func TestCorrectSnapshotChecksEveryType(t *testing.T) {
 	ts := lifecycleTypes(t, "2026-11-14")
-	ts[0].StartDay = day(t, "2026-11-20")
+	ts[0].FirstDay = day(t, "2026-11-20")
 	lc := newLiveChainWith(t, "2026-11-14", 1, ts)
 	lc.run(t, at(t, "2026-11-15T00:00:02Z"), at(t, "2026-11-16T01:00:00Z"), time.Hour, nil)
 	_, err := lc.Keeper.Distributions.Get(lc.Ctx, collections.Join("network", day(t, "2026-11-15")))
@@ -307,8 +307,8 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	lc := newLiveChainWith(t, "2026-11-23", 4, lifecycleTypes(t, "2026-11-23"))
 	lc.noVotes = true
 	var entries []accesstypes.ActionScopes
-	for _, a := range types.ScopedActions {
-		entries = append(entries, accesstypes.ActionScopes{Action: a, Scopes: []string{"staking"}})
+	for _, a := range types.ValidActions {
+		entries = append(entries, accesstypes.ActionScopes{Action: a})
 	}
 	require.NoError(t, lc.Keeper.Grants.GrantTo(lc.Ctx, lc.owner, entries))
 
@@ -443,11 +443,10 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	ctx = lc.tx(t, "2026-11-28T13:00:00Z")
 	for _, typ := range []string{"network", "staking"} {
 		for _, date := range []string{"2026-11-23", "2026-11-24"} {
-			_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: typ, Day: date,
-				Reason: "snapshot height corrected by the upgrade"})
+			_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: typ, Day: date})
 			require.NoError(t, err, typ+" "+date)
 		}
-		_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: typ, Day: "2026-11-25", Reason: "x"})
+		_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: typ, Day: "2026-11-25"})
 		require.ErrorIs(t, err, types.ErrNotStale)
 	}
 	height = nil

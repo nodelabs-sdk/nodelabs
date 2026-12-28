@@ -18,13 +18,13 @@ import (
 // a type, the votes in key order (date, round, operator) and then the
 // counters in key order (date, round, agent). A type's votes_pruned_day is
 // where it stopped: every vote and counter of a date up to it is gone. It
-// starts at the day before the type's start day, moves forward as records
+// starts at the day before the type's first date, moves forward as records
 // are deleted, and never passes last_finalized_day.
 //
 // The cursor moves to the day before the first date with a record left. A
 // type whose votes use the whole budget does not reach its counters in the
 // block, so its cursor does not move past what it has not read: it stays
-// until a later block finds the counters too. states are the type states
+// until a later block finds the counters too. states are the type records
 // as the walk leaves them.
 //
 // Nothing is pruned when a date goes stale, is reset or reopens: only
@@ -45,12 +45,12 @@ import (
 //
 // On a block where every type's votes and counters are pruned up to its
 // last_finalized_day it reads and writes nothing: the cursor is on the
-// state record the walk already read. Otherwise it reads the records it
+// type record the walk already read. Otherwise it reads the records it
 // deletes and at most one more key of each kind, to know where to stop, and
 // writes a type's state only when its cursor moved. It emits nothing:
 // pruning emits no event (Technical reference 10). It updates states in
 // place and returns the budget left.
-func (k Keeper) pruneVotes(ctx context.Context, states []types.DistributionTypeState) (int, error) {
+func (k Keeper) pruneVotes(ctx context.Context, states []types.DistributionType) (int, error) {
 	budget := int(k.config.Performance.MaxPrunePerBlock)
 	for i := range states {
 		s := &states[i]
@@ -62,21 +62,21 @@ func (k Keeper) pruneVotes(ctx context.Context, states []types.DistributionTypeS
 		}
 		from, to := s.VotesPrunedDay+1, s.LastFinalizedDay
 		before := budget
-		voteLeft, err := pruneRange(ctx, k.Votes, s.DistributionType, from, to, &budget)
+		voteLeft, err := pruneRange(ctx, k.Votes, s.Id, from, to, &budget)
 		if err != nil {
 			return 0, err
 		}
-		recordPruned(ctx, s.DistributionType, PrunedVote, before-budget)
+		recordPruned(ctx, s.Id, PrunedVote, before-budget)
 		cursor := s.VotesPrunedDay
 		if voteLeft == nil {
 			// Every vote to last_finalized_day is gone: the counters next,
 			// reading at least one key to know where they stop.
 			before = budget
-			counterLeft, err := pruneRange(ctx, k.VoteCounters, s.DistributionType, from, to, &budget)
+			counterLeft, err := pruneRange(ctx, k.VoteCounters, s.Id, from, to, &budget)
 			if err != nil {
 				return 0, err
 			}
-			recordPruned(ctx, s.DistributionType, PrunedVoteCounter, before-budget)
+			recordPruned(ctx, s.Id, PrunedVoteCounter, before-budget)
 			cursor = to
 			if counterLeft != nil {
 				cursor = *counterLeft - 1
@@ -85,7 +85,7 @@ func (k Keeper) pruneVotes(ctx context.Context, states []types.DistributionTypeS
 		// Otherwise the counters were not read, and the cursor stays.
 		if cursor != s.VotesPrunedDay {
 			s.VotesPrunedDay = cursor
-			if err := k.DistributionTypeStates.Set(ctx, s.DistributionType, *s); err != nil {
+			if err := k.DistributionTypes.Set(ctx, s.Id, *s); err != nil {
 				return 0, err
 			}
 		}
@@ -137,7 +137,7 @@ func pruneRange[V any](ctx context.Context, m collections.Map[collections.Quad[s
 // that the budget the vote pruning had before claims existed is unchanged,
 // and a date's votes, which nothing reads once it is finalized, never wait
 // behind chunks.
-func (k Keeper) prune(ctx context.Context, states []types.DistributionTypeState) error {
+func (k Keeper) prune(ctx context.Context, states []types.DistributionType) error {
 	budget, err := k.pruneVotes(ctx, states)
 	if err != nil {
 		return err
@@ -178,7 +178,7 @@ func (k Keeper) prune(ctx context.Context, states []types.DistributionTypeState)
 // chunks, each fully set below R; and the invariants check a CLOSED date's
 // chunks the same way. FINALIZED dates' chunks are never queued: they are
 // the double-claim guard.
-func (k Keeper) pruneClaimChunks(ctx context.Context, states []types.DistributionTypeState, budget int) error {
+func (k Keeper) pruneClaimChunks(ctx context.Context, states []types.DistributionType, budget int) error {
 	if !k.config.Performance.PruneClaimChunks {
 		return nil
 	}
@@ -192,7 +192,7 @@ func (k Keeper) pruneClaimChunks(ctx context.Context, states []types.Distributio
 			continue
 		}
 		var days []uint32
-		err := k.ClosedDaysToPrune.Walk(ctx, collections.NewPrefixedPairRange[string, uint32](s.DistributionType),
+		err := k.ClosedDaysToPrune.Walk(ctx, collections.NewPrefixedPairRange[string, uint32](s.Id),
 			func(key collections.Pair[string, uint32]) (bool, error) {
 				days = append(days, key.K2())
 				return len(days) == budget, nil
@@ -202,18 +202,18 @@ func (k Keeper) pruneClaimChunks(ctx context.Context, states []types.Distributio
 		}
 		changed := false
 		for _, day := range days {
-			d, err := k.Distributions.Get(ctx, collections.Join(s.DistributionType, day))
+			d, err := k.Distributions.Get(ctx, collections.Join(s.Id, day))
 			switch {
 			case errors.Is(err, collections.ErrNotFound):
 				// Nothing to check against: keep the chunks, as for a
 				// failed check, with what the key gives.
-				d = types.Distribution{DistributionType: s.DistributionType, Day: day}
+				d = types.Distribution{DistributionType: s.Id, Day: day}
 			case err != nil:
 				return err
 			}
 			if err != nil || !types.ClaimChunksPrunable(d) {
 				emitClaimChunksKept(sdkCtx, d)
-				if err := k.ClosedDaysToPrune.Remove(ctx, collections.Join(s.DistributionType, day)); err != nil {
+				if err := k.ClosedDaysToPrune.Remove(ctx, collections.Join(s.Id, day)); err != nil {
 					return err
 				}
 				s.ClosedDaysToPrune--
@@ -222,7 +222,7 @@ func (k Keeper) pruneClaimChunks(ctx context.Context, states []types.Distributio
 			}
 			var keys []collections.Triple[string, uint32, uint64]
 			more := false
-			rng := collections.NewSuperPrefixedTripleRange[string, uint32, uint64](s.DistributionType, day)
+			rng := collections.NewSuperPrefixedTripleRange[string, uint32, uint64](s.Id, day)
 			err = k.ClaimChunks.Walk(ctx, rng, func(key collections.Triple[string, uint32, uint64], _ types.ClaimChunk) (bool, error) {
 				if len(keys) == budget {
 					more = true
@@ -240,11 +240,11 @@ func (k Keeper) pruneClaimChunks(ctx context.Context, states []types.Distributio
 				}
 			}
 			budget -= len(keys)
-			recordPruned(ctx, s.DistributionType, PrunedClaimChunk, len(keys))
+			recordPruned(ctx, s.Id, PrunedClaimChunk, len(keys))
 			if more {
 				break
 			}
-			if err := k.ClosedDaysToPrune.Remove(ctx, collections.Join(s.DistributionType, day)); err != nil {
+			if err := k.ClosedDaysToPrune.Remove(ctx, collections.Join(s.Id, day)); err != nil {
 				return err
 			}
 			s.ClosedDaysToPrune--
@@ -254,7 +254,7 @@ func (k Keeper) pruneClaimChunks(ctx context.Context, states []types.Distributio
 			}
 		}
 		if changed {
-			if err := k.DistributionTypeStates.Set(ctx, s.DistributionType, *s); err != nil {
+			if err := k.DistributionTypes.Set(ctx, s.Id, *s); err != nil {
 				return err
 			}
 		}

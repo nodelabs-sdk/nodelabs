@@ -189,7 +189,7 @@ func TestGenesisVotingValidation(t *testing.T) {
 		}, "no such distribution"},
 		"records on a WAITING distribution": {func(gs *types.GenesisState) {
 			d := network(gs)
-			d.Status, d.Round, d.NextTallyTime = types.StatusWaiting, 0, time.Time{}
+			d.Status, d.Round, d.NextTallyTime = types.StatusWaiting, 0, nil
 		}, "the distribution has never opened"},
 
 		"summary root mismatch": {func(gs *types.GenesisState) { gs.VotedRoots[0].RewardsRoot = make([]byte, 32) },

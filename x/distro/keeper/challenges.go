@@ -149,16 +149,20 @@ func (k Keeper) applyMinRemaining(ctx context.Context, d *types.Distribution, mi
 	endAttr := ""
 	switch {
 	case d.Status == types.StatusApproved:
+		// Also guards the dereference below.
+		if err := requireChallengePeriodEnd(*d); err != nil {
+			return err
+		}
 		if !d.ChallengePeriodEndTime.Before(least) {
 			return nil
 		}
-		d.ChallengePeriodEndTime = least
+		d.ChallengePeriodEndTime = types.TimeRef(least)
 		endAttr = formatTime(least)
 	case types.IsChallengeable(d.Status):
-		if !d.MinChallengePeriodEndTime.Before(least) {
+		if d.MinChallengePeriodEndTime != nil && !d.MinChallengePeriodEndTime.Before(least) {
 			return nil
 		}
-		d.MinChallengePeriodEndTime = least
+		d.MinChallengePeriodEndTime = types.TimeRef(least)
 	default:
 		return nil
 	}
@@ -169,16 +173,24 @@ func (k Keeper) applyMinRemaining(ctx context.Context, d *types.Distribution, mi
 	return nil
 }
 
+// requireChallengePeriodEnd fails with ErrRecordMismatch for an APPROVED
+// date with no challenge_period_end_time: approval sets the end, so one
+// without it is a mismatch between records, refused rather than set.
+func requireChallengePeriodEnd(d types.Distribution) error {
+	if d.Status == types.StatusApproved && d.ChallengePeriodEndTime == nil {
+		return types.ErrRecordMismatch.Wrapf("distribution %s: APPROVED with no challenge_period_end_time",
+			distributionKeyString(collections.Join(d.DistributionType, d.Day)))
+	}
+	return nil
+}
+
 // challengePeriodExtendedEvent is EventChallengePeriodExtended for d after
 // its times moved: the cause, the challenge (empty for none), the signer,
 // the hold applied, challenge_period_end as given (empty when it did not
 // move) and d's min_challenge_period_end_time (empty when unset). A ruling,
 // a close and a resume all emit it through this one builder.
 func challengePeriodExtendedEvent(d types.Distribution, cause, challengeID, signer string, minRemaining time.Duration, endAttr string) sdk.Event {
-	minAttr := ""
-	if !d.MinChallengePeriodEndTime.IsZero() {
-		minAttr = formatTime(d.MinChallengePeriodEndTime)
-	}
+	minAttr := formatOptionalTime(d.MinChallengePeriodEndTime)
 	return sdk.NewEvent(types.EventTypeChallengePeriodExtended, append(distributionAttrs(d),
 		sdk.NewAttribute(types.AttributeKeyCause, cause),
 		sdk.NewAttribute(types.AttributeKeyChallengeID, challengeID),
@@ -188,31 +200,46 @@ func challengePeriodExtendedEvent(d types.Distribution, cause, challengeID, sign
 		sdk.NewAttribute(types.AttributeKeyMinChallengePeriodEnd, minAttr))...)
 }
 
-// supporterWeights reads a supporter's weight in each enabled voter group,
-// as a tally in this block would (D-22 to D-24, D-154, D-122): the capped license
-// weight, the last validator power, the stake delegated to bonded
-// validators (each delegation's tokens truncated), and trusted membership.
-// A disabled group's weight is not read and is zero. For the stakeholder
-// group it reads only the validators of the supporter's own delegations
-// (lookupValidators), not every bonded validator as a tally does.
-func (k Keeper) supporterWeights(ctx context.Context, supporter string) (types.ChallengeSupport, error) {
-	s := types.ChallengeSupport{Supporter: supporter, Stake: sdkmath.ZeroInt(), LicenseWeight: sdkmath.LegacyZeroDec()}
+// supportWeights is one supporter's weight in each enabled voter group now.
+// Support stores no weights (D-223): the queries work them out when asked.
+type supportWeights struct {
+	license sdkmath.LegacyDec
+	power   int64
+	stake   sdkmath.Int
+	trusted bool
+}
+
+// newSupportWeights is the weight reader for one query's supporters. For the
+// stakeholder group it reads only the validators of each supporter's own
+// delegations (lookupValidators), not every bonded validator as a tally
+// does, and keeps each validator it read for the next supporter.
+func (k Keeper) newSupportWeights() *blockWeights {
 	b := newBlockWeights(k)
 	if sk := k.stakingKeeper; sk != nil && b.groups.Stakeholder.Enabled {
 		b.validatorCodec = sk.ValidatorAddressCodec()
 		b.validators = map[string]*bondedValidator{}
 		b.lookupValidators = true
 	}
+	return b
+}
+
+// supporterWeights reads a supporter's weight in each enabled voter group,
+// as a tally in this block would (D-22 to D-24, D-154, D-122): the capped
+// license weight, the last validator power, the stake delegated to bonded
+// validators (each delegation's tokens truncated), and trusted membership.
+// A disabled group's weight is not read and is zero.
+func (k Keeper) supporterWeights(ctx context.Context, b *blockWeights, supporter string) (supportWeights, error) {
+	s := supportWeights{license: sdkmath.LegacyZeroDec(), stake: sdkmath.ZeroInt()}
 	w, err := b.weights(ctx, supporter)
 	if err != nil {
 		return s, err
 	}
-	s.LicenseWeight, s.ValidatorPower = w.license, w.power
+	s.license, s.power = w.license, w.power
 	for _, d := range w.delegations {
-		s.Stake = s.Stake.Add(d.tokens)
+		s.stake = s.stake.Add(d.tokens)
 	}
-	if b.groups.Trusted.Enabled {
-		if s.Trusted, err = k.TrustedMembers.Has(ctx, supporter); err != nil {
+	if b.groups.TrustedOperator.Enabled {
+		if s.trusted, err = k.TrustedOperators.Has(ctx, supporter); err != nil {
 			return s, err
 		}
 	}
@@ -243,16 +270,16 @@ func (k Keeper) getDistribution(ctx context.Context, typ string, day uint32) (ty
 
 // setChallenge writes a challenge and its index entry.
 func (k Keeper) setChallenge(ctx context.Context, c types.Challenge) error {
-	if err := k.Challenges.Set(ctx, c.ChallengeId, c); err != nil {
+	if err := k.Challenges.Set(ctx, c.Id, c); err != nil {
 		return err
 	}
-	return k.ChallengesByDistribution.Set(ctx, collections.Join3(c.DistributionType, c.Day, c.ChallengeId))
+	return k.ChallengesByDistribution.Set(ctx, collections.Join3(c.DistributionType, c.Day, c.Id))
 }
 
 // challengeAttrs are the attributes every challenge event carries.
 func challengeAttrs(c types.Challenge) []sdk.Attribute {
 	return []sdk.Attribute{
-		sdk.NewAttribute(types.AttributeKeyChallengeID, strconv.FormatUint(c.ChallengeId, 10)),
+		sdk.NewAttribute(types.AttributeKeyChallengeID, strconv.FormatUint(c.Id, 10)),
 		sdk.NewAttribute(types.AttributeKeyDistributionType, c.DistributionType),
 		sdk.NewAttribute(types.AttributeKeyDay, types.DateFromDay(c.Day)),
 		sdk.NewAttribute(types.AttributeKeyRound, strconv.FormatUint(uint64(c.Round), 10)),

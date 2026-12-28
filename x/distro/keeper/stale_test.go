@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"cosmossdk.io/collections"
 	"github.com/stretchr/testify/require"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -63,7 +64,7 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 	ctx := lc.blockAtString(t, "2026-11-12T10:00:00Z")
 	d1 := lc.dist(t, "2026-11-01")
 	require.Equal(t, types.StatusApproved, d1.Status)
-	require.Equal(t, at(t, "2026-11-08T00:00:02Z"), d1.ChallengePeriodEndTime, "ended Nov 8")
+	requireTime(t, at(t, "2026-11-08T00:00:02Z"), d1.ChallengePeriodEndTime, "ended Nov 8")
 	require.Equal(t, uint64(1), d1.OpenChallenges)
 	for _, date := range dates(t, "2026-11-02", "2026-11-08") {
 		require.Equal(t, types.StatusApproved, lc.dist(t, date).Status, date)
@@ -118,24 +119,22 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 
 	// Nov 13 16:00: eleven resets, each citing Hana's challenge.
 	ctx = lc.tx(t, "2026-11-13T16:00:00Z")
-	reason := "fixed in the release of Nov 13; challenge " + strconv.FormatUint(hana, 10)
 	for _, date := range dates(t, "2026-11-01", "2026-11-11") {
-		require.NoError(t, lc.reset(ctx, date, reason), date)
+		require.NoError(t, lc.reset(ctx, date), date)
 		d := lc.dist(t, date)
 		require.Equal(t, types.StatusWaiting, d.Status, date)
 		require.Equal(t, uint32(1), d.Round, "round unchanged")
 		require.Empty(t, d.SummaryRoot)
-		require.True(t, d.ChallengePeriodEndTime.IsZero())
-		require.True(t, d.NextTallyTime.IsZero())
+		require.Nil(t, d.ChallengePeriodEndTime)
+		require.Nil(t, d.NextTallyTime)
 		r := lc.round(t, date, 1)
-		require.Equal(t, at(t, "2026-11-13T16:00:00Z"), r.ResetTime)
-		require.Equal(t, lc.owner, r.ResetBy)
-		require.Equal(t, reason, r.ResetReason)
+		requireTime(t, at(t, "2026-11-13T16:00:00Z"), r.ResetTime)
 	}
 	// Round 1's root and tally stay in its record.
 	r1 := lc.round(t, "2026-11-01", 1)
 	require.NotEmpty(t, r1.ApprovedRoot)
-	require.NotNil(t, r1.ApprovedTally)
+	_, err = lc.Keeper.TallyRecords.Get(lc.Ctx, collections.Join3("network", day(t, "2026-11-01"), uint32(1)))
+	require.NoError(t, err, "round 1's tally record is kept")
 	resets := eventsOf(ctx, types.EventTypeDistributionReset)
 	require.Len(t, resets, 11)
 	require.Equal(t, "1", attr(t, resets[0], types.AttributeKeyRound))
@@ -157,7 +156,7 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 		wantOpened = append(wantOpened, date+"/2")
 	}
 	require.Equal(t, append(wantOpened, "2026-11-12/1"), opened)
-	require.Equal(t, at(t, "2026-11-16T15:50:05Z"), lc.dist(t, "2026-11-01").NextTallyTime, "reopening + 71 h 50 min")
+	requireTime(t, at(t, "2026-11-16T15:50:05Z"), lc.dist(t, "2026-11-01").NextTallyTime, "reopening + 71 h 50 min")
 	lc.roundTrip(t)
 
 	// Blocks at :00:02 and :50:05 until Nov 29 01:00. Ivan challenges Nov 1
@@ -183,9 +182,9 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 				_, err := lc.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: lc.owner, ChallengeId: ivan})
 				require.NoError(t, err)
 				_, err = lc.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: lc.owner, ChallengeId: ivan,
-					SlashFraction: dec("0"), Reason: "the round 2 tree is correct"})
+					SlashFraction: dec("0"), ResolutionSummary: "the round 2 tree is correct"})
 				require.NoError(t, err)
-				require.Equal(t, at(t, "2026-11-21T04:00:02Z"), lc.dist(t, "2026-11-01").ChallengePeriodEndTime)
+				requireTime(t, at(t, "2026-11-21T04:00:02Z"), lc.dist(t, "2026-11-01").ChallengePeriodEndTime)
 			}
 		}
 	}

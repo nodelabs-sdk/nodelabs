@@ -2,6 +2,7 @@ package keeper_test
 
 import (
 	"encoding/hex"
+	"strings"
 	"testing"
 	"time"
 
@@ -146,16 +147,34 @@ func (tf *tallyFixture) roundRecord(t *testing.T, typ, date string, round uint32
 	return r
 }
 
+// approvedRootTally returns the root tally of a round's approved root.
+func (tf *tallyFixture) approvedRootTally(t *testing.T, typ, date string, round uint32) types.RootTally {
+	t.Helper()
+	r := tf.roundRecord(t, typ, date, round)
+	require.NotEmpty(t, r.ApprovedRoot)
+	return tf.rootTally(t, typ, date, round, r.ApprovedRoot)
+}
+
+// listAttr splits a comma-joined event attribute into its entries.
+func listAttr(t *testing.T, e sdk.Event, key string) []string {
+	t.Helper()
+	v := attr(t, e, key)
+	if v == "" {
+		return nil
+	}
+	return strings.Split(v, ",")
+}
+
 func rootOf(v voter, label string) []byte { return v.vote(label).Root }
 
 // requireRoot checks a root tally's totals: votes, license units, validator
-// power, trusted members and stake.
+// power, trusted operators and stake.
 func requireRoot(t *testing.T, rt types.RootTally, votes uint64, license, power int64, trusted uint64, stake int64) {
 	t.Helper()
 	require.Equal(t, votes, rt.Votes, "votes")
 	require.Equal(t, math.LegacyNewDec(license).String(), rt.LicenseWeight.String(), "license weight")
 	require.Equal(t, math.NewInt(power).String(), rt.ValidatorPower.String(), "validator power")
-	require.Equal(t, trusted, rt.TrustedVotes, "trusted votes")
+	require.Equal(t, trusted, rt.TrustedOperatorWeight, "trusted votes")
 	require.Equal(t, math.NewInt(stake).String(), rt.Stake.String(), "stake")
 }
 
@@ -167,7 +186,7 @@ func (tf *tallyFixture) scenarioGroups(t *testing.T, members ...string) {
 	tf.groups(t, func(g *types.VoterGroups) {
 		g.License.Enabled, g.License.Threshold = true, math.LegacyMustNewDecFromStr("0.667")
 		g.Validator = &types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.666666666666666666")}
-		g.Trusted = &types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+		g.TrustedOperator = &types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 	})
 }
 
@@ -204,19 +223,18 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		require.False(t, rec.Approved)
 		require.True(t, rec.GroupsValid)
 		require.Equal(t, types.EligibleTotals{LicenseWeight: math.LegacyNewDec(1200), ValidatorPower: math.NewInt(10_000_000),
-			TrustedMemberCount: 5, Stake: math.NewInt(10_000_000)}, rec.Eligible())
+			TrustedOperatorCount: 5, Stake: math.NewInt(10_000_000)}, rec.Eligible())
 		require.Equal(t, uint64(4), rec.VotesCounted)
-		require.Zero(t, rec.VotesSkipped)
 		require.Equal(t, uint64(1), rec.Roots)
 		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(vs[0], "R20")), 4, 900, 7_400_000, 4, 0)
 		d := distributionOf(t, tf.Fixture, "network", voteDate)
 		require.Equal(t, types.StatusVoting, d.Status)
-		require.Equal(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime)
+		requireTime(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime)
 		ev := eventsOf(ctx, types.EventTypeTallyRun)
 		require.Len(t, ev, 2, "network and staking are both tallied")
 		require.Equal(t, "false", attr(t, ev[0], types.AttributeKeyApproved))
 		require.Equal(t, "2026-11-18T01:00:02Z", attr(t, ev[0], types.AttributeKeyNextTallyTime))
-		require.Equal(t, "1.000000000000000000", attr(t, ev[0], types.AttributeKeyTrustedGroup))
+		require.Equal(t, "1.000000000000000000", attr(t, ev[0], types.AttributeKeyTrustedOperatorGroup))
 		require.Equal(t, "disabled", attr(t, ev[0], types.AttributeKeyStakeholderGroup))
 		require.Empty(t, eventsOf(ctx, types.EventTypeDistributionApproved))
 		// Network 2026-11-15 waits behind it.
@@ -237,20 +255,20 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		require.Equal(t, types.StatusApproved, d.Status)
 		r := tf.roundRecord(t, "network", voteDate, 1)
 		require.Equal(t, root, r.ApprovedRoot)
-		require.Equal(t, at(t, "2026-11-18T01:00:02Z"), r.ApprovedTime)
+		requireTime(t, at(t, "2026-11-18T01:00:02Z"), r.ApprovedTime)
 		require.Equal(t, tf.height, r.ApprovedHeight)
-		require.Equal(t, at(t, "2026-11-21T01:00:02Z"), d.ChallengePeriodEndTime, "the challenge window is 72 hours")
+		requireTime(t, at(t, "2026-11-21T01:00:02Z"), d.ChallengePeriodEndTime, "the challenge window is 72 hours")
 		summary := vs[0].vote("R20")
 		require.Equal(t, summary.Summary, d.Summary)
 		require.Equal(t, summary.RewardsRoot, d.RewardsRoot)
 
-		require.Len(t, r.ApprovedTally.TrustedMembers, 5)
-		require.ElementsMatch(t, r.ApprovedTally.TrustedMembers, r.ApprovedTally.TrustedVoters)
-		requireRoot(t, r.ApprovedTally.RootTally, 5, 900, 7_400_000, 5, 0)
-		require.Equal(t, uint64(5), r.ApprovedTally.Tally.TrustedMemberCount)
-
 		ev := eventsOf(ctx, types.EventTypeDistributionApproved)
 		require.Len(t, ev, 1)
+		operators := listAttr(t, ev[0], types.AttributeKeyTrustedOperators)
+		require.Len(t, operators, 5)
+		require.ElementsMatch(t, operators, listAttr(t, ev[0], types.AttributeKeyTrustedVoters))
+		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, r.ApprovedRoot), 5, 900, 7_400_000, 5, 0)
+		require.Equal(t, uint64(5), tf.record(t, "network", voteDate, 1).TrustedOperatorCount)
 		require.Equal(t, hex.EncodeToString(root), attr(t, ev[0], types.AttributeKeyRoot))
 		require.Equal(t, "2026-11-21T01:00:02Z", attr(t, ev[0], types.AttributeKeyChallengePeriodEnd))
 		require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
@@ -258,15 +276,16 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 
 	t.Run("governance removes V5", func(t *testing.T) {
 		tf, vs := setup(t)
-		_, err := tf.ms.RemoveTrustedMembers(tf.Ctx, &types.MsgRemoveTrustedMembers{Signer: tf.Authority, Members: []string{vs[4].operator}})
+		_, err := tf.ms.RemoveTrustedOperators(tf.Ctx, &types.MsgRemoveTrustedOperators{Signer: tf.Authority, Operators: []string{vs[4].operator}})
 		require.NoError(t, err)
-		tf.blockAt(t, "2026-11-18T01:00:02Z")
+		ctx := tf.blockAt(t, "2026-11-18T01:00:02Z")
 		require.Equal(t, types.StatusApproved, distributionOf(t, tf.Fixture, "network", voteDate).Status)
 		rec := tf.record(t, "network", voteDate, 1)
-		require.Equal(t, uint64(4), rec.TrustedMemberCount)
-		r := tf.roundRecord(t, "network", voteDate, 1)
-		require.Len(t, r.ApprovedTally.TrustedMembers, 4)
-		require.Len(t, r.ApprovedTally.TrustedVoters, 4)
+		require.Equal(t, uint64(4), rec.TrustedOperatorCount)
+		ev := eventsOf(ctx, types.EventTypeDistributionApproved)
+		require.Len(t, ev, 1)
+		require.Len(t, listAttr(t, ev[0], types.AttributeKeyTrustedOperators), 4)
+		require.Len(t, listAttr(t, ev[0], types.AttributeKeyTrustedVoters), 4)
 	})
 
 	// A member added by a holder of trusted.add, or removed by a holder of
@@ -276,7 +295,7 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		type outcome struct {
 			approved           bool
 			members, voters    int
-			counted, skipped   uint64
+			counted            uint64
 			eligible           types.EligibleTotals
 			hasNew, hasRemoved bool
 		}
@@ -290,17 +309,17 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 			}
 			w := tf.voterWith(t, 0, 0)
 			tf.cast(t, w, "R20")
-			_, err := tf.ms.AddTrustedMembers(tf.Ctx, &types.MsgAddTrustedMembers{Signer: adder, Members: []string{w.operator}})
+			_, err := tf.ms.AddTrustedOperators(tf.Ctx, &types.MsgAddTrustedOperators{Signer: adder, Operators: []string{w.operator}})
 			require.NoError(t, err)
-			_, err = tf.ms.RemoveTrustedMembers(tf.Ctx, &types.MsgRemoveTrustedMembers{Signer: remover, Members: []string{vs[4].operator}})
+			_, err = tf.ms.RemoveTrustedOperators(tf.Ctx, &types.MsgRemoveTrustedOperators{Signer: remover, Operators: []string{vs[4].operator}})
 			require.NoError(t, err)
-			tf.blockAt(t, "2026-11-18T01:00:02Z")
+			ctx := tf.blockAt(t, "2026-11-18T01:00:02Z")
 			rec := tf.record(t, "network", voteDate, 1)
-			r := tf.roundRecord(t, "network", voteDate, 1)
-			o := outcome{approved: rec.Approved, counted: rec.VotesCounted, skipped: rec.VotesSkipped, eligible: rec.Eligible()}
-			if r.ApprovedTally != nil {
-				o.members, o.voters = len(r.ApprovedTally.TrustedMembers), len(r.ApprovedTally.TrustedVoters)
-				for _, m := range r.ApprovedTally.TrustedMembers {
+			o := outcome{approved: rec.Approved, counted: rec.VotesCounted, eligible: rec.Eligible()}
+			if ev := eventsOf(ctx, types.EventTypeDistributionApproved); len(ev) == 1 {
+				operators := listAttr(t, ev[0], types.AttributeKeyTrustedOperators)
+				o.members, o.voters = len(operators), len(listAttr(t, ev[0], types.AttributeKeyTrustedVoters))
+				for _, m := range operators {
 					o.hasNew = o.hasNew || m == w.operator
 					o.hasRemoved = o.hasRemoved || m == vs[4].operator
 				}
@@ -323,9 +342,9 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		rec := tf.record(t, "network", voteDate, 1)
 		require.False(t, rec.Approved)
 		require.True(t, rec.GroupsValid)
-		require.Zero(t, rec.TrustedMemberCount)
+		require.Zero(t, rec.TrustedOperatorCount)
 
-		tf.groups(t, func(g *types.VoterGroups) { g.Trusted = &types.VoterGroup{} })
+		tf.groups(t, func(g *types.VoterGroups) { g.TrustedOperator = &types.VoterGroup{} })
 		tf.blockAt(t, "2026-11-18T02:00:02Z")
 		require.True(t, tf.record(t, "network", voteDate, 1).Approved)
 		require.Equal(t, types.StatusApproved, distributionOf(t, tf.Fixture, "network", voteDate).Status)
@@ -442,16 +461,16 @@ func TestTallyNotWhilePaused(t *testing.T) {
 	tf := newTallyFixture(t)
 	a := tf.voterWith(t, 1000, 1000)
 	tf.cast(t, a, "R")
-	s, err := tf.Keeper.DistributionTypeStates.Get(tf.Ctx, "network")
+	s, err := tf.Keeper.DistributionTypes.Get(tf.Ctx, "network")
 	require.NoError(t, err)
 	s.Pause = &types.DistributionTypePause{FromDay: day(t, voteDate), UpdatedHeight: 1, UpdatedTime: at(t, "2026-11-15T00:00:00Z"), UpdatedBy: sample.AccAddress()}
-	require.NoError(t, tf.Keeper.DistributionTypeStates.Set(tf.Ctx, "network", s))
+	require.NoError(t, tf.Keeper.DistributionTypes.Set(tf.Ctx, "network", s))
 	tf.blockAt(t, firstTally)
 	require.False(t, tf.hasRecord(t, "network", voteDate, 1))
 	require.True(t, tf.hasRecord(t, "staking", voteDate, 1))
 
 	s.Pause = nil
-	require.NoError(t, tf.Keeper.DistributionTypeStates.Set(tf.Ctx, "network", s))
+	require.NoError(t, tf.Keeper.DistributionTypes.Set(tf.Ctx, "network", s))
 	tf.blockAt(t, "2026-11-18T00:00:07Z")
 	require.True(t, tf.record(t, "network", voteDate, 1).Approved)
 }
@@ -500,7 +519,8 @@ func TestTallyThresholdChangeAppliesAtNextTally(t *testing.T) {
 	rec = tf.record(t, "network", voteDate, 1)
 	require.True(t, rec.Approved)
 	require.Equal(t, "0.600000000000000000", rec.Groups.License.Threshold.String())
-	require.Equal(t, rec.Groups, tf.roundRecord(t, "network", voteDate, 1).ApprovedTally.Tally.Groups)
+	require.Equal(t, rec.Groups, tf.record(t, "network", voteDate, 1).Groups)
+	require.Equal(t, tf.roundRecord(t, "network", voteDate, 1).ApprovedHeight, rec.Height, "the approving tally is the round's record")
 }
 
 // "A late vote fails": Xavi's vote in the last block before the
@@ -525,7 +545,7 @@ func TestScenarioLateVote(t *testing.T) {
 			DistributionType: "network", Day: voteDate, Agent: yara.agent})
 		require.NoError(t, err)
 		require.Zero(t, res.Used)
-		requireRoot(t, tf.roundRecord(t, "network", voteDate, 1).ApprovedTally.RootTally, 1, 700, 700, 0, 0)
+		requireRoot(t, tf.approvedRootTally(t, "network", voteDate, 1), 1, 700, 700, 0, 0)
 	})
 	t.Run("the tally falls short", func(t *testing.T) {
 		tf := newTallyFixture(t)
@@ -536,7 +556,7 @@ func TestScenarioLateVote(t *testing.T) {
 		require.False(t, tf.record(t, "network", voteDate, 1).Approved)
 		tf.cast(t, yara, "R14")
 		tf.blockAt(t, "2026-11-18T01:00:02Z")
-		requireRoot(t, tf.roundRecord(t, "network", voteDate, 1).ApprovedTally.RootTally, 2, 1000, 1000, 0, 0)
+		requireRoot(t, tf.approvedRootTally(t, "network", voteDate, 1), 2, 1000, 1000, 0, 0)
 	})
 }
 
@@ -544,9 +564,8 @@ func TestScenarioLateVote(t *testing.T) {
 // its own, 200,000 from Dee, who votes, and 300,000 from Hal, who does
 // not; all bonded stake is 10,000,000. V7 votes X and Dee votes Y: X has
 // 800,000 and Y 200,000 in the stakeholder group, and X has V7's whole
-// 1,000,000 in the validator group (D-122, D-123). A vote that no longer
-// counts is a non-vote (P-20): if Dee's is skipped her 200,000 counts with
-// V7; if V7's is skipped its 800,000 counts for no root.
+// 1,000,000 in the validator group (D-122, D-123). Both votes count even
+// after their agents are revoked or their nodes deactivated (D-221).
 func TestScenarioStakeholders(t *testing.T) {
 	setup := func(t *testing.T) (*tallyFixture, voter, voter) {
 		tf := newTallyFixture(t)
@@ -575,26 +594,16 @@ func TestScenarioStakeholders(t *testing.T) {
 		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(v7, "X")), 1, 0, 1_000_000, 0, 800_000)
 		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(dee, "Y")), 1, 0, 0, 0, 200_000)
 	})
-	t.Run("Dee's vote is skipped", func(t *testing.T) {
+	t.Run("agents revoked or deactivated", func(t *testing.T) {
 		tf, v7, dee := setup(t)
 		tf.Network.Deactivate(sdk.MustAccAddressFromBech32(dee.agent))
-		tf.blockAt(t, firstTally)
-		rec := tf.record(t, "network", voteDate, 1)
-		require.Equal(t, uint64(1), rec.VotesSkipped)
-		require.Equal(t, uint64(1), rec.Roots)
-		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(v7, "X")), 1, 0, 1_000_000, 0, 1_000_000)
-	})
-	t.Run("V7's vote is skipped", func(t *testing.T) {
-		tf, v7, dee := setup(t)
 		_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: v7.operator, Agent: v7.agent})
 		require.NoError(t, err)
 		tf.blockAt(t, firstTally)
 		rec := tf.record(t, "network", voteDate, 1)
-		require.Equal(t, uint64(1), rec.VotesSkipped)
-		require.Equal(t, "10000000", rec.EligibleStake.String(), "eligible totals are unaffected")
+		require.Equal(t, uint64(2), rec.VotesCounted)
+		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(v7, "X")), 1, 0, 1_000_000, 0, 800_000)
 		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(dee, "Y")), 1, 0, 0, 0, 200_000)
-		_, err = tf.Keeper.RootTallies.Get(tf.Ctx, collections.Join4("network", day(t, voteDate), uint32(1), rootOf(v7, "X")))
-		require.ErrorIs(t, err, collections.ErrNotFound)
 	})
 }
 
@@ -620,12 +629,12 @@ func TestTallyStakeTruncatedPerDelegation(t *testing.T) {
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(val, "R")), 3, 0, 1, 0, 969)
 }
 
-// P-20: a vote counts at a tally only while the agent that cast it is
-// still a voting agent of the operator and its node is still active under
-// the operator. A skipped vote can flip the outcome, eligible totals are
-// unchanged, and authorizing the same node again does not revive it; a new
-// vote for the same root is then accepted and counts.
-func TestTallyVoteMustStillBeValid(t *testing.T) {
+// A vote keeps counting at a tally whatever happens to the agent that cast
+// it (D-221): its agent revoked, its node deactivated or moved to another
+// operator, or revoked and authorized again in a later block. The vote is
+// counted with the operator's weight at the tally, and the root approved as
+// it would be had nothing changed. The same root again is then a duplicate.
+func TestTallyVoteKeepsCountingWhenItsAgentChanges(t *testing.T) {
 	setup := func(t *testing.T) (*tallyFixture, voter) {
 		tf := newTallyFixture(t)
 		big := tf.voterWith(t, 400, 400)
@@ -634,65 +643,52 @@ func TestTallyVoteMustStillBeValid(t *testing.T) {
 		}
 		return tf, big
 	}
-	t.Run("all valid: approved", func(t *testing.T) {
-		tf, _ := setup(t)
+	full := func(t *testing.T, tf *tallyFixture, big voter) {
+		t.Helper()
 		tf.blockAt(t, firstTally)
 		rec := tf.record(t, "network", voteDate, 1)
 		require.True(t, rec.Approved)
 		require.Equal(t, uint64(3), rec.VotesCounted)
-	})
-	short := func(t *testing.T, tf *tallyFixture, big voter) {
-		t.Helper()
-		tf.blockAt(t, firstTally)
-		rec := tf.record(t, "network", voteDate, 1)
-		require.False(t, rec.Approved)
-		require.Equal(t, uint64(2), rec.VotesCounted)
-		require.Equal(t, uint64(1), rec.VotesSkipped)
-		require.Equal(t, "1000.000000000000000000", rec.EligibleLicenseWeight.String(), "eligible totals are unaffected")
-		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(big, "R")), 2, 600, 600, 0, 0)
-		_, err := tf.Keeper.Votes.Get(tf.Ctx, collections.Join4("network", day(t, voteDate), uint32(1), big.operator))
-		require.NoError(t, err, "the vote record is kept")
+		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(big, "R")), 3, 1000, 1000, 0, 0)
 	}
-	t.Run("agent revoked", func(t *testing.T) {
-		tf, big := setup(t)
-		_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: big.operator, Agent: big.agent})
-		require.NoError(t, err)
-		short(t, tf, big)
-	})
-	t.Run("node deactivated", func(t *testing.T) {
-		tf, big := setup(t)
-		tf.Network.Deactivate(sdk.MustAccAddressFromBech32(big.agent))
-		short(t, tf, big)
-	})
-	t.Run("node moved to another operator", func(t *testing.T) {
-		tf, big := setup(t)
-		tf.Network.Activate(sdk.MustAccAddressFromBech32(big.agent), sdk.MustAccAddressFromBech32(sample.AccAddress()))
-		short(t, tf, big)
-	})
-	t.Run("re-authorizing the node does not revive the vote", func(t *testing.T) {
-		tf, big := setup(t)
-		// In a later block than the vote: the new authorization is later than it.
-		ctx := tf.blockAt(t, "2026-11-15T00:30:00Z")
-		_, err := tf.ms.RevokeVotingAgent(ctx, &types.MsgRevokeVotingAgent{Operator: big.operator, Agent: big.agent})
-		require.NoError(t, err)
-		_, err = tf.ms.AuthorizeVotingAgent(ctx, &types.MsgAuthorizeVotingAgent{Operator: big.operator, Agent: big.agent})
-		require.NoError(t, err)
-		short(t, tf, big)
-
-		// The standing vote no longer counts, so the same root is not a
-		// duplicate: the new vote is accepted and counts.
-		tf.cast(t, big, "R")
-		tf.blockAt(t, "2026-11-18T01:00:02Z")
-		require.True(t, tf.record(t, "network", voteDate, 1).Approved)
-	})
+	cases := map[string]func(t *testing.T, tf *tallyFixture, big voter){
+		"unchanged": func(*testing.T, *tallyFixture, voter) {},
+		"agent revoked": func(t *testing.T, tf *tallyFixture, big voter) {
+			_, err := tf.ms.RevokeVotingAgent(tf.Ctx, &types.MsgRevokeVotingAgent{Operator: big.operator, Agent: big.agent})
+			require.NoError(t, err)
+		},
+		"node deactivated": func(_ *testing.T, tf *tallyFixture, big voter) {
+			tf.Network.Deactivate(sdk.MustAccAddressFromBech32(big.agent))
+		},
+		"node moved to another operator": func(_ *testing.T, tf *tallyFixture, big voter) {
+			tf.Network.Activate(sdk.MustAccAddressFromBech32(big.agent), sdk.MustAccAddressFromBech32(sample.AccAddress()))
+		},
+		"revoked and authorized again in a later block": func(t *testing.T, tf *tallyFixture, big voter) {
+			ctx := tf.blockAt(t, "2026-11-15T00:30:00Z")
+			_, err := tf.ms.RevokeVotingAgent(ctx, &types.MsgRevokeVotingAgent{Operator: big.operator, Agent: big.agent})
+			require.NoError(t, err)
+			_, err = tf.ms.AuthorizeVotingAgent(ctx, &types.MsgAuthorizeVotingAgent{Operator: big.operator, Agent: big.agent})
+			require.NoError(t, err)
+			_, err = tf.ms.Vote(ctx, big.vote("R"))
+			require.ErrorIs(t, err, types.ErrDuplicateVote, "the standing vote counts")
+		},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			tf, big := setup(t)
+			change(t, tf, big)
+			full(t, tf, big)
+			_, err := tf.Keeper.Votes.Get(tf.Ctx, collections.Join4("network", day(t, voteDate), uint32(1), big.operator))
+			require.NoError(t, err, "the vote record is kept")
+		})
+	}
 }
 
-// The duplicate rule uses the tally's validity rule (P-20): a standing vote
-// for the same root is a duplicate only while it still counts. A valid one
-// is a duplicate from any of the operator's agents, refused at admission
-// with no allowance used; one whose agent was revoked, or whose node was
-// deactivated, can be replaced by another agent's vote for the same root.
-func TestDuplicateOnlyWhileStandingVoteCounts(t *testing.T) {
+// A vote for the root the operator already holds in the round is always a
+// duplicate (D-221), from any of the operator's agents, refused at
+// admission with no allowance used, even after the agent that sent the
+// standing vote was revoked or its node deactivated.
+func TestDuplicateVoteAlwaysFails(t *testing.T) {
 	used := func(t *testing.T, tf *tallyFixture, v voter) uint32 {
 		t.Helper()
 		res, err := queryServer(tf.Fixture).VoteAllowance(tf.Ctx, &types.QueryVoteAllowanceRequest{
@@ -723,26 +719,25 @@ func TestDuplicateOnlyWhileStandingVoteCounts(t *testing.T) {
 			tf.Network.Deactivate(sdk.MustAccAddressFromBech32(n1.agent))
 		},
 	} {
-		t.Run(name+": another agent may vote the same root", func(t *testing.T) {
+		t.Run(name+": another agent's vote for the same root is a duplicate", func(t *testing.T) {
 			tf := newTallyFixture(t)
 			n1 := tf.newVoter(t)
 			n2 := tf.secondAgent(t, n1)
 			tf.cast(t, n1, "A")
 			invalidate(t, tf, n1)
 			m := n2.vote("A")
-			ctx, err := admit(t, gate(t, tf.Fixture, false), tf.Ctx, m)
-			require.NoError(t, err)
-			_, err = tf.ms.Vote(ctx, m)
-			require.NoError(t, err)
-			require.Equal(t, uint32(1), used(t, tf, n2))
+			require.ErrorIs(t, tf.Keeper.AdmitFeeExempt(tf.Ctx, m), types.ErrDuplicateVote)
+			_, err := tf.ms.Vote(tf.Ctx, m)
+			require.ErrorIs(t, err, types.ErrDuplicateVote)
+			require.Zero(t, used(t, tf, n2), "a duplicate uses no allowance")
 			got, err := tf.Keeper.Votes.Get(tf.Ctx, collections.Join4("network", day(t, voteDate), uint32(1), n1.operator))
 			require.NoError(t, err)
-			require.Equal(t, n2.agent, got.Agent)
+			require.Equal(t, n1.agent, got.Agent, "the standing vote stays")
 		})
 	}
 }
 
-// "A backlog clears at the catch-up pace": trusted member V3 is away, so
+// "A backlog clears at the catch-up pace": trusted operator V3 is away, so
 // network 2026-11-14 is tallied hourly and never approved, and later dates
 // wait behind it. When V3 votes on every date, 11-14 is approved at the
 // next tally, and each later date 12 hours after the one before (D-13),
@@ -809,7 +804,7 @@ func TestScenarioBacklogClearsAtCatchupPace(t *testing.T) {
 			}
 			d, err := tf.Keeper.Distributions.Get(tf.Ctx, collections.Join("network", day(t, date)))
 			if err == nil && d.Status == types.StatusApproved {
-				approvedAt[date] = tf.roundRecord(t, "network", date, 1).ApprovedTime
+				approvedAt[date] = *tf.roundRecord(t, "network", date, 1).ApprovedTime
 			}
 		}
 	}
@@ -834,7 +829,7 @@ func TestScenarioBacklogClearsAtCatchupPace(t *testing.T) {
 	require.Equal(t, dates, finalizedOrder)
 	for i, date := range dates {
 		require.Equal(t, approvedAt[date].Add(72*time.Hour), finalizedAt[date], date)
-		require.Equal(t, finalizedAt[date], distributionOf(t, tf.Fixture, "network", date).FinalizedTime, date)
+		requireTime(t, finalizedAt[date], distributionOf(t, tf.Fixture, "network", date).FinalizedTime, date)
 		if i > 0 {
 			require.GreaterOrEqual(t, finalizedAt[date].Sub(finalizedAt[dates[i-1]]), 12*time.Hour, date)
 		}
@@ -934,10 +929,10 @@ func TestTallySharedPassMatchesTallyingAlone(t *testing.T) {
 	run := func(t *testing.T, pause string) outcome {
 		ctx, _ := tf.Ctx.CacheContext()
 		if pause != "" {
-			s, err := tf.Keeper.DistributionTypeStates.Get(ctx, pause)
+			s, err := tf.Keeper.DistributionTypes.Get(ctx, pause)
 			require.NoError(t, err)
 			s.Pause = &types.DistributionTypePause{FromDay: day(t, voteDate), UpdatedHeight: 1, UpdatedTime: at(t, "2026-11-15T00:00:00Z"), UpdatedBy: sample.AccAddress()}
-			require.NoError(t, tf.Keeper.DistributionTypeStates.Set(ctx, pause, s))
+			require.NoError(t, tf.Keeper.DistributionTypes.Set(ctx, pause, s))
 		}
 		lr, sr := tf.License.Reads+tf.License.Walks, tf.Staking.Reads
 		ctx = ctx.WithBlockHeight(tf.height + 1).WithBlockTime(at(t, firstTally)).WithEventManager(sdk.NewEventManager())
@@ -962,12 +957,12 @@ func TestTallySharedPassMatchesTallyingAlone(t *testing.T) {
 	require.Equal(t, networkOnly.tallies["network"], both.tallies["network"])
 	require.Equal(t, stakingOnly.records["staking"], both.records["staking"])
 	require.Equal(t, stakingOnly.tallies["staking"], both.tallies["staking"])
-	require.Equal(t, uint64(1), both.records["staking"].VotesSkipped)
+	require.Equal(t, uint64(4), both.records["staking"].VotesCounted, "the revoked agent's vote counts")
 	require.Equal(t, networkOnly.reads, both.reads, "the second type reads nothing more")
-	// Three valid voters, each read once: license count (one weighted
-	// type), power and delegations; and once per block: the walk of the
-	// license counts, total power, bonded tokens and the bonded validators.
-	require.Equal(t, 3*3+4, both.reads)
+	// Four voters, each read once: license count (one weighted type), power
+	// and delegations; and once per block: the walk of the license counts,
+	// total power, bonded tokens and the bonded validators.
+	require.Equal(t, 4*3+4, both.reads)
 }
 
 // Export after an approval, with root tallies, tally records and the round

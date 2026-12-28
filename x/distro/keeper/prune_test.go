@@ -216,7 +216,7 @@ func TestPruningCursorWithoutVotes(t *testing.T) {
 	lc := newLiveChain(t, "2026-11-14", 0)
 	lc.blockAtString(t, "2026-11-20T01:00:00Z")
 	s := lc.state(t)
-	require.Equal(t, s.StartDay-1, s.VotesPrunedDay)
+	require.Equal(t, day(t, "2026-11-14")-1, s.VotesPrunedDay)
 	require.Equal(t, s.LastFinalizedDay, s.VotesPrunedDay, "nothing finalized, nothing to prune")
 	lc.roundTrip(t)
 }

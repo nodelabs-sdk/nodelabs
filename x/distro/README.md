@@ -46,7 +46,7 @@ Its state version is 1. The releases `v0.4.3-alpha.1` to
   `x/network` as *voting agents*. An agent votes for a root, the operator's
   one vote per date. A vote is free of fees.
 - **Tally and approval.** At set times the module counts the votes by four
-  voter groups (license holders, validators, trusted members and
+  voter groups (license holders, validators, trusted operators and
   stakeholders). The first root that meets every enabled group's threshold,
   is within its type's allocation read at that tally, and passes the
   network's own summary check, is approved.
@@ -157,7 +157,7 @@ tree formats.
 | `storeService` | The KV store service for `distro`. | Nil panics. |
 | `transientStoreService` | The transient store service for `transient_distro` (`types.TransientStoreKey`), which holds `FreeClaimRewards` for one block (see [Zero-fee claims of one's own rewards](#zero-fee-claims-of-ones-own-rewards)). The app mounts the transient store. | Nil panics. |
 | `logger` | The app logger; the keeper logs under `x/distro`. | |
-| `authority` | The account that may send the authority messages (parameters, owner), and the trusted-members messages, which holders of `trusted.operators.add` and `trusted.operators.remove` may also send. | `""` means the gov module account. |
+| `authority` | The account that may send the authority messages (parameters, owner), and the trusted-operators messages, which holders of `trusted.operators.add` and `trusted.operators.remove` may also send. | `""` means the gov module account. |
 | `config` | The network's `types.Config` (below), voter groups included. | Panics if `config.Validate()` fails. |
 | `algorithms` | The network's algorithms (below): the distribution types and reward types, and the dates each applies from. | Required: an empty list panics (`ErrInvalidTypeConfig`). Panics if `types.NewTypeDefinitions` refuses them (`ErrInvalidTypeConfig`). An algorithm may define no type: then no distribution is created on its dates. |
 | `limitRules` | The network's own emission schedule and limits, a `types.LimitRules` (see [Limit rules](#limit-rules)). | Required, even with no type defined: nil panics (`ErrInvalidTypeConfig`). |
@@ -660,7 +660,7 @@ date's trees use. It is in the network's code and changes only with a
 software upgrade, separately from the algorithms, which name no format.
 The module asks it:
 
-- at each vote: the summary's `tree_format_version` must be the date's
+- at each vote: the summary's `tree_format` must be the date's
   version (`ErrWrongFormatVersion`), and this build must support that version
   (`ErrUnsupportedFormatVersion`);
 - at each tally: a root whose summary states another version never
@@ -734,10 +734,10 @@ app's fee-exemption gate (see [`feeexempt`](../../feeexempt/README.md)):
 
 | List | Message | Measured gas / bytes | Published `MaxGas` / `MaxBytes` | Per tx |
 |---|---|---|---|---|
-| `RequiredFeeExemptMessages()` | `MsgVote` | 254,189 / 6,222 | 318,000 / 7,808 | 1 |
+| `RequiredFeeExemptMessages()` | `MsgVote` | 255,641 / 6,222 | 320,000 / 7,808 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,030 / 161 | 82,000 / 256 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,688 / 158 | 15,000 / 256 | 1 |
-| `SelfClaimFeeExemptMessages()` | `MsgClaim` | 461,460 / 12,158 | 577,000 / 15,232 | 1 |
+| `SelfClaimFeeExemptMessages()` | `MsgClaim` | 473,606 / 13,366 | 593,000 / 16,768 | 1 |
 
 Each published figure is the measured one plus 25%, rounded up to 1,000 gas
 or 64 bytes (`feeexempt.WithHeadroom`). The measurement tests in `app/`
@@ -779,7 +779,7 @@ The app must also:
    group `MsgExec`).
 
 With this app's base figures (80,000 gas, 256 bytes), a zero-fee transaction
-with one vote may declare at most 80,000 + 318,000 = **398,000 gas** and be at
+with one vote may declare at most 80,000 + 320,000 = **400,000 gas** and be at
 most 256 + 7,808 = **8,064 bytes**, signature included. A vote that pays a fee
 has no such limit, and a paid transaction may carry several votes.
 
@@ -787,8 +787,8 @@ has no such limit, and a paid transaction may carry several votes.
 
 With `fee_exemptions.self_claims` on (D-203), a transaction with no fee may
 carry one `MsgClaim` whose every item pays the claimer. The gate limits it
-to 80,000 + 577,000 = **657,000 gas** and 256 + 15,232 = **15,488 bytes**
-with this app's base figures, enough for **10 rewards** each in a date of
+to 80,000 + 593,000 = **673,000 gas** and 256 + 16,768 = **17,024 bytes**
+with this app's base figures, enough for **11 rewards** each in a date of
 its own with 32 proof hashes (the costliest this app allows); rewards of
 fewer dates or with shorter proofs cost less. A claim the limits do not fit
 pays a fee, as does a claim for anyone else and every claim when the value
@@ -821,8 +821,8 @@ the signature check, then the reads of the claim's checks (the date and
 type records and the claim chunk of each date, the network's claim check
 once per unpaid item, and one `FreeClaimRewards` read per unpaid item) and
 every item's proof hashes. The reads are metered by the transaction's gas
-meter, which the gate holds to 657,000; the proof hashes are not metered,
-and the size limit bounds them to about 470 (15,232 bytes of 32-byte
+meter, which the gate holds to 673,000; the proof hashes are not metered,
+and the size limit bounds them to about 524 (16,768 bytes of 32-byte
 hashes). A refused transaction uses no sequence, so a sender can send it
 again to `CheckTx` as often as it likes, as with any transaction refused
 before its fee is taken; it is not gossiped. In a block, a zero-fee claim
@@ -1164,7 +1164,7 @@ the coded config (`voting.groups`, D-178) with a threshold in (0.5, 1]:
 |---|---|---|
 | `license` | The operator's license weight: the sum, over the license types in `voting.groups.license.weights`, of its current active count of that type (`x/license`) times the type's weight, then capped at `max_weight_per_holder` (0 for no cap). A decimal with 18 places. | The same weight of every holder, summed (D-177). |
 | `validator` | The last validator power of the operator's address as a validator. | The last total power. |
-| `trusted` | 1 if the operator is a trusted member. | The number of trusted members. |
+| `trusted` | 1 if the operator is a trusted operator. | The number of trusted operators. |
 | `stakeholder` | Stake delegated to bonded validators, counted as `x/gov` counts it: a validator whose vote counts carries its delegators' shares, less those of delegators whose own vote counts. | Bonded tokens. |
 
 A root meets a group when `total ≥ threshold × eligible`, compared exactly:
@@ -1203,14 +1203,14 @@ says so in `limit_check` (`over`, `summary_check` or `unavailable`) and
 `limit_unavailable`. Each tally rewrites the round's root
 tallies and its tally record (eligible totals, groups in force, counts).
 
-### Trusted members
+### Trusted operators
 
-A list of accounts kept by holders of the unscoped actions
-`trusted.operators.add` and `trusted.operators.remove`, which the owner grants (`MsgAddTrustedMembers`,
-`MsgRemoveTrustedMembers`; D-154). The authority (governance) may also send
+A list of accounts kept by holders of the actions
+`trusted.operators.add` and `trusted.operators.remove`, which the owner grants (`MsgAddTrustedOperators`,
+`MsgRemoveTrustedOperators`; D-154). The authority (governance) may also send
 both messages directly; the design leaves that open (Q-56), and this module
-keeps it. They form the trusted group, each member counted once. A change applies at the next tally, whoever made it. An approval
-records the members and which of them voted for the root.
+keeps it. They form the trusted group, each operator counted once. A change applies at the next tally, whoever made it. An approval
+records the trusted operators and which of them voted for the root.
 
 ### Voting agents and the allowance
 
@@ -1227,20 +1227,21 @@ the earlier rounds' votes as they were. Each agent may send at most
 `voting.agents.max_votes_per_round` votes (default 5) per date and round, paid
 and zero-fee together: its *allowance*. A zero-fee vote uses the allowance at
 admission, so its use stays even if the vote then fails in the block. A vote
-for the root the operator already has in this round, while that vote still
-counts, is refused (`ErrDuplicateVote`) and uses nothing.
+for the root the operator already has in this round, whichever agent sent
+the earlier vote, is refused (`ErrDuplicateVote`) and uses nothing.
 
 A validator votes through nodes activated under its own operator account,
 which `x/network` activates only for a licensed account.
 
 ### The tally reads current state
 
-A recorded vote counts at a tally only if, at that tally: it is from the
-current round; its agent is still a voting agent of the operator, authorized
-no later than the vote; and the agent is still an active node of the operator. Weights
-and eligible totals are read at the tally too. A vote that no longer counts is
-reported in `votes_skipped`. A revoked agent's vote stays revoked even if the
-agent is authorized again in a later block.
+Every vote in the current round counts at a tally, with the operator's
+weights and the eligible totals read at that tally. Changing voting agents
+does not affect votes already cast (D-221): a vote keeps counting after its
+agent is revoked, its node deactivated or moved to another operator, or the
+agent authorized again. The checks of the agent are made when a vote is
+sent: it must be a voting agent of the operator and an active node of it,
+so a revoked agent sends no new vote (`ErrNotVotingAgent`).
 
 ### Challenges
 
@@ -1252,16 +1253,22 @@ date or account.
 
 ```
 OPEN ──review──▶ UNDER_REVIEW ──uphold──▶ UPHELD    (bond returned; dates made STALE)
-                              ──reject──▶ REJECTED  (bond slashed by slash_fraction, rest returned)
+                              ──reject──▶ REJECTED  (part of the bond slashed, rest returned)
                               ──close───▶ CLOSED    (same as reject, without a finding)
 ```
 
+- Filing records the challenger's support of its own challenge (D-224).
 - While `OPEN`, the challenger may add evidence (up to
-  `limits.max_evidence_additions` times) and accounts with weight in an
-  enabled group may support it once each. Support records weights; it changes
-  nothing else.
-- Reviewing (`challenge.review`) ends evidence and support.
-- Each ruling needs its own action for the date's type and a reason.
+  `limits.max_evidence_additions` times), any account may support it once
+  (D-29), and a supporter, the challenger included, may withdraw its support
+  and support again (D-225). Support records who and when, with no weights
+  (D-223): the challenge queries add up each supporter's weights in the
+  enabled groups when asked. It changes nothing else.
+- Reviewing (`challenge.review`) ends evidence, support and withdrawals.
+- Each ruling needs its own action. Its explanation is optional: a short
+  `resolution_summary` and a `resolution_uri` to a longer document on IPFS
+  (D-126). The challenge records `slashed_amount`, the part of the bond
+  actually slashed (0 for an uphold), not who ruled, which is in the event.
 - An open or under-review challenge holds back its date's finalization, and
   so every later date of its type, and a reset.
 - A reject or close leaves at least `min_remaining` of the date's challenge
@@ -1269,7 +1276,8 @@ OPEN ──review──▶ UNDER_REVIEW ──uphold──▶ UPHELD    (bond re
 - `MsgExtendChallengePeriod` (`challenge.extend`) leaves at least a given
   time of a date's challenge period.
 
-**Slashing.** The slashed part, `truncate(bond × slash_fraction)`, goes to
+**Slashing.** The slashed part, `truncate(bond × slash_fraction)` (recorded
+as `slashed_amount`), goes to
 `challenges.slashing.destination`: `SLASH_DESTINATION_COMMUNITY_POOL` (the
 default), `SLASH_DESTINATION_BURN` or `SLASH_DESTINATION_RECIPIENT` (with
 `challenges.slashing.recipient`). Parameters naming a destination the app
@@ -1519,16 +1527,16 @@ Grants are removed three ways:
 
 | Message | Signer | Removes |
 |---|---|---|
-| `MsgRevokeAccess` | the owner | the listed (action, scope) pairs of one account, or with `all` every grant it holds, in every scope (D-205) |
+| `MsgRevokeAccess` | the owner | the listed actions of one account, or with `all` every grant it holds, any held with a scope included (D-205) |
 | `MsgClearAccess` | the owner | every grant in the module, whoever holds it (D-206) |
-| `MsgRenounceAccess` | the holder | the signer's own listed pairs, or with `all` every grant it holds (D-207) |
+| `MsgRenounceAccess` | the holder | the signer's own listed actions, or with `all` every grant it holds (D-207) |
 
-A revoke or renounce lists pairs or sets `all`, never both and never
-neither: an empty list is not "everything". Pairs not held are ignored, so
+A revoke or renounce lists actions or sets `all`, never both and never
+neither: an empty list is not "everything". Actions not held are ignored, so
 each can be sent again safely. Removing all, and clearing, also remove
 grants of the network's own actions and of any action the vocabulary no
 longer has. Each removal emits a `revoke_access` event naming the account
-and the pairs actually removed, and clearing emits one for each account in
+and the grants actually removed, and clearing emits one for each account in
 key order; nothing removed means no event. The work of `all` and of
 clearing grows with the number of grants and is paid in gas by the sender.
 
@@ -1538,37 +1546,36 @@ needs an action until the owner grants again. Only the owner can clear:
 neither a holder of every action nor the authority can, unless the
 authority first makes itself the owner with `MsgSetOwner`.
 
-| Action | Scope | Allows |
-|---|---|---|
-| `distribution.pause` | type | `MsgPauseDistributions` |
-| `distribution.resume` | type | `MsgResumeDistributions` |
-| `distribution.reset` | type | `MsgResetDistribution` |
-| `distribution.votes.raise_limit` | type | Nothing yet: no message uses it. |
-| `challenge.review` | type | `MsgReviewChallenge` |
-| `challenge.uphold` | type | `MsgUpholdChallenge` |
-| `challenge.reject` | type | `MsgRejectChallenge` |
-| `challenge.close` | type | `MsgCloseChallenge` |
-| `challenge.extend` | type | `MsgExtendChallengePeriod` |
-| `trusted.operators.add` | none | `MsgAddTrustedMembers` (the authority may send it too) |
-| `trusted.operators.remove` | none | `MsgRemoveTrustedMembers` (the authority may send it too) |
+| Action | Allows |
+|---|---|
+| `distribution.pause` | `MsgPauseDistributions` |
+| `distribution.resume` | `MsgResumeDistributions` |
+| `distribution.reset` | `MsgResetDistribution` |
+| `challenge.review` | `MsgReviewChallenge` |
+| `challenge.uphold` | `MsgUpholdChallenge` |
+| `challenge.reject` | `MsgRejectChallenge` |
+| `challenge.close` | `MsgCloseChallenge` |
+| `challenge.extend` | `MsgExtendChallengePeriod` |
+| `trusted.operators.add` | `MsgAddTrustedOperators` (the authority may send it too) |
+| `trusted.operators.remove` | `MsgRemoveTrustedOperators` (the authority may send it too) |
 
-A scoped action is granted for a distribution type defined in code; an
-unscoped one with an empty scope. An action name is at least two
-dot-separated parts of lowercase letters, digits, `_` and `-`, the first
-naming its category (D-183).
+Every action covers every distribution type: it is granted with no scope,
+and a grant with a scope is refused (`access`'s `ErrInvalidScope`). An
+action name is at least two dot-separated parts of lowercase letters,
+digits, `_` and `-`, the first naming its category (D-183).
 
 ### Network actions
 
 A network adds its own actions with `[]types.NetworkAction` passed to
-`NewKeeper` (D-182), each a `Name` and whether it is `Scoped` to a
-distribution type. They are granted, revoked, queried, exported and checked
-like the module's own. A network's own message handler checks one with
-`Keeper.RequireAction(ctx, signer, action, scope)` (or `HasAction`). A name
+`NewKeeper` (D-182), each a `Name`. Like the module's own they take no
+scope, and they are granted, revoked, queried, exported and checked the same
+way. A network's own message handler checks one with
+`Keeper.RequireAction(ctx, signer, action)` (or `HasAction`). A name
 must have the form above, start with the network's own name, and not start
 with a category the module uses (`distribution`, `challenge`, `trusted`,
 `claim`), nor repeat another action; `NewKeeper` panics otherwise
 (`ErrInvalidTypeConfig`). Nothing about them is stored except the grants. `scripts/testnet.sh` makes the `validator`
-key the owner and grants it every action at genesis, for both types.
+key the owner and grants it every action at genesis.
 
 ## Messages
 
@@ -1628,19 +1635,19 @@ days, fails with `ErrInvalidParams` naming it, and so does a change of
 either period that makes the window too short. Parameters stored without it
 read as 0.
 
-Example proposal (`proposal.json`), adding a trusted member (see
-[MsgAddTrustedMembers and MsgRemoveTrustedMembers](#msgaddtrustedmembers-and-msgremovetrustedmembers):
+Example proposal (`proposal.json`), adding a trusted operator (see
+[MsgAddTrustedOperators and MsgRemoveTrustedOperators](#msgaddtrustedoperators-and-msgremovetrustedoperators):
 in a proposal the gov module account is the `signer`):
 
 ```json
 {
   "messages": [{
-    "@type": "/distro.v2.MsgAddTrustedMembers",
+    "@type": "/distro.v2.MsgAddTrustedOperators",
     "signer": "<gov module address>",
-    "members": ["<address>"]
+    "operators": ["<address>"]
   }],
   "deposit": "10000000anodelabs",
-  "title": "Add a trusted member",
+  "title": "Add a trusted operator",
   "summary": "Adds one account to the distro trusted voter group."
 }
 ```
@@ -1661,41 +1668,37 @@ nodelabsd tx distro transfer-ownership $(nodelabsd keys show dev0 -a --keyring-b
 
 ### MsgGrantAccess
 
-Signer: the owner. Fields: `owner`, `grantee`, `grants` (each an `action` and
-its `scopes`). Checks: owner (`ErrUnauthorized`); canonical grantee; each
-action in the vocabulary (the module's actions and the network's own) and
-each scope a type in code, or empty for an unscoped action (`access` errors `ErrInvalidAction`, `ErrInvalidScope`). All
-or none are granted. Event: `grant_access`.
+Signer: the owner. Fields: `owner`, `grantee`, `grants` (each an `action`
+with no `scopes`). Checks: owner (`ErrUnauthorized`); canonical grantee;
+each action in the vocabulary (the module's actions and the network's own)
+(`access`'s `ErrInvalidAction`); no scope, since every action covers every
+type (`ErrInvalidScope`). All or none are granted. Event: `grant_access`.
 
-The CLI takes comma-separated actions and comma-separated types; `-` means
-the empty scope of the `trusted.operators.*` actions and of a
-network's unscoped actions.
+The CLI takes comma-separated actions.
 
 ```bash
 nodelabsd tx distro grant-access $(nodelabsd keys show dev1 -a --keyring-backend test) \
-  challenge.review,challenge.reject network,staking --from validator $FLAGS
-nodelabsd tx distro grant-access $(nodelabsd keys show dev1 -a --keyring-backend test) \
-  trusted.operators.add,trusted.operators.remove - --from validator $FLAGS
+  challenge.review,challenge.reject,trusted.operators.add --from validator $FLAGS
 ```
 
 ### MsgRevokeAccess
 
-Signer: the owner. Fields: `owner`, `grantee`, `actions` (pairs of `action`
-and `scope`), `all`. Checks: owner (`ErrUnauthorized`); canonical grantee
-(`ErrInvalidAddress`); `actions` or `all`, never both and never neither,
-and each action well formed (`ErrInvalidRequest`). Pairs are not checked
-against the vocabulary, and pairs not held are ignored. With `all`, every
-grant the grantee holds is removed, in every scope, the network's own
-actions and retired ones included (D-205). Event: `revoke_access` with the
-pairs removed, in the order named, or with `all` in key order; none when
+Signer: the owner. Fields: `owner`, `grantee`, `actions` (each an `action`
+with an empty `scope`), `all`. Checks: owner (`ErrUnauthorized`); canonical
+grantee (`ErrInvalidAddress`); `actions` or `all`, never both and never
+neither, and each action well formed (`ErrInvalidRequest`); no scope
+(`ErrInvalidScope`). Actions are not checked against the vocabulary, and
+actions not held are ignored. With `all`, every grant the grantee holds is
+removed, the network's own actions, retired ones and any held with a scope
+from an earlier build included (D-205). Event: `revoke_access` with the
+grants removed, in the order named, or with `all` in key order; none when
 nothing was removed.
 
-The CLI takes `action:type` pairs, a module-wide action alone, or `--all`
-with no pairs.
+The CLI takes actions, or `--all` with none.
 
 ```bash
 nodelabsd tx distro revoke-access $(nodelabsd keys show dev1 -a --keyring-backend test) \
-  challenge.review:network trusted.operators.add --from validator $FLAGS
+  challenge.review trusted.operators.add --from validator $FLAGS
 nodelabsd tx distro revoke-access $(nodelabsd keys show dev1 -a --keyring-backend test) --all --from validator $FLAGS
 ```
 
@@ -1706,7 +1709,7 @@ authority only after making itself the owner). Removes every grant in the
 module (D-206). It is a message of its own so that it cannot be sent by
 mistake as a revoke. Until the owner grants again, nobody can send a
 message that needs an action. Event: `revoke_access` for each account, in
-key order, with its removed pairs; none on an empty store.
+key order, with its removed grants; none on an empty store.
 
 ```bash
 nodelabsd tx distro clear-access --from validator $FLAGS
@@ -1716,14 +1719,15 @@ nodelabsd tx distro clear-access --from validator $FLAGS
 
 Signer: the holder. Fields: `grantee` (the signer), `actions`, `all`.
 Checks: canonical grantee (`ErrInvalidAddress`); `actions` or `all`, as for
-`MsgRevokeAccess` (`ErrInvalidRequest`). No owner is needed. Removes the
-signer's own listed pairs, ignoring pairs not held, or with `all` every
+`MsgRevokeAccess` (`ErrInvalidRequest`, `ErrInvalidScope`). No owner is
+needed. Removes the signer's own listed actions, ignoring those not held, or
+with `all` every
 grant it holds (D-207); no field names another account, so another's grants
 are never touched. An account holding nothing succeeds and changes nothing.
 Event: `revoke_access` as for `MsgRevokeAccess`.
 
 ```bash
-nodelabsd tx distro renounce-access challenge.review:network --from dev1 $FLAGS
+nodelabsd tx distro renounce-access challenge.review --from dev1 $FLAGS
 nodelabsd tx distro renounce-access --all --from dev1 $FLAGS
 ```
 
@@ -1776,14 +1780,14 @@ transaction.
 | `round` | Its current round. |
 | `root` | The 32-byte root: `SHA-256(0x02 ‖ summary_root ‖ rewards_root)`. |
 | `rewards_root` | The 32-byte rewards subtree root. |
-| `summary` | The `DistributionSummary`, exactly as stored: `reward_count`, `reward_denom`, `reward_total`, `reward_type_totals` (`reward_type`, `amount`, in any order), `algorithm` (the algorithm the code gives the date), `snapshot_height`, `summary_leaf_count` (the summary subtree's leaves, the distribution summary included, at least 1), `tree_format_version` (the date's SDK Tree Format version, at least 1). |
+| `summary` | The `DistributionSummary`, exactly as stored: `reward_count`, `reward_denom`, `reward_total`, `reward_type_totals` (`reward_type`, `amount`, in any order), `algorithm` (the algorithm the code gives the date), `snapshot_height`, `summary_leaf_count` (the summary subtree's leaves, the distribution summary included, at least 1), `tree_format` (the date's SDK Tree Format version, at least 1). |
 | `summary_proof` | The aunts of the distribution summary leaf, at position 0 of a summary subtree of `summary_leaf_count` leaves (at most 32). |
 | `implementation` | Optional. If sent: `id` (required, 1 to `limits.max_implementation_id_bytes` characters from `[a-z0-9._-]`), `major`, `minor`, `patch` of the software that calculated the tree. |
 
 Checks, in order:
 
 1. Shape: canonical agent, type id, date, 32-byte roots,
-   `tree_format_version` at least 1, amounts from 0 to 2^256 − 1, at most 32 reward-type totals with
+   `tree_format` at least 1, amounts from 0 to 2^256 − 1, at most 32 reward-type totals with
    distinct ids, `reward_total` and every reward-type total 0 when
    `reward_count` is 0 (a tree with no leaves pays nothing), a denom of 1 to
    32 bytes (`ErrInvalidVote`); `summary_leaf_count` at least 1 and as many
@@ -1812,7 +1816,7 @@ Checks, in order:
 9. The code defines `summary.algorithm` (`ErrUnsupportedAlgorithm`) and
    gives it for the date (`ErrWrongAlgorithm`, D-194). Then the date's SDK Tree Format version, from
    the network's code: none usable (0, or a panic) is
-   `ErrUnsupportedFormatVersion`; `summary.tree_format_version` other than it
+   `ErrUnsupportedFormatVersion`; `summary.tree_format` other than it
    is `ErrWrongFormatVersion`; a version this build does not support is
    `ErrUnsupportedFormatVersion`.
 10. The distribution summary leaf and proof give a summary root
@@ -1853,7 +1857,7 @@ strings); the agent is the `--from` key:
     "algorithm": 1,
     "snapshot_height": "1234",
     "summary_leaf_count": 1,
-    "tree_format_version": 1
+    "tree_format": 1
   },
   "summary_proof": [],
   "implementation": {"id": "distributor", "major": 1, "minor": 0, "patch": 0}
@@ -1861,8 +1865,8 @@ strings); the agent is the `--from` key:
 ```
 
 ```bash
-# zero-fee: no fee, at most 398,000 gas, no memo
-nodelabsd tx distro vote vote.json --from dev0 --chain-id nodelabs --keyring-backend test --gas 398000 -y
+# zero-fee: no fee, at most 400,000 gas, no memo
+nodelabsd tx distro vote vote.json --from dev0 --chain-id nodelabs --keyring-backend test --gas 400000 -y
 ```
 
 ### MsgFileChallenge
@@ -1877,8 +1881,9 @@ challenger is an address the chain can pay, since the bond may be returned to
 it: one the bank module does not send to fails (`ErrInvalidAddress`); the
 distribution exists and is `VOTING`, `APPROVED` or `STALE`
 (`ErrNotChallengeable`); `challenges.bond` is set (`ErrChallengeBondNotSet`);
-the challenger pays the bond (`ErrInsufficientBond`). Event:
-`challenge_filed`.
+the challenger pays the bond (`ErrInsufficientBond`). In the same step the
+challenger is recorded as a supporter, whatever its weight (D-224). Events:
+`challenge_filed`, then `challenge_supported` for the challenger.
 
 *Text rule*: valid UTF-8; no control character except line feed; none of the
 bidirectional controls U+202A to U+202E and U+2066 to U+2069; a required field
@@ -1908,18 +1913,35 @@ nodelabsd tx distro add-challenge-evidence 1 "Node X appears twice in the reward
 
 ### MsgSupportChallenge
 
-Signer: anyone with weight. Fields: `supporter`, `challenge_id`. Checks: the
-challenge exists and is `OPEN`; the account has not supported it
-(`ErrAlreadySupported`); it has weight in an enabled group now
-(`ErrNoVotingWeight`). Event: `challenge_supported`.
+Signer: any account (D-29). Fields: `supporter`, `challenge_id`. Checks: the
+challenge exists (`ErrChallengeNotFound`) and is `OPEN`
+(`ErrChallengeNotOpen`, `ErrChallengeResolved`); the account does not
+support it already (`ErrAlreadySupported`; a challenger supports its own
+from filing). Weight is not checked: the record holds who and when, and the
+challenge queries add up each supporter's weights when asked (D-223). Event:
+`challenge_supported` (the challenge and the supporter).
 
 ```bash
 nodelabsd tx distro support-challenge 1 --from validator $FLAGS
 ```
 
+### MsgWithdrawChallengeSupport
+
+Signer: a supporter, the challenger included. Fields: `supporter`,
+`challenge_id`. Pays the normal fee. Checks: the challenge exists
+(`ErrChallengeNotFound`) and is `OPEN` (`ErrChallengeNotOpen`,
+`ErrChallengeResolved`); the account supports it (`ErrNotSupporter`).
+Effects: the support record is deleted (D-225); the challenge and its bond
+do not change, and the account can support it again while it is `OPEN`.
+Event: `challenge_support_withdrawn` (the challenge and the supporter).
+
+```bash
+nodelabsd tx distro withdraw-challenge-support 1 --from validator $FLAGS
+```
+
 ### MsgReviewChallenge
 
-Signer: a holder of `challenge.review` for the type. Fields: `signer`,
+Signer: a holder of `challenge.review`. Fields: `signer`,
 `challenge_id`, `reason` (optional). Checks: the reason (`ErrInvalidReason`);
 the challenge exists; the grant (`ErrUnauthorized`); `OPEN`. Event:
 `challenge_under_review`.
@@ -1931,15 +1953,21 @@ nodelabsd tx distro review-challenge 1 --reason "Checking the rewards tree" --fr
 ### MsgUpholdChallenge
 
 Signer: a holder of `challenge.uphold`. Fields: `signer`, `challenge_id`,
-`reason` (required). Checks: the reason; the challenge exists; the grant;
+`resolution_summary` and `resolution_uri` (both optional, each without the
+other, D-126). Checks: the summary, at most `limits.max_reason_bytes` and
+the text rule, and the URI, empty or `ipfs://` with a valid CID and path, at
+most `limits.max_uri_bytes` (`ErrInvalidResolution`, `ErrInvalidText`); the
+challenge exists; the grant;
 `UNDER_REVIEW` (`ErrChallengeNotUnderReview`, `ErrChallengeResolved`); its
 date counts it open and is `VOTING`, `APPROVED` or `STALE`
-(`ErrRecordMismatch`). Effects: the whole bond is returned; the date and later
+(`ErrRecordMismatch`). Effects: the whole bond is returned and
+`slashed_amount` is 0 of the bond's coin; the date and later
 `VOTING` or `APPROVED` dates of its type become `STALE`. Events:
 `distributions_marked_stale` (if any date changed), `challenge_resolved`.
 
 ```bash
-nodelabsd tx distro uphold-challenge 1 "Node X was counted twice" --from validator $FLAGS
+nodelabsd tx distro uphold-challenge 1 --resolution-summary "Node X was counted twice" \
+  --resolution-uri ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG --from validator $FLAGS
 ```
 
 The gas of an uphold grows with the dates it makes stale (about 6,200 gas a
@@ -1949,20 +1977,24 @@ date); `--gas auto` covers it.
 
 Signer: a holder of `challenge.reject` or `challenge.close`. Fields:
 `signer`, `challenge_id`, `slash_fraction` (0 to 1, default 0),
-`min_remaining` (optional), `reason` (required).
+`min_remaining` (optional), `resolution_summary` and `resolution_uri` (both
+optional, as for an uphold).
 
-Checks, in order: the reason; the fraction (`ErrInvalidSlashFraction`);
+Checks, in order: the summary and URI (`ErrInvalidResolution`,
+`ErrInvalidText`); the fraction (`ErrInvalidSlashFraction`);
 `min_remaining`, default `extensions.challenge.min`, from that min to
 `extensions.challenge.max` (`ErrInvalidDuration`); the challenge; the grant; `UNDER_REVIEW`; the date's
 record (`ErrRecordMismatch`); for a slash above zero, the destination
-(`ErrSlashDestinationUnavailable`). Effects: slash and return the bond; leave
-at least `min_remaining` of the date's challenge period. Events:
+(`ErrSlashDestinationUnavailable`). Effects: slash `truncate(bond ×
+slash_fraction)` and return the rest, recording the slashed part as
+`slashed_amount` in the bond's coin (0 when nothing is slashed); leave at
+least `min_remaining` of the date's challenge period. Events:
 `challenge_period_extended` (cause `rejection` or `close`, if a time moved),
 `challenge_resolved`.
 
 ```bash
-nodelabsd tx distro reject-challenge 1 "The tree is correct" --slash-fraction 0.2 --min-remaining 24h --from validator $FLAGS
-nodelabsd tx distro close-challenge 1 "Withdrawn by the challenger" --from validator $FLAGS
+nodelabsd tx distro reject-challenge 1 --resolution-summary "The tree is correct" --slash-fraction 0.2 --min-remaining 24h --from validator $FLAGS
+nodelabsd tx distro close-challenge 1 --resolution-summary "A duplicate of challenge 2" --from validator $FLAGS
 ```
 
 ### MsgExtendChallengePeriod
@@ -2013,16 +2045,16 @@ nodelabsd tx distro resume-distributions network --extend 6h --reason "Endpoints
 ### MsgResetDistribution
 
 Signer: a holder of `distribution.reset`. Fields: `signer`,
-`distribution_type`, `day`, `reason` (optional).
+`distribution_type`, `day`.
 
-Checks, in order: the reason; the type; the grant; the date exists; it is not
+Checks, in order: the type; the grant; the date exists; it is not
 finalized (`ErrDistributionFinalized`) and is `STALE` (`ErrNotStale`); no
 claim paid and no claim chunk (`ErrClaimsPaid`); no open challenge
 (`ErrChallengesOpen`); its round record matches and was not reset already
 (`ErrRecordMismatch`). Event: `distribution_reset`.
 
 ```bash
-nodelabsd tx distro reset-distribution network $DAY --reason "Fixed in v1.4.1, challenge 7" --from validator $FLAGS
+nodelabsd tx distro reset-distribution network $DAY --from validator $FLAGS
 ```
 
 ### MsgClaim
@@ -2143,25 +2175,24 @@ pays the claimer: then it may be sent with no fee, one `MsgClaim` per
 transaction, within the gate's limits (see
 [Zero-fee claims of one's own rewards](#zero-fee-claims-of-ones-own-rewards)).
 
-### MsgAddTrustedMembers and MsgRemoveTrustedMembers
+### MsgAddTrustedOperators and MsgRemoveTrustedOperators
 
 Signer: the module authority (governance, by proposal) or a holder of
-`trusted.operators.add` (to add) or `trusted.operators.remove` (to remove),
-both unscoped. One
-action does not allow the other message, and the owner without a grant is
-refused like any other account. Fields: `signer`, `members`. Neither is
+`trusted.operators.add` (to add) or `trusted.operators.remove` (to remove).
+One action does not allow the other message, and the owner without a grant
+is refused like any other account. Fields: `signer`, `operators`. Neither is
 fee-exempt.
 
-Checks: at least one member, each a canonical address listed once
+Checks: at least one operator, each a canonical address listed once
 (`ErrInvalidAddress`, `ErrInvalidRequest`); the signer (`ErrUnauthorized`);
-then for an add, none already a member (`ErrAlreadyTrusted`), and for a
-removal, each a member (`ErrNotTrusted`). All or none. The change applies at
-the next tally. Event: `trusted_members_changed`, with `signer` the
+then for an add, none already a trusted operator (`ErrAlreadyTrusted`), and
+for a removal, each a trusted operator (`ErrNotTrusted`). All or none. The change applies at
+the next tally. Event: `trusted_operators_changed`, with `signer` the
 authority or the grantee.
 
 ```bash
-nodelabsd tx distro add-trusted-members $(nodelabsd keys show dev0 -a --keyring-backend test) --from dev1 $FLAGS
-nodelabsd tx distro remove-trusted-members $(nodelabsd keys show dev0 -a --keyring-backend test) --from dev1 $FLAGS
+nodelabsd tx distro add-trusted-operators $(nodelabsd keys show dev0 -a --keyring-backend test) --from dev1 $FLAGS
+nodelabsd tx distro remove-trusted-operators $(nodelabsd keys show dev0 -a --keyring-backend test) --from dev1 $FLAGS
 ```
 
 ## Queries
@@ -2172,17 +2203,24 @@ queries take `--page-limit`, `--page-key`, `--page-offset`,
 `--page-count-total` and `--page-reverse`. Bytes flags (`--root`) take hex,
 base64 or a file.
 
+A time that has not happened, or does not apply, is not set: JSON shows it
+as `null` (for example a date's `finalized_time` before it is finalized, a
+challenge's `resolved_time` before its ruling, `next_tally_time` once a date
+is no longer `VOTING`), never as `0001-01-01T00:00:00Z`. A stored record
+with a time missing where its state needs one is reported with a
+`record_mismatch` event naming the field, and the date is left as it is.
+
 | Query | CLI | REST (GET) |
 |---|---|---|
 | `Params` | `params` | `/nodelabs/distro/params` |
 | `Actions` (the vocabulary: the module's actions and the network's own) | `actions` | `/nodelabs/distro/actions` |
 | `Grants` | `grants` | `/nodelabs/distro/grants` |
 | `GrantsByGrantee` | `grants-by-grantee [grantee]` | `/nodelabs/distro/grants/{grantee}` |
-| `GrantsByScope` | `grants-by-scope --scope --action` | `/nodelabs/distro/grants_by_scope` |
-| `Can` | `can [grantee] [action] --scope` | `/nodelabs/distro/can/{grantee}/{action}` |
+| `GrantsByScope` (every grant is module-wide: leave `scope` empty) | `grants-by-scope --action` | `/nodelabs/distro/grants_by_scope` |
+| `Can` | `can [grantee] [action]` | `/nodelabs/distro/can/{grantee}/{action}` |
 | `Totals` | `totals` | `/nodelabs/distro/totals` |
 | `Config` | `config` | `/nodelabs/distro/config` |
-| `TrustedMembers` | `trusted-members` | `/nodelabs/distro/trusted_members` |
+| `TrustedOperators` | `trusted-operators` | `/nodelabs/distro/trusted_operators` |
 | `DistributionType` (id, last finalized date, pause) | `distribution-type [id]` | `/nodelabs/distro/distribution_types/{id}` |
 | `DistributionTypes` | `distribution-types` | `/nodelabs/distro/distribution_types` |
 | `RewardType` | `reward-type [algorithm] [id]` | `/nodelabs/distro/reward_types/{algorithm}/{id}` |
@@ -2210,7 +2248,7 @@ base64 or a file.
 | `DistributionRounds` | `distribution-rounds [distribution-type] [day]` | `/nodelabs/distro/distribution_rounds/{distribution_type}/{day}` |
 | `Challenge` (with support totals) | `challenge [challenge-id]` | `/nodelabs/distro/challenges/{challenge_id}` |
 | `Challenges` | `challenges [distribution-type] [day] --status` | `/nodelabs/distro/distribution_challenges/{distribution_type}/{day}` |
-| `ChallengeSupports` | `challenge-supports [challenge-id]` | `/nodelabs/distro/challenges/{challenge_id}/supports` |
+| `ChallengeSupporters` (in address order) | `challenge-supporters [challenge-id]` | `/nodelabs/distro/challenges/{challenge_id}/supporters` |
 | `ClaimedRewards` | `claimed-rewards [distribution-type] [day]` | `/nodelabs/distro/claimed_rewards/{distribution_type}/{day}` |
 
 `--status` takes `waiting`, `voting`, `approved`, `stale`, `finalized`,
@@ -2312,12 +2350,9 @@ upgrade that drops a version.
 `vote` returns the operator's latest vote in a round of a date (`--round`, 0
 or absent for the current one) with `current_round`, `round` (the round
 queried), `stale` (the round is the current one and the date is `STALE`),
-`reset` (the round was reset) and `counts`. `counts` says whether the vote is
-of the date's current round, which is neither stale nor reset, and still
-valid by the tally's rule (its agent is a voting agent of the operator,
-authorized no later than the vote, and an active node of the operator). It does
-not say that a tally will run: whether one will is the date's status, and
-only a `VOTING` date is tallied. For a date at or before its type's last
+and `reset` (the round was reset). A vote of the current round counts at the
+next tally whatever happened to its agent since (D-221), but only a
+`VOTING` date is tallied. For a date at or before its type's last
 finalized date, `vote` (when the operator's vote is gone), `votes` and
 `vote-allowance` (always) answer `NotFound` with "the votes on ... are pruned
 once it is finalized": the votes and vote counters of a finalized date are
@@ -2331,7 +2366,7 @@ nodelabsd query distro root-tallies network $DAY
 nodelabsd query distro distributions --from-day $DAY --page-limit 500
 nodelabsd query distro claimed-rewards network $DAY
 curl -s http://localhost:1317/nodelabs/distro/claimed_rewards/network/$DAY
-nodelabsd query distro can $(nodelabsd keys show validator -a --keyring-backend test) challenge.review --scope network
+nodelabsd query distro can $(nodelabsd keys show validator -a --keyring-backend test) challenge.review
 curl -s http://localhost:1317/nodelabs/distro/distributions/network/$DAY
 ```
 
@@ -2354,24 +2389,24 @@ RFC 3339 in UTC. An empty value means "none".
 | `snapshot_recorded` | `day`, `snapshot_height` | A date's snapshot is recorded. |
 | `distribution_created` | distribution, `status` | A date is created (`WAITING`, round 0). |
 | `distribution_opened` | distribution, `next_tally_time` | A date opens for voting in a new round. |
-| `tally_run` | distribution, `approved`, `root`, `next_tally_time`, `roots`, `votes_counted`, `votes_skipped`, `top_roots`, `other_roots`, `limit_check`, `limit_root`, groups | Every tally. `root` is empty and `next_tally_time` set when nothing is approved. `limit_root` is the root that met the thresholds, if any, and `limit_check` is `within`, `over` (over its type's allocation), `summary_check` (the network's summary check gave a reason) or `unavailable` (the limit rules or the summary check failed) for that root, read then (empty when no root met them). |
+| `tally_run` | distribution, `approved`, `root`, `next_tally_time`, `roots`, `votes_counted`, `top_roots`, `other_roots`, `limit_check`, `limit_root`, groups | Every tally. `root` is empty and `next_tally_time` set when nothing is approved. `limit_root` is the root that met the thresholds, if any, and `limit_check` is `within`, `over` (over its type's allocation), `summary_check` (the network's summary check gave a reason) or `unavailable` (the limit rules or the summary check failed) for that root, read then (empty when no root met them). |
 | `limit_unavailable` | distribution, `source`, `reason`, `detail` | A tally found a root that meets every group, but the network's limit rules or summary check failed for it; it tallies again after `approval.tally_interval`. `source` is `limit_rules` or `summary_check`; `reason` is `error` or `panic`; `detail` the error's message (at most 256 bytes), or empty. |
-| `distribution_approved` | distribution, `root`, `summary_root`, `rewards_root`, `reward_total`, `reward_count`, `root_totals`, `roots`, `top_roots`, `other_roots`, `trusted_members`, `trusted_voters`, `challenge_period_end_time`, groups, `distribution_type_allocation` | A tally approves a root, with the type's allocation it checked. |
+| `distribution_approved` | distribution, `root`, `summary_root`, `rewards_root`, `reward_total`, `reward_count`, `root_totals`, `roots`, `top_roots`, `other_roots`, `trusted_operators`, `trusted_voters`, `challenge_period_end_time`, groups, `distribution_type_allocation` | A tally approves a root, with the type's allocation it checked. |
 | `distribution_finalized` | distribution, `reward_count`, `reward_total`, `distribution_type_allocation` | A date is finalized, with the type's allocation it checked. |
 | `distribution_closed` | distribution, `reward_count` (`0`) | A date with no leaves is closed at finalization. |
 | `finalization_blocked` | distribution, `reason`, `reward_total`, `root`, `summary_root`, `rewards_root`, then `distribution_type_allocation` (when read), `summary_check_reasons` (the reasons the network's summary check gave, separated by commas, when it gave any) and, if the limit rules or the summary check failed, `limit_source` (`limit_rules` or `summary_check`), `limit_reason`, `limit_detail`; then `allocation_for_day` (the date's `AllocationForDay`, when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the date's or another type's allocation could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. `reason` lists `round_record`, `approved_root_mismatch`, `algorithm_mismatch` (the approved summary names an algorithm the code does not define or does not give for the date, D-194), `allocation_exceeded`, `summary_check` (the network's summary check gave reasons for the approved summary), `limit_unavailable`, `scheduled_emission_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its `AllocationForDay`; a sum that would not fit in 256 bits counts as over), `schedule_unavailable` and `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped). |
-| `record_mismatch` | distribution, `record`, `key`, `fields` | A tally finds a record not matching its key (`vote`, `voted_root`, `round`, `distribution`). Never expected. |
+| `record_mismatch` | distribution, `record`, `key`, `fields` | A tally finds a record not matching its key (`vote`, `voted_root`, `round`, `distribution`), or a block step finds a date without a time its status needs (`fields` names it). Never expected. |
 | `claim_chunks_kept` | distribution, `status`, `leaves_claimed`, `reward_count`, `amount_claimed`, `reward_total` | With `performance.prune_claim_chunks` on, a queued date fails the check before its chunks are pruned (not `CLOSED`, `leaves_claimed` below R, or `amount_claimed` below its total): its chunks are kept and it is not tried again. |
 
 *Groups* are `groups_valid` (always `true`: the groups are coded config,
 checked when the keeper is built), `license_group`, `validator_group`,
-`trusted_group`, `stakeholder_group` (each the threshold, or `disabled`),
+`trusted_operator_group`, `stakeholder_group` (each the threshold, or `disabled`),
 `license_weights` (`type=weight` pairs in the configured order, separated by
 `,`, then `;cap=` and the cap, for example
 `nodelabs.node=1.000000000000000000;cap=0.000000000000000000`),
 `eligible_license_weight` (a decimal with 18 places), `eligible_validator_power`,
-`trusted_member_count` and `eligible_stake`. `top_roots` lists up to 10 roots
-by votes as `root:votes=…,license_weight=…,validator_power=…,trusted_votes=…,stake=…`,
+`trusted_operator_count` and `eligible_stake`. `top_roots` lists up to 10 roots
+by votes as `root:votes=…,license_weight=…,validator_power=…,trusted_operator_weight=…,stake=…`,
 separated by `;`, each `license_weight` a decimal with 18 places;
 `other_roots` sums the rest as `others(n):…`. `root_totals` is the approved
 root in the same form.
@@ -2381,18 +2416,19 @@ root in the same form.
 | Event | Attributes | Message |
 |---|---|---|
 | `params_updated` | `signer`, then `parameter`, `old_value`, `new_value` for each changed parameter (full path, JSON values) | `MsgUpdateParams` |
-| `trusted_members_changed` | `added`, `removed` (comma-joined), `signer` (the authority or the holder of `trusted.operators.add` or `trusted.operators.remove`) | add or remove trusted members |
+| `trusted_operators_changed` | `added`, `removed` (comma-joined), `signer` (the authority or the holder of `trusted.operators.add` or `trusted.operators.remove`) | add or remove trusted operators |
 | `transfer_ownership` | `module`, `owner` | `MsgSetOwner`, `MsgTransferOwnership` |
-| `grant_access` | `module`, `grantee`, `actions`, `scopes` | `MsgGrantAccess` |
-| `revoke_access` | `module`, `grantee`, `actions`, `scopes` (the pairs removed, positionally paired; none emitted when nothing was removed) | `MsgRevokeAccess`, `MsgRenounceAccess`; `MsgClearAccess` emits one per account |
+| `grant_access` | `module`, `grantee`, `actions`, `scopes` (empty) | `MsgGrantAccess` |
+| `revoke_access` | `module`, `grantee`, `actions`, `scopes` (the pairs removed, positionally paired, each scope empty since every action is module-wide; none emitted when nothing was removed) | `MsgRevokeAccess`, `MsgRenounceAccess`; `MsgClearAccess` emits one per account |
 | `voting_agent_authorized` / `voting_agent_revoked` | `operator`, `agent` | authorize / revoke |
 | `vote` | distribution, `operator`, `agent`, `root`, `previous_root`, `algorithm` (the summary's), and, only if the vote sent an implementation, `implementation_id` and `implementation_version` (`major.minor.patch`) | `MsgVote`. `previous_root` is the operator's vote in this round, or empty. |
 | `snapshot_height_mismatch` | distribution, `operator`, `agent`, `root`, `vote_snapshot_height`, `snapshot_height` | `MsgVote` with another height |
 | `challenge_filed` | challenge, `challenger`, `summary`, `evidence_uri`, `bond` | file |
 | `challenge_evidence_added` | challenge, `challenger`, `entry`, `summary`, `evidence_uri` | add evidence |
-| `challenge_supported` | challenge, `supporter`, `license_weight` (18 decimal places), `validator_power`, `stake`, `trusted` | support |
+| `challenge_supported` | challenge, `supporter` | file (for the challenger), support |
+| `challenge_support_withdrawn` | challenge, `supporter` | withdraw support |
 | `challenge_under_review` | challenge, `signer`, `reason` | review |
-| `challenge_resolved` | challenge, `outcome` (`upheld`, `rejected`, `closed`), `signer`, `reason`, `slash_fraction`, `amount_slashed`, `slash_destination`, `amount_returned`, `min_remaining`, `stale_distributions` | uphold, reject, close |
+| `challenge_resolved` | challenge, `outcome` (`upheld`, `rejected`, `closed`), `signer`, `resolution_summary`, `resolution_uri`, `slash_fraction`, `slashed_amount` (the coin moved, `0` and the bond's denomination when nothing was), `slash_destination`, `amount_returned`, `min_remaining`, `stale_distributions` | uphold, reject, close |
 | `distributions_marked_stale` | challenge, `stale_distributions` (`type/date/round`, comma-joined) | uphold, when a date changed |
 | `challenge_period_extended` | distribution, `cause` (`extension`, `rejection`, `close`, `resume`), `challenge_id`, `signer`, `min_remaining`, `challenge_period_end_time`, `min_challenge_period_end_time` | extend, reject, close, resume; only when a time moved |
 | `distributions_paused` | `distribution_type`, `effective_day`, `previous_effective_day`, `signer`, `reason` | pause |
@@ -2480,7 +2516,7 @@ network's code.
 
 | Name | Type | Labels | Meaning |
 |---|---|---|---|
-| `distro_msg` | counter | `msg`, `result`, `codespace`, `code` | One per message the module handled. `msg` is the handler's name (`AddChallengeEvidence`, `AddTrustedMembers`, `AuthorizeVotingAgent`, `Claim`, `ClearAccess`, `CloseChallenge`, `ExtendChallengePeriod`, `FileChallenge`, `GrantAccess`, `PauseDistributions`, `RejectChallenge`, `RemoveTrustedMembers`, `RenounceAccess`, `ResetDistribution`, `ResumeDistributions`, `ReviewChallenge`, `RevokeAccess`, `RevokeVotingAgent`, `SetOwner`, `SupportChallenge`, `TransferOwnership`, `UpdateParams`, `UpholdChallenge`, `Vote`). `result` is `ok`, `error` or `panic` (the handler panicked, usually out of gas). `codespace` and `code` are the error's (`""` and `0` when `ok`; an error the SDK does not know is codespace `undefined`, code `1`). |
+| `distro_msg` | counter | `msg`, `result`, `codespace`, `code` | One per message the module handled. `msg` is the handler's name (`AddChallengeEvidence`, `AddTrustedOperators`, `AuthorizeVotingAgent`, `Claim`, `ClearAccess`, `CloseChallenge`, `ExtendChallengePeriod`, `FileChallenge`, `GrantAccess`, `PauseDistributions`, `RejectChallenge`, `RemoveTrustedOperators`, `RenounceAccess`, `ResetDistribution`, `ResumeDistributions`, `ReviewChallenge`, `RevokeAccess`, `RevokeVotingAgent`, `SetOwner`, `SupportChallenge`, `TransferOwnership`, `UpdateParams`, `UpholdChallenge`, `Vote`). `result` is `ok`, `error` or `panic` (the handler panicked, usually out of gas). `codespace` and `code` are the error's (`""` and `0` when `ok`; an error the SDK does not know is codespace `undefined`, code `1`). |
 | `distro_msg_duration` | summary | `msg` | How long each handler took, in milliseconds. |
 | `distro_vote_accepted` | counter | `distribution_type` | Votes accepted. |
 | `distro_vote_snapshot_mismatch` | counter | `distribution_type` | Votes accepted whose snapshot height is not the date's (the `snapshot_height_mismatch` event). |
@@ -2518,7 +2554,7 @@ network's code.
 | `distro_finalization_blocked` | counter | `distribution_type`, `reason` | A due date failing its checks at finalization, once per date as the `finalization_blocked` event, and once per reason (`round_record`, `approved_root_mismatch`, `algorithm_mismatch`, `allocation_exceeded`, `summary_check`, `limit_unavailable`, `scheduled_emission_exceeded`, `schedule_unavailable`, `finalized_total_overflow`). |
 | `distro_summary_check_refused` | counter | `distribution_type`, `stage`, `reason` | A reason the network's summary check gave, by `stage`: `vote` (the vote was refused), `tally` or `finalization`. |
 | `distro_limit_unavailable` | counter | `distribution_type`, `stage`, `source`, `reason` | The network's limit rules or summary check failed: `stage` is `tally` or `finalization`, `source` `limit_rules` or `summary_check`, `reason` `error` or `panic`. |
-| `distro_record_mismatch` | counter | `distribution_type`, `record` | A record not matching its key (`vote`, `voted_root`, `round`, `distribution`). Never expected: alert on any. |
+| `distro_record_mismatch` | counter | `distribution_type`, `record` | A record not matching its key (`vote`, `voted_root`, `round`, `distribution`), or a date without a time its status needs. Never expected: alert on any. |
 | `distro_pruned` | counter | `distribution_type`, `record` | Records pruned: `vote`, `vote_counter` or `claim_chunk`. |
 | `distro_startup_limit_rules_failed` | counter | `distribution_type`, `reason` | The start-up check of a type's limit rules failed (`error` or `panic`). |
 | `distro_startup_license_type_missing` | counter | `license_type`, `reason` | The start-up check found a license type of the voter groups `missing` or could not read it (`read_failed`). |
@@ -2553,7 +2589,7 @@ statuses by their short names, such as `VOTING`.
 | 1103 | `ErrInvalidDate` | A date is not canonical `YYYY-MM-DD`. |
 | 1104 | `ErrInvalidAddress` | An address is not canonical; a claim recipient the leaf cannot encode, or the bank module will not pay; a challenger the bank module will not pay. |
 | 1105 | `ErrInvalidConfig` | The config is invalid, voter groups and license weights included (`NewKeeper` panics with it); the start-up check finds the vote not fee-exempt; `ReplaceEarlierModule` gets no genesis. |
-| 1106 | `ErrAlreadyTrusted` | Adding a trusted member who is one. |
+| 1106 | `ErrAlreadyTrusted` | Adding a trusted operator who is one. |
 | 1107 | `ErrNotTrusted` | Removing an account that is not one. |
 | 1108 | `ErrUnknownDistributionType` | A type id is malformed or not in code. |
 | 1109 | `ErrInvalidTypeConfig` | The algorithms, the network's actions or its claim check's reasons are invalid (`NewKeeper` panics with it); a claim check gives a reason it does not list; start-up checks on types; an APPROVED, or FINALIZED and not CLOSED, date whose approved summary names an algorithm the code does not define or give for the date (D-194, at genesis and at a restart); a date with no snapshot; no algorithm, no limit rules or no summary check given, or a summary check reason badly named, too long or listed twice (`NewKeeper` panics); limit rules that fail on a type's first date not yet finalized when the module's state is first set up (a restart logs it). |
@@ -2602,7 +2638,7 @@ statuses by their short names, such as `VOTING`.
 | 1152 | `ErrChallengeNotOpen` | Evidence, support or review on a challenge under review. |
 | 1153 | `ErrChallengeResolved` | Acting on a ruled challenge. |
 | 1154 | `ErrAlreadySupported` | The account already supports the challenge. |
-| 1155 | `ErrNoVotingWeight` | The supporter has no weight in an enabled group. |
+| 1155 | (retired) | Was `ErrNoVotingWeight`: support needs no weight (D-223); the code is never reused. |
 | 1156 | `ErrInvalidSlashFraction` | A slash fraction outside 0 to 1. |
 | 1157 | (retired) | Was `ErrBelowMinExtend`. A ruling's `min_remaining` outside `extensions.challenge.min` to `.max` fails with `ErrInvalidDuration`; the code is never reused. |
 | 1158 | `ErrInvalidDuration` | A duration negative, zero where it must be above 0, below its minimum or above its maximum. |
@@ -2656,6 +2692,8 @@ statuses by their short names, such as `VOTING`.
 | 1206 | `ErrChallengePeriodNotExtendable` | Extending the challenge period of a date not `VOTING` or `APPROVED`. |
 | 1207 | `ErrInvalidAmount` | A claim item's amount below 1 or not fitting in 256 bits. |
 | 1208 | `ErrSummaryCheckFailed` | The network's summary check gave a reason for a vote's summary; the text names the reasons. |
+| 1209 | `ErrInvalidResolution` | A ruling's `resolution_summary` too long or `resolution_uri` not a valid `ipfs://` URI or too long. |
+| 1210 | `ErrNotSupporter` | Withdrawing support from a challenge the account does not support. |
 
 Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
 
@@ -2664,17 +2702,17 @@ Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
 ```json
 {
   "params": { ... },
-  "trusted_members": [],
+  "trusted_operators": [],
   "grants": [],
   "module_totals": {"minted_total": "0", "finalized_total": "0"},
-  "type_states": [],
+  "distribution_types": [],
   "snapshots": [],
   "distributions": [],
   "distribution_rounds": [],
   "votes": [], "voted_roots": [], "root_tallies": [], "tally_records": [],
-  "vote_counters": [], "vote_limit_raises": [],
+  "vote_counters": [],
   "voting_agents": [], "agent_change_counters": [],
-  "challenges": [], "challenge_supports": [], "challenge_seq": "0",
+  "challenges": [], "challenge_supporters": [], "challenge_seq": "0",
   "claim_chunks": []
 }
 ```
@@ -2697,7 +2735,10 @@ closed date's chunks may have been pruned, if the network turns that on); the bo
 denomination; every voted root's reward types are named for its
 distribution type (each id starts with the type's id and a dot), and an
 `APPROVED` or `FINALIZED` date's summary names the algorithm the code gives
-its date; `vote_limit_raises` is empty; and more.
+its date; a challenge has a `slashed_amount` exactly when it is resolved,
+in its bond's denomination and at most the bond (0 when upheld); every
+supporter's challenge exists and its support is no earlier than the filing;
+and more.
 Heights recorded in different blocks are not compared, only times: a chain
 restarted from an export starts again at a lower height, so a date finalized
 before the restart and closed after it has a `closed_height` below its
@@ -2727,10 +2768,10 @@ store.
 | Prefix | Collection | Key | Value |
 |---|---|---|---|
 | 1 | `Params` | (item) | `Params` |
-| 2 | `Grants` | (grantee, action, scope) | (key set) |
-| 3 | `TrustedMembers` | address | (key set) |
+| 2 | `Grants` | (grantee, action, scope; the scope always empty) | (key set) |
+| 3 | `TrustedOperators` | address | (key set) |
 | 4 | `ChallengeSeq` | (sequence) | last challenge id |
-| 5 | `DistributionTypeStates` | type | `DistributionTypeState` |
+| 5 | `DistributionTypes` | type | `DistributionType` |
 | 6 | (retired) | | Was `AlgorithmVersions`; never reused. |
 | 7 | `Snapshots` | day | `Snapshot` |
 | 8 | `Distributions` | (type, day) | `Distribution` |
@@ -2745,14 +2786,14 @@ store.
 | 17 | `AgentChangeCounters` | operator | `DailyCounter` |
 | 18 | `Challenges` | challenge id | `Challenge` |
 | 19 | `ChallengesByDistribution` | (type, day, challenge id) | (key set; rebuilt at genesis) |
-| 20 | `ChallengeSupports` | (challenge id, supporter) | `ChallengeSupport` |
+| 20 | `ChallengeSupporters` | (challenge id, address) | `ChallengeSupporter` |
 | 21 | `ClaimChunks` | (type, day, chunk) | `ClaimChunk` |
 | 22 | (retired) | | Was `WalletHolds`; never reused. |
 | 23 | (retired) | | Was `EmissionSettings`; never reused. |
 | 24 | `ModuleTotals` | (item) | `ModuleTotals` |
 | 33 | `ClosedDaysToPrune` | (type, day) | (key set; rebuilt at genesis) |
 
-`DistributionTypeState` holds `last_finalized_day`, `start_day`, the pause,
+`DistributionType` holds `last_finalized_day`, the pause,
 `votes_pruned_day` and `closed_days_to_prune`. A `Distribution` holds its
 status, round, `next_tally_time`, summary and roots (no limits: those are
 read from the rules), the challenge period ends, finalization and closing
@@ -2782,7 +2823,7 @@ builds trees for tests and tools. Golden vectors are in
 independent script. This is SDK Tree Format version 1, the only version this
 build supports. Which version a date uses is the network's, in its code (see
 [Tree formats](#tree-formats)); a distribution summary states it in its
-`tree_format_version` and in its leaf. A summary stored in another version
+`tree_format` and in its leaf. A summary stored in another version
 can be imported, and a node starts with it; claims under it fail with
 `ErrUnsupportedFormatVersion` until an upgrade adds the version:
 
@@ -2831,7 +2872,7 @@ python3 -I x/distro/merkle/testdata/crosscheck.py x/distro/merkle/testdata/vecto
 | # | Offset | Field | Encoding |
 |---|---|---|---|
 | 1 | 0 | leaf type | `uint256(2)` |
-| 2 | 32 | SDK Tree Format version | `uint256(tree_format_version)`: 1 |
+| 2 | 32 | SDK Tree Format version | `uint256(tree_format)`: 1 |
 | 3 | 64 | chain id | `SHA-256(chain id)` |
 | 4 | 96 | distribution type | `id(type id)` |
 | 5 | 128 | day | Unix day number |
@@ -3006,7 +3047,7 @@ date or a failed total check fails the message.
 - Challenges: `challenge_filed`, `challenge_evidence_added`,
   `challenge_supported`, `challenge_under_review`, `challenge_resolved`.
 - Payments: `reward_claimed`.
-- Configuration: `params_updated`, `trusted_members_changed`,
+- Configuration: `params_updated`, `trusted_operators_changed`,
   `snapshot_*`, `distribution_type_*`,
   `transfer_ownership`, `grant_access`, `revoke_access`.
 
@@ -3139,9 +3180,6 @@ counters, in key order, then claim chunks.
   prefixes 100 to 255 of the `distro` store unused for a network, but a
   network's data there would not be in the module's genesis export,
   invariants or queries, and `ReplaceEarlierModule` would delete it.
-- **The vote-limit raise** has an action (`distribution.votes.raise_limit`)
-  and a genesis list (`vote_limit_raises`, which must be empty), but no
-  message and no error.
 - **Nothing on chain checks the limit rules' decimals or precision.** The
   chain records none: rules written for other decimals than the reward
   coin's give allocations off by a power of ten, and only the network's own
@@ -3149,7 +3187,7 @@ counters, in key order, then claim chunks.
   (`networktest.CheckNetwork`), catches them.
 - **A refused zero-fee claim is free work.** With
   `fee_exemptions.self_claims` on, a node checks a zero-fee claim before any
-  fee: up to 657,000 gas of reads and about 470 unmetered proof hashes in
+  fee: up to 673,000 gas of reads and about 524 unmetered proof hashes in
   `CheckTx`, again as often as the sender sends it. In a block, one that an
   earlier transaction made pay nothing fails with no fee and no sequence
   used. There is no daily or per-recipient limit (D-203).

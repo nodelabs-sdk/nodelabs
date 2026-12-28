@@ -169,14 +169,14 @@ message VoterGroups {
   // stakeholder is stakeholders, by their own bonded stake, tallied the way
   // governance tallies a proposal (D-122, D-123).
   VoterGroup stakeholder = 3 [(amino.dont_omitempty) = true];
-  // trusted is the trusted members, kept in their own store (D-154). An
-  // enabled group with no members has no eligible weight and blocks
+  // trusted_operator is the trusted operators, kept in their own store
+  // (D-154). An enabled group with none has no eligible weight and blocks
   // approval (D-7).
-  VoterGroup trusted = 4 [(amino.dont_omitempty) = true];
+  VoterGroup trusted_operator = 4 [(amino.dont_omitempty) = true];
 }
 
 // VoterGroup is one voter group: the validator, stakeholder or trusted
-// group.
+// operator group.
 message VoterGroup {
   // enabled is whether a root must meet this group's threshold (D-22).
   bool enabled = 1;

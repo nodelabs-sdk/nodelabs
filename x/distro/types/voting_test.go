@@ -28,8 +28,8 @@ func setGroup(c *types.Config, name string, g types.VoterGroup) {
 		gs.Validator = &g
 	case "stakeholder":
 		gs.Stakeholder = &g
-	case "trusted":
-		gs.Trusted = &g
+	case "trusted_operator":
+		gs.TrustedOperator = &g
 	default:
 		panic("unknown group " + name)
 	}
@@ -38,7 +38,7 @@ func setGroup(c *types.Config, name string, g types.VoterGroup) {
 // offConfig is validConfig with every group disabled at 0.
 func offConfig() types.Config {
 	c := validConfig()
-	for _, g := range []string{"license", "validator", "stakeholder", "trusted"} {
+	for _, g := range []string{"license", "validator", "stakeholder", "trusted_operator"} {
 		setGroup(&c, g, types.VoterGroup{Threshold: math.LegacyZeroDec()})
 	}
 	return c
@@ -53,7 +53,7 @@ func TestNoDefaultVoterGroups(t *testing.T) {
 	require.Nil(t, g.License)
 	require.Nil(t, g.Validator)
 	require.Nil(t, g.Stakeholder)
-	require.Nil(t, g.Trusted)
+	require.Nil(t, g.TrustedOperator)
 	require.ErrorIs(t, types.ValidateVoterGroupSettings(g), types.ErrInvalidConfig)
 
 	for _, c := range []struct {
@@ -63,7 +63,7 @@ func TestNoDefaultVoterGroups(t *testing.T) {
 		{"license", func(g *types.VoterGroups) { g.License = nil }},
 		{"validator", func(g *types.VoterGroups) { g.Validator = nil }},
 		{"stakeholder", func(g *types.VoterGroups) { g.Stakeholder = nil }},
-		{"trusted", func(g *types.VoterGroups) { g.Trusted = nil }},
+		{"trusted_operator", func(g *types.VoterGroups) { g.TrustedOperator = nil }},
 	} {
 		cfg := validConfig()
 		c.unset(&cfg.Voting.Groups)
@@ -108,7 +108,7 @@ func TestDisabledLicenseGroup(t *testing.T) {
 // ErrInvalidConfig and names the group.
 func TestGroupThresholds(t *testing.T) {
 	dec := math.LegacyMustNewDecFromStr
-	for _, g := range []string{"license", "validator", "trusted", "stakeholder"} {
+	for _, g := range []string{"license", "validator", "trusted_operator", "stakeholder"} {
 		set := func(enabled bool, th string) types.Config {
 			c := validConfig()
 			var d math.LegacyDec
@@ -172,7 +172,7 @@ func TestVoterGroupRule(t *testing.T) {
 	setGroup(&c, "validator", types.VoterGroup{Threshold: dec("0.9")})
 	require.ErrorIs(t, types.ValidateVoterGroups(c.Voting.Groups), types.ErrInvalidConfig)
 
-	for _, g := range []string{"license", "validator", "stakeholder", "trusted"} {
+	for _, g := range []string{"license", "validator", "stakeholder", "trusted_operator"} {
 		c = offConfig()
 		setGroup(&c, g, types.VoterGroup{Enabled: true, Threshold: dec("0.667")})
 		require.NoError(t, c.Validate(), g+" only")

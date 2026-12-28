@@ -18,6 +18,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	accesscli "github.com/nodelabs-sdk/nodelabs/access/client/cli"
+	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -34,21 +35,18 @@ func GetTxCmd() *cobra.Command {
 	return cmd
 }
 
-// CmdGrantAccess grants actions: grant-access [grantee] [actions] [scopes].
-// [scopes] is a comma-delimited list of distribution type ids, or "-" for
-// the module-wide trusted.operators.* and the network's unscoped actions.
+// CmdGrantAccess grants actions: grant-access [grantee] [actions]. The
+// module's actions take no scope, so the command takes none.
 func CmdGrantAccess() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "grant-access [grantee] [actions] [scopes]",
+		Use:   "grant-access [grantee] [actions]",
 		Short: "Grant actions to an address (owner signs)",
-		Long: "Grant actions to an address. [actions] is a comma-separated list of actions, each granted for every " +
-			"distribution type in [scopes], a comma-separated list of types defined in code. The module-wide actions " +
-			"(trusted.operators.add, trusted.operators.remove) and the network's own unscoped actions take \"-\", " +
-			"the empty scope, so they are granted in a command of their own. " +
-			"All are granted or none. The signer must be the module's owner.",
-		Example: `nodelabsd tx distro grant-access nodelabs1... challenge.review,challenge.reject network,staking --from validator
-nodelabsd tx distro grant-access nodelabs1... trusted.operators.add,trusted.operators.remove - --from validator`,
-		Args: cobra.ExactArgs(3),
+		Long: "Grant actions to an address. [actions] is a comma-separated list of actions, the module's own and the " +
+			"network's; query them with `nodelabsd query distro actions`. An action covers every distribution type, so " +
+			"no scope is taken. All are granted or none. The signer must be the module's owner.",
+		Example: `nodelabsd tx distro grant-access nodelabs1... challenge.review,challenge.reject --from validator
+nodelabsd tx distro grant-access nodelabs1... trusted.operators.add,trusted.operators.remove --from validator`,
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
 			if err != nil {
@@ -57,7 +55,7 @@ nodelabsd tx distro grant-access nodelabs1... trusted.operators.add,trusted.oper
 			if _, err := sdk.AccAddressFromBech32(args[0]); err != nil {
 				return fmt.Errorf("invalid grantee address %q: %w", args[0], err)
 			}
-			entries, err := accesscli.ParseGrantEntries(args[1], args[2])
+			entries, err := accesscli.ParseGrantEntries(args[1], accesscli.ModuleWideScopes)
 			if err != nil {
 				return err
 			}
@@ -69,17 +67,16 @@ nodelabsd tx distro grant-access nodelabs1... trusted.operators.add,trusted.oper
 	return cmd
 }
 
-// CmdRevokeAccess revokes pairs: revoke-access [grantee] [action[:scope] ...],
-// or with --all every grant the grantee holds.
+// CmdRevokeAccess revokes actions: revoke-access [grantee] [action ...], or
+// with --all every grant the grantee holds.
 func CmdRevokeAccess() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "revoke-access [grantee] [action[:scope] ...]",
-		Short: "Revoke (action, scope) pairs, or with --all every grant, from a grantee (owner signs)",
-		Long: "Revoke actions from an address. Each argument after the grantee is an action and the distribution type " +
-			"it was granted for, as action:type; a module-wide action (trusted.operators.add, trusted.operators.remove, or a network's own unscoped one) is given alone. " +
-			"Pairs the grantee does not hold are ignored. With --all, give no pairs: every grant the grantee holds is " +
-			"removed, in every scope. The signer must be the module's owner.",
-		Example: `nodelabsd tx distro revoke-access nodelabs1... challenge.review:network trusted.operators.add --from validator
+		Use:   "revoke-access [grantee] [action ...]",
+		Short: "Revoke actions, or with --all every grant, from a grantee (owner signs)",
+		Long: "Revoke actions from an address. Each argument after the grantee is an action name; the module's actions " +
+			"take no scope. Actions the grantee does not hold are ignored. With --all, give no actions: every grant " +
+			"the grantee holds is removed. The signer must be the module's owner.",
+		Example: `nodelabsd tx distro revoke-access nodelabs1... challenge.review trusted.operators.add --from validator
 nodelabsd tx distro revoke-access nodelabs1... --all --from validator`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -90,11 +87,7 @@ nodelabsd tx distro revoke-access nodelabs1... --all --from validator`,
 			if _, err := sdk.AccAddressFromBech32(args[0]); err != nil {
 				return fmt.Errorf("invalid grantee address %q: %w", args[0], err)
 			}
-			all, err := cmd.Flags().GetBool(accesscli.FlagAll)
-			if err != nil {
-				return err
-			}
-			pairs, err := accesscli.ParseRevokeSelection(args[1:], all)
+			pairs, all, err := parseActions(cmd, args[1:])
 			if err != nil {
 				return err
 			}
@@ -105,6 +98,26 @@ nodelabsd tx distro revoke-access nodelabs1... --all --from validator`,
 	cmd.Flags().Bool(accesscli.FlagAll, false, accesscli.FlagAllUsage)
 	flags.AddTxFlagsToCmd(cmd)
 	return cmd
+}
+
+// parseActions reads the action arguments of revoke-access and
+// renounce-access with --all. The module's actions take no scope, so an
+// argument with one is refused here rather than on chain.
+func parseActions(cmd *cobra.Command, args []string) ([]accesstypes.ActionScope, bool, error) {
+	all, err := cmd.Flags().GetBool(accesscli.FlagAll)
+	if err != nil {
+		return nil, false, err
+	}
+	pairs, err := accesscli.ParseRevokeSelection(args, all)
+	if err != nil {
+		return nil, false, err
+	}
+	for i, p := range pairs {
+		if p.Scope != "" {
+			return nil, false, fmt.Errorf("action %d: %q takes no scope (got %q)", i, p.Action, p.Scope)
+		}
+	}
+	return pairs, all, nil
 }
 
 // CmdClearAccess removes every grant in the module: clear-access.
@@ -130,27 +143,22 @@ func CmdClearAccess() *cobra.Command {
 }
 
 // CmdRenounceAccess gives up the signer's own grants:
-// renounce-access [action[:scope] ...], or with --all every grant it holds.
+// renounce-access [action ...], or with --all every grant it holds.
 func CmdRenounceAccess() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "renounce-access [action[:scope] ...]",
-		Short: "Give up your own (action, scope) pairs, or with --all every grant you hold (holder signs)",
-		Long: "Give up actions the signer holds, without the owner. Each argument is an action and the distribution type " +
-			"it was granted for, as action:type; a module-wide action is given alone. Pairs the signer does not hold are " +
-			"ignored. With --all, give no pairs: every grant the signer holds is removed, in every scope. Only the signer's " +
-			"own grants can be removed.",
-		Example: `nodelabsd tx distro renounce-access challenge.review:network --from reviewer
+		Use:   "renounce-access [action ...]",
+		Short: "Give up your own actions, or with --all every grant you hold (holder signs)",
+		Long: "Give up actions the signer holds, without the owner. Each argument is an action name; the module's " +
+			"actions take no scope. Actions the signer does not hold are ignored. With --all, give no actions: every " +
+			"grant the signer holds is removed. Only the signer's own grants can be removed.",
+		Example: `nodelabsd tx distro renounce-access challenge.review --from reviewer
 nodelabsd tx distro renounce-access --all --from reviewer`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
 			if err != nil {
 				return err
 			}
-			all, err := cmd.Flags().GetBool(accesscli.FlagAll)
-			if err != nil {
-				return err
-			}
-			pairs, err := accesscli.ParseRevokeSelection(args, all)
+			pairs, all, err := parseActions(cmd, args)
 			if err != nil {
 				return err
 			}

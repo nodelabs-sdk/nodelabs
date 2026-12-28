@@ -117,8 +117,8 @@ func ValidateDistributionSummary(s DistributionSummary) error {
 	if s.SnapshotHeight < 0 {
 		return ErrInvalidVote.Wrapf("snapshot_height %d is negative", s.SnapshotHeight)
 	}
-	if s.TreeFormatVersion == 0 {
-		return ErrInvalidVote.Wrap("tree_format_version must be at least 1")
+	if s.TreeFormat == 0 {
+		return ErrInvalidVote.Wrap("tree_format must be at least 1")
 	}
 	if s.SummaryLeafCount == 0 {
 		return ErrInvalidSummaryProof.Wrap("summary_leaf_count is 0: the summary subtree holds at least the distribution summary")
@@ -223,7 +223,7 @@ func (m *MsgVote) SummaryLeaf(chainID string, day uint32) (merkle.SummaryLeaf, e
 		return merkle.SummaryLeaf{}, ErrInvalidVote.Wrap(err.Error())
 	}
 	return merkle.SummaryLeaf{
-		TreeFormatVersion:    m.Summary.TreeFormatVersion,
+		TreeFormat:           m.Summary.TreeFormat,
 		ChainIDHash:          ChainIDHash(chainID),
 		DistributionTypeID:   merkle.TypeIDWord(m.DistributionType),
 		Day:                  uint64(day),

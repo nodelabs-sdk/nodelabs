@@ -18,25 +18,25 @@ const (
 	TransientStoreKey = "transient_" + ModuleName
 )
 
-// Actions (D-39, D-183). The first nine are scoped to a distribution type;
-// the last two are granted module-wide. trusted.operators.add and
-// trusted.operators.remove let a grantee change the trusted voter group
-// (D-154). A pause covers a type from a date onward, so one pair of actions
+// Actions (D-39, D-183). The module's actions take no scope: each covers
+// every distribution type, and every grant is module-wide, with an empty
+// scope (Technical reference 7.9). The messages still name the type they act
+// on. trusted.operators.add and trusted.operators.remove let a grantee
+// change the trusted voter group (D-154). A pause covers a type from a date onward, so one pair of actions
 // pauses and resumes (D-127). There are no operator power caps, so no cap
 // actions (D-124). An action name is one or more categories and then the
 // action, separated by dots (D-183); each first part is one of
 // ModuleActionCategories. A network adds its own actions (NetworkAction,
 // D-182), which join this vocabulary in the keeper's access spec.
 const (
-	ActionDistributionPause           = "distribution.pause"
-	ActionDistributionResume          = "distribution.resume"
-	ActionDistributionReset           = "distribution.reset"
-	ActionDistributionVotesRaiseLimit = "distribution.votes.raise_limit"
-	ActionChallengeReview             = "challenge.review"
-	ActionChallengeUphold             = "challenge.uphold"
-	ActionChallengeReject             = "challenge.reject"
-	ActionChallengeClose              = "challenge.close"
-	ActionChallengeExtend             = "challenge.extend"
+	ActionDistributionPause  = "distribution.pause"
+	ActionDistributionResume = "distribution.resume"
+	ActionDistributionReset  = "distribution.reset"
+	ActionChallengeReview    = "challenge.review"
+	ActionChallengeUphold    = "challenge.uphold"
+	ActionChallengeReject    = "challenge.reject"
+	ActionChallengeClose     = "challenge.close"
+	ActionChallengeExtend    = "challenge.extend"
 
 	ActionTrustedAdd    = "trusted.operators.add"
 	ActionTrustedRemove = "trusted.operators.remove"
@@ -44,40 +44,38 @@ const (
 	// the module no longer has (D-204). They are retired: the module never
 	// uses them again, and the wallet category is free for a network's own
 	// actions.
+	// distribution.votes.raise_limit raised the vote limit of one date. It
+	// was never used (Q-26) and is removed: granting it fails as for any
+	// unknown action.
 )
 
-// ScopedActions are scoped to a distribution type.
-var ScopedActions = []string{
-	ActionDistributionPause, ActionDistributionResume,
-	ActionDistributionReset, ActionDistributionVotesRaiseLimit,
+// ValidActions is the module's own vocabulary: 10 actions, in the order of
+// the Technical reference (7.9). A network's own actions are added to it in
+// the keeper's spec (TypeDefinitions.SpecFor).
+var ValidActions = []string{
+	ActionDistributionPause, ActionDistributionResume, ActionDistributionReset,
 	ActionChallengeReview, ActionChallengeUphold, ActionChallengeReject,
 	ActionChallengeClose, ActionChallengeExtend,
+	ActionTrustedAdd, ActionTrustedRemove,
 }
 
-// UnscopedActions are granted module-wide (empty scope).
-var UnscopedActions = []string{ActionTrustedAdd, ActionTrustedRemove}
-
-// ValidActions is the module's own vocabulary: 11 actions. A network's own
-// actions are added to it in the keeper's spec (TypeDefinitions.SpecFor).
-var ValidActions = append(append([]string{}, ScopedActions...), UnscopedActions...)
-
 // Spec returns the module's access configuration with its own actions
-// only. scopeExists resolves a distribution type id.
+// only.
 //
-// The spec gets its own copies of the action lists. The keeper holds the spec
-// for the life of the process, so sharing the exported slices would let any
-// code that writes to them change which actions exist.
-func Spec(scopeExists accesstypes.ScopeExistsFn) accesstypes.Spec {
-	return TypeDefinitions{}.SpecFor(scopeExists)
+// The spec gets its own copy of the action list. The keeper holds the spec
+// for the life of the process, so sharing the exported slice would let any
+// code that writes to it change which actions exist.
+func Spec() accesstypes.Spec {
+	return TypeDefinitions{}.SpecFor()
 }
 
 // SpecFor returns the access configuration for td: the module's own actions
-// and the network's (D-182), the network's unscoped ones granted
-// module-wide. scopeExists resolves a distribution type id; the keeper
-// supplies it.
-func (td TypeDefinitions) SpecFor(scopeExists accesstypes.ScopeExistsFn) accesstypes.Spec {
-	actions, unscoped := td.ActionSpecLists()
-	return accesstypes.Spec{Actions: actions, ScopeExists: scopeExists, Unscoped: unscoped}
+// and the network's (D-182). It has no scope check: the module's actions
+// take no scope, so the access package would store any scope it was given
+// and never match it, and the module's messages refuse a scope themselves
+// (ErrInvalidScope).
+func (td TypeDefinitions) SpecFor() accesstypes.Spec {
+	return accesstypes.Spec{Actions: td.ActionList()}
 }
 
 // Store prefixes. Every prefix this module uses is below 100
@@ -96,15 +94,15 @@ func (td TypeDefinitions) SpecFor(scopeExists accesstypes.ScopeExistsFn) accesst
 // every collection's prefix is below FirstNetworkPrefix.
 var (
 	// Module-wide values (Technical reference 2.1).
-	ParamsPrefix         = collections.NewPrefix(1)
-	GrantsPrefix         = collections.NewPrefix(2)
-	TrustedMembersPrefix = collections.NewPrefix(3)
-	ChallengeSeqPrefix   = collections.NewPrefix(4)
+	ParamsPrefix           = collections.NewPrefix(1)
+	GrantsPrefix           = collections.NewPrefix(2)
+	TrustedOperatorsPrefix = collections.NewPrefix(3)
+	ChallengeSeqPrefix     = collections.NewPrefix(4)
 
 	// Registries (2.2). Algorithms, with their distribution types and
 	// reward types, are in code (D-191, D-192). Prefix 6 held the stored
 	// algorithm versions, which are gone; it is retired and never reused.
-	DistributionTypeStatesPrefix = collections.NewPrefix(5)
+	DistributionTypesPrefix = collections.NewPrefix(5)
 
 	// Snapshots and distributions (2.3, 2.4). Distributions have no
 	// secondary index: due work is found by walking each type's dates
@@ -130,10 +128,10 @@ var (
 
 	// Challenges (2.7). Challenges is keyed by challenge id;
 	// ChallengesByDistribution is its index, (type, day, id), kept with each
-	// challenge it names; ChallengeSupports is keyed by (id, supporter).
+	// challenge it names; ChallengeSupporters is keyed by (id, address).
 	ChallengesPrefix               = collections.NewPrefix(18)
 	ChallengesByDistributionPrefix = collections.NewPrefix(19)
-	ChallengeSupportsPrefix        = collections.NewPrefix(20)
+	ChallengeSupportersPrefix      = collections.NewPrefix(20)
 
 	// Claims (2.8). Prefix 22 held WalletHolds, the wallet holds the module
 	// no longer has (D-204). It is retired and never reused.

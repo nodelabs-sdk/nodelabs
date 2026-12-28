@@ -49,9 +49,9 @@ func backfillChain(t *testing.T, snapshots []types.Snapshot) (*liveChain, *types
 	lc := newLiveChainWith(t, backfillFirst, 1, lifecycleTypes(t, backfillFirst))
 	gs, err := lc.Keeper.ExportGenesis(lc.Ctx)
 	require.NoError(t, err)
-	require.Len(t, gs.TypeStates, 2)
+	require.Len(t, gs.DistributionTypes, 2)
 	require.Empty(t, gs.Snapshots)
-	gs.TypeStates = nil
+	gs.DistributionTypes = nil
 	gs.Snapshots = snapshots
 
 	store := lc.KVStore(lc.Ctx)
@@ -124,9 +124,9 @@ func TestReplaceEarlierModuleBackfillsPastFirstDate(t *testing.T) {
 		}
 		_, err := lc.Keeper.Distributions.Get(lc.Ctx, collections.Join(typ, day(t, backfillU)))
 		require.ErrorIs(t, err, collections.ErrNotFound, "nothing for the upgrade day")
-		s, err := lc.Keeper.DistributionTypeStates.Get(lc.Ctx, typ)
+		s, err := lc.Keeper.DistributionTypes.Get(lc.Ctx, typ)
 		require.NoError(t, err)
-		require.Equal(t, day(t, backfillFirst), s.StartDay, typ)
+		require.Equal(t, day(t, backfillFirst)-1, s.VotesPrunedDay, typ)
 		require.Equal(t, day(t, backfillFirst)-1, s.LastFinalizedDay, typ)
 	}
 	_, err := lc.Keeper.Snapshots.Get(lc.Ctx, day(t, backfillU))

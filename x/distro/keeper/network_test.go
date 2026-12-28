@@ -51,7 +51,7 @@ func TestNetworkActionsRefused(t *testing.T) {
 		"a module category, claim":     {{Name: "claim.release"}},
 		"a module category, trusted":   {{Name: "trusted.example.add"}},
 		"a module category, challenge": {{Name: "challenge.example"}},
-		"repeated":                     {{Name: "example.release"}, {Name: "example.release", Scoped: true}},
+		"repeated":                     {{Name: "example.release"}, {Name: "example.release"}},
 	}
 	for name, as := range cases {
 		f := keepertest.NewFixture(t)
@@ -68,15 +68,16 @@ func TestNetworkActionsRefused(t *testing.T) {
 }
 
 // A network's own actions join the module's vocabulary: the Actions query
-// lists them, the owner grants them like the module's own (a scoped one per
-// distribution type, an unscoped one module-wide), RequireAction checks
-// them, and genesis exports and imports their grants. A grant of an action
-// neither defines stays invalid.
+// lists them after the module's own, in the order the network's code lists
+// them, the owner grants them like the module's own, module-wide with no
+// scope, RequireAction checks them, and genesis exports and imports their
+// grants. A grant of an action neither defines, or with a scope, is
+// refused.
 func TestNetworkActionsGrantedLikeTheModules(t *testing.T) {
 	f, _, owner := setup(t)
 	f.SetNetworkActions(
 		types.NetworkAction{Name: "example.rewards.release"},
-		types.NetworkAction{Name: "example.node_2.flag-1", Scoped: true},
+		types.NetworkAction{Name: "example.node_2.flag-1"},
 	)
 	ms := newMsgServer(f)
 	q := keeper.NewQuerier(f.Keeper)
@@ -85,27 +86,33 @@ func TestNetworkActionsGrantedLikeTheModules(t *testing.T) {
 	require.Len(t, a.Actions, len(types.ValidActions)+2)
 	require.Contains(t, a.Actions, "example.rewards.release")
 	require.Contains(t, a.Actions, "example.node_2.flag-1")
-	require.Contains(t, a.Unscoped, "example.rewards.release")
-	require.NotContains(t, a.Unscoped, "example.node_2.flag-1")
+	require.Equal(t, a.Actions, a.Unscoped, "no action is scoped")
+	require.Equal(t, append(append([]string(nil), types.ValidActions...), "example.rewards.release", "example.node_2.flag-1"),
+		f.Keeper.TypeDefinitions().ActionList())
 
 	grantee := sample.AccAddress()
 	_, err = ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee, Grants: []accesstypes.ActionScopes{
 		{Action: "example.rewards.release"},
-		{Action: "example.node_2.flag-1", Scopes: []string{"network"}},
 	}})
 	require.NoError(t, err)
-	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, "example.rewards.release", ""))
-	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, "example.node_2.flag-1", "network"))
-	require.ErrorIs(t, f.Keeper.RequireAction(f.Ctx, grantee, "example.node_2.flag-1", "staking"), types.ErrUnauthorized)
+	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, "example.rewards.release"))
+	require.ErrorIs(t, f.Keeper.RequireAction(f.Ctx, grantee, "example.node_2.flag-1"), types.ErrUnauthorized)
 	can, err := q.Can(f.Ctx, &types.QueryCanRequest{Grantee: grantee, Action: "example.rewards.release"})
 	require.NoError(t, err)
 	require.True(t, can.Can)
 
-	// A scoped network action needs a known type; an undefined action is
-	// refused.
+	// A network action with a scope, a type's id or not, is refused; an
+	// undefined action is refused.
+	for _, scope := range []string{"network", "nosuch"} {
+		_, err = ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee,
+			Grants: []accesstypes.ActionScopes{{Action: "example.node_2.flag-1", Scopes: []string{scope}}}})
+		require.ErrorIs(t, err, accesstypes.ErrInvalidScope, scope)
+	}
+	require.ErrorIs(t, f.Keeper.RequireAction(f.Ctx, grantee, "example.node_2.flag-1"), types.ErrUnauthorized)
 	_, err = ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee,
-		Grants: []accesstypes.ActionScopes{{Action: "example.node_2.flag-1", Scopes: []string{"nosuch"}}}})
-	require.Error(t, err)
+		Grants: []accesstypes.ActionScopes{{Action: "example.node_2.flag-1"}}})
+	require.NoError(t, err)
+	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, "example.node_2.flag-1"))
 	_, err = ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee,
 		Grants: []accesstypes.ActionScopes{{Action: "example.other"}}})
 	require.Error(t, err)
@@ -122,7 +129,7 @@ func TestNetworkActionsGrantedLikeTheModules(t *testing.T) {
 	g.SetTypes(f.Types...)
 	g.SetNetworkActions(f.NetworkActions...)
 	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, gs))
-	require.NoError(t, g.Keeper.RequireAction(g.Ctx, grantee, "example.rewards.release", ""))
+	require.NoError(t, g.Keeper.RequireAction(g.Ctx, grantee, "example.rewards.release"))
 	h := keepertest.NewFixture(t)
 	h.SetTypes(f.Types...)
 	require.Error(t, h.Keeper.InitGenesis(h.Ctx, gs), "a keeper without the network's actions refuses their grants")

@@ -55,12 +55,10 @@ type voteTarget struct {
 //     ErrDistributionNotVoting; APPROVED or later: ErrDistributionApproved);
 //  3. the vote names the current round (ErrWrongRound);
 //  4. it is not the same root as the operator's vote in this round,
-//     whichever of its agents sent it, while that vote still counts
-//     (ErrDuplicateVote); it uses no allowance, since admission and the
-//     handler both count the allowance only after this. A standing vote that no longer counts at a tally
-//     (P-20: its agent was revoked, even if authorized again in a later
-//     block, or is no longer an active node) is replaced by a vote for the
-//     same root.
+//     whichever of its agents sent it, even one since revoked or no longer
+//     an active node, since that vote still counts (ErrDuplicateVote;
+//     D-221); it uses no allowance, since admission and the handler both
+//     count the allowance only after this.
 //
 // It reads no weight. The vote must have passed Validate.
 func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, error) {
@@ -113,30 +111,12 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 	case err == nil:
 		t.hasPrev = true
 		if bytes.Equal(t.prev.Root, msg.Root) {
-			standing, err := k.standingVoteCounts(ctx, t)
-			if err != nil {
-				return t, err
-			}
-			if standing {
-				return t, types.ErrDuplicateVote.Wrapf("operator %s's current vote is already for this root", t.agent.Operator)
-			}
+			return t, types.ErrDuplicateVote.Wrapf("operator %s's current vote is already for this root", t.agent.Operator)
 		}
 	case !errors.Is(err, collections.ErrNotFound):
 		return t, err
 	}
 	return t, nil
-}
-
-// standingVoteCounts reports whether the operator's standing vote, t.prev,
-// still counts, by the tally's rule (voteStillValid). When the same agent
-// sent it, step 1 has just read that agent's record and found it an active
-// node of the operator, so only the time it was authorized is compared;
-// otherwise the other agent's record and node are read.
-func (k Keeper) standingVoteCounts(ctx context.Context, t voteTarget) (bool, error) {
-	if t.prev.Agent == t.agent.Agent {
-		return agentStanding{ok: true, authorizedTime: t.agent.AuthorizedTime}.counts(t.prev), nil
-	}
-	return k.voteStillValid(ctx, t.prev)
 }
 
 // useVoteAllowance counts a vote against its agent's allowance for the
@@ -228,7 +208,7 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (resp *types.M
 	if err := k.defs.CheckAlgorithmFor(algorithm, t.day); err != nil {
 		return nil, err
 	}
-	if err := k.checkVoteFormatVersion(msg.Summary.TreeFormatVersion, t.day); err != nil {
+	if err := k.checkVoteFormatVersion(msg.Summary.TreeFormat, t.day); err != nil {
 		return nil, err
 	}
 

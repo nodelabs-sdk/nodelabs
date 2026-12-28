@@ -219,10 +219,10 @@ func TestMetricsBeginBlock(t *testing.T) {
 	require.Len(t, eventsOf(f.Ctx, types.EventTypeTallyRun), 2)
 
 	// A pause shows on its type only.
-	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
+	s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-17")}
-	require.NoError(t, f.Keeper.DistributionTypeStates.Set(f.Ctx, "network", s))
+	require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, "network", s))
 	finalizeBlock(t, f, 9_500_001, at(t, "2026-11-18T00:00:10Z"))
 	gaugeIs(1, keeper.MetricTypePaused, keeper.LabelDistributionType, "network")
 	gaugeIs(0, keeper.MetricTypePaused, keeper.LabelDistributionType, "staking")

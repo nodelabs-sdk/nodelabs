@@ -131,8 +131,8 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 			s := rc.state(t)
 			saved := s
 			s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-16"), UpdatedBy: sample.AccAddress(), UpdatedHeight: 1, UpdatedTime: at(t, "2026-11-25T00:00:00Z")}
-			require.NoError(t, rc.Keeper.DistributionTypeStates.Set(rc.Ctx, "network", s))
-			return func() { require.NoError(t, rc.Keeper.DistributionTypeStates.Set(rc.Ctx, "network", saved)) }
+			require.NoError(t, rc.Keeper.DistributionTypes.Set(rc.Ctx, "network", s))
+			return func() { require.NoError(t, rc.Keeper.DistributionTypes.Set(rc.Ctx, "network", saved)) }
 		}, types.ErrDistributionPaused},
 		{"record under another key", item16(0, nil), func() func() {
 			key := collections.Join("network", day(t, "2026-11-16"))
@@ -159,7 +159,7 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 			return editDist("2026-11-16", func(d *types.Distribution) { d.SummaryRoot = bytes.Repeat([]byte{7}, 32) })
 		}, types.ErrApprovedRootMismatch},
 		{"stored tree format version unsupported", item16(0, nil), func() func() {
-			return editDist("2026-11-16", func(d *types.Distribution) { d.Summary.TreeFormatVersion = 9 })
+			return editDist("2026-11-16", func(d *types.Distribution) { d.Summary.TreeFormat = 9 })
 		}, types.ErrUnsupportedFormatVersion},
 		{"index beyond R", item16(0, func(it *types.ClaimItem) { it.Index = 3 }), nil, types.ErrIndexOutOfRange},
 		{"unknown reward type", item16(0, func(it *types.ClaimItem) { it.RewardType = "network.node.none" }), nil, types.ErrUnknownRewardType},
@@ -300,7 +300,7 @@ func prefixOps(t testing.TB, f *keepertest.Fixture, fn func()) map[string][2]int
 	f.Store.SetTracer(nil)
 	names := map[byte]string{
 		types.DistributionsPrefix[0]: "distributions", types.DistributionRoundsPrefix[0]: "rounds",
-		types.DistributionTypeStatesPrefix[0]: "type states", 6: "retired prefix 6",
+		types.DistributionTypesPrefix[0]: "type states", 6: "retired prefix 6",
 		types.ClaimChunksPrefix[0]: "chunks", types.ModuleTotalsPrefix[0]: "module totals",
 		23: "retired prefix 23", types.ClosedDaysToPrunePrefix[0]: "prune queue",
 		22: "retired prefix 22",
@@ -465,17 +465,17 @@ func TestPruneClaimChunks(t *testing.T) {
 	queue("network", "2026-11-02")
 	queue("network", "2026-11-04")
 	queue("staking", "2026-11-02")
-	states := func() []types.DistributionTypeState {
-		var out []types.DistributionTypeState
-		require.NoError(t, f.Keeper.DistributionTypeStates.Walk(ctx, nil, func(_ string, s types.DistributionTypeState) (bool, error) {
+	states := func() []types.DistributionType {
+		var out []types.DistributionType
+		require.NoError(t, f.Keeper.DistributionTypes.Walk(ctx, nil, func(_ string, s types.DistributionType) (bool, error) {
 			out = append(out, s)
 			return false, nil
 		}))
 		return out
 	}
 	for _, s := range states() {
-		s.ClosedDaysToPrune = map[string]uint32{"network": 2, "staking": 1}[s.DistributionType]
-		require.NoError(t, f.Keeper.DistributionTypeStates.Set(ctx, s.DistributionType, s))
+		s.ClosedDaysToPrune = map[string]uint32{"network": 2, "staking": 1}[s.Id]
+		require.NoError(t, f.Keeper.DistributionTypes.Set(ctx, s.Id, s))
 	}
 	left := func(typ, date string) int {
 		n := 0
@@ -505,7 +505,7 @@ func TestPruneClaimChunks(t *testing.T) {
 	step()
 	require.Equal(t, []int{0, 2, 0, 0}, counts(), "FINALIZED Nov 3 keeps its chunks")
 	for _, s := range states() {
-		require.Zero(t, s.ClosedDaysToPrune, s.DistributionType)
+		require.Zero(t, s.ClosedDaysToPrune, s.Id)
 	}
 	empty := true
 	require.NoError(t, f.Keeper.ClosedDaysToPrune.Walk(ctx, nil, func(collections.Pair[string, uint32]) (bool, error) {
@@ -581,7 +581,7 @@ func TestGenesisClaimValidation(t *testing.T) {
 		"a voting date's reward_total counted": {func(gs *types.GenesisState) {
 			gs.ModuleTotals.FinalizedTotal = gs.ModuleTotals.FinalizedTotal.Add(dist(gs, "2026-11-17").Summary.RewardTotal).AddRaw(1)
 		}, "finalized_total"},
-		"closed_days_to_prune": {func(gs *types.GenesisState) { gs.TypeStates[0].ClosedDaysToPrune = 0 }, "closed_days_to_prune"},
+		"closed_days_to_prune": {func(gs *types.GenesisState) { gs.DistributionTypes[0].ClosedDaysToPrune = 0 }, "closed_days_to_prune"},
 		"claimed over the total": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-11-15")
 			d.AmountClaimed = d.Summary.RewardTotal.AddRaw(1)
@@ -595,7 +595,7 @@ func TestGenesisClaimValidation(t *testing.T) {
 		}, "closes at or after its finalization"},
 		"closed before finalized": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-11-16")
-			d.ClosedTime = d.FinalizedTime.Add(-time.Second)
+			d.ClosedTime = types.TimeRef(d.FinalizedTime.Add(-time.Second))
 		}, "closes at or after its finalization"},
 		"claims on a voting date":  {func(gs *types.GenesisState) { dist(gs, "2026-11-17").LeavesClaimed = 1 }, "carries claim fields"},
 		"negative amount_claimed":  {func(gs *types.GenesisState) { dist(gs, "2026-11-15").AmountClaimed = math.NewInt(-1) }, "amount_claimed must be >= 0"},
@@ -614,7 +614,7 @@ func TestGenesisClaimValidation(t *testing.T) {
 		}
 	}
 	gs.ClaimChunks = kept
-	gs.TypeStates[0].ClosedDaysToPrune = 0
+	gs.DistributionTypes[0].ClosedDaysToPrune = 0
 	require.NoError(t, gs.ValidateWithTypes(defs))
 	// A closed_height below the finalized_height is accepted: heights are
 	// not compared, since a date finalized before a restart from an export

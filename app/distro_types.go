@@ -47,9 +47,9 @@ func DistroConfig() distrotypes.Config {
 			Weights:            []distrotypes.LicenseWeight{{LicenseType: DistroLicenseType, Weight: math.LegacyOneDec()}},
 			MaxWeightPerHolder: math.LegacyZeroDec(),
 		},
-		Validator:   &distrotypes.VoterGroup{Enabled: true, Threshold: DistroThreshold},
-		Stakeholder: &distrotypes.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
-		Trusted:     &distrotypes.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
+		Validator:       &distrotypes.VoterGroup{Enabled: true, Threshold: DistroThreshold},
+		Stakeholder:     &distrotypes.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
+		TrustedOperator: &distrotypes.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
 	}
 	return c
 }

@@ -141,9 +141,8 @@ func (k Keeper) agentChangesUsed(ctx context.Context, operator string) (uint32, 
 // AuthorizeVotingAgent authorizes one of the operator's active nodes to vote
 // for it, after checkAuthorize. A paid message is counted against the daily
 // limit here; a zero-fee one was counted at admission. An agent can be
-// authorized again after a revoke: an authorization in a later block than a
-// vote is later than it, so that vote does not count again (P-20;
-// within the vote's own block it does, agentStanding.counts).
+// authorized again after a revoke. Votes already cast keep counting
+// whatever happens to the agent (D-221).
 func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuthorizeVotingAgent) (resp *types.MsgAuthorizeVotingAgentResponse, rerr error) {
 	defer trackMsg(ctx, "AuthorizeVotingAgent", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
@@ -176,9 +175,8 @@ func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuth
 
 // RevokeVotingAgent removes one of the operator's voting agents, after
 // checkRevoke, counting a paid message against the daily limit as
-// authorizing does. A vote the agent already cast is kept but no longer
-// counts, even if the agent is authorized again in a later block (P-20;
-// within the vote's own block it counts again, agentStanding.counts).
+// authorizing does. A vote the agent already cast keeps counting (D-221):
+// the agent can send no new vote.
 func (ms msgServer) RevokeVotingAgent(ctx context.Context, msg *types.MsgRevokeVotingAgent) (resp *types.MsgRevokeVotingAgentResponse, rerr error) {
 	defer trackMsg(ctx, "RevokeVotingAgent", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {

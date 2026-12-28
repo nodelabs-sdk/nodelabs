@@ -35,10 +35,10 @@ var (
 	// one the bank module refuses to send to, such as a module account.
 	ErrInvalidAddress = errors.Register(ModuleName, 1104, "invalid address")
 
-	// Coded configuration and trusted members.
+	// Coded configuration and trusted operators.
 	ErrInvalidConfig  = errors.Register(ModuleName, 1105, "invalid config")
-	ErrAlreadyTrusted = errors.Register(ModuleName, 1106, "already a trusted member")
-	ErrNotTrusted     = errors.Register(ModuleName, 1107, "not a trusted member")
+	ErrAlreadyTrusted = errors.Register(ModuleName, 1106, "already a trusted operator")
+	ErrNotTrusted     = errors.Register(ModuleName, 1107, "not a trusted operator")
 
 	// Algorithms, distribution types and reward types, defined in code
 	// (D-137, D-191, D-192). ErrInvalidTypeConfig is the algorithms in code,
@@ -139,8 +139,9 @@ var (
 	ErrChallengeNotOpen            = errors.Register(ModuleName, 1152, "challenge not open")
 	ErrChallengeResolved           = errors.Register(ModuleName, 1153, "challenge already resolved")
 	ErrAlreadySupported            = errors.Register(ModuleName, 1154, "challenge already supported")
-	ErrNoVotingWeight              = errors.Register(ModuleName, 1155, "no voting weight")
-	ErrInvalidSlashFraction        = errors.Register(ModuleName, 1156, "invalid slash fraction")
+	// 1155 was ErrNoVotingWeight. Any account can support a challenge
+	// (D-29, D-223). Never reuse the code.
+	ErrInvalidSlashFraction = errors.Register(ModuleName, 1156, "invalid slash fraction")
 	// 1157 was ErrBelowMinExtend. A ruling's minimum remaining time below
 	// extensions.challenge.min fails with ErrInvalidDuration, as one above
 	// the most does (Technical reference 7.4). Never reuse the code.
@@ -218,8 +219,9 @@ var (
 	// a distribution; the finalize pass does not finalize one, and reports it
 	// with EventTypeFinalizationBlocked; a claim fails on it.
 	ErrApprovedRootMismatch = errors.Register(ModuleName, 1184, "the distribution's roots don't match its approved root")
-	// ErrInvalidReason: a reason longer than limits.max_reason_bytes or not
-	// UTF-8 text, or one with no visible character on a ruling (D-126).
+	// ErrInvalidReason: a reason longer than limits.max_reason_bytes, or one
+	// that is not UTF-8 text or has no visible character. A ruling has no
+	// reason: its explanation fails with ErrInvalidResolution (D-126).
 	ErrInvalidReason = errors.Register(ModuleName, 1185, "invalid reason")
 	// ErrInvalidText: a summary or reason holds a character the text rule
 	// refuses: a control character other than line feed, or a bidirectional
@@ -313,4 +315,14 @@ var (
 	// ErrSummaryCheckFailed: the network's summary check gave a reason for a
 	// vote's summary (D-198). The text names the reasons.
 	ErrSummaryCheckFailed = errors.Register(ModuleName, 1208, "summary breaks the network's rules")
+
+	// ErrInvalidResolution: a ruling's resolution_summary is longer than
+	// limits.max_reason_bytes, not UTF-8 text or has no visible character,
+	// or its resolution_uri is not ipfs:// and a valid CID or is longer
+	// than limits.max_uri_bytes (D-126). A character the text rule refuses
+	// fails with ErrInvalidText.
+	ErrInvalidResolution = errors.Register(ModuleName, 1209, "invalid resolution")
+	// ErrNotSupporter: a withdrawal of support by an account that does not
+	// support the challenge (D-225).
+	ErrNotSupporter = errors.Register(ModuleName, 1210, "account does not support the challenge")
 )

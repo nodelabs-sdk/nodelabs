@@ -22,7 +22,7 @@ import (
 // with 200 license units and 1,820,000 validator power, all trusted
 // members; one more holder with 200 units and 900,000 power who does not
 // vote. The eligible totals are 1,200 license units, 10,000,000 power and 5
-// trusted members; licenses at 0.667, validators at 2/3 and trusted at 1.
+// trusted operators; licenses at 0.667, validators at 2/3 and trusted at 1.
 // Mallory is an operator with a voting agent and no weight yet. The License
 // Module's issuing and revoking are simulated by setting Mallory's weight
 // in the fake license keeper, which the tally reads.
@@ -54,7 +54,7 @@ func newInflationChain(t *testing.T, groups func(g *types.VoterGroups)) *inflati
 	lc.SetVoterGroups(func(g *types.VoterGroups) {
 		g.License.Enabled, g.License.Threshold = true, math.LegacyMustNewDecFromStr("0.667")
 		g.Validator = &types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.666666666666666666")}
-		g.Trusted = &types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+		g.TrustedOperator = &types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
 		if groups != nil {
 			groups(g)
 		}
@@ -155,7 +155,7 @@ func (ic *inflationChain) issue(t *testing.T, when string, units uint64) {
 // At Nov 26 10:00 Mallory is issued 500,000 licenses and votes RM for
 // Network Nov 26. Every tally after that reads 501,200 eligible license
 // units: Network and Staking Nov 23's first tallies, at Nov 27 00:00:02,
-// fail, though RH has 91% of the power and 5 of 5 trusted members. At Nov 27
+// fail, though RH has 91% of the power and 5 of 5 trusted operators. At Nov 27
 // 09:00 the licenses are revoked; Nov 23 of each type is approved at its
 // 09:00:02 tally, Nov 24 and 25 follow at their own times, and Network Nov
 // 26 is approved with RH at its first tally, Nov 30 00:00:02. RM is never
@@ -194,7 +194,7 @@ func TestScenarioLicenseInflationAttack(t *testing.T) {
 		rt := rootTallyOf(t, ic.liveChain, typ, "2026-11-23", 1, rootFor(t, ic, typ, "2026-11-23", "RH"))
 		require.Equal(t, math.LegacyNewDec(1000), rt.LicenseWeight, "0.2% of the license weight")
 		require.Equal(t, math.NewInt(9_100_000), rt.ValidatorPower, "91% of the power")
-		require.Equal(t, uint64(5), rt.TrustedVotes)
+		require.Equal(t, uint64(5), rt.TrustedOperatorWeight)
 	}
 	require.Empty(t, ic.approved)
 
@@ -258,7 +258,7 @@ func TestScenarioLicenseInflationVariants(t *testing.T) {
 	t.Run("license group alone", func(t *testing.T) {
 		ic := newInflationChain(t, func(g *types.VoterGroups) {
 			g.Validator = &types.VoterGroup{}
-			g.Trusted = &types.VoterGroup{}
+			g.TrustedOperator = &types.VoterGroup{}
 		})
 		ic.run(t, "2026-11-23T00:00:02Z", "2026-11-26T10:00:00Z")
 		ic.issue(t, "2026-11-26T10:00:00Z", 500_000)

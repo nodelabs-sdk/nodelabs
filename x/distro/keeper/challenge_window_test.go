@@ -57,7 +57,7 @@ func TestApprovalChallengeWindow(t *testing.T) {
 		tf.cast(t, v, "R")
 		if !minEnd.IsZero() {
 			d := distributionOf(t, tf.Fixture, "network", voteDate)
-			d.MinChallengePeriodEndTime = minEnd
+			d.MinChallengePeriodEndTime = types.TimeRef(minEnd)
 			require.NoError(t, tf.Keeper.Distributions.Set(tf.Ctx, collections.Join("network", day(t, voteDate)), d))
 		}
 		ctx := tf.blockAt(t, firstTally)
@@ -67,23 +67,23 @@ func TestApprovalChallengeWindow(t *testing.T) {
 		return d
 	}
 	t.Run("off", func(t *testing.T) {
-		require.Equal(t, at(t, "2026-11-21T00:00:02Z"), approve(t, 0, time.Time{}).ChallengePeriodEndTime)
+		requireTime(t, at(t, "2026-11-21T00:00:02Z"), approve(t, 0, time.Time{}).ChallengePeriodEndTime)
 	})
 	t.Run("the window is latest", func(t *testing.T) {
 		d := approve(t, 10*types.Day, time.Time{})
-		require.Equal(t, at(t, "2026-11-25T00:00:00Z"), d.ChallengePeriodEndTime)
+		requireTime(t, at(t, "2026-11-25T00:00:00Z"), d.ChallengePeriodEndTime)
 	})
 	t.Run("the challenge period is latest", func(t *testing.T) {
 		d := approve(t, 6*types.Day, time.Time{})
-		require.Equal(t, at(t, "2026-11-21T00:00:02Z"), d.ChallengePeriodEndTime)
+		requireTime(t, at(t, "2026-11-21T00:00:02Z"), d.ChallengePeriodEndTime)
 	})
 	t.Run("the minimum set before approval is latest", func(t *testing.T) {
 		d := approve(t, 10*types.Day, at(t, "2026-11-30T12:00:00Z"))
-		require.Equal(t, at(t, "2026-11-30T12:00:00Z"), d.ChallengePeriodEndTime)
+		requireTime(t, at(t, "2026-11-30T12:00:00Z"), d.ChallengePeriodEndTime)
 	})
 	t.Run("the window beats the minimum", func(t *testing.T) {
 		d := approve(t, 10*types.Day, at(t, "2026-11-22T12:00:00Z"))
-		require.Equal(t, at(t, "2026-11-25T00:00:00Z"), d.ChallengePeriodEndTime)
+		requireTime(t, at(t, "2026-11-25T00:00:00Z"), d.ChallengePeriodEndTime)
 	})
 }
 
@@ -153,18 +153,18 @@ func TestChallengeWindowResetAndFinalize(t *testing.T) {
 	end := at(t, "2026-11-25T00:00:00Z")
 
 	d := lc.untilApproved(t, "2026-11-15T00:00:02Z", "2026-11-19T00:00:00Z", "2026-11-14")
-	require.Equal(t, at(t, "2026-11-18T00:00:02Z"), lc.round(t, "2026-11-14", 1).ApprovedTime)
-	require.Equal(t, end, d.ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-18T00:00:02Z"), lc.round(t, "2026-11-14", 1).ApprovedTime)
+	requireTime(t, end, d.ChallengePeriodEndTime)
 
 	ctx := lc.tx(t, "2026-11-18T02:00:00Z")
 	lc.uphold(t, ctx, lc.file(t, ctx, "2026-11-14"))
 	require.Equal(t, types.StatusStale, lc.dist(t, "2026-11-14").Status)
-	require.NoError(t, lc.reset(ctx, "2026-11-14", "fixed"))
+	require.NoError(t, lc.reset(ctx, "2026-11-14"))
 	d = lc.untilApproved(t, "2026-11-18T03:00:02Z", "2026-11-24T00:00:00Z", "2026-11-14")
 	require.Equal(t, uint32(2), d.Round)
 	approved := lc.round(t, "2026-11-14", 2).ApprovedTime
 	require.True(t, approved.Add(p.Finalization.ChallengePeriod).Before(end), "the challenge period alone would end sooner: %s", approved)
-	require.Equal(t, end, d.ChallengePeriodEndTime, "the second approval has the same window end")
+	requireTime(t, end, d.ChallengePeriodEndTime, "the second approval has the same window end")
 
 	lc.run(t, approved.Add(time.Hour), end, time.Hour, nil)
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status, "not finalized before the window ends")

@@ -18,20 +18,20 @@ package types
 const (
 	// EventTypeParamsUpdated is EventParamsUpdated.
 	EventTypeParamsUpdated = "params_updated"
-	// EventTypeTrustedMembersChanged is EventTrustedMembersChanged: members
-	// added or removed, with the signer (the authority, or the holder of
+	// EventTypeTrustedOperatorsChanged is EventTrustedOperatorsChanged:
+	// trusted operators added or removed, with the signer (the authority, or the holder of
 	// trusted.operators.add or trusted.operators.remove).
-	EventTypeTrustedMembersChanged = "trusted_members_changed"
+	EventTypeTrustedOperatorsChanged = "trusted_operators_changed"
 	// EventTypeDistributionTypeAdded is EventDistributionTypeAdded: the
 	// module first sees a type that an algorithm in code lists and writes its
-	// state record, after genesis or at the first block after a start, with
+	// type record, after genesis or at the first block after a start, with
 	// its first and last dates worked out from the algorithms (D-192).
 	EventTypeDistributionTypeAdded = "distribution_type_added"
 	// EventTypeDistributionTypeStartMoved is EventDistributionTypeStartMoved,
-	// a block-level event: a type with a state record and no distributions
+	// a block-level event: a type with a type record and no distributions
 	// has a different first date in code, worked out from the algorithms,
-	// and its record is rewritten to it,
-	// with the start day it had before.
+	// and its record moves to it, with the first date it had
+	// before: the day after its old last_finalized_day.
 	EventTypeDistributionTypeStartMoved = "distribution_type_start_moved"
 	// EventTypeSnapshotRecorded is EventSnapshotRecorded, a block-level
 	// event: a date's snapshot, the previous block's height, is written.
@@ -60,8 +60,7 @@ const (
 	EventTypeSnapshotHeightMismatch = "snapshot_height_mismatch"
 	// EventTypeTallyRun is EventTallyRun, a block-level event at every
 	// tally: the top roots' totals (the rest summed), the eligible totals,
-	// the groups and thresholds used, the votes counted and skipped, and the
-	// outcome.
+	// the groups and thresholds used, the votes counted, and the outcome.
 	EventTypeTallyRun = "tally_run"
 	// EventTypeDistributionApproved is EventDistributionApproved, a
 	// block-level event: the approved root with its summary values and its
@@ -156,14 +155,19 @@ const (
 	// summary and link.
 	EventTypeChallengeEvidenceAdded = "challenge_evidence_added"
 	// EventTypeChallengeSupported is EventChallengeSupported: the challenge
-	// id, the supporter and the weights recorded.
+	// id and the supporter, with no weights (D-223). Filing emits it for the
+	// challenger's support, after challenge_filed (D-224).
 	EventTypeChallengeSupported = "challenge_supported"
+	// EventTypeChallengeSupportWithdrawn is EventChallengeSupportWithdrawn:
+	// the challenge id and the supporter whose support was deleted (D-225).
+	EventTypeChallengeSupportWithdrawn = "challenge_support_withdrawn"
 	// EventTypeChallengeUnderReview is EventChallengeUnderReview: the
 	// challenge id, the signer and the reason given, if any.
 	EventTypeChallengeUnderReview = "challenge_under_review"
 	// EventTypeChallengeResolved is EventChallengeResolved: the challenge id,
-	// the outcome (upheld, rejected or closed), the signer, the reason, the
-	// slash fraction, the amount slashed and where it went, the amount
+	// the outcome (upheld, rejected or closed), the signer, the resolution
+	// summary and URI (each empty when not given), the slash fraction,
+	// slashed_amount as the challenge records it and where it went, the amount
 	// returned to the challenger, and min_remaining as applied (empty for an
 	// uphold). For an uphold, stale_distributions lists the distributions it
 	// made stale as type/date/round, separated by commas, in date order, as
@@ -231,11 +235,11 @@ const (
 	AttributeKeyID = "id"
 	// AttributeKeyStartDay and AttributeKeyEndDay are a type's first date
 	// and its last date, empty when it has none. AttributeKeyPreviousStartDay
-	// is the first date its state record held before a move.
+	// is the first date its record held before a move.
 	AttributeKeyStartDay         = "start_day"
 	AttributeKeyEndDay           = "end_day"
 	AttributeKeyPreviousStartDay = "previous_start_day"
-	// AttributeKeyAdded and AttributeKeyRemoved are the trusted members
+	// AttributeKeyAdded and AttributeKeyRemoved are the trusted operators
 	// added and removed, separated by commas.
 	AttributeKeyAdded   = "added"
 	AttributeKeyRemoved = "removed"
@@ -334,15 +338,14 @@ const (
 	// tally used (types.LicenseWeightsSetting, D-176).
 	AttributeKeyLicenseWeights         = "license_weights"
 	AttributeKeyValidatorGroup         = "validator_group"
-	AttributeKeyTrustedGroup           = "trusted_group"
+	AttributeKeyTrustedOperatorGroup   = "trusted_operator_group"
 	AttributeKeyStakeholderGroup       = "stakeholder_group"
 	AttributeKeyEligibleLicenseWeight  = "eligible_license_weight"
 	AttributeKeyEligibleValidatorPower = "eligible_validator_power"
-	AttributeKeyTrustedMemberCount     = "trusted_member_count"
+	AttributeKeyTrustedOperatorCount   = "trusted_operator_count"
 	AttributeKeyEligibleStake          = "eligible_stake"
 	AttributeKeyRoots                  = "roots"
 	AttributeKeyVotesCounted           = "votes_counted"
-	AttributeKeyVotesSkipped           = "votes_skipped"
 	AttributeKeyTopRoots               = "top_roots"
 	AttributeKeyOtherRoots             = "other_roots"
 	AttributeKeySummaryRoot            = "summary_root"
@@ -350,7 +353,7 @@ const (
 	AttributeKeyRewardTotal            = "reward_total"
 	AttributeKeyRewardCount            = "reward_count"
 	AttributeKeyRootTotals             = "root_totals"
-	AttributeKeyTrustedMembers         = "trusted_members"
+	AttributeKeyTrustedOperators       = "trusted_operators"
 	AttributeKeyTrustedVoters          = "trusted_voters"
 	AttributeKeyChallengePeriodEnd     = "challenge_period_end_time"
 
@@ -377,7 +380,7 @@ const (
 	// AttributeKeyMinRemaining is a least time left, as a duration.
 	AttributeKeyMinRemaining = "min_remaining"
 
-	// Challenge attributes. Amounts are coins; weights whole numbers.
+	// Challenge attributes. Amounts are coins.
 	AttributeKeyChallengeID        = "challenge_id"
 	AttributeKeyChallenger         = "challenger"
 	AttributeKeySummary            = "summary"
@@ -385,13 +388,11 @@ const (
 	AttributeKeyBond               = "bond"
 	AttributeKeyEntry              = "entry"
 	AttributeKeySupporter          = "supporter"
-	AttributeKeyLicenseWeight      = "license_weight"
-	AttributeKeyValidatorPower     = "validator_power"
-	AttributeKeyStake              = "stake"
-	AttributeKeyTrusted            = "trusted"
 	AttributeKeyOutcome            = "outcome"
+	AttributeKeyResolutionSummary  = "resolution_summary"
+	AttributeKeyResolutionURI      = "resolution_uri"
 	AttributeKeySlashFraction      = "slash_fraction"
-	AttributeKeyAmountSlashed      = "amount_slashed"
+	AttributeKeySlashedAmount      = "slashed_amount"
 	AttributeKeySlashDestination   = "slash_destination"
 	AttributeKeyAmountReturned     = "amount_returned"
 	AttributeKeyStaleDistributions = "stale_distributions"

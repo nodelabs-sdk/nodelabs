@@ -17,14 +17,15 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&MsgRevokeAccess{}, "nodelabs/x/distro/MsgRevokeAccess", nil)
 	cdc.RegisterConcrete(&MsgClearAccess{}, "nodelabs/x/distro/MsgClearAccess", nil)
 	cdc.RegisterConcrete(&MsgRenounceAccess{}, "nodelabs/x/distro/MsgRenounceAccess", nil)
-	cdc.RegisterConcrete(&MsgAddTrustedMembers{}, "nodelabs/x/distro/MsgAddTrustedMembers", nil)
-	cdc.RegisterConcrete(&MsgRemoveTrustedMembers{}, "nodelabs/x/distro/MsgRemoveTrustedMembers", nil)
+	cdc.RegisterConcrete(&MsgAddTrustedOperators{}, "nodelabs/x/distro/MsgAddTrustedOperators", nil)
+	cdc.RegisterConcrete(&MsgRemoveTrustedOperators{}, "nodelabs/x/distro/MsgRemoveTrustedOperators", nil)
 	cdc.RegisterConcrete(&MsgAuthorizeVotingAgent{}, "nodelabs/x/distro/MsgAuthorizeVotingAgent", nil)
 	cdc.RegisterConcrete(&MsgRevokeVotingAgent{}, "nodelabs/x/distro/MsgRevokeVotingAgent", nil)
 	cdc.RegisterConcrete(&MsgVote{}, "nodelabs/x/distro/MsgVote", nil)
 	cdc.RegisterConcrete(&MsgFileChallenge{}, "nodelabs/x/distro/MsgFileChallenge", nil)
 	cdc.RegisterConcrete(&MsgAddChallengeEvidence{}, "nodelabs/x/distro/MsgAddChallengeEvidence", nil)
 	cdc.RegisterConcrete(&MsgSupportChallenge{}, "nodelabs/x/distro/MsgSupportChallenge", nil)
+	cdc.RegisterConcrete(&MsgWithdrawChallengeSupport{}, "nodelabs/x/distro/MsgWithdrawChallengeSupport", nil)
 	cdc.RegisterConcrete(&MsgReviewChallenge{}, "nodelabs/x/distro/MsgReviewChallenge", nil)
 	cdc.RegisterConcrete(&MsgUpholdChallenge{}, "nodelabs/x/distro/MsgUpholdChallenge", nil)
 	cdc.RegisterConcrete(&MsgRejectChallenge{}, "nodelabs/x/distro/MsgRejectChallenge", nil)
@@ -46,14 +47,15 @@ func RegisterInterfaces(registry cdctypes.InterfaceRegistry) {
 		&MsgRevokeAccess{},
 		&MsgClearAccess{},
 		&MsgRenounceAccess{},
-		&MsgAddTrustedMembers{},
-		&MsgRemoveTrustedMembers{},
+		&MsgAddTrustedOperators{},
+		&MsgRemoveTrustedOperators{},
 		&MsgAuthorizeVotingAgent{},
 		&MsgRevokeVotingAgent{},
 		&MsgVote{},
 		&MsgFileChallenge{},
 		&MsgAddChallengeEvidence{},
 		&MsgSupportChallenge{},
+		&MsgWithdrawChallengeSupport{},
 		&MsgReviewChallenge{},
 		&MsgUpholdChallenge{},
 		&MsgRejectChallenge{},

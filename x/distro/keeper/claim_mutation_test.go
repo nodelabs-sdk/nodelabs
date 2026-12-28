@@ -114,7 +114,7 @@ func TestClaimReadsTypeStateOnceAndNoVersion(t *testing.T) {
 		_, err = lc.ms.Claim(ctx, claimOf(a, t15.item(0), t16.item(0)))
 	})
 	require.NoError(t, err)
-	require.Equal(t, 1, raw[types.DistributionTypeStatesPrefix[0]], "type state")
+	require.Equal(t, 1, raw[types.DistributionTypesPrefix[0]], "type state")
 	require.Zero(t, raw[6], "nothing under the retired prefix 6, where algorithm versions were")
 	require.Zero(t, raw[23], "nothing under the retired prefix 23, where the emission settings were")
 	require.Equal(t, 2, raw[types.DistributionsPrefix[0]], "one get per distribution")
@@ -230,7 +230,7 @@ func TestClaimStoredRecordFaults(t *testing.T) {
 
 	for _, v := range []uint32{0, 99} {
 		bad := d
-		bad.Summary.TreeFormatVersion = v
+		bad.Summary.TreeFormat = v
 		setDistribution(t, lc.Fixture, bad)
 		_, err = lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
 		require.ErrorIs(t, err, types.ErrUnsupportedFormatVersion, "version %d", v)
@@ -345,7 +345,7 @@ func TestClaimCheckInOneMessage(t *testing.T) {
 	// ErrDistributionPaused whatever skip names.
 	s := lc.state(t)
 	s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-14"), UpdatedBy: sample.AccAddress(), UpdatedHeight: 1, UpdatedTime: at(t, "2026-11-22T00:00:00Z")}
-	require.NoError(t, lc.Keeper.DistributionTypeStates.Set(lc.Ctx, "network", s))
+	require.NoError(t, lc.Keeper.DistributionTypes.Set(lc.Ctx, "network", s))
 	_, err = lc.claim(t, "2026-11-22T10:05:00Z", skip(tr.claim(b, 2), reasonWallet, reasonExtra, reasonHeld))
 	require.ErrorIs(t, err, types.ErrDistributionPaused)
 }
@@ -411,10 +411,10 @@ func TestPruneClaimChunksReadsOnlyWhatItDeletes(t *testing.T) {
 	put("network", "2026-11-03", 0)
 	put("network", "2026-11-04", 0)
 	put("staking", "2026-11-02", 0)
-	var states []types.DistributionTypeState
-	require.NoError(t, f.Keeper.DistributionTypeStates.Walk(ctx, nil, func(_ string, s types.DistributionTypeState) (bool, error) {
-		s.ClosedDaysToPrune = map[string]uint32{"network": 3, "staking": 1}[s.DistributionType]
-		require.NoError(t, f.Keeper.DistributionTypeStates.Set(ctx, s.DistributionType, s))
+	var states []types.DistributionType
+	require.NoError(t, f.Keeper.DistributionTypes.Walk(ctx, nil, func(_ string, s types.DistributionType) (bool, error) {
+		s.ClosedDaysToPrune = map[string]uint32{"network": 3, "staking": 1}[s.Id]
+		require.NoError(t, f.Keeper.DistributionTypes.Set(ctx, s.Id, s))
 		states = append(states, s)
 		return false, nil
 	}))
@@ -442,12 +442,12 @@ func TestPruneClaimChunksPartDateWritesNoState(t *testing.T) {
 			types.ClaimChunk{DistributionType: "network", Day: day(t, "2026-11-02"), Chunk: c, Bits: b}))
 	}
 	require.NoError(t, f.Keeper.ClosedDaysToPrune.Set(ctx, collections.Join("network", day(t, "2026-11-02"))))
-	s, err := f.Keeper.DistributionTypeStates.Get(ctx, "network")
+	s, err := f.Keeper.DistributionTypes.Get(ctx, "network")
 	require.NoError(t, err)
 	s.ClosedDaysToPrune = 1
-	require.NoError(t, f.Keeper.DistributionTypeStates.Set(ctx, "network", s))
-	var states []types.DistributionTypeState
-	require.NoError(t, f.Keeper.DistributionTypeStates.Walk(ctx, nil, func(_ string, s types.DistributionTypeState) (bool, error) {
+	require.NoError(t, f.Keeper.DistributionTypes.Set(ctx, "network", s))
+	var states []types.DistributionType
+	require.NoError(t, f.Keeper.DistributionTypes.Walk(ctx, nil, func(_ string, s types.DistributionType) (bool, error) {
 		states = append(states, s)
 		return false, nil
 	}))

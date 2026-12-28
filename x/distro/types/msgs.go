@@ -21,8 +21,8 @@ var (
 	_ sdk.Msg = &MsgRevokeAccess{}
 	_ sdk.Msg = &MsgClearAccess{}
 	_ sdk.Msg = &MsgRenounceAccess{}
-	_ sdk.Msg = &MsgAddTrustedMembers{}
-	_ sdk.Msg = &MsgRemoveTrustedMembers{}
+	_ sdk.Msg = &MsgAddTrustedOperators{}
+	_ sdk.Msg = &MsgRemoveTrustedOperators{}
 	_ sdk.Msg = &MsgAuthorizeVotingAgent{}
 	_ sdk.Msg = &MsgRevokeVotingAgent{}
 	_ sdk.Msg = &MsgVote{}
@@ -30,6 +30,7 @@ var (
 	_ sdk.Msg = &MsgFileChallenge{}
 	_ sdk.Msg = &MsgAddChallengeEvidence{}
 	_ sdk.Msg = &MsgSupportChallenge{}
+	_ sdk.Msg = &MsgWithdrawChallengeSupport{}
 	_ sdk.Msg = &MsgReviewChallenge{}
 	_ sdk.Msg = &MsgUpholdChallenge{}
 	_ sdk.Msg = &MsgRejectChallenge{}
@@ -67,14 +68,14 @@ var (
 // The costliest zero-fee claim (app/distro_claim_measure_test.go,
 // TestDistroSelfClaimMeasure, D-203) is a claim of the sender's own
 // rewards whose items are each as costly as the app allows: each in a
-// network date of its own (so a distribution record, a type state and a
+// network date of its own (so a distribution record, a type record and a
 // claim chunk are read and written per item), each with 32 proof hashes
 // (limits.max_proof_depth 32, a tree of 2^32 leaves), each of 1,000
 // tokens. A claim's cost grows with its items, so the figures fix how many
-// fit: 10 items, the most for which the headroom rule's figures, next to
+// fit: 11 items, the most for which the headroom rule's figures, next to
 // the base figures, stay within the app's ceilings of 700,000 gas and
-// 50,000 bytes. With 11 items the gas would not (about 502,000 gas beyond
-// the base, 628,000 with headroom, 708,000 with the base). A zero-fee
+// 50,000 bytes. With 12 items the gas would not (about 511,000 gas beyond
+// the base, 640,000 with headroom, 720,000 with the base). A zero-fee
 // claim that needs more gas than its limit runs out of gas; one larger than
 // its size limit is refused before admission. A claim of fewer items, from
 // fewer dates or with shorter proofs costs less. A network whose claim
@@ -97,7 +98,7 @@ var (
 // message from a multisig signer may exceed its transaction's fee-exempt
 // limit; it is then refused as a zero-fee transaction and must pay a fee.
 const (
-	voteGas   uint64 = 254_189
+	voteGas   uint64 = 255_641
 	voteBytes uint64 = 6_222
 	// voteMaxPerTx is one vote per zero-fee transaction (D-131). A
 	// transaction that pays a fee may carry several (P-15).
@@ -111,8 +112,8 @@ const (
 	// transaction, when a network makes them fee-exempt.
 	agentChangeMaxPerTx = 1
 
-	selfClaimGas   uint64 = 461_460
-	selfClaimBytes uint64 = 12_158
+	selfClaimGas   uint64 = 473_606
+	selfClaimBytes uint64 = 13_366
 	// selfClaimMaxPerTx is one MsgClaim per zero-fee transaction (D-203).
 	selfClaimMaxPerTx = 1
 )
@@ -324,32 +325,32 @@ func (m *MsgRenounceAccess) ValidateBasic() error {
 	return nil
 }
 
-// ValidateBasic checks the signer and the members: at least one, each a
-// canonical address, none repeated. Whether each already is a member is the
+// ValidateBasic checks the signer and the operators: at least one, each a
+// canonical address, none repeated. Whether each already is a trusted operator is the
 // handler's check.
-func (m *MsgAddTrustedMembers) ValidateBasic() error {
+func (m *MsgAddTrustedOperators) ValidateBasic() error {
 	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
 	}
-	return validateMemberList(m.Members)
+	return validateOperatorList(m.Operators)
 }
 
-// ValidateBasic checks the signer and the members: at least one, each a
-// canonical address, none repeated. Whether each is a member is the
+// ValidateBasic checks the signer and the operators: at least one, each a
+// canonical address, none repeated. Whether each is a trusted operator is the
 // handler's check.
-func (m *MsgRemoveTrustedMembers) ValidateBasic() error {
+func (m *MsgRemoveTrustedOperators) ValidateBasic() error {
 	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
 	}
-	return validateMemberList(m.Members)
+	return validateOperatorList(m.Operators)
 }
 
-// validateMemberList is the stateless rule for a trusted-members message.
-func validateMemberList(members []string) error {
-	if len(members) == 0 {
-		return sdkerrors.ErrInvalidRequest.Wrap("members must name at least one account")
+// validateOperatorList is the stateless rule for a trusted-operators message.
+func validateOperatorList(operators []string) error {
+	if len(operators) == 0 {
+		return sdkerrors.ErrInvalidRequest.Wrap("operators must name at least one account")
 	}
-	return ValidateTrustedMembers(members)
+	return ValidateTrustedOperators(operators)
 }
 
 // The challenge messages' ValidateBasic checks what needs no state and no
@@ -392,6 +393,14 @@ func (m *MsgSupportChallenge) ValidateBasic() error {
 	return validateChallengeID(m.ChallengeId)
 }
 
+// ValidateBasic checks the supporter and the challenge id.
+func (m *MsgWithdrawChallengeSupport) ValidateBasic() error {
+	if err := ValidateAddress("supporter", m.Supporter); err != nil {
+		return err
+	}
+	return validateChallengeID(m.ChallengeId)
+}
+
 // ValidateBasic checks the signer, the challenge id and the optional
 // reason.
 func (m *MsgReviewChallenge) ValidateBasic() error {
@@ -404,24 +413,24 @@ func (m *MsgReviewChallenge) ValidateBasic() error {
 	return CheckText("reason", m.Reason, false, ErrInvalidReason)
 }
 
-// ValidateBasic checks the signer, the challenge id and the reason, which is
-// required (D-126).
+// ValidateBasic checks the signer, the challenge id and the optional
+// resolution summary and URI (D-126).
 func (m *MsgUpholdChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.Reason, math.LegacyDec{}, nil)
+	return validateRuling(m.Signer, m.ChallengeId, m.ResolutionSummary, m.ResolutionUri, math.LegacyDec{}, nil)
 }
 
 // ValidateBasic checks the signer, the challenge id, the slash fraction,
-// that min_remaining, when given, is not negative, and the reason, which is
-// required (D-126).
+// that min_remaining, when given, is not negative, and the optional
+// resolution summary and URI (D-126).
 func (m *MsgRejectChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.Reason, m.SlashFraction, m.MinRemaining)
+	return validateRuling(m.Signer, m.ChallengeId, m.ResolutionSummary, m.ResolutionUri, m.SlashFraction, m.MinRemaining)
 }
 
 // ValidateBasic checks the signer, the challenge id, the slash fraction,
-// that min_remaining, when given, is not negative, and the reason, which is
-// required (D-126).
+// that min_remaining, when given, is not negative, and the optional
+// resolution summary and URI (D-126).
 func (m *MsgCloseChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.Reason, m.SlashFraction, m.MinRemaining)
+	return validateRuling(m.Signer, m.ChallengeId, m.ResolutionSummary, m.ResolutionUri, m.SlashFraction, m.MinRemaining)
 }
 
 // ValidateBasic checks the signer, the date, that min_remaining is above 0
@@ -446,18 +455,19 @@ func validateChallengeID(id uint64) error {
 	return nil
 }
 
-// validateRuling checks a ruling's signer, challenge id, reason, slash
+// validateRuling checks a ruling's signer, challenge id, resolution, slash
 // fraction and least time left. A negative min_remaining is refused here, so
 // the CLI refuses it before sending; the handler checks the rest of its
-// range against extensions.challenge.
-func validateRuling(signer string, id uint64, reason string, fraction math.LegacyDec, minRemaining *time.Duration) error {
+// range against extensions.challenge, and the resolution's lengths against
+// limits. The URI's form is checked here with the ceiling on its length.
+func validateRuling(signer string, id uint64, summary, uri string, fraction math.LegacyDec, minRemaining *time.Duration) error {
 	if err := ValidateAddress("signer", signer); err != nil {
 		return err
 	}
 	if err := validateChallengeID(id); err != nil {
 		return err
 	}
-	if err := CheckText("reason", reason, true, ErrInvalidReason); err != nil {
+	if err := ValidateResolution(summary, uri, MaxReasonBytesCeiling, MaxURIBytesCeiling); err != nil {
 		return err
 	}
 	if minRemaining != nil && *minRemaining < 0 {
@@ -504,8 +514,7 @@ func (m *MsgResumeDistributions) ValidateBasic() error {
 	return nil
 }
 
-// ValidateBasic checks the signer, the type, the date and the optional
-// reason.
+// ValidateBasic checks the signer, the type and the date.
 func (m *MsgResetDistribution) ValidateBasic() error {
 	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
@@ -513,10 +522,8 @@ func (m *MsgResetDistribution) ValidateBasic() error {
 	if err := ValidateDistributionTypeID(m.DistributionType); err != nil {
 		return err
 	}
-	if _, err := DayFromDate(m.Day); err != nil {
-		return err
-	}
-	return CheckText("reason", m.Reason, false, ErrInvalidReason)
+	_, err := DayFromDate(m.Day)
+	return err
 }
 
 func validatePauseFields(signer, distributionType, effectiveDay, reason string) error {

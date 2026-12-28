@@ -104,7 +104,7 @@ func CheckNetwork(network types.Definitions, written []types.Algorithm, rules ty
 	}
 	// The types' dates as the algorithms give them, even when the
 	// algorithms fail their checks, so the rules are still checked.
-	distTypes := types.TypeDates(types.NormalizeAlgorithms(network.Algorithms))
+	distTypes := types.TypesFromAlgorithms(types.NormalizeAlgorithms(network.Algorithms))
 	errs = append(errs, checkStartup(distTypes, rules, gs)...)
 	errs = append(errs, checkSchedule(rules, schedule)...)
 	days := map[uint32]bool{}
@@ -115,7 +115,7 @@ func CheckNetwork(network types.Definitions, written []types.Algorithm, rules ty
 		days[a.EffectiveDay] = true
 	}
 	for _, t := range distTypes {
-		days[t.StartDay] = true
+		days[t.FirstDay] = true
 	}
 	errs = append(errs, checkTypesWithinSchedule(distTypes, rules, slices.Sorted(maps.Keys(days)))...)
 	return errors.Join(errs...)
@@ -123,12 +123,12 @@ func CheckNetwork(network types.Definitions, written []types.Algorithm, rules ty
 
 // checkStartup is the start-up check of the limit rules as the keeper makes
 // it at genesis: each type's allocation on its first date not yet
-// finalized, from gs's type state when it has one.
-func checkStartup(distTypes []types.DistributionType, rules types.LimitRules, gs *types.GenesisState) []error {
-	states := map[string]*types.DistributionTypeState{}
+// finalized, from gs's type record when it has one.
+func checkStartup(distTypes []types.TypeDates, rules types.LimitRules, gs *types.GenesisState) []error {
+	states := map[string]*types.DistributionType{}
 	if gs != nil {
-		for i := range gs.TypeStates {
-			states[gs.TypeStates[i].DistributionType] = &gs.TypeStates[i]
+		for i := range gs.DistributionTypes {
+			states[gs.DistributionTypes[i].Id] = &gs.DistributionTypes[i]
 		}
 	}
 	var errs []error
@@ -190,7 +190,7 @@ func checkSchedule(rules types.LimitRules, schedule []ScheduleAmount) []error {
 // types (D-165), made on each of days: the allocations of the types with a
 // distribution that day are each usable and together within the day's
 // AllocationForDay.
-func checkTypesWithinSchedule(distTypes []types.DistributionType, rules types.LimitRules, days []uint32) []error {
+func checkTypesWithinSchedule(distTypes []types.TypeDates, rules types.LimitRules, days []uint32) []error {
 	var errs []error
 	for _, d := range days {
 		date := types.DateFromDay(d)

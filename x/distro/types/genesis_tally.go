@@ -5,8 +5,6 @@ import (
 	"fmt"
 
 	"cosmossdk.io/math"
-
-	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 )
 
 // validateTallies checks the root tallies, tally records and round records
@@ -26,11 +24,9 @@ import (
 //   - every round that was approved, an ended one included, has its
 //     approving record and the voted root of its approved root, which
 //     states the date's recorded snapshot height while the approval stands
-//     (the current round of a date APPROVED or later), and repeats in its
-//     approved tally
-//     the approving record, the approved root's tally, which meets every
-//     enabled group (D-22), and the trusted members with those who voted
-//     for the root; a distribution that carries its current round's
+//     (the current round of a date APPROVED or later), and the root tally
+//     of its approved root, which meets every enabled group of the
+//     approving record (D-22); a distribution that carries its current round's
 //     approval (APPROVED or later, or STALE from APPROVED) carries the voted
 //     root's values. Which rounds have records is checked by
 //     validateRoundRecords.
@@ -151,8 +147,10 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 		if !ok {
 			return fmt.Errorf("%s has no root tally for its root", where)
 		}
-		if err := validateApprovedTally(*r.ApprovedTally, rec, t); err != nil {
-			return fmt.Errorf("round record of %s: %w", where, err)
+		// validateTallyRecord checked that the record is marked approved,
+		// at the round's approval height and time.
+		if !RootMeetsGroups(t, rec.Eligible(), rec.Groups) {
+			return fmt.Errorf("%s: the approved root's tally does not meet every enabled group of its tally record", where)
 		}
 	}
 	return nil
@@ -164,7 +162,7 @@ func validateTallyRecord(r TallyRecord, d Distribution, round DistributionRound)
 	if r.Height < 1 || r.Time.Before(round.OpenedTime) {
 		return fmt.Errorf("height must be at least 1 and time no earlier than the round opened")
 	}
-	if round.ResetHeight != 0 && r.Time.After(round.ResetTime) {
+	if TimeBefore(round.ResetTime, &r.Time) {
 		return fmt.Errorf("recorded after its round was reset")
 	}
 	if err := validateEligible(r.Eligible()); err != nil {
@@ -187,7 +185,7 @@ func validateTallyRecord(r TallyRecord, d Distribution, round DistributionRound)
 		// A distribution that is not APPROVED has a round record with
 		// approved_height 0, and the record's height is at least 1, so the
 		// height covers its status.
-		if r.Height != round.ApprovedHeight || !r.Time.Equal(round.ApprovedTime) {
+		if r.Height != round.ApprovedHeight || round.ApprovedTime == nil || !r.Time.Equal(*round.ApprovedTime) {
 			return fmt.Errorf("approved, but is not its round's approval")
 		}
 		return nil
@@ -202,46 +200,8 @@ func validateTallyRecord(r TallyRecord, d Distribution, round DistributionRound)
 	}
 	// A tally that approves nothing sets the next tally at least a minute
 	// later.
-	if !d.NextTallyTime.After(r.Time) {
+	if d.NextTallyTime == nil || !d.NextTallyTime.After(r.Time) {
 		return fmt.Errorf("approved nothing, but its distribution's next tally is not after it")
-	}
-	return nil
-}
-
-// validateApprovedTally checks a round record's approved tally against the
-// approving tally record and the approved root's tally.
-func validateApprovedTally(a ApprovedTally, rec TallyRecord, t RootTally) error {
-	if !tallyRecordEqual(a.Tally, rec) {
-		return fmt.Errorf("does not repeat the approving tally record")
-	}
-	if !rootTallyEqual(a.RootTally, t) {
-		return fmt.Errorf("does not repeat the approved root's tally")
-	}
-	if !RootMeetsGroups(a.RootTally, a.Tally.Eligible(), a.Tally.Groups) {
-		return fmt.Errorf("the approved root's tally does not meet every enabled group")
-	}
-	if uint64(len(a.TrustedMembers)) != a.Tally.TrustedMemberCount {
-		return fmt.Errorf("trusted_members lists %d members, the eligible total is %d", len(a.TrustedMembers), a.Tally.TrustedMemberCount)
-	}
-	set := make(map[string]bool, len(a.TrustedMembers))
-	for _, m := range a.TrustedMembers {
-		if err := accesstypes.ValidateCanonicalAddress("trusted_members member", m); err != nil {
-			return err
-		}
-		if set[m] {
-			return fmt.Errorf("trusted_members lists %s twice", m)
-		}
-		set[m] = true
-	}
-	seen := map[string]bool{}
-	for _, m := range a.TrustedVoters {
-		if !set[m] || seen[m] {
-			return fmt.Errorf("trusted_voters names %s, which is not a member or is listed twice", m)
-		}
-		seen[m] = true
-	}
-	if uint64(len(a.TrustedVoters)) != a.RootTally.TrustedVotes {
-		return fmt.Errorf("trusted_voters names %d members, the root's tally counts %d", len(a.TrustedVoters), a.RootTally.TrustedVotes)
 	}
 	return nil
 }
@@ -270,7 +230,7 @@ func validateRootTallyAmounts(t RootTally) error {
 			return fmt.Errorf("totals must be set and not negative")
 		}
 	}
-	if t.TrustedVotes > t.Votes {
+	if t.TrustedOperatorWeight > t.Votes {
 		return fmt.Errorf("more trusted votes than votes")
 	}
 	return nil
@@ -300,7 +260,7 @@ func groupEqual(a, b *VoterGroup) bool {
 func groupsEqual(a, b VoterGroups) bool {
 	if a.License == nil || b.License == nil {
 		return a.License == nil && b.License == nil &&
-			groupEqual(a.Validator, b.Validator) && groupEqual(a.Trusted, b.Trusted) && groupEqual(a.Stakeholder, b.Stakeholder)
+			groupEqual(a.Validator, b.Validator) && groupEqual(a.TrustedOperator, b.TrustedOperator) && groupEqual(a.Stakeholder, b.Stakeholder)
 	}
 	la, lb := a.License.LicenseGroupSettings(), b.License.LicenseGroupSettings()
 	if !groupEqual(&la, &lb) ||
@@ -312,20 +272,20 @@ func groupsEqual(a, b VoterGroups) bool {
 			return false
 		}
 	}
-	return groupEqual(a.Validator, b.Validator) && groupEqual(a.Trusted, b.Trusted) && groupEqual(a.Stakeholder, b.Stakeholder)
+	return groupEqual(a.Validator, b.Validator) && groupEqual(a.TrustedOperator, b.TrustedOperator) && groupEqual(a.Stakeholder, b.Stakeholder)
 }
 
 func tallyRecordEqual(a, b TallyRecord) bool {
 	return a.DistributionType == b.DistributionType && a.Day == b.Day && a.Round == b.Round && a.Height == b.Height &&
 		a.Time.Equal(b.Time) && decEqual(a.EligibleLicenseWeight, b.EligibleLicenseWeight) &&
 		intEqual(a.EligibleValidatorPower, b.EligibleValidatorPower) && intEqual(a.EligibleStake, b.EligibleStake) &&
-		a.TrustedMemberCount == b.TrustedMemberCount && groupsEqual(a.Groups, b.Groups) && a.Approved == b.Approved &&
-		a.GroupsValid == b.GroupsValid && a.Roots == b.Roots && a.VotesCounted == b.VotesCounted && a.VotesSkipped == b.VotesSkipped
+		a.TrustedOperatorCount == b.TrustedOperatorCount && groupsEqual(a.Groups, b.Groups) && a.Approved == b.Approved &&
+		a.GroupsValid == b.GroupsValid && a.Roots == b.Roots && a.VotesCounted == b.VotesCounted
 }
 
 func rootTallyEqual(a, b RootTally) bool {
 	return a.DistributionType == b.DistributionType && a.Day == b.Day && a.Round == b.Round && bytes.Equal(a.Root, b.Root) &&
-		a.Votes == b.Votes && a.TrustedVotes == b.TrustedVotes && decEqual(a.LicenseWeight, b.LicenseWeight) &&
+		a.Votes == b.Votes && a.TrustedOperatorWeight == b.TrustedOperatorWeight && decEqual(a.LicenseWeight, b.LicenseWeight) &&
 		intEqual(a.ValidatorPower, b.ValidatorPower) && intEqual(a.Stake, b.Stake)
 }
 
@@ -337,7 +297,7 @@ func rootTallyEqual(a, b RootTally) bool {
 // the old one, and a claim on them fails (D-146, ErrRewardDenomMismatch).
 func summaryEqual(a, b DistributionSummary) bool {
 	if a.RewardCount != b.RewardCount || a.RewardDenom != b.RewardDenom || !intEqual(a.RewardTotal, b.RewardTotal) ||
-		a.Algorithm != b.Algorithm || a.SnapshotHeight != b.SnapshotHeight || a.TreeFormatVersion != b.TreeFormatVersion ||
+		a.Algorithm != b.Algorithm || a.SnapshotHeight != b.SnapshotHeight || a.TreeFormat != b.TreeFormat ||
 		a.SummaryLeafCount != b.SummaryLeafCount || len(a.RewardTypeTotals) != len(b.RewardTypeTotals) {
 		return false
 	}

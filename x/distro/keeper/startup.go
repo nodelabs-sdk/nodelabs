@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"errors"
+	"math"
 	"sort"
 
 	"cosmossdk.io/collections"
@@ -48,21 +49,21 @@ import (
 // It only reads, and what it reads is the code and the state at the start
 // of the block, never the block's header, so every execution of the same
 // block gets the same answer from it. That is what lets BeginBlock run it
-// once per process (startupState). Creating the state record of a type new
-// in code, rewriting that of a type whose start day moved before it had a
-// date, and the rule on their start days, are addTypeStates, which runs
-// every block. The checks that need no state ran when the keeper was built.
+// once per process (startupState). Creating the record of a type new in
+// code, moving that of a type whose first date moved before it had a date,
+// and the rule on their first dates, are addTypeRecords, which runs every
+// block. The checks that need no state ran when the keeper was built.
 func (k Keeper) runStartupChecks(ctx context.Context, atGenesis bool) error {
 	if err := k.checkFeeExemptGate(); err != nil {
 		return err
 	}
-	states, err := values(ctx, k.DistributionTypeStates)
+	states, err := values(ctx, k.DistributionTypes)
 	if err != nil {
 		return err
 	}
 	stateTypes := make([]string, 0, len(states))
 	for _, s := range states {
-		stateTypes = append(stateTypes, s.DistributionType)
+		stateTypes = append(stateTypes, s.Id)
 	}
 	withDistributions, err := k.typesWithDistributions(ctx)
 	if err != nil {
@@ -147,17 +148,17 @@ func (k Keeper) checkApprovedAlgorithms(ctx context.Context) error {
 
 // firstOpenDay returns a type's first date not yet finalized: the day
 // after its last_finalized_day, or its first date in code when it has no
-// state record yet. open is false when its last date in code is before that
+// type record yet. open is false when its last date in code is before that
 // date, so it has no date left to vote. err is a failed store read only.
-func (k Keeper) firstOpenDay(ctx context.Context, t types.DistributionType) (day uint32, open bool, err error) {
-	s, err := k.DistributionTypeStates.Get(ctx, t.Id)
+func (k Keeper) firstOpenDay(ctx context.Context, t types.TypeDates) (day uint32, open bool, err error) {
+	s, err := k.DistributionTypes.Get(ctx, t.Id)
 	switch {
 	case err == nil:
 		day, open = types.FirstOpenDay(t, &s)
 	case errors.Is(err, collections.ErrNotFound):
 		day, open = types.FirstOpenDay(t, nil)
 	default:
-		return t.StartDay, false, err
+		return t.FirstDay, false, err
 	}
 	return day, open, nil
 }
@@ -300,14 +301,14 @@ func (k Keeper) edgeDistributionDay(ctx context.Context, typeID string, descendi
 // checkTypeAllocation asks the limit rules for a type's allocation, as a
 // vote would (readAllocation), on its first date not yet finalized: the day
 // after its last_finalized_day, or its first date in code when it has no
-// state record yet (types.FirstOpenDay). Nothing reads a finalized date's
+// type record yet (types.FirstOpenDay). Nothing reads a finalized date's
 // limits again (D-148), so a network may drop past dates from its rules in
 // an upgrade, and the date that matters is the next one to be voted,
 // approved and finalized. A type whose last date in code is before that date
 // has nothing left to read and is skipped. Any failure, a panic included, is
 // returned as the date and its *types.LimitError for checkLimitRules to
 // refuse or log. err is a failed store read only.
-func (k Keeper) checkTypeAllocation(ctx context.Context, t types.DistributionType) (day uint32, fault *types.LimitError, err error) {
+func (k Keeper) checkTypeAllocation(ctx context.Context, t types.TypeDates) (day uint32, fault *types.LimitError, err error) {
 	day, open, err := k.firstOpenDay(ctx, t)
 	if err != nil || !open {
 		return day, nil, err
@@ -323,106 +324,187 @@ func (k Keeper) checkTypeAllocation(ctx context.Context, t types.DistributionTyp
 	return day, le, nil
 }
 
-// addTypeStates creates the state record of every defined type that has
-// none, with start_day its coded start day and last_finalized_day the day
-// before it (D-125), and emits EventDistributionTypeAdded for each. It also
-// rewrites the record of a type that has one but no distributions when its
-// start day in code is not the record's start_day: until a type has a
-// date, a software upgrade may move its first date, and the record follows
-// it, with EventDistributionTypeStartMoved. A type with distributions keeps
-// its start day (CheckTypesAgainstState), and its record is left alone.
+// typeReads is what step 1 reads of one type in code, once per block, and
+// uses both to tell whether the type's first date moved (addTypeRecords)
+// and to create its missing distributions (createDueDistributions): whether
+// it has a distribution for last, its last date to create, and, only when
+// it has none for last, its newest distribution, from one reverse seek.
+// Nothing is read while last is before the type's first date in code, or
+// when the block's yesterday is outside the Unix days, and then the type has
+// no distributions to create.
+type typeReads struct {
+	def types.TypeDates
+	// due is whether the type has dates to create up to last: last is on or
+	// after its first date in code.
+	due  bool
+	last uint32
+	// hasLast is whether the distribution for last exists.
+	hasLast bool
+	// newest is the type's newest distribution, read only when hasLast is
+	// false; hasNewest is whether it has any.
+	newest    uint32
+	hasNewest bool
+}
+
+// hasDistributions reports whether the type has a distribution. When step
+// 1's reads were made it is their answer, with no read of its own. Without
+// them, the type's first date in code is after the block's yesterday, so in
+// a running chain it has none: the start-up checks pin a type with
+// distributions to its first date (CheckTypesAgainstState). The caller asks
+// only when the record's last_finalized_day is not the day before that
+// date, which a running chain never sees for such a type; a genesis whose
+// block time is before the dates it imports can, so then one reverse seek
+// answers, rather than taking a type with finalized dates for a moved one.
+func (r typeReads) hasDistributions(ctx context.Context, k Keeper) (bool, error) {
+	if r.due {
+		return r.hasLast || r.hasNewest, nil
+	}
+	_, has, err := k.edgeDistributionDay(ctx, r.def.Id, true)
+	return has, err
+}
+
+// readTypes makes step 1's reads of each type in code, in id order
+// (typeReads): on an ordinary block, one read per type, of its distribution
+// for yesterday or its last date.
+func (k Keeper) readTypes(ctx context.Context) ([]typeReads, error) {
+	yesterday := lastEndedDay(ctx)
+	list := k.defs.List()
+	out := make([]typeReads, len(list))
+	for i, t := range list {
+		out[i].def = t
+		if yesterday < 0 || yesterday > math.MaxUint32 {
+			continue
+		}
+		last := types.LastDayThrough(t, uint32(yesterday))
+		if last < t.FirstDay {
+			continue
+		}
+		out[i].due, out[i].last = true, last
+		has, err := k.Distributions.Has(ctx, collections.Join(t.Id, last))
+		if err != nil {
+			return nil, err
+		}
+		out[i].hasLast = has
+		if has {
+			continue
+		}
+		if out[i].newest, out[i].hasNewest, err = k.edgeDistributionDay(ctx, t.Id, true); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// addTypeRecords is the types' records of step 1 (Technical reference
+// 8.2). It creates the record of every type in code that has none, with
+// last_finalized_day the day before its first date (D-125), and emits
+// EventDistributionTypeAdded for each. A type that has one has its
+// last_finalized_day compared with the day before its first date in code:
+//
+//   - the same: nothing has been finalized and the first date has not moved;
+//   - earlier: the first date moved later;
+//   - later, and the type has distributions: dates have been finalized, and
+//     the first date cannot have moved (CheckTypesAgainstState);
+//   - later, and the type has no distributions: the first date moved earlier.
+//
+// A moved record gets last_finalized_day, and votes_pruned_day, the day
+// before the new first date, with EventDistributionTypeStartMoved naming
+// the previous first date, the day after the old last_finalized_day. Until a
+// type has a date a software upgrade may move its first date, and the record
+// follows it. Whether a type has distributions comes from reads, the reads
+// creating distributions makes (typeReads), so it never takes a read of its
+// own: an ordinary block reads each type's record and its distribution for
+// yesterday once, and nothing more for these steps.
 //
 // A type new in code, or moved, whose first date has ended needs a snapshot
 // for every date from it to yesterday (types.CheckStartDaysCovered), judged
-// against the start days the stored records held before this block; or the
-// node stops here and nothing is written. Its backlog is then created and
-// opened in this block. InitGenesis runs it after the start-up checks, and
-// BeginBlock in every block, not only the first after a start: an execution
-// of a block can be discarded, and the record must be written by the one
-// that is kept.
-//
-// It compares the record's start_day, not its last_finalized_day, with the
-// code: the record repeats the start day it was written for, so a type
-// whose dates have been finalized is told from a moved one without reading
-// its distributions. It reads every stored record once, in one walk of the
-// records, however many dates are finalized, and with every type recorded
-// at its coded start day writes nothing. A record whose start_day differs
-// costs one more seek, for the type's first distribution: only a moved
-// type, in the block that rewrites it.
+// against the first dates the stored records gave before this block, each
+// the day after its last_finalized_day; or the node stops here and nothing is
+// written. Its backlog is then created and opened in this block. InitGenesis
+// runs it after the start-up checks, and BeginBlock in every block, not only
+// the first after a start: an execution of a block can be discarded, and the
+// record must be written by the one that is kept.
 //
 // It returns every stored record, in key order, as it leaves them: what a
 // walk of the records after it would read, since nothing else in the block
 // step writes them before the date walk (walkTypes), which takes them from
-// here. A record of a type not in code is returned too, and the walk
-// refuses it.
-func (k Keeper) addTypeStates(ctx context.Context) ([]types.DistributionTypeState, error) {
+// here. A record of a type not in code is returned too, and the walk refuses
+// it. It also returns the reads, for createDueDistributions.
+func (k Keeper) addTypeRecords(ctx context.Context) ([]types.DistributionType, []typeReads, error) {
 	type record struct {
 		key   string
-		state types.DistributionTypeState
+		state types.DistributionType
 	}
 	var records []record
-	if err := k.DistributionTypeStates.Walk(ctx, nil, func(key string, s types.DistributionTypeState) (bool, error) {
+	if err := k.DistributionTypes.Walk(ctx, nil, func(key string, s types.DistributionType) (bool, error) {
 		records = append(records, record{key: key, state: s})
 		return false, nil
 	}); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	reads, err := k.readTypes(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
 	byKey := make(map[string]int, len(records))
 	for i, r := range records {
 		byKey[r.key] = i
 	}
-	result := func() []types.DistributionTypeState {
+	result := func() []types.DistributionType {
 		sort.Slice(records, func(i, j int) bool { return records[i].key < records[j].key })
-		out := make([]types.DistributionTypeState, len(records))
+		out := make([]types.DistributionType, len(records))
 		for i, r := range records {
 			out[i] = r.state
 		}
 		return out
 	}
 	type change struct {
-		def   types.DistributionType
-		state *types.DistributionTypeState // nil for a type new in code
+		def   types.TypeDates
+		state *types.DistributionType // nil for a type new in code
 	}
 	var changes []change
-	// seen holds the start day each stored record gives, as the previous
-	// block ran with it.
-	seen := make([]uint32, 0, k.defs.Len())
-	for _, t := range k.defs.List() {
+	// seen holds the first date each stored record gives, as the previous
+	// block ran with it: the day after its last_finalized_day.
+	seen := make([]uint32, 0, len(records))
+	for _, r := range records {
+		seen = append(seen, r.state.LastFinalizedDay+1)
+	}
+	for _, rd := range reads {
+		t := rd.def
 		i, ok := byKey[t.Id]
 		if !ok {
 			changes = append(changes, change{def: t})
 			continue
 		}
 		s := records[i].state
-		if s.StartDay == t.StartDay {
-			seen = append(seen, t.StartDay)
+		if s.LastFinalizedDay == t.FirstDay-1 {
 			continue
 		}
-		_, hasDistributions, err := k.edgeDistributionDay(ctx, t.Id, false)
+		has, err := rd.hasDistributions(ctx, k)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if hasDistributions {
-			// Its start day is pinned to its first distribution.
-			seen = append(seen, t.StartDay)
+		if has {
+			// Dates have been finalized, or, if last_finalized_day is
+			// earlier, the start-up checks have refused the code: a type
+			// with distributions keeps its first date.
 			continue
 		}
-		seen = append(seen, s.StartDay)
 		changes = append(changes, change{def: t, state: &s})
 	}
 	if len(changes) == 0 {
-		return result(), nil
+		return result(), reads, nil
 	}
-	check := make([]types.DistributionType, len(changes))
+	check := make([]types.TypeDates, len(changes))
 	for i, c := range changes {
 		check[i] = c.def
 	}
 	snaps, err := k.snapshotRun(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := types.CheckStartDaysCovered(check, seen, snaps, lastEndedDay(ctx)); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	for _, c := range changes {
@@ -432,33 +514,30 @@ func (k Keeper) addTypeStates(ctx context.Context) ([]types.DistributionTypeStat
 			end = types.DateFromDay(t.EndDay)
 		}
 		if c.state != nil {
-			previous := c.state.StartDay
+			previous := c.state.LastFinalizedDay + 1
 			s := *c.state
-			s.StartDay = t.StartDay
-			s.LastFinalizedDay = t.StartDay - 1
-			s.VotesPrunedDay = t.StartDay - 1
-			if err := k.DistributionTypeStates.Set(ctx, t.Id, s); err != nil {
-				return nil, err
+			s.LastFinalizedDay = t.FirstDay - 1
+			s.VotesPrunedDay = t.FirstDay - 1
+			if err := k.DistributionTypes.Set(ctx, t.Id, s); err != nil {
+				return nil, nil, err
 			}
 			records[byKey[t.Id]].state = s
 			sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTypeStartMoved,
 				sdk.NewAttribute(types.AttributeKeyID, t.Id),
 				sdk.NewAttribute(types.AttributeKeyPreviousStartDay, types.DateFromDay(previous)),
-				sdk.NewAttribute(types.AttributeKeyStartDay, types.DateFromDay(t.StartDay)),
+				sdk.NewAttribute(types.AttributeKeyStartDay, types.DateFromDay(t.FirstDay)),
 				sdk.NewAttribute(types.AttributeKeyEndDay, end)))
 			continue
 		}
-		s := types.DistributionTypeState{
-			DistributionType: t.Id, StartDay: t.StartDay, LastFinalizedDay: t.StartDay - 1, VotesPrunedDay: t.StartDay - 1,
-		}
-		if err := k.DistributionTypeStates.Set(ctx, t.Id, s); err != nil {
-			return nil, err
+		s := types.DistributionType{Id: t.Id, LastFinalizedDay: t.FirstDay - 1, VotesPrunedDay: t.FirstDay - 1}
+		if err := k.DistributionTypes.Set(ctx, t.Id, s); err != nil {
+			return nil, nil, err
 		}
 		records = append(records, record{key: t.Id, state: s})
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTypeAdded,
 			sdk.NewAttribute(types.AttributeKeyID, t.Id),
-			sdk.NewAttribute(types.AttributeKeyStartDay, types.DateFromDay(t.StartDay)),
+			sdk.NewAttribute(types.AttributeKeyStartDay, types.DateFromDay(t.FirstDay)),
 			sdk.NewAttribute(types.AttributeKeyEndDay, end)))
 	}
-	return result(), nil
+	return result(), reads, nil
 }

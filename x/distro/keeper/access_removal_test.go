@@ -15,7 +15,7 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// The network's own actions used in these tests: one unscoped, one scoped.
+// The network's own actions used in these tests.
 const (
 	netRelease = "example.rewards.release"
 	netFlag    = "example.node_2.flag-1"
@@ -33,17 +33,17 @@ type removalFixture struct {
 func newRemovalFixture(t *testing.T) *removalFixture {
 	t.Helper()
 	f, _, owner := setup(t)
-	f.SetNetworkActions(types.NetworkAction{Name: netRelease}, types.NetworkAction{Name: netFlag, Scoped: true})
+	f.SetNetworkActions(types.NetworkAction{Name: netRelease}, types.NetworkAction{Name: netFlag})
 	r := &removalFixture{f: f, ms: newMsgServer(f), owner: owner, holder: sample.AccAddress(), bystander: sample.AccAddress()}
 	r.grant(t, r.holder, []accesstypes.ActionScopes{
-		{Action: types.ActionDistributionPause, Scopes: []string{"network", "staking"}},
-		{Action: types.ActionChallengeReview, Scopes: []string{"network"}},
+		{Action: types.ActionDistributionPause},
+		{Action: types.ActionChallengeReview},
 		{Action: types.ActionTrustedAdd},
 		{Action: netRelease},
-		{Action: netFlag, Scopes: []string{"staking"}},
+		{Action: netFlag},
 	})
 	r.grant(t, r.bystander, []accesstypes.ActionScopes{
-		{Action: types.ActionDistributionPause, Scopes: []string{"network"}},
+		{Action: types.ActionDistributionPause},
 		{Action: types.ActionTrustedAdd},
 		{Action: netRelease},
 	})
@@ -101,18 +101,20 @@ func (r *removalFixture) revokes() []string {
 	return out
 }
 
-// addTrusted sends the protected AddTrustedMembers from signer.
+// addTrusted sends the protected AddTrustedOperators from signer.
 func (r *removalFixture) addTrusted(signer string) error {
-	_, err := r.ms.AddTrustedMembers(r.f.Ctx, &types.MsgAddTrustedMembers{Signer: signer, Members: []string{sample.AccAddress()}})
+	_, err := r.ms.AddTrustedOperators(r.f.Ctx, &types.MsgAddTrustedOperators{Signer: signer, Operators: []string{sample.AccAddress()}})
 	return err
 }
 
-// MsgRevokeAccess with all removes every grant the grantee holds: every
-// scope, the module-wide actions, the network's own actions and one the
-// vocabulary no longer has. Nothing of anyone else's changes (D-205).
+// MsgRevokeAccess with all removes every grant the grantee holds: the
+// module's actions, the network's own, one the vocabulary no longer has and
+// a grant an earlier build stored with a scope. Nothing of anyone else's
+// changes (D-205).
 func TestRevokeAccessAll(t *testing.T) {
 	r := newRemovalFixture(t)
 	require.NoError(t, r.f.Keeper.Grants.Set(r.f.Ctx, r.holder, "retired.action", "network"))
+	require.NoError(t, r.f.Keeper.Grants.Set(r.f.Ctx, r.holder, types.ActionDistributionPause, "network"))
 	bystander := r.held(t, r.bystander)
 
 	r.freshEvents()
@@ -123,7 +125,7 @@ func TestRevokeAccessAll(t *testing.T) {
 	require.Equal(t, bystander, r.held(t, r.bystander))
 	require.Equal(t, []string{r.holder + " " +
 		"challenge.review,distribution.pause,distribution.pause,example.node_2.flag-1,example.rewards.release,retired.action,trusted.operators.add " +
-		"network,network,staking,staking,,network,"}, r.revokes())
+		",,network,,,network,"}, r.revokes())
 	require.ErrorIs(t, r.addTrusted(r.holder), types.ErrUnauthorized)
 
 	// Sent again, it succeeds and emits nothing.
@@ -152,6 +154,12 @@ func TestRevokeAccessAllRefused(t *testing.T) {
 		_, err := r.ms.RevokeAccess(r.f.Ctx, msg)
 		requireRegistered(t, err, sdkerrors.ErrInvalidRequest)
 	}
+	// A pair that gives a scope is refused, the others in it too.
+	scoped := &types.MsgRevokeAccess{Owner: r.owner, Grantee: r.holder, Actions: []accesstypes.ActionScope{
+		{Action: types.ActionTrustedAdd}, {Action: types.ActionDistributionPause, Scope: "network"}}}
+	require.NoError(t, scoped.ValidateBasic())
+	_, err := r.ms.RevokeAccess(r.f.Ctx, scoped)
+	requireRegistered(t, err, accesstypes.ErrInvalidScope)
 	require.Equal(t, before, r.export(t))
 }
 
@@ -204,11 +212,7 @@ func TestClearAccessRefused(t *testing.T) {
 	r := newRemovalFixture(t)
 	var every []accesstypes.ActionScopes
 	for _, a := range r.f.Keeper.Grants.Spec().SortedActions() {
-		e := accesstypes.ActionScopes{Action: a}
-		if !r.f.Keeper.Grants.Spec().IsUnscoped(a) {
-			e.Scopes = []string{"network", "staking"}
-		}
-		every = append(every, e)
+		every = append(every, accesstypes.ActionScopes{Action: a})
 	}
 	r.grant(t, r.holder, every)
 	before := r.export(t)
@@ -240,14 +244,14 @@ func TestRenounceAccess(t *testing.T) {
 	r.freshEvents()
 	_, err := r.ms.RenounceAccess(r.f.Ctx, &types.MsgRenounceAccess{Grantee: r.holder, Actions: []accesstypes.ActionScope{
 		{Action: types.ActionTrustedAdd},
-		{Action: types.ActionDistributionPause, Scope: "network"},
-		{Action: types.ActionDistributionResume, Scope: "network"},
+		{Action: types.ActionDistributionPause},
+		{Action: types.ActionDistributionResume},
 	}})
 	require.NoError(t, err)
 	require.Equal(t, []string{
-		types.ActionChallengeReview + "/network", types.ActionDistributionPause + "/staking", netFlag + "/staking", netRelease + "/",
+		types.ActionChallengeReview + "/", netFlag + "/", netRelease + "/",
 	}, r.held(t, r.holder))
-	require.Equal(t, []string{r.holder + " trusted.operators.add,distribution.pause ,network"}, r.revokes())
+	require.Equal(t, []string{r.holder + " trusted.operators.add,distribution.pause ,"}, r.revokes())
 	require.Equal(t, bystander, r.held(t, r.bystander))
 	require.ErrorIs(t, r.addTrusted(r.holder), types.ErrUnauthorized)
 	require.NoError(t, r.addTrusted(r.bystander))
@@ -289,9 +293,15 @@ func TestRenounceAccessRefused(t *testing.T) {
 		_, err := r.ms.RenounceAccess(r.f.Ctx, msg)
 		requireRegistered(t, err, sdkerrors.ErrInvalidRequest)
 	}
+	// A pair that gives a scope is refused, the others in it too.
+	scoped := &types.MsgRenounceAccess{Grantee: r.holder, Actions: []accesstypes.ActionScope{
+		{Action: types.ActionTrustedAdd}, {Action: types.ActionChallengeReview, Scope: "network"}}}
+	require.NoError(t, scoped.ValidateBasic())
+	_, err := r.ms.RenounceAccess(r.f.Ctx, scoped)
+	requireRegistered(t, err, accesstypes.ErrInvalidScope)
 	alias := &types.MsgRenounceAccess{Grantee: strings.ToUpper(r.holder), All: true}
 	requireRegistered(t, alias.ValidateBasic(), types.ErrInvalidAddress)
-	_, err := r.ms.RenounceAccess(r.f.Ctx, alias)
+	_, err = r.ms.RenounceAccess(r.f.Ctx, alias)
 	requireRegistered(t, err, types.ErrInvalidAddress)
 	require.Equal(t, before, r.export(t))
 }

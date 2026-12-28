@@ -3933,7 +3933,7 @@ func (SlashDestination) EnumDescriptor() ([]byte, []int) {
 // Params are the distro module's parameters, changed by governance through
 // MsgUpdateParams, grouped by area and referred to by their full path, for
 // example approval.voting_period. Every length of time is a duration in
-// whole minutes. The trusted members are not a parameter (they have their
+// whole minutes. The trusted operators are not a parameter (they have their
 // own store and messages), and values that change only in a software upgrade
 // are the coded configuration (Config), not parameters.
 type Params struct {

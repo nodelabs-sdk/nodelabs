@@ -44,26 +44,27 @@ func (q Querier) Config(_ context.Context, req *types.QueryConfigRequest) (*type
 	return &types.QueryConfigResponse{Config: q.config}, nil
 }
 
-// TrustedMembers returns the trusted voter group's members, in address
+// TrustedOperators returns the trusted voter group's members, in address
 // order. Their count is the page response's total, counted in the same walk
 // as the page: by default, or on request (count_total) for a first page with
 // a limit.
-func (q Querier) TrustedMembers(ctx context.Context, req *types.QueryTrustedMembersRequest) (*types.QueryTrustedMembersResponse, error) {
+func (q Querier) TrustedOperators(ctx context.Context, req *types.QueryTrustedOperatorsRequest) (*types.QueryTrustedOperatorsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	members, page, err := query.CollectionPaginate(ctx, q.Keeper.TrustedMembers, req.Pagination,
+	members, page, err := query.CollectionPaginate(ctx, q.Keeper.TrustedOperators, req.Pagination,
 		func(m string, _ collections.NoValue) (string, error) { return m, nil })
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryTrustedMembersResponse{Members: members, Pagination: page}, nil
+	return &types.QueryTrustedOperatorsResponse{Operators: members, Pagination: page}, nil
 }
 
-// Actions returns the compiled-in vocabulary.
+// Actions returns the compiled-in vocabulary. Every action is module-wide,
+// so each is in unscoped too.
 func (q Querier) Actions(_ context.Context, _ *types.QueryActionsRequest) (*types.QueryActionsResponse, error) {
-	spec := q.Keeper.Grants.Spec()
-	return &types.QueryActionsResponse{Actions: spec.SortedActions(), Unscoped: spec.SortedUnscoped()}, nil
+	actions := q.Keeper.Grants.Spec().SortedActions()
+	return &types.QueryActionsResponse{Actions: actions, Unscoped: append([]string(nil), actions...)}, nil
 }
 
 // Grants returns every grant.
@@ -107,7 +108,7 @@ func (q Querier) Can(ctx context.Context, req *types.QueryCanRequest) (*types.Qu
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	ok, err := q.HasAction(ctx, req.Grantee, req.Action, req.Scope)
+	ok, err := q.Keeper.Grants.HasGrant(ctx, req.Grantee, req.Action, req.Scope)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +149,7 @@ func (q Querier) Totals(ctx context.Context, _ *types.QueryTotalsRequest) (*type
 	if y >= 0 {
 		resp.ThroughDay = types.DateFromDay(uint32(y))
 	}
-	if start, ok := q.defs.EarliestStartDay(); ok {
+	if start, ok := q.defs.EarliestFirstDay(); ok {
 		resp.StartDay = types.DateFromDay(start)
 	}
 	if throughY != nil {

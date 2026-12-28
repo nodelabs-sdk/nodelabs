@@ -60,9 +60,9 @@ func TestTextRule(t *testing.T) {
 }
 
 // Every challenge message applies the text rule to its summary or reason
-// in ValidateBasic: a reason of one zero-width space is refused where a
-// reason is required, a summary with a line feed is accepted, and one with
-// a carriage return, NUL, ESC or U+202E is refused.
+// in ValidateBasic: a text of one zero-width space is refused, a summary
+// with a line feed is accepted, and one with a carriage return, NUL, ESC or
+// U+202E is refused.
 func TestChallengeMessagesTextRule(t *testing.T) {
 	addr := sample.AccAddress()
 	file := func(s string) error {
@@ -73,13 +73,13 @@ func TestChallengeMessagesTextRule(t *testing.T) {
 	}
 	rulings := map[string]func(string) error{
 		"uphold": func(r string) error {
-			return (&types.MsgUpholdChallenge{Signer: addr, ChallengeId: 1, Reason: r}).ValidateBasic()
+			return (&types.MsgUpholdChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: r}).ValidateBasic()
 		},
 		"reject": func(r string) error {
-			return (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, Reason: r, SlashFraction: math.LegacyZeroDec()}).ValidateBasic()
+			return (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: r, SlashFraction: math.LegacyZeroDec()}).ValidateBasic()
 		},
 		"close": func(r string) error {
-			return (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, Reason: r, SlashFraction: math.LegacyZeroDec()}).ValidateBasic()
+			return (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: r, SlashFraction: math.LegacyZeroDec()}).ValidateBasic()
 		},
 	}
 	optional := map[string]func(string) error{
@@ -107,7 +107,8 @@ func TestChallengeMessagesTextRule(t *testing.T) {
 		}
 	}
 	for name, rule := range rulings {
-		require.ErrorIs(t, rule("\u200b"), types.ErrInvalidReason, name)
+		require.NoError(t, rule(""), name+": a resolution summary is optional")
+		require.ErrorIs(t, rule("\u200b"), types.ErrInvalidResolution, name)
 		require.NoError(t, rule("checked\nfine"), name)
 	}
 	for name, m := range optional {
@@ -123,13 +124,13 @@ func TestChallengeMessagesTextRule(t *testing.T) {
 func TestNegativeMinRemainingRefused(t *testing.T) {
 	addr := sample.AccAddress()
 	neg, zero := -time.Second, time.Duration(0)
-	require.ErrorIs(t, (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, Reason: "r", SlashFraction: math.LegacyZeroDec(),
+	require.ErrorIs(t, (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec(),
 		MinRemaining: &neg}).ValidateBasic(), types.ErrInvalidDuration)
-	require.ErrorIs(t, (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, Reason: "r", SlashFraction: math.LegacyZeroDec(),
+	require.ErrorIs(t, (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec(),
 		MinRemaining: &neg}).ValidateBasic(), types.ErrInvalidDuration)
-	require.NoError(t, (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, Reason: "r", SlashFraction: math.LegacyZeroDec(),
+	require.NoError(t, (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec(),
 		MinRemaining: &zero}).ValidateBasic())
-	require.NoError(t, (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, Reason: "r", SlashFraction: math.LegacyZeroDec()}).ValidateBasic())
+	require.NoError(t, (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec()}).ValidateBasic())
 	require.ErrorIs(t, (&types.MsgExtendChallengePeriod{Signer: addr, DistributionType: "network", Day: "2026-11-02",
 		MinRemaining: neg}).ValidateBasic(), types.ErrInvalidDuration)
 }

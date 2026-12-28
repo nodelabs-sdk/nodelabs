@@ -131,7 +131,7 @@ func TestLimitLoweredAfterVote(t *testing.T) {
 	require.Empty(t, eventsOf(ctx, types.EventTypeLimitUnavailable))
 	d := lc.dist(t, "2026-11-14")
 	require.Equal(t, types.StatusVoting, d.Status)
-	require.Equal(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime, "tallied again after the interval")
+	requireTime(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime, "tallied again after the interval")
 
 	// The over-limit root cannot be voted again; one within the new limit can.
 	_, err := lc.voteFor(t, ctx, lc.voters[0], "2026-11-14", "again", totalsOf(7, 3)...)
@@ -178,7 +178,7 @@ func approvedLimitChain(t *testing.T) *liveChain {
 	lc.run(t, at(t, "2026-11-15T01:00:02Z"), at(t, "2026-11-18T00:00:03Z"), time.Hour, nil)
 	d := lc.dist(t, "2026-11-14")
 	require.Equal(t, types.StatusApproved, d.Status)
-	require.Equal(t, at(t, "2026-11-21T00:00:02Z"), d.ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-21T00:00:02Z"), d.ChallengePeriodEndTime)
 	return lc
 }
 
@@ -202,7 +202,7 @@ func TestLimitLoweredAfterApproval(t *testing.T) {
 
 	ctx := lc.tx(t, "2026-11-21T06:30:00Z")
 	lc.uphold(t, ctx, lc.file(t, ctx, "2026-11-14"))
-	require.NoError(t, lc.reset(ctx, "2026-11-14", "the limit was lowered"))
+	require.NoError(t, lc.reset(ctx, "2026-11-14"))
 	lc.blockAtString(t, "2026-11-21T07:00:02Z")
 	d = lc.dist(t, "2026-11-14")
 	require.Equal(t, types.StatusVoting, d.Status)
@@ -393,7 +393,7 @@ func TestLimitRulesFailing(t *testing.T) {
 			require.Equal(t, c.detail, attr(t, unavailable[0], types.AttributeKeyDetail))
 			d := lc.dist(t, "2026-11-14")
 			require.Equal(t, types.StatusVoting, d.Status)
-			require.Equal(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime, "tallied again after the interval")
+			requireTime(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime, "tallied again after the interval")
 
 			// The rules work again: approved at the next tally.
 			lc.Rules.Before, lc.Rules.Override = nil, nil
@@ -476,7 +476,7 @@ func TestUnsupportedFormatVersion(t *testing.T) {
 		v := lc.voters[0]
 		m := votetest.New(v.agent, "network", "2026-11-16", 1, algorithm, snapshotOf(t, lc.Fixture, "2026-11-16").Height, "f",
 			totalsOf(7, 3)...)
-		m.Summary.TreeFormatVersion = format
+		m.Summary.TreeFormat = format
 		_, err := lc.ms.Vote(lc.Ctx, votetest.Seal(m, voteChain, 3))
 		return err
 	}
@@ -675,7 +675,7 @@ func TestStartupLimitCoverageReadsFirstUnfinalizedDate(t *testing.T) {
 		lc := approvedLimitChain(t)
 		lc.run(t, at(t, "2026-11-18T01:00:02Z"), at(t, "2026-11-22T00:00:02Z"), time.Hour, nil)
 		require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
-		s, err := lc.Keeper.DistributionTypeStates.Get(lc.Ctx, "network")
+		s, err := lc.Keeper.DistributionTypes.Get(lc.Ctx, "network")
 		require.NoError(t, err)
 		require.Equal(t, day(t, "2026-11-14"), s.LastFinalizedDay)
 		return lc

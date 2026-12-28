@@ -63,11 +63,11 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 	cases := []invariantCase{
 		{name: "1 last_finalized_day run", genesis: true, want: "last_finalized_day",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
-				s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
+				s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 				require.NoError(t, err)
 				s.LastFinalizedDay = day(t, "2026-11-14")
 				s.VotesPrunedDay = s.LastFinalizedDay
-				require.NoError(t, f.Keeper.DistributionTypeStates.Set(f.Ctx, "network", s))
+				require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, "network", s))
 			}},
 		{name: "3 voting after stale", genesis: true, want: "after a STALE",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
@@ -113,10 +113,8 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 				require.NoError(t, err)
 				rec, err := f.Keeper.TallyRecords.Get(f.Ctx, key)
 				require.NoError(t, err)
-				for _, x := range []*types.TallyRecord{&rec, &r.ApprovedTally.Tally} {
-					x.EligibleLicenseWeight = x.EligibleLicenseWeight.MulInt64(100)
-					x.EligibleValidatorPower = x.EligibleValidatorPower.MulRaw(100)
-				}
+				rec.EligibleLicenseWeight = rec.EligibleLicenseWeight.MulInt64(100)
+				rec.EligibleValidatorPower = rec.EligibleValidatorPower.MulRaw(100)
 				require.NoError(t, f.Keeper.TallyRecords.Set(f.Ctx, key, rec))
 				require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, key, r))
 			}},
@@ -189,7 +187,7 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 		require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-15").Status)
 		ctx := lc.tx(t, "2026-11-19T01:00:00Z")
 		lc.uphold(t, ctx, lc.file(t, ctx, "2026-11-14"))
-		require.NoError(t, lc.reset(ctx, "2026-11-14", "fixed"))
+		require.NoError(t, lc.reset(ctx, "2026-11-14"))
 		require.Equal(t, types.StatusWaiting, lc.dist(t, "2026-11-14").Status)
 		require.Equal(t, types.StatusStale, lc.dist(t, "2026-11-15").Status)
 		require.NoError(t, lc.Keeper.CheckInvariants(lc.Ctx))

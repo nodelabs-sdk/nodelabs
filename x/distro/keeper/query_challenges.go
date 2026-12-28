@@ -55,7 +55,7 @@ func (q Querier) Challenges(ctx context.Context, req *types.QueryChallengesReque
 	}
 	out, page, err := query.CollectionFilteredPaginate(ctx, q.Keeper.ChallengesByDistribution, req.Pagination, filter,
 		func(key collections.Triple[string, uint32, uint64], _ collections.NoValue) (types.ChallengeWithSupport, error) {
-			if kept != nil && kept.ChallengeId == key.K3() {
+			if kept != nil && kept.Id == key.K3() {
 				return q.withSupport(ctx, *kept)
 			}
 			c, err := q.Keeper.Challenges.Get(ctx, key.K3())
@@ -71,41 +71,47 @@ func (q Querier) Challenges(ctx context.Context, req *types.QueryChallengesReque
 	return &types.QueryChallengesResponse{Challenges: out, Pagination: page}, nil
 }
 
-// ChallengeSupports returns a challenge's support records in supporter
-// order.
-func (q Querier) ChallengeSupports(ctx context.Context, req *types.QueryChallengeSupportsRequest) (*types.QueryChallengeSupportsResponse, error) {
+// ChallengeSupporters returns a challenge's supporters in address order,
+// with no weights (D-223).
+func (q Querier) ChallengeSupporters(ctx context.Context, req *types.QueryChallengeSupportersRequest) (*types.QueryChallengeSupportersResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
 	if _, err := q.getChallenge(ctx, req.ChallengeId); err != nil {
 		return nil, err
 	}
-	supports, page, err := query.CollectionPaginate(ctx, q.Keeper.ChallengeSupports, req.Pagination,
-		func(_ collections.Pair[uint64, string], s types.ChallengeSupport) (types.ChallengeSupport, error) {
+	supporters, page, err := query.CollectionPaginate(ctx, q.Keeper.ChallengeSupporters, req.Pagination,
+		func(_ collections.Pair[uint64, string], s types.ChallengeSupporter) (types.ChallengeSupporter, error) {
 			return s, nil
 		},
 		query.WithCollectionPaginationPairPrefix[uint64, string](req.ChallengeId))
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryChallengeSupportsResponse{Supports: supports, Pagination: page}, nil
+	return &types.QueryChallengeSupportersResponse{Supporters: supporters, Pagination: page}, nil
 }
 
-// withSupport sums a challenge's support records.
+// withSupport sums the weights each of a challenge's supporters has now in
+// each enabled voter group (supporterWeights; D-223). Nothing is stored, so
+// the totals follow the supporters' weights: a supporter whose stake or
+// licenses moved to another account counts what it has now.
 func (k Keeper) withSupport(ctx context.Context, c types.Challenge) (types.ChallengeWithSupport, error) {
 	t := types.ChallengeSupportTotals{
 		LicenseWeight: sdkmath.LegacyZeroDec(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
 	}
-	err := k.ChallengeSupports.Walk(ctx, collections.NewPrefixedPairRange[uint64, string](c.ChallengeId),
-		func(_ collections.Pair[uint64, string], s types.ChallengeSupport) (bool, error) {
-			t.Supporters++
-			if !s.LicenseWeight.IsNil() {
-				t.LicenseWeight = t.LicenseWeight.Add(s.LicenseWeight)
+	b := k.newSupportWeights()
+	err := k.ChallengeSupporters.Walk(ctx, collections.NewPrefixedPairRange[uint64, string](c.Id),
+		func(_ collections.Pair[uint64, string], s types.ChallengeSupporter) (bool, error) {
+			w, err := k.supporterWeights(ctx, b, s.Address)
+			if err != nil {
+				return true, err
 			}
-			t.ValidatorPower = t.ValidatorPower.Add(sdkmath.NewInt(s.ValidatorPower))
-			t.Stake = t.Stake.Add(s.Stake)
-			if s.Trusted {
-				t.Trusted++
+			t.Supporters++
+			t.LicenseWeight = t.LicenseWeight.Add(w.license)
+			t.ValidatorPower = t.ValidatorPower.Add(sdkmath.NewInt(w.power))
+			t.Stake = t.Stake.Add(w.stake)
+			if w.trusted {
+				t.TrustedOperatorWeight++
 			}
 			return false, nil
 		})

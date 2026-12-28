@@ -43,7 +43,7 @@ func TestScenarioClaimsAndResetSameBlock(t *testing.T) {
 	lc.trees["2026-11-14"], lc.trees["2026-11-15"] = tr14, tr15
 	lc.run(t, at(t, "2026-11-15T00:00:02Z"), at(t, "2026-11-20T10:00:00Z"), time.Hour, nil)
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
-	require.Equal(t, at(t, "2026-11-21T00:00:02Z"), lc.dist(t, "2026-11-14").ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-21T00:00:02Z"), lc.dist(t, "2026-11-14").ChallengePeriodEndTime)
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-15").Status)
 	ctx := lc.tx(t, "2026-11-20T10:00:00Z")
 	lc.uphold(t, ctx, lc.file(t, ctx, "2026-11-15"))
@@ -63,8 +63,8 @@ func TestScenarioClaimsAndResetSameBlock(t *testing.T) {
 	_, err = lc.ms.Claim(ctx, tr14.claim(alice, 0))
 	require.NoError(t, err, "1: Alice's Nov 14 claim")
 	require.Equal(t, tr14.specs[0].amount, balance(lc.Fixture, alice))
-	require.ErrorIs(t, lc.reset(ctx, "2026-11-14", "typo"), types.ErrDistributionFinalized, "2: Nov 14 is not stale")
-	require.NoError(t, lc.reset(ctx, "2026-11-15", "fixed"), "3: Nov 15 back to waiting")
+	require.ErrorIs(t, lc.reset(ctx, "2026-11-14"), types.ErrDistributionFinalized, "2: Nov 14 is not stale")
+	require.NoError(t, lc.reset(ctx, "2026-11-15"), "3: Nov 15 back to waiting")
 	require.Equal(t, types.StatusWaiting, lc.dist(t, "2026-11-15").Status)
 	_, err = lc.ms.Claim(ctx, tr15.claim(bob, 0))
 	require.ErrorIs(t, err, types.ErrDistributionNotFinalized, "4: Bob's Nov 15 claim")
@@ -83,12 +83,12 @@ func TestResetRefusesDateWithClaimChunk(t *testing.T) {
 	bits[0] = 1
 	require.NoError(t, lc.Keeper.ClaimChunks.Set(lc.Ctx, key, types.ClaimChunk{DistributionType: "network", Day: day(t, "2026-12-03"), Chunk: 7, Bits: bits}))
 	ctx := lc.tx(t, "2026-12-08T11:00:00Z")
-	err := lc.reset(ctx, "2026-12-03", "fixed")
+	err := lc.reset(ctx, "2026-12-03")
 	require.ErrorIs(t, err, types.ErrClaimsPaid)
 	require.ErrorContains(t, err, "has a claim chunk")
 	require.NoError(t, lc.Keeper.ClaimChunks.Remove(lc.Ctx, key))
 	// Without it the next check, the open challenge, is reached.
-	require.ErrorIs(t, lc.reset(ctx, "2026-12-03", "fixed"), types.ErrChallengesOpen)
+	require.ErrorIs(t, lc.reset(ctx, "2026-12-03"), types.ErrChallengesOpen)
 	_ = second
 }
 
@@ -149,7 +149,7 @@ func TestScenarioPausedAfterFinalization(t *testing.T) {
 func grantPause(t *testing.T, lc *liveChain, signer string) {
 	t.Helper()
 	require.NoError(t, lc.Keeper.Grants.GrantTo(lc.Ctx, signer, []accesstypes.ActionScopes{
-		{Action: types.ActionDistributionPause, Scopes: []string{"network"}}}))
+		{Action: types.ActionDistributionPause}}))
 }
 
 // "A double claim fails": Network Nov 14 has R = 48,213 leaves; B's leaf

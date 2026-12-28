@@ -117,8 +117,10 @@ func (ms msgServer) TransferOwnership(ctx context.Context, msg *types.MsgTransfe
 	return &types.MsgTransferOwnershipResponse{}, nil
 }
 
-// GrantAccess merges (action, scope) pairs (D-39). Rejected while no owner
-// is set.
+// GrantAccess merges actions into the grantee's grants (D-39). Rejected
+// while no owner is set. Every entry must have no scopes: the module's
+// actions take none, and the access package would store a scope it was
+// given and never match it, so one fails with ErrInvalidScope.
 func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) (resp *types.MsgGrantAccessResponse, rerr error) {
 	defer trackMsg(ctx, "GrantAccess", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
@@ -130,15 +132,21 @@ func (ms msgServer) GrantAccess(ctx context.Context, msg *types.MsgGrantAccess) 
 	if err := accesstypes.ValidateGrantEntries(msg.Grants); err != nil {
 		return nil, sdkerrors.ErrInvalidRequest.Wrap(err.Error())
 	}
+	for i, e := range msg.Grants {
+		if len(e.Scopes) > 0 {
+			return nil, accesstypes.ErrInvalidScope.Wrapf("grant %d: action %q takes no scope, got %q", i, e.Action, e.Scopes)
+		}
+	}
 	if err := ms.k.Grants.GrantTo(ctx, msg.Grantee, msg.Grants); err != nil {
 		return nil, accessError(err)
 	}
 	return &types.MsgGrantAccessResponse{}, nil
 }
 
-// RevokeAccess removes pairs, ignoring pairs not held, or with all every
-// grant the grantee holds, in every scope, the network's own actions and
-// actions no longer in the vocabulary included (D-205).
+// RevokeAccess removes actions, ignoring actions not held, or with all every
+// grant the grantee holds, the network's own actions, actions no longer in
+// the vocabulary and any grant an earlier build stored with a scope
+// included (D-205). A pair that gives a scope fails with ErrInvalidScope.
 func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess) (resp *types.MsgRevokeAccessResponse, rerr error) {
 	defer trackMsg(ctx, "RevokeAccess", &resp, &rerr)()
 	if err := ms.k.requireOwner(ctx, msg.Owner); err != nil {
@@ -185,10 +193,17 @@ func (ms msgServer) RenounceAccess(ctx context.Context, msg *types.MsgRenounceAc
 }
 
 // removeGrants makes the selection check again, whatever ValidateBasic did,
-// and removes the pairs named, or with all every grant, from grantee.
+// refuses a pair that gives a scope (ErrInvalidScope: no grant has one, so
+// it could remove nothing and the signer would be told nothing), and removes
+// the pairs named, or with all every grant, from grantee.
 func (ms msgServer) removeGrants(ctx context.Context, grantee string, pairs []accesstypes.ActionScope, all bool) error {
 	if err := accesstypes.ValidateRevokeSelection(pairs, all); err != nil {
 		return sdkerrors.ErrInvalidRequest.Wrap(err.Error())
+	}
+	for i, p := range pairs {
+		if p.Scope != "" {
+			return accesstypes.ErrInvalidScope.Wrapf("action %d: %q takes no scope, got %q", i, p.Action, p.Scope)
+		}
 	}
 	var err error
 	if all {

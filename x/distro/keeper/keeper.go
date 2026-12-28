@@ -21,7 +21,7 @@ import (
 )
 
 // Keeper is the distro keeper. It holds the network's coded config and type
-// definitions, the params, access, trusted members, module totals, the type
+// definitions, the params, access, trusted operators, module totals, the type
 // states, snapshots and distributions, voting agents and votes, root
 // tallies, tally records and round records, challenges with their index and
 // supports, claim chunks and the prune queue, the rewards admitted zero-fee
@@ -36,16 +36,16 @@ type Keeper struct {
 	Params       collections.Item[types.Params]
 	ModuleTotals collections.Item[types.ModuleTotals]
 	Grants       accesskeeper.Grants
-	// TrustedMembers is the trusted voter group's members (D-154), with no
+	// TrustedOperators is the trusted operator voter group (D-154), with no
 	// upper limit.
-	TrustedMembers collections.KeySet[string]
+	TrustedOperators collections.KeySet[string]
 
 	ChallengeSeq collections.Sequence
 
-	// DistributionTypeStates holds each defined type's state record, created
+	// DistributionTypes holds each defined type's type record, created
 	// when the type is first seen: at genesis or at the first block after
 	// the start that added it to code.
-	DistributionTypeStates collections.Map[string, types.DistributionTypeState]
+	DistributionTypes collections.Map[string, types.DistributionType]
 
 	// Snapshots is keyed by day: each date's snapshot height, one unbroken
 	// run of dates from the earliest first date (D-135). Nothing else marks
@@ -91,10 +91,10 @@ type Keeper struct {
 	// Challenges is keyed by challenge id, from 1 (ChallengeSeq holds the
 	// last id given out). ChallengesByDistribution indexes (type, day, id)
 	// for every challenge, in every status: each write of a challenge keeps
-	// it. ChallengeSupports is keyed by (challenge id, supporter).
+	// it. ChallengeSupporters is keyed by (challenge id, address).
 	Challenges               collections.Map[uint64, types.Challenge]
 	ChallengesByDistribution collections.KeySet[collections.Triple[string, uint32, uint64]]
-	ChallengeSupports        collections.Map[collections.Pair[uint64, string], types.ChallengeSupport]
+	ChallengeSupporters      collections.Map[collections.Pair[uint64, string], types.ChallengeSupporter]
 
 	// ClaimChunks are the claim bits, 256 leaves a chunk (D-75), keyed
 	// (type, day, chunk). A chunk is written with the first claim of one of
@@ -106,7 +106,7 @@ type Keeper struct {
 	// that still has claim chunks. A claim that closes a date adds it,
 	// whether or not pruning is on; while performance.prune_claim_chunks is
 	// on, the block step removes it once the date's chunks are gone. Each
-	// type state's closed_days_to_prune counts its entries, so a type with
+	// type record's closed_days_to_prune counts its entries, so a type with
 	// none is never walked.
 	ClosedDaysToPrune collections.KeySet[collections.Pair[string, uint32]]
 	// freeClaimRewards is FreeClaimRewards (Technical reference 2.8,
@@ -220,8 +220,8 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 //     Reasons method lists is badly named, starts with the claim category or
 //     is listed twice (types.ValidateClaimReasons).
 //   - networkActions are its own actions (D-182), or none: they join the
-//     module's vocabulary, scoped to a distribution type or module-wide, and
-//     are granted, revoked, queried and checked like the module's own
+//     module's vocabulary, module-wide like the module's own, and are
+//     granted, revoked, queried and checked like the module's own
 //     (RequireAction, HasAction); NewKeeper panics with
 //     ErrInvalidTypeConfig, naming the action, on one that is badly named,
 //     repeats another action or starts with a category the module uses
@@ -317,18 +317,14 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 
 		Params:       collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
 		ModuleTotals: collections.NewItem(sb, types.ModuleTotalsPrefix, "module_totals", codec.CollValue[types.ModuleTotals](cdc)),
-		// Scoped actions, the module's and the network's, name a
-		// distribution type defined in code.
-		Grants: accesskeeper.NewGrants(sb, types.GrantsPrefix, "grants", types.ModuleName,
-			defs.SpecFor(func(_ context.Context, scope string) (bool, error) {
-				return defs.Has(scope), nil
-			})),
-		TrustedMembers: collections.NewKeySet(sb, types.TrustedMembersPrefix, "trusted_members", collections.StringKey),
+		// The actions, the module's and the network's, take no scope.
+		Grants:           accesskeeper.NewGrants(sb, types.GrantsPrefix, "grants", types.ModuleName, defs.SpecFor()),
+		TrustedOperators: collections.NewKeySet(sb, types.TrustedOperatorsPrefix, "trusted_operators", collections.StringKey),
 
 		ChallengeSeq: collections.NewSequence(sb, types.ChallengeSeqPrefix, "challenge_seq"),
 
-		DistributionTypeStates: collections.NewMap(sb, types.DistributionTypeStatesPrefix, "distribution_type_states", collections.StringKey,
-			codec.CollValue[types.DistributionTypeState](cdc)),
+		DistributionTypes: collections.NewMap(sb, types.DistributionTypesPrefix, "distribution_types", collections.StringKey,
+			codec.CollValue[types.DistributionType](cdc)),
 
 		Snapshots: collections.NewMap(sb, types.SnapshotsPrefix, "snapshots", collections.Uint32Key, codec.CollValue[types.Snapshot](cdc)),
 		Distributions: collections.NewMap(sb, types.DistributionsPrefix, "distributions",
@@ -356,8 +352,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 		Challenges: collections.NewMap(sb, types.ChallengesPrefix, "challenges", collections.Uint64Key, codec.CollValue[types.Challenge](cdc)),
 		ChallengesByDistribution: collections.NewKeySet(sb, types.ChallengesByDistributionPrefix, "challenges_by_distribution",
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint64Key)),
-		ChallengeSupports: collections.NewMap(sb, types.ChallengeSupportsPrefix, "challenge_supports",
-			collections.PairKeyCodec(collections.Uint64Key, collections.StringKey), codec.CollValue[types.ChallengeSupport](cdc)),
+		ChallengeSupporters: collections.NewMap(sb, types.ChallengeSupportersPrefix, "challenge_supporters",
+			collections.PairKeyCodec(collections.Uint64Key, collections.StringKey), codec.CollValue[types.ChallengeSupporter](cdc)),
 
 		ClaimChunks: collections.NewMap(sb, types.ClaimChunksPrefix, "claim_chunks",
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint64Key), codec.CollValue[types.ClaimChunk](cdc)),
@@ -430,22 +426,22 @@ func (k Keeper) GetModuleTotals(ctx context.Context) (types.ModuleTotals, error)
 	return t, err
 }
 
-// HasAction reports whether address holds action for scope: the distribution
-// type for a scoped action, empty for an unscoped one. No account, the owner
-// and governance included, holds an action by default (D-39).
-func (k Keeper) HasAction(ctx context.Context, address, action, scope string) (bool, error) {
-	return k.Grants.HasGrant(ctx, address, action, scope)
+// HasAction reports whether address holds action. An action covers every
+// distribution type: it is checked with the empty scope. No account, the
+// owner and governance included, holds an action by default (D-39).
+func (k Keeper) HasAction(ctx context.Context, address, action string) (bool, error) {
+	return k.Grants.HasGrant(ctx, address, action, "")
 }
 
 // RequireAction returns ErrUnauthorized unless address holds the action.
 // Every permissioned handler calls it.
-func (k Keeper) RequireAction(ctx context.Context, address, action, scope string) error {
-	ok, err := k.HasAction(ctx, address, action, scope)
+func (k Keeper) RequireAction(ctx context.Context, address, action string) error {
+	ok, err := k.HasAction(ctx, address, action)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		return types.ErrUnauthorized.Wrapf("%s does not hold %q for scope %q", address, action, scope)
+		return types.ErrUnauthorized.Wrapf("%s does not hold %q", address, action)
 	}
 	return nil
 }

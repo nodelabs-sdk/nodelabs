@@ -73,7 +73,7 @@ func (c heldCheck) CheckClaim(ctx context.Context, r distrotypes.ClaimReward) ([
 // releaseHeld is the test network's release handler: signer must hold
 // actionReleaseHeld in distro's access control.
 func releaseHeld(ctx context.Context, a *NodelabsApp, s store.KVStoreService, signer string, recipient sdk.AccAddress, date string) error {
-	if err := a.DistroKeeper.RequireAction(ctx, signer, actionReleaseHeld, ""); err != nil {
+	if err := a.DistroKeeper.RequireAction(ctx, signer, actionReleaseHeld); err != nil {
 		return err
 	}
 	return s.OpenKVStore(ctx).Set(releasedKey(recipient, date), []byte{1})

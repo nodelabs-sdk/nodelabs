@@ -48,7 +48,7 @@ func nanoV2() types.AlgorithmRewardType {
 // redefines network.node.nano (nanoV2) and keeps the other reward types as
 // they are.
 func twoAlgorithms(t testing.TB, ts []keepertest.Type, from string) (a1, a2 types.Algorithm) {
-	a1 = keepertest.Algorithm(1, ts[0].StartDay, ts...)
+	a1 = keepertest.Algorithm(1, ts[0].FirstDay, ts...)
 	a2 = keepertest.Algorithm(2, day(t, from), ts...)
 	var network []types.AlgorithmRewardType
 	for _, rt := range a2.DistributionTypes[0].RewardTypes {

@@ -234,16 +234,16 @@ func recordBeginBlock(ctx context.Context, start time.Time) {
 }
 
 // recordTypeGauges sets a type's gauges at the end of its walk, from what the
-// walk holds: the state record as it leaves it, and the type's first date
+// walk holds: the type record as it leaves it, and the type's first date
 // not finalized if the walk read it. It reads nothing.
-func (k Keeper) recordTypeGauges(ctx context.Context, s types.DistributionTypeState, dates *typeDates, finalized int) {
+func (k Keeper) recordTypeGauges(ctx context.Context, s types.DistributionType, dates *typeDates, finalized int) {
 	if !metricsOn(ctx) {
 		return
 	}
-	typ := typeLabel(s.DistributionType)
+	typ := typeLabel(s.Id)
 	gauge(MetricLastFinalizedDay, float32(s.LastFinalizedDay), typ)
 	behind := int64(0)
-	if t, ok := k.defs.Get(s.DistributionType); ok {
+	if t, ok := k.defs.Get(s.Id); ok {
 		if y := lastEndedDay(ctx); y >= 0 {
 			last := int64(y)
 			if y <= int64(^uint32(0)) {

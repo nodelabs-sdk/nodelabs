@@ -45,9 +45,9 @@ func TestMisbehavingLimitRules(t *testing.T) {
 		"nil allocation":      func() (math.Int, error) { return math.Int{}, nil },
 		"allocation error":    func() (math.Int, error) { return math.Int{}, errors.New("no figure") },
 	} {
-		network := keepertest.Type{DistributionType: types.DistributionType{Id: "network", StartDay: day(t, "2026-11-14")}, RewardTypes: []types.AlgorithmRewardType{
+		network := keepertest.Type{TypeDates: types.TypeDates{Id: "network", FirstDay: day(t, "2026-11-14")}, RewardTypes: []types.AlgorithmRewardType{
 			{Id: "network.a"}, {Id: "network.b"}}}
-		staking := keepertest.Type{DistributionType: types.DistributionType{Id: "staking", StartDay: day(t, "2026-11-14")}, RewardTypes: []types.AlgorithmRewardType{
+		staking := keepertest.Type{TypeDates: types.TypeDates{Id: "staking", FirstDay: day(t, "2026-11-14")}, RewardTypes: []types.AlgorithmRewardType{
 			{Id: "staking.a"}}}
 		// Genesis import refuses it.
 		rules := &misbehavingRules{bad: bad}

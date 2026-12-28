@@ -44,8 +44,8 @@ func (g VoterGroups) CheckDefined() error {
 		return ErrInvalidConfig.Wrap("voting.groups.validator is not defined: every network defines all four voter groups, enabled or disabled")
 	case g.Stakeholder == nil:
 		return ErrInvalidConfig.Wrap("voting.groups.stakeholder is not defined: every network defines all four voter groups, enabled or disabled")
-	case g.Trusted == nil:
-		return ErrInvalidConfig.Wrap("voting.groups.trusted is not defined: every network defines all four voter groups, enabled or disabled")
+	case g.TrustedOperator == nil:
+		return ErrInvalidConfig.Wrap("voting.groups.trusted_operator is not defined: every network defines all four voter groups, enabled or disabled")
 	}
 	return nil
 }
@@ -63,7 +63,7 @@ func (g VoterGroups) namedGroups() []struct {
 		{"voting.groups.license", g.License.LicenseGroupSettings()},
 		{"voting.groups.validator", *g.Validator},
 		{"voting.groups.stakeholder", *g.Stakeholder},
-		{"voting.groups.trusted", *g.Trusted},
+		{"voting.groups.trusted_operator", *g.TrustedOperator},
 	}
 }
 

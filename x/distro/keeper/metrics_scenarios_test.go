@@ -365,7 +365,7 @@ func TestMetricsChallenges(t *testing.T) {
 
 	id = cf.file(t, ctx, "2026-11-02")
 	cf.review(t, ctx, id)
-	_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: "double counted"})
+	_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "double counted"})
 	require.NoError(t, err)
 	requireCounter(t, sink, 1, keeper.MetricChallengeResolved, outcome(types.OutcomeUpheld)...)
 	requireCounter(t, sink, 8, keeper.MetricDistributionStale, net...) // 2026-11-02 to 2026-11-09
@@ -373,7 +373,7 @@ func TestMetricsChallenges(t *testing.T) {
 
 	id = cf.file(t, ctx, "2026-11-01")
 	cf.review(t, ctx, id)
-	_, err = cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, SlashFraction: dec("0"), Reason: "withdrawn"})
+	_, err = cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, SlashFraction: dec("0"), ResolutionSummary: "withdrawn"})
 	require.NoError(t, err)
 	requireCounter(t, sink, 1, keeper.MetricChallengeResolved, outcome(types.OutcomeClosed)...)
 	requireCounter(t, sink, 3, keeper.MetricChallengeFiled, net...)
@@ -388,9 +388,9 @@ func TestMetricsReset(t *testing.T) {
 	inBlockExecution(lc.Fixture)
 	sink := useMetricsSink(t)
 	ctx := lc.tx(t, "2026-12-07T10:00:00Z")
-	require.NoError(t, lc.reset(ctx, "2026-12-04", "fixed"))
-	require.NoError(t, lc.reset(ctx, "2026-12-02", "fixed"))
-	require.ErrorIs(t, lc.reset(ctx, "2026-12-02", "fixed"), types.ErrNotStale)
+	require.NoError(t, lc.reset(ctx, "2026-12-04"))
+	require.NoError(t, lc.reset(ctx, "2026-12-02"))
+	require.ErrorIs(t, lc.reset(ctx, "2026-12-02"), types.ErrNotStale)
 	requireCounter(t, sink, 2, keeper.MetricDistributionReset, net...)
 }
 
@@ -423,7 +423,7 @@ func TestMetricsRecordMismatch(t *testing.T) {
 	f := approvedChain(t, 0)
 	approveByHand(t, f, "network", "2026-11-01", approved, due, 1)
 	wrong := distributionOf(t, f, "network", "2026-11-02")
-	wrong.Status, wrong.Round, wrong.NextTallyTime = types.StatusWaiting, 0, time.Time{}
+	wrong.Status, wrong.Round, wrong.NextTallyTime = types.StatusWaiting, 0, nil
 	wrong.Day = day(t, "2026-11-03")
 	require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, collections.Join("network", day(t, "2026-11-02")), wrong))
 	inBlockExecution(f)

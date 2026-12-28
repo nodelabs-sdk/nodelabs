@@ -111,7 +111,7 @@ type claimDistGroup struct {
 type claimPlan struct {
 	entries    []*claimEntry
 	groups     []*claimDistGroup
-	states     map[string]*types.DistributionTypeState
+	states     map[string]*types.DistributionType
 	recipients []sdk.AccAddress
 	sums       map[string]*big.Int
 	msgTotal   *big.Int
@@ -278,7 +278,7 @@ func (k Keeper) planClaim(ctx context.Context, msg *types.MsgClaim, free freeRew
 		e.group = &claimDistGroup{key: collections.Join(e.item.DistributionType, e.leaf.Day), entries: []*claimEntry{e}, total: new(big.Int)}
 		groups = append(groups, e.group)
 	}
-	states := map[string]*types.DistributionTypeState{}
+	states := map[string]*types.DistributionType{}
 	var paused []string
 	for _, g := range groups {
 		if err := k.claimDistributionStatus(ctx, g, states); err != nil {
@@ -484,7 +484,7 @@ func (k Keeper) applyClaim(ctx context.Context, msg *types.MsgClaim, plan *claim
 			g.closes = true
 			g.d.Status = types.StatusClosed
 			g.d.ClosedHeight = sdkCtx.BlockHeight()
-			g.d.ClosedTime = now
+			g.d.ClosedTime = types.TimeRef(now)
 			// The date's chunks join the prune queue only if its whole
 			// total is paid: a date closed with less is never pruned, and
 			// says so below (Technical reference 8.6, D-188). The queue is
@@ -506,10 +506,10 @@ func (k Keeper) applyClaim(ctx context.Context, msg *types.MsgClaim, plan *claim
 			return nil, err
 		}
 	}
-	// The type states of the types with a date queued, once each, in type
+	// The type records of the types with a date queued, once each, in type
 	// order.
 	for _, typ := range queuedTypes {
-		if err := k.DistributionTypeStates.Set(ctx, typ, *states[typ]); err != nil {
+		if err := k.DistributionTypes.Set(ctx, typ, *states[typ]); err != nil {
 			return nil, err
 		}
 	}
@@ -735,7 +735,7 @@ func dateOrNone(day int64) string {
 // be FINALIZED or CLOSED (ErrDistributionNotFinalized), and its type's state
 // the first time the type is seen (states), and notes whether its date is
 // paused.
-func (k Keeper) claimDistributionStatus(ctx context.Context, g *claimDistGroup, states map[string]*types.DistributionTypeState) error {
+func (k Keeper) claimDistributionStatus(ctx context.Context, g *claimDistGroup, states map[string]*types.DistributionType) error {
 	typ, day := g.key.K1(), g.key.K2()
 	where := claimWhere(g.key)
 	d, err := k.getDistribution(ctx, typ, day)
@@ -752,7 +752,7 @@ func (k Keeper) claimDistributionStatus(ctx context.Context, g *claimDistGroup, 
 	}
 	s := states[typ]
 	if s == nil {
-		st, err := k.DistributionTypeStates.Get(ctx, typ)
+		st, err := k.DistributionTypes.Get(ctx, typ)
 		if err != nil {
 			return err
 		}
@@ -804,7 +804,7 @@ func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, chainI
 	if !types.JoinsTo(d.SummaryRoot, d.RewardsRoot, round.ApprovedRoot) {
 		return types.ErrApprovedRootMismatch.Wrapf("%s: its summary and rewards roots do not join to round %d's approved root", where, d.Round)
 	}
-	if v := d.Summary.TreeFormatVersion; !merkle.IsSupportedFormat(v) {
+	if v := d.Summary.TreeFormat; !merkle.IsSupportedFormat(v) {
 		return types.ErrUnsupportedFormatVersion.Wrapf("%s: its approved summary's tree format version %d is not supported by the running code", where, v)
 	}
 	// The definitions are those of the algorithm the approved summary

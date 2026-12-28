@@ -37,9 +37,9 @@ func exampleNetwork() types.Definitions {
 	cfg.Voting.Groups = types.VoterGroups{
 		License: &types.LicenseVoterGroup{Enabled: true, Threshold: th,
 			Weights: []types.LicenseWeight{{LicenseType: "node", Weight: math.LegacyOneDec()}}},
-		Validator:   &types.VoterGroup{Enabled: true, Threshold: th},
-		Stakeholder: &types.VoterGroup{},
-		Trusted:     &types.VoterGroup{},
+		Validator:       &types.VoterGroup{Enabled: true, Threshold: th},
+		Stakeholder:     &types.VoterGroup{},
+		TrustedOperator: &types.VoterGroup{},
 	}
 	return types.Definitions{Config: cfg, Algorithms: exampleAlgorithms()}
 }
@@ -143,7 +143,7 @@ func TestCheckNetworkFails(t *testing.T) {
 			`starts with "claim"`},
 		"invalid genesis": {func(in *input) {
 			in.gs = types.DefaultGenesis()
-			in.gs.TrustedMembers = []string{"not an address"}
+			in.gs.TrustedOperators = []string{"not an address"}
 		}, "genesis:"},
 		"no limit rules": {func(in *input) { in.rules = nil }, "limit rules: none are given"},
 		"rules fail on a type's first date": {func(in *input) {
@@ -234,7 +234,7 @@ func TestCheckNetworkFails(t *testing.T) {
 // finalized dates pass, and rules that miss that date fail.
 func TestCheckNetworkStartupWithGenesis(t *testing.T) {
 	gs := types.DefaultGenesis()
-	gs.TypeStates = []types.DistributionTypeState{{DistributionType: "network", StartDay: start, LastFinalizedDay: start + 1}}
+	gs.DistributionTypes = []types.DistributionType{{Id: "network", LastFinalizedDay: start + 1}}
 	dropped := func(missing uint32) rules {
 		return rules{allocation: func(id string, day uint32) (math.Int, error) {
 			if id == "network" && day <= missing {

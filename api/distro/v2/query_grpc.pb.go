@@ -27,7 +27,7 @@ const (
 	Query_Can_FullMethodName                      = "/distro.v2.Query/Can"
 	Query_Totals_FullMethodName                   = "/distro.v2.Query/Totals"
 	Query_Config_FullMethodName                   = "/distro.v2.Query/Config"
-	Query_TrustedMembers_FullMethodName           = "/distro.v2.Query/TrustedMembers"
+	Query_TrustedOperators_FullMethodName         = "/distro.v2.Query/TrustedOperators"
 	Query_DistributionType_FullMethodName         = "/distro.v2.Query/DistributionType"
 	Query_DistributionTypes_FullMethodName        = "/distro.v2.Query/DistributionTypes"
 	Query_RewardType_FullMethodName               = "/distro.v2.Query/RewardType"
@@ -55,7 +55,7 @@ const (
 	Query_DistributionRounds_FullMethodName       = "/distro.v2.Query/DistributionRounds"
 	Query_Challenge_FullMethodName                = "/distro.v2.Query/Challenge"
 	Query_Challenges_FullMethodName               = "/distro.v2.Query/Challenges"
-	Query_ChallengeSupports_FullMethodName        = "/distro.v2.Query/ChallengeSupports"
+	Query_ChallengeSupporters_FullMethodName      = "/distro.v2.Query/ChallengeSupporters"
 	Query_ClaimedRewards_FullMethodName           = "/distro.v2.Query/ClaimedRewards"
 )
 
@@ -72,13 +72,13 @@ type QueryClient interface {
 	Grants(ctx context.Context, in *QueryGrantsRequest, opts ...grpc.CallOption) (*QueryGrantsResponse, error)
 	// GrantsByGrantee queries the grants held by an address.
 	GrantsByGrantee(ctx context.Context, in *QueryGrantsByGranteeRequest, opts ...grpc.CallOption) (*QueryGrantsByGranteeResponse, error)
-	// GrantsByScope queries the grants that apply to a distribution type, or
-	// the module-wide grants with the empty scope. scope is a query parameter,
-	// not a path segment, so the empty scope can be requested over REST:
-	// /nodelabs/distro/grants_by_scope?scope=network, or with no scope
-	// parameter for the module-wide grants.
+	// GrantsByScope queries the grants with a scope. The module's actions
+	// take no scope, so every grant is under the empty scope, which is
+	// requested with no scope parameter. scope is a query parameter, not a
+	// path segment, so the empty scope can be requested over REST.
 	GrantsByScope(ctx context.Context, in *QueryGrantsByScopeRequest, opts ...grpc.CallOption) (*QueryGrantsByScopeResponse, error)
-	// Can reports whether a grantee holds an (action, scope) grant.
+	// Can reports whether a grantee holds an action. The module's actions take
+	// no scope: leave scope empty.
 	Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error)
 	// Totals queries the module's running totals, minted_total and
 	// finalized_total (D-166), the network's schedule through yesterday and
@@ -90,10 +90,10 @@ type QueryClient interface {
 	// Config queries the coded configuration in force: the values the app
 	// passed to the keeper when it was built. They are never stored.
 	Config(ctx context.Context, in *QueryConfigRequest, opts ...grpc.CallOption) (*QueryConfigResponse, error)
-	// TrustedMembers queries the trusted group's members and their count
+	// TrustedOperators queries the trusted group's members and their count
 	// (D-154). The count is the page response's total: given by default, and
 	// on request (count_total) for a first page with a limit.
-	TrustedMembers(ctx context.Context, in *QueryTrustedMembersRequest, opts ...grpc.CallOption) (*QueryTrustedMembersResponse, error)
+	TrustedOperators(ctx context.Context, in *QueryTrustedOperatorsRequest, opts ...grpc.CallOption) (*QueryTrustedOperatorsResponse, error)
 	// DistributionType queries one distribution type an algorithm in code
 	// lists: its id, its last finalized date and its pause. The dates it
 	// covers come from the algorithms that list it (Query/Algorithms, D-192),
@@ -197,9 +197,9 @@ type QueryClient interface {
 	// Challenges returns a distribution's challenges in id order, each with
 	// its support totals, filtered by status when given.
 	Challenges(ctx context.Context, in *QueryChallengesRequest, opts ...grpc.CallOption) (*QueryChallengesResponse, error)
-	// ChallengeSupports returns a challenge's support records in supporter
-	// order, with the weights recorded when each supported.
-	ChallengeSupports(ctx context.Context, in *QueryChallengeSupportsRequest, opts ...grpc.CallOption) (*QueryChallengeSupportsResponse, error)
+	// ChallengeSupporters returns a challenge's supporters in address order:
+	// who supports it and when, with no weights (D-223).
+	ChallengeSupporters(ctx context.Context, in *QueryChallengeSupportersRequest, opts ...grpc.CallOption) (*QueryChallengeSupportersResponse, error)
 	// ClaimedRewards returns which of a distribution's rewards are claimed,
 	// one bit per reward for the whole date, with its status, reward count and
 	// leaves claimed. It is not paginated. Every reward of a CLOSED
@@ -288,9 +288,9 @@ func (c *queryClient) Config(ctx context.Context, in *QueryConfigRequest, opts .
 	return out, nil
 }
 
-func (c *queryClient) TrustedMembers(ctx context.Context, in *QueryTrustedMembersRequest, opts ...grpc.CallOption) (*QueryTrustedMembersResponse, error) {
-	out := new(QueryTrustedMembersResponse)
-	err := c.cc.Invoke(ctx, Query_TrustedMembers_FullMethodName, in, out, opts...)
+func (c *queryClient) TrustedOperators(ctx context.Context, in *QueryTrustedOperatorsRequest, opts ...grpc.CallOption) (*QueryTrustedOperatorsResponse, error) {
+	out := new(QueryTrustedOperatorsResponse)
+	err := c.cc.Invoke(ctx, Query_TrustedOperators_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -540,9 +540,9 @@ func (c *queryClient) Challenges(ctx context.Context, in *QueryChallengesRequest
 	return out, nil
 }
 
-func (c *queryClient) ChallengeSupports(ctx context.Context, in *QueryChallengeSupportsRequest, opts ...grpc.CallOption) (*QueryChallengeSupportsResponse, error) {
-	out := new(QueryChallengeSupportsResponse)
-	err := c.cc.Invoke(ctx, Query_ChallengeSupports_FullMethodName, in, out, opts...)
+func (c *queryClient) ChallengeSupporters(ctx context.Context, in *QueryChallengeSupportersRequest, opts ...grpc.CallOption) (*QueryChallengeSupportersResponse, error) {
+	out := new(QueryChallengeSupportersResponse)
+	err := c.cc.Invoke(ctx, Query_ChallengeSupporters_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -571,13 +571,13 @@ type QueryServer interface {
 	Grants(context.Context, *QueryGrantsRequest) (*QueryGrantsResponse, error)
 	// GrantsByGrantee queries the grants held by an address.
 	GrantsByGrantee(context.Context, *QueryGrantsByGranteeRequest) (*QueryGrantsByGranteeResponse, error)
-	// GrantsByScope queries the grants that apply to a distribution type, or
-	// the module-wide grants with the empty scope. scope is a query parameter,
-	// not a path segment, so the empty scope can be requested over REST:
-	// /nodelabs/distro/grants_by_scope?scope=network, or with no scope
-	// parameter for the module-wide grants.
+	// GrantsByScope queries the grants with a scope. The module's actions
+	// take no scope, so every grant is under the empty scope, which is
+	// requested with no scope parameter. scope is a query parameter, not a
+	// path segment, so the empty scope can be requested over REST.
 	GrantsByScope(context.Context, *QueryGrantsByScopeRequest) (*QueryGrantsByScopeResponse, error)
-	// Can reports whether a grantee holds an (action, scope) grant.
+	// Can reports whether a grantee holds an action. The module's actions take
+	// no scope: leave scope empty.
 	Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error)
 	// Totals queries the module's running totals, minted_total and
 	// finalized_total (D-166), the network's schedule through yesterday and
@@ -589,10 +589,10 @@ type QueryServer interface {
 	// Config queries the coded configuration in force: the values the app
 	// passed to the keeper when it was built. They are never stored.
 	Config(context.Context, *QueryConfigRequest) (*QueryConfigResponse, error)
-	// TrustedMembers queries the trusted group's members and their count
+	// TrustedOperators queries the trusted group's members and their count
 	// (D-154). The count is the page response's total: given by default, and
 	// on request (count_total) for a first page with a limit.
-	TrustedMembers(context.Context, *QueryTrustedMembersRequest) (*QueryTrustedMembersResponse, error)
+	TrustedOperators(context.Context, *QueryTrustedOperatorsRequest) (*QueryTrustedOperatorsResponse, error)
 	// DistributionType queries one distribution type an algorithm in code
 	// lists: its id, its last finalized date and its pause. The dates it
 	// covers come from the algorithms that list it (Query/Algorithms, D-192),
@@ -696,9 +696,9 @@ type QueryServer interface {
 	// Challenges returns a distribution's challenges in id order, each with
 	// its support totals, filtered by status when given.
 	Challenges(context.Context, *QueryChallengesRequest) (*QueryChallengesResponse, error)
-	// ChallengeSupports returns a challenge's support records in supporter
-	// order, with the weights recorded when each supported.
-	ChallengeSupports(context.Context, *QueryChallengeSupportsRequest) (*QueryChallengeSupportsResponse, error)
+	// ChallengeSupporters returns a challenge's supporters in address order:
+	// who supports it and when, with no weights (D-223).
+	ChallengeSupporters(context.Context, *QueryChallengeSupportersRequest) (*QueryChallengeSupportersResponse, error)
 	// ClaimedRewards returns which of a distribution's rewards are claimed,
 	// one bit per reward for the whole date, with its status, reward count and
 	// leaves claimed. It is not paginated. Every reward of a CLOSED
@@ -736,8 +736,8 @@ func (UnimplementedQueryServer) Totals(context.Context, *QueryTotalsRequest) (*Q
 func (UnimplementedQueryServer) Config(context.Context, *QueryConfigRequest) (*QueryConfigResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Config not implemented")
 }
-func (UnimplementedQueryServer) TrustedMembers(context.Context, *QueryTrustedMembersRequest) (*QueryTrustedMembersResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method TrustedMembers not implemented")
+func (UnimplementedQueryServer) TrustedOperators(context.Context, *QueryTrustedOperatorsRequest) (*QueryTrustedOperatorsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TrustedOperators not implemented")
 }
 func (UnimplementedQueryServer) DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DistributionType not implemented")
@@ -820,8 +820,8 @@ func (UnimplementedQueryServer) Challenge(context.Context, *QueryChallengeReques
 func (UnimplementedQueryServer) Challenges(context.Context, *QueryChallengesRequest) (*QueryChallengesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Challenges not implemented")
 }
-func (UnimplementedQueryServer) ChallengeSupports(context.Context, *QueryChallengeSupportsRequest) (*QueryChallengeSupportsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ChallengeSupports not implemented")
+func (UnimplementedQueryServer) ChallengeSupporters(context.Context, *QueryChallengeSupportersRequest) (*QueryChallengeSupportersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ChallengeSupporters not implemented")
 }
 func (UnimplementedQueryServer) ClaimedRewards(context.Context, *QueryClaimedRewardsRequest) (*QueryClaimedRewardsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ClaimedRewards not implemented")
@@ -983,20 +983,20 @@ func _Query_Config_Handler(srv interface{}, ctx context.Context, dec func(interf
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_TrustedMembers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryTrustedMembersRequest)
+func _Query_TrustedOperators_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryTrustedOperatorsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).TrustedMembers(ctx, in)
+		return srv.(QueryServer).TrustedOperators(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_TrustedMembers_FullMethodName,
+		FullMethod: Query_TrustedOperators_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).TrustedMembers(ctx, req.(*QueryTrustedMembersRequest))
+		return srv.(QueryServer).TrustedOperators(ctx, req.(*QueryTrustedOperatorsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1487,20 +1487,20 @@ func _Query_Challenges_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_ChallengeSupports_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryChallengeSupportsRequest)
+func _Query_ChallengeSupporters_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryChallengeSupportersRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).ChallengeSupports(ctx, in)
+		return srv.(QueryServer).ChallengeSupporters(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_ChallengeSupports_FullMethodName,
+		FullMethod: Query_ChallengeSupporters_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).ChallengeSupports(ctx, req.(*QueryChallengeSupportsRequest))
+		return srv.(QueryServer).ChallengeSupporters(ctx, req.(*QueryChallengeSupportersRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1563,8 +1563,8 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_Config_Handler,
 		},
 		{
-			MethodName: "TrustedMembers",
-			Handler:    _Query_TrustedMembers_Handler,
+			MethodName: "TrustedOperators",
+			Handler:    _Query_TrustedOperators_Handler,
 		},
 		{
 			MethodName: "DistributionType",
@@ -1675,8 +1675,8 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_Challenges_Handler,
 		},
 		{
-			MethodName: "ChallengeSupports",
-			Handler:    _Query_ChallengeSupports_Handler,
+			MethodName: "ChallengeSupporters",
+			Handler:    _Query_ChallengeSupporters_Handler,
 		},
 		{
 			MethodName: "ClaimedRewards",

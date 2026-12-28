@@ -22,7 +22,7 @@ import (
 //     finalization adds (D-166). Nothing prunes a distribution, so both hold
 //     with equality (the design states them "while nothing has been
 //     pruned"); minted_total <= finalized_total is checked by validate;
-//   - each type state's closed_days_to_prune is the number of its dates
+//   - each type record's closed_days_to_prune is the number of its dates
 //     that still have a chunk and are CLOSED with every reward and their
 //     whole total paid (ClaimChunksPrunable), the dates the prune queue
 //     holds (D-188).
@@ -111,10 +111,10 @@ func (gs GenesisState) validateClaims() error {
 			}
 		}
 	}
-	for _, s := range gs.TypeStates {
-		if s.ClosedDaysToPrune != prune[s.DistributionType] {
-			return fmt.Errorf("type state for %q has closed_days_to_prune %d, but %d CLOSED dates with every reward and their whole total paid have claim chunks",
-				s.DistributionType, s.ClosedDaysToPrune, prune[s.DistributionType])
+	for _, s := range gs.DistributionTypes {
+		if s.ClosedDaysToPrune != prune[s.Id] {
+			return fmt.Errorf("distribution type record for %q has closed_days_to_prune %d, but %d CLOSED dates with every reward and their whole total paid have claim chunks",
+				s.Id, s.ClosedDaysToPrune, prune[s.Id])
 		}
 	}
 	return nil

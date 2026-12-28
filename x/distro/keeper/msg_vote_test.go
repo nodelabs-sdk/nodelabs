@@ -302,7 +302,7 @@ func TestVoteRecorded(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrDistributionNotFound)
 	one, err := q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: a.operator})
 	require.NoError(t, err)
-	require.True(t, one.Counts)
+	require.Equal(t, second.Root, one.Vote.Root)
 	require.Equal(t, uint32(1), one.CurrentRound)
 	all, err := q.Votes(ctx, &types.QueryVotesRequest{DistributionType: "network", Day: voteDate})
 	require.NoError(t, err)
@@ -398,7 +398,7 @@ func TestVoteRules(t *testing.T) {
 		"bad implementation":      {sealedThen(func(m *types.MsgVote) { m.Implementation.Id = "Bad Id" }), types.ErrInvalidImplementation},
 		"empty implementation id": {sealedThen(func(m *types.MsgVote) { m.Implementation = &types.Implementation{} }), types.ErrInvalidImplementation},
 		"implementation id of 33": {sealedThen(func(m *types.MsgVote) { m.Implementation.Id = strings.Repeat("a", 33) }), types.ErrInvalidImplementation},
-		"tree format version 0":   {sealedThen(func(m *types.MsgVote) { m.Summary.TreeFormatVersion = 0 }), types.ErrInvalidVote},
+		"tree format version 0":   {sealedThen(func(m *types.MsgVote) { m.Summary.TreeFormat = 0 }), types.ErrInvalidVote},
 		"summary leaf count 0":    {sealedThen(func(m *types.MsgVote) { m.Summary.SummaryLeafCount = 0 }), types.ErrInvalidSummaryProof},
 		"duplicate total ids":     {sealedThen(func(m *types.MsgVote) { m.Summary.RewardTypeTotals[1].RewardType = "network.node.trust" }), types.ErrInvalidVote},
 		"no denomination":         {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = "" }), types.ErrInvalidVote},
@@ -529,69 +529,6 @@ func TestPaidVotesEachCounted(t *testing.T) {
 	for _, m := range types.RequiredFeeExemptMessages() {
 		require.Equal(t, uint64(1), m.MaxPerTx)
 	}
-}
-
-// A vote cast by a voting agent that is then revoked does not count, even
-// after the agent is authorized again (P-20): the new authorization is later
-// than the vote. A new vote after the new authorization counts.
-func TestVoteUnderRevokedAgentStaysInvalid(t *testing.T) {
-	vf := newVotingFixture(t)
-	a := vf.newVoter(t)
-	_, err := vf.ms.Vote(vf.Ctx, a.vote("one"))
-	require.NoError(t, err)
-	q := queryServer(vf.Fixture)
-	counts := func(ctx sdk.Context) bool {
-		res, err := q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: a.operator})
-		require.NoError(t, err)
-		return res.Counts
-	}
-	require.True(t, counts(vf.Ctx))
-
-	later := vf.Ctx.WithBlockHeight(9_400_002).WithBlockTime(at(t, "2026-11-15T00:00:07Z"))
-	_, err = vf.ms.RevokeVotingAgent(later, &types.MsgRevokeVotingAgent{Operator: a.operator, Agent: a.agent})
-	require.NoError(t, err)
-	require.False(t, counts(later))
-	again := vf.Ctx.WithBlockHeight(9_400_003).WithBlockTime(at(t, "2026-11-15T00:00:12Z"))
-	_, err = vf.ms.AuthorizeVotingAgent(again, &types.MsgAuthorizeVotingAgent{Operator: a.operator, Agent: a.agent})
-	require.NoError(t, err)
-	require.False(t, counts(again), "the vote was cast before the new authorization")
-
-	// The same root again is not a duplicate of a vote that does not count.
-	_, err = vf.ms.Vote(again, a.vote("one"))
-	require.NoError(t, err)
-	require.True(t, counts(again))
-}
-
-// The recorded limit of the validity rule (P-20, agentStanding.counts): a
-// vote, a revoke and a new authorization of the same agent all at one block
-// time leave the vote counting, because the new authorization is no later than the
-// vote. Only the agent's own operator can do this, and it gains nothing it
-// would not have had by not revoking. A change to the rule that makes this
-// vote stop counting fails here, so it is a visible choice.
-func TestVoteRevokedAndAuthorizedInItsOwnBlockCounts(t *testing.T) {
-	vf := newVotingFixture(t)
-	a := vf.newVoter(t)
-	block := vf.Ctx.WithBlockHeight(9_400_002).WithBlockTime(at(t, "2026-11-15T00:00:07Z"))
-	_, err := vf.ms.Vote(block, a.vote("one"))
-	require.NoError(t, err)
-	q := queryServer(vf.Fixture)
-	counts := func() bool {
-		res, err := q.Vote(block, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: a.operator})
-		require.NoError(t, err)
-		return res.Counts
-	}
-	require.True(t, counts())
-
-	_, err = vf.ms.RevokeVotingAgent(block, &types.MsgRevokeVotingAgent{Operator: a.operator, Agent: a.agent})
-	require.NoError(t, err)
-	require.False(t, counts(), "revoked: the agent is not a voting agent")
-	_, err = vf.ms.AuthorizeVotingAgent(block, &types.MsgAuthorizeVotingAgent{Operator: a.operator, Agent: a.agent})
-	require.NoError(t, err)
-	require.True(t, counts(), "authorized again in the vote's own block: the new authorization is no later than the vote")
-
-	// The standing vote counts, so the same root again is a duplicate.
-	_, err = vf.ms.Vote(block, a.vote("one"))
-	require.ErrorIs(t, err, types.ErrDuplicateVote)
 }
 
 // A vote reads the same records whatever the operator holds: the keeper

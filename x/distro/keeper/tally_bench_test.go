@@ -35,7 +35,7 @@ func benchTallyFixture(b *testing.B, voters, delegations int, both bool) *voting
 	vf := newVotingFixture(b)
 	vf.SetVoterGroups(func(g *types.VoterGroups) {
 		g.Stakeholder = &types.VoterGroup{Enabled: true, Threshold: keepertest.TestThreshold}
-		g.Trusted = &types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.6")}
+		g.TrustedOperator = &types.VoterGroup{Enabled: true, Threshold: math.LegacyMustNewDecFromStr("0.6")}
 	})
 	vf.ms = newMsgServer(vf.Fixture)
 	p, err := vf.Keeper.Params.Get(vf.Ctx)
@@ -68,7 +68,7 @@ func benchTallyFixture(b *testing.B, voters, delegations int, both bool) *voting
 			vf.Staking.Delegate(acc, vals[(i*delegations+j)%len(vals)], math.LegacyNewDec(int64(1000+j)))
 		}
 		if i < 100 {
-			if err := vf.Keeper.TrustedMembers.Set(vf.Ctx, v.operator); err != nil {
+			if err := vf.Keeper.TrustedOperators.Set(vf.Ctx, v.operator); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -91,12 +91,12 @@ func benchTallyFixture(b *testing.B, voters, delegations int, both bool) *voting
 		b.Fatal(err)
 	}
 	if !both {
-		s, err := vf.Keeper.DistributionTypeStates.Get(vf.Ctx, "staking")
+		s, err := vf.Keeper.DistributionTypes.Get(vf.Ctx, "staking")
 		if err != nil {
 			b.Fatal(err)
 		}
 		s.Pause = &types.DistributionTypePause{FromDay: day(b, voteDate), UpdatedHeight: 1, UpdatedTime: at(b, "2026-11-15T00:00:00Z"), UpdatedBy: sample.AccAddress()}
-		if err := vf.Keeper.DistributionTypeStates.Set(vf.Ctx, "staking", s); err != nil {
+		if err := vf.Keeper.DistributionTypes.Set(vf.Ctx, "staking", s); err != nil {
 			b.Fatal(err)
 		}
 	}

@@ -18,7 +18,7 @@ import "google/protobuf/timestamp.proto";
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
 // Query is the distro module's query service: params, the coded
-// configuration, trusted members, access, the distribution types the
+// configuration, trusted operators, access, the distribution types the
 // algorithms in code list, with each type's state, the algorithms in code
 // with their reward types, whether this code's limit rules support each,
 // the algorithm for a date and those in use, the SDK Tree Format version of
@@ -50,16 +50,16 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/grants/{grantee}";
   }
 
-  // GrantsByScope queries the grants that apply to a distribution type, or
-  // the module-wide grants with the empty scope. scope is a query parameter,
-  // not a path segment, so the empty scope can be requested over REST:
-  // /nodelabs/distro/grants_by_scope?scope=network, or with no scope
-  // parameter for the module-wide grants.
+  // GrantsByScope queries the grants with a scope. The module's actions
+  // take no scope, so every grant is under the empty scope, which is
+  // requested with no scope parameter. scope is a query parameter, not a
+  // path segment, so the empty scope can be requested over REST.
   rpc GrantsByScope(QueryGrantsByScopeRequest) returns (QueryGrantsByScopeResponse) {
     option (google.api.http).get = "/nodelabs/distro/grants_by_scope";
   }
 
-  // Can reports whether a grantee holds an (action, scope) grant.
+  // Can reports whether a grantee holds an action. The module's actions take
+  // no scope: leave scope empty.
   rpc Can(QueryCanRequest) returns (QueryCanResponse) {
     option (google.api.http).get = "/nodelabs/distro/can/{grantee}/{action}";
   }
@@ -80,11 +80,11 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/config";
   }
 
-  // TrustedMembers queries the trusted group's members and their count
+  // TrustedOperators queries the trusted group's members and their count
   // (D-154). The count is the page response's total: given by default, and
   // on request (count_total) for a first page with a limit.
-  rpc TrustedMembers(QueryTrustedMembersRequest) returns (QueryTrustedMembersResponse) {
-    option (google.api.http).get = "/nodelabs/distro/trusted_members";
+  rpc TrustedOperators(QueryTrustedOperatorsRequest) returns (QueryTrustedOperatorsResponse) {
+    option (google.api.http).get = "/nodelabs/distro/trusted_operators";
   }
 
   // DistributionType queries one distribution type an algorithm in code
@@ -271,10 +271,10 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/distribution_challenges/{distribution_type}/{day}";
   }
 
-  // ChallengeSupports returns a challenge's support records in supporter
-  // order, with the weights recorded when each supported.
-  rpc ChallengeSupports(QueryChallengeSupportsRequest) returns (QueryChallengeSupportsResponse) {
-    option (google.api.http).get = "/nodelabs/distro/challenges/{challenge_id}/supports";
+  // ChallengeSupporters returns a challenge's supporters in address order:
+  // who supports it and when, with no weights (D-223).
+  rpc ChallengeSupporters(QueryChallengeSupportersRequest) returns (QueryChallengeSupportersResponse) {
+    option (google.api.http).get = "/nodelabs/distro/challenges/{challenge_id}/supporters";
   }
 
   // ClaimedRewards returns which of a distribution's rewards are claimed,
@@ -307,8 +307,8 @@ message QueryActionsRequest {}
 message QueryActionsResponse {
   // actions is the full vocabulary, in ascending order.
   repeated string actions = 1;
-  // unscoped is the subset granted module-wide, with an empty scope. Every
-  // other action names a distribution type.
+  // unscoped is the actions granted module-wide, with an empty scope: every
+  // action, since the module's actions take no scope.
   repeated string unscoped = 2;
 }
 
@@ -344,7 +344,8 @@ message QueryGrantsByGranteeResponse {
 
 // QueryGrantsByScopeRequest is the request type for Query/GrantsByScope.
 message QueryGrantsByScopeRequest {
-  // scope is the distribution type id; empty selects module-wide grants.
+  // scope is the scope; empty selects the module-wide grants, which are all
+  // of the module's grants.
   string scope = 1;
   // action optionally narrows the result to one action.
   string action = 2;
@@ -366,7 +367,7 @@ message QueryCanRequest {
   string grantee = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // action is the action.
   string action = 2;
-  // scope is the distribution type id, empty for a module-wide action.
+  // scope is empty: the module's actions take no scope.
   string scope = 3;
 }
 
@@ -458,19 +459,20 @@ message QueryConfigResponse {
   Config config = 1 [(gogoproto.nullable) = false];
 }
 
-// QueryTrustedMembersRequest is the request type for Query/TrustedMembers.
-message QueryTrustedMembersRequest {
+// QueryTrustedOperatorsRequest is the request type for Query/TrustedOperators.
+message QueryTrustedOperatorsRequest {
   // pagination is the page request. With no limit, or with count_total on
-  // a request with no key, the response's total is the number of members.
+  // a request with no key, the response's total is the number of trusted
+  // operators.
   cosmos.base.query.v1beta1.PageRequest pagination = 1;
 }
 
-// QueryTrustedMembersResponse is the response type for Query/TrustedMembers.
-message QueryTrustedMembersResponse {
-  // members are the trusted members, in address order.
-  repeated string members = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+// QueryTrustedOperatorsResponse is the response type for Query/TrustedOperators.
+message QueryTrustedOperatorsResponse {
+  // operators are the trusted operators, in address order.
+  repeated string operators = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // pagination is the page response. Its total, when counted, is the number
-  // of trusted members, the trusted group's eligible total while the group
+  // of trusted operators, the trusted group's eligible total while the group
   // is enabled.
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }
@@ -496,7 +498,7 @@ message QueryDistributionTypeRequest {
 
 // QueryDistributionTypeResponse is the response type for Query/DistributionType.
 message QueryDistributionTypeResponse {
-  // 1 held entry, the type's definition and state record.
+  // 1 held entry, the type's definition and record.
   reserved 1;
   reserved "entry";
   // distribution_type is the type.
@@ -508,7 +510,7 @@ message QueryDistributionTypesRequest {}
 
 // QueryDistributionTypesResponse is the response type for Query/DistributionTypes.
 message QueryDistributionTypesResponse {
-  // 1 held entries, each type's definition and state record.
+  // 1 held entries, each type's definition and record.
   reserved 1;
   reserved "entries";
   // distribution_types are the types, in id order. The list is fixed in
@@ -797,8 +799,8 @@ message DistributionInfo {
   // round is 0 until voting first opens, and goes up by one each time it
   // opens.
   uint32 round = 4;
-  // next_tally_time is when the next tally is due.
-  google.protobuf.Timestamp next_tally_time = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // next_tally_time is when the next tally is due; null when none is.
+  google.protobuf.Timestamp next_tally_time = 5 [(gogoproto.stdtime) = true];
   // summary_root is the approved root's summary half.
   bytes summary_root = 6;
   // rewards_root is the approved root's rewards half, which claims prove
@@ -806,19 +808,20 @@ message DistributionInfo {
   bytes rewards_root = 7;
   // summary is the approved root's distribution summary values.
   DistributionSummary summary = 8 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // challenge_period_end_time is when the challenge period ends.
-  google.protobuf.Timestamp challenge_period_end_time = 9 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // challenge_period_end_time is when the challenge period ends; null
+  // before approval.
+  google.protobuf.Timestamp challenge_period_end_time = 9 [(gogoproto.stdtime) = true];
   // min_challenge_period_end_time is a minimum challenge-period end set
-  // before approval, applied at approval.
-  google.protobuf.Timestamp min_challenge_period_end_time = 10 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // before approval, applied at approval; null when none is set.
+  google.protobuf.Timestamp min_challenge_period_end_time = 10 [(gogoproto.stdtime) = true];
   // finalized_height is the block that finalized it.
   int64 finalized_height = 11;
-  // finalized_time is when it was finalized.
-  google.protobuf.Timestamp finalized_time = 12 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // finalized_time is when it was finalized; null before.
+  google.protobuf.Timestamp finalized_time = 12 [(gogoproto.stdtime) = true];
   // closed_height is the block that closed it.
   int64 closed_height = 13;
-  // closed_time is when it was closed.
-  google.protobuf.Timestamp closed_time = 14 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // closed_time is when it was closed; null before.
+  google.protobuf.Timestamp closed_time = 14 [(gogoproto.stdtime) = true];
   // leaves_claimed is how many leaves have been claimed.
   uint64 leaves_claimed = 15;
   // amount_claimed is how much its claims have minted, in base units.
@@ -849,16 +852,15 @@ message UnfinalizedDistribution {
   uint32 round = 3;
   // snapshot_height is the recorded snapshot height of its day.
   int64 snapshot_height = 4;
-  // next_tally_time is when it is next tallied, while VOTING.
-  google.protobuf.Timestamp next_tally_time = 5
-      [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // next_tally_time is when it is next tallied, while VOTING; null
+  // otherwise.
+  google.protobuf.Timestamp next_tally_time = 5 [(gogoproto.stdtime) = true];
   // approved_root is its current round's approved root, once APPROVED;
   // empty before.
   bytes approved_root = 6;
   // challenge_period_end_time is when its challenge period ends, once
-  // APPROVED.
-  google.protobuf.Timestamp challenge_period_end_time = 7
-      [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // APPROVED; null before.
+  google.protobuf.Timestamp challenge_period_end_time = 7 [(gogoproto.stdtime) = true];
   // paused is whether it is paused: its type is paused from a date on or
   // before its day (D-127).
   bool paused = 8;
@@ -869,7 +871,7 @@ message UnfinalizedType {
   // distribution_type is the type's id.
   string distribution_type = 1;
   // last_finalized_day is the type's last finalized date, as a Unix day
-  // number: start_day - 1 before its first.
+  // number: the day before the type's first date until that is finalized.
   uint32 last_finalized_day = 2;
   // pause is the type's pause, unset when it is not paused.
   DistributionTypePause pause = 3;
@@ -963,16 +965,10 @@ message QueryVoteResponse {
   Vote vote = 1 [(gogoproto.nullable) = false];
   // current_round is the distribution's round.
   uint32 current_round = 2;
-  // counts is whether the vote would count at a tally now: it is from the
-  // distribution's current round, which is neither stale nor reset, its
-  // agent is a voting agent of the operator, authorized no later than the
-  // vote, and the agent is an active node of the operator. A vote from an
-  // earlier round, or one whose node was deactivated, does not count. Nor does one whose agent was revoked
-  // and not authorized again, or authorized again in a later block than the
-  // vote's; an agent revoked and authorized again within the vote's own
-  // block is authorized at the vote's time, so its vote counts. The
-  // record is kept all the same.
-  bool counts = 3;
+  // 3 held counts, whether the vote's agent was still valid. A vote keeps
+  // counting whatever happens to its agent (D-221).
+  reserved 3;
+  reserved "counts";
   // round is the round queried.
   uint32 round = 4;
   // stale is whether the round is the current one and the distribution is
@@ -1102,7 +1098,8 @@ message QueryChallengeRequest {
   uint64 challenge_id = 1;
 }
 
-// ChallengeWithSupport is a challenge with its support totals.
+// ChallengeWithSupport is a challenge with its support totals, worked out
+// from its supporters' weights now.
 message ChallengeWithSupport {
   // challenge is the challenge record.
   Challenge challenge = 1 [(gogoproto.nullable) = false];
@@ -1136,20 +1133,20 @@ message QueryChallengesResponse {
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }
 
-// QueryChallengeSupportsRequest is the request type for
-// Query/ChallengeSupports.
-message QueryChallengeSupportsRequest {
+// QueryChallengeSupportersRequest is the request type for
+// Query/ChallengeSupporters.
+message QueryChallengeSupportersRequest {
   // challenge_id is the challenge.
   uint64 challenge_id = 1;
   // pagination is the page request.
   cosmos.base.query.v1beta1.PageRequest pagination = 2;
 }
 
-// QueryChallengeSupportsResponse is the response type for
-// Query/ChallengeSupports.
-message QueryChallengeSupportsResponse {
-  // supports are the support records, in supporter order.
-  repeated ChallengeSupport supports = 1 [(gogoproto.nullable) = false];
+// QueryChallengeSupportersResponse is the response type for
+// Query/ChallengeSupporters.
+message QueryChallengeSupportersResponse {
+  // supporters are the support records, in address order.
+  repeated ChallengeSupporter supporters = 1 [(gogoproto.nullable) = false];
   // pagination is the page response.
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }

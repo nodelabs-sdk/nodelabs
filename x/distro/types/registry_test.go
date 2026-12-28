@@ -49,7 +49,7 @@ func TestTypeDefinitions(t *testing.T) {
 	as[1].DistributionTypes[0].RewardTypes[0].AttributeFields[0].Name = "changed"
 	got, ok := defs.Get("staking")
 	require.True(t, ok)
-	require.Equal(t, uint32(100), got.StartDay, "a later change to the caller's slice changes nothing")
+	require.Equal(t, uint32(100), got.FirstDay, "a later change to the caller's slice changes nothing")
 	require.True(t, defs.Has("network"))
 	require.False(t, defs.Has("other"))
 
@@ -137,12 +137,12 @@ func TestTypeDefinitions(t *testing.T) {
 func TestTypeDates(t *testing.T) {
 	defs, err := types.NewTypeDefinitions(codedAlgorithms(), false)
 	require.NoError(t, err)
-	require.Equal(t, []types.DistributionType{
-		{Id: "extra", StartDay: 150},
-		{Id: "network", StartDay: 100, EndDay: 200},
-		{Id: "staking", StartDay: 100},
+	require.Equal(t, []types.TypeDates{
+		{Id: "extra", FirstDay: 150},
+		{Id: "network", FirstDay: 100, EndDay: 200},
+		{Id: "staking", FirstDay: 100},
 	}, defs.List())
-	first, ok := defs.EarliestStartDay()
+	first, ok := defs.EarliestFirstDay()
 	require.True(t, ok)
 	require.Equal(t, uint32(100), first)
 
@@ -150,7 +150,7 @@ func TestTypeDates(t *testing.T) {
 	network, _ := defs.Get("network")
 	extra, _ := defs.Get("extra")
 	for _, c := range []struct {
-		t    types.DistributionType
+		t    types.TypeDates
 		day  uint32
 		want bool
 	}{
@@ -233,7 +233,7 @@ func ids(rts []types.AlgorithmRewardType) []string {
 	return out
 }
 
-func typeIDs(ts []types.DistributionType) []string {
+func typeIDs(ts []types.TypeDates) []string {
 	out := make([]string, len(ts))
 	for i, t := range ts {
 		out[i] = t.Id
@@ -261,11 +261,11 @@ func slicesContains(list []string, s string) bool {
 // TestCreatesDistributionFor: a type gets dates from its first date through
 // its last date, if it has one.
 func TestCreatesDistributionFor(t *testing.T) {
-	open := types.DistributionType{Id: "a", StartDay: 100}
+	open := types.TypeDates{Id: "a", FirstDay: 100}
 	require.False(t, types.CreatesDistributionFor(open, 99))
 	require.True(t, types.CreatesDistributionFor(open, 100))
 	require.True(t, types.CreatesDistributionFor(open, 1_000_000))
-	ended := types.DistributionType{Id: "a", StartDay: 100, EndDay: 102}
+	ended := types.TypeDates{Id: "a", FirstDay: 100, EndDay: 102}
 	require.True(t, types.CreatesDistributionFor(ended, 102))
 	require.False(t, types.CreatesDistributionFor(ended, 103))
 }
@@ -425,7 +425,7 @@ func TestCheckTypesAgainstState(t *testing.T) {
 	// A type with state or distributions that no algorithm lists.
 	err = types.CheckTypesAgainstState(defs, append(both, "gone"), run)
 	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
-	require.ErrorContains(t, err, `"gone" has a type state but is not defined in code`)
+	require.ErrorContains(t, err, `"gone" has a type record but is not defined in code`)
 	withGone := map[string]types.DayRange{"gone": {First: 1, Last: 2}}
 	for k, v := range run {
 		withGone[k] = v
@@ -455,7 +455,7 @@ func TestCheckTypesAgainstState(t *testing.T) {
 // correctly by the block about to run (D-135). The types already seen are
 // given by their stored start days, not by code.
 func TestCheckStartDaysCovered(t *testing.T) {
-	all := []types.DistributionType{{Id: "network", StartDay: 105}, {Id: "staking", StartDay: 100}}
+	all := []types.TypeDates{{Id: "network", FirstDay: 105}, {Id: "staking", FirstDay: 100}}
 	var err error
 	staking, network := all[1], all[0]
 	require.Equal(t, "staking", staking.Id)
@@ -478,10 +478,10 @@ func TestCheckStartDaysCovered(t *testing.T) {
 	// A start day moved in code is judged against the stored one: network
 	// stored from 110 and moved to 105 is not covered by itself, but is
 	// when staking is known from 100.
-	require.ErrorContains(t, types.CheckStartDaysCovered([]types.DistributionType{network}, []uint32{110}, none, 120), `"network" starts on 1970-04-16`)
-	require.NoError(t, types.CheckStartDaysCovered([]types.DistributionType{network}, []uint32{100, 110}, none, 120))
+	require.ErrorContains(t, types.CheckStartDaysCovered([]types.TypeDates{network}, []uint32{110}, none, 120), `"network" starts on 1970-04-16`)
+	require.NoError(t, types.CheckStartDaysCovered([]types.TypeDates{network}, []uint32{100, 110}, none, 120))
 	// Only the types given are checked.
-	require.NoError(t, types.CheckStartDaysCovered([]types.DistributionType{network}, []uint32{105}, none, 120))
+	require.NoError(t, types.CheckStartDaysCovered([]types.TypeDates{network}, []uint32{105}, none, 120))
 
 	// With snapshots from 103: a type starting on or after the oldest is
 	// covered (the dates after the newest are recorded by the next block),

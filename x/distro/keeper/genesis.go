@@ -12,19 +12,19 @@ import (
 
 // InitGenesis imports the state after validating it against the network's
 // coded types (ValidateWithTypes), then runs the start-up checks
-// (runStartupChecks) and creates the state record of every defined type the
-// genesis has none for (addTypeStates), which applies the rule on a first
+// (runStartupChecks) and creates the type record of every defined type the
+// genesis has none for (addTypeRecords), which applies the rule on a first
 // date that has ended (types.CheckStartDaysCovered) with the genesis block's
 // yesterday. Each imported snapshot emits EventSnapshotSeeded.
 //
 // With no snapshots, a type whose first date has ended is accepted when it
-// starts on or after the earliest start day of the genesis's type states,
+// starts on or after the earliest first date of the genesis's type records,
 // and the next block records its dates at the height before it. That is the
 // export of a chain whose last block ran before any snapshot was due,
 // restarted after a first date: no block ran after that date ended, so the
 // exported state is the state at each of those midnights. A genesis written
-// by hand with type states has the same shape and is accepted the same way;
-// without type states such a type is refused.
+// by hand with type records has the same shape and is accepted the same way;
+// without type records such a type is refused.
 //
 // It also stores the module account, with the app's permissions, when none
 // is stored. An account already stored at the module address must be this
@@ -40,16 +40,16 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := k.Params.Set(ctx, gs.Params); err != nil {
 		return err
 	}
-	for _, m := range gs.TrustedMembers {
-		if err := k.TrustedMembers.Set(ctx, m); err != nil {
+	for _, m := range gs.TrustedOperators {
+		if err := k.TrustedOperators.Set(ctx, m); err != nil {
 			return err
 		}
 	}
 	if err := k.ModuleTotals.Set(ctx, gs.ModuleTotals); err != nil {
 		return err
 	}
-	for _, s := range gs.TypeStates {
-		if err := k.DistributionTypeStates.Set(ctx, s.DistributionType, s); err != nil {
+	for _, s := range gs.DistributionTypes {
+		if err := k.DistributionTypes.Set(ctx, s.Id, s); err != nil {
 			return err
 		}
 	}
@@ -122,7 +122,7 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := k.runStartupChecks(ctx, true); err != nil {
 		return err
 	}
-	if _, err := k.addTypeStates(ctx); err != nil {
+	if _, _, err := k.addTypeRecords(ctx); err != nil {
 		return err
 	}
 	// Stored now, so that no other module can store an ordinary account at
@@ -169,13 +169,13 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	if gs.Grants, err = k.Grants.Export(ctx); err != nil {
 		return nil, err
 	}
-	if gs.TrustedMembers, err = k.trustedMembers(ctx); err != nil {
+	if gs.TrustedOperators, err = k.trustedOperators(ctx); err != nil {
 		return nil, err
 	}
-	if gs.TrustedMembers == nil {
-		gs.TrustedMembers = []string{}
+	if gs.TrustedOperators == nil {
+		gs.TrustedOperators = []string{}
 	}
-	if gs.TypeStates, err = values(ctx, k.DistributionTypeStates); err != nil {
+	if gs.DistributionTypes, err = values(ctx, k.DistributionTypes); err != nil {
 		return nil, err
 	}
 	if gs.Snapshots, err = values(ctx, k.Snapshots); err != nil {
@@ -217,7 +217,7 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	if gs.Challenges, err = values(ctx, k.Challenges); err != nil {
 		return nil, err
 	}
-	if gs.ChallengeSupports, err = values(ctx, k.ChallengeSupports); err != nil {
+	if gs.ChallengeSupporters, err = values(ctx, k.ChallengeSupporters); err != nil {
 		return nil, err
 	}
 	if gs.ClaimChunks, err = values(ctx, k.ClaimChunks); err != nil {
@@ -229,7 +229,7 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 // initClaimChunks imports the claim chunks and rebuilds the prune queue,
 // which is not exported: every date with a chunk that is CLOSED with every
 // reward and its whole total paid (types.ClaimChunksPrunable, D-188).
-// Genesis validation has checked that each type state's
+// Genesis validation has checked that each type record's
 // closed_days_to_prune counts them.
 func (k Keeper) initClaimChunks(ctx context.Context, gs *types.GenesisState) error {
 	type dateKey struct {
@@ -276,8 +276,8 @@ func (k Keeper) initChallenges(ctx context.Context, gs *types.GenesisState) erro
 			held = held.Add(c.Bond)
 		}
 	}
-	for _, s := range gs.ChallengeSupports {
-		if err := k.ChallengeSupports.Set(ctx, collections.Join(s.ChallengeId, s.Supporter), s); err != nil {
+	for _, s := range gs.ChallengeSupporters {
+		if err := k.ChallengeSupporters.Set(ctx, collections.Join(s.ChallengeId, s.Address), s); err != nil {
 			return err
 		}
 	}

@@ -51,7 +51,7 @@ func newChallengeApp(t *testing.T) *challengeApp {
 	var list []string
 	for _, a := range []string{distrotypes.ActionChallengeReview, distrotypes.ActionChallengeUphold, distrotypes.ActionChallengeReject,
 		distrotypes.ActionChallengeClose} {
-		list = append(list, fmt.Sprintf(`{"action":%q,"scopes":["network"]}`, a))
+		list = append(list, fmt.Sprintf(`{"action":%q}`, a))
 	}
 	require.NoError(t, json.Unmarshal([]byte(`{"grants":[`+strings.Join(list, ",")+`]}`), &grant))
 	require.Len(t, grant.Grants, 4)
@@ -121,7 +121,7 @@ func (c *challengeApp) fileAndReview(t *testing.T) uint64 {
 func (c *challengeApp) reject(t *testing.T, id uint64, fraction string) *abci.ExecTxResult {
 	t.Helper()
 	return c.deliver(t, c.reviewer, &distrotypes.MsgRejectChallenge{Signer: c.reviewer.addr.String(), ChallengeId: id,
-		SlashFraction: math.LegacyMustNewDecFromStr(fraction), Reason: "the tree is correct"})
+		SlashFraction: math.LegacyMustNewDecFromStr(fraction), ResolutionSummary: "the tree is correct"})
 }
 
 func (c *challengeApp) status(t *testing.T, id uint64) distrotypes.ChallengeStatus {
@@ -261,7 +261,7 @@ func testBlockedRecipientRefused(t *testing.T, c *challengeApp) {
 func testUpholdReturnsWholeBond(t *testing.T, c *challengeApp) {
 	id := c.fileAndReview(t)
 	balance := c.stake(t, c.challenger.addr)
-	res := c.deliver(t, c.reviewer, &distrotypes.MsgUpholdChallenge{Signer: c.reviewer.addr.String(), ChallengeId: id, Reason: "double counted"})
+	res := c.deliver(t, c.reviewer, &distrotypes.MsgUpholdChallenge{Signer: c.reviewer.addr.String(), ChallengeId: id, ResolutionSummary: "double counted"})
 	require.Zero(t, res.Code, res.Log)
 	require.Equal(t, balance.AddRaw(1_000), c.stake(t, c.challenger.addr))
 	require.Equal(t, distrotypes.ChallengeUpheld, c.status(t, id))

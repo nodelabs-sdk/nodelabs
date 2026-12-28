@@ -19,21 +19,21 @@ type EligibleTotals struct {
 	// LicenseWeight is a decimal: license weights are (D-176).
 	LicenseWeight         math.LegacyDec
 	ValidatorPower, Stake math.Int
-	TrustedMemberCount    uint64
+	TrustedOperatorCount  uint64
 }
 
 // Eligible returns the record's eligible totals.
 func (r TallyRecord) Eligible() EligibleTotals {
 	return EligibleTotals{
 		LicenseWeight: r.EligibleLicenseWeight, ValidatorPower: r.EligibleValidatorPower,
-		Stake: r.EligibleStake, TrustedMemberCount: r.TrustedMemberCount,
+		Stake: r.EligibleStake, TrustedOperatorCount: r.TrustedOperatorCount,
 	}
 }
 
 // SetEligible stores e as the record's eligible totals.
 func (r *TallyRecord) SetEligible(e EligibleTotals) {
 	r.EligibleLicenseWeight, r.EligibleValidatorPower = e.LicenseWeight, e.ValidatorPower
-	r.EligibleStake, r.TrustedMemberCount = e.Stake, e.TrustedMemberCount
+	r.EligibleStake, r.TrustedOperatorCount = e.Stake, e.TrustedOperatorCount
 }
 
 // decimalScale is 10^18, the scale of a LegacyDec's integer form.
@@ -89,7 +89,7 @@ func RootMeetsGroups(rt RootTally, eligible EligibleTotals, g VoterGroups) bool 
 	licenseMet := !lg.Enabled || (ThresholdInRange(lg.Threshold) && MeetsDecThreshold(rt.LicenseWeight, eligible.LicenseWeight, lg.Threshold))
 	return licenseMet &&
 		groupMet(*g.Validator, rt.ValidatorPower, eligible.ValidatorPower) &&
-		groupMet(*g.Trusted, math.NewIntFromUint64(rt.TrustedVotes), math.NewIntFromUint64(eligible.TrustedMemberCount)) &&
+		groupMet(*g.TrustedOperator, math.NewIntFromUint64(rt.TrustedOperatorWeight), math.NewIntFromUint64(eligible.TrustedOperatorCount)) &&
 		groupMet(*g.Stakeholder, rt.Stake, eligible.Stake)
 }
 
@@ -148,8 +148,8 @@ const MaxEventRoots = 10
 
 // RootTotalsString is one root's totals as an event shows them.
 func RootTotalsString(rt RootTally) string {
-	return fmt.Sprintf("%s:votes=%d,license_weight=%s,validator_power=%s,trusted_votes=%d,stake=%s",
-		hex.EncodeToString(rt.Root), rt.Votes, rt.LicenseWeight, rt.ValidatorPower, rt.TrustedVotes, rt.Stake)
+	return fmt.Sprintf("%s:votes=%d,license_weight=%s,validator_power=%s,trusted_operator_weight=%d,stake=%s",
+		hex.EncodeToString(rt.Root), rt.Votes, rt.LicenseWeight, rt.ValidatorPower, rt.TrustedOperatorWeight, rt.Stake)
 }
 
 // TopRoots orders roots by votes, most first, then by root bytes, and
@@ -174,13 +174,13 @@ func TopRoots(tallies []RootTally) (top, others string) {
 	rest := RootTally{LicenseWeight: math.LegacyZeroDec(), ValidatorPower: math.ZeroInt(), Stake: math.ZeroInt()}
 	for _, r := range s[MaxEventRoots:] {
 		rest.Votes += r.Votes
-		rest.TrustedVotes += r.TrustedVotes
+		rest.TrustedOperatorWeight += r.TrustedOperatorWeight
 		rest.LicenseWeight = rest.LicenseWeight.Add(r.LicenseWeight)
 		rest.ValidatorPower = rest.ValidatorPower.Add(r.ValidatorPower)
 		rest.Stake = rest.Stake.Add(r.Stake)
 	}
-	return strings.Join(parts, ";"), fmt.Sprintf("others(%d):votes=%d,license_weight=%s,validator_power=%s,trusted_votes=%d,stake=%s",
-		len(s)-MaxEventRoots, rest.Votes, rest.LicenseWeight, rest.ValidatorPower, rest.TrustedVotes, rest.Stake)
+	return strings.Join(parts, ";"), fmt.Sprintf("others(%d):votes=%d,license_weight=%s,validator_power=%s,trusted_operator_weight=%d,stake=%s",
+		len(s)-MaxEventRoots, rest.Votes, rest.LicenseWeight, rest.ValidatorPower, rest.TrustedOperatorWeight, rest.Stake)
 }
 
 // JoinsTo reports whether summaryRoot and rewardsRoot are 32-byte words whose

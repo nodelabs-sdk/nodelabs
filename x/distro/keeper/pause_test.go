@@ -49,15 +49,15 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 	lc := newLiveChain(t, "2026-11-19", 1)
 	kim := sample.AccAddress()
 	require.NoError(t, lc.Keeper.Grants.GrantTo(lc.Ctx, kim, []accesstypes.ActionScopes{
-		{Action: types.ActionDistributionPause, Scopes: []string{"network"}}}))
+		{Action: types.ActionDistributionPause}}))
 	lc.run(t, at(t, "2026-11-19T23:00:02Z"), at(t, "2026-11-23T16:00:00Z"), time.Hour, func(ctx sdk.Context) {
 		if ctx.BlockTime().Equal(at(t, "2026-11-23T15:00:02Z")) {
 			require.NoError(t, lc.pause(t, kim, "2026-11-23T15:10:00Z", "2026-11-20"))
 		}
 	})
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-19").Status, "unaffected")
-	require.Equal(t, at(t, "2026-11-24T00:00:00Z"), lc.dist(t, "2026-11-20").NextTallyTime)
-	require.Equal(t, at(t, "2026-11-25T00:00:00Z"), lc.dist(t, "2026-11-21").NextTallyTime)
+	requireTime(t, at(t, "2026-11-24T00:00:00Z"), lc.dist(t, "2026-11-20").NextTallyTime)
+	requireTime(t, at(t, "2026-11-25T00:00:00Z"), lc.dist(t, "2026-11-21").NextTallyTime)
 	s := lc.state(t)
 	require.Equal(t, day(t, "2026-11-20"), s.Pause.FromDay)
 	require.Equal(t, kim, s.Pause.UpdatedBy)
@@ -84,8 +84,8 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 	_, err = lc.ms.ResumeDistributions(ctx, &types.MsgResumeDistributions{Signer: lc.owner, DistributionType: "network", Extend: 6 * time.Hour})
 	require.NoError(t, err)
 	require.Nil(t, lc.state(t).Pause)
-	require.Equal(t, at(t, "2026-11-24T15:00:00Z"), lc.dist(t, "2026-11-20").NextTallyTime, "00:00 to 15:00")
-	require.Equal(t, at(t, "2026-11-25T00:00:00Z"), lc.dist(t, "2026-11-21").NextTallyTime, "unchanged")
+	requireTime(t, at(t, "2026-11-24T15:00:00Z"), lc.dist(t, "2026-11-20").NextTallyTime, "00:00 to 15:00")
+	requireTime(t, at(t, "2026-11-25T00:00:00Z"), lc.dist(t, "2026-11-21").NextTallyTime, "unchanged")
 	ev := eventsOf(ctx, types.EventTypeDistributionsResumed)
 	require.Len(t, ev, 1)
 	require.Equal(t, "true", attr(t, ev[0], types.AttributeKeyLifted))
@@ -100,15 +100,15 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 	require.Equal(t, types.StatusVoting, lc.dist(t, "2026-11-20").Status)
 	lc.blockAtString(t, "2026-11-24T15:00:03Z")
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-20").Status)
-	require.Equal(t, at(t, "2026-11-24T15:00:03Z"), lc.round(t, "2026-11-20", 1).ApprovedTime)
-	require.Equal(t, at(t, "2026-11-25T03:00:03Z"), lc.dist(t, "2026-11-21").NextTallyTime, "Nov 20's approval + 12 h")
+	requireTime(t, at(t, "2026-11-24T15:00:03Z"), lc.round(t, "2026-11-20", 1).ApprovedTime)
+	requireTime(t, at(t, "2026-11-25T03:00:03Z"), lc.dist(t, "2026-11-21").NextTallyTime, "Nov 20's approval + 12 h")
 	lc.run(t, at(t, "2026-11-24T16:00:02Z"), at(t, "2026-11-25T03:00:00Z"), time.Hour, nil)
 	lc.blockAtString(t, "2026-11-25T03:00:03Z")
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-21").Status)
 
 	// (b)
-	require.Equal(t, at(t, "2026-11-27T15:00:03Z"), lc.dist(t, "2026-11-20").ChallengePeriodEndTime)
-	require.Equal(t, at(t, "2026-11-28T03:00:03Z"), lc.dist(t, "2026-11-21").ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-27T15:00:03Z"), lc.dist(t, "2026-11-20").ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-28T03:00:03Z"), lc.dist(t, "2026-11-21").ChallengePeriodEndTime)
 	finalized := map[string]time.Time{}
 	lc.run(t, at(t, "2026-11-25T04:00:02Z"), at(t, "2026-11-29T04:00:00Z"), time.Hour, func(ctx sdk.Context) {
 		for _, e := range eventsOf(ctx, types.EventTypeDistributionFinalized) {
@@ -141,8 +141,8 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 			}
 			require.Len(t, eventsOf(branch, types.EventTypeChallengePeriodExtended), 2)
 			require.Equal(t, eventsOf(branch, types.EventTypeChallengePeriodExtended), eventsOf(lc.Ctx, types.EventTypeChallengePeriodExtended))
-			require.Equal(t, at(t, "2026-11-28T14:00:00Z"), lc.dist(t, "2026-11-20").ChallengePeriodEndTime)
-			require.Equal(t, at(t, "2026-11-28T14:00:00Z"), lc.dist(t, "2026-11-21").ChallengePeriodEndTime)
+			requireTime(t, at(t, "2026-11-28T14:00:00Z"), lc.dist(t, "2026-11-20").ChallengePeriodEndTime)
+			requireTime(t, at(t, "2026-11-28T14:00:00Z"), lc.dist(t, "2026-11-21").ChallengePeriodEndTime)
 			// One challenge_period_extended per APPROVED date whose end moved.
 			moved := strings.Split(attr(t, eventsOf(lc.Ctx, types.EventTypeDistributionsResumed)[0], types.AttributeKeyTimesMoved), ",")
 			var ends []string
@@ -282,7 +282,7 @@ func TestPauseCoversItsDatesAndResumeExtendsOnce(t *testing.T) {
 	_, err = ms.ResumeDistributions(ctx, &types.MsgResumeDistributions{Signer: cf.reviewer, DistributionType: "network"})
 	require.NoError(t, err)
 	held := at(t, "2026-11-11T07:00:00Z")
-	require.Equal(t, held, distributionOf(t, cf.Fixture, "network", "2026-11-03").ChallengePeriodEndTime, "extensions.resume.min")
+	requireTime(t, held, distributionOf(t, cf.Fixture, "network", "2026-11-03").ChallengePeriodEndTime, "extensions.resume.min")
 	for _, date := range dates(t, "2026-11-04", "2026-11-10") {
 		require.False(t, distributionOf(t, cf.Fixture, "network", date).NextTallyTime.Before(held), date)
 	}
@@ -299,8 +299,8 @@ func TestPauseCoversItsDatesAndResumeExtendsOnce(t *testing.T) {
 func grantPauseActions(t *testing.T, cf *challengeFixture) {
 	t.Helper()
 	require.NoError(t, cf.Keeper.Grants.GrantTo(cf.Ctx, cf.reviewer, []accesstypes.ActionScopes{
-		{Action: types.ActionDistributionPause, Scopes: []string{"network"}},
-		{Action: types.ActionDistributionResume, Scopes: []string{"network"}},
-		{Action: types.ActionDistributionReset, Scopes: []string{"network"}},
+		{Action: types.ActionDistributionPause},
+		{Action: types.ActionDistributionResume},
+		{Action: types.ActionDistributionReset},
 	}))
 }

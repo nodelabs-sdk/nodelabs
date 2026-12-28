@@ -15,78 +15,78 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-func trustedQuery(t *testing.T, f *keepertest.Fixture, page *query.PageRequest) *types.QueryTrustedMembersResponse {
+func trustedQuery(t *testing.T, f *keepertest.Fixture, page *query.PageRequest) *types.QueryTrustedOperatorsResponse {
 	t.Helper()
-	res, err := queryServer(f).TrustedMembers(f.Ctx, &types.QueryTrustedMembersRequest{Pagination: page})
+	res, err := queryServer(f).TrustedOperators(f.Ctx, &types.QueryTrustedOperatorsRequest{Pagination: page})
 	require.NoError(t, err)
 	return res
 }
 
-// Governance adds and removes trusted members. Adding a member twice, or
+// Governance adds and removes trusted operators. Adding a member twice, or
 // removing a non-member, fails and changes nothing; so does a signer that is
 // neither the authority nor a holder of the action. The query lists the members in address order, with their
 // count as the page response's total.
-func TestTrustedMembers(t *testing.T) {
+func TestTrustedOperators(t *testing.T) {
 	f := keepertest.NewFixture(t)
 	ms := newMsgServer(f)
 	a, b, c := sample.AccAddress(), sample.AccAddress(), sample.AccAddress()
 	sorted := []string{a, b, c}
 	sort.Strings(sorted)
 
-	require.Empty(t, trustedQuery(t, f, nil).Members)
+	require.Empty(t, trustedQuery(t, f, nil).Operators)
 	require.Zero(t, trustedQuery(t, f, nil).Pagination.Total)
 
 	ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
-	_, err := ms.AddTrustedMembers(ctx, &types.MsgAddTrustedMembers{Signer: f.Authority, Members: []string{a, b}})
+	_, err := ms.AddTrustedOperators(ctx, &types.MsgAddTrustedOperators{Signer: f.Authority, Operators: []string{a, b}})
 	require.NoError(t, err)
-	ev := eventsOf(ctx, types.EventTypeTrustedMembersChanged)
+	ev := eventsOf(ctx, types.EventTypeTrustedOperatorsChanged)
 	require.Len(t, ev, 1)
 	require.Equal(t, a+","+b, attr(t, ev[0], types.AttributeKeyAdded))
 	require.Equal(t, "", attr(t, ev[0], types.AttributeKeyRemoved))
 	require.Equal(t, f.Authority, attr(t, ev[0], types.AttributeKeySigner))
 
 	// Adding a member twice fails, adding none of the message's members.
-	_, err = ms.AddTrustedMembers(f.Ctx, &types.MsgAddTrustedMembers{Signer: f.Authority, Members: []string{c, a}})
+	_, err = ms.AddTrustedOperators(f.Ctx, &types.MsgAddTrustedOperators{Signer: f.Authority, Operators: []string{c, a}})
 	require.ErrorIs(t, err, types.ErrAlreadyTrusted)
-	has, err := f.Keeper.TrustedMembers.Has(f.Ctx, c)
+	has, err := f.Keeper.TrustedOperators.Has(f.Ctx, c)
 	require.NoError(t, err)
 	require.False(t, has, "all or nothing")
 	// So does naming one twice in a message, or a non-authority signer.
-	_, err = ms.AddTrustedMembers(f.Ctx, &types.MsgAddTrustedMembers{Signer: f.Authority, Members: []string{c, c}})
+	_, err = ms.AddTrustedOperators(f.Ctx, &types.MsgAddTrustedOperators{Signer: f.Authority, Operators: []string{c, c}})
 	require.Error(t, err)
-	_, err = ms.AddTrustedMembers(f.Ctx, &types.MsgAddTrustedMembers{Signer: a, Members: []string{c}})
+	_, err = ms.AddTrustedOperators(f.Ctx, &types.MsgAddTrustedOperators{Signer: a, Operators: []string{c}})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
-	_, err = ms.AddTrustedMembers(f.Ctx, &types.MsgAddTrustedMembers{Signer: f.Authority})
+	_, err = ms.AddTrustedOperators(f.Ctx, &types.MsgAddTrustedOperators{Signer: f.Authority})
 	require.Error(t, err, "no members")
 
-	_, err = ms.AddTrustedMembers(f.Ctx, &types.MsgAddTrustedMembers{Signer: f.Authority, Members: []string{c}})
+	_, err = ms.AddTrustedOperators(f.Ctx, &types.MsgAddTrustedOperators{Signer: f.Authority, Operators: []string{c}})
 	require.NoError(t, err)
 	res := trustedQuery(t, f, nil)
-	require.Equal(t, sorted, res.Members)
+	require.Equal(t, sorted, res.Operators)
 	require.Equal(t, uint64(3), res.Pagination.Total, "counted by default")
 	res = trustedQuery(t, f, &query.PageRequest{Limit: 2, CountTotal: true})
-	require.Equal(t, sorted[:2], res.Members)
+	require.Equal(t, sorted[:2], res.Operators)
 	require.Equal(t, uint64(3), res.Pagination.Total, "the count is of all members, not the page")
 	require.NotEmpty(t, res.Pagination.NextKey)
 	next := trustedQuery(t, f, &query.PageRequest{Key: res.Pagination.NextKey, Limit: 2})
-	require.Equal(t, sorted[2:], next.Members)
+	require.Equal(t, sorted[2:], next.Operators)
 	require.Zero(t, trustedQuery(t, f, &query.PageRequest{Limit: 2}).Pagination.Total, "not counted unless asked, with a limit")
 
 	// Removing a non-member fails, removing none.
-	_, err = ms.RemoveTrustedMembers(f.Ctx, &types.MsgRemoveTrustedMembers{Signer: f.Authority, Members: []string{a, sample.AccAddress()}})
+	_, err = ms.RemoveTrustedOperators(f.Ctx, &types.MsgRemoveTrustedOperators{Signer: f.Authority, Operators: []string{a, sample.AccAddress()}})
 	require.ErrorIs(t, err, types.ErrNotTrusted)
 	require.Equal(t, uint64(3), trustedQuery(t, f, nil).Pagination.Total)
-	_, err = ms.RemoveTrustedMembers(f.Ctx, &types.MsgRemoveTrustedMembers{Signer: b, Members: []string{a}})
+	_, err = ms.RemoveTrustedOperators(f.Ctx, &types.MsgRemoveTrustedOperators{Signer: b, Operators: []string{a}})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
 
 	ctx = f.Ctx.WithEventManager(sdk.NewEventManager())
-	_, err = ms.RemoveTrustedMembers(ctx, &types.MsgRemoveTrustedMembers{Signer: f.Authority, Members: []string{a}})
+	_, err = ms.RemoveTrustedOperators(ctx, &types.MsgRemoveTrustedOperators{Signer: f.Authority, Operators: []string{a}})
 	require.NoError(t, err)
-	ev = eventsOf(ctx, types.EventTypeTrustedMembersChanged)
+	ev = eventsOf(ctx, types.EventTypeTrustedOperatorsChanged)
 	require.Len(t, ev, 1)
 	require.Equal(t, "", attr(t, ev[0], types.AttributeKeyAdded))
 	require.Equal(t, a, attr(t, ev[0], types.AttributeKeyRemoved))
-	_, err = ms.RemoveTrustedMembers(f.Ctx, &types.MsgRemoveTrustedMembers{Signer: f.Authority, Members: []string{a}})
+	_, err = ms.RemoveTrustedOperators(f.Ctx, &types.MsgRemoveTrustedOperators{Signer: f.Authority, Operators: []string{a}})
 	require.ErrorIs(t, err, types.ErrNotTrusted, "removing twice")
 	require.Equal(t, uint64(2), trustedQuery(t, f, nil).Pagination.Total)
 
@@ -95,7 +95,7 @@ func TestTrustedMembers(t *testing.T) {
 	require.NoError(t, err)
 	want := []string{b, c}
 	sort.Strings(want)
-	require.Equal(t, want, gs.TrustedMembers)
+	require.Equal(t, want, gs.TrustedOperators)
 }
 
 // trustedGrantFixture is a module with an owner, a holder of trusted.add and
@@ -123,12 +123,12 @@ func (tg *trustedGrantFixture) grant(t *testing.T, grantee, action string) {
 }
 
 func (tg *trustedGrantFixture) add(signer string, members ...string) error {
-	_, err := tg.ms.AddTrustedMembers(tg.f.Ctx, &types.MsgAddTrustedMembers{Signer: signer, Members: members})
+	_, err := tg.ms.AddTrustedOperators(tg.f.Ctx, &types.MsgAddTrustedOperators{Signer: signer, Operators: members})
 	return err
 }
 
 func (tg *trustedGrantFixture) remove(signer string, members ...string) error {
-	_, err := tg.ms.RemoveTrustedMembers(tg.f.Ctx, &types.MsgRemoveTrustedMembers{Signer: signer, Members: members})
+	_, err := tg.ms.RemoveTrustedOperators(tg.f.Ctx, &types.MsgRemoveTrustedOperators{Signer: signer, Operators: members})
 	return err
 }
 
@@ -136,14 +136,14 @@ func (tg *trustedGrantFixture) members(t *testing.T) []string {
 	t.Helper()
 	gs, err := tg.f.Keeper.ExportGenesis(tg.f.Ctx)
 	require.NoError(t, err)
-	return gs.TrustedMembers
+	return gs.TrustedOperators
 }
 
 // trusted.add and trusted.remove (unscoped, granted by the owner) let their
 // holders change the trusted voter group as the module authority can. Each
 // action allows its own message only; the owner has no bypass; a revoked
 // grant stops working at once; governance keeps both.
-func TestTrustedMembersByGrant(t *testing.T) {
+func TestTrustedOperatorsByGrant(t *testing.T) {
 	t.Run("a holder of trusted.add adds", func(t *testing.T) {
 		tg := newTrustedGrantFixture(t)
 		a, b := sample.AccAddress(), sample.AccAddress()
@@ -152,7 +152,7 @@ func TestTrustedMembersByGrant(t *testing.T) {
 		want := []string{a, b}
 		sort.Strings(want)
 		require.Equal(t, want, tg.members(t))
-		ev := eventsOf(tg.f.Ctx, types.EventTypeTrustedMembersChanged)
+		ev := eventsOf(tg.f.Ctx, types.EventTypeTrustedOperatorsChanged)
 		require.Len(t, ev, 1)
 		require.Equal(t, a+","+b, attr(t, ev[0], types.AttributeKeyAdded))
 		require.Equal(t, tg.adder, attr(t, ev[0], types.AttributeKeySigner), "the event names the grantee")
@@ -168,7 +168,7 @@ func TestTrustedMembersByGrant(t *testing.T) {
 		tg.f.Ctx = tg.f.Ctx.WithEventManager(sdk.NewEventManager())
 		require.NoError(t, tg.remove(tg.remover, a))
 		require.Equal(t, []string{b}, tg.members(t))
-		ev := eventsOf(tg.f.Ctx, types.EventTypeTrustedMembersChanged)
+		ev := eventsOf(tg.f.Ctx, types.EventTypeTrustedOperatorsChanged)
 		require.Len(t, ev, 1)
 		require.Equal(t, a, attr(t, ev[0], types.AttributeKeyRemoved))
 		require.Equal(t, tg.remover, attr(t, ev[0], types.AttributeKeySigner))
@@ -235,7 +235,7 @@ func TestTrustedMembersByGrant(t *testing.T) {
 		require.Equal(t, []string{a}, tg.members(t))
 	})
 
-	t.Run("the actions are unscoped", func(t *testing.T) {
+	t.Run("the actions take no scope", func(t *testing.T) {
 		tg := newTrustedGrantFixture(t)
 		for _, action := range []string{types.ActionTrustedAdd, types.ActionTrustedRemove} {
 			_, err := tg.ms.GrantAccess(tg.f.Ctx, &types.MsgGrantAccess{Owner: tg.owner, Grantee: sample.AccAddress(),
@@ -246,7 +246,7 @@ func TestTrustedMembersByGrant(t *testing.T) {
 }
 
 // A genesis carrying trusted.add and trusted.remove grants imports, exports
-// the same, and the imported grants work; a scoped one is refused.
+// the same, and the imported grants work; one with a scope is refused.
 func TestTrustedGrantsGenesisRoundTrip(t *testing.T) {
 	tg := newTrustedGrantFixture(t)
 	a := sample.AccAddress()
@@ -265,9 +265,9 @@ func TestTrustedGrantsGenesisRoundTrip(t *testing.T) {
 
 	gms := newMsgServer(g)
 	b := sample.AccAddress()
-	_, err = gms.AddTrustedMembers(g.Ctx, &types.MsgAddTrustedMembers{Signer: tg.adder, Members: []string{b}})
+	_, err = gms.AddTrustedOperators(g.Ctx, &types.MsgAddTrustedOperators{Signer: tg.adder, Operators: []string{b}})
 	require.NoError(t, err, "the imported trusted.add grant works")
-	_, err = gms.RemoveTrustedMembers(g.Ctx, &types.MsgRemoveTrustedMembers{Signer: tg.remover, Members: []string{a}})
+	_, err = gms.RemoveTrustedOperators(g.Ctx, &types.MsgRemoveTrustedOperators{Signer: tg.remover, Operators: []string{a}})
 	require.NoError(t, err, "the imported trusted.remove grant works")
 
 	bad := *exported
@@ -276,10 +276,10 @@ func TestTrustedGrantsGenesisRoundTrip(t *testing.T) {
 	require.Error(t, bad.Validate(), "a trusted action takes no scope")
 }
 
-// Neither trusted-members message is fee-exempt: a grantee pays a normal fee.
+// Neither trusted-operators message is fee-exempt: a grantee pays a normal fee.
 func TestTrustedMessagesAreNotFeeExempt(t *testing.T) {
 	for _, m := range types.FeeExemptMessages(types.FeeExemptionsConfig{VotingAgentMessages: true, SelfClaims: true}) {
-		require.NotEqual(t, sdk.MsgTypeURL(&types.MsgAddTrustedMembers{}), m.TypeURL)
-		require.NotEqual(t, sdk.MsgTypeURL(&types.MsgRemoveTrustedMembers{}), m.TypeURL)
+		require.NotEqual(t, sdk.MsgTypeURL(&types.MsgAddTrustedOperators{}), m.TypeURL)
+		require.NotEqual(t, sdk.MsgTypeURL(&types.MsgRemoveTrustedOperators{}), m.TypeURL)
 	}
 }

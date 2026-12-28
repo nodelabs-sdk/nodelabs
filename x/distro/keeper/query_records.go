@@ -48,14 +48,14 @@ func (q Querier) DistributionTypes(ctx context.Context, req *types.QueryDistribu
 	return &types.QueryDistributionTypesResponse{DistributionTypes: out}, nil
 }
 
-// typeInfo is a type's entry: its state record's last finalized date and
+// typeInfo is a type's entry: its record's last finalized date and
 // pause. A type the module has not started yet has no record: its entry
 // has the day before its first date in code, which is what the record
 // starts with, and no pause.
-func (q Querier) typeInfo(ctx context.Context, t types.DistributionType) (types.DistributionTypeInfo, error) {
-	s, err := q.DistributionTypeStates.Get(ctx, t.Id)
+func (q Querier) typeInfo(ctx context.Context, t types.TypeDates) (types.DistributionTypeInfo, error) {
+	s, err := q.Keeper.DistributionTypes.Get(ctx, t.Id)
 	if errors.Is(err, collections.ErrNotFound) {
-		return types.DistributionTypeInfo{Id: t.Id, LastFinalizedDay: t.StartDay - 1}, nil
+		return types.DistributionTypeInfo{Id: t.Id, LastFinalizedDay: t.FirstDay - 1}, nil
 	}
 	if err != nil {
 		return types.DistributionTypeInfo{}, err
@@ -366,9 +366,9 @@ func (q Querier) UnfinalizedDistributions(ctx context.Context, req *types.QueryU
 		from = page.Key
 	}
 
-	var states []types.DistributionTypeState
+	var states []types.DistributionType
 	if req.DistributionType != "" {
-		s, err := q.Keeper.DistributionTypeStates.Get(ctx, req.DistributionType)
+		s, err := q.Keeper.DistributionTypes.Get(ctx, req.DistributionType)
 		switch {
 		case errors.Is(err, collections.ErrNotFound):
 		case err != nil:
@@ -378,7 +378,7 @@ func (q Querier) UnfinalizedDistributions(ctx context.Context, req *types.QueryU
 		}
 	} else {
 		var err error
-		if states, err = values(ctx, q.Keeper.DistributionTypeStates); err != nil {
+		if states, err = values(ctx, q.Keeper.DistributionTypes); err != nil {
 			return nil, err
 		}
 	}
@@ -396,18 +396,18 @@ func (q Querier) UnfinalizedDistributions(ctx context.Context, req *types.QueryU
 		startDay := s.LastFinalizedDay + 1
 		if from != nil {
 			_, k, _ := codec.Decode(from)
-			if k.K1() > s.DistributionType {
+			if k.K1() > s.Id {
 				continue
 			}
-			if k.K1() == s.DistributionType && k.K2() > startDay {
+			if k.K1() == s.Id && k.K2() > startDay {
 				startDay = k.K2()
 			}
 		}
-		rng := collections.NewPrefixedPairRange[string, uint32](s.DistributionType).StartInclusive(startDay)
+		rng := collections.NewPrefixedPairRange[string, uint32](s.Id).StartInclusive(startDay)
 		var entry *types.UnfinalizedType
 		if !full {
 			resp.Types = append(resp.Types, types.UnfinalizedType{
-				DistributionType: s.DistributionType,
+				DistributionType: s.Id,
 				LastFinalizedDay: s.LastFinalizedDay,
 				Pause:            s.Pause,
 				Distributions:    []types.UnfinalizedDistribution{},
@@ -459,14 +459,18 @@ func (q Querier) UnfinalizedDistributions(ctx context.Context, req *types.QueryU
 }
 
 // unfinalized is one distribution's entry in Query/UnfinalizedDistributions.
-func (q Querier) unfinalized(ctx context.Context, s types.DistributionTypeState, d types.Distribution) (types.UnfinalizedDistribution, error) {
+func (q Querier) unfinalized(ctx context.Context, s types.DistributionType, d types.Distribution) (types.UnfinalizedDistribution, error) {
 	u := types.UnfinalizedDistribution{
 		Day:                    d.Day,
 		Status:                 d.Status,
 		Round:                  d.Round,
-		NextTallyTime:          d.NextTallyTime,
 		ChallengePeriodEndTime: d.ChallengePeriodEndTime,
 		Paused:                 types.IsPaused(s, d.Day),
+	}
+	// The next tally is given only while VOTING: the record keeps the
+	// time of the tally that approved it, which is not a next tally.
+	if d.Status == types.StatusVoting {
+		u.NextTallyTime = d.NextTallyTime
 	}
 	snap, err := q.Keeper.Snapshots.Get(ctx, d.Day)
 	switch {
@@ -488,7 +492,7 @@ func (q Querier) unfinalized(ctx context.Context, s types.DistributionTypeState,
 
 // isPaused reports whether a distribution's date is paused under its type.
 func (q Querier) isPaused(ctx context.Context, d types.Distribution) (bool, error) {
-	s, err := q.DistributionTypeStates.Get(ctx, d.DistributionType)
+	s, err := q.Keeper.DistributionTypes.Get(ctx, d.DistributionType)
 	if err != nil {
 		return false, err
 	}

@@ -21,7 +21,7 @@ func StartOfDay(day uint32) time.Time {
 // IsPaused reports whether a date of a type is paused: the type has a pause
 // and the date is on or after its from_day (D-127). Pausing lives only on
 // the type; a distribution carries no pause field.
-func IsPaused(s DistributionTypeState, day uint32) bool {
+func IsPaused(s DistributionType, day uint32) bool {
 	return s.Pause != nil && day >= s.Pause.FromDay
 }
 

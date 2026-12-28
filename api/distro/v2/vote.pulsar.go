@@ -2918,729 +2918,6 @@ func (x *fastReflection_VoteCounter) ProtoMethods() *protoiface.Methods {
 }
 
 var (
-	md_VoteLimitRaise                   protoreflect.MessageDescriptor
-	fd_VoteLimitRaise_distribution_type protoreflect.FieldDescriptor
-	fd_VoteLimitRaise_day               protoreflect.FieldDescriptor
-	fd_VoteLimitRaise_agent             protoreflect.FieldDescriptor
-	fd_VoteLimitRaise_limit             protoreflect.FieldDescriptor
-	fd_VoteLimitRaise_raised_by         protoreflect.FieldDescriptor
-	fd_VoteLimitRaise_raised_at         protoreflect.FieldDescriptor
-)
-
-func init() {
-	file_distro_v2_vote_proto_init()
-	md_VoteLimitRaise = File_distro_v2_vote_proto.Messages().ByName("VoteLimitRaise")
-	fd_VoteLimitRaise_distribution_type = md_VoteLimitRaise.Fields().ByName("distribution_type")
-	fd_VoteLimitRaise_day = md_VoteLimitRaise.Fields().ByName("day")
-	fd_VoteLimitRaise_agent = md_VoteLimitRaise.Fields().ByName("agent")
-	fd_VoteLimitRaise_limit = md_VoteLimitRaise.Fields().ByName("limit")
-	fd_VoteLimitRaise_raised_by = md_VoteLimitRaise.Fields().ByName("raised_by")
-	fd_VoteLimitRaise_raised_at = md_VoteLimitRaise.Fields().ByName("raised_at")
-}
-
-var _ protoreflect.Message = (*fastReflection_VoteLimitRaise)(nil)
-
-type fastReflection_VoteLimitRaise VoteLimitRaise
-
-func (x *VoteLimitRaise) ProtoReflect() protoreflect.Message {
-	return (*fastReflection_VoteLimitRaise)(x)
-}
-
-func (x *VoteLimitRaise) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_vote_proto_msgTypes[4]
-	if protoimpl.UnsafeEnabled && x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-var _fastReflection_VoteLimitRaise_messageType fastReflection_VoteLimitRaise_messageType
-var _ protoreflect.MessageType = fastReflection_VoteLimitRaise_messageType{}
-
-type fastReflection_VoteLimitRaise_messageType struct{}
-
-func (x fastReflection_VoteLimitRaise_messageType) Zero() protoreflect.Message {
-	return (*fastReflection_VoteLimitRaise)(nil)
-}
-func (x fastReflection_VoteLimitRaise_messageType) New() protoreflect.Message {
-	return new(fastReflection_VoteLimitRaise)
-}
-func (x fastReflection_VoteLimitRaise_messageType) Descriptor() protoreflect.MessageDescriptor {
-	return md_VoteLimitRaise
-}
-
-// Descriptor returns message descriptor, which contains only the protobuf
-// type information for the message.
-func (x *fastReflection_VoteLimitRaise) Descriptor() protoreflect.MessageDescriptor {
-	return md_VoteLimitRaise
-}
-
-// Type returns the message type, which encapsulates both Go and protobuf
-// type information. If the Go type information is not needed,
-// it is recommended that the message descriptor be used instead.
-func (x *fastReflection_VoteLimitRaise) Type() protoreflect.MessageType {
-	return _fastReflection_VoteLimitRaise_messageType
-}
-
-// New returns a newly allocated and mutable empty message.
-func (x *fastReflection_VoteLimitRaise) New() protoreflect.Message {
-	return new(fastReflection_VoteLimitRaise)
-}
-
-// Interface unwraps the message reflection interface and
-// returns the underlying ProtoMessage interface.
-func (x *fastReflection_VoteLimitRaise) Interface() protoreflect.ProtoMessage {
-	return (*VoteLimitRaise)(x)
-}
-
-// Range iterates over every populated field in an undefined order,
-// calling f for each field descriptor and value encountered.
-// Range returns immediately if f returns false.
-// While iterating, mutating operations may only be performed
-// on the current field descriptor.
-func (x *fastReflection_VoteLimitRaise) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
-	if x.DistributionType != "" {
-		value := protoreflect.ValueOfString(x.DistributionType)
-		if !f(fd_VoteLimitRaise_distribution_type, value) {
-			return
-		}
-	}
-	if x.Day != uint32(0) {
-		value := protoreflect.ValueOfUint32(x.Day)
-		if !f(fd_VoteLimitRaise_day, value) {
-			return
-		}
-	}
-	if x.Agent != "" {
-		value := protoreflect.ValueOfString(x.Agent)
-		if !f(fd_VoteLimitRaise_agent, value) {
-			return
-		}
-	}
-	if x.Limit != uint32(0) {
-		value := protoreflect.ValueOfUint32(x.Limit)
-		if !f(fd_VoteLimitRaise_limit, value) {
-			return
-		}
-	}
-	if x.RaisedBy != "" {
-		value := protoreflect.ValueOfString(x.RaisedBy)
-		if !f(fd_VoteLimitRaise_raised_by, value) {
-			return
-		}
-	}
-	if x.RaisedAt != nil {
-		value := protoreflect.ValueOfMessage(x.RaisedAt.ProtoReflect())
-		if !f(fd_VoteLimitRaise_raised_at, value) {
-			return
-		}
-	}
-}
-
-// Has reports whether a field is populated.
-//
-// Some fields have the property of nullability where it is possible to
-// distinguish between the default value of a field and whether the field
-// was explicitly populated with the default value. Singular message fields,
-// member fields of a oneof, and proto2 scalar fields are nullable. Such
-// fields are populated only if explicitly set.
-//
-// In other cases (aside from the nullable cases above),
-// a proto3 scalar field is populated if it contains a non-zero value, and
-// a repeated field is populated if it is non-empty.
-func (x *fastReflection_VoteLimitRaise) Has(fd protoreflect.FieldDescriptor) bool {
-	switch fd.FullName() {
-	case "distro.v2.VoteLimitRaise.distribution_type":
-		return x.DistributionType != ""
-	case "distro.v2.VoteLimitRaise.day":
-		return x.Day != uint32(0)
-	case "distro.v2.VoteLimitRaise.agent":
-		return x.Agent != ""
-	case "distro.v2.VoteLimitRaise.limit":
-		return x.Limit != uint32(0)
-	case "distro.v2.VoteLimitRaise.raised_by":
-		return x.RaisedBy != ""
-	case "distro.v2.VoteLimitRaise.raised_at":
-		return x.RaisedAt != nil
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.VoteLimitRaise"))
-		}
-		panic(fmt.Errorf("message distro.v2.VoteLimitRaise does not contain field %s", fd.FullName()))
-	}
-}
-
-// Clear clears the field such that a subsequent Has call reports false.
-//
-// Clearing an extension field clears both the extension type and value
-// associated with the given field number.
-//
-// Clear is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_VoteLimitRaise) Clear(fd protoreflect.FieldDescriptor) {
-	switch fd.FullName() {
-	case "distro.v2.VoteLimitRaise.distribution_type":
-		x.DistributionType = ""
-	case "distro.v2.VoteLimitRaise.day":
-		x.Day = uint32(0)
-	case "distro.v2.VoteLimitRaise.agent":
-		x.Agent = ""
-	case "distro.v2.VoteLimitRaise.limit":
-		x.Limit = uint32(0)
-	case "distro.v2.VoteLimitRaise.raised_by":
-		x.RaisedBy = ""
-	case "distro.v2.VoteLimitRaise.raised_at":
-		x.RaisedAt = nil
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.VoteLimitRaise"))
-		}
-		panic(fmt.Errorf("message distro.v2.VoteLimitRaise does not contain field %s", fd.FullName()))
-	}
-}
-
-// Get retrieves the value for a field.
-//
-// For unpopulated scalars, it returns the default value, where
-// the default value of a bytes scalar is guaranteed to be a copy.
-// For unpopulated composite types, it returns an empty, read-only view
-// of the value; to obtain a mutable reference, use Mutable.
-func (x *fastReflection_VoteLimitRaise) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
-	switch descriptor.FullName() {
-	case "distro.v2.VoteLimitRaise.distribution_type":
-		value := x.DistributionType
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.VoteLimitRaise.day":
-		value := x.Day
-		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.VoteLimitRaise.agent":
-		value := x.Agent
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.VoteLimitRaise.limit":
-		value := x.Limit
-		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.VoteLimitRaise.raised_by":
-		value := x.RaisedBy
-		return protoreflect.ValueOfString(value)
-	case "distro.v2.VoteLimitRaise.raised_at":
-		value := x.RaisedAt
-		return protoreflect.ValueOfMessage(value.ProtoReflect())
-	default:
-		if descriptor.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.VoteLimitRaise"))
-		}
-		panic(fmt.Errorf("message distro.v2.VoteLimitRaise does not contain field %s", descriptor.FullName()))
-	}
-}
-
-// Set stores the value for a field.
-//
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType.
-// When setting a composite type, it is unspecified whether the stored value
-// aliases the source's memory in any way. If the composite value is an
-// empty, read-only value, then it panics.
-//
-// Set is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_VoteLimitRaise) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
-	switch fd.FullName() {
-	case "distro.v2.VoteLimitRaise.distribution_type":
-		x.DistributionType = value.Interface().(string)
-	case "distro.v2.VoteLimitRaise.day":
-		x.Day = uint32(value.Uint())
-	case "distro.v2.VoteLimitRaise.agent":
-		x.Agent = value.Interface().(string)
-	case "distro.v2.VoteLimitRaise.limit":
-		x.Limit = uint32(value.Uint())
-	case "distro.v2.VoteLimitRaise.raised_by":
-		x.RaisedBy = value.Interface().(string)
-	case "distro.v2.VoteLimitRaise.raised_at":
-		x.RaisedAt = value.Message().Interface().(*timestamppb.Timestamp)
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.VoteLimitRaise"))
-		}
-		panic(fmt.Errorf("message distro.v2.VoteLimitRaise does not contain field %s", fd.FullName()))
-	}
-}
-
-// Mutable returns a mutable reference to a composite type.
-//
-// If the field is unpopulated, it may allocate a composite value.
-// For a field belonging to a oneof, it implicitly clears any other field
-// that may be currently set within the same oneof.
-// For extension fields, it implicitly stores the provided ExtensionType
-// if not already stored.
-// It panics if the field does not contain a composite type.
-//
-// Mutable is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_VoteLimitRaise) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.VoteLimitRaise.raised_at":
-		if x.RaisedAt == nil {
-			x.RaisedAt = new(timestamppb.Timestamp)
-		}
-		return protoreflect.ValueOfMessage(x.RaisedAt.ProtoReflect())
-	case "distro.v2.VoteLimitRaise.distribution_type":
-		panic(fmt.Errorf("field distribution_type of message distro.v2.VoteLimitRaise is not mutable"))
-	case "distro.v2.VoteLimitRaise.day":
-		panic(fmt.Errorf("field day of message distro.v2.VoteLimitRaise is not mutable"))
-	case "distro.v2.VoteLimitRaise.agent":
-		panic(fmt.Errorf("field agent of message distro.v2.VoteLimitRaise is not mutable"))
-	case "distro.v2.VoteLimitRaise.limit":
-		panic(fmt.Errorf("field limit of message distro.v2.VoteLimitRaise is not mutable"))
-	case "distro.v2.VoteLimitRaise.raised_by":
-		panic(fmt.Errorf("field raised_by of message distro.v2.VoteLimitRaise is not mutable"))
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.VoteLimitRaise"))
-		}
-		panic(fmt.Errorf("message distro.v2.VoteLimitRaise does not contain field %s", fd.FullName()))
-	}
-}
-
-// NewField returns a new value that is assignable to the field
-// for the given descriptor. For scalars, this returns the default value.
-// For lists, maps, and messages, this returns a new, empty, mutable value.
-func (x *fastReflection_VoteLimitRaise) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	switch fd.FullName() {
-	case "distro.v2.VoteLimitRaise.distribution_type":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.VoteLimitRaise.day":
-		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.VoteLimitRaise.agent":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.VoteLimitRaise.limit":
-		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.VoteLimitRaise.raised_by":
-		return protoreflect.ValueOfString("")
-	case "distro.v2.VoteLimitRaise.raised_at":
-		m := new(timestamppb.Timestamp)
-		return protoreflect.ValueOfMessage(m.ProtoReflect())
-	default:
-		if fd.IsExtension() {
-			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.VoteLimitRaise"))
-		}
-		panic(fmt.Errorf("message distro.v2.VoteLimitRaise does not contain field %s", fd.FullName()))
-	}
-}
-
-// WhichOneof reports which field within the oneof is populated,
-// returning nil if none are populated.
-// It panics if the oneof descriptor does not belong to this message.
-func (x *fastReflection_VoteLimitRaise) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
-	switch d.FullName() {
-	default:
-		panic(fmt.Errorf("%s is not a oneof field in distro.v2.VoteLimitRaise", d.FullName()))
-	}
-	panic("unreachable")
-}
-
-// GetUnknown retrieves the entire list of unknown fields.
-// The caller may only mutate the contents of the RawFields
-// if the mutated bytes are stored back into the message with SetUnknown.
-func (x *fastReflection_VoteLimitRaise) GetUnknown() protoreflect.RawFields {
-	return x.unknownFields
-}
-
-// SetUnknown stores an entire list of unknown fields.
-// The raw fields must be syntactically valid according to the wire format.
-// An implementation may panic if this is not the case.
-// Once stored, the caller must not mutate the content of the RawFields.
-// An empty RawFields may be passed to clear the fields.
-//
-// SetUnknown is a mutating operation and unsafe for concurrent use.
-func (x *fastReflection_VoteLimitRaise) SetUnknown(fields protoreflect.RawFields) {
-	x.unknownFields = fields
-}
-
-// IsValid reports whether the message is valid.
-//
-// An invalid message is an empty, read-only value.
-//
-// An invalid message often corresponds to a nil pointer of the concrete
-// message type, but the details are implementation dependent.
-// Validity is not part of the protobuf data model, and may not
-// be preserved in marshaling or other operations.
-func (x *fastReflection_VoteLimitRaise) IsValid() bool {
-	return x != nil
-}
-
-// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
-// This method may return nil.
-//
-// The returned methods type is identical to
-// "google.golang.org/protobuf/runtime/protoiface".Methods.
-// Consult the protoiface package documentation for details.
-func (x *fastReflection_VoteLimitRaise) ProtoMethods() *protoiface.Methods {
-	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
-		x := input.Message.Interface().(*VoteLimitRaise)
-		if x == nil {
-			return protoiface.SizeOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Size:              0,
-			}
-		}
-		options := runtime.SizeInputToOptions(input)
-		_ = options
-		var n int
-		var l int
-		_ = l
-		l = len(x.DistributionType)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if x.Day != 0 {
-			n += 1 + runtime.Sov(uint64(x.Day))
-		}
-		l = len(x.Agent)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if x.Limit != 0 {
-			n += 1 + runtime.Sov(uint64(x.Limit))
-		}
-		l = len(x.RaisedBy)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if x.RaisedAt != nil {
-			l = options.Size(x.RaisedAt)
-			n += 1 + l + runtime.Sov(uint64(l))
-		}
-		if x.unknownFields != nil {
-			n += len(x.unknownFields)
-		}
-		return protoiface.SizeOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Size:              n,
-		}
-	}
-
-	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
-		x := input.Message.Interface().(*VoteLimitRaise)
-		if x == nil {
-			return protoiface.MarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Buf:               input.Buf,
-			}, nil
-		}
-		options := runtime.MarshalInputToOptions(input)
-		_ = options
-		size := options.Size(x)
-		dAtA := make([]byte, size)
-		i := len(dAtA)
-		_ = i
-		var l int
-		_ = l
-		if x.unknownFields != nil {
-			i -= len(x.unknownFields)
-			copy(dAtA[i:], x.unknownFields)
-		}
-		if x.RaisedAt != nil {
-			encoded, err := options.Marshal(x.RaisedAt)
-			if err != nil {
-				return protoiface.MarshalOutput{
-					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-					Buf:               input.Buf,
-				}, err
-			}
-			i -= len(encoded)
-			copy(dAtA[i:], encoded)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
-			i--
-			dAtA[i] = 0x32
-		}
-		if len(x.RaisedBy) > 0 {
-			i -= len(x.RaisedBy)
-			copy(dAtA[i:], x.RaisedBy)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.RaisedBy)))
-			i--
-			dAtA[i] = 0x2a
-		}
-		if x.Limit != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.Limit))
-			i--
-			dAtA[i] = 0x20
-		}
-		if len(x.Agent) > 0 {
-			i -= len(x.Agent)
-			copy(dAtA[i:], x.Agent)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.Agent)))
-			i--
-			dAtA[i] = 0x1a
-		}
-		if x.Day != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.Day))
-			i--
-			dAtA[i] = 0x10
-		}
-		if len(x.DistributionType) > 0 {
-			i -= len(x.DistributionType)
-			copy(dAtA[i:], x.DistributionType)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.DistributionType)))
-			i--
-			dAtA[i] = 0xa
-		}
-		if input.Buf != nil {
-			input.Buf = append(input.Buf, dAtA...)
-		} else {
-			input.Buf = dAtA
-		}
-		return protoiface.MarshalOutput{
-			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-			Buf:               input.Buf,
-		}, nil
-	}
-	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
-		x := input.Message.Interface().(*VoteLimitRaise)
-		if x == nil {
-			return protoiface.UnmarshalOutput{
-				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
-				Flags:             input.Flags,
-			}, nil
-		}
-		options := runtime.UnmarshalInputToOptions(input)
-		_ = options
-		dAtA := input.Buf
-		l := len(dAtA)
-		iNdEx := 0
-		for iNdEx < l {
-			preIndex := iNdEx
-			var wire uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				wire |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			fieldNum := int32(wire >> 3)
-			wireType := int(wire & 0x7)
-			if wireType == 4 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: VoteLimitRaise: wiretype end group for non-group")
-			}
-			if fieldNum <= 0 {
-				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: VoteLimitRaise: illegal tag %d (wire type %d)", fieldNum, wire)
-			}
-			switch fieldNum {
-			case 1:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field DistributionType", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.DistributionType = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 2:
-				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Day", wireType)
-				}
-				x.Day = 0
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					x.Day |= uint32(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-			case 3:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Agent", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.Agent = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 4:
-				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Limit", wireType)
-				}
-				x.Limit = 0
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					x.Limit |= uint32(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-			case 5:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field RaisedBy", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.RaisedBy = string(dAtA[iNdEx:postIndex])
-				iNdEx = postIndex
-			case 6:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field RaisedAt", wireType)
-				}
-				var msglen int
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					msglen |= int(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				if msglen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + msglen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if x.RaisedAt == nil {
-					x.RaisedAt = &timestamppb.Timestamp{}
-				}
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.RaisedAt); err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				iNdEx = postIndex
-			default:
-				iNdEx = preIndex
-				skippy, err := runtime.Skip(dAtA[iNdEx:])
-				if err != nil {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
-				}
-				if (skippy < 0) || (iNdEx+skippy) < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if (iNdEx + skippy) > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				if !options.DiscardUnknown {
-					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-				}
-				iNdEx += skippy
-			}
-		}
-
-		if iNdEx > l {
-			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-		}
-		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
-	}
-	return &protoiface.Methods{
-		NoUnkeyedLiterals: struct{}{},
-		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
-		Size:              size,
-		Marshal:           marshal,
-		Unmarshal:         unmarshal,
-		Merge:             nil,
-		CheckInitialized:  nil,
-	}
-}
-
-var (
 	md_VotingAgent                   protoreflect.MessageDescriptor
 	fd_VotingAgent_agent             protoreflect.FieldDescriptor
 	fd_VotingAgent_operator          protoreflect.FieldDescriptor
@@ -3666,7 +2943,7 @@ func (x *VotingAgent) ProtoReflect() protoreflect.Message {
 }
 
 func (x *VotingAgent) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_vote_proto_msgTypes[5]
+	mi := &file_distro_v2_vote_proto_msgTypes[4]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4273,7 +3550,7 @@ func (x *DailyCounter) ProtoReflect() protoreflect.Message {
 }
 
 func (x *DailyCounter) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_vote_proto_msgTypes[6]
+	mi := &file_distro_v2_vote_proto_msgTypes[5]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4756,7 +4033,7 @@ func (x *AgentChangeCounter) ProtoReflect() protoreflect.Message {
 }
 
 func (x *AgentChangeCounter) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_vote_proto_msgTypes[7]
+	mi := &file_distro_v2_vote_proto_msgTypes[6]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5318,12 +4595,10 @@ func (x *Implementation) GetPatch() uint32 {
 // round a new vote replaces the operator's earlier one, and a new round
 // writes new records, so earlier rounds' votes stay until the distribution
 // is finalized and pruned (D-169). It carries no weights: a tally reads them
-// from current state (D-6), and reads only the current round's votes. A
-// vote counts at a tally only while its agent is a voting
-// agent of the vote's operator, authorized no later than the vote, and the
-// agent is an active node of the operator (P-20): revoking the agent and
-// authorizing it again does not bring the vote back. A vote's algorithm
-// is in its root's VotedRoot record.
+// from current state (D-6), and reads only the current round's votes. Every
+// one counts, whatever happened to its agent since it was sent: a revoke,
+// its node's deactivation, or the node's moving to another operator
+// (D-221). A vote's algorithm is in its root's VotedRoot record.
 type Vote struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -5606,89 +4881,6 @@ func (x *VoteCounter) GetUsed() uint32 {
 	return 0
 }
 
-// VoteLimitRaise is a raised vote limit for one agent or, with an empty
-// agent, all agents. Kept only if Q-26 keeps the raise.
-type VoteLimitRaise struct {
-	state         protoimpl.MessageState
-	sizeCache     protoimpl.SizeCache
-	unknownFields protoimpl.UnknownFields
-
-	// distribution_type is the type's id.
-	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
-	// day is the Unix day number.
-	Day uint32 `protobuf:"varint,2,opt,name=day,proto3" json:"day,omitempty"`
-	// agent is the node, or empty for all agents.
-	Agent string `protobuf:"bytes,3,opt,name=agent,proto3" json:"agent,omitempty"`
-	// limit is the new absolute limit.
-	Limit uint32 `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
-	// raised_by is the signer.
-	RaisedBy string `protobuf:"bytes,5,opt,name=raised_by,json=raisedBy,proto3" json:"raised_by,omitempty"`
-	// raised_at is when it was raised.
-	RaisedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=raised_at,json=raisedAt,proto3" json:"raised_at,omitempty"`
-}
-
-func (x *VoteLimitRaise) Reset() {
-	*x = VoteLimitRaise{}
-	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_vote_proto_msgTypes[4]
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		ms.StoreMessageInfo(mi)
-	}
-}
-
-func (x *VoteLimitRaise) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*VoteLimitRaise) ProtoMessage() {}
-
-// Deprecated: Use VoteLimitRaise.ProtoReflect.Descriptor instead.
-func (*VoteLimitRaise) Descriptor() ([]byte, []int) {
-	return file_distro_v2_vote_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *VoteLimitRaise) GetDistributionType() string {
-	if x != nil {
-		return x.DistributionType
-	}
-	return ""
-}
-
-func (x *VoteLimitRaise) GetDay() uint32 {
-	if x != nil {
-		return x.Day
-	}
-	return 0
-}
-
-func (x *VoteLimitRaise) GetAgent() string {
-	if x != nil {
-		return x.Agent
-	}
-	return ""
-}
-
-func (x *VoteLimitRaise) GetLimit() uint32 {
-	if x != nil {
-		return x.Limit
-	}
-	return 0
-}
-
-func (x *VoteLimitRaise) GetRaisedBy() string {
-	if x != nil {
-		return x.RaisedBy
-	}
-	return ""
-}
-
-func (x *VoteLimitRaise) GetRaisedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.RaisedAt
-	}
-	return nil
-}
-
 // VotingAgent is a voting agent and the operator it votes for (D-16). Key
 // agent. An agent has at most one operator. Revoking deletes the record;
 // past voting agents are in the authorize and revoke events. A voting agent
@@ -5705,15 +4897,14 @@ type VotingAgent struct {
 	Operator string `protobuf:"bytes,2,opt,name=operator,proto3" json:"operator,omitempty"`
 	// authorized_height is the block that authorized it.
 	AuthorizedHeight int64 `protobuf:"varint,3,opt,name=authorized_height,json=authorizedHeight,proto3" json:"authorized_height,omitempty"`
-	// authorized_time is when it was authorized. A vote counts only if its
-	// agent was authorized no later than the vote (P-20).
+	// authorized_time is when it was authorized, kept as a record (D-221).
 	AuthorizedTime *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=authorized_time,json=authorizedTime,proto3" json:"authorized_time,omitempty"`
 }
 
 func (x *VotingAgent) Reset() {
 	*x = VotingAgent{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_vote_proto_msgTypes[5]
+		mi := &file_distro_v2_vote_proto_msgTypes[4]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -5727,7 +4918,7 @@ func (*VotingAgent) ProtoMessage() {}
 
 // Deprecated: Use VotingAgent.ProtoReflect.Descriptor instead.
 func (*VotingAgent) Descriptor() ([]byte, []int) {
-	return file_distro_v2_vote_proto_rawDescGZIP(), []int{5}
+	return file_distro_v2_vote_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *VotingAgent) GetAgent() string {
@@ -5776,7 +4967,7 @@ type DailyCounter struct {
 func (x *DailyCounter) Reset() {
 	*x = DailyCounter{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_vote_proto_msgTypes[6]
+		mi := &file_distro_v2_vote_proto_msgTypes[5]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -5790,7 +4981,7 @@ func (*DailyCounter) ProtoMessage() {}
 
 // Deprecated: Use DailyCounter.ProtoReflect.Descriptor instead.
 func (*DailyCounter) Descriptor() ([]byte, []int) {
-	return file_distro_v2_vote_proto_rawDescGZIP(), []int{6}
+	return file_distro_v2_vote_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *DailyCounter) GetCount() uint32 {
@@ -5825,7 +5016,7 @@ type AgentChangeCounter struct {
 func (x *AgentChangeCounter) Reset() {
 	*x = AgentChangeCounter{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_vote_proto_msgTypes[7]
+		mi := &file_distro_v2_vote_proto_msgTypes[6]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -5839,7 +5030,7 @@ func (*AgentChangeCounter) ProtoMessage() {}
 
 // Deprecated: Use AgentChangeCounter.ProtoReflect.Descriptor instead.
 func (*AgentChangeCounter) Descriptor() ([]byte, []int) {
-	return file_distro_v2_vote_proto_rawDescGZIP(), []int{7}
+	return file_distro_v2_vote_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *AgentChangeCounter) GetOperator() string {
@@ -5926,63 +5117,48 @@ var file_distro_v2_vote_proto_rawDesc = []byte{
 	0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53,
 	0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x05, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x12, 0x12, 0x0a, 0x04,
 	0x75, 0x73, 0x65, 0x64, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x04, 0x75, 0x73, 0x65, 0x64,
-	0x22, 0xfa, 0x01, 0x0a, 0x0e, 0x56, 0x6f, 0x74, 0x65, 0x4c, 0x69, 0x6d, 0x69, 0x74, 0x52, 0x61,
-	0x69, 0x73, 0x65, 0x12, 0x2b, 0x0a, 0x11, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74,
-	0x69, 0x6f, 0x6e, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x10,
-	0x64, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65,
-	0x12, 0x10, 0x0a, 0x03, 0x64, 0x61, 0x79, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x03, 0x64,
-	0x61, 0x79, 0x12, 0x14, 0x0a, 0x05, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x18, 0x03, 0x20, 0x01, 0x28,
-	0x09, 0x52, 0x05, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x12, 0x14, 0x0a, 0x05, 0x6c, 0x69, 0x6d, 0x69,
-	0x74, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x05, 0x6c, 0x69, 0x6d, 0x69, 0x74, 0x12, 0x35,
-	0x0a, 0x09, 0x72, 0x61, 0x69, 0x73, 0x65, 0x64, 0x5f, 0x62, 0x79, 0x18, 0x05, 0x20, 0x01, 0x28,
-	0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64,
-	0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x08, 0x72, 0x61, 0x69,
-	0x73, 0x65, 0x64, 0x42, 0x79, 0x12, 0x46, 0x0a, 0x09, 0x72, 0x61, 0x69, 0x73, 0x65, 0x64, 0x5f,
-	0x61, 0x74, 0x18, 0x06, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c,
-	0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65, 0x73,
-	0x74, 0x61, 0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8, 0xe7,
-	0xb0, 0x2a, 0x01, 0x52, 0x08, 0x72, 0x61, 0x69, 0x73, 0x65, 0x64, 0x41, 0x74, 0x22, 0xf4, 0x01,
-	0x0a, 0x0b, 0x56, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x12, 0x2e, 0x0a,
-	0x05, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4,
-	0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73,
-	0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x05, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x12, 0x34, 0x0a,
-	0x08, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x42,
+	0x22, 0xf4, 0x01, 0x0a, 0x0b, 0x56, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74,
+	0x12, 0x2e, 0x0a, 0x05, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42,
 	0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72,
-	0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x08, 0x6f, 0x70, 0x65, 0x72, 0x61,
-	0x74, 0x6f, 0x72, 0x12, 0x2b, 0x0a, 0x11, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x7a, 0x65,
-	0x64, 0x5f, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x18, 0x03, 0x20, 0x01, 0x28, 0x03, 0x52, 0x10,
-	0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x7a, 0x65, 0x64, 0x48, 0x65, 0x69, 0x67, 0x68, 0x74,
-	0x12, 0x52, 0x0a, 0x0f, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x7a, 0x65, 0x64, 0x5f, 0x74,
-	0x69, 0x6d, 0x65, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67,
-	0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65,
-	0x73, 0x74, 0x61, 0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8,
-	0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x0e, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x7a, 0x65, 0x64,
-	0x54, 0x69, 0x6d, 0x65, 0x22, 0x6c, 0x0a, 0x0c, 0x44, 0x61, 0x69, 0x6c, 0x79, 0x43, 0x6f, 0x75,
-	0x6e, 0x74, 0x65, 0x72, 0x12, 0x14, 0x0a, 0x05, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x18, 0x01, 0x20,
-	0x01, 0x28, 0x0d, 0x52, 0x05, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x12, 0x46, 0x0a, 0x09, 0x6c, 0x61,
-	0x73, 0x74, 0x5f, 0x74, 0x69, 0x6d, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1a, 0x2e,
-	0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e,
-	0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x90,
-	0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x08, 0x6c, 0x61, 0x73, 0x74, 0x54, 0x69,
-	0x6d, 0x65, 0x22, 0x88, 0x01, 0x0a, 0x12, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x43, 0x68, 0x61, 0x6e,
-	0x67, 0x65, 0x43, 0x6f, 0x75, 0x6e, 0x74, 0x65, 0x72, 0x12, 0x34, 0x0a, 0x08, 0x6f, 0x70, 0x65,
-	0x72, 0x61, 0x74, 0x6f, 0x72, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d,
-	0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53,
-	0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x08, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x12,
-	0x3c, 0x0a, 0x07, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x65, 0x72, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0b,
-	0x32, 0x17, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x44, 0x61, 0x69,
-	0x6c, 0x79, 0x43, 0x6f, 0x75, 0x6e, 0x74, 0x65, 0x72, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8,
-	0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x07, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x65, 0x72, 0x42, 0x98, 0x01,
-	0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x42,
-	0x09, 0x56, 0x6f, 0x74, 0x65, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x37, 0x67, 0x69,
-	0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62,
-	0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61,
-	0x70, 0x69, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x3b, 0x64, 0x69, 0x73,
-	0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02, 0x03, 0x44, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x44, 0x69,
-	0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32, 0xca, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f,
-	0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0x5c,
-	0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x44, 0x69,
-	0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56, 0x32, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x05, 0x61, 0x67, 0x65, 0x6e, 0x74,
+	0x12, 0x34, 0x0a, 0x08, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x18, 0x02, 0x20, 0x01,
+	0x28, 0x09, 0x42, 0x18, 0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41,
+	0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x08, 0x6f, 0x70,
+	0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x12, 0x2b, 0x0a, 0x11, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72,
+	0x69, 0x7a, 0x65, 0x64, 0x5f, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x18, 0x03, 0x20, 0x01, 0x28,
+	0x03, 0x52, 0x10, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x7a, 0x65, 0x64, 0x48, 0x65, 0x69,
+	0x67, 0x68, 0x74, 0x12, 0x52, 0x0a, 0x0f, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69, 0x7a, 0x65,
+	0x64, 0x5f, 0x74, 0x69, 0x6d, 0x65, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1a, 0x2e, 0x67,
+	0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x54,
+	0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x90, 0xdf,
+	0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x0e, 0x61, 0x75, 0x74, 0x68, 0x6f, 0x72, 0x69,
+	0x7a, 0x65, 0x64, 0x54, 0x69, 0x6d, 0x65, 0x22, 0x6c, 0x0a, 0x0c, 0x44, 0x61, 0x69, 0x6c, 0x79,
+	0x43, 0x6f, 0x75, 0x6e, 0x74, 0x65, 0x72, 0x12, 0x14, 0x0a, 0x05, 0x63, 0x6f, 0x75, 0x6e, 0x74,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x05, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x12, 0x46, 0x0a,
+	0x09, 0x6c, 0x61, 0x73, 0x74, 0x5f, 0x74, 0x69, 0x6d, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0b,
+	0x32, 0x1a, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62,
+	0x75, 0x66, 0x2e, 0x54, 0x69, 0x6d, 0x65, 0x73, 0x74, 0x61, 0x6d, 0x70, 0x42, 0x0d, 0xc8, 0xde,
+	0x1f, 0x00, 0x90, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x08, 0x6c, 0x61, 0x73,
+	0x74, 0x54, 0x69, 0x6d, 0x65, 0x22, 0x88, 0x01, 0x0a, 0x12, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x43,
+	0x68, 0x61, 0x6e, 0x67, 0x65, 0x43, 0x6f, 0x75, 0x6e, 0x74, 0x65, 0x72, 0x12, 0x34, 0x0a, 0x08,
+	0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x42, 0x18,
+	0xd2, 0xb4, 0x2d, 0x14, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x41, 0x64, 0x64, 0x72, 0x65,
+	0x73, 0x73, 0x53, 0x74, 0x72, 0x69, 0x6e, 0x67, 0x52, 0x08, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74,
+	0x6f, 0x72, 0x12, 0x3c, 0x0a, 0x07, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x65, 0x72, 0x18, 0x02, 0x20,
+	0x01, 0x28, 0x0b, 0x32, 0x17, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e,
+	0x44, 0x61, 0x69, 0x6c, 0x79, 0x43, 0x6f, 0x75, 0x6e, 0x74, 0x65, 0x72, 0x42, 0x09, 0xc8, 0xde,
+	0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x07, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x65, 0x72,
+	0x42, 0x98, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
+	0x76, 0x32, 0x42, 0x09, 0x56, 0x6f, 0x74, 0x65, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a,
+	0x37, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65,
+	0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62,
+	0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x3b,
+	0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02, 0x03, 0x44, 0x58, 0x58, 0xaa, 0x02,
+	0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32, 0xca, 0x02, 0x09, 0x44, 0x69, 0x73,
+	0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c,
+	0x56, 0x32, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02,
+	0x0a, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56, 0x32, 0x62, 0x06, 0x70, 0x72, 0x6f,
+	0x74, 0x6f, 0x33,
 }
 
 var (
@@ -5997,32 +5173,30 @@ func file_distro_v2_vote_proto_rawDescGZIP() []byte {
 	return file_distro_v2_vote_proto_rawDescData
 }
 
-var file_distro_v2_vote_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_distro_v2_vote_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_distro_v2_vote_proto_goTypes = []interface{}{
 	(*Implementation)(nil),        // 0: distro.v2.Implementation
 	(*Vote)(nil),                  // 1: distro.v2.Vote
 	(*VotedRoot)(nil),             // 2: distro.v2.VotedRoot
 	(*VoteCounter)(nil),           // 3: distro.v2.VoteCounter
-	(*VoteLimitRaise)(nil),        // 4: distro.v2.VoteLimitRaise
-	(*VotingAgent)(nil),           // 5: distro.v2.VotingAgent
-	(*DailyCounter)(nil),          // 6: distro.v2.DailyCounter
-	(*AgentChangeCounter)(nil),    // 7: distro.v2.AgentChangeCounter
-	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
-	(*DistributionSummary)(nil),   // 9: distro.v2.DistributionSummary
+	(*VotingAgent)(nil),           // 4: distro.v2.VotingAgent
+	(*DailyCounter)(nil),          // 5: distro.v2.DailyCounter
+	(*AgentChangeCounter)(nil),    // 6: distro.v2.AgentChangeCounter
+	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
+	(*DistributionSummary)(nil),   // 8: distro.v2.DistributionSummary
 }
 var file_distro_v2_vote_proto_depIdxs = []int32{
 	0, // 0: distro.v2.Vote.implementation:type_name -> distro.v2.Implementation
-	8, // 1: distro.v2.Vote.time:type_name -> google.protobuf.Timestamp
-	9, // 2: distro.v2.VotedRoot.summary:type_name -> distro.v2.DistributionSummary
-	8, // 3: distro.v2.VoteLimitRaise.raised_at:type_name -> google.protobuf.Timestamp
-	8, // 4: distro.v2.VotingAgent.authorized_time:type_name -> google.protobuf.Timestamp
-	8, // 5: distro.v2.DailyCounter.last_time:type_name -> google.protobuf.Timestamp
-	6, // 6: distro.v2.AgentChangeCounter.counter:type_name -> distro.v2.DailyCounter
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	7, // 1: distro.v2.Vote.time:type_name -> google.protobuf.Timestamp
+	8, // 2: distro.v2.VotedRoot.summary:type_name -> distro.v2.DistributionSummary
+	7, // 3: distro.v2.VotingAgent.authorized_time:type_name -> google.protobuf.Timestamp
+	7, // 4: distro.v2.DailyCounter.last_time:type_name -> google.protobuf.Timestamp
+	5, // 5: distro.v2.AgentChangeCounter.counter:type_name -> distro.v2.DailyCounter
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_distro_v2_vote_proto_init() }
@@ -6081,18 +5255,6 @@ func file_distro_v2_vote_proto_init() {
 			}
 		}
 		file_distro_v2_vote_proto_msgTypes[4].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*VoteLimitRaise); i {
-			case 0:
-				return &v.state
-			case 1:
-				return &v.sizeCache
-			case 2:
-				return &v.unknownFields
-			default:
-				return nil
-			}
-		}
-		file_distro_v2_vote_proto_msgTypes[5].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*VotingAgent); i {
 			case 0:
 				return &v.state
@@ -6104,7 +5266,7 @@ func file_distro_v2_vote_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_vote_proto_msgTypes[6].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_vote_proto_msgTypes[5].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*DailyCounter); i {
 			case 0:
 				return &v.state
@@ -6116,7 +5278,7 @@ func file_distro_v2_vote_proto_init() {
 				return nil
 			}
 		}
-		file_distro_v2_vote_proto_msgTypes[7].Exporter = func(v interface{}, i int) interface{} {
+		file_distro_v2_vote_proto_msgTypes[6].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*AgentChangeCounter); i {
 			case 0:
 				return &v.state
@@ -6135,7 +5297,7 @@ func file_distro_v2_vote_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_distro_v2_vote_proto_rawDesc,
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

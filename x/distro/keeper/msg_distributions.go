@@ -6,7 +6,6 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"time"
 
 	"cosmossdk.io/collections"
 	sdkmath "cosmossdk.io/math"
@@ -19,8 +18,8 @@ import (
 // Pausing, resuming and reset (Technical reference 7.5; D-30 to D-38, D-119,
 // D-127, D-140), and the staleness an uphold causes (D-32, D-116). Each
 // handler repeats ValidateBasic's checks, then checks the reason's length
-// against limits.max_reason_bytes, the type, the signer's grant for the type
-// and the state. None is fee-exempt.
+// against limits.max_reason_bytes, the type, the signer's grant and the
+// state. None is fee-exempt.
 
 // PauseDistributions pauses a type's dates from effective_day on, every date
 // when none is given (D-127). A pause blocks approval, finalization and
@@ -28,7 +27,7 @@ import (
 // opening go on. An unpaused type is paused from the date. A paused type's
 // date may only move earlier, covering more (ErrAlreadyPaused otherwise); the
 // same date changes nothing and emits nothing. Signer must hold
-// distribution.pause for the type.
+// distribution.pause.
 func (ms msgServer) PauseDistributions(ctx context.Context, msg *types.MsgPauseDistributions) (resp *types.MsgPauseDistributionsResponse, rerr error) {
 	defer trackMsg(ctx, "PauseDistributions", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
@@ -59,11 +58,11 @@ func (ms msgServer) PauseDistributions(ctx context.Context, msg *types.MsgPauseD
 		FromDay: from, UpdatedHeight: sdkCtx.BlockHeight(), UpdatedTime: sdkCtx.BlockTime().UTC(),
 		UpdatedBy: msg.Signer, Reason: msg.Reason,
 	}
-	if err := k.DistributionTypeStates.Set(ctx, s.DistributionType, s); err != nil {
+	if err := k.DistributionTypes.Set(ctx, s.Id, s); err != nil {
 		return nil, err
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionsPaused,
-		sdk.NewAttribute(types.AttributeKeyDistributionType, s.DistributionType),
+		sdk.NewAttribute(types.AttributeKeyDistributionType, s.Id),
 		sdk.NewAttribute(types.AttributeKeyEffectiveDay, optionalDate(from)),
 		sdk.NewAttribute(types.AttributeKeyPreviousEffectiveDay, previous),
 		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer),
@@ -83,8 +82,7 @@ func (ms msgServer) PauseDistributions(ctx context.Context, msg *types.MsgPauseD
 // extension is applied once, here, and not stored. Each APPROVED date whose
 // end moved also gets EventChallengePeriodExtended with cause resume. A
 // resume to a date at or before the first unfinalized one releases only
-// finalized dates and moves no time. Signer must hold distribution.resume
-// for the type.
+// finalized dates and moves no time. Signer must hold distribution.resume.
 //
 // It reads the released dates after last_finalized_day up to the first STALE
 // one: after a STALE date there is no VOTING or APPROVED date (an uphold
@@ -127,7 +125,7 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 	} else {
 		s.Pause = nil
 	}
-	if err := k.DistributionTypeStates.Set(ctx, s.DistributionType, s); err != nil {
+	if err := k.DistributionTypes.Set(ctx, s.Id, s); err != nil {
 		return nil, err
 	}
 
@@ -140,7 +138,7 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 	if first <= s.LastFinalizedDay {
 		first = s.LastFinalizedDay + 1
 	}
-	rng := collections.NewPrefixedPairRange[string, uint32](s.DistributionType).StartInclusive(first)
+	rng := collections.NewPrefixedPairRange[string, uint32](s.Id).StartInclusive(first)
 	if moved {
 		rng = rng.EndExclusive(to)
 	}
@@ -156,14 +154,17 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 		case types.StatusStale:
 			return true, nil
 		case types.StatusVoting:
-			if d.NextTallyTime.Before(m) {
-				d.NextTallyTime = m
+			// A VOTING date without a next tally, or an APPROVED one
+			// without an end, is a mismatch reported when its tally or
+			// finalization is due; the resume leaves it.
+			if d.NextTallyTime != nil && d.NextTallyTime.Before(m) {
+				d.NextTallyTime = types.TimeRef(m)
 				timesMoved = append(timesMoved, types.DateFromDay(d.Day)+":next_tally_time="+formatTime(m))
 				changed = append(changed, d)
 			}
 		case types.StatusApproved:
-			if d.ChallengePeriodEndTime.Before(m) {
-				d.ChallengePeriodEndTime = m
+			if d.ChallengePeriodEndTime != nil && d.ChallengePeriodEndTime.Before(m) {
+				d.ChallengePeriodEndTime = types.TimeRef(m)
 				timesMoved = append(timesMoved, types.DateFromDay(d.Day)+":challenge_period_end_time="+formatTime(m))
 				changed = append(changed, d)
 				extended = append(extended, d)
@@ -192,7 +193,7 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 		effective = types.DateFromDay(to)
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionsResumed,
-		sdk.NewAttribute(types.AttributeKeyDistributionType, s.DistributionType),
+		sdk.NewAttribute(types.AttributeKeyDistributionType, s.Id),
 		sdk.NewAttribute(types.AttributeKeyEffectiveDay, effective),
 		sdk.NewAttribute(types.AttributeKeyLifted, strconv.FormatBool(!moved)),
 		sdk.NewAttribute(types.AttributeKeyReleasedFrom, optionalDate(releasedFrom)),
@@ -213,7 +214,7 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 // range);
 // no challenge on it is OPEN or UNDER_REVIEW (ErrChallengesOpen); and its
 // current round record matches its key and was not reset already
-// (ErrRecordMismatch). Signer must hold distribution.reset for the type.
+// (ErrRecordMismatch). Signer must hold distribution.reset.
 //
 // It writes the reset on the current round's record, and on the date clears
 // the approval (summary, summary_root, rewards_root,
@@ -230,9 +231,6 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 		return nil, err
 	}
 	k := ms.k
-	if err := types.ValidateReason(msg.Reason, k.config.Limits.MaxReasonBytes, false); err != nil {
-		return nil, err
-	}
 	day, _ := types.DayFromDate(msg.Day)
 	if err := k.requireTypeAction(ctx, msg.Signer, types.ActionDistributionReset, msg.DistributionType); err != nil {
 		return nil, err
@@ -266,28 +264,26 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 	if fault != "" {
 		return nil, types.ErrRecordMismatch.Wrapf("round record %s: %s", roundKeyString(collections.Join3(d.DistributionType, d.Day, d.Round)), fault)
 	}
-	if round.ResetHeight != 0 || !round.ResetTime.IsZero() {
+	if round.ResetHeight != 0 || round.ResetTime != nil {
 		return nil, types.ErrRecordMismatch.Wrapf("%s %s round %d is STALE but its round record is already reset", msg.DistributionType, msg.Day, d.Round)
 	}
 
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	round.ResetHeight, round.ResetTime = sdkCtx.BlockHeight(), sdkCtx.BlockTime().UTC()
-	round.ResetBy, round.ResetReason = msg.Signer, msg.Reason
+	round.ResetHeight, round.ResetTime = sdkCtx.BlockHeight(), types.TimeRef(sdkCtx.BlockTime())
 	if err := k.DistributionRounds.Set(ctx, collections.Join3(d.DistributionType, d.Day, d.Round), round); err != nil {
 		return nil, err
 	}
 	d.Status = types.StatusWaiting
 	d.Summary = types.DistributionSummary{RewardTotal: sdkmath.ZeroInt()}
 	d.SummaryRoot, d.RewardsRoot = nil, nil
-	d.ChallengePeriodEndTime, d.MinChallengePeriodEndTime, d.NextTallyTime = time.Time{}, time.Time{}, time.Time{}
+	d.ChallengePeriodEndTime, d.MinChallengePeriodEndTime, d.NextTallyTime = nil, nil, nil
 	d.FinalizationBlocked = false
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
 		return nil, err
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionReset, append(distributionAttrs(d),
 		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(round.ApprovedRoot)),
-		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer),
-		sdk.NewAttribute(types.AttributeKeyReason, msg.Reason))...))
+		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer))...))
 	countType(ctx, MetricDistributionReset, d.DistributionType, 1)
 	return &types.MsgResetDistributionResponse{}, nil
 }
@@ -303,24 +299,25 @@ func (k Keeper) walkReleased(ctx context.Context, rng collections.Ranger[collect
 }
 
 // requireTypeAction checks that a type is defined (ErrUnknownDistributionType)
-// and then that the signer holds action for it (RequireAction).
+// and then that the signer holds action (RequireAction), which covers every
+// type.
 func (k Keeper) requireTypeAction(ctx context.Context, signer, action, typ string) error {
 	if !k.defs.Has(typ) {
 		return types.ErrUnknownDistributionType.Wrapf("distribution type %q", typ)
 	}
-	return k.RequireAction(ctx, signer, action, typ)
+	return k.RequireAction(ctx, signer, action)
 }
 
-// typeStateFor checks that a type is defined and the signer holds action for
-// it (requireTypeAction), and returns the type's state record. A type
-// defined in code has one from the first block on (addTypeStates).
-func (k Keeper) typeStateFor(ctx context.Context, signer, action, typ string) (types.DistributionTypeState, error) {
+// typeStateFor checks that a type is defined and the signer holds action
+// (requireTypeAction), and returns the type's type record. A type
+// defined in code has one from the first block on (addTypeRecords).
+func (k Keeper) typeStateFor(ctx context.Context, signer, action, typ string) (types.DistributionType, error) {
 	if err := k.requireTypeAction(ctx, signer, action, typ); err != nil {
-		return types.DistributionTypeState{}, err
+		return types.DistributionType{}, err
 	}
-	s, err := k.DistributionTypeStates.Get(ctx, typ)
+	s, err := k.DistributionTypes.Get(ctx, typ)
 	if errors.Is(err, collections.ErrNotFound) {
-		return s, types.ErrUnknownDistributionType.Wrapf("distribution type %q has no state record yet", typ)
+		return s, types.ErrUnknownDistributionType.Wrapf("distribution type %q has no type record yet", typ)
 	}
 	return s, err
 }

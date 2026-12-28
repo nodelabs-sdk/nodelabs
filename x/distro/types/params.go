@@ -125,17 +125,17 @@ func (p Params) ChallengeBondUnset() bool {
 	return b.Denom == "" && (b.Amount.IsNil() || b.Amount.IsZero())
 }
 
-// ValidateTrustedMembers checks a list of trusted members: canonical account
+// ValidateTrustedOperators checks a list of trusted operators: canonical account
 // addresses, none repeated (ErrInvalidAddress). There is no upper limit
 // (D-154).
-func ValidateTrustedMembers(members []string) error {
-	seen := make(map[string]struct{}, len(members))
-	for _, m := range members {
-		if err := ValidateAddress("trusted member", m); err != nil {
+func ValidateTrustedOperators(operators []string) error {
+	seen := make(map[string]struct{}, len(operators))
+	for _, m := range operators {
+		if err := ValidateAddress("trusted operator", m); err != nil {
 			return err
 		}
 		if _, dup := seen[m]; dup {
-			return ErrInvalidAddress.Wrapf("trusted member %s listed twice", m)
+			return ErrInvalidAddress.Wrapf("trusted operator %s listed twice", m)
 		}
 		seen[m] = struct{}{}
 	}

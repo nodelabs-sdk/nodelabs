@@ -1,7 +1,6 @@
 package types_test
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -190,22 +189,22 @@ func setDuration(p *types.Params, name string, v time.Duration) {
 	*ptr = v
 }
 
-// TestValidateTrustedMembers: trusted members are canonical account
+// TestValidateTrustedOperators: trusted operators are canonical account
 // addresses, none repeated, with no upper limit.
-func TestValidateTrustedMembers(t *testing.T) {
-	require.NoError(t, types.ValidateTrustedMembers(nil))
-	require.NoError(t, types.ValidateTrustedMembers([]string{acc(1), acc(2)}))
-	require.ErrorIs(t, types.ValidateTrustedMembers([]string{acc(1), acc(1)}), types.ErrInvalidAddress, "duplicate")
-	require.ErrorIs(t, types.ValidateTrustedMembers([]string{sdk.ValAddress(make20(1)).String()}), types.ErrInvalidAddress,
+func TestValidateTrustedOperators(t *testing.T) {
+	require.NoError(t, types.ValidateTrustedOperators(nil))
+	require.NoError(t, types.ValidateTrustedOperators([]string{acc(1), acc(2)}))
+	require.ErrorIs(t, types.ValidateTrustedOperators([]string{acc(1), acc(1)}), types.ErrInvalidAddress, "duplicate")
+	require.ErrorIs(t, types.ValidateTrustedOperators([]string{sdk.ValAddress(make20(1)).String()}), types.ErrInvalidAddress,
 		"validator operator address, not an account")
-	require.ErrorIs(t, types.ValidateTrustedMembers([]string{"nope"}), types.ErrInvalidAddress, "not an address")
+	require.ErrorIs(t, types.ValidateTrustedOperators([]string{"nope"}), types.ErrInvalidAddress, "not an address")
 	many := make([]string, 300)
 	for i := range many {
 		b := make20(0)
 		b[18], b[19] = byte(i>>8), byte(i)
 		many[i] = sdk.AccAddress(b).String()
 	}
-	require.NoError(t, types.ValidateTrustedMembers(many), "no upper limit")
+	require.NoError(t, types.ValidateTrustedOperators(many), "no upper limit")
 }
 
 func TestOtherParams(t *testing.T) {
@@ -258,17 +257,21 @@ func TestUnsetChallengeBond(t *testing.T) {
 }
 
 func TestActions(t *testing.T) {
-	require.Len(t, types.ValidActions, 11)
-	require.Len(t, types.ScopedActions, 9)
-	// wallet.hold and wallet.release are retired: wallet holds are a
-	// network's own code (D-204).
-	require.Equal(t, []string{"trusted.operators.add", "trusted.operators.remove"}, types.UnscopedActions)
-	require.NotContains(t, types.ValidActions, "wallet.hold")
-	require.NotContains(t, types.ValidActions, "wallet.release")
-	spec := types.Spec(func(_ context.Context, _ string) (bool, error) { return true, nil })
+	// In the order of the Technical reference (7.9). wallet.hold and
+	// wallet.release are retired: wallet holds are a network's own code
+	// (D-204). distribution.votes.raise_limit is removed (Q-26).
+	require.Equal(t, []string{
+		"distribution.pause", "distribution.resume", "distribution.reset",
+		"challenge.review", "challenge.uphold", "challenge.reject", "challenge.close", "challenge.extend",
+		"trusted.operators.add", "trusted.operators.remove",
+	}, types.ValidActions)
+	// The spec has no scope check: the module's actions take no scope.
+	spec := types.Spec()
 	require.NoError(t, spec.Validate())
-	require.False(t, spec.IsUnscoped("wallet.hold"))
-	require.True(t, spec.IsUnscoped(types.ActionTrustedAdd))
-	require.True(t, spec.IsUnscoped(types.ActionTrustedRemove))
-	require.False(t, spec.IsUnscoped(types.ActionDistributionReset))
+	require.Nil(t, spec.ScopeExists)
+	require.Empty(t, spec.Unscoped)
+	require.Equal(t, types.ValidActions, spec.Actions)
+	for _, a := range []string{"wallet.hold", "wallet.release", "distribution.votes.raise_limit"} {
+		require.False(t, spec.HasAction(a), a)
+	}
 }

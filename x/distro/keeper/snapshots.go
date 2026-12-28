@@ -82,7 +82,7 @@ func (k Keeper) recordDueSnapshots(ctx context.Context) error {
 	if found {
 		first = int64(newest) + 1
 	} else {
-		earliest, ok := k.defs.EarliestStartDay()
+		earliest, ok := k.defs.EarliestFirstDay()
 		if !ok {
 			return nil
 		}
@@ -104,36 +104,23 @@ func (k Keeper) recordDueSnapshots(ctx context.Context) error {
 
 // createDueDistributions is the second half of step 1: for each type in
 // code, the dates from the day after its newest distribution, or from its
-// start day, to yesterday or its last date, whichever is earlier, are
-// created WAITING at round 0. On an ordinary block that is one read per
-// type. A new type whose start day has passed creates its whole backlog in
-// its first block, and the open walk opens it in date order.
-func (k Keeper) createDueDistributions(ctx context.Context) error {
-	yesterday := lastEndedDay(ctx)
-	if yesterday < 0 || yesterday > math.MaxUint32 {
-		return nil
-	}
-	for _, t := range k.defs.List() {
-		last := types.LastDayThrough(t, uint32(yesterday))
-		if last < t.StartDay {
+// first date, to yesterday or its last date, whichever is earlier, are
+// created WAITING at round 0. It makes no read of its own to find them: it
+// uses the reads addTypeRecords made (typeReads), so on an ordinary block
+// that is one read per type, made once. A new type whose first date has
+// passed creates its whole backlog in its first block, and the open walk
+// opens it in date order.
+func (k Keeper) createDueDistributions(ctx context.Context, reads []typeReads) error {
+	for _, r := range reads {
+		if !r.due || r.hasLast {
 			continue
 		}
-		has, err := k.Distributions.Has(ctx, collections.Join(t.Id, last))
-		if err != nil {
-			return err
+		t := r.def
+		from := t.FirstDay
+		if r.hasNewest {
+			from = r.newest + 1
 		}
-		if has {
-			continue
-		}
-		from := t.StartDay
-		newest, found, err := k.edgeDistributionDay(ctx, t.Id, true)
-		if err != nil {
-			return err
-		}
-		if found {
-			from = newest + 1
-		}
-		for d := from; d >= from && d <= last; d++ {
+		for d := from; d >= from && d <= r.last; d++ {
 			// The start-up checks guarantee the snapshot; checked all the
 			// same, so a date is never created without one.
 			if has, err := k.Snapshots.Has(ctx, d); err != nil {

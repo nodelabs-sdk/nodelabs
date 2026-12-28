@@ -88,8 +88,8 @@ func TestNetworkWalletActionAccepted(t *testing.T) {
 	_, err := ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee,
 		Grants: []accesstypes.ActionScopes{{Action: "wallet.freeze"}, {Action: "wallet.hold"}}})
 	require.NoError(t, err)
-	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, "wallet.freeze", ""))
-	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, "wallet.hold", ""))
+	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, "wallet.freeze"))
+	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, "wallet.hold"))
 	_, err = ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee,
 		Grants: []accesstypes.ActionScopes{{Action: "wallet.release"}}})
 	require.ErrorIs(t, err, accesstypes.ErrInvalidAction, "an action no one defines stays invalid")

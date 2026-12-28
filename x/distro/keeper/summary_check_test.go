@@ -196,7 +196,7 @@ func TestTallySummaryCheck(t *testing.T) {
 		require.Empty(t, eventsOf(ctx, types.EventTypeLimitUnavailable))
 		d := lc.dist(t, "2026-11-14")
 		require.Equal(t, types.StatusVoting, d.Status)
-		require.Equal(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime, "tallied again after the interval")
+		requireTime(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime, "tallied again after the interval")
 
 		lc.Summary.Check = nil
 		ctx = lc.blockAtString(t, "2026-11-18T01:00:02Z")
@@ -233,7 +233,7 @@ func TestTallySummaryCheck(t *testing.T) {
 			require.Equal(t, c.detail, attr(t, unavailable[0], types.AttributeKeyDetail))
 			d := lc.dist(t, "2026-11-14")
 			require.Equal(t, types.StatusVoting, d.Status)
-			require.Equal(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime, "tallied again after the interval")
+			requireTime(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime, "tallied again after the interval")
 
 			lc.Summary.Check = nil
 			lc.blockAtString(t, "2026-11-18T01:00:02Z")

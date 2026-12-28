@@ -29,12 +29,10 @@ message Implementation {
 // round a new vote replaces the operator's earlier one, and a new round
 // writes new records, so earlier rounds' votes stay until the distribution
 // is finalized and pruned (D-169). It carries no weights: a tally reads them
-// from current state (D-6), and reads only the current round's votes. A
-// vote counts at a tally only while its agent is a voting
-// agent of the vote's operator, authorized no later than the vote, and the
-// agent is an active node of the operator (P-20): revoking the agent and
-// authorizing it again does not bring the vote back. A vote's algorithm
-// is in its root's VotedRoot record.
+// from current state (D-6), and reads only the current round's votes. Every
+// one counts, whatever happened to its agent since it was sent: a revoke,
+// its node's deactivation, or the node's moving to another operator
+// (D-221). A vote's algorithm is in its root's VotedRoot record.
 message Vote {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -98,23 +96,6 @@ message VoteCounter {
   uint32 used = 5;
 }
 
-// VoteLimitRaise is a raised vote limit for one agent or, with an empty
-// agent, all agents. Kept only if Q-26 keeps the raise.
-message VoteLimitRaise {
-  // distribution_type is the type's id.
-  string distribution_type = 1;
-  // day is the Unix day number.
-  uint32 day = 2;
-  // agent is the node, or empty for all agents.
-  string agent = 3;
-  // limit is the new absolute limit.
-  uint32 limit = 4;
-  // raised_by is the signer.
-  string raised_by = 5 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // raised_at is when it was raised.
-  google.protobuf.Timestamp raised_at = 6 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-}
-
 // VotingAgent is a voting agent and the operator it votes for (D-16). Key
 // agent. An agent has at most one operator. Revoking deletes the record;
 // past voting agents are in the authorize and revoke events. A voting agent
@@ -127,8 +108,7 @@ message VotingAgent {
   string operator = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // authorized_height is the block that authorized it.
   int64 authorized_height = 3;
-  // authorized_time is when it was authorized. A vote counts only if its
-  // agent was authorized no later than the vote (P-20).
+  // authorized_time is when it was authorized, kept as a record (D-221).
   google.protobuf.Timestamp authorized_time = 4 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 

@@ -360,7 +360,7 @@ func TestUpgradeAtFirstBlockAfterMidnight(t *testing.T) {
 	require.Equal(t, c.height, r.OpenedHeight)
 	require.Equal(t, at, r.OpenedTime)
 	// MAX(Nov 15 00:00 + 1 h, now + 1 h − 10 min): the migrated period.
-	require.Equal(t, time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC), d.NextTallyTime)
+	require.Equal(t, time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC), *d.NextTallyTime)
 	require.Equal(t, 1, countEvents(events, distrotypes.EventTypeSnapshotRecorded))
 	require.Equal(t, 2, countEvents(events, distrotypes.EventTypeDistributionCreated), "network and staking")
 	require.Equal(t, 2, countEvents(events, distrotypes.EventTypeDistributionOpened), "network and staking")
@@ -427,7 +427,7 @@ func TestDistroV2UpgradeAddsInertModule(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, gs.ValidateWithTypes(app.DistroKeeper.TypeDefinitions()))
 	require.Empty(t, gs.Params.Owner)
-	require.Len(t, gs.TypeStates, 2)
+	require.Len(t, gs.DistributionTypes, 2)
 	require.Empty(t, gs.Distributions)
 	require.Empty(t, gs.Snapshots)
 }
@@ -609,12 +609,12 @@ func TestDistroNetworkCheck(t *testing.T) {
 		writtenDistroSchedule, distrotypes.DefaultGenesis()), "algorithm 1")
 }
 
-// The trusted-members messages pay a normal fee, whoever signs them: the
+// The trusted-operators messages pay a normal fee, whoever signs them: the
 // module authority or a holder of trusted.operators.add or trusted.operators.remove.
-func TestDistroTrustedMembersMessagesPayAFee(t *testing.T) {
+func TestDistroTrustedOperatorsMessagesPayAFee(t *testing.T) {
 	app := newTestApp(t)
-	require.False(t, app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgAddTrustedMembers{})))
-	require.False(t, app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgRemoveTrustedMembers{})))
+	require.False(t, app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgAddTrustedOperators{})))
+	require.False(t, app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgRemoveTrustedOperators{})))
 }
 
 // The node refuses to start when the fee-exemption gate leaves the vote

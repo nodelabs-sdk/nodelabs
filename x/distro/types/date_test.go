@@ -52,7 +52,7 @@ func TestNextTallyTimeAtOpening(t *testing.T) {
 }
 
 func TestIsPaused(t *testing.T) {
-	s := types.DistributionTypeState{DistributionType: "a", LastFinalizedDay: 99}
+	s := types.DistributionType{Id: "a", LastFinalizedDay: 99}
 	require.False(t, types.IsPaused(s, 100))
 	s.Pause = &types.DistributionTypePause{FromDay: 105}
 	require.False(t, types.IsPaused(s, 104))

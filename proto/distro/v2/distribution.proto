@@ -52,16 +52,16 @@ message RewardTypeAmount {
 // (D-76, D-172; Tree Format section 5) other than the leaf type and the
 // fields the chain supplies (the chain ID, the distribution type and the
 // date). The leaf's order is not the field numbers' order: the leaf holds
-// tree_format_version, then the chain's fields, then algorithm,
+// tree_format, then the chain's fields, then algorithm,
 // snapshot_height, reward_denom, reward_count, reward_total, the hash of
 // reward_type_totals and summary_leaf_count. It is also MsgVote's summary:
 // a vote sends exactly the values that are stored.
 message DistributionSummary {
-  // tree_format_version is the SDK Tree Format version the tree uses (D-172,
+  // tree_format is the SDK Tree Format version the tree uses (D-172,
   // D-173), at least 1. A vote's must be the date's version under the
   // running code; claims build leaves in the one stored with the approved
   // summary.
-  uint32 tree_format_version = 9;
+  uint32 tree_format = 9;
   // reward_count is R, the number of reward leaves.
   uint64 reward_count = 1;
   // reward_denom is the denomination the rewards are paid in, at most 32
@@ -116,8 +116,9 @@ message Distribution {
   // next_tally_time is when the next tally is due. Set at opening; moved
   // later by approval spacing, by a tally that approves nothing, when the
   // minimums checked before a tally have not passed, and by a resume that
-  // releases the date (D-38). Kept while STALE; cleared by a reset.
-  google.protobuf.Timestamp next_tally_time = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // releases the date (D-38). Kept while STALE; cleared by a reset. Unset
+  // (null) while WAITING; never the zero time.
+  google.protobuf.Timestamp next_tally_time = 5 [(gogoproto.stdtime) = true];
   // summary_root is the approved root's summary half. It, rewards_root and
   // summary stay on a date that goes STALE from APPROVED, and a reset
   // clears them (D-116); the round record keeps the approved root.
@@ -129,23 +130,24 @@ message Distribution {
   DistributionSummary summary = 8 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // challenge_period_end_time is when the challenge period ends. Only ever
   // moved later (D-50), by a ruling's or extension's least time left and by
-  // a resume. Cleared by a reset.
-  google.protobuf.Timestamp challenge_period_end_time = 9 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // a resume. Cleared by a reset. Unset (null) until approval.
+  google.protobuf.Timestamp challenge_period_end_time = 9 [(gogoproto.stdtime) = true];
   // min_challenge_period_end_time is a minimum challenge-period end set by a
   // ruling or extension before approval, applied at approval (D-51). A
   // ruling or extension on a STALE date sets it too, even one approved
   // before it went stale, and leaves challenge_period_end_time as it was;
-  // the two are then not compared until a reset clears both.
-  google.protobuf.Timestamp min_challenge_period_end_time = 10 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // the two are then not compared until a reset clears both. Unset (null)
+  // when none is set.
+  google.protobuf.Timestamp min_challenge_period_end_time = 10 [(gogoproto.stdtime) = true];
   // finalized_height is set once at finalization, never cleared.
   int64 finalized_height = 11;
-  // finalized_time is set once at finalization.
-  google.protobuf.Timestamp finalized_time = 12 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // finalized_time is set once at finalization; unset (null) before.
+  google.protobuf.Timestamp finalized_time = 12 [(gogoproto.stdtime) = true];
   // closed_height is the block that closed it: the one that paid its last
   // leaf, or, with no leaves, the one that finalized it.
   int64 closed_height = 13;
-  // closed_time is when it was closed.
-  google.protobuf.Timestamp closed_time = 14 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // closed_time is when it was closed; unset (null) before.
+  google.protobuf.Timestamp closed_time = 14 [(gogoproto.stdtime) = true];
   // leaves_claimed is how many leaves have been claimed (D-67).
   uint64 leaves_claimed = 15;
   // amount_claimed is how much its claims have minted, in base units. Never
@@ -180,7 +182,8 @@ message Distribution {
 
 // DistributionRound is one round of a distribution (D-80). Key
 // (distribution_type, day, round). Written when the round opens, completed
-// at approval and at a reset, and never pruned.
+// at approval and at a reset, and never pruned. The tally that approved its
+// root is the round's tally record, and the root's totals its root tally.
 message DistributionRound {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -196,32 +199,22 @@ message DistributionRound {
   bytes approved_root = 6;
   // approved_height is the block that approved it.
   int64 approved_height = 7;
-  // approved_time is when it was approved.
-  google.protobuf.Timestamp approved_time = 8 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // approved_tally is the tally that approved it, unset until approval.
-  ApprovedTally approved_tally = 9;
+  // approved_time is when it was approved; unset (null) if it was not.
+  google.protobuf.Timestamp approved_time = 8 [(gogoproto.stdtime) = true];
+  // 9 held approved_tally, a copy of the round's tally record and the
+  // approved root's root tally. No tally runs after approval, so both are
+  // kept as they were; the trusted operators at that tally, and which of
+  // them voted for the root, are in the approval event.
+  reserved 9;
+  reserved "approved_tally";
   // reset_height is the block that reset the round.
   int64 reset_height = 10;
-  // reset_time is when it was reset.
-  google.protobuf.Timestamp reset_time = 11 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // reset_by is the reset's signer.
-  string reset_by = 12 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // reset_reason is the reason given, if any.
-  string reset_reason = 13;
-}
-
-// ApprovedTally is the tally that approved a round's root (D-81).
-message ApprovedTally {
-  // tally is the tally record of the tally that approved the root.
-  TallyRecord tally = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // root_tally is the approved root's totals at that tally.
-  RootTally root_tally = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // trusted_members are the trusted members at that tally, while the trusted
-  // group is enabled. While it is disabled the members are not read and the
-  // list is empty.
-  repeated string trusted_members = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // trusted_voters are the members whose counted vote was for the root.
-  repeated string trusted_voters = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // reset_time is when it was reset; unset (null) if it was not.
+  google.protobuf.Timestamp reset_time = 11 [(gogoproto.stdtime) = true];
+  // 12 held reset_by and 13 reset_reason. Who sent the reset is in its
+  // event, and the upheld challenge has the evidence.
+  reserved 12, 13;
+  reserved "reset_by", "reset_reason";
 }
 
 // RootTally is a root's totals from the latest tally of a round (D-81). Key
@@ -246,9 +239,9 @@ message RootTally {
   string validator_power = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // stake is the root's stake, in bonded tokens (D-122).
   string stake = 8 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // trusted_votes is the number of trusted members whose counted vote is for
-  // the root.
-  uint64 trusted_votes = 9;
+  // trusted_operator_weight is the trusted operator group's weight for the
+  // root: the number of trusted operators whose counted vote is for it.
+  uint64 trusted_operator_weight = 9;
 }
 
 // TallyRecord is the latest tally of a round (Q-12, Q-20). Key
@@ -274,10 +267,11 @@ message TallyRecord {
   string eligible_validator_power = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // eligible_stake is all bonded tokens (D-122).
   string eligible_stake = 8 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // trusted_member_count is the trusted group's eligible total, its members
+  // trusted_operator_count is the trusted operator group's eligible total,
+  // its operators
   // (Q-20), while the group is enabled, and 0 while it is disabled: the
-  // members are not read then.
-  uint64 trusted_member_count = 9;
+  // operators are not read then.
+  uint64 trusted_operator_count = 9;
   // groups are the voter groups in coded configuration that the tally used:
   // which are enabled, their thresholds, and the license weights and cap
   // (D-120, D-176).
@@ -289,13 +283,13 @@ message TallyRecord {
   bool groups_valid = 12;
   // roots is the number of roots with a counted vote. Added by this plan.
   uint64 roots = 13;
-  // votes_counted is the number of current-round votes that counted. Added
-  // by this plan.
+  // votes_counted is the number of current-round votes, each of which
+  // counts (D-221). Added by this plan.
   uint64 votes_counted = 14;
-  // votes_skipped is the number of current-round votes that did not count
-  // because their agent was no longer a voting agent of the operator or
-  // its node was no longer active under the operator. Added by this plan.
-  uint64 votes_skipped = 15;
+  // 15 held votes_skipped, the votes whose agent was no longer valid. Every
+  // vote in the current round counts (D-221).
+  reserved 15;
+  reserved "votes_skipped";
 }
 
 // Snapshot is a date's snapshot record: the last block before the midnight

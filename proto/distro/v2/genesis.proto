@@ -16,20 +16,19 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // GenesisState is the distro module's genesis state. The algorithms, with
 // their distribution types and reward types, are not in it: they come from
 // the network's code (D-137, D-191, D-192), and so does the coded
-// configuration. Params, the trusted members, access grants, module totals,
+// configuration. Params, the trusted operators, access grants, module totals,
 // the sequences, each type's state, snapshots, distributions in every
 // status with their votes, tallies and round records, voting agents, the
-// daily counts of voting-agent changes, challenges with their supports,
-// and claim chunks are imported and exported;
-// vote_limit_raises must be empty until the stage that owns it.
+// daily counts of voting-agent changes, challenges with their supporters,
+// and claim chunks are imported and exported.
 message GenesisState {
   // params are the module parameters, including the owner.
   Params params = 1 [(gogoproto.nullable) = false];
-  // trusted_members are the trusted group's members (D-154): unique
+  // trusted_operators are the trusted group's members (D-154): unique
   // canonical account addresses.
-  repeated string trusted_members = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // grants are the module's access grants; scoped grants name a
-  // distribution type defined in code.
+  repeated string trusted_operators = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // grants are the module's access grants. The module's actions take no
+  // scope, so every grant's scope is empty.
   repeated access.v1.Grant grants = 3 [(gogoproto.nullable) = false];
   // 4 held emission_settings. The chain stores no precision and no
   // decimals: the network's limit rules are written in the reward coin's
@@ -38,9 +37,9 @@ message GenesisState {
   reserved "emission_settings";
   // module_totals are the running totals.
   ModuleTotals module_totals = 5 [(gogoproto.nullable) = false];
-  // type_states are the states of the types the module has seen. A type
-  // defined in code with no state here gets one at import.
-  repeated DistributionTypeState type_states = 6 [(gogoproto.nullable) = false];
+  // distribution_types are the records of the types the module has seen. A
+  // type defined in code with no record here gets one at import.
+  repeated DistributionType distribution_types = 6 [(gogoproto.nullable) = false];
   // 7 held algorithm_versions. Algorithms are defined only in each
   // network's code (D-191).
   reserved 7;
@@ -63,8 +62,10 @@ message GenesisState {
   repeated TallyRecord tally_records = 14 [(gogoproto.nullable) = false];
   // vote_counters are the per-round vote counters.
   repeated VoteCounter vote_counters = 15 [(gogoproto.nullable) = false];
-  // vote_limit_raises are the vote-limit raises.
-  repeated VoteLimitRaise vote_limit_raises = 16 [(gogoproto.nullable) = false];
+  // 16 held vote_limit_raises, the raises of an unused vote-limit raise
+  // (Q-26), always empty. It is removed.
+  reserved 16;
+  reserved "vote_limit_raises";
   // voting_agents are the voting agents, one record per agent (D-16).
   repeated VotingAgent voting_agents = 17 [(gogoproto.nullable) = false];
   // agent_change_counters are the operators' daily counts of authorize and
@@ -75,8 +76,9 @@ message GenesisState {
   // the OPEN and UNDER_REVIEW ones are in the module account's balance,
   // which the bank module exports.
   repeated Challenge challenges = 19 [(gogoproto.nullable) = false];
-  // challenge_supports are every support record.
-  repeated ChallengeSupport challenge_supports = 20 [(gogoproto.nullable) = false];
+  // challenge_supporters are every support record, with no weights
+  // (D-223).
+  repeated ChallengeSupporter challenge_supporters = 20 [(gogoproto.nullable) = false];
   // challenge_seq is the last challenge id given out, 0 before the first:
   // the next challenge is challenge_seq + 1. No challenge's id is above it.
   uint64 challenge_seq = 21;

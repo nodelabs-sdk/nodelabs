@@ -84,12 +84,9 @@ func (q Querier) queryDistribution(ctx context.Context, typ, date string) (types
 }
 
 // Vote returns an operator's latest vote in a round of a distribution, the
-// current round when none is given (D-168), whether that round is stale or
-// was reset, and whether the vote would count at a tally now: it is from
-// the distribution's current round, which is neither stale nor reset, and
-// still valid by the tally's rule (voteStillValid): its agent is a voting
-// agent of the operator, authorized no later than the vote, and is an
-// active node of the operator. An unknown distribution is
+// current round when none is given (D-168), and whether that round is stale
+// or was reset. A vote in the current round counts at a tally whatever
+// happened to its agent since (D-221). An unknown distribution is
 // ErrDistributionNotFound; a round the operator has not voted in is a gRPC
 // NotFound of its own, and so is a finalized date, whose votes are pruned.
 func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.QueryVoteResponse, error) {
@@ -132,11 +129,6 @@ func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.
 			return nil, err
 		}
 	}
-	if round == d.Round && !resp.Stale && !resp.Reset_ && v.Round == round {
-		if resp.Counts, err = q.Keeper.voteStillValid(ctx, v); err != nil {
-			return nil, err
-		}
-	}
 	return resp, nil
 }
 
@@ -146,7 +138,7 @@ func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.
 // (pruneVotes, D-169), so what is left says nothing about who voted. It
 // returns nil for a later date: a date not finalized keeps every round's.
 func (q Querier) votesPruned(ctx context.Context, typeID, date string, day uint32) error {
-	s, err := q.Keeper.DistributionTypeStates.Get(ctx, typeID)
+	s, err := q.Keeper.DistributionTypes.Get(ctx, typeID)
 	switch {
 	case errors.Is(err, collections.ErrNotFound):
 		return nil

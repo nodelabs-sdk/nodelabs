@@ -56,12 +56,12 @@ func approveByHand(t *testing.T, f *keepertest.Fixture, typ, date string, approv
 	d.Status = types.StatusApproved
 	d.SummaryRoot, d.RewardsRoot = sr.Bytes(), rr.Bytes()
 	d.Summary = types.DistributionSummary{RewardCount: rewards, RewardTotal: math.NewInt(int64(rewards) * 100), RewardDenom: keepertest.TestRewardDenom,
-		Algorithm: 1, TreeFormatVersion: 1, SummaryLeafCount: 1}
-	d.ChallengePeriodEndTime = end
+		Algorithm: 1, TreeFormat: 1, SummaryLeafCount: 1}
+	d.ChallengePeriodEndTime = types.TimeRef(end)
 	setDistribution(t, f, d)
 	r := roundOf(t, f, typ, date, 1)
 	r.ApprovedRoot = merkle.Join(sr, rr).Bytes()
-	r.ApprovedHeight, r.ApprovedTime = 100, approved
+	r.ApprovedHeight, r.ApprovedTime = 100, types.TimeRef(approved)
 	require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, collections.Join3(typ, d.Day, d.Round), r))
 }
 
@@ -101,8 +101,8 @@ func TestFinalizeAfterChallengePeriodInDateOrderWithSpacing(t *testing.T) {
 	d := distributionOf(t, f, "network", "2026-11-01")
 	require.Equal(t, types.StatusFinalized, d.Status)
 	require.Equal(t, int64(102), d.FinalizedHeight)
-	require.Equal(t, at(t, "2026-11-10T08:00:00Z"), d.FinalizedTime)
-	require.True(t, d.ClosedTime.IsZero())
+	requireTime(t, at(t, "2026-11-10T08:00:00Z"), d.FinalizedTime)
+	require.Nil(t, d.ClosedTime)
 	require.Equal(t, day(t, "2026-11-01"), lastFinalizedDay(t, f, "network"))
 	require.Equal(t, types.StatusApproved, statusOf(t, f, "network", "2026-11-02"), "spacing")
 	e := eventsOf(ctx, types.EventTypeDistributionFinalized)[0]
@@ -201,7 +201,7 @@ func TestChallengePeriodChangeAppliesToLaterApprovals(t *testing.T) {
 			run(at(t, "2026-11-17T00:00:02Z"))
 			run(at(t, firstTally))
 			end14 := at(t, "2026-11-21T00:00:02Z")
-			require.Equal(t, end14, distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime, "72 hours")
+			requireTime(t, end14, distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime, "72 hours")
 
 			tf.govern(t, func(p *types.Params) { p.Finalization.ChallengePeriod = period })
 			tf.castMsg(t, votetest.Seal(votetest.New(a.agent, "network", "2026-11-15", 1, 1, snapshotOf(t, tf.Fixture, "2026-11-15").Height, "R15",
@@ -213,25 +213,25 @@ func TestChallengePeriodChangeAppliesToLaterApprovals(t *testing.T) {
 			}
 			d15 := distributionOf(t, tf.Fixture, "network", "2026-11-15")
 			approved15 := tf.roundRecord(t, "network", "2026-11-15", 1).ApprovedTime
-			require.Equal(t, approved15.Add(period), d15.ChallengePeriodEndTime, "approved after the change: the new period")
+			requireTime(t, approved15.Add(period), d15.ChallengePeriodEndTime, "approved after the change: the new period")
 
 			ctx := run(end14.Add(-time.Second))
 			require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized), "not brought forward")
 			ctx = run(end14)
 			require.Equal(t, []string{"network/" + voteDate}, eventDays(t, eventsOf(ctx, types.EventTypeDistributionFinalized)), "not delayed")
-			require.Equal(t, end14, distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
+			requireTime(t, end14, distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
 
 			// Nov 15 finalizes at its own end, and no sooner than
 			// finalization.min_interval (12 hours) after Nov 14.
 			due15 := d15.ChallengePeriodEndTime
-			if spacing := end14.Add(12 * time.Hour); spacing.After(due15) {
-				due15 = spacing
+			if spacing := end14.Add(12 * time.Hour); spacing.After(*due15) {
+				due15 = types.TimeRef(spacing)
 			}
 			ctx = run(due15.Add(-time.Second))
 			require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized))
-			ctx = run(due15)
+			ctx = run(*due15)
 			require.Equal(t, []string{"network/2026-11-15"}, eventDays(t, eventsOf(ctx, types.EventTypeDistributionFinalized)))
-			require.Equal(t, approved15.Add(period), distributionOf(t, tf.Fixture, "network", "2026-11-15").ChallengePeriodEndTime)
+			requireTime(t, approved15.Add(period), distributionOf(t, tf.Fixture, "network", "2026-11-15").ChallengePeriodEndTime)
 			require.Empty(t, extended)
 			require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 		})
@@ -288,7 +288,7 @@ func TestFinalizationBlockedReportedOnce(t *testing.T) {
 				approved := at(t, "2026-11-10T00:00:05Z")
 				require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, collections.Join3("network", day(t, "2026-11-01"), uint32(1)), types.DistributionRound{
 					DistributionType: "network", Day: day(t, "2026-11-01"), Round: 1, OpenedHeight: 100, OpenedTime: approved,
-					ApprovedHeight: 100, ApprovedTime: approved,
+					ApprovedHeight: 100, ApprovedTime: types.TimeRef(approved),
 				}))
 				setApprovedRoot(t, f, nil)
 			},
@@ -373,7 +373,7 @@ func TestNothingToPayClosesWhenFinalized(t *testing.T) {
 	require.Equal(t, types.StatusClosed, d.Status)
 	require.Equal(t, int64(101), d.FinalizedHeight)
 	require.Equal(t, d.FinalizedHeight, d.ClosedHeight)
-	require.Equal(t, d.FinalizedTime, d.ClosedTime)
+	requireTime(t, d.FinalizedTime, d.ClosedTime)
 	require.True(t, types.IsFinalized(d))
 	require.Equal(t, []string{"network/2026-11-01"}, eventDays(t, eventsOf(ctx, types.EventTypeDistributionFinalized)))
 	closed := eventsOf(ctx, types.EventTypeDistributionClosed)
@@ -413,18 +413,18 @@ func TestFinalizationHeldBackByPauseStaleAndChallenge(t *testing.T) {
 
 	t.Run("paused", func(t *testing.T) {
 		f := setup(t)
-		s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
+		s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 		require.NoError(t, err)
 		s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-02"), UpdatedHeight: 100, UpdatedTime: at(t, "2026-11-10T00:30:00Z"),
 			UpdatedBy: f.Authority}
-		require.NoError(t, f.Keeper.DistributionTypeStates.Set(f.Ctx, "network", s))
+		require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, "network", s))
 		check(t, f, 101, "2026-11-10T01:00:00Z", fin, app, app)
 		check(t, f, 102, "2026-11-10T05:00:00Z", fin, app, app)
 		// Lifted (part 3 adds the message, and its resume extension).
-		s, err = f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
+		s, err = f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 		require.NoError(t, err)
 		s.Pause = nil
-		require.NoError(t, f.Keeper.DistributionTypeStates.Set(f.Ctx, "network", s))
+		require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, "network", s))
 		check(t, f, 103, "2026-11-10T05:00:01Z", fin, fin, fin)
 	})
 	t.Run("stale", func(t *testing.T) {
@@ -464,7 +464,7 @@ func TestScenarioNormalDayFinalized(t *testing.T) {
 	tf.blockAt(t, firstTally)
 	d := distributionOf(t, tf.Fixture, "network", voteDate)
 	require.Equal(t, types.StatusApproved, d.Status)
-	require.Equal(t, at(t, "2026-11-21T00:00:02Z"), d.ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-21T00:00:02Z"), d.ChallengePeriodEndTime)
 
 	ctx := tf.blockAt(t, "2026-11-21T00:00:01Z")
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized))
@@ -476,7 +476,7 @@ func TestScenarioNormalDayFinalized(t *testing.T) {
 	res, err := q.Distribution(tf.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Day: voteDate})
 	require.NoError(t, err)
 	require.Equal(t, types.StatusFinalized, res.Distribution.Status)
-	require.Equal(t, at(t, "2026-11-21T00:00:04Z"), res.Distribution.FinalizedTime)
+	requireTime(t, at(t, "2026-11-21T00:00:04Z"), res.Distribution.FinalizedTime)
 	typ, err := q.DistributionType(tf.Ctx, &types.QueryDistributionTypeRequest{Id: "network"})
 	require.NoError(t, err)
 	require.Equal(t, day(t, voteDate), typ.DistributionType.LastFinalizedDay)
@@ -500,7 +500,7 @@ func TestChallengePeriodZeroFinalizesInNextBlock(t *testing.T) {
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized))
 	d := distributionOf(t, tf.Fixture, "network", voteDate)
 	require.Equal(t, types.StatusApproved, d.Status)
-	require.Equal(t, at(t, firstTally), d.ChallengePeriodEndTime, "the challenge period ends as it starts")
+	requireTime(t, at(t, firstTally), d.ChallengePeriodEndTime, "the challenge period ends as it starts")
 
 	// The next block, even at the same time.
 	ctx = tf.blockAt(t, firstTally)
@@ -510,13 +510,13 @@ func TestChallengePeriodZeroFinalizesInNextBlock(t *testing.T) {
 }
 
 // A type whose dates are finalized is not taken for one whose first date
-// moved: its state record keeps its start day, a restart passes the
-// start-up checks, and the block step does not seek the type's first
-// distribution to tell. addTypeStates compares the stored start_day with
-// the code; were it to compare last_finalized_day + 1, every type with
-// finalized dates would cost that seek in every block, which the read count
-// here catches. The start-up checks of the first block after the restart
-// seek by design, so the block after it is counted.
+// moved: its last_finalized_day is after the day before its first date, a
+// restart passes the start-up checks, and the block step tells it from a
+// moved type by the read of its distribution for yesterday, which creating
+// distributions makes anyway, without seeking the type's first or newest
+// distribution. The read count here catches a seek. The start-up checks of
+// the first block after the restart seek by design, so the block after it is
+// counted.
 func TestTypeWithFinalizedDatesNotTakenForMoved(t *testing.T) {
 	f := approvedChain(t, 0)
 	approved := at(t, "2026-11-10T00:00:05Z")
@@ -528,16 +528,15 @@ func TestTypeWithFinalizedDatesNotTakenForMoved(t *testing.T) {
 	f.SetTypes(f.Types...) // a restart
 	ctx := block(t, f, 102, at(t, "2026-11-10T01:00:05Z"))
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTypeStartMoved))
-	before, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
+	before, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 	require.NoError(t, err)
-	require.Equal(t, day(t, "2026-11-01"), before.StartDay)
 	require.Equal(t, day(t, "2026-11-02"), before.LastFinalizedDay)
 
 	r := storeReads(t, f, func() { ctx = block(t, f, 103, at(t, "2026-11-10T01:00:10Z")) })
 	require.Zero(t, r.DistributionsIterated, "no seek for the type's first distribution")
 	require.Zero(t, r.Writes)
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTypeStartMoved))
-	after, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
+	after, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	require.Equal(t, before, after)
 }
@@ -580,7 +579,7 @@ func finalizedChain(t *testing.T) (*tallyFixture, *types.GenesisState) {
 	newest := day(t, "2026-11-21")
 	for i, d := range gs.Distributions {
 		if d.DistributionType == "network" && d.Day == newest {
-			d.Status, d.Round, d.NextTallyTime = types.StatusWaiting, 0, time.Time{}
+			d.Status, d.Round, d.NextTallyTime = types.StatusWaiting, 0, nil
 			gs.Distributions[i] = d
 		}
 	}
@@ -638,10 +637,10 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 		t.Fatalf("no network %s", date)
 		return nil
 	}
-	state := func(gs *types.GenesisState) *types.DistributionTypeState {
-		for i := range gs.TypeStates {
-			if gs.TypeStates[i].DistributionType == "network" {
-				return &gs.TypeStates[i]
+	state := func(gs *types.GenesisState) *types.DistributionType {
+		for i := range gs.DistributionTypes {
+			if gs.DistributionTypes[i].Id == "network" {
+				return &gs.DistributionTypes[i]
 			}
 		}
 		t.Fatal("no network state")
@@ -663,9 +662,10 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 			`has last_finalized_day 2026-11-16, but 2026-11-16 is APPROVED: every date to it is FINALIZED or CLOSED`},
 		"last_finalized_day past the newest date": {func(gs *types.GenesisState) { state(gs).LastFinalizedDay = day(t, "2026-11-30") },
 			`has last_finalized_day 2026-11-30, but no distribution for 2026-11-22`},
-		"last_finalized_day before the day before the start": {func(gs *types.GenesisState) { state(gs).LastFinalizedDay = day(t, "2026-11-12") },
-			`has last_finalized_day 2026-11-12, before the day before its start_day 2026-11-14`},
-		"no start_day": {func(gs *types.GenesisState) { state(gs).StartDay = 0 }, `type state for "network" has no start_day`},
+		"last_finalized_day before the day before the start": {func(gs *types.GenesisState) {
+			state(gs).LastFinalizedDay, state(gs).VotesPrunedDay = day(t, "2026-11-12"), day(t, "2026-11-12")
+		},
+			`has last_finalized_day 2026-11-12, before the day before its first date 2026-11-14`},
 		"FINALIZED with nothing to pay": {func(gs *types.GenesisState) { dist(gs, "2026-11-15").Status = types.StatusFinalized },
 			"FINALIZED with no reward leaves"},
 		"CLOSED with leaves to pay": {func(gs *types.GenesisState) {
@@ -676,7 +676,7 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 			"closes in the block that finalizes it"},
 		"CLOSED at another time than finalized": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-11-15")
-			d.ClosedTime = d.FinalizedTime.Add(time.Second)
+			d.ClosedTime = types.TimeRef(d.FinalizedTime.Add(time.Second))
 		}, "closes in the block that finalizes it"},
 		"FINALIZED with closed fields": {func(gs *types.GenesisState) { dist(gs, "2026-11-14").ClosedHeight = 5 },
 			"a FINALIZED distribution carries closed fields"},
@@ -684,10 +684,10 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 			"has a finalized_height of at least 1"},
 		"finalized before its challenge period ended": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-11-14")
-			d.FinalizedTime = d.ChallengePeriodEndTime.Add(-time.Second)
+			d.FinalizedTime = types.TimeRef(d.ChallengePeriodEndTime.Add(-time.Second))
 		}, "finalized before its challenge period ended"},
 		"finalized after the date after it": {func(gs *types.GenesisState) {
-			dist(gs, "2026-11-14").FinalizedTime = dist(gs, "2026-11-15").FinalizedTime.Add(time.Second)
+			dist(gs, "2026-11-14").FinalizedTime = types.TimeRef(dist(gs, "2026-11-15").FinalizedTime.Add(time.Second))
 		}, `has 2026-11-15 finalized before the date before it`},
 		"finalized_height on an APPROVED date": {func(gs *types.GenesisState) { dist(gs, "2026-11-16").FinalizedHeight = 5 },
 			"carries finalization fields, but it is APPROVED"},
@@ -722,25 +722,6 @@ func cloneGenesis(t *testing.T, f *keepertest.Fixture, gs *types.GenesisState) *
 	return &out
 }
 
-// The finalize pass takes a type's first date from code, not from the
-// stored start_day, whose only job is to tell addTypeStates that a first
-// date moved. With start_day zeroed in the store, the type's first date
-// still has no date before it: it finalizes, and the pass reports no
-// record_mismatch for a date before it.
-func TestFinalizeFirstDateTakenFromCode(t *testing.T) {
-	f := approvedChain(t, 0)
-	approveByHand(t, f, "network", "2026-11-01", at(t, "2026-11-10T00:00:05Z"), at(t, "2026-11-10T01:00:00Z"), 1)
-	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
-	require.NoError(t, err)
-	s.StartDay = 0
-	require.NoError(t, f.Keeper.DistributionTypeStates.Set(f.Ctx, "network", s))
-
-	ctx := block(t, f, 101, at(t, "2026-11-10T01:00:00Z"))
-	require.Equal(t, []string{"network/2026-11-01"}, eventDays(t, eventsOf(ctx, types.EventTypeDistributionFinalized)))
-	require.Empty(t, eventsOf(ctx, types.EventTypeRecordMismatch))
-	require.Equal(t, day(t, "2026-11-01"), lastFinalizedDay(t, f, "network"))
-}
-
 // A distribution record read by the walk is checked against the key it was
 // read from. One stored under another date's key, whatever its status, is
 // not finalized, approved or opened; no date after it moves; the type's
@@ -760,7 +741,7 @@ func TestDistributionRecordUnderWrongKeyEndsWalk(t *testing.T) {
 		},
 		"waiting": func(t *testing.T, f *keepertest.Fixture) types.Distribution {
 			d := distributionOf(t, f, "network", "2026-11-02")
-			d.Status, d.Round, d.NextTallyTime = types.StatusWaiting, 0, time.Time{}
+			d.Status, d.Round, d.NextTallyTime = types.StatusWaiting, 0, nil
 			return d
 		},
 	} {
@@ -769,7 +750,7 @@ func TestDistributionRecordUnderWrongKeyEndsWalk(t *testing.T) {
 			approveByHand(t, f, "network", "2026-11-01", approved, due, 1)
 			// Nov 3 is WAITING, so the open walk would open it if it got there.
 			d3 := distributionOf(t, f, "network", "2026-11-03")
-			d3.Status, d3.Round, d3.NextTallyTime = types.StatusWaiting, 0, time.Time{}
+			d3.Status, d3.Round, d3.NextTallyTime = types.StatusWaiting, 0, nil
 			setDistribution(t, f, d3)
 			wrong := misfile(t, f)
 			wrong.Day = day(t, "2026-11-03")
@@ -926,7 +907,7 @@ func TestFinalizeHeldWhenLastFinalizedDateIsWrong(t *testing.T) {
 		}, "missing"},
 		"not finalized": {func(t *testing.T, f *keepertest.Fixture) {
 			d := distributionOf(t, f, "network", "2026-11-01")
-			d.Status, d.FinalizedHeight, d.FinalizedTime = types.StatusApproved, 0, time.Time{}
+			d.Status, d.FinalizedHeight, d.FinalizedTime = types.StatusApproved, 0, nil
 			setDistribution(t, f, d)
 		}, "status"},
 	} {
@@ -971,7 +952,7 @@ func TestGenesisFinalizedDatesNeedApprovingRecords(t *testing.T) {
 			"round record without its approval": {func(gs *types.GenesisState) {
 				for i, r := range gs.DistributionRounds {
 					if isRound(r.DistributionType, r.Day, r.Round) {
-						r.ApprovedRoot, r.ApprovedHeight, r.ApprovedTime, r.ApprovedTally = nil, 0, time.Time{}, nil
+						r.ApprovedRoot, r.ApprovedHeight, r.ApprovedTime = nil, 0, nil
 						gs.DistributionRounds[i] = r
 					}
 				}

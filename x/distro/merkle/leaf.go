@@ -126,10 +126,10 @@ func (l RewardLeaf) Encode() ([]byte, error) {
 // D-146, D-172; Tree Format section 5), in the leaf's order. The leaf type
 // is not a field: Encode always writes leaf type 2.
 type SummaryLeaf struct {
-	// TreeFormatVersion is the SDK Tree Format version of the whole tree,
+	// TreeFormat is the SDK Tree Format version of the whole tree,
 	// always the second field (D-172). Encode refuses a version this code
 	// does not support (ErrUnsupportedFormatVersion).
-	TreeFormatVersion uint32
+	TreeFormat uint32
 	// ChainIDHash is SHA-256 of the UTF-8 chain ID.
 	ChainIDHash Word
 	// DistributionTypeID is the distribution type ID as TypeIDWord encodes
@@ -164,8 +164,8 @@ type SummaryLeaf struct {
 // knows one layout, and would otherwise write another version's number on
 // it.
 func (l SummaryLeaf) Encode() ([]byte, error) {
-	if !IsSupportedFormat(l.TreeFormatVersion) {
-		return nil, fmt.Errorf("%w: summary leaf states version %d", ErrUnsupportedFormatVersion, l.TreeFormatVersion)
+	if !IsSupportedFormat(l.TreeFormat) {
+		return nil, fmt.Errorf("%w: summary leaf states version %d", ErrUnsupportedFormatVersion, l.TreeFormat)
 	}
 	total, err := Uint256Word(l.RewardTotal)
 	if err != nil {
@@ -173,7 +173,7 @@ func (l SummaryLeaf) Encode() ([]byte, error) {
 	}
 	words := [SummaryLeafFields]Word{
 		LeafTypeWord(LeafTypeSummary),
-		Uint64Word(uint64(l.TreeFormatVersion)),
+		Uint64Word(uint64(l.TreeFormat)),
 		l.ChainIDHash,
 		l.DistributionTypeID,
 		Uint64Word(l.Day),

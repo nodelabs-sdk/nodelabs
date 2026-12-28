@@ -91,7 +91,7 @@ func TestVoteTreeFormatVersion(t *testing.T) {
 	v := lc.voters[0]
 	vote := func(format uint32, label string) error {
 		m := votetest.New(v.agent, "network", "2026-11-14", 1, 1, height, label, totalsOf(7, 3)...)
-		m.Summary.TreeFormatVersion = format
+		m.Summary.TreeFormat = format
 		_, err := lc.ms.Vote(lc.Ctx, votetest.Seal(m, voteChain, 3))
 		return err
 	}
@@ -133,7 +133,7 @@ func TestTallyAfterTreeFormatChange(t *testing.T) {
 	lc.format, lc.voted, lc.noVotes = 2, map[string]bool{}, false
 	next := lc.Ctx.BlockTime().Add(time.Hour).UTC().Format(time.RFC3339)
 	d := lc.untilApproved(t, next, "2026-11-23T00:00:00Z", "2026-11-14")
-	require.Equal(t, uint32(2), d.Summary.TreeFormatVersion)
+	require.Equal(t, uint32(2), d.Summary.TreeFormat)
 	require.NoError(t, lc.Keeper.CheckInvariants(lc.Ctx))
 	lc.roundTrip(t)
 }
@@ -172,7 +172,7 @@ func TestTreeFormatNoUsableVersion(t *testing.T) {
 			lc.noVotes = false
 			next := lc.Ctx.BlockTime().Add(time.Hour).UTC().Format(time.RFC3339)
 			d := lc.untilApproved(t, next, "2026-11-23T00:00:00Z", "2026-11-14")
-			require.Equal(t, uint32(1), d.Summary.TreeFormatVersion)
+			require.Equal(t, uint32(1), d.Summary.TreeFormat)
 		})
 	}
 }
@@ -181,10 +181,10 @@ func TestTreeFormatNoUsableVersion(t *testing.T) {
 // the network's code: a stored version the running code no longer supports
 // fails with ErrUnsupportedFormatVersion, and one it supports succeeds
 // whatever the network's code now gives the date.
-func TestClaimUsesStoredTreeFormatVersion(t *testing.T) {
+func TestClaimUsesStoredTreeFormat(t *testing.T) {
 	r := sample.AccAddress()
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 5))
-	require.Equal(t, uint32(1), lc.dist(t, "2026-11-14").Summary.TreeFormatVersion)
+	require.Equal(t, uint32(1), lc.dist(t, "2026-11-14").Summary.TreeFormat)
 	next := func() string { return lc.Ctx.BlockTime().Add(time.Minute).UTC().Format(time.RFC3339) }
 
 	old := merkle.SupportedFormatVersions
@@ -226,7 +226,7 @@ func TestTreeFormatQueries(t *testing.T) {
 	require.Equal(t, &types.QueryTreeFormatVersionResponse{TreeFormatVersion: 1, Supported: true}, formatOf(t, f, "2026-11-14"))
 
 	f.Formats.ByDay[day(t, "2026-11-16")] = 2
-	summary := func(v uint32) types.DistributionSummary { return types.DistributionSummary{TreeFormatVersion: v} }
+	summary := func(v uint32) types.DistributionSummary { return types.DistributionSummary{TreeFormat: v} }
 	root := []byte{1}
 	for _, d := range []types.Distribution{
 		{DistributionType: "network", Day: day(t, "2026-11-14"), Status: types.StatusClosed, SummaryRoot: root, Summary: summary(7)},

@@ -42,7 +42,7 @@ func grantChallengeActions(t testing.TB, f *keepertest.Fixture, grantee string) 
 	t.Helper()
 	var entries []accesstypes.ActionScopes
 	for _, a := range challengeActions {
-		entries = append(entries, accesstypes.ActionScopes{Action: a, Scopes: []string{"network"}})
+		entries = append(entries, accesstypes.ActionScopes{Action: a})
 	}
 	require.NoError(t, f.Keeper.Grants.GrantTo(f.Ctx, grantee, entries))
 }
@@ -52,6 +52,8 @@ func stake(n int64) sdk.Coin { return sdk.NewInt64Coin("stake", n) }
 func dec(s string) math.LegacyDec { return math.LegacyMustNewDecFromStr(s) }
 
 func dur(d time.Duration) *time.Duration { return &d }
+
+func ptrCoin(c sdk.Coin) *sdk.Coin { return &c }
 
 // challengeFixture is approvedChain with network Nov 1 to Nov 3 approved
 // at 2026-11-10 00:00:05, each challenge period ending at 01:00:00, and no
@@ -72,7 +74,7 @@ func newChallengeFixture(t *testing.T) *challengeFixture {
 		approveByHand(t, f, "network", date, approved, at(t, "2026-11-10T01:00:00Z"), 1)
 		// As if its tally were due then, so the state is valid genesis.
 		d := distributionOf(t, f, "network", date)
-		d.NextTallyTime = approved
+		d.NextTallyTime = types.TimeRef(approved)
 		setDistribution(t, f, d)
 	}
 	cf := &challengeFixture{Fixture: f, ms: newMsgServer(f), challenger: sample.AccAddress(), reviewer: sample.AccAddress(), height: 100}
@@ -111,7 +113,7 @@ func (cf *challengeFixture) review(t testing.TB, ctx sdk.Context, id uint64) {
 
 func (cf *challengeFixture) reject(ctx sdk.Context, id uint64, fraction string, minRemaining *time.Duration) error {
 	_, err := cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id,
-		SlashFraction: dec(fraction), MinRemaining: minRemaining, Reason: "the tree is correct"})
+		SlashFraction: dec(fraction), MinRemaining: minRemaining, ResolutionSummary: "the tree is correct"})
 	return err
 }
 
@@ -158,7 +160,7 @@ func scenarioUntilReview(t *testing.T) (*tallyFixture, string, string) {
 	a := tf.voterWith(t, 1000, 1000)
 	tf.cast(t, a, "R")
 	tf.blockAt(t, firstTally)
-	require.Equal(t, at(t, "2026-11-21T00:00:02Z"), distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-21T00:00:02Z"), distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
 	tf.blockAt(t, "2026-11-19T00:00:03Z")
 	approveByHand(t, tf.Fixture, "network", "2026-11-15", at(t, "2026-11-19T00:00:03Z"), at(t, "2026-11-22T00:00:03Z"), 1)
 
@@ -215,7 +217,7 @@ func scenarioUntilReview(t *testing.T) (*tallyFixture, string, string) {
 	require.NoError(t, err)
 	require.Equal(t, types.ChallengeUnderReview, got.Challenge.Challenge.Status)
 	require.Len(t, got.Challenge.Challenge.Evidence, 2)
-	require.Equal(t, uint64(2), got.Challenge.Support.Supporters)
+	require.Equal(t, uint64(3), got.Challenge.Support.Supporters, "the challenger and two others")
 	require.Equal(t, math.LegacyNewDec(650), got.Challenge.Support.LicenseWeight)
 	// Nov 15 is approved by hand, without an approving tally, so only the
 	// challenge invariant is run on this chain.
@@ -231,7 +233,7 @@ func TestScenarioChallengeFiledThenRejected(t *testing.T) {
 	tf, challenger, reviewer := scenarioUntilReview(t)
 	ctx := tf.blockAt(t, "2026-11-22T15:00:00Z")
 	_, err := tf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: reviewer, ChallengeId: 1,
-		SlashFraction: dec("0.2"), Reason: "the tree pays node X once"})
+		SlashFraction: dec("0.2"), ResolutionSummary: "the tree pays node X once"})
 	require.NoError(t, err)
 	require.Equal(t, stake(4_800), tf.Bank.Balance(challenger, "stake"))
 	require.Equal(t, sdk.NewCoins(stake(200)), tf.Pool.Balance())
@@ -240,7 +242,9 @@ func TestScenarioChallengeFiledThenRejected(t *testing.T) {
 	resolved := eventsOf(ctx, types.EventTypeChallengeResolved)
 	require.Len(t, resolved, 1)
 	require.Equal(t, types.OutcomeRejected, attr(t, resolved[0], types.AttributeKeyOutcome))
-	require.Equal(t, "200stake", attr(t, resolved[0], types.AttributeKeyAmountSlashed))
+	require.Equal(t, "200stake", attr(t, resolved[0], types.AttributeKeySlashedAmount))
+	require.Equal(t, reviewer, attr(t, resolved[0], types.AttributeKeySigner))
+	require.Equal(t, "0.200000000000000000", attr(t, resolved[0], types.AttributeKeySlashFraction))
 	require.Equal(t, "800stake", attr(t, resolved[0], types.AttributeKeyAmountReturned))
 	require.Equal(t, types.SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL.String(), attr(t, resolved[0], types.AttributeKeySlashDestination))
 	require.Equal(t, "6h0m0s", attr(t, resolved[0], types.AttributeKeyMinRemaining))
@@ -252,12 +256,12 @@ func TestScenarioChallengeFiledThenRejected(t *testing.T) {
 	require.Equal(t, "2026-11-22T21:00:00Z", attr(t, extended[0], types.AttributeKeyChallengePeriodEnd))
 
 	d := distributionOf(t, tf.Fixture, "network", voteDate)
-	require.Equal(t, at(t, "2026-11-22T21:00:00Z"), d.ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-22T21:00:00Z"), d.ChallengePeriodEndTime)
 	require.Zero(t, d.OpenChallenges)
 	c := challengeOf(t, tf.Fixture, 1)
 	require.Equal(t, types.ChallengeRejected, c.Status)
-	require.Equal(t, reviewer, c.ResolvedBy)
-	require.Equal(t, dec("0.2"), c.SlashFraction)
+	require.Equal(t, stake(200), *c.SlashedAmount)
+	require.Equal(t, "the tree pays node X once", c.ResolutionSummary)
 
 	ctx = tf.blockAt(t, "2026-11-22T20:59:59Z")
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized))
@@ -278,9 +282,9 @@ func TestScenarioRejectionLeastTimeDoesNotAddUp(t *testing.T) {
 	tf, challenger, reviewer := scenarioUntilReview(t)
 	ctx := tf.blockAt(t, "2026-11-22T15:00:00Z")
 	_, err := tf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: reviewer, ChallengeId: 1,
-		MinRemaining: dur(24 * time.Hour), Reason: "no fault found"})
+		MinRemaining: dur(24 * time.Hour), ResolutionSummary: "no fault found"})
 	require.NoError(t, err)
-	require.Equal(t, at(t, "2026-11-23T15:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-23T15:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
 	require.Equal(t, stake(5_000), tf.Bank.Balance(challenger, "stake"), "no slash fraction slashes nothing")
 
 	fileReview := func(when string) uint64 {
@@ -295,58 +299,58 @@ func TestScenarioRejectionLeastTimeDoesNotAddUp(t *testing.T) {
 	second := fileReview("2026-11-22T15:30:00Z")
 	ctx = tf.blockAt(t, "2026-11-22T16:00:00Z")
 	_, err = tf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: reviewer, ChallengeId: second,
-		MinRemaining: dur(24 * time.Hour), Reason: "duplicate"})
+		MinRemaining: dur(24 * time.Hour), ResolutionSummary: "duplicate"})
 	require.NoError(t, err)
-	require.Equal(t, at(t, "2026-11-23T16:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-23T16:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
 	require.Equal(t, types.CauseClose, attr(t, eventsOf(ctx, types.EventTypeChallengePeriodExtended)[0], types.AttributeKeyCause))
 
 	third := fileReview("2026-11-22T16:30:00Z")
 	ctx = tf.blockAt(t, "2026-11-22T17:00:00Z")
 	require.NoError(t, tf.ms2reject(ctx, reviewer, third))
 	require.Empty(t, eventsOf(ctx, types.EventTypeChallengePeriodExtended))
-	require.Equal(t, at(t, "2026-11-23T16:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-23T16:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
 	requireBondsHeld(t, tf.Fixture)
 }
 
 func (tf *tallyFixture) ms2reject(ctx sdk.Context, reviewer string, id uint64) error {
-	_, err := tf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: reviewer, ChallengeId: id, Reason: "nothing new"})
+	_, err := tf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: reviewer, ChallengeId: id, ResolutionSummary: "nothing new"})
 	return err
 }
 
-// A ruling needs a reason, and a challenge under review; review and ruling
-// in one transaction succeed. Each state and signer refusal has its error.
+// A ruling needs a challenge under review, and its summary, when given,
+// visible text; review and ruling in one transaction succeed. Each state and signer refusal has its error.
 func TestChallengeRulingRules(t *testing.T) {
 	cf := newChallengeFixture(t)
 	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
 	id := cf.file(t, ctx, "2026-11-02")
 
 	uphold := func(ctx sdk.Context, signer string, id uint64, reason string) error {
-		_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: signer, ChallengeId: id, Reason: reason})
+		_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: signer, ChallengeId: id, ResolutionSummary: reason})
 		return err
 	}
 	closeIt := func(ctx sdk.Context, signer string, id uint64, reason string) error {
-		_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: signer, ChallengeId: id, Reason: reason})
+		_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: signer, ChallengeId: id, ResolutionSummary: reason})
 		return err
 	}
 	reject := func(ctx sdk.Context, signer string, id uint64, reason string) error {
-		_, err := cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: signer, ChallengeId: id, Reason: reason})
+		_, err := cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: signer, ChallengeId: id, ResolutionSummary: reason})
 		return err
 	}
 	rulings := map[string]func(sdk.Context, string, uint64, string) error{"uphold": uphold, "reject": reject, "close": closeIt}
 
 	for name, rule := range rulings {
-		require.ErrorIs(t, rule(ctx, cf.reviewer, id, ""), types.ErrInvalidReason, name)
-		require.ErrorIs(t, rule(ctx, cf.reviewer, id, "  \n"), types.ErrInvalidReason, name)
+		require.ErrorIs(t, rule(ctx, cf.reviewer, id, "  \n"), types.ErrInvalidResolution, name)
+		require.ErrorIs(t, rule(ctx, cf.reviewer, id, ""), types.ErrChallengeNotUnderReview, name+" while OPEN")
 		require.ErrorIs(t, rule(ctx, cf.reviewer, id, "fine"), types.ErrChallengeNotUnderReview, name+" while OPEN")
 		require.ErrorIs(t, rule(ctx, cf.reviewer, 99, "fine"), types.ErrChallengeNotFound, name)
 		require.ErrorIs(t, rule(ctx, cf.challenger, id, "fine"), types.ErrUnauthorized, name)
 	}
 	_, err := cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.challenger, ChallengeId: id})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
-	// A grant for another type does not reach network.
+	// Another action does not allow a review.
 	other := sample.AccAddress()
 	require.NoError(t, cf.Keeper.Grants.GrantTo(cf.Ctx, other, []accesstypes.ActionScopes{
-		{Action: types.ActionChallengeReview, Scopes: []string{"staking"}}}))
+		{Action: types.ActionChallengeUphold}}))
 	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: other, ChallengeId: id})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
 
@@ -357,7 +361,7 @@ func TestChallengeRulingRules(t *testing.T) {
 	write()
 	c := challengeOf(t, cf.Fixture, id)
 	require.Equal(t, types.ChallengeClosed, c.Status)
-	require.Equal(t, c.ReviewedTime, c.ResolvedTime)
+	requireTime(t, c.ReviewedTime, c.ResolvedTime)
 
 	for name, rule := range rulings {
 		require.ErrorIs(t, rule(ctx, cf.reviewer, id, "again"), types.ErrChallengeResolved, name)
@@ -437,7 +441,7 @@ func TestSlashDestinations(t *testing.T) {
 		cf.ms = newMsgServer(cf.Fixture)
 		ctx, id = reviewed(t, cf)
 		_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id,
-			SlashFraction: dec("0.333"), Reason: "withdrawn"})
+			SlashFraction: dec("0.333"), ResolutionSummary: "withdrawn"})
 		require.NoError(t, err)
 		require.Equal(t, sdk.NewCoins(stake(333)), cf.Pool.Balance())
 		requireBondsHeld(t, cf.Fixture)
@@ -535,7 +539,7 @@ func TestChallengeHoldsFinalization(t *testing.T) {
 	cf.review(t, cf.tx(t, "2026-11-10T02:00:00Z"), id)
 	check("2026-11-10T03:00:00Z", fin, app, app)
 	require.NoError(t, cf.reject(cf.tx(t, "2026-11-10T04:00:00Z"), id, "0", nil))
-	require.Equal(t, at(t, "2026-11-10T10:00:00Z"), distributionOf(t, cf.Fixture, "network", "2026-11-02").ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-10T10:00:00Z"), distributionOf(t, cf.Fixture, "network", "2026-11-02").ChallengePeriodEndTime)
 	check("2026-11-10T09:59:59Z", fin, app, app)
 	// Nov 3's period ended long ago; it follows Nov 2 in the same block.
 	check("2026-11-10T10:00:00Z", fin, fin, fin)
@@ -558,8 +562,10 @@ func TestChallengeHoldsFinalization(t *testing.T) {
 	require.Zero(t, one.Writes)
 }
 
-// A supporter needs weight in an enabled voter group, and its weights are
-// those of the block it supports in; support is once per account.
+// Any account can support an OPEN challenge, once, and support stores no
+// weights (D-29, D-223): the totals count each supporter's weights now, in
+// the enabled groups only. Filing records the challenger's support, with
+// weight or without (D-224).
 func TestSupportChallenge(t *testing.T) {
 	cf := newChallengeFixture(t)
 	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
@@ -568,62 +574,200 @@ func TestSupportChallenge(t *testing.T) {
 		_, err := cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: who, ChallengeId: id})
 		return err
 	}
+	// The challenger, with no weight, supports it from filing.
+	require.ErrorIs(t, support(ctx, cf.challenger), types.ErrAlreadySupported)
 	nobody := sample.AccAddress()
-	require.ErrorIs(t, support(ctx, nobody), types.ErrNoVotingWeight)
+	require.NoError(t, support(ctx, nobody), "an account with no weight")
+	require.ErrorIs(t, support(ctx, nobody), types.ErrAlreadySupported)
 
-	// Stake and trusted count only while their groups are enabled.
-	val, delegator, trusted := sample.AccAddress(), sample.AccAddress(), sample.AccAddress()
+	val, delegator, trusted, holder := sample.AccAddress(), sample.AccAddress(), sample.AccAddress(), sample.AccAddress()
 	valAcc := sdk.MustAccAddressFromBech32(val)
 	cf.Staking.SetValidator(valAcc, math.NewInt(700), math.LegacyNewDec(700), 7, true)
 	cf.Staking.Delegate(sdk.MustAccAddressFromBech32(delegator), valAcc, math.LegacyNewDec(300))
 	setTrusted(t, cf.Fixture, trusted)
-	require.ErrorIs(t, support(ctx, delegator), types.ErrNoVotingWeight)
-	require.ErrorIs(t, support(ctx, trusted), types.ErrNoVotingWeight)
-
-	holder := sample.AccAddress()
 	cf.License.Set(holder, 40)
 	ctx = cf.tx(t, "2026-11-10T00:40:00Z")
-	require.NoError(t, support(ctx, holder))
-	require.ErrorIs(t, support(ctx, holder), types.ErrAlreadySupported)
-	cf.License.Set(holder, 99)
-	require.NoError(t, support(ctx, val))
-
-	cf.SetVoterGroups(func(g *types.VoterGroups) {
-		g.Stakeholder = &types.VoterGroup{Enabled: true, Threshold: keepertest.TestThreshold}
-		g.Trusted = &types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
-	})
-	cf.ms = newMsgServer(cf.Fixture)
-	require.NoError(t, support(ctx, delegator))
-	require.NoError(t, support(ctx, trusted))
+	for _, who := range []string{holder, val, delegator, trusted} {
+		require.NoError(t, support(ctx, who))
+	}
 	ev := eventsOf(ctx, types.EventTypeChallengeSupported)
 	require.Len(t, ev, 4)
-	require.Equal(t, "40.000000000000000000", attr(t, ev[0], types.AttributeKeyLicenseWeight))
-
-	res, err := queryServer(cf.Fixture).ChallengeSupports(cf.Ctx, &types.QueryChallengeSupportsRequest{ChallengeId: id})
-	require.NoError(t, err)
-	by := map[string]types.ChallengeSupport{}
-	for _, s := range res.Supports {
-		by[s.Supporter] = s
+	for _, e := range ev {
+		// The challenge's four attributes and the supporter: no weights.
+		require.Len(t, e.Attributes, 5)
 	}
-	require.Equal(t, math.LegacyNewDec(40), by[holder].LicenseWeight, "weight at the block it supported in")
-	require.Equal(t, int64(7), by[val].ValidatorPower)
-	require.Equal(t, math.NewInt(300), by[delegator].Stake)
-	require.True(t, by[trusted].Trusted)
-	require.Equal(t, int64(cf.height), by[trusted].Height)
-	page, err := queryServer(cf.Fixture).ChallengeSupports(cf.Ctx, &types.QueryChallengeSupportsRequest{ChallengeId: id,
+	require.Equal(t, holder, attr(t, ev[0], types.AttributeKeySupporter))
+
+	res, err := queryServer(cf.Fixture).ChallengeSupporters(cf.Ctx, &types.QueryChallengeSupportersRequest{ChallengeId: id})
+	require.NoError(t, err)
+	require.Len(t, res.Supporters, 6)
+	for i, s := range res.Supporters {
+		require.Equal(t, id, s.ChallengeId)
+		if i > 0 {
+			require.Less(t, res.Supporters[i-1].Address, s.Address, "address order")
+		}
+	}
+	by := map[string]types.ChallengeSupporter{}
+	for _, s := range res.Supporters {
+		by[s.Address] = s
+	}
+	require.Equal(t, cf.height, by[trusted].SupportedHeight)
+	require.Equal(t, at(t, "2026-11-10T00:40:00Z"), by[trusted].SupportedTime)
+	require.Equal(t, at(t, "2026-11-10T00:30:00Z"), by[cf.challenger].SupportedTime)
+	page, err := queryServer(cf.Fixture).ChallengeSupporters(cf.Ctx, &types.QueryChallengeSupportersRequest{ChallengeId: id,
 		Pagination: &query.PageRequest{Limit: 3, CountTotal: true}})
 	require.NoError(t, err)
-	require.Len(t, page.Supports, 3)
-	require.Equal(t, uint64(4), page.Pagination.Total)
-	got, err := queryServer(cf.Fixture).Challenge(cf.Ctx, &types.QueryChallengeRequest{ChallengeId: id})
-	require.NoError(t, err)
-	tot := got.Challenge.Support
-	require.Equal(t, uint64(4), tot.Supporters)
+	require.Len(t, page.Supporters, 3)
+	require.Equal(t, uint64(6), page.Pagination.Total)
+
+	totals := func() types.ChallengeSupportTotals {
+		got, err := queryServer(cf.Fixture).Challenge(cf.Ctx, &types.QueryChallengeRequest{ChallengeId: id})
+		require.NoError(t, err)
+		return got.Challenge.Support
+	}
+	// Stake and trusted count only while their groups are enabled.
+	tot := totals()
+	require.Equal(t, uint64(6), tot.Supporters)
 	require.Equal(t, math.LegacyNewDec(40), tot.LicenseWeight)
 	require.Equal(t, math.NewInt(7), tot.ValidatorPower)
+	require.True(t, tot.Stake.IsZero())
+	require.Zero(t, tot.TrustedOperatorWeight)
+
+	// The weights are read now: a license weight that changed after the
+	// support counts as it is now.
+	cf.License.Set(holder, 99)
+	cf.SetVoterGroups(func(g *types.VoterGroups) {
+		g.Stakeholder = &types.VoterGroup{Enabled: true, Threshold: keepertest.TestThreshold}
+		g.TrustedOperator = &types.VoterGroup{Enabled: true, Threshold: math.LegacyOneDec()}
+	})
+	cf.ms = newMsgServer(cf.Fixture)
+	tot = totals()
+	require.Equal(t, math.LegacyNewDec(99), tot.LicenseWeight)
 	require.Equal(t, math.NewInt(300), tot.Stake)
-	require.Equal(t, uint64(1), tot.Trusted)
+	require.Equal(t, uint64(1), tot.TrustedOperatorWeight)
+
+	// Licenses moved to another supporter are counted once, where they are.
+	other := sample.AccAddress()
+	require.NoError(t, support(ctx, other))
+	cf.License.Set(holder, 0)
+	cf.License.Set(other, 99)
+	tot = totals()
+	require.Equal(t, uint64(7), tot.Supporters)
+	require.Equal(t, math.LegacyNewDec(99), tot.LicenseWeight)
 	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
+}
+
+// Filing records the challenger as a supporter in the same step, whether
+// it has weight or not, and emits challenge_supported after
+// challenge_filed. A supporter, the challenger included, can withdraw
+// while the challenge is OPEN and support again; the challenge and its
+// bond don't change. Withdrawing without support fails with
+// ErrNotSupporter; supporting or withdrawing under review or once ruled
+// on fails.
+func TestChallengeSupportFilingAndWithdrawal(t *testing.T) {
+	cf := tallyChallengeFixture(t)
+	ctx := cf.tx(t, "2026-11-18T00:30:00Z")
+	weighty := sample.AccAddress()
+	cf.License.Set(weighty, 50)
+	cf.Bank.Fund(weighty, stake(1_000))
+	id := cf.file(t, ctx, voteDate)
+	types_ := []string{}
+	for _, e := range ctx.EventManager().Events() {
+		types_ = append(types_, e.Type)
+	}
+	filed := slicesIndex(types_, types.EventTypeChallengeFiled)
+	require.GreaterOrEqual(t, filed, 0)
+	require.Equal(t, types.EventTypeChallengeSupported, types_[filed+1], "supported right after filed")
+	require.Equal(t, cf.challenger, attr(t, ctx.EventManager().Events()[filed+1], types.AttributeKeySupporter))
+	res, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: weighty, DistributionType: "network", Day: voteDate, Summary: "x"})
+	require.NoError(t, err)
+	weightyID := res.ChallengeId
+	for _, c := range []struct {
+		id  uint64
+		who string
+	}{{id, cf.challenger}, {weightyID, weighty}} {
+		has, err := cf.Keeper.ChallengeSupporters.Has(cf.Ctx, collections.Join(c.id, c.who))
+		require.NoError(t, err)
+		require.True(t, has, "challenge %d", c.id)
+	}
+	_, err = cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: weighty, ChallengeId: weightyID})
+	require.ErrorIs(t, err, types.ErrAlreadySupported)
+
+	withdraw := func(ctx sdk.Context, who string, id uint64) error {
+		_, err := cf.ms.WithdrawChallengeSupport(ctx, &types.MsgWithdrawChallengeSupport{Supporter: who, ChallengeId: id})
+		return err
+	}
+	support := func(ctx sdk.Context, who string, id uint64) error {
+		_, err := cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: who, ChallengeId: id})
+		return err
+	}
+	supporter := sample.AccAddress()
+	require.NoError(t, support(ctx, supporter, id))
+	before := challengeOf(t, cf.Fixture, id)
+	held := cf.Bank.ModuleBalance()
+
+	ctx = cf.tx(t, "2026-11-18T00:35:00Z")
+	require.NoError(t, withdraw(ctx, supporter, id))
+	require.NoError(t, withdraw(ctx, cf.challenger, id), "the challenger can withdraw too")
+	ev := eventsOf(ctx, types.EventTypeChallengeSupportWithdrawn)
+	require.Len(t, ev, 2)
+	require.Equal(t, supporter, attr(t, ev[0], types.AttributeKeySupporter))
+	require.Equal(t, strconv.FormatUint(id, 10), attr(t, ev[1], types.AttributeKeyChallengeID))
+	require.Len(t, ev[0].Attributes, 5)
+	require.Equal(t, before, challengeOf(t, cf.Fixture, id), "the challenge doesn't change")
+	require.Equal(t, held, cf.Bank.ModuleBalance(), "the bond stays")
+	require.Equal(t, uint64(2), distributionOf(t, cf.Fixture, "network", voteDate).OpenChallenges)
+	got, err := queryServer(cf.Fixture).ChallengeSupporters(cf.Ctx, &types.QueryChallengeSupportersRequest{ChallengeId: id})
+	require.NoError(t, err)
+	require.Empty(t, got.Supporters)
+	require.ErrorIs(t, withdraw(ctx, supporter, id), types.ErrNotSupporter)
+	require.ErrorIs(t, withdraw(ctx, sample.AccAddress(), id), types.ErrNotSupporter)
+	require.ErrorIs(t, withdraw(ctx, supporter, 99), types.ErrChallengeNotFound)
+	require.ErrorIs(t, (&types.MsgWithdrawChallengeSupport{Supporter: "x", ChallengeId: id}).ValidateBasic(), types.ErrInvalidAddress)
+	require.ErrorIs(t, (&types.MsgWithdrawChallengeSupport{Supporter: supporter}).ValidateBasic(), types.ErrChallengeNotFound)
+
+	// Supporting again, the challenger too.
+	ctx = cf.tx(t, "2026-11-18T00:40:00Z")
+	require.NoError(t, support(ctx, supporter, id))
+	require.NoError(t, support(ctx, cf.challenger, id))
+	s, err := cf.Keeper.ChallengeSupporters.Get(cf.Ctx, collections.Join(id, supporter))
+	require.NoError(t, err)
+	require.Equal(t, at(t, "2026-11-18T00:40:00Z"), s.SupportedTime)
+	require.NoError(t, withdraw(ctx, cf.challenger, id))
+
+	// Exported and imported with the challenger's support withdrawn.
+	gs, err := cf.Keeper.ExportGenesis(cf.Ctx)
+	require.NoError(t, err)
+	require.NoError(t, gs.Validate())
+	f, err := cf.ImportFresh(t, gs, cf.Bank.ModuleBalance())
+	require.NoError(t, err)
+	again, err := f.Keeper.ExportGenesis(f.Ctx)
+	require.NoError(t, err)
+	require.Equal(t, gs, again)
+	has, err := f.Keeper.ChallengeSupporters.Has(f.Ctx, collections.Join(id, cf.challenger))
+	require.NoError(t, err)
+	require.False(t, has)
+
+	// Under review, then ruled on: neither support nor withdrawal.
+	cf.review(t, ctx, id)
+	require.ErrorIs(t, support(ctx, sample.AccAddress(), id), types.ErrChallengeNotOpen)
+	require.ErrorIs(t, withdraw(ctx, supporter, id), types.ErrChallengeNotOpen)
+	require.NoError(t, cf.reject(ctx, id, "0", nil))
+	require.ErrorIs(t, support(ctx, sample.AccAddress(), id), types.ErrChallengeResolved)
+	require.ErrorIs(t, withdraw(ctx, supporter, id), types.ErrChallengeResolved)
+	has, err = cf.Keeper.ChallengeSupporters.Has(cf.Ctx, collections.Join(id, supporter))
+	require.NoError(t, err)
+	require.True(t, has, "a refused withdrawal deletes nothing")
+	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
+}
+
+func slicesIndex(s []string, v string) int {
+	for i, x := range s {
+		if x == v {
+			return i
+		}
+	}
+	return -1
 }
 
 // The bond is taken into the module account on filing, the module account
@@ -675,11 +819,11 @@ func TestChallengeBondEscrow(t *testing.T) {
 	steps := []func(id uint64) error{
 		func(id uint64) error { return cf.reject(ctx, id, "0.25", nil) },
 		func(id uint64) error {
-			_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: "found"})
+			_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "found"})
 			return err
 		},
 		func(id uint64) error {
-			_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, SlashFraction: dec("0.1"), Reason: "closed"})
+			_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, SlashFraction: dec("0.1"), ResolutionSummary: "closed"})
 			return err
 		},
 		func(id uint64) error { return cf.reject(ctx, id, "1", nil) },
@@ -761,16 +905,22 @@ func TestChallengeSizeLimits(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrInvalidReason)
 	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: reason(lim.MaxReasonBytes)})
 	require.NoError(t, err)
-	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: reason(lim.MaxReasonBytes + 1)})
-	require.ErrorIs(t, err, types.ErrInvalidReason)
+	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: reason(lim.MaxReasonBytes + 1)})
+	require.ErrorIs(t, err, types.ErrInvalidResolution)
+	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionUri: uri(int(lim.MaxUriBytes) + 1)})
+	require.ErrorIs(t, err, types.ErrInvalidResolution)
 	_, err = cf.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: cf.reviewer, DistributionType: "network", Day: "2026-11-03",
 		MinRemaining: time.Hour, Reason: reason(lim.MaxReasonBytes + 1)})
 	require.ErrorIs(t, err, types.ErrInvalidReason)
 	_, err = cf.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: cf.reviewer, DistributionType: "network", Day: "2026-11-03",
 		MinRemaining: time.Hour, Reason: reason(lim.MaxReasonBytes)})
 	require.NoError(t, err)
-	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: reason(lim.MaxReasonBytes)})
+	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id,
+		ResolutionSummary: reason(lim.MaxReasonBytes), ResolutionUri: uri(int(lim.MaxUriBytes))})
 	require.NoError(t, err)
+	c := challengeOf(t, cf.Fixture, id)
+	require.Equal(t, reason(lim.MaxReasonBytes), c.ResolutionSummary)
+	require.Equal(t, uri(int(lim.MaxUriBytes)), c.ResolutionUri)
 }
 
 // An extension leaves at least min_remaining of an APPROVED date's period,
@@ -800,12 +950,12 @@ func TestExtendChallengePeriod(t *testing.T) {
 	require.Equal(t, cf.reviewer, attr(t, ev[0], types.AttributeKeySigner))
 	require.Equal(t, "", attr(t, ev[0], types.AttributeKeyChallengeID))
 	require.Equal(t, "2026-11-12T00:30:00Z", attr(t, ev[0], types.AttributeKeyChallengePeriodEnd))
-	require.Equal(t, at(t, "2026-11-12T00:30:00Z"), distributionOf(t, cf.Fixture, "network", "2026-11-02").ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-12T00:30:00Z"), distributionOf(t, cf.Fixture, "network", "2026-11-02").ChallengePeriodEndTime)
 
 	require.NoError(t, extend("2026-11-05", 100*time.Hour))
 	d := distributionOf(t, cf.Fixture, "network", "2026-11-05")
 	require.Equal(t, types.StatusVoting, d.Status)
-	require.Equal(t, at(t, "2026-11-14T04:30:00Z"), d.MinChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-14T04:30:00Z"), d.MinChallengePeriodEndTime)
 	ev = eventsOf(ctx, types.EventTypeChallengePeriodExtended)
 	require.Equal(t, "", attr(t, ev[1], types.AttributeKeyChallengePeriodEnd))
 	require.Equal(t, "2026-11-14T04:30:00Z", attr(t, ev[1], types.AttributeKeyMinChallengePeriodEnd))
@@ -824,7 +974,7 @@ func TestUpholdReturnsBondAndMakesDatesStale(t *testing.T) {
 	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
 	id := cf.file(t, ctx, "2026-11-02")
 	cf.review(t, ctx, id)
-	_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: "double counted"})
+	_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "double counted"})
 	require.NoError(t, err)
 	want := []string{}
 	for _, date := range []string{"2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08", "2026-11-09"} {
@@ -837,7 +987,7 @@ func TestUpholdReturnsBondAndMakesDatesStale(t *testing.T) {
 	require.Equal(t, types.StatusApproved, statusOf(t, cf.Fixture, "network", "2026-11-01"))
 	// The approval and challenge period stay until a reset.
 	d2 := distributionOf(t, cf.Fixture, "network", "2026-11-02")
-	require.Equal(t, at(t, "2026-11-10T01:00:00Z"), d2.ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-10T01:00:00Z"), d2.ChallengePeriodEndTime)
 	require.NotEmpty(t, d2.SummaryRoot)
 	require.Zero(t, d2.OpenChallenges)
 
@@ -845,7 +995,7 @@ func TestUpholdReturnsBondAndMakesDatesStale(t *testing.T) {
 	require.Equal(t, types.OutcomeUpheld, attr(t, ev[0], types.AttributeKeyOutcome))
 	require.Equal(t, strings.Join(want, ","), attr(t, ev[0], types.AttributeKeyStaleDistributions))
 	require.Equal(t, "1000stake", attr(t, ev[0], types.AttributeKeyAmountReturned))
-	require.Equal(t, "0stake", attr(t, ev[0], types.AttributeKeyAmountSlashed))
+	require.Equal(t, "0stake", attr(t, ev[0], types.AttributeKeySlashedAmount))
 	ms := eventsOf(ctx, types.EventTypeDistributionsMarkedStale)
 	require.Len(t, ms, 1)
 	require.Equal(t, strconv.FormatUint(id, 10), attr(t, ms[0], types.AttributeKeyChallengeID))
@@ -855,7 +1005,8 @@ func TestUpholdReturnsBondAndMakesDatesStale(t *testing.T) {
 	require.Equal(t, stake(10_000), cf.Bank.Balance(cf.challenger, "stake"))
 	c := challengeOf(t, cf.Fixture, id)
 	require.Equal(t, types.ChallengeUpheld, c.Status)
-	require.Equal(t, "double counted", c.RulingReason)
+	require.Equal(t, "double counted", c.ResolutionSummary)
+	require.Equal(t, stake(0), *c.SlashedAmount, "an uphold slashes nothing")
 	requireBondsHeld(t, cf.Fixture)
 	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
 
@@ -863,7 +1014,7 @@ func TestUpholdReturnsBondAndMakesDatesStale(t *testing.T) {
 	ctx = cf.tx(t, "2026-11-10T01:30:00Z")
 	id2 := cf.file(t, ctx, "2026-11-03")
 	cf.review(t, ctx, id2)
-	_, err = cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id2, Reason: "same fault"})
+	_, err = cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id2, ResolutionSummary: "same fault"})
 	require.NoError(t, err)
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionsMarkedStale))
 	require.Equal(t, "", attr(t, eventsOf(ctx, types.EventTypeChallengeResolved)[0], types.AttributeKeyStaleDistributions))
@@ -886,13 +1037,13 @@ func TestChallengesQuery(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, res.Challenges, 5)
 	for i, c := range res.Challenges {
-		require.Equal(t, ids[i], c.Challenge.ChallengeId)
+		require.Equal(t, ids[i], c.Challenge.Id)
 	}
 	res, err = q.Challenges(cf.Ctx, &types.QueryChallengesRequest{DistributionType: "network", Day: "2026-11-02",
 		Status: types.ChallengeUnderReview})
 	require.NoError(t, err)
 	require.Len(t, res.Challenges, 2)
-	require.Equal(t, ids[3], res.Challenges[1].Challenge.ChallengeId)
+	require.Equal(t, ids[3], res.Challenges[1].Challenge.Id)
 	res, err = q.Challenges(cf.Ctx, &types.QueryChallengesRequest{DistributionType: "network", Day: "2026-11-02",
 		Pagination: &query.PageRequest{Limit: 2}})
 	require.NoError(t, err)
@@ -901,28 +1052,21 @@ func TestChallengesQuery(t *testing.T) {
 		Pagination: &query.PageRequest{Key: res.Pagination.NextKey, Limit: 10}})
 	require.NoError(t, err)
 	require.Len(t, res.Challenges, 3)
-	require.Equal(t, ids[2], res.Challenges[0].Challenge.ChallengeId)
+	require.Equal(t, ids[2], res.Challenges[0].Challenge.Id)
 	_, err = q.Challenge(cf.Ctx, &types.QueryChallengeRequest{ChallengeId: 77})
 	require.ErrorIs(t, err, types.ErrChallengeNotFound)
 	_, err = q.Challenges(cf.Ctx, &types.QueryChallengesRequest{DistributionType: "network", Day: "2026-12-30"})
 	require.ErrorIs(t, err, types.ErrDistributionNotFound)
-	_, err = q.ChallengeSupports(cf.Ctx, &types.QueryChallengeSupportsRequest{ChallengeId: 77})
+	_, err = q.ChallengeSupporters(cf.Ctx, &types.QueryChallengeSupportersRequest{ChallengeId: 77})
 	require.ErrorIs(t, err, types.ErrChallengeNotFound)
 }
 
 // challengesInEveryState has challenges OPEN, UNDER_REVIEW, UPHELD,
-// REJECTED and CLOSED, with supports and evidence, on network Nov 14,
+// REJECTED and CLOSED, with supporters and evidence, on network Nov 14,
 // approved by a tally at Nov 18 00:00:02, and Nov 15, VOTING; the state
 // is valid genesis.
 func challengesInEveryState(t *testing.T) *challengeFixture {
-	tf := newTallyFixture(t)
-	tf.cast(t, tf.voterWith(t, 1000, 1000), "R")
-	tf.blockAt(t, firstTally)
-	require.Equal(t, types.StatusApproved, statusOf(t, tf.Fixture, "network", voteDate))
-	require.Equal(t, types.StatusVoting, statusOf(t, tf.Fixture, "network", "2026-11-15"))
-	cf := &challengeFixture{Fixture: tf.Fixture, ms: tf.ms, challenger: sample.AccAddress(), reviewer: sample.AccAddress(), height: tf.height}
-	cf.Bank.Fund(cf.challenger, stake(10_000))
-	grantChallengeActions(t, cf.Fixture, cf.reviewer)
+	cf := tallyChallengeFixture(t)
 	ctx := cf.tx(t, "2026-11-18T00:30:00Z")
 	supporter := sample.AccAddress()
 	cf.License.Set(supporter, 12)
@@ -939,13 +1083,28 @@ func challengesInEveryState(t *testing.T) *challengeFixture {
 		cf.review(t, ctx, id)
 	}
 	ctx = cf.tx(t, "2026-11-18T00:50:00Z")
-	_, err = cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: ids[2], Reason: "found"})
+	_, err = cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: ids[2], ResolutionSummary: "found"})
 	require.NoError(t, err)
 	require.NoError(t, cf.reject(ctx, ids[3], "0.5", nil))
-	_, err = cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: ids[4], Reason: "closed"})
+	_, err = cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: ids[4], ResolutionSummary: "closed"})
 	require.NoError(t, err)
 	requireBondsHeld(t, cf.Fixture)
 	require.NoError(t, cf.Keeper.CheckInvariants(cf.Ctx))
+	return cf
+}
+
+// tallyChallengeFixture is a challengeFixture whose state is valid
+// genesis: network Nov 14 approved by a tally at Nov 18 00:00:02, Nov 15
+// VOTING. Challenges go on voteDate from Nov 18 00:30.
+func tallyChallengeFixture(t *testing.T) *challengeFixture {
+	tf := newTallyFixture(t)
+	tf.cast(t, tf.voterWith(t, 1000, 1000), "R")
+	tf.blockAt(t, firstTally)
+	require.Equal(t, types.StatusApproved, statusOf(t, tf.Fixture, "network", voteDate))
+	require.Equal(t, types.StatusVoting, statusOf(t, tf.Fixture, "network", "2026-11-15"))
+	cf := &challengeFixture{Fixture: tf.Fixture, ms: tf.ms, challenger: sample.AccAddress(), reviewer: sample.AccAddress(), height: tf.height}
+	cf.Bank.Fund(cf.challenger, stake(10_000))
+	grantChallengeActions(t, cf.Fixture, cf.reviewer)
 	return cf
 }
 
@@ -963,7 +1122,7 @@ func TestGenesisRoundTripWithChallenges(t *testing.T) {
 	exported, err := cf.Keeper.ExportGenesis(cf.Ctx)
 	require.NoError(t, err)
 	require.Len(t, exported.Challenges, 5)
-	require.Len(t, exported.ChallengeSupports, 5)
+	require.Len(t, exported.ChallengeSupporters, 10, "the challenger's and another's on each")
 	require.Equal(t, uint64(5), exported.ChallengeSeq)
 	statuses := map[types.ChallengeStatus]bool{}
 	for _, c := range exported.Challenges {
@@ -1021,20 +1180,42 @@ func TestGenesisChallengeValidation(t *testing.T) {
 		return nil
 	}
 	cases := map[string]func(gs *types.GenesisState){
-		"id above seq":           func(gs *types.GenesisState) { gs.ChallengeSeq = 4 },
-		"duplicate id":           func(gs *types.GenesisState) { gs.Challenges[1].ChallengeId = gs.Challenges[0].ChallengeId },
-		"no distribution":        func(gs *types.GenesisState) { gs.Challenges[0].Day = day(t, "2027-01-01") },
-		"open count":             func(gs *types.GenesisState) { dist(gs, voteDate).OpenChallenges++ },
-		"open on waiting date":   func(gs *types.GenesisState) { dist(gs, "2026-11-15").Status = types.StatusWaiting },
-		"no evidence":            func(gs *types.GenesisState) { gs.Challenges[0].Evidence = nil },
-		"no bond":                func(gs *types.GenesisState) { gs.Challenges[0].Bond = sdk.Coin{} },
-		"open with ruling":       func(gs *types.GenesisState) { byStatus(gs, types.ChallengeOpen).RulingReason = "x" },
-		"ruled with no reason":   func(gs *types.GenesisState) { byStatus(gs, types.ChallengeRejected).RulingReason = "" },
-		"upheld with slash":      func(gs *types.GenesisState) { byStatus(gs, types.ChallengeUpheld).SlashFraction = dec("0.1") },
-		"support of nothing":     func(gs *types.GenesisState) { gs.ChallengeSupports[0].ChallengeId = 9 },
-		"support twice":          func(gs *types.GenesisState) { gs.ChallengeSupports[1] = gs.ChallengeSupports[0] },
-		"support with no weight": func(gs *types.GenesisState) { gs.ChallengeSupports[0].LicenseWeight = math.LegacyZeroDec() },
-		"bad evidence link":      func(gs *types.GenesisState) { gs.Challenges[0].Evidence[0].EvidenceUri = "http://x" },
+		"id above seq":         func(gs *types.GenesisState) { gs.ChallengeSeq = 4 },
+		"duplicate id":         func(gs *types.GenesisState) { gs.Challenges[1].Id = gs.Challenges[0].Id },
+		"no distribution":      func(gs *types.GenesisState) { gs.Challenges[0].Day = day(t, "2027-01-01") },
+		"open count":           func(gs *types.GenesisState) { dist(gs, voteDate).OpenChallenges++ },
+		"open on waiting date": func(gs *types.GenesisState) { dist(gs, "2026-11-15").Status = types.StatusWaiting },
+		"no evidence":          func(gs *types.GenesisState) { gs.Challenges[0].Evidence = nil },
+		"no bond":              func(gs *types.GenesisState) { gs.Challenges[0].Bond = sdk.Coin{} },
+		"open with summary":    func(gs *types.GenesisState) { byStatus(gs, types.ChallengeOpen).ResolutionSummary = "x" },
+		"review with uri": func(gs *types.GenesisState) {
+			byStatus(gs, types.ChallengeUnderReview).ResolutionUri = "ipfs://" + cidV1
+		},
+		"open with slashed": func(gs *types.GenesisState) {
+			byStatus(gs, types.ChallengeOpen).SlashedAmount = &sdk.Coin{Denom: "stake", Amount: math.ZeroInt()}
+		},
+		"review with slashed": func(gs *types.GenesisState) {
+			byStatus(gs, types.ChallengeUnderReview).SlashedAmount = ptrCoin(stake(0))
+		},
+		"ruled with no slashed": func(gs *types.GenesisState) { byStatus(gs, types.ChallengeRejected).SlashedAmount = nil },
+		"slashed above bond": func(gs *types.GenesisState) {
+			byStatus(gs, types.ChallengeRejected).SlashedAmount = ptrCoin(stake(1_001))
+		},
+		"slashed negative": func(gs *types.GenesisState) {
+			byStatus(gs, types.ChallengeClosed).SlashedAmount = &sdk.Coin{Denom: "stake", Amount: math.NewInt(-1)}
+		},
+		"slashed other coin": func(gs *types.GenesisState) {
+			byStatus(gs, types.ChallengeRejected).SlashedAmount = ptrCoin(sdk.NewInt64Coin("other", 500))
+		},
+		"upheld with slash":       func(gs *types.GenesisState) { byStatus(gs, types.ChallengeUpheld).SlashedAmount = ptrCoin(stake(1)) },
+		"ruled with bad uri":      func(gs *types.GenesisState) { byStatus(gs, types.ChallengeClosed).ResolutionUri = "ipfs://notacid" },
+		"ruled with no height":    func(gs *types.GenesisState) { byStatus(gs, types.ChallengeClosed).ResolvedHeight = 0 },
+		"ruled with no time":      func(gs *types.GenesisState) { byStatus(gs, types.ChallengeClosed).ResolvedTime = nil },
+		"support of nothing":      func(gs *types.GenesisState) { gs.ChallengeSupporters[0].ChallengeId = 9 },
+		"support twice":           func(gs *types.GenesisState) { gs.ChallengeSupporters[1] = gs.ChallengeSupporters[0] },
+		"support with no height":  func(gs *types.GenesisState) { gs.ChallengeSupporters[0].SupportedHeight = 0 },
+		"support with no address": func(gs *types.GenesisState) { gs.ChallengeSupporters[0].Address = "" },
+		"bad evidence link":       func(gs *types.GenesisState) { gs.Challenges[0].Evidence[0].Uri = "http://x" },
 	}
 	for name, edit := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -1068,9 +1249,9 @@ func TestChallengeInvariants(t *testing.T) {
 	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "challenge stored under 6 has id 5")
 
 	cf = challengesInEveryState(t)
-	s, err := cf.Keeper.ChallengeSupports.Get(cf.Ctx, collections.Join(uint64(1), cf.supporterOf(t, 1)))
+	s, err := cf.Keeper.ChallengeSupporters.Get(cf.Ctx, collections.Join(uint64(1), cf.supporterOf(t, 1)))
 	require.NoError(t, err)
-	require.NoError(t, cf.Keeper.ChallengeSupports.Set(cf.Ctx, collections.Join(uint64(2), cf.supporterOf(t, 1)), s))
+	require.NoError(t, cf.Keeper.ChallengeSupporters.Set(cf.Ctx, collections.Join(uint64(2), cf.supporterOf(t, 1)), s))
 	require.ErrorContains(t, cf.Keeper.CheckChallenges(cf.Ctx), "is 1/")
 	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "is 1/")
 
@@ -1098,8 +1279,8 @@ func TestChallengeInvariants(t *testing.T) {
 	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "open_challenges 7")
 
 	cf = challengesInEveryState(t)
-	require.NoError(t, cf.Keeper.ChallengeSupports.Set(cf.Ctx, collections.Join(uint64(42), cf.challenger),
-		types.ChallengeSupport{ChallengeId: 42, Supporter: cf.challenger, LicenseWeight: math.LegacyOneDec(), Stake: math.ZeroInt()}))
+	require.NoError(t, cf.Keeper.ChallengeSupporters.Set(cf.Ctx, collections.Join(uint64(42), cf.challenger),
+		types.ChallengeSupporter{ChallengeId: 42, Address: cf.challenger, SupportedHeight: 1, SupportedTime: at(t, "2026-11-18T00:30:00Z")}))
 	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
 	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "no such challenge")
 }
@@ -1108,8 +1289,8 @@ func TestChallengeInvariants(t *testing.T) {
 func (cf *challengeFixture) supporterOf(t *testing.T, id uint64) string {
 	t.Helper()
 	var who string
-	require.NoError(t, cf.Keeper.ChallengeSupports.Walk(cf.Ctx, collections.NewPrefixedPairRange[uint64, string](id),
-		func(key collections.Pair[uint64, string], _ types.ChallengeSupport) (bool, error) {
+	require.NoError(t, cf.Keeper.ChallengeSupporters.Walk(cf.Ctx, collections.NewPrefixedPairRange[uint64, string](id),
+		func(key collections.Pair[uint64, string], _ types.ChallengeSupporter) (bool, error) {
 			who = key.K2()
 			return true, nil
 		}))

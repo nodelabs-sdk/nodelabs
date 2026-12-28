@@ -82,11 +82,11 @@ func distroDays(t *testing.T) *keepertest.Fixture {
 		d.Status = types.StatusApproved
 		setDistribution(t, f, d)
 	}
-	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
+	s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-18"), UpdatedHeight: 15, UpdatedTime: at(t, "2026-11-19T08:00:00Z"),
 		UpdatedBy: sample.AccAddress(), Reason: "endpoint misconfiguration"}
-	require.NoError(t, f.Keeper.DistributionTypeStates.Set(f.Ctx, "network", s))
+	require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, "network", s))
 	return f
 }
 
@@ -121,18 +121,18 @@ func TestDistributionsEntriesFlatAndPaused(t *testing.T) {
 	// Every field of one record set, so the entry is checked field by field.
 	full := distributionOf(t, f, "network", "2026-11-17")
 	full.Round = 2
-	full.NextTallyTime = at(t, "2026-11-19T00:00:00Z")
+	full.NextTallyTime = types.TimeRef(at(t, "2026-11-19T00:00:00Z"))
 	full.SummaryRoot = bytes.Repeat([]byte{1}, 32)
 	full.RewardsRoot = bytes.Repeat([]byte{2}, 32)
-	full.Summary = types.DistributionSummary{TreeFormatVersion: 1, RewardCount: 10, RewardDenom: "atsc", RewardTotal: math.NewInt(1000),
+	full.Summary = types.DistributionSummary{TreeFormat: 1, RewardCount: 10, RewardDenom: "atsc", RewardTotal: math.NewInt(1000),
 		RewardTypeTotals: []types.RewardTypeAmount{{RewardType: "network.node.lite", Amount: math.NewInt(1000)}},
 		Algorithm:        1, SnapshotHeight: 12, SummaryLeafCount: 1}
-	full.ChallengePeriodEndTime = at(t, "2026-11-20T00:00:00Z")
-	full.MinChallengePeriodEndTime = at(t, "2026-11-20T01:00:00Z")
+	full.ChallengePeriodEndTime = types.TimeRef(at(t, "2026-11-20T00:00:00Z"))
+	full.MinChallengePeriodEndTime = types.TimeRef(at(t, "2026-11-20T01:00:00Z"))
 	full.FinalizedHeight = 30
-	full.FinalizedTime = at(t, "2026-11-21T00:00:00Z")
+	full.FinalizedTime = types.TimeRef(at(t, "2026-11-21T00:00:00Z"))
 	full.ClosedHeight = 31
-	full.ClosedTime = at(t, "2026-11-21T00:01:00Z")
+	full.ClosedTime = types.TimeRef(at(t, "2026-11-21T00:01:00Z"))
 	full.LeavesClaimed = 3
 	full.AmountClaimed = math.NewInt(300)
 	full.FinalizationBlocked = true
@@ -364,7 +364,7 @@ func TestDistributionsStatusInRange(t *testing.T) {
 func TestDistributionTypeEntries(t *testing.T) {
 	// Not started: no state record yet.
 	fresh := typedFixture(t, "2026-11-20")
-	_, err := fresh.Keeper.DistributionTypeStates.Get(fresh.Ctx, "network")
+	_, err := fresh.Keeper.DistributionTypes.Get(fresh.Ctx, "network")
 	require.ErrorIs(t, err, collections.ErrNotFound)
 	dt, err := queryServer(fresh).DistributionType(fresh.Ctx, &types.QueryDistributionTypeRequest{Id: "network"})
 	require.NoError(t, err)
@@ -372,16 +372,16 @@ func TestDistributionTypeEntries(t *testing.T) {
 
 	f := distroDays(t)
 	// Started: staking has finalized Nov 15.
-	s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "staking")
+	s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "staking")
 	require.NoError(t, err)
 	s.LastFinalizedDay = day(t, "2026-11-15")
-	require.NoError(t, f.Keeper.DistributionTypeStates.Set(f.Ctx, "staking", s))
+	require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, "staking", s))
 	q := queryServer(f)
 	dt, err = q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "staking"})
 	require.NoError(t, err)
 	require.Equal(t, types.DistributionTypeInfo{Id: "staking", LastFinalizedDay: day(t, "2026-11-15")}, dt.DistributionType)
 	// Paused: every pause field.
-	ns, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
+	ns, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	dt, err = q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "network"})
 	require.NoError(t, err)

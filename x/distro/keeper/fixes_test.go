@@ -33,7 +33,7 @@ func staleFromApproved(t *testing.T) (*liveChain, uint64) {
 	lc.uphold(t, ctx, first)
 	d := lc.dist(t, "2026-12-03")
 	require.Equal(t, types.StatusStale, d.Status)
-	require.False(t, d.ChallengePeriodEndTime.IsZero(), "the end is kept")
+	require.NotNil(t, d.ChallengePeriodEndTime, "the end is kept")
 	return lc, second
 }
 
@@ -43,11 +43,11 @@ func resetAndReopen(t *testing.T, lc *liveChain, when time.Time) {
 	t.Helper()
 	ctx := lc.tx(t, when.Format(time.RFC3339))
 	for _, date := range dates(t, "2026-12-03", "2026-12-07") {
-		require.NoError(t, lc.reset(ctx, date, "fixed"), date)
+		require.NoError(t, lc.reset(ctx, date), date)
 	}
 	d := lc.dist(t, "2026-12-03")
-	require.True(t, d.ChallengePeriodEndTime.IsZero())
-	require.True(t, d.MinChallengePeriodEndTime.IsZero())
+	require.Nil(t, d.ChallengePeriodEndTime)
+	require.Nil(t, d.MinChallengePeriodEndTime)
 	lc.roundTrip(t)
 	lc.blockAt(t, when.Add(5*time.Second))
 	require.Equal(t, types.StatusVoting, lc.dist(t, "2026-12-03").Status)
@@ -66,8 +66,8 @@ func TestRejectionOnStaleApprovedDate(t *testing.T) {
 	require.NoError(t, lcReject(lc, ctx, second))
 	d := lc.dist(t, "2026-12-03")
 	require.Equal(t, types.StatusStale, d.Status)
-	require.Equal(t, at(t, "2026-12-20T16:00:00Z"), d.MinChallengePeriodEndTime)
-	require.True(t, d.ChallengePeriodEndTime.Before(d.MinChallengePeriodEndTime), "the end is not moved on a STALE date")
+	requireTime(t, at(t, "2026-12-20T16:00:00Z"), d.MinChallengePeriodEndTime)
+	require.True(t, d.ChallengePeriodEndTime.Before(*d.MinChallengePeriodEndTime), "the end is not moved on a STALE date")
 	lc.roundTrip(t)
 	resetAndReopen(t, lc, at(t, "2026-12-20T11:00:00Z"))
 }
@@ -97,7 +97,7 @@ func TestExtensionOnStaleApprovedDate(t *testing.T) {
 }
 
 func lcReject(lc *liveChain, ctx sdk.Context, id uint64) error {
-	_, err := lc.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: lc.owner, ChallengeId: id, SlashFraction: dec("0"), Reason: "duplicate"})
+	_, err := lc.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: lc.owner, ChallengeId: id, SlashFraction: dec("0"), ResolutionSummary: "duplicate"})
 	return err
 }
 
@@ -132,7 +132,7 @@ func TestResumeToFinalizedDates(t *testing.T) {
 func TestVoteEventPreviousRootAfterReset(t *testing.T) {
 	lc := staleDec2To5(t)
 	ctx := lc.tx(t, "2026-12-07T10:00:00Z")
-	require.NoError(t, lc.reset(ctx, "2026-12-02", "fixed"))
+	require.NoError(t, lc.reset(ctx, "2026-12-02"))
 	ctx = lc.blockAtString(t, "2026-12-07T10:00:05Z") // reopens and votes
 	var found bool
 	for _, e := range eventsOf(ctx, types.EventTypeVote) {
@@ -163,7 +163,7 @@ func TestVoteEventPreviousRootAfterReset(t *testing.T) {
 func TestEndedRoundVoteDoesNotCount(t *testing.T) {
 	lc := staleDec2To5(t)
 	ctx := lc.tx(t, "2026-12-07T10:00:00Z")
-	require.NoError(t, lc.reset(ctx, "2026-12-02", "fixed"))
+	require.NoError(t, lc.reset(ctx, "2026-12-02"))
 	lc.noVotes = true
 	lc.blockAtString(t, "2026-12-07T10:00:05Z")
 	require.Equal(t, 1, lc.votesOn(t, "2026-12-02"), "the round-1 vote is kept")
@@ -192,7 +192,7 @@ func TestResetsWhilePaused(t *testing.T) {
 	require.NoError(t, lc.pause(t, lc.owner, "2026-12-07T09:30:00Z", "2026-12-02"))
 	ctx := lc.tx(t, "2026-12-07T10:00:00Z")
 	for _, date := range dates(t, "2026-12-02", "2026-12-05") {
-		require.NoError(t, lc.reset(ctx, date, "fixed"))
+		require.NoError(t, lc.reset(ctx, date))
 		require.Equal(t, types.StatusWaiting, lc.dist(t, date).Status)
 	}
 	lc.roundTrip(t)
@@ -207,7 +207,7 @@ func TestResetsWhilePaused(t *testing.T) {
 	require.True(t, lc.dist(t, "2026-12-02").NextTallyTime.Before(at(t, "2026-12-11T10:00:00Z")), "due, but paused")
 	lc.roundTrip(t)
 	require.NoError(t, lc.resume(t, "2026-12-11T10:00:00Z", "", 12*time.Hour))
-	require.Equal(t, at(t, "2026-12-11T22:00:00Z"), lc.dist(t, "2026-12-02").NextTallyTime)
+	requireTime(t, at(t, "2026-12-11T22:00:00Z"), lc.dist(t, "2026-12-02").NextTallyTime)
 	lc.roundTrip(t)
 	approved := map[string]time.Time{}
 	lc.run(t, at(t, "2026-12-11T11:00:02Z"), at(t, "2026-12-14T00:00:00Z"), time.Hour, func(ctx sdk.Context) {
@@ -269,14 +269,14 @@ func TestResumeHoldsOnlyReleasedDatesAndNeverShortens(t *testing.T) {
 		require.NoError(t, err)
 	}
 	lateEnd, heldTally := lc.dist(t, late).ChallengePeriodEndTime, lc.dist(t, held).NextTallyTime
-	require.Equal(t, at(t, "2026-12-26T01:10:00Z"), lateEnd)
+	requireTime(t, at(t, "2026-12-26T01:10:00Z"), lateEnd)
 
 	// m = 02:00 + 29 days: before late's end, after early's and held's.
 	require.NoError(t, lc.resume(t, "2026-11-26T02:00:00Z", held, 29*types.Day))
 	m := at(t, "2026-12-25T02:00:00Z")
-	require.Equal(t, m, lc.dist(t, early).ChallengePeriodEndTime)
-	require.Equal(t, lateEnd, lc.dist(t, late).ChallengePeriodEndTime, "never shortened")
-	require.Equal(t, heldTally, lc.dist(t, held).NextTallyTime, "still paused: not held")
+	requireTime(t, m, lc.dist(t, early).ChallengePeriodEndTime)
+	requireTime(t, lateEnd, lc.dist(t, late).ChallengePeriodEndTime, "never shortened")
+	requireTime(t, heldTally, lc.dist(t, held).NextTallyTime, "still paused: not held")
 	require.True(t, heldTally.Before(m))
 	ev := eventsOf(lc.Ctx, types.EventTypeDistributionsResumed)
 	require.Len(t, ev, 1)
@@ -314,9 +314,9 @@ func TestResetGrantAndRoundRecordKey(t *testing.T) {
 	lc := staleDec2To5(t)
 	other := sample.AccAddress()
 	require.NoError(t, lc.Keeper.Grants.GrantTo(lc.Ctx, other, []accesstypes.ActionScopes{
-		{Action: types.ActionDistributionResume, Scopes: []string{"network"}}}))
+		{Action: types.ActionDistributionResume}}))
 	ctx := lc.tx(t, "2026-12-07T10:00:00Z")
-	_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: other, DistributionType: "network", Day: "2026-12-04", Reason: "fixed"})
+	_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: other, DistributionType: "network", Day: "2026-12-04"})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
 
 	key := collections.Join3("network", day(t, "2026-12-04"), uint32(1))
@@ -324,7 +324,7 @@ func TestResetGrantAndRoundRecordKey(t *testing.T) {
 	require.NoError(t, err)
 	r.Day++
 	require.NoError(t, lc.Keeper.DistributionRounds.Set(ctx, key, r))
-	err = lc.reset(ctx, "2026-12-04", "fixed")
+	err = lc.reset(ctx, "2026-12-04")
 	require.ErrorIs(t, err, types.ErrRecordMismatch)
 	require.ErrorContains(t, err, "day")
 }
@@ -337,7 +337,7 @@ func TestReapprovalWithAnotherRoot(t *testing.T) {
 	lc.rootSuffix = "/r2"
 	ctx := lc.tx(t, "2026-12-07T10:00:00Z")
 	for _, date := range dates(t, "2026-12-02", "2026-12-05") {
-		require.NoError(t, lc.reset(ctx, date, "fixed"))
+		require.NoError(t, lc.reset(ctx, date))
 	}
 	lc.run(t, at(t, "2026-12-07T10:00:05Z"), at(t, "2026-12-13T00:00:00Z"), time.Hour, nil)
 	d := lc.dist(t, "2026-12-02")
@@ -385,9 +385,9 @@ func TestPruneCapAcrossTypes(t *testing.T) {
 	lc := newLiveChain(t, "2026-11-19", 1)
 	lc.setConfig(func(c *types.Config) { c.Performance.MaxPrunePerBlock = 3 })
 	d := day(t, "2026-11-20")
-	states := []types.DistributionTypeState{
-		{DistributionType: "a", StartDay: d, LastFinalizedDay: d, VotesPrunedDay: d - 1},
-		{DistributionType: "b", StartDay: d, LastFinalizedDay: d, VotesPrunedDay: d - 1},
+	states := []types.DistributionType{
+		{Id: "a", LastFinalizedDay: d, VotesPrunedDay: d - 1},
+		{Id: "b", LastFinalizedDay: d, VotesPrunedDay: d - 1},
 	}
 	put := func(typ string, n int) {
 		for i := 0; i < n; i++ {
@@ -405,9 +405,9 @@ func TestPruneCapAcrossTypes(t *testing.T) {
 		return false, nil
 	}))
 	require.Equal(t, map[string]int{"b": 2}, left)
-	a, err := lc.Keeper.DistributionTypeStates.Get(lc.Ctx, "a")
+	a, err := lc.Keeper.DistributionTypes.Get(lc.Ctx, "a")
 	require.NoError(t, err)
 	require.Equal(t, d, a.VotesPrunedDay)
-	_, err = lc.Keeper.DistributionTypeStates.Get(lc.Ctx, "b")
+	_, err = lc.Keeper.DistributionTypes.Get(lc.Ctx, "b")
 	require.ErrorIs(t, err, collections.ErrNotFound, "b's cursor did not move: not written")
 }

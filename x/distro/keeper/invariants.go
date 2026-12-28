@@ -111,7 +111,7 @@ func compareKeySet[K any](ctx context.Context, what string, ks collections.KeySe
 	return errs, nil
 }
 
-// CheckRecordKeys checks that each type state, snapshot, distribution,
+// CheckRecordKeys checks that each type record, snapshot, distribution,
 // voting agent, vote, voted root, counter, root tally, tally record and round
 // record is stored under the key its own fields give, and that each voted
 // root's summary and rewards roots join to its root. Export writes the
@@ -123,9 +123,9 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 	mismatch := func(format string, args ...any) {
 		errs = append(errs, types.ErrRecordMismatch.Wrapf(format, args...))
 	}
-	if err := k.DistributionTypeStates.Walk(ctx, nil, func(id string, s types.DistributionTypeState) (bool, error) {
-		if s.DistributionType != id {
-			mismatch("type state of %s is stored under %s", s.DistributionType, id)
+	if err := k.DistributionTypes.Walk(ctx, nil, func(id string, s types.DistributionType) (bool, error) {
+		if s.Id != id {
+			mismatch("type record of %s is stored under %s", s.Id, id)
 		}
 		return false, nil
 	}); err != nil {
@@ -254,7 +254,7 @@ func sortedJoin(errs []error) error {
 //   - each challenge is stored under its own id, and
 //     ChallengesByDistribution holds exactly one (type, day, id) entry per
 //     challenge;
-//   - each support is stored under its challenge id and supporter;
+//   - each support is stored under its challenge id and address;
 //   - the module account holds at least the bonds of the OPEN and
 //     UNDER_REVIEW challenges. It may hold more: anyone can send coins to
 //     it.
@@ -263,8 +263,8 @@ func (k Keeper) CheckChallenges(ctx context.Context) error {
 	index := map[string]bool{}
 	held := sdk.NewCoins()
 	if err := k.Challenges.Walk(ctx, nil, func(id uint64, c types.Challenge) (bool, error) {
-		if c.ChallengeId != id {
-			errs = append(errs, fmt.Errorf("challenge stored under %d has id %d", id, c.ChallengeId))
+		if c.Id != id {
+			errs = append(errs, fmt.Errorf("challenge stored under %d has id %d", id, c.Id))
 		}
 		index[fmt.Sprintf("%s/%s/%d", c.DistributionType, types.DateFromDay(c.Day), id)] = true
 		if types.IsUnresolved(c.Status) {
@@ -282,9 +282,9 @@ func (k Keeper) CheckChallenges(ctx context.Context) error {
 		return err
 	}
 	errs = append(errs, idxErrs...)
-	if err := k.ChallengeSupports.Walk(ctx, nil, func(key collections.Pair[uint64, string], s types.ChallengeSupport) (bool, error) {
-		if s.ChallengeId != key.K1() || s.Supporter != key.K2() {
-			errs = append(errs, fmt.Errorf("support stored under %d/%s is %d/%s", key.K1(), key.K2(), s.ChallengeId, s.Supporter))
+	if err := k.ChallengeSupporters.Walk(ctx, nil, func(key collections.Pair[uint64, string], s types.ChallengeSupporter) (bool, error) {
+		if s.ChallengeId != key.K1() || s.Address != key.K2() {
+			errs = append(errs, fmt.Errorf("support stored under %d/%s is %d/%s", key.K1(), key.K2(), s.ChallengeId, s.Address))
 		}
 		return false, nil
 	}); err != nil {

@@ -223,7 +223,7 @@ func TestClaimCountersNeverCleared(t *testing.T) {
 	check("pause")
 	require.NoError(t, rc.resume(t, "2026-11-25T04:00:00Z", "", 0))
 	check("resume")
-	require.ErrorIs(t, rc.reset(rc.tx(t, "2026-11-25T05:00:00Z"), "2026-11-15", "x"), types.ErrDistributionFinalized)
+	require.ErrorIs(t, rc.reset(rc.tx(t, "2026-11-25T05:00:00Z"), "2026-11-15"), types.ErrDistributionFinalized)
 	check("reset")
 	snap, err := rc.Keeper.Snapshots.Get(rc.Ctx, want.Day)
 	require.NoError(t, err)

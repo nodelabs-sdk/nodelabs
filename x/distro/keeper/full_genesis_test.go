@@ -38,7 +38,7 @@ type populated struct {
 //   - staking dates VOTING (no one votes on them) and staking paused;
 //   - votes, voted roots, root tallies, tally records and vote counters of
 //     every network date voted; voting agents and their change counters;
-//     two trusted members; snapshots
+//     two trusted operators; snapshots
 //     for every date.
 func populatedChain(t *testing.T) *populated {
 	t.Helper()
@@ -72,14 +72,14 @@ func populatedChain(t *testing.T) *populated {
 	_, err := lc.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: lc.owner, ChallengeId: p.challenges["rejected"]})
 	require.NoError(t, err)
 	_, err = lc.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: lc.owner, ChallengeId: p.challenges["rejected"],
-		SlashFraction: dec("0.5"), Reason: "the tree is correct"})
+		SlashFraction: dec("0.5"), ResolutionSummary: "the tree is correct"})
 	require.NoError(t, err)
 	p.challenges["upheld"] = lc.file(t, ctx, "2026-11-16")
 	lc.uphold(t, ctx, p.challenges["upheld"])
 	for _, date := range dates(t, "2026-11-16", "2026-11-18") {
 		require.Equal(t, types.StatusStale, lc.dist(t, date).Status, date)
 	}
-	require.NoError(t, lc.reset(ctx, "2026-11-16", "fixed"))
+	require.NoError(t, lc.reset(ctx, "2026-11-16"))
 
 	// Challenges left on stale Nov 17: open with a support, under review,
 	// and closed.
@@ -94,17 +94,17 @@ func populatedChain(t *testing.T) *populated {
 	p.challenges["closed"] = lc.file(t, ctx, "2026-11-17")
 	_, err = lc.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: lc.owner, ChallengeId: p.challenges["closed"]})
 	require.NoError(t, err)
-	_, err = lc.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: lc.owner, ChallengeId: p.challenges["closed"], Reason: "duplicate"})
+	_, err = lc.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: lc.owner, ChallengeId: p.challenges["closed"], ResolutionSummary: "duplicate"})
 	require.NoError(t, err)
 
-	// Staking paused from Nov 20; two trusted members.
+	// Staking paused from Nov 20; two trusted operators.
 	require.NoError(t, lc.Keeper.Grants.GrantTo(lc.Ctx, lc.owner, []accesstypes.ActionScopes{
-		{Action: types.ActionDistributionPause, Scopes: []string{"staking"}}}))
+		{Action: types.ActionDistributionPause}}))
 	_, err = lc.ms.PauseDistributions(ctx, &types.MsgPauseDistributions{Signer: lc.owner, DistributionType: "staking",
 		EffectiveDay: "2026-11-20", Reason: "endpoint misconfiguration"})
 	require.NoError(t, err)
-	_, err = lc.ms.AddTrustedMembers(ctx, &types.MsgAddTrustedMembers{Signer: lc.Authority,
-		Members: []string{sample.AccAddress(), sample.AccAddress()}})
+	_, err = lc.ms.AddTrustedOperators(ctx, &types.MsgAddTrustedOperators{Signer: lc.Authority,
+		Operators: []string{sample.AccAddress(), sample.AccAddress()}})
 	require.NoError(t, err)
 
 	lc.run(t, at(t, "2026-11-19T11:00:02Z"), at(t, "2026-11-23T01:00:00Z"), time.Hour, nil)
@@ -194,8 +194,8 @@ func TestGenesisRoundTripFullyPopulated(t *testing.T) {
 	require.NotEmpty(t, exported.DistributionRounds)
 	require.NotEmpty(t, exported.VotingAgents)
 	require.NotEmpty(t, exported.AgentChangeCounters)
-	require.NotEmpty(t, exported.ChallengeSupports)
-	require.Len(t, exported.TrustedMembers, 2)
+	require.NotEmpty(t, exported.ChallengeSupporters)
+	require.Len(t, exported.TrustedOperators, 2)
 	require.Equal(t, uint64(len(p.challenges)), exported.ChallengeSeq)
 	require.NotEmpty(t, exported.Grants)
 	var chunkDates []string
@@ -204,8 +204,8 @@ func TestGenesisRoundTripFullyPopulated(t *testing.T) {
 	}
 	require.ElementsMatch(t, []string{"2026-11-14", "2026-11-15"}, chunkDates, "one chunk left of Nov 14, one of Nov 15")
 	var paused bool
-	for _, s := range exported.TypeStates {
-		if s.DistributionType == "staking" {
+	for _, s := range exported.DistributionTypes {
+		if s.Id == "staking" {
 			paused = s.Pause != nil
 		}
 	}
@@ -215,12 +215,12 @@ func TestGenesisRoundTripFullyPopulated(t *testing.T) {
 	var summaries int
 	for _, d := range exported.Distributions {
 		if len(d.SummaryRoot) != 0 {
-			require.Equal(t, uint32(1), d.Summary.TreeFormatVersion, "%s %d", d.DistributionType, d.Day)
+			require.Equal(t, uint32(1), d.Summary.TreeFormat, "%s %d", d.DistributionType, d.Day)
 			summaries++
 		}
 	}
 	require.NotZero(t, summaries)
 	for _, vr := range exported.VotedRoots {
-		require.Equal(t, uint32(1), vr.Summary.TreeFormatVersion)
+		require.Equal(t, uint32(1), vr.Summary.TreeFormat)
 	}
 }
