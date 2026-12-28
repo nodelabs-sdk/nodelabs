@@ -226,7 +226,7 @@ func TestTreeFormatQueries(t *testing.T) {
 	require.Equal(t, &types.QueryTreeFormatVersionResponse{TreeFormatVersion: 1, Supported: true}, formatOf(t, f, "2026-11-14"))
 
 	f.Formats.ByDay[day(t, "2026-11-16")] = 2
-	summary := func(v uint32) types.DistributionSummary { return types.DistributionSummary{TreeFormat: v} }
+	summary := func(v uint32) *types.DistributionSummary { return &types.DistributionSummary{TreeFormat: v} }
 	root := []byte{1}
 	for _, d := range []types.Distribution{
 		{DistributionType: "network", Day: day(t, "2026-11-14"), Status: types.StatusClosed, SummaryRoot: root, Summary: summary(7)},

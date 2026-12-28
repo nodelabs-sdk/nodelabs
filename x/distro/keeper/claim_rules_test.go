@@ -93,7 +93,8 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 	}
 	editDist := func(date string, edit func(d *types.Distribution)) func() {
 		d := rc.dist(t, date)
-		saved := d
+		saved := cloneDist(d)
+		d = cloneDist(d)
 		edit(&d)
 		setDistribution(t, rc.Fixture, d)
 		return func() { setDistribution(t, rc.Fixture, saved) }
@@ -197,7 +198,7 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 			return func() { rc.hold.Err = nil }
 		}, errClaimCheck},
 		{"over the summary's total", item16(0, nil), func() func() {
-			return editDist("2026-11-16", func(d *types.Distribution) { d.Summary.RewardTotal = math.NewInt(4999) })
+			return editApprovedSummary(t, rc.Fixture, "network", "2026-11-16", func(s *types.DistributionSummary) { s.RewardTotal = math.NewInt(4999) })
 		}, types.ErrClaimExceedsTotal},
 		{"over supply.max_supply", item16(0, nil), func() func() {
 			m := rc.Bank.GetSupply(rc.Ctx, rc.Config.RewardDenom).Amount.AddRaw(100)
@@ -300,7 +301,7 @@ func prefixOps(t testing.TB, f *keepertest.Fixture, fn func()) map[string][2]int
 	f.Store.SetTracer(nil)
 	names := map[byte]string{
 		types.DistributionsPrefix[0]: "distributions", types.DistributionRoundsPrefix[0]: "rounds",
-		types.DistributionTypesPrefix[0]: "type states", 6: "retired prefix 6",
+		types.DistributionTypesPrefix[0]: "type states", 6: "retired prefix 6", types.VotedRootsPrefix[0]: "voted roots",
 		types.ClaimChunksPrefix[0]: "chunks", types.ModuleTotalsPrefix[0]: "module totals",
 		23: "retired prefix 23", types.ClosedDaysToPrunePrefix[0]: "prune queue",
 		22: "retired prefix 22",
@@ -337,7 +338,8 @@ func prefixOps(t testing.TB, f *keepertest.Fixture, fn func()) map[string][2]int
 }
 
 // A batch of 50 items over 3 distributions reads and writes each
-// distribution once, each chunk once, the module totals once; and gives
+// distribution once, each chunk once, the module totals once, and reads
+// each approved root's voted root once; and gives
 // byte-identical state and the same payments as the same items sent one a
 // message, from the same state, in the same block.
 func TestClaimGroupedEqualsOneByOne(t *testing.T) {
@@ -382,12 +384,13 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 	require.Equal(t, [2]int{3, 3}, ops["distributions"], "each distribution read and written once")
 	require.Equal(t, [2]int{3, 0}, ops["rounds"])
 	require.Equal(t, [2]int{1, 0}, ops["type states"])
+	require.Equal(t, [2]int{3, 0}, ops["voted roots"], "each distribution's approved root checked once")
 	require.NotContains(t, ops, "retired prefix 6", "a claim reads nothing about algorithms from state (D-192)")
 	require.Equal(t, [2]int{5, 5}, ops["chunks"], "each chunk read and written once")
 	require.Equal(t, [2]int{1, 1}, ops["module totals"])
 	require.NotContains(t, ops, "retired prefix 23", "a claim reads no emission settings: none are stored")
 	require.NotContains(t, ops, "retired prefix 22", "a claim reads no wallet holds: the module has none (D-204)")
-	require.Len(t, ops, 5, "nothing else: %v", ops)
+	require.Len(t, ops, 6, "nothing else: %v", ops)
 	require.Equal(t, 1, lc.Bank.MintCalls)
 	require.Equal(t, 4, lc.Bank.Sends, "one transfer per recipient")
 	require.Len(t, ctx.EventManager().Events(), 50, "one reward_claimed per item")

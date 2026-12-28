@@ -246,10 +246,17 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/vote_allowance/{distribution_type}/{day}/{agent}";
   }
 
-  // RootTallies queries a round's root tallies from its latest tally, with
-  // that tally's record, by default for the distribution's current round.
+  // RootTallies queries a round's root tallies from its latest tally, by
+  // default for the distribution's current round.
   rpc RootTallies(QueryRootTalliesRequest) returns (QueryRootTalliesResponse) {
     option (google.api.http).get = "/nodelabs/distro/root_tallies/{distribution_type}/{day}";
+  }
+
+  // Tally queries a round's latest tally: which groups and thresholds it
+  // used and whether it approved a root, with the approved root's root
+  // tally.
+  rpc Tally(QueryTallyRequest) returns (QueryTallyResponse) {
+    option (google.api.http).get = "/nodelabs/distro/distributions/{distribution_type}/{day}/rounds/{round}/tally";
   }
 
   // DistributionRounds queries a distribution's round records: one for each
@@ -801,13 +808,16 @@ message DistributionInfo {
   uint32 round = 4;
   // next_tally_time is when the next tally is due; null when none is.
   google.protobuf.Timestamp next_tally_time = 5 [(gogoproto.stdtime) = true];
+  // root is the approved root; null unless a root is approved.
+  bytes root = 20;
   // summary_root is the approved root's summary half.
   bytes summary_root = 6;
   // rewards_root is the approved root's rewards half, which claims prove
   // against.
   bytes rewards_root = 7;
-  // summary is the approved root's distribution summary values.
-  DistributionSummary summary = 8 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // summary is the approved root's distribution summary values; null
+  // unless a root is approved.
+  DistributionSummary summary = 8;
   // challenge_period_end_time is when the challenge period ends; null
   // before approval.
   google.protobuf.Timestamp challenge_period_end_time = 9 [(gogoproto.stdtime) = true];
@@ -834,8 +844,9 @@ message DistributionInfo {
   // finalization_blocked is set while an APPROVED date due for
   // finalization fails a check made at finalization.
   bool finalization_blocked = 17;
-  // open_challenges is how many of its challenges are OPEN or UNDER_REVIEW.
-  uint64 open_challenges = 18;
+  // open_challenge_count is how many of its challenges are OPEN or
+  // UNDER_REVIEW.
+  uint64 open_challenge_count = 18;
   // paused is whether it is paused: its type is paused from a date on or
   // before its day (D-127). It is worked out from its type, never stored.
   bool paused = 19;
@@ -1065,15 +1076,60 @@ message QueryRootTalliesRequest {
 
 // QueryRootTalliesResponse is the response type for Query/RootTallies.
 message QueryRootTalliesResponse {
+  // distribution_type is the distribution's type.
+  string distribution_type = 5;
+  // day is its date, as a Unix day number.
+  uint32 day = 6;
   // round is the round queried.
   uint32 round = 1;
-  // root_tallies are the round's root tallies, in root order.
-  repeated RootTally root_tallies = 2 [(gogoproto.nullable) = false];
-  // tally_record is the round's latest tally, unset if it has not been
-  // tallied.
-  TallyRecord tally_record = 3;
+  // root_tallies are each root's vote count and weight in each voter group,
+  // in root order. Empty if the round has not been tallied yet.
+  repeated RootTallyItem root_tallies = 2 [(gogoproto.nullable) = false];
+  // 3 held tally_record, the round's tally; the Tally query returns it.
+  reserved 3;
+  reserved "tally_record";
   // pagination is the page response.
   cosmos.base.query.v1beta1.PageResponse pagination = 4;
+}
+
+// RootTallyItem is a RootTally without the distribution type, date and
+// round, which are at the top of the response. A disabled group's weight is
+// 0.
+message RootTallyItem {
+  // root is the root.
+  bytes root = 1;
+  // vote_count is how many votes counted for it.
+  uint32 vote_count = 2;
+  // license_weight is their weight in the license group.
+  string license_weight = 3 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // validator_weight is their weight in the validator group: voting power.
+  string validator_weight = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // stakeholder_weight is their weight in the stakeholder group: stake, in
+  // base units.
+  string stakeholder_weight = 5 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // trusted_operator_weight is their weight in the trusted operator group:
+  // how many are trusted operators.
+  string trusted_operator_weight = 6 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// QueryTallyRequest is the request type for Query/Tally.
+message QueryTallyRequest {
+  // distribution_type is the distribution type.
+  string distribution_type = 1;
+  // day is the date, YYYY-MM-DD.
+  string day = 2;
+  // round is the round, from 1.
+  uint32 round = 3;
+}
+
+// QueryTallyResponse is the response type for Query/Tally.
+message QueryTallyResponse {
+  // tally is the round's latest tally; null if the round is open but has
+  // not been tallied yet.
+  Tally tally = 1;
+  // approved_root_tally is the approved root's vote count and weights, the
+  // same record as in RootTallies; null if the tally approved no root.
+  RootTally approved_root_tally = 2;
 }
 
 // QueryDistributionRoundsRequest is the request type for

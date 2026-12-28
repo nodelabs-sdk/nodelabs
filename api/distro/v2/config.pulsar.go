@@ -5759,54 +5759,54 @@ func (x *fastReflection_VoterGroup) ProtoMethods() *protoiface.Methods {
 	}
 }
 
-var _ protoreflect.List = (*_LicenseVoterGroup_3_list)(nil)
+var _ protoreflect.List = (*_LicenseVoterGroup_4_list)(nil)
 
-type _LicenseVoterGroup_3_list struct {
+type _LicenseVoterGroup_4_list struct {
 	list *[]*LicenseWeight
 }
 
-func (x *_LicenseVoterGroup_3_list) Len() int {
+func (x *_LicenseVoterGroup_4_list) Len() int {
 	if x.list == nil {
 		return 0
 	}
 	return len(*x.list)
 }
 
-func (x *_LicenseVoterGroup_3_list) Get(i int) protoreflect.Value {
+func (x *_LicenseVoterGroup_4_list) Get(i int) protoreflect.Value {
 	return protoreflect.ValueOfMessage((*x.list)[i].ProtoReflect())
 }
 
-func (x *_LicenseVoterGroup_3_list) Set(i int, value protoreflect.Value) {
+func (x *_LicenseVoterGroup_4_list) Set(i int, value protoreflect.Value) {
 	valueUnwrapped := value.Message()
 	concreteValue := valueUnwrapped.Interface().(*LicenseWeight)
 	(*x.list)[i] = concreteValue
 }
 
-func (x *_LicenseVoterGroup_3_list) Append(value protoreflect.Value) {
+func (x *_LicenseVoterGroup_4_list) Append(value protoreflect.Value) {
 	valueUnwrapped := value.Message()
 	concreteValue := valueUnwrapped.Interface().(*LicenseWeight)
 	*x.list = append(*x.list, concreteValue)
 }
 
-func (x *_LicenseVoterGroup_3_list) AppendMutable() protoreflect.Value {
+func (x *_LicenseVoterGroup_4_list) AppendMutable() protoreflect.Value {
 	v := new(LicenseWeight)
 	*x.list = append(*x.list, v)
 	return protoreflect.ValueOfMessage(v.ProtoReflect())
 }
 
-func (x *_LicenseVoterGroup_3_list) Truncate(n int) {
+func (x *_LicenseVoterGroup_4_list) Truncate(n int) {
 	for i := n; i < len(*x.list); i++ {
 		(*x.list)[i] = nil
 	}
 	*x.list = (*x.list)[:n]
 }
 
-func (x *_LicenseVoterGroup_3_list) NewElement() protoreflect.Value {
+func (x *_LicenseVoterGroup_4_list) NewElement() protoreflect.Value {
 	v := new(LicenseWeight)
 	return protoreflect.ValueOfMessage(v.ProtoReflect())
 }
 
-func (x *_LicenseVoterGroup_3_list) IsValid() bool {
+func (x *_LicenseVoterGroup_4_list) IsValid() bool {
 	return x.list != nil
 }
 
@@ -5814,8 +5814,8 @@ var (
 	md_LicenseVoterGroup                       protoreflect.MessageDescriptor
 	fd_LicenseVoterGroup_enabled               protoreflect.FieldDescriptor
 	fd_LicenseVoterGroup_threshold             protoreflect.FieldDescriptor
-	fd_LicenseVoterGroup_weights               protoreflect.FieldDescriptor
 	fd_LicenseVoterGroup_max_weight_per_holder protoreflect.FieldDescriptor
+	fd_LicenseVoterGroup_weights               protoreflect.FieldDescriptor
 )
 
 func init() {
@@ -5823,8 +5823,8 @@ func init() {
 	md_LicenseVoterGroup = File_distro_v2_config_proto.Messages().ByName("LicenseVoterGroup")
 	fd_LicenseVoterGroup_enabled = md_LicenseVoterGroup.Fields().ByName("enabled")
 	fd_LicenseVoterGroup_threshold = md_LicenseVoterGroup.Fields().ByName("threshold")
-	fd_LicenseVoterGroup_weights = md_LicenseVoterGroup.Fields().ByName("weights")
 	fd_LicenseVoterGroup_max_weight_per_holder = md_LicenseVoterGroup.Fields().ByName("max_weight_per_holder")
+	fd_LicenseVoterGroup_weights = md_LicenseVoterGroup.Fields().ByName("weights")
 }
 
 var _ protoreflect.Message = (*fastReflection_LicenseVoterGroup)(nil)
@@ -5904,15 +5904,15 @@ func (x *fastReflection_LicenseVoterGroup) Range(f func(protoreflect.FieldDescri
 			return
 		}
 	}
-	if len(x.Weights) != 0 {
-		value := protoreflect.ValueOfList(&_LicenseVoterGroup_3_list{list: &x.Weights})
-		if !f(fd_LicenseVoterGroup_weights, value) {
-			return
-		}
-	}
 	if x.MaxWeightPerHolder != "" {
 		value := protoreflect.ValueOfString(x.MaxWeightPerHolder)
 		if !f(fd_LicenseVoterGroup_max_weight_per_holder, value) {
+			return
+		}
+	}
+	if len(x.Weights) != 0 {
+		value := protoreflect.ValueOfList(&_LicenseVoterGroup_4_list{list: &x.Weights})
+		if !f(fd_LicenseVoterGroup_weights, value) {
 			return
 		}
 	}
@@ -5935,10 +5935,10 @@ func (x *fastReflection_LicenseVoterGroup) Has(fd protoreflect.FieldDescriptor) 
 		return x.Enabled != false
 	case "distro.v2.LicenseVoterGroup.threshold":
 		return x.Threshold != ""
-	case "distro.v2.LicenseVoterGroup.weights":
-		return len(x.Weights) != 0
 	case "distro.v2.LicenseVoterGroup.max_weight_per_holder":
 		return x.MaxWeightPerHolder != ""
+	case "distro.v2.LicenseVoterGroup.weights":
+		return len(x.Weights) != 0
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LicenseVoterGroup"))
@@ -5959,10 +5959,10 @@ func (x *fastReflection_LicenseVoterGroup) Clear(fd protoreflect.FieldDescriptor
 		x.Enabled = false
 	case "distro.v2.LicenseVoterGroup.threshold":
 		x.Threshold = ""
-	case "distro.v2.LicenseVoterGroup.weights":
-		x.Weights = nil
 	case "distro.v2.LicenseVoterGroup.max_weight_per_holder":
 		x.MaxWeightPerHolder = ""
+	case "distro.v2.LicenseVoterGroup.weights":
+		x.Weights = nil
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LicenseVoterGroup"))
@@ -5985,15 +5985,15 @@ func (x *fastReflection_LicenseVoterGroup) Get(descriptor protoreflect.FieldDesc
 	case "distro.v2.LicenseVoterGroup.threshold":
 		value := x.Threshold
 		return protoreflect.ValueOfString(value)
-	case "distro.v2.LicenseVoterGroup.weights":
-		if len(x.Weights) == 0 {
-			return protoreflect.ValueOfList(&_LicenseVoterGroup_3_list{})
-		}
-		listValue := &_LicenseVoterGroup_3_list{list: &x.Weights}
-		return protoreflect.ValueOfList(listValue)
 	case "distro.v2.LicenseVoterGroup.max_weight_per_holder":
 		value := x.MaxWeightPerHolder
 		return protoreflect.ValueOfString(value)
+	case "distro.v2.LicenseVoterGroup.weights":
+		if len(x.Weights) == 0 {
+			return protoreflect.ValueOfList(&_LicenseVoterGroup_4_list{})
+		}
+		listValue := &_LicenseVoterGroup_4_list{list: &x.Weights}
+		return protoreflect.ValueOfList(listValue)
 	default:
 		if descriptor.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LicenseVoterGroup"))
@@ -6018,12 +6018,12 @@ func (x *fastReflection_LicenseVoterGroup) Set(fd protoreflect.FieldDescriptor, 
 		x.Enabled = value.Bool()
 	case "distro.v2.LicenseVoterGroup.threshold":
 		x.Threshold = value.Interface().(string)
-	case "distro.v2.LicenseVoterGroup.weights":
-		lv := value.List()
-		clv := lv.(*_LicenseVoterGroup_3_list)
-		x.Weights = *clv.list
 	case "distro.v2.LicenseVoterGroup.max_weight_per_holder":
 		x.MaxWeightPerHolder = value.Interface().(string)
+	case "distro.v2.LicenseVoterGroup.weights":
+		lv := value.List()
+		clv := lv.(*_LicenseVoterGroup_4_list)
+		x.Weights = *clv.list
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LicenseVoterGroup"))
@@ -6048,7 +6048,7 @@ func (x *fastReflection_LicenseVoterGroup) Mutable(fd protoreflect.FieldDescript
 		if x.Weights == nil {
 			x.Weights = []*LicenseWeight{}
 		}
-		value := &_LicenseVoterGroup_3_list{list: &x.Weights}
+		value := &_LicenseVoterGroup_4_list{list: &x.Weights}
 		return protoreflect.ValueOfList(value)
 	case "distro.v2.LicenseVoterGroup.enabled":
 		panic(fmt.Errorf("field enabled of message distro.v2.LicenseVoterGroup is not mutable"))
@@ -6073,11 +6073,11 @@ func (x *fastReflection_LicenseVoterGroup) NewField(fd protoreflect.FieldDescrip
 		return protoreflect.ValueOfBool(false)
 	case "distro.v2.LicenseVoterGroup.threshold":
 		return protoreflect.ValueOfString("")
-	case "distro.v2.LicenseVoterGroup.weights":
-		list := []*LicenseWeight{}
-		return protoreflect.ValueOfList(&_LicenseVoterGroup_3_list{list: &list})
 	case "distro.v2.LicenseVoterGroup.max_weight_per_holder":
 		return protoreflect.ValueOfString("")
+	case "distro.v2.LicenseVoterGroup.weights":
+		list := []*LicenseWeight{}
+		return protoreflect.ValueOfList(&_LicenseVoterGroup_4_list{list: &list})
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LicenseVoterGroup"))
@@ -6154,15 +6154,15 @@ func (x *fastReflection_LicenseVoterGroup) ProtoMethods() *protoiface.Methods {
 		if l > 0 {
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
+		l = len(x.MaxWeightPerHolder)
+		if l > 0 {
+			n += 1 + l + runtime.Sov(uint64(l))
+		}
 		if len(x.Weights) > 0 {
 			for _, e := range x.Weights {
 				l = options.Size(e)
 				n += 1 + l + runtime.Sov(uint64(l))
 			}
-		}
-		l = len(x.MaxWeightPerHolder)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
 		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
@@ -6193,13 +6193,6 @@ func (x *fastReflection_LicenseVoterGroup) ProtoMethods() *protoiface.Methods {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
 		}
-		if len(x.MaxWeightPerHolder) > 0 {
-			i -= len(x.MaxWeightPerHolder)
-			copy(dAtA[i:], x.MaxWeightPerHolder)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.MaxWeightPerHolder)))
-			i--
-			dAtA[i] = 0x22
-		}
 		if len(x.Weights) > 0 {
 			for iNdEx := len(x.Weights) - 1; iNdEx >= 0; iNdEx-- {
 				encoded, err := options.Marshal(x.Weights[iNdEx])
@@ -6213,8 +6206,15 @@ func (x *fastReflection_LicenseVoterGroup) ProtoMethods() *protoiface.Methods {
 				copy(dAtA[i:], encoded)
 				i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
 				i--
-				dAtA[i] = 0x1a
+				dAtA[i] = 0x22
 			}
+		}
+		if len(x.MaxWeightPerHolder) > 0 {
+			i -= len(x.MaxWeightPerHolder)
+			copy(dAtA[i:], x.MaxWeightPerHolder)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.MaxWeightPerHolder)))
+			i--
+			dAtA[i] = 0x1a
 		}
 		if len(x.Threshold) > 0 {
 			i -= len(x.Threshold)
@@ -6336,6 +6336,38 @@ func (x *fastReflection_LicenseVoterGroup) ProtoMethods() *protoiface.Methods {
 				iNdEx = postIndex
 			case 3:
 				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MaxWeightPerHolder", wireType)
+				}
+				var stringLen uint64
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					stringLen |= uint64(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				intStringLen := int(stringLen)
+				if intStringLen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + intStringLen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.MaxWeightPerHolder = string(dAtA[iNdEx:postIndex])
+				iNdEx = postIndex
+			case 4:
+				if wireType != 2 {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Weights", wireType)
 				}
 				var msglen int
@@ -6367,38 +6399,6 @@ func (x *fastReflection_LicenseVoterGroup) ProtoMethods() *protoiface.Methods {
 				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.Weights[len(x.Weights)-1]); err != nil {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
-				iNdEx = postIndex
-			case 4:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MaxWeightPerHolder", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.MaxWeightPerHolder = string(dAtA[iNdEx:postIndex])
 				iNdEx = postIndex
 			default:
 				iNdEx = preIndex
@@ -7911,8 +7911,8 @@ func (x *VotingConfig) GetGroups() *VoterGroups {
 // left out. At least one is enabled, and at least one enabled group's
 // threshold is above 0.5 (D-121); each enabled group's threshold is in
 // (0.5, 1] and each disabled group's is 0 (D-156). Config.Validate checks
-// it, so a node does not start without it. Each tally records the groups
-// it used (TallyRecord.groups).
+// it, so a node does not start without it. Each tally records the enabled
+// groups it used, with their total eligible weights (Tally.voter_groups).
 type VoterGroups struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -8041,17 +8041,17 @@ type LicenseVoterGroup struct {
 	Enabled bool `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	// threshold is as VoterGroup's.
 	Threshold string `protobuf:"bytes,2,opt,name=threshold,proto3" json:"threshold,omitempty"`
+	// max_weight_per_holder is the most license weight one holder counts for;
+	// 0 for no cap (D-27). At least 0, and 0 while the group is disabled
+	// (D-202).
+	MaxWeightPerHolder string `protobuf:"bytes,3,opt,name=max_weight_per_holder,json=maxWeightPerHolder,proto3" json:"max_weight_per_holder,omitempty"`
 	// weights are each license type's weight (D-176), each type listed once.
 	// A holder's license weight is the sum over these types of its current
 	// active count times the type's weight, then capped (D-26). At least one
 	// while the group is enabled, and none while it is disabled (D-202). A
 	// license type the License Module does not have counts 0, and is logged
 	// at start.
-	Weights []*LicenseWeight `protobuf:"bytes,3,rep,name=weights,proto3" json:"weights,omitempty"`
-	// max_weight_per_holder is the most license weight one holder counts for;
-	// 0 for no cap (D-27). At least 0, and 0 while the group is disabled
-	// (D-202).
-	MaxWeightPerHolder string `protobuf:"bytes,4,opt,name=max_weight_per_holder,json=maxWeightPerHolder,proto3" json:"max_weight_per_holder,omitempty"`
+	Weights []*LicenseWeight `protobuf:"bytes,4,rep,name=weights,proto3" json:"weights,omitempty"`
 }
 
 func (x *LicenseVoterGroup) Reset() {
@@ -8088,18 +8088,18 @@ func (x *LicenseVoterGroup) GetThreshold() string {
 	return ""
 }
 
-func (x *LicenseVoterGroup) GetWeights() []*LicenseWeight {
-	if x != nil {
-		return x.Weights
-	}
-	return nil
-}
-
 func (x *LicenseVoterGroup) GetMaxWeightPerHolder() string {
 	if x != nil {
 		return x.MaxWeightPerHolder
 	}
 	return ""
+}
+
+func (x *LicenseVoterGroup) GetWeights() []*LicenseWeight {
+	if x != nil {
+		return x.Weights
+	}
+	return nil
 }
 
 // LicenseWeight is one license type's weight in the license group (D-176).
@@ -8357,17 +8357,17 @@ var file_distro_v2_config_proto_rawDesc = []byte{
 	0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x4c, 0x65, 0x67,
 	0x61, 0x63, 0x79, 0x44, 0x65, 0x63, 0xd2, 0xb4, 0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73,
 	0x2e, 0x44, 0x65, 0x63, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x09, 0x74, 0x68, 0x72, 0x65, 0x73,
-	0x68, 0x6f, 0x6c, 0x64, 0x12, 0x3d, 0x0a, 0x07, 0x77, 0x65, 0x69, 0x67, 0x68, 0x74, 0x73, 0x18,
-	0x03, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x18, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76,
-	0x32, 0x2e, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x57, 0x65, 0x69, 0x67, 0x68, 0x74, 0x42,
-	0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x07, 0x77, 0x65, 0x69, 0x67,
-	0x68, 0x74, 0x73, 0x12, 0x69, 0x0a, 0x15, 0x6d, 0x61, 0x78, 0x5f, 0x77, 0x65, 0x69, 0x67, 0x68,
-	0x74, 0x5f, 0x70, 0x65, 0x72, 0x5f, 0x68, 0x6f, 0x6c, 0x64, 0x65, 0x72, 0x18, 0x04, 0x20, 0x01,
-	0x28, 0x09, 0x42, 0x36, 0xc8, 0xde, 0x1f, 0x00, 0xda, 0xde, 0x1f, 0x1b, 0x63, 0x6f, 0x73, 0x6d,
-	0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x4c, 0x65,
-	0x67, 0x61, 0x63, 0x79, 0x44, 0x65, 0x63, 0xd2, 0xb4, 0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f,
-	0x73, 0x2e, 0x44, 0x65, 0x63, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x12, 0x6d, 0x61, 0x78, 0x57,
-	0x65, 0x69, 0x67, 0x68, 0x74, 0x50, 0x65, 0x72, 0x48, 0x6f, 0x6c, 0x64, 0x65, 0x72, 0x22, 0x82,
+	0x68, 0x6f, 0x6c, 0x64, 0x12, 0x69, 0x0a, 0x15, 0x6d, 0x61, 0x78, 0x5f, 0x77, 0x65, 0x69, 0x67,
+	0x68, 0x74, 0x5f, 0x70, 0x65, 0x72, 0x5f, 0x68, 0x6f, 0x6c, 0x64, 0x65, 0x72, 0x18, 0x03, 0x20,
+	0x01, 0x28, 0x09, 0x42, 0x36, 0xc8, 0xde, 0x1f, 0x00, 0xda, 0xde, 0x1f, 0x1b, 0x63, 0x6f, 0x73,
+	0x6d, 0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x4c,
+	0x65, 0x67, 0x61, 0x63, 0x79, 0x44, 0x65, 0x63, 0xd2, 0xb4, 0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d,
+	0x6f, 0x73, 0x2e, 0x44, 0x65, 0x63, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x12, 0x6d, 0x61, 0x78,
+	0x57, 0x65, 0x69, 0x67, 0x68, 0x74, 0x50, 0x65, 0x72, 0x48, 0x6f, 0x6c, 0x64, 0x65, 0x72, 0x12,
+	0x3d, 0x0a, 0x07, 0x77, 0x65, 0x69, 0x67, 0x68, 0x74, 0x73, 0x18, 0x04, 0x20, 0x03, 0x28, 0x0b,
+	0x32, 0x18, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4c, 0x69, 0x63,
+	0x65, 0x6e, 0x73, 0x65, 0x57, 0x65, 0x69, 0x67, 0x68, 0x74, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00,
+	0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x07, 0x77, 0x65, 0x69, 0x67, 0x68, 0x74, 0x73, 0x22, 0x82,
 	0x01, 0x0a, 0x0d, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x57, 0x65, 0x69, 0x67, 0x68, 0x74,
 	0x12, 0x21, 0x0a, 0x0c, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x5f, 0x74, 0x79, 0x70, 0x65,
 	0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x54,

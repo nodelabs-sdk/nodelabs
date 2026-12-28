@@ -39,6 +39,9 @@ type rewardTree struct {
 	leaves    []merkle.RewardLeaf
 	root      merkle.Word
 	aunts     [][]merkle.Word
+	// summaryLeaves, when above 0, is the summary leaf count its votes
+	// state; otherwise 4.
+	summaryLeaves int
 }
 
 // newRewardTree builds the tree of specs for typ's date, encoding each
@@ -125,7 +128,11 @@ func (tr *rewardTree) voteIn(agent string, round uint32, height int64, format ui
 	m.RewardsRoot = tr.root.Bytes()
 	m.Summary.RewardCount = uint64(len(tr.specs))
 	m.Summary.TreeFormat = format
-	return votetest.Seal(m, voteChain, 3)
+	further := 3
+	if tr.summaryLeaves > 0 {
+		further = tr.summaryLeaves - 1
+	}
+	return votetest.Seal(m, voteChain, further)
 }
 
 // item is the claim item of leaf i, with its proof.

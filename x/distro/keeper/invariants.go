@@ -112,7 +112,7 @@ func compareKeySet[K any](ctx context.Context, what string, ks collections.KeySe
 }
 
 // CheckRecordKeys checks that each type record, snapshot, distribution,
-// voting agent, vote, voted root, counter, root tally, tally record and round
+// voting agent, vote, voted root, counter, root tally, tally and round
 // record is stored under the key its own fields give, and that each voted
 // root's summary and rewards roots join to its root. Export writes the
 // records only, so a record under the wrong key would change on export and
@@ -187,9 +187,9 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	if err := k.TallyRecords.Walk(ctx, nil, func(key collections.Triple[string, uint32, uint32], r types.TallyRecord) (bool, error) {
+	if err := k.Tallies.Walk(ctx, nil, func(key collections.Triple[string, uint32, uint32], r types.Tally) (bool, error) {
 		if r.DistributionType != key.K1() || r.Day != key.K2() || r.Round != key.K3() {
-			mismatch("tally record of %s/%d round %d is stored under %s/%d round %d", r.DistributionType, r.Day, r.Round, key.K1(), key.K2(), key.K3())
+			mismatch("tally of %s/%d round %d is stored under %s/%d round %d", r.DistributionType, r.Day, r.Round, key.K1(), key.K2(), key.K3())
 		}
 		return false, nil
 	}); err != nil {
@@ -246,7 +246,7 @@ func sortedJoin(errs []error) error {
 
 // CheckChallenges checks the challenges beyond what CheckExportedGenesis'
 // genesis validation covers (validateChallengeRecords: ids from 1 to
-// challenge_seq, each challenge's date exists, open_challenges equals each
+// challenge_seq, each challenge's date exists, open_challenge_count equals each
 // date's OPEN and UNDER_REVIEW challenges, and each support names a
 // challenge). Export writes the records only, so what it adds is about the
 // keys and the module account:

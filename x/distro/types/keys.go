@@ -115,7 +115,7 @@ var (
 	VotesPrefix        = collections.NewPrefix(10)
 	VotedRootsPrefix   = collections.NewPrefix(11)
 	RootTalliesPrefix  = collections.NewPrefix(12)
-	TallyRecordsPrefix = collections.NewPrefix(13)
+	TalliesPrefix      = collections.NewPrefix(13)
 	VoteCountersPrefix = collections.NewPrefix(14)
 
 	// Voting agents (2.6). VotingAgents is keyed by agent and holds one

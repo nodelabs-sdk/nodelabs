@@ -104,11 +104,18 @@ func TestPreviousDateCheckedAgainstItsKey(t *testing.T) {
 		ctx := block(t, f, 102, at(t, "2026-11-10T02:00:00Z"))
 		require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized))
 		require.Equal(t, types.StatusApproved, statusOf(t, f, "network", "2026-11-02"), "held")
-		mm := eventsOf(ctx, types.EventTypeRecordMismatch)
+		// Finalizing reports it as EventFinalizationBlocked, once, with
+		// the reason record_mismatch and the record it names.
+		require.Empty(t, eventsOf(ctx, types.EventTypeRecordMismatch))
+		mm := eventsOf(ctx, types.EventTypeFinalizationBlocked)
 		require.Len(t, mm, 1)
+		require.Equal(t, types.BlockedRecordMismatch, attr(t, mm[0], types.AttributeKeyReason))
 		require.Equal(t, "network/2026-11-01", attr(t, mm[0], types.AttributeKeyKey))
 		require.Equal(t, "day", attr(t, mm[0], types.AttributeKeyFields))
 		require.Equal(t, "2026-11-02", attr(t, mm[0], types.AttributeKeyDay))
+		ctx = block(t, f, 103, at(t, "2026-11-10T03:00:00Z"))
+		require.Empty(t, eventsOf(ctx, types.EventTypeFinalizationBlocked), "reported once")
+		require.Equal(t, types.StatusApproved, statusOf(t, f, "network", "2026-11-02"), "still held")
 	})
 
 	t.Run("approve walk", func(t *testing.T) {

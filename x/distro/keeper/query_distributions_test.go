@@ -124,7 +124,8 @@ func TestDistributionsEntriesFlatAndPaused(t *testing.T) {
 	full.NextTallyTime = types.TimeRef(at(t, "2026-11-19T00:00:00Z"))
 	full.SummaryRoot = bytes.Repeat([]byte{1}, 32)
 	full.RewardsRoot = bytes.Repeat([]byte{2}, 32)
-	full.Summary = types.DistributionSummary{TreeFormat: 1, RewardCount: 10, RewardDenom: "atsc", RewardTotal: math.NewInt(1000),
+	full.Root = bytes.Repeat([]byte{3}, 32)
+	full.Summary = &types.DistributionSummary{TreeFormat: 1, RewardCount: 10, RewardDenom: "atsc", RewardTotal: math.NewInt(1000),
 		RewardTypeTotals: []types.RewardTypeAmount{{RewardType: "network.node.lite", Amount: math.NewInt(1000)}},
 		Algorithm:        1, SnapshotHeight: 12, SummaryLeafCount: 1}
 	full.ChallengePeriodEndTime = types.TimeRef(at(t, "2026-11-20T00:00:00Z"))
@@ -136,7 +137,7 @@ func TestDistributionsEntriesFlatAndPaused(t *testing.T) {
 	full.LeavesClaimed = 3
 	full.AmountClaimed = math.NewInt(300)
 	full.FinalizationBlocked = true
-	full.OpenChallenges = 2
+	full.OpenChallengeCount = 2
 	v := reflect.ValueOf(full)
 	for i := 0; i < v.NumField(); i++ {
 		require.False(t, v.Field(i).IsZero(), "field %s is set", v.Type().Field(i).Name)

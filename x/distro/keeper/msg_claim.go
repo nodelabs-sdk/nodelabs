@@ -169,14 +169,16 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (resp *types
 //     (ErrDistributionNotFinalized); then, if any of the message's dates is
 //     paused, the message fails with ErrDistributionPaused naming every
 //     paused date, whether or not its rewards are already paid. Then once
-//     per distribution (claimDistribution): its status matches what has been
+//     per distribution (claimDistribution): its summary and three roots are
+//     set (ErrRecordMismatch); its status matches what has been
 //     paid (a FINALIZED one has leaves_claimed below R and no closed_height,
 //     a CLOSED one leaves_claimed equal to R, else ErrRecordMismatch,
 //     D-187); its current round record matches its key and round
 //     (ErrRecordMismatch); it pays in the chain's denomination
-//     (ErrRewardDenomMismatch); its roots join to the approved root
-//     (ErrApprovedRootMismatch); the tree format version stored with its
-//     approved summary is supported (ErrUnsupportedFormatVersion); the
+//     (ErrRewardDenomMismatch); the tree format version stored with its
+//     approved summary is supported (ErrUnsupportedFormatVersion); its root
+//     is the round's approved root, its halves join to it and its summary is
+//     the approved root's voted summary (ErrApprovedRootMismatch); the
 //     running code defines the algorithm its approved summary names
 //     (ErrUnsupportedAlgorithm) and gives it for the date (ErrWrongAlgorithm,
 //     D-194); every index is below R (ErrIndexOutOfRange); and each item
@@ -766,8 +768,10 @@ func (k Keeper) claimDistributionStatus(ctx context.Context, g *claimDistGroup, 
 
 // claimDistribution makes the rest of a distribution group's validity
 // checks (step 2), on the distribution claimDistributionStatus read: its
-// status matches what has been paid (D-187); its current round record; its
-// denomination, approved root and tree format; and builds each entry's leaf
+// summary and roots are set (ErrRecordMismatch); its status matches what has
+// been paid (D-187); its current round record; its denomination, tree
+// format, and stored root and summary against the approved root
+// (ErrApprovedRootMismatch); and builds each entry's leaf
 // under the algorithm the approved summary names, once the running code is
 // found to define it and give it for the date (D-194). chainIDHash is
 // types.ChainIDHash of the chain ID, worked out once for the message.
@@ -775,6 +779,11 @@ func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, chainI
 	day := g.key.K2()
 	where := claimWhere(g.key)
 	d := g.d
+	// Its summary and three roots must be set (D-116): a FINALIZED or
+	// CLOSED distribution always carries them.
+	if !d.HasApprovedRoot() {
+		return types.ErrRecordMismatch.Wrapf("%s is %s, but its summary, root, summary_root or rewards_root is not set", where, d.Status.ShortName())
+	}
 	// Preventing a second payment (Technical reference 7.7, D-187): the
 	// status must match what has been paid, so a wrong status or count
 	// never pays a reward again.
@@ -801,11 +810,19 @@ func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, chainI
 	if d.Summary.RewardDenom != k.config.RewardDenom {
 		return types.ErrRewardDenomMismatch.Wrapf("%s pays in %q, the chain's reward denomination is %q", where, d.Summary.RewardDenom, k.config.RewardDenom)
 	}
-	if !types.JoinsTo(d.SummaryRoot, d.RewardsRoot, round.ApprovedRoot) {
-		return types.ErrApprovedRootMismatch.Wrapf("%s: its summary and rewards roots do not join to round %d's approved root", where, d.Round)
-	}
 	if v := d.Summary.TreeFormat; !merkle.IsSupportedFormat(v) {
 		return types.ErrUnsupportedFormatVersion.Wrapf("%s: its approved summary's tree format version %d is not supported by the running code", where, v)
+	}
+	// Matching the approved root (Technical reference 3): the stored root
+	// is the round's approved root, the two halves join to it, and the
+	// summary is the one a vote proved against it. Once per distribution in
+	// the message, before any of its rewards is paid.
+	f, err := k.approvedRootFault(ctx, d, round)
+	if err != nil {
+		return err
+	}
+	if f != "" {
+		return types.ErrApprovedRootMismatch.Wrapf("%s: its %s does not match round %d's approved root", where, f, d.Round)
 	}
 	// The definitions are those of the algorithm the approved summary
 	// names, which the running code must define (ErrUnsupportedAlgorithm)
@@ -826,7 +843,7 @@ func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, chainI
 			return err
 		}
 	}
-	// 32 bytes: JoinsTo checked it.
+	// 32 bytes: the approved-root check joined it to the root.
 	copy(g.root[:], d.RewardsRoot)
 	return nil
 }

@@ -289,7 +289,10 @@ func TestResumeHoldsOnlyReleasedDatesAndNeverShortens(t *testing.T) {
 	for _, e := range eventsOf(lc.Ctx, types.EventTypeChallengePeriodExtended) {
 		extended = append(extended, attr(t, e, types.AttributeKeyDay))
 		if attr(t, e, types.AttributeKeyDay) == early {
-			require.Equal(t, "2026-11-22T07:10:00Z", attr(t, e, types.AttributeKeyMinChallengePeriodEnd))
+			// Its approval applied the least end set while it was voting,
+			// and cleared it.
+			require.Empty(t, attr(t, e, types.AttributeKeyMinChallengePeriodEnd))
+			require.Equal(t, m.UTC().Format(time.RFC3339Nano), attr(t, e, types.AttributeKeyChallengePeriodEnd))
 		}
 	}
 	require.Contains(t, extended, early)
@@ -355,8 +358,10 @@ func TestReapprovalWithAnotherRoot(t *testing.T) {
 	lc.roundTrip(t)
 }
 
-// Genesis: on a date STALE from APPROVED, the approval it keeps must be its
-// voted root's.
+// Genesis: a date STALE from APPROVED keeps its approval in its round
+// record only: its root, halves and summary were cleared by the uphold, and
+// one carrying them is refused. An approved or finalized date's summary
+// must be its voted root's.
 func TestGenesisStaleFromApproved(t *testing.T) {
 	lc, _ := staleFromApproved(t)
 	base := lc.roundTrip(t)
@@ -371,11 +376,18 @@ func TestGenesisStaleFromApproved(t *testing.T) {
 		return nil
 	}
 	require.Equal(t, types.StatusStale, find(base, "2026-12-04").Status)
-	require.NotEmpty(t, find(base, "2026-12-04").SummaryRoot, "stale from APPROVED")
+	require.Empty(t, find(base, "2026-12-04").SummaryRoot, "stale from APPROVED: cleared")
+	require.Nil(t, find(base, "2026-12-04").Summary)
+	require.NotNil(t, find(base, "2026-12-04").ChallengePeriodEndTime, "its challenge period stays")
 
 	gs := cloneGenesis(t, lc.Fixture, base)
-	find(gs, "2026-12-03").Summary.RewardTotal = find(gs, "2026-12-03").Summary.RewardTotal.AddRaw(1)
-	require.ErrorContains(t, gs.ValidateWithTypes(defs), "does not carry its voted root's values")
+	find(gs, "2026-12-04").SummaryRoot = find(gs, "2026-12-02").SummaryRoot
+	require.ErrorContains(t, gs.ValidateWithTypes(defs), "carries approval fields")
+
+	gs = cloneGenesis(t, lc.Fixture, base)
+	require.NotNil(t, find(gs, "2026-12-02").Summary, "approved or later")
+	find(gs, "2026-12-02").Summary.RewardTotal = find(gs, "2026-12-02").Summary.RewardTotal.AddRaw(1)
+	require.ErrorContains(t, gs.ValidateWithTypes(defs), "does not match its approved root (summary)")
 
 }
 

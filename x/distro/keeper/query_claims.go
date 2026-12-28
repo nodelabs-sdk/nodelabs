@@ -46,7 +46,11 @@ func (q Querier) ClaimedRewards(ctx context.Context, req *types.QueryClaimedRewa
 	if err != nil {
 		return nil, err
 	}
-	r := d.Summary.RewardCount
+	// A date not yet approved has no summary and no rewards to show.
+	var r uint64
+	if d.Summary != nil {
+		r = d.Summary.RewardCount
+	}
 	n := r / 8
 	if r%8 != 0 {
 		n++

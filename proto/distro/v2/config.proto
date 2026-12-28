@@ -158,8 +158,8 @@ message VotingConfig {
 // left out. At least one is enabled, and at least one enabled group's
 // threshold is above 0.5 (D-121); each enabled group's threshold is in
 // (0.5, 1] and each disabled group's is 0 (D-156). Config.Validate checks
-// it, so a node does not start without it. Each tally records the groups
-// it used (TallyRecord.groups).
+// it, so a node does not start without it. Each tally records the enabled
+// groups it used, with their total eligible weights (Tally.voter_groups).
 message VoterGroups {
   // license is license holders, by license weight (D-22, D-176).
   LicenseVoterGroup license = 1 [(amino.dont_omitempty) = true];
@@ -204,22 +204,22 @@ message LicenseVoterGroup {
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];
+  // max_weight_per_holder is the most license weight one holder counts for;
+  // 0 for no cap (D-27). At least 0, and 0 while the group is disabled
+  // (D-202).
+  string max_weight_per_holder = 3 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
   // weights are each license type's weight (D-176), each type listed once.
   // A holder's license weight is the sum over these types of its current
   // active count times the type's weight, then capped (D-26). At least one
   // while the group is enabled, and none while it is disabled (D-202). A
   // license type the License Module does not have counts 0, and is logged
   // at start.
-  repeated LicenseWeight weights = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // max_weight_per_holder is the most license weight one holder counts for;
-  // 0 for no cap (D-27). At least 0, and 0 while the group is disabled
-  // (D-202).
-  string max_weight_per_holder = 4 [
-    (cosmos_proto.scalar) = "cosmos.Dec",
-    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
+  repeated LicenseWeight weights = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
 // LicenseWeight is one license type's weight in the license group (D-176).

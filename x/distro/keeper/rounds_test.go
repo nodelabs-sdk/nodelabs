@@ -107,8 +107,7 @@ func TestVotesPerRoundAndPruneAfterFinalization(t *testing.T) {
 	// The round 2 tally counts the round 2 vote only: round 1's is not in
 	// its range.
 	lc.run(t, at(t, "2026-12-07T11:00:02Z"), at(t, "2026-12-11T00:00:00Z"), time.Hour, nil)
-	rec, err := lc.Keeper.TallyRecords.Get(lc.Ctx, collections.Join3("network", day(t, "2026-12-02"), uint32(2)))
-	require.NoError(t, err)
+	rec := tallyRecordOf(t, lc, "network", "2026-12-02", 2)
 	require.Equal(t, uint64(1), rec.VotesCounted)
 	require.True(t, rec.Approved)
 	require.Equal(t, round1, votesInRound(t, lc, "2026-12-02", 1), "kept while not finalized")
@@ -120,7 +119,7 @@ func TestVotesPerRoundAndPruneAfterFinalization(t *testing.T) {
 	require.Empty(t, votesInRound(t, lc, "2026-12-02", 1))
 	require.Empty(t, votesInRound(t, lc, "2026-12-02", 2))
 	require.Zero(t, countersOn(t, lc, "2026-12-02"))
-	_, err = lc.Keeper.TallyRecords.Get(lc.Ctx, collections.Join3("network", day(t, "2026-12-02"), uint32(1)))
+	_, err = lc.Keeper.Tallies.Get(lc.Ctx, collections.Join3("network", day(t, "2026-12-02"), uint32(1)))
 	require.NoError(t, err, "tally records are kept for good")
 	_, err = q.VoteAllowance(lc.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Day: "2026-12-02", Agent: lc.voters[0].agent})
 	require.Equal(t, codes.NotFound, status.Code(err), "a finalized date's counters are pruned")

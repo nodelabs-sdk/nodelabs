@@ -127,7 +127,8 @@ func TestLimitLoweredAfterVote(t *testing.T) {
 	require.Len(t, runs, 1)
 	require.Equal(t, "false", attr(t, runs[0], types.AttributeKeyApproved))
 	require.Equal(t, types.LimitCheckOver, attr(t, runs[0], types.AttributeKeyLimitCheck))
-	require.Equal(t, oldRoot, attr(t, runs[0], types.AttributeKeyLimitRoot))
+	require.Equal(t, oldRoot, attr(t, runs[0], types.AttributeKeyBlockedRoot))
+	require.Equal(t, types.TallyOverAllocation, attr(t, runs[0], types.AttributeKeyBlockedReasons))
 	require.Empty(t, eventsOf(ctx, types.EventTypeLimitUnavailable))
 	d := lc.dist(t, "2026-11-14")
 	require.Equal(t, types.StatusVoting, d.Status)
@@ -516,7 +517,7 @@ func TestUnsupportedFormatVersion(t *testing.T) {
 
 func (lc *liveChain) hasTallyRecord(t *testing.T, date string) bool {
 	t.Helper()
-	has, err := lc.Keeper.TallyRecords.Has(lc.Ctx, collections.Join3("network", day(t, date), uint32(1)))
+	has, err := lc.Keeper.Tallies.Has(lc.Ctx, collections.Join3("network", day(t, date), uint32(1)))
 	require.NoError(t, err)
 	return has
 }

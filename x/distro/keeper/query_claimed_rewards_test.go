@@ -44,7 +44,7 @@ func setClaimedDate(t *testing.T, f *keepertest.Fixture, date string, st types.D
 	t.Helper()
 	d := distributionOf(t, f, "network", date)
 	d.Status = st
-	d.Summary.RewardCount = r
+	d.Summary = &types.DistributionSummary{RewardCount: r}
 	d.LeavesClaimed = claimed
 	setDistribution(t, f, d)
 	for c, b := range chunks {

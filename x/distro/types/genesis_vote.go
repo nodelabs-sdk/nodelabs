@@ -239,7 +239,7 @@ func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution) error {
 }
 
 // roundOfDistribution returns the distribution a vote, voted root, counter,
-// tally record or root tally names, checking the record is for a round from
+// tally or root tally names, checking the record is for a round from
 // 1 to the distribution's current one: a round that has opened.
 func roundOfDistribution(dists map[string]map[uint32]Distribution, what, typ string, day, round uint32) (Distribution, error) {
 	d, ok := dists[typ][day]

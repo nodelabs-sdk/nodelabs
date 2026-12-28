@@ -169,6 +169,7 @@ func distributionInfo(d types.Distribution, paused bool) types.DistributionInfo 
 		Status:                    d.Status,
 		Round:                     d.Round,
 		NextTallyTime:             d.NextTallyTime,
+		Root:                      d.Root,
 		SummaryRoot:               d.SummaryRoot,
 		RewardsRoot:               d.RewardsRoot,
 		Summary:                   d.Summary,
@@ -181,7 +182,7 @@ func distributionInfo(d types.Distribution, paused bool) types.DistributionInfo 
 		LeavesClaimed:             d.LeavesClaimed,
 		AmountClaimed:             d.AmountClaimed,
 		FinalizationBlocked:       d.FinalizationBlocked,
-		OpenChallenges:            d.OpenChallenges,
+		OpenChallengeCount:        d.OpenChallengeCount,
 		Paused:                    paused,
 	}
 }

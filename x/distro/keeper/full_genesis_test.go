@@ -189,7 +189,7 @@ func TestGenesisRoundTripFullyPopulated(t *testing.T) {
 	require.NotEmpty(t, exported.Votes)
 	require.NotEmpty(t, exported.VotedRoots)
 	require.NotEmpty(t, exported.RootTallies)
-	require.NotEmpty(t, exported.TallyRecords)
+	require.NotEmpty(t, exported.Tallies)
 	require.NotEmpty(t, exported.VoteCounters)
 	require.NotEmpty(t, exported.DistributionRounds)
 	require.NotEmpty(t, exported.VotingAgents)

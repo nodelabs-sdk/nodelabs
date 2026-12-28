@@ -44,8 +44,8 @@ func TestTallyStakeholderGroupDecides(t *testing.T) {
 	require.False(t, rec.Approved)
 	require.Equal(t, "1001", rec.EligibleStake.String())
 	requireRoot(t, rt, 1, 1000, 900, 0, 750)
-	require.True(t, types.MeetsDecThreshold(rt.LicenseWeight, rec.EligibleLicenseWeight, rec.Groups.License.Threshold), "licenses are met")
-	require.True(t, types.MeetsThreshold(rt.ValidatorPower, rec.EligibleValidatorPower, rec.Groups.Validator.Threshold), "validators are met")
+	require.True(t, types.MeetsDecThreshold(rt.LicenseWeight, rec.EligibleLicenseWeight, rec.VoterGroups.License.Threshold), "licenses are met")
+	require.True(t, types.MeetsThreshold(rt.ValidatorWeight, rec.EligibleValidatorPower, rec.VoterGroups.Validator.Threshold), "validators are met")
 	require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", voteDate).Status)
 
 	// 750 of 1,000 is exactly 0.75: met.
@@ -80,8 +80,8 @@ func TestTallyUnbondedValidatorCountsNoStake(t *testing.T) {
 	tf.blockAt(t, firstTally)
 	rec := tf.record(t, "network", voteDate, 1)
 	require.Equal(t, "1000", rec.EligibleStake.String(), "the bonded pool only")
-	require.Equal(t, uint64(2), rec.VotesCounted)
-	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(u, "R")), 1, 0, 0, 0, 0)
+	require.Equal(t, uint64(1), rec.VotesCounted, "u's root has no weight and is left out")
+	tf.requireNoRootTally(t, "network", voteDate, 1, rootOf(u, "R"))
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(d, "S")), 1, 0, 0, 0, 100)
 }
 
@@ -113,13 +113,13 @@ func TestTallyTrustedCountedOnlyWhileEnabled(t *testing.T) {
 			if enabled {
 				require.Equal(t, []string{a.operator}, listAttr(t, ev[0], types.AttributeKeyTrustedOperators))
 				require.Equal(t, uint64(1), rec.TrustedOperatorCount)
-				require.Equal(t, uint64(1), rt.TrustedOperatorWeight)
+				require.Equal(t, "1", rt.TrustedOperatorWeight.String())
 				require.Equal(t, []string{a.operator}, listAttr(t, ev[0], types.AttributeKeyTrustedVoters))
 				require.Equal(t, a.operator, attr(t, ev[0], types.AttributeKeyTrustedOperators))
 				require.Equal(t, "1", attr(t, ev[0], types.AttributeKeyTrustedOperatorCount))
 			} else {
 				require.Zero(t, rec.TrustedOperatorCount)
-				require.Zero(t, rt.TrustedOperatorWeight)
+				require.True(t, rt.TrustedOperatorWeight.IsZero())
 				require.Equal(t, "", attr(t, ev[0], types.AttributeKeyTrustedVoters))
 				require.Equal(t, "", attr(t, ev[0], types.AttributeKeyTrustedOperators))
 				require.Equal(t, "0", attr(t, ev[0], types.AttributeKeyTrustedOperatorCount))
@@ -231,9 +231,9 @@ func TestTallyZeroSharesCountNoStake(t *testing.T) {
 	tf.cast(t, over, "O")
 	tf.cast(t, overDelegator, "P")
 	tf.blockAt(t, firstTally)
-	require.Equal(t, uint64(4), tf.record(t, "network", voteDate, 1).VotesCounted)
+	require.Equal(t, uint64(3), tf.record(t, "network", voteDate, 1).VotesCounted, "F has no weight and is left out")
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(empty, "E")), 1, 0, 10, 0, 0)
-	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(toEmpty, "F")), 1, 0, 0, 0, 0)
+	tf.requireNoRootTally(t, "network", voteDate, 1, rootOf(toEmpty, "F"))
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(over, "O")), 1, 0, 10, 0, 0)
 	requireRoot(t, tf.rootTally(t, "network", voteDate, 1, rootOf(overDelegator, "P")), 1, 0, 0, 0, 150)
 }
@@ -424,7 +424,7 @@ func TestTallyLicenseTotalNeedsAscendingHolders(t *testing.T) {
 		cacheCtx, _ := ctx.CacheContext()
 		err := tf.Keeper.BeginBlock(cacheCtx)
 		require.ErrorContains(t, err, "active counts must come in ascending holder order")
-		has, err := tf.Keeper.TallyRecords.Has(cacheCtx, collections.Join3("network", day(t, voteDate), uint32(1)))
+		has, err := tf.Keeper.Tallies.Has(cacheCtx, collections.Join3("network", day(t, voteDate), uint32(1)))
 		require.NoError(t, err)
 		require.False(t, has, "no tally record written")
 		d, err := tf.Keeper.Distributions.Get(cacheCtx, collections.Join("network", day(t, voteDate)))

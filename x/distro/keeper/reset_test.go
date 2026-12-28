@@ -105,8 +105,8 @@ func TestResetRefusals(t *testing.T) {
 		require.Equal(t, types.StatusStale, lc.dist(t, date).Status, date)
 	}
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-12-02").Status)
-	require.Equal(t, uint64(1), lc.dist(t, "2026-12-03").OpenChallenges, "the other challenge stays open")
-	require.Equal(t, uint64(1), lc.dist(t, "2026-12-05").OpenChallenges)
+	require.Equal(t, uint64(1), lc.dist(t, "2026-12-03").OpenChallengeCount, "the other challenge stays open")
+	require.Equal(t, uint64(1), lc.dist(t, "2026-12-05").OpenChallengeCount)
 	lc.roundTrip(t)
 
 	require.ErrorIs(t, lc.reset(ctx, "2026-12-03"), types.ErrChallengesOpen, "OPEN")
@@ -177,7 +177,7 @@ func TestResetKeepsTheRoundsTally(t *testing.T) {
 	before := lc.round(t, "2026-12-02", 1)
 	require.NotEmpty(t, before.ApprovedRoot)
 	key := collections.Join3("network", day(t, "2026-12-02"), uint32(1))
-	rec, err := lc.Keeper.TallyRecords.Get(lc.Ctx, key)
+	rec, err := lc.Keeper.Tallies.Get(lc.Ctx, key)
 	require.NoError(t, err)
 	rootKey := collections.Join4("network", day(t, "2026-12-02"), uint32(1), before.ApprovedRoot)
 	rt, err := lc.Keeper.RootTallies.Get(lc.Ctx, rootKey)
@@ -202,7 +202,7 @@ func TestResetKeepsTheRoundsTally(t *testing.T) {
 	d := lc.dist(t, "2026-12-02")
 	require.Equal(t, uint32(2), d.Round)
 	require.NotEmpty(t, lc.round(t, "2026-12-02", 2).ApprovedRoot, "round 2 is approved")
-	gotRec, err := lc.Keeper.TallyRecords.Get(lc.Ctx, key)
+	gotRec, err := lc.Keeper.Tallies.Get(lc.Ctx, key)
 	require.NoError(t, err)
 	require.Equal(t, rec, gotRec)
 	gotRT, err := lc.Keeper.RootTallies.Get(lc.Ctx, rootKey)
@@ -255,8 +255,8 @@ func TestUpholdAtScale(t *testing.T) {
 			require.Equal(t, types.StatusStale, dist.Status)
 			require.False(t, dist.FinalizationBlocked)
 		}
-		require.Equal(t, uint64(1), lc.dist(t, first).OpenChallenges, "challenge b, under review")
-		require.Equal(t, uint64(1), lc.dist(t, types.DateFromDay(start+5)).OpenChallenges, "challenge c, open")
+		require.Equal(t, uint64(1), lc.dist(t, first).OpenChallengeCount, "challenge b, under review")
+		require.Equal(t, uint64(1), lc.dist(t, types.DateFromDay(start+5)).OpenChallengeCount, "challenge c, open")
 		require.Equal(t, types.ChallengeUnderReview, challengeOf(t, lc.Fixture, b).Status)
 		require.Equal(t, types.ChallengeOpen, challengeOf(t, lc.Fixture, c).Status)
 		lc.roundTrip(t)
@@ -337,6 +337,8 @@ func TestGenesisStaleAndResetValidation(t *testing.T) {
 		"VOTING after STALE": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-12-05")
 			d.Status = types.StatusVoting
+			d.NextTallyTime = types.TimeRef(at(t, "2026-12-20T00:00:00Z"))
+			d.ChallengePeriodEndTime = nil
 		}, "after a STALE date"},
 		"STALE never opened": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-12-06")
@@ -385,7 +387,7 @@ func TestGenesisStaleAndResetValidation(t *testing.T) {
 		}, "invalid text"},
 		"WAITING after reset with a next tally": {func(gs *types.GenesisState) {
 			dist(gs, "2026-12-04").NextTallyTime = types.TimeRef(at(t, "2026-12-09T00:00:00Z"))
-		}, "a WAITING distribution has no next_tally_time"},
+		}, "next_tally_time is set exactly while VOTING, but it is WAITING and next_tally_time is set"},
 		"votes pruned before the start": {func(gs *types.GenesisState) {
 			for i := range gs.DistributionTypes {
 				gs.DistributionTypes[i].VotesPrunedDay = gs.DistributionTypes[i].LastFinalizedDay - 1
@@ -408,8 +410,8 @@ func TestGenesisStaleAndResetValidation(t *testing.T) {
 		"tally record after its round was reset": {func(gs *types.GenesisState) {
 			// Dec 2's round 1, approved at its only tally, was reset.
 			reset := round(gs, "2026-12-02", 1).ResetTime
-			for i := range gs.TallyRecords {
-				r := &gs.TallyRecords[i]
+			for i := range gs.Tallies {
+				r := &gs.Tallies[i]
 				if r.Day == day(t, "2026-12-02") && r.Round == 1 {
 					r.Time = reset.Add(time.Second)
 					return
@@ -446,6 +448,6 @@ func TestGenesisStaleAndResetValidation(t *testing.T) {
 	gs.Challenges[0].ReviewedHeight, gs.Challenges[0].ReviewedTime = 0, nil
 	gs.Challenges[0].ResolvedHeight, gs.Challenges[0].ResolvedTime = 0, nil
 	gs.Challenges[0].ResolutionSummary, gs.Challenges[0].ResolutionUri, gs.Challenges[0].SlashedAmount = "", "", nil
-	dist(gs, "2026-12-02").OpenChallenges = 1
+	dist(gs, "2026-12-02").OpenChallengeCount = 1
 	require.ErrorContains(t, gs.ValidateWithTypes(defs), "a reset needs every challenge ruled on")
 }

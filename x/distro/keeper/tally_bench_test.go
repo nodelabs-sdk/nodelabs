@@ -117,7 +117,7 @@ func benchTally(b *testing.B, vf *votingFixture, voters int, wantApproved bool) 
 		}
 		if i == 0 {
 			b.StopTimer()
-			r, err := vf.Keeper.TallyRecords.Get(ctx, collections.Join3("network", day(b, voteDate), uint32(1)))
+			r, err := vf.Keeper.Tallies.Get(ctx, collections.Join3("network", day(b, voteDate), uint32(1)))
 			if err != nil {
 				b.Fatal(err)
 			}

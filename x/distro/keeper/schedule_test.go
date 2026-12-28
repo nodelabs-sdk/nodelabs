@@ -200,7 +200,7 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			d := distributionOf(t, lc.Fixture, "staking", "2026-11-14")
 			saved := d
 			d.Status = types.StatusApproved
-			d.Summary.RewardTotal = scheduled(lc, "2026-11-14")
+			d.Summary = &types.DistributionSummary{RewardTotal: scheduled(lc, "2026-11-14")}
 			setDistribution(t, lc.Fixture, d)
 			return func() { setDistribution(t, lc.Fixture, saved) }
 		}, types.BlockedScheduledEmissionExceeded, true, nil},

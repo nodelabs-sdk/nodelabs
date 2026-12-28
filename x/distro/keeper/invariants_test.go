@@ -74,6 +74,8 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 				d := getDist(t, f, "2026-11-18")
 				require.Equal(t, types.StatusStale, d.Status)
 				d.Status = types.StatusVoting
+				d.NextTallyTime = types.TimeRef(at(t, "2026-11-25T00:00:00Z"))
+				d.ChallengePeriodEndTime = nil
 				putDist(t, f, d)
 			}},
 		{name: "4 missing round record", genesis: true, want: "round",
@@ -106,26 +108,26 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 				d.RewardsRoot[0] ^= 1
 				putDist(t, f, d)
 			}},
-		{name: "8 approved tally below the thresholds", genesis: true, want: "does not meet every enabled group",
+		{name: "8 approved tally below the thresholds", genesis: true, want: "does not meet every threshold of its tally",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				key := collections.Join3("network", day(t, "2026-11-16"), uint32(2))
 				r, err := f.Keeper.DistributionRounds.Get(f.Ctx, key)
 				require.NoError(t, err)
-				rec, err := f.Keeper.TallyRecords.Get(f.Ctx, key)
+				rec, err := f.Keeper.Tallies.Get(f.Ctx, key)
 				require.NoError(t, err)
-				rec.EligibleLicenseWeight = rec.EligibleLicenseWeight.MulInt64(100)
-				rec.EligibleValidatorPower = rec.EligibleValidatorPower.MulRaw(100)
-				require.NoError(t, f.Keeper.TallyRecords.Set(f.Ctx, key, rec))
+				rec.VoterGroups.License.TotalEligibleWeight = rec.VoterGroups.License.TotalEligibleWeight.MulInt64(100)
+				rec.VoterGroups.Validator.TotalEligibleWeight = rec.VoterGroups.Validator.TotalEligibleWeight.MulRaw(100)
+				require.NoError(t, f.Keeper.Tallies.Set(f.Ctx, key, rec))
 				require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, key, r))
 			}},
-		{name: "9 voter-group rule in a recorded tally", genesis: true, want: "groups_valid is true but the recorded groups say false",
+		{name: "9 voter-group rule in a recorded tally", genesis: true, want: "voter_groups_invalid is not given, but its voter groups break the voter-group rule",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				key := collections.Join3("network", day(t, "2026-11-16"), uint32(2))
-				rec, err := f.Keeper.TallyRecords.Get(f.Ctx, key)
+				rec, err := f.Keeper.Tallies.Get(f.Ctx, key)
 				require.NoError(t, err)
-				rec.Groups.License.Threshold = math.LegacyMustNewDecFromStr("0.5")
-				rec.Groups.Validator.Threshold = math.LegacyMustNewDecFromStr("0.5")
-				require.NoError(t, f.Keeper.TallyRecords.Set(f.Ctx, key, rec))
+				rec.VoterGroups.License.Threshold = math.LegacyMustNewDecFromStr("0.5")
+				rec.VoterGroups.Validator.Threshold = math.LegacyMustNewDecFromStr("0.5")
+				require.NoError(t, f.Keeper.Tallies.Set(f.Ctx, key, rec))
 			}},
 		{name: "10 bonds above the module balance", genesis: false, want: "bonds",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
@@ -154,8 +156,8 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 				c.Day = to.Day
 				require.NoError(t, f.Keeper.Challenges.Set(f.Ctx, id, c))
 				require.NoError(t, f.Keeper.ChallengesByDistribution.Set(f.Ctx, collections.Join3("network", c.Day, id)))
-				from.OpenChallenges--
-				to.OpenChallenges++
+				from.OpenChallengeCount--
+				to.OpenChallengeCount++
 				putDist(t, f, from)
 				putDist(t, f, to)
 			}},
@@ -191,8 +193,13 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 		require.Equal(t, types.StatusWaiting, lc.dist(t, "2026-11-14").Status)
 		require.Equal(t, types.StatusStale, lc.dist(t, "2026-11-15").Status)
 		require.NoError(t, lc.Keeper.CheckInvariants(lc.Ctx))
+		// Back to APPROVED with the approval the uphold cleared from it.
 		d := lc.dist(t, "2026-11-15")
+		r := roundOf(t, lc.Fixture, "network", "2026-11-15", d.Round)
+		vr, err := lc.Keeper.VotedRoots.Get(lc.Ctx, collections.Join4("network", d.Day, d.Round, r.ApprovedRoot))
+		require.NoError(t, err)
 		d.Status = types.StatusApproved
+		d.Root, d.SummaryRoot, d.RewardsRoot, d.Summary = r.ApprovedRoot, vr.SummaryRoot, vr.RewardsRoot, &vr.Summary
 		putDist(t, lc.Fixture, d)
 		checkBroken(t, lc.Fixture, true, "approved but not the date before it")
 	})

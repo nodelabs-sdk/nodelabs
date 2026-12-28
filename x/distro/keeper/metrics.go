@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"math/big"
+	"slices"
 	"strconv"
 	"time"
 
@@ -106,6 +107,7 @@ const (
 	TallyApproved         = "approved"
 	TallyGroupsInvalid    = "groups_invalid"
 	TallyNoRoot           = "no_root"
+	TallyRootMismatch     = "root_mismatch"
 	TallyOverAllocation   = "over_allocation"
 	TallySummaryCheck     = "summary_check"
 	TallyLimitUnavailable = "limit_unavailable"
@@ -291,23 +293,35 @@ func recordPruned(ctx context.Context, typ, record string, n int) {
 	}
 }
 
-// tallyOutcome is MetricTallyRun's result for a tally: the limit check's
-// outcome when a root met every group, else why none did.
+// tallyOutcome is MetricTallyRun's result for a tally: approved; why
+// nothing could be (groups_invalid, no_root); or, for a blocked root, the
+// first of its reasons in this order: root_mismatch (its voted root, or its
+// summary's snapshot height, tree format or algorithm, does not match),
+// limit_unavailable, over_allocation, summary_check.
 func tallyOutcome(res tallyResult) string {
-	switch res.limitCheck {
-	case types.LimitCheckWithin:
+	t := res.tally
+	switch {
+	case t.Approved:
 		return TallyApproved
-	case types.LimitCheckOver:
-		return TallyOverAllocation
-	case types.LimitCheckSummaryCheck:
-		return TallySummaryCheck
-	case types.LimitCheckUnavailable:
-		return TallyLimitUnavailable
-	}
-	if !res.record.GroupsValid {
+	case !res.groupsValid:
 		return TallyGroupsInvalid
+	case len(t.BlockedReasons) == 0:
+		return TallyNoRoot
 	}
-	return TallyNoRoot
+	for _, r := range t.BlockedReasons {
+		switch r {
+		case types.TallyVotedRootMismatch, types.TallySnapshotMismatch, types.TallyTreeFormatMismatch, types.TallyAlgorithmMismatch:
+			return TallyRootMismatch
+		}
+	}
+	switch {
+	case slices.Contains(t.BlockedReasons, types.TallyLimitsUnavailable):
+		return TallyLimitUnavailable
+	case slices.Contains(t.BlockedReasons, types.TallyOverAllocation):
+		return TallyOverAllocation
+	default:
+		return TallySummaryCheck
+	}
 }
 
 func recordTally(ctx context.Context, typ string, res tallyResult) {

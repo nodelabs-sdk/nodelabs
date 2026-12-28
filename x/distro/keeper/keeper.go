@@ -22,8 +22,8 @@ import (
 
 // Keeper is the distro keeper. It holds the network's coded config and type
 // definitions, the params, access, trusted operators, module totals, the type
-// states, snapshots and distributions, voting agents and votes, root
-// tallies, tally records and round records, challenges with their index and
+// states, snapshots and distributions, voting agents and votes,
+// root tallies, tallies and round records, challenges with their index and
 // supports, claim chunks and the prune queue, the rewards admitted zero-fee
 // claims will pay in this block (in the transient store), the network's
 // limit rules, and the x/network, x/license, x/staking, bank, account and
@@ -68,11 +68,12 @@ type Keeper struct {
 	// VoteCounters is keyed by (type, day, round, agent) (D-20).
 	VoteCounters collections.Map[collections.Quad[string, uint32, uint32, string], types.VoteCounter]
 	// RootTallies is keyed by (type, day, round, root): the latest tally's
-	// totals for each root with a counted vote (D-81).
+	// totals for each root with weight in an enabled voter group (D-81).
 	RootTallies collections.Map[collections.Quad[string, uint32, uint32, []byte], types.RootTally]
-	// TallyRecords is keyed by (type, day, round): the round's latest tally
-	// (Q-12, Q-20).
-	TallyRecords collections.Map[collections.Triple[string, uint32, uint32], types.TallyRecord]
+	// Tallies is keyed by (type, day, round): the round's latest tally, with
+	// the groups, thresholds and total eligible weights it used and its
+	// result (D-120).
+	Tallies collections.Map[collections.Triple[string, uint32, uint32], types.Tally]
 	// DistributionRounds is keyed by (type, day, round): written when the
 	// round opens, completed at approval and at reset, never
 	// pruned (D-80).
@@ -338,8 +339,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.StringKey), codec.CollValue[types.VoteCounter](cdc)),
 		RootTallies: collections.NewMap(sb, types.RootTalliesPrefix, "root_tallies",
 			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.BytesKey), codec.CollValue[types.RootTally](cdc)),
-		TallyRecords: collections.NewMap(sb, types.TallyRecordsPrefix, "tally_records",
-			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key), codec.CollValue[types.TallyRecord](cdc)),
+		Tallies: collections.NewMap(sb, types.TalliesPrefix, "tallies",
+			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key), codec.CollValue[types.Tally](cdc)),
 		DistributionRounds: collections.NewMap(sb, types.DistributionRoundsPrefix, "distribution_rounds",
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key), codec.CollValue[types.DistributionRound](cdc)),
 

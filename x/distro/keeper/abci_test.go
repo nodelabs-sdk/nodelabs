@@ -728,11 +728,22 @@ func TestLimitsReadNow(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrUnknownDistributionType)
 }
 
-// The finalized check holds with either the status or finalized_height
-// alone.
+// Finalized is read from the status alone: a finalized_height on a
+// distribution that is not FINALIZED or CLOSED is a record that disagrees
+// with its status (RecordsDisagree), not another way to be finalized.
 func TestIsFinalized(t *testing.T) {
 	require.False(t, types.IsFinalized(types.Distribution{Status: types.StatusApproved}))
 	require.True(t, types.IsFinalized(types.Distribution{Status: types.StatusFinalized}))
 	require.True(t, types.IsFinalized(types.Distribution{Status: types.StatusClosed}))
-	require.True(t, types.IsFinalized(types.Distribution{Status: types.StatusVoting, FinalizedHeight: 5}))
+	require.False(t, types.IsFinalized(types.Distribution{Status: types.StatusVoting, FinalizedHeight: 5}))
+	rec, field := types.RecordsDisagree(types.Distribution{Status: types.StatusVoting, FinalizedHeight: 5}, 0)
+	require.Equal(t, "distribution", rec)
+	require.Equal(t, "finalized_height", field)
+	rec, field = types.RecordsDisagree(types.Distribution{Status: types.StatusVoting, Day: 9}, 9)
+	require.Equal(t, "distribution_type", rec)
+	require.Equal(t, "last_finalized_day", field)
+	rec, field = types.RecordsDisagree(types.Distribution{Status: types.StatusVoting, Day: 10}, 9)
+	require.Empty(t, rec+field)
+	rec, field = types.RecordsDisagree(types.Distribution{Status: types.StatusFinalized, Day: 9, FinalizedHeight: 5}, 9)
+	require.Empty(t, rec+field, "a finalized date is not checked")
 }

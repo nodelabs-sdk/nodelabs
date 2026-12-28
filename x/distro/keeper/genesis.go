@@ -100,8 +100,8 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 			return err
 		}
 	}
-	for _, r := range gs.TallyRecords {
-		if err := k.TallyRecords.Set(ctx, collections.Join3(r.DistributionType, r.Day, r.Round), r); err != nil {
+	for _, r := range gs.Tallies {
+		if err := k.Tallies.Set(ctx, collections.Join3(r.DistributionType, r.Day, r.Round), r); err != nil {
 			return err
 		}
 	}
@@ -205,7 +205,7 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	if gs.RootTallies, err = values(ctx, k.RootTallies); err != nil {
 		return nil, err
 	}
-	if gs.TallyRecords, err = values(ctx, k.TallyRecords); err != nil {
+	if gs.Tallies, err = values(ctx, k.Tallies); err != nil {
 		return nil, err
 	}
 	if gs.DistributionRounds, err = values(ctx, k.DistributionRounds); err != nil {

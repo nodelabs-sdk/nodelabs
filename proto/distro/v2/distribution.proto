@@ -101,8 +101,16 @@ message DistributionSummary {
 // (distribution_type, day). Nothing is copied onto it from the parameters:
 // the voter groups and thresholds are read at each tally (D-120). Whether it
 // is paused is worked out from its type, never stored (D-127). When the
-// current round opened, when it was approved and its approved root are kept
-// only in the current round's record (DistributionRound).
+// current round opened and when it was approved are kept only in the current
+// round's record (DistributionRound).
+//
+// root, summary_root, rewards_root and summary are set only while a root is
+// approved: copied together from the root's VotedRoot record at approval,
+// and cleared together when an upheld challenge makes the distribution
+// stale. So they are set only while it is APPROVED, FINALIZED or CLOSED.
+// The round's record keeps its own approved_root. The chain never relies on
+// them without checking that they match the approved root (Technical
+// reference 3, "Matching the approved root").
 message Distribution {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -116,30 +124,38 @@ message Distribution {
   // next_tally_time is when the next tally is due. Set at opening; moved
   // later by approval spacing, by a tally that approves nothing, when the
   // minimums checked before a tally have not passed, and by a resume that
-  // releases the date (D-38). Kept while STALE; cleared by a reset. Unset
-  // (null) while WAITING; never the zero time.
+  // releases the date (D-38). Set only while VOTING: cleared at approval and
+  // when the distribution becomes stale. Unset (null) otherwise; never the
+  // zero time.
   google.protobuf.Timestamp next_tally_time = 5 [(gogoproto.stdtime) = true];
-  // summary_root is the approved root's summary half. It, rewards_root and
-  // summary stay on a date that goes STALE from APPROVED, and a reset
-  // clears them (D-116); the round record keeps the approved root.
+  // root is the approved root, 32 bytes (D-73). Unset unless a root is
+  // approved.
+  bytes root = 20;
+  // summary_root is the approved root's summary half. Unset unless a root
+  // is approved.
   bytes summary_root = 6;
   // rewards_root is the approved root's rewards half, which claims prove
-  // against.
+  // against. Unset unless a root is approved.
   bytes rewards_root = 7;
-  // summary is the approved root's distribution summary values.
-  DistributionSummary summary = 8 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // challenge_period_end_time is when the challenge period ends. Only ever
-  // moved later (D-50), by a ruling's or extension's least time left and by
-  // a resume. Cleared by a reset. Unset (null) until approval.
+  // summary is the approved root's distribution summary values (D-76).
+  // Nothing is stored unless a root is approved: with no approved root it is
+  // unset (null), never a summary of zeros.
+  DistributionSummary summary = 8;
+  // challenge_period_end_time is when both the challenge period and the
+  // minimum challenge window end, set at approval (D-201). Only ever moved
+  // later (D-50), by a ruling's or extension's least time left and by a
+  // resume. Kept after finalization. Cleared by a reset. Unset (null) until
+  // approval.
   google.protobuf.Timestamp challenge_period_end_time = 9 [(gogoproto.stdtime) = true];
   // min_challenge_period_end_time is a minimum challenge-period end set by a
-  // ruling or extension before approval, applied at approval (D-51). A
-  // ruling or extension on a STALE date sets it too, even one approved
-  // before it went stale, and leaves challenge_period_end_time as it was;
-  // the two are then not compared until a reset clears both. Unset (null)
-  // when none is set.
+  // ruling or extension before approval (D-51). Approval applies it to
+  // challenge_period_end_time and clears it. A ruling on a STALE date sets
+  // it too; a reset clears it. So it can be set only while VOTING or STALE.
+  // Unset (null) when none is set.
   google.protobuf.Timestamp min_challenge_period_end_time = 10 [(gogoproto.stdtime) = true];
-  // finalized_height is set once at finalization, never cleared.
+  // finalized_height is set once at finalization, never cleared. A
+  // distribution that is not FINALIZED or CLOSED has 0: anything else is a
+  // record that contradicts its status.
   int64 finalized_height = 11;
   // finalized_time is set once at finalization; unset (null) before.
   google.protobuf.Timestamp finalized_time = 12 [(gogoproto.stdtime) = true];
@@ -159,31 +175,29 @@ message Distribution {
     (amino.dont_omitempty) = true
   ];
   // finalization_blocked is set when the finalize pass first finds this
-  // APPROVED date due but failing a check made at finalization: its subtree
-  // roots do not join to its round's approved root, its total is over the
-  // limits the network's code gives for the date now, or those limits
-  // cannot be read (D-148, D-150). That block emits finalization_blocked;
-  // while the flag
-  // is set the event is not emitted again. The date does not finalize and
-  // holds back the later dates of its type. It is cleared when the date
-  // finalizes or leaves APPROVED (made STALE). Set only on an APPROVED
-  // date. The design records no such
-  // field; it is the stored marker its "emitted once" needs (P-13).
+  // APPROVED date due but failing a check made at finalization: its root,
+  // halves or summary do not match the approved root, its records contradict
+  // its status, a challenge on it is open although open_challenge_count is
+  // 0, its total is over the limits the network's code gives for the date
+  // now, or those limits cannot be read (D-148, D-150). That block emits
+  // finalization_blocked; while the flag is set the event is not emitted
+  // again. The date does not finalize and holds back the later dates of its
+  // type. It is cleared when the date finalizes or leaves APPROVED (made
+  // STALE). Set only on an APPROVED date.
   bool finalization_blocked = 17;
-  // open_challenges is how many of its challenges are OPEN or UNDER_REVIEW.
-  // While it is above 0 the date is not finalized (D-49), and the dates
-  // after it wait behind it. Filing adds one and a ruling takes one away.
-  // The design walks the date's challenges at finalization; the count makes
-  // that check cost no read, however many challenges a date has had
-  // (D-138, D-144). An invariant and genesis validation check it against the
-  // challenges.
-  uint64 open_challenges = 18;
+  // open_challenge_count is how many of its challenges are OPEN or
+  // UNDER_REVIEW: +1 when one is filed, -1 when one is ruled on. While it is
+  // above 0 the date is not finalized (D-49), its challenges are not read,
+  // and the dates after it wait behind it. At 0 they are still read before
+  // finalizing.
+  uint64 open_challenge_count = 18;
 }
 
 // DistributionRound is one round of a distribution (D-80). Key
 // (distribution_type, day, round). Written when the round opens, completed
 // at approval and at a reset, and never pruned. The tally that approved its
-// root is the round's tally record, and the root's totals its root tally.
+// root is the round's Tally, which has the same approved_root, and the
+// root's totals its RootTally.
 message DistributionRound {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -201,8 +215,8 @@ message DistributionRound {
   int64 approved_height = 7;
   // approved_time is when it was approved; unset (null) if it was not.
   google.protobuf.Timestamp approved_time = 8 [(gogoproto.stdtime) = true];
-  // 9 held approved_tally, a copy of the round's tally record and the
-  // approved root's root tally. No tally runs after approval, so both are
+  // 9 held approved_tally, a copy of the round's tally and the approved
+  // root's root tally. No tally runs after approval, so both are
   // kept as they were; the trusted operators at that tally, and which of
   // them voted for the root, are in the approval event.
   reserved 9;
@@ -218,9 +232,12 @@ message DistributionRound {
 }
 
 // RootTally is a root's totals from the latest tally of a round (D-81). Key
-// (distribution_type, day, round, root). Each tally rewrites the round's
-// set, so a root that no longer has a counted vote has none (Q-16); earlier
-// rounds are kept.
+// (distribution_type, day, round, root). Each tally replaces the round's
+// set, so a root that no longer has a vote with weight in an enabled group
+// has none (Q-16); earlier rounds are kept. Each weight is compared with the
+// same group's total_eligible_weight in the round's Tally. A disabled
+// group's weight is 0. A root whose votes have no weight in any enabled
+// group has no record; its votes are still stored.
 message RootTally {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -230,66 +247,99 @@ message RootTally {
   uint32 round = 3;
   // root is the root.
   bytes root = 4;
-  // votes is the number of counted votes for the root.
-  uint64 votes = 5;
-  // license_weight is the root's license weight: the sum of its voters'
-  // license weights, each capped (D-26, D-27, D-176), a decimal.
+  // vote_count is how many votes counted for the root.
+  uint32 vote_count = 5;
+  // license_weight is the root's weight in the license group: the sum of its
+  // voters' license weights, each capped (D-26, D-27, D-176), a decimal.
   string license_weight = 6 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // validator_power is the root's validator power.
-  string validator_power = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // stake is the root's stake, in bonded tokens (D-122).
-  string stake = 8 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // trusted_operator_weight is the trusted operator group's weight for the
-  // root: the number of trusted operators whose counted vote is for it.
-  uint64 trusted_operator_weight = 9;
+  // validator_weight is the root's weight in the validator group: voting
+  // power.
+  string validator_weight = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // stakeholder_weight is the root's weight in the stakeholder group: stake,
+  // in base units (D-122).
+  string stakeholder_weight = 8 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // 9 held the trusted operator weight as a uint64; it is a math.Int now,
+  // like the other groups' weights.
+  reserved 9;
+  // trusted_operator_weight is the root's weight in the trusted operator
+  // group: how many of its voters are trusted operators.
+  string trusted_operator_weight = 10 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
-// TallyRecord is the latest tally of a round (Q-12, Q-20). Key
-// (distribution_type, day, round). Rewritten by each tally of the round.
-// Which root it approved is in the round record.
-message TallyRecord {
+// Tally is one round's latest tally: what it used, and its result. Key
+// (distribution_type, day, round). Each tally of the round overwrites it.
+// No tally runs after approval, so an approved round's tally is the one that
+// approved it.
+message Tally {
   // distribution_type is the type's id.
   string distribution_type = 1;
   // day is the Unix day number.
   uint32 day = 2;
-  // round is the round.
+  // round is the round tallied.
   uint32 round = 3;
-  // height is the tally's block.
+  // height is the block the tally ran in.
   int64 height = 4;
   // time is the tally's block time.
   google.protobuf.Timestamp time = 5 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // eligible_license_weight is the license group's eligible total: every
-  // holder's license weight, each capped, from the active licenses at this
-  // tally (D-177), a decimal. 0 while the group is disabled: the holders are
-  // not walked then.
-  string eligible_license_weight = 6 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // eligible_validator_power is the total current bonded power (D-24).
-  string eligible_validator_power = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // eligible_stake is all bonded tokens (D-122).
-  string eligible_stake = 8 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // trusted_operator_count is the trusted operator group's eligible total,
-  // its operators
-  // (Q-20), while the group is enabled, and 0 while it is disabled: the
-  // operators are not read then.
-  uint64 trusted_operator_count = 9;
-  // groups are the voter groups in coded configuration that the tally used:
-  // which are enabled, their thresholds, and the license weights and cap
-  // (D-120, D-176).
-  VoterGroups groups = 10 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // approved is whether the tally approved a root.
-  bool approved = 11;
-  // groups_valid is whether the groups met the voter-group rule (D-121). A
-  // tally with invalid groups approves nothing. Added by this plan.
-  bool groups_valid = 12;
-  // roots is the number of roots with a counted vote. Added by this plan.
-  uint64 roots = 13;
-  // votes_counted is the number of current-round votes, each of which
-  // counts (D-221). Added by this plan.
-  uint64 votes_counted = 14;
-  // 15 held votes_skipped, the votes whose agent was no longer valid. Every
-  // vote in the current round counts (D-221).
-  reserved 15;
-  reserved "votes_skipped";
+  // voter_groups are the voter groups that were enabled, each with its
+  // threshold and total eligible weight (D-120).
+  TallyVoterGroups voter_groups = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // approved is whether the tally approved a root: true only after every
+  // check passed, not only the thresholds.
+  bool approved = 7;
+  // approved_root is the root it approved, the same as the round's
+  // approved_root. Unset if it approved none.
+  bytes approved_root = 8;
+  // blocked_root is the root that met every enabled group's threshold but
+  // was not approved. At most one root can. Unset if there is none, or if
+  // the voter groups were invalid.
+  bytes blocked_root = 9;
+  // blocked_reasons are why blocked_root was not approved, or
+  // voter_groups_invalid. Empty if a root was approved, or if none has
+  // enough support yet. Every check that can be run is, so every reason is
+  // listed.
+  repeated string blocked_reasons = 10;
+}
+
+// TallyVoterGroups are the voter groups a tally used. A group that was
+// disabled at the tally is not stored: its field is unset, not a group of
+// zeros. So a total eligible weight of 0 always means that an enabled group
+// had nobody who could vote.
+message TallyVoterGroups {
+  // license is the license group.
+  TallyLicenseVoterGroup license = 1;
+  // validator is the validator group.
+  TallyVoterGroup validator = 2;
+  // stakeholder is the stakeholder group.
+  TallyVoterGroup stakeholder = 3;
+  // trusted_operator is the trusted operator group.
+  TallyVoterGroup trusted_operator = 4;
+}
+
+// TallyVoterGroup is the validator, stakeholder or trusted operator group at
+// a tally.
+message TallyVoterGroup {
+  // threshold is the share of the total eligible weight a root needed.
+  string threshold = 1 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // total_eligible_weight is all the weight that could vote in the group,
+  // whether or not it did: voting power for validators, bonded tokens in
+  // base units for stakeholders, and the number of members for the trusted
+  // operator group.
+  string total_eligible_weight = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// TallyLicenseVoterGroup is the license group at a tally.
+message TallyLicenseVoterGroup {
+  // threshold is the share of the total eligible weight a root needed.
+  string threshold = 1 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // total_eligible_weight is every holder's license weight together, each
+  // one capped, from the active licenses at the tally (D-177).
+  string total_eligible_weight = 2 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // max_weight_per_holder is the most license weight one holder counted
+  // for; 0 for no cap (D-27).
+  string max_weight_per_holder = 3 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // weights are each license type's weight (D-176).
+  repeated LicenseWeight weights = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
 // Snapshot is a date's snapshot record: the last block before the midnight

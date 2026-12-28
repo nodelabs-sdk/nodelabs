@@ -7,6 +7,7 @@ import (
 
 	"cosmossdk.io/collections"
 
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -243,8 +244,11 @@ func withPrefix[K any](prefix K) func(*query.CollectionsPaginateOptions[K]) {
 }
 
 // RootTallies returns a round's root tallies from its latest tally, in root
-// order, with that tally's record, for the distribution's current round when
-// none is given.
+// order, as RootTallyItem entries under the distribution's type, date and
+// round, for the distribution's current round when none is given. A round
+// not yet tallied has none, and a root whose votes have no weight in any
+// enabled group is not listed. A round the distribution has not opened is a
+// gRPC NotFound.
 func (q Querier) RootTallies(ctx context.Context, req *types.QueryRootTalliesRequest) (*types.QueryRootTalliesResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -257,21 +261,69 @@ func (q Querier) RootTallies(ctx context.Context, req *types.QueryRootTalliesReq
 	if round == 0 {
 		round = d.Round
 	}
-	tallies, page, err := query.CollectionPaginate(ctx, q.Keeper.RootTallies, req.Pagination,
-		func(_ collections.Quad[string, uint32, uint32, []byte], t types.RootTally) (types.RootTally, error) {
-			return t, nil
+	if round > d.Round {
+		return nil, status.Errorf(codes.NotFound, "%s %s is in round %d, not yet in round %d", req.DistributionType, req.Day, d.Round, round)
+	}
+	items, page, err := query.CollectionPaginate(ctx, q.Keeper.RootTallies, req.Pagination,
+		func(_ collections.Quad[string, uint32, uint32, []byte], t types.RootTally) (types.RootTallyItem, error) {
+			return rootTallyItem(t), nil
 		},
 		withPrefix(collections.QuadSuperPrefix3[string, uint32, uint32, []byte](req.DistributionType, day, round)))
 	if err != nil {
 		return nil, err
 	}
-	res := &types.QueryRootTalliesResponse{Round: round, RootTallies: tallies, Pagination: page}
-	rec, err := q.TallyRecords.Get(ctx, collections.Join3(req.DistributionType, day, round))
-	switch {
-	case err == nil:
-		res.TallyRecord = &rec
-	case !errors.Is(err, collections.ErrNotFound):
+	return &types.QueryRootTalliesResponse{
+		DistributionType: req.DistributionType, Day: day, Round: round, RootTallies: items, Pagination: page,
+	}, nil
+}
+
+// rootTallyItem is a root tally without its type, date and round.
+func rootTallyItem(t types.RootTally) types.RootTallyItem {
+	return types.RootTallyItem{
+		Root: t.Root, VoteCount: t.VoteCount, LicenseWeight: t.LicenseWeight, ValidatorWeight: t.ValidatorWeight,
+		StakeholderWeight: t.StakeholderWeight, TrustedOperatorWeight: t.TrustedOperatorWeight,
+	}
+}
+
+// Tally returns a round's latest tally, null while the round is open and
+// not yet tallied, with the approved root's root tally, null when it
+// approved none. An unknown distribution is ErrDistributionNotFound, round 0
+// is ErrInvalidRequest, and a round the distribution has not opened is a
+// gRPC NotFound.
+func (q Querier) Tally(ctx context.Context, req *types.QueryTallyRequest) (*types.QueryTallyResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	d, day, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
+	if err != nil {
 		return nil, err
+	}
+	if req.Round == 0 {
+		return nil, sdkerrors.ErrInvalidRequest.Wrap("round is counted from 1")
+	}
+	if req.Round > d.Round {
+		return nil, status.Errorf(codes.NotFound, "%s %s is in round %d, not yet in round %d", req.DistributionType, req.Day, d.Round, req.Round)
+	}
+	res := &types.QueryTallyResponse{}
+	t, err := q.Keeper.Tallies.Get(ctx, collections.Join3(req.DistributionType, day, req.Round))
+	switch {
+	case errors.Is(err, collections.ErrNotFound):
+		return res, nil
+	case err != nil:
+		return nil, err
+	}
+	res.Tally = &t
+	if !t.Approved {
+		return res, nil
+	}
+	rt, err := q.Keeper.RootTallies.Get(ctx, collections.Join4(req.DistributionType, day, req.Round, t.ApprovedRoot))
+	switch {
+	case errors.Is(err, collections.ErrNotFound):
+		// The invariant reports an approved tally without it.
+	case err != nil:
+		return nil, err
+	default:
+		res.ApprovedRootTally = &rt
 	}
 	return res, nil
 }

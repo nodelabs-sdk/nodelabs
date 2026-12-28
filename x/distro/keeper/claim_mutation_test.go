@@ -230,7 +230,9 @@ func TestClaimStoredRecordFaults(t *testing.T) {
 
 	for _, v := range []uint32{0, 99} {
 		bad := d
-		bad.Summary.TreeFormat = v
+		summary := *d.Summary
+		summary.TreeFormat = v
+		bad.Summary = &summary
 		setDistribution(t, lc.Fixture, bad)
 		_, err = lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
 		require.ErrorIs(t, err, types.ErrUnsupportedFormatVersion, "version %d", v)
@@ -463,6 +465,6 @@ func closedPaid(typ string, day uint32) types.Distribution {
 	return types.Distribution{
 		DistributionType: typ, Day: day, Status: types.StatusClosed, Round: 1,
 		LeavesClaimed: 1, AmountClaimed: math.NewInt(9), FinalizedHeight: 3, ClosedHeight: 4,
-		Summary: types.DistributionSummary{RewardCount: 1, RewardTotal: math.NewInt(9)},
+		Summary: &types.DistributionSummary{RewardCount: 1, RewardTotal: math.NewInt(9)},
 	}
 }

@@ -659,7 +659,7 @@ func testDistroGenesisExportImport(t *testing.T, f *appFixture) {
 	require.NotEmpty(t, gs.VotedRoots)
 	require.NotEmpty(t, gs.VoteCounters)
 	require.NotEmpty(t, gs.RootTallies)
-	require.NotEmpty(t, gs.TallyRecords)
+	require.NotEmpty(t, gs.Tallies)
 	require.NotEmpty(t, gs.DistributionRounds)
 	require.NoError(t, gs.Validate())
 

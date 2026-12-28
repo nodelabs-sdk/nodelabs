@@ -71,3 +71,12 @@ func ChallengeWindowEndForTest(p types.Params, day uint32, now time.Time) time.T
 
 // MetricsOnForTest is metricsOn: whether the module records metrics in ctx.
 func MetricsOnForTest(ctx context.Context) bool { return metricsOn(ctx) }
+
+// WithVoterGroupsForTest returns k with its voter groups replaced, without
+// the check NewKeeper makes, so a test can reach the tally's guard against
+// settings that break the voter-group rule, which a keeper built by
+// NewKeeper never has.
+func WithVoterGroupsForTest(k Keeper, g types.VoterGroups) Keeper {
+	k.config.Voting.Groups = g
+	return k
+}

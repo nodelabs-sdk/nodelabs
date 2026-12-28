@@ -193,8 +193,8 @@ func TestScenarioLicenseInflationAttack(t *testing.T) {
 		require.Equal(t, math.NewInt(10_000_000), rec.EligibleValidatorPower)
 		rt := rootTallyOf(t, ic.liveChain, typ, "2026-11-23", 1, rootFor(t, ic, typ, "2026-11-23", "RH"))
 		require.Equal(t, math.LegacyNewDec(1000), rt.LicenseWeight, "0.2% of the license weight")
-		require.Equal(t, math.NewInt(9_100_000), rt.ValidatorPower, "91% of the power")
-		require.Equal(t, uint64(5), rt.TrustedOperatorWeight)
+		require.Equal(t, math.NewInt(9_100_000), rt.ValidatorWeight, "91% of the power")
+		require.Equal(t, "5", rt.TrustedOperatorWeight.String())
 	}
 	require.Empty(t, ic.approved)
 
@@ -276,11 +276,11 @@ func TestScenarioLicenseInflationVariants(t *testing.T) {
 	})
 }
 
-func tallyRecordOf(t testing.TB, lc *liveChain, typ, date string, round uint32) types.TallyRecord {
+func tallyRecordOf(t testing.TB, lc *liveChain, typ, date string, round uint32) tallyView {
 	t.Helper()
-	r, err := lc.Keeper.TallyRecords.Get(lc.Ctx, collections.Join3(typ, day(t, date), round))
+	r, err := lc.Keeper.Tallies.Get(lc.Ctx, collections.Join3(typ, day(t, date), round))
 	require.NoError(t, err)
-	return r
+	return viewTally(t, lc.Keeper, lc.Ctx, r)
 }
 
 func rootTallyOf(t testing.TB, lc *liveChain, typ, date string, round uint32, root []byte) types.RootTally {

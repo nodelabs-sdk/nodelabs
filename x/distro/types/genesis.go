@@ -32,7 +32,7 @@ func DefaultModuleTotals() ModuleTotals {
 // definitions: params, trusted operators, grants, module totals, type
 // states, snapshots, distributions and their round records, voting agents
 // and their change counters, votes, voted roots and vote counters, root
-// tallies and tally records, challenges and their supports
+// tallies and tallies, challenges and their supports
 // (validateChallengeRecords) and claim chunks (validateClaims). Whether the
 // module account holds the bonds of
 // the challenges not yet ruled on needs the bank module: InitGenesis checks
@@ -497,15 +497,18 @@ func (gs GenesisState) validateDateRuns(typesByID map[string]TypeDates, states m
 // validateDistribution checks one distribution with its snapshot and the
 // round record of its current round. A WAITING date has never opened (round
 // 0) or was reset and has not reopened (round above 0, its current round's
-// record reset; validateRoundRecords); neither has a next_tally_time. Any
-// other date has opened (round at least 1), its current round's record is
-// not reset, and its next tally is after its day. An APPROVED, FINALIZED or
-// CLOSED date carries its approval (validateApproval), and so does a STALE
-// one whose round was approved before the uphold; any other carries none. A
-// FINALIZED or CLOSED one was finalized at a height of at least 1, at or
-// after its challenge period ended (validateFinalization), and its claim
-// fields agree with its status (validateClaimFields). finalization_blocked is set only
-// on an APPROVED date: an uphold and a reset clear it.
+// record reset; validateRoundRecords). Any other date has opened (round at
+// least 1) and its current round's record is not reset. next_tally_time is
+// set exactly while VOTING, after the date's day; min_challenge_period_end_
+// time only while VOTING or STALE (both are cleared at approval, and a reset
+// clears them). root, summary_root, rewards_root and summary are all set on
+// an APPROVED, FINALIZED or CLOSED date, with its approval in its round
+// record (validateApproval), and none of them on any other; a STALE date's
+// round record keeps the approval it had before the uphold. A FINALIZED or
+// CLOSED one was finalized at a height of at least 1, at or after its
+// challenge period ended (validateFinalization), and its claim fields agree
+// with its status (validateClaimFields). finalization_blocked is set only on
+// an APPROVED date: an uphold and a reset clear it.
 func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds map[roundKey]DistributionRound) error {
 	if _, ok := snapshots[d.Day]; !ok {
 		return fmt.Errorf("no snapshot record for its day")
@@ -517,9 +520,6 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 	live := false
 	switch d.Status {
 	case StatusWaiting:
-		if d.NextTallyTime != nil {
-			return fmt.Errorf("a WAITING distribution has no next_tally_time")
-		}
 	case StatusVoting, StatusApproved, StatusStale, StatusFinalized, StatusClosed:
 		if d.Round == 0 {
 			return fmt.Errorf("a %s distribution has opened, in round 1 or later, got round 0", d.Status.ShortName())
@@ -529,33 +529,45 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 			return fmt.Errorf("no round record for its round %d, which is written when the round opens", d.Round)
 		}
 		live = true
-		if d.NextTallyTime == nil {
-			return fmt.Errorf("a %s distribution has a next_tally_time, set when it opened", d.Status.ShortName())
-		}
-		if d.NextTallyTime.Before(StartOfDay(d.Day + 1)) {
-			return fmt.Errorf("next_tally_time is before its day ended")
-		}
 		if roundResetSet(round) {
 			return fmt.Errorf("its current round's record carries reset fields, but it is %s", d.Status.ShortName())
 		}
 	default:
 		return fmt.Errorf("status %s is not a distribution status", d.Status.ShortName())
 	}
-	if carriesApproval(d, round) {
+	if (d.NextTallyTime != nil) != (d.Status == StatusVoting) {
+		return fmt.Errorf("next_tally_time is set exactly while VOTING, but it is %s and next_tally_time is %s",
+			d.Status.ShortName(), setOrUnset(d.NextTallyTime != nil))
+	}
+	if d.NextTallyTime != nil && d.NextTallyTime.Before(StartOfDay(d.Day+1)) {
+		return fmt.Errorf("next_tally_time is before its day ended")
+	}
+	if d.MinChallengePeriodEndTime != nil && d.Status != StatusVoting && d.Status != StatusStale {
+		return fmt.Errorf("min_challenge_period_end_time is set only while VOTING or STALE, but it is %s", d.Status.ShortName())
+	}
+	switch {
+	case d.Status.ApprovedOrLater():
+		if !d.HasApprovedRoot() {
+			return fmt.Errorf("it is %s, and a distribution approved or later has root, summary_root, rewards_root and summary, set at approval", d.Status.ShortName())
+		}
 		if err := validateApproval(d, round); err != nil {
 			return err
 		}
-	} else {
-		// Set by approval only, and cleared by a reset.
-		if !summaryUnset(d.Summary) {
-			return fmt.Errorf("carries summary fields, which only approval sets")
+	case !d.HasNoApprovedRoot():
+		return fmt.Errorf("carries approval fields (root, summary_root, rewards_root or summary), which only an approved root sets, but it is %s", d.Status.ShortName())
+	case d.Status == StatusStale && roundApprovalSet(round):
+		// An uphold keeps the round's approval, and the challenge period's
+		// end, until a reset.
+		if err := validateRoundApproval(round); err != nil {
+			return err
 		}
-		if len(d.SummaryRoot) != 0 || len(d.RewardsRoot) != 0 || d.ChallengePeriodEndTime != nil {
-			return fmt.Errorf("carries approval fields")
+		if d.ChallengePeriodEndTime == nil || d.ChallengePeriodEndTime.Before(*round.ApprovedTime) {
+			return fmt.Errorf("a STALE distribution whose round was approved keeps the challenge_period_end_time its approval set")
 		}
-		if live && roundApprovalSet(round) {
-			return fmt.Errorf("its round record carries approval fields, but it is %s", d.Status.ShortName())
-		}
+	case d.ChallengePeriodEndTime != nil:
+		return fmt.Errorf("a %s distribution carries challenge_period_end_time, which approval sets", d.Status.ShortName())
+	case live && roundApprovalSet(round):
+		return fmt.Errorf("its round record carries approval fields, but it is %s", d.Status.ShortName())
 	}
 	if d.FinalizationBlocked && d.Status != StatusApproved {
 		return fmt.Errorf("finalization_blocked is set on a %s distribution; only an APPROVED one can be blocked", d.Status.ShortName())
@@ -563,23 +575,14 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 	if err := validateFinalization(d); err != nil {
 		return err
 	}
-	// A least end is set by a ruling or an extension once voting has opened
-	// (D-51, D-52), and applied at approval, which never leaves the end
-	// before it; later rulings move the end itself. A reset clears it. The
-	// two are compared only on a date APPROVED or later: a STALE date that
-	// was approved keeps both as they are, and a ruling or extension on it
-	// moves only the least end (applyMinRemaining moves the end itself only
-	// on an APPROVED date), which may then be after the end until a reset
-	// clears both.
-	if d.MinChallengePeriodEndTime != nil {
-		if d.Status == StatusWaiting {
-			return fmt.Errorf("a WAITING distribution carries min_challenge_period_end_time")
-		}
-		if d.Status.ApprovedOrLater() && TimeBefore(d.ChallengePeriodEndTime, d.MinChallengePeriodEndTime) {
-			return fmt.Errorf("challenge_period_end_time is before min_challenge_period_end_time, which approval applies")
-		}
-	}
 	return validateClaimFields(d)
+}
+
+func setOrUnset(set bool) string {
+	if set {
+		return "set"
+	}
+	return "unset"
 }
 
 // validateClaimFields checks the fields claims set: amount_claimed is 0 or
@@ -593,6 +596,7 @@ func validateClaimFields(d Distribution) error {
 	}
 	switch d.Status {
 	case StatusFinalized, StatusClosed:
+		// validateDistribution checked the summary is set.
 		if d.LeavesClaimed > d.Summary.RewardCount {
 			return fmt.Errorf("leaves_claimed %d is more than its %d reward leaves", d.LeavesClaimed, d.Summary.RewardCount)
 		}
@@ -615,13 +619,6 @@ func validateClaimFields(d Distribution) error {
 		}
 		return nil
 	}
-}
-
-// carriesApproval reports whether a distribution carries its current round's
-// approval: APPROVED or later, or STALE from APPROVED (its round record is
-// approved; an uphold keeps the approval until a reset).
-func carriesApproval(d Distribution, round DistributionRound) bool {
-	return d.Status.ApprovedOrLater() || (d.Status == StatusStale && roundApprovalSet(round))
 }
 
 // roundApprovalSet reports whether a round record carries any approval field.
@@ -714,8 +711,8 @@ func (gs GenesisState) validateRoundRecords(rounds map[roundKey]DistributionRoun
 }
 
 // validateFinalization checks the finalization fields: set on a FINALIZED
-// or CLOSED date and on no other (the finalized check, IsFinalized, agrees
-// with the status); finalized at a height of at least 1, no earlier than
+// or CLOSED date and on no other (a finalized_height on another is a record
+// that disagrees with its status, RecordsDisagree); finalized at a height of at least 1, no earlier than
 // its challenge period ended. A FINALIZED date has leaves to pay and no
 // closed fields. A CLOSED date with nothing to pay closed in the block that
 // finalized it (the same height and time); one with leaves closed when its
@@ -754,7 +751,7 @@ func validateFinalization(d Distribution) error {
 		}
 		return nil
 	default:
-		if IsFinalized(d) || d.FinalizedTime != nil || d.ClosedHeight != 0 || d.ClosedTime != nil {
+		if d.FinalizedHeight != 0 || d.FinalizedTime != nil || d.ClosedHeight != 0 || d.ClosedTime != nil {
 			return fmt.Errorf("carries finalization fields, but it is %s", d.Status.ShortName())
 		}
 		return nil
@@ -762,20 +759,20 @@ func validateFinalization(d Distribution) error {
 }
 
 // validateApproval checks the approval of a distribution APPROVED or later,
-// kept in its round record: approved at a height of at least 1, no earlier
-// than the round opened or than next_tally_time; three 32-byte roots, the
-// approved root the join of the distribution's two halves
-// (ErrApprovedRootMismatch); a reward total that is set; and a challenge
-// period ending no earlier than the approval. The total is not compared
-// with any limit: limits are not stored, and import never calls the
-// network's limit rules (D-148). That the summary is the approved root's, and the tally
-// behind it, are checked with the voted roots and the tally records.
+// kept in its round record (validateRoundApproval), and on the distribution:
+// a reward total that is set, and a challenge period ending no earlier than
+// the approval. The total is not compared with any limit: limits are not
+// stored, and import never calls the network's limit rules (D-148). That
+// its root, halves and summary match the approved root (Technical reference
+// 3, ApprovedRootMismatch), and the tally behind it, are checked with the
+// voted roots and the tallies (validateTallies). validateDistribution
+// checked that the four are set.
 //
-// A date whose roots do not join is one the finalize pass reports with
-// EventFinalizationBlocked and never finalizes; so is one with no round
-// record for its round, which validateDistribution refuses. A date blocked
-// only by the limits read now (over them, or unreadable) is not a fault in
-// state, and imports. Approval never writes one, so such a state
+// A date that does not match its approved root is one the finalize pass
+// reports with EventFinalizationBlocked and never finalizes; so is one with
+// no round record for its round, which validateDistribution refuses. A date
+// blocked only by the limits read now (over them, or unreadable) is not a
+// fault in state, and imports. Approval never writes one, so such a state
 // is a fault: it is refused here, and the invariant that validates an
 // export reports it. A chain holding a blocked date therefore exports, and
 // that export does not import. This is kept on purpose: genesis accepts
@@ -786,20 +783,8 @@ func validateFinalization(d Distribution) error {
 // finalization_blocked when the date leaves APPROVED, since only an
 // APPROVED date may carry it (validateDistribution).
 func validateApproval(d Distribution, r DistributionRound) error {
-	if r.ApprovedHeight < 1 {
-		return fmt.Errorf("approved_height %d is less than 1", r.ApprovedHeight)
-	}
-	if r.ApprovedTime == nil {
-		return fmt.Errorf("an approved round has an approved_time")
-	}
-	if r.ApprovedTime.Before(r.OpenedTime) || TimeBefore(r.ApprovedTime, d.NextTallyTime) {
-		return fmt.Errorf("approved_time is before the round opened or before next_tally_time")
-	}
-	if len(r.ApprovedRoot) != merkle.WordSize || len(d.SummaryRoot) != merkle.WordSize || len(d.RewardsRoot) != merkle.WordSize {
-		return fmt.Errorf("approved_root, summary_root and rewards_root must be %d bytes", merkle.WordSize)
-	}
-	if !JoinsTo(d.SummaryRoot, d.RewardsRoot, r.ApprovedRoot) {
-		return ErrApprovedRootMismatch.Wrap("the join of summary_root and rewards_root is not the round's approved root")
+	if err := validateRoundApproval(r); err != nil {
+		return err
 	}
 	if d.Summary.RewardTotal.IsNil() {
 		return fmt.Errorf("the approved summary's reward_total is unset")
@@ -813,11 +798,23 @@ func validateApproval(d Distribution, r DistributionRound) error {
 	return nil
 }
 
-// summaryUnset reports whether a summary is as creation leaves it: every
-// field zero, reward_total zero or unset, no reward denomination.
-func summaryUnset(s DistributionSummary) bool {
-	return s.RewardCount == 0 && s.RewardDenom == "" && isNilOrZero(s.RewardTotal) && len(s.RewardTypeTotals) == 0 &&
-		s.Algorithm == 0 && s.SnapshotHeight == 0 && s.TreeFormat == 0 && s.SummaryLeafCount == 0
+// validateRoundApproval checks a current round's approval: approved at a
+// height of at least 1, no earlier than the round opened, with a 32-byte
+// root.
+func validateRoundApproval(r DistributionRound) error {
+	if r.ApprovedHeight < 1 {
+		return fmt.Errorf("approved_height %d is less than 1", r.ApprovedHeight)
+	}
+	if r.ApprovedTime == nil {
+		return fmt.Errorf("an approved round has an approved_time")
+	}
+	if r.ApprovedTime.Before(r.OpenedTime) {
+		return fmt.Errorf("approved_time is before the round opened")
+	}
+	if len(r.ApprovedRoot) != merkle.WordSize {
+		return fmt.Errorf("approved_root must be %d bytes", merkle.WordSize)
+	}
+	return nil
 }
 
 func isNilOrZero(a math.Int) bool { return a.IsNil() || a.IsZero() }

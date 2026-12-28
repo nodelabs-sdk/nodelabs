@@ -26,7 +26,7 @@ import (
 //	                              --close---> CLOSED
 //
 // A challenge takes challenges.bond from the challenger into the module
-// account, and its date's open_challenges counts it while it is OPEN or
+// account, and its date's open_challenge_count counts it while it is OPEN or
 // UNDER_REVIEW. The finalize walk reads that count from the date it already
 // holds, so a challenge holds back its date's finalization, and the dates
 // after it, at no extra read. A ruling returns the bond, less any slash, and

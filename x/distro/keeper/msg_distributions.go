@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"cosmossdk.io/collections"
-	sdkmath "cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
@@ -208,7 +207,9 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 
 // ResetDistribution returns a STALE date to WAITING (D-30, D-33, D-119,
 // D-140), checking in order: the date exists; it is not finalized
-// (ErrDistributionFinalized) and is STALE (ErrNotStale); no claim was paid,
+// (ErrDistributionFinalized) and is STALE (ErrNotStale); its records agree
+// with its status, a finalized_height of 0 and a date after its type's
+// last_finalized_day (Technical reference 6.1, ErrRecordMismatch); no claim was paid,
 // leaves_claimed and amount_claimed both 0 and no claim chunk for the date
 // (ErrClaimsPaid; the chunk check reads at most one key of the date's
 // range);
@@ -217,9 +218,10 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 // (ErrRecordMismatch). Signer must hold distribution.reset.
 //
 // It writes the reset on the current round's record, and on the date clears
-// the approval (summary, summary_root, rewards_root,
-// challenge_period_end_time), min_challenge_period_end_time and
-// next_tally_time, and sets WAITING with the round unchanged. Everything of
+// what an uphold left (challenge_period_end_time and
+// min_challenge_period_end_time; root, summary_root, rewards_root, summary
+// and next_tally_time, which the uphold cleared, are cleared again), and
+// sets WAITING with the round unchanged. Everything of
 // the ended round is kept: its record, votes, voted roots, counters, tally
 // record and root tallies (Q-46). Challenges, the pause and every other date
 // are untouched. The open walk reopens the date in round + 1 with a full
@@ -245,6 +247,14 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 	if d.Status != types.StatusStale {
 		return nil, types.ErrNotStale.Wrapf("%s %s is %s: only a STALE distribution can be reset", msg.DistributionType, msg.Day, d.Status.ShortName())
 	}
+	// Its records must agree with its status (Technical reference 6.1).
+	s, err := k.DistributionTypes.Get(ctx, msg.DistributionType)
+	if err != nil {
+		return nil, err
+	}
+	if f := statusFault(d, s.LastFinalizedDay); f != nil {
+		return nil, types.ErrRecordMismatch.Wrapf("%s %s is STALE, but %s %s gives %s", msg.DistributionType, msg.Day, f.record, f.key, f.fields)
+	}
 	if d.LeavesClaimed != 0 || (!d.AmountClaimed.IsNil() && !d.AmountClaimed.IsZero()) {
 		return nil, types.ErrClaimsPaid.Wrapf("%s %s has %d leaves claimed, %s paid", msg.DistributionType, msg.Day, d.LeavesClaimed, d.AmountClaimed)
 	}
@@ -253,9 +263,9 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 	} else if has {
 		return nil, types.ErrClaimsPaid.Wrapf("%s %s has a claim chunk", msg.DistributionType, msg.Day)
 	}
-	if d.OpenChallenges > 0 {
+	if d.OpenChallengeCount > 0 {
 		return nil, types.ErrChallengesOpen.Wrapf("%s %s has %d challenges OPEN or UNDER_REVIEW: each must be ruled on first",
-			msg.DistributionType, msg.Day, d.OpenChallenges)
+			msg.DistributionType, msg.Day, d.OpenChallengeCount)
 	}
 	round, fault, err := k.roundRecord(ctx, d)
 	if err != nil {
@@ -274,8 +284,7 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 		return nil, err
 	}
 	d.Status = types.StatusWaiting
-	d.Summary = types.DistributionSummary{RewardTotal: sdkmath.ZeroInt()}
-	d.SummaryRoot, d.RewardsRoot = nil, nil
+	d.Root, d.SummaryRoot, d.RewardsRoot, d.Summary = nil, nil, nil, nil
 	d.ChallengePeriodEndTime, d.MinChallengePeriodEndTime, d.NextTallyTime = nil, nil, nil
 	d.FinalizationBlocked = false
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
@@ -322,40 +331,43 @@ func (k Keeper) typeStateFor(ctx context.Context, signer, action, typ string) (t
 	return s, err
 }
 
-// markStale is what an uphold does to the dates (D-32, D-116, Technical
-// reference 7.4): the challenged date, if VOTING or APPROVED, and every later
-// VOTING or APPROVED date of its type become STALE, with
-// finalization_blocked cleared, since only an APPROVED date carries it. A
-// WAITING date stays waiting; a STALE one stays as it is. Nothing is reset:
-// the round, its record, the approval, the challenge period and the next
-// tally time stay until a reset clears them, and other challenges on the
-// dates, unresolved ones included, are untouched and keep their dates'
-// open_challenges, which a reset requires to be 0 (D-140).
+// staleCandidates reads the dates an uphold of c would make stale (D-32,
+// D-116, Technical reference 7.4): the challenged date, if VOTING or
+// APPROVED, and every later VOTING or APPROVED date of its type. Before
+// anything changes, the bond included, it checks that each one's records
+// agree with its status (Technical reference 6.1), and fails with
+// ErrRecordMismatch naming the first that does not: a root that may have
+// paid is never cleared because of a wrong status. It reads the type's
+// record for its last_finalized_day.
 //
 // The walk starts at the challenged date and stops at the first STALE date.
 // That misses nothing: after a STALE date there is no VOTING or APPROVED
 // date. The uphold that made a date stale made every later VOTING or
-// APPROVED date stale with it (this function); the open walk never opens a
-// date after a stale one, a date a reset made WAITING included; and approval
-// needs the date before to be APPROVED or later, which STALE is not. Genesis validation
-// and the invariants hold every state to the same rule (validateDateRuns).
-// So its reads are the dates from the challenged one to the first STALE date
-// or the type's newest, and one read past them. Every date it reads is
-// unfinalized, since the challenged one is and finalization is in date
-// order.
-//
-// It returns the dates made stale as type/date/round, in date order, and
-// emits EventDistributionsMarkedStale when there are any.
-func (k Keeper) markStale(ctx context.Context, c types.Challenge) ([]string, error) {
+// APPROVED date stale with it; the open walk never opens a date after a
+// stale one, a date a reset made WAITING included; and approval needs the
+// date before to be APPROVED or later, which STALE is not. Genesis
+// validation and the invariants hold every state to the same rule
+// (validateDateRuns). So its reads are the dates from the challenged one to
+// the first STALE date or the type's newest, and one read past them.
+func (k Keeper) staleCandidates(ctx context.Context, c types.Challenge) ([]types.Distribution, error) {
+	s, err := k.DistributionTypes.Get(ctx, c.DistributionType)
+	if errors.Is(err, collections.ErrNotFound) {
+		return nil, types.ErrRecordMismatch.Wrapf("distribution type %q has a challenged date but no type record", c.DistributionType)
+	}
+	if err != nil {
+		return nil, err
+	}
 	var stale []types.Distribution
+	var fault *recordFault
 	rng := collections.NewPrefixedPairRange[string, uint32](c.DistributionType).StartInclusive(c.Day)
-	err := k.Distributions.Walk(ctx, rng, func(_ collections.Pair[string, uint32], dist types.Distribution) (bool, error) {
+	err = k.Distributions.Walk(ctx, rng, func(_ collections.Pair[string, uint32], dist types.Distribution) (bool, error) {
 		switch dist.Status {
 		case types.StatusStale:
 			return true, nil
 		case types.StatusVoting, types.StatusApproved:
-			dist.Status = types.StatusStale
-			dist.FinalizationBlocked = false
+			if fault = statusFault(dist, s.LastFinalizedDay); fault != nil {
+				return true, nil
+			}
 			stale = append(stale, dist)
 		}
 		return false, nil
@@ -363,11 +375,40 @@ func (k Keeper) markStale(ctx context.Context, c types.Challenge) ([]string, err
 	if err != nil {
 		return nil, err
 	}
+	if fault != nil {
+		return nil, types.ErrRecordMismatch.Wrapf("the uphold would make a date stale whose records contradict its status: %s %s: %s",
+			fault.record, fault.key, fault.fields)
+	}
+	return stale, nil
+}
+
+// markStale is what an uphold does to the dates staleCandidates read: each
+// becomes STALE, with finalization_blocked cleared, since only an APPROVED
+// date carries it; root, summary_root, rewards_root and summary cleared
+// together (D-116), while the round's record keeps its approved root; and
+// next_tally_time cleared, since only a VOTING date has one. A WAITING date
+// stays waiting; a STALE one stays as it is. Nothing else is reset: the
+// round, its record, the challenge period and any minimum end stay until a
+// reset clears them, and other challenges on the dates, unresolved ones
+// included, are untouched and keep their dates' open_challenge_count, which
+// a reset requires to be 0 (D-140). challenged is the challenged date as
+// the ruling left it, whose count it keeps.
+//
+// It returns the dates made stale as type/date/round, in date order, and
+// emits EventDistributionsMarkedStale when there are any.
+func (k Keeper) markStale(ctx context.Context, c types.Challenge, stale []types.Distribution, challenged types.Distribution) ([]string, error) {
 	if len(stale) == 0 {
 		return nil, nil
 	}
 	entries := make([]string, len(stale))
 	for i, s := range stale {
+		if s.Day == challenged.Day {
+			s.OpenChallengeCount = challenged.OpenChallengeCount
+		}
+		s.Status = types.StatusStale
+		s.FinalizationBlocked = false
+		s.Root, s.SummaryRoot, s.RewardsRoot, s.Summary = nil, nil, nil, nil
+		s.NextTallyTime = nil
 		if err := k.Distributions.Set(ctx, collections.Join(s.DistributionType, s.Day), s); err != nil {
 			return nil, err
 		}

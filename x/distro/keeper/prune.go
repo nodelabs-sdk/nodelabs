@@ -37,7 +37,7 @@ import (
 // (ErrDistributionApproved, before the vote or the counter is read), is
 // never tallied again, and the queries answer for it with what is left.
 // FINALIZED never moves back (Technical reference 6.2), so the date never
-// needs them again. Its voted roots, root tallies, tally records and round
+// needs them again. Its voted roots, root tallies, tallies and round
 // records are kept for good: they are the approval's evidence, and the
 // queries and genesis validation read them. Claim chunks of CLOSED dates
 // are pruned after the votes, with what is left of the budget

@@ -204,14 +204,18 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		}, "day is before the type's start day"},
 		"distribution with no snapshot": {func(gs *types.GenesisState) { gs.Distributions[1].Day = day(t, "2026-11-16") },
 			"no snapshot record for its day"},
-		"distribution APPROVED without its approval": {func(gs *types.GenesisState) { gs.Distributions[0].Status = types.StatusApproved },
-			"approved_height 0 is less than 1"},
-		"distribution STALE": {func(gs *types.GenesisState) { gs.Distributions[0].Status = types.StatusStale },
+		"distribution APPROVED without its approval": {func(gs *types.GenesisState) {
+			gs.Distributions[0].Status, gs.Distributions[0].NextTallyTime = types.StatusApproved, nil
+		},
+			"a distribution approved or later has root, summary_root, rewards_root and summary"},
+		"distribution STALE": {func(gs *types.GenesisState) {
+			gs.Distributions[0].Status, gs.Distributions[0].NextTallyTime = types.StatusStale, nil
+		},
 			"VOTING after a STALE date"},
 		"WAITING with next_tally_time": {func(gs *types.GenesisState) {
 			d := &gs.Distributions[0]
 			d.Status, d.Round = types.StatusWaiting, 0
-		}, "a WAITING distribution has no next_tally_time"},
+		}, "next_tally_time is set exactly while VOTING, but it is WAITING and next_tally_time is set"},
 		"WAITING at round 1": {func(gs *types.GenesisState) {
 			d := &gs.Distributions[0]
 			d.Status, d.NextTallyTime = types.StatusWaiting, nil
@@ -226,7 +230,7 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 			gs.DistributionRounds[0].OpenedTime = at(t, "2026-11-14T23:00:00Z")
 		}, "round 1: opened before its day ended"},
 		"VOTING with no next_tally_time": {func(gs *types.GenesisState) { gs.Distributions[0].NextTallyTime = nil },
-			"a VOTING distribution has a next_tally_time, set when it opened"},
+			"it is VOTING and next_tally_time is unset"},
 		// A time that is not set is left out: the zero time is refused in
 		// each optional field.
 		"VOTING with a zero next_tally_time": {func(gs *types.GenesisState) { gs.Distributions[0].NextTallyTime = &time.Time{} },
@@ -256,25 +260,20 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 			gs.DistributionRounds = append(gs.DistributionRounds, r)
 		}, "round 2: the distribution is in round 1"},
 		// Fields only a later stage sets.
-		"summary reward_count":       {func(gs *types.GenesisState) { gs.Distributions[0].Summary.RewardCount = 1 }, "carries summary fields"},
-		"summary summary_leaf_count": {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SummaryLeafCount = 1 }, "carries summary fields"},
-		"summary reward_total":       {func(gs *types.GenesisState) { gs.Distributions[0].Summary.RewardTotal = math.OneInt() }, "carries summary fields"},
-		"summary algorithm":          {func(gs *types.GenesisState) { gs.Distributions[0].Summary.Algorithm = 1 }, "carries summary fields"},
-		"summary snapshot_height":    {func(gs *types.GenesisState) { gs.Distributions[0].Summary.SnapshotHeight = 1 }, "carries summary fields"},
-		"summary tree_format":        {func(gs *types.GenesisState) { gs.Distributions[0].Summary.TreeFormat = 1 }, "carries summary fields"},
-		"summary reward_type_totals": {func(gs *types.GenesisState) {
-			gs.Distributions[0].Summary.RewardTypeTotals = []types.RewardTypeAmount{{RewardType: "network.a", Amount: math.ZeroInt()}}
-		}, "carries summary fields"},
+		"summary": {func(gs *types.GenesisState) {
+			gs.Distributions[0].Summary = &types.DistributionSummary{RewardTotal: math.ZeroInt()}
+		}, "carries approval fields"},
+		"root":                 {func(gs *types.GenesisState) { gs.Distributions[0].Root = make([]byte, 32) }, "carries approval fields"},
 		"summary_root":         {func(gs *types.GenesisState) { gs.Distributions[0].SummaryRoot = make([]byte, 32) }, "carries approval fields"},
 		"rewards_root":         {func(gs *types.GenesisState) { gs.Distributions[0].RewardsRoot = make([]byte, 32) }, "carries approval fields"},
-		"challenge_period_end": {func(gs *types.GenesisState) { gs.Distributions[0].ChallengePeriodEndTime = types.TimeRef(set) }, "carries approval fields"},
+		"challenge_period_end": {func(gs *types.GenesisState) { gs.Distributions[0].ChallengePeriodEndTime = types.TimeRef(set) }, "carries challenge_period_end_time, which approval sets"},
 		// A least end is allowed once voting has opened, not on a WAITING
 		// date (challenge_test.go covers it on later dates).
 		"min_challenge_period": {func(gs *types.GenesisState) {
 			gs.Distributions[0].MinChallengePeriodEndTime = types.TimeRef(set)
 			gs.Distributions[0].Status = types.StatusWaiting
 			gs.Distributions[0].Round, gs.Distributions[0].NextTallyTime = 0, nil
-		}, "a WAITING distribution carries min_challenge_period_end_time"},
+		}, "min_challenge_period_end_time is set only while VOTING or STALE, but it is WAITING"},
 		"finalized_height": {func(gs *types.GenesisState) { gs.Distributions[0].FinalizedHeight = 1 }, "carries finalization fields"},
 		"finalized_time":   {func(gs *types.GenesisState) { gs.Distributions[0].FinalizedTime = types.TimeRef(set) }, "carries finalization fields"},
 		"closed_height":    {func(gs *types.GenesisState) { gs.Distributions[0].ClosedHeight = 1 }, "carries finalization fields"},

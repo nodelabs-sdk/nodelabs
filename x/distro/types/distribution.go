@@ -1,16 +1,91 @@
 package types
 
 import (
+	"bytes"
 	"strings"
 	"time"
+
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 )
 
 // IsFinalized is the one finalized check every rule uses: status FINALIZED
-// or CLOSED, or finalized_height set. finalized_height is set once at
-// finalization and never cleared, so a distribution stays protected if either
-// value were ever wrong.
+// or CLOSED. Only the status says what state a distribution is in (Technical
+// reference 6.1). A distribution whose other records say otherwise is a
+// record mismatch (RecordsDisagree), never another way to be finalized.
 func IsFinalized(d Distribution) bool {
-	return d.Status == StatusFinalized || d.Status == StatusClosed || d.FinalizedHeight > 0
+	return d.Status == StatusFinalized || d.Status == StatusClosed
+}
+
+// RecordsDisagree is the check that a distribution's records agree with its
+// status (Technical reference 6.1), made before creating, opening,
+// approving, finalizing, making stale and resetting a distribution. A
+// distribution that is not FINALIZED or CLOSED must have nothing that only
+// finalizing writes: a finalized_height of 0, and a date after its type's
+// last_finalized_day. It returns the record that does not agree and its
+// field, ("distribution", "finalized_height") or ("distribution_type",
+// "last_finalized_day"), or two empty strings when they agree. A
+// distribution about to be created is checked with an empty Distribution
+// of its date. The claims record is checked by the caller where it reads
+// one.
+func RecordsDisagree(d Distribution, lastFinalizedDay uint32) (record, field string) {
+	if IsFinalized(d) {
+		return "", ""
+	}
+	if d.FinalizedHeight != 0 {
+		return "distribution", "finalized_height"
+	}
+	if d.Day <= lastFinalizedDay {
+		return "distribution_type", "last_finalized_day"
+	}
+	return "", ""
+}
+
+// HasApprovedRoot reports whether root, summary_root, rewards_root and
+// summary are all set, as approval sets them together. Code that reads a
+// distribution's summary checks this, or that the summary is not nil, first.
+func (d Distribution) HasApprovedRoot() bool {
+	return len(d.Root) != 0 && len(d.SummaryRoot) != 0 && len(d.RewardsRoot) != 0 && d.Summary != nil
+}
+
+// HasNoApprovedRoot reports whether none of root, summary_root,
+// rewards_root and summary is set, as a distribution is before approval and
+// after an upheld challenge makes it stale.
+func (d Distribution) HasNoApprovedRoot() bool {
+	return len(d.Root) == 0 && len(d.SummaryRoot) == 0 && len(d.RewardsRoot) == 0 && d.Summary == nil
+}
+
+// ApprovedRootMismatch makes the three checks of a distribution against its
+// approved root (Technical reference 3, "Matching the approved root"), the
+// one shared check before a date is finalized and before a claim on it is
+// paid, and names those that fail, separated by commas, or returns "":
+//
+//  1. "root": its root is not 32 bytes, or not the approved_root of its
+//     current round's record, round;
+//  2. "join": SHA-256(0x02 ‖ summary_root ‖ rewards_root) is not its root;
+//  3. "voted_root": voted, the VotedRoot record of the round's approved
+//     root, is missing (nil) or does not match its key; or "summary": its
+//     summary is unset, or is not the voted root's, field by field. The
+//     vote that first wrote the record proved that summary against the root
+//     with its summary proof, which is not stored; voted roots are never
+//     pruned.
+//
+// Approval makes the second check on the voted root itself before copying
+// anything from it (VotedRootMismatch).
+func ApprovedRootMismatch(d Distribution, round DistributionRound, voted *VotedRoot) string {
+	var fields []string
+	if len(d.Root) != merkle.WordSize || !bytes.Equal(d.Root, round.ApprovedRoot) {
+		fields = append(fields, "root")
+	}
+	if !JoinsTo(d.SummaryRoot, d.RewardsRoot, d.Root) {
+		fields = append(fields, "join")
+	}
+	switch {
+	case voted == nil || VotedRootMismatch(d.DistributionType, d.Day, d.Round, round.ApprovedRoot, *voted) != "":
+		fields = append(fields, "voted_root")
+	case d.Summary == nil || !SummaryEqual(*d.Summary, voted.Summary):
+		fields = append(fields, "summary")
+	}
+	return strings.Join(fields, ",")
 }
 
 // StartOfDay returns midnight(day), 00:00:00 UTC at the start of a Unix day.
@@ -71,7 +146,7 @@ func (s ChallengeStatus) ShortName() string {
 // while the distribution has any amount left to pay. The prune queue holds
 // exactly the dates with a claim chunk for which it holds.
 func ClaimChunksPrunable(d Distribution) bool {
-	return d.Status == StatusClosed &&
+	return d.Status == StatusClosed && d.Summary != nil &&
 		d.LeavesClaimed == d.Summary.RewardCount &&
 		!d.AmountClaimed.IsNil() && !d.Summary.RewardTotal.IsNil() &&
 		d.AmountClaimed.Equal(d.Summary.RewardTotal)

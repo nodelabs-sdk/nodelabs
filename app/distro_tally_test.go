@@ -135,10 +135,10 @@ func (f *appFixture) blockAt(t *testing.T, tm time.Time) {
 	require.Equal(t, tm, f.time)
 }
 
-func (f *appFixture) tallyRecord(t *testing.T, date string) (distrotypes.TallyRecord, bool) {
+func (f *appFixture) tallyRecord(t *testing.T, date string) (distrotypes.Tally, bool) {
 	t.Helper()
 	d := f.distribution(t, "network", date)
-	r, err := f.app.DistroKeeper.TallyRecords.Get(f.queryCtx(), collections.Join3("network", d.Day, d.Round))
+	r, err := f.app.DistroKeeper.Tallies.Get(f.queryCtx(), collections.Join3("network", d.Day, d.Round))
 	if err != nil {
 		require.ErrorIs(t, err, collections.ErrNotFound)
 		return r, false
@@ -246,10 +246,10 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 	rec, ok := f.tallyRecord(t, voteDate)
 	require.True(t, ok)
 	require.False(t, rec.Approved)
-	require.Equal(t, uint64(5), rec.TrustedOperatorCount)
+	require.Equal(t, "5", rec.VoterGroups.TrustedOperator.TotalEligibleWeight.String())
 	totalPower, err := f.app.StakingKeeper.GetLastTotalPower(f.queryCtx())
 	require.NoError(t, err)
-	require.Equal(t, totalPower.String(), rec.EligibleValidatorPower.String())
+	require.Equal(t, totalPower.String(), rec.VoterGroups.Validator.TotalEligibleWeight.String())
 	// Every license is a testLicenseType license weighing 1, uncapped: the
 	// eligible weight is their count.
 	var licenses uint64
@@ -259,10 +259,10 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 		}
 		return false
 	}))
-	require.Equal(t, math.LegacyNewDec(int64(licenses)).String(), rec.EligibleLicenseWeight.String())
+	require.Equal(t, math.LegacyNewDec(int64(licenses)).String(), rec.VoterGroups.License.TotalEligibleWeight.String())
 	rt := f.rootTally(t, voteDate, root)
-	require.Equal(t, uint64(4), rt.TrustedOperatorWeight)
-	require.Equal(t, "92", rt.ValidatorPower.String())
+	require.Equal(t, "4", rt.TrustedOperatorWeight.String())
+	require.Equal(t, "92", rt.ValidatorWeight.String())
 	require.Equal(t, "40.000000000000000000", rt.LicenseWeight.String())
 
 	// Blue is licensed, activates a node and authorizes it, and votes.
@@ -280,15 +280,15 @@ func testScenarioValidatorNeedsLicense(t *testing.T, f *appFixture, s *tallyStat
 	d := f.distribution(t, "network", voteDate)
 	require.Equal(t, distrotypes.StatusApproved, d.Status)
 	rt = f.rootTally(t, voteDate, root)
-	require.Equal(t, uint64(5), rt.TrustedOperatorWeight)
-	require.Equal(t, "98", rt.ValidatorPower.String())
+	require.Equal(t, "5", rt.TrustedOperatorWeight.String())
+	require.Equal(t, "98", rt.ValidatorWeight.String())
 	require.Equal(t, "41.000000000000000000", rt.LicenseWeight.String())
 	r, err := f.app.DistroKeeper.DistributionRounds.Get(f.queryCtx(), collections.Join3("network", d.Day, d.Round))
 	require.NoError(t, err)
 	require.Equal(t, root, r.ApprovedRoot)
-	rec, err = f.app.DistroKeeper.TallyRecords.Get(f.queryCtx(), collections.Join3("network", d.Day, d.Round))
+	rec, err = f.app.DistroKeeper.Tallies.Get(f.queryCtx(), collections.Join3("network", d.Day, d.Round))
 	require.NoError(t, err)
-	require.Equal(t, uint64(len(members)), rec.TrustedOperatorCount)
+	require.Equal(t, int64(len(members)), rec.VoterGroups.TrustedOperator.TotalEligibleWeight.Int64())
 }
 
 // testStakeholdersMatchGovernance: with the stakeholder group enabled, the
@@ -336,7 +336,7 @@ func testStakeholdersMatchGovernance(t *testing.T, f *appFixture, s *tallyState)
 	ctx, _ = f.uncachedCtx().CacheContext()
 	bonded, err := f.app.StakingKeeper.TotalBondedTokens(ctx)
 	require.NoError(t, err)
-	require.Equal(t, bonded.String(), rec.EligibleStake.String())
+	require.Equal(t, bonded.String(), rec.VoterGroups.Stakeholder.TotalEligibleWeight.String())
 	proposal, err := f.app.GovKeeper.SubmitProposal(ctx, nil, "", "compare", "the same split", f.operator.addr, false)
 	require.NoError(t, err)
 	require.NoError(t, f.app.GovKeeper.ActivateVotingPeriod(ctx, proposal))
@@ -364,9 +364,9 @@ func testStakeholdersMatchGovernance(t *testing.T, f *appFixture, s *tallyState)
 	} {
 		want, ok := math.NewIntFromString(c.govCount)
 		require.True(t, ok)
-		require.True(t, c.root.Stake.LTE(want), "stake %s, governance %s", c.root.Stake, want)
-		require.True(t, want.Sub(c.root.Stake).LT(math.NewInt(c.delegations)), "stake %s, governance %s", c.root.Stake, want)
-		require.True(t, c.root.Stake.IsPositive())
-		t.Logf("stakeholder group %s, governance %s", c.root.Stake, want)
+		require.True(t, c.root.StakeholderWeight.LTE(want), "stake %s, governance %s", c.root.StakeholderWeight, want)
+		require.True(t, want.Sub(c.root.StakeholderWeight).LT(math.NewInt(c.delegations)), "stake %s, governance %s", c.root.StakeholderWeight, want)
+		require.True(t, c.root.StakeholderWeight.IsPositive())
+		t.Logf("stakeholder group %s, governance %s", c.root.StakeholderWeight, want)
 	}
 }

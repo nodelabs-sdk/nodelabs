@@ -92,10 +92,10 @@ func TestUnsetTimesAreNull(t *testing.T) {
 		status types.DistributionStatus
 		set    []string
 	}{
-		"2026-12-01": {types.StatusFinalized, []string{"next_tally_time", "challenge_period_end_time", "finalized_time"}},
-		"2026-12-02": {types.StatusApproved, []string{"next_tally_time", "challenge_period_end_time"}},
+		"2026-12-01": {types.StatusFinalized, []string{"challenge_period_end_time", "finalized_time"}},
+		"2026-12-02": {types.StatusApproved, []string{"challenge_period_end_time"}},
 		"2026-12-05": {types.StatusVoting, []string{"next_tally_time"}},
-		"2026-12-06": {types.StatusStale, []string{"next_tally_time"}},
+		"2026-12-06": {types.StatusStale, nil},
 		"2026-12-07": {types.StatusWaiting, nil},
 	} {
 		res, err := q.Distribution(lc.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Day: date})
@@ -129,7 +129,7 @@ func TestUnsetTimesAreNull(t *testing.T) {
 	res, err := q.Distribution(cctx, &types.QueryDistributionRequest{DistributionType: "network", Day: "2026-12-01"})
 	require.NoError(t, err)
 	requireJSONTimes(t, jsonTimes(t, res, []string{"distribution"}, distributionTimes...),
-		[]string{"next_tally_time", "challenge_period_end_time", "finalized_time", "closed_time"}, "CLOSED")
+		[]string{"challenge_period_end_time", "finalized_time", "closed_time"}, "CLOSED")
 
 	// UnfinalizedDistributions gives the next tally only while VOTING.
 	un, err := q.UnfinalizedDistributions(lc.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network"})
@@ -266,7 +266,15 @@ func TestMissingRequiredTimeIsAMismatch(t *testing.T) {
 		fields[attr(t, e, types.AttributeKeyDay)] = attr(t, e, types.AttributeKeyFields)
 	}
 	require.Equal(t, "next_tally_time", fields[voting])
-	require.Equal(t, "challenge_period_end_time", fields[approved])
+	// Finalizing reports its date with EventFinalizationBlocked, reason
+	// record_mismatch, once.
+	blocked := map[string]sdk.Event{}
+	for _, e := range eventsOf(ctx, types.EventTypeFinalizationBlocked) {
+		blocked[attr(t, e, types.AttributeKeyDay)] = e
+	}
+	require.Contains(t, blocked, approved)
+	require.Equal(t, types.BlockedRecordMismatch, attr(t, blocked[approved], types.AttributeKeyReason))
+	require.Equal(t, "challenge_period_end_time", attr(t, blocked[approved], types.AttributeKeyFields))
 	require.Equal(t, types.StatusVoting, lc.dist(t, voting).Status, "not tallied")
 	require.Equal(t, types.StatusApproved, lc.dist(t, approved).Status, "not finalized")
 }

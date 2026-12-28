@@ -40,7 +40,7 @@ func (gs GenesisState) validateClaims() error {
 		if !d.AmountClaimed.IsNil() {
 			minted.Add(minted, d.AmountClaimed.BigInt())
 		}
-		if (d.Status == StatusFinalized || d.Status == StatusClosed) && !d.Summary.RewardTotal.IsNil() {
+		if (d.Status == StatusFinalized || d.Status == StatusClosed) && d.Summary != nil && !d.Summary.RewardTotal.IsNil() {
 			finalized.Add(finalized, d.Summary.RewardTotal.BigInt())
 		}
 	}

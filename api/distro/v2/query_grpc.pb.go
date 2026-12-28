@@ -52,6 +52,7 @@ const (
 	Query_VotedRoots_FullMethodName               = "/distro.v2.Query/VotedRoots"
 	Query_VoteAllowance_FullMethodName            = "/distro.v2.Query/VoteAllowance"
 	Query_RootTallies_FullMethodName              = "/distro.v2.Query/RootTallies"
+	Query_Tally_FullMethodName                    = "/distro.v2.Query/Tally"
 	Query_DistributionRounds_FullMethodName       = "/distro.v2.Query/DistributionRounds"
 	Query_Challenge_FullMethodName                = "/distro.v2.Query/Challenge"
 	Query_Challenges_FullMethodName               = "/distro.v2.Query/Challenges"
@@ -184,9 +185,13 @@ type QueryClient interface {
 	// on a distribution in its current round, zero-fee and paid votes
 	// together, and the limit (D-20, D-142).
 	VoteAllowance(ctx context.Context, in *QueryVoteAllowanceRequest, opts ...grpc.CallOption) (*QueryVoteAllowanceResponse, error)
-	// RootTallies queries a round's root tallies from its latest tally, with
-	// that tally's record, by default for the distribution's current round.
+	// RootTallies queries a round's root tallies from its latest tally, by
+	// default for the distribution's current round.
 	RootTallies(ctx context.Context, in *QueryRootTalliesRequest, opts ...grpc.CallOption) (*QueryRootTalliesResponse, error)
+	// Tally queries a round's latest tally: which groups and thresholds it
+	// used and whether it approved a root, with the approved root's root
+	// tally.
+	Tally(ctx context.Context, in *QueryTallyRequest, opts ...grpc.CallOption) (*QueryTallyResponse, error)
 	// DistributionRounds queries a distribution's round records: one for each
 	// round opened, the current one included, with its approval and reset
 	// when it has them (D-80). The Technical reference calls it RoundHistory.
@@ -513,6 +518,15 @@ func (c *queryClient) RootTallies(ctx context.Context, in *QueryRootTalliesReque
 	return out, nil
 }
 
+func (c *queryClient) Tally(ctx context.Context, in *QueryTallyRequest, opts ...grpc.CallOption) (*QueryTallyResponse, error) {
+	out := new(QueryTallyResponse)
+	err := c.cc.Invoke(ctx, Query_Tally_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *queryClient) DistributionRounds(ctx context.Context, in *QueryDistributionRoundsRequest, opts ...grpc.CallOption) (*QueryDistributionRoundsResponse, error) {
 	out := new(QueryDistributionRoundsResponse)
 	err := c.cc.Invoke(ctx, Query_DistributionRounds_FullMethodName, in, out, opts...)
@@ -683,9 +697,13 @@ type QueryServer interface {
 	// on a distribution in its current round, zero-fee and paid votes
 	// together, and the limit (D-20, D-142).
 	VoteAllowance(context.Context, *QueryVoteAllowanceRequest) (*QueryVoteAllowanceResponse, error)
-	// RootTallies queries a round's root tallies from its latest tally, with
-	// that tally's record, by default for the distribution's current round.
+	// RootTallies queries a round's root tallies from its latest tally, by
+	// default for the distribution's current round.
 	RootTallies(context.Context, *QueryRootTalliesRequest) (*QueryRootTalliesResponse, error)
+	// Tally queries a round's latest tally: which groups and thresholds it
+	// used and whether it approved a root, with the approved root's root
+	// tally.
+	Tally(context.Context, *QueryTallyRequest) (*QueryTallyResponse, error)
 	// DistributionRounds queries a distribution's round records: one for each
 	// round opened, the current one included, with its approval and reset
 	// when it has them (D-80). The Technical reference calls it RoundHistory.
@@ -810,6 +828,9 @@ func (UnimplementedQueryServer) VoteAllowance(context.Context, *QueryVoteAllowan
 }
 func (UnimplementedQueryServer) RootTallies(context.Context, *QueryRootTalliesRequest) (*QueryRootTalliesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RootTallies not implemented")
+}
+func (UnimplementedQueryServer) Tally(context.Context, *QueryTallyRequest) (*QueryTallyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Tally not implemented")
 }
 func (UnimplementedQueryServer) DistributionRounds(context.Context, *QueryDistributionRoundsRequest) (*QueryDistributionRoundsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DistributionRounds not implemented")
@@ -1433,6 +1454,24 @@ func _Query_RootTallies_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_Tally_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryTallyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Tally(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Tally_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Tally(ctx, req.(*QueryTallyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Query_DistributionRounds_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(QueryDistributionRoundsRequest)
 	if err := dec(in); err != nil {
@@ -1661,6 +1700,10 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RootTallies",
 			Handler:    _Query_RootTallies_Handler,
+		},
+		{
+			MethodName: "Tally",
+			Handler:    _Query_Tally_Handler,
 		},
 		{
 			MethodName: "DistributionRounds",

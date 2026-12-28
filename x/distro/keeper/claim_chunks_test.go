@@ -126,9 +126,8 @@ func TestClaimChunksKeptWhenClosedShort(t *testing.T) {
 		r := sample.AccAddress()
 		lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 4))
 		lc.setConfig(func(c *types.Config) { c.Performance.PruneClaimChunks = on })
-		d := lc.dist(t, "2026-11-14")
-		d.Summary.RewardTotal = math.NewInt(13) // one more than the leaves pay
-		setDistribution(t, lc.Fixture, d)
+		// One more than the leaves pay, in the voted root's summary too.
+		editApprovedSummary(t, lc.Fixture, "network", "2026-11-14", func(s *types.DistributionSummary) { s.RewardTotal = math.NewInt(13) })
 		mt, err := lc.Keeper.GetModuleTotals(lc.Ctx)
 		require.NoError(t, err)
 		mt.FinalizedTotal = mt.FinalizedTotal.AddRaw(1)
@@ -147,8 +146,8 @@ func TestClaimChunksKeptWhenClosedShort(t *testing.T) {
 		require.Zero(t, lc.state(t).ClosedDaysToPrune)
 		runBlocks(t, lc, "2026-11-22T10:01:00Z", 2)
 		require.Equal(t, 1, chunks(t, lc, "network", "2026-11-14"))
-		// No round trip: the edited summary no longer matches its voted
-		// root, which genesis validation checks.
+		// No round trip: the edited summary is not one a vote could have
+		// proved against the root.
 	}
 }
 

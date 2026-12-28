@@ -131,7 +131,7 @@ func (q Querier) AlgorithmsInUse(ctx context.Context, _ *types.QueryAlgorithmsIn
 		if d.Status == types.StatusClosed {
 			return false, nil
 		}
-		if len(d.SummaryRoot) != 0 {
+		if d.Summary != nil {
 			seen[d.Summary.Algorithm] = struct{}{}
 			return false, nil
 		}

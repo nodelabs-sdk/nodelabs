@@ -734,10 +734,10 @@ app's fee-exemption gate (see [`feeexempt`](../../feeexempt/README.md)):
 
 | List | Message | Measured gas / bytes | Published `MaxGas` / `MaxBytes` | Per tx |
 |---|---|---|---|---|
-| `RequiredFeeExemptMessages()` | `MsgVote` | 255,641 / 6,222 | 320,000 / 7,808 | 1 |
+| `RequiredFeeExemptMessages()` | `MsgVote` | 255,611 / 6,222 | 320,000 / 7,808 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,030 / 161 | 82,000 / 256 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,688 / 158 | 15,000 / 256 | 1 |
-| `SelfClaimFeeExemptMessages()` | `MsgClaim` | 473,606 / 13,366 | 593,000 / 16,768 | 1 |
+| `SelfClaimFeeExemptMessages()` | `MsgClaim` | 482,336 / 12,158 | 603,000 / 15,232 | 1 |
 
 Each published figure is the measured one plus 25%, rounded up to 1,000 gas
 or 64 bytes (`feeexempt.WithHeadroom`). The measurement tests in `app/`
@@ -787,8 +787,8 @@ has no such limit, and a paid transaction may carry several votes.
 
 With `fee_exemptions.self_claims` on (D-203), a transaction with no fee may
 carry one `MsgClaim` whose every item pays the claimer. The gate limits it
-to 80,000 + 593,000 = **673,000 gas** and 256 + 16,768 = **17,024 bytes**
-with this app's base figures, enough for **11 rewards** each in a date of
+to 80,000 + 603,000 = **683,000 gas** and 256 + 15,232 = **15,488 bytes**
+with this app's base figures, enough for **10 rewards** each in a date of
 its own with 32 proof hashes (the costliest this app allows); rewards of
 fewer dates or with shorter proofs cost less. A claim the limits do not fit
 pays a fee, as does a claim for anyone else and every claim when the value
@@ -818,11 +818,12 @@ in a block, where the first copy is not yet paid.
 
 What a node does for a refused zero-fee claim, for free: the gate's checks,
 the signature check, then the reads of the claim's checks (the date and
-type records and the claim chunk of each date, the network's claim check
+type records, the approved root's voted root and the claim chunk of each
+date, the network's claim check
 once per unpaid item, and one `FreeClaimRewards` read per unpaid item) and
 every item's proof hashes. The reads are metered by the transaction's gas
-meter, which the gate holds to 673,000; the proof hashes are not metered,
-and the size limit bounds them to about 524 (16,768 bytes of 32-byte
+meter, which the gate holds to 683,000; the proof hashes are not metered,
+and the size limit bounds them to about 476 (15,232 bytes of 32-byte
 hashes). A refused transaction uses no sequence, so a sender can send it
 again to `CheckTx` as often as it likes, as with any transaction refused
 before its fee is taken; it is not gossiped. In a block, a zero-fee claim
@@ -1129,6 +1130,19 @@ Each `BeginBlock`, in order:
 
 On a block with nothing due, the step writes nothing.
 
+**Records that agree with the status.** A distribution that is not
+`FINALIZED` or `CLOSED` must have a `finalized_height` of 0 and a date after
+its type's `last_finalized_day`. `finalized_height` alone never makes a date
+finalized: only the status does. Before a block step creates, opens,
+approves or finalizes a date, it checks this; a date whose records disagree
+is skipped, its type's later dates wait, and the chain carries on. Creating,
+opening and tallying emit `record_mismatch` naming the record and field;
+finalizing emits `finalization_blocked` once, with the reason
+`record_mismatch`. Opening also never overwrites a round record that is
+already there (`record_mismatch` with `fields` `exists`). A reset, and an
+uphold that would make such a date stale, fail with `ErrRecordMismatch`
+before anything changes, the bond included.
+
 ### Rounds and tally times
 
 Opening a date adds one to its round, sets `VOTING`, writes a round record
@@ -1144,7 +1158,10 @@ A tally runs when the block time reaches `next_tally_time`, if the date is
 not paused and both minimums (the voting period less the tolerance since
 opening, and `approval.min_interval` since the type's previous approval) have
 passed; otherwise `next_tally_time` moves to when they will. A tally that
-approves nothing sets the next one `approval.tally_interval` later. After an
+approves nothing sets the next one `approval.tally_interval` later. An
+approval clears `next_tally_time`, which is set only while a date is
+`VOTING`, and applies then clears `min_challenge_period_end_time`, which is
+kept only on a `VOTING` or `STALE` date. After an
 approval, the next `VOTING` date's tally is no earlier than
 `approval.min_interval` later. So dates of a type are approved in date order,
 at most one per block.
@@ -1190,18 +1207,32 @@ app must add them), `validator` enabled at 0.667, `stakeholder` disabled
 (0), `trusted` disabled (0). This repository's app weighs each
 `nodelabs.node` license at 1, with no cap.
 
-The approved root is the first, in byte order, that meets every enabled
-group and whose voted snapshot height equals the recorded one, if its total
-is within its type's allocation for the date, read from the rules at that
-tally, and the network's summary check gives no reason for it. The
-allocation is read, and the summary check asked, only when such a root
-exists, and only for that root. If it is over the allocation, the summary
-check gives a reason, or the rules or the check fail, nothing is approved
-and the date is tallied again after `approval.tally_interval`; `tally_run`
-says so in `limit_check` (`over`, `summary_check` or `unavailable`) and
-`limit_root`, and a failure of the rules or the check also emits
-`limit_unavailable`. Each tally rewrites the round's root
-tallies and its tally record (eligible totals, groups in force, counts).
+A root with no weight in any enabled group is left out of the root tallies
+(its votes stay stored): it could never be approved. A disabled group's
+weight is 0 in every root tally.
+
+The first root, in byte order, that meets every enabled group is the one
+the tally decides on. It is approved if its `VotedRoots` record is there
+and matches its key, round and root and the join of its halves; its voted
+snapshot height equals the recorded one; its tree format version and
+algorithm are the date's under the running code; its total is within its
+type's allocation for the date, read from the rules at that tally; and the
+network's summary check gives no reason for it. Every check that can be run
+is run, so each reason is recorded, not only the first; the summary check is
+asked only when the algorithm matches, and none of them when the voted root
+record does not match. Otherwise nothing is approved, the root is the
+tally's `blocked_root` with its `blocked_reasons` (`voted_root_mismatch`,
+`snapshot_mismatch`, `tree_format_mismatch`, `algorithm_mismatch`,
+`over_allocation`, `summary_check`, `limits_unavailable`), and the date is
+tallied again after `approval.tally_interval`. Voter groups that break the
+voter-group rule give `voter_groups_invalid` alone, with no blocked root.
+`tally_run` says so in `blocked_root`, `blocked_reasons` and `limit_check`
+(`over`, `summary_check` or `unavailable`), and a failure of the rules or
+the check also emits `limit_unavailable`. Each tally rewrites the round's
+root tallies and its `Tally`: the groups in force (only the enabled ones,
+each with its threshold and total eligible weight), `approved`,
+`approved_root`, `blocked_root` and `blocked_reasons`, read with the
+`Tally` query.
 
 ### Trusted operators
 
@@ -1288,13 +1319,17 @@ ruling checks it again.
 
 An uphold makes the challenged date, if `VOTING` or `APPROVED`, and every
 later `VOTING` or `APPROVED` date of the type `STALE`
-(`distributions_marked_stale`). `WAITING` dates stay waiting. Nothing else
-is cleared. A `STALE` date refuses votes, and holds back the opening, approval
+(`distributions_marked_stale`). `WAITING` dates stay waiting. On each date
+made stale it clears `root`, `summary_root`, `rewards_root` and `summary`
+together (D-116), and `next_tally_time`; the round's record keeps its
+approved root, and the challenge period stays until a reset. It first
+checks that every such date's records agree with its status, and fails
+with `ErrRecordMismatch` before the bond is settled if one does not. A `STALE` date refuses votes, and holds back the opening, approval
 and finalization of every later date of its type.
 
 `MsgResetDistribution` (`distribution.reset`) returns a `STALE` date to
-`WAITING`. It needs no claim paid and no open challenge on the date. It
-clears the approval and the date's times and records the reset on the ended
+`WAITING`. It needs records that agree with its status, no claim paid and
+no open challenge on the date. It clears the approval and the date's times and records the reset on the ended
 round; the round's votes, roots, tallies and records are kept. The date
 reopens in the next round once no earlier date of its type is `STALE`, so
 dates may be reset in any order.
@@ -1329,7 +1364,10 @@ when all of these hold:
 3. no challenge on it is `OPEN` or `UNDER_REVIEW`;
 4. the type's previous date was finalized at least
    `finalization.min_interval` earlier;
-5. its round record is usable, its roots join to the approved root, its
+5. its round record is usable; it matches its approved root: its `root` is
+   the round's `approved_root`, SHA-256(`0x02` ‖ `summary_root` ‖
+   `rewards_root`) is that root, and its `summary` equals, field by field,
+   the summary in the approved root's `VotedRoots` record; its
    total is within its type's allocation for the date read from the rules in
    that block, and the network's summary check gives no reason for its
    approved summary;
@@ -1342,7 +1380,11 @@ If check 5 or 6 fails, or the rules or the summary check fail for the date,
 or the date's `AllocationForDay` or another type's allocation that date
 cannot be read, the date is not finalized, stays `APPROVED` and
 holds back the dates after it; the first block that finds it emits
-`finalization_blocked` and sets `finalization_blocked` on the date. It is
+`finalization_blocked` and sets `finalization_blocked` on the date. A date
+whose records disagree with its status (`record_mismatch`), or the date
+before it, is reported the same way. When every other check passes, its
+challenges are read too: one still `OPEN` or `UNDER_REVIEW` while
+`open_challenge_count` is 0 blocks it with `open_challenge_mismatch`. It is
 checked again in every later block in which it is otherwise due: rules that
 work again, or a raised limit, let it finalize with no reset. A date blocked
 by a lowered limit stays blocked until a challenge on it is upheld and the
@@ -1960,9 +2002,13 @@ most `limits.max_uri_bytes` (`ErrInvalidResolution`, `ErrInvalidText`); the
 challenge exists; the grant;
 `UNDER_REVIEW` (`ErrChallengeNotUnderReview`, `ErrChallengeResolved`); its
 date counts it open and is `VOTING`, `APPROVED` or `STALE`
-(`ErrRecordMismatch`). Effects: the whole bond is returned and
+(`ErrRecordMismatch`); every date it would make stale has records that
+agree with its status, a `finalized_height` of 0 and a date after its
+type's `last_finalized_day` (`ErrRecordMismatch`, before the bond is
+settled). Effects: the whole bond is returned and
 `slashed_amount` is 0 of the bond's coin; the date and later
-`VOTING` or `APPROVED` dates of its type become `STALE`. Events:
+`VOTING` or `APPROVED` dates of its type become `STALE`, each with `root`,
+`summary_root`, `rewards_root`, `summary` and `next_tally_time` cleared. Events:
 `distributions_marked_stale` (if any date changed), `challenge_resolved`.
 
 ```bash
@@ -2048,7 +2094,9 @@ Signer: a holder of `distribution.reset`. Fields: `signer`,
 `distribution_type`, `day`.
 
 Checks, in order: the type; the grant; the date exists; it is not
-finalized (`ErrDistributionFinalized`) and is `STALE` (`ErrNotStale`); no
+finalized (`ErrDistributionFinalized`) and is `STALE` (`ErrNotStale`); its
+records agree with its status, a `finalized_height` of 0 and a date after
+its type's `last_finalized_day` (`ErrRecordMismatch`); no
 claim paid and no claim chunk (`ErrClaimsPaid`); no open challenge
 (`ErrChallengesOpen`); its round record matches and was not reset already
 (`ErrRecordMismatch`). Event: `distribution_reset`.
@@ -2100,14 +2148,16 @@ Checks, all before any write, in this order:
    (`ErrDistributionNotFinalized`). Then, over every date of the message,
    none is paused, whether or not its rewards are already paid
    (`ErrDistributionPaused`, naming every paused date). Then each date: its
-   status matches what has been paid, a `FINALIZED` date with
+   summary and three roots set (`ErrRecordMismatch`); its status matches what has been paid, a `FINALIZED` date with
    `leaves_claimed` below R and no `closed_height`, a `CLOSED` one with
    `leaves_claimed` = R (`ErrRecordMismatch`, D-187); its round record
    matches (`ErrRecordMismatch`); pays in the chain's denom
-   (`ErrRewardDenomMismatch`); its roots join to the approved root
-   (`ErrApprovedRootMismatch`); the SDK Tree Format version stored with its
+   (`ErrRewardDenomMismatch`); the SDK Tree Format version stored with its
    summary supported by this build (`ErrUnsupportedFormatVersion`; the
-   network's code is not asked); the algorithm its summary names defined by
+   network's code is not asked); it matches its approved root, once per
+   date in the message: its `root` is the round's `approved_root`, its
+   halves join to it, and its `summary` is the one in the approved root's
+   `VotedRoots` record (`ErrApprovedRootMismatch`); the algorithm its summary names defined by
    the code (`ErrUnsupportedAlgorithm`) and the one the code gives the date
    (`ErrWrongAlgorithm`, D-194); every index below the reward count
    (`ErrIndexOutOfRange`); each item's reward type in that algorithm's list
@@ -2244,7 +2294,8 @@ with a time missing where its state needs one is reported with a
 | `Votes` | `votes [distribution-type] [day] --round --root --implementation-id` | `/nodelabs/distro/votes/{distribution_type}/{day}` |
 | `VotedRoots` | `voted-roots [distribution-type] [day] --round` | `/nodelabs/distro/voted_roots/{distribution_type}/{day}` |
 | `VoteAllowance` | `vote-allowance [distribution-type] [day] [agent]` | `/nodelabs/distro/vote_allowance/{distribution_type}/{day}/{agent}` |
-| `RootTallies` (with the tally record) | `root-tallies [distribution-type] [day] --round` | `/nodelabs/distro/root_tallies/{distribution_type}/{day}` |
+| `RootTallies` (each root's totals, as `RootTallyItem`, with the type, date and round) | `root-tallies [distribution-type] [day] --round` | `/nodelabs/distro/root_tallies/{distribution_type}/{day}` |
+| `Tally` (a round's `Tally`, with the approved root's totals) | `tally [distribution-type] [day] [round]` | `/nodelabs/distro/distributions/{distribution_type}/{day}/rounds/{round}/tally` |
 | `DistributionRounds` | `distribution-rounds [distribution-type] [day]` | `/nodelabs/distro/distribution_rounds/{distribution_type}/{day}` |
 | `Challenge` (with support totals) | `challenge [challenge-id]` | `/nodelabs/distro/challenges/{challenge_id}` |
 | `Challenges` | `challenges [distribution-type] [day] --status` | `/nodelabs/distro/distribution_challenges/{distribution_type}/{day}` |
@@ -2389,24 +2440,24 @@ RFC 3339 in UTC. An empty value means "none".
 | `snapshot_recorded` | `day`, `snapshot_height` | A date's snapshot is recorded. |
 | `distribution_created` | distribution, `status` | A date is created (`WAITING`, round 0). |
 | `distribution_opened` | distribution, `next_tally_time` | A date opens for voting in a new round. |
-| `tally_run` | distribution, `approved`, `root`, `next_tally_time`, `roots`, `votes_counted`, `top_roots`, `other_roots`, `limit_check`, `limit_root`, groups | Every tally. `root` is empty and `next_tally_time` set when nothing is approved. `limit_root` is the root that met the thresholds, if any, and `limit_check` is `within`, `over` (over its type's allocation), `summary_check` (the network's summary check gave a reason) or `unavailable` (the limit rules or the summary check failed) for that root, read then (empty when no root met them). |
+| `tally_run` | distribution, `approved`, `root`, `blocked_root`, `blocked_reasons`, `next_tally_time`, `roots`, `votes_counted`, `top_roots`, `other_roots`, `limit_check`, groups | Every tally. `root` is the approved root, empty and `next_tally_time` set when nothing is approved. `blocked_root` is the root that met every enabled group's threshold but was not approved, and `blocked_reasons` why, separated by commas (as in the round's `Tally`; `voter_groups_invalid` alone, with no blocked root, when the groups break the voter-group rule). `limit_check` is `within`, `over` (over its type's allocation), `summary_check` (the network's summary check gave a reason) or `unavailable` (the limit rules or the summary check failed) for the root that met the thresholds, read then (empty when no root met them or its voted root did not match). `roots` and `votes_counted` count the roots with weight in an enabled group and their votes. |
 | `limit_unavailable` | distribution, `source`, `reason`, `detail` | A tally found a root that meets every group, but the network's limit rules or summary check failed for it; it tallies again after `approval.tally_interval`. `source` is `limit_rules` or `summary_check`; `reason` is `error` or `panic`; `detail` the error's message (at most 256 bytes), or empty. |
 | `distribution_approved` | distribution, `root`, `summary_root`, `rewards_root`, `reward_total`, `reward_count`, `root_totals`, `roots`, `top_roots`, `other_roots`, `trusted_operators`, `trusted_voters`, `challenge_period_end_time`, groups, `distribution_type_allocation` | A tally approves a root, with the type's allocation it checked. |
 | `distribution_finalized` | distribution, `reward_count`, `reward_total`, `distribution_type_allocation` | A date is finalized, with the type's allocation it checked. |
 | `distribution_closed` | distribution, `reward_count` (`0`) | A date with no leaves is closed at finalization. |
-| `finalization_blocked` | distribution, `reason`, `reward_total`, `root`, `summary_root`, `rewards_root`, then `distribution_type_allocation` (when read), `summary_check_reasons` (the reasons the network's summary check gave, separated by commas, when it gave any) and, if the limit rules or the summary check failed, `limit_source` (`limit_rules` or `summary_check`), `limit_reason`, `limit_detail`; then `allocation_for_day` (the date's `AllocationForDay`, when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the date's or another type's allocation could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. `reason` lists `round_record`, `approved_root_mismatch`, `algorithm_mismatch` (the approved summary names an algorithm the code does not define or does not give for the date, D-194), `allocation_exceeded`, `summary_check` (the network's summary check gave reasons for the approved summary), `limit_unavailable`, `scheduled_emission_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its `AllocationForDay`; a sum that would not fit in 256 bits counts as over), `schedule_unavailable` and `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped). |
-| `record_mismatch` | distribution, `record`, `key`, `fields` | A tally finds a record not matching its key (`vote`, `voted_root`, `round`, `distribution`), or a block step finds a date without a time its status needs (`fields` names it). Never expected. |
+| `finalization_blocked` | distribution, `reason`, `reward_total`, `root`, `summary_root`, `rewards_root`, then `distribution_type_allocation` (when read), `summary_check_reasons` (the reasons the network's summary check gave, separated by commas, when it gave any) and, if the limit rules or the summary check failed, `limit_source` (`limit_rules` or `summary_check`), `limit_reason`, `limit_detail`; then `allocation_for_day` (the date's `AllocationForDay`, when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the date's or another type's allocation could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. With `record_mismatch` it also carries `record`, `key` and `fields`. `reason` lists `record_mismatch` (the date's records disagree with its status, it has no `challenge_period_end_time`, or the date before it is missing, under another key, not finalized or without a `finalized_time`), `round_record`, `approved_root_mismatch` (its `root`, the join of its halves, or its `summary` does not match the round's approved root and its `VotedRoots` record, or it has no summary), `algorithm_mismatch` (the approved summary names an algorithm the code does not define or does not give for the date, D-194), `allocation_exceeded`, `summary_check` (the network's summary check gave reasons for the approved summary), `limit_unavailable`, `scheduled_emission_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its `AllocationForDay`; a sum that would not fit in 256 bits counts as over), `schedule_unavailable`, `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped) and `open_challenge_mismatch` (every other check passed and `open_challenge_count` is 0, but a challenge on the date is still `OPEN` or `UNDER_REVIEW`). |
+| `record_mismatch` | distribution, `record`, `key`, `fields` | A tally finds a record not matching its key (`vote`, `voted_root`, `round`, `distribution`), or a block step finds a date without a time its status needs (`fields` names it); or creating, opening or tallying finds a date whose records disagree with its status (`record` `distribution` with `fields` `finalized_height`, or `distribution_type` with `last_finalized_day`); or opening finds the new round's record already there (`record` `round`, `fields` `exists`). The date is skipped and its type's later dates wait. Never expected. |
 | `claim_chunks_kept` | distribution, `status`, `leaves_claimed`, `reward_count`, `amount_claimed`, `reward_total` | With `performance.prune_claim_chunks` on, a queued date fails the check before its chunks are pruned (not `CLOSED`, `leaves_claimed` below R, or `amount_claimed` below its total): its chunks are kept and it is not tried again. |
 
-*Groups* are `groups_valid` (always `true`: the groups are coded config,
-checked when the keeper is built), `license_group`, `validator_group`,
+*Groups* are `groups_valid` (`false` only with `voter_groups_invalid`; the
+groups are coded config, checked when the keeper is built), `license_group`, `validator_group`,
 `trusted_operator_group`, `stakeholder_group` (each the threshold, or `disabled`),
 `license_weights` (`type=weight` pairs in the configured order, separated by
 `,`, then `;cap=` and the cap, for example
 `nodelabs.node=1.000000000000000000;cap=0.000000000000000000`),
 `eligible_license_weight` (a decimal with 18 places), `eligible_validator_power`,
 `trusted_operator_count` and `eligible_stake`. `top_roots` lists up to 10 roots
-by votes as `root:votes=…,license_weight=…,validator_power=…,trusted_operator_weight=…,stake=…`,
+by votes as `root:vote_count=…,license_weight=…,validator_weight=…,stakeholder_weight=…,trusted_operator_weight=…`,
 separated by `;`, each `license_weight` a decimal with 18 places;
 `other_roots` sums the rest as `others(n):…`. `root_totals` is the approved
 root in the same form.
@@ -2547,14 +2598,14 @@ network's code.
 | `distro_snapshot_recorded` | counter | none | Snapshots recorded (one per day). |
 | `distro_distribution_created` | counter | `distribution_type` | Dates created. |
 | `distro_distribution_opened` | counter | `distribution_type` | Dates opened for voting in a new round. |
-| `distro_tally_run` | counter | `distribution_type`, `result` | Tallies. `result` is `approved`, `no_root` (no root met every group), `groups_invalid`, `over_allocation`, `summary_check` (the network's summary check gave a reason) or `limit_unavailable` (the limit rules or the summary check failed). |
+| `distro_tally_run` | counter | `distribution_type`, `result` | Tallies. `result` is `approved`, `no_root` (no root met every group), `groups_invalid`, `root_mismatch` (the root that met every group has a voted root record that does not match, or states another snapshot height, tree format version or algorithm than the date's), `over_allocation`, `summary_check` (the network's summary check gave a reason) or `limit_unavailable` (the limit rules or the summary check failed). |
 | `distro_distribution_finalized` | counter | `distribution_type` | Dates finalized. |
 | `distro_distribution_closed` | counter | `distribution_type` | Dates closed: at finalization with no leaves, or by the claim that pays the last leaf. |
 | `distro_distribution_stale` | counter | `distribution_type` | Dates made `STALE` by an upheld challenge. |
-| `distro_finalization_blocked` | counter | `distribution_type`, `reason` | A due date failing its checks at finalization, once per date as the `finalization_blocked` event, and once per reason (`round_record`, `approved_root_mismatch`, `algorithm_mismatch`, `allocation_exceeded`, `summary_check`, `limit_unavailable`, `scheduled_emission_exceeded`, `schedule_unavailable`, `finalized_total_overflow`). |
+| `distro_finalization_blocked` | counter | `distribution_type`, `reason` | A due date failing its checks at finalization, once per date as the `finalization_blocked` event, and once per reason (`record_mismatch`, `round_record`, `approved_root_mismatch`, `algorithm_mismatch`, `allocation_exceeded`, `summary_check`, `limit_unavailable`, `scheduled_emission_exceeded`, `schedule_unavailable`, `finalized_total_overflow`, `open_challenge_mismatch`). |
 | `distro_summary_check_refused` | counter | `distribution_type`, `stage`, `reason` | A reason the network's summary check gave, by `stage`: `vote` (the vote was refused), `tally` or `finalization`. |
 | `distro_limit_unavailable` | counter | `distribution_type`, `stage`, `source`, `reason` | The network's limit rules or summary check failed: `stage` is `tally` or `finalization`, `source` `limit_rules` or `summary_check`, `reason` `error` or `panic`. |
-| `distro_record_mismatch` | counter | `distribution_type`, `record` | A record not matching its key (`vote`, `voted_root`, `round`, `distribution`), or a date without a time its status needs. Never expected: alert on any. |
+| `distro_record_mismatch` | counter | `distribution_type`, `record` | A record not matching its key (`vote`, `voted_root`, `round`, `distribution`), a date without a time its status needs, or creating, opening or tallying a date whose records disagree with its status (`distribution`, `distribution_type`) or opening onto a round record already there (`round`), as the `record_mismatch` event. Never expected: alert on any. |
 | `distro_pruned` | counter | `distribution_type`, `record` | Records pruned: `vote`, `vote_counter` or `claim_chunk`. |
 | `distro_startup_limit_rules_failed` | counter | `distribution_type`, `reason` | The start-up check of a type's limit rules failed (`error` or `panic`). |
 | `distro_startup_license_type_missing` | counter | `license_type`, `reason` | The start-up check found a license type of the voter groups `missing` or could not read it (`read_failed`). |
@@ -2667,7 +2718,7 @@ statuses by their short names, such as `VOTING`.
 | 1181 | `ErrInvalidVote` | A distribution summary out of shape, or stating a non-zero total with no reward leaves; a reward count whose leaves need more than `limits.max_proof_depth` aunts, or above 2^63 − 1. |
 | 1182 | `ErrInvalidSeededSnapshot` | `SeedSnapshots` refused, or `ReplaceEarlierModule` refused the genesis's snapshots. |
 | 1183 | `ErrRecordMismatch` | A stored record does not match its key or its date (state fault). |
-| 1184 | `ErrApprovedRootMismatch` | A date's summary and rewards roots do not join to its approved root. |
+| 1184 | `ErrApprovedRootMismatch` | A date does not match its approved root: its `root` is not the round's `approved_root`, its summary and rewards roots do not join to it, or its `summary` is not the one in the approved root's `VotedRoots` record. |
 | 1185 | `ErrInvalidReason` | A reason too long, missing where required, or without a visible character. |
 | 1186 | `ErrInvalidText` | Text with a refused character. |
 | 1187 | `ErrChallengesOpen` | Resetting a date with an open challenge. |
@@ -2709,7 +2760,7 @@ Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
   "snapshots": [],
   "distributions": [],
   "distribution_rounds": [],
-  "votes": [], "voted_roots": [], "root_tallies": [], "tally_records": [],
+  "votes": [], "voted_roots": [], "root_tallies": [], "tallies": [],
   "vote_counters": [],
   "voting_agents": [], "agent_change_counters": [],
   "challenges": [], "challenge_supporters": [], "challenge_seq": "0",
@@ -2779,7 +2830,7 @@ store.
 | 10 | `Votes` | (type, day, round, operator) | `Vote` |
 | 11 | `VotedRoots` | (type, day, round, root) | `VotedRoot` |
 | 12 | `RootTallies` | (type, day, round, root) | `RootTally` |
-| 13 | `TallyRecords` | (type, day, round) | `TallyRecord` |
+| 13 | `Tallies` | (type, day, round) | `Tally` |
 | 14 | `VoteCounters` | (type, day, round, agent) | `VoteCounter` |
 | 15 | `VotingAgents` | agent | `VotingAgent` |
 | 16 | `AgentsByOperator` | (operator, agent) | (key set; rebuilt at genesis) |
@@ -2795,17 +2846,21 @@ store.
 
 `DistributionType` holds `last_finalized_day`, the pause,
 `votes_pruned_day` and `closed_days_to_prune`. A `Distribution` holds its
-status, round, `next_tally_time`, summary and roots (no limits: those are
-read from the rules), the challenge period ends, finalization and closing
+status, round, `next_tally_time` (only while `VOTING`), its approved
+`root`, `summary_root`, `rewards_root` and `summary` (set together at
+approval, only while `APPROVED`, `FINALIZED` or `CLOSED`; no limits: those
+are read from the rules), the challenge period ends (the least end only
+while `VOTING` or `STALE`), finalization and closing
 heights and times, `leaves_claimed`, `amount_claimed`,
-`finalization_blocked` and `open_challenges`. A `DistributionRound` holds
+`finalization_blocked` and `open_challenge_count`. A `DistributionRound` holds
 when it opened, its approved root and approval with the approving tally, and
 its reset.
 
 `keeper.CheckInvariants` runs the module's invariants: record keys, voting
 indexes, voting records (an export validated as genesis, which checks each
-recorded tally's groups: every enabled group's threshold in (0.5, 1] and
-every disabled group's 0), challenges and claims. They are keeper methods, not registered SDK invariants.
+`Tally` against its round, its groups following the voter-group rule unless
+it gives `voter_groups_invalid`, and every approved, finalized or closed
+distribution against its approved root), challenges and claims. They are keeper methods, not registered SDK invariants.
 
 The transient store `transient_distro` (`types.TransientStoreKey`) holds one
 collection, cleared after every block and never exported:
@@ -3064,7 +3119,7 @@ opens. Every distribution event carries the round. Votes are kept per round
 as they were, and they stay until the date is finalized, but they no longer
 count. `distribution_reset` carries the ended round and its approved root and
 deletes nothing; the next `distribution_opened` carries the new round. Votes,
-root tallies, tally records, voted roots and round records can be queried
+root tallies, tallies, voted roots and round records can be queried
 for any round with `--round`; `vote` says whether a round is `stale` or
 `reset`.
 
@@ -3079,7 +3134,7 @@ for any round with `--round`; `vote` says whether a round is `stale` or
   reward of a closed date as claimed.
 
 Nothing is pruned when a date goes stale, is reset or reopens. Voted roots,
-root tallies, tally records and round records are never pruned. Pruning
+root tallies, tallies and round records are never pruned. Pruning
 emits no event, and runs a little each block, at most
 `performance.max_prune_per_block` (default 500) records: votes first, then
 counters, in key order, then claim chunks.
@@ -3187,7 +3242,7 @@ counters, in key order, then claim chunks.
   (`networktest.CheckNetwork`), catches them.
 - **A refused zero-fee claim is free work.** With
   `fee_exemptions.self_claims` on, a node checks a zero-fee claim before any
-  fee: up to 673,000 gas of reads and about 524 unmetered proof hashes in
+  fee: up to 683,000 gas of reads and about 476 unmetered proof hashes in
   `CheckTx`, again as often as the sender sends it. In a block, one that an
   earlier transaction made pay nothing fails with no fee and no sequence
   used. There is no daily or per-recipient limit (D-203).

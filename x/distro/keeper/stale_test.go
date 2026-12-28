@@ -65,7 +65,7 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 	d1 := lc.dist(t, "2026-11-01")
 	require.Equal(t, types.StatusApproved, d1.Status)
 	requireTime(t, at(t, "2026-11-08T00:00:02Z"), d1.ChallengePeriodEndTime, "ended Nov 8")
-	require.Equal(t, uint64(1), d1.OpenChallenges)
+	require.Equal(t, uint64(1), d1.OpenChallengeCount)
 	for _, date := range dates(t, "2026-11-02", "2026-11-08") {
 		require.Equal(t, types.StatusApproved, lc.dist(t, date).Status, date)
 	}
@@ -133,7 +133,7 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 	// Round 1's root and tally stay in its record.
 	r1 := lc.round(t, "2026-11-01", 1)
 	require.NotEmpty(t, r1.ApprovedRoot)
-	_, err = lc.Keeper.TallyRecords.Get(lc.Ctx, collections.Join3("network", day(t, "2026-11-01"), uint32(1)))
+	_, err = lc.Keeper.Tallies.Get(lc.Ctx, collections.Join3("network", day(t, "2026-11-01"), uint32(1)))
 	require.NoError(t, err, "round 1's tally record is kept")
 	resets := eventsOf(ctx, types.EventTypeDistributionReset)
 	require.Len(t, resets, 11)

@@ -293,13 +293,16 @@ const (
 	// finalization_blocked when the reason includes finalized_total_overflow.
 	AttributeKeyFinalizedTotal = "finalized_total"
 	// AttributeKeyLimitCheck is on tally_run: empty when the tally read no
-	// limits (no root met every group with the recorded snapshot height),
-	// else within, over, summary_check or unavailable, for the root in
-	// limit_root. A root over its allocation, one the network's summary
-	// check gives a reason for, or one whose limit rules or summary check
-	// failed, is not approved.
+	// limits (no root met every group, or the one that did has no usable
+	// voted root), else within, over, summary_check or unavailable, for the
+	// root that met every group: the approved root or blocked_root.
 	AttributeKeyLimitCheck = "limit_check"
-	AttributeKeyLimitRoot  = "limit_root"
+	// AttributeKeyBlockedRoot and AttributeKeyBlockedReasons are on
+	// tally_run: the root that met every enabled group's threshold but was
+	// not approved, in hex (empty for none), and every reason, separated by
+	// commas (the Tally* reasons), or voter_groups_invalid.
+	AttributeKeyBlockedRoot    = "blocked_root"
+	AttributeKeyBlockedReasons = "blocked_reasons"
 	// AttributeKeyRecord, AttributeKeyKey and AttributeKeyFields describe a
 	// record mismatch: the record's kind (vote, voted_root, round or
 	// distribution), the key it is stored under, and the fields that do not
@@ -449,6 +452,22 @@ const (
 	// never wrapped or capped; finalized_total on the event is the total
 	// before the date.
 	BlockedFinalizedTotalOverflow = "finalized_total_overflow"
+	// BlockedRecordMismatch: the date's records contradict its status (a
+	// finalized_height above 0, or a date on or before its type's
+	// last_finalized_day; Technical reference 6.1), or a record the
+	// finalize walk needs is missing or wrong: the date's
+	// challenge_period_end_time, or the date before it, which must be
+	// FINALIZED or CLOSED, under its own key, with a finalized_time. The
+	// event names the record.
+	BlockedRecordMismatch = "record_mismatch"
+	// BlockedOpenChallengeMismatch: open_challenge_count is 0, but one of
+	// the date's challenges is OPEN or UNDER_REVIEW (D-49).
+	BlockedOpenChallengeMismatch = "open_challenge_mismatch"
+	// BlockedClaimsAlreadyRecorded: the date already has a claims record or
+	// claim chunks (Technical reference 8.5). The design gives this reason
+	// for the claims record each distribution will have; until it exists
+	// nothing gives it.
+	BlockedClaimsAlreadyRecorded = "claims_already_recorded"
 )
 
 // The values of AttributeKeyLimitCheck on EventTypeTallyRun.

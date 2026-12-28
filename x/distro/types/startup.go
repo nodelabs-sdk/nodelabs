@@ -145,9 +145,11 @@ func NeedsCodedAlgorithm(d Distribution) bool {
 
 // CheckApprovedAlgorithm returns the mismatch for one date, if any: d needs
 // the coded algorithm (NeedsCodedAlgorithm) and its summary's algorithm is
-// not defined in code or is not the one the code gives for its date.
+// not defined in code or is not the one the code gives for its date. A date
+// with no summary is left to the checks of its approved root, which block
+// its finalization and its claims (ApprovedRootMismatch).
 func CheckApprovedAlgorithm(defs TypeDefinitions, d Distribution) (ApprovedAlgorithmMismatch, bool) {
-	if !NeedsCodedAlgorithm(d) || defs.CheckAlgorithmFor(d.Summary.Algorithm, d.Day) == nil {
+	if !NeedsCodedAlgorithm(d) || d.Summary == nil || defs.CheckAlgorithmFor(d.Summary.Algorithm, d.Day) == nil {
 		return ApprovedAlgorithmMismatch{}, false
 	}
 	return ApprovedAlgorithmMismatch{

@@ -132,7 +132,7 @@ func TestNewKeeperNeedsModuleAccountPermissions(t *testing.T) {
 }
 
 // A ruling makes every check before it moves a coin: with its date's
-// open_challenges forced to 0, a reject that slashes and an uphold fail
+// open_challenge_count forced to 0, a reject that slashes and an uphold fail
 // with ErrRecordMismatch, the bond stays in the module account, nothing
 // reaches the community pool or the challenger, and the challenge is
 // unchanged.
@@ -143,7 +143,7 @@ func TestRulingChecksBeforeMovingCoins(t *testing.T) {
 	cf.review(t, ctx, id)
 	before := challengeOf(t, cf.Fixture, id)
 	d := distributionOf(t, cf.Fixture, "network", "2026-11-02")
-	d.OpenChallenges = 0
+	d.OpenChallengeCount = 0
 	setDistribution(t, cf.Fixture, d)
 
 	require.ErrorIs(t, cf.reject(ctx, id, "0.5", nil), types.ErrRecordMismatch)
@@ -153,7 +153,7 @@ func TestRulingChecksBeforeMovingCoins(t *testing.T) {
 	require.Equal(t, stake(9_000), cf.Bank.Balance(cf.challenger, "stake"))
 	require.Equal(t, sdk.NewCoins(stake(1_000)), cf.Bank.ModuleBalance())
 	require.True(t, cf.Pool.Balance().IsZero())
-	require.Zero(t, distributionOf(t, cf.Fixture, "network", "2026-11-02").OpenChallenges)
+	require.Zero(t, distributionOf(t, cf.Fixture, "network", "2026-11-02").OpenChallengeCount)
 }
 
 // The handlers apply the text rule with the configured limits: a summary
@@ -240,7 +240,7 @@ func TestSupportStakeReadsOnlyOwnValidators(t *testing.T) {
 	require.Equal(t, want, got.Stake)
 }
 
-// When several dates have a wrong open_challenges, genesis validation
+// When several dates have a wrong open_challenge_count, genesis validation
 // names the same one, the first in genesis order, every time.
 func TestGenesisOpenCountErrorIsStable(t *testing.T) {
 	cf := challengesInEveryState(t)
@@ -248,21 +248,21 @@ func TestGenesisOpenCountErrorIsStable(t *testing.T) {
 	require.NoError(t, err)
 	require.Greater(t, len(gs.Distributions), 3)
 	for i := range gs.Distributions {
-		if gs.Distributions[i].OpenChallenges > 0 {
-			gs.Distributions[i].OpenChallenges += 5
+		if gs.Distributions[i].OpenChallengeCount > 0 {
+			gs.Distributions[i].OpenChallengeCount += 5
 		}
 	}
 	// Dates with no challenge that may hold one: VOTING or APPROVED.
 	extra := 0
 	for i := range gs.Distributions {
-		if s := gs.Distributions[i].Status; gs.Distributions[i].OpenChallenges == 0 && types.IsChallengeable(s) {
-			gs.Distributions[i].OpenChallenges = 3
+		if s := gs.Distributions[i].Status; gs.Distributions[i].OpenChallengeCount == 0 && types.IsChallengeable(s) {
+			gs.Distributions[i].OpenChallengeCount = 3
 			extra++
 		}
 	}
 	require.Positive(t, extra)
 	first := gs.Validate()
-	require.ErrorContains(t, first, "open_challenges")
+	require.ErrorContains(t, first, "open_challenge_count")
 	for i := 0; i < 100; i++ {
 		require.Equal(t, first.Error(), gs.Validate().Error())
 	}

@@ -316,7 +316,7 @@ func ValidateMinRemaining(d time.Duration, r ExtensionRange, ruling bool) error 
 // within the ceilings and the text rule, and at most
 // MaxEvidenceAdditionsCeiling added; a positive bond; review and ruling
 // fields set exactly as its status says; an OPEN or UNDER_REVIEW one only on
-// a date that can still be challenged, and each date's open_challenges equal
+// a date that can still be challenged, and each date's open_challenge_count equal
 // to its OPEN and UNDER_REVIEW challenges; and the bonds of the OPEN and
 // UNDER_REVIEW challenges summing, denomination by denomination, to at most
 // 2^256 - 1, the most a coin amount holds, since InitGenesis adds them up to
@@ -392,9 +392,9 @@ func (gs GenesisState) validateChallengeRecords(rounds map[roundKey]Distribution
 	// In genesis order, not the map's, so the error names the same date
 	// every time.
 	for _, d := range gs.Distributions {
-		if n := open[distKey{d.DistributionType, d.Day}]; d.OpenChallenges != n {
-			return fmt.Errorf("distribution %s %s has open_challenges %d, but %d of its challenges are OPEN or UNDER_REVIEW",
-				d.DistributionType, DateFromDay(d.Day), d.OpenChallenges, n)
+		if n := open[distKey{d.DistributionType, d.Day}]; d.OpenChallengeCount != n {
+			return fmt.Errorf("distribution %s %s has open_challenge_count %d, but %d of its challenges are OPEN or UNDER_REVIEW",
+				d.DistributionType, DateFromDay(d.Day), d.OpenChallengeCount, n)
 		}
 	}
 	type supportKey struct {

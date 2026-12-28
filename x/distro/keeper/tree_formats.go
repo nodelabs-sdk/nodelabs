@@ -70,7 +70,7 @@ func (q Querier) TreeFormatVersionsInUse(ctx context.Context, _ *types.QueryTree
 		if d.Status == types.StatusClosed {
 			return false, nil
 		}
-		if len(d.SummaryRoot) != 0 {
+		if d.Summary != nil {
 			seen[d.Summary.TreeFormat] = struct{}{}
 		} else {
 			seen[q.treeFormatVersion(d.Day)] = struct{}{}

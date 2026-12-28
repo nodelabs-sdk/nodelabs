@@ -95,7 +95,7 @@ func (ms msgServer) FileChallenge(ctx context.Context, msg *types.MsgFileChallen
 	}); err != nil {
 		return nil, err
 	}
-	d.OpenChallenges++
+	d.OpenChallengeCount++
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
 		return nil, err
 	}
@@ -382,7 +382,9 @@ type ruling struct {
 // APPROVED or STALE (ErrRecordMismatch); for a ruling that applies a least
 // time (reject and close), that an APPROVED date has a
 // challenge_period_end_time (requireChallengePeriodEnd, ErrRecordMismatch);
-// and, for a slash above nothing, the slash destination
+// for an uphold, that every date it would make stale has records that agree
+// with its status (staleCandidates, ErrRecordMismatch); and, for a slash
+// above nothing, the slash destination
 // (checkSlashDestination, ErrSlashDestinationUnavailable). Only then does it
 // pay out the bond (settleBond), record the ruling with slashed_amount, the
 // amount it moved (0 of the bond's coin when nothing), take the challenge off
@@ -422,7 +424,7 @@ func (k Keeper) rule(ctx context.Context, r ruling) error {
 	if err != nil {
 		return err
 	}
-	if d.OpenChallenges == 0 {
+	if d.OpenChallengeCount == 0 {
 		return types.ErrRecordMismatch.Wrapf("%s %s counts no open challenge, but challenge %d is %s",
 			d.DistributionType, types.DateFromDay(d.Day), c.Id, types.ChallengeUnderReview.ShortName())
 	}
@@ -433,11 +435,15 @@ func (k Keeper) rule(ctx context.Context, r ruling) error {
 			d.DistributionType, types.DateFromDay(d.Day), d.Status.ShortName(), c.Id, types.ChallengeUnderReview.ShortName())
 	}
 	// applyMinRemaining refuses an APPROVED date with no end; refused here,
-	// before the bond is settled, so that refusal never comes after it.
+	// before the bond is settled, so that refusal never comes after it. An
+	// uphold checks every date it would make stale here too.
+	var stale []types.Distribution
 	if r.cause != "" {
 		if err := requireChallengePeriodEnd(d); err != nil {
 			return err
 		}
+	} else if stale, err = k.staleCandidates(ctx, c); err != nil {
+		return err
 	}
 	p, err := k.GetParams(ctx)
 	if err != nil {
@@ -460,12 +466,12 @@ func (k Keeper) rule(ctx context.Context, r ruling) error {
 	if err := k.Challenges.Set(ctx, c.Id, c); err != nil {
 		return err
 	}
-	d.OpenChallenges--
+	d.OpenChallengeCount--
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
 		return err
 	}
 	id := strconv.FormatUint(c.Id, 10)
-	var stale []string
+	var staleEntries []string
 	minAttr := ""
 	if r.cause != "" {
 		minAttr = minRemaining.String()
@@ -473,7 +479,7 @@ func (k Keeper) rule(ctx context.Context, r ruling) error {
 			return err
 		}
 	} else {
-		if stale, err = k.markStale(ctx, c); err != nil {
+		if staleEntries, err = k.markStale(ctx, c, stale, d); err != nil {
 			return err
 		}
 	}
@@ -494,8 +500,8 @@ func (k Keeper) rule(ctx context.Context, r ruling) error {
 		sdk.NewAttribute(types.AttributeKeySlashDestination, destination),
 		sdk.NewAttribute(types.AttributeKeyAmountReturned, returned.String()),
 		sdk.NewAttribute(types.AttributeKeyMinRemaining, minAttr),
-		sdk.NewAttribute(types.AttributeKeyStaleDistributions, strings.Join(stale, ",")))...))
-	recordRuling(ctx, c.DistributionType, r.outcome, slashed, len(stale))
+		sdk.NewAttribute(types.AttributeKeyStaleDistributions, strings.Join(staleEntries, ",")))...))
+	recordRuling(ctx, c.DistributionType, r.outcome, slashed, len(staleEntries))
 	return nil
 }
 

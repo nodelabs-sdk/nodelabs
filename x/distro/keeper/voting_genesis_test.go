@@ -210,8 +210,8 @@ func TestGenesisVotingValidation(t *testing.T) {
 		"summary without denomination": {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.RewardDenom = "" },
 			"reward_denom is 0 bytes"},
 		"unapproved distribution with a denomination": {func(gs *types.GenesisState) {
-			network(gs).Summary.RewardDenom = keepertest.TestRewardDenom
-		}, "carries summary fields, which only approval sets"},
+			network(gs).Summary = &types.DistributionSummary{RewardDenom: keepertest.TestRewardDenom}
+		}, "carries approval fields"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gs := fresh()
@@ -319,9 +319,9 @@ func TestVotingInvariants(t *testing.T) {
 			key := collections.Join("network", day(t, voteDate))
 			d, err := vf.Keeper.Distributions.Get(vf.Ctx, key)
 			require.NoError(t, err)
-			d.Summary.RewardDenom = keepertest.TestRewardDenom
+			d.Summary = &types.DistributionSummary{RewardDenom: keepertest.TestRewardDenom}
 			require.NoError(t, vf.Keeper.Distributions.Set(vf.Ctx, key, d))
-		}, "carries summary fields, which only approval sets"},
+		}, "carries approval fields"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			vf, a, b, _ := votedFixture(t)

@@ -72,10 +72,6 @@ func newChallengeFixture(t *testing.T) *challengeFixture {
 	approved := at(t, "2026-11-10T00:00:05Z")
 	for _, date := range []string{"2026-11-01", "2026-11-02", "2026-11-03"} {
 		approveByHand(t, f, "network", date, approved, at(t, "2026-11-10T01:00:00Z"), 1)
-		// As if its tally were due then, so the state is valid genesis.
-		d := distributionOf(t, f, "network", date)
-		d.NextTallyTime = types.TimeRef(approved)
-		setDistribution(t, f, d)
 	}
 	cf := &challengeFixture{Fixture: f, ms: newMsgServer(f), challenger: sample.AccAddress(), reviewer: sample.AccAddress(), height: 100}
 	f.Bank.Fund(cf.challenger, stake(10_000))
@@ -181,7 +177,7 @@ func scenarioUntilReview(t *testing.T) (*tallyFixture, string, string) {
 	require.Equal(t, challenger, attr(t, filed[0], types.AttributeKeyChallenger))
 	require.Equal(t, stake(4_000), tf.Bank.Balance(challenger, "stake"))
 	require.Equal(t, sdk.NewCoins(stake(1_000)), tf.Bank.ModuleBalance())
-	require.Equal(t, uint64(1), distributionOf(t, tf.Fixture, "network", voteDate).OpenChallenges)
+	require.Equal(t, uint64(1), distributionOf(t, tf.Fixture, "network", voteDate).OpenChallengeCount)
 
 	ctx = tf.blockAt(t, "2026-11-19T15:00:00Z")
 	ev, err := ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: challenger, ChallengeId: 1,
@@ -257,7 +253,7 @@ func TestScenarioChallengeFiledThenRejected(t *testing.T) {
 
 	d := distributionOf(t, tf.Fixture, "network", voteDate)
 	requireTime(t, at(t, "2026-11-22T21:00:00Z"), d.ChallengePeriodEndTime)
-	require.Zero(t, d.OpenChallenges)
+	require.Zero(t, d.OpenChallengeCount)
 	c := challengeOf(t, tf.Fixture, 1)
 	require.Equal(t, types.ChallengeRejected, c.Status)
 	require.Equal(t, stake(200), *c.SlashedAmount)
@@ -716,7 +712,7 @@ func TestChallengeSupportFilingAndWithdrawal(t *testing.T) {
 	require.Len(t, ev[0].Attributes, 5)
 	require.Equal(t, before, challengeOf(t, cf.Fixture, id), "the challenge doesn't change")
 	require.Equal(t, held, cf.Bank.ModuleBalance(), "the bond stays")
-	require.Equal(t, uint64(2), distributionOf(t, cf.Fixture, "network", voteDate).OpenChallenges)
+	require.Equal(t, uint64(2), distributionOf(t, cf.Fixture, "network", voteDate).OpenChallengeCount)
 	got, err := queryServer(cf.Fixture).ChallengeSupporters(cf.Ctx, &types.QueryChallengeSupportersRequest{ChallengeId: id})
 	require.NoError(t, err)
 	require.Empty(t, got.Supporters)
@@ -803,7 +799,7 @@ func TestChallengeBondEscrow(t *testing.T) {
 		requireBondsHeld(t, cf.Fixture)
 	}
 	require.Equal(t, sdk.NewCoins(stake(6_000)), cf.Bank.ModuleBalance())
-	require.Equal(t, uint64(2), distributionOf(t, cf.Fixture, "network", "2026-11-02").OpenChallenges)
+	require.Equal(t, uint64(2), distributionOf(t, cf.Fixture, "network", "2026-11-02").OpenChallengeCount)
 
 	// The bond is the one in force at filing: a raised bond leaves earlier
 	// challenges' as they were.
@@ -985,11 +981,21 @@ func TestUpholdReturnsBondAndMakesDatesStale(t *testing.T) {
 		require.Equal(t, uint32(1), d.Round, date)
 	}
 	require.Equal(t, types.StatusApproved, statusOf(t, cf.Fixture, "network", "2026-11-01"))
-	// The approval and challenge period stay until a reset.
+	// The challenge period stays until a reset; the root, its halves, the
+	// summary and next_tally_time are cleared on every date made stale,
+	// while the round's record keeps its approved root (D-116).
 	d2 := distributionOf(t, cf.Fixture, "network", "2026-11-02")
 	requireTime(t, at(t, "2026-11-10T01:00:00Z"), d2.ChallengePeriodEndTime)
-	require.NotEmpty(t, d2.SummaryRoot)
-	require.Zero(t, d2.OpenChallenges)
+	require.Zero(t, d2.OpenChallengeCount)
+	for _, date := range []string{"2026-11-02", "2026-11-03", "2026-11-09"} {
+		d := distributionOf(t, cf.Fixture, "network", date)
+		require.Empty(t, d.Root, date)
+		require.Empty(t, d.SummaryRoot, date)
+		require.Empty(t, d.RewardsRoot, date)
+		require.Nil(t, d.Summary, date)
+		require.Nil(t, d.NextTallyTime, date)
+	}
+	require.NotEmpty(t, roundOf(t, cf.Fixture, "network", "2026-11-02", 1).ApprovedRoot)
 
 	ev := eventsOf(ctx, types.EventTypeChallengeResolved)
 	require.Equal(t, types.OutcomeUpheld, attr(t, ev[0], types.AttributeKeyOutcome))
@@ -1183,7 +1189,7 @@ func TestGenesisChallengeValidation(t *testing.T) {
 		"id above seq":         func(gs *types.GenesisState) { gs.ChallengeSeq = 4 },
 		"duplicate id":         func(gs *types.GenesisState) { gs.Challenges[1].Id = gs.Challenges[0].Id },
 		"no distribution":      func(gs *types.GenesisState) { gs.Challenges[0].Day = day(t, "2027-01-01") },
-		"open count":           func(gs *types.GenesisState) { dist(gs, voteDate).OpenChallenges++ },
+		"open count":           func(gs *types.GenesisState) { dist(gs, voteDate).OpenChallengeCount++ },
 		"open on waiting date": func(gs *types.GenesisState) { dist(gs, "2026-11-15").Status = types.StatusWaiting },
 		"no evidence":          func(gs *types.GenesisState) { gs.Challenges[0].Evidence = nil },
 		"no bond":              func(gs *types.GenesisState) { gs.Challenges[0].Bond = sdk.Coin{} },
@@ -1273,10 +1279,10 @@ func TestChallengeInvariants(t *testing.T) {
 
 	cf = challengesInEveryState(t)
 	d := distributionOf(t, cf.Fixture, "network", "2026-11-15")
-	d.OpenChallenges = 7
+	d.OpenChallengeCount = 7
 	setDistribution(t, cf.Fixture, d)
 	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
-	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "open_challenges 7")
+	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "open_challenge_count 7")
 
 	cf = challengesInEveryState(t)
 	require.NoError(t, cf.Keeper.ChallengeSupporters.Set(cf.Ctx, collections.Join(uint64(42), cf.challenger),

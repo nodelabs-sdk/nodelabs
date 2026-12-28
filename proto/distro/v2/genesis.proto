@@ -58,8 +58,8 @@ message GenesisState {
   repeated VotedRoot voted_roots = 12 [(gogoproto.nullable) = false];
   // root_tallies are the root tallies.
   repeated RootTally root_tallies = 13 [(gogoproto.nullable) = false];
-  // tally_records are the latest tally of each round tallied.
-  repeated TallyRecord tally_records = 14 [(gogoproto.nullable) = false];
+  // tallies are the latest tally of each round tallied.
+  repeated Tally tallies = 14 [(gogoproto.nullable) = false];
   // vote_counters are the per-round vote counters.
   repeated VoteCounter vote_counters = 15 [(gogoproto.nullable) = false];
   // 16 held vote_limit_raises, the raises of an unused vote-limit raise

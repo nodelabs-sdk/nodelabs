@@ -110,7 +110,17 @@ func (k Keeper) recordDueSnapshots(ctx context.Context) error {
 // that is one read per type, made once. A new type whose first date has
 // passed creates its whole backlog in its first block, and the open walk
 // opens it in date order.
-func (k Keeper) createDueDistributions(ctx context.Context, reads []typeReads) error {
+//
+// Before each date is created, the records must agree that it has not been
+// finalized (Technical reference 6.1): its date is after its type's
+// last_finalized_day, from states. A date that is not is not created, nor is
+// any later date of the type, and EventRecordMismatch names the type's
+// record; other types carry on. Only an upgrade can correct the cause.
+func (k Keeper) createDueDistributions(ctx context.Context, states []types.DistributionType, reads []typeReads) error {
+	lastFinalized := make(map[string]uint32, len(states))
+	for _, s := range states {
+		lastFinalized[s.Id] = s.LastFinalizedDay
+	}
 	for _, r := range reads {
 		if !r.due || r.hasLast {
 			continue
@@ -127,6 +137,11 @@ func (k Keeper) createDueDistributions(ctx context.Context, reads []typeReads) e
 				return err
 			} else if !has {
 				return types.ErrInvalidTypeConfig.Wrapf("distribution type %q has no snapshot for %s, so its distribution cannot be created", t.Id, types.DateFromDay(d))
+			}
+			// Every type in code has its record by now (addTypeRecords).
+			if f := statusFault(types.Distribution{DistributionType: t.Id, Day: d}, lastFinalized[t.Id]); f != nil {
+				emitFault(ctx, types.Distribution{DistributionType: t.Id, Day: d}, f)
+				break
 			}
 			if err := k.createDistribution(ctx, t.Id, d); err != nil {
 				return err

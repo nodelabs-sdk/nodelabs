@@ -42,9 +42,9 @@ func setFinalization(t *testing.T, f *keepertest.Fixture, challengePeriod, minIn
 	require.NoError(t, err)
 }
 
-// approveByHand makes a VOTING date APPROVED as a tally would: its subtree
-// roots, which join to the approved root written in its round record, a
-// summary with rewards leaves and a total within its limits, approved
+// approveByHand makes a VOTING date APPROVED as a tally would: its root and
+// subtree roots, which join to the approved root written in its round record
+// and in a voted root with the same summary, a summary with rewards leaves and a total within its limits, approved
 // at approved, with its challenge period ending at end.
 func approveByHand(t *testing.T, f *keepertest.Fixture, typ, date string, approved, end time.Time, rewards uint64) {
 	t.Helper()
@@ -54,15 +54,21 @@ func approveByHand(t *testing.T, f *keepertest.Fixture, typ, date string, approv
 	copy(sr[:], votetest.Word("summary/"+date))
 	copy(rr[:], votetest.Word("rewards/"+date))
 	d.Status = types.StatusApproved
-	d.SummaryRoot, d.RewardsRoot = sr.Bytes(), rr.Bytes()
-	d.Summary = types.DistributionSummary{RewardCount: rewards, RewardTotal: math.NewInt(int64(rewards) * 100), RewardDenom: keepertest.TestRewardDenom,
+	root := merkle.Join(sr, rr).Bytes()
+	d.Root, d.SummaryRoot, d.RewardsRoot = root, sr.Bytes(), rr.Bytes()
+	summary := types.DistributionSummary{RewardCount: rewards, RewardTotal: math.NewInt(int64(rewards) * 100), RewardDenom: keepertest.TestRewardDenom,
 		Algorithm: 1, TreeFormat: 1, SummaryLeafCount: 1}
+	d.Summary = &summary
 	d.ChallengePeriodEndTime = types.TimeRef(end)
+	d.NextTallyTime, d.MinChallengePeriodEndTime = nil, nil
 	setDistribution(t, f, d)
 	r := roundOf(t, f, typ, date, 1)
-	r.ApprovedRoot = merkle.Join(sr, rr).Bytes()
+	r.ApprovedRoot = root
 	r.ApprovedHeight, r.ApprovedTime = 100, types.TimeRef(approved)
 	require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, collections.Join3(typ, d.Day, d.Round), r))
+	require.NoError(t, f.Keeper.VotedRoots.Set(f.Ctx, collections.Join4(typ, d.Day, d.Round, root), types.VotedRoot{
+		DistributionType: typ, Day: d.Day, Round: d.Round, Root: root, SummaryRoot: sr.Bytes(), RewardsRoot: rr.Bytes(), Summary: summary,
+	}))
 }
 
 func statusOf(t *testing.T, f *keepertest.Fixture, typ, date string) types.DistributionStatus {
@@ -351,12 +357,11 @@ func setApprovedRoot(t *testing.T, f *keepertest.Fixture, root []byte) {
 // plus over when over is positive, else to 200.
 func setTotal(t *testing.T, f *keepertest.Fixture, over int64) {
 	t.Helper()
-	d := distributionOf(t, f, "network", "2026-11-01")
-	d.Summary.RewardTotal = math.NewInt(200)
+	total := math.NewInt(200)
 	if over > 0 {
-		d.Summary.RewardTotal = allocationNow(t, f, "network", "2026-11-01").AddRaw(over)
+		total = allocationNow(t, f, "network", "2026-11-01").AddRaw(over)
 	}
-	setDistribution(t, f, d)
+	editApprovedSummary(t, f, "network", "2026-11-01", func(s *types.DistributionSummary) { s.RewardTotal = total })
 }
 
 // A date with nothing to pay (R = 0) is closed in the block that finalizes
@@ -436,13 +441,13 @@ func TestFinalizationHeldBackByPauseStaleAndChallenge(t *testing.T) {
 		require.Equal(t, day(t, "2026-11-01"), lastFinalizedDay(t, f, "network"))
 	})
 	t.Run("challenge open or under review", func(t *testing.T) {
-		// The walk reads only the date's open_challenges count, which
+		// The walk reads only the date's open_challenge_count count, which
 		// filing and the rulings keep (challenge_test.go files and rules
 		// real challenges).
 		f := setup(t)
 		setOpen := func(n uint64) {
 			d := distributionOf(t, f, "network", "2026-11-02")
-			d.OpenChallenges = n
+			d.OpenChallengeCount = n
 			setDistribution(t, f, d)
 		}
 		setOpen(2)
@@ -694,7 +699,7 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 		"finalization_blocked on a FINALIZED date": {func(gs *types.GenesisState) { dist(gs, "2026-11-14").FinalizationBlocked = true },
 			"only an APPROVED one can be blocked"},
 		"approved date whose roots do not join": {func(gs *types.GenesisState) { dist(gs, "2026-11-16").RewardsRoot = votetest.Word("other") },
-			"the join of summary_root and rewards_root is not the round's approved root"},
+			"distribution network 2026-11-16 does not match its approved root (join)"},
 	} {
 		gs := cloneGenesis(t, tf.Fixture, base)
 		c.mutate(gs)
@@ -813,12 +818,12 @@ func TestBlockedDateExportsAndDoesNotImport(t *testing.T) {
 	}{
 		"roots do not join to the approved root": {
 			breakIt: func(t *testing.T, tf *tallyFixture) {
-				r := tf.roundRecord(t, "network", "2026-11-16", 1)
-				r.ApprovedRoot = votetest.Word("other")
-				require.NoError(t, tf.Keeper.DistributionRounds.Set(tf.Ctx, collections.Join3("network", day(t, "2026-11-16"), uint32(1)), r))
+				d := distributionOf(t, tf.Fixture, "network", "2026-11-16")
+				d.RewardsRoot = votetest.Word("other")
+				setDistribution(t, tf.Fixture, d)
 			},
 			reason: types.BlockedApprovedRootMismatch,
-			want:   "the join of summary_root and rewards_root is not the round's approved root",
+			want:   "distribution network 2026-11-16 does not match its approved root (join)",
 			is:     types.ErrApprovedRootMismatch,
 		},
 		"round record unusable": {
@@ -860,9 +865,8 @@ func TestBlockedDateExportsAndDoesNotImport(t *testing.T) {
 func TestFinalizeTotalEqualToAllocation(t *testing.T) {
 	f := approvedChain(t, 0)
 	approveByHand(t, f, "network", "2026-11-01", at(t, "2026-11-10T00:00:05Z"), at(t, "2026-11-10T01:00:00Z"), 2)
-	d := distributionOf(t, f, "network", "2026-11-01")
-	d.Summary.RewardTotal = allocationNow(t, f, "network", "2026-11-01")
-	setDistribution(t, f, d)
+	total := allocationNow(t, f, "network", "2026-11-01")
+	editApprovedSummary(t, f, "network", "2026-11-01", func(s *types.DistributionSummary) { s.RewardTotal = total })
 
 	ctx := block(t, f, 101, at(t, "2026-11-10T01:00:00Z"))
 	require.Equal(t, []string{"network/2026-11-01"}, eventDays(t, eventsOf(ctx, types.EventTypeDistributionFinalized)))
@@ -888,7 +892,7 @@ func TestFinalizeAndTallyInOneBlock(t *testing.T) {
 		}
 	}
 	require.Equal(t, []string{"2026-11-02"}, network)
-	_, err := f.Keeper.TallyRecords.Get(f.Ctx, collections.Join3("network", day(t, "2026-11-02"), uint32(1)))
+	_, err := f.Keeper.Tallies.Get(f.Ctx, collections.Join3("network", day(t, "2026-11-02"), uint32(1)))
 	require.NoError(t, err)
 }
 
@@ -896,7 +900,8 @@ func TestFinalizeAndTallyInOneBlock(t *testing.T) {
 // last finalized date as the date before. If that date is missing, or is
 // not FINALIZED or CLOSED, the state breaks the rule on last_finalized_day:
 // the type's next date is held, last_finalized_day stays, and the block
-// reports the date with EventRecordMismatch (record distribution).
+// reports the date once with EventFinalizationBlocked, reason
+// record_mismatch, naming the record distribution.
 func TestFinalizeHeldWhenLastFinalizedDateIsWrong(t *testing.T) {
 	for name, c := range map[string]struct {
 		breakIt func(t *testing.T, f *keepertest.Fixture)
@@ -924,8 +929,10 @@ func TestFinalizeHeldWhenLastFinalizedDateIsWrong(t *testing.T) {
 			require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized))
 			require.Equal(t, types.StatusApproved, statusOf(t, f, "network", "2026-11-02"), "held")
 			require.Equal(t, day(t, "2026-11-01"), lastFinalizedDay(t, f, "network"))
-			mm := eventsOf(ctx, types.EventTypeRecordMismatch)
+			require.Empty(t, eventsOf(ctx, types.EventTypeRecordMismatch))
+			mm := eventsOf(ctx, types.EventTypeFinalizationBlocked)
 			require.Len(t, mm, 1)
+			require.Equal(t, types.BlockedRecordMismatch, attr(t, mm[0], types.AttributeKeyReason))
 			require.Equal(t, "distribution", attr(t, mm[0], types.AttributeKeyRecord))
 			require.Equal(t, "network/2026-11-01", attr(t, mm[0], types.AttributeKeyKey))
 			require.Equal(t, c.fields, attr(t, mm[0], types.AttributeKeyFields))
@@ -958,8 +965,8 @@ func TestGenesisFinalizedDatesNeedApprovingRecords(t *testing.T) {
 				}
 			}, "approved_height 0 is less than 1"},
 			"no tally record that approved it": {func(gs *types.GenesisState) {
-				var recs []types.TallyRecord
-				for _, r := range gs.TallyRecords {
+				var recs []types.Tally
+				for _, r := range gs.Tallies {
 					if !isRound(r.DistributionType, r.Day, r.Round) {
 						recs = append(recs, r)
 					}
@@ -970,23 +977,18 @@ func TestGenesisFinalizedDatesNeedApprovingRecords(t *testing.T) {
 						rts = append(rts, r)
 					}
 				}
-				gs.TallyRecords, gs.RootTallies = recs, rts
-			}, "has no tally record that approved it"},
+				gs.Tallies, gs.RootTallies = recs, rts
+			}, "has no tally that approved it"},
 			"no voted root for its approved root": {func(gs *types.GenesisState) {
-				var sr, rr merkle.Word
-				copy(sr[:], votetest.Word("other summary"))
-				copy(rr[:], votetest.Word("other rewards"))
-				for i, d := range gs.Distributions {
-					if d.DistributionType == "network" && d.Day == dd {
-						gs.Distributions[i].SummaryRoot, gs.Distributions[i].RewardsRoot = sr.Bytes(), rr.Bytes()
+				var kept []types.VotedRoot
+				for _, v := range gs.VotedRoots {
+					if !isRound(v.DistributionType, v.Day, v.Round) {
+						kept = append(kept, v)
 					}
 				}
-				for i, r := range gs.DistributionRounds {
-					if isRound(r.DistributionType, r.Day, r.Round) {
-						gs.DistributionRounds[i].ApprovedRoot = merkle.Join(sr, rr).Bytes()
-					}
-				}
-			}, "has no voted root for its approved root"},
+				require.Less(t, len(kept), len(gs.VotedRoots))
+				gs.VotedRoots = kept
+			}, "no voted root for its root"},
 			// Pruning removed the finalized date's votes; one left behind
 			// is refused.
 			"vote left on a pruned date": {func(gs *types.GenesisState) {

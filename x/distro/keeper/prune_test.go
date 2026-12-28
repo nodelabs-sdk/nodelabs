@@ -78,7 +78,7 @@ func TestPruningRemovesFinalizedVotesInBatches(t *testing.T) {
 			tallies++
 			return false, nil
 		}))
-		require.NoError(t, lc.Keeper.TallyRecords.Walk(lc.Ctx, nil, func(collections.Triple[string, uint32, uint32], types.TallyRecord) (bool, error) {
+		require.NoError(t, lc.Keeper.Tallies.Walk(lc.Ctx, nil, func(collections.Triple[string, uint32, uint32], types.Tally) (bool, error) {
 			records++
 			return false, nil
 		}))

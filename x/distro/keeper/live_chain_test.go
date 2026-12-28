@@ -54,6 +54,9 @@ type liveChain struct {
 	// algorithm, when set, gives the algorithm the voters state for a
 	// network date without a tree; otherwise algorithm 1.
 	algorithm func(date string) uint32
+	// summaryLeaves, when above 0, is the summary leaf count the voters'
+	// summaries state for a network date without a tree; otherwise 4.
+	summaryLeaves int
 }
 
 // formatVersion is the SDK Tree Format version the voters state.
@@ -179,7 +182,11 @@ func (lc *liveChain) vote(t testing.TB, ctx sdk.Context) {
 				}
 				m = votetest.New(v.agent, "network", date, d.Round, algorithm, s.Height, lc.rootOf(date, d.Round), totals...)
 				m.Summary.TreeFormat = lc.formatVersion()
-				m = votetest.Seal(m, voteChain, 3)
+				further := 3
+				if lc.summaryLeaves > 0 {
+					further = lc.summaryLeaves - 1
+				}
+				m = votetest.Seal(m, voteChain, further)
 			}
 			_, err = lc.ms.Vote(ctx, m)
 			require.NoError(t, err, key)
