@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"cosmossdk.io/math"
+
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 )
 
@@ -25,8 +27,8 @@ func IsFinalized(d Distribution) bool {
 // field, ("distribution", "finalized_height") or ("distribution_type",
 // "last_finalized_day"), or two empty strings when they agree. A
 // distribution about to be created is checked with an empty Distribution
-// of its date. The claims record is checked by the caller where it reads
-// one.
+// of its date. The third rule, that it has no DistributionClaims record,
+// needs a read: the keeper makes it after this one (Keeper.statusFault).
 func RecordsDisagree(d Distribution, lastFinalizedDay uint32) (record, field string) {
 	if IsFinalized(d) {
 		return "", ""
@@ -140,14 +142,47 @@ func (s ChallengeStatus) ShortName() string {
 }
 
 // ClaimChunksPrunable reports whether a distribution's claim chunks may be
-// pruned, when the network turns performance.prune_claim_chunks on
-// (Technical reference 8.6, D-188): it is CLOSED, leaves_claimed is R and
-// amount_claimed is its summary's reward_total. So chunks are never pruned
-// while the distribution has any amount left to pay. The prune queue holds
-// exactly the dates with a claim chunk for which it holds.
-func ClaimChunksPrunable(d Distribution) bool {
-	return d.Status == StatusClosed && d.Summary != nil &&
-		d.LeavesClaimed == d.Summary.RewardCount &&
-		!d.AmountClaimed.IsNil() && !d.Summary.RewardTotal.IsNil() &&
-		d.AmountClaimed.Equal(d.Summary.RewardTotal)
+// pruned, when the network turns pruning.claim_chunks on (Technical
+// reference 8.6, D-188): it is CLOSED, and its claims record c says that
+// claimed_reward_count is R and claimed_reward_total is its summary's
+// reward_total. So chunks are never pruned while the distribution has any
+// amount left to pay. c may be nil, for a distribution with no claims
+// record, which is never prunable.
+func ClaimChunksPrunable(d Distribution, c *DistributionClaims) bool {
+	return d.Status == StatusClosed && d.Summary != nil && c != nil &&
+		c.ClaimedRewardCount == d.Summary.RewardCount &&
+		!c.ClaimedRewardTotal.IsNil() && !d.Summary.RewardTotal.IsNil() &&
+		c.ClaimedRewardTotal.Equal(d.Summary.RewardTotal)
+}
+
+// ClaimsKeyMismatch names the fields of a claims record that are not the
+// distribution type and date it is stored under, or returns "".
+func ClaimsKeyMismatch(typ string, day uint32, c DistributionClaims) string {
+	var fields []string
+	if c.DistributionType != typ {
+		fields = append(fields, "distribution_type")
+	}
+	if c.Day != day {
+		fields = append(fields, "day")
+	}
+	return strings.Join(fields, ",")
+}
+
+// PruningKeyMismatch names the fields of a pruning record that are not the
+// distribution type and date it is stored under, or returns "".
+func PruningKeyMismatch(typ string, day uint32, p DistributionPruning) string {
+	var fields []string
+	if p.DistributionType != typ {
+		fields = append(fields, "distribution_type")
+	}
+	if p.Day != day {
+		fields = append(fields, "day")
+	}
+	return strings.Join(fields, ",")
+}
+
+// NewDistributionClaims is a distribution's claims record as finalization
+// creates it: nothing claimed.
+func NewDistributionClaims(typ string, day uint32) DistributionClaims {
+	return DistributionClaims{DistributionType: typ, Day: day, ClaimedRewardTotal: math.ZeroInt()}
 }

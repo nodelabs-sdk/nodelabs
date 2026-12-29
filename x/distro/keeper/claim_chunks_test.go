@@ -29,10 +29,10 @@ func closeDate(t *testing.T, lc *liveChain, tr *rewardTree, recipient, when stri
 	return ctx
 }
 
-// queued reports whether a date is in the claim-chunk prune queue.
+// queued reports whether a date is in ClaimChunksToPrune.
 func queued(t *testing.T, lc *liveChain, date string) bool {
 	t.Helper()
-	has, err := lc.Keeper.ClosedDaysToPrune.Has(lc.Ctx, collections.Join("network", day(t, date)))
+	has, err := lc.Keeper.ClaimChunksToPrune.Has(lc.Ctx, collections.Join("network", day(t, date)))
 	require.NoError(t, err)
 	return has
 }
@@ -69,9 +69,9 @@ func ofType(events []sdk.Event, typ string) []sdk.Event {
 func TestClaimChunksKeptWithPruningOff(t *testing.T) {
 	r := sample.AccAddress()
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(300, r, "network.node.lite", 1))
-	require.False(t, lc.Config.Performance.PruneClaimChunks, "off by default")
+	require.False(t, lc.Config.Pruning.ClaimChunks, "off by default")
 	lc.setConfig(func(c *types.Config) {
-		c.Performance.MaxPrunePerBlock = 1
+		c.Pruning.MaxRecordsPerBlock = 1
 		c.Limits.MaxClaimsPerMsg = 500
 	})
 	ctx := closeDate(t, lc, tr, r, "2026-11-22T10:00:00Z", 300)
@@ -79,7 +79,7 @@ func TestClaimChunksKeptWithPruningOff(t *testing.T) {
 	require.Empty(t, eventsOf(ctx, types.EventTypeClaimChunksKept), "every reward paid: no kept event")
 	require.Equal(t, 2, chunks(t, lc, "network", "2026-11-14"))
 	require.True(t, queued(t, lc, "2026-11-14"))
-	require.Equal(t, uint32(1), lc.state(t).ClosedDaysToPrune)
+	require.Equal(t, 1, queuedCount(t, lc.Fixture))
 
 	events := runBlocks(t, lc, "2026-11-22T10:01:00Z", 5)
 	require.Empty(t, ofType(events, types.EventTypeClaimChunksKept))
@@ -89,14 +89,14 @@ func TestClaimChunksKeptWithPruningOff(t *testing.T) {
 	lc.roundTrip(t)
 
 	// Turned on later: the earlier date is pruned one chunk a block.
-	lc.setConfig(func(c *types.Config) { c.Performance.PruneClaimChunks = true })
+	lc.setConfig(func(c *types.Config) { c.Pruning.ClaimChunks, c.Pruning.Interval = true, 1 })
 	runBlocks(t, lc, "2026-11-22T11:00:00Z", 1)
-	require.Equal(t, 1, chunks(t, lc, "network", "2026-11-14"), "max_prune_per_block 1")
+	require.Equal(t, 1, chunks(t, lc, "network", "2026-11-14"), "max_records_per_block 1")
 	require.True(t, queued(t, lc, "2026-11-14"))
 	runBlocks(t, lc, "2026-11-22T11:01:00Z", 1)
 	require.Zero(t, chunks(t, lc, "network", "2026-11-14"))
 	require.False(t, queued(t, lc, "2026-11-14"))
-	require.Zero(t, lc.state(t).ClosedDaysToPrune)
+	require.Zero(t, queuedCount(t, lc.Fixture))
 	require.Equal(t, []bool{true, true}, claimedAt(t, lc, "2026-11-14", 0, 299), "a CLOSED date still answers claimed")
 	_, err := lc.claim(t, "2026-11-22T11:02:00Z", tr.claim(r, 0))
 	require.ErrorIs(t, err, types.ErrClaimAlreadyPaid)
@@ -108,7 +108,7 @@ func TestClaimChunksKeptWithPruningOff(t *testing.T) {
 func TestClaimChunksPrunedWithPruningOn(t *testing.T) {
 	r := sample.AccAddress()
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 4))
-	lc.setConfig(func(c *types.Config) { c.Performance.PruneClaimChunks = true })
+	lc.setConfig(func(c *types.Config) { c.Pruning.ClaimChunks, c.Pruning.Interval = true, 1 })
 	closeDate(t, lc, tr, r, "2026-11-22T10:00:00Z", 3)
 	require.True(t, queued(t, lc, "2026-11-14"))
 	events := runBlocks(t, lc, "2026-11-22T10:01:00Z", 1)
@@ -118,14 +118,15 @@ func TestClaimChunksPrunedWithPruningOn(t *testing.T) {
 	lc.roundTrip(t)
 }
 
-// A date that closes with less paid than its summary's total is never
-// queued, whatever the setting: the closing claim emits
-// EventClaimChunksKept with the figures, and its chunks stay.
+// A date whose rewards pay less than its summary's total never closes,
+// whatever the setting (D-222): the end-of-block step after its last claim
+// emits EventClosingBlocked with claimed_total_mismatch and the figures, the
+// date stays FINALIZED, is never queued, and its chunks stay.
 func TestClaimChunksKeptWhenClosedShort(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		r := sample.AccAddress()
 		lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 4))
-		lc.setConfig(func(c *types.Config) { c.Performance.PruneClaimChunks = on })
+		lc.setConfig(func(c *types.Config) { c.Pruning.ClaimChunks, c.Pruning.Interval = on, 1 })
 		// One more than the leaves pay, in the voted root's summary too.
 		editApprovedSummary(t, lc.Fixture, "network", "2026-11-14", func(s *types.DistributionSummary) { s.RewardTotal = math.NewInt(13) })
 		mt, err := lc.Keeper.GetModuleTotals(lc.Ctx)
@@ -133,17 +134,18 @@ func TestClaimChunksKeptWhenClosedShort(t *testing.T) {
 		mt.FinalizedTotal = mt.FinalizedTotal.AddRaw(1)
 		require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, mt))
 		ctx := closeDate(t, lc, tr, r, "2026-11-22T10:00:00Z", 3)
-		require.Equal(t, types.StatusClosed, lc.dist(t, "2026-11-14").Status)
-		kept := eventsOf(ctx, types.EventTypeClaimChunksKept)
+		require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
+		require.Empty(t, eventsOf(ctx, types.EventTypeDistributionClosed))
+		kept := eventsOf(ctx, types.EventTypeClosingBlocked)
 		require.Len(t, kept, 1)
 		require.Equal(t, "network", attr(t, kept[0], types.AttributeKeyDistributionType))
-		require.Equal(t, "CLOSED", attr(t, kept[0], types.AttributeKeyStatus))
-		require.Equal(t, "3", attr(t, kept[0], types.AttributeKeyLeavesClaimed))
+		require.Equal(t, types.ClosingClaimedTotalMismatch, attr(t, kept[0], types.AttributeKeyReason))
+		require.Equal(t, "3", attr(t, kept[0], types.AttributeKeyClaimedRewardCount))
 		require.Equal(t, "3", attr(t, kept[0], types.AttributeKeyRewardCount))
-		require.Equal(t, "12", attr(t, kept[0], types.AttributeKeyAmountClaimed))
+		require.Equal(t, "12", attr(t, kept[0], types.AttributeKeyClaimedRewardTotal))
 		require.Equal(t, "13", attr(t, kept[0], types.AttributeKeyRewardTotal))
 		require.False(t, queued(t, lc, "2026-11-14"))
-		require.Zero(t, lc.state(t).ClosedDaysToPrune)
+		require.Zero(t, queuedCount(t, lc.Fixture))
 		runBlocks(t, lc, "2026-11-22T10:01:00Z", 2)
 		require.Equal(t, 1, chunks(t, lc, "network", "2026-11-14"))
 		// No round trip: the edited summary is not one a vote could have
@@ -151,37 +153,74 @@ func TestClaimChunksKeptWhenClosedShort(t *testing.T) {
 	}
 }
 
-// Before pruning a queued date the module reads its distribution again and
-// prunes only if it is CLOSED with leaves_claimed = R and amount_claimed =
-// summary.reward_total. For each condition failing: the chunks are kept,
-// EventClaimChunksKept is emitted once, the date leaves the queue and is
-// not tried again.
+// Before pruning a queued date the module reads its distribution and claims
+// record again and prunes only if it is CLOSED with claimed_reward_count = R
+// and claimed_reward_total = summary.reward_total, and both are the date's
+// own: a record stored under its key whose own type or date is another's is
+// never prunable, however right its figures. For each condition failing: the
+// chunks are kept, EventClaimChunksKept is emitted once, the date leaves the
+// queue and is not tried again. The records are written back under the
+// date's key, whatever their own fields say.
 func TestClaimChunksPrePruneCheck(t *testing.T) {
-	for name, edit := range map[string]func(d *types.Distribution){
-		"not CLOSED":                        func(d *types.Distribution) { d.Status = types.StatusFinalized },
-		"leaves_claimed below R":            func(d *types.Distribution) { d.LeavesClaimed-- },
-		"amount_claimed below reward_total": func(d *types.Distribution) { d.AmountClaimed = d.AmountClaimed.SubRaw(1) },
+	for name, edit := range map[string]func(d *types.Distribution, c *types.DistributionClaims){
+		"not CLOSED":                   func(d *types.Distribution, _ *types.DistributionClaims) { d.Status = types.StatusFinalized },
+		"claimed_reward_count below R": func(_ *types.Distribution, c *types.DistributionClaims) { c.ClaimedRewardCount-- },
+		"claimed_reward_total below reward_total": func(_ *types.Distribution, c *types.DistributionClaims) {
+			c.ClaimedRewardTotal = c.ClaimedRewardTotal.SubRaw(1)
+		},
+		"distribution record of another date": func(d *types.Distribution, _ *types.DistributionClaims) { d.Day++ },
+		"distribution record of another type": func(d *types.Distribution, _ *types.DistributionClaims) { d.DistributionType = "staking" },
+		"claims record of another date":       func(_ *types.Distribution, c *types.DistributionClaims) { c.Day++ },
+		"claims record of another type":       func(_ *types.Distribution, c *types.DistributionClaims) { c.DistributionType = "staking" },
 	} {
 		r := sample.AccAddress()
 		lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 4))
-		lc.setConfig(func(c *types.Config) { c.Performance.PruneClaimChunks = true })
+		lc.setConfig(func(c *types.Config) { c.Pruning.ClaimChunks, c.Pruning.Interval = true, 1 })
 		closeDate(t, lc, tr, r, "2026-11-22T10:00:00Z", 3)
 		require.True(t, queued(t, lc, "2026-11-14"), name)
-		d := lc.dist(t, "2026-11-14")
-		edit(&d)
-		setDistribution(t, lc.Fixture, d)
+		d, c := lc.dist(t, "2026-11-14"), lc.claims(t, "2026-11-14")
+		edit(&d, &c)
+		key := collections.Join("network", day(t, "2026-11-14"))
+		require.NoError(t, lc.Keeper.Distributions.Set(lc.Ctx, key, d))
+		require.NoError(t, lc.Keeper.DistributionClaims.Set(lc.Ctx, key, c))
 
 		events := runBlocks(t, lc, "2026-11-22T10:01:00Z", 1)
 		kept := ofType(events, types.EventTypeClaimChunksKept)
 		require.Len(t, kept, 1, name)
 		require.Equal(t, d.Status.ShortName(), attr(t, kept[0], types.AttributeKeyStatus), name)
+		require.Equal(t, "network", attr(t, kept[0], types.AttributeKeyDistributionType), name+": the key's type")
+		require.Equal(t, "2026-11-14", attr(t, kept[0], types.AttributeKeyDay), name+": the key's date")
 		require.Equal(t, 1, chunks(t, lc, "network", "2026-11-14"), name)
 		require.False(t, queued(t, lc, "2026-11-14"), name)
-		require.Zero(t, lc.state(t).ClosedDaysToPrune, name)
+		require.Zero(t, queuedCount(t, lc.Fixture), name)
 
 		// Not tried again: later blocks emit nothing and keep the chunks.
 		events = runBlocks(t, lc, "2026-11-22T10:02:00Z", 3)
 		require.Empty(t, ofType(events, types.EventTypeClaimChunksKept), name)
 		require.Equal(t, 1, chunks(t, lc, "network", "2026-11-14"), name)
 	}
+}
+
+// A pruning block checks at most pruning.max_records_per_block dates of
+// ClaimChunksToPrune, even when none of them is prunable and so none uses
+// the limit: the rest wait for later pruning blocks.
+func TestClaimChunksToPruneChecksBounded(t *testing.T) {
+	r := sample.AccAddress()
+	lc, _ := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 4))
+	lc.setConfig(func(c *types.Config) {
+		c.Pruning.ClaimChunks, c.Pruning.Interval, c.Pruning.MaxRecordsPerBlock = true, 1, 2
+	})
+	// Five dates with no distribution: never prunable.
+	for i := uint32(0); i < 5; i++ {
+		require.NoError(t, lc.Keeper.ClaimChunksToPrune.Set(lc.Ctx, collections.Join("unknown", i)))
+	}
+	require.Equal(t, 5, queuedCount(t, lc.Fixture))
+
+	events := runBlocks(t, lc, "2026-11-22T10:01:00Z", 1)
+	require.Len(t, ofType(events, types.EventTypeClaimChunksKept), 2)
+	require.Equal(t, 3, queuedCount(t, lc.Fixture))
+
+	events = runBlocks(t, lc, "2026-11-22T10:02:00Z", 2)
+	require.Len(t, ofType(events, types.EventTypeClaimChunksKept), 3)
+	require.Zero(t, queuedCount(t, lc.Fixture))
 }

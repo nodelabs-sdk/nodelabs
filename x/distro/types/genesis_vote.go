@@ -18,13 +18,11 @@ import (
 // earlier than its round opened, and one in a round that was approved was
 // recorded before the block that approved it, since votes are refused from
 // that block on; one in a round that was reset was recorded no later than
-// the reset, since a STALE date refuses votes. No vote and no vote counter,
-// of any round, is left for a date up to its type's votes_pruned_day:
-// pruning removed them once the date was finalized (Technical reference
-// 8.6, D-169). A date after it may have been pruned in part: pruning works
-// in batches, so a finalized date's records may be any subset of what it
-// had.
-func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound, states map[string]DistributionType) error {
+// the reset, since a STALE date refuses votes. A finalized date's votes and
+// counters may have been pruned, in whole or in part: pruning works in
+// batches, so they may be any subset of what it had. Its pruning record
+// says which (validatePruning).
+func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound) error {
 	if err := gs.validateVotingAgents(); err != nil {
 		return err
 	}
@@ -80,10 +78,6 @@ func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound, sta
 		if _, err := voting("vote", v.DistributionType, v.Day, v.Round); err != nil {
 			return err
 		}
-		if v.Day <= states[v.DistributionType].VotesPrunedDay {
-			return fmt.Errorf("vote of %s on %s %s: its type's votes are pruned to %s", v.Operator, v.DistributionType, DateFromDay(v.Day),
-				DateFromDay(states[v.DistributionType].VotesPrunedDay))
-		}
 		if err := gs.validateVote(v, rounds[roundKey{v.DistributionType, v.Day, v.Round}]); err != nil {
 			return fmt.Errorf("vote of %s on %s %s: %w", v.Operator, v.DistributionType, DateFromDay(v.Day), err)
 		}
@@ -106,10 +100,6 @@ func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound, sta
 		counters[k] = struct{}{}
 		if _, err := voting("vote counter", c.DistributionType, c.Day, c.Round); err != nil {
 			return err
-		}
-		if c.Day <= states[c.DistributionType].VotesPrunedDay {
-			return fmt.Errorf("vote counter of %s on %s %s: its type's votes and counters are pruned to %s", c.Agent, c.DistributionType,
-				DateFromDay(c.Day), DateFromDay(states[c.DistributionType].VotesPrunedDay))
 		}
 		if err := ValidateAddress("vote counter agent", c.Agent); err != nil {
 			return err

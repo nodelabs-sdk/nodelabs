@@ -168,14 +168,13 @@ type QueryClient interface {
 	AgentChanges(ctx context.Context, in *QueryAgentChangesRequest, opts ...grpc.CallOption) (*QueryAgentChangesResponse, error)
 	// Vote queries an operator's vote on a distribution in its current round,
 	// or in the round named (D-168), whether that round is stale or was reset,
-	// and whether the vote would count at a tally now: it is in the current
-	// round, which is neither stale nor reset, its agent is a voting agent of
-	// the operator, authorized no later than the vote, and the agent is an
-	// active node of the operator.
+	// It fails with ErrRecordsPruned once pruning of the distribution's
+	// votes has started (DistributionPruning).
 	Vote(ctx context.Context, in *QueryVoteRequest, opts ...grpc.CallOption) (*QueryVoteResponse, error)
-	// Votes queries the full vote records of a distribution, every round's
-	// until it is finalized (D-169), optionally of one round, root or
-	// implementation id, for analysis off chain. A vote's
+	// Votes queries the full vote records of a distribution, every round's,
+	// optionally of one round, root or implementation id, for analysis off
+	// chain. It fails with ErrRecordsPruned once pruning of the
+	// distribution's votes has started (DistributionPruning, D-169). A vote's
 	// algorithm is in its root's VotedRoot record (VotedRoots).
 	Votes(ctx context.Context, in *QueryVotesRequest, opts ...grpc.CallOption) (*QueryVotesResponse, error)
 	// VotedRoots queries the roots voted for on a distribution in a round,
@@ -183,7 +182,8 @@ type QueryClient interface {
 	VotedRoots(ctx context.Context, in *QueryVotedRootsRequest, opts ...grpc.CallOption) (*QueryVotedRootsResponse, error)
 	// VoteAllowance queries how much of its vote allowance an agent has used
 	// on a distribution in its current round, zero-fee and paid votes
-	// together, and the limit (D-20, D-142).
+	// together, and the limit (D-20, D-142). It fails with ErrRecordsPruned
+	// once pruning of the distribution's vote counters has started.
 	VoteAllowance(ctx context.Context, in *QueryVoteAllowanceRequest, opts ...grpc.CallOption) (*QueryVoteAllowanceResponse, error)
 	// RootTallies queries a round's root tallies from its latest tally, by
 	// default for the distribution's current round.
@@ -206,10 +206,11 @@ type QueryClient interface {
 	// who supports it and when, with no weights (D-223).
 	ChallengeSupporters(ctx context.Context, in *QueryChallengeSupportersRequest, opts ...grpc.CallOption) (*QueryChallengeSupportersResponse, error)
 	// ClaimedRewards returns which of a distribution's rewards are claimed,
-	// one bit per reward for the whole date, with its status, reward count and
-	// leaves claimed. It is not paginated. Every reward of a CLOSED
-	// distribution is claimed, whether or not its claim chunks have been
-	// pruned. Before approval there are no bits.
+	// one bit per reward for the whole date, read from the stored claim
+	// chunks, with its status, reward count and claimed reward count. It is
+	// not paginated. Before approval there are no bits, and none once pruning
+	// of its claim chunks has started: it is then CLOSED, so every reward is
+	// claimed.
 	ClaimedRewards(ctx context.Context, in *QueryClaimedRewardsRequest, opts ...grpc.CallOption) (*QueryClaimedRewardsResponse, error)
 }
 
@@ -680,14 +681,13 @@ type QueryServer interface {
 	AgentChanges(context.Context, *QueryAgentChangesRequest) (*QueryAgentChangesResponse, error)
 	// Vote queries an operator's vote on a distribution in its current round,
 	// or in the round named (D-168), whether that round is stale or was reset,
-	// and whether the vote would count at a tally now: it is in the current
-	// round, which is neither stale nor reset, its agent is a voting agent of
-	// the operator, authorized no later than the vote, and the agent is an
-	// active node of the operator.
+	// It fails with ErrRecordsPruned once pruning of the distribution's
+	// votes has started (DistributionPruning).
 	Vote(context.Context, *QueryVoteRequest) (*QueryVoteResponse, error)
-	// Votes queries the full vote records of a distribution, every round's
-	// until it is finalized (D-169), optionally of one round, root or
-	// implementation id, for analysis off chain. A vote's
+	// Votes queries the full vote records of a distribution, every round's,
+	// optionally of one round, root or implementation id, for analysis off
+	// chain. It fails with ErrRecordsPruned once pruning of the
+	// distribution's votes has started (DistributionPruning, D-169). A vote's
 	// algorithm is in its root's VotedRoot record (VotedRoots).
 	Votes(context.Context, *QueryVotesRequest) (*QueryVotesResponse, error)
 	// VotedRoots queries the roots voted for on a distribution in a round,
@@ -695,7 +695,8 @@ type QueryServer interface {
 	VotedRoots(context.Context, *QueryVotedRootsRequest) (*QueryVotedRootsResponse, error)
 	// VoteAllowance queries how much of its vote allowance an agent has used
 	// on a distribution in its current round, zero-fee and paid votes
-	// together, and the limit (D-20, D-142).
+	// together, and the limit (D-20, D-142). It fails with ErrRecordsPruned
+	// once pruning of the distribution's vote counters has started.
 	VoteAllowance(context.Context, *QueryVoteAllowanceRequest) (*QueryVoteAllowanceResponse, error)
 	// RootTallies queries a round's root tallies from its latest tally, by
 	// default for the distribution's current round.
@@ -718,10 +719,11 @@ type QueryServer interface {
 	// who supports it and when, with no weights (D-223).
 	ChallengeSupporters(context.Context, *QueryChallengeSupportersRequest) (*QueryChallengeSupportersResponse, error)
 	// ClaimedRewards returns which of a distribution's rewards are claimed,
-	// one bit per reward for the whole date, with its status, reward count and
-	// leaves claimed. It is not paginated. Every reward of a CLOSED
-	// distribution is claimed, whether or not its claim chunks have been
-	// pruned. Before approval there are no bits.
+	// one bit per reward for the whole date, read from the stored claim
+	// chunks, with its status, reward count and claimed reward count. It is
+	// not paginated. Before approval there are no bits, and none once pruning
+	// of its claim chunks has started: it is then CLOSED, so every reward is
+	// claimed.
 	ClaimedRewards(context.Context, *QueryClaimedRewardsRequest) (*QueryClaimedRewardsResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }

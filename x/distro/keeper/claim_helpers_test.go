@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -217,4 +219,52 @@ func mintedTotal(t testing.TB, f *keepertest.Fixture) math.Int {
 	mt, err := f.Keeper.GetModuleTotals(f.Ctx)
 	require.NoError(t, err)
 	return mt.MintedTotal
+}
+
+// claimsOf is a date's claims record (D-222), or an empty one with a zero
+// total when it has none, as before it is finalized.
+func claimsOf(t testing.TB, f *keepertest.Fixture, typ, date string) types.DistributionClaims {
+	t.Helper()
+	c, err := f.Keeper.DistributionClaims.Get(f.Ctx, collections.Join(typ, day(t, date)))
+	if errors.Is(err, collections.ErrNotFound) {
+		return types.DistributionClaims{DistributionType: typ, Day: day(t, date), ClaimedRewardTotal: math.ZeroInt()}
+	}
+	require.NoError(t, err)
+	return c
+}
+
+// claims is a network date's claims record (claimsOf).
+func (lc *liveChain) claims(t testing.TB, date string) types.DistributionClaims {
+	t.Helper()
+	return claimsOf(t, lc.Fixture, "network", date)
+}
+
+// pruningOf is a date's pruning record, or an empty one when it has none.
+func pruningOf(t testing.TB, f *keepertest.Fixture, typ, date string) types.DistributionPruning {
+	t.Helper()
+	p, err := f.Keeper.DistributionPruning.Get(f.Ctx, collections.Join(typ, day(t, date)))
+	if errors.Is(err, collections.ErrNotFound) {
+		return types.DistributionPruning{}
+	}
+	require.NoError(t, err)
+	return p
+}
+
+// queuedToPrune reports whether a network date is in ClaimChunksToPrune.
+func queuedToPrune(t testing.TB, f *keepertest.Fixture, date string) bool {
+	t.Helper()
+	has, err := f.Keeper.ClaimChunksToPrune.Has(f.Ctx, collections.Join("network", day(t, date)))
+	require.NoError(t, err)
+	return has
+}
+
+// queuedCount is how many distributions ClaimChunksToPrune holds.
+func queuedCount(t testing.TB, f *keepertest.Fixture) int {
+	t.Helper()
+	n := 0
+	require.NoError(t, f.Keeper.ClaimChunksToPrune.Walk(f.Ctx, nil, func(collections.Pair[string, uint32]) (bool, error) {
+		n++
+		return false, nil
+	}))
+	return n
 }

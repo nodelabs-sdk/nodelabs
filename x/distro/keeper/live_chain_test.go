@@ -57,6 +57,10 @@ type liveChain struct {
 	// summaryLeaves, when above 0, is the summary leaf count the voters'
 	// summaries state for a network date without a tree; otherwise 4.
 	summaryLeaves int
+	// rewardCount, when above 0, is the reward_count the voters' summaries
+	// state for a network date without a tree; otherwise one reward per
+	// reward type.
+	rewardCount uint64
 }
 
 // formatVersion is the SDK Tree Format version the voters state.
@@ -182,6 +186,9 @@ func (lc *liveChain) vote(t testing.TB, ctx sdk.Context) {
 				}
 				m = votetest.New(v.agent, "network", date, d.Round, algorithm, s.Height, lc.rootOf(date, d.Round), totals...)
 				m.Summary.TreeFormat = lc.formatVersion()
+				if lc.rewardCount > 0 {
+					m.Summary.RewardCount = lc.rewardCount
+				}
 				further := 3
 				if lc.summaryLeaves > 0 {
 					further = lc.summaryLeaves - 1

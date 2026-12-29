@@ -269,21 +269,22 @@ func TestClaimsBoundOnlyByApprovedTotal(t *testing.T) {
 
 	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
 	require.NoError(t, err)
-	d = lc.dist(t, "2026-11-14")
-	require.Equal(t, math.NewInt(5), d.AmountClaimed)
+	c := lc.claims(t, "2026-11-14")
+	require.Equal(t, math.NewInt(5), c.ClaimedRewardTotal)
 
 	// One base unit more than the total is refused...
-	over := d
-	over.AmountClaimed = math.NewInt(6)
-	setDistribution(t, lc.Fixture, over)
+	over := c
+	over.ClaimedRewardTotal = math.NewInt(6)
+	require.NoError(t, lc.Keeper.DistributionClaims.Set(lc.Ctx, collections.Join("network", d.Day), over))
 	_, err = lc.claim(t, "2026-11-22T10:01:00Z", tr.claim(r, 1))
 	require.ErrorIs(t, err, types.ErrClaimExceedsTotal)
 	// ...and exactly the total is paid.
-	setDistribution(t, lc.Fixture, d)
+	require.NoError(t, lc.Keeper.DistributionClaims.Set(lc.Ctx, collections.Join("network", d.Day), c))
 	_, err = lc.claim(t, "2026-11-22T10:02:00Z", tr.claim(r, 1))
 	require.NoError(t, err)
 	d = lc.dist(t, "2026-11-14")
-	require.Equal(t, d.Summary.RewardTotal, d.AmountClaimed)
+	require.Equal(t, d.Summary.RewardTotal, lc.claims(t, "2026-11-14").ClaimedRewardTotal)
+
 	require.Equal(t, types.StatusClosed, d.Status)
 	require.Equal(t, math.NewInt(10), balance(lc.Fixture, r))
 	require.Zero(t, calls, "claims never ask the rules")

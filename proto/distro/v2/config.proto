@@ -25,8 +25,12 @@ message Config {
   ExtensionsConfig extensions = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // limits are size and count limits on messages.
   LimitsConfig limits = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // performance are limits on work per block.
+  // performance are limits on finalizing per block.
   PerformanceConfig performance = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // pruning is which records are pruned, in which blocks, and how many at a
+  // time. A network that leaves it out prunes nothing. Declared here, after
+  // performance, so the Config query returns it there.
+  PruningConfig pruning = 9 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // supply is the maximum supply, checked at each claim (D-189). The check
   // against the schedule is always on and has no setting (D-164).
   SupplyConfig supply = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
@@ -99,24 +103,42 @@ message LimitsConfig {
   bool allow_long_reward_type_ids = 9;
 }
 
-// PerformanceConfig are limits on work per block.
+// PerformanceConfig are limits on finalizing per block.
 message PerformanceConfig {
   // max_finalizations_per_block is finalizations per type in one block.
   uint32 max_finalizations_per_block = 1;
-  // max_prune_per_block is records pruned in one block; 0 disables pruning.
-  uint32 max_prune_per_block = 2;
-  // prune_claim_chunks is whether a CLOSED distribution's claim chunks are
-  // pruned (Technical reference 8.6, D-188). Off, the default, they are kept
-  // for good; the module still queues each distribution that closes with
-  // every reward and its whole total paid, so turning it on later prunes the
-  // earlier ones too. On, a queued distribution's chunks are pruned only if,
-  // read again first, it is CLOSED with leaves_claimed equal to R and
-  // amount_claimed equal to its summary's reward_total; otherwise they are
-  // kept, the date leaves the queue and is not tried again, and
-  // EventClaimChunksKept says why. A distribution that closes with less than
-  // its total paid is never queued, and the claim that closes it emits
-  // EventClaimChunksKept.
-  bool prune_claim_chunks = 3;
+  // 2 held max_prune_per_block and 3 prune_claim_chunks: they are
+  // pruning.max_records_per_block and pruning.claim_chunks.
+  reserved 2, 3;
+  reserved "max_prune_per_block", "prune_claim_chunks";
+}
+
+// PruningConfig is which of a distribution's records are deleted once the
+// module no longer needs them, in which blocks, and how many at a time
+// (Technical reference 8.6). The names are Proposed. It is separate from a
+// node's own pruning options in app.toml, which control how much of the
+// chain's history that node keeps. Every switch is off by default: the
+// module then prunes nothing and reads nothing for it.
+message PruningConfig {
+  // votes is whether a finalized distribution's votes, of every round, are
+  // pruned (D-169).
+  bool votes = 1;
+  // vote_counters is whether a finalized distribution's vote counters, of
+  // every round, are pruned (D-169).
+  bool vote_counters = 2;
+  // claim_chunks is whether a CLOSED distribution's claim chunks are pruned
+  // (D-188). Off, they are kept for good; a distribution that closes is
+  // still listed for pruning, so turning it on later prunes the earlier
+  // ones too.
+  bool claim_chunks = 3;
+  // interval is in blocks: records are pruned only in blocks whose height is
+  // a multiple of it. 1 is every block. 1 to 1,000, checked only when a
+  // switch is on.
+  uint32 interval = 4;
+  // max_records_per_block is the most records deleted in one of those
+  // blocks, every kind together. 1 to 10,000, checked only when a switch is
+  // on.
+  uint32 max_records_per_block = 5;
 }
 
 // SupplyConfig is the maximum supply, checked at each claim (D-189). Every

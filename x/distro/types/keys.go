@@ -11,8 +11,8 @@ const (
 	ModuleName = "distro"
 	StoreKey   = ModuleName
 	// TransientStoreKey is the module's transient store, which the Cosmos
-	// SDK clears after every block (Technical reference 2.8, D-203). It holds
-	// only FreeClaimRewards. An app that builds the keeper by hand mounts it
+	// SDK clears after every block (Technical reference 2.8, D-203, D-222).
+	// It holds FreeClaimRewards and DistributionsToClose. An app that builds the keeper by hand mounts it
 	// with NewTransientStoreKeys; depinject's runtime provides it. Its name
 	// does not start with another store's whole name.
 	TransientStoreKey = "transient_" + ModuleName
@@ -151,11 +151,18 @@ var (
 	// grant records and their indexes, which VotingAgents and
 	// AgentsByOperator replaced. They are left unused.
 
-	// ClosedDaysToPrunePrefix is the prune queue: (type, day) of each CLOSED
-	// date that still has claim chunks. Not in the reference's list; rebuilt
-	// from the chunks at genesis, not exported. It takes 33, the first number
-	// this layout has never used.
-	ClosedDaysToPrunePrefix = collections.NewPrefix(33)
+	// ClaimChunksToPrunePrefix is ClaimChunksToPrune (Technical reference
+	// 2.8, D-188): (type, day) of each CLOSED date whose claim chunks can be
+	// pruned. Not exported; an import rebuilds it from the CLOSED dates that have
+	// claim chunks. It takes 33, the first number this layout had never
+	// used.
+	ClaimChunksToPrunePrefix = collections.NewPrefix(33)
+	// DistributionPruningPrefix is DistributionPruning (Technical reference
+	// 2.4, D-222): which of each distribution's records have been pruned.
+	DistributionPruningPrefix = collections.NewPrefix(34)
+	// DistributionClaimsPrefix is DistributionClaims (Technical reference
+	// 2.8, D-222): what each finalized distribution's claims have paid.
+	DistributionClaimsPrefix = collections.NewPrefix(35)
 )
 
 // Transient store prefixes (TransientStoreKey). The store is cleared after
@@ -164,6 +171,10 @@ var (
 	// FreeClaimRewardsPrefix is FreeClaimRewards: (type, day, index) of each
 	// reward an admitted zero-fee claim will pay in this block (D-203).
 	FreeClaimRewardsPrefix = collections.NewPrefix(1)
+	// DistributionsToClosePrefix is DistributionsToClose: (type, day) of
+	// each distribution whose last reward was claimed in this block, which
+	// the module's EndBlock closes (Technical reference 8.7, D-222).
+	DistributionsToClosePrefix = collections.NewPrefix(2)
 )
 
 // FirstNetworkPrefix is the first store prefix left to a network: a network

@@ -138,13 +138,9 @@ func TestIdleBlockReads(t *testing.T) {
 			{"first date stale", 0, stale},
 		} {
 			f, when := idleChain(t, c.finalized, n, c.shape)
-			// The settling block pruned up to the last finalized date, so
-			// pruning reads nothing here.
-			for _, typ := range []string{"network", "staking"} {
-				s, err := f.Keeper.DistributionTypes.Get(f.Ctx, typ)
-				require.NoError(t, err)
-				require.Equal(t, s.LastFinalizedDay, s.VotesPrunedDay)
-			}
+			// Pruning is off, as by default, so it reads nothing here.
+			require.False(t, f.Keeper.GetConfig().Pruning.Any())
+
 			ctx := f.Ctx
 			r := storeReads(t, f, func() { ctx = block(t, f, 1002, when) })
 			t.Logf("%3d unfinalized dates per type, %s: %s", n, c.name, r)

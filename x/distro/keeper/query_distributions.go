@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"cosmossdk.io/collections"
+	sdkmath "cosmossdk.io/math"
 
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
@@ -103,7 +104,11 @@ func (q Querier) pagedDistributions(ctx context.Context, distributionType string
 			case skip > 0:
 				skip--
 			case uint64(len(out)) < page.Limit:
-				out = append(out, distributionInfo(d, types.IsPaused(s, d.Day)))
+				count, total, err := q.claimedOf(ctx, d)
+				if err != nil {
+					return true, err
+				}
+				out = append(out, distributionInfo(d, types.IsPaused(s, d.Day), count, total))
 			case nextKey == nil:
 				buf := make([]byte, codec.Size(k))
 				if _, err := codec.Encode(buf, k); err != nil {
@@ -161,8 +166,8 @@ func distributionRange(distributionType string, r dayRange, at *collections.Pair
 }
 
 // distributionInfo is a distribution's entry in Query/Distributions: every
-// field of its record, and paused.
-func distributionInfo(d types.Distribution, paused bool) types.DistributionInfo {
+// field of its record, paused, and its claimed count and total (claimedOf).
+func distributionInfo(d types.Distribution, paused bool, count uint64, total sdkmath.Int) types.DistributionInfo {
 	return types.DistributionInfo{
 		DistributionType:          d.DistributionType,
 		Day:                       d.Day,
@@ -179,10 +184,33 @@ func distributionInfo(d types.Distribution, paused bool) types.DistributionInfo 
 		FinalizedTime:             d.FinalizedTime,
 		ClosedHeight:              d.ClosedHeight,
 		ClosedTime:                d.ClosedTime,
-		LeavesClaimed:             d.LeavesClaimed,
-		AmountClaimed:             d.AmountClaimed,
+		ClaimedRewardCount:        count,
+		ClaimedRewardTotal:        total,
 		FinalizationBlocked:       d.FinalizationBlocked,
 		OpenChallengeCount:        d.OpenChallengeCount,
 		Paused:                    paused,
 	}
+}
+
+// claimedOf is how many of a distribution's rewards are claimed and how much,
+// from its claims record (Technical reference 9): 0 and 0 for a distribution
+// not FINALIZED or CLOSED, which has none. A finalized distribution with no
+// claims record, or one stored under another key, fails with
+// ErrRecordMismatch: it is never shown as having nothing claimed.
+func (q Querier) claimedOf(ctx context.Context, d types.Distribution) (uint64, sdkmath.Int, error) {
+	if !types.IsFinalized(d) {
+		return 0, sdkmath.ZeroInt(), nil
+	}
+	key := collections.Join(d.DistributionType, d.Day)
+	c, fault, err := q.Keeper.getClaims(ctx, key)
+	if err != nil {
+		return 0, sdkmath.Int{}, err
+	}
+	if fault == "" && c.ClaimedRewardTotal.IsNil() {
+		fault = "claimed_reward_total unset"
+	}
+	if fault != "" {
+		return 0, sdkmath.Int{}, types.ErrRecordMismatch.Wrapf("%s is %s, but its claims record: %s", claimWhere(key), d.Status.ShortName(), fault)
+	}
+	return c.ClaimedRewardCount, c.ClaimedRewardTotal, nil
 }

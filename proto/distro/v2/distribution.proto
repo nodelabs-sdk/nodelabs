@@ -111,6 +111,11 @@ message DistributionSummary {
 // The round's record keeps its own approved_root. The chain never relies on
 // them without checking that they match the approved root (Technical
 // reference 3, "Matching the approved root").
+//
+// No claim writes it (D-222). Once it is FINALIZED it is written only once
+// more, when the module closes it at the end of a block. What its claims
+// have paid is in its DistributionClaims record, and which of its records
+// have been pruned in its DistributionPruning record.
 message Distribution {
   // distribution_type is the type's id.
   string distribution_type = 1;
@@ -159,21 +164,18 @@ message Distribution {
   int64 finalized_height = 11;
   // finalized_time is set once at finalization; unset (null) before.
   google.protobuf.Timestamp finalized_time = 12 [(gogoproto.stdtime) = true];
-  // closed_height is the block that closed it: the one that paid its last
-  // leaf, or, with no leaves, the one that finalized it.
+  // closed_height is the block that closed it: the block whose claims paid
+  // its last reward, at the end of that block, or, with no rewards, the one
+  // that finalized it. 0 until then.
   int64 closed_height = 13;
   // closed_time is when it was closed; unset (null) before.
   google.protobuf.Timestamp closed_time = 14 [(gogoproto.stdtime) = true];
-  // leaves_claimed is how many leaves have been claimed (D-67).
-  uint64 leaves_claimed = 15;
-  // amount_claimed is how much its claims have minted, in base units. Never
-  // above summary.reward_total (D-148).
-  string amount_claimed = 16 [
-    (cosmos_proto.scalar) = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
+  // 15 held leaves_claimed and 16 amount_claimed. What a distribution's
+  // claims have paid is in its DistributionClaims record, as
+  // claimed_reward_count and claimed_reward_total: no claim writes the
+  // distribution (D-222).
+  reserved 15, 16;
+  reserved "leaves_claimed", "amount_claimed";
   // finalization_blocked is set when the finalize pass first finds this
   // APPROVED date due but failing a check made at finalization: its root,
   // halves or summary do not match the approved root, its records contradict
@@ -229,6 +231,37 @@ message DistributionRound {
   // event, and the upheld challenge has the evidence.
   reserved 12, 13;
   reserved "reset_by", "reset_reason";
+}
+
+// DistributionPruning is which of a distribution's records have been pruned
+// (Technical reference 8.6, D-222). Key (distribution_type, day). It is
+// written in the block that prunes the first of them, and there is none for
+// a distribution none of whose records have been pruned. Each kind is unset
+// (null) until pruning of those records starts: a kind that is unset still
+// has all its records. Queries answer from it, never from whether pruning is
+// on now.
+message DistributionPruning {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // day is the Unix day number.
+  uint32 day = 2;
+  // votes is the pruning of its votes, in every round.
+  PruningProgress votes = 3;
+  // vote_counters is the pruning of its vote counters, in every round.
+  PruningProgress vote_counters = 4;
+  // claim_chunks is the pruning of its claim chunks.
+  PruningProgress claim_chunks = 5;
+}
+
+// PruningProgress is how far the pruning of one kind of a distribution's
+// records has got.
+message PruningProgress {
+  // started_height is the block that deleted the first of them. It is
+  // written in that block, before the first delete.
+  int64 started_height = 1;
+  // finished_height is the block that deleted the last of them; 0 while any
+  // are left.
+  int64 finished_height = 2;
 }
 
 // RootTally is a root's totals from the latest tally of a round (D-81). Key

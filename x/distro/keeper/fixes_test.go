@@ -395,11 +395,12 @@ func TestGenesisStaleFromApproved(t *testing.T) {
 // the next cannot.
 func TestPruneCapAcrossTypes(t *testing.T) {
 	lc := newLiveChain(t, "2026-11-19", 1)
-	lc.setConfig(func(c *types.Config) { c.Performance.MaxPrunePerBlock = 3 })
+	lc.setConfig(func(c *types.Config) { c.Pruning.Votes, c.Pruning.Interval, c.Pruning.MaxRecordsPerBlock = true, 1, 3 })
+	lc.Ctx = lc.Ctx.WithBlockHeight(7)
 	d := day(t, "2026-11-20")
 	states := []types.DistributionType{
-		{Id: "a", LastFinalizedDay: d, VotesPrunedDay: d - 1},
-		{Id: "b", LastFinalizedDay: d, VotesPrunedDay: d - 1},
+		{Id: "a", LastFinalizedDay: d},
+		{Id: "b", LastFinalizedDay: d},
 	}
 	put := func(typ string, n int) {
 		for i := 0; i < n; i++ {
@@ -410,16 +411,18 @@ func TestPruneCapAcrossTypes(t *testing.T) {
 	}
 	put("a", 2)
 	put("b", 3)
-	require.NoError(t, keeper.PruneVotesForTest(lc.Ctx, lc.Keeper, states))
+	require.NoError(t, keeper.PruneForTest(lc.Ctx, lc.Keeper, states))
 	left := map[string]int{}
 	require.NoError(t, lc.Keeper.Votes.Walk(lc.Ctx, nil, func(k collections.Quad[string, uint32, uint32, string], _ types.Vote) (bool, error) {
 		left[k.K1()]++
 		return false, nil
 	}))
 	require.Equal(t, map[string]int{"b": 2}, left)
-	a, err := lc.Keeper.DistributionTypes.Get(lc.Ctx, "a")
+	a, err := lc.Keeper.DistributionPruning.Get(lc.Ctx, collections.Join("a", d))
 	require.NoError(t, err)
-	require.Equal(t, d, a.VotesPrunedDay)
-	_, err = lc.Keeper.DistributionTypes.Get(lc.Ctx, "b")
-	require.ErrorIs(t, err, collections.ErrNotFound, "b's cursor did not move: not written")
+	require.Equal(t, &types.PruningProgress{StartedHeight: 7, FinishedHeight: 7}, a.Votes, "a has none left")
+	b, err := lc.Keeper.DistributionPruning.Get(lc.Ctx, collections.Join("b", d))
+	require.NoError(t, err)
+	require.Equal(t, &types.PruningProgress{StartedHeight: 7}, b.Votes, "b has two left")
+	require.Nil(t, b.VoteCounters)
 }

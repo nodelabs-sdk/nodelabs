@@ -225,8 +225,10 @@ func roundOf(t testing.TB, f *keepertest.Fixture, typ, date string, round uint32
 func setApprovedDate(t *testing.T, f *keepertest.Fixture, typ, date string, status types.DistributionStatus, approved time.Time) {
 	t.Helper()
 	d := day(t, date)
-	setDistribution(t, f, types.Distribution{DistributionType: typ, Day: d, Status: status, Round: 1,
-		AmountClaimed: math.ZeroInt()})
+	setDistribution(t, f, types.Distribution{DistributionType: typ, Day: d, Status: status, Round: 1})
+	if types.IsFinalized(types.Distribution{Status: status}) {
+		require.NoError(t, f.Keeper.DistributionClaims.Set(f.Ctx, collections.Join(typ, d), types.NewDistributionClaims(typ, d)))
+	}
 	require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, collections.Join3(typ, d, uint32(1)), types.DistributionRound{
 		DistributionType: typ, Day: d, Round: 1, OpenedHeight: 1, OpenedTime: types.StartOfDay(d + 1),
 		ApprovedRoot: make([]byte, 32), ApprovedHeight: 2, ApprovedTime: types.TimeRef(approved),
@@ -630,8 +632,7 @@ func TestDateCreatedBehindStaleStaysWaiting(t *testing.T) {
 func TestWalkStartsAfterLastFinalizedDay(t *testing.T) {
 	f := lifecycle(t)
 	block(t, f, 10, at(t, "2026-11-14T10:00:00Z"))
-	setDistribution(t, f, types.Distribution{DistributionType: "network", Day: day(t, "2026-11-13"), Status: types.StatusWaiting,
-		AmountClaimed: math.ZeroInt()})
+	setDistribution(t, f, types.Distribution{DistributionType: "network", Day: day(t, "2026-11-13"), Status: types.StatusWaiting})
 	s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	s.LastFinalizedDay = day(t, "2026-11-13")
@@ -677,8 +678,7 @@ func TestPausedAndDisabledDatesStillOpen(t *testing.T) {
 	ts := lifecycleTypes(t, "2026-11-14")
 	ts[1].EndDay = day(t, "2026-11-15")
 	f.SetTypes(ts...)
-	setDistribution(t, f, types.Distribution{DistributionType: "staking", Day: day(t, "2026-11-15"), Status: types.StatusWaiting,
-		AmountClaimed: math.ZeroInt()})
+	setDistribution(t, f, types.Distribution{DistributionType: "staking", Day: day(t, "2026-11-15"), Status: types.StatusWaiting})
 	block(t, f, 12, at(t, "2026-11-15T06:00:00Z"))
 	require.Equal(t, types.StatusVoting, distributionOf(t, f, "staking", "2026-11-15").Status)
 }

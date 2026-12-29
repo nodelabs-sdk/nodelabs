@@ -23,9 +23,11 @@ import (
 // Keeper is the distro keeper. It holds the network's coded config and type
 // definitions, the params, access, trusted operators, module totals, the type
 // states, snapshots and distributions, voting agents and votes,
-// root tallies, tallies and round records, challenges with their index and
-// supports, claim chunks and the prune queue, the rewards admitted zero-fee
-// claims will pay in this block (in the transient store), the network's
+// root tallies, tallies and round records, pruning records, challenges with
+// their index and supports, claims records, claim chunks and the closed
+// distributions whose chunks can be pruned, the rewards admitted zero-fee
+// claims will pay in this block and the distributions to close at its end
+// (in the transient store), the network's
 // limit rules, and the x/network, x/license, x/staking, bank, account and
 // community pool keepers. Every store prefix is numbered in types/keys.go.
 type Keeper struct {
@@ -78,6 +80,11 @@ type Keeper struct {
 	// round opens, completed at approval and at reset, never
 	// pruned (D-80).
 	DistributionRounds collections.Map[collections.Triple[string, uint32, uint32], types.DistributionRound]
+	// DistributionPruning is keyed by (type, day): which of a
+	// distribution's records have been pruned, written in the block that
+	// prunes the first of them (D-222). A distribution with none pruned has
+	// no record. Queries answer from it, never from whether pruning is on.
+	DistributionPruning collections.Map[collections.Pair[string, uint32], types.DistributionPruning]
 
 	// VotingAgents is keyed by agent: the agent and its one operator
 	// (D-16). A revoke deletes it; past voting agents are in the events.
@@ -97,28 +104,44 @@ type Keeper struct {
 	ChallengesByDistribution collections.KeySet[collections.Triple[string, uint32, uint64]]
 	ChallengeSupporters      collections.Map[collections.Pair[uint64, string], types.ChallengeSupporter]
 
+	// DistributionClaims is keyed by (type, day): what a finalized
+	// distribution's claims have paid (D-67, D-222). Finalizing creates it,
+	// with nothing claimed; a claim only updates it, never creates it; it is
+	// never deleted or overwritten. Every FINALIZED or CLOSED distribution
+	// has one, and no other.
+	DistributionClaims collections.Map[collections.Pair[string, uint32], types.DistributionClaims]
 	// ClaimChunks are the claim bits, 256 leaves a chunk (D-75), keyed
 	// (type, day, chunk). A chunk is written with the first claim of one of
 	// its leaves. Once its date is CLOSED the block step prunes it, but only
-	// while performance.prune_claim_chunks is on; off, the default, chunks
-	// are kept for good (D-188).
+	// while pruning.claim_chunks is on; off, the default, chunks are kept
+	// for good (D-188).
 	ClaimChunks collections.Map[collections.Triple[string, uint32, uint64], types.ClaimChunk]
-	// ClosedDaysToPrune is the prune queue: (type, day) of each CLOSED date
-	// that still has claim chunks. A claim that closes a date adds it,
-	// whether or not pruning is on; while performance.prune_claim_chunks is
-	// on, the block step removes it once the date's chunks are gone. Each
-	// type record's closed_days_to_prune counts its entries, so a type with
-	// none is never walked.
-	ClosedDaysToPrune collections.KeySet[collections.Pair[string, uint32]]
+	// ClaimChunksToPrune is (type, day) of each CLOSED date whose claim
+	// chunks can be pruned (Technical reference 2.8, D-188). Closing adds a
+	// date that has claim chunks, whether or not pruning is on; pruning
+	// removes it once its chunks are gone, or when it keeps them because a
+	// check failed. Its first key says whether there are chunks to prune,
+	// for every type at once.
+	ClaimChunksToPrune collections.KeySet[collections.Pair[string, uint32]]
 	// freeClaimRewards is FreeClaimRewards (Technical reference 2.8,
 	// D-203): (type, day, index) of each reward an admitted zero-fee claim
 	// will pay in this block, in the transient store, which the SDK clears
 	// after every block. It is unexported on purpose: admission of a
 	// zero-fee claim (admitSelfClaim) is the only code that reads or writes
-	// it. The claim handler, paid claims, queries, genesis, invariants and
-	// the block step never touch it, so nothing that can run inside an EVM
-	// precompile, which is given only the persistent stores, reaches it.
+	// it. The claim handler, paid claims, queries, genesis, the audit and
+	// the block steps never touch it.
 	freeClaimRewards collections.KeySet[collections.Triple[string, uint32, uint64]]
+	// distributionsToClose is DistributionsToClose (Technical reference 2.8,
+	// 8.7, D-222): (type, day) of each distribution whose last reward a
+	// claim paid in this block, in the transient store. The claim handler
+	// adds to it, and the module's EndBlock closes each one, and removes it,
+	// after the claims of the block, those of passed proposals included. A
+	// failed claim adds nothing: its writes are discarded with the rest.
+	// Since a claim writes the transient store, a claim cannot run inside
+	// an EVM precompile that is given only the persistent stores, as Cosmos
+	// EVM's are: the module has no precompile, and a network that adds one
+	// for claims must give it this store too.
+	distributionsToClose collections.KeySet[collections.Pair[string, uint32]]
 	// transientSchema is the transient store's schema, kept so tests can
 	// read its prefixes.
 	transientSchema collections.Schema
@@ -178,8 +201,9 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 // NewKeeper builds the keeper. storeService is the module's store and
 // transientStoreService its transient store (types.TransientStoreKey), which
 // the SDK clears after every block; both are required. The transient store
-// holds only FreeClaimRewards, which admission of a zero-fee claim reads and
-// writes (D-203). An empty authority defaults to the governance
+// holds FreeClaimRewards, which admission of a zero-fee claim reads and
+// writes (D-203), and DistributionsToClose, which a claim that pays a
+// distribution's last reward writes and EndBlock reads (D-222). An empty authority defaults to the governance
 // module account; depinject passes the configured one. networkKeeper is
 // x/network's keeper. It may be nil only on a chain with no voting:
 // authorizing a voting agent and voting fail without it, and a tally counts
@@ -343,6 +367,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key), codec.CollValue[types.Tally](cdc)),
 		DistributionRounds: collections.NewMap(sb, types.DistributionRoundsPrefix, "distribution_rounds",
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key), codec.CollValue[types.DistributionRound](cdc)),
+		DistributionPruning: collections.NewMap(sb, types.DistributionPruningPrefix, "distribution_pruning",
+			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key), codec.CollValue[types.DistributionPruning](cdc)),
 
 		VotingAgents: collections.NewMap(sb, types.VotingAgentsPrefix, "voting_agents", collections.StringKey, codec.CollValue[types.VotingAgent](cdc)),
 		AgentsByOperator: collections.NewKeySet(sb, types.AgentsByOperatorPrefix, "agents_by_operator",
@@ -358,7 +384,9 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 
 		ClaimChunks: collections.NewMap(sb, types.ClaimChunksPrefix, "claim_chunks",
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint64Key), codec.CollValue[types.ClaimChunk](cdc)),
-		ClosedDaysToPrune: collections.NewKeySet(sb, types.ClosedDaysToPrunePrefix, "closed_days_to_prune",
+		DistributionClaims: collections.NewMap(sb, types.DistributionClaimsPrefix, "distribution_claims",
+			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key), codec.CollValue[types.DistributionClaims](cdc)),
+		ClaimChunksToPrune: collections.NewKeySet(sb, types.ClaimChunksToPrunePrefix, "claim_chunks_to_prune",
 			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key)),
 
 		storeService:   storeService,
@@ -390,6 +418,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 	tsb := collections.NewSchemaBuilderFromAccessor(transientStoreService.OpenTransientStore)
 	k.freeClaimRewards = collections.NewKeySet(tsb, types.FreeClaimRewardsPrefix, "free_claim_rewards",
 		collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint64Key))
+	k.distributionsToClose = collections.NewKeySet(tsb, types.DistributionsToClosePrefix, "distributions_to_close",
+		collections.PairKeyCodec(collections.StringKey, collections.Uint32Key))
 	if k.transientSchema, err = tsb.Build(); err != nil {
 		panic(err)
 	}

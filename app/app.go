@@ -709,7 +709,7 @@ func NewApp(
 
 	app.ModuleManager.SetOrderBeginBlockers(beginBlockerOrder...)
 
-	app.ModuleManager.SetOrderEndBlockers(
+	endBlockerOrder := []string{
 		govtypes.ModuleName, stakingtypes.ModuleName,
 		authtypes.ModuleName, banktypes.ModuleName,
 		evmtypes.ModuleName, erc20types.ModuleName, feemarkettypes.ModuleName,
@@ -720,7 +720,16 @@ func NewApp(
 		feegrant.ModuleName, upgradetypes.ModuleName, consensusparamtypes.ModuleName,
 		precisebanktypes.ModuleName,
 		vestingtypes.ModuleName,
-	)
+		// Distro closes the distributions whose last reward was claimed in
+		// the block, so it comes after the Governance Module, whose passed
+		// proposals can include a claim, and after every other module that
+		// runs messages at the end of a block: last.
+		distrotypes.ModuleName,
+	}
+	if err := distrotypes.ValidateEndBlockerOrder(endBlockerOrder); err != nil {
+		panic(err)
+	}
+	app.ModuleManager.SetOrderEndBlockers(endBlockerOrder...)
 
 	genesisModuleOrder := []string{
 		authtypes.ModuleName, banktypes.ModuleName,

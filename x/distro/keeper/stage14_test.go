@@ -10,6 +10,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"cosmossdk.io/collections"
 	errorsmod "cosmossdk.io/errors"
 	"cosmossdk.io/math"
 
@@ -95,7 +96,7 @@ func TestTotalsMaxSupply(t *testing.T) {
 func TestConfigMaxSupplyValidated(t *testing.T) {
 	d := types.DefaultConfig()
 	require.True(t, d.Supply.MaxSupply.IsZero(), "0 by default: no maximum")
-	require.False(t, d.Performance.PruneClaimChunks, "off by default")
+	require.False(t, d.Pruning.ClaimChunks, "off by default")
 	c := newLiveChain(t, "2026-11-14", 1).Config
 	require.NoError(t, c.Validate())
 	c.Supply.MaxSupply = math.NewInt(-1)
@@ -176,13 +177,14 @@ func TestClaimCheckUnlistedReason(t *testing.T) {
 	require.Empty(t, ctx.EventManager().Events())
 }
 
-// A FINALIZED distribution whose leaves_claimed would pass R with this
+// A FINALIZED distribution whose claimed_reward_count would pass R with this
 // message's rewards fails with ErrRecordMismatch, writing nothing (D-187).
 func TestClaimAboveRewardCount(t *testing.T) {
 	rc := newRulesChain(t)
 	d := rc.dist(t, "2026-11-16")
-	d.LeavesClaimed = d.Summary.RewardCount - 1 // 2 of 3, none of them really paid
-	setDistribution(t, rc.Fixture, d)
+	c := rc.claims(t, "2026-11-16")
+	c.ClaimedRewardCount = d.Summary.RewardCount - 1 // 2 of 3, none of them really paid
+	require.NoError(t, rc.Keeper.DistributionClaims.Set(rc.Ctx, collections.Join("network", d.Day), c))
 	ctx := rc.tx(t, "2026-11-25T01:00:00Z")
 	var err error
 	writes := storeOps(t, rc.Fixture, func() {
@@ -191,13 +193,21 @@ func TestClaimAboveRewardCount(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrRecordMismatch)
 	require.ErrorContains(t, err, "above its 3 rewards")
 	require.Empty(t, writes)
-	// One more is exactly R, and closes the date.
-	_, err = rc.claim(t, "2026-11-25T01:00:00Z", claimOf(sample.AccAddress(), rc.tr16.item(0)))
+	// One more is exactly R and is paid, but the date's closing checks
+	// fail: its chunks have one bit, and only one reward's amount was
+	// paid. It stays FINALIZED with the claim kept (D-222).
+	ctx = rc.tx(t, "2026-11-25T01:00:00Z")
+	_, err = rc.ms.Claim(ctx, claimOf(sample.AccAddress(), rc.tr16.item(0)))
 	require.NoError(t, err)
-	require.Equal(t, types.StatusClosed, rc.dist(t, "2026-11-16").Status)
+	require.Equal(t, types.StatusFinalized, rc.dist(t, "2026-11-16").Status)
+	require.Equal(t, d.Summary.RewardCount, rc.claims(t, "2026-11-16").ClaimedRewardCount)
+	blocked := eventsOf(ctx, types.EventTypeClosingBlocked)
+	require.Len(t, blocked, 1)
+	require.Equal(t, types.ClosingClaimChunksMismatch+","+types.ClosingClaimedTotalMismatch, attr(t, blocked[0], types.AttributeKeyReason))
 }
 
-// Nothing clears leaves_claimed, amount_claimed or finalized_height (D-187):
+// Nothing clears claimed_reward_count, claimed_reward_total or
+// finalized_height (D-187, D-222):
 // after claims on a FINALIZED date, later blocks, a pause and resume of
 // its type, and a refused reset and snapshot correction leave them as the
 // claims set them, and genesis carries them.
@@ -206,13 +216,13 @@ func TestClaimCountersNeverCleared(t *testing.T) {
 	_, err := rc.claim(t, "2026-11-25T01:00:00Z", claimOf(sample.AccAddress(), rc.tr15.item(0), rc.tr15.item(1)))
 	require.NoError(t, err)
 	want := rc.dist(t, "2026-11-15")
-	require.Equal(t, uint64(3), want.LeavesClaimed)
+	wantClaims := rc.claims(t, "2026-11-15")
+	require.Equal(t, uint64(3), wantClaims.ClaimedRewardCount)
 	require.NotZero(t, want.FinalizedHeight)
 	check := func(step string) {
 		t.Helper()
 		got := rc.dist(t, "2026-11-15")
-		require.Equal(t, want.LeavesClaimed, got.LeavesClaimed, step)
-		require.Equal(t, want.AmountClaimed, got.AmountClaimed, step)
+		require.Equal(t, wantClaims, rc.claims(t, "2026-11-15"), step)
 		require.Equal(t, want.FinalizedHeight, got.FinalizedHeight, step)
 	}
 	runBlocks(t, rc.liveChain, "2026-11-25T02:00:00Z", 3)
@@ -233,9 +243,9 @@ func TestClaimCountersNeverCleared(t *testing.T) {
 	gs := rc.roundTrip(t)
 	for _, d := range gs.Distributions {
 		if d.DistributionType == "network" && d.Day == want.Day {
-			require.Equal(t, want.LeavesClaimed, d.LeavesClaimed)
-			require.Equal(t, want.AmountClaimed, d.AmountClaimed)
 			require.Equal(t, want.FinalizedHeight, d.FinalizedHeight)
 		}
 	}
+	require.Contains(t, gs.DistributionClaims, wantClaims)
+
 }

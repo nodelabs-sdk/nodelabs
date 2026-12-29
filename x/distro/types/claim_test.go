@@ -193,3 +193,29 @@ func aunts(n int) [][]byte {
 	}
 	return out
 }
+
+// One kind's pruning progress on its own: unset, or started at a height of
+// at least 1 and finished at 0 (not yet) or no earlier than it started.
+func TestValidatePruningProgress(t *testing.T) {
+	for _, c := range []struct {
+		started, finished int64
+		want              string
+	}{
+		{1, 0, ""},
+		{5, 5, ""},
+		{5, 9, ""},
+		{0, 0, "started_height 0 is below 1"},
+		{0, 5, "started_height 0 is below 1"},
+		{-1, 0, "started_height -1 is below 1"},
+		{5, 4, "finished_height 4 is before started_height 5"},
+		{5, 1, "finished_height 1 is before started_height 5"},
+	} {
+		err := types.ValidatePruningProgress(&types.PruningProgress{StartedHeight: c.started, FinishedHeight: c.finished})
+		if c.want == "" {
+			require.NoError(t, err, "%d %d", c.started, c.finished)
+			continue
+		}
+		require.EqualError(t, err, c.want)
+	}
+	require.NoError(t, types.ValidatePruningProgress(nil))
+}

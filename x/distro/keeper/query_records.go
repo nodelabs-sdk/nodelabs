@@ -275,8 +275,10 @@ func (q Querier) Snapshots(ctx context.Context, req *types.QuerySnapshotsRequest
 }
 
 // Distribution returns a distribution's full record, its current round
-// record once it has one, and whether it is paused, worked out from its type
-// (D-127).
+// record once it has one, whether it is paused, worked out from its type
+// (D-127), and how many of its rewards are claimed and how much, from its
+// claims record (claimedOf): a finalized distribution with none fails with
+// ErrRecordMismatch.
 func (q Querier) Distribution(ctx context.Context, req *types.QueryDistributionRequest) (*types.QueryDistributionResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -289,7 +291,11 @@ func (q Querier) Distribution(ctx context.Context, req *types.QueryDistributionR
 	if err != nil {
 		return nil, err
 	}
-	resp := &types.QueryDistributionResponse{Distribution: d, Paused: paused}
+	count, total, err := q.claimedOf(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	resp := &types.QueryDistributionResponse{Distribution: d, Paused: paused, ClaimedRewardCount: count, ClaimedRewardTotal: total}
 	if d.Round > 0 {
 		r, err := q.Keeper.DistributionRounds.Get(ctx, collections.Join3(d.DistributionType, d.Day, d.Round))
 		if err != nil && !errors.Is(err, collections.ErrNotFound) {

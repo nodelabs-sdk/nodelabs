@@ -42,8 +42,8 @@ func TestClaimSkipsClaimedItems(t *testing.T) {
 	require.Equal(t, "10", attr(t, eventsOf(ctx, types.EventTypeRewardClaimed)[0], types.AttributeKeyIndex))
 	require.Equal(t, minted.Add(sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(1010))), rc.Bank.Minted)
 	require.Equal(t, sends+1, rc.Bank.Sends)
-	d := rc.dist(t, "2026-11-15")
-	require.Equal(t, uint64(2), d.LeavesClaimed)
+	require.Equal(t, uint64(2), rc.claims(t, "2026-11-15").ClaimedRewardCount)
+
 	totals1, err := rc.Keeper.GetModuleTotals(rc.Ctx)
 	require.NoError(t, err)
 	require.Equal(t, totals0.MintedTotal.AddRaw(1010), totals1.MintedTotal)

@@ -134,8 +134,7 @@ func TestDistributionsEntriesFlatAndPaused(t *testing.T) {
 	full.FinalizedTime = types.TimeRef(at(t, "2026-11-21T00:00:00Z"))
 	full.ClosedHeight = 31
 	full.ClosedTime = types.TimeRef(at(t, "2026-11-21T00:01:00Z"))
-	full.LeavesClaimed = 3
-	full.AmountClaimed = math.NewInt(300)
+	full.Status = types.StatusClosed
 	full.FinalizationBlocked = true
 	full.OpenChallengeCount = 2
 	v := reflect.ValueOf(full)
@@ -143,6 +142,8 @@ func TestDistributionsEntriesFlatAndPaused(t *testing.T) {
 		require.False(t, v.Field(i).IsZero(), "field %s is set", v.Type().Field(i).Name)
 	}
 	setDistribution(t, f, full)
+	require.NoError(t, f.Keeper.DistributionClaims.Set(f.Ctx, collections.Join("network", full.Day),
+		types.DistributionClaims{DistributionType: "network", Day: full.Day, ClaimedRewardCount: 3, ClaimedRewardTotal: math.NewInt(300)}))
 
 	q := queryServer(f)
 	res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: "network"})
@@ -154,16 +155,31 @@ func TestDistributionsEntriesFlatAndPaused(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, single.Paused, e.Paused, date)
 		require.Equal(t, date >= "2026-11-18", e.Paused, date)
-		// The entry has the record's field numbers: with paused false its
-		// bytes are the record's.
+		// The claimed figures are the claims record's, as the single
+		// query gives them (D-222).
+		require.Equal(t, single.ClaimedRewardCount, e.ClaimedRewardCount, date)
+		require.Equal(t, single.ClaimedRewardTotal.String(), e.ClaimedRewardTotal.String(), date)
+		if date == "2026-11-17" {
+			require.Equal(t, uint64(3), e.ClaimedRewardCount)
+			require.Equal(t, "300", e.ClaimedRewardTotal.String())
+		}
+		// The entry has the record's field numbers: the record's bytes read
+		// as an entry, with paused and the claimed figures added, are the
+		// entry.
 		record, err := single.Distribution.Marshal()
 		require.NoError(t, err)
-		flat := e
-		flat.Paused = false
-		entry, err := flat.Marshal()
+		var asEntry types.DistributionInfo
+		require.NoError(t, asEntry.Unmarshal(record))
+		asEntry.Paused = e.Paused
+		asEntry.ClaimedRewardCount, asEntry.ClaimedRewardTotal = e.ClaimedRewardCount, e.ClaimedRewardTotal
+		entry, err := e.Marshal()
 		require.NoError(t, err)
-		require.Equal(t, record, entry, date)
-		// And the record's JSON names and forms, with paused added.
+		again, err := asEntry.Marshal()
+		require.NoError(t, err)
+		require.Equal(t, entry, again, date)
+
+		// And the record's JSON names and forms, with paused and the
+		// claimed figures added.
 		rj, err := codec.ProtoMarshalJSON(&single.Distribution, nil)
 		require.NoError(t, err)
 		ej, err := codec.ProtoMarshalJSON(&e, nil)
@@ -173,6 +189,9 @@ func TestDistributionsEntriesFlatAndPaused(t *testing.T) {
 		require.NoError(t, json.Unmarshal(ej, &em))
 		require.Equal(t, e.Paused, em["paused"], date)
 		delete(em, "paused")
+		delete(em, "claimed_reward_count")
+		delete(em, "claimed_reward_total")
+
 		require.Equal(t, rm, em, date)
 	}
 	// One list mixes paused and unpaused dates, staking's unpaused.

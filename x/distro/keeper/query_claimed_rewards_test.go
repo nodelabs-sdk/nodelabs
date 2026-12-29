@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"cosmossdk.io/collections"
+	"cosmossdk.io/math"
 
 	"github.com/cosmos/cosmos-sdk/codec"
 
@@ -39,14 +40,19 @@ func chunkOps(ops []storeOp) (reads, iterated int) {
 }
 
 // setClaimedDate writes network's date as a later stage would: status, R
-// in its summary, leaves claimed, and the claim chunks given, by chunk.
+// in its summary, its claims record with the rewards claimed once it is
+// finalized, and the claim chunks given, by chunk.
 func setClaimedDate(t *testing.T, f *keepertest.Fixture, date string, st types.DistributionStatus, r, claimed uint64, chunks map[uint64][]byte) {
 	t.Helper()
 	d := distributionOf(t, f, "network", date)
 	d.Status = st
 	d.Summary = &types.DistributionSummary{RewardCount: r}
-	d.LeavesClaimed = claimed
 	setDistribution(t, f, d)
+	if types.IsFinalized(d) {
+		require.NoError(t, f.Keeper.DistributionClaims.Set(f.Ctx, collections.Join("network", d.Day),
+			types.DistributionClaims{DistributionType: "network", Day: d.Day, ClaimedRewardCount: claimed, ClaimedRewardTotal: math.NewInt(int64(claimed))}))
+	}
+
 	for c, b := range chunks {
 		require.NoError(t, f.Keeper.ClaimChunks.Set(f.Ctx, collections.Join3("network", d.Day, c),
 			types.ClaimChunk{DistributionType: "network", Day: d.Day, Chunk: c, Bits: b}))
@@ -63,7 +69,7 @@ func chunkWith(positions ...int) []byte {
 }
 
 // ClaimedRewards, status by status, with the stored chunks given: the
-// length is ceil(R / 8), the bits past R are 0, leaves_claimed is the
+// length is ceil(R / 8), the bits past R are 0, claimed_reward_count is the
 // number of 1 bits (claimedRewards checks all three every time), and only a
 // FINALIZED date's chunks are read, with one range.
 func TestClaimedRewardsByStatus(t *testing.T) {
@@ -96,7 +102,7 @@ func TestClaimedRewardsByStatus(t *testing.T) {
 		ops := tracedOps(t, f, func() { res = claimedRewards(t, f, "network", c.date) })
 		require.Equal(t, c.status, res.Status, c.name)
 		require.Equal(t, c.r, res.RewardCount, c.name)
-		require.Equal(t, c.claimed, res.LeavesClaimed, c.name)
+		require.Equal(t, c.claimed, res.ClaimedRewardCount, c.name)
 		require.Equal(t, c.want, append([]byte{}, res.Bits...), c.name)
 		reads, iterated := chunkOps(ops)
 		require.Zero(t, reads, "%s: no chunk read by key", c.name)
@@ -112,7 +118,7 @@ func TestClaimedRewardsByStatus(t *testing.T) {
 	require.NoError(t, json.Unmarshal(bz, &j))
 	require.Equal(t, "CwI=", j["bits"])
 	require.Equal(t, "10", j["reward_count"])
-	require.Equal(t, "4", j["leaves_claimed"])
+	require.Equal(t, "4", j["claimed_reward_count"])
 	require.Equal(t, []uint64{0, 1, 3, 9}, types.ClaimedIndexes(res.Bits, res.RewardCount))
 
 	// Over 512 rewards, not a multiple of 8 (R = 700, 88 bytes, the last
@@ -141,9 +147,10 @@ func TestClaimedRewardsByStatus(t *testing.T) {
 	require.Equal(t, byte(0x80), r512.Bits[63])
 }
 
-// A CLOSED date: every reward's bit is 1 and the bits past R are 0, before
-// its chunks are pruned and after, and no chunk is read. A CLOSED date with
-// no rewards (closed when it was finalized) has no bits.
+// A CLOSED date: before its chunks are pruned, every reward's bit is 1 and
+// the bits past R are 0, read from its chunks; once their pruning has
+// started, even partly, bits are null and no chunk is read. A CLOSED date
+// with no rewards (closed when it was finalized) has no bits.
 func TestClaimedRewardsClosed(t *testing.T) {
 	f := distroDays(t)
 	want := append(bytes.Repeat([]byte{0xff}, 75), 0x01) // 601 rewards
@@ -154,16 +161,26 @@ func TestClaimedRewardsClosed(t *testing.T) {
 	}
 	last := chunkWith(below...)
 	setClaimedDate(t, f, "2026-11-17", types.StatusClosed, 601, 601, map[uint64][]byte{0: full, 1: full, 2: last})
-	setClaimedDate(t, f, "2026-11-18", types.StatusClosed, 601, 601, nil)
+	// Nov 18's chunk pruning started and deleted chunk 0; 1 and 2 are left.
+	setClaimedDate(t, f, "2026-11-18", types.StatusClosed, 601, 601, map[uint64][]byte{1: full, 2: last})
+	require.NoError(t, f.Keeper.DistributionPruning.Set(f.Ctx, collections.Join("network", day(t, "2026-11-18")),
+		types.DistributionPruning{DistributionType: "network", Day: day(t, "2026-11-18"), ClaimChunks: &types.PruningProgress{StartedHeight: 9}}))
 	setClaimedDate(t, f, "2026-11-19", types.StatusClosed, 0, 0, nil)
-	for _, date := range []string{"2026-11-17", "2026-11-18"} {
-		var res *types.QueryClaimedRewardsResponse
-		ops := tracedOps(t, f, func() { res = claimedRewards(t, f, "network", date) })
-		require.Equal(t, types.StatusClosed, res.Status)
-		require.Equal(t, want, res.Bits, date)
-		reads, iterated := chunkOps(ops)
-		require.Zero(t, reads+iterated, "%s: no chunk read", date)
-	}
+	var res *types.QueryClaimedRewardsResponse
+	ops := tracedOps(t, f, func() { res = claimedRewards(t, f, "network", "2026-11-17") })
+	require.Equal(t, types.StatusClosed, res.Status)
+	require.Equal(t, want, res.Bits)
+	require.Equal(t, uint64(601), res.ClaimedRewardCount)
+	reads, iterated := chunkOps(ops)
+	require.Zero(t, reads, "no chunk read by key")
+	require.Equal(t, 3, iterated, "its three chunks, once each")
+	ops = tracedOps(t, f, func() { res = claimedRewards(t, f, "network", "2026-11-18") })
+	require.Equal(t, types.StatusClosed, res.Status)
+	require.Nil(t, res.Bits, "pruning started: null, not what is left")
+	require.Equal(t, uint64(601), res.ClaimedRewardCount)
+	reads, iterated = chunkOps(ops)
+	require.Zero(t, reads+iterated, "no chunk read once pruning started")
+
 	zero := claimedRewards(t, f, "network", "2026-11-19")
 	require.Equal(t, types.StatusClosed, zero.Status)
 	require.Zero(t, zero.RewardCount)

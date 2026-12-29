@@ -50,10 +50,16 @@ func DefaultConfig() Config {
 		},
 		Performance: PerformanceConfig{
 			MaxFinalizationsPerBlock: 10,
-			MaxPrunePerBlock:         500,
-			// Claim chunks are kept for good unless a network turns
-			// pruning them on (D-188).
-			PruneClaimChunks: false,
+		},
+		// Nothing is pruned unless a network turns a kind on: votes, vote
+		// counters and claim chunks are kept for good by default (D-169,
+		// D-188).
+		Pruning: PruningConfig{
+			Votes:              false,
+			VoteCounters:       false,
+			ClaimChunks:        false,
+			Interval:           10,
+			MaxRecordsPerBlock: 500,
 		},
 		// supply.max_supply 0 is no maximum (D-189). The supply check
 		// against the schedule is always on and has no setting (D-164).
@@ -80,8 +86,20 @@ var configUints = []uintRange[Config]{
 	{"limits.max_proof_depth", 1, MaxProofDepthBound, func(c Config) uint32 { return c.Limits.MaxProofDepth }},
 	{"limits.max_claims_per_msg", 1, MaxClaimsPerMsgBound, func(c Config) uint32 { return c.Limits.MaxClaimsPerMsg }},
 	{"performance.max_finalizations_per_block", 1, 1000, func(c Config) uint32 { return c.Performance.MaxFinalizationsPerBlock }},
-	{"performance.max_prune_per_block", 0, 10000, func(c Config) uint32 { return c.Performance.MaxPrunePerBlock }},
 }
+
+// prunedConfigUints lists the pruning group's uint32 values with their
+// inclusive ranges. They are checked only while one of the group's switches
+// is on (PruningConfig.Any), so a network that leaves the whole group out
+// starts and prunes nothing (Technical reference 5.2).
+var prunedConfigUints = []uintRange[Config]{
+	{"pruning.interval", 1, 1000, func(c Config) uint32 { return c.Pruning.Interval }},
+	{"pruning.max_records_per_block", 1, 10000, func(c Config) uint32 { return c.Pruning.MaxRecordsPerBlock }},
+}
+
+// Any reports whether the network prunes any kind of record: one of the
+// three switches is on.
+func (p PruningConfig) Any() bool { return p.Votes || p.VoteCounters || p.ClaimChunks }
 
 // configDurations lists every duration config value with its fixed range.
 // Each extension's minimum is also checked against its maximum.
@@ -97,6 +115,8 @@ var configDurations = []durationRange[Config]{
 // a valid denomination of at most 32 bytes; every duration whole minutes
 // and in range; each extension's minimum no more than its maximum; lockstep
 // false, since it is deferred (Q-4); supply.max_supply set and at least 0;
+// pruning.interval and pruning.max_records_per_block in range, but only
+// while one of the pruning switches is on;
 // every voter group defined, the voter-group rule and each group's
 // threshold (ValidateVoterGroupSettings, D-121, D-155, D-156, D-202); and
 // the license weights and cap (ValidateLicenseWeights). The fee exemptions
@@ -135,6 +155,11 @@ func (c Config) Validate() error {
 	}
 	if err := checkUints(c, configUints); err != nil {
 		return ErrInvalidConfig.Wrap(err.Error())
+	}
+	if c.Pruning.Any() {
+		if err := checkUints(c, prunedConfigUints); err != nil {
+			return ErrInvalidConfig.Wrap(err.Error())
+		}
 	}
 	if err := ValidateVoterGroupSettings(c.Voting.Groups); err != nil {
 		return err

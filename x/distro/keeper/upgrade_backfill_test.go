@@ -126,7 +126,7 @@ func TestReplaceEarlierModuleBackfillsPastFirstDate(t *testing.T) {
 		require.ErrorIs(t, err, collections.ErrNotFound, "nothing for the upgrade day")
 		s, err := lc.Keeper.DistributionTypes.Get(lc.Ctx, typ)
 		require.NoError(t, err)
-		require.Equal(t, day(t, backfillFirst)-1, s.VotesPrunedDay, typ)
+
 		require.Equal(t, day(t, backfillFirst)-1, s.LastFinalizedDay, typ)
 	}
 	_, err := lc.Keeper.Snapshots.Get(lc.Ctx, day(t, backfillU))

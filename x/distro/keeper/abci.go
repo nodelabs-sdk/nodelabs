@@ -33,8 +33,13 @@ import (
 //     type's missing distributions (createDueDistributions).
 //  2. For each type, walk its dates three times: finalize, approve, open
 //     (walkTypes).
-//  3. Prune the votes of finalized dates, then the claim chunks of CLOSED
-//     dates, up to performance.max_prune_per_block in all (prune).
+//  3. In a block whose height is a multiple of pruning.interval, prune the
+//     kinds the network turned on: votes and vote counters of finalized
+//     dates, then claim chunks of CLOSED dates, up to
+//     pruning.max_records_per_block in all (prune).
+//
+// Closing is not scheduled: EndBlock closes the distributions whose last
+// reward was claimed in the block (closing.go).
 //
 // On a block with no work due it writes nothing: no record of the block is
 // kept. It still reads: each type's type record, once (addTypeRecords),
@@ -47,10 +52,10 @@ import (
 // date in code does not have, and not the date's round record
 // (finalizeIfDue);
 // a date still in its challenge period costs no more read. It reads no other finalized date, and nothing more for a type with
-// finalized dates (addTypeRecords). Pruning reads nothing more on a block
-// whose types' votes are pruned up to their last finalized dates and whose
-// types have no CLOSED date with chunks left: the cursor and the count are
-// on the type's type record (pruneVotes, pruneClaimChunks).
+// finalized dates (addTypeRecords). Pruning reads nothing in a block whose
+// height is not a multiple of pruning.interval, or with every kind off; in
+// a pruning block it reads one key past what it deletes for each kind of
+// each type, and its pruning records (prune).
 //
 // An error here stops the chain. Every stored input it reads was validated
 // when it entered state, by a message handler or by genesis validation. The
@@ -101,7 +106,6 @@ func (k Keeper) createDistribution(ctx context.Context, typeID string, day uint3
 		Day:              day,
 		Status:           types.StatusWaiting,
 		Round:            0,
-		AmountClaimed:    sdkmath.ZeroInt(),
 	}
 	if err := k.Distributions.Set(ctx, collections.Join(typeID, day), d); err != nil {
 		return err
@@ -381,9 +385,31 @@ func (f recordFault) attrs() []sdk.Attribute {
 }
 
 // statusFault is the check that d's records agree with its status
-// (types.RecordsDisagree), as a recordFault, or nil when they agree.
-// lastFinalizedDay is its type's.
-func statusFault(d types.Distribution, lastFinalizedDay uint32) *recordFault {
+// (Technical reference 6.1), made before a distribution is created, opened,
+// approved, made stale or reset: the two rules of types.RecordsDisagree,
+// then, for a distribution that is not FINALIZED or CLOSED, that it has no
+// claims record, which only finalizing creates (D-222). It returns the
+// record that does not agree as a recordFault, or nil when they agree.
+// lastFinalizedDay is its type's. It costs one read, of the claims record,
+// for a distribution that passes the first two rules. Finalizing makes the
+// first two rules itself (recordsFault), and the claims record check last,
+// as claims_already_recorded (finalizeIfDue).
+func (k Keeper) statusFault(ctx context.Context, d types.Distribution, lastFinalizedDay uint32) (*recordFault, error) {
+	if f := recordsFault(d, lastFinalizedDay); f != nil || types.IsFinalized(d) {
+		return f, nil
+	}
+	key := collections.Join(d.DistributionType, d.Day)
+	if has, err := k.DistributionClaims.Has(ctx, key); err != nil {
+		return nil, err
+	} else if has {
+		return &recordFault{"distribution_claims", distributionKeyString(key), "exists"}, nil
+	}
+	return nil, nil
+}
+
+// recordsFault is the check of types.RecordsDisagree, as a recordFault, or
+// nil when the records agree. lastFinalizedDay is d's type's.
+func recordsFault(d types.Distribution, lastFinalizedDay uint32) *recordFault {
 	record, field := types.RecordsDisagree(d, lastFinalizedDay)
 	switch record {
 	case "":
@@ -451,9 +477,12 @@ func emitFault(ctx context.Context, d types.Distribution, f *recordFault) {
 //     through ChallengesByDistribution (openChallengeFound): none is OPEN or
 //     UNDER_REVIEW. One that is means the count is wrong, and blocks it with
 //     open_challenge_mismatch, so a wrong count never finalizes a date with
-//     an open challenge.
+//     an open challenge;
+//  10. when every other check passes, the date has no claims record and no
+//     claim chunk (claimsRecorded, D-222); else claims_already_recorded, so
+//     finalizing never overwrites what claims have already paid.
 //
-// A date that fails one of checks 5 to 9 is not finalized and holds back the
+// A date that fails one of checks 5 to 10 is not finalized and holds back the
 // dates after it; it stays APPROVED and is checked again in every later
 // block in which it is otherwise due, so rules that work again, a raised
 // limit, or a check that passes again, let it finalize with no reset. A
@@ -472,10 +501,10 @@ func emitFault(ctx context.Context, d types.Distribution, f *recordFault) {
 // the later checks as any other.
 //
 // Finalizing sets FINALIZED with finalized_height and finalized_time, clears
-// finalization_blocked, and emits EventDistributionFinalized; a date with
-// no reward leaves (R = 0) is CLOSED at once, with closed_height and
-// closed_time, and EventDistributionClosed (Technical reference 6.2). The
-// caller moves last_finalized_day.
+// finalization_blocked, creates the claims record and emits
+// EventDistributionFinalized; a date with no reward leaves (R = 0) is then
+// closed through the closing step (finalize). The caller moves
+// last_finalized_day.
 //
 // A STALE or WAITING date never reaches here: it is not APPROVED, so the
 // walk stops at it, and an uphold or a reset clears finalization_blocked
@@ -513,7 +542,7 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionType, in 
 		}
 	}
 	if fault == nil {
-		fault = statusFault(*d, s.LastFinalizedDay)
+		fault = recordsFault(*d, s.LastFinalizedDay)
 	}
 	var reasons []string
 	if fault != nil {
@@ -552,6 +581,17 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionType, in 
 		}
 		if open {
 			reasons = append(reasons, types.BlockedOpenChallengeMismatch)
+		}
+	}
+	if len(reasons) == 0 {
+		// Claims are never started twice (D-222): finalizing never
+		// overwrites what claims have already paid.
+		recorded, err := k.claimsRecorded(ctx, collections.Join(d.DistributionType, d.Day))
+		if err != nil {
+			return false, err
+		}
+		if recorded {
+			reasons = append(reasons, types.BlockedClaimsAlreadyRecorded)
 		}
 	}
 	if len(reasons) > 0 {
@@ -923,11 +963,14 @@ func addAmount(sum *big.Int, a sdkmath.Int) {
 }
 
 // finalize finalizes a due date (finalizeIfDue) with the distribution type's
-// allocation it was checked against: FINALIZED, finalized in this block,
-// finalization_blocked cleared, the module's finalized total set to
-// finalized, the total with its reward_total added (finalizedTotalAfter,
-// D-166), EventDistributionFinalized with the allocation; and with no
-// reward leaves, CLOSED in this block too, with EventDistributionClosed.
+// allocation it was checked against (Technical reference 8.5): FINALIZED,
+// finalized in this block, finalization_blocked cleared, the module's
+// finalized total set to finalized, the total with its reward_total added
+// (finalizedTotalAfter, D-166); its claims record created with nothing
+// claimed (D-222); EventDistributionFinalized with the allocation. A date
+// with no reward leaves (R = 0) is then closed at once through the closing
+// step, with the same checks (closeDistribution): CLOSED in this block too,
+// or left FINALIZED with EventClosingBlocked. d is left as stored.
 func (k Keeper) finalize(ctx context.Context, d *types.Distribution, allocation sdkmath.Int, finalized sdkmath.Int) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	totals, err := k.GetModuleTotals(ctx)
@@ -938,32 +981,40 @@ func (k Keeper) finalize(ctx context.Context, d *types.Distribution, allocation 
 	if err := k.ModuleTotals.Set(ctx, totals); err != nil {
 		return err
 	}
-	now := sdkCtx.BlockTime().UTC()
+	key := collections.Join(d.DistributionType, d.Day)
 	d.Status = types.StatusFinalized
-	d.FinalizedHeight, d.FinalizedTime = sdkCtx.BlockHeight(), types.TimeRef(now)
+	d.FinalizedHeight, d.FinalizedTime = sdkCtx.BlockHeight(), types.TimeRef(sdkCtx.BlockTime().UTC())
 	d.FinalizationBlocked = false
-	// finalizeIfDue checked that the summary is set.
-	closed := d.Summary.RewardCount == 0
-	if closed {
-		d.Status = types.StatusClosed
-		d.ClosedHeight, d.ClosedTime = sdkCtx.BlockHeight(), types.TimeRef(now)
-	}
-	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
+	if err := k.Distributions.Set(ctx, key, *d); err != nil {
 		return err
 	}
+	if err := k.DistributionClaims.Set(ctx, key, types.NewDistributionClaims(d.DistributionType, d.Day)); err != nil {
+		return err
+	}
+	// finalizeIfDue checked that the summary is set.
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionFinalized, append(append(distributionAttrs(*d),
 		sdk.NewAttribute(types.AttributeKeyRewardCount, strconv.FormatUint(d.Summary.RewardCount, 10)),
 		sdk.NewAttribute(types.AttributeKeyRewardTotal, d.Summary.RewardTotal.String())),
 		allocationAttr(allocation))...))
-	if closed {
-		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionClosed, append(distributionAttrs(*d),
-			sdk.NewAttribute(types.AttributeKeyRewardCount, "0"))...))
-	}
 	countType(ctx, MetricDistributionFinalized, d.DistributionType, 1)
-	if closed {
-		countType(ctx, MetricDistributionClosed, d.DistributionType, 1)
+	if d.Summary.RewardCount == 0 {
+		_, closed, err := k.closeDistribution(ctx, key)
+		if err != nil {
+			return err
+		}
+		*d = closed
 	}
 	return nil
+}
+
+// claimsRecorded reports whether a date has a claims record or any claim
+// chunk: the check that claims are never started twice (D-222). It reads the
+// claims record and at most one chunk key.
+func (k Keeper) claimsRecorded(ctx context.Context, key collections.Pair[string, uint32]) (bool, error) {
+	if has, err := k.DistributionClaims.Has(ctx, key); err != nil || has {
+		return has, err
+	}
+	return k.hasClaimChunk(ctx, key.K1(), key.K2())
 }
 
 // approvePass is walk 2: from the from-th date of the walk (the first not
@@ -995,9 +1046,11 @@ func (k Keeper) approvePass(ctx context.Context, s types.DistributionType, in *b
 		// Its records must agree with its status before it is tallied
 		// (Technical reference 6.1): if not, it is not tallied, and the
 		// event names the record.
-		if f := statusFault(*d, s.LastFinalizedDay); f != nil {
-			emitFault(ctx, *d, f)
-			return nil
+		if f, err := k.statusFault(ctx, *d, s.LastFinalizedDay); err != nil || f != nil {
+			if f != nil {
+				emitFault(ctx, *d, f)
+			}
+			return err
 		}
 		var prev *types.Distribution
 		if i > 0 {
@@ -1219,7 +1272,9 @@ func (k Keeper) openPass(ctx context.Context, s types.DistributionType, in *bloc
 func (k Keeper) openDistribution(ctx context.Context, s types.DistributionType, d *types.Distribution, p types.Params, prev *types.Distribution) (stop bool, err error) {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
-	if f := statusFault(*d, s.LastFinalizedDay); f != nil {
+	if f, err := k.statusFault(ctx, *d, s.LastFinalizedDay); err != nil {
+		return false, err
+	} else if f != nil {
 		emitFault(ctx, *d, f)
 		return true, nil
 	}

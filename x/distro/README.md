@@ -155,7 +155,8 @@ tree formats.
 |---|---|---|
 | `cdc` | The app codec. | |
 | `storeService` | The KV store service for `distro`. | Nil panics. |
-| `transientStoreService` | The transient store service for `transient_distro` (`types.TransientStoreKey`), which holds `FreeClaimRewards` for one block (see [Zero-fee claims of one's own rewards](#zero-fee-claims-of-ones-own-rewards)). The app mounts the transient store. | Nil panics. |
+| `transientStoreService` | The transient store service for `transient_distro` (`types.TransientStoreKey`), which holds `FreeClaimRewards` (see [Zero-fee claims of one's own rewards](#zero-fee-claims-of-ones-own-rewards)) and `DistributionsToClose` (see [Closing](#closing)) for one block. The app mounts the transient store. | Nil panics. |
+
 | `logger` | The app logger; the keeper logs under `x/distro`. | |
 | `authority` | The account that may send the authority messages (parameters, owner), and the trusted-operators messages, which holders of `trusted.operators.add` and `trusted.operators.remove` may also send. | `""` means the gov module account. |
 | `config` | The network's `types.Config` (below), voter groups included. | Panics if `config.Validate()` fails. |
@@ -232,8 +233,11 @@ with `nodelabsd query distro config`. Durations must be whole minutes.
 | `limits.max_claims_per_msg` | 50 | 1 to 500 |
 | `limits.allow_long_reward_type_ids` | false | true or false; see [Reward type ids in the leaves](#reward-type-ids-in-the-leaves) |
 | `performance.max_finalizations_per_block` | 10 | 1 to 1000 |
-| `performance.max_prune_per_block` | 500 | 0 to 10000; 0 turns pruning off |
-| `performance.prune_claim_chunks` | false | true or false; when on, a closed distribution's claim chunks are pruned once every reward is paid (see [Pruning](#pruning)) |
+| `pruning.votes` | false | true or false; when on, finalized distributions' votes are pruned (see [Pruning](#pruning)) |
+| `pruning.vote_counters` | false | true or false; when on, finalized distributions' vote counters are pruned |
+| `pruning.claim_chunks` | false | true or false; when on, a closed distribution's claim chunks are pruned once every reward is paid |
+| `pruning.interval` | 10 | 1 to 1000 when a kind is on (checked only then): pruning runs only in blocks whose height is a multiple of it |
+| `pruning.max_records_per_block` | 500 | 1 to 10000 when a kind is on (checked only then): the most records one pruning block deletes, across every type and kind |
 | `supply.max_supply` | 0 (no maximum) | at least 0, in base units; when above 0, a claim fails if the reward coin's whole supply plus what it pays would pass it (see [Emission limits and the maximum supply](#emission-limits-and-the-maximum-supply)) |
 | `voting.groups.{license,validator,stakeholder,trusted}` | none: the app must define all four (D-202) | each defined; see [Voter groups](#voter-groups-and-thresholds) |
 | `voting.groups.*.enabled` | none | at least one on |
@@ -734,10 +738,10 @@ app's fee-exemption gate (see [`feeexempt`](../../feeexempt/README.md)):
 
 | List | Message | Measured gas / bytes | Published `MaxGas` / `MaxBytes` | Per tx |
 |---|---|---|---|---|
-| `RequiredFeeExemptMessages()` | `MsgVote` | 255,611 / 6,222 | 320,000 / 7,808 | 1 |
+| `RequiredFeeExemptMessages()` | `MsgVote` | 255,587 / 6,222 | 320,000 / 7,808 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,030 / 161 | 82,000 / 256 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,688 / 158 | 15,000 / 256 | 1 |
-| `SelfClaimFeeExemptMessages()` | `MsgClaim` | 482,336 / 12,158 | 603,000 / 15,232 | 1 |
+| `SelfClaimFeeExemptMessages()` | `MsgClaim` | 495,664 / 14,574 | 620,000 / 18,240 | 1 |
 
 Each published figure is the measured one plus 25%, rounded up to 1,000 gas
 or 64 bytes (`feeexempt.WithHeadroom`). The measurement tests in `app/`
@@ -787,8 +791,8 @@ has no such limit, and a paid transaction may carry several votes.
 
 With `fee_exemptions.self_claims` on (D-203), a transaction with no fee may
 carry one `MsgClaim` whose every item pays the claimer. The gate limits it
-to 80,000 + 603,000 = **683,000 gas** and 256 + 15,232 = **15,488 bytes**
-with this app's base figures, enough for **10 rewards** each in a date of
+to 80,000 + 620,000 = **700,000 gas** and 256 + 18,240 = **18,496 bytes**
+with this app's base figures, enough for **12 rewards** each in a date of
 its own with 32 proof hashes (the costliest this app allows); rewards of
 fewer dates or with shorter proofs cost less. A claim the limits do not fit
 pays a fee, as does a claim for anyone else and every claim when the value
@@ -822,8 +826,8 @@ type records, the approved root's voted root and the claim chunk of each
 date, the network's claim check
 once per unpaid item, and one `FreeClaimRewards` read per unpaid item) and
 every item's proof hashes. The reads are metered by the transaction's gas
-meter, which the gate holds to 683,000; the proof hashes are not metered,
-and the size limit bounds them to about 476 (15,232 bytes of 32-byte
+meter, which the gate holds to 700,000; the proof hashes are not metered,
+and the size limit bounds them to about 570 (18,240 bytes of 32-byte
 hashes). A refused transaction uses no sequence, so a sender can send it
 again to `CheckTx` as often as it likes, as with any transaction refused
 before its fee is taken; it is not gossiped. In a block, a zero-fee claim
@@ -928,8 +932,22 @@ call:
   where an earlier module left an account without `Minter`, or an account
   that is not the `distro` module account (refused with
   `ErrMinterUnavailable`). With no account stored, the module account is
-  created. Memory in the
+  created. Last, on the same copy, it runs `UpgradeAudit`, and keeps nothing
+  if the audit finds a problem. Memory in the
   upgrade block grows with the size of the old store.
+- **`UpgradeAudit(ctx) error`** checks every invariant over everything the
+  module has stored, every type and date, closed ones included, and returns
+  `ErrRecordMismatch` with how many problems it found and the first 10, or
+  nil. Every upgrade that changes the module's state calls it last, after
+  all its own changes, and returns its error, so nothing the upgrade wrote
+  is kept. It only reads; its work grows with the whole state. It does not
+  validate the state as genesis: a backfilling upgrade rightly leaves its
+  dates to the first BeginBlock.
+- **`CloseDistribution(ctx, type string, day uint32) (bool, error)`** runs
+  the closing step (see [Closing](#closing)) on one date, for an upgrade
+  that corrected why its closing was blocked: it closes it and returns
+  true, or leaves it with `closing_blocked` and returns false;
+  `ErrDistributionNotFound` for a date with no distribution.
 - **`SeedSnapshots(ctx, []types.Snapshot) error`** records past snapshots, for
   a type added in code whose first date has already ended. The snapshots must
   be for ended dates, in order with no gap, with heights not decreasing and
@@ -1125,10 +1143,19 @@ Each `BeginBlock`, in order:
    - **tally** at most one date: the first that is not `APPROVED`, if it is
      `VOTING`, due and not paused;
    - **open** each `WAITING` date, stopping at the first `STALE` one.
-5. **Prune** the votes and vote counters of finalized dates, then the claim chunks of closed
-   dates, at most `performance.max_prune_per_block` in all.
+5. **Prune**, only in a block whose height is a multiple of
+   `pruning.interval`, the kinds the network turned on: each type's votes,
+   then its vote counters, of finalized dates, then the claim chunks of
+   closed dates, at most `pruning.max_records_per_block` in all.
 
 On a block with nothing due, the step writes nothing.
+
+`EndBlock` closes the distributions whose last reward was claimed in the
+block (see [Closing](#closing)). The app must put the module after the
+governance module in its `EndBlock` order, and after any other module that
+runs messages at the end of a block: a passed proposal can carry a claim.
+`types.ValidateEndBlockerOrder` checks it; this app panics at start-up if it
+fails.
 
 **Records that agree with the status.** A distribution that is not
 `FINALIZED` or `CLOSED` must have a `finalized_height` of 0 and a date after
@@ -1390,16 +1417,25 @@ work again, or a raised limit, let it finalize with no reset. A date blocked
 by a lowered limit stays blocked until a challenge on it is upheld and the
 date reset, after which a root within the new limit can be voted and
 approved. Finalization adds the date's `reward_total` to `finalized_total`.
-`distribution_finalized` carries the allocation used. A date with no reward
-leaves is closed at once.
+`distribution_finalized` carries the allocation used. Finalizing creates the
+date's claims record (`DistributionClaims`, D-222) with nothing claimed. A
+date that already has a claims record or a claim chunk when it is due is
+not finalized: `finalization_blocked` with `claims_already_recorded`, so
+finalizing never overwrites what claims have paid. A date with no reward
+leaves is closed at once, through the same closing step as below.
 
 ### Claims and claim chunks
 
 A claim pays leaves of `FINALIZED` dates. Which leaves are paid is kept in
 *claim chunks*: leaf `i` is bit `(i mod 256) mod 8`, counted from the lowest
 bit, of byte `(i mod 256) / 8` of chunk `i / 256`. A chunk is 32 bytes and is
-stored with its first claim. A date closes when `leaves_claimed` reaches the
-reward count.
+stored with its first claim. How many rewards are claimed, and how much, is
+kept in the date's claims record (`DistributionClaims`: `claimed_reward_count`
+and `claimed_reward_total`), which finalizing creates. A claim never writes
+the distribution (D-222): it writes the claims record and the chunks, and
+when `claimed_reward_count` reaches the reward count R it adds the date to
+`DistributionsToClose`, which the end of the block closes (see
+[Closing](#closing)).
 
 The module mints what a claim pays into its own account and sends each
 recipient its sum. Every leaf pays at least 1: a reward of 0 gets no leaf,
@@ -1431,10 +1467,42 @@ one stays claimable later. An invalid item always fails the claim. The
 response gives each item's result and reasons. See [MsgClaim](#msgclaim).
 
 A distribution's status must match what has been paid (D-187): a
-`FINALIZED` one has `leaves_claimed` below its reward count R and no
-`closed_height`, a `CLOSED` one has `leaves_claimed` = R, and a claim never
-takes `leaves_claimed` above R; anything else fails with `ErrRecordMismatch`.
-Nothing clears `leaves_claimed`, `amount_claimed` or `finalized_height`.
+`FINALIZED` one has `claimed_reward_count` at most its reward count R and no
+`closed_height`, a `CLOSED` one has `claimed_reward_count` = R, and a claim
+never takes `claimed_reward_count` above R; anything else fails with
+`ErrRecordMismatch`. A finalized date with no claims record, or one stored
+under another type or date, fails the claim with `ErrRecordMismatch` too:
+it is never read as nothing claimed, and the claim does not create one.
+Nothing clears `claimed_reward_count`, `claimed_reward_total` or
+`finalized_height`.
+
+### Closing
+
+At the end of each block, `EndBlock` closes the distributions in
+`DistributionsToClose`, a key set in the module's transient store that the
+store empties after every block: the ones whose last reward was claimed in
+the block. Each is checked, reading its claim chunks once (one read per 256
+rewards):
+
+| Check | Reason if it fails |
+|---|---|
+| It is `FINALIZED` | `not_finalized` |
+| It has a claims record for its type and date | `claims_record_missing` |
+| It matches its approved root, all three checks | `approved_root_mismatch` |
+| `claimed_reward_count` = R | `claimed_count_mismatch` |
+| Its claim chunks have exactly R bits set, one per reward | `claim_chunks_mismatch` |
+| `claimed_reward_total` = `summary.reward_total` | `claimed_total_mismatch` |
+
+If all hold, it becomes `CLOSED` with `closed_height` and `closed_time` of
+the block, is added to `ClaimChunksToPrune` if it has claim chunks (whatever
+the pruning settings), and `distribution_closed` is emitted. If any fails,
+nothing is written and nothing halts: the claims stand, the date stays
+`FINALIZED` and keeps its chunks, and `closing_blocked` lists every reason
+that applies. It is not tried again by the block steps: only an upgrade
+could correct the cause, and `Keeper.CloseDistribution(ctx, type, day)`
+runs the same step for that upgrade. Only `claimed_total_mismatch` can
+happen without a fault in the state: the approved tree's rewards add up to
+less than its summary's total.
 
 ### The claim check
 
@@ -1483,34 +1551,47 @@ a release record exists, and a release handler gated on a network action.
 
 ### Pruning
 
-The block step deletes:
+Nothing is pruned unless the network turns a kind on in its coded
+configuration (D-169, D-188): `pruning.votes`, `pruning.vote_counters` and
+`pruning.claim_chunks`, each off by default. With every kind off, or the
+whole `pruning` group left out, nothing is pruned and `pruning.interval` and
+`pruning.max_records_per_block` are not checked; with a kind on, each must
+be in range or the node does not start.
 
-- the votes and vote counters of every round of finalized dates: within a
-  type, the votes in key order (date, round, operator), then the counters in
-  key order (date, round, agent);
-- the claim chunks of closed dates, with what is left of the budget, only
-  when `performance.prune_claim_chunks` is on (D-188). It is off by default:
-  claim chunks are then kept for good. Which rewards were paid stays
-  readable with `ClaimedRewards` either way: a closed date's are all paid.
+Pruning runs only in blocks whose height is a multiple of
+`pruning.interval` (default 10); other blocks read nothing for it. A pruning
+block deletes at most `pruning.max_records_per_block` (default 500) records
+in all, in this order:
 
-All share `performance.max_prune_per_block` (default 500), votes first. A
-type's state records how far its votes and counters are pruned
-(`votes_pruned_day`, one cursor for both) and how many closed dates are
-queued for their chunks to be pruned (`closed_days_to_prune`). Nothing is
-pruned when a date goes stale, is reset or reopens: only finalization makes
-a date's votes and counters prunable. Voted roots, root tallies, tally
-records and round records are kept for good.
+- for each type, in ID order: its votes, then its vote counters, of every
+  round of finalized dates, each in key order, so the oldest date goes
+  first. Only finalization makes a date's votes and counters prunable:
+  nothing is pruned when a date goes stale, is reset or reopens;
+- then the claim chunks of each date in `ClaimChunksToPrune`, in key order,
+  with what is left of the limit.
 
-A date is queued when the claim that closes it leaves `leaves_claimed` = R
-and `amount_claimed` = `summary.reward_total`, whatever the setting, so
-turning pruning on later prunes the dates closed before, in the same bounded
-batches. A date that closes with less paid than its total is never queued:
-its closing claim emits `claim_chunks_kept`. Before pruning a queued date the
-module reads the distribution again and prunes only if it is `CLOSED` with
-`leaves_claimed` = R and `amount_claimed` = `summary.reward_total`;
-otherwise it keeps the chunks, takes the date off the queue so it is not
-tried again, and emits `claim_chunks_kept` with the status and the figures.
-Pruning emits no other event.
+Each date pruned has a pruning record (`DistributionPruning`) with, for each
+kind, `started_height`, the block of its first delete, and
+`finished_height`, the block after which none is left. A kind with no
+progress has all its records. Voted roots, root tallies, tally records,
+round records, claims records and pruning records are kept for good.
+
+A date is added to `ClaimChunksToPrune` when it closes with chunks, whatever
+the setting, so turning claim-chunk pruning on later prunes the dates closed
+before, in any order they closed, in the same bounded batches. Before
+pruning a date's chunks, in each block that reaches it, the module reads the
+distribution and its claims record again and prunes only if it is `CLOSED`
+with `claimed_reward_count` = R and `claimed_reward_total` =
+`summary.reward_total`; otherwise it keeps the chunks, takes the date out of
+`ClaimChunksToPrune` so it is not tried again, and emits `claim_chunks_kept`
+with the status and the figures. Pruning emits no other event.
+
+A query never answers from what pruning has left: once pruning of a date's
+votes has started, finished or not, `Vote` and `Votes` fail with
+`ErrRecordsPruned` (`NotFound`); once its vote counters' has,
+`VoteAllowance` does; once its claim chunks' has, `ClaimedRewards` gives
+null `bits` (every reward is paid: the date is `CLOSED`). A finalized date
+pruning has not reached answers as before.
 
 ### Emission limits and the maximum supply
 
@@ -1533,7 +1614,7 @@ maximum supply is coded config, `supply.max_supply` (D-189).
 
 | Field | Meaning |
 |---|---|
-| `minted_total` | What the module's claims have minted: the sum of every date's `amount_claimed`. |
+| `minted_total` | What the module's claims have minted: the sum of every claims record's `claimed_reward_total`. |
 | `finalized_total` | The sum of the `reward_total` of every `FINALIZED` or `CLOSED` date, added at finalization. |
 
 `minted_total` never passes `finalized_total`. Each claim that pays T > 0
@@ -2148,9 +2229,13 @@ Checks, all before any write, in this order:
    (`ErrDistributionNotFinalized`). Then, over every date of the message,
    none is paused, whether or not its rewards are already paid
    (`ErrDistributionPaused`, naming every paused date). Then each date: its
-   summary and three roots set (`ErrRecordMismatch`); its status matches what has been paid, a `FINALIZED` date with
-   `leaves_claimed` below R and no `closed_height`, a `CLOSED` one with
-   `leaves_claimed` = R (`ErrRecordMismatch`, D-187); its round record
+   claims record there, matching its key, with its `claimed_reward_total`
+   set (`ErrRecordMismatch`, D-222); its summary and three roots set
+   (`ErrRecordMismatch`); its status matches what has been paid, a
+   `FINALIZED` date with its claims record's `claimed_reward_count` at most
+   R and no `closed_height` (a date fully paid stays `FINALIZED` until the
+   block's EndBlock closes it), a `CLOSED` one with `claimed_reward_count`
+   = R (`ErrRecordMismatch`, D-187); its round record
    matches (`ErrRecordMismatch`); pays in the chain's denom
    (`ErrRewardDenomMismatch`); the SDK Tree Format version stored with its
    summary supported by this build (`ErrUnsupportedFormatVersion`; the
@@ -2177,10 +2262,11 @@ Checks, all before any write, in this order:
    fails with `ErrClaimIneligible`; then any already paid item, unless
    `claim.already_paid` is in `skip`, fails with `ErrClaimAlreadyPaid`. The
    others are skipped.
-7. The totals, of the items paid only: each date's claimed amount plus its
-   paid items within its approved `reward_total` (`ErrClaimExceedsTotal`;
-   the type's limits are not read) and its `leaves_claimed` plus the number
-   paid at most R (`ErrRecordMismatch`, D-187); once, when the message pays
+7. The totals, of the items paid only: each date's `claimed_reward_total`
+   plus its paid items within its approved `reward_total`
+   (`ErrClaimExceedsTotal`; the type's limits are not read) and its
+   `claimed_reward_count` plus the number paid at most R
+   (`ErrRecordMismatch`, D-187); once, when the message pays
    anything (T > 0), with Y the day before the block's UTC date:
    `minted_total` + T within `finalized_total` and 2^256 − 1
    (`ErrMintExceedsFinalized`); `minted_total` + T within the schedule's
@@ -2330,7 +2416,7 @@ selects: `--page-key` is the store key of the first one to return, as
 `--page-reverse` walks in descending (type, day) order.
 
 `claimed-rewards` prints the date's `status`, `reward_count`,
-`leaves_claimed` and `claimed_indexes`, every claimed reward's index,
+`claimed_reward_count` and `claimed_indexes`, every claimed reward's index,
 ascending, worked out from the query's `bits`: see
 [ClaimedRewards](#claimedrewards).
 
@@ -2444,10 +2530,13 @@ RFC 3339 in UTC. An empty value means "none".
 | `limit_unavailable` | distribution, `source`, `reason`, `detail` | A tally found a root that meets every group, but the network's limit rules or summary check failed for it; it tallies again after `approval.tally_interval`. `source` is `limit_rules` or `summary_check`; `reason` is `error` or `panic`; `detail` the error's message (at most 256 bytes), or empty. |
 | `distribution_approved` | distribution, `root`, `summary_root`, `rewards_root`, `reward_total`, `reward_count`, `root_totals`, `roots`, `top_roots`, `other_roots`, `trusted_operators`, `trusted_voters`, `challenge_period_end_time`, groups, `distribution_type_allocation` | A tally approves a root, with the type's allocation it checked. |
 | `distribution_finalized` | distribution, `reward_count`, `reward_total`, `distribution_type_allocation` | A date is finalized, with the type's allocation it checked. |
-| `distribution_closed` | distribution, `reward_count` (`0`) | A date with no leaves is closed at finalization. |
-| `finalization_blocked` | distribution, `reason`, `reward_total`, `root`, `summary_root`, `rewards_root`, then `distribution_type_allocation` (when read), `summary_check_reasons` (the reasons the network's summary check gave, separated by commas, when it gave any) and, if the limit rules or the summary check failed, `limit_source` (`limit_rules` or `summary_check`), `limit_reason`, `limit_detail`; then `allocation_for_day` (the date's `AllocationForDay`, when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the date's or another type's allocation could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. With `record_mismatch` it also carries `record`, `key` and `fields`. `reason` lists `record_mismatch` (the date's records disagree with its status, it has no `challenge_period_end_time`, or the date before it is missing, under another key, not finalized or without a `finalized_time`), `round_record`, `approved_root_mismatch` (its `root`, the join of its halves, or its `summary` does not match the round's approved root and its `VotedRoots` record, or it has no summary), `algorithm_mismatch` (the approved summary names an algorithm the code does not define or does not give for the date, D-194), `allocation_exceeded`, `summary_check` (the network's summary check gave reasons for the approved summary), `limit_unavailable`, `scheduled_emission_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its `AllocationForDay`; a sum that would not fit in 256 bits counts as over), `schedule_unavailable`, `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped) and `open_challenge_mismatch` (every other check passed and `open_challenge_count` is 0, but a challenge on the date is still `OPEN` or `UNDER_REVIEW`). |
+| `distribution_closed` | distribution, `reward_count`, `claimed_reward_count`, `reward_total`, `claimed_reward_total` | A date is closed: by EndBlock once every reward is paid, or at finalization when it has no rewards (D-222). |
+| `closing_blocked` | distribution, `reason`, `reward_count`, `claimed_reward_count`, `reward_total`, `claimed_reward_total` | EndBlock finds a fully paid date failing a closing check; it stays `FINALIZED`, its chunks are kept, and it is not tried again. `reason` lists, separated by commas, `not_finalized`, `claims_record_missing`, `approved_root_mismatch`, `claimed_count_mismatch`, `claim_chunks_mismatch` and `claimed_total_mismatch`. Never expected. |
+| `finalization_blocked` | distribution, `reason`,
+ `reward_total`, `root`, `summary_root`, `rewards_root`, then `distribution_type_allocation` (when read), `summary_check_reasons` (the reasons the network's summary check gave, separated by commas, when it gave any) and, if the limit rules or the summary check failed, `limit_source` (`limit_rules` or `summary_check`), `limit_reason`, `limit_detail`; then `allocation_for_day` (the date's `AllocationForDay`, when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the date's or another type's allocation could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. With `record_mismatch` it also carries `record`, `key` and `fields`. `reason` lists `record_mismatch` (the date's records disagree with its status, it has no `challenge_period_end_time`, or the date before it is missing, under another key, not finalized or without a `finalized_time`), `round_record`, `approved_root_mismatch` (its `root`, the join of its halves, or its `summary` does not match the round's approved root and its `VotedRoots` record, or it has no summary), `algorithm_mismatch` (the approved summary names an algorithm the code does not define or does not give for the date, D-194), `allocation_exceeded`, `summary_check` (the network's summary check gave reasons for the approved summary), `limit_unavailable`, `scheduled_emission_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its `AllocationForDay`; a sum that would not fit in 256 bits counts as over), `schedule_unavailable`, `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped), `open_challenge_mismatch` (every other check passed and `open_challenge_count` is 0, but a challenge on the date is still `OPEN` or `UNDER_REVIEW`) and `claims_already_recorded` (every other check passed, but the date already has a claims record or a claim chunk, D-222). |
+
 | `record_mismatch` | distribution, `record`, `key`, `fields` | A tally finds a record not matching its key (`vote`, `voted_root`, `round`, `distribution`), or a block step finds a date without a time its status needs (`fields` names it); or creating, opening or tallying finds a date whose records disagree with its status (`record` `distribution` with `fields` `finalized_height`, or `distribution_type` with `last_finalized_day`); or opening finds the new round's record already there (`record` `round`, `fields` `exists`). The date is skipped and its type's later dates wait. Never expected. |
-| `claim_chunks_kept` | distribution, `status`, `leaves_claimed`, `reward_count`, `amount_claimed`, `reward_total` | With `performance.prune_claim_chunks` on, a queued date fails the check before its chunks are pruned (not `CLOSED`, `leaves_claimed` below R, or `amount_claimed` below its total): its chunks are kept and it is not tried again. |
+| `claim_chunks_kept` | distribution, `status`, `reward_count`, `claimed_reward_count`, `reward_total`, `claimed_reward_total` | With `pruning.claim_chunks` on, a date waiting in `ClaimChunksToPrune` fails the check before its chunks are pruned (not `CLOSED`, `claimed_reward_count` below R, or `claimed_reward_total` below its total): its chunks are kept and it is not tried again. |
 
 *Groups* are `groups_valid` (`false` only with `voter_groups_invalid`; the
 groups are coded config, checked when the keeper is built), `license_group`, `validator_group`,
@@ -2486,8 +2575,7 @@ root in the same form.
 | `distributions_resumed` | `distribution_type`, `effective_day`, `lifted`, `released_from`, `released_to`, `extend`, `held_until`, `times_moved`, `signer`, `reason` | resume |
 | `distribution_reset` | distribution, `root` (the ended round's approved root), `signer`, `reason` | reset |
 | `reward_claimed` | distribution, `index`, `recipient`, `reward_type`, `amount`, `denom`, `claimer` | `MsgClaim`, one per paid item; a skipped item emits none |
-| `distribution_closed` | distribution, `reward_count`, `leaves_claimed`, `amount_claimed` | `MsgClaim` that pays a date's last leaf |
-| `claim_chunks_kept` | distribution, `status`, `leaves_claimed`, `reward_count`, `amount_claimed`, `reward_total` | `MsgClaim` that closes a date with less paid than its `reward_total`: its chunks are never pruned |
+
 
 `slash_destination` is empty when nothing is slashed, and for a recipient it
 is `SLASH_DESTINATION_RECIPIENT:<address>`. On an `APPROVED` date
@@ -2584,6 +2672,7 @@ network's code.
 | Name | Type | Labels | Meaning |
 |---|---|---|---|
 | `begin_blocker` | summary | `module` (`distro`) | How long the module's block step took, in milliseconds, as the SDK's own modules report theirs. |
+| `end_blocker` | summary | `module` (`distro`) | How long the module's end-of-block step (closing) took, in milliseconds. |
 | `distro_last_finalized_day` | gauge | `distribution_type` | The type's last finalized day, as days since 1970-01-01 (0 before the first). |
 | `distro_days_behind` | gauge | `distribution_type` | Days from the type's last finalized day to the last day that has ended (yesterday, or the type's end day), 0 when none. It rises by one a day while dates wait out voting and the challenge period; a steady rise beyond that means finalization has stalled. |
 | `distro_type_paused` | gauge | `distribution_type` | 1 while the type has a pause, else 0. |
@@ -2600,9 +2689,10 @@ network's code.
 | `distro_distribution_opened` | counter | `distribution_type` | Dates opened for voting in a new round. |
 | `distro_tally_run` | counter | `distribution_type`, `result` | Tallies. `result` is `approved`, `no_root` (no root met every group), `groups_invalid`, `root_mismatch` (the root that met every group has a voted root record that does not match, or states another snapshot height, tree format version or algorithm than the date's), `over_allocation`, `summary_check` (the network's summary check gave a reason) or `limit_unavailable` (the limit rules or the summary check failed). |
 | `distro_distribution_finalized` | counter | `distribution_type` | Dates finalized. |
-| `distro_distribution_closed` | counter | `distribution_type` | Dates closed: at finalization with no leaves, or by the claim that pays the last leaf. |
+| `distro_distribution_closed` | counter | `distribution_type` | Dates closed: at finalization with no rewards, or at the end of the block in which their last reward was claimed. |
+| `distro_closing_blocked` | counter | `distribution_type`, `reason` | A date whose closing checks failed at the end of the block of its last claim, or from `CloseDistribution`, once per reason (`not_finalized`, `claims_record_missing`, `approved_root_mismatch`, `claimed_count_mismatch`, `claim_chunks_mismatch`, `claimed_total_mismatch`), as the `closing_blocked` event. Never expected: alert on any. |
 | `distro_distribution_stale` | counter | `distribution_type` | Dates made `STALE` by an upheld challenge. |
-| `distro_finalization_blocked` | counter | `distribution_type`, `reason` | A due date failing its checks at finalization, once per date as the `finalization_blocked` event, and once per reason (`record_mismatch`, `round_record`, `approved_root_mismatch`, `algorithm_mismatch`, `allocation_exceeded`, `summary_check`, `limit_unavailable`, `scheduled_emission_exceeded`, `schedule_unavailable`, `finalized_total_overflow`, `open_challenge_mismatch`). |
+| `distro_finalization_blocked` | counter | `distribution_type`, `reason` | A due date failing its checks at finalization, once per date as the `finalization_blocked` event, and once per reason (`record_mismatch`, `round_record`, `approved_root_mismatch`, `algorithm_mismatch`, `allocation_exceeded`, `summary_check`, `limit_unavailable`, `scheduled_emission_exceeded`, `schedule_unavailable`, `finalized_total_overflow`, `open_challenge_mismatch`, `claims_already_recorded`). |
 | `distro_summary_check_refused` | counter | `distribution_type`, `stage`, `reason` | A reason the network's summary check gave, by `stage`: `vote` (the vote was refused), `tally` or `finalization`. |
 | `distro_limit_unavailable` | counter | `distribution_type`, `stage`, `source`, `reason` | The network's limit rules or summary check failed: `stage` is `tally` or `finalization`, `source` `limit_rules` or `summary_check`, `reason` `error` or `panic`. |
 | `distro_record_mismatch` | counter | `distribution_type`, `record` | A record not matching its key (`vote`, `voted_root`, `round`, `distribution`), a date without a time its status needs, or creating, opening or tallying a date whose records disagree with its status (`distribution`, `distribution_type`) or opening onto a round record already there (`round`), as the `record_mismatch` event. Never expected: alert on any. |
@@ -2618,7 +2708,7 @@ blocked.
 
 Useful alerts: `distro_days_behind` above its usual level, any increase of
 `distro_record_mismatch`, `distro_finalization_blocked`,
-`distro_limit_unavailable` or `distro_startup_*`, and
+`distro_closing_blocked`, `distro_limit_unavailable` or `distro_startup_*`, and
 `distro_msg{result="panic"}`.
 
 ## Errors
@@ -2745,6 +2835,7 @@ statuses by their short names, such as `VOTING`.
 | 1208 | `ErrSummaryCheckFailed` | The network's summary check gave a reason for a vote's summary; the text names the reasons. |
 | 1209 | `ErrInvalidResolution` | A ruling's `resolution_summary` too long or `resolution_uri` not a valid `ipfs://` URI or too long. |
 | 1210 | `ErrNotSupporter` | Withdrawing support from a challenge the account does not support. |
+| 1211 | `ErrRecordsPruned` | A query needs records of a date whose pruning has started (`NotFound`): `Vote` and `Votes` once its votes', `VoteAllowance` once its vote counters'. |
 
 Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
 
@@ -2764,7 +2855,8 @@ Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
   "vote_counters": [],
   "voting_agents": [], "agent_change_counters": [],
   "challenges": [], "challenge_supporters": [], "challenge_seq": "0",
-  "claim_chunks": []
+  "claim_chunks": [],
+  "distribution_claims": [], "distribution_pruning": []
 }
 ```
 
@@ -2772,16 +2864,19 @@ Validation (`GenesisState.ValidateWithTypes`, which the module's genesis
 validation and `InitGenesis` use) checks every record on its own and against
 the others and the types in code: every vote has its voted root and is in a
 round from 1 to its date's current one, at most one per operator and round;
-no vote or counter is left for a date up to its type's `votes_pruned_day`;
 every approved date has its tally and a round record
-whose root met the thresholds in force; claim chunks agree with
-`leaves_claimed`; a `FINALIZED` date has `leaves_claimed` below its reward
-count and a `CLOSED` one equal to it; `minted_total` is the sum of `amount_claimed`,
+whose root met the thresholds in force; every `FINALIZED` or `CLOSED` date
+has exactly one claims record (`distribution_claims`) and no other date has
+one, its `claimed_reward_count` at most the reward count and its
+`claimed_reward_total` within its `reward_total`, a `CLOSED` date's both
+equal to them; claim chunks agree with `claimed_reward_count` (a closed
+date's chunks may have been pruned, if the network turns that on);
+`minted_total` is the sum of `claimed_reward_total`,
 `finalized_total` the sum of `reward_total` over `FINALIZED` and `CLOSED`
-dates, and `minted_total` is at most `finalized_total`; each type's
-`closed_days_to_prune` counts its queued dates: the `CLOSED` dates with
-chunks, every reward paid and `amount_claimed` equal to `reward_total` (a
-closed date's chunks may have been pruned, if the network turns that on); the bonds of the
+dates, and `minted_total` is at most `finalized_total`; each pruning record
+(`distribution_pruning`) is of a date that exists, votes and counters only
+of a finalized date and claim chunks only of a `CLOSED` one, with a
+`finished_height` set exactly when none of that kind is left; the bonds of the
 `OPEN` and `UNDER_REVIEW` challenges add up to at most 2^256 − 1 in each
 denomination; every voted root's reward types are named for its
 distribution type (each id starts with the type's id and a dot), and an
@@ -2801,13 +2896,13 @@ account, and stores the module account when none is stored (see
 [Module account permissions and blocked address](#module-account-permissions-and-blocked-address)).
 
 The indexes `AgentsByOperator`, `ChallengesByDistribution` and
-`ClosedDaysToPrune` are not exported; import rebuilds them. A genesis may start
+`ClaimChunksToPrune` are not exported; import rebuilds them. A genesis may start
 a type whose first date has ended only if it carries snapshots for its dates.
 
 ## State storage
 
 Collections in the `distro` store. Prefix 0 is never used; prefixes 25 to 32
-and 34 to 99 are free for the module's own later use. Prefixes from 100 to
+and 36 to 99 are free for the module's own later use. Prefixes from 100 to
 255 (`types.FirstNetworkPrefix`, T-12) are a network's own: the module never writes
 them, and a network's code (its claim check, its own messages) may keep its
 own records there with the store service it passed to the module.
@@ -2842,17 +2937,26 @@ store.
 | 22 | (retired) | | Was `WalletHolds`; never reused. |
 | 23 | (retired) | | Was `EmissionSettings`; never reused. |
 | 24 | `ModuleTotals` | (item) | `ModuleTotals` |
-| 33 | `ClosedDaysToPrune` | (type, day) | (key set; rebuilt at genesis) |
+| 33 | `ClaimChunksToPrune` | (type, day) | (key set; rebuilt at genesis) |
+| 34 | `DistributionPruning` | (type, day) | `DistributionPruning` |
+| 35 | `DistributionClaims` | (type, day) | `DistributionClaims` |
 
-`DistributionType` holds `last_finalized_day`, the pause,
-`votes_pruned_day` and `closed_days_to_prune`. A `Distribution` holds its
+The transient store holds `FreeClaimRewards` (prefix 1) and
+`DistributionsToClose` (prefix 2, (type, day), the dates a claim in this
+block paid in full, closed by EndBlock).
+
+`DistributionType` holds `last_finalized_day` and the pause. A `Distribution` holds its
 status, round, `next_tally_time` (only while `VOTING`), its approved
 `root`, `summary_root`, `rewards_root` and `summary` (set together at
 approval, only while `APPROVED`, `FINALIZED` or `CLOSED`; no limits: those
 are read from the rules), the challenge period ends (the least end only
 while `VOTING` or `STALE`), finalization and closing
-heights and times, `leaves_claimed`, `amount_claimed`,
-`finalization_blocked` and `open_challenge_count`. A `DistributionRound` holds
+heights and times, `finalization_blocked` and `open_challenge_count`; claims
+never write it (D-222). A `DistributionClaims` record, written at
+finalization and by claims only, holds `claimed_reward_count` and
+`claimed_reward_total`. A `DistributionPruning` record holds, for `votes`,
+`vote_counters` and `claim_chunks`, the `started_height` and
+`finished_height` of their pruning. A `DistributionRound` holds
 when it opened, its approved root and approval with the approving tally, and
 its reset.
 
@@ -2999,11 +3103,11 @@ optional field with no value, each other value in one canonical form only:
    `MsgClaim`. They may span dates, types and recipients. Grouping items of
    the same date makes each item cheaper.
 5. **Send** with enough gas. Measured on this app with a tree of 120 leaves:
-   one item 135,568 gas, 50 items 346,903 (this repository's app test, `TestDistroClaims`).
+   one item 126,432 gas, 50 items 335,692 (this repository's app test, `TestDistroClaims`).
    Proofs are longer on larger trees. Use `--gas auto` or simulate. On a
    network with `fee_exemptions.self_claims` on, a claim of your own
    rewards alone may go with no fee: one `MsgClaim`, declaring at most the
-   gate's gas limit (657,000 here); split a larger one.
+   gate's gas limit (700,000 here); split a larger one.
 6. **Choose what to skip.** List reasons in `skip`: `claim.already_paid`
    lets rewards someone already claimed pass without failing the message,
    and a reason of the network's own claim check lets the rewards it
@@ -3034,18 +3138,19 @@ distro reward-type <algorithm> <id>`.
 
 `ClaimedRewards` (type, date; `GET
 /nodelabs/distro/claimed_rewards/{distribution_type}/{day}`) returns the
-date's `status`, `reward_count` (R), `leaves_claimed` and `bits`: one bit per
+date's `status`, `reward_count` (R), `claimed_reward_count` and `bits`: one bit per
 reward for the whole date, `ceil(R / 8)` bytes, base64 over REST. Reward
 *i* is bit *i* mod 8, counting from the lowest, of byte *i* ÷ 8, and 1 means
-paid; the bits past R in the last byte are 0. `leaves_claimed` is the number
-of 1 bits. It is not paginated.
+paid; the bits past R in the last byte are 0. `claimed_reward_count`, from
+the date's claims record, is the number of 1 bits. It is not paginated.
+
 
 | Status | `reward_count` | `bits` |
 |---|---|---|
 | `WAITING`, `VOTING`, or `STALE` before approval | 0 | empty |
 | `APPROVED`, or `STALE` after approval | R | all 0 |
 | `FINALIZED` | R | the date's claim chunks joined in order, 0 for a chunk not stored |
-| `CLOSED` | R | all 1, whether or not its chunks were pruned |
+| `CLOSED` | R | the date's claim chunks joined in order, all 1; null once pruning of its chunks has started (every reward is claimed) |
 
 A reset clears the summary, so a reset date answers 0 and no bits until it
 is approved again. A date with 10 rewards, of which 0, 1, 3 and 9 are paid,
@@ -3125,19 +3230,26 @@ for any round with `--round`; `vote` says whether a round is `stale` or
 
 ### What is pruned
 
-- **Votes and vote counters of finalized dates, every round's.** `votes` and
-  `vote-allowance` answer `NotFound` with "the votes on ... are pruned once
-  it is finalized" for any date at or before its type's last finalized date,
-  even while some of its votes are left; `vote` gives the same answer once
-  the operator's vote is gone. Keep vote history from the `vote` events.
-- **Claim chunks of closed dates.** `claimed-rewards` still answers every
-  reward of a closed date as claimed.
+Pruning is off unless the network turns it on (see [Pruning](#pruning)).
+
+- **Votes and vote counters of finalized dates, every round's**
+  (`pruning.votes`, `pruning.vote_counters`). Once pruning of a date's votes
+  has started, finished or not, `votes` and `vote` fail with
+  `ErrRecordsPruned` (`NotFound`, "the votes of ... have been pruned"), and
+  once its counters' has, `vote-allowance` does too, rather than answer from
+  what is left. Keep vote history from the `vote` events.
+- **Claim chunks of closed dates** (`pruning.claim_chunks`).
+  `claimed-rewards` gives null bits once pruning of a date's chunks has
+  started; the date is `CLOSED`, so every reward is claimed.
+
 
 Nothing is pruned when a date goes stale, is reset or reopens. Voted roots,
-root tallies, tallies and round records are never pruned. Pruning
-emits no event, and runs a little each block, at most
-`performance.max_prune_per_block` (default 500) records: votes first, then
-counters, in key order, then claim chunks.
+root tallies, tallies, round records, distributions and claims records are
+never pruned. Each date's `DistributionPruning` record gives, per kind, the
+heights pruning started and finished. Pruning runs in BeginBlock at heights
+that are a multiple of `pruning.interval`, at most
+`pruning.max_records_per_block` records each time.
+
 
 ### Other notes
 
@@ -3242,7 +3354,7 @@ counters, in key order, then claim chunks.
   (`networktest.CheckNetwork`), catches them.
 - **A refused zero-fee claim is free work.** With
   `fee_exemptions.self_claims` on, a node checks a zero-fee claim before any
-  fee: up to 683,000 gas of reads and about 476 unmetered proof hashes in
+  fee: up to 700,000 gas of reads and about 570 unmetered proof hashes in
   `CheckTx`, again as often as the sender sends it. In a block, one that an
   earlier transaction made pay nothing fails with no fee and no sequence
   used. There is no daily or per-recipient limit (D-203).

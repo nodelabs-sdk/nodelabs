@@ -77,10 +77,56 @@ func TestReplaceEarlierModule(t *testing.T) {
 	require.Equal(t, gs, again)
 }
 
+// closingMissedGenesis is gs, the populated chain's export, with network
+// Nov 15 (FINALIZED, three rewards of 70, 20 and 10, the first claimed) given
+// every reward claimed: its claims record, chunk and minted_total as its
+// last claims would leave them, with the end of the block that would close
+// it not run. Genesis validation accepts it (a FINALIZED distribution may
+// have every reward claimed, as when a closing check failed); the audit
+// refuses it with closing_missed, as every closing check holds.
+func closingMissedGenesis(t *testing.T, gs *types.GenesisState) *types.GenesisState {
+	t.Helper()
+	bz, err := gs.Marshal()
+	require.NoError(t, err)
+	out := new(types.GenesisState)
+	require.NoError(t, out.Unmarshal(bz))
+	d15 := day(t, "2026-11-15")
+	edited := 0
+	for i := range out.DistributionClaims {
+		c := &out.DistributionClaims[i]
+		if c.DistributionType == "network" && c.Day == d15 {
+			require.Equal(t, uint64(1), c.ClaimedRewardCount)
+			c.ClaimedRewardCount, c.ClaimedRewardTotal = 3, c.ClaimedRewardTotal.AddRaw(30)
+			edited++
+		}
+	}
+	for i := range out.ClaimChunks {
+		c := &out.ClaimChunks[i]
+		if c.DistributionType == "network" && c.Day == d15 {
+			for _, idx := range []uint64{1, 2} {
+				_, b, mask := types.ChunkOf(idx)
+				c.Bits[b] |= mask
+			}
+			edited++
+		}
+	}
+	require.Equal(t, 2, edited)
+	out.ModuleTotals.MintedTotal = out.ModuleTotals.MintedTotal.AddRaw(30)
+	for _, d := range out.Distributions {
+		if d.DistributionType == "network" && d.Day == d15 {
+			require.Equal(t, types.StatusFinalized, d.Status)
+			require.Equal(t, uint64(3), d.Summary.RewardCount)
+			require.Equal(t, "100", d.Summary.RewardTotal.String())
+		}
+	}
+	return out
+}
+
 // ReplaceEarlierModule refuses a nil genesis, a genesis that fails
-// validation and one InitGenesis refuses (here, the module account holds
-// less than the open challenges' bonds). Each time the store is left exactly
-// as it was, the earlier module's keys included, and nothing is emitted.
+// validation, one InitGenesis refuses (here, the module account holds less
+// than the open challenges' bonds), and one that passes both but fails the
+// audit (closingMissedGenesis). Each time the store is left exactly as it
+// was, the earlier module's keys included, and nothing is emitted.
 func TestReplaceEarlierModuleRefusals(t *testing.T) {
 	p := populatedChain(t)
 	gs, err := p.Keeper.ExportGenesis(p.Ctx)
@@ -88,15 +134,22 @@ func TestReplaceEarlierModuleRefusals(t *testing.T) {
 
 	invalid := *gs
 	invalid.Params.Voting.Agents.MaxPerOperator = 0
+	missed := closingMissedGenesis(t, gs)
+	require.NoError(t, missed.ValidateWithTypes(p.Keeper.TypeDefinitions()), "validation accepts it")
+	_, err = p.ImportFresh(t, missed, p.Bank.ModuleBalance())
+	require.NoError(t, err, "InitGenesis accepts it")
 
 	for name, tc := range map[string]struct {
-		gs   *types.GenesisState
-		fund bool
-		want error
+		gs       *types.GenesisState
+		fund     bool
+		want     error
+		contains []string
 	}{
 		"nil":            {gs: nil, fund: true, want: types.ErrInvalidConfig},
 		"invalid":        {gs: &invalid, fund: true, want: types.ErrInvalidParams},
 		"bonds not held": {gs: gs, fund: false, want: types.ErrRecordMismatch},
+		"audit refuses": {gs: missed, fund: true, want: types.ErrRecordMismatch,
+			contains: []string{types.AuditClosingMissed + ": ", "network 2026-11-15 is FINALIZED with every reward claimed"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := earlierModule(t, p)
@@ -110,7 +163,10 @@ func TestReplaceEarlierModuleRefusals(t *testing.T) {
 			var err error
 			r := storeReads(t, f, func() { err = f.Keeper.ReplaceEarlierModule(ctx, tc.gs) })
 			require.ErrorIs(t, err, tc.want)
-			if tc.fund {
+			for _, c := range tc.contains {
+				require.ErrorContains(t, err, c)
+			}
+			if tc.fund && tc.gs != missed {
 				require.Zero(t, r.Entries, "a genesis refused by validation costs no walk of the old store")
 			}
 			require.Equal(t, before, rawStore(t, f, f.Ctx), "the store is unchanged")

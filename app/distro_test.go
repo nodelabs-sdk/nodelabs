@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -197,8 +198,10 @@ func countEvents(events []abci.Event, typ string) int {
 	return n
 }
 
-// The module's block work is a BeginBlocker, not a PreBlocker, and it has
-// no EndBlocker. The app wires no start-up check of its position.
+// The module's scheduled work is a BeginBlocker, not a PreBlocker; its
+// EndBlocker closes the distributions whose last reward was claimed in the
+// block (Technical reference 8.1, 8.7), so the app runs it after the
+// governance module's: a passed proposal can carry a claim.
 func TestDistroIsABeginBlocker(t *testing.T) {
 	app := newTestApp(t)
 	m := app.ModuleManager.Modules[distrotypes.ModuleName]
@@ -207,9 +210,14 @@ func TestDistroIsABeginBlocker(t *testing.T) {
 	_, isPre := m.(appmodule.HasPreBlocker)
 	require.False(t, isPre)
 	_, hasEndBlock := m.(appmodule.HasEndBlocker)
-	require.False(t, hasEndBlock)
+	require.True(t, hasEndBlock)
 	require.NotContains(t, app.ModuleManager.OrderPreBlockers, distrotypes.ModuleName)
 	require.Contains(t, app.ModuleManager.OrderBeginBlockers, distrotypes.ModuleName)
+	require.NoError(t, distrotypes.ValidateEndBlockerOrder(app.ModuleManager.OrderEndBlockers))
+	gov := slices.Index(app.ModuleManager.OrderEndBlockers, distrotypes.GovModuleName)
+	distro := slices.Index(app.ModuleManager.OrderEndBlockers, distrotypes.ModuleName)
+	require.GreaterOrEqual(t, gov, 0)
+	require.Greater(t, distro, gov)
 }
 
 // The app starts with the module's BeginBlock in any position: first, in

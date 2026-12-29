@@ -99,6 +99,15 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		setDistribution(t, rc.Fixture, d)
 		return func() { setDistribution(t, rc.Fixture, saved) }
 	}
+	editClaims := func(date string, edit func(c *types.DistributionClaims)) func() {
+		key := collections.Join("network", day(t, date))
+		saved, err := rc.Keeper.DistributionClaims.Get(rc.Ctx, key)
+		require.NoError(t, err)
+		c := saved
+		edit(&c)
+		require.NoError(t, rc.Keeper.DistributionClaims.Set(rc.Ctx, key, c))
+		return func() { require.NoError(t, rc.Keeper.DistributionClaims.Set(rc.Ctx, key, saved)) }
+	}
 	moduleAddr := keepertest.ModuleAddress(types.ModuleName).String()
 	cases := []struct {
 		name  string
@@ -113,17 +122,34 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		// first: a proof that does not lead to its root fails as invalid.
 		{"closed, with a bad proof", item16(0, func(it *types.ClaimItem) { it.Day = "2026-11-14" }),
 			func() func() {
-				return editDist("2026-11-14", func(d *types.Distribution) {
-					d.Status, d.LeavesClaimed, d.ClosedHeight = types.StatusClosed, d.Summary.RewardCount, 1
-				})
+				undo := editDist("2026-11-14", func(d *types.Distribution) { d.Status, d.ClosedHeight = types.StatusClosed, 1 })
+				r := rc.dist(t, "2026-11-14").Summary.RewardCount
+				undoClaims := editClaims("2026-11-14", func(c *types.DistributionClaims) { c.ClaimedRewardCount = r })
+				return func() { undoClaims(); undo() }
 			}, types.ErrInvalidProof},
 		// D-187: the status matches what has been paid. A CLOSED date has
-		// every reward paid; a FINALIZED one has fewer and no closed_height.
-		{"closed with leaves_claimed below R", item16(0, nil), func() func() {
+		// every reward paid; a FINALIZED one at most R and no closed_height.
+		{"closed with claimed_reward_count below R", item16(0, nil), func() func() {
 			return editDist("2026-11-16", func(d *types.Distribution) { d.Status = types.StatusClosed })
 		}, types.ErrRecordMismatch},
-		{"finalized with leaves_claimed equal to R", item16(0, nil), func() func() {
-			return editDist("2026-11-16", func(d *types.Distribution) { d.LeavesClaimed = d.Summary.RewardCount })
+		{"finalized with claimed_reward_count above R", item16(0, nil), func() func() {
+			r := rc.dist(t, "2026-11-16").Summary.RewardCount
+			return editClaims("2026-11-16", func(c *types.DistributionClaims) { c.ClaimedRewardCount = r + 1 })
+		}, types.ErrRecordMismatch},
+		// D-222: a finalized date's claims record must be there and match
+		// its key; a missing one is never read as nothing claimed.
+		{"claims record missing", item16(0, nil), func() func() {
+			key := collections.Join("network", day(t, "2026-11-16"))
+			saved, err := rc.Keeper.DistributionClaims.Get(rc.Ctx, key)
+			require.NoError(t, err)
+			require.NoError(t, rc.Keeper.DistributionClaims.Remove(rc.Ctx, key))
+			return func() { require.NoError(t, rc.Keeper.DistributionClaims.Set(rc.Ctx, key, saved)) }
+		}, types.ErrRecordMismatch},
+		{"claims record of another date", item16(0, nil), func() func() {
+			return editClaims("2026-11-16", func(c *types.DistributionClaims) { c.Day++ })
+		}, types.ErrRecordMismatch},
+		{"claims record of another type", item16(0, nil), func() func() {
+			return editClaims("2026-11-16", func(c *types.DistributionClaims) { c.DistributionType = "staking" })
 		}, types.ErrRecordMismatch},
 		{"finalized with a closed_height", item16(0, nil), func() func() {
 			return editDist("2026-11-16", func(d *types.Distribution) { d.ClosedHeight = 5 })
@@ -287,7 +313,7 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 	// The good items pay, and the chain round-trips.
 	_, err = rc.claim(t, "2026-11-25T03:00:00Z", claimOf(sample.AccAddress(), good()...))
 	require.NoError(t, err)
-	require.Equal(t, uint64(11), rc.dist(t, "2026-11-15").LeavesClaimed)
+	require.Equal(t, uint64(11), rc.claims(t, "2026-11-15").ClaimedRewardCount)
 	rc.roundTrip(t)
 }
 
@@ -303,7 +329,8 @@ func prefixOps(t testing.TB, f *keepertest.Fixture, fn func()) map[string][2]int
 		types.DistributionsPrefix[0]: "distributions", types.DistributionRoundsPrefix[0]: "rounds",
 		types.DistributionTypesPrefix[0]: "type states", 6: "retired prefix 6", types.VotedRootsPrefix[0]: "voted roots",
 		types.ClaimChunksPrefix[0]: "chunks", types.ModuleTotalsPrefix[0]: "module totals",
-		23: "retired prefix 23", types.ClosedDaysToPrunePrefix[0]: "prune queue",
+		23: "retired prefix 23", types.ClaimChunksToPrunePrefix[0]: "ClaimChunksToPrune",
+		types.DistributionClaimsPrefix[0]: "claims records", types.DistributionPruningPrefix[0]: "pruning records",
 		22: "retired prefix 22",
 	}
 	out := map[string][2]int{}
@@ -377,20 +404,22 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 	ctx := lc.Ctx.WithBlockHeight(height).WithBlockTime(when).WithEventManager(sdk.NewEventManager()).WithGasMeter(storetypes.NewInfiniteGasMeter())
 	var ops map[string][2]int
 	ops = prefixOps(t, lc.Fixture, func() {
-		_, err = lc.ms.Claim(ctx, claimOf(claimer, items...))
+		_, err = keeper.NewMsgServerImpl(lc.Keeper).Claim(ctx, claimOf(claimer, items...))
 	})
 	require.NoError(t, err)
 	gas50 := ctx.GasMeter().GasConsumed()
-	require.Equal(t, [2]int{3, 3}, ops["distributions"], "each distribution read and written once")
+	require.Equal(t, [2]int{3, 0}, ops["distributions"], "each distribution read once, never written (D-222)")
+	require.Equal(t, [2]int{3, 3}, ops["claims records"], "each claims record read and written once")
 	require.Equal(t, [2]int{3, 0}, ops["rounds"])
-	require.Equal(t, [2]int{1, 0}, ops["type states"])
+	require.Equal(t, [2]int{1, 0}, ops["type states"], "the type state read once, never written")
+
 	require.Equal(t, [2]int{3, 0}, ops["voted roots"], "each distribution's approved root checked once")
 	require.NotContains(t, ops, "retired prefix 6", "a claim reads nothing about algorithms from state (D-192)")
 	require.Equal(t, [2]int{5, 5}, ops["chunks"], "each chunk read and written once")
 	require.Equal(t, [2]int{1, 1}, ops["module totals"])
 	require.NotContains(t, ops, "retired prefix 23", "a claim reads no emission settings: none are stored")
 	require.NotContains(t, ops, "retired prefix 22", "a claim reads no wallet holds: the module has none (D-204)")
-	require.Len(t, ops, 6, "nothing else: %v", ops)
+	require.Len(t, ops, 7, "nothing else: %v", ops)
 	require.Equal(t, 1, lc.Bank.MintCalls)
 	require.Equal(t, 4, lc.Bank.Sends, "one transfer per recipient")
 	require.Len(t, ctx.EventManager().Events(), 50, "one reward_claimed per item")
@@ -433,23 +462,23 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 }
 
 // Pruning removes CLOSED dates' chunks only, at most
-// performance.max_prune_per_block a block across types, after the votes,
-// in type, date and chunk order; it lowers closed_days_to_prune and
-// empties the queue as each date's chunks go; a block with nothing to
+// pruning.max_records_per_block a block across types, after the votes,
+// in type, date and chunk order; it empties ClaimChunksToPrune as each
+// date's chunks go; a block with nothing to
 // prune reads and writes nothing more. FINALIZED dates' chunks stay.
 func TestPruneClaimChunks(t *testing.T) {
 	f := lifecycleFrom(t, "2026-11-01")
 	f.SetConfig(func() types.Config {
 		c := f.Config
-		c.Performance.MaxPrunePerBlock = 3
-		c.Performance.PruneClaimChunks = true
+		c.Pruning.MaxRecordsPerBlock = 3
+		c.Pruning.ClaimChunks, c.Pruning.Interval = true, 1
 		return c
 	}())
-	ctx := f.Ctx
+	ctx := f.Ctx.WithBlockHeight(10)
 	bits := func() []byte { b := make([]byte, 32); b[0] = 1; return b }
 	put := func(typ, date string, chunks ...uint64) {
 		if date != "2026-11-03" {
-			setDistribution(t, f, closedPaid(typ, day(t, date)))
+			setClosedPaid(t, f, typ, day(t, date))
 		}
 		for _, c := range chunks {
 			require.NoError(t, f.Keeper.ClaimChunks.Set(ctx, collections.Join3(typ, day(t, date), c),
@@ -457,7 +486,7 @@ func TestPruneClaimChunks(t *testing.T) {
 		}
 	}
 	queue := func(typ, date string) {
-		require.NoError(t, f.Keeper.ClosedDaysToPrune.Set(ctx, collections.Join(typ, day(t, date))))
+		require.NoError(t, f.Keeper.ClaimChunksToPrune.Set(ctx, collections.Join(typ, day(t, date))))
 	}
 	// network: Nov 2 (3 chunks) and Nov 4 (2) CLOSED; Nov 3 FINALIZED (2).
 	// staking: Nov 2 (2) CLOSED.
@@ -476,10 +505,6 @@ func TestPruneClaimChunks(t *testing.T) {
 		}))
 		return out
 	}
-	for _, s := range states() {
-		s.ClosedDaysToPrune = map[string]uint32{"network": 2, "staking": 1}[s.Id]
-		require.NoError(t, f.Keeper.DistributionTypes.Set(ctx, s.Id, s))
-	}
 	left := func(typ, date string) int {
 		n := 0
 		require.NoError(t, f.Keeper.ClaimChunks.Walk(ctx, collections.NewSuperPrefixedTripleRange[string, uint32, uint64](typ, day(t, date)),
@@ -494,10 +519,10 @@ func TestPruneClaimChunks(t *testing.T) {
 	}
 	step := func() readCount {
 		ss := states()
-		return storeReads(t, f, func() { require.NoError(t, keeper.PruneVotesForTest(ctx, f.Keeper, ss)) })
+		return storeReads(t, f, func() { require.NoError(t, keeper.PruneForTest(ctx, f.Keeper, ss)) })
 	}
-	// Block 1: network Nov 2's three chunks; its queue entry goes and the
-	// state is written (3 deletes + 1 queue delete + 1 state write).
+	// Block 1: network Nov 2's three chunks; its queue entry goes and its
+	// pruning record is written (3 deletes + 1 queue delete + 1 record).
 	r := step()
 	require.Equal(t, []int{0, 2, 2, 2}, counts())
 	require.Equal(t, 5, r.Writes)
@@ -507,11 +532,8 @@ func TestPruneClaimChunks(t *testing.T) {
 	// Block 3: staking's last.
 	step()
 	require.Equal(t, []int{0, 2, 0, 0}, counts(), "FINALIZED Nov 3 keeps its chunks")
-	for _, s := range states() {
-		require.Zero(t, s.ClosedDaysToPrune, s.Id)
-	}
 	empty := true
-	require.NoError(t, f.Keeper.ClosedDaysToPrune.Walk(ctx, nil, func(collections.Pair[string, uint32]) (bool, error) {
+	require.NoError(t, f.Keeper.ClaimChunksToPrune.Walk(ctx, nil, func(collections.Pair[string, uint32]) (bool, error) {
 		empty = false
 		return true, nil
 	}))
@@ -545,6 +567,15 @@ func TestGenesisClaimValidation(t *testing.T) {
 		t.Fatalf("no %s", date)
 		return nil
 	}
+	claims := func(gs *types.GenesisState, date string) *types.DistributionClaims {
+		for i := range gs.DistributionClaims {
+			if gs.DistributionClaims[i].DistributionType == "network" && gs.DistributionClaims[i].Day == day(t, date) {
+				return &gs.DistributionClaims[i]
+			}
+		}
+		t.Fatalf("no claims record of %s", date)
+		return nil
+	}
 	chunk := func(gs *types.GenesisState, date string) *types.ClaimChunk {
 		for i := range gs.ClaimChunks {
 			if gs.ClaimChunks[i].Day == day(t, date) {
@@ -565,7 +596,7 @@ func TestGenesisClaimValidation(t *testing.T) {
 		"chunk listed twice":      {func(gs *types.GenesisState) { gs.ClaimChunks = append(gs.ClaimChunks, *chunk(gs, "2026-11-15")) }, "listed twice"},
 		"chunk of a voting date":  {func(gs *types.GenesisState) { chunk(gs, "2026-11-15").Day = day(t, "2026-11-17") }, "only a finalized one is claimed"},
 		"chunk of no date":        {func(gs *types.GenesisState) { chunk(gs, "2026-11-15").Day = day(t, "2027-01-01") }, "no such distribution"},
-		"bits and count disagree": {func(gs *types.GenesisState) { dist(gs, "2026-11-15").LeavesClaimed++ }, "its claim chunks have"},
+		"bits and count disagree": {func(gs *types.GenesisState) { claims(gs, "2026-11-15").ClaimedRewardCount++ }, "its claim chunks have"},
 		"closed date leaf unpaid": {func(gs *types.GenesisState) { chunk(gs, "2026-11-16").Bits[0] = 0x05 }, "unpaid in a CLOSED distribution"},
 		"minted total":            {func(gs *types.GenesisState) { gs.ModuleTotals.MintedTotal = gs.ModuleTotals.MintedTotal.AddRaw(1) }, "minted_total"},
 		"finalized total": {func(gs *types.GenesisState) {
@@ -584,14 +615,14 @@ func TestGenesisClaimValidation(t *testing.T) {
 		"a voting date's reward_total counted": {func(gs *types.GenesisState) {
 			gs.ModuleTotals.FinalizedTotal = gs.ModuleTotals.FinalizedTotal.Add(dist(gs, "2026-11-17").Summary.RewardTotal).AddRaw(1)
 		}, "finalized_total"},
-		"closed_days_to_prune": {func(gs *types.GenesisState) { gs.DistributionTypes[0].ClosedDaysToPrune = 0 }, "closed_days_to_prune"},
 		"claimed over the total": {func(gs *types.GenesisState) {
-			d := dist(gs, "2026-11-15")
-			d.AmountClaimed = d.Summary.RewardTotal.AddRaw(1)
+			c := claims(gs, "2026-11-15")
+			c.ClaimedRewardTotal = dist(gs, "2026-11-15").Summary.RewardTotal.AddRaw(1)
 		}, "more than the summary's total"},
-		"all paid but FINALIZED":    {func(gs *types.GenesisState) { d := dist(gs, "2026-11-15"); d.LeavesClaimed = d.Summary.RewardCount }, "the claim that pays the last leaf closes it"},
-		"CLOSED with a leaf unpaid": {func(gs *types.GenesisState) { dist(gs, "2026-11-16").LeavesClaimed = 2 }, "CLOSED with 2 of 3 leaves paid"},
-		"more leaves paid than R":   {func(gs *types.GenesisState) { d := dist(gs, "2026-11-15"); d.LeavesClaimed = d.Summary.RewardCount + 1 }, "is more than its 12 reward leaves"},
+		"CLOSED with a reward unpaid": {func(gs *types.GenesisState) { claims(gs, "2026-11-16").ClaimedRewardCount = 2 }, "CLOSED with 2 of 3 rewards"},
+		"more rewards paid than R": {func(gs *types.GenesisState) {
+			claims(gs, "2026-11-15").ClaimedRewardCount = dist(gs, "2026-11-15").Summary.RewardCount + 1
+		}, "is more than its 12 rewards"},
 		"closed at height 0": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-11-16")
 			d.ClosedHeight = 0
@@ -600,9 +631,34 @@ func TestGenesisClaimValidation(t *testing.T) {
 			d := dist(gs, "2026-11-16")
 			d.ClosedTime = types.TimeRef(d.FinalizedTime.Add(-time.Second))
 		}, "closes at or after its finalization"},
-		"claims on a voting date":  {func(gs *types.GenesisState) { dist(gs, "2026-11-17").LeavesClaimed = 1 }, "carries claim fields"},
-		"negative amount_claimed":  {func(gs *types.GenesisState) { dist(gs, "2026-11-15").AmountClaimed = math.NewInt(-1) }, "amount_claimed must be >= 0"},
-		"amount with no leaf paid": {func(gs *types.GenesisState) { dist(gs, "2026-11-14").AmountClaimed = math.NewInt(1) }, "with no leaf paid"},
+		"claims record on a voting date": {func(gs *types.GenesisState) {
+			gs.DistributionClaims = append(gs.DistributionClaims, types.NewDistributionClaims("network", day(t, "2026-11-17")))
+		}, "only finalizing creates a claims record"},
+		"claims record listed twice": {func(gs *types.GenesisState) {
+			gs.DistributionClaims = append(gs.DistributionClaims, *claims(gs, "2026-11-15"))
+		}, "listed twice"},
+		"claims record missing": {func(gs *types.GenesisState) {
+			var kept []types.DistributionClaims
+			for _, c := range gs.DistributionClaims {
+				if c.Day != day(t, "2026-11-15") {
+					kept = append(kept, c)
+				}
+			}
+			gs.DistributionClaims = kept
+		}, "has no claims record"},
+		"negative claimed_reward_total": {func(gs *types.GenesisState) { claims(gs, "2026-11-15").ClaimedRewardTotal = math.NewInt(-1) }, "must be set and at least 0"},
+		"total with no reward paid":     {func(gs *types.GenesisState) { claims(gs, "2026-11-14").ClaimedRewardTotal = math.NewInt(1) }, "with no reward claimed"},
+		"pruning record of no kind": {func(gs *types.GenesisState) {
+			gs.DistributionPruning = append(gs.DistributionPruning, types.DistributionPruning{DistributionType: "network", Day: day(t, "2026-11-16")})
+		}, "no kind set"},
+		"claim chunks pruned on a FINALIZED date": {func(gs *types.GenesisState) {
+			gs.DistributionPruning = append(gs.DistributionPruning, types.DistributionPruning{DistributionType: "network", Day: day(t, "2026-11-15"),
+				ClaimChunks: &types.PruningProgress{StartedHeight: 5}})
+		}, "pruned only once it is CLOSED"},
+		"chunk pruning finished with chunks left": {func(gs *types.GenesisState) {
+			gs.DistributionPruning = append(gs.DistributionPruning, types.DistributionPruning{DistributionType: "network", Day: day(t, "2026-11-16"),
+				ClaimChunks: &types.PruningProgress{StartedHeight: 5, FinishedHeight: 6}})
+		}, "finished_height 6, but 1 of them are left"},
 	} {
 		gs := cloneGenesis(t, rc.Fixture, base)
 		c.mutate(gs)
@@ -617,7 +673,9 @@ func TestGenesisClaimValidation(t *testing.T) {
 		}
 	}
 	gs.ClaimChunks = kept
-	gs.DistributionTypes[0].ClosedDaysToPrune = 0
+	require.ErrorContains(t, gs.ValidateWithTypes(defs), "none has been pruned", "only with its pruning record")
+	gs.DistributionPruning = append(gs.DistributionPruning, types.DistributionPruning{DistributionType: "network", Day: day(t, "2026-11-16"),
+		ClaimChunks: &types.PruningProgress{StartedHeight: 5, FinishedHeight: 6}})
 	require.NoError(t, gs.ValidateWithTypes(defs))
 	// A closed_height below the finalized_height is accepted: heights are
 	// not compared, since a date finalized before a restart from an export
@@ -636,8 +694,8 @@ func TestGenesisClaimValidation(t *testing.T) {
 	require.ErrorIs(t, rc.Keeper.CheckClaims(rc.Ctx), types.ErrRecordMismatch)
 	c.Chunk = 0
 	require.NoError(t, rc.Keeper.ClaimChunks.Set(rc.Ctx, collections.Join3("network", c.Day, uint64(0)), c))
-	require.NoError(t, rc.Keeper.ClosedDaysToPrune.Remove(rc.Ctx, collections.Join("network", day(t, "2026-11-16"))))
-	require.ErrorContains(t, rc.Keeper.CheckClaims(rc.Ctx), "prune queue")
+	require.NoError(t, rc.Keeper.ClaimChunksToPrune.Remove(rc.Ctx, collections.Join("network", day(t, "2026-11-16"))))
+	require.ErrorContains(t, rc.Keeper.CheckClaims(rc.Ctx), "ClaimChunksToPrune")
 }
 
 // NewKeeper refuses an app whose module account permissions give distro no
@@ -671,12 +729,12 @@ func TestClaimedRewardsQuery(t *testing.T) {
 	res := claimedRewards(t, rc.Fixture, "network", "2026-11-15")
 	require.Equal(t, types.StatusFinalized, res.Status)
 	require.Equal(t, uint64(12), res.RewardCount)
-	require.Equal(t, uint64(1), res.LeavesClaimed)
+	require.Equal(t, uint64(1), res.ClaimedRewardCount)
 	require.Equal(t, []byte{0x00, 0x08}, res.Bits)
 	require.Equal(t, []uint64{11}, types.ClaimedIndexes(res.Bits, res.RewardCount))
 	res = claimedRewards(t, rc.Fixture, "network", "2026-11-17")
 	require.NotEqual(t, types.StatusFinalized, res.Status)
-	require.Zero(t, res.LeavesClaimed)
+	require.Zero(t, res.ClaimedRewardCount)
 	require.Equal(t, make([]byte, len(res.Bits)), res.Bits, "nothing claimed before finalization")
 	_, err = q.ClaimedRewards(rc.Ctx, &types.QueryClaimedRewardsRequest{DistributionType: "network", Day: "2027-01-01"})
 	require.ErrorIs(t, err, types.ErrDistributionNotFound)

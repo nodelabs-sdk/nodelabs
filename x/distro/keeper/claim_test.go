@@ -77,7 +77,7 @@ func chunkOf(t testing.TB, lc *liveChain, typ, date string, chunk uint64) (types
 
 // claimedAt answers, for each index, whether it is claimed, read from
 // ClaimedRewards' bits. Every answer is checked against the query's rules:
-// ceil(R / 8) bytes, no bit set at or past R, and leaves_claimed 1 bits. An
+// ceil(R / 8) bytes, no bit set at or past R, and claimed_reward_count 1 bits. An
 // index at or past R reads unclaimed, and is accepted only on a date not
 // yet finalized (where every reward is unclaimed).
 func claimedAt(t testing.TB, lc *liveChain, date string, idx ...uint64) []bool {
@@ -90,18 +90,26 @@ func claimedAt(t testing.TB, lc *liveChain, date string, idx ...uint64) []bool {
 				"index %d of a finalized date with %d rewards", x, res.RewardCount)
 			continue
 		}
-		out[i] = res.Bits[x/8]>>(x%8)&1 == 1
+		out[i] = res.Bits == nil || res.Bits[x/8]>>(x%8)&1 == 1
 	}
 	return out
 }
 
 // claimedRewards queries ClaimedRewards and checks the rules every answer
 // keeps: bits is ceil(R / 8) bytes, nothing is set at or past R, and
-// leaves_claimed is the number of 1 bits.
+// claimed_reward_count is the number of 1 bits; or, once its claim chunks
+// are being pruned, no bits, CLOSED, with every reward claimed.
 func claimedRewards(t testing.TB, f *keepertest.Fixture, typ, date string) *types.QueryClaimedRewardsResponse {
 	t.Helper()
 	res, err := queryServer(f).ClaimedRewards(f.Ctx, &types.QueryClaimedRewardsRequest{DistributionType: typ, Day: date})
 	require.NoError(t, err)
+	if res.Bits == nil && res.RewardCount > 0 {
+		// Its claim chunks are being pruned: it is CLOSED, every reward
+		// claimed.
+		require.Equal(t, types.StatusClosed, res.Status)
+		require.Equal(t, res.RewardCount, res.ClaimedRewardCount)
+		return res
+	}
 	require.Len(t, res.Bits, int((res.RewardCount+7)/8), "ceil(R / 8) bytes")
 	if r := res.RewardCount % 8; r != 0 {
 		require.Zero(t, res.Bits[len(res.Bits)-1]>>r, "no bit set past R")
@@ -110,7 +118,7 @@ func claimedRewards(t testing.TB, f *keepertest.Fixture, typ, date string) *type
 	for _, b := range res.Bits {
 		ones += uint64(bits.OnesCount8(b))
 	}
-	require.Equal(t, res.LeavesClaimed, ones, "leaves_claimed is the number of 1 bits")
+	require.Equal(t, res.ClaimedRewardCount, ones, "claimed_reward_count is the number of 1 bits")
 	return res
 }
 
@@ -134,7 +142,7 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	}
 	lc := newLiveChainWith(t, "2026-11-14", 1, lifecycleTypes(t, "2026-11-14"))
 	// This network prunes closed dates' claim chunks (D-188).
-	lc.setConfig(func(c *types.Config) { c.Performance.PruneClaimChunks = true })
+	lc.setConfig(func(c *types.Config) { c.Pruning.ClaimChunks, c.Pruning.Interval = true, 1 })
 	tr := newRewardTree(t, lc.Keeper.TypeDefinitions(), "network", "2026-11-14", specs)
 	lc.trees["2026-11-14"] = tr
 	lc.run(t, at(t, "2026-11-15T00:00:02Z"), at(t, "2026-11-21T00:00:00Z"), time.Hour, nil)
@@ -179,7 +187,7 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	require.Len(t, eventsOf(lc.Ctx, types.EventTypeRewardClaimed), 3)
 	require.Equal(t, []bool{true, true, true, true, false}, claimedAt(t, lc, "2026-11-14", 0, 1, 2, 3, 4))
 	d = lc.dist(t, "2026-11-14")
-	require.Equal(t, uint64(4), d.LeavesClaimed)
+	require.Equal(t, uint64(4), lc.claims(t, "2026-11-14").ClaimedRewardCount)
 	require.Equal(t, types.StatusFinalized, d.Status)
 	lc.roundTrip(t)
 
@@ -188,15 +196,15 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	require.NoError(t, err)
 	d = lc.dist(t, "2026-11-14")
 	require.Equal(t, types.StatusClosed, d.Status)
-	require.Equal(t, uint64(5), d.LeavesClaimed)
-	require.Equal(t, tr.total(), d.AmountClaimed)
+	require.Equal(t, uint64(5), lc.claims(t, "2026-11-14").ClaimedRewardCount)
+	require.Equal(t, tr.total(), lc.claims(t, "2026-11-14").ClaimedRewardTotal)
 	require.Equal(t, lc.Ctx.BlockHeight(), d.ClosedHeight)
 	requireTime(t, at(t, "2026-11-22T09:30:00Z"), d.ClosedTime)
 	closed := eventsOf(lc.Ctx, types.EventTypeDistributionClosed)
 	require.Len(t, closed, 1)
 	require.Equal(t, "5", attr(t, closed[0], types.AttributeKeyRewardCount))
-	require.Equal(t, tr.total().String(), attr(t, closed[0], types.AttributeKeyAmountClaimed))
-	require.Equal(t, uint32(1), lc.state(t).ClosedDaysToPrune)
+	require.Equal(t, tr.total().String(), attr(t, closed[0], types.AttributeKeyClaimedRewardTotal))
+	require.Equal(t, 1, queuedCount(t, lc.Fixture))
 	require.Equal(t, specs[0].amount.Add(specs[4].amount), balance(lc.Fixture, alice))
 
 	// The mint adds up: minted_total, the bank's mint, and nothing left in
@@ -215,8 +223,8 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	lc.blockAtString(t, "2026-11-22T10:00:00Z")
 	_, ok = chunkOf(t, lc, "network", "2026-11-14", 0)
 	require.False(t, ok, "pruned")
-	require.Zero(t, lc.state(t).ClosedDaysToPrune)
-	has, err := lc.Keeper.ClosedDaysToPrune.Has(lc.Ctx, collections.Join("network", day(t, "2026-11-14")))
+	require.Zero(t, queuedCount(t, lc.Fixture))
+	has, err := lc.Keeper.ClaimChunksToPrune.Has(lc.Ctx, collections.Join("network", day(t, "2026-11-14")))
 	require.NoError(t, err)
 	require.False(t, has)
 	require.Equal(t, []bool{true, true, true, true, true}, claimedAt(t, lc, "2026-11-14", 0, 1, 2, 3, 4))

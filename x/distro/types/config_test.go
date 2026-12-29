@@ -65,7 +65,10 @@ func TestDefaultConfig(t *testing.T) {
 		MaxUriBytes: 256, MaxProofDepth: 32, MaxClaimsPerMsg: 50,
 	}, c.Limits)
 	require.False(t, c.Limits.AllowLongRewardTypeIds, "reward type ids are limited to 32 bytes by default (FB-4)")
-	require.Equal(t, types.PerformanceConfig{MaxFinalizationsPerBlock: 10, MaxPrunePerBlock: 500}, c.Performance)
+	require.Equal(t, types.PerformanceConfig{MaxFinalizationsPerBlock: 10}, c.Performance)
+	// Nothing is pruned by default (Technical reference 8.6).
+	require.Equal(t, types.PruningConfig{Interval: 10, MaxRecordsPerBlock: 500}, c.Pruning)
+	require.False(t, c.Pruning.Any())
 }
 
 // TestConfigValidation covers each config value at its bounds and outside
@@ -94,8 +97,13 @@ func TestConfigValidation(t *testing.T) {
 		// checked against it when the keeper is built (TestRewardTypeIDLength).
 		"long reward type ids allowed": func(c *types.Config) { c.Limits.AllowLongRewardTypeIds = true },
 		"finalizations 1000":           func(c *types.Config) { c.Performance.MaxFinalizationsPerBlock = 1000 },
-		"prune 0":                      func(c *types.Config) { c.Performance.MaxPrunePerBlock = 0 },
-		"prune 10000":                  func(c *types.Config) { c.Performance.MaxPrunePerBlock = 10000 },
+		"pruning group left out":       func(c *types.Config) { c.Pruning = types.PruningConfig{} },
+		"pruning off, interval 0":      func(c *types.Config) { c.Pruning.Interval, c.Pruning.MaxRecordsPerBlock = 0, 0 },
+		"pruning off, out of range":    func(c *types.Config) { c.Pruning.Interval, c.Pruning.MaxRecordsPerBlock = 5000, 50000 },
+		"votes on, interval 1":         func(c *types.Config) { c.Pruning.Votes, c.Pruning.Interval = true, 1 },
+		"counters on, interval 1000":   func(c *types.Config) { c.Pruning.VoteCounters, c.Pruning.Interval = true, 1000 },
+		"chunks on, records 1":         func(c *types.Config) { c.Pruning.ClaimChunks, c.Pruning.MaxRecordsPerBlock = true, 1 },
+		"chunks on, records 10000":     func(c *types.Config) { c.Pruning.ClaimChunks, c.Pruning.MaxRecordsPerBlock = true, 10000 },
 	}
 	for name, m := range ok {
 		c := validConfig()
@@ -130,7 +138,12 @@ func TestConfigValidation(t *testing.T) {
 		"claims 501":            func(c *types.Config) { c.Limits.MaxClaimsPerMsg = 501 },
 		"finalizations 0":       func(c *types.Config) { c.Performance.MaxFinalizationsPerBlock = 0 },
 		"finalizations 1001":    func(c *types.Config) { c.Performance.MaxFinalizationsPerBlock = 1001 },
-		"prune 10001":           func(c *types.Config) { c.Performance.MaxPrunePerBlock = 10001 },
+		// The interval and the limit are checked only while a switch is on;
+		// 0 is then not allowed for either.
+		"votes on, interval 0":       func(c *types.Config) { c.Pruning.Votes, c.Pruning.Interval = true, 0 },
+		"counters on, interval 1001": func(c *types.Config) { c.Pruning.VoteCounters, c.Pruning.Interval = true, 1001 },
+		"chunks on, records 0":       func(c *types.Config) { c.Pruning.ClaimChunks, c.Pruning.MaxRecordsPerBlock = true, 0 },
+		"votes on, records 10001":    func(c *types.Config) { c.Pruning.Votes, c.Pruning.MaxRecordsPerBlock = true, 10001 },
 	}
 	for name, m := range bad {
 		c := validConfig()

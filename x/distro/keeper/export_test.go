@@ -29,9 +29,9 @@ func TallyWeightsForTest(ctx context.Context, k Keeper, voter string) (sdkmath.L
 	return w.license, w.power, stake, nil
 }
 
-// PruneVotesForTest runs the pruning step, votes then claim chunks, on the
+// PruneForTest runs the pruning step, votes then claim chunks, on the
 // given type states.
-func PruneVotesForTest(ctx context.Context, k Keeper, states []types.DistributionType) error {
+func PruneForTest(ctx context.Context, k Keeper, states []types.DistributionType) error {
 	return k.prune(ctx, states)
 }
 
@@ -79,4 +79,28 @@ func MetricsOnForTest(ctx context.Context) bool { return metricsOn(ctx) }
 func WithVoterGroupsForTest(k Keeper, g types.VoterGroups) Keeper {
 	k.config.Voting.Groups = g
 	return k
+}
+
+// DistributionsToCloseForTest lists the distributions in the transient
+// DistributionsToClose, in key order.
+func DistributionsToCloseForTest(ctx context.Context, k Keeper) ([]collections.Pair[string, uint32], error) {
+	var out []collections.Pair[string, uint32]
+	err := k.distributionsToClose.Walk(ctx, nil, func(key collections.Pair[string, uint32]) (bool, error) {
+		out = append(out, key)
+		return false, nil
+	})
+	return out, err
+}
+
+// AddToCloseForTest adds a distribution to DistributionsToClose, as a claim
+// paying its last reward does.
+func AddToCloseForTest(ctx context.Context, k Keeper, typ string, day uint32) error {
+	return k.distributionsToClose.Set(ctx, collections.Join(typ, day))
+}
+
+// ClosingReasonsForTest runs the six closing checks on a distribution and
+// returns the reasons it cannot close.
+func ClosingReasonsForTest(ctx context.Context, k Keeper, typ string, day uint32) ([]string, error) {
+	c, err := k.closingChecks(ctx, collections.Join(typ, day))
+	return c.reasons, err
 }

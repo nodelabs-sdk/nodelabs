@@ -211,7 +211,7 @@ func TestDistroNetworkClaimCheck(t *testing.T) {
 	require.Equal(t, amounts[1], bal(holder.addr))
 	require.Equal(t, amounts[2], bal(other.addr))
 	d := f.distribution(t, "network", voteDate)
-	require.Equal(t, uint64(2), d.LeavesClaimed)
+	require.Equal(t, uint64(2), f.claims(t, "network", voteDate).ClaimedRewardCount)
 	require.Equal(t, distrotypes.StatusFinalized, d.Status)
 
 	// Only an account with the network's action can release; it is granted
@@ -228,7 +228,7 @@ func TestDistroNetworkClaimCheck(t *testing.T) {
 	require.Equal(t, amounts[0].Add(amounts[1]), bal(holder.addr))
 	d = f.distribution(t, "network", voteDate)
 	require.Equal(t, distrotypes.StatusClosed, d.Status)
-	require.Equal(t, amounts[0].Add(amounts[1]).Add(amounts[2]), d.AmountClaimed)
+	require.Equal(t, amounts[0].Add(amounts[1]).Add(amounts[2]), f.claims(t, "network", voteDate).ClaimedRewardTotal)
 
 	// The network's key in the distro store is the network's: the
 	// invariants and the export pass, and the export carries the grant.

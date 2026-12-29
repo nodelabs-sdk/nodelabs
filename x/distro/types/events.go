@@ -75,12 +75,22 @@ const (
 	// with its reward count and total and the limits it was checked against
 	// (D-148).
 	EventTypeDistributionFinalized = "distribution_finalized"
-	// EventTypeDistributionClosed is EventDistributionClosed: a date is
-	// CLOSED, with its reward count. A date with nothing to pay
-	// (reward_count 0) closes in the block that finalizes it, a block-level
-	// event; any other closes in the claim that pays its last leaf (D-67),
-	// with leaves_claimed and amount_claimed.
+	// EventTypeDistributionClosed is EventDistributionClosed, a block-level
+	// event: a date is CLOSED, its closing checks having passed (Technical
+	// reference 8.7), with its reward count, claimed_reward_count and
+	// claimed_reward_total. A date with nothing to pay (reward_count 0)
+	// closes in the block that finalizes it; any other at the end of the
+	// block whose claims paid its last reward (D-67, D-222).
 	EventTypeDistributionClosed = "distribution_closed"
+	// EventTypeClosingBlocked is EventClosingBlocked, a block-level event:
+	// every reward of a date is claimed, or it has none, but a closing check
+	// failed (Technical reference 8.7). The date stays FINALIZED and keeps
+	// its claim chunks; it is not tried again, since only an upgrade could
+	// correct the cause (Keeper.CloseDistribution). reason lists every check
+	// that failed, separated by commas (the Closing* reasons), with
+	// claimed_reward_count, reward_count (R), claimed_reward_total and
+	// reward_total.
+	EventTypeClosingBlocked = "closing_blocked"
 	// EventTypeRewardClaimed is EventRewardClaimed: one per leaf a claim
 	// pays, with the distribution's attributes, the index, recipient, reward
 	// type, amount (in base units of the reward denomination) and claimer.
@@ -88,15 +98,13 @@ const (
 	// (D-180).
 	EventTypeRewardClaimed = "reward_claimed"
 	// EventTypeClaimChunksKept is EventClaimChunksKept (Technical reference
-	// 8.6, D-188): a date's claim chunks are kept for good because the date
-	// is not CLOSED with leaves_claimed equal to R and amount_claimed equal
-	// to its summary's reward_total. Emitted by the prune step, a
-	// block-level event, when a queued date fails the check read again
-	// before its chunks are pruned, which takes the date off the queue so
-	// it is not tried again; and by the claim that closes a date with less
-	// than its total paid, which never queues it. With the distribution's
-	// attributes, its status, leaves_claimed, reward_count (R),
-	// amount_claimed and reward_total.
+	// 8.6, D-188), a block-level event: a date's claim chunks are kept for
+	// good because, read again before they are pruned, the date is not
+	// CLOSED with claimed_reward_count equal to R and claimed_reward_total
+	// equal to its summary's reward_total. The date leaves
+	// ClaimChunksToPrune, so it is not tried again. With the distribution's
+	// attributes, its status, claimed_reward_count, reward_count (R),
+	// claimed_reward_total and reward_total.
 	EventTypeClaimChunksKept = "claim_chunks_kept"
 	// EventTypeFinalizationBlocked is EventFinalizationBlocked, a
 	// block-level event: an APPROVED date otherwise due to finalize fails a
@@ -366,14 +374,17 @@ const (
 	AttributeKeyReason = "reason"
 	// Claim attributes (7.8). AttributeKeyAmount is in base units of the
 	// reward denomination, AttributeKeyDenom.
-	AttributeKeyIndex         = "index"
-	AttributeKeyRecipient     = "recipient"
-	AttributeKeyRewardType    = "reward_type"
-	AttributeKeyAmount        = "amount"
-	AttributeKeyDenom         = "denom"
-	AttributeKeyClaimer       = "claimer"
-	AttributeKeyLeavesClaimed = "leaves_claimed"
-	AttributeKeyAmountClaimed = "amount_claimed"
+	AttributeKeyIndex      = "index"
+	AttributeKeyRecipient  = "recipient"
+	AttributeKeyRewardType = "reward_type"
+	AttributeKeyAmount     = "amount"
+	AttributeKeyDenom      = "denom"
+	AttributeKeyClaimer    = "claimer"
+	// AttributeKeyClaimedRewardCount and AttributeKeyClaimedRewardTotal are
+	// a distribution's claimed_reward_count and claimed_reward_total, from
+	// its claims record.
+	AttributeKeyClaimedRewardCount = "claimed_reward_count"
+	AttributeKeyClaimedRewardTotal = "claimed_reward_total"
 	// AttributeKeyCause is what moved a challenge period's end, on
 	// challenge_period_extended: one of the Cause values below.
 	AttributeKeyCause = "cause"
@@ -464,10 +475,35 @@ const (
 	// the date's challenges is OPEN or UNDER_REVIEW (D-49).
 	BlockedOpenChallengeMismatch = "open_challenge_mismatch"
 	// BlockedClaimsAlreadyRecorded: the date already has a claims record or
-	// claim chunks (Technical reference 8.5). The design gives this reason
-	// for the claims record each distribution will have; until it exists
-	// nothing gives it.
+	// claim chunks (Technical reference 8.5), checked when every other check
+	// passes. Finalization creates the claims record, so it never
+	// overwrites what claims have already paid.
 	BlockedClaimsAlreadyRecorded = "claims_already_recorded"
+)
+
+// The reasons on EventTypeClosingBlocked, the six closing checks in the
+// order of the Technical reference (8.7). The audit gives the same codes for
+// the same faults.
+const (
+	// ClosingNotFinalized: the distribution is not FINALIZED.
+	ClosingNotFinalized = "not_finalized"
+	// ClosingClaimsRecordMissing: it has no claims record for its type and
+	// date.
+	ClosingClaimsRecordMissing = "claims_record_missing"
+	// ClosingApprovedRootMismatch: it does not match its approved root, all
+	// three checks (ApprovedRootMismatch), or its round record cannot be
+	// used.
+	ClosingApprovedRootMismatch = "approved_root_mismatch"
+	// ClosingClaimedCountMismatch: claimed_reward_count is not R.
+	ClosingClaimedCountMismatch = "claimed_count_mismatch"
+	// ClosingClaimChunksMismatch: its claim chunks do not have exactly R
+	// bits set, one for each reward.
+	ClosingClaimChunksMismatch = "claim_chunks_mismatch"
+	// ClosingClaimedTotalMismatch: claimed_reward_total is not the summary's
+	// reward_total. The only one that can happen without a fault in the
+	// state: the rewards in the approved tree add up to less than its
+	// summary's total.
+	ClosingClaimedTotalMismatch = "claimed_total_mismatch"
 )
 
 // The values of AttributeKeyLimitCheck on EventTypeTallyRun.

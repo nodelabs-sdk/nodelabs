@@ -163,6 +163,13 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 	return nil
 }
 
+// CheckTally is the check genesis validation makes of a tally against its
+// distribution and the round record of its round (validateTally), for the
+// audit (Technical reference 13, tally_mismatch).
+func CheckTally(t Tally, d Distribution, round DistributionRound) error {
+	return validateTally(t, d, round)
+}
+
 // validateTally checks a tally against its distribution and the round
 // record of its round.
 func validateTally(t Tally, d Distribution, round DistributionRound) error {

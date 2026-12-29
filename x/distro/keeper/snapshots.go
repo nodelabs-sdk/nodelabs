@@ -139,8 +139,11 @@ func (k Keeper) createDueDistributions(ctx context.Context, states []types.Distr
 				return types.ErrInvalidTypeConfig.Wrapf("distribution type %q has no snapshot for %s, so its distribution cannot be created", t.Id, types.DateFromDay(d))
 			}
 			// Every type in code has its record by now (addTypeRecords).
-			if f := statusFault(types.Distribution{DistributionType: t.Id, Day: d}, lastFinalized[t.Id]); f != nil {
-				emitFault(ctx, types.Distribution{DistributionType: t.Id, Day: d}, f)
+			nd := types.Distribution{DistributionType: t.Id, Day: d}
+			if f, err := k.statusFault(ctx, nd, lastFinalized[t.Id]); err != nil {
+				return err
+			} else if f != nil {
+				emitFault(ctx, nd, f)
 				break
 			}
 			if err := k.createDistribution(ctx, t.Id, d); err != nil {

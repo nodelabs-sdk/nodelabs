@@ -24,8 +24,9 @@ import (
 // A self-claim's cost grows with its items, so its figures fix how many
 // rewards a zero-fee claim can carry. Each item is made as costly as this
 // app allows:
-//   - each in a date of its own, so the claim reads and writes a
-//     distribution record, a type state and a claim chunk per item;
+//   - each in a date of its own, so the claim reads a distribution
+//     record, a type state, a claims record and a claim chunk per item,
+//     and writes the claims record and the chunk;
 //   - each with the longest proof this app accepts, 32 aunts
 //     (limits.max_proof_depth 32), from a tree of 2^32 leaves;
 //   - an amount of 1,000 tokens (22 digits).
@@ -43,7 +44,7 @@ const selfClaimMeasureDates = 41
 
 // selfClaimMeasureItems is the most items a zero-fee claim carries within
 // the published figures (see above).
-const selfClaimMeasureItems = 10
+const selfClaimMeasureItems = 12
 
 // liftedSelfClaimGate is a gate with the limits lifted that lists the
 // vote, the voting-agent messages and MsgClaim with no limit of their own,

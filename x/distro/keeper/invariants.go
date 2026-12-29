@@ -18,33 +18,42 @@ import (
 // keeper methods rather than sdk.Invariant, which is deprecated with
 // x/crisis. They can be called from tests, a debug query or an upgrade.
 
-// CheckInvariants runs every check and reports all problems.
+// CheckInvariants runs the audit (Audit) and validates the exported state as
+// genesis (CheckExportedGenesis), and reports every problem either finds as
+// one error, each audit problem wrapping ErrRecordMismatch with its code, or
+// nil for none. A fault both find is reported by each. Tests call it after
+// each step, between blocks, when the state is always valid genesis.
 func (k Keeper) CheckInvariants(ctx context.Context) error {
-	return errors.Join(
-		k.CheckVotingIndexes(ctx),
-		k.CheckRecordKeys(ctx),
-		k.CheckExportedGenesis(ctx),
-		k.CheckChallenges(ctx),
-		k.CheckClaims(ctx),
-	)
+	problems, err := k.Audit(ctx)
+	if err != nil {
+		return err
+	}
+	errs := make([]error, 0, len(problems)+1)
+	for _, p := range problems {
+		errs = append(errs, types.ErrRecordMismatch.Wrap(p.String()))
+	}
+	return errors.Join(append(errs, k.CheckExportedGenesis(ctx))...)
 }
 
 // CheckClaims checks the claim state beyond what CheckExportedGenesis'
-// genesis validation covers (validateClaims: chunks against their dates,
-// leaves_claimed against the bits, minted_total and finalized_total against
-// the distributions,
-// closed_days_to_prune against the dates): each claim chunk is stored under
-// the key its fields give, and the prune queue, which genesis does not
-// export, holds exactly the dates that have a chunk and are CLOSED with
+// genesis validation covers (validateClaims: claims records against their
+// dates, chunks against their claims records, minted_total and
+// finalized_total against the distributions): each claim chunk is stored
+// under the key its fields give, and ClaimChunksToPrune, which genesis does
+// not export, holds exactly the dates that have a chunk and are CLOSED with
 // every reward and their whole total paid (types.ClaimChunksPrunable,
-// D-188). A date that closed with less, or failed that check when it was
-// read again before pruning, is never queued again: its chunks are kept.
+// D-188). A date whose chunks were kept when read again before pruning is
+// never added again.
 func (k Keeper) CheckClaims(ctx context.Context) error {
 	var errs []error
 	want := map[string]bool{}
 	closed := map[string]bool{}
 	if err := k.Distributions.Walk(ctx, nil, func(key collections.Pair[string, uint32], d types.Distribution) (bool, error) {
-		if types.ClaimChunksPrunable(d) {
+		c, fault, err := k.getClaims(ctx, key)
+		if err != nil {
+			return true, err
+		}
+		if fault == "" && types.ClaimChunksPrunable(d, &c) {
 			closed[claimWhere(key)] = true
 		}
 		return false, nil
@@ -63,7 +72,7 @@ func (k Keeper) CheckClaims(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	more, err := compareKeySet(ctx, "prune queue", k.ClosedDaysToPrune, want, claimWhere)
+	more, err := compareKeySet(ctx, "ClaimChunksToPrune", k.ClaimChunksToPrune, want, claimWhere)
 	if err != nil {
 		return err
 	}
@@ -213,7 +222,7 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 // record is on a distribution that is VOTING, APPROVED, FINALIZED or
 // CLOSED, in its current round, each voted summary's reward types are named
 // for its distribution type and its totals add up, each date's
-// amount_claimed is within its summary's reward_total (nothing about the
+// claimed_reward_total is within its summary's reward_total (nothing about the
 // limits is stored to compare with, D-148), and every distribution approved
 // or later (APPROVED, FINALIZED or CLOSED) has its approving tally and a
 // round record whose root's tally meets every threshold in force at that

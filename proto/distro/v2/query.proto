@@ -217,17 +217,16 @@ service Query {
 
   // Vote queries an operator's vote on a distribution in its current round,
   // or in the round named (D-168), whether that round is stale or was reset,
-  // and whether the vote would count at a tally now: it is in the current
-  // round, which is neither stale nor reset, its agent is a voting agent of
-  // the operator, authorized no later than the vote, and the agent is an
-  // active node of the operator.
+  // It fails with ErrRecordsPruned once pruning of the distribution's
+  // votes has started (DistributionPruning).
   rpc Vote(QueryVoteRequest) returns (QueryVoteResponse) {
     option (google.api.http).get = "/nodelabs/distro/votes/{distribution_type}/{day}/{operator}";
   }
 
-  // Votes queries the full vote records of a distribution, every round's
-  // until it is finalized (D-169), optionally of one round, root or
-  // implementation id, for analysis off chain. A vote's
+  // Votes queries the full vote records of a distribution, every round's,
+  // optionally of one round, root or implementation id, for analysis off
+  // chain. It fails with ErrRecordsPruned once pruning of the
+  // distribution's votes has started (DistributionPruning, D-169). A vote's
   // algorithm is in its root's VotedRoot record (VotedRoots).
   rpc Votes(QueryVotesRequest) returns (QueryVotesResponse) {
     option (google.api.http).get = "/nodelabs/distro/votes/{distribution_type}/{day}";
@@ -241,7 +240,8 @@ service Query {
 
   // VoteAllowance queries how much of its vote allowance an agent has used
   // on a distribution in its current round, zero-fee and paid votes
-  // together, and the limit (D-20, D-142).
+  // together, and the limit (D-20, D-142). It fails with ErrRecordsPruned
+  // once pruning of the distribution's vote counters has started.
   rpc VoteAllowance(QueryVoteAllowanceRequest) returns (QueryVoteAllowanceResponse) {
     option (google.api.http).get = "/nodelabs/distro/vote_allowance/{distribution_type}/{day}/{agent}";
   }
@@ -285,10 +285,11 @@ service Query {
   }
 
   // ClaimedRewards returns which of a distribution's rewards are claimed,
-  // one bit per reward for the whole date, with its status, reward count and
-  // leaves claimed. It is not paginated. Every reward of a CLOSED
-  // distribution is claimed, whether or not its claim chunks have been
-  // pruned. Before approval there are no bits.
+  // one bit per reward for the whole date, read from the stored claim
+  // chunks, with its status, reward count and claimed reward count. It is
+  // not paginated. Before approval there are no bits, and none once pruning
+  // of its claim chunks has started: it is then CLOSED, so every reward is
+  // claimed.
   rpc ClaimedRewards(QueryClaimedRewardsRequest) returns (QueryClaimedRewardsResponse) {
     option (google.api.http).get = "/nodelabs/distro/claimed_rewards/{distribution_type}/{day}";
   }
@@ -763,6 +764,17 @@ message QueryDistributionResponse {
   // it opened and, once approved, its approved root and approval. Unset at
   // round 0, before voting first opens.
   DistributionRound current_round = 3;
+  // claimed_reward_count is how many of its rewards are claimed, from its
+  // DistributionClaims record; 0 before it is finalized, when it has none.
+  uint64 claimed_reward_count = 4;
+  // claimed_reward_total is how much its claims have paid, in base units,
+  // from its DistributionClaims record; 0 before it is finalized.
+  string claimed_reward_total = 5 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
 }
 
 // QueryDistributionsRequest is the request type for Query/Distributions.
@@ -832,10 +844,12 @@ message DistributionInfo {
   int64 closed_height = 13;
   // closed_time is when it was closed; null before.
   google.protobuf.Timestamp closed_time = 14 [(gogoproto.stdtime) = true];
-  // leaves_claimed is how many leaves have been claimed.
-  uint64 leaves_claimed = 15;
-  // amount_claimed is how much its claims have minted, in base units.
-  string amount_claimed = 16 [
+  // claimed_reward_count is how many of its rewards are claimed, from its
+  // DistributionClaims record; 0 before it is finalized, when it has none.
+  uint64 claimed_reward_count = 15;
+  // claimed_reward_total is how much its claims have paid, in base units,
+  // from its DistributionClaims record; 0 before it is finalized.
+  string claimed_reward_total = 16 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
     (gogoproto.nullable) = false,
@@ -1222,14 +1236,17 @@ message QueryClaimedRewardsResponse {
   // reward_count is R, the number of rewards of its approved summary; 0
   // before approval and after a reset.
   uint64 reward_count = 2;
-  // leaves_claimed is how many rewards have been paid: the number of 1 bits
-  // in bits.
-  uint64 leaves_claimed = 3;
+  // claimed_reward_count is how many rewards have been paid, from its
+  // DistributionClaims record: the number of 1 bits in bits, when there are
+  // bits. 0 before it is finalized.
+  uint64 claimed_reward_count = 3;
   // bits holds one bit per reward, ceil(reward_count / 8) bytes: reward i is
   // bit i % 8, counting from the lowest, of byte i / 8, and 1 means
   // claimed. The bits past reward_count in the last byte are 0. It is the
   // claim chunks joined in chunk order, 32 zero bytes for a chunk not
-  // stored, so the positions are the chunks' own. Every bit of a CLOSED
-  // distribution is 1; before approval it is empty.
+  // stored, so the positions are the chunks' own, for a FINALIZED or CLOSED
+  // distribution alike; every bit of a CLOSED one is 1. Unset (null) before
+  // approval, and once pruning of its claim chunks has started, even if only
+  // some are gone: it is then CLOSED, so every reward is claimed.
   bytes bits = 4;
 }

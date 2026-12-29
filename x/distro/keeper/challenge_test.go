@@ -1275,7 +1275,7 @@ func TestChallengeInvariants(t *testing.T) {
 	require.NoError(t, cf.Keeper.Challenges.Set(cf.Ctx, 5, c))
 	require.NoError(t, cf.Keeper.ChallengesByDistribution.Set(cf.Ctx, collections.Join3(c.DistributionType, c.Day, uint64(5))))
 	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
-	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "challenge 5: no distribution network 2030-01-01")
+	require.ErrorContains(t, cf.Keeper.CheckInvariants(cf.Ctx), "challenge 5 is on network 2030-01-01, which has no distribution")
 
 	cf = challengesInEveryState(t)
 	d := distributionOf(t, cf.Fixture, "network", "2026-11-15")

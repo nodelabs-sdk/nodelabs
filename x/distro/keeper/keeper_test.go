@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -51,7 +52,7 @@ func withTypes(f *keepertest.Fixture, gs *types.GenesisState, ts ...keepertest.T
 	f.SetTypes(ts...)
 	gs.DistributionTypes = nil
 	for _, t := range ts {
-		gs.DistributionTypes = append(gs.DistributionTypes, types.DistributionType{Id: t.Id, LastFinalizedDay: t.FirstDay - 1, VotesPrunedDay: t.FirstDay - 1})
+		gs.DistributionTypes = append(gs.DistributionTypes, types.DistributionType{Id: t.Id, LastFinalizedDay: t.FirstDay - 1})
 	}
 }
 
@@ -64,7 +65,29 @@ func setTrusted(t testing.TB, f *keepertest.Fixture, members ...string) {
 	}
 }
 
-func newMsgServer(f *keepertest.Fixture) types.MsgServer { return keeper.NewMsgServerImpl(f.Keeper) }
+// newMsgServer is the module's message server as most tests use it: a
+// claim that succeeds is followed by the module's end-of-block step, as if
+// it were the block's last transaction, so a claim that pays a
+// distribution's last reward leaves it closed (Technical reference 8.7).
+// Tests of the end-of-block step itself use keeper.NewMsgServerImpl and run
+// EndBlock themselves.
+func newMsgServer(f *keepertest.Fixture) types.MsgServer {
+	return endingMsgServer{MsgServer: keeper.NewMsgServerImpl(f.Keeper), f: f}
+}
+
+// endingMsgServer runs EndBlock after each successful claim.
+type endingMsgServer struct {
+	types.MsgServer
+	f *keepertest.Fixture
+}
+
+func (s endingMsgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgClaimResponse, error) {
+	res, err := s.MsgServer.Claim(ctx, msg)
+	if err != nil {
+		return res, err
+	}
+	return res, s.f.Keeper.EndBlock(ctx)
+}
 
 func queryServer(f *keepertest.Fixture) keeper.Querier { return keeper.NewQuerier(f.Keeper) }
 
@@ -625,7 +648,7 @@ func TestGenesisTypeStates(t *testing.T) {
 
 	orphan := *gs
 	orphan.DistributionTypes = append(append([]types.DistributionType{}, gs.DistributionTypes...),
-		types.DistributionType{Id: "other", LastFinalizedDay: 20499, VotesPrunedDay: 20499})
+		types.DistributionType{Id: "other", LastFinalizedDay: 20499})
 	require.NoError(t, orphan.Validate(), "without the definitions a state's type is not known")
 	require.ErrorIs(t, orphan.ValidateWithTypes(defs), types.ErrInvalidTypeConfig)
 	require.Error(t, f.Keeper.InitGenesis(f.Ctx, &orphan))

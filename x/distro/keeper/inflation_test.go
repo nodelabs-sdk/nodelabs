@@ -225,7 +225,8 @@ func TestScenarioLicenseInflationAttack(t *testing.T) {
 	require.NoError(t, err)
 	d := ic.dist(t, "2026-11-26")
 	require.Equal(t, types.StatusFinalized, d.Status, "kept open while the hold stands")
-	require.Equal(t, uint64(1), d.LeavesClaimed)
+	require.Equal(t, uint64(1), claimsOf(t, ic.Fixture, "network", "2026-11-26").ClaimedRewardCount)
+
 	ic.roundTrip(t)
 }
 

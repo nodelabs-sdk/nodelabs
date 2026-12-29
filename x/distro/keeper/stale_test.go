@@ -31,6 +31,8 @@ import (
 // The state is valid genesis and round-trips at each step.
 func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 	lc := newLiveChain(t, "2026-10-31", 1)
+	// Pruning on in every block, so finalized dates' votes go at once.
+	lc.setConfig(func(c *types.Config) { c.Pruning.Votes, c.Pruning.VoteCounters, c.Pruning.Interval = true, true, 1 })
 	approved := map[string]time.Time{}
 	finalized := map[string]time.Time{}
 	watch := func(ctx sdk.Context) {
@@ -58,7 +60,7 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 		require.Equal(t, types.StartOfDay(day(t, date)+4).Add(2*time.Second), approved[date+"/1"], date)
 	}
 	require.Equal(t, 0, lc.votesOn(t, "2026-10-31"), "Oct 31's votes are pruned at its finalization")
-	require.Equal(t, day(t, "2026-10-31"), lc.state(t).VotesPrunedDay)
+	require.Positive(t, pruningOf(t, lc.Fixture, "network", "2026-10-31").Votes.FinishedHeight)
 
 	// State on Nov 12 at 10:00, before the ruling.
 	ctx := lc.blockAtString(t, "2026-11-12T10:00:00Z")
@@ -202,7 +204,9 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 	require.Equal(t, types.ChallengeRejected, challengeOf(t, lc.Fixture, ivan).Status)
 	// Round 2 votes replaced round 1's, and finalized dates' votes are gone.
 	require.Equal(t, 0, lc.votesOn(t, "2026-11-01"))
-	require.Equal(t, lc.state(t).LastFinalizedDay, lc.state(t).VotesPrunedDay)
+	last := types.DateFromDay(lc.state(t).LastFinalizedDay)
+	require.Positive(t, pruningOf(t, lc.Fixture, "network", last).Votes.FinishedHeight)
+
 	require.Equal(t, 1, lc.votesOn(t, "2026-11-20"))
 	lc.roundTrip(t)
 }

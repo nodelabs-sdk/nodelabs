@@ -119,17 +119,15 @@ func TestResetRefusals(t *testing.T) {
 	require.ErrorIs(t, lc.reset(ctx, "2026-12-05"), types.ErrChallengesOpen)
 	require.Equal(t, types.ChallengeOpen, challengeOf(t, lc.Fixture, later).Status)
 
-	// Claim fields, set by hand: a stale date cannot have paid a claim.
-	for name, set := range map[string]func(d *types.Distribution){
-		"leaves claimed": func(d *types.Distribution) { d.LeavesClaimed = 1 },
-		"amount claimed": func(d *types.Distribution) { d.AmountClaimed = math.NewInt(5) },
-	} {
+	// A claims record, set by hand: only finalizing creates one, so a stale
+	// date with one is a record fault (D-222).
+	{
 		cctx, _ := ctx.CacheContext()
-		d := lc.dist(t, "2026-12-04")
-		set(&d)
-		require.NoError(t, lc.Keeper.Distributions.Set(cctx, collections.Join("network", day(t, "2026-12-04")), d))
+		require.NoError(t, lc.Keeper.DistributionClaims.Set(cctx, collections.Join("network", day(t, "2026-12-04")),
+			types.NewDistributionClaims("network", day(t, "2026-12-04"))))
 		_, err := lc.ms.ResetDistribution(cctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: "network", Day: "2026-12-04"})
-		require.ErrorIs(t, err, types.ErrClaimsPaid, name)
+		require.ErrorIs(t, err, types.ErrRecordMismatch)
+		require.ErrorContains(t, err, "distribution_claims")
 	}
 
 	stranger := sample.AccAddress()
@@ -373,11 +371,10 @@ func TestGenesisStaleAndResetValidation(t *testing.T) {
 		"STALE date blocked": {func(gs *types.GenesisState) {
 			dist(gs, "2026-12-03").FinalizationBlocked = true
 		}, "only an APPROVED one can be blocked"},
-		"pruning past finalization": {func(gs *types.GenesisState) {
-			for i := range gs.DistributionTypes {
-				gs.DistributionTypes[i].VotesPrunedDay = gs.DistributionTypes[i].LastFinalizedDay + 1
-			}
-		}, "votes_pruned_day"},
+		"votes pruned on an unfinalized date": {func(gs *types.GenesisState) {
+			gs.DistributionPruning = append(gs.DistributionPruning, types.DistributionPruning{DistributionType: "network", Day: day(t, "2026-12-03"),
+				Votes: &types.PruningProgress{StartedHeight: 1}})
+		}, "they are pruned only once it is finalized"},
 		"pause reason refused": {func(gs *types.GenesisState) {
 			for i := range gs.DistributionTypes {
 				if gs.DistributionTypes[i].Pause != nil {
@@ -388,11 +385,11 @@ func TestGenesisStaleAndResetValidation(t *testing.T) {
 		"WAITING after reset with a next tally": {func(gs *types.GenesisState) {
 			dist(gs, "2026-12-04").NextTallyTime = types.TimeRef(at(t, "2026-12-09T00:00:00Z"))
 		}, "next_tally_time is set exactly while VOTING, but it is WAITING and next_tally_time is set"},
-		"votes pruned before the start": {func(gs *types.GenesisState) {
-			for i := range gs.DistributionTypes {
-				gs.DistributionTypes[i].VotesPrunedDay = gs.DistributionTypes[i].LastFinalizedDay - 1
-			}
-		}, "votes_pruned_day"},
+		"pruning record of no distribution": {func(gs *types.GenesisState) {
+			gs.DistributionPruning = append(gs.DistributionPruning, types.DistributionPruning{DistributionType: "network", Day: day(t, "2025-01-01"),
+				Votes: &types.PruningProgress{StartedHeight: 1}})
+		}, "no such distribution"},
+
 		"reset before it opened": {func(gs *types.GenesisState) {
 			r := round(gs, "2026-12-02", 1)
 			r.ResetTime = types.TimeRef(r.OpenedTime.Add(-time.Second))

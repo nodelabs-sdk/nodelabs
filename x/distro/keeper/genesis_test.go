@@ -49,7 +49,7 @@ func TestGenesisRoundTripWithLifecycle(t *testing.T) {
 	// A WAITING date round-trips too.
 	waiting := exportedAfterTwoDays(t)
 	waiting.Distributions[1] = types.Distribution{DistributionType: "network", Day: day(t, "2026-11-15"), Status: types.StatusWaiting,
-		Summary: waiting.Distributions[1].Summary, AmountClaimed: math.ZeroInt()}
+		Summary: waiting.Distributions[1].Summary}
 	waiting.DistributionRounds = append(waiting.DistributionRounds[:1], waiting.DistributionRounds[2:]...)
 	require.NoError(t, waiting.Validate())
 	h := typedFixture(t, "2026-11-14")
@@ -177,7 +177,7 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		},
 			`distribution type record for "network" listed twice`},
 		"type state of a type not in code": {func(gs *types.GenesisState) {
-			gs.DistributionTypes = append(gs.DistributionTypes, types.DistributionType{Id: "other", LastFinalizedDay: 1, VotesPrunedDay: 1})
+			gs.DistributionTypes = append(gs.DistributionTypes, types.DistributionType{Id: "other", LastFinalizedDay: 1})
 		}, `distribution type record for "other": the type is not defined in code`},
 		"distribution of a type not in code": {func(gs *types.GenesisState) { gs.Distributions[0].DistributionType = "other" },
 			`distribution for type "other": the type is not defined in code`},
@@ -278,8 +278,9 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		"finalized_time":   {func(gs *types.GenesisState) { gs.Distributions[0].FinalizedTime = types.TimeRef(set) }, "carries finalization fields"},
 		"closed_height":    {func(gs *types.GenesisState) { gs.Distributions[0].ClosedHeight = 1 }, "carries finalization fields"},
 		"closed_time":      {func(gs *types.GenesisState) { gs.Distributions[0].ClosedTime = types.TimeRef(set) }, "carries finalization fields"},
-		"leaves_claimed":   {func(gs *types.GenesisState) { gs.Distributions[0].LeavesClaimed = 1 }, "carries claim fields"},
-		"amount_claimed":   {func(gs *types.GenesisState) { gs.Distributions[0].AmountClaimed = math.OneInt() }, "carries claim fields"},
+		"claims record": {func(gs *types.GenesisState) {
+			gs.DistributionClaims = append(gs.DistributionClaims, types.NewDistributionClaims(gs.Distributions[0].DistributionType, gs.Distributions[0].Day))
+		}, "only finalizing creates a claims record"},
 
 		// Each type's dates run unbroken from its start day, through
 		// the newest snapshot or its last date.
@@ -322,18 +323,18 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		"start day moved": {func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
 			ts[0].FirstDay = day(t, "2026-11-13")
 			gs.DistributionTypes[0].LastFinalizedDay = day(t, "2026-11-12")
-			gs.DistributionTypes[0].VotesPrunedDay = day(t, "2026-11-12")
+
 			return ts
 		}, `distribution type "network" starts on 2026-11-13 in code, but its first distribution is for 2026-11-14`},
 		// A type with no distributions has last_finalized_day the day
 		// before its first date in code, whether the record is earlier
 		// (the first date moved later) or later (it moved earlier).
 		"record of a type with no dates before the code's first date": {func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
-			gs.DistributionTypes = append(gs.DistributionTypes, types.DistributionType{Id: "later", LastFinalizedDay: day(t, "2026-11-15"), VotesPrunedDay: day(t, "2026-11-15")})
+			gs.DistributionTypes = append(gs.DistributionTypes, types.DistributionType{Id: "later", LastFinalizedDay: day(t, "2026-11-15")})
 			return append(ts, keepertest.Type{TypeDates: types.TypeDates{Id: "later", FirstDay: day(t, "2026-11-17")}})
 		}, `distribution type record for "later" has last_finalized_day 2026-11-15 and no distributions; the type starts on 2026-11-17 in code, so it must be 2026-11-16`},
 		"record of a type with no dates after the code's first date": {func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
-			gs.DistributionTypes = append(gs.DistributionTypes, types.DistributionType{Id: "later", LastFinalizedDay: day(t, "2026-11-17"), VotesPrunedDay: day(t, "2026-11-17")})
+			gs.DistributionTypes = append(gs.DistributionTypes, types.DistributionType{Id: "later", LastFinalizedDay: day(t, "2026-11-17")})
 			return append(ts, keepertest.Type{TypeDates: types.TypeDates{Id: "later", FirstDay: day(t, "2026-11-16")}})
 		}, `distribution type record for "later" has last_finalized_day 2026-11-17 and no distributions; the type starts on 2026-11-16 in code, so it must be 2026-11-15`},
 		"type with state missing from code": {func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
@@ -381,7 +382,7 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 			return append(ts, keepertest.Type{TypeDates: types.TypeDates{Id: "later", FirstDay: day(t, "2026-11-16")}})
 		},
 		"type starting after the newest snapshot, with its state": func(gs *types.GenesisState, ts []keepertest.Type) []keepertest.Type {
-			gs.DistributionTypes = append(gs.DistributionTypes, types.DistributionType{Id: "later", LastFinalizedDay: day(t, "2026-11-15"), VotesPrunedDay: day(t, "2026-11-15")})
+			gs.DistributionTypes = append(gs.DistributionTypes, types.DistributionType{Id: "later", LastFinalizedDay: day(t, "2026-11-15")})
 			return append(ts, keepertest.Type{TypeDates: types.TypeDates{Id: "later", FirstDay: day(t, "2026-11-16")}})
 		},
 		// A type new in code whose start day has a snapshot: the next block
@@ -402,7 +403,7 @@ func TestGenesisTypeMaximum(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	for i := 0; i <= types.MaxDistributionTypes; i++ {
-		gs.DistributionTypes = append(gs.DistributionTypes, types.DistributionType{Id: fmt.Sprintf("t%d", i), LastFinalizedDay: 20499, VotesPrunedDay: 20499})
+		gs.DistributionTypes = append(gs.DistributionTypes, types.DistributionType{Id: fmt.Sprintf("t%d", i), LastFinalizedDay: 20499})
 	}
 	require.ErrorIs(t, gs.Validate(), types.ErrInvalidTypeConfig)
 	gs.DistributionTypes = gs.DistributionTypes[:types.MaxDistributionTypes]

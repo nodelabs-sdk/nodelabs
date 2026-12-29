@@ -110,21 +110,12 @@ message DistributionType {
   // first date is finalized it is the day before it.
   reserved 4;
   reserved "start_day";
-  // votes_pruned_day is the last date whose votes and vote counters, of
-  // every round, the block step's pruning has removed (Technical reference
-  // 8.6, D-169): no date from the type's first date to it has a vote or a
-  // vote counter. It starts at the day before the first date, never passes
-  // last_finalized_day, and moves forward as pruning catches up with
-  // finalization, so a block with nothing to prune reads nothing more than
-  // this record. Nothing is pruned before a date is finalized. Added by this
-  // plan; the design's record has no such field.
-  uint32 votes_pruned_day = 5;
-  // closed_days_to_prune counts the type's CLOSED dates that still have claim
-  // chunks: the dates in the module's prune queue for the type. A claim that
-  // closes a date adds it; the block step's pruning removes the date once its
-  // chunks are gone. While it is 0 the pruning reads nothing more than this
-  // record. Added by this plan; the design's record has no such field.
-  uint32 closed_days_to_prune = 6;
+  // 5 held votes_pruned_day and 6 closed_days_to_prune, which kept the
+  // pruning's progress. Pruning finds its work from the first stored key of
+  // each kind, and records what it pruned per distribution
+  // (DistributionPruning).
+  reserved 5, 6;
+  reserved "votes_pruned_day", "closed_days_to_prune";
 }
 
 // DistributionTypePause is a type's pause. A distribution is paused when its

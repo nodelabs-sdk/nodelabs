@@ -110,6 +110,16 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 			return err
 		}
 	}
+	for _, c := range gs.DistributionClaims {
+		if err := k.DistributionClaims.Set(ctx, collections.Join(c.DistributionType, c.Day), c); err != nil {
+			return err
+		}
+	}
+	for _, p := range gs.DistributionPruning {
+		if err := k.DistributionPruning.Set(ctx, collections.Join(p.DistributionType, p.Day), p); err != nil {
+			return err
+		}
+	}
 	if err := k.initClaimChunks(ctx, gs); err != nil {
 		return err
 	}
@@ -211,6 +221,12 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	if gs.DistributionRounds, err = values(ctx, k.DistributionRounds); err != nil {
 		return nil, err
 	}
+	if gs.DistributionClaims, err = values(ctx, k.DistributionClaims); err != nil {
+		return nil, err
+	}
+	if gs.DistributionPruning, err = values(ctx, k.DistributionPruning); err != nil {
+		return nil, err
+	}
 	if gs.ChallengeSeq, err = k.ChallengeSeq.Peek(ctx); err != nil {
 		return nil, err
 	}
@@ -226,29 +242,36 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	return gs, nil
 }
 
-// initClaimChunks imports the claim chunks and rebuilds the prune queue,
-// which is not exported: every date with a chunk that is CLOSED with every
-// reward and its whole total paid (types.ClaimChunksPrunable, D-188).
-// Genesis validation has checked that each type record's
-// closed_days_to_prune counts them.
+// initClaimChunks imports the claim chunks and rebuilds ClaimChunksToPrune,
+// which is not exported: every CLOSED date with a claim chunk whose chunks
+// may be pruned (types.ClaimChunksPrunable, D-188), as closing adds it and
+// pruning leaves it until none is left. Genesis validation has checked that
+// every CLOSED date has every reward and its whole total paid, so a date
+// whose chunks closing would have kept is never imported.
 func (k Keeper) initClaimChunks(ctx context.Context, gs *types.GenesisState) error {
 	type dateKey struct {
 		typ string
 		day uint32
 	}
+	claims := make(map[dateKey]*types.DistributionClaims, len(gs.DistributionClaims))
+	for i := range gs.DistributionClaims {
+		c := &gs.DistributionClaims[i]
+		claims[dateKey{c.DistributionType, c.Day}] = c
+	}
 	closed := map[dateKey]bool{}
 	for _, d := range gs.Distributions {
-		if types.ClaimChunksPrunable(d) {
-			closed[dateKey{d.DistributionType, d.Day}] = true
+		key := dateKey{d.DistributionType, d.Day}
+		if types.ClaimChunksPrunable(d, claims[key]) {
+			closed[key] = true
 		}
 	}
 	for _, c := range gs.ClaimChunks {
 		if err := k.ClaimChunks.Set(ctx, collections.Join3(c.DistributionType, c.Day, c.Chunk), c); err != nil {
 			return err
 		}
-		// Queued once, with the date's first chunk.
+		// Added once, with the date's first chunk.
 		if key := (dateKey{c.DistributionType, c.Day}); closed[key] {
-			if err := k.ClosedDaysToPrune.Set(ctx, collections.Join(c.DistributionType, c.Day)); err != nil {
+			if err := k.ClaimChunksToPrune.Set(ctx, collections.Join(c.DistributionType, c.Day)); err != nil {
 				return err
 			}
 			delete(closed, key)

@@ -57,7 +57,16 @@ func (f *appFixture) distribution(t *testing.T, typ, date string) distrotypes.Di
 	return d
 }
 
+// claims is a finalized date's claims record (D-222).
+func (f *appFixture) claims(t *testing.T, typ, date string) distrotypes.DistributionClaims {
+	t.Helper()
+	c, err := f.app.DistroKeeper.DistributionClaims.Get(f.queryCtx(), collections.Join(typ, dayOf(t, date)))
+	require.NoError(t, err)
+	return c
+}
+
 func (f *appFixture) snapshotHeight(t *testing.T, date string) int64 {
+
 	t.Helper()
 	s, err := f.app.DistroKeeper.Snapshots.Get(f.queryCtx(), dayOf(t, date))
 	require.NoError(t, err)

@@ -656,11 +656,11 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 		want   string
 	}{
 		"last_finalized_day before a finalized date": {func(gs *types.GenesisState) {
-			state(gs).LastFinalizedDay, state(gs).VotesPrunedDay = day(t, "2026-11-14"), day(t, "2026-11-14")
+			state(gs).LastFinalizedDay = day(t, "2026-11-14")
 		},
 			`has last_finalized_day 2026-11-14, but 2026-11-15 after it is finalized`},
 		"last_finalized_day at the day before the start": {func(gs *types.GenesisState) {
-			state(gs).LastFinalizedDay, state(gs).VotesPrunedDay = day(t, "2026-11-13"), day(t, "2026-11-13")
+			state(gs).LastFinalizedDay = day(t, "2026-11-13")
 		},
 			`has last_finalized_day 2026-11-13, but 2026-11-14 after it is finalized`},
 		"last_finalized_day on an approved date": {func(gs *types.GenesisState) { state(gs).LastFinalizedDay = day(t, "2026-11-16") },
@@ -668,7 +668,7 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 		"last_finalized_day past the newest date": {func(gs *types.GenesisState) { state(gs).LastFinalizedDay = day(t, "2026-11-30") },
 			`has last_finalized_day 2026-11-30, but no distribution for 2026-11-22`},
 		"last_finalized_day before the day before the start": {func(gs *types.GenesisState) {
-			state(gs).LastFinalizedDay, state(gs).VotesPrunedDay = day(t, "2026-11-12"), day(t, "2026-11-12")
+			state(gs).LastFinalizedDay = day(t, "2026-11-12")
 		},
 			`has last_finalized_day 2026-11-12, before the day before its first date 2026-11-14`},
 		"FINALIZED with nothing to pay": {func(gs *types.GenesisState) { dist(gs, "2026-11-15").Status = types.StatusFinalized },
@@ -676,7 +676,7 @@ func TestGenesisFinalizationValidation(t *testing.T) {
 		"CLOSED with leaves to pay": {func(gs *types.GenesisState) {
 			d := dist(gs, "2026-11-14")
 			d.Status, d.ClosedHeight, d.ClosedTime = types.StatusClosed, d.FinalizedHeight, d.FinalizedTime
-		}, "CLOSED with 0 of 2 leaves paid"},
+		}, "CLOSED with 0 of 2 rewards"},
 		"CLOSED in another block than finalized": {func(gs *types.GenesisState) { dist(gs, "2026-11-15").ClosedHeight++ },
 			"closes in the block that finalizes it"},
 		"CLOSED at another time than finalized": {func(gs *types.GenesisState) {
@@ -989,15 +989,20 @@ func TestGenesisFinalizedDatesNeedApprovingRecords(t *testing.T) {
 				require.Less(t, len(kept), len(gs.VotedRoots))
 				gs.VotedRoots = kept
 			}, "no voted root for its root"},
-			// Pruning removed the finalized date's votes; one left behind
+			// Pruning finished the finalized date's votes; one left behind
 			// is refused.
 			"vote left on a pruned date": {func(gs *types.GenesisState) {
+				var kept []types.Vote
 				for _, v := range gs.Votes {
-					require.NotEqual(t, dd, v.Day, "pruned")
+					if v.DistributionType != "network" || v.Day != dd {
+						kept = append(kept, v)
+					}
 				}
-				gs.Votes = append(gs.Votes, types.Vote{DistributionType: "network", Day: dd, Round: 1,
+				gs.Votes = append(kept, types.Vote{DistributionType: "network", Day: dd, Round: 1,
 					Operator: sample.AccAddress(), Agent: sample.AccAddress()})
-			}, "its type's votes are pruned to 2026-11-15"},
+				gs.DistributionPruning = append(gs.DistributionPruning, types.DistributionPruning{DistributionType: "network", Day: dd,
+					Votes: &types.PruningProgress{StartedHeight: 1, FinishedHeight: 1}})
+			}, "finished_height 1, but 1 of them are left"},
 		} {
 			gs := cloneGenesis(t, tf.Fixture, base)
 			c.mutate(gs)

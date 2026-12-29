@@ -33,9 +33,11 @@ type invariantCase struct {
 	// genesis reports whether genesis can express the broken state: if so,
 	// the export of the broken state must fail ValidateWithTypes.
 	genesis bool
-	// want is in the error CheckInvariants reports.
-	want    string
-	breakIt func(t *testing.T, f *keepertest.Fixture)
+	// want is in the error CheckInvariants reports, and in the genesis
+	// error unless wantGenesis is set.
+	want        string
+	wantGenesis string
+	breakIt     func(t *testing.T, f *keepertest.Fixture)
 }
 
 func getDist(t *testing.T, f *keepertest.Fixture, date string) types.Distribution {
@@ -66,7 +68,6 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 				s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 				require.NoError(t, err)
 				s.LastFinalizedDay = day(t, "2026-11-14")
-				s.VotesPrunedDay = s.LastFinalizedDay
 				require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, "network", s))
 			}},
 		{name: "3 voting after stale", genesis: true, want: "after a STALE",
@@ -89,18 +90,26 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 				d.Round = 1
 				putDist(t, f, d)
 			}},
-		{name: "5 leaves_claimed against the bits", genesis: true, want: "leaves_claimed",
+		{name: "5 claimed_reward_count against the bits", genesis: true, want: "claim chunks have",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				c := claimsOf(t, f, "network", "2026-11-15")
+				c.ClaimedRewardCount++
+				require.NoError(t, f.Keeper.DistributionClaims.Set(f.Ctx, collections.Join(c.DistributionType, c.Day), c))
+			}},
+		{name: "6 claimed_reward_total above reward_total", genesis: true, want: "claimed_reward_total", wantGenesis: "minted_total",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				d := getDist(t, f, "2026-11-15")
-				d.LeavesClaimed = 2
-				putDist(t, f, d)
+				c := claimsOf(t, f, "network", "2026-11-15")
+				extra := d.Summary.RewardTotal.Sub(c.ClaimedRewardTotal).AddRaw(1)
+				c.ClaimedRewardTotal = c.ClaimedRewardTotal.Add(extra)
+				require.NoError(t, f.Keeper.DistributionClaims.Set(f.Ctx, collections.Join(c.DistributionType, c.Day), c))
+				// The minted total moves with it, so only this invariant breaks.
+				mt, err := f.Keeper.GetModuleTotals(f.Ctx)
+				require.NoError(t, err)
+				mt.MintedTotal = mt.MintedTotal.Add(extra)
+				require.NoError(t, f.Keeper.ModuleTotals.Set(f.Ctx, mt))
 			}},
-		{name: "6 amount_claimed above reward_total", genesis: true, want: "is more than the summary's total",
-			breakIt: func(t *testing.T, f *keepertest.Fixture) {
-				d := getDist(t, f, "2026-11-15")
-				d.AmountClaimed = d.Summary.RewardTotal.AddRaw(1)
-				putDist(t, f, d)
-			}},
+
 		{name: "7 roots do not join to the approved root", genesis: true, want: "the distribution's roots don't match its approved root",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				d := getDist(t, f, "2026-11-16")
@@ -138,7 +147,7 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				require.NoError(t, f.Keeper.AgentsByOperator.Set(f.Ctx, collections.Join(sample.AccAddress(), sample.AccAddress())))
 			}},
-		{name: "12 a claim chunk under another key", genesis: false, want: "claim chunk under",
+		{name: "12 a claim chunk under another key", genesis: false, want: "a faulty chunk: true",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				key := collections.Join3("network", day(t, "2026-11-15"), uint64(0))
 				c, err := f.Keeper.ClaimChunks.Get(f.Ctx, key)
@@ -179,7 +188,7 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := importGenesis(t, p.liveChain, gs)
 			tc.breakIt(t, f)
-			checkBroken(t, f, tc.genesis, tc.want)
+			checkBroken(t, f, tc.genesis, tc.want, tc.wantGenesis)
 		})
 	}
 
@@ -212,17 +221,22 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 
 // checkBroken asserts CheckInvariants reports want and, when the broken
 // state is expressible in genesis, that its export fails validation.
-func checkBroken(t *testing.T, f *keepertest.Fixture, inGenesis bool, want string) {
+func checkBroken(t *testing.T, f *keepertest.Fixture, inGenesis bool, want string, wantGenesis ...string) {
 	t.Helper()
 	err := f.Keeper.CheckInvariants(f.Ctx)
 	require.Error(t, err)
+	// The audit and genesis validation each report the fault, and the audit
+	// may name more than one record it touches.
 	require.ErrorContains(t, err, want)
-	require.NotContains(t, err.Error(), "\n", "one problem: only that invariant is broken")
+
 	exported, err := f.Keeper.ExportGenesis(f.Ctx)
 	require.NoError(t, err)
 	verr := exported.ValidateWithTypes(f.Keeper.TypeDefinitions())
 	if inGenesis {
 		require.Error(t, verr, "genesis refuses the broken state")
+		if len(wantGenesis) > 0 && wantGenesis[0] != "" {
+			want = wantGenesis[0]
+		}
 		require.ErrorContains(t, verr, want)
 	} else {
 		require.NoError(t, verr, "genesis cannot express this break")

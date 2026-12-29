@@ -2,8 +2,11 @@
 package distrov2
 
 import (
+	_ "cosmossdk.io/api/amino"
 	fmt "fmt"
+	_ "github.com/cosmos/cosmos-proto"
 	runtime "github.com/cosmos/cosmos-proto/runtime"
+	_ "github.com/cosmos/gogoproto/gogoproto"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoiface "google.golang.org/protobuf/runtime/protoiface"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -11,6 +14,586 @@ import (
 	reflect "reflect"
 	sync "sync"
 )
+
+var (
+	md_DistributionClaims                      protoreflect.MessageDescriptor
+	fd_DistributionClaims_distribution_type    protoreflect.FieldDescriptor
+	fd_DistributionClaims_day                  protoreflect.FieldDescriptor
+	fd_DistributionClaims_claimed_reward_count protoreflect.FieldDescriptor
+	fd_DistributionClaims_claimed_reward_total protoreflect.FieldDescriptor
+)
+
+func init() {
+	file_distro_v2_claim_proto_init()
+	md_DistributionClaims = File_distro_v2_claim_proto.Messages().ByName("DistributionClaims")
+	fd_DistributionClaims_distribution_type = md_DistributionClaims.Fields().ByName("distribution_type")
+	fd_DistributionClaims_day = md_DistributionClaims.Fields().ByName("day")
+	fd_DistributionClaims_claimed_reward_count = md_DistributionClaims.Fields().ByName("claimed_reward_count")
+	fd_DistributionClaims_claimed_reward_total = md_DistributionClaims.Fields().ByName("claimed_reward_total")
+}
+
+var _ protoreflect.Message = (*fastReflection_DistributionClaims)(nil)
+
+type fastReflection_DistributionClaims DistributionClaims
+
+func (x *DistributionClaims) ProtoReflect() protoreflect.Message {
+	return (*fastReflection_DistributionClaims)(x)
+}
+
+func (x *DistributionClaims) slowProtoReflect() protoreflect.Message {
+	mi := &file_distro_v2_claim_proto_msgTypes[0]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+var _fastReflection_DistributionClaims_messageType fastReflection_DistributionClaims_messageType
+var _ protoreflect.MessageType = fastReflection_DistributionClaims_messageType{}
+
+type fastReflection_DistributionClaims_messageType struct{}
+
+func (x fastReflection_DistributionClaims_messageType) Zero() protoreflect.Message {
+	return (*fastReflection_DistributionClaims)(nil)
+}
+func (x fastReflection_DistributionClaims_messageType) New() protoreflect.Message {
+	return new(fastReflection_DistributionClaims)
+}
+func (x fastReflection_DistributionClaims_messageType) Descriptor() protoreflect.MessageDescriptor {
+	return md_DistributionClaims
+}
+
+// Descriptor returns message descriptor, which contains only the protobuf
+// type information for the message.
+func (x *fastReflection_DistributionClaims) Descriptor() protoreflect.MessageDescriptor {
+	return md_DistributionClaims
+}
+
+// Type returns the message type, which encapsulates both Go and protobuf
+// type information. If the Go type information is not needed,
+// it is recommended that the message descriptor be used instead.
+func (x *fastReflection_DistributionClaims) Type() protoreflect.MessageType {
+	return _fastReflection_DistributionClaims_messageType
+}
+
+// New returns a newly allocated and mutable empty message.
+func (x *fastReflection_DistributionClaims) New() protoreflect.Message {
+	return new(fastReflection_DistributionClaims)
+}
+
+// Interface unwraps the message reflection interface and
+// returns the underlying ProtoMessage interface.
+func (x *fastReflection_DistributionClaims) Interface() protoreflect.ProtoMessage {
+	return (*DistributionClaims)(x)
+}
+
+// Range iterates over every populated field in an undefined order,
+// calling f for each field descriptor and value encountered.
+// Range returns immediately if f returns false.
+// While iterating, mutating operations may only be performed
+// on the current field descriptor.
+func (x *fastReflection_DistributionClaims) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
+	if x.DistributionType != "" {
+		value := protoreflect.ValueOfString(x.DistributionType)
+		if !f(fd_DistributionClaims_distribution_type, value) {
+			return
+		}
+	}
+	if x.Day != uint32(0) {
+		value := protoreflect.ValueOfUint32(x.Day)
+		if !f(fd_DistributionClaims_day, value) {
+			return
+		}
+	}
+	if x.ClaimedRewardCount != uint64(0) {
+		value := protoreflect.ValueOfUint64(x.ClaimedRewardCount)
+		if !f(fd_DistributionClaims_claimed_reward_count, value) {
+			return
+		}
+	}
+	if x.ClaimedRewardTotal != "" {
+		value := protoreflect.ValueOfString(x.ClaimedRewardTotal)
+		if !f(fd_DistributionClaims_claimed_reward_total, value) {
+			return
+		}
+	}
+}
+
+// Has reports whether a field is populated.
+//
+// Some fields have the property of nullability where it is possible to
+// distinguish between the default value of a field and whether the field
+// was explicitly populated with the default value. Singular message fields,
+// member fields of a oneof, and proto2 scalar fields are nullable. Such
+// fields are populated only if explicitly set.
+//
+// In other cases (aside from the nullable cases above),
+// a proto3 scalar field is populated if it contains a non-zero value, and
+// a repeated field is populated if it is non-empty.
+func (x *fastReflection_DistributionClaims) Has(fd protoreflect.FieldDescriptor) bool {
+	switch fd.FullName() {
+	case "distro.v2.DistributionClaims.distribution_type":
+		return x.DistributionType != ""
+	case "distro.v2.DistributionClaims.day":
+		return x.Day != uint32(0)
+	case "distro.v2.DistributionClaims.claimed_reward_count":
+		return x.ClaimedRewardCount != uint64(0)
+	case "distro.v2.DistributionClaims.claimed_reward_total":
+		return x.ClaimedRewardTotal != ""
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.DistributionClaims"))
+		}
+		panic(fmt.Errorf("message distro.v2.DistributionClaims does not contain field %s", fd.FullName()))
+	}
+}
+
+// Clear clears the field such that a subsequent Has call reports false.
+//
+// Clearing an extension field clears both the extension type and value
+// associated with the given field number.
+//
+// Clear is a mutating operation and unsafe for concurrent use.
+func (x *fastReflection_DistributionClaims) Clear(fd protoreflect.FieldDescriptor) {
+	switch fd.FullName() {
+	case "distro.v2.DistributionClaims.distribution_type":
+		x.DistributionType = ""
+	case "distro.v2.DistributionClaims.day":
+		x.Day = uint32(0)
+	case "distro.v2.DistributionClaims.claimed_reward_count":
+		x.ClaimedRewardCount = uint64(0)
+	case "distro.v2.DistributionClaims.claimed_reward_total":
+		x.ClaimedRewardTotal = ""
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.DistributionClaims"))
+		}
+		panic(fmt.Errorf("message distro.v2.DistributionClaims does not contain field %s", fd.FullName()))
+	}
+}
+
+// Get retrieves the value for a field.
+//
+// For unpopulated scalars, it returns the default value, where
+// the default value of a bytes scalar is guaranteed to be a copy.
+// For unpopulated composite types, it returns an empty, read-only view
+// of the value; to obtain a mutable reference, use Mutable.
+func (x *fastReflection_DistributionClaims) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
+	switch descriptor.FullName() {
+	case "distro.v2.DistributionClaims.distribution_type":
+		value := x.DistributionType
+		return protoreflect.ValueOfString(value)
+	case "distro.v2.DistributionClaims.day":
+		value := x.Day
+		return protoreflect.ValueOfUint32(value)
+	case "distro.v2.DistributionClaims.claimed_reward_count":
+		value := x.ClaimedRewardCount
+		return protoreflect.ValueOfUint64(value)
+	case "distro.v2.DistributionClaims.claimed_reward_total":
+		value := x.ClaimedRewardTotal
+		return protoreflect.ValueOfString(value)
+	default:
+		if descriptor.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.DistributionClaims"))
+		}
+		panic(fmt.Errorf("message distro.v2.DistributionClaims does not contain field %s", descriptor.FullName()))
+	}
+}
+
+// Set stores the value for a field.
+//
+// For a field belonging to a oneof, it implicitly clears any other field
+// that may be currently set within the same oneof.
+// For extension fields, it implicitly stores the provided ExtensionType.
+// When setting a composite type, it is unspecified whether the stored value
+// aliases the source's memory in any way. If the composite value is an
+// empty, read-only value, then it panics.
+//
+// Set is a mutating operation and unsafe for concurrent use.
+func (x *fastReflection_DistributionClaims) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
+	switch fd.FullName() {
+	case "distro.v2.DistributionClaims.distribution_type":
+		x.DistributionType = value.Interface().(string)
+	case "distro.v2.DistributionClaims.day":
+		x.Day = uint32(value.Uint())
+	case "distro.v2.DistributionClaims.claimed_reward_count":
+		x.ClaimedRewardCount = value.Uint()
+	case "distro.v2.DistributionClaims.claimed_reward_total":
+		x.ClaimedRewardTotal = value.Interface().(string)
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.DistributionClaims"))
+		}
+		panic(fmt.Errorf("message distro.v2.DistributionClaims does not contain field %s", fd.FullName()))
+	}
+}
+
+// Mutable returns a mutable reference to a composite type.
+//
+// If the field is unpopulated, it may allocate a composite value.
+// For a field belonging to a oneof, it implicitly clears any other field
+// that may be currently set within the same oneof.
+// For extension fields, it implicitly stores the provided ExtensionType
+// if not already stored.
+// It panics if the field does not contain a composite type.
+//
+// Mutable is a mutating operation and unsafe for concurrent use.
+func (x *fastReflection_DistributionClaims) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
+	switch fd.FullName() {
+	case "distro.v2.DistributionClaims.distribution_type":
+		panic(fmt.Errorf("field distribution_type of message distro.v2.DistributionClaims is not mutable"))
+	case "distro.v2.DistributionClaims.day":
+		panic(fmt.Errorf("field day of message distro.v2.DistributionClaims is not mutable"))
+	case "distro.v2.DistributionClaims.claimed_reward_count":
+		panic(fmt.Errorf("field claimed_reward_count of message distro.v2.DistributionClaims is not mutable"))
+	case "distro.v2.DistributionClaims.claimed_reward_total":
+		panic(fmt.Errorf("field claimed_reward_total of message distro.v2.DistributionClaims is not mutable"))
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.DistributionClaims"))
+		}
+		panic(fmt.Errorf("message distro.v2.DistributionClaims does not contain field %s", fd.FullName()))
+	}
+}
+
+// NewField returns a new value that is assignable to the field
+// for the given descriptor. For scalars, this returns the default value.
+// For lists, maps, and messages, this returns a new, empty, mutable value.
+func (x *fastReflection_DistributionClaims) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
+	switch fd.FullName() {
+	case "distro.v2.DistributionClaims.distribution_type":
+		return protoreflect.ValueOfString("")
+	case "distro.v2.DistributionClaims.day":
+		return protoreflect.ValueOfUint32(uint32(0))
+	case "distro.v2.DistributionClaims.claimed_reward_count":
+		return protoreflect.ValueOfUint64(uint64(0))
+	case "distro.v2.DistributionClaims.claimed_reward_total":
+		return protoreflect.ValueOfString("")
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.DistributionClaims"))
+		}
+		panic(fmt.Errorf("message distro.v2.DistributionClaims does not contain field %s", fd.FullName()))
+	}
+}
+
+// WhichOneof reports which field within the oneof is populated,
+// returning nil if none are populated.
+// It panics if the oneof descriptor does not belong to this message.
+func (x *fastReflection_DistributionClaims) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
+	switch d.FullName() {
+	default:
+		panic(fmt.Errorf("%s is not a oneof field in distro.v2.DistributionClaims", d.FullName()))
+	}
+	panic("unreachable")
+}
+
+// GetUnknown retrieves the entire list of unknown fields.
+// The caller may only mutate the contents of the RawFields
+// if the mutated bytes are stored back into the message with SetUnknown.
+func (x *fastReflection_DistributionClaims) GetUnknown() protoreflect.RawFields {
+	return x.unknownFields
+}
+
+// SetUnknown stores an entire list of unknown fields.
+// The raw fields must be syntactically valid according to the wire format.
+// An implementation may panic if this is not the case.
+// Once stored, the caller must not mutate the content of the RawFields.
+// An empty RawFields may be passed to clear the fields.
+//
+// SetUnknown is a mutating operation and unsafe for concurrent use.
+func (x *fastReflection_DistributionClaims) SetUnknown(fields protoreflect.RawFields) {
+	x.unknownFields = fields
+}
+
+// IsValid reports whether the message is valid.
+//
+// An invalid message is an empty, read-only value.
+//
+// An invalid message often corresponds to a nil pointer of the concrete
+// message type, but the details are implementation dependent.
+// Validity is not part of the protobuf data model, and may not
+// be preserved in marshaling or other operations.
+func (x *fastReflection_DistributionClaims) IsValid() bool {
+	return x != nil
+}
+
+// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
+// This method may return nil.
+//
+// The returned methods type is identical to
+// "google.golang.org/protobuf/runtime/protoiface".Methods.
+// Consult the protoiface package documentation for details.
+func (x *fastReflection_DistributionClaims) ProtoMethods() *protoiface.Methods {
+	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
+		x := input.Message.Interface().(*DistributionClaims)
+		if x == nil {
+			return protoiface.SizeOutput{
+				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+				Size:              0,
+			}
+		}
+		options := runtime.SizeInputToOptions(input)
+		_ = options
+		var n int
+		var l int
+		_ = l
+		l = len(x.DistributionType)
+		if l > 0 {
+			n += 1 + l + runtime.Sov(uint64(l))
+		}
+		if x.Day != 0 {
+			n += 1 + runtime.Sov(uint64(x.Day))
+		}
+		if x.ClaimedRewardCount != 0 {
+			n += 1 + runtime.Sov(uint64(x.ClaimedRewardCount))
+		}
+		l = len(x.ClaimedRewardTotal)
+		if l > 0 {
+			n += 1 + l + runtime.Sov(uint64(l))
+		}
+		if x.unknownFields != nil {
+			n += len(x.unknownFields)
+		}
+		return protoiface.SizeOutput{
+			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+			Size:              n,
+		}
+	}
+
+	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
+		x := input.Message.Interface().(*DistributionClaims)
+		if x == nil {
+			return protoiface.MarshalOutput{
+				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+				Buf:               input.Buf,
+			}, nil
+		}
+		options := runtime.MarshalInputToOptions(input)
+		_ = options
+		size := options.Size(x)
+		dAtA := make([]byte, size)
+		i := len(dAtA)
+		_ = i
+		var l int
+		_ = l
+		if x.unknownFields != nil {
+			i -= len(x.unknownFields)
+			copy(dAtA[i:], x.unknownFields)
+		}
+		if len(x.ClaimedRewardTotal) > 0 {
+			i -= len(x.ClaimedRewardTotal)
+			copy(dAtA[i:], x.ClaimedRewardTotal)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.ClaimedRewardTotal)))
+			i--
+			dAtA[i] = 0x22
+		}
+		if x.ClaimedRewardCount != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.ClaimedRewardCount))
+			i--
+			dAtA[i] = 0x18
+		}
+		if x.Day != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.Day))
+			i--
+			dAtA[i] = 0x10
+		}
+		if len(x.DistributionType) > 0 {
+			i -= len(x.DistributionType)
+			copy(dAtA[i:], x.DistributionType)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.DistributionType)))
+			i--
+			dAtA[i] = 0xa
+		}
+		if input.Buf != nil {
+			input.Buf = append(input.Buf, dAtA...)
+		} else {
+			input.Buf = dAtA
+		}
+		return protoiface.MarshalOutput{
+			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+			Buf:               input.Buf,
+		}, nil
+	}
+	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
+		x := input.Message.Interface().(*DistributionClaims)
+		if x == nil {
+			return protoiface.UnmarshalOutput{
+				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+				Flags:             input.Flags,
+			}, nil
+		}
+		options := runtime.UnmarshalInputToOptions(input)
+		_ = options
+		dAtA := input.Buf
+		l := len(dAtA)
+		iNdEx := 0
+		for iNdEx < l {
+			preIndex := iNdEx
+			var wire uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				wire |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			fieldNum := int32(wire >> 3)
+			wireType := int(wire & 0x7)
+			if wireType == 4 {
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: DistributionClaims: wiretype end group for non-group")
+			}
+			if fieldNum <= 0 {
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: DistributionClaims: illegal tag %d (wire type %d)", fieldNum, wire)
+			}
+			switch fieldNum {
+			case 1:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field DistributionType", wireType)
+				}
+				var stringLen uint64
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					stringLen |= uint64(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				intStringLen := int(stringLen)
+				if intStringLen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + intStringLen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.DistributionType = string(dAtA[iNdEx:postIndex])
+				iNdEx = postIndex
+			case 2:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Day", wireType)
+				}
+				x.Day = 0
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					x.Day |= uint32(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+			case 3:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ClaimedRewardCount", wireType)
+				}
+				x.ClaimedRewardCount = 0
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					x.ClaimedRewardCount |= uint64(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+			case 4:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ClaimedRewardTotal", wireType)
+				}
+				var stringLen uint64
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					stringLen |= uint64(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				intStringLen := int(stringLen)
+				if intStringLen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + intStringLen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.ClaimedRewardTotal = string(dAtA[iNdEx:postIndex])
+				iNdEx = postIndex
+			default:
+				iNdEx = preIndex
+				skippy, err := runtime.Skip(dAtA[iNdEx:])
+				if err != nil {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
+				}
+				if (skippy < 0) || (iNdEx+skippy) < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if (iNdEx + skippy) > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				if !options.DiscardUnknown {
+					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
+				}
+				iNdEx += skippy
+			}
+		}
+
+		if iNdEx > l {
+			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+		}
+		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
+	}
+	return &protoiface.Methods{
+		NoUnkeyedLiterals: struct{}{},
+		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
+		Size:              size,
+		Marshal:           marshal,
+		Unmarshal:         unmarshal,
+		Merge:             nil,
+		CheckInitialized:  nil,
+	}
+}
 
 var (
 	md_ClaimChunk                   protoreflect.MessageDescriptor
@@ -38,7 +621,7 @@ func (x *ClaimChunk) ProtoReflect() protoreflect.Message {
 }
 
 func (x *ClaimChunk) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_claim_proto_msgTypes[0]
+	mi := &file_distro_v2_claim_proto_msgTypes[1]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -607,13 +1190,87 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// DistributionClaims is what a finalized distribution's claims have paid
+// (D-67, D-222). Key (distribution_type, day). Every FINALIZED or CLOSED
+// distribution has one, and no other distribution does. It is created once,
+// with nothing claimed, when the distribution is finalized, and never
+// deleted or overwritten: a claim only updates it, and never creates it. If
+// it is missing, or its type and date are not the distribution's, claims for
+// the distribution fail with ErrRecordMismatch, the queries that return the
+// distribution fail too, and nothing recreates it.
+type DistributionClaims struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	// distribution_type is the type's id.
+	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
+	// day is the Unix day number.
+	Day uint32 `protobuf:"varint,2,opt,name=day,proto3" json:"day,omitempty"`
+	// claimed_reward_count is how many rewards have been claimed. When it
+	// reaches the summary's reward_count, the distribution is closed at the
+	// end of the block, if the closing checks pass.
+	ClaimedRewardCount uint64 `protobuf:"varint,3,opt,name=claimed_reward_count,json=claimedRewardCount,proto3" json:"claimed_reward_count,omitempty"`
+	// claimed_reward_total is how much its claims have minted, in base units.
+	// Never above the summary's reward_total (D-148).
+	ClaimedRewardTotal string `protobuf:"bytes,4,opt,name=claimed_reward_total,json=claimedRewardTotal,proto3" json:"claimed_reward_total,omitempty"`
+}
+
+func (x *DistributionClaims) Reset() {
+	*x = DistributionClaims{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_distro_v2_claim_proto_msgTypes[0]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *DistributionClaims) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DistributionClaims) ProtoMessage() {}
+
+// Deprecated: Use DistributionClaims.ProtoReflect.Descriptor instead.
+func (*DistributionClaims) Descriptor() ([]byte, []int) {
+	return file_distro_v2_claim_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *DistributionClaims) GetDistributionType() string {
+	if x != nil {
+		return x.DistributionType
+	}
+	return ""
+}
+
+func (x *DistributionClaims) GetDay() uint32 {
+	if x != nil {
+		return x.Day
+	}
+	return 0
+}
+
+func (x *DistributionClaims) GetClaimedRewardCount() uint64 {
+	if x != nil {
+		return x.ClaimedRewardCount
+	}
+	return 0
+}
+
+func (x *DistributionClaims) GetClaimedRewardTotal() string {
+	if x != nil {
+		return x.ClaimedRewardTotal
+	}
+	return ""
+}
+
 // ClaimChunk is the claim bits of 256 leaves of a distribution (D-75). Key
 // (distribution_type, day, chunk). Leaf i is in chunk i / 256 at position
 // b = i % 256, and position b is bit b % 8, counting from the least
 // significant bit, of byte b / 8 of bits: a chunk whose only claimed leaf is
 // its first reads 01 00 ... 00. A chunk exists only once one of its leaves is
-// claimed. Chunks of a CLOSED date are pruned by the block step (Technical
-// reference 8.6).
+// claimed. A network can turn on pruning the chunks of a CLOSED distribution
+// (Technical reference 8.6, D-188).
 type ClaimChunk struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -632,7 +1289,7 @@ type ClaimChunk struct {
 func (x *ClaimChunk) Reset() {
 	*x = ClaimChunk{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_claim_proto_msgTypes[0]
+		mi := &file_distro_v2_claim_proto_msgTypes[1]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -646,7 +1303,7 @@ func (*ClaimChunk) ProtoMessage() {}
 
 // Deprecated: Use ClaimChunk.ProtoReflect.Descriptor instead.
 func (*ClaimChunk) Descriptor() ([]byte, []int) {
-	return file_distro_v2_claim_proto_rawDescGZIP(), []int{0}
+	return file_distro_v2_claim_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ClaimChunk) GetDistributionType() string {
@@ -682,7 +1339,26 @@ var File_distro_v2_claim_proto protoreflect.FileDescriptor
 var file_distro_v2_claim_proto_rawDesc = []byte{
 	0x0a, 0x15, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x2f, 0x63, 0x6c, 0x61, 0x69,
 	0x6d, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x12, 0x09, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
-	0x76, 0x32, 0x22, 0x75, 0x0a, 0x0a, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x43, 0x68, 0x75, 0x6e, 0x6b,
+	0x76, 0x32, 0x1a, 0x11, 0x61, 0x6d, 0x69, 0x6e, 0x6f, 0x2f, 0x61, 0x6d, 0x69, 0x6e, 0x6f, 0x2e,
+	0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x19, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x5f, 0x70, 0x72,
+	0x6f, 0x74, 0x6f, 0x2f, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f,
+	0x1a, 0x14, 0x67, 0x6f, 0x67, 0x6f, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x2f, 0x67, 0x6f, 0x67, 0x6f,
+	0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0xe9, 0x01, 0x0a, 0x12, 0x44, 0x69, 0x73, 0x74, 0x72,
+	0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x73, 0x12, 0x2b, 0x0a,
+	0x11, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x74, 0x79,
+	0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x10, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69,
+	0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x12, 0x10, 0x0a, 0x03, 0x64, 0x61,
+	0x79, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x03, 0x64, 0x61, 0x79, 0x12, 0x30, 0x0a, 0x14,
+	0x63, 0x6c, 0x61, 0x69, 0x6d, 0x65, 0x64, 0x5f, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64, 0x5f, 0x63,
+	0x6f, 0x75, 0x6e, 0x74, 0x18, 0x03, 0x20, 0x01, 0x28, 0x04, 0x52, 0x12, 0x63, 0x6c, 0x61, 0x69,
+	0x6d, 0x65, 0x64, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64, 0x43, 0x6f, 0x75, 0x6e, 0x74, 0x12, 0x62,
+	0x0a, 0x14, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x65, 0x64, 0x5f, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64,
+	0x5f, 0x74, 0x6f, 0x74, 0x61, 0x6c, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x42, 0x30, 0xc8, 0xde,
+	0x1f, 0x00, 0xda, 0xde, 0x1f, 0x15, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e,
+	0x69, 0x6f, 0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x49, 0x6e, 0x74, 0xd2, 0xb4, 0x2d, 0x0a, 0x63,
+	0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x49, 0x6e, 0x74, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x12,
+	0x63, 0x6c, 0x61, 0x69, 0x6d, 0x65, 0x64, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64, 0x54, 0x6f, 0x74,
+	0x61, 0x6c, 0x22, 0x75, 0x0a, 0x0a, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x43, 0x68, 0x75, 0x6e, 0x6b,
 	0x12, 0x2b, 0x0a, 0x11, 0x64, 0x69, 0x73, 0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e,
 	0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x10, 0x64, 0x69, 0x73,
 	0x74, 0x72, 0x69, 0x62, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x54, 0x79, 0x70, 0x65, 0x12, 0x10, 0x0a,
@@ -714,9 +1390,10 @@ func file_distro_v2_claim_proto_rawDescGZIP() []byte {
 	return file_distro_v2_claim_proto_rawDescData
 }
 
-var file_distro_v2_claim_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_distro_v2_claim_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_distro_v2_claim_proto_goTypes = []interface{}{
-	(*ClaimChunk)(nil), // 0: distro.v2.ClaimChunk
+	(*DistributionClaims)(nil), // 0: distro.v2.DistributionClaims
+	(*ClaimChunk)(nil),         // 1: distro.v2.ClaimChunk
 }
 var file_distro_v2_claim_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -733,6 +1410,18 @@ func file_distro_v2_claim_proto_init() {
 	}
 	if !protoimpl.UnsafeEnabled {
 		file_distro_v2_claim_proto_msgTypes[0].Exporter = func(v interface{}, i int) interface{} {
+			switch v := v.(*DistributionClaims); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_distro_v2_claim_proto_msgTypes[1].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*ClaimChunk); i {
 			case 0:
 				return &v.state
@@ -751,7 +1440,7 @@ func file_distro_v2_claim_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_distro_v2_claim_proto_rawDesc,
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

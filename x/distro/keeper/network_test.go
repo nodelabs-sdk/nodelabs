@@ -27,8 +27,10 @@ func TestModulePrefixesBelowNetworkRange(t *testing.T) {
 	colls := f.Keeper.Schema.ListCollections()
 	require.NotEmpty(t, colls)
 	transient := keeper.TransientSchemaForTest(f.Keeper).ListCollections()
-	require.Len(t, transient, 1)
-	require.Equal(t, "free_claim_rewards", transient[0].GetName())
+	require.Len(t, transient, 2)
+	require.Equal(t, "distributions_to_close", transient[0].GetName())
+	require.Equal(t, "free_claim_rewards", transient[1].GetName())
+
 	for _, c := range append(colls, transient...) {
 		p := c.GetPrefix()
 		require.Len(t, p, 1, c.GetName())

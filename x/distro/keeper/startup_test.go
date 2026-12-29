@@ -753,7 +753,7 @@ func TestHaltOverMidnightAtFirstDate(t *testing.T) {
 func TestTypeRecordWrittenBeforeRename(t *testing.T) {
 	f := lifecycleFrom(t, "2026-11-14")
 	pause := types.DistributionTypePause{FromDay: 20500, UpdatedHeight: 7, UpdatedTime: at(t, "2026-11-10T00:00:00Z"), UpdatedBy: sample.AccAddress(), Reason: "r"}
-	want := types.DistributionType{Id: "network", LastFinalizedDay: 20499, Pause: &pause, VotesPrunedDay: 20498, ClosedDaysToPrune: 2}
+	want := types.DistributionType{Id: "network", LastFinalizedDay: 20499, Pause: &pause}
 	bz, err := want.Marshal()
 	require.NoError(t, err)
 	// Field 4, start_day, varint 20500, as the earlier record held it.

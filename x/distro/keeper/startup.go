@@ -407,8 +407,7 @@ func (k Keeper) readTypes(ctx context.Context) ([]typeReads, error) {
 //     the first date cannot have moved (CheckTypesAgainstState);
 //   - later, and the type has no distributions: the first date moved earlier.
 //
-// A moved record gets last_finalized_day, and votes_pruned_day, the day
-// before the new first date, with EventDistributionTypeStartMoved naming
+// A moved record gets last_finalized_day the day before the new first date, with EventDistributionTypeStartMoved naming
 // the previous first date, the day after the old last_finalized_day. Until a
 // type has a date a software upgrade may move its first date, and the record
 // follows it. Whether a type has distributions comes from reads, the reads
@@ -517,7 +516,6 @@ func (k Keeper) addTypeRecords(ctx context.Context) ([]types.DistributionType, [
 			previous := c.state.LastFinalizedDay + 1
 			s := *c.state
 			s.LastFinalizedDay = t.FirstDay - 1
-			s.VotesPrunedDay = t.FirstDay - 1
 			if err := k.DistributionTypes.Set(ctx, t.Id, s); err != nil {
 				return nil, nil, err
 			}
@@ -529,7 +527,7 @@ func (k Keeper) addTypeRecords(ctx context.Context) ([]types.DistributionType, [
 				sdk.NewAttribute(types.AttributeKeyEndDay, end)))
 			continue
 		}
-		s := types.DistributionType{Id: t.Id, LastFinalizedDay: t.FirstDay - 1, VotesPrunedDay: t.FirstDay - 1}
+		s := types.DistributionType{Id: t.Id, LastFinalizedDay: t.FirstDay - 1}
 		if err := k.DistributionTypes.Set(ctx, t.Id, s); err != nil {
 			return nil, nil, err
 		}

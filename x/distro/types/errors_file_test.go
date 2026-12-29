@@ -124,12 +124,13 @@ func TestErrorsFile(t *testing.T) {
 	require.Equal(t, want, string(got), "x/distro/ERRORS.md is out of date: run go test ./types -run TestErrorsFile -update-errors")
 }
 
-// The six "not found" errors carry the gRPC status NotFound (Technical
+// The "not found" errors carry the gRPC status NotFound (Technical
 // reference 9); every other error the default, Unknown.
 func TestErrorsNotFoundStatus(t *testing.T) {
 	notFound := map[string]bool{
 		"ErrDistributionNotFound": true, "ErrUnknownDistributionType": true, "ErrAlgorithmNotFound": true,
 		"ErrVotingAgentNotFound": true, "ErrChallengeNotFound": true, "ErrWalletHoldNotFound": true,
+		"ErrRecordsPruned": true,
 	}
 	for _, e := range registeredErrors(t) {
 		want := "Unknown"

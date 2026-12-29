@@ -32,10 +32,11 @@ func GetQueryCmd() *cobra.Command {
 func CmdClaimedRewards() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "claimed-rewards [distribution-type] [day]",
-		Short: "Query which rewards of a distribution are claimed: its status, reward count, leaves claimed and the claimed indexes",
-		Long: "Query which rewards of a distribution are claimed. Prints the date's status, reward_count and leaves_claimed, " +
+		Short: "Query which rewards of a distribution are claimed: its status, reward count, claimed reward count and the claimed indexes",
+		Long: "Query which rewards of a distribution are claimed. Prints the date's status, reward_count and claimed_reward_count, " +
 			"and claimed_indexes, every claimed reward's index in ascending order, worked out from the query's bits. " +
-			"Every reward of a CLOSED date is claimed, so its list holds every index; before approval it is empty.",
+			"Every reward of a CLOSED date is claimed, so its list holds every index; before approval it is empty. " +
+			"Once a CLOSED date's claim chunks have been pruned the query has no bits, and claimed_indexes is null.",
 		Example: `nodelabsd query distro claimed-rewards network 2026-11-14`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -60,20 +61,25 @@ func CmdClaimedRewards() *cobra.Command {
 type claimedRewardsOutput struct {
 	Status         string   `json:"status"`
 	RewardCount    string   `json:"reward_count"`
-	LeavesClaimed  string   `json:"leaves_claimed"`
+	ClaimedCount   string   `json:"claimed_reward_count"`
 	ClaimedIndexes []string `json:"claimed_indexes"`
 }
 
 // PrintClaimedRewards prints a ClaimedRewards answer as claimed-rewards
-// does: status, reward_count, leaves_claimed and claimed_indexes, in the
-// client's output format (JSON, or YAML for text).
+// does: status, reward_count, claimed_reward_count and claimed_indexes, in
+// the client's output format (JSON, or YAML for text). claimed_indexes is
+// empty before approval, and null once the date's claim chunks have been
+// pruned: the answer then has rewards but no bits, and the date is CLOSED,
+// so every reward is claimed.
 func PrintClaimedRewards(clientCtx client.Context, res *types.QueryClaimedRewardsResponse) error {
 	indexes := types.ClaimedIndexes(res.Bits, res.RewardCount)
 	out := claimedRewardsOutput{
-		Status:         res.Status.String(),
-		RewardCount:    strconv.FormatUint(res.RewardCount, 10),
-		LeavesClaimed:  strconv.FormatUint(res.LeavesClaimed, 10),
-		ClaimedIndexes: make([]string, len(indexes)),
+		Status:       res.Status.String(),
+		RewardCount:  strconv.FormatUint(res.RewardCount, 10),
+		ClaimedCount: strconv.FormatUint(res.ClaimedRewardCount, 10),
+	}
+	if res.Bits != nil || res.RewardCount == 0 {
+		out.ClaimedIndexes = make([]string, len(indexes))
 	}
 	for i, idx := range indexes {
 		out.ClaimedIndexes[i] = strconv.FormatUint(idx, 10)

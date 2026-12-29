@@ -113,7 +113,9 @@ func TestVotesPerRoundAndPruneAfterFinalization(t *testing.T) {
 	require.Equal(t, round1, votesInRound(t, lc, "2026-12-02", 1), "kept while not finalized")
 	lc.roundTrip(t)
 
-	// Once finalized, both rounds' votes and counters are pruned.
+	// Once finalized, with pruning on, both rounds' votes and counters are
+	// pruned.
+	lc.setConfig(func(c *types.Config) { c.Pruning.Votes, c.Pruning.VoteCounters, c.Pruning.Interval = true, true, 1 })
 	lc.run(t, at(t, "2026-12-11T00:00:00Z"), at(t, "2026-12-16T00:00:00Z"), time.Hour, nil)
 	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-12-02").Status)
 	require.Empty(t, votesInRound(t, lc, "2026-12-02", 1))
@@ -126,20 +128,15 @@ func TestVotesPerRoundAndPruneAfterFinalization(t *testing.T) {
 	lc.roundTrip(t)
 }
 
-// Genesis refuses a vote counter on a date its type has pruned up to.
+// Genesis refuses a vote counter on a date whose counters pruning has
+// finished.
 func TestGenesisRefusesCounterOnPrunedDate(t *testing.T) {
 	lc := newLiveChain(t, "2026-11-14", 1)
+	lc.setConfig(func(c *types.Config) { c.Pruning.VoteCounters, c.Pruning.Interval = true, 1 })
 	lc.run(t, at(t, "2026-11-14T23:00:02Z"), at(t, "2026-11-22T01:00:00Z"), time.Hour, nil)
 	gs := lc.roundTrip(t)
-	var s *types.DistributionType
-	for i := range gs.DistributionTypes {
-		if gs.DistributionTypes[i].Id == "network" {
-			s = &gs.DistributionTypes[i]
-		}
-	}
-	require.NotNil(t, s)
-	require.Greater(t, s.VotesPrunedDay, day(t, "2026-11-14"))
+	require.Positive(t, pruningOf(t, lc.Fixture, "network", "2026-11-14").VoteCounters.FinishedHeight)
 	gs.VoteCounters = append(gs.VoteCounters, types.VoteCounter{DistributionType: "network", Day: day(t, "2026-11-14"), Round: 1,
 		Agent: lc.voters[0].agent, Used: 1})
-	require.ErrorContains(t, gs.ValidateWithTypes(lc.Keeper.TypeDefinitions()), "vote counter")
+	require.ErrorContains(t, gs.ValidateWithTypes(lc.Keeper.TypeDefinitions()), "of them are left")
 }

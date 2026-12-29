@@ -209,9 +209,9 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 // D-140), checking in order: the date exists; it is not finalized
 // (ErrDistributionFinalized) and is STALE (ErrNotStale); its records agree
 // with its status, a finalized_height of 0 and a date after its type's
-// last_finalized_day (Technical reference 6.1, ErrRecordMismatch); no claim was paid,
-// leaves_claimed and amount_claimed both 0 and no claim chunk for the date
-// (ErrClaimsPaid; the chunk check reads at most one key of the date's
+// last_finalized_day and no claims record, which only finalizing creates
+// (Technical reference 6.1, D-222, ErrRecordMismatch); no claim chunk for
+// the date (ErrClaimsPaid; the check reads at most one key of the date's
 // range);
 // no challenge on it is OPEN or UNDER_REVIEW (ErrChallengesOpen); and its
 // current round record matches its key and was not reset already
@@ -252,11 +252,10 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 	if err != nil {
 		return nil, err
 	}
-	if f := statusFault(d, s.LastFinalizedDay); f != nil {
+	if f, err := k.statusFault(ctx, d, s.LastFinalizedDay); err != nil {
+		return nil, err
+	} else if f != nil {
 		return nil, types.ErrRecordMismatch.Wrapf("%s %s is STALE, but %s %s gives %s", msg.DistributionType, msg.Day, f.record, f.key, f.fields)
-	}
-	if d.LeavesClaimed != 0 || (!d.AmountClaimed.IsNil() && !d.AmountClaimed.IsZero()) {
-		return nil, types.ErrClaimsPaid.Wrapf("%s %s has %d leaves claimed, %s paid", msg.DistributionType, msg.Day, d.LeavesClaimed, d.AmountClaimed)
 	}
 	if has, err := k.hasClaimChunk(ctx, msg.DistributionType, day); err != nil {
 		return nil, err
@@ -365,7 +364,11 @@ func (k Keeper) staleCandidates(ctx context.Context, c types.Challenge) ([]types
 		case types.StatusStale:
 			return true, nil
 		case types.StatusVoting, types.StatusApproved:
-			if fault = statusFault(dist, s.LastFinalizedDay); fault != nil {
+			f, err := k.statusFault(ctx, dist, s.LastFinalizedDay)
+			if err != nil {
+				return true, err
+			}
+			if fault = f; fault != nil {
 				return true, nil
 			}
 			stale = append(stale, dist)

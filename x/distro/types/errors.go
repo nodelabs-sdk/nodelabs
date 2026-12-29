@@ -20,7 +20,8 @@ import (
 // The errors a query returns for something that does not exist carry the
 // gRPC status NotFound, a 404 over REST (Technical reference 9):
 // ErrUnknownDistributionType, ErrDistributionNotFound,
-// ErrVotingAgentNotFound, ErrChallengeNotFound and ErrAlgorithmNotFound. A transaction that fails with one of them is
+// ErrVotingAgentNotFound, ErrChallengeNotFound, ErrAlgorithmNotFound and
+// ErrRecordsPruned. A transaction that fails with one of them is
 // unaffected: its result carries the module's codespace and code.
 var (
 	// Settings, access and input.
@@ -325,4 +326,12 @@ var (
 	// ErrNotSupporter: a withdrawal of support by an account that does not
 	// support the challenge (D-225).
 	ErrNotSupporter = errors.Register(ModuleName, 1210, "account does not support the challenge")
+	// ErrRecordsPruned: a query needs records of a distribution that have
+	// been pruned, or partly pruned (Technical reference 8.6): its votes,
+	// for Votes and Vote, or its vote counters, for VoteAllowance. It says
+	// so from the distribution's pruning record alone, whether or not
+	// pruning is on now. The text names the records and the block pruning
+	// started. Older state, from before the distribution was finalized, is
+	// on a node that keeps it.
+	ErrRecordsPruned = errors.RegisterWithGRPCCode(ModuleName, 1211, grpccodes.NotFound, "records pruned")
 )

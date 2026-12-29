@@ -98,3 +98,4 @@ after what the module adds. A code missing from the list is retired and is never
 | 1208 | `ErrSummaryCheckFailed` | summary breaks the network's rules | Unknown |
 | 1209 | `ErrInvalidResolution` | invalid resolution | Unknown |
 | 1210 | `ErrNotSupporter` | account does not support the challenge | Unknown |
+| 1211 | `ErrRecordsPruned` | records pruned | NotFound |

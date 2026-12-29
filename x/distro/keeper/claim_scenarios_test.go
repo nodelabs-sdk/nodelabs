@@ -73,8 +73,8 @@ func TestScenarioClaimsAndResetSameBlock(t *testing.T) {
 }
 
 // The reset's third check (Technical reference 7.5): a STALE date with a
-// claim chunk is refused with ErrClaimsPaid, even with leaves_claimed and
-// amount_claimed 0. A finalized date can never be stale, so this is a second
+// claim chunk is refused with ErrClaimsPaid, though it has no claims
+// record. A finalized date can never be stale, so this is a second
 // line of defence; the chunk is written by hand.
 func TestResetRefusesDateWithClaimChunk(t *testing.T) {
 	lc, second := staleFromApproved(t)
@@ -230,8 +230,9 @@ func TestScenarioDoubleClaim(t *testing.T) {
 	flush()
 	d := lc.dist(t, "2026-11-14")
 	require.Equal(t, types.StatusClosed, d.Status)
-	require.Equal(t, uint64(48_213), d.LeavesClaimed)
-	require.Equal(t, tr.total(), d.AmountClaimed)
+	require.Equal(t, uint64(48_213), lc.claims(t, "2026-11-14").ClaimedRewardCount)
+	require.Equal(t, tr.total(), lc.claims(t, "2026-11-14").ClaimedRewardTotal)
+
 	require.Equal(t, math.NewInt(48_211), balance(lc.Fixture, filler))
 	require.Equal(t, tr.total(), mintedTotal(t, lc.Fixture))
 	// A CLOSED date's rewards are all paid (D-180): no chunk is read.

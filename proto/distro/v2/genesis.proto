@@ -20,7 +20,8 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // the sequences, each type's state, snapshots, distributions in every
 // status with their votes, tallies and round records, voting agents, the
 // daily counts of voting-agent changes, challenges with their supporters,
-// and claim chunks are imported and exported.
+// claim chunks, claims records and pruning records are imported and
+// exported.
 message GenesisState {
   // params are the module parameters, including the owner.
   Params params = 1 [(gogoproto.nullable) = false];
@@ -88,6 +89,15 @@ message GenesisState {
   reserved 22, 23;
   reserved "wallet_holds", "wallet_hold_history";
   // claim_chunks are the claim chunks, in key order: those of FINALIZED
-  // dates and those of CLOSED dates the block step has not pruned yet.
+  // dates and those of CLOSED dates whose chunks have not been pruned. The
+  // list of CLOSED dates whose chunks can be pruned (ClaimChunksToPrune) is
+  // not exported: an import rebuilds it from the CLOSED dates that have
+  // claim chunks.
   repeated ClaimChunk claim_chunks = 24 [(gogoproto.nullable) = false];
+  // distribution_claims are the claims records, one for every FINALIZED or
+  // CLOSED distribution and none for any other (D-222).
+  repeated DistributionClaims distribution_claims = 25 [(gogoproto.nullable) = false];
+  // distribution_pruning are the pruning records: which of a distribution's
+  // records have been pruned (D-222).
+  repeated DistributionPruning distribution_pruning = 26 [(gogoproto.nullable) = false];
 }

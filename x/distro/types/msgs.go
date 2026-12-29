@@ -68,15 +68,16 @@ var (
 // The costliest zero-fee claim (app/distro_claim_measure_test.go,
 // TestDistroSelfClaimMeasure, D-203) is a claim of the sender's own
 // rewards whose items are each as costly as the app allows: each in a
-// network date of its own (so a distribution record, a type record, the
-// approved root's voted root and a claim chunk are read per item, and the
-// distribution and the chunk written), each with 32 proof hashes
-// (limits.max_proof_depth 32, a tree of 2^32 leaves), each of 1,000
-// tokens. A claim's cost grows with its items, so the figures fix how many
-// fit: 10 items, the most for which the headroom rule's figures, next to
-// the base figures, stay within the app's ceilings of 700,000 gas and
-// 50,000 bytes. With 11 items the gas would not (about 525,000 gas beyond
-// the base, 657,000 with headroom, 737,000 with the base). A zero-fee
+// network date of its own (so a distribution record, its claims record, a
+// type record, the approved root's voted root and a claim chunk are read per
+// item, and the claims record and the chunk written; the distribution is
+// never written, D-222), each with 32 proof hashes (limits.max_proof_depth
+// 32, a tree of 2^32 leaves), each of 1,000 tokens. A claim's cost grows
+// with its items, so the figures fix how many fit: 12 items, the most for
+// which the headroom rule's figures, next to the base figures, stay within
+// the app's ceilings of 700,000 gas and 50,000 bytes. With 13 items the gas
+// would not (about 532,000 gas beyond the base, 665,000 with headroom,
+// 745,000 with the base). A zero-fee
 // claim that needs more gas than its limit runs out of gas; one larger than
 // its size limit is refused before admission. A claim of fewer items, from
 // fewer dates or with shorter proofs costs less. A network whose claim
@@ -99,7 +100,7 @@ var (
 // message from a multisig signer may exceed its transaction's fee-exempt
 // limit; it is then refused as a zero-fee transaction and must pay a fee.
 const (
-	voteGas   uint64 = 255_611
+	voteGas   uint64 = 255_587
 	voteBytes uint64 = 6_222
 	// voteMaxPerTx is one vote per zero-fee transaction (D-131). A
 	// transaction that pays a fee may carry several (P-15).
@@ -113,8 +114,8 @@ const (
 	// transaction, when a network makes them fee-exempt.
 	agentChangeMaxPerTx = 1
 
-	selfClaimGas   uint64 = 482_336
-	selfClaimBytes uint64 = 12_158
+	selfClaimGas   uint64 = 495_664
+	selfClaimBytes uint64 = 14_574
 	// selfClaimMaxPerTx is one MsgClaim per zero-fee transaction (D-203).
 	selfClaimMaxPerTx = 1
 )

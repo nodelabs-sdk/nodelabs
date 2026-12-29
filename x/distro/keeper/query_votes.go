@@ -88,8 +88,10 @@ func (q Querier) queryDistribution(ctx context.Context, typ, date string) (types
 // current round when none is given (D-168), and whether that round is stale
 // or was reset. A vote in the current round counts at a tally whatever
 // happened to its agent since (D-221). An unknown distribution is
-// ErrDistributionNotFound; a round the operator has not voted in is a gRPC
-// NotFound of its own, and so is a finalized date, whose votes are pruned.
+// ErrDistributionNotFound; once pruning of its votes has started, finished
+// or not, it fails with ErrRecordsPruned, whether or not pruning is on now
+// (recordsPruned, D-222); a round the operator has not voted in is a gRPC
+// NotFound of its own.
 func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.QueryVoteResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -105,13 +107,11 @@ func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.
 	if round > d.Round {
 		return nil, status.Errorf(codes.NotFound, "%s %s is in round %d, not yet in round %d", req.DistributionType, req.Day, d.Round, round)
 	}
+	if err := q.recordsPruned(ctx, req.DistributionType, req.Day, day, votesKind); err != nil {
+		return nil, err
+	}
 	v, err := q.Keeper.Votes.Get(ctx, collections.Join4(req.DistributionType, day, round, req.Operator))
 	if errors.Is(err, collections.ErrNotFound) {
-		// A finalized date's votes are pruned or being pruned (pruneVotes):
-		// say so rather than that the operator never voted.
-		if err := q.votesPruned(ctx, req.DistributionType, req.Day, day); err != nil {
-			return nil, err
-		}
 		return nil, status.Errorf(codes.NotFound, "operator %s has not voted on %s %s in round %d", req.Operator, req.DistributionType, req.Day, round)
 	}
 	if err != nil {
@@ -133,30 +133,39 @@ func (q Querier) Vote(ctx context.Context, req *types.QueryVoteRequest) (*types.
 	return resp, nil
 }
 
-// votesPruned returns a gRPC NotFound saying a date's votes are pruned when
-// the date is at or before its type's last finalized date: its votes and
-// counters, of every round, are pruned, or being pruned a few at a block
-// (pruneVotes, D-169), so what is left says nothing about who voted. It
-// returns nil for a later date: a date not finalized keeps every round's.
-func (q Querier) votesPruned(ctx context.Context, typeID, date string, day uint32) error {
-	s, err := q.Keeper.DistributionTypes.Get(ctx, typeID)
-	switch {
-	case errors.Is(err, collections.ErrNotFound):
-		return nil
-	case err != nil:
+// The kinds of a distribution's records recordsPruned checks.
+const (
+	votesKind        = "votes"
+	voteCountersKind = "vote counters"
+)
+
+// recordsPruned fails with ErrRecordsPruned once pruning of a distribution's
+// votes, or of its vote counters, has started, finished or not, by its
+// DistributionPruning record (Technical reference 8.6, D-222). It does not
+// look at whether pruning is on: a query never answers from records that may
+// be missing. A finalized date pruning has not reached keeps its records and
+// answers from them.
+func (q Querier) recordsPruned(ctx context.Context, typeID, date string, day uint32, kind string) error {
+	pick := func(p types.DistributionPruning) *types.PruningProgress { return p.Votes }
+	if kind == voteCountersKind {
+		pick = func(p types.DistributionPruning) *types.PruningProgress { return p.VoteCounters }
+	}
+	started, err := q.Keeper.pruningStarted(ctx, collections.Join(typeID, day), pick)
+	if err != nil {
 		return err
-	case day <= s.LastFinalizedDay:
-		return status.Errorf(codes.NotFound, "the votes on %s %s are pruned once it is finalized", typeID, date)
+	}
+	if started {
+		return types.ErrRecordsPruned.Wrapf("the %s of %s %s have been pruned", kind, typeID, date)
 	}
 	return nil
 }
 
 // Votes returns a distribution's vote records in (round, operator) order,
 // every round's when round is 0 (D-168), filtered by root and
-// implementation id when given. A round given selects its range of keys. For a date at or before its
-// type's last finalized date it answers as Vote does when a vote is
-// missing, a gRPC NotFound saying the votes are pruned, rather than the
-// records pruning has left, which in the end are none.
+// implementation id when given. A round given selects its range of keys.
+// Once pruning of its votes has started, finished or not, it fails with
+// ErrRecordsPruned rather than answer from the records pruning has left
+// (recordsPruned).
 func (q Querier) Votes(ctx context.Context, req *types.QueryVotesRequest) (*types.QueryVotesResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -165,7 +174,7 @@ func (q Querier) Votes(ctx context.Context, req *types.QueryVotesRequest) (*type
 	if err != nil {
 		return nil, err
 	}
-	if err := q.votesPruned(ctx, req.DistributionType, req.Day, day); err != nil {
+	if err := q.recordsPruned(ctx, req.DistributionType, req.Day, day, votesKind); err != nil {
 		return nil, err
 	}
 	filter := func(_ collections.Quad[string, uint32, uint32, string], v types.Vote) (bool, error) {
@@ -214,8 +223,8 @@ func (q Querier) VotedRoots(ctx context.Context, req *types.QueryVotedRootsReque
 
 // VoteAllowance returns how much of its allowance an agent has used on a
 // distribution in its current round, zero-fee and paid votes together, and
-// the limit (D-20, D-142). A finalized date's counters are pruned or being
-// pruned (D-169), so it answers with a gRPC NotFound, as Vote does.
+// the limit (D-20, D-142). Once pruning of its vote counters has started,
+// finished or not, it fails with ErrRecordsPruned (recordsPruned).
 func (q Querier) VoteAllowance(ctx context.Context, req *types.QueryVoteAllowanceRequest) (*types.QueryVoteAllowanceResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -224,7 +233,7 @@ func (q Querier) VoteAllowance(ctx context.Context, req *types.QueryVoteAllowanc
 	if err != nil {
 		return nil, err
 	}
-	if err := q.votesPruned(ctx, req.DistributionType, req.Day, day); err != nil {
+	if err := q.recordsPruned(ctx, req.DistributionType, req.Day, day, voteCountersKind); err != nil {
 		return nil, err
 	}
 	p, err := q.GetParams(ctx)

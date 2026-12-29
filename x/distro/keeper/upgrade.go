@@ -31,9 +31,13 @@ import (
 //  3. on the same copy, it runs InitGenesis with gs, which validates it
 //     again and also runs the start-up checks and the checks that need
 //     other modules (the module account holds the open challenges' bonds,
-//     and the slash destination is available).
+//     and the slash destination is available);
+//  4. on the same copy, the audit (UpgradeAudit), as the last step of every
+//     upgrade that changes the module's state (Technical reference 13). A
+//     handler that does more to the module's state after this call runs
+//     UpgradeAudit again at its end.
 //
-// The copy is written only when steps 2 and 3 succeed. On any error nothing
+// The copy is written only when steps 2 to 4 succeed. On any error nothing
 // is written and nothing is emitted: the earlier module's state is left
 // exactly as it was, and the error is returned for the handler to fail the
 // upgrade with.
@@ -72,6 +76,12 @@ func (k Keeper) ReplaceEarlierModule(ctx context.Context, gs *types.GenesisState
 		return err
 	}
 	if err := k.InitGenesis(cacheCtx, gs); err != nil {
+		return err
+	}
+	// The audit, last, as every upgrade that changes the module's state
+	// runs it (Technical reference 13): nothing is kept if it finds a
+	// problem.
+	if err := k.UpgradeAudit(cacheCtx); err != nil {
 		return err
 	}
 	write()

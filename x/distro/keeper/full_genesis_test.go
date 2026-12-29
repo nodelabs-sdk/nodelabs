@@ -47,8 +47,8 @@ func populatedChain(t *testing.T) *populated {
 	lc := newLiveChain(t, "2026-11-14", 1)
 	lc.rootSuffix = "/fixed"
 	lc.setConfig(func(c *types.Config) {
-		c.Performance.MaxPrunePerBlock = 1
-		c.Performance.PruneClaimChunks = true
+		c.Pruning.MaxRecordsPerBlock = 1
+		c.Pruning.ClaimChunks, c.Pruning.Interval = true, 1
 		c.Limits.MaxClaimsPerMsg = 300
 	})
 	defs := lc.Keeper.TypeDefinitions()

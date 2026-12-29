@@ -291,7 +291,7 @@ func TestMetricsClaims(t *testing.T) {
 		{recipient: alice, rewardType: "network.node.lite", amount: tokens(t, "2")},
 	}
 	lc := newLiveChainWith(t, "2026-11-14", 1, lifecycleTypes(t, "2026-11-14"))
-	lc.setConfig(func(c *types.Config) { c.Performance.PruneClaimChunks = true })
+	lc.setConfig(func(c *types.Config) { c.Pruning.ClaimChunks, c.Pruning.Interval = true, 1 })
 	tr := newRewardTree(t, lc.Keeper.TypeDefinitions(), "network", "2026-11-14", specs)
 	lc.trees["2026-11-14"] = tr
 	finalizeOn(t, lc, "2026-11-14")
@@ -398,10 +398,12 @@ func TestMetricsReset(t *testing.T) {
 // counters of four finalized dates, three a block.
 func TestMetricsPruned(t *testing.T) {
 	lc := newLiveChain(t, "2026-11-14", 5)
-	lc.setConfig(func(c *types.Config) { c.Performance.MaxPrunePerBlock = 0 })
 	lc.run(t, at(t, "2026-11-14T23:00:02Z"), at(t, "2026-11-24T01:00:00Z"), time.Hour, nil)
 	require.Equal(t, day(t, "2026-11-17"), lc.state(t).LastFinalizedDay)
-	lc.setConfig(func(c *types.Config) { c.Performance.MaxPrunePerBlock = 3 })
+	lc.setConfig(func(c *types.Config) {
+		c.Pruning.Votes, c.Pruning.VoteCounters, c.Pruning.Interval, c.Pruning.MaxRecordsPerBlock = true, true, 1, 3
+	})
+
 	lc.noVotes = true
 	inBlockExecution(lc.Fixture)
 	sink := useMetricsSink(t)
